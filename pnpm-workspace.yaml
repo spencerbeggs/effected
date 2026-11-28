@@ -303,7 +303,7 @@ catalogs:
     "@effect/chat-telegram": 4.1.7
     "@effect/chat-whatsapp": 4.1.7
 configDependencies:
-  "@savvy-web/pnpm-plugin-silk": 0.55.0
+  "@savvy-web/pnpm-plugin-silk": 0.56.0
 loglevel: info
 minimumReleaseAgeExclude:
   - "@effect/*"
