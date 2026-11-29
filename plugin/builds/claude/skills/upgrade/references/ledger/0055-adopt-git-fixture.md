@@ -1,11 +1,11 @@
 ---
 id: "0055"
-title: "@effected/git/testing: GitFixture gives tests an isolated git environment, a seeded file:// remote and a record of every git spawn"
+title: "@effected/git/testing: GitFixture gives tests an isolated git environment, a seeded file:// remote, a record of every git spawn and a recording Git double"
 kind: adopt
 shows: none
 applies:
   "@effected/git": ">=0.36.0"
-detect: ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "init\", \"--bare", "protocol\\.file\\.allow", "GIT_TRACE2"]
+detect: ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "init\", \"--bare", "protocol\\.file\\.allow", "GIT_TRACE2", "Layer\\.succeed[(]Git,"]
 changesets: ["plain-remotes-parse"]
 ---
 
@@ -13,5 +13,7 @@ The new `@effected/git/testing` entrypoint exports `GitFixture`. `GitFixture.lay
 
 - A push that would commit nothing fails `GitFixtureError` with code `"empty-commit"`, naming the branch in its message and its `branch` field.
 - `GitFixture.recordSpawns(effect, { config? })` runs an effect and answers its result beside every git process its `Git` members spawned, read from git's trace2 stream: each spawn's `argv`, whether git started it itself (`child`), and the effective entries of the config keys you name. Replace test code that mocked the spawner only to assert on argv, or set `GIT_TRACE2_EVENT` itself. A failure of the effect loses the spawns; record `Effect.exit(effect)` to keep them.
+- `GitFixture.recorder()` is a recording `Git` double for "member X was not called" assertions: `wrap(git)` wraps every member of a service (`Layer.succeed(Git, recorder.wrap(Git.makeTest({ ... })))`), and `layer` wraps the `Git` it is given (`recorder.layer.pipe(Layer.provide(Git.layer))`). `calls`, `callsTo(member)` and `called(member)` read what ran; a call is recorded when its effect runs, not when the member is called. Replace hand-written `Git` wrappers that counted calls.
+- Provide the recorder's layer at the outermost composition, over the `Git` layer itself. A nested `Effect.provide` of a layer that depends on `Git` (the code under test's own service layer) reuses the outer, already-built instance, which captured the unwrapped `Git`, so the recorder stays empty and an absence assertion passes for the wrong reason. okfit's hand-written wrapper did exactly that. Pair every absence assertion with a positive `called` on a member the program must reach.
 
 Check the members against the installed `.d.ts`.

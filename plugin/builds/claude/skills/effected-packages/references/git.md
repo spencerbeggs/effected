@@ -1,11 +1,11 @@
 # @effected/git
 
-Typed git over core's `ChildProcessSpawner`: **94 service members in two
-tiers** — a read tier (44 members) that reads a repository's state at any ref
+Typed git over core's `ChildProcessSpawner`: **95 service members in two
+tiers** — a read tier (45 members) that reads a repository's state at any ref
 without touching the working tree, including the network reads (`lsRemote`,
 `remoteHead`), the index read (`lsFiles`) and the checkout-state reads
-(`workTreeState`, `submoduleState`, `aheadBehind`, `sparseCheckoutList`,
-`infoExcludeList`), plus a clearly-marked mutating tier (50 members: init,
+(`workTreeState`, `followState`, `submoduleState`, `aheadBehind`,
+`sparseCheckoutList`, `infoExcludeList`), plus a clearly-marked mutating tier (50 members: init,
 clone, checkout/fetch, the restore trio, stash, branches, tags, remotes,
 worktrees, `commit`/`push`/`pull`, the fast-forward-only merge, submodules,
 sparse checkout, `info/exclude`, LFS, config writes and staging) that changes it — nothing serializes concurrent access, so a
@@ -21,11 +21,11 @@ layer.
 ## Import
 
 ```ts
-import { AheadBehind, FastForwardRefusedError, Git, GitCommand, GitConfig, GitFile, GitRef, GitVersion, Gitmodules, GitRemote, SparseCheckoutSetResult, SparseCheckoutState, SubmoduleState, TreeIdentity, UpstreamBranch, WorkTreeState, WorkTreeUpstream } from "@effected/git";
+import { AheadBehind, FastForwardRefusedError, FollowState, Git, GitCommand, GitConfig, GitFile, GitRef, GitVersion, Gitmodules, GitRemote, OperationInProgressError, SparseCheckoutSetResult, SparseCheckoutState, SubmoduleState, TreeIdentity, UpstreamBranch, WorkTreeState, WorkTreeUpstream } from "@effected/git";
 import type { GitConfigScope, GitInvocation, GitRefNameOptions, GitRefProblem, GitRunOptions, GitLocateOptions, GitRemoteForm, GitRemoteIdentityOptions, GitRemoteParseIdentityOptions, GitShape, TreeRelation } from "@effected/git";
 // Test tooling only, never from runtime code:
 import { GitFixture, GitFixtureError } from "@effected/git/testing";
-import type { GitSpawn, GitSpawnConfig, LocalRemote, LocalRemotePushOptions, MakeRemoteOptions, RecordSpawnsOptions } from "@effected/git/testing";
+import type { GitCall, GitRecorder, GitSpawn, GitSpawnConfig, LocalRemote, LocalRemotePushOptions, MakeRemoteOptions, RecordSpawnsOptions } from "@effected/git/testing";
 ```
 
 The root entrypoint plus `@effected/git/testing` (the `GitFixture` local-remote
@@ -41,12 +41,13 @@ need nothing at all; they are pure.
 
 - **`Git`** — `Context.Service`; `Git.layer` resolves `ChildProcessSpawner` at
   construction so a method's `R` is `never` — except `infoExcludeList`,
-  `infoExcludeAdd` and `submoduleState`, which read or write a file and need
-  `FileSystem` and `Path` in `R`. Every method takes `cwd`
+  `infoExcludeAdd`, `submoduleState`, `workTreeState` and `mergeFastForward`,
+  which read or write a file (the last two check git's in-progress-operation
+  state files) and need `FileSystem` and `Path` in `R`. Every method takes `cwd`
   explicitly; every failure is one of the typed errors below or a documented
   non-error degradation (`Option.none()`, `false`, `[]`).
 
-### Read tier (44 members)
+### Read tier (45 members)
 
 | Group | Members | Notes |
 | --- | --- | --- |
@@ -58,7 +59,7 @@ need nothing at all; they are pure.
 | Config reads | `configGet` (`None` when unset), `configGetAll` (`[]` when unset), `configList` (`ConfigListEntry[]`); `configGet` and `configList` take `{ scope?: GitConfigScope }` (`"local"` / `"global"` / `"system"` / `"worktree"`), `configGetAll` does NOT | **Omitted `scope` means the MERGED read** — repository plus global plus system — so a globally set key shadows what this checkout itself declares; pass `{ scope: "local" }` for the precise read. `configList` additionally takes `file`, and `file` + `scope` together fail typed (git accepts only one source). `configList` splits at the first newline so multi-line values survive |
 | Remotes / network | `remoteUrl` (`None` when the remote doesn't exist; the URL **after** `url.<base>.insteadOf` rewrites — for the URL as written, persisted or compared across machines, read `configGet(cwd, "remote.<name>.url")`), `lsRemote` (`LsRemoteEntry[]` — the ONE network read, still a read) | `LsRemoteEntry.shortName` and `.nearMatches` are pure decode-side statics; the near-miss suggestion policy lives on the entry VALUE, not the service |
 | Versions / default branch | `version` (`GitVersion`: `parse`, `compare`, `atLeast`), `remoteHead` (`Option<string>` — the full ref a remote's `HEAD` points at, via `ls-remote --symref`; none when the remote has no `HEAD` symref) | `remoteHead` is a network read; its silent exit 2 degrades to `None` (`exitTwoAbsent`) |
-| Checkout state | `workTreeState` (`WorkTreeState`, one `git status --porcelain=v2 --branch` process), `aheadBehind(cwd, left, right)` (`AheadBehind`), `submoduleState(cwd, path)` (`Option<SubmoduleState>`), `sparseCheckoutList` (`SparseCheckoutState`), `infoExcludeList` (`string[]`) | **`workTreeState` is the "is it safe to move this checkout" answer**, replacing `currentBranch` + `upstream` + `status` + `aheadBehind` at a decision point: `branch` (absent when detached), `head` (absent on an unborn branch), `upstream?` (`WorkTreeUpstream`: `name`, `gone`, `ahead`, `behind`; a deleted-and-pruned upstream is `gone: true` with zero counts) and the booleans `staged`, `unstaged`, `conflicted`, `untracked`; `status` is unchanged. `aheadBehind` counts `ahead` on `left` and `behind` on `right` (`ahead === 0 && behind > 0` is a fast-forward), fails `UnknownRefError` with the `"left...right"` label, and in a shallow clone stops at the shallow boundary — counts taken across a re-fetch with a `depth` are not comparable. `submoduleState` reads the WORKING TREE's `.gitmodules` (`path` relative to the superproject root; `None` when it is not registered there) and answers `entry`, `initialized`, `recorded` (the INDEX gitlink, absent when none), `checkout` (absent when uninitialised), `differs` (git's `+`) and `conflicted` (git's `U`). `sparseCheckoutList` answers sparse checkout off as `{ enabled: false, cone: false, patterns: [] }`, never a failure. `infoExcludeList` reads the file `rev-parse --git-path info/exclude` names — the common directory's in a linked worktree, under `.git/modules/` in a submodule — skipping blank lines and `#` comments; a missing file is `[]` |
+| Checkout state | `workTreeState` (`WorkTreeState`: one `git status --porcelain=v2 --branch` process plus one `rev-parse --git-path` for the operation state), `followState(cwd, { branch?, offline? })` (`Option<FollowState>`), `aheadBehind(cwd, left, right)` (`AheadBehind`), `submoduleState(cwd, path)` (`Option<SubmoduleState>`), `sparseCheckoutList` (`SparseCheckoutState`), `infoExcludeList` (`string[]`) | **`workTreeState` is the "is it safe to move this checkout" answer**, replacing `currentBranch` + `upstream` + `status` + `aheadBehind` at a decision point: `branch` (absent when detached), `head` (absent on an unborn branch), `upstream?` (`WorkTreeUpstream`: `name`, `gone`, `ahead`, `behind`; a deleted-and-pruned upstream is `gone: true` with zero counts) and the booleans `staged`, `unstaged`, `conflicted`, `untracked`, plus `operation?` (`"merge"`, `"rebase"`, `"cherry-pick"`, `"revert"` or `"bisect"`, the first of git's state files that exists, in `git status`'s order; a `git am` reads `"rebase"`) — a rebase stopped at an `edit` or `break` step is detached and clean, so `operation` is the only field that tells it from a submodule at its pin; `status` is unchanged. **`followState`** answers what the checkout follows on `origin` — `following` (a branch name, not a ref), `ahead`, `behind`, counted from `HEAD` against `refs/remotes/origin/<following>` as last fetched, no fetch — taking the branch from `branch`, else `origin/HEAD`, else the checked-out branch, else the remote's own `HEAD` (a network read, the only rung a detached submodule can reach; `offline: true` skips it). It works on a detached `HEAD`; nothing nameable is `None`, and a named branch whose remote-tracking ref was never fetched fails `UnknownRefError` rather than inventing `0`/`0`. `aheadBehind` counts `ahead` on `left` and `behind` on `right` (`ahead === 0 && behind > 0` is a fast-forward), fails `UnknownRefError` with the `"left...right"` label, and in a shallow clone stops at the shallow boundary — counts taken across a re-fetch with a `depth` are not comparable. `submoduleState` reads the WORKING TREE's `.gitmodules` (`path` relative to the superproject root; `None` when it is not registered there) and answers `entry`, `initialized`, `recorded` (the INDEX gitlink, absent when none), `checkout` (absent when uninitialised), `differs` (git's `+`) and `conflicted` (git's `U`). `sparseCheckoutList` answers sparse checkout off as `{ enabled: false, cone: false, patterns: [] }`, never a failure. `infoExcludeList` reads the file `rev-parse --git-path info/exclude` names — the common directory's in a linked worktree, under `.git/modules/` in a submodule — skipping blank lines and `#` comments; a missing file is `[]` |
 | Misc | `stashList` (`StashEntry[]` — array position IS the current stash index), `worktreeList` (`WorktreeEntry[]`), `submoduleStatus` (`SubmoduleStatusEntry[]`), `checkIgnore` (`[]` when nothing is ignored) | |
 
 ### Mutating tier (50 members) — nothing serializes concurrent access to the same `cwd`
@@ -68,7 +69,7 @@ marker is the only signal a caller gets.
 
 | Group | Members | Notes |
 | --- | --- | --- |
-| Clone / merge | `clone(cwd, { url, directory, depth?, branch?, noCheckout?, sparse?, filter? })`, `mergeFastForward(cwd, ref)` | `clone`'s `cwd` need not be a repository; `directory` is relative to it; a `depth` that is not a positive integer or a `branch` beginning with `-` is refused typed pre-spawn, and a `branch` the remote lacks fails `UnknownRefError`. `mergeFastForward` runs `git merge --ff-only` with NO fetch (fetch first, read `aheadBehind` if you want to report it, then merge once); already at or ahead of `ref` it succeeds and moves nothing. A non-fast-forward fails **`FastForwardRefusedError`** (`cwd`, `ref`, `histories: "diverged" \| "unrelated"`); `"unrelated"` is how a shallow checkout fails after a re-fetch with a `depth` rewrote its boundary — fetch without a depth (or `fetchUnshallow`) instead. Local changes the merge would overwrite fail `DirtyWorktreeError` before anything moves |
+| Clone / merge | `clone(cwd, { url, directory, depth?, branch?, noCheckout?, sparse?, filter? })`, `mergeFastForward(cwd, ref)` | `clone`'s `cwd` need not be a repository; `directory` is relative to it; a `depth` that is not a positive integer or a `branch` beginning with `-` is refused typed pre-spawn, and a `branch` the remote lacks fails `UnknownRefError`. `mergeFastForward` runs `git merge --ff-only` with NO fetch (fetch first, read `aheadBehind` if you want to report it, then merge once); already at or ahead of `ref` it succeeds and moves nothing. A non-fast-forward fails **`FastForwardRefusedError`** (`cwd`, `ref`, `histories: "diverged" \| "unrelated"`); `"unrelated"` is how a shallow checkout fails after a re-fetch with a `depth` rewrote its boundary — fetch without a depth (or `fetchUnshallow`) instead. Local changes the merge would overwrite fail `DirtyWorktreeError` before anything moves, and a checkout stopped mid-merge, -rebase, -cherry-pick, -revert or -bisect fails **`OperationInProgressError`** (`cwd`, `operation`) before git runs — `merge --ff-only` itself would move a rebase's detached `HEAD`. A class of its own, not a third `histories`, because the recovery is to finish or abort the operation |
 | Init / checkout / fetch | `init` (`{ objectFormat?: "sha1" \| "sha256", initialBranch? }`), `checkout` (also `force` and `-B <branch> <startPoint>`), `fetch`, `fetchRefspecs` (several refspecs in one call: `depth`, `unshallow`, `filter`, `noTags`, `prune`, `noRecurseSubmodules`, `protocolVersion: 2`; an empty or option-like refspec is refused pre-spawn), `fetchAny`, `fetchUnshallow` | `fetchAny` tries the tag form, then the plain form on `UnknownRefError` or a `GitCommandError` — except `kind: "refused"` (a pre-spawn guard rejection), which re-fails at once; if both fail the PLAIN error surfaces. `fetchUnshallow` does NOT tolerate a non-shallow repo — probe with `isShallow` first |
 | Restore trio | `reset` (`mode`/`ref`), `clean` (`--force` unconditional), `restore` (paths always behind a literal `--`) | `reset`/`clean` fail LOUDLY on any non-zero exit — a silent no-op would hand a retry the same dirty tree |
 | Branches / tags | `branchCreate` (`{ startPoint?, checkout?, force? }` — one member, `branch [-f]` or `checkout -b/-B`), `branchDelete`, `tagCreate`, `tagDelete` | branch creation is a branch member, not a `checkout` option |
@@ -112,63 +113,115 @@ marker is the only signal a caller gets.
   4000 characters and scrubbed of secrets and credential-shaped text. A
   `git config` invocation's stdout is never logged, only its size. Under an
   `ActionLogger.step` it is the step's detail.
-- **Untrusted-repository mode — `GitRunOptions.untrusted: true`** neutralises
-  what a repository's own configuration can make git run during the local
-  READ members, for a directory whose content (its `.git` included) is not
-  trusted. Before each spawn `Git` reads the merged config with its scopes and
-  the working tree's `.gitmodules`, then puts `-c` overrides in front of the
-  argv plus `GIT_OPTIONAL_LOCKS=0`: always `core.fsmonitor=false`,
-  `core.hooksPath=/dev/null`, `protocol.ext.allow=never` and
-  `log.showSignature=false`; each filter driver the repository's own
-  (`local`/`worktree`, includes counted) config defines has its
-  `clean`/`smudge`/`process` put back to YOUR config's value or emptied, and
-  `required` to yours or `false`; a repository-set `gpg.program` /
-  `gpg.<format>.program` goes back to yours or git's default; and
-  `diff.ignoreSubmodules=dirty` plus `submodule.<name>.ignore=dirty` for every
-  submodule named (an `all` is kept), so no read runs git inside a
-  submodule's checkout — a moved submodule checkout is still reported,
-  changes inside its working tree are not. **It covers** `status`,
-  `workTreeState`, the working-tree diffs (`unstagedChanges`, `stagedChanges`,
-  `untrackedFiles`, `workingChanges`, `diffFile`, `changedFiles`,
-  `nameStatus`), `show`, `lsTree`, `lsFiles`, `log`, `commitInfo`, the ref
-  reads (`revParse`, `refExists`, `mergeBase`, `mergeBaseOption`,
-  `aheadBehind`, `currentBranch`, `upstream`, `branchList`, `tagList`,
-  `forEachRef`, `revList`, `defaultBranch`), `repoRoot`, `commonDir`,
-  `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`,
-  `configGet`, `configList`, `stashList`, `worktreeList`, `checkIgnore`,
-  `sparseCheckoutList`, `remoteUrl` and `version`. **It does not cover**: it
-  is not a sandbox (git still reads the repository, and a driver YOUR config
-  defines, git-lfs typically, still runs on files the repository's attributes
-  assign to it); it does not make a mutating member safe (merge drivers,
-  editors, the checkout-time smudge of your own driver) or a network member
-  safe — a repository-set `remote.<name>.uploadpack`, `core.sshCommand`,
-  `core.gitProxy`, `credential.helper` or `url.<base>.insteadOf` still applies
-  to `fetch`, `lsRemote`, `clone`, `push` and the rest, only `ext::` is closed
-  for them; a config that changes between its read and the command is not
-  covered; and `safe.directory` and system config are left alone. A filter
-  driver or submodule whose config key holds `=` (`[filter "a=b"]`) is covered
-  too: `-c` splits at the first `=`, so the mode writes that key as a
+- **Transport defaults — `ext::` and `fd::` refused where the caller hands
+  in the address.** `clone`, `submoduleAdd`, `submoduleUpdate`, `remoteAdd`,
+  `lsRemote`, `remoteHead` and the fetch members (`fetch`, `fetchAny`,
+  `fetchRefspecs`, `fetchUnshallow`, the `commitsThatAdd` deepen rounds) pin
+  `protocol.ext.allow=never` and `protocol.fd.allow=never` on every spawn,
+  untrusted mode or not, as `GIT_CONFIG_COUNT` entries placed BEFORE run-option
+  `config`'s. git's own default is already `never`, so this changes nothing
+  unless your config allows either transport; then an `ext::` URL, whose text
+  git runs as a command, fails `transport 'ext' not allowed`. **Opt back in
+  through run-option `config`**: a later entry wins, so
+  `Git.withRunOptions({ config: { "protocol.ext.allow": "always" } })` around
+  the one call that needs it restores the transport. Under untrusted mode the
+  mode's own `-c` pins win over that opt-in. `push`, `pull` and `lfsFetch`
+  (configured remotes, or a program of their own) carry no pin.
+- **Untrusted-repository mode — `GitRunOptions.untrusted`** neutralises what
+  a repository's own configuration can make git run, on EVERY member, for a
+  directory whose content (its `.git` included) is not trusted. It is not a
+  sandbox. `true` re-reads what it needs before every spawn;
+  `{ reuse: "scope" }` reads it once per scope (below); `false` or absent is
+  off. Once on, a nested scope cannot switch it off. Before each spawn `Git`
+  reads the merged config with its scopes and the work tree's `.gitmodules`,
+  then puts `-c` overrides in front of the argv plus `GIT_OPTIONAL_LOCKS=0`.
+  Which overrides depends on the member's tier — the members whose TSDoc
+  opens `Mutating:` are the writes:
+  - **Every member, read or write, gets**: `core.fsmonitor=false`;
+    `core.hooksPath=/dev/null` (no hook runs, `reference-transaction` on a
+    fetch or merge and `post-merge` included); `protocol.ext.allow=never` and
+    `protocol.fd.allow=never`; `log.showSignature=false`; for each filter
+    driver the repository's own (`local`/`worktree`, includes counted) config
+    defines, its `clean`/`smudge`/`process` put back to YOUR config's value
+    or emptied and `required` to yours or `false`; a repository-set
+    `gpg.program` / `gpg.<format>.program` back to yours or git's default; a
+    repository-set `remote.<name>.uploadpack` / `receivepack` that your
+    config does not set replaced by git's default program (as the
+    subcommand's own `--upload-pack` / `--receive-pack` flag, since git keeps
+    the first value it reads and no `-c` can replace it); and a
+    repository-set `core.gitProxy` neutralised with an empty
+    `GIT_PROXY_COMMAND` (which skips your own `core.gitProxy` in that
+    repository too; set `GIT_PROXY_COMMAND` in `env` and it is kept).
+  - **Reads additionally get** `diff.ignoreSubmodules=dirty` plus
+    `submodule.<name>.ignore=dirty` for every submodule the config or
+    `.gitmodules` names (`all` is kept), so `status` and the diffs never run
+    git inside a submodule's checkout — a moved submodule checkout is still
+    reported, changes inside its working tree are not. The read set covers
+    the local reads (`status`, `workTreeState`, the diffs, `show`, `lsTree`,
+    `lsFiles`, `log`, `commitInfo`, the ref reads, `aheadBehind`,
+    `followState`, `repoRoot`, `commonDir`, `treeIdentity`, `isShallow`,
+    `submoduleStatus`, `submoduleState`, the config reads, `stashList`,
+    `worktreeList`, `checkIgnore`, `sparseCheckoutList`, `defaultBranch`,
+    `remoteUrl`, `version`) and the network reads `lsRemote` and
+    `remoteHead`.
+  - **Writes get the write-safe subset**: every override above except the
+    submodule pins, because a commit or a stash must see a submodule's
+    changes. A driver YOUR global or system config defines (git-lfs
+    installed globally) keeps your commands, so `add`, `commit`, `checkout`
+    and a fast-forward still filter. **A driver only the repository's config
+    defines is emptied on writes too** (git-lfs set up with
+    `git lfs install --local` and not globally): `add`/`commit` stage raw
+    working-tree content and `checkout`/`mergeFastForward` write blobs
+    unsmudged — define the driver in your own config, or run those members
+    outside the mode in a repository you trust.
+  - **Neither covers**: `credential.helper`, `url.<base>.insteadOf` and
+    `pushInsteadOf`, `remote.<name>.url`/`pushurl`, `http.*`,
+    `remote.<name>.vcs`; `core.sshCommand` and `ssh.variant` (the service
+    reads both to build its `GIT_SSH_COMMAND` pin, so a repository-set ssh
+    command runs, in batch mode, on an ssh remote; a `GIT_SSH_COMMAND` you
+    set wins); merge drivers, `core.editor`/`sequence.editor`, `diff.external`
+    and textconv on a write that diffs; the configuration of a submodule a
+    write recurses into (`submoduleUpdate`, `submoduleForeach`, a recursive
+    `fetch` or `pull` — only the superproject's config is read, though the
+    fixed pins reach every child git); `submoduleForeach`'s own command and
+    `lfsInstall`/`lfsFetch`'s git-lfs; an inherited `GIT_ALLOW_PROTOCOL` or
+    `GIT_CONFIG_PARAMETERS`; a config changed between its read and the
+    command; and `safe.directory` and system config, left alone.
+
+  A filter driver or submodule whose key holds `=` (`[filter "a=b"]`) is
+  covered too: `-c` splits at the first `=`, so the mode writes that key as a
   `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>` entry
   appended after the entries already in force, so it wins and yours survive;
-  both routes reach the git processes git starts itself, a submodule's
-  included. **Do not wrap `add`, `commit` or `checkout` in it in a repository
-  whose clean or smudge filters you need** (git-lfs set up in the repository's
-  own config): the mode empties every filter driver the repository defines,
-  so `add`/`commit` would stage raw working-tree content and `checkout` would
-  write blobs unsmudged (an lfs pointer instead of the file) — run those
-  outside the mode, in a repository you trust. **Cost:** each spawn is
-  preceded by up to three local discovery reads (the config with its scopes,
-  `rev-parse --show-toplevel`, the work tree root's `.gitmodules`), re-read
-  every time with no cache so a changed config is never trusted; a failed
-  discovery read fails the spawn it guards, closed. Measured on okfit's
+  both routes reach the git processes git starts itself. **Cost:** with
+  `true`, up to three local discovery reads (`rev-parse --show-toplevel`, the
+  config with its scopes, the root's `.gitmodules`) precede every spawn,
+  re-read each time so a changed config is never trusted; a failed discovery
+  read fails the spawn it guards, closed. Measured on okfit's
   `sync --staged` over five files: 10 spawns became 40, the median run 0.76 s
-  to 0.86 s. To pay that once instead, opt in with
-  `untrusted: { reuse: "scope" }`: the three discovery results are read once
-  per `Git.withRunOptions` scope and repository root, and any mutating member
-  run inside the scope clears them, so the next spawn reads afresh. It is
-  refused on `Git.layerRunOptions`, and `untrusted: true` keeps re-reading before every spawn. Check the
-  option's exact shape in the installed `GitRunOptions` TSDoc. Once on, a
-  nested scope cannot switch untrusted mode off.
+  to 0.86 s.
+- **Discovery reuse — `untrusted: { reuse: "scope" }`** turns the mode on
+  exactly as `true` does and reads discovery once per `Git.withRunOptions`
+  scope and repository root (okfit's 40 spawns back to about 13). Each new
+  working directory still costs one `rev-parse --show-toplevel`; directories
+  in one repository share an entry, two repositories never do. It is opt-in
+  because the cache trusts the config read at the scope's first spawn until
+  the scope ends — keep the scope as short as one command.
+  - **Nesting only narrows.** A nested `{ reuse: "scope" }` starts its own
+    empty cache; a nested `true` re-reads before every spawn; a nested scope
+    that passes `false` or leaves `untrusted` out shares the enclosing cache.
+  - **Any of the 50 mutating members** run in the scope clears the cache of
+    its own scope AND every enclosing scope, after each of its own spawns and
+    again when it ends, whether it succeeded or not. A failed discovery read
+    caches nothing. Fibers in one scope share the cache; fills and clears run
+    one at a time.
+  - **`Git.layerRunOptions` refuses reuse at the type level** (its parameter
+    takes a boolean `untrusted`), and a cast reuse value dies when the layer
+    is built: a program-wide cache would trust a startup config for the life
+    of a long-lived process such as a language server. Install `true` in the
+    layer and wrap each command in `withRunOptions` with reuse.
+  - **Not covered:** a config or `.gitmodules` changed during the scope by
+    anything other than a `Git` member.
+
   `GitFixture.recordSpawns` (below) is how a test shows the mode is on.
 
 ```ts
@@ -182,13 +235,15 @@ const inspect = (checkout: string) =>
  }).pipe(Git.withRunOptions({ untrusted: true, unset: ["GIT_DIR", "GIT_INDEX_FILE"] }));
 ```
 
-- **`GitCommand`** — 93 pure, `cwd`-less constructors returning `GitInvocation`
+- **`GitCommand`** — 94 pure, `cwd`-less constructors returning `GitInvocation`
   values (a core `ChildProcess.StandardCommand`, `redactedArgs`, and `scrub`,
   a closure masking the argv's exact secrets in any text — a closure so the raw
   secrets are no enumerable field a serializer could surface), inspectable
   without spawning. `GitCommand.headRef()` (`symbolic-ref --quiet HEAD`, the
   full refname, an unborn branch included) has no service member; `upstream`
-  composes it. (`workingChanges` and `fetchAny` are `Git`
+  composes it. Nor does `GitCommand.gitPaths(paths)` (`rev-parse --git-path a
+  --git-path b …`, one answer line per path), which `workTreeState` uses to
+  locate git's state files. (`workingChanges` and `fetchAny` are `Git`
   methods with no matching constructor — each composes others.)
 - **Errors** — `GitCommandError` (`args` are the REDACTED argv; plus
   `cwd`/`exitCode`/`stderr`/optional `detail` for an absorbed spawn failure or
@@ -196,11 +251,13 @@ const inspect = (checkout: string) =>
   `UnknownRefError` (`ref`, `cwd`), `FileNotFoundError` (`path`, `ref`, `cwd`;
   `diffFile` only), `NonFastForwardError` (`push`), `MergeConflictError` /
   `DirtyWorktreeError` (`pull`, `stashPop`, `stashApply`; `DirtyWorktreeError`
-  also `mergeFastForward`), `FastForwardRefusedError` (`mergeFastForward`) and
+  also `mergeFastForward`), `FastForwardRefusedError` and
+  `OperationInProgressError` (`cwd`, `operation`; both `mergeFastForward`) and
   `ShallowHistoryError` (`commitsThatAdd`).
 - **`GitCommandError.access`** — why a remote refused access, read from git's
   `LC_ALL=C` stderr: `"authentication"` (credentials were demanded and none
-  were usable), `"not-found"` (the remote says the repository does not exist)
+  were usable, or an HTTP 401 or 403 — access denied reads like a missing
+  credential; a 500 carries no `access`), `"not-found"` (the remote says the repository does not exist)
   or `"unreachable"` (the host could not be resolved or connected to). Set only
   on `clone`, the fetch members, `lsRemote`, `submoduleAdd` and
   `submoduleUpdate`, and absent for every other failure — a timeout, a spawn
@@ -548,6 +605,22 @@ real `git` (2.32 or later) on a POSIX host.
   `config`. Only `Git` members' spawns are seen (`GitFixture.git` is not), and
   a failure of `effect` loses them — record `Effect.exit(effect)` to keep
   them. Requires `FileSystem`.
+- `GitFixture.recorder()` → `GitRecorder`, a recording `Git` double for "member
+  X was not called" assertions: `wrap(git)` wraps every function-valued member
+  of a shape (`Layer.succeed(Git, recorder.wrap(Git.makeTest({ ... })))`, so a
+  member added to `GitShape` later is recorded with no edit), and `layer`
+  (`Layer<Git, never, Git>`) wraps the `Git` it is given
+  (`recorder.layer.pipe(Layer.provide(Git.layer))`). Each call appends a
+  `GitCall` (`{ member, args }`) when its effect RUNS, not when the member is
+  called, so an effect built and never run leaves no trace; read `calls`,
+  `callsTo(member)` and `called(member)`, and `clear()` to forget. Each
+  `recorder()` is fresh. **Provide the layer at the OUTERMOST composition**,
+  over the `Git` layer itself: layers memoize, so a nested `Effect.provide` of
+  a layer that depends on `Git` (the code under test's own service layer)
+  reuses the outer, already-built instance that captured the unwrapped `Git`,
+  and the recorder stays empty while an absence assertion passes for the wrong
+  reason. Pair every `called(...) === false` with a positive `called` on a
+  member the program must reach, so an unwired recorder fails the test.
 
 ```ts
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -564,6 +637,19 @@ const program = Effect.gen(function* () {
  const git = yield* Git;
  yield* git.clone(dir, { url: remote.url, directory: "checkout" });
 }).pipe(Effect.scoped, Effect.provide(TestLayer));
+```
+
+```ts
+import { Git } from "@effected/git";
+import { GitFixture } from "@effected/git/testing";
+import { Layer } from "effect";
+
+const recorder = GitFixture.recorder();
+// Outermost: the recorder wraps the Git the whole program sees.
+const RecordedGit = recorder.layer.pipe(Layer.provide(Git.layer));
+// after the program runs under RecordedGit:
+recorder.called("workTreeState"); // true: the positive control
+recorder.called("sparseCheckoutSet"); // false when the selection was unchanged
 ```
 
 Mock the spawner instead only when the thing under test is the argv or the
