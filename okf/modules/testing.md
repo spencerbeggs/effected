@@ -35,10 +35,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-28T00:06:14Z
+  at: 2026-11-29T03:06:37Z
 x-okfit-integrity:
   generated:
-    body: 5ac5c34ced64a41a
+    body: 7bc1e6b2949d868f
 ---
 
 # @effected/testing
@@ -195,6 +195,14 @@ Three properties of the measurement matter to a caller:
 - **It never passes vacuously.** A workload still under the floor after
   200,000 repetitions throws as unmeasurable instead of reporting a ratio
   of clock noise.
+- **It refuses cached work, not a pause.** A first run of five
+  milliseconds or more that is fifty times slower than every later run
+  did its work once and cached it, and the check throws. One pause on
+  that run, such as a full collection of memory an earlier test let go,
+  reads the same, so the first run of a fresh `make(size)` is timed too
+  and the work counts as cached only when that run is as slow again. A
+  cache held by the returned work is rebuilt by a fresh `make`; a cache
+  keyed on the input's content is already hidden by the warm-up run.
 
 **Sizing.** Choose the smallest `from` whose run does real work: tens of
 thousands of characters for a scan. A short run is repeated until it can

@@ -338,6 +338,28 @@ const isCommentStart = (source: string, i: number, bodyStart: number): boolean =
 	return prev === " " || prev === "\t" || prev === ";" || prev === "&" || prev === "|" || prev === "(" || prev === ")";
 };
 
+/** How many frames and entries a fresh buffer holds. */
+const INITIAL = 16;
+
+// The buffers the last scan gave back, for the next scan to reuse. A scan
+// takes them on entry, leaving `undefined`, and gives them back from
+// `finish`, so no two scans ever share one: a scan entered while another
+// holds them allocates its own, and one that never finishes only costs the
+// next scan an allocation. Nothing a scan returns refers to them.
+//
+// Reused, a megabyte of openers allocates its buffers once, not on every
+// parse: allocated each time, they are tens of megabytes of external memory
+// per megabyte of input, V8 requests a collection for each step of it, and
+// that collection is what made a long run's growth ratio read super-linear
+// across a megabyte (#1429). A buffer the scan used under a quarter of is not
+// given back, so an ordinary scan after a hostile one lets it go.
+let spareFrames: Int32Array | undefined;
+let spareEntries: Int32Array | undefined;
+
+/** `buffer` to keep for the next scan, which used `count` records of `fields` int32s, or `undefined` to let it go. */
+const spare = (buffer: Int32Array, count: number, fields: number): Int32Array | undefined =>
+	buffer.length > fields * INITIAL && count * fields * 4 < buffer.length ? undefined : buffer;
+
 /**
  * Scan from `start` (just past the opener) to the matching closer.
  *
@@ -372,13 +394,16 @@ export const scanNested = (
 	inDoubleQuotes = false,
 ): NestedScan => {
 	// The frame stack: `FRAME` int32 fields per frame (`F_*`), `depth` frames
-	// deep. A megabyte of openers is a stack of millions of frames, all live
-	// until the scan ends; held in JS arrays they were most of the scan's
-	// allocation and grew its GC cost faster than the input (#1387). A typed
-	// array's contents sit off the JS heap, where the collector never traces
-	// them.
-	let frames = new Int32Array(FRAME * 16);
+	// deep, `deepest` at most. A megabyte of openers is a stack of millions of
+	// frames, all live until the scan ends; held in JS arrays they were most of
+	// the scan's allocation and grew its GC cost faster than the input (#1387).
+	// A typed array's contents sit off the JS heap, where the collector never
+	// traces them. Every field of a frame is written when it is pushed, so a
+	// reused buffer's old contents are never read.
+	let frames = spareFrames ?? new Int32Array(FRAME * INITIAL);
+	spareFrames = undefined;
 	let depth = 0;
+	let deepest = 0;
 	const kindAt = (at: number): number => frames[at * FRAME + F_KIND] as number;
 	const topKind = (): number => kindAt(depth - 1);
 	const field = (at: number, offset: number): number => frames[at * FRAME + offset] as number;
@@ -405,6 +430,7 @@ export const scanNested = (
 		frames[base + F_QUOTED] = quotedHere ? 1 : 0;
 		frames[base + F_LITERAL] = literal;
 		depth += 1;
+		if (depth > deepest) deepest = depth;
 	};
 	frame(root, start, start, -1, false, inDoubleQuotes && root !== SUBST && root !== BACKTICK, -1);
 	// The substitutions recorded at this level: `ENTRY` int32 fields each
@@ -414,7 +440,8 @@ export const scanNested = (
 	// most never close. Held as objects they were most of the scan's
 	// allocation and grew its GC cost faster than the input (#1429), as the
 	// frame stack's did (#1387).
-	let entries = new Int32Array(ENTRY * 16);
+	let entries = spareEntries ?? new Int32Array(ENTRY * INITIAL);
+	spareEntries = undefined;
 	let entryCount = 0;
 	const quoted: Array<RawSpan> = [];
 	const closers: Array<RawSpan> = [];
@@ -856,6 +883,9 @@ export const scanNested = (
 				});
 			}
 		}
+		// Every entry is read: the buffers go back for the next scan.
+		spareFrames = spare(frames, deepest, FRAME);
+		spareEntries = spare(entries, entryCount, ENTRY);
 		// An arithmetic root that became a substitution or two subshells is
 		// command text, where those quotes were real ones.
 		const keepsQuoted = root === BRACE || (rootArithmetic && !demoted);

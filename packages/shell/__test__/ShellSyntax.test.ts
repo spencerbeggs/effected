@@ -51,6 +51,20 @@ describe("ShellSyntax.parse", () => {
 		assert.strictEqual(source.slice(assignment?.value.start, assignment?.value.end), "1");
 	});
 
+	it("reads nothing a previous parse left in the nested scanner's reused buffers", () => {
+		// Each parse closes `$((1))` as arithmetic, which is not a substitution; the next parse records `$(a)` where
+		// it sat. A field the next parse read without writing would hide `a`, after an ordinary parse and after a
+		// long one that grew the buffers.
+		const bodies = (input: string): ReadonlyArray<string> =>
+			ShellSyntax.parse(input)
+				.substitutions()
+				.map((s) => s.body);
+		for (const before of ["echo $(( $((1)) ))", `echo $(( ${"$((1)) ".repeat(10_000)}))`]) {
+			assert.deepStrictEqual(bodies(before), []);
+			assert.deepStrictEqual(bodies("echo $(( $(a) ))"), ["a"]);
+		}
+	});
+
 	it("reports the joining operator on each segment, None after the last", () => {
 		const script = ShellSyntax.parse("a; b & c | d |& e || f && g\nh");
 		assert.deepStrictEqual(

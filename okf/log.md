@@ -15,6 +15,8 @@
 * Updated config-file
 * Updated package-json
 * Updated @effected/changesets
+* Updated @effected/shell
+* Updated @effected/testing
 
 ## 2026-11-28
 

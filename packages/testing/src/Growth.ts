@@ -42,7 +42,9 @@ const SAMPLING_BUDGET_MS = 1000;
 const HOPELESS = 8;
 /**
  * A first run this many times slower than every later one did its work once and cached it. A compiler warming up
- * does not make a run of five milliseconds or more fifty times faster; a cache does.
+ * does not make a run of five milliseconds or more fifty times faster; a cache does, and so does one pause, such as a
+ * full collection, that lands on that run. So the first run of a fresh `make(size)` is timed too, and only work whose
+ * fresh first run is that slow again is cached.
  */
 const CACHED = 50;
 
@@ -149,11 +151,11 @@ const measure = (
 		smallMs = Math.min(smallMs, fastest(small, smallRepetitions));
 		ratio = largeMs / smallMs;
 		if (!Number.isFinite(ratio) || !(smallMs > 0)) throw new Error(`Growth: ${UNMEASURED}`);
-		for (const [firstMs, laterMs] of [
-			[smallCalibration.firstMs, smallMs],
-			[largeCalibration.firstMs, largeMs],
+		for (const [firstMs, laterMs, size] of [
+			[smallCalibration.firstMs, smallMs, options.from],
+			[largeCalibration.firstMs, largeMs, options.from * factor],
 		] as const) {
-			if (firstMs >= FLOOR_MS && laterMs * CACHED < firstMs) {
+			if (firstMs >= FLOOR_MS && laterMs * CACHED < firstMs && laterMs * CACHED < batch(make(size), 1)) {
 				throw new Error(
 					`Growth: the work is cached after its first run (${firstMs.toFixed(3)} ms, then ${laterMs.toFixed(3)} ms), ` +
 						"so later runs measure the cache and not the work. Build the work so every run does it.",
@@ -236,9 +238,11 @@ const assertOrder = (
  * named `.hostile.test.ts`, which runs it one file at a time.
  *
  * The work `make` returns should return what it computed: its result is kept, so the optimizer cannot drop the
- * call. It must do its work on every run: work cached after the first run is refused, as is a larger size that
- * costs under a quarter of the smaller. `make` is called once more than the two sizes measured, for a warm-up run on an
- * input of its own that takes the process's one-time start-up cost. Choose the smallest `from` whose run does real work, tens of thousands of characters for a scan: a short run is
+ * call. It must do its work on every run: work cached after the first run is refused (a first run fifty times slower
+ * than the later ones, again on a fresh `make(size)`, so one pause on a first run is not taken for a cache), as is a
+ * larger size that costs under a quarter of the smaller. `make` is called once more than the two sizes measured, for
+ * a warm-up run on an input of its own that takes the process's one-time start-up cost, and once more for a size whose
+ * first run looked cached. Choose the smallest `from` whose run does real work, tens of thousands of characters for a scan: a short run is
  * repeated until it can be timed, so a larger input adds no accuracy, and it makes a quadratic regression take
  * minutes to report where a small one fails in seconds.
  */
