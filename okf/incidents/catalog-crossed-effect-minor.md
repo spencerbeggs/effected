@@ -20,8 +20,8 @@ sources:
     resource: ../../packages/pnpm-plugin-effected/CHANGELOG.md
     title: "The 0.19.1, 0.19.2 and 0.19.3 entries (releases #1159, #1163, #1166)"
   - id: sync-script
-    resource: ../../lib/scripts/catalog-sync.ts
-    title: "The sync runs rolldown-pnpm-config upgrade savvy.build.ts --yes"
+    resource: npm:rolldown-pnpm-config@3.1.0
+    title: "The sync runs the rolldown-pnpm-config upgrade step with --yes"
   - id: import-probe
     resource: "Probe 2026-10-31: @effected/jsonc@0.21.0 beside effect@4.1.1 fails at import with: The requested module 'effect' does not provide an export named 'Crypto'"
   - id: savvy-build
@@ -29,10 +29,10 @@ sources:
     title: "The tilde effect catalog"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-01T21:43:51Z
+  at: 2026-11-29T05:57:46Z
 x-okfit-integrity:
   generated:
-    body: 7234e66a32a9e294
+    body: c80450460ece9c8d
 ---
 
 # The catalog sync moved the effect catalog onto Effect 4.1 under a kit built on 4.0
@@ -61,7 +61,7 @@ The caret catalog relied on the advance itself to stop an Effect minor reaching 
 
 The old plugin's 0.19.1 to 0.19.3 releases are to be deprecated on npm by the owner. The plugin continues as `@effected/pnpm-plugin-effected`. While the toolchain still loaded the 4.0.7-built kit, this repository bridged it with a root `.pnpmfile.cjs` `readPackage` hook (see [one resolved effect copy](../conventions/one-resolved-effect-copy.md)). The hook was retired on 2026-11-01 once the toolchain moved onto the 4.1-built kit.
 
-[^sync-script]: `lib/scripts/catalog-sync.ts`
+[^sync-script]: `npm:rolldown-pnpm-config@3.1.0` — `sync`, which runs the upgrade step unattended; at the time a root script ran `upgrade --yes` directly
 [^bot-commit-410]: Commit 216a94cb, 2026-10-29.
 [^bot-commit-411]: Commit 1902d734, 2026-10-31.
 [^releases]: `packages/pnpm-plugin-effected/CHANGELOG.md`, entries 0.19.1 to 0.19.3.

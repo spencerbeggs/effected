@@ -26,6 +26,8 @@
 	},
 	"scripts": {
 		"build": "effected package build",
+		"catalog:check": "rolldown-pnpm-config sync lib/build/pnpm-config.plugin.ts --check",
+		"catalog:sync": "rolldown-pnpm-config sync lib/build/pnpm-config.plugin.ts",
 		"pnpm:export": "cd lib/build && rolldown-pnpm-config export",
 		"pnpm:preview": "cd lib/build && rolldown-pnpm-config preview",
 		"pnpm:up": "rolldown-pnpm-config upgrade lib/build/pnpm-config.plugin.ts",
@@ -33,7 +35,7 @@
 	},
 	"devDependencies": {
 		"@types/node": "catalog:effected:build",
-		"rolldown-pnpm-config": "^3.0.7",
+		"rolldown-pnpm-config": "^3.1.0",
 		"typescript": "catalog:effected:build"
 	},
 	"engines": {

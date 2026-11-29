@@ -13,10 +13,10 @@ sources:
     resource: ../../.github/workflows/catalog-sync.yml
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T16:58:35Z
+  at: 2026-11-29T05:57:46Z
 x-okfit-integrity:
   generated:
-    body: 4066fa0e2880b5d4
+    body: b752660f9ed50940
 ---
 
 # The Catalog Sync check goes RED when it found and fixed drift
@@ -24,7 +24,7 @@ x-okfit-integrity:
 ## What a reader sees
 
 The `Catalog Sync` check run on a pull request reports **failure**, with
-a title like "Catalog was out of date — synced" and a summary naming a
+a title like "Catalog was out of date, synced" and a summary naming a
 commit that was just pushed to `main`.
 
 ## What they would wrongly conclude
@@ -36,9 +36,11 @@ assumes the job failed to do its job.
 ## What is actually true
 
 The check answers "was the catalog correct **at this ref**," not "did the
-automation cope." When `catalog:check` (the read-only gate, run first,
-with `continue-on-error: true` so its exit code survives as a signal)
-finds drift, the job's remediation (`catalog:sync`) runs anyway and
+automation cope." The read-only gate, `sync --check --format json`, runs
+first with `continue-on-error: true`, and the next step reads its JSON:
+`evaluated` (every section could be read) and `drift` (some section has
+findings), never the exit code, since exit 1 means either. When an
+evaluated run finds drift, the job's remediation (`sync`) runs and
 repairs it, committing the fix straight to `main` via
 `createCommitOnBranch`.[^catalog-sync-workflow] The check-run step then
 deliberately reports **failure**, because a run that silently fixes
@@ -67,19 +69,21 @@ neither is a bug:
 Before assuming anything is broken:
 
 1. Read the check run's summary, not just its color. "Catalog was out of
-   date — synced" plus a commit link means the repair already landed —
+   date, synced" plus a commit link means the repair already landed —
    there is nothing further to do except let the next run go green.
 2. If a re-run of the same PR's check still reports red with a *new*
    drift finding, or reports "Catalog check and sync disagree," that is
    the genuinely broken case — the two halves of the job disagreeing
-   means one of them is wrong.
+   means one of them is wrong. "Catalog check could not be evaluated" is
+   not drift either: a setup step, the registry, a pending changeset or
+   the release plan failed, and nothing was synced.
 3. Never read this check's failure as blocking a release by itself: the
    separate `on-build: pnpm catalog:check` gate in
    `.github/workflows/release.yml` is the actual release blocker, and it
    only fails when the catalog is genuinely still wrong at release time,
    not because a prior sync run happened to repair something.
 
-[^catalog-sync-workflow]: `.github/workflows/catalog-sync.yml:5,56,281`
-    — the `branches: [main, changeset-release/main]` trigger, the
-    `ref: main` checkout, and the check-run step's `"Catalog was out of
-    date — synced"` failure branch.
+[^catalog-sync-workflow]: `.github/workflows/catalog-sync.yml` — the
+    job's `if:` on `changeset-release/main`, the `ref: main` checkout,
+    the gate's `evaluated` and `drift` outputs, and the check-run step's
+    "Catalog was out of date, synced" failure branch.

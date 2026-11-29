@@ -116,14 +116,14 @@ pnpm pnpm:up        # move every Effect package to its latest v4 release
 pnpm pnpm:export    # write the catalogs into pnpm-workspace.yaml
 ```
 
-The `effected` catalog is maintained for you. A workflow runs the sync on every push to `main` and opens an auto-merging pull request, so a release you cut is reflected in the catalog without anyone editing it. Two scripts exist if you need to do it locally:
+The `effected` catalog is maintained for you. The Catalog Sync workflow runs the sync on the changesets release pull request and commits it to `main`, so a release you cut is reflected in the catalog without anyone editing it. Two scripts exist if you need to do it locally:
 
 ```bash
-pnpm catalog:check  # read-only: report where the catalog has drifted from the workspace
-pnpm catalog:sync   # rewrite the catalog and write a changeset if anything moved
+pnpm catalog:check  # read-only: report drift, membership, floor, running-list and ripple gaps
+pnpm catalog:sync   # rewrite the catalog and update the running-list changeset if anything moved
 ```
 
-`catalog:sync` touches only `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts` and one fixed-name changeset. Catalog entries hold each package's **next** release, so a pending changeset alone can move an entry — and because `lock-minor` floors peer patches, a first sync normalizing a peer range down by a patch is correct rather than drift.
+Both run `rolldown-pnpm-config sync`, configured by the `sync` block in `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts`. `catalog:sync` touches only that file, the running-list changeset `.changeset/catalog-sync.md`, the derived `.changeset/breaking-floor-*.md` files and a gitignored commit-message file. Catalog entries hold each package's **next** release, so a pending changeset alone can move an entry — and because `lock-minor` floors peer patches, a first sync normalizing a peer range down by a patch is correct rather than drift.
 
 ## Build pipeline
 

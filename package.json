@@ -20,8 +20,8 @@
 	"type": "module",
 	"scripts": {
 		"build": "turbo run build --filter=!docs --log-order=grouped --log-prefix=none",
-		"catalog:check": "tsx lib/scripts/catalog-sync.ts --check",
-		"catalog:sync": "tsx lib/scripts/catalog-sync.ts",
+		"catalog:check": "pnpm --filter '@effected/pnpm-plugin-effected' run catalog:check",
+		"catalog:sync": "pnpm --filter '@effected/pnpm-plugin-effected' run catalog:sync",
 		"changeset:floors": "tsx lib/scripts/breaking-floors.ts",
 		"changeset:floors:check": "tsx lib/scripts/breaking-floors.ts --check",
 		"ci:build": "CI=\"true\" turbo run build --filter=!docs --log-order=grouped --output-logs=full --log-prefix=none",

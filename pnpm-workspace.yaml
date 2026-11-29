@@ -379,6 +379,10 @@ peerDependencyRules:
   allowedVersions:
     tsdown>typescript: ^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta
 permissions:
+  "@rspress/core":
+    skills: false
+  rolldown-pnpm-config:
+    skills: true
   tsdown:
     skills: true
 publicHoistPattern:

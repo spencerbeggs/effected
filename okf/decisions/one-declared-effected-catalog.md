@@ -18,8 +18,8 @@ sources:
     resource: ../../packages/pnpm-plugin-effected/__test__/catalog.test.ts
     title: "The kit and Effect-family describes, and the no-kit-pin assertion in the overrides describe"
   - id: sync-script
-    resource: ../../lib/scripts/catalog-sync.ts
-    title: "catalogMembers counts only @effected/* names"
+    resource: ../../packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts
+    title: "The sync block's members.scope counts only @effected/* names"
   - id: upstream-include
     resource: https://github.com/spencerbeggs/rolldown-pnpm-config/issues/277
     title: "overridesFromCatalogs include patterns, released in rolldown-pnpm-config 2.3.0"
@@ -28,7 +28,7 @@ sources:
     title: "The root workspace's effected and effected:peers catalogs"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-10T04:40:05Z
+  at: 2026-11-29T05:57:46Z
 verified:
   - by: human:spencer
     at: 2026-11-01T21:41:54Z
@@ -40,7 +40,7 @@ verified:
     at: 2026-11-10T04:41:33Z
 x-okfit-integrity:
   generated:
-    body: 6c30c1eac33a67c1
+    body: aec159f007e9e62d
   verified:
     by: human:spencer
     at: 2026-11-10T04:41:33Z
@@ -86,4 +86,4 @@ The module: [pnpm-plugin-effected](../modules/pnpm-plugin-effected.md).
 [^pnpmfile]: `packages/pnpm-plugin-effected/src/pnpmfile.ts`
 [^workspace-yaml]: `pnpm-workspace.yaml`
 [^catalog-test]: `packages/pnpm-plugin-effected/__test__/catalog.test.ts`
-[^sync-script]: `lib/scripts/catalog-sync.ts`
+[^sync-script]: `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts` — the `sync` block, `members.scope: "@effected/*"`

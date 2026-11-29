@@ -10,10 +10,10 @@ sources:
   - id: catalog-sync-workflow
     resource: ../../.github/workflows/catalog-sync.yml
   - id: catalog-sync-script
-    resource: ../../lib/scripts/catalog-sync.ts
+    resource: npm:rolldown-pnpm-config@3.1.0
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T20:09:15Z
+  at: 2026-11-29T05:57:46Z
 verified:
   - by: human:spencer
     at: 2026-10-09T16:29:07Z
@@ -25,7 +25,7 @@ verified:
     at: 2026-11-08T18:25:54Z
 x-okfit-integrity:
   generated:
-    body: 3fbca69a39d3bdef
+    body: 18493c46cc2ecae1
   verified:
     by: human:spencer
     at: 2026-11-08T18:25:54Z
@@ -107,6 +107,6 @@ never the registry or the catalog alone.
 
 [^catalog-sync-workflow]: `.github/workflows/catalog-sync.yml:4-6` — `on:
     pull_request: branches: [main, changeset-release/main]`.
-[^catalog-sync-script]: `lib/scripts/catalog-sync.ts` — the script the
+[^catalog-sync-script]: `npm:rolldown-pnpm-config@3.1.0` — its `sync` command, which the
     workflow runs; see [the catalog-sync CLI](../interfaces/catalog-sync-cli.md)
     for its full command surface.

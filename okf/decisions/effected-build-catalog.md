@@ -21,16 +21,16 @@ sources:
     resource: ../../packages/pnpm-plugin-effected/__test__/catalog.test.ts
     title: "The effected:build describe and the two-catalog consumer view"
   - id: sync-script
-    resource: ../../lib/scripts/catalog-sync.ts
-    title: "SYNC_CATALOG and checkVerdict"
+    resource: ../../packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts
+    title: "The sync block's catalog field"
   - id: silk-build
     resource: "@savvy-web/pnpm-plugin-silk 0.52.0 pnpmfile.mjs, the build catalog and the tsdown>rolldown-plugin-dts override"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-10T21:32:01Z
+  at: 2026-11-29T05:57:46Z
 x-okfit-integrity:
   generated:
-    body: d4ffe27d2ede6283
+    body: 7e118498ef17a4c9
 ---
 
 # The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain
@@ -75,7 +75,7 @@ Some settings stay with silk on purpose:
 - **`allowedDeprecatedVersions`.** No package it names is in the closure.
 - **`ignoreMissing`.** The kit's bundler and tool packages peer `typescript` and `@types/node` as required, so silencing a missing one would hide a build that cannot run.
 
-**The catalog sync never moves it.** The sync manages next-release versions of the kit; a build-chain move is a deliberate upgrade. `catalog-sync.ts` passes `--catalog effected`, to both `--yes` and `--check`, and the upgrade CLI scopes every mode to it from rolldown-pnpm-config 2.4.5, so neither writes nor reports an `effected:build` entry. An undeclared name exits 1 with an `error.kind` of `catalog`, which `checkVerdict` keeps red.[^sync-script] Build-chain entries move through the user-run `pnpm:up`.
+**The catalog sync never moves it.** The sync manages next-release versions of the kit; a build-chain move is a deliberate upgrade. The `sync` block names `catalog: "effected"`, and `rolldown-pnpm-config sync` scopes both the write and `--check` to it, so neither writes nor reports an `effected:build` entry. An undeclared name is an `error` section, which keeps the gate red.[^sync-script] Build-chain entries move through the user-run `pnpm:up`.
 
 This repository consumes it the way it consumes `effected`: `pnpm:export` writes `effected:build` and `effected:build:peers` into the root `pnpm-workspace.yaml`, and the workspace manifests write `catalog:effected:build` and `catalog:effected:build:peers`. The silk `lint`, `test`, `silk` and `docs` catalogs, the silk presets and the silk configDependency stay where they are.
 
@@ -99,4 +99,4 @@ Amends [the one declared effected catalog](one-declared-effected-catalog.md) and
 [^savvy-build]: `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts`
 [^pnpmfile]: `packages/pnpm-plugin-effected/src/pnpmfile.ts`
 [^catalog-test]: `packages/pnpm-plugin-effected/__test__/catalog.test.ts`
-[^sync-script]: `lib/scripts/catalog-sync.ts`
+[^sync-script]: `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts` — the `sync` block
