@@ -2,7 +2,7 @@
 // are encodings of one thing and cannot drift. The field order of `SchemaReport`
 // is the order `RunReport.Json` emits.
 
-import { PipelineFinding, SchemaVersion } from "@effected/schemastore";
+import { KeywordChanges, PipelineFinding, SchemaVersion } from "@effected/schemastore";
 import { Schema, SchemaTransformation } from "effect";
 
 /**
@@ -97,6 +97,15 @@ export class SchemaReport extends Schema.Class<SchemaReport>("SchemaReport")({
 	findings: Schema.Array(PipelineFinding),
 	/** Present when `change` is not `none`. The report always carries it whole; a summary caps what it shows. */
 	diff: Schema.optionalKey(DocumentDiff),
+	/**
+	 * Every keyword-level difference behind `change`, capped at 50 entries with
+	 * `total` counting all of them: present when `change` is `annotations` or
+	 * `contract` and both documents parse. An `annotation` entry is a lost or
+	 * reworded `title`, `description`, `$comment` or declared-family keyword, so
+	 * a run that writes a document under a tolerance that ignores annotations
+	 * still names what it replaced.
+	 */
+	changes: Schema.optionalKey(KeywordChanges),
 }) {}
 
 /**

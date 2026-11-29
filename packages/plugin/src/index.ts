@@ -34,6 +34,7 @@ export {
 	type HostedSchemaVersionsInput,
 	InvalidSchemaVersionError,
 	KeywordFamilies,
+	type KeywordFamily,
 	type OnDrift,
 	type ResolvedSchema,
 	SCHEMASTORE_CATALOG_BASE,

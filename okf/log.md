@@ -37,6 +37,7 @@
 * Updated @effected/workspaces/testing: the repo-shape checks
 * Updated Git failure classification happens once, in one private function
 * Updated Testing standards
+* Updated The effected schema commands: build, check and validate
 
 ## 2026-11-28
 

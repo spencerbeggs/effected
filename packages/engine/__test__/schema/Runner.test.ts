@@ -345,6 +345,74 @@ describe("Runner.run", () => {
 		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Described, PINNED_ID) }))),
 	);
 
+	// The annotation-only case the semantic tolerance writes freely: the report
+	// still names what was replaced, keyword by keyword, in both modes.
+	const Annotated = Schema.Struct({
+		name: Schema.String.annotate({ title: "Name", description: "The name", examples: ["a"] }),
+	});
+	const Titled = Schema.Struct({ name: Schema.String.annotate({ title: "Name", description: "The name" }) });
+
+	it.effect("published + semantic + annotations-only predecessor: written, every lost annotation named", () =>
+		Effect.gen(function* () {
+			const report = yield* Runner.run(twoSchemas(), options("build"));
+			const schema = byId(report, PINNED_ID);
+			assert.strictEqual(schema.change, "annotations");
+			assert.strictEqual(schema.verdict, "write");
+			assert.strictEqual(schema.outcome, "written");
+			assert.deepStrictEqual(plain(schema.changes), {
+				entries: [
+					{ path: "/properties/name/title", keyword: "title", kind: "annotation", change: "removed" },
+					{ path: "/properties/name/description", keyword: "description", kind: "annotation", change: "removed" },
+				],
+				total: 2,
+			});
+		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Titled, PINNED_ID) }))),
+	);
+
+	it.effect("check reports the same annotation changes on a would-write line", () =>
+		Effect.gen(function* () {
+			const report = yield* Runner.run(twoSchemas(), options("check"));
+			const schema = byId(report, PINNED_ID);
+			assert.strictEqual(schema.outcome, "would-write");
+			assert.strictEqual(schema.changes?.total, 2);
+			assert.isTrue(schema.changes?.entries.every((entry) => entry.kind === "annotation"));
+		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Titled, PINNED_ID) }))),
+	);
+
+	it.effect("published + strict + annotations-only predecessor: the drift carries its changes", () =>
+		Effect.gen(function* () {
+			const report = yield* Runner.run(twoSchemas({ drift: "strict" }), options("build"));
+			const schema = byId(report, PINNED_ID);
+			assert.strictEqual(schema.outcome, "drift");
+			assert.deepStrictEqual(
+				schema.changes?.entries.map((entry) => entry.keyword),
+				["title", "description"],
+			);
+		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Titled, PINNED_ID) }))),
+	);
+
+	it.effect("a lost examples is a contract entry, so semantic drifts on it", () =>
+		Effect.gen(function* () {
+			const report = yield* Runner.run(twoSchemas(), options("check"));
+			const schema = byId(report, PINNED_ID);
+			assert.strictEqual(schema.change, "contract");
+			assert.strictEqual(schema.outcome, "drift");
+			assert.deepStrictEqual(
+				schema.changes?.entries.map((entry) => `${entry.change} ${entry.kind} ${entry.keyword}`),
+				["removed annotation title", "removed annotation description", "removed contract examples"],
+			);
+		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Annotated, PINNED_ID) }))),
+	);
+
+	it.effect("an unchanged or created document carries no changes", () =>
+		Effect.gen(function* () {
+			const report = yield* Runner.run(twoSchemas(), options("check"));
+			assert.isUndefined(byId(report, PINNED_ID).changes, "unchanged");
+			assert.strictEqual(byId(report, PLAIN_ID).change, "created");
+			assert.isUndefined(byId(report, PLAIN_ID).changes, "created");
+		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Config, PINNED_ID) }))),
+	);
+
 	// Gate failures are not drift and have no warn-and-write mode: even under
 	// `onDrift: "warn"` nothing is written, and the clean schema in the same
 	// run is held rather than written.

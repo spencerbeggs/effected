@@ -414,6 +414,43 @@ describe("effected schema", () => {
 		}),
 	);
 
+	// The document on disk documents its property; the config no longer does. Semantic tolerance writes that freely,
+	// and the report names every annotation it would replace.
+	const describedSeed: MemoryFileSystemSeed = {
+		...builtSeed,
+		[BASIC_PATH]: emitted(
+			Schema.Struct({ name: Schema.String.annotate({ title: "Name", description: "The name" }) }),
+			BASIC_ID,
+		),
+	};
+
+	it.effect("an annotation-only check lists each lost annotation beneath its would-write line", () =>
+		Effect.gen(function* () {
+			const { code, out } = yield* runCli(schema("check"), { deps, seed: describedSeed });
+			assert.strictEqual(code, 1, "a would-write is stale, as before");
+			const at = out.indexOf(`would write (annotations) ${BASIC_PATH} [policy semantic]`);
+			assert.isAtLeast(at, 0, out.join("\n"));
+			assert.deepStrictEqual(out.slice(at + 1, at + 3), [
+				"  removed title (annotation) at /properties/name/title",
+				"  removed description (annotation) at /properties/name/description",
+			]);
+		}),
+	);
+
+	it.effect("--format=json carries the keyword changes on the schema", () =>
+		Effect.gen(function* () {
+			const { stdoutCalls } = yield* runCli(schema("check", "--format=json"), { deps, seed: describedSeed });
+			const document = JSON.parse(stdoutCalls[0] as string);
+			assert.deepStrictEqual(document.schemas[0].changes, {
+				entries: [
+					{ path: "/properties/name/title", keyword: "title", kind: "annotation", change: "removed" },
+					{ path: "/properties/name/description", keyword: "description", kind: "annotation", change: "removed" },
+				],
+				total: 2,
+			});
+		}),
+	);
+
 	it.effect("--format=json keeps stdout to one document even with a warning in play", () =>
 		Effect.gen(function* () {
 			const { stdoutCalls, err } = yield* runCli(schema("check", "--format=json", "--force"), {

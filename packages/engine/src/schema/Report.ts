@@ -42,17 +42,42 @@ const policyClause = (schema: SchemaReport, report: RunReport): string =>
 const frozenClause = (schema: SchemaReport): string =>
 	schema.frozen.length > 0 ? ` (frozen: ${schema.frozen.join(", ")})` : "";
 
+// How many keyword changes a terminal line lists; the report carries up to its
+// own cap, and `total` counts every one.
+const HUMAN_KEYWORD_CHANGES = 10;
+
+// One line per keyword change beneath a written, would-write or drift line, so
+// a document rewritten under a tolerance that ignores annotations still says
+// which titles and descriptions it lost.
+const keywordChangeLines = (schema: SchemaReport): ReadonlyArray<string> => {
+	if (schema.changes === undefined) {
+		return [];
+	}
+	const shown = schema.changes.entries.slice(0, HUMAN_KEYWORD_CHANGES);
+	const rest = schema.changes.total - shown.length;
+	return [
+		...shown.map(
+			(entry) =>
+				`  ${entry.change} ${entry.keyword} (${entry.kind}${entry.family !== undefined ? `, ${entry.family}` : ""}) at ${entry.path === "" ? "the document root" : entry.path}`,
+		),
+		...(rest > 0 ? [`  … ${rest} more keyword change(s)`] : []),
+	];
+};
+
 const schemaLines = (schema: SchemaReport, report: RunReport): ReadonlyArray<string> => {
 	const suffix = `${policyClause(schema, report)}${frozenClause(schema)}`;
 	switch (schema.outcome) {
 		case "written":
-			return [`written (${schema.change}) ${schema.path}${suffix}`];
+			return [`written (${schema.change}) ${schema.path}${suffix}`, ...keywordChangeLines(schema)];
 		case "unchanged":
 			return [`unchanged ${schema.path}${suffix}`];
 		case "would-write":
-			return [`would write (${schema.change}) ${schema.path}${suffix}`];
+			return [`would write (${schema.change}) ${schema.path}${suffix}`, ...keywordChangeLines(schema)];
 		case "drift":
-			return [`DRIFT ${schema.change}${publishedClause(schema)}${suggestionClause(schema)} — ${schema.path}${suffix}`];
+			return [
+				`DRIFT ${schema.change}${publishedClause(schema)}${suggestionClause(schema)} — ${schema.path}${suffix}`,
+				...keywordChangeLines(schema),
+			];
 		case "held":
 			return [`held (${report.gateFailed ? "gate failed elsewhere" : "drift elsewhere"}) ${schema.path}${suffix}`];
 		case "gate-failed":

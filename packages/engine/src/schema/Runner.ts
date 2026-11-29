@@ -32,6 +32,7 @@ import {
 	CanonicalJson,
 	CatalogEntry,
 	DriftPolicy,
+	DocumentDiff as KeywordDiff,
 	SchemaFileWriteError,
 	SchemaPipeline,
 	SchemaVersioning,
@@ -298,6 +299,21 @@ const documentDiff = (path: string, generated: string, existing: string | undefi
 		hunks,
 		unified: LineDiff.unified(hunks, { before: existing === undefined ? "/dev/null" : path, after: path }),
 	});
+};
+
+// The keyword-level differences behind a classified change, by the same walk
+// that classified it. Absent for a created document (there is no predecessor)
+// and when either side does not parse, which classifies as `contract` with
+// nothing structural to name.
+const keywordChanges = (change: WriteChange, generated: string, existing: string | undefined) => {
+	if ((change !== "annotations" && change !== "contract") || existing === undefined) {
+		return undefined;
+	}
+	const before = decodeJson(existing);
+	const after = decodeJson(generated);
+	return Result.isSuccess(before) && Result.isSuccess(after)
+		? KeywordDiff.changes(before.success, after.success)
+		: undefined;
 };
 
 const CatalogEntries = Schema.Array(CatalogEntry);
@@ -742,6 +758,7 @@ export class Runner {
 					: verdict === "drift"
 						? "drift"
 						: pendingOutcome(check.wouldWrite, refused);
+			const changes = keywordChanges(check.change, check.generated, check.existing);
 			return SchemaReport.make({
 				$id: target.$id,
 				path: target.path,
@@ -756,6 +773,7 @@ export class Runner {
 				...(target.version !== undefined ? { version: target.version } : {}),
 				...(nextVersion !== undefined ? { nextVersion } : {}),
 				...(check.change !== "none" ? { diff: documentDiff(target.path, check.generated, check.existing) } : {}),
+				...(changes !== undefined ? { changes } : {}),
 			});
 		});
 

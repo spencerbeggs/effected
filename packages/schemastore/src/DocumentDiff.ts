@@ -7,7 +7,7 @@
 // Pure — no IO. `SchemaFile` consumes it to answer what changed alongside
 // whether it wrote.
 
-import { Predicate } from "effect";
+import { Option, Predicate, Schema } from "effect";
 import { CanonicalJson } from "./CanonicalJson.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import { KeywordFamilies } from "./KeywordFamilies.js";
@@ -60,145 +60,222 @@ const SCHEMA_KEYWORDS = new Set([
 	"not",
 ]);
 
-// `"contract"` dominates `"annotations"` dominates `"none"`.
-const worst = (left: SchemaChange, right: SchemaChange): SchemaChange => {
-	if (left === "contract" || right === "contract") {
-		return "contract";
-	}
-	if (left === "annotations" || right === "annotations") {
-		return "annotations";
-	}
-	return "none";
-};
-
 const isAnnotationKey = (key: string): boolean => DOCUMENTATION_KEYWORDS.has(key) || KeywordFamilies.isDeclared(key);
+
+type ChangeKind = "annotation" | "contract";
+type ChangeEdit = "added" | "removed" | "changed";
+
+// The one walk behind `classify` and `changes`, so the two cannot disagree:
+// each difference is reported to the sink with the path segments of the
+// location it sits at (a mutable stack, joined only by a sink that keeps the
+// entry), the keyword it sits under, its kind and its edit. A sink answering
+// `true` stops the walk. Every node is visited at most once and the stack is
+// pushed and popped in place, so the walk is linear in the documents' size.
+type Sink = (path: ReadonlyArray<string>, keyword: string, kind: ChangeKind, edit: ChangeEdit) => boolean;
+
+const editOf = (inBefore: boolean): ChangeEdit => (inBefore ? "removed" : "added");
 
 // Compares two nodes standing at a SCHEMA position. Only here is a key read
 // as a keyword — inside `properties`, `enum`, `const` and friends the same
-// text is data, and the descent below never treats it otherwise.
-const compareSchema = (a: unknown, b: unknown, depth: number): SchemaChange => {
+// text is data, and the descent below never treats it otherwise. `keyword` is
+// the keyword this schema sits under, named when the node itself differs.
+const walkSchema = (
+	a: unknown,
+	b: unknown,
+	depth: number,
+	path: Array<string>,
+	keyword: string,
+	sink: Sink,
+): boolean => {
 	if (a === b) {
-		return "none";
+		return false;
 	}
-	if (depth >= MAX_NESTING_DEPTH) {
-		// Past the cap the walk stops distinguishing: a difference of any
-		// kind below here reads as a contract change (the safe direction).
-		return CanonicalJson.equals(a, b) ? "none" : "contract";
+	if (depth >= MAX_NESTING_DEPTH || !Predicate.isObject(a) || !Predicate.isObject(b)) {
+		// Past the cap the walk stops distinguishing: a difference of any kind
+		// below here reads as a contract change (the safe direction). Draft-07
+		// boolean schemas and any non-object leaf compare whole too.
+		return CanonicalJson.equals(a, b) ? false : sink(path, keyword, "contract", "changed");
 	}
-	if (!Predicate.isObject(a) || !Predicate.isObject(b)) {
-		// Draft-07 boolean schemas and any non-object leaf.
-		return CanonicalJson.equals(a, b) ? "none" : "contract";
-	}
-
-	let change: SchemaChange = "none";
 	const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
 	for (const key of keys) {
-		const present = Object.hasOwn(a, key) && Object.hasOwn(b, key);
-		if (!present) {
-			// A keyword added or removed outright: annotation keywords stay
-			// transparent, everything else changes the contract.
-			change = worst(change, isAnnotationKey(key) ? "annotations" : "contract");
-			if (change === "contract") {
-				return "contract";
-			}
-			continue;
-		}
-		const left = a[key];
-		const right = b[key];
-		if (isAnnotationKey(key)) {
-			change = worst(change, CanonicalJson.equals(left, right) ? "none" : "annotations");
-			continue;
-		}
-		if (SCHEMA_MAP_KEYWORDS.has(key)) {
-			change = worst(change, compareSchemaMap(left, right, depth + 1));
-		} else if (SCHEMA_ARRAY_KEYWORDS.has(key)) {
-			change = worst(change, compareSchemaArray(left, right, depth + 1));
-		} else if (SCHEMA_KEYWORDS.has(key)) {
-			change = worst(change, compareSchema(left, right, depth + 1));
-		} else if (key === "items") {
-			change = worst(
-				change,
-				Array.isArray(left) || Array.isArray(right)
-					? compareSchemaArray(left, right, depth + 1)
-					: compareSchema(left, right, depth + 1),
-			);
-		} else if (key === "dependencies") {
-			change = worst(change, compareDependencies(left, right, depth + 1));
-		} else {
-			// Data-position keywords (`type`, `enum`, `const`, `required`,
-			// `default`, `examples`, `$ref`, `$id`, ...) and any unknown key:
-			// compared as opaque values, never descended into.
-			change = worst(change, CanonicalJson.equals(left, right) ? "none" : "contract");
-		}
-		if (change === "contract") {
-			return "contract";
+		path.push(key);
+		const stop = walkKeyword(a, b, key, depth, path, sink);
+		path.pop();
+		if (stop) {
+			return true;
 		}
 	}
-	return change;
+	return false;
 };
 
-const compareSchemaMap = (a: unknown, b: unknown, depth: number): SchemaChange => {
-	if (!Predicate.isObject(a) || !Predicate.isObject(b)) {
-		return CanonicalJson.equals(a, b) ? "none" : "contract";
+const walkKeyword = (
+	a: Record<string, unknown>,
+	b: Record<string, unknown>,
+	key: string,
+	depth: number,
+	path: Array<string>,
+	sink: Sink,
+): boolean => {
+	const inBefore = Object.hasOwn(a, key);
+	if (!inBefore || !Object.hasOwn(b, key)) {
+		// A keyword added or removed outright: annotation keywords stay
+		// transparent, everything else changes the contract.
+		return sink(path, key, isAnnotationKey(key) ? "annotation" : "contract", editOf(inBefore));
 	}
-	let change: SchemaChange = "none";
+	const left = a[key];
+	const right = b[key];
+	if (isAnnotationKey(key)) {
+		return CanonicalJson.equals(left, right) ? false : sink(path, key, "annotation", "changed");
+	}
+	if (SCHEMA_MAP_KEYWORDS.has(key)) {
+		return walkSchemaMap(left, right, depth + 1, path, key, sink);
+	}
+	if (SCHEMA_ARRAY_KEYWORDS.has(key)) {
+		return walkSchemaArray(left, right, depth + 1, path, key, sink);
+	}
+	if (SCHEMA_KEYWORDS.has(key)) {
+		return walkSchema(left, right, depth + 1, path, key, sink);
+	}
+	if (key === "items") {
+		return Array.isArray(left) || Array.isArray(right)
+			? walkSchemaArray(left, right, depth + 1, path, key, sink)
+			: walkSchema(left, right, depth + 1, path, key, sink);
+	}
+	if (key === "dependencies") {
+		return walkDependencies(left, right, depth + 1, path, sink);
+	}
+	// Data-position keywords (`type`, `enum`, `const`, `required`, `default`,
+	// `examples`, `$ref`, `$id`, ...) and any unknown key: compared as opaque
+	// values, never descended into.
+	return CanonicalJson.equals(left, right) ? false : sink(path, key, "contract", "changed");
+};
+
+const walkSchemaMap = (
+	a: unknown,
+	b: unknown,
+	depth: number,
+	path: Array<string>,
+	keyword: string,
+	sink: Sink,
+): boolean => {
+	if (!Predicate.isObject(a) || !Predicate.isObject(b)) {
+		return CanonicalJson.equals(a, b) ? false : sink(path, keyword, "contract", "changed");
+	}
 	const names = new Set([...Object.keys(a), ...Object.keys(b)]);
 	for (const name of names) {
+		path.push(name);
+		const inBefore = Object.hasOwn(a, name);
 		// A property appearing or disappearing is a contract change, whatever
 		// the subschema says.
-		if (!Object.hasOwn(a, name) || !Object.hasOwn(b, name)) {
-			return "contract";
-		}
-		change = worst(change, compareSchema(a[name], b[name], depth + 1));
-		if (change === "contract") {
-			return "contract";
+		const stop =
+			inBefore && Object.hasOwn(b, name)
+				? walkSchema(a[name], b[name], depth + 1, path, keyword, sink)
+				: sink(path, keyword, "contract", editOf(inBefore));
+		path.pop();
+		if (stop) {
+			return true;
 		}
 	}
-	return change;
+	return false;
 };
 
-const compareSchemaArray = (a: unknown, b: unknown, depth: number): SchemaChange => {
+const walkSchemaArray = (
+	a: unknown,
+	b: unknown,
+	depth: number,
+	path: Array<string>,
+	keyword: string,
+	sink: Sink,
+): boolean => {
 	if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
-		return "contract";
+		return sink(path, keyword, "contract", "changed");
 	}
-	let change: SchemaChange = "none";
 	for (const [index, element] of a.entries()) {
-		change = worst(change, compareSchema(element, b[index], depth + 1));
-		if (change === "contract") {
-			return "contract";
+		path.push(String(index));
+		const stop = walkSchema(element, b[index], depth + 1, path, keyword, sink);
+		path.pop();
+		if (stop) {
+			return true;
 		}
 	}
-	return change;
+	return false;
 };
 
 // Draft-07 `dependencies` values are either a schema or an array of
 // property names; the array form is data.
-const compareDependencies = (a: unknown, b: unknown, depth: number): SchemaChange => {
+const walkDependencies = (a: unknown, b: unknown, depth: number, path: Array<string>, sink: Sink): boolean => {
 	if (!Predicate.isObject(a) || !Predicate.isObject(b)) {
-		return CanonicalJson.equals(a, b) ? "none" : "contract";
+		return CanonicalJson.equals(a, b) ? false : sink(path, "dependencies", "contract", "changed");
 	}
-	let change: SchemaChange = "none";
 	const names = new Set([...Object.keys(a), ...Object.keys(b)]);
 	for (const name of names) {
-		if (!Object.hasOwn(a, name) || !Object.hasOwn(b, name)) {
-			return "contract";
-		}
+		path.push(name);
+		const inBefore = Object.hasOwn(a, name);
 		const left = a[name];
 		const right = b[name];
-		change = worst(
-			change,
-			Array.isArray(left) || Array.isArray(right)
+		const stop = !(inBefore && Object.hasOwn(b, name))
+			? sink(path, "dependencies", "contract", editOf(inBefore))
+			: Array.isArray(left) || Array.isArray(right)
 				? CanonicalJson.equals(left, right)
-					? "none"
-					: "contract"
-				: compareSchema(left, right, depth + 1),
-		);
-		if (change === "contract") {
-			return "contract";
+					? false
+					: sink(path, "dependencies", "contract", "changed")
+				: walkSchema(left, right, depth + 1, path, "dependencies", sink);
+		path.pop();
+		if (stop) {
+			return true;
 		}
 	}
-	return change;
+	return false;
 };
+
+// An RFC 6901 JSON pointer over the path segments: `~` and `/` escaped.
+const pointer = (path: ReadonlyArray<string>): string =>
+	path.map((segment) => `/${segment.replaceAll("~", "~0").replaceAll("/", "~1")}`).join("");
+
+const DEFAULT_CHANGE_LIMIT = 50;
+
+/**
+ * One keyword-level difference between two schema documents, as
+ * {@link DocumentDiff.changes} reports it.
+ *
+ * @remarks
+ * `path` is the RFC 6901 JSON pointer of the differing location: the keyword
+ * itself (`/properties/branch/description`), a property added to or removed
+ * from a schema map (`/properties/branch`, keyword `properties`), or a schema
+ * position whose whole value changed (`/additionalProperties`, a Draft-07
+ * boolean schema flipped). `keyword` is the keyword the difference sits under,
+ * empty only when the two document roots are not both objects. `kind` is the
+ * classification {@link DocumentDiff.classify} gives the same difference, so
+ * `"annotation"` entries alone mean `"annotations"` and one `"contract"` entry
+ * means `"contract"`.
+ *
+ * @public
+ */
+export class KeywordChange extends Schema.Class<KeywordChange>("KeywordChange")({
+	/** The RFC 6901 JSON pointer of the differing location. */
+	path: Schema.String,
+	/** The keyword the difference sits under. */
+	keyword: Schema.String,
+	/** `"annotation"` for a documentation keyword, `"contract"` for anything a validator asserts. */
+	kind: Schema.Literals(["annotation", "contract"]),
+	/** `"added"` or `"removed"` when only one side has it, else `"changed"`. */
+	change: Schema.Literals(["added", "removed", "changed"]),
+	/** The declared non-standard family of `keyword`, present only for one. */
+	family: Schema.optionalKey(KeywordFamilies.Family),
+}) {}
+
+/**
+ * Every keyword-level difference between two schema documents, capped: the
+ * first `limit` entries in walk order, and the `total` the walk found.
+ *
+ * @public
+ */
+export class KeywordChanges extends Schema.Class<KeywordChanges>("KeywordChanges")({
+	/** The first differences in walk order, at most the requested limit. */
+	entries: Schema.Array(KeywordChange),
+	/** How many differences the walk found; larger than `entries.length` when the cap cut the list. */
+	total: Schema.Number,
+}) {}
 
 /**
  * Classifies the difference between two emitted schema documents by
@@ -241,7 +318,64 @@ export class DocumentDiff {
 	 * {@link StoreDocument}.
 	 */
 	static classify(existing: unknown, next: unknown): SchemaChange {
-		return compareSchema(existing, next, 0);
+		let change: SchemaChange = "none";
+		walkSchema(existing, next, 0, [], "", (_path, _keyword, kind) => {
+			// `"contract"` dominates `"annotations"`, so the first one settles it.
+			change = kind === "contract" ? "contract" : "annotations";
+			return kind === "contract";
+		});
+		return change;
+	}
+
+	/**
+	 * Every keyword-level difference between two emitted document values, by
+	 * the same walk {@link DocumentDiff.classify} runs, so each entry's `kind`
+	 * is the classification of that difference.
+	 *
+	 * @remarks
+	 * The list is capped at `options.limit` entries (default `50`) and
+	 * `total` counts every difference, so a regenerated document cannot make
+	 * a report unbounded; the walk is linear in the documents' size either
+	 * way. Entries come in walk order: object keys in the order they first
+	 * appear, the existing document's before the next one's. A `limit` that
+	 * is not a non-negative integer throws `RangeError`: it is a caller's
+	 * mistake, not input.
+	 *
+	 * @example
+	 * ```ts
+	 * import { DocumentDiff } from "@effected/schemastore";
+	 *
+	 * const before = { type: "object", properties: { name: { type: "string", title: "Name", examples: ["a"] } } };
+	 * const after = { type: "object", properties: { name: { type: "string" } } };
+	 *
+	 * console.log(DocumentDiff.changes(before, after).entries.map((entry) => `${entry.change} ${entry.kind} ${entry.path}`));
+	 * // => ["removed annotation /properties/name/title", "removed contract /properties/name/examples"]
+	 * ```
+	 */
+	static changes(existing: unknown, next: unknown, options?: { readonly limit?: number }): KeywordChanges {
+		const limit = options?.limit ?? DEFAULT_CHANGE_LIMIT;
+		if (!Number.isInteger(limit) || limit < 0) {
+			throw new RangeError(`DocumentDiff.changes: limit must be a non-negative integer, got ${limit}`);
+		}
+		const entries: Array<KeywordChange> = [];
+		let total = 0;
+		walkSchema(existing, next, 0, [], "", (path, keyword, kind, change) => {
+			total += 1;
+			if (entries.length < limit) {
+				const family = KeywordFamilies.familyOf(keyword);
+				entries.push(
+					KeywordChange.make({
+						path: pointer(path),
+						keyword,
+						kind,
+						change,
+						...(Option.isSome(family) ? { family: family.value } : {}),
+					}),
+				);
+			}
+			return false;
+		});
+		return KeywordChanges.make({ entries, total });
 	}
 
 	/**

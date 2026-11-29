@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { Option } from "effect";
 import { KeywordFamilies } from "../src/index.js";
 
 describe("KeywordFamilies", () => {
@@ -50,6 +51,23 @@ describe("KeywordFamilies", () => {
 			"x-aida-foo",
 		]) {
 			assert.isFalse(KeywordFamilies.isDeclared(key), key);
+		}
+	});
+
+	it("names the family of each declared key and none for any other, agreeing with isDeclared", () => {
+		const cases: ReadonlyArray<readonly [string, string | undefined]> = [
+			["markdownDescription", "vscode"],
+			["x-taplo-info", "taplo"],
+			["x-tombi-toml-version", "tombi"],
+			["x-intellij-html-description", "intellij"],
+			["x-ai-hint", "ai"],
+			["x-ai", undefined],
+			["description", undefined],
+			["type", undefined],
+		];
+		for (const [key, family] of cases) {
+			assert.strictEqual(Option.getOrUndefined(KeywordFamilies.familyOf(key)), family, key);
+			assert.strictEqual(KeywordFamilies.isDeclared(key), family !== undefined, key);
 		}
 	});
 });

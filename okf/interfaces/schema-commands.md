@@ -26,10 +26,10 @@ sources:
     resource: ../../packages/schemastore/src/SchemaPipeline.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T06:55:47Z
+  at: 2026-11-29T19:18:13Z
 x-okfit-integrity:
   generated:
-    body: 51439ce904e44038
+    body: f6564158fa5b5551
 ---
 
 # The effected schema commands: build, check and validate
@@ -304,13 +304,22 @@ plus `catalog: { slice?, merged? }`, `orphaned`, and the run's
 line diff, the hunks and the same hunks as git-style unified text, with both sides
 in the canonical layout so a space-formatted repository does not see every line
 changed. A `check` or `build` that refused a write carries the generated text, so
-the diff exists for a document that was not written.
+the diff exists for a document that was not written. A document whose `change` is
+`annotations` or `contract`, with both sides parsing, also carries `changes`:
+`DocumentDiff.changes` from the library, run by the same walk that classified it,
+one `{ path, keyword, kind, change, family? }` entry per difference (`kind`
+`annotation` or `contract`, `change` `added`, `removed` or `changed`), capped at 50
+with `total` counting all of them. That is how a lost `title` or `description` is
+named even when the policy writes it without asking.
 
 - **Human** (default for a person and for CI): one line per schema (`written
   (contract)`, `unchanged`, `would write (annotations)`, `DRIFT contract at
   published 1.2 → suggest 1.3`, `held (drift elsewhere)`), advisory findings
   beneath, one line per catalog file, one per orphaned document, each changed
-  document's coloured diff capped per schema with a `… N more lines` tail, and a
+  document's coloured diff capped per schema with a `… N more lines` tail, up to
+  ten keyword changes under each `written`, `would write` and `DRIFT` line
+  (`removed description (annotation) at /properties/name/description`, then
+  `… N more keyword change(s)`), and a
   summary line whose `drift` count is verdict-based. At an interactive terminal a
   live view shows one row per schema turning into its verdict; Ink and React load
   only then, never for an agent, CI or piped run.

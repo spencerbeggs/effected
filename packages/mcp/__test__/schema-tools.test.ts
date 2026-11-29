@@ -158,6 +158,50 @@ describe("schema tools", () => {
 		}).pipe(Effect.scoped),
 	);
 
+	it.effect("schema_check names each annotation-only change in the result, keeping verdict stale", () =>
+		Effect.gen(function* () {
+			const Documented = Schema.Struct({ name: Schema.String.annotate({ title: "Name", description: "The name" }) });
+			const { harness } = yield* serve({
+				seed: { [`${ROOT}/pnpm-workspace.yaml`]: "", [CONFIG_PATH]: "", [DOC_PATH]: emitted(Documented) },
+				config: configOf(Fixture),
+			});
+			const result = resultOf(yield* harness.callTool("schema_check", {}));
+			assert.strictEqual(result.isError ?? false, false);
+			const run = result.structuredContent as unknown as {
+				readonly verdict: string;
+				readonly report: { readonly schemas: ReadonlyArray<{ readonly change: string; readonly changes?: unknown }> };
+			};
+			assert.strictEqual(run.verdict, "stale");
+			assert.strictEqual(run.report.schemas[0]?.change, "annotations");
+			assert.deepStrictEqual(run.report.schemas[0]?.changes, {
+				entries: [
+					{ path: "/properties/name/title", keyword: "title", kind: "annotation", change: "removed" },
+					{ path: "/properties/name/description", keyword: "description", kind: "annotation", change: "removed" },
+				],
+				total: 2,
+			});
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("the keyword changes are capped while the diff is not", () =>
+		Effect.gen(function* () {
+			const fields = (prefix: string) =>
+				Object.fromEntries(Array.from({ length: 80 }, (_, index) => [`${prefix}${index}`, Schema.String]));
+			const { harness } = yield* serve({
+				seed: {
+					[`${ROOT}/pnpm-workspace.yaml`]: "",
+					[CONFIG_PATH]: "",
+					[DOC_PATH]: emitted(Schema.Struct(fields("old"))),
+				},
+				config: configOf(Schema.Struct(fields("new"))),
+			});
+			const run = runOf(resultOf(yield* harness.callTool("schema_check", {})));
+			const changes = (run.report.schemas[0] as { readonly changes?: { entries: unknown[]; total: number } }).changes;
+			assert.lengthOf(changes?.entries ?? [], 50);
+			assert.isAbove(changes?.total ?? 0, 50);
+		}).pipe(Effect.scoped),
+	);
+
 	it.effect("a drift result carries the full diff, uncapped", () =>
 		Effect.gen(function* () {
 			const fields = (prefix: string) =>

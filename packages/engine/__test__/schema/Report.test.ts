@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { SchemaVersion } from "@effected/schemastore";
-import { PipelineFinding } from "@effected/schemastore";
+import { KeywordChange, KeywordChanges, PipelineFinding } from "@effected/schemastore";
 import { Schema } from "effect";
 import { Report } from "../../src/schema/Report.js";
 import { CatalogReport, DocumentDiff, RunReport, SchemaReport } from "../../src/schema/RunReport.js";
@@ -267,6 +267,48 @@ const blockedCheck = RunReport.make({
 	wrote: false,
 });
 
+// ── Fixture: keyword changes under a written, would-write and drift line ─────
+
+const lostAnnotations = KeywordChanges.make({
+	entries: [
+		KeywordChange.make({ path: "/properties/branch/title", keyword: "title", kind: "annotation", change: "removed" }),
+		KeywordChange.make({
+			path: "/properties/branch/x-ai-hint",
+			keyword: "x-ai-hint",
+			kind: "annotation",
+			change: "changed",
+			family: "ai",
+		}),
+	],
+	total: 2,
+});
+
+const annotationsSchema = (outcome: "written" | "would-write" | "drift", changes: KeywordChanges) =>
+	SchemaReport.make({
+		$id: "https://example.com/schemas/config.json",
+		path: "schemas/config.json",
+		name: "config",
+		published: false,
+		change: "annotations",
+		verdict: outcome === "drift" ? "drift" : "write",
+		policy: "semantic",
+		outcome,
+		findings: [],
+		frozen: [],
+		changes,
+	});
+
+const keywordRun = (mode: "build" | "check", schema: SchemaReport) =>
+	RunReport.make({
+		mode,
+		configPath: "schemastore.config.ts",
+		onDrift: "error",
+		schemas: [schema],
+		drifted: schema.verdict === "drift",
+		gateFailed: false,
+		wrote: schema.outcome === "written",
+	});
+
 describe("Report.human", () => {
 	it("renders an orphaned slice and a blocked merge with one line per problem", () => {
 		assert.deepStrictEqual(Report.human(blockedCheck), [
@@ -363,6 +405,42 @@ describe("Report.human", () => {
 		]);
 	});
 
+	it("lists each keyword change beneath a written, would-write and drift line", () => {
+		const beneath = [
+			"  removed title (annotation) at /properties/branch/title",
+			"  changed x-ai-hint (annotation, ai) at /properties/branch/x-ai-hint",
+		];
+		assert.deepStrictEqual(
+			Report.human(keywordRun("build", annotationsSchema("written", lostAnnotations))).slice(0, 3),
+			["written (annotations) schemas/config.json [policy semantic]", ...beneath],
+		);
+		assert.deepStrictEqual(
+			Report.human(keywordRun("check", annotationsSchema("would-write", lostAnnotations))).slice(0, 3),
+			["would write (annotations) schemas/config.json [policy semantic]", ...beneath],
+		);
+		assert.deepStrictEqual(Report.human(keywordRun("check", annotationsSchema("drift", lostAnnotations))).slice(0, 3), [
+			"DRIFT annotations — schemas/config.json [policy semantic]",
+			...beneath,
+		]);
+	});
+
+	it("caps the keyword lines and counts the rest", () => {
+		const many = KeywordChanges.make({
+			entries: Array.from({ length: 50 }, (_, index) =>
+				KeywordChange.make({
+					path: `/properties/p${index}/description`,
+					keyword: "description",
+					kind: "annotation",
+					change: "removed",
+				}),
+			),
+			total: 120,
+		});
+		const lines = Report.human(keywordRun("build", annotationsSchema("written", many)));
+		assert.strictEqual(lines.filter((line) => line.startsWith("  removed description")).length, 10);
+		assert.include(lines, "  … 110 more keyword change(s)");
+	});
+
 	it("renders one line per orphaned document, before the summary", () => {
 		assert.deepStrictEqual(Report.human(orphanedCheck), [
 			"unchanged schemas/plain.json [policy semantic]",
@@ -412,6 +490,25 @@ describe("Report.warnings", () => {
 });
 
 describe("Report.json", () => {
+	it("carries keyword changes on the schema", () => {
+		const document = JSON.parse(Report.json(keywordRun("check", annotationsSchema("would-write", lostAnnotations))));
+		assert.deepStrictEqual(document.schemas[0].changes, {
+			entries: [
+				{ path: "/properties/branch/title", keyword: "title", kind: "annotation", change: "removed" },
+				{
+					path: "/properties/branch/x-ai-hint",
+					keyword: "x-ai-hint",
+					kind: "annotation",
+					change: "changed",
+					family: "ai",
+				},
+			],
+			total: 2,
+		});
+		const decoded = Schema.decodeUnknownSync(RunReport.Json)(document);
+		assert.strictEqual(decoded.schemas[0]?.changes?.total, 2);
+	});
+
 	it("round-trips the clean build", () => {
 		const doc = JSON.parse(Report.json(cleanBuild)) as Record<string, unknown>;
 		assert.strictEqual(doc.mode, "build");
