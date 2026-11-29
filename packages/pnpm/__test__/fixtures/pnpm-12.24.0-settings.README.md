@@ -1,8 +1,8 @@
-# pnpm 12.20.0 settings inventory
+# pnpm 12.24.0 settings inventory
 
-`pnpm-12.20.0-settings.json` lists every setting pnpm 12.20.0 reads from a
+`pnpm-12.24.0-settings.json` lists every setting pnpm 12.24.0 reads from a
 settings source, extracted from the pnpm source vendored at `.repos/pnpm`,
-pinned to tag `v12.20.0`. The coverage tests in `__test__/settings/` hold the
+pinned to tag `v12.24.0`. The coverage tests in `__test__/settings/` hold the
 `@effected/pnpm/settings` catalog to it: same names, same locations, same
 documentation anchors.
 
@@ -50,11 +50,15 @@ Each setting's `locations` are derived per source, not copied from docs:
   `PROJECT_MANIFEST_SKIPPED_KEYS` (`crates/config/src/refused_keys.rs`) and
   `_auth`, whose doc comment in `settings.rs` says it is honoured only from the
   global `config.yaml`.
+- `workspace` also excludes a field a `reject_committed_<field>` function in
+  `crates/config/src/workspace_yaml/validation.rs` refuses: a
+  `pnpm-workspace.yaml` that sets `editor` fails to load, since it names the
+  program `pnpm edit` runs.
 - `global` — a `MachineSettings` field, or a `WorkspaceSettings` field that the
-  four `clear_workspace_*_fields` functions in
-  `crates/config/src/workspace_yaml/workspace_scope.rs` do not reset (pnpm 12
-  parses the global file as `WorkspaceSettings` and then calls
-  `clear_workspace_only_fields`).
+  four `clear_workspace_*_fields` groups of the `define_workspace_only_groups!`
+  invocation in `crates/config/src/workspace_yaml/workspace_scope.rs` do not
+  list (pnpm 12 parses the global file as `WorkspaceSettings` and then calls
+  `clear_workspace_only_fields`, which runs the four).
 - `npmrc` — `registry` plus the keys `apply_network_key` matches in
   `crates/config/src/npmrc_auth/ini.rs`, mapped from kebab-case to camelCase.
   The TLS and credential keys (`ca`, `cafile`, `cert`, `key`, `_authToken`, …)
@@ -102,18 +106,29 @@ order, from:
    `cli/publish#publishbranch`). The link's path becomes the page, relative to
    the docs root; `a / b / c` labels name each setting, and a dotted label
    (`audit.level`) anchors its parent.
-2. The `### ` headings of `docs/npmrc.md` and `docs/config-includes.md` that
-   name a setting (`npmrc#_auth`, `config-includes#bootconfig`).
-3. `PUBLISHED_ONLY` in the extractor: five headings on pnpm.io pages the sparse
-   checkout does not vendor (`cli/patch`, `cli/publish`, `cli/deploy`,
-   `catalogs`), read from the published site. The extraction fails when one of
-   them becomes derivable from the vendored docs or names no setting.
+2. The headings (`##` to `######`, outside code fences) of every other page
+   under `docs/`, in path order, that name a setting (`npmrc#_auth`,
+   `config-includes#bootconfig`, `cli/patch#allowunusedpatches`). Heading ids
+   are slugged page-wide across levels. Three pages are skipped because their
+   headings name another document's fields with a setting's spelling:
+   `lockfile-format` (the lockfile's `catalogs` and `packages`), `package_json`
+   and `migration-v11` (pnpm 11's settings).
+3. `DEFINED_UNDER` in the extractor: `catalog` and `catalogs`, whose defining
+   sections in `catalogs.md` carry headings not named for them
+   (`catalogs#default-catalog`, `catalogs#named-catalogs`). This outranks
+   `catalog`'s dotted sub-heading `catalog.defaultSaveTarget`, which documents
+   only one option of its section form. The extraction fails when that heading
+   leaves the vendored page, or when the setting gains a heading of its own.
+
+The whole `docs/` tree is vendored, so no anchor is read from the published
+site.
 
 A setting anchored this way is `documented: true` without `docsDefault` or
-`docsType`. Only a heading named for the setting counts: a `--flag` heading or
-a mention in body text does not. A setting no heading names, such as a
-deprecated spelling (`auditLevel`) or a setting documented only as a flag
-(`offline`), has an empty anchor, which the catalog reads as `None`.
+`docsType`. Only a heading named for the setting counts: a `--flag` heading, a
+hook heading (`hooks.updateConfig(config)`) or a mention in body text does not.
+A setting no heading names, such as a deprecated spelling (`auditLevel`) or a
+setting documented only as a flag (`offline`) or in body text (`editor`, on
+`cli/edit`), has an empty anchor, which the catalog reads as `None`.
 
 `docsDefault` and `docsType` are the `* Default:` and `* Type:` bullets of the
 heading, verbatim, when it has them.

@@ -87,6 +87,7 @@ describe("anchor", () => {
 			"bail",
 			"changedFilesIgnorePattern",
 			"configDependencies",
+			"editor",
 			"gitChecks",
 			"gitTagVersion",
 			"ignoreWorkspace",

@@ -28,7 +28,7 @@ pin that, over source and the built `index.js`, counting any `@effected/pnpm/*` 
 `ae-forgotten-export` suppression scoped to `settings.d.ts`, made safe by
 `__test__/settings/declarations.test.ts` over the built declarations.
 
-The catalog is held to `__test__/fixtures/pnpm-12.20.0-settings.json`, which
+The catalog is held to `__test__/fixtures/pnpm-12.24.0-settings.json`, which
 `scripts/extract-pnpm-settings.mts` extracts from `.repos/pnpm` (method in the
 fixture README; `node scripts/extract-pnpm-settings.mts --check` from this
 directory reports staleness). After re-pinning `.repos/pnpm`, regenerate it and

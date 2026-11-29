@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T05:57:46Z
+  at: 2026-11-29T16:49:47Z
 x-okfit-integrity:
   generated:
-    body: 5fc9a463705b2977
+    body: 0c961222daedc045
 ---
 
 # workspace
@@ -52,7 +52,7 @@ Biome, commitlint, lint-staged and markdownlint all take their presets from `@sa
 
 ## Vendored source
 
-`.repos/` holds read-only vendored sources as sparse git submodules, declared in `.gitmodules` and described by the `.repos/config.json` manifest (url, ref, purpose, sparse paths, orientation notes) — see [the vendored-repos manifest interface](../interfaces/vendored-repos-manifest.md). `.repos/effect` is the load-bearing entry, pinned to the release tag matching the lockfile's resolved `effect` rather than tracking `main` — see [vendored Effect is pinned to the catalog tag](../decisions/vendored-effect-pinned-to-catalog-tag.md). `.repos/pnpm` is the read-only pnpm 12 source pinned to the repo's `devEngines` pnpm (`v12.20.0`), sparse to the config, versioning, workspace and lockfile crates plus the settings docs: the authority for `@effected/pnpm`'s settings catalog, versioning schema and lockfile grammar. The rest are port bases and oracles for the `markdown` package.
+`.repos/` holds read-only vendored sources as sparse git submodules, declared in `.gitmodules` and described by the `.repos/config.json` manifest (url, ref, purpose, sparse paths, orientation notes) — see [the vendored-repos manifest interface](../interfaces/vendored-repos-manifest.md). `.repos/effect` is the load-bearing entry, pinned to the release tag matching the lockfile's resolved `effect` rather than tracking `main` — see [vendored Effect is pinned to the catalog tag](../decisions/vendored-effect-pinned-to-catalog-tag.md). `.repos/pnpm` is the read-only pnpm 12 source pinned to the repo's `devEngines` pnpm (`v12.24.0`), sparse to the config, versioning, workspace and lockfile crates plus the whole `docs/` tree: the authority for `@effected/pnpm`'s settings catalog, versioning schema and lockfile grammar. The rest are port bases and oracles for the `markdown` package.
 
 The checkout is **sparse**: for `.repos/effect`, only `packages/effect` (the v4 export authority), `packages/vitest` (the `@effect/vitest` reference implementation) and `migration`, `ai-docs`, `LLMS.md`, `MIGRATION.md` (the rename evidence for the plugin's evidence ladder) are materialized.
 

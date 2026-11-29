@@ -1,6 +1,6 @@
 {
-	"pnpm": "12.20.0",
-	"tag": "v12.20.0",
+	"pnpm": "12.24.0",
+	"tag": "v12.24.0",
 	"settings": [
 		{
 			"name": "_auth",
@@ -11,6 +11,19 @@
 			],
 			"documented": true,
 			"anchor": "npmrc#_auth"
+		},
+		{
+			"name": "access",
+			"source": "WorkspaceSettings",
+			"rustType": "Option<String>",
+			"locations": [
+				"workspace",
+				"global",
+				"env"
+			],
+			"envFormat": "text",
+			"documented": true,
+			"anchor": "cli/publish#access"
 		},
 		{
 			"name": "addMissingPeerTypes",
@@ -32,7 +45,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -57,7 +69,6 @@
 			"rustType": "Option<BTreeMap<String, String>>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -81,8 +92,7 @@
 			"source": "WorkspaceSettings",
 			"rustType": "Option<AuditSettings>",
 			"locations": [
-				"workspace",
-				"global"
+				"workspace"
 			],
 			"documented": true,
 			"anchor": "cli/audit#auditlevel"
@@ -93,7 +103,6 @@
 			"rustType": "Option<AuditConfig>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -106,7 +115,6 @@
 			"rustType": "Option<AuditLevel>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "jsonOrText",
@@ -174,6 +182,7 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
+				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -219,7 +228,7 @@
 		{
 			"name": "catalog",
 			"source": "WorkspaceSettings",
-			"rustType": "Option<IndexMap<String, String>>",
+			"rustType": "Option<pnpm_workspace::map_settings::DefaultCatalog<IndexMap<String, String>>>",
 			"locations": [
 				"workspace"
 			],
@@ -232,7 +241,6 @@
 			"rustType": "Option<CatalogMode>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "jsonOrText",
@@ -246,8 +254,7 @@
 			"source": "WorkspaceSettings",
 			"rustType": "Option<bool>",
 			"locations": [
-				"workspace",
-				"global"
+				"workspace"
 			],
 			"documented": true,
 			"anchor": "settings/other#catalogprune",
@@ -310,8 +317,7 @@
 			"source": "WorkspaceSettings",
 			"rustType": "Option<bool>",
 			"locations": [
-				"workspace",
-				"global"
+				"workspace"
 			],
 			"documented": false,
 			"anchor": ""
@@ -443,7 +449,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -464,6 +469,19 @@
 			"anchor": "settings/node-modules#dlxcachemaxage",
 			"docsDefault": "**1440** (1 day in minutes)",
 			"docsType": "**number**"
+		},
+		{
+			"name": "editor",
+			"source": "WorkspaceSettings",
+			"rustType": "Option<Option<String>>",
+			"triState": true,
+			"locations": [
+				"global",
+				"env"
+			],
+			"envFormat": "text",
+			"documented": false,
+			"anchor": ""
 		},
 		{
 			"name": "embedReadme",
@@ -515,7 +533,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -545,6 +562,7 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
+				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -588,7 +606,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -837,6 +854,16 @@
 			"docsType": "**path**"
 		},
 		{
+			"name": "globalPackagesConfig",
+			"source": "MachineSettings",
+			"rustType": "Option<Box<WorkspaceSettings>>",
+			"locations": [
+				"global"
+			],
+			"documented": true,
+			"anchor": "configuring#settings-for-global-packages"
+		},
+		{
 			"name": "globalPnpmfile",
 			"source": "WorkspaceSettings",
 			"rustType": "Option<String>",
@@ -1026,7 +1053,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -1039,7 +1065,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -1064,7 +1089,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -1234,7 +1258,6 @@
 			"rustType": "Option<String>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "text",
@@ -1388,8 +1411,7 @@
 			"source": "WorkspaceSettings",
 			"rustType": "Option<bool>",
 			"locations": [
-				"workspace",
-				"global"
+				"workspace"
 			],
 			"documented": true,
 			"anchor": "settings/dependency-resolution#minimumreleaseageexcludeprune",
@@ -1523,7 +1545,7 @@
 			"documented": true,
 			"anchor": "settings/node-modules#nodelinker",
 			"docsDefault": "**isolated**",
-			"docsType": "**isolated**, **hoisted**, **pnp**, **loaded**, or a loaded-linker object"
+			"docsType": "**isolated**, **hoisted**, **pnp**, **loaded**, or a linker object"
 		},
 		{
 			"name": "nodeOptions",
@@ -1677,7 +1699,7 @@
 		{
 			"name": "overrides",
 			"source": "WorkspaceSettings",
-			"rustType": "Option<IndexMap<String, String>>",
+			"rustType": "Option<pnpm_workspace::map_settings::Rules<IndexMap<String, String>>>",
 			"locations": [
 				"workspace",
 				"env"
@@ -1764,7 +1786,6 @@
 			"rustType": "Option<String>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "text",
@@ -1777,7 +1798,6 @@
 			"rustType": "Option<PeerDependencyRules>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -1790,7 +1810,6 @@
 			"rustType": "Option<u64>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -1814,7 +1833,7 @@
 		{
 			"name": "permissions",
 			"source": "WorkspaceSettings",
-			"rustType": "Option<IndexMap<String, PackagePermissions>>",
+			"rustType": "Option<pnpm_workspace::map_settings::Rules<IndexMap<String, PackagePermissions>>>",
 			"locations": [
 				"workspace"
 			],
@@ -2060,6 +2079,20 @@
 			"docsType": "**Boolean**"
 		},
 		{
+			"name": "referenceTime",
+			"source": "WorkspaceSettings",
+			"rustType": "Option<String>",
+			"locations": [
+				"workspace",
+				"env"
+			],
+			"envFormat": "text",
+			"documented": true,
+			"anchor": "settings/dependency-resolution#referencetime",
+			"docsDefault": "**undefined**",
+			"docsType": "**String** (an RFC 3339 timestamp)"
+		},
+		{
 			"name": "registries",
 			"source": "WorkspaceSettings",
 			"rustType": "Option<IndexMap<String, RegistryEntry>>",
@@ -2144,7 +2177,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -2291,7 +2323,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -2416,8 +2447,7 @@
 			"source": "WorkspaceSettings",
 			"rustType": "Option<SkillsSettings>",
 			"locations": [
-				"workspace",
-				"global"
+				"workspace"
 			],
 			"documented": true,
 			"anchor": "settings/build#skillsdirs"
@@ -2494,7 +2524,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -2552,7 +2581,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -2727,8 +2755,7 @@
 			"source": "WorkspaceSettings",
 			"rustType": "Option<bool>",
 			"locations": [
-				"workspace",
-				"global"
+				"workspace"
 			],
 			"documented": true,
 			"anchor": "settings/dependency-resolution#trustpolicyexcludeprune",
@@ -2770,8 +2797,7 @@
 			"source": "WorkspaceSettings",
 			"rustType": "Option<UpdateSettings>",
 			"locations": [
-				"workspace",
-				"global"
+				"workspace"
 			],
 			"documented": true,
 			"anchor": "settings/dependency-resolution#update"
@@ -2782,7 +2808,6 @@
 			"rustType": "Option<UpdateConfig>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -2922,7 +2947,6 @@
 			"rustType": "Option<bool>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",
@@ -2947,12 +2971,26 @@
 			"docsType": "**project**, **global**"
 		},
 		{
+			"name": "warnUnusedOverrides",
+			"source": "WorkspaceSettings",
+			"rustType": "Option<bool>",
+			"locations": [
+				"workspace",
+				"global",
+				"env"
+			],
+			"envFormat": "json",
+			"documented": true,
+			"anchor": "settings/dependency-resolution#warnunusedoverrides",
+			"docsDefault": "**true**",
+			"docsType": "**Boolean**"
+		},
+		{
 			"name": "workspaceConcurrency",
 			"source": "WorkspaceSettings",
 			"rustType": "Option<i32>",
 			"locations": [
 				"workspace",
-				"global",
 				"env"
 			],
 			"envFormat": "json",

@@ -1,14 +1,14 @@
 // Extracts the pnpm 12 settings inventory from the vendored pnpm source at
-// .repos/pnpm (pinned to v12.20.0) into
-// __test__/fixtures/pnpm-12.20.0-settings.json. Never shipped: it exists so the
+// .repos/pnpm (pinned to v12.24.0, the whole docs/ tree vendored) into
+// __test__/fixtures/pnpm-12.24.0-settings.json. Never shipped: it exists so the
 // fixture the coverage test reads can be re-derived after a re-pin. Run from the
 // package directory: `node scripts/extract-pnpm-settings.mts` (`--check` exits 1
 // when the committed fixture differs from a fresh extraction).
 //
 // The method, and why each source answers what it answers, is in
-// __test__/fixtures/pnpm-12.20.0-settings.README.md.
+// __test__/fixtures/pnpm-12.24.0-settings.README.md.
 
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,7 +16,7 @@ const PACKAGE = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const PNPM = resolve(PACKAGE, "../../.repos/pnpm/pnpm");
 const CONFIG = join(PNPM, "crates/config/src");
 const DOCS = join(PNPM, "docs/settings");
-const FIXTURE = join(PACKAGE, "__test__/fixtures/pnpm-12.20.0-settings.json");
+const FIXTURE = join(PACKAGE, "__test__/fixtures/pnpm-12.24.0-settings.json");
 
 const read = (path: string): string => readFileSync(path, "utf8");
 
@@ -43,7 +43,8 @@ const fieldsOf = (body: string): ReadonlyArray<Field> => {
 	let rename: string | undefined;
 	let skip = false;
 	let triState = false;
-	for (const line of body.split("\n")) {
+	// A long field type wraps onto the next line (`pub permissions:\n        Option<...>,`).
+	for (const line of body.replace(/^(\s*pub \w+:)\s*\n\s*/gm, "$1 ").split("\n")) {
 		const attribute = line.match(/^\s*#\[serde\((.*)\)\]/);
 		if (attribute !== null) {
 			const args = attribute[1] ?? "";
@@ -64,14 +65,20 @@ const fieldsOf = (body: string): ReadonlyArray<Field> => {
 	return fields;
 };
 
-/** `self.<field> = None;` lines of the named functions: the fields the global config.yaml clears. */
-const clearedFields = (text: string, functions: ReadonlyArray<string>): Set<string> => {
+/**
+ * The fields the global config.yaml clears: the field lists of the named groups
+ * in the `define_workspace_only_groups! { <fn> { <field>, ... } ... }`
+ * invocation, which generates each `<fn>` as `self.<field> = None;` lines.
+ */
+const clearedFields = (text: string, groups: ReadonlyArray<string>): Set<string> => {
+	const start = text.indexOf("define_workspace_only_groups! {");
+	if (start === -1) throw new Error("define_workspace_only_groups! invocation not found");
+	const invocation = text.slice(start, text.indexOf("\n}\n", start)).replace(/\/\/.*$/gm, "");
 	const cleared = new Set<string>();
-	for (const fn of functions) {
-		const start = text.indexOf(`fn ${fn}(`);
-		if (start === -1) throw new Error(`fn ${fn} not found`);
-		const end = text.indexOf("\n    }\n", start);
-		for (const match of text.slice(start, end).matchAll(/self\.(\w+) = None;/g)) cleared.add(camel(match[1] ?? ""));
+	for (const group of groups) {
+		const body = invocation.match(new RegExp(`\\b${group}\\s*\\{([^}]*)\\}`))?.[1];
+		if (body === undefined) throw new Error(`group ${group} not found`);
+		for (const match of body.matchAll(/\b([a-z_][a-z0-9_]*)\b/g)) cleared.add(camel(match[1] ?? ""));
 	}
 	return cleared;
 };
@@ -103,6 +110,15 @@ const globalCleared = clearedFields(scopeRs, [
 
 const refusedRs = read(join(CONFIG, "refused_keys.rs"));
 const projectRefused = new Set(stringList(refusedRs, "PROJECT_MANIFEST_SKIPPED_KEYS"));
+
+// A field a committed file may not set at all: `reject_committed_<field>` fails
+// the load of a `pnpm-workspace.yaml` (or an included file) that sets it, as
+// `editor` does, since it names the program `pnpm edit` runs.
+const validationRs = read(join(CONFIG, "workspace_yaml/validation.rs"));
+const workspaceRejected = new Set<string>();
+for (const match of validationRs.matchAll(/fn reject_committed_\w+\([^)]*\)[^{]*\{([\s\S]*?)\n {4}\}\n/g))
+	for (const field of (match[1] ?? "").matchAll(/self\.(\w+)/g)) workspaceRejected.add(camel(field[1] ?? ""));
+if (workspaceRejected.size === 0) throw new Error("no reject_committed_* field in validation.rs");
 
 const envSources = [read(join(CONFIG, "env_overlay.rs")), read(join(CONFIG, "env_overlay/resolution.rs"))].join("\n");
 /**
@@ -164,6 +180,8 @@ interface DocEntry {
 	readonly page: string;
 	readonly anchor: string;
 	readonly heading: string;
+	/** Documented only by dotted sub-headings (`lockfile.format`), never a heading of its own. */
+	readonly dotted?: true;
 	readonly default?: string;
 	readonly type?: string;
 }
@@ -216,7 +234,7 @@ for (const file of docPages.sort()) {
 		const typeText = section.match(/^\* Type: (.+)$/m)?.[1]?.trim();
 		if (name !== top) {
 			// A dotted sub-key (`lockfile.format`) documents a part of its parent.
-			if (!docs.has(top)) docs.set(top, { page: page ?? "", anchor, heading });
+			if (!docs.has(top)) docs.set(top, { page: page ?? "", anchor, heading, dotted: true });
 			continue;
 		}
 		docs.set(top, {
@@ -253,27 +271,88 @@ for (const match of settingsIndex.matchAll(/\[([^\][]+)\]\(\.\/([^)#]+)\.mdx?#([
 		offer(part.split(".")[0]?.trim() ?? "", `${path}#${fragment}`);
 }
 
-// The `### ` headings of the other vendored pages that document settings (`_auth`, `bootConfig`).
-for (const page of ["npmrc", "config-includes"]) {
-	for (const match of read(join(PNPM, `docs/${page}.md`)).matchAll(/^### (.+)$/gm)) {
-		const name = (match[1] ?? "").replace(/`/g, "").trim();
-		if (/^\w+$/.test(name)) offer(name, `${page}#${slug(name)}`);
+interface Heading {
+	readonly text: string;
+	readonly id: string;
+}
+
+/** A page's `##`–`######` headings outside its code fences, each with the id Docusaurus gives it. */
+const headingsOf = (text: string): ReadonlyArray<Heading> => {
+	const headings: Array<Heading> = [];
+	// Docusaurus suffixes a repeated heading id on one page, at any level: `-1`, `-2`, ...
+	const seen = new Map<string, number>();
+	let fenced = false;
+	for (const line of text.split("\n")) {
+		if (/^\s*(```|~~~)/.test(line)) {
+			fenced = !fenced;
+			continue;
+		}
+		const match = fenced ? null : line.match(/^#{2,6} (.+?)\s*$/);
+		if (match === null) continue;
+		const heading = match[1] ?? "";
+		const base = slug(heading);
+		const count = seen.get(base) ?? 0;
+		seen.set(base, count + 1);
+		headings.push({ text: heading, id: count === 0 ? base : `${base}-${count}` });
+	}
+	return headings;
+};
+
+/**
+ * Pages whose headings name the fields of another document or another pnpm
+ * major, which share a setting's spelling without documenting it: the
+ * lockfile's `catalogs` and `packages`, package.json's fields, and the pnpm 11
+ * migration guide's settings.
+ */
+const FOREIGN_PAGES = new Set(["lockfile-format", "package_json", "migration-v11"]);
+
+interface Page {
+	/** The docs-root-relative path without its extension: the anchor's page. */
+	readonly page: string;
+	readonly file: string;
+}
+
+/** Every vendored docs page outside `docs/settings`. */
+const otherPages = (dir: string, prefix = ""): ReadonlyArray<Page> =>
+	readdirSync(join(dir, prefix), { withFileTypes: true })
+		.flatMap((entry): ReadonlyArray<Page> => {
+			const path = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+			if (entry.isDirectory()) return path === "settings" ? [] : otherPages(dir, path);
+			// A `_partial.mdx` renders inside the page that imports it, under that page's path.
+			return /\.mdx?$/.test(entry.name) && !entry.name.startsWith("_") && path !== "settings.md"
+				? [{ page: path.replace(/\.mdx?$/, ""), file: join(dir, path) }]
+				: [];
+		})
+		.sort((a, b) => a.page.localeCompare(b.page));
+
+// The headings of every other vendored page that name a setting (`npmrc#_auth`,
+// `config-includes#bootconfig`, `cli/patch#allowunusedpatches`). Only a heading
+// named for the setting counts: a `--flag` heading, a dotted part
+// (`catalog.defaultSaveTarget`) or a hook (`hooks.updateConfig(...)`) does not.
+for (const { page, file } of otherPages(join(PNPM, "docs")).filter(({ page }) => !FOREIGN_PAGES.has(page))) {
+	for (const heading of headingsOf(read(file))) {
+		const label = heading.text
+			.replace(/`/g, "")
+			.replace(/\{#[^}]+\}$/, "")
+			.trim();
+		for (const part of label.split(" / ")) {
+			const name = part.replace(/^\[no-\]/, "").trim();
+			if (/^\w+$/.test(name)) offer(name, `${page}#${heading.id}`);
+		}
 	}
 }
 
 /**
- * Setting headings on pnpm.io pages the sparse checkout of `.repos/pnpm` does not
- * vendor, read from the published site by hand. Only a heading that names the
- * setting itself counts (never a `--flag` heading or body text); `catalog` and
- * `catalogs` are the sections that define them. The extraction fails when an
- * entry here becomes derivable from the vendored docs or names no setting.
+ * Settings whose defining section on a vendored page carries a heading not
+ * named for them: `catalog` is the default catalog and `catalogs` the named
+ * ones, each defined in `catalogs.md`. It outranks a dotted sub-heading
+ * (`catalog.defaultSaveTarget`), which documents only a part. The extraction
+ * fails when the heading is gone from the vendored page, or when the setting
+ * gains a heading of its own.
  */
-const PUBLISHED_ONLY: Readonly<Record<string, string>> = {
-	allowUnusedPatches: "cli/patch#allowunusedpatches",
+const DEFINED_UNDER: Readonly<Record<string, string>> = {
 	catalog: "catalogs#default-catalog",
 	catalogs: "catalogs#named-catalogs",
-	forceLegacyDeploy: "cli/deploy#forcelegacydeploy",
-	provenance: "cli/publish#provenance",
 };
 
 // --- the inventory --------------------------------------------------------
@@ -311,7 +390,12 @@ const add = (field: Field, source: Setting["source"], locations: Setting["locati
 };
 for (const field of workspaceFields) {
 	const locations: Setting["locations"] = [];
-	if (!projectRefused.has(field.name) && !GLOBAL_ONLY_WORKSPACE_FIELDS.has(field.name)) locations.push("workspace");
+	if (
+		!projectRefused.has(field.name) &&
+		!workspaceRejected.has(field.name) &&
+		!GLOBAL_ONLY_WORKSPACE_FIELDS.has(field.name)
+	)
+		locations.push("workspace");
 	if (npmrcFields.has(field.name)) locations.push("npmrc");
 	if (!globalCleared.has(field.name)) locations.push("global");
 	if (envFormats.has(field.name)) locations.push("env");
@@ -341,18 +425,22 @@ for (const setting of settings.values()) {
 	setting.documented = true;
 	setting.anchor = anchor;
 }
-for (const [name, anchor] of Object.entries(PUBLISHED_ONLY)) {
+for (const [name, anchor] of Object.entries(DEFINED_UNDER)) {
 	const setting = settings.get(name);
-	if (setting === undefined) throw new Error(`PUBLISHED_ONLY names no setting: ${name}`);
-	if (setting.anchor !== "")
-		throw new Error(`PUBLISHED_ONLY ${name} is documented in the vendored docs: ${setting.anchor}`);
+	if (setting === undefined) throw new Error(`DEFINED_UNDER names no setting: ${name}`);
+	if (setting.anchor !== "" && docs.get(name)?.dotted !== true)
+		throw new Error(`DEFINED_UNDER ${name} has a heading of its own: ${setting.anchor}`);
+	const [page = "", id = ""] = anchor.split("#");
+	const file = join(PNPM, "docs", `${page}.md`);
+	if (!existsSync(file) || !headingsOf(read(file)).some((heading) => heading.id === id))
+		throw new Error(`DEFINED_UNDER ${name}: no heading #${id} on the vendored docs/${page}.md`);
 	setting.documented = true;
 	setting.anchor = anchor;
 }
 
 const fixture = {
-	pnpm: "12.20.0",
-	tag: "v12.20.0",
+	pnpm: "12.24.0",
+	tag: "v12.24.0",
 	settings: [...settings.values()].sort((a, b) => a.name.localeCompare(b.name)),
 	inert,
 	otherVersions,

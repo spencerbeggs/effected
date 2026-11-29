@@ -1,6 +1,16 @@
 import { OverrideKey } from "@effected/pnpm";
 import { Result, Schema } from "effect";
-import { Bool, Str, StringArray, StringRecord, UnknownRecord, Unsigned, entry } from "./schemas.js";
+import {
+	Bool,
+	Str,
+	StringArray,
+	StringRecord,
+	UnknownRecord,
+	Unsigned,
+	UnusedPolicy,
+	closed,
+	entry,
+} from "./schemas.js";
 
 const AuditLevel = Schema.Literals(["info", "low", "moderate", "high", "critical"]);
 
@@ -19,6 +29,16 @@ const Overrides = StringRecord.check(
 	}),
 );
 
+/**
+ * `overrides` as pnpm 12's `Rules` reads it: the map, or a closed section with
+ * the map under `rules`. The section is tried first; a `rules` key holding a
+ * version is a package of the map.
+ */
+const OverridesSetting = Schema.Union([
+	closed({ rules: Overrides, unused: Schema.optionalKey(UnusedPolicy) }),
+	Overrides,
+]);
+
 const PackageExtension = Schema.Struct({
 	dependencies: Schema.optionalKey(StringRecord),
 	optionalDependencies: Schema.optionalKey(StringRecord),
@@ -35,7 +55,7 @@ export const dependencyResolution = {
 		kind: "stringRecord",
 		description: "This setting allows muting deprecation warnings of specific packages.",
 		summary: "Mutes deprecation warnings for specific package versions.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "settings/dependency-resolution#alloweddeprecatedversions",
 	}),
@@ -49,7 +69,7 @@ export const dependencyResolution = {
 		description:
 			"The `pnpm audit` section: the minimum `level` to report, the advisories to `ignore`, and whether to prune stale ignores. It supersedes `auditLevel` and `auditConfig`.",
 		summary: "Configures pnpm audit: the lowest severity it reports and the advisories it ignores.",
-		locations: ["workspace", "global"],
+		locations: ["workspace"],
 		anchor: "cli/audit#auditlevel",
 	}),
 	auditConfig: entry("auditConfig", {
@@ -58,7 +78,7 @@ export const dependencyResolution = {
 		description:
 			"The deprecated spelling of `audit.ignore`: the GitHub advisory IDs (`ignoreGhsas`) `pnpm audit` ignores.",
 		summary: "The deprecated spelling of audit.ignore, the advisories pnpm audit ignores.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 	}),
 	auditLevel: entry("auditLevel", {
@@ -66,7 +86,7 @@ export const dependencyResolution = {
 		kind: "enum",
 		description: "The deprecated spelling of `audit.level`: the lowest advisory severity `pnpm audit` reports.",
 		summary: "The deprecated spelling of audit.level, the lowest severity pnpm audit reports.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "jsonOrText",
 	}),
 	autoDedupe: entry("autoDedupe", {
@@ -86,7 +106,7 @@ export const dependencyResolution = {
 		description:
 			"When set to `true`, only direct dependencies (those listed in your root `package.json`) may use exotic sources (like git repositories or direct tarball URLs).",
 		summary: "Allows only direct dependencies to come from exotic sources such as git repositories or tarball URLs.",
-		locations: ["workspace", "env"],
+		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: true,
 		anchor: "settings/dependency-resolution#blockexoticsubdeps",
@@ -139,7 +159,7 @@ export const dependencyResolution = {
 		description:
 			"When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too.",
 		summary: "Removes minimum release age exclusions that the lockfile no longer resolves.",
-		locations: ["workspace", "global"],
+		locations: ["workspace"],
 		default: false,
 		anchor: "settings/dependency-resolution#minimumreleaseageexcludeprune",
 	}),
@@ -194,10 +214,10 @@ export const dependencyResolution = {
 		anchor: "settings/dependency-resolution#optional",
 	}),
 	overrides: entry("overrides", {
-		schema: Overrides,
-		kind: "stringRecord",
+		schema: OverridesSetting,
+		kind: "union",
 		description:
-			"This field allows you to instruct pnpm to override any dependency in the dependency graph, including peer dependencies.",
+			"This field allows you to instruct pnpm to override any dependency in the dependency graph, including peer dependencies. Either the map itself, or a section holding it under `rules` beside `unused` (`warn` or `ignore`), which decides whether an install warns about entries that matched no dependency; it wins over `warnUnusedOverrides`.",
 		summary: "Overrides the version of any dependency in the graph, including peer dependencies.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
@@ -229,6 +249,16 @@ export const dependencyResolution = {
 		summary: "Uses data from the local store when it has it and the network only on a miss.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
+	}),
+	referenceTime: entry("referenceTime", {
+		schema: Str,
+		kind: "string",
+		description:
+			"The reference time, an RFC 3339 timestamp, that `minimumReleaseAge` and `trustPolicyIgnoreAfter` count back from; the current time when unset. In `pnpm-workspace.yaml` a value that is not a timestamp, or is more than ten minutes ahead of the clock, fails the command; the catalog checks only that it is a string.",
+		summary: "The fixed time that the release-age and trust policy windows count back from.",
+		locations: ["workspace", "env"],
+		envFormat: "text",
+		anchor: "settings/dependency-resolution#referencetime",
 	}),
 	registries: entry("registries", {
 		schema: Schema.Record(Schema.String, Schema.Union([Str, UnknownRecord])),
@@ -290,7 +320,7 @@ export const dependencyResolution = {
 		description:
 			"When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of `trustPolicyExclude` in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too.",
 		summary: "Removes trust policy exclusions that the lockfile no longer resolves.",
-		locations: ["workspace", "global"],
+		locations: ["workspace"],
 		default: false,
 		anchor: "settings/dependency-resolution#trustpolicyexcludeprune",
 	}),
@@ -314,7 +344,7 @@ export const dependencyResolution = {
 		kind: "object",
 		description: "Settings in this section tune the `pnpm update` and `pnpm outdated` commands.",
 		summary: "Configures the pnpm update and pnpm outdated commands.",
-		locations: ["workspace", "global"],
+		locations: ["workspace"],
 		anchor: "settings/dependency-resolution#update",
 	}),
 	updateConfig: entry("updateConfig", {
@@ -328,7 +358,18 @@ export const dependencyResolution = {
 		description:
 			"The deprecated spelling of `update`: the dependency patterns `pnpm update` skips (`ignoreDependencies`), whether it writes a change intent, and whether it updates GitHub Actions.",
 		summary: "The deprecated spelling of update, which configures pnpm update.",
+		locations: ["workspace", "env"],
+		envFormat: "json",
+	}),
+	warnUnusedOverrides: entry("warnUnusedOverrides", {
+		schema: Bool,
+		kind: "boolean",
+		description:
+			"When `true`, an install that resolves the whole dependency graph warns about every entry in `overrides` that matched no dependency. Only the entries `pnpm-workspace.yaml` or a local file it includes declares are reported.",
+		summary: "Warns when an install finds overrides entries that matched no dependency.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
+		default: true,
+		anchor: "settings/dependency-resolution#warnunusedoverrides",
 	}),
 } as const;

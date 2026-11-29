@@ -76,6 +76,12 @@ export const closed = <const Fields extends Schema.Struct.Fields>(fields: Fields
 	).pipe(Schema.decodeTo(Schema.Struct(fields), SchemaTransformation.passthrough({ strict: false })));
 };
 
+/**
+ * What pnpm does about an entry of a package map's structured form that matched
+ * nothing (`overrides.unused`, `permissions.unused`): pnpm 12's `WarningPolicy`.
+ */
+export const UnusedPolicy = Schema.Literals(["warn", "ignore"]);
+
 /** What an area writes for one entry; `name` comes from its key. */
 interface EntryInput<A> {
 	readonly schema: Schema.Codec<A, unknown>;

@@ -1,12 +1,28 @@
 import { Schema } from "effect";
-import { Bool, Integer, Str, StringArray, StringRecord, UnknownRecord, entry } from "./schemas.js";
+import { Bool, Integer, Str, StringArray, StringRecord, UnknownRecord, closed, entry } from "./schemas.js";
+
+/**
+ * The default catalog, as pnpm 12's `DefaultCatalog` reads it: the map, or a
+ * closed section with the map under `entries`. The section is tried first; an
+ * `entries` key holding a version range is a package of the map.
+ */
+const DefaultCatalog = Schema.Union([
+	closed({
+		entries: StringRecord,
+		mode: Schema.optionalKey(Schema.Literals(["manual", "strict", "prefer"])),
+		defaultSaveTarget: Schema.optionalKey(Str),
+		unused: Schema.optionalKey(Schema.Literals(["ignore", "prune"])),
+	}),
+	StringRecord,
+]);
 
 /** The workspace-structure settings: membership, catalogs, linking and recursive selection. */
 export const workspace = {
 	catalog: entry("catalog", {
-		schema: StringRecord,
-		kind: "stringRecord",
-		description: "The default catalog: dependency names and the version ranges the `catalog:` protocol resolves to.",
+		schema: DefaultCatalog,
+		kind: "union",
+		description:
+			"The default catalog: dependency names and the version ranges the `catalog:` protocol resolves to. Either the map itself, or a section holding it under `entries` beside `mode` (as `catalogMode`), `defaultSaveTarget` (the catalog `pnpm add` saves to, `default` or a named catalog) and `unused` (`ignore` or `prune`, as `catalogPrune`); each nested setting wins over its top-level one.",
 		summary: "The default catalog of version ranges that the catalog protocol resolves to.",
 		locations: ["workspace"],
 		anchor: "catalogs#default-catalog",
@@ -32,7 +48,7 @@ export const workspace = {
 		kind: "boolean",
 		description: "The former name of `catalogPrune`; `catalogPrune` wins when a file sets both.",
 		summary: "The former name of catalogPrune.",
-		locations: ["workspace", "global"],
+		locations: ["workspace"],
 	}),
 	configDependencies: entry("configDependencies", {
 		schema: UnknownRecord,
@@ -59,7 +75,7 @@ export const workspace = {
 		description:
 			"Make a cycle among the selected workspace projects an error (`ERR_PNPM_DISALLOW_WORKSPACE_CYCLES`) rather than a warning.",
 		summary: "Fails when the selected workspace projects depend on each other in a cycle.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "workspaces#disallowworkspacecycles",
 	}),
@@ -69,7 +85,7 @@ export const workspace = {
 		description:
 			"Exit with code 1 when the `--filter` / `--filter-prod` selectors select no workspace project, instead of letting the command run over an empty selection.",
 		summary: "Exits with an error when a filter selects no workspace project.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "workspaces#failifnomatch",
 	}),
@@ -79,7 +95,7 @@ export const workspace = {
 		description:
 			"Treat the project as standalone: no workspace root is discovered, so `pnpm-workspace.yaml` contributes neither settings nor sibling projects.",
 		summary: "Treats the project as standalone, ignoring any enclosing workspace.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 	}),
 	ignoreWorkspaceCycles: entry("ignoreWorkspaceCycles", {
@@ -88,7 +104,7 @@ export const workspace = {
 		description:
 			"Suppress the report a recursive install makes when the selected workspace projects depend on each other in a cycle.",
 		summary: "Suppresses the report of cycles among the selected workspace projects.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "workspaces#ignoreworkspacecycles",
 	}),
@@ -106,7 +122,7 @@ export const workspace = {
 		kind: "boolean",
 		description: "Whether a recursive command also runs on the workspace root project.",
 		summary: "Includes the workspace root project in recursive commands.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "workspaces#includeworkspaceroot",
 	}),
@@ -221,7 +237,7 @@ export const workspace = {
 		description:
 			"How many projects a recursive command processes at once; a zero or negative value is subtracted from the available parallelism.",
 		summary: "How many projects a recursive command processes at once.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "workspaces#workspaceconcurrency",
 	}),

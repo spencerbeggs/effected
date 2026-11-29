@@ -1,16 +1,51 @@
-import { Schema } from "effect";
-import { Bool, Integer, Str, StringArray, StringRecord, closed, entry } from "./schemas.js";
+import { Schema, SchemaTransformation } from "effect";
+import {
+	Bool,
+	Integer,
+	Str,
+	StringArray,
+	StringRecord,
+	UnknownRecord,
+	UnusedPolicy,
+	closed,
+	entry,
+} from "./schemas.js";
 
 /** An `allowBuilds`-style decision: `true`/`false`, or a string pnpm leaves undecided. */
 const BuildDecision = Schema.Union([Schema.Boolean, Schema.String]);
 
-const Permissions = Schema.Record(
-	Schema.String,
-	Schema.Struct({
-		build: Schema.optionalKey(BuildDecision),
-		skills: Schema.optionalKey(Schema.Union([Schema.Boolean, StringArray])),
-	}),
-);
+/** One package's entry in `permissions`: pnpm 12's `PackagePermissions`, open to other keys as it is. */
+const PackagePermissions = Schema.Struct({
+	build: Schema.optionalKey(BuildDecision),
+	skills: Schema.optionalKey(Schema.Union([Schema.Boolean, StringArray])),
+});
+
+const isPackagePermissions = Schema.is(PackagePermissions);
+
+/** The `permissions` map, keyed like `allowBuilds`. */
+const PermissionRules = Schema.Record(Schema.String, PackagePermissions);
+
+/**
+ * `permissions` as pnpm 12's `deserialize_permissions` reads it: the map, or a
+ * closed section with the map under `rules` beside `unused`. A `rules` key is
+ * the section's map when its value is a map of package entries; beside other
+ * packages pnpm refuses it, and an empty one is a package named `rules`.
+ */
+const Permissions = Schema.Union([
+	closed({ rules: PermissionRules, unused: Schema.optionalKey(UnusedPolicy) }),
+	// Checked on the value as written: decoding drops a package entry's unknown keys.
+	UnknownRecord.check(
+		Schema.makeFilter((record) => {
+			const rules = record.rules;
+			const nested =
+				typeof rules === "object" &&
+				rules !== null &&
+				Object.keys(rules).length > 0 &&
+				Object.values(rules).every(isPackagePermissions);
+			return nested && Object.keys(record).length > 1 ? "put all package permissions inside permissions.rules" : true;
+		}),
+	).pipe(Schema.decodeTo(PermissionRules, SchemaTransformation.passthrough({ strict: false }))),
+]);
 
 const RemoteCache = closed({
 	url: Schema.optionalKey(Str),
@@ -144,7 +179,7 @@ export const build = {
 		kind: "string",
 		description: "The directory `pnpm patch-commit` writes generated patch files to; `patches` when unset.",
 		summary: "The directory pnpm patch-commit writes patch files to.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "text",
 	}),
 	pending: entry("pending", {
@@ -157,9 +192,9 @@ export const build = {
 	}),
 	permissions: entry("permissions", {
 		schema: Permissions,
-		kind: "unknownRecord",
+		kind: "union",
 		description:
-			"What each dependency may do, keyed like `allowBuilds`: whether it may run its build (`build`) and which agent skills it may link (`skills`).",
+			"What each dependency may do, keyed like `allowBuilds`: whether it may run its build (`build`) and which agent skills it may link (`skills`). Either the map itself, or a section holding it under `rules` beside `unused` (`warn` or `ignore`).",
 		summary: "What each dependency may do: run its build, and link agent skills.",
 		locations: ["workspace"],
 		anchor: "settings/build#permissions",
@@ -217,7 +252,7 @@ export const build = {
 		kind: "object",
 		description: "The directories, relative to the workspace root, that pnpm links approved agent skills into.",
 		summary: "The directories pnpm links approved agent skills into.",
-		locations: ["workspace", "global"],
+		locations: ["workspace"],
 		anchor: "settings/build#skillsdirs",
 	}),
 	strictDepBuilds: entry("strictDepBuilds", {

@@ -50,8 +50,8 @@ export const peerDependencies = {
 		schema: Bool,
 		kind: "boolean",
 		description:
-			"When enabled, peer dependency suffixes use version-only identifiers (`name@version`) instead of full dep paths, eliminating nested suffixes like `(foo@1.0.0(bar@2.0.0))`.",
-		summary: "Uses version-only peer suffixes in dependency paths, which removes nested suffixes.",
+			"Deprecated: for lockfile references without peer suffixes, use `lockfile.format: v13`. When enabled, peer dependency suffixes use version-only identifiers (`name@version`) instead of full dep paths, eliminating nested suffixes like `(foo@1.0.0(bar@2.0.0))`.",
+		summary: "Deprecated: uses version-only peer suffixes in dependency paths, which removes nested suffixes.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: false,
@@ -63,7 +63,7 @@ export const peerDependencies = {
 		description:
 			"Deprecated: `peerDependencyRules` only suppresses peer dependency warnings after resolution without changing `peerDependencies`.",
 		summary: "Deprecated rules that suppress peer dependency warnings after resolution.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "settings/peer-dependencies#peerdependencyrules",
 	}),

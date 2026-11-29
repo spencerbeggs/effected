@@ -17,7 +17,7 @@ export const cli = {
 		kind: "boolean",
 		description: "Hold each script's streamed output until the script exits, then print it as one block.",
 		summary: "Prints each script's output as one block when the script exits instead of streaming it.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 	}),
 	bail: entry("bail", {
@@ -39,6 +39,15 @@ export const cli = {
 		envFormat: "jsonOrText",
 		default: "auto",
 		anchor: "settings/cli#no-color",
+	}),
+	editor: entry("editor", {
+		schema: Schema.NullOr(Str),
+		kind: "string",
+		description:
+			"The editor command `pnpm edit` opens an installed package in, arguments allowed (`code --wait`). Without it pnpm uses `EDITOR`, then `VISUAL`, then `notepad` on Windows or `vi` elsewhere. Only the global `config.yaml` and `PNPM_CONFIG_EDITOR` set it: a `pnpm-workspace.yaml` that names an editor fails to load.",
+		summary: "The editor command pnpm edit opens installed packages in.",
+		locations: ["global", "env"],
+		envFormat: "text",
 	}),
 	engineStrict: entry("engineStrict", {
 		schema: Bool,
@@ -136,7 +145,7 @@ export const cli = {
 		kind: "boolean",
 		description: "Omit the project prefix from the streamed output lines of running scripts.",
 		summary: "Omits the project prefix from the output lines of scripts run recursively.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 	}),
 	reverse: entry("reverse", {
@@ -183,7 +192,7 @@ export const cli = {
 		description:
 			"Stream a recursive command's script output as it arrives, one prefixed line at a time, instead of letting the child write to the terminal directly.",
 		summary: "Streams the script output of recursive commands as it arrives, one prefixed line at a time.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 	}),
 	tools: entry("tools", {

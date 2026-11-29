@@ -2,6 +2,16 @@ import { Bool, Str, Unsigned, entry } from "./schemas.js";
 
 /** The `pnpm pack`, `pnpm publish` and `pnpm version` settings. */
 export const publish = {
+	access: entry("access", {
+		schema: Str,
+		kind: "string",
+		description:
+			"Sets the default for `--access`, `public` or `restricted`. When unset, pnpm uses `publishConfig.access` from the package's `package.json`. When set, it takes precedence over `publishConfig.access`. A file value is passed on unchecked, for the registry to refuse; only `PNPM_CONFIG_ACCESS` is held to the two values.",
+		summary: "The default access level, public or restricted, that pnpm publish gives a package.",
+		locations: ["workspace", "global", "env"],
+		envFormat: "text",
+		anchor: "cli/publish#access",
+	}),
 	gitChecks: entry("gitChecks", {
 		schema: Bool,
 		kind: "boolean",

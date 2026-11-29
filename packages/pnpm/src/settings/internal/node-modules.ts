@@ -3,6 +3,34 @@ import { Bool, Str, StringArray, Unsigned, closed, entry } from "./schemas.js";
 
 const NodePackageMapType = Schema.Literals(["standard", "loose"]);
 
+const HoistingLimits = Schema.Literals(["none", "workspaces", "dependencies"]);
+
+/**
+ * `nodeLinker` as pnpm 12's `NodeLinkerSetting` reads it: a linker name, or a
+ * closed object tagged by `type` with that linker's options. An omitted or
+ * `null` option keeps the value from lower-priority sources; `pnp` takes none.
+ */
+const NodeLinker = Schema.Union([
+	Schema.Literals(["isolated", "hoisted", "pnp", "loaded"]),
+	closed({
+		type: Schema.Literal("isolated"),
+		hoist: Schema.optionalKey(
+			Schema.NullOr(
+				Schema.Union([
+					Schema.Boolean,
+					closed({
+						public: Schema.optionalKey(Schema.NullOr(StringArray)),
+						private: Schema.optionalKey(Schema.NullOr(StringArray)),
+					}),
+				]),
+			),
+		),
+	}),
+	closed({ type: Schema.Literal("hoisted"), hoistingLimits: Schema.optionalKey(Schema.NullOr(HoistingLimits)) }),
+	closed({ type: Schema.Literal("pnp") }),
+	closed({ type: Schema.Literal("loaded"), excluded: Schema.optionalKey(StringArray) }),
+]);
+
 /** The `node_modules` and hoisting settings (`docs/settings/node-modules.md`). */
 export const nodeModules = {
 	dlxCacheMaxAge: entry("dlxCacheMaxAge", {
@@ -66,7 +94,7 @@ export const nodeModules = {
 		anchor: "settings/node-modules#hoist",
 	}),
 	hoistingLimits: entry("hoistingLimits", {
-		schema: Schema.Literals(["none", "workspaces", "dependencies"]),
+		schema: HoistingLimits,
 		kind: "enum",
 		description: "Controls how far dependencies are hoisted when using `nodeLinker: hoisted`.",
 		summary: "Limits how far dependencies are hoisted under the hoisted node linker.",
@@ -125,13 +153,10 @@ export const nodeModules = {
 		anchor: "settings/node-modules#nodeexperimentalpackagemap",
 	}),
 	nodeLinker: entry("nodeLinker", {
-		schema: Schema.Union([
-			Schema.Literals(["isolated", "hoisted", "pnp", "loaded"]),
-			closed({ type: Schema.Literal("loaded"), excluded: Schema.optionalKey(StringArray) }),
-		]),
+		schema: NodeLinker,
 		kind: "union",
 		description:
-			"Defines what linker installs Node packages: `isolated`, `hoisted`, `pnp`, `loaded`, or the loaded-linker object `{ type: loaded, excluded }`.",
+			"Defines what linker installs Node packages: `isolated`, `hoisted`, `pnp` or `loaded`, or an object that selects one with `type` and groups its options with it: `hoist` (`true`, `false`, or `{ public, private }` pattern lists) for `isolated`, `hoistingLimits` for `hoisted`, `excluded` for `loaded`.",
 		summary: "Selects how packages are linked: isolated, hoisted, pnp or loaded.",
 		locations: ["workspace", "env"],
 		envFormat: "jsonOrText",
@@ -227,7 +252,7 @@ export const nodeModules = {
 		description:
 			"When set to `true`, pnpm populates the virtual store without creating importer symlinks, hoisting, bin links, or running lifecycle scripts.",
 		summary: "Populates the virtual store without linking projects, hoisting, linking bins or running scripts.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: false,
 		anchor: "settings/node-modules#virtualstoreonly",

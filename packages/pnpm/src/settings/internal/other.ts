@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Bool, Str, StringArray, entry } from "./schemas.js";
+import { Bool, Str, StringArray, UnknownRecord, entry } from "./schemas.js";
 
 /** The settings `docs/settings/other.md` documents, and `savePeer`, the `pnpm add` switch beside `saveExact` and `savePrefix`. */
 export const other = {
@@ -17,7 +17,7 @@ export const other = {
 		kind: "enum",
 		description: "Controls if and how dependencies are added to the default catalog, when running `pnpm add`.",
 		summary: "Controls whether and how pnpm add writes new dependencies to the default catalog.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "jsonOrText",
 		default: "manual",
 		anchor: "settings/other#catalogmode",
@@ -27,7 +27,7 @@ export const other = {
 		kind: "boolean",
 		description: "When set to `true`, pnpm will remove unused catalog entries during installation.",
 		summary: "Removes unused catalog entries during installation.",
-		locations: ["workspace", "global"],
+		locations: ["workspace"],
 		default: false,
 		anchor: "settings/other#catalogprune",
 	}),
@@ -79,7 +79,7 @@ export const other = {
 		kind: "boolean",
 		description: "When `true`, pnpm will run any pre/post scripts automatically.",
 		summary: "Runs the pre and post scripts of a script automatically around it.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: true,
 		anchor: "settings/other#enableprepostscripts",
@@ -113,6 +113,15 @@ export const other = {
 		locations: ["global", "env"],
 		envFormat: "text",
 		anchor: "settings/other#globaldir",
+	}),
+	globalPackagesConfig: entry("globalPackagesConfig", {
+		schema: UnknownRecord,
+		kind: "unknownRecord",
+		description:
+			"Settings that apply only to the commands acting on global packages (`pnpm add -g`, `pnpm update -g`, `pnpm approve-builds -g`), over the rest of `config.yaml`. It may hold otherwise project-only settings such as `permissions`; pnpm ignores `catalog`, `catalogs`, `overrides`, `packageExtensions` and `patchedDependencies` there with a warning. Modelled only to its outer shape: the catalog does not check the settings inside.",
+		summary: "Settings that apply only to the commands acting on global packages.",
+		locations: ["global"],
+		anchor: "configuring#settings-for-global-packages",
 	}),
 	globalShims: entry("globalShims", {
 		schema: Schema.Union([
@@ -242,7 +251,7 @@ export const other = {
 		description:
 			"When set to `true`, `pnpm add` saves available `@types/*` packages in `devDependencies` alongside registry dependencies.",
 		summary: "Makes pnpm add also save available @types packages as dev dependencies.",
-		locations: ["workspace", "global", "env"],
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: false,
 		anchor: "settings/other#savetypes",
@@ -280,8 +289,8 @@ export const other = {
 		schema: Str,
 		kind: "string",
 		description:
-			"If you `pnpm add` a package and you don't provide a specific version, pnpm saves the first of these that exists.",
-		summary: "The dist-tag pnpm add installs when no version is given.",
+			"If you `pnpm add` a package and you don't provide a specific version, pnpm saves the first that exists of a `catalog:` reference, the range every other workspace project uses, a matching override's range, and the version registered under this tag. `pnpm publish` also publishes under this tag when `--tag` is not passed.",
+		summary: "The dist-tag pnpm add installs when no version is given, and pnpm publish publishes under.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/other#tag",
