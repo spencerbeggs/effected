@@ -342,6 +342,13 @@ describe("GitCommand", () => {
 	it("sparseCheckoutList and gitPath emit their argv", () => {
 		assertGitCommand(GitCommand.sparseCheckoutList(), ["sparse-checkout", "list"]);
 		assertGitCommand(GitCommand.gitPath("info/exclude"), ["rev-parse", "--git-path", "info/exclude"]);
+		assertGitCommand(GitCommand.gitPaths(["MERGE_HEAD", "rebase-merge"]), [
+			"rev-parse",
+			"--git-path",
+			"MERGE_HEAD",
+			"--git-path",
+			"rebase-merge",
+		]);
 	});
 
 	it("sparseCheckoutDisable, lfsInstall, lfsFetch and lsRemoteSymref emit their argv", () => {

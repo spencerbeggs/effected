@@ -143,6 +143,16 @@ describe("access refusal", () => {
 			access: "authentication",
 		},
 		{
+			name: "http 403 (reproduced: loopback 403)",
+			stderr: "fatal: unable to access 'https://github.com/o/n.git/': The requested URL returned error: 403\n",
+			access: "authentication",
+		},
+		{
+			name: "an http 500 is not an access refusal",
+			stderr: "fatal: unable to access 'https://h/o/n.git/': The requested URL returned error: 500\n",
+			access: undefined,
+		},
+		{
 			name: "ssh publickey refusal",
 			stderr: "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.\n",
 			access: "authentication",

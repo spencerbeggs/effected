@@ -1,5 +1,8 @@
-import type { Layer, PlatformError, Scope } from "effect";
-import { Effect, FileSystem, Path, Schema, Semaphore } from "effect";
+// The recorder's signatures name `Git` and `GitShape` through the package's own name, so this entry's declarations
+// refer to the root's types instead of carrying a copy (`dtsExternals` in effected.toml); the runtime `Git` is local.
+import type { Git as GitService, GitShape } from "@effected/git";
+import type { PlatformError, Scope } from "effect";
+import { Effect, FileSystem, Layer, Path, Predicate, Schema, Semaphore } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Git } from "../Git.js";
 import { REPOSITORY_ENV_VARS } from "../internal/repositoryEnv.js";
@@ -86,6 +89,25 @@ const FIXTURE_RUN_OPTIONS: {
 } = { env: FIXTURE_ENV, unset: REPOSITORY_ENV_VARS.filter((name) => !(name in FIXTURE_ENV)) };
 
 /**
+ * Any `cause` as text, never throwing: an `Error`'s (or any object's) string `message`, a string itself, else
+ * `String(cause)`, else its JSON, else its `Object.prototype.toString` tag. `String` alone throws "Cannot convert
+ * object to primitive value" for an object with no usable `toString`, a Schema issue among them.
+ */
+const describeCause = (cause: unknown): string => {
+	if (typeof cause === "string") return cause;
+	if (Predicate.hasProperty(cause, "message") && typeof cause.message === "string") return cause.message;
+	try {
+		return String(cause);
+	} catch {
+		try {
+			return JSON.stringify(cause) ?? Object.prototype.toString.call(cause);
+		} catch {
+			return Object.prototype.toString.call(cause);
+		}
+	}
+};
+
+/**
  * A fixture git process or filesystem step failed.
  *
  * @remarks
@@ -117,8 +139,8 @@ export class GitFixtureError extends Schema.TaggedError<GitFixtureError>()("GitF
 			: this.code === "git-failed"
 				? `git fixture: git ${step} exited ${String(this.exitCode)}: ${(this.stderr ?? "").trim()}`
 				: this.code === "trace-unreadable"
-					? `git fixture: a trace2 line is not an event (${step}): ${String(this.cause)}`
-					: `git fixture: ${step} failed: ${String(this.cause)}`;
+					? `git fixture: a trace2 line is not an event (${step}): ${describeCause(this.cause)}`
+					: `git fixture: ${step} failed: ${describeCause(this.cause)}`;
 	}
 }
 
@@ -173,6 +195,88 @@ export interface LocalRemote {
 		options?: LocalRemotePushOptions,
 	) => Effect.Effect<string, GitFixtureError>;
 }
+
+/**
+ * One `Git` member call a `GitRecorder` recorded: the member's name and the arguments it was called with.
+ *
+ * @public
+ */
+export interface GitCall {
+	/** The `GitShape` member called, such as `"sparseCheckoutSet"`. */
+	readonly member: keyof GitShape;
+	/** The arguments, as passed. */
+	readonly args: ReadonlyArray<unknown>;
+}
+
+/**
+ * A call trace over a `Git` service, built by `GitFixture.recorder`: every member wrapped so that each call appends
+ * one `GitCall` when its effect runs, then runs the member it wraps.
+ *
+ * @remarks
+ * A call is recorded when its effect RUNS, not when the member is called: an effect built and never run (an
+ * unchosen branch, a `catchTag` fallback that did not fire) leaves no trace, so "was not called" means "did not run".
+ *
+ * Provide `layer` at the OUTERMOST point, beside or over the `Git` layer the program uses, never by a nested
+ * `Effect.provide` inside code that already has `Git`: layers memoize, so a nested provide of a layer that depends
+ * on `Git` (the code under test's own service layer, say) reuses the outer, already-built instance, which captured
+ * the unwrapped `Git`, and the recorder stays empty. okfit hit exactly that: its hand-written wrapper recorded
+ * nothing, and an "X was not called" assertion passed for the wrong reason. Pair an absence assertion with a positive
+ * one (`called` on a member the program must reach) so an unwired recorder fails the test.
+ *
+ * @public
+ */
+export interface GitRecorder {
+	/**
+	 * `inner` with every member wrapped, for a hand-built service: `Layer.succeed(Git, recorder.wrap(Git.makeTest({ ... })))`.
+	 * Every function-valued member of `inner` is wrapped, so a member added to `GitShape` later is recorded too.
+	 */
+	readonly wrap: (inner: GitShape) => GitShape;
+	/**
+	 * `Git` wrapped around the `Git` it is given, recording every call: `recorder.layer.pipe(Layer.provide(Git.layer))`.
+	 * A layer value bound once per recorder.
+	 */
+	readonly layer: Layer.Layer<GitService, never, GitService>;
+	/** A copy of the calls recorded so far, oldest first. */
+	readonly calls: ReadonlyArray<GitCall>;
+	/** The argument lists of the recorded calls to `member`, oldest first; empty when it was not called. */
+	readonly callsTo: (member: keyof GitShape) => ReadonlyArray<ReadonlyArray<unknown>>;
+	/** Whether `member` was called (its effect ran) at least once. */
+	readonly called: (member: keyof GitShape) => boolean;
+	/** Forgets every call recorded so far. */
+	readonly clear: () => void;
+}
+
+const makeRecorder = (): GitRecorder => {
+	const calls: Array<GitCall> = [];
+	const wrap = (inner: GitShape): GitShape => {
+		// Every key of the live shape, not a hand-kept list: a member added to GitShape is wrapped without an edit here.
+		const wrapped: Record<string, unknown> = {};
+		for (const [member, value] of Object.entries(inner)) {
+			wrapped[member] =
+				typeof value === "function"
+					? (...args: ReadonlyArray<unknown>) =>
+							Effect.suspend(() => {
+								calls.push({ member: member as keyof GitShape, args });
+								return value(...args);
+							})
+					: value;
+		}
+		// Built key by key from `inner`, so it has exactly `inner`'s members with their own signatures.
+		return wrapped as unknown as GitShape;
+	};
+	return {
+		wrap,
+		layer: Layer.effect(Git, Effect.map(Effect.service(Git), wrap)),
+		get calls() {
+			return [...calls];
+		},
+		callsTo: (member) => calls.filter((call) => call.member === member).map((call) => call.args),
+		called: (member) => calls.some((call) => call.member === member),
+		clear: () => {
+			calls.length = 0;
+		},
+	};
+};
 
 /**
  * Options for `GitFixture.recordSpawns`.
@@ -406,8 +510,67 @@ export class GitFixture {
 	 * `Git.layerRunOptions(GitFixture.runOptions)`, bound once: compose it beside `Git.layer` so every `Git` member in
 	 * the program runs under the isolated environment. `Git`'s own pins (locale, prompt, askpass, the ssh batch-mode
 	 * pin) still win over it.
+	 *
+	 * @remarks
+	 * `Git.layerRunOptions(GitFixture.runOptions)` is the intended spelling when a suite needs the options merged with
+	 * its own (`Git.layerRunOptions({ ...GitFixture.runOptions, config: { ... } })`), and
+	 * `Git.withRunOptions(effect, GitFixture.runOptions)` around one effect; `runOptions` is typed structurally, and
+	 * both accept it.
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Layer } from "effect";
+	 *
+	 * // The fixture environment for every member, as this layer is:
+	 * const TestLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
+	 *
+	 * // The same environment with one more config entry, spelled out:
+	 * const WithConfig = Layer.mergeAll(
+	 *   Git.layer,
+	 *   Git.layerRunOptions({ ...GitFixture.runOptions, config: { "core.autocrlf": "false" } }),
+	 * ).pipe(Layer.provideMerge(NodeServices.layer));
+	 * ```
 	 */
 	static readonly layer: Layer.Layer<never> = Git.layerRunOptions(FIXTURE_RUN_OPTIONS);
+
+	/**
+	 * A recorder of `Git` member calls: wrap a service with `wrap`, or provide `layer` over the live one, then assert
+	 * on `calls`, `callsTo` and `called`, including that a member was NOT called. Each call to `recorder()` is a fresh,
+	 * empty trace with its own layer.
+	 *
+	 * @remarks
+	 * Provide the recorder's layer at the outermost composition, over the `Git` layer itself: a nested
+	 * `Effect.provide` of a layer that depends on `Git` reuses the already-built outer instance, so the recorder never
+	 * sees the calls (see `GitRecorder`).
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Effect, Layer } from "effect";
+	 *
+	 * const recorder = GitFixture.recorder();
+	 * // The recorder wraps the live Git, and the whole graph is provided once, at the edge.
+	 * const TestLayer = Layer.mergeAll(recorder.layer.pipe(Layer.provide(Git.layer)), GitFixture.layer).pipe(
+	 *   Layer.provideMerge(NodeServices.layer),
+	 * );
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const state = yield* git.sparseCheckoutList("/work/docs");
+	 *   if (!state.enabled) yield* git.sparseCheckoutSet("/work/docs", ["docs"], { cone: true });
+	 * });
+	 *
+	 * // after running program under TestLayer:
+	 * console.log(recorder.called("sparseCheckoutList"), recorder.called("sparseCheckoutSet"));
+	 * // => true false   (for a checkout that was already sparse)
+	 * ```
+	 */
+	static readonly recorder: () => GitRecorder = makeRecorder;
 
 	/**
 	 * Runs `git <args>` in `cwd` under `GitFixture.env` and returns its stdout without the trailing newline, failing

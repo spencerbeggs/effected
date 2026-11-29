@@ -10,7 +10,23 @@
 
 ### `GitShape` gains required members
 
-`GitShape` now requires `clone`, `aheadBehind`, `infoExcludeList`, `infoExcludeAdd`, `sparseCheckoutList`, `workTreeState`, `submoduleState` and `mergeFastForward`. A hand-written `GitShape` (a test double built with `Layer.succeed(Git, { ... })`) no longer type-checks until it supplies them.
+`GitShape` now requires `clone`, `aheadBehind`, `followState`, `infoExcludeList`, `infoExcludeAdd`, `sparseCheckoutList`, `workTreeState`, `submoduleState` and `mergeFastForward`. A hand-written `GitShape` (a test double built with `Layer.succeed(Git, { ... })`) no longer type-checks until it supplies them.
+
+### `ext::` and `fd::` are refused by default where an address comes from the caller
+
+`clone`, `submoduleAdd`, `submoduleUpdate`, `remoteAdd`, `lsRemote`, `remoteHead` and the fetch members set `protocol.ext.allow=never` and `protocol.fd.allow=never`, whether or not untrusted mode is on. git's own default is already `never`, so this changes nothing unless your config allows either transport; then an `ext::` URL, whose text git runs as a command, now fails with `transport 'ext' not allowed`. To opt back in, pass the key in run-option `config`. It lands after the kit's entries, so it wins:
+
+```ts
+import { Git } from "@effected/git";
+import { Effect } from "effect";
+
+const program = Effect.gen(function* () {
+  const git = yield* Git;
+  yield* git
+    .lsRemote("/work", "ext::my-helper %S repo")
+    .pipe(Git.withRunOptions({ config: { "protocol.ext.allow": "always" } }));
+});
+```
 
 ### `GitRemote.identity` is not point-free
 
@@ -59,10 +75,10 @@ GitRemote.parseIdentity("https://github.com/owner/name/", { strict: true });
 - `clone(cwd, { url, directory, depth?, branch?, noCheckout?, sparse?, filter? })`.
 - `aheadBehind(cwd, left, right)`, answering an `AheadBehind` with `ahead` and `behind` counts.
 - `infoExcludeList(cwd)` and `infoExcludeAdd(cwd, pattern)` read and extend the checkout's `info/exclude`, resolving the file correctly in a linked worktree or a submodule. The add is idempotent, answers whether it wrote the line, and replaces the file atomically through `@effected/files`. These two need `FileSystem` and `Path` in `R`.
-- `sparseCheckoutList(cwd)`, answering a `SparseCheckoutState`; sparse checkout off is `{ enabled: false, cone: false, patterns: [] }`, not a failure.
+- `sparseCheckoutList(cwd)`, answering a `SparseCheckoutState`. Sparse checkout off is `{ enabled: false, cone: false, patterns: [] }`, not a failure. Right after a sparse `clone` it is `{ enabled: true, cone: true, patterns: [] }`, which means the files at the root only.
 - `submoduleAdd` takes `branch` and `name` options.
 
-The network members (`clone`, `fetch`, `lsRemote`, `submoduleAdd` and the rest) classify an authentication, not-found or unreachable failure as `GitCommandError.access` (`"authentication"`, `"not-found"` or `"unreachable"`), and none of them prompt for credentials. A TLS failure (a broken certificate or an intercepting proxy) carries no `access`, so it stays a visible error rather than reading as an offline remote.
+The network members (`clone`, `fetch`, `lsRemote`, `submoduleAdd` and the rest) classify an authentication, not-found or unreachable failure as `GitCommandError.access` (`"authentication"`, `"not-found"` or `"unreachable"`), and none of them prompt for credentials. An HTTP 403 counts as `"authentication"`, like a 401. A TLS failure (a broken certificate or an intercepting proxy) carries no `access`, so it stays a visible error rather than reading as an offline remote.
 
 ```ts
 import { Git } from "@effected/git";
@@ -82,7 +98,9 @@ const program = Effect.gen(function* () {
 
 ### Decide whether a checkout is safe to move
 
-`workTreeState(cwd)` answers a `WorkTreeState` in one process: the branch, the `HEAD` commit, the upstream with its ahead and behind counts (or `gone: true`), and whether anything is staged, unstaged, unmerged or untracked. `submoduleState(cwd, path)` answers an `Option` of `SubmoduleState` for one registered submodule. `mergeFastForward(cwd, ref)` runs `git merge --ff-only` with no fetch and fails as `FastForwardRefusedError` (`histories: "diverged"` or `"unrelated"`) when it cannot fast-forward.
+`workTreeState(cwd)` answers a `WorkTreeState`: the branch, the `HEAD` commit, the upstream with its ahead and behind counts (or `gone: true`), and whether anything is staged, unstaged, unmerged or untracked. It also reports `operation` (`"merge"`, `"rebase"`, `"cherry-pick"`, `"revert"` or `"bisect"`) when the checkout is stopped in the middle of one. A rebase stopped at an `edit` step is detached and clean, so `operation` is the only field that tells it from a submodule at its pin. `submoduleState(cwd, path)` answers an `Option` of `SubmoduleState` for one registered submodule. `mergeFastForward(cwd, ref)` runs `git merge --ff-only` with no fetch. It fails as `FastForwardRefusedError` (`histories: "diverged"` or `"unrelated"`) when it cannot fast-forward, and as `OperationInProgressError` before anything moves when the checkout is mid-operation. Both members read git's state files, so they need `FileSystem` and `Path`.
+
+`followState(cwd, { branch?, offline? })` answers what the checkout follows on `origin` and how far `HEAD` is from it, as `Option` of `FollowState` (`following`, `ahead`, `behind`). The branch it follows is `branch`, else `origin/HEAD`, else the checked-out branch, else the remote's own `HEAD`. The last one is a network read, which `offline: true` skips. It works on a detached `HEAD`. It answers `none` when no branch can be named, and fails with `UnknownRefError` when the branch's remote-tracking ref was never fetched.
 
 ```ts
 import { Git } from "@effected/git";
@@ -100,9 +118,24 @@ const program = Effect.gen(function* () {
 });
 ```
 
-### Read an untrusted repository
+### Read or write in an untrusted repository
 
-`GitRunOptions.untrusted: true` neutralises what a repository's own configuration can make git run during the read-only members: the fsmonitor hook, hooks, the `ext::` transport, signature verification, filter drivers the repository defines, repository-set gpg programs, and submodule status that would run git inside a submodule. It is not a sandbox and does not make a mutating or network member safe, and a nested scope cannot switch it off. Do not run `add`, `commit` or `checkout` in the mode in a repository whose clean or smudge filters you need, such as git-lfs: the mode empties the filters the repository defines, so content would be staged or checked out unfiltered. Each spawn under the mode is preceded by up to three local discovery reads, re-read every time so a changed config is never trusted. `untrusted: { reuse: "scope" }` reads them once per `Git.withRunOptions` scope and repository instead, which brings okfit's `sync --staged` from 40 spawns back to about 13. It is opt-in because the scope trusts the config it read first until the scope ends. Any mutating member run in the scope, such as `submoduleAdd`, `checkout`, `clone` or `configSet`, clears the cache, and `Git.layerRunOptions` refuses reuse, since a program-wide cache would trust a startup config for the life of a long-lived process. A filter driver or submodule whose name holds `=` (`[filter "a=b"]`) is covered too: `-c` cannot spell such a key, so the mode writes it as a `GIT_CONFIG_COUNT` entry after any you set. `GitRunOptions.unset` removes named variables (a hook's `GIT_DIR`, say) from each spawn's inherited environment.
+`GitRunOptions.untrusted: true` neutralises what a repository's own configuration can make git run, on every member. It is not a sandbox, and a nested scope cannot switch it off.
+
+Every member, read or write, runs with:
+
+- the fsmonitor hook off and every hook off, `reference-transaction` and `post-merge` included;
+- the `ext::` and `fd::` transports refused;
+- `log.showSignature` off and repository-set gpg programs put back to yours or git's default;
+- the clean, smudge and process commands of filter drivers the repository's own config defines put back to yours, or emptied;
+- git's default `uploadpack` or `receivepack` in place of a repository-set one;
+- a repository-set `core.gitProxy` neutralised.
+
+Read-only members also keep `git status` and the diffs from running git inside a submodule's checkout.
+
+A driver your global config defines, such as git-lfs, keeps your commands, so `add`, `commit` and a fast-forward still filter. A driver that only the repository's config defines is emptied on writes too: run those members outside the mode where you need that filter. The mode leaves credential helpers, `url.*.insteadOf`, `core.sshCommand` (which the kit reads to build its own ssh pin) and a recursed submodule's own configuration alone.
+
+Each spawn under the mode is preceded by up to three local discovery reads, re-read every time so a changed config is never trusted. `untrusted: { reuse: "scope" }` reads them once per `Git.withRunOptions` scope and repository instead, which brings okfit's `sync --staged` from 40 spawns back to about 13. It is opt-in because the scope trusts the config it read first until the scope ends. Any mutating member run in the scope, such as `submoduleAdd`, `checkout`, `clone` or `configSet`, clears the cache, and `Git.layerRunOptions` refuses reuse, since a program-wide cache would trust a startup config for the life of a long-lived process. A filter driver or submodule whose name holds `=` (`[filter "a=b"]`) is covered too: `-c` cannot spell such a key, so the mode writes it as a `GIT_CONFIG_COUNT` entry after any you set. `GitRunOptions.unset` removes named variables (a hook's `GIT_DIR`, say) from each spawn's inherited environment.
 
 ```ts
 import { Git } from "@effected/git";
@@ -136,6 +169,19 @@ const Branch = Schema.String.annotate({ title: "Branch", examples: ["main"] }).c
 ### A local-remote test fixture
 
 The new `@effected/git/testing` entrypoint exports `GitFixture`, an isolated git environment (no global or system config, no prompts, pinned identity and dates) with a layer that hands it to `Git`, and `GitFixture.makeRemote`, a seeded bare repository reached over `file://`. A push that would commit nothing fails `GitFixtureError` with code `"empty-commit"`, naming the branch in its message and its `branch` field. It keeps test code out of a runtime import graph.
+
+`GitFixture.recorder()` records `Git` member calls, for "member X was not called" assertions. `wrap(git)` wraps a service, and `layer` wraps the `Git` it is given. Provide the layer at the outermost composition: a nested `Effect.provide` of a layer that depends on `Git` reuses the already-built instance, and records nothing.
+
+```ts
+import { Git } from "@effected/git";
+import { GitFixture } from "@effected/git/testing";
+import { Layer } from "effect";
+
+const recorder = GitFixture.recorder();
+const TestGit = recorder.layer.pipe(Layer.provide(Git.layer));
+// after the program runs under TestGit:
+recorder.called("sparseCheckoutSet"); // false when the selection was unchanged
+```
 
 `GitFixture.recordSpawns(effect, { config? })` runs an effect and returns its result beside every git process its `Git` members spawned, read from git's trace2 stream: each spawn's `argv`, whether git started it itself (`child`), and the effective entries of the config keys you name. A test can show untrusted mode is on for a member that never reaches a vector, such as `lsFiles`, by finding `-c core.fsmonitor=false` in each spawn's argv, with an unwrapped call as the control.
 

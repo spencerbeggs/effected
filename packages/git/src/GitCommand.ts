@@ -821,6 +821,21 @@ export class GitCommand {
 	static readonly gitPath = (path: string): GitInvocation => git(["rev-parse", "--git-path", path]);
 
 	/**
+	 * `git rev-parse --git-path <a> --git-path <b> ...` — {@link GitCommand.gitPath}
+	 * for several paths in one process, one answer line per path in order.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.gitPaths(["MERGE_HEAD", "rebase-merge"]).redactedArgs.join(" "));
+	 * // => rev-parse --git-path MERGE_HEAD --git-path rebase-merge
+	 * ```
+	 */
+	static readonly gitPaths = (paths: ReadonlyArray<string>): GitInvocation =>
+		git(["rev-parse", ...paths.flatMap((path) => ["--git-path", path])]);
+
+	/**
 	 * Mutating: `git lfs install [--local]` — installs the LFS filter and hooks,
 	 * into the repository's own config when `local` is true.
 	 */

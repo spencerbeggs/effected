@@ -20,6 +20,13 @@ import { Context } from "effect";
  *   opts into `ignoreRepositoryEnv` unsets `GIT_CONFIG_COUNT` along with the
  *   rest of the repository environment, so `config` is dropped for those
  *   reads by design; the `untrusted` overrides still reach them.
+ * - The members that take a remote address from their caller (`clone`,
+ *   `submoduleAdd`, `submoduleUpdate`, `remoteAdd`, `lsRemote`, `remoteHead`
+ *   and the fetch members) pin `protocol.ext.allow=never` and
+ *   `protocol.fd.allow=never` by default, mode or not, as `GIT_CONFIG_COUNT`
+ *   entries placed BEFORE `config`'s. Opt back in by passing either key in
+ *   `config` (`{ "protocol.ext.allow": "always" }`): a later entry wins.
+ *   Untrusted mode's own `-c` pins win over that opt-in.
  * - `timeout` replaces the default per-run ceiling.
  * - `unset` removes variables from the environment each spawn inherits (a
  *   hook's `GIT_DIR` or `GIT_INDEX_FILE`, say). A key the spawn sets itself
@@ -39,77 +46,121 @@ export interface GitRunOptions {
 	readonly unset?: ReadonlyArray<string>;
 	/**
 	 * Untrusted-repository mode: neutralise the commands a repository's own
-	 * configuration can make git run, for read-only members run inside a
-	 * directory whose content (its `.git` included) is not trusted. `true`
-	 * re-reads what the mode needs before every spawn; `{ reuse: "scope" }`
-	 * reads it once per `Git.withRunOptions` scope and repository (see
-	 * "Reuse within one scope" below); `false` or absent leaves it off.
+	 * configuration can make git run, for members run inside a directory whose
+	 * content (its `.git` included) is not trusted. Read-only members get the
+	 * full set; mutating members (the ones whose TSDoc opens `Mutating:`) get a
+	 * write-safe subset that keeps what a write needs. `true` re-reads what the
+	 * mode needs before every spawn; `{ reuse: "scope" }` reads it once per
+	 * `Git.withRunOptions` scope and repository (see "Reuse within one scope"
+	 * below); `false` or absent leaves it off.
 	 *
 	 * @remarks
 	 * **What it does.** Before each spawn, `Git` reads the merged configuration
 	 * with its scopes (`git config --list --show-scope`) and the working tree's
-	 * `.gitmodules`, then runs the command with these overrides, plus
+	 * `.gitmodules`, then runs the command with overrides, plus
 	 * `GIT_OPTIONAL_LOCKS=0` (no index refresh written into the repository).
-	 * Each is a `-c` pair placed in front of the command's argv, except a key
-	 * whose name holds `=` (a filter driver or submodule named `a=b`): `-c`
-	 * splits at the first `=`, so that key is written as a `GIT_CONFIG_COUNT`
-	 * / `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>` entry instead, appended
-	 * after the entries already in force (yours and `config`'s), so it wins
-	 * and yours survive. Both routes reach the git processes git starts
-	 * itself, a submodule's included:
+	 * Each config override is a `-c` pair placed in front of the command's
+	 * argv, except a key whose name holds `=` (a filter driver or submodule
+	 * named `a=b`): `-c` splits at the first `=`, so that key is written as a
+	 * `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>` entry
+	 * instead, appended after the entries already in force (yours and
+	 * `config`'s), so it wins and yours survive. Both routes reach the git
+	 * processes git starts itself, a submodule's included.
 	 *
-	 * - always: `core.fsmonitor=false` (git runs the fsmonitor hook on every
-	 *   index refresh, `git status` and the working-tree diffs included),
-	 *   `core.hooksPath=/dev/null` (no hook runs, `.git/hooks` included),
-	 *   `protocol.ext.allow=never` (the `ext::` transport runs its URL as a
-	 *   command), `log.showSignature=false` (verification runs the gpg
+	 * **Every member, read or write, gets:**
+	 *
+	 * - `core.fsmonitor=false` (git runs the fsmonitor hook on every index
+	 *   refresh: `git status`, the working-tree diffs, a fetch and a merge);
+	 * - `core.hooksPath=/dev/null` (no hook runs, `.git/hooks` included:
+	 *   `reference-transaction` on a fetch or a merge, `post-merge`,
+	 *   `pre-commit` and the rest);
+	 * - `protocol.ext.allow=never` and `protocol.fd.allow=never` (the `ext::`
+	 *   transport runs its URL as a command; `fd::` speaks over inherited
+	 *   descriptors); `log.showSignature=false` (verification runs the gpg
 	 *   program on every `git log`);
 	 * - for each filter driver the repository's own config (`local` or
 	 *   `worktree` scope, files it includes counted) defines: its `clean`,
 	 *   `smudge` and `process` commands are put back to the value your own
 	 *   (system, global or command-line) config gives, or emptied, and
 	 *   `required` to yours or `false`. git runs the clean filter whenever it
-	 *   hashes a working-tree file, which `git status` does for any file whose
-	 *   stat data changed;
+	 *   hashes a working-tree file (`git status` for any file whose stat data
+	 *   changed, `add`, `commit -a`) and the smudge filter whenever it writes
+	 *   one (a checkout, a fast-forward, a reset), on the filters the
+	 *   `.gitattributes` being checked out name. A driver your config defines
+	 *   (git-lfs installed globally) keeps your commands, so writes still
+	 *   filter;
 	 * - for `gpg.program` and `gpg.<format>.program`, set by the repository:
-	 *   your value, or git's default (`gpg`, `gpgsm`, `ssh-keygen`), since
-	 *   `%G?` in `Git.commitInfo` verifies a signed commit with it;
-	 * - `diff.ignoreSubmodules=dirty` and `submodule.<name>.ignore=dirty` for
-	 *   every submodule the config or `.gitmodules` names (`all` is kept), so
-	 *   `git status` and the diffs never run git inside a submodule's
-	 *   checkout, whose own configuration this read cannot see. A submodule
-	 *   whose checkout moved is still reported; changes inside its working
-	 *   tree are not.
+	 *   your value, or git's default (`gpg`, `gpgsm`, `ssh-keygen`);
+	 * - a `remote.<name>.uploadpack` or `remote.<name>.receivepack` the
+	 *   repository sets and your config does not: git's default program, as
+	 *   the subcommand's own `--upload-pack` (`fetch`, `pull`, `ls-remote`) or
+	 *   `--receive-pack` (`push`) flag, because git keeps the first value it
+	 *   reads and no `-c` can replace it. A local remote runs `uploadpack`
+	 *   through the shell, on this machine;
+	 * - a `core.gitProxy` the repository sets: an empty `GIT_PROXY_COMMAND`,
+	 *   which makes git skip the key altogether (first match wins, read before
+	 *   the command line, so no `-c` can replace it). Yours is skipped too in
+	 *   that repository; set `GIT_PROXY_COMMAND` (in `env`, or in the
+	 *   environment `Git.layer` reads) and it is kept instead.
 	 *
-	 * **What it covers.** The local read members: `status`, `workTreeState`,
-	 * `unstagedChanges`, `stagedChanges`, `untrackedFiles`, `workingChanges`,
-	 * `diffFile`, `changedFiles`, `nameStatus`, `show`, `lsTree`, `lsFiles`,
-	 * `log`, `commitInfo`, `revParse`, `refExists`, `mergeBase`,
-	 * `mergeBaseOption`, `aheadBehind`, `currentBranch`, `upstream`,
-	 * `repoRoot`, `commonDir`, `treeIdentity`, `isShallow`, `submoduleStatus`,
-	 * `submoduleState`, `configGet`, `configList`, `branchList`, `tagList`,
-	 * `forEachRef`, `revList`, `stashList`, `worktreeList`, `checkIgnore`,
-	 * `sparseCheckoutList`, `defaultBranch`, `remoteUrl`, `version`. Two
-	 * vectors need no override for them: git starts a pager only when stdout
-	 * is a terminal, and every spawn's stdout is a pipe; and the patch member
-	 * `diffFile` already passes `--no-ext-diff --no-textconv`, while the other
-	 * diff and log members print no patch, so `diff.external` and a diff
-	 * driver's `textconv` or `command` never run.
+	 * **Read-only members also get** `diff.ignoreSubmodules=dirty` and
+	 * `submodule.<name>.ignore=dirty` for every submodule the config or
+	 * `.gitmodules` names (`all` is kept), so `git status` and the diffs never
+	 * run git inside a submodule's checkout, whose own configuration this read
+	 * cannot see. A submodule whose checkout moved is still reported; changes
+	 * inside its working tree are not. Mutating members leave these alone: a
+	 * commit or a stash must see a submodule's changes.
+	 *
+	 * **What it covers.** Every member. The read set reaches the local read
+	 * members (`status`, `workTreeState`, `unstagedChanges`, `stagedChanges`,
+	 * `untrackedFiles`, `workingChanges`, `diffFile`, `changedFiles`,
+	 * `nameStatus`, `show`, `lsTree`, `lsFiles`, `log`, `commitInfo`,
+	 * `revParse`, `refExists`, `mergeBase`, `mergeBaseOption`, `aheadBehind`,
+	 * `followState`, `currentBranch`, `upstream`, `repoRoot`, `commonDir`,
+	 * `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`,
+	 * `configGet`, `configList`, `branchList`, `tagList`, `forEachRef`,
+	 * `revList`, `stashList`, `worktreeList`, `checkIgnore`,
+	 * `sparseCheckoutList`, `defaultBranch`, `remoteUrl`, `version`) and the
+	 * network reads (`lsRemote`, `remoteHead`); the write set every mutating
+	 * member. Two vectors need no override for the reads: git starts a pager
+	 * only when stdout is a terminal, and every spawn's stdout is a pipe; and
+	 * the patch member `diffFile` already passes `--no-ext-diff --no-textconv`,
+	 * while the other diff and log members print no patch, so `diff.external`
+	 * and a diff driver's `textconv` or `command` never run.
 	 *
 	 * **What it does not cover.** It is not a sandbox: git still reads the
 	 * repository, and a driver YOUR config defines (git-lfs, typically) still
-	 * runs on files the repository's attributes assign to it. It does not make
-	 * a mutating member safe (merge drivers, editors, the checkout-time smudge
-	 * of a driver you define) or a network member safe: a repository-set
-	 * `remote.<name>.uploadpack`, `core.sshCommand`, `core.gitProxy`,
-	 * `credential.helper` or `url.<base>.insteadOf` still applies to `fetch`,
-	 * `lsRemote`, `clone`, `push` and the rest; only `ext::` is closed for
-	 * them. It reads the configuration just before the command, so a
-	 * repository whose config changes between the two reads is not covered.
-	 * It leaves `safe.directory` alone (git's own refusal of a repository
-	 * another user owns still applies, as a `GitCommandError`) and keeps
-	 * system config (`GIT_CONFIG_NOSYSTEM` is not set: system config is not
-	 * the repository's).
+	 * runs on the files the repository's attributes assign to it. Left alone,
+	 * because a write or a fetch needs them or no override reaches them:
+	 *
+	 * - `credential.helper`, `url.<base>.insteadOf` and `pushInsteadOf`,
+	 *   `remote.<name>.url` and `pushurl`, `http.*` (a proxy, a cookie file,
+	 *   an extra header), `core.sshCommand` and `ssh.variant` (the service reads
+	 *   both from the repository's config to build its `GIT_SSH_COMMAND` pin,
+	 *   so a repository-set ssh command runs, in batch mode, on an ssh
+	 *   remote; a `GIT_SSH_COMMAND` you set wins over it),
+	 *   `remote.<name>.vcs` (a remote helper the repository names);
+	 * - merge drivers (`merge.<driver>.driver`), `core.editor` and
+	 *   `sequence.editor` (no member opens an editor), `diff.external` and
+	 *   textconv on a write that diffs;
+	 * - the configuration of a submodule a write recurses into (`submoduleUpdate`,
+	 *   `submoduleForeach`, `fetch` or `pull` with recursion): the mode reads
+	 *   the superproject's config only, so a submodule's own filters, programs
+	 *   and remotes apply there (the fixed pins still reach it: they travel to
+	 *   every child git);
+	 * - `submoduleForeach`'s command, which is yours, and `lfsInstall` /
+	 *   `lfsFetch`, which run git-lfs, a program of their own;
+	 * - an inherited `GIT_ALLOW_PROTOCOL`, which git consults before any
+	 *   `protocol.<name>.allow`, and an inherited `GIT_CONFIG_PARAMETERS`,
+	 *   which beats `GIT_CONFIG_COUNT` (the `=`-named keys' route).
+	 *
+	 * It reads the configuration just before the command, so a repository
+	 * whose config changes between the two reads is not covered. It leaves
+	 * `safe.directory` alone (git's own refusal of a repository another user
+	 * owns still applies, as a `GitCommandError`) and keeps system config
+	 * (`GIT_CONFIG_NOSYSTEM` is not set: system config is not the
+	 * repository's). Once on, it also wins over a run-option `config` opt-in
+	 * to `ext::` or `fd::`: its `-c` pins beat `GIT_CONFIG_COUNT` entries.
 	 *
 	 * **Seeing it in a test.** The fixed overrides are `-c` pairs in every
 	 * spawn's argv, so a test can show the mode is on for a member that never
@@ -118,13 +169,14 @@ export interface GitRunOptions {
 	 * keys it is asked for with their effective values, the `=` keys'
 	 * environment entries included.
 	 *
-	 * **Do not wrap `add`, `commit` or `checkout` in it in a repository whose
-	 * clean or smudge filters you need** (git-lfs set up in the repository's
-	 * own config, say). The mode empties every filter driver the repository
-	 * defines, so `add` and `commit` would stage the raw working-tree content
-	 * instead of the clean filter's output, and `checkout` would write blobs
-	 * to the working tree unsmudged (an lfs pointer instead of the file). Run
-	 * those members outside the mode, in a repository you trust.
+	 * **A filter only the repository defines is emptied on writes too.** In a
+	 * repository whose clean or smudge filter you need and whose config is the
+	 * only place it is defined (git-lfs set up with `git lfs install --local`
+	 * and not globally, say), `add` and `commit` under the mode stage the raw
+	 * working-tree content instead of the clean filter's output, and
+	 * `checkout` or `mergeFastForward` write blobs unsmudged (an lfs pointer
+	 * instead of the file). Define the driver in your own config, or run those
+	 * members outside the mode, in a repository you trust.
 	 *
 	 * **Cost.** By default each spawn is preceded by up to three local
 	 * discovery reads: the configuration with its scopes,

@@ -227,13 +227,14 @@ describe("access refusal (offline fixtures)", () => {
 		}),
 	);
 
-	it.live("a loopback 401 is authentication, answered at once because the prompt is off", () =>
+	/** A loopback http server answering every request with `status`, for the length of `use`. */
+	const withLoopback = <A, E>(status: number, use: (port: number) => Effect.Effect<A, E>) =>
 		Effect.acquireUseRelease(
 			Effect.promise(
 				() =>
 					new Promise<{ readonly close: () => Promise<void>; readonly port: number }>((resolve) => {
 						const server = createHttpServer((_request, response) => {
-							response.writeHead(401, { "WWW-Authenticate": 'Basic realm="mount"' });
+							response.writeHead(status, status === 401 ? { "WWW-Authenticate": 'Basic realm="mount"' } : {});
 							response.end();
 						});
 						server.listen(0, "127.0.0.1", () => {
@@ -245,18 +246,50 @@ describe("access refusal (offline fixtures)", () => {
 						});
 					}),
 			),
-			({ port }) =>
+			({ port }) => use(port),
+			({ close }) => Effect.promise(close),
+		);
+
+	it.live("a loopback 401 is authentication, answered at once because the prompt is off", () =>
+		withLoopback(401, (port) =>
+			Effect.gen(function* () {
+				const dir = yield* fresh("http-401");
+				const error = yield* Effect.flip(
+					withGit((git) => git.clone(dir, { url: `http://127.0.0.1:${port}/x.git`, directory: "r" })),
+				);
+				assert.instanceOf(error, GitCommandError);
+				assert.include(error.stderr, "terminal prompts disabled");
+				assert.strictEqual(error.access, "authentication");
+			}),
+		),
+	);
+
+	it.live("a loopback 403 is authentication too, and a 500 carries no access", () =>
+		Effect.gen(function* () {
+			const forbidden = yield* withLoopback(403, (port) =>
 				Effect.gen(function* () {
-					const dir = yield* fresh("http-401");
-					const error = yield* Effect.flip(
+					const dir = yield* fresh("http-403");
+					return yield* Effect.flip(
 						withGit((git) => git.clone(dir, { url: `http://127.0.0.1:${port}/x.git`, directory: "r" })),
 					);
-					assert.instanceOf(error, GitCommandError);
-					assert.include(error.stderr, "terminal prompts disabled");
-					assert.strictEqual(error.access, "authentication");
 				}),
-			({ close }) => Effect.promise(close),
-		),
+			);
+			assert.instanceOf(forbidden, GitCommandError);
+			assert.include(forbidden.stderr, "The requested URL returned error: 403");
+			assert.strictEqual(forbidden.access, "authentication");
+			// Control: the same server answering 500 is a plain failure.
+			const broken = yield* withLoopback(500, (port) =>
+				Effect.gen(function* () {
+					const dir = yield* fresh("http-500");
+					return yield* Effect.flip(
+						withGit((git) => git.clone(dir, { url: `http://127.0.0.1:${port}/x.git`, directory: "r" })),
+					);
+				}),
+			);
+			assert.instanceOf(broken, GitCommandError);
+			assert.include(broken.stderr, "returned error: 500");
+			assert.isUndefined(broken.access);
+		}),
 	);
 });
 

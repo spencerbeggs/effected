@@ -508,6 +508,36 @@ export class FastForwardRefusedError extends Schema.TaggedError<FastForwardRefus
 }
 
 /**
+ * `Git.mergeFastForward` refused to move a checkout that is stopped in the
+ * middle of a merge, rebase, cherry-pick, revert or bisect; nothing moved.
+ *
+ * @remarks
+ * A class of its own rather than a third `FastForwardRefusedError.histories`
+ * value, because the recovery differs: the histories may fast-forward fine,
+ * and what the caller must do is finish or abort `operation` (or leave the
+ * checkout alone), not fetch or give up on a diverged branch. A handler
+ * written for diverged histories would otherwise swallow it. git itself does
+ * not refuse every case: a rebase stopped at an `edit` or `break` step is
+ * detached and clean, and `merge --ff-only` would move its `HEAD`.
+ *
+ * @public
+ */
+export class OperationInProgressError extends Schema.TaggedError<OperationInProgressError>()(
+	"OperationInProgressError",
+	{
+		/** The working directory of the checkout. */
+		cwd: Schema.String,
+		/** The operation the checkout is stopped in, as `WorkTreeState.operation` reports it. */
+		operation: Schema.Literals(["merge", "rebase", "cherry-pick", "revert", "bisect"]),
+	},
+) {
+	/** Renders the checkout and the operation into a one-line message. */
+	override get message(): string {
+		return `${this.cwd} is in the middle of a ${this.operation}: finish or abort it first`;
+	}
+}
+
+/**
  * The opt-in policy that lets `Git.commitsThatAdd` deepen a shallow clone.
  *
  * @public
@@ -713,10 +743,17 @@ const NOT_MERGEABLE_PATTERN = "not something we can merge";
 //  - `Permission denied (`: OpenSSH's `Permission denied (publickey).`
 //    (sshconnect2.c). The parenthesis is load-bearing: a local EACCES reads
 //    `...: Permission denied` with none.
+//  - `The requested URL returned error: 403`: an http 403, which git reports
+//    through curl's own text (http.c `handle_curl_result`, HTTP_ERROR;
+//    reproduced against a loopback 403). The server refused the credentials it
+//    was given, or demands some it will not challenge for: access denied,
+//    read as authentication like a 401. The status code is load-bearing: a
+//    404 or a 500 reads the same with another number.
 const ACCESS_AUTHENTICATION_PATTERNS = [
 	"terminal prompts disabled",
 	"Authentication failed for",
 	"Permission denied (",
+	"The requested URL returned error: 403",
 ];
 // Unreachable — no conversation with the host happened:
 //  - curl's messages behind git's `unable to access '<url>': ...` (http.c):
@@ -964,49 +1001,71 @@ const runClassified = (
 	cwd: string,
 	kind: ClassifyKind,
 	env: Record<string, string>,
-	unset: ReadonlyArray<string> = [],
-	inheritedConfigCount = 0,
-	access = false,
+	context: SpawnContext,
 ): Effect.Effect<Classified, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(Effect.service(CurrentRunOptions), (runOptions) => {
 		if (runOptions.untrusted !== true) {
-			return spawnClassified(invocation, cwd, kind, env, unset, inheritedConfigCount, access, runOptions, NO_OVERRIDES);
+			return spawnClassified(invocation, cwd, kind, env, context, runOptions, NO_OVERRIDES);
 		}
 		const untrustedEnv = { ...env, ...UNTRUSTED_ENV };
+		// A discovery read reads; it never reaches a remote, so no transport pin and no access rows.
+		const discoveryContext: SpawnContext = { ...context, access: false, transports: false };
 		const read: DiscoveryRead = (discovery, discoveryKind) =>
-			spawnClassified(
-				discovery,
-				cwd,
-				discoveryKind,
-				untrustedEnv,
-				unset,
-				inheritedConfigCount,
-				false,
-				runOptions,
-				DISCOVERY_OVERRIDES,
-			);
+			spawnClassified(discovery, cwd, discoveryKind, untrustedEnv, discoveryContext, runOptions, DISCOVERY_OVERRIDES);
 		return Effect.flatMap(Effect.service(CurrentDiscovery), (discovery) => {
 			const spawn = Effect.flatMap(
 				discovery.active === undefined ? untrustedOverrides(read, cwd) : reusedOverrides(discovery.active, read, cwd),
-				(overrides) =>
-					Result.isFailure(overrides)
-						? Effect.succeed<Classified>({ _tag: "failure", error: overrides.failure })
+				(sets) =>
+					Result.isFailure(sets)
+						? Effect.succeed<Classified>({ _tag: "failure", error: sets.failure })
 						: spawnClassified(
 								invocation,
 								cwd,
 								kind,
 								untrustedEnv,
-								unset,
-								inheritedConfigCount,
-								access,
+								context,
 								runOptions,
-								overrides.success,
+								// The class of member decides the set: a write keeps what the read-only pins would break.
+								discovery.mutating ? sets.success.write : sets.success.read,
 							),
 			);
 			// A mutating member's own next spawn must not reuse what this one may have changed.
-			return discovery.mutating ? Effect.ensuring(spawn, clearDiscovery(discovery.chain)) : spawn;
+			return discovery.mutating && discovery.chain.length > 0
+				? Effect.ensuring(spawn, clearDiscovery(discovery.chain))
+				: spawn;
 		});
 	});
+
+/**
+ * What a member's spawn carries beside its argv and environment: the
+ * locating reads' own `unset`, the inherited `GIT_CONFIG_COUNT` a scoped
+ * `config` is appended after, whether the failure is read for an access
+ * refusal, whether the `ext::` and `fd::` transports are pinned to `never`
+ * by default (`TRANSPORT_DEFAULTS`), and whether the ambient environment
+ * sets `GIT_PROXY_COMMAND`, which untrusted mode then leaves alone.
+ */
+interface SpawnContext {
+	readonly unset?: ReadonlyArray<string>;
+	readonly inheritedConfigCount: number;
+	readonly access?: boolean;
+	readonly transports?: boolean;
+	readonly ambientProxy: boolean;
+}
+
+/**
+ * The transport pins every member that takes a remote address from its
+ * caller carries by default, untrusted mode or not: the `ext::` transport
+ * runs its URL as a command (git-remote-ext(1)) and `fd::` speaks over
+ * inherited descriptors (git-remote-fd(1)). git's own default for both is
+ * already `never`, so these change nothing for a caller whose config leaves
+ * them alone; they close the gap a user config setting either to `always`
+ * opens. Written as `GIT_CONFIG_COUNT` entries BEFORE run-option `config`,
+ * so a caller's own entry for either key, later in the list, wins.
+ */
+const TRANSPORT_DEFAULTS: Readonly<Record<string, string>> = {
+	"protocol.ext.allow": "never",
+	"protocol.fd.allow": "never",
+};
 
 /**
  * One spawn of `invocation` with `overrides.args` (`-c` pairs) placed in front
@@ -1026,12 +1085,12 @@ const spawnClassified = (
 	cwd: string,
 	kind: ClassifyKind,
 	env: Record<string, string>,
-	unset: ReadonlyArray<string>,
-	inheritedConfigCount: number,
-	access: boolean,
+	context: SpawnContext,
 	runOptions: GitRunOptions,
 	overrides: UntrustedOverrides,
 ): Effect.Effect<Classified, never, ChildProcessSpawner.ChildProcessSpawner> => {
+	const { inheritedConfigCount, access = false } = context;
+	const unset = context.unset ?? [];
 	const args = invocation.redactedArgs;
 	const maskExact = invocation.scrub;
 	// Scoped config is appended after the GIT_CONFIG_COUNT entries already in force: the run options' own,
@@ -1040,15 +1099,24 @@ const spawnClassified = (
 		runOptions.env?.GIT_CONFIG_COUNT === undefined
 			? inheritedConfigCount
 			: configCount(runOptions.env.GIT_CONFIG_COUNT);
+	// The transport defaults go first, so a caller's own `config` entry for either key, written after, wins.
+	const config = context.transports === true ? { ...TRANSPORT_DEFAULTS, ...runOptions.config } : runOptions.config;
 	// The BASE_ENV-carrying `env` argument is spread last, so a run option can
 	// add keys but never undo a pin.
-	const scoped = { ...runOptions.env, ...configEnv(runOptions.config, inherited), ...env };
+	const scoped = { ...runOptions.env, ...configEnv(config, inherited), ...env };
 	// The mode's entries: after every entry in force, or from 0 when the spawn drops them (see above).
 	const dropsConfigCount =
 		unset.includes(CONFIG_COUNT) || (runOptions.unset?.includes(CONFIG_COUNT) === true && !(CONFIG_COUNT in scoped));
 	const countInScope = scoped[CONFIG_COUNT];
 	const inForce = dropsConfigCount ? 0 : countInScope === undefined ? inheritedConfigCount : configCount(countInScope);
-	const modeEnv = configEnv(overrides.config, inForce);
+	// `core.gitProxy` is first-match-wins and read before the command line, so no `-c` can replace a
+	// repository's entry; an empty GIT_PROXY_COMMAND makes git skip the key altogether (connect.c
+	// `git_use_proxy`, probed). One the caller or the ambient environment sets already does that, and is kept.
+	const proxy: Record<string, string> =
+		overrides.neutraliseProxy && !context.ambientProxy && runOptions.env?.GIT_PROXY_COMMAND === undefined
+			? { GIT_PROXY_COMMAND: "" }
+			: {};
+	const modeEnv = { ...configEnv(overrides.config, inForce), ...proxy };
 	const spawnEnv = { ...scoped, ...modeEnv };
 	const duration = runOptions.timeout === undefined ? GIT_TIMEOUT : Duration.fromInputUnsafe(runOptions.timeout);
 	// A run option's `unset` never strips a key the spawn sets itself, so a pin survives it. The locating
@@ -1058,21 +1126,18 @@ const spawnClassified = (
 		...unset.filter((key) => !(key in modeEnv)),
 		...(runOptions.unset ?? []).filter((key) => !(key in spawnEnv)),
 	];
+	const own = withProgramFlag(invocation.command.args, overrides);
 	const base =
-		overrides.args.length === 0
+		overrides.args.length === 0 && own === invocation.command.args
 			? invocation.command
-			: ChildProcess.make(
-					invocation.command.command,
-					[...overrides.args, ...invocation.command.args],
-					invocation.command.options,
-				);
+			: ChildProcess.make(invocation.command.command, [...overrides.args, ...own], invocation.command.options);
 	const command =
 		removals.length === 0
 			? ChildProcess.setEnv(ChildProcess.setCwd(base, cwd), spawnEnv)
 			: withoutVars(base, cwd, spawnEnv, removals);
-	const config = isConfigRead(args);
+	const configRead = isConfigRead(args);
 	const entry = (started: number, outcome: Collected | PlatformError.PlatformError | "timeout") =>
-		transcript(invocation, cwd, config, started, outcome);
+		transcript(invocation, cwd, configRead, started, outcome);
 	return Effect.flatMap(Clock.currentTimeMillis, (started) =>
 		runCollected(command).pipe(
 			Effect.tap((collected) => entry(started, collected)),
@@ -1119,14 +1184,18 @@ const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0" } as const;
  *   neither `.git/hooks` nor a repository-chosen directory runs.
  * - `protocol.ext.allow` admits the `ext::` transport, whose URL git runs as
  *   a command (transport-helper, git-remote-ext(1)); a repository can set it
- *   to `always`.
+ *   to `always`. `protocol.fd.allow` is its `fd::` twin.
  * - `log.showSignature` makes every `git log` verify signatures, running the
  *   gpg program (log-tree.c `show_signature`).
+ *
+ * Every member gets these, read or write: none of them is something a write
+ * needs (a hook a caller wants run is the caller's to run).
  */
 const UNTRUSTED_FIXED: ReadonlyArray<readonly [string, string]> = [
 	["core.fsmonitor", "false"],
 	["core.hooksPath", "/dev/null"],
 	["protocol.ext.allow", "never"],
+	["protocol.fd.allow", "never"],
 	["log.showSignature", "false"],
 ];
 
@@ -1136,20 +1205,43 @@ const UNTRUSTED_FIXED_ARGS: ReadonlyArray<string> = UNTRUSTED_FIXED.flatMap(([ke
 ]);
 
 /**
- * The overrides for one spawn: `-c` pairs placed in front of its argv, and
- * the entries `-c` cannot spell, written as `GIT_CONFIG_COUNT` environment
- * entries instead.
+ * The overrides for one spawn: `-c` pairs placed in front of its argv, the
+ * entries `-c` cannot spell, written as `GIT_CONFIG_COUNT` environment
+ * entries instead, and whether the repository's config names a
+ * `core.gitProxy` the spawn must neutralise (see `spawnClassified`).
  */
 interface UntrustedOverrides {
 	readonly args: ReadonlyArray<string>;
 	readonly config: Readonly<Record<string, string>>;
+	readonly neutraliseProxy: boolean;
+	/** Whether a repository-set `remote.<name>.uploadpack` must be overridden with `--upload-pack`. */
+	readonly uploadPack: boolean;
+	/** Whether a repository-set `remote.<name>.receivepack` must be overridden with `--receive-pack`. */
+	readonly receivePack: boolean;
+}
+
+/**
+ * One repository's overrides for each class of member: `read` for the
+ * read-only members, `write` for the mutating ones (the shape's `mutating`
+ * wrapper marks them). `write` is `read` without the submodule `ignore`
+ * pins, which would hide a submodule's changes from a commit or a stash.
+ */
+interface UntrustedSets {
+	readonly read: UntrustedOverrides;
+	readonly write: UntrustedOverrides;
 }
 
 /** No overrides: a spawn outside untrusted mode. */
-const NO_OVERRIDES: UntrustedOverrides = { args: [], config: {} };
+const NO_OVERRIDES: UntrustedOverrides = {
+	args: [],
+	config: {},
+	neutraliseProxy: false,
+	uploadPack: false,
+	receivePack: false,
+};
 
 /** What each discovery read runs under: the fixed overrides alone. */
-const DISCOVERY_OVERRIDES: UntrustedOverrides = { args: UNTRUSTED_FIXED_ARGS, config: {} };
+const DISCOVERY_OVERRIDES: UntrustedOverrides = { ...NO_OVERRIDES, args: UNTRUSTED_FIXED_ARGS };
 
 const CONFIG_COUNT = "GIT_CONFIG_COUNT";
 
@@ -1168,6 +1260,36 @@ const FILTER_NEUTRAL: ReadonlyArray<readonly [string, string]> = [
 	["process", ""],
 	["required", "false"],
 ];
+
+/**
+ * The per-remote programs a repository's config can name, and the flag that
+ * puts git's built-in default back for each subcommand that runs one:
+ * `uploadpack` runs on the serving side of a fetch over the local and ssh
+ * transports (for a local remote, through the shell, on this machine),
+ * `receivepack` of a push. No `-c` can replace them: git keeps the FIRST
+ * value it reads (remote.c, "more than one uploadpack given, using the
+ * first"), and command-line config is read last; the command's own flag wins
+ * over config (probed, git 2.56).
+ */
+const PROGRAM_FLAGS: ReadonlyMap<string, readonly ["uploadPack" | "receivePack", string]> = new Map([
+	["fetch", ["uploadPack", "--upload-pack=git-upload-pack"]],
+	["pull", ["uploadPack", "--upload-pack=git-upload-pack"]],
+	["ls-remote", ["uploadPack", "--upload-pack=git-upload-pack"]],
+	["push", ["receivePack", "--receive-pack=git-receive-pack"]],
+]);
+
+/**
+ * The argv with the default-program flag the overrides call for placed right
+ * after its subcommand (past any leading `-c` pairs the constructor wrote),
+ * or the same array when none applies.
+ */
+const withProgramFlag = <W>(args: ReadonlyArray<W>, overrides: UntrustedOverrides): ReadonlyArray<W | string> => {
+	let index = 0;
+	while (args[index] === "-c") index += 2;
+	const entry = PROGRAM_FLAGS.get(String(args[index]));
+	if (entry === undefined || !overrides[entry[0]]) return args;
+	return [...args.slice(0, index + 1), entry[1], ...args.slice(index + 1)];
+};
 
 /** The signature programs (gpg-interface.c) and git's built-in default for each. */
 const GPG_DEFAULTS: ReadonlyMap<string, string> = new Map([
@@ -1203,9 +1325,16 @@ const subsectionOf = (key: string): string | undefined => {
 };
 
 /**
- * The overrides for one spawn under untrusted-repository mode, computed from
- * the merged config with scopes and the working tree's `.gitmodules` entries.
- * Pure and total.
+ * The overrides for one spawn under untrusted-repository mode, for each class
+ * of member, computed from the merged config with scopes and the working
+ * tree's `.gitmodules` entries. Pure and total.
+ *
+ * Both classes get the fixed pins, the repository-defined filter drivers and
+ * gpg programs put back to the user's values (or neutral), git's default
+ * `uploadpack`/`receivepack` when the repository sets one the user's config
+ * does not (as a flag, see `PROGRAM_FLAGS`), and a repository `core.gitProxy`
+ * neutralised. Reads
+ * also get `diff.ignoreSubmodules=dirty` and `submodule.<name>.ignore=dirty`.
  *
  * Every key goes on the command line as `-c` except one whose name holds `=`:
  * `-c` splits at the first `=`, so `-c filter.a=b.clean=` sets `filter.a`
@@ -1220,13 +1349,17 @@ const subsectionOf = (key: string): string | undefined => {
 const untrustedOverridesFor = (
 	config: ReadonlyArray<ScopedConfigEntry>,
 	gitmodules: ReadonlyArray<ScopedConfigEntry>,
-): UntrustedOverrides => {
+): UntrustedSets => {
 	const last = (entries: ReadonlyArray<ScopedConfigEntry>, key: string, trustedOnly: boolean) =>
 		entries.findLast((entry) => entry.key === key && !(trustedOnly && REPOSITORY_SCOPES.has(entry.scope)))?.value;
-	const overrides = new Map<string, string>();
+	const shared = new Map<string, string>();
 	const drivers = new Set<string>();
 	const gpg = new Set<string>();
+	// Each program key the repository sets, by whether a user scope sets the same key: git keeps the first value it
+	// reads, and user scopes are read first, so a key the user also sets already runs the user's program.
+	const programs = { uploadpack: false, receivepack: false };
 	const submodules = new Set<string>();
+	let neutraliseProxy = false;
 	for (const entry of config) {
 		const subsection = subsectionOf(entry.key);
 		if (entry.key.startsWith("submodule.") && subsection !== undefined) submodules.add(subsection);
@@ -1238,6 +1371,17 @@ const untrustedOverridesFor = (
 		) {
 			drivers.add(subsection);
 		}
+		if (entry.key === "core.gitproxy") neutraliseProxy = true;
+		for (const variable of ["uploadpack", "receivepack"] as const) {
+			if (
+				entry.key.startsWith("remote.") &&
+				entry.key.endsWith(`.${variable}`) &&
+				subsection !== undefined &&
+				last(config, entry.key, true) === undefined
+			) {
+				programs[variable] = true;
+			}
+		}
 		if (GPG_DEFAULTS.has(entry.key)) gpg.add(entry.key);
 	}
 	for (const entry of gitmodules) {
@@ -1247,24 +1391,34 @@ const untrustedOverridesFor = (
 	for (const driver of drivers) {
 		for (const [variable, neutral] of FILTER_NEUTRAL) {
 			const key = `filter.${driver}.${variable}`;
-			overrides.set(key, last(config, key, true) ?? neutral);
+			shared.set(key, last(config, key, true) ?? neutral);
 		}
 	}
-	for (const key of gpg) overrides.set(key, last(config, key, true) ?? GPG_DEFAULTS.get(key) ?? "");
-	overrides.set("diff.ignoreSubmodules", last(config, "diff.ignoresubmodules", false) === "all" ? "all" : "dirty");
+	for (const key of gpg) shared.set(key, last(config, key, true) ?? GPG_DEFAULTS.get(key) ?? "");
+	const readOnly = new Map<string, string>();
+	readOnly.set("diff.ignoreSubmodules", last(config, "diff.ignoresubmodules", false) === "all" ? "all" : "dirty");
 	for (const name of submodules) {
 		const key = `submodule.${name}.ignore`;
 		const effective = last(config, key, false) ?? last(gitmodules, key, false);
-		overrides.set(key, effective === "all" ? "all" : "dirty");
+		readOnly.set(key, effective === "all" ? "all" : "dirty");
 	}
-	const args = [...UNTRUSTED_FIXED_ARGS];
-	const env: Record<string, string> = {};
-	for (const [key, value] of overrides) {
-		// `-c` splits at the first `=`, so a name holding one would set another key.
-		if (key.includes("=")) env[key] = value;
-		else args.push("-c", `${key}=${value}`);
-	}
-	return { args, config: env };
+	const spell = (overrides: ReadonlyMap<string, string>): UntrustedOverrides => {
+		const args = [...UNTRUSTED_FIXED_ARGS];
+		const env: Record<string, string> = {};
+		for (const [key, value] of overrides) {
+			// `-c` splits at the first `=`, so a name holding one would set another key.
+			if (key.includes("=")) env[key] = value;
+			else args.push("-c", `${key}=${value}`);
+		}
+		return {
+			args,
+			config: env,
+			neutraliseProxy,
+			uploadPack: programs.uploadpack,
+			receivePack: programs.receivepack,
+		};
+	};
+	return { read: spell(new Map([...shared, ...readOnly])), write: spell(shared) };
 };
 
 /** One discovery read at the guarded spawn's `cwd`, under the fixed overrides. */
@@ -1293,7 +1447,7 @@ const discoverOverrides = (
 	read: DiscoveryRead,
 	cwd: string,
 	root: string | undefined,
-): Effect.Effect<Result.Result<UntrustedOverrides, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.gen(function* () {
 		const listing = GitCommand.configListWithScope();
 		const [listed, modules] = yield* Effect.all(
@@ -1328,7 +1482,7 @@ const discoverOverrides = (
 const untrustedOverrides = (
 	read: DiscoveryRead,
 	cwd: string,
-): Effect.Effect<Result.Result<UntrustedOverrides, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(discoverRoot(read), (root) =>
 		Result.isFailure(root) ? Effect.succeed(Result.fail(root.failure)) : discoverOverrides(read, cwd, root.success),
 	);
@@ -1339,7 +1493,7 @@ const untrustedOverrides = (
  */
 interface DiscoveryState {
 	readonly roots: ReadonlyMap<string, string | undefined>;
-	readonly overrides: ReadonlyMap<string, UntrustedOverrides>;
+	readonly overrides: ReadonlyMap<string, UntrustedSets>;
 }
 
 const EMPTY_DISCOVERY: DiscoveryState = { roots: new Map(), overrides: new Map() };
@@ -1362,14 +1516,14 @@ const CurrentDiscovery = Context.Reference<DiscoveryScope>("@effected/git/Discov
 /** The entry key for a root, or for a directory with no work tree, which keys by itself (a path holds no NUL). */
 const discoveryKey = (cwd: string, root: string | undefined): string => (root === undefined ? `\0${cwd}` : root);
 
-const cachedOverrides = (state: DiscoveryState, cwd: string): UntrustedOverrides | undefined =>
+const cachedOverrides = (state: DiscoveryState, cwd: string): UntrustedSets | undefined =>
 	state.roots.has(cwd) ? state.overrides.get(discoveryKey(cwd, state.roots.get(cwd))) : undefined;
 
 /** A fill's answer beside the state to store, typed so every branch of the fill agrees. */
 const filled = (
-	result: Result.Result<UntrustedOverrides, GitCommandError>,
+	result: Result.Result<UntrustedSets, GitCommandError>,
 	next: DiscoveryState,
-): readonly [Result.Result<UntrustedOverrides, GitCommandError>, DiscoveryState] => [result, next];
+): readonly [Result.Result<UntrustedSets, GitCommandError>, DiscoveryState] => [result, next];
 
 /**
  * The overrides for a spawn at `cwd` from the scope's cache, filling it on a miss. The fill runs under the cache's
@@ -1380,7 +1534,7 @@ const reusedOverrides = (
 	cache: SynchronizedRef.SynchronizedRef<DiscoveryState>,
 	read: DiscoveryRead,
 	cwd: string,
-): Effect.Effect<Result.Result<UntrustedOverrides, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(SynchronizedRef.get(cache), (seen) => {
 		const hit = cachedOverrides(seen, cwd);
 		if (hit !== undefined) return Effect.succeed(Result.succeed(hit));
@@ -1410,22 +1564,19 @@ const clearDiscovery = (chain: ReadonlyArray<SynchronizedRef.SynchronizedRef<Dis
 	Effect.forEach(chain, (cache) => SynchronizedRef.set(cache, EMPTY_DISCOVERY), { discard: true });
 
 /**
- * Wraps a mutating member so that, inside a reuse scope, every spawn it makes clears the caches after it runs and
- * the member clears them again when it ends, however it ends: a mutating member can add a submodule, rewrite the
- * config or create the repository a later read would otherwise trust stale results for. Outside a reuse scope it is
- * the member unchanged.
+ * Wraps a mutating member: it marks every spawn the member makes as a write, so untrusted mode applies its write
+ * set (`UntrustedSets.write`) rather than the read set, and inside a reuse scope every such spawn clears the caches
+ * after it runs and the member clears them again when it ends, however it ends: a mutating member can add a
+ * submodule, rewrite the config or create the repository a later read would otherwise trust stale results for.
+ * This wrapper is the code-level mutating classification; the structural test holds it to the `Mutating:` TSDoc.
  */
 const mutating =
 	<Args extends ReadonlyArray<unknown>, A, E, R>(member: (...args: Args) => Effect.Effect<A, E, R>) =>
 	(...args: Args): Effect.Effect<A, E, R> =>
-		Effect.flatMap(Effect.service(CurrentDiscovery), (discovery) =>
-			discovery.chain.length === 0
-				? member(...args)
-				: member(...args).pipe(
-						Effect.provideService(CurrentDiscovery, { ...discovery, mutating: true }),
-						Effect.ensuring(clearDiscovery(discovery.chain)),
-					),
-		);
+		Effect.flatMap(Effect.service(CurrentDiscovery), (discovery) => {
+			const marked = Effect.provideService(member(...args), CurrentDiscovery, { ...discovery, mutating: true });
+			return discovery.chain.length === 0 ? marked : Effect.ensuring(marked, clearDiscovery(discovery.chain));
+		});
 
 /** The text a transcript section keeps before truncating. */
 const TRANSCRIPT_LIMIT = 4000;
@@ -2331,6 +2482,27 @@ export class AheadBehind extends Schema.Class<AheadBehind>("AheadBehind")({
 }) {}
 
 /**
+ * What a checkout follows and how far it is from it, from `Git.followState`:
+ * the remote branch name and the commit counts between `HEAD` and that
+ * branch's remote-tracking ref, as last fetched.
+ *
+ * @remarks
+ * `following` is a branch name on `origin` (`main`), not a ref; the counts
+ * compare `HEAD` against `refs/remotes/origin/<following>`. No commits ahead
+ * and some behind is a fast-forward, as for {@link AheadBehind}.
+ *
+ * @public
+ */
+export class FollowState extends Schema.Class<FollowState>("FollowState")({
+	/** The branch on `origin` the checkout follows. */
+	following: Schema.String,
+	/** Commits on `HEAD` that the followed branch lacks. */
+	ahead: Schema.Number,
+	/** Commits on the followed branch that `HEAD` lacks. */
+	behind: Schema.Number,
+}) {}
+
+/**
  * The upstream a working tree's branch tracks, from `Git.workTreeState`.
  *
  * @remarks
@@ -2366,6 +2538,14 @@ export class WorkTreeUpstream extends Schema.Class<WorkTreeUpstream>("WorkTreeUp
  *   neither tracks nor ignores. `conflicted` is an unmerged path.
  * - A branch literally named `(detached)` reads as a detached `HEAD`, because
  *   that is the text git prints for both.
+ * - `operation` is the operation the checkout is stopped in, read from the
+ *   state files git keeps for it (`MERGE_HEAD`, `rebase-merge`,
+ *   `rebase-apply`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `BISECT_LOG`, each
+ *   where `git rev-parse --git-path` puts it). It is the first of those
+ *   found in that order, as `git status` checks them. A rebase stopped at an
+ *   `edit` or `break` step is detached and clean, so this field is the only
+ *   thing that tells it from a submodule at its pin. A `git am` in progress
+ *   reads as `"rebase"`: git keeps both in `rebase-apply`.
  *
  * @public
  */
@@ -2384,7 +2564,23 @@ export class WorkTreeState extends Schema.Class<WorkTreeState>("WorkTreeState")(
 	conflicted: Schema.Boolean,
 	/** Whether any path is untracked and not ignored. */
 	untracked: Schema.Boolean,
+	/** The operation the checkout is stopped in; absent when none is. */
+	operation: Schema.optionalKey(Schema.Literals(["merge", "rebase", "cherry-pick", "revert", "bisect"])),
 }) {}
+
+/**
+ * The state paths each in-progress operation leaves under the git directory,
+ * in the order `git status` checks them (wt-status.c `wt_status_get_state`):
+ * the first that exists names the operation.
+ */
+const OPERATION_PATHS: ReadonlyArray<readonly [string, NonNullable<WorkTreeState["operation"]>]> = [
+	["MERGE_HEAD", "merge"],
+	["rebase-apply", "rebase"],
+	["rebase-merge", "rebase"],
+	["CHERRY_PICK_HEAD", "cherry-pick"],
+	["REVERT_HEAD", "revert"],
+	["BISECT_LOG", "bisect"],
+];
 
 // porcelain v2 `--branch` headers (wt-status.c `wt_porcelain_v2_print_tracking`):
 // `# branch.oid <sha> | (initial)`, `# branch.head <name> | (detached)`,
@@ -2729,14 +2925,32 @@ interface SshFromEnv {
 	readonly variant: Option.Option<string>;
 	/** `GIT_CONFIG_COUNT` — the inherited runtime config entries a scoped `config` is appended after. */
 	readonly configCount: number;
+	/** Whether `GIT_PROXY_COMMAND` is set and not blank, which makes git skip `core.gitProxy` itself. */
+	readonly proxyCommand: boolean;
 }
 
 /** Builds the `Git.Service` shape over an already-resolved `ChildProcessSpawner`. */
 const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: SshFromEnv) => {
-	const runFor = (invocation: GitInvocation, cwd: string, kind: ClassifyKind, unset?: ReadonlyArray<string>) =>
-		runClassified(invocation, cwd, kind, BASE_ENV, unset, ssh.configCount).pipe(
-			Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-		);
+	const context = (options?: Partial<SpawnContext>): SpawnContext => ({
+		...options,
+		inheritedConfigCount: ssh.configCount,
+		ambientProxy: ssh.proxyCommand,
+	});
+
+	const runFor = (
+		invocation: GitInvocation,
+		cwd: string,
+		kind: ClassifyKind,
+		unset?: ReadonlyArray<string>,
+		transports = false,
+	) =>
+		runClassified(
+			invocation,
+			cwd,
+			kind,
+			BASE_ENV,
+			context({ ...(unset !== undefined ? { unset } : {}), transports }),
+		).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
 	/** One `git config --get <key>` at `cwd`; unset and failure both read as `""`. */
 	const readConfig = (cwd: string, key: string) =>
@@ -2815,10 +3029,16 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 	 * `submoduleAdd` and `submoduleUpdate`. `push`, `pull`, `lfsFetch`,
 	 * `remoteHead` and the deepen rounds leave it off.
 	 */
-	const runForNetwork = (invocation: GitInvocation, cwd: string, kind: ClassifyKind, access = false) =>
+	const runForNetwork = (
+		invocation: GitInvocation,
+		cwd: string,
+		kind: ClassifyKind,
+		access = false,
+		transports = false,
+	) =>
 		Effect.gen(function* () {
 			const env = yield* resolveSshEnv(cwd);
-			return yield* runClassified(invocation, cwd, kind, env, [], ssh.configCount, access).pipe(
+			return yield* runClassified(invocation, cwd, kind, env, context({ access, transports })).pipe(
 				Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
 			);
 		});
@@ -3343,6 +3563,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			cwd,
 			"generic",
 			true,
+			true,
 		);
 		switch (classified._tag) {
 			case "success":
@@ -3365,7 +3586,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		const remote = options?.remote ?? "origin";
 		yield* Effect.annotateCurrentSpan({ cwd });
 		yield* rejectOptionLikeRefs(cwd, [remote]);
-		const classified = yield* runForNetwork(GitCommand.fetchUnshallow(remote), cwd, "generic", true);
+		const classified = yield* runForNetwork(GitCommand.fetchUnshallow(remote), cwd, "generic", true, true);
 		switch (classified._tag) {
 			case "success":
 				return undefined;
@@ -3415,7 +3636,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 
 	const fetchDeepen = (cwd: string, by: number, remote: string) =>
 		Effect.gen(function* () {
-			const classified = yield* runForNetwork(GitCommand.fetchDeepen(by, remote), cwd, "generic");
+			const classified = yield* runForNetwork(GitCommand.fetchDeepen(by, remote), cwd, "generic", false, true);
 			switch (classified._tag) {
 				case "success":
 					return undefined;
@@ -3521,6 +3742,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			cwd,
 			"generic",
 			true,
+			true,
 		);
 		switch (classified._tag) {
 			case "success":
@@ -3589,6 +3811,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			cwd,
 			"generic",
 			true,
+			true,
 		);
 		switch (classified._tag) {
 			case "success":
@@ -3629,6 +3852,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			}),
 			cwd,
 			"generic",
+			true,
 			true,
 		);
 		switch (classified._tag) {
@@ -3741,6 +3965,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			cwd,
 			"clone",
 			true,
+			true,
 		);
 		switch (classified._tag) {
 			case "success":
@@ -3775,14 +4000,87 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		}
 	});
 
+	const followState = Effect.fn("Git.followState")(function* (
+		cwd: string,
+		options?: { readonly branch?: string; readonly offline?: boolean },
+	) {
+		yield* Effect.annotateCurrentSpan({ cwd, offline: options?.offline ?? false });
+		const given = options?.branch;
+		if (given !== undefined) yield* rejectOptionLikeRefs(cwd, [given]);
+		// okfit's ladder: the caller's branch, then origin/HEAD, then the checked-out branch, then (online) the
+		// remote's own HEAD, which is the only rung a detached checkout with no origin/HEAD can reach.
+		let following: Option.Option<string> = given === undefined ? Option.none() : Option.some(given);
+		if (Option.isNone(following)) following = yield* defaultBranch(cwd);
+		if (Option.isNone(following)) following = yield* currentBranch(cwd);
+		if (Option.isNone(following) && options?.offline !== true) {
+			const head = yield* remoteHead(cwd, "origin");
+			following = Option.flatMap(head, (ref) =>
+				ref.startsWith("refs/heads/") ? Option.some(ref.slice("refs/heads/".length)) : Option.none(),
+			);
+		}
+		if (Option.isNone(following)) return Option.none<FollowState>();
+		const counts = yield* aheadBehind(cwd, "HEAD", `refs/remotes/origin/${following.value}`);
+		return Option.some(FollowState.make({ following: following.value, ahead: counts.ahead, behind: counts.behind }));
+	});
+
+	/**
+	 * The operation `cwd`'s checkout is stopped in, if any: one
+	 * `rev-parse --git-path` for every state path at once, then a stat of each
+	 * answer. The existence check goes through `FileSystem` because no git
+	 * command reports it in a form fit to parse (porcelain v2 leaves it out;
+	 * the long `git status` says it in prose), and a stat spawns nothing.
+	 */
+	const operationOf = (cwd: string) =>
+		Effect.gen(function* () {
+			const invocation = GitCommand.gitPaths(OPERATION_PATHS.map(([path]) => path));
+			const classified = yield* runFor(invocation, cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					break;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					// `--git-path` resolves no ref, so `unknownRef` cannot honestly arise.
+					return yield* Effect.die(`Git.workTreeState: unexpected classification "${classified._tag}"`);
+			}
+			// Only git's terminating newline goes: a directory may end in whitespace.
+			const answers = (classified.output.endsWith("\n") ? classified.output.slice(0, -1) : classified.output).split(
+				"\n",
+			);
+			if (answers.length !== OPERATION_PATHS.length || answers.some((answer) => answer === "")) {
+				return yield* Effect.fail(unparseableOutput(invocation, cwd, "unparseable --git-path answers"));
+			}
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			for (const [index, [, operation]] of OPERATION_PATHS.entries()) {
+				const file = path.resolve(cwd, answers[index] ?? "");
+				const found = yield* fs
+					.exists(file)
+					.pipe(
+						Effect.mapError((error) => unparseableOutput(invocation, cwd, `could not stat ${file}: ${error.message}`)),
+					);
+				if (found) return operation;
+			}
+			return undefined;
+		});
+
 	const workTreeState = Effect.fn("Git.workTreeState")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const invocation = GitCommand.workTreeState();
-		const classified = yield* runFor(invocation, cwd, "generic");
+		const [classified, operation] = yield* Effect.all(
+			[runFor(invocation, cwd, "generic"), Effect.result(operationOf(cwd))],
+			{ concurrency: "unbounded" },
+		);
 		switch (classified._tag) {
 			case "success": {
 				const state = parseWorkTreeState(classified.output);
-				return state ?? (yield* Effect.fail(unparseableOutput(invocation, cwd, "unparseable porcelain v2 status")));
+				if (state === undefined) {
+					return yield* Effect.fail(unparseableOutput(invocation, cwd, "unparseable porcelain v2 status"));
+				}
+				const found = yield* Effect.fromResult(operation);
+				return found === undefined ? state : WorkTreeState.make({ ...state, operation: found });
 			}
 			case "notARepository":
 				return yield* Effect.fail(new NotARepositoryError({ cwd }));
@@ -3859,6 +4157,8 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 	const mergeFastForward = Effect.fn("Git.mergeFastForward")(function* (cwd: string, ref: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
+		const operation = yield* operationOf(cwd);
+		if (operation !== undefined) return yield* Effect.fail(new OperationInProgressError({ cwd, operation }));
 		const classified = yield* runFor(GitCommand.mergeFastForward(ref), cwd, "ffOnly");
 		switch (classified._tag) {
 			case "success":
@@ -3998,6 +4298,8 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 				return Option.none();
 			},
 			() => Option.none<string>(),
+			true,
+			false,
 			true,
 		);
 	});
@@ -4595,9 +4897,9 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 	// Runs a void-returning invocation and classifies through the shared path,
 	// mapping `unknownRef` to the given ref label — the shared shape of every
 	// mutating method with no method-specific classification rows.
-	const runVoid = (method: string, invocation: GitInvocation, cwd: string, refLabel: string) =>
+	const runVoid = (method: string, invocation: GitInvocation, cwd: string, refLabel: string, transports = false) =>
 		Effect.gen(function* () {
-			const classified = yield* runFor(invocation, cwd, "generic");
+			const classified = yield* runFor(invocation, cwd, "generic", undefined, transports);
 			switch (classified._tag) {
 				case "success":
 					return undefined;
@@ -4628,9 +4930,13 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		network = false,
 		/** Whether a network member's failure is read for an access refusal. */
 		access = false,
+		/** Whether the member takes a remote address from its caller, so `ext::` and `fd::` are pinned off. */
+		transports = false,
 	) =>
 		Effect.gen(function* () {
-			const classified = yield* network ? runForNetwork(invocation, cwd, kind, access) : runFor(invocation, cwd, kind);
+			const classified = yield* network
+				? runForNetwork(invocation, cwd, kind, access, transports)
+				: runFor(invocation, cwd, kind, undefined, transports);
 			switch (classified._tag) {
 				case "success":
 					return parse(classified.output);
@@ -4678,6 +4984,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			undefined,
 			true,
 			true,
+			true,
 		);
 	});
 
@@ -4685,7 +4992,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		// The url is deliberately NOT annotated.
 		yield* Effect.annotateCurrentSpan({ cwd, name });
 		yield* rejectOptionLikeRefs(cwd, [name, url]);
-		return yield* runVoid("Git.remoteAdd", GitCommand.remoteAdd(name, url), cwd, name);
+		return yield* runVoid("Git.remoteAdd", GitCommand.remoteAdd(name, url), cwd, name, true);
 	});
 
 	const remoteRemove = Effect.fn("Git.remoteRemove")(function* (cwd: string, name: string) {
@@ -5165,6 +5472,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		sparseCheckoutList,
 		clone: mutating(clone),
 		aheadBehind,
+		followState,
 		workTreeState,
 		submoduleState,
 		mergeFastForward: mutating(mergeFastForward),
@@ -5370,6 +5678,13 @@ export interface GitShape {
 	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
 	 * `"unreachable"`); every other failure leaves it unset. The run never
 	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
+	 *
+	 * The `ext::` and `fd::` transports are refused by default
+	 * (`protocol.ext.allow=never`, `protocol.fd.allow=never`), even where your
+	 * own config allows them: `ext::` runs its URL as a command, and an address
+	 * often comes from data. Opt back in with run-option `config`
+	 * (`Git.withRunOptions(effect, { config: { "protocol.ext.allow": "always" } })`),
+	 * whose entries land after the pins and win; see `GitRunOptions`.
 	 */
 	readonly fetch: (
 		cwd: string,
@@ -5413,6 +5728,13 @@ export interface GitShape {
 	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
 	 * `"unreachable"`); every other failure leaves it unset. The run never
 	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
+	 *
+	 * The `ext::` and `fd::` transports are refused by default
+	 * (`protocol.ext.allow=never`, `protocol.fd.allow=never`), even where your
+	 * own config allows them: `ext::` runs its URL as a command, and an address
+	 * often comes from data. Opt back in with run-option `config`
+	 * (`Git.withRunOptions(effect, { config: { "protocol.ext.allow": "always" } })`),
+	 * whose entries land after the pins and win; see `GitRunOptions`.
 	 */
 	readonly fetchRefspecs: (
 		cwd: string,
@@ -5446,6 +5768,13 @@ export interface GitShape {
 	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
 	 * `"unreachable"`); every other failure leaves it unset. The run never
 	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
+	 *
+	 * The `ext::` and `fd::` transports are refused by default
+	 * (`protocol.ext.allow=never`, `protocol.fd.allow=never`), even where your
+	 * own config allows them: `ext::` runs its URL as a command, and an address
+	 * often comes from data. Opt back in with run-option `config`
+	 * (`Git.withRunOptions(effect, { config: { "protocol.ext.allow": "always" } })`),
+	 * whose entries land after the pins and win; see `GitRunOptions`.
 	 */
 	readonly fetchUnshallow: (
 		cwd: string,
@@ -5630,6 +5959,13 @@ export interface GitShape {
 	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
 	 * `"unreachable"`); every other failure leaves it unset. The run never
 	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
+	 *
+	 * The `ext::` and `fd::` transports are refused by default
+	 * (`protocol.ext.allow=never`, `protocol.fd.allow=never`), even where your
+	 * own config allows them: `ext::` runs its URL as a command, and an address
+	 * often comes from data. Opt back in with run-option `config`
+	 * (`Git.withRunOptions(effect, { config: { "protocol.ext.allow": "always" } })`),
+	 * whose entries land after the pins and win; see `GitRunOptions`.
 	 */
 	readonly submoduleUpdate: (
 		cwd: string,
@@ -5675,6 +6011,13 @@ export interface GitShape {
 	 *   });
 	 * });
 	 * ```
+	 *
+	 * The `ext::` and `fd::` transports are refused by default
+	 * (`protocol.ext.allow=never`, `protocol.fd.allow=never`), even where your
+	 * own config allows them: `ext::` runs its URL as a command, and an address
+	 * often comes from data. Opt back in with run-option `config`
+	 * (`Git.withRunOptions(effect, { config: { "protocol.ext.allow": "always" } })`),
+	 * whose entries land after the pins and win; see `GitRunOptions`.
 	 */
 	readonly submoduleAdd: (
 		cwd: string,
@@ -5821,6 +6164,9 @@ export interface GitShape {
 	 * `{ enabled: false, cone: false, patterns: [] }`, never a failure,
 	 * although git exits 128 with `this worktree is not sparse`. Compare
 	 * `patterns` with what a reapply would set to report it as a no-op.
+	 * Right after `clone` with `sparse: true` it answers
+	 * `{ enabled: true, cone: true, patterns: [] }`: cone mode with no
+	 * directory, which checks out the files at the repository's root only.
 	 *
 	 * @example
 	 * ```ts
@@ -5873,6 +6219,13 @@ export interface GitShape {
 	 *     );
 	 * });
 	 * ```
+	 *
+	 * The `ext::` and `fd::` transports are refused by default
+	 * (`protocol.ext.allow=never`, `protocol.fd.allow=never`), even where your
+	 * own config allows them: `ext::` runs its URL as a command, and an address
+	 * often comes from data. Opt back in with run-option `config`
+	 * (`Git.withRunOptions(effect, { config: { "protocol.ext.allow": "always" } })`),
+	 * whose entries land after the pins and win; see `GitRunOptions`.
 	 */
 	readonly clone: (
 		cwd: string,
@@ -5917,6 +6270,52 @@ export interface GitShape {
 		right: string,
 	) => Effect.Effect<AheadBehind, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
+	 * What this checkout should follow on `origin`, and how far `HEAD` is from
+	 * it, as a {@link FollowState}, or `Option.none()` when no branch can be
+	 * named. Works on a detached `HEAD`, which is a submodule at its pin and
+	 * the case `WorkTreeState.upstream` cannot answer (a detached `HEAD` has
+	 * no upstream).
+	 *
+	 * The followed branch is the first of:
+	 *
+	 * 1. `options.branch`, when given;
+	 * 2. `origin/HEAD` (`defaultBranch`);
+	 * 3. the checked-out branch (`currentBranch`), none when detached;
+	 * 4. the remote's own `HEAD` (`remoteHead(cwd, "origin")`, a network
+	 *    read, the only rung a detached checkout cloned with `--branch` or
+	 *    added as a submodule can reach), skipped when `options.offline` is
+	 *    `true`.
+	 *
+	 * Then it counts `HEAD` against `refs/remotes/origin/<following>` as last
+	 * fetched, with no fetch. Nothing to follow is `Option.none()`, an
+	 * ordinary state (no `origin`, or a remote with no `HEAD`, offline or not),
+	 * so it is a value rather than an error. A branch it named whose
+	 * remote-tracking ref does not exist (never fetched) is `UnknownRefError`
+	 * with the `HEAD...refs/remotes/origin/<branch>` label: the caller asked
+	 * for counts that cannot be given, and inventing `0`/`0` would read as "up
+	 * to date". A remote that refuses or cannot be reached on rung 4 is the
+	 * `GitCommandError` `remoteHead` fails with.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const state = yield* git.followState("/work/site/vendor/docs", { offline: true });
+	 *   return Option.match(state, {
+	 *     onNone: () => "nothing to follow",
+	 *     onSome: ({ following, ahead, behind }) => `${following}: ${ahead} ahead, ${behind} behind`,
+	 *   });
+	 * });
+	 * ```
+	 */
+	readonly followState: (
+		cwd: string,
+		options?: { readonly branch?: string; readonly offline?: boolean },
+	) => Effect.Effect<Option.Option<FollowState>, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
 	 * `git status --porcelain=v2 --branch -z --untracked-files=normal --ahead-behind --no-renames`
 	 * — the "is it safe to move this checkout" answer in one process, as a
 	 * {@link WorkTreeState}: the branch (absent when detached), the `HEAD`
@@ -5929,6 +6328,13 @@ export interface GitShape {
 	 * history as `git status` does, so in a shallow clone they stop at the
 	 * shallow boundary. It leaves `status` alone: that member's porcelain v1
 	 * listing and its order are unchanged.
+	 *
+	 * `operation` says whether the checkout is stopped in a merge, rebase,
+	 * cherry-pick, revert or bisect. It costs one more process, run beside the
+	 * status (`git rev-parse` with a `--git-path` for each state file), and a
+	 * stat of each answer, which is why this member needs `FileSystem` and
+	 * `Path`; git reports the state in no porcelain format. A stat that fails
+	 * for any reason but absence is a `GitCommandError` with `detail`.
 	 *
 	 * @example
 	 * ```ts
@@ -5943,7 +6349,9 @@ export interface GitShape {
 	 * });
 	 * ```
 	 */
-	readonly workTreeState: (cwd: string) => Effect.Effect<WorkTreeState, GitCommandError | NotARepositoryError>;
+	readonly workTreeState: (
+		cwd: string,
+	) => Effect.Effect<WorkTreeState, GitCommandError | NotARepositoryError, FileSystem.FileSystem | Path.Path>;
 	/**
 	 * One submodule's state in one answer, as a {@link SubmoduleState}, or
 	 * `Option.none()` when `path` is not registered in `.gitmodules`.
@@ -6005,6 +6413,14 @@ export interface GitShape {
 	 * moves; a `ref` git cannot resolve is an `UnknownRefError`, and one
 	 * beginning with `-` is refused typed before any spawn.
 	 *
+	 * A checkout stopped in a merge, rebase, cherry-pick, revert or bisect
+	 * (`WorkTreeState.operation`) fails as {@link OperationInProgressError}
+	 * before the merge runs: git would move a rebase stopped at an `edit`
+	 * step, which is detached and clean. The check reads the state files as
+	 * `workTreeState` does, so this member needs `FileSystem` and `Path`. It
+	 * runs just before the merge; an operation started between the two is not
+	 * seen.
+	 *
 	 * @example
 	 * ```ts
 	 * import { Git } from "@effected/git";
@@ -6024,7 +6440,13 @@ export interface GitShape {
 		ref: string,
 	) => Effect.Effect<
 		void,
-		GitCommandError | NotARepositoryError | UnknownRefError | FastForwardRefusedError | DirtyWorktreeError
+		| GitCommandError
+		| NotARepositoryError
+		| UnknownRefError
+		| FastForwardRefusedError
+		| DirtyWorktreeError
+		| OperationInProgressError,
+		FileSystem.FileSystem | Path.Path
 	>;
 	/**
 	 * The patterns in the checkout's `info/exclude`: every line but blank
@@ -6103,6 +6525,13 @@ export interface GitShape {
 	 * `git ls-remote --symref <remote> HEAD` (network) — the full ref the
 	 * remote's `HEAD` points at (`refs/heads/main`), or `Option.none()` when
 	 * the remote has no `HEAD` symref.
+	 *
+	 * The `ext::` and `fd::` transports are refused by default
+	 * (`protocol.ext.allow=never`, `protocol.fd.allow=never`), even where your
+	 * own config allows them: `ext::` runs its URL as a command, and an address
+	 * often comes from data. Opt back in with run-option `config`
+	 * (`Git.withRunOptions(effect, { config: { "protocol.ext.allow": "always" } })`),
+	 * whose entries land after the pins and win; see `GitRunOptions`.
 	 */
 	readonly remoteHead: (
 		cwd: string,
@@ -6425,6 +6854,13 @@ export interface GitShape {
 	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
 	 * `"unreachable"`); every other failure leaves it unset. The run never
 	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
+	 *
+	 * The `ext::` and `fd::` transports are refused by default
+	 * (`protocol.ext.allow=never`, `protocol.fd.allow=never`), even where your
+	 * own config allows them: `ext::` runs its URL as a command, and an address
+	 * often comes from data. Opt back in with run-option `config`
+	 * (`Git.withRunOptions(effect, { config: { "protocol.ext.allow": "always" } })`),
+	 * whose entries land after the pins and win; see `GitRunOptions`.
 	 */
 	readonly lsRemote: (
 		cwd: string,
@@ -6439,6 +6875,10 @@ export interface GitShape {
 	 * Mutating: `git remote add <name> <url>` — registers a new remote.
 	 * `url`'s embedded credential (if any) never surfaces in an error value,
 	 * and the method's span annotates `name` only.
+	 *
+	 * The `ext::` and `fd::` transports are pinned to `never` here as on the
+	 * members that connect, with the same run-option `config` opt-out;
+	 * `git remote add` itself never connects, so the pin changes nothing today.
 	 */
 	readonly remoteAdd: (
 		cwd: string,
@@ -6999,11 +7439,23 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 					// variable is not a configuration worth preserving.
 					Effect.map(Option.filter((value) => value.trim() !== "")),
 				);
-			const [command, program, variant, count] = yield* Effect.all(
-				[read("GIT_SSH_COMMAND"), read("GIT_SSH"), read("GIT_SSH_VARIANT"), read("GIT_CONFIG_COUNT")],
+			const [command, program, variant, count, proxy] = yield* Effect.all(
+				[
+					read("GIT_SSH_COMMAND"),
+					read("GIT_SSH"),
+					read("GIT_SSH_VARIANT"),
+					read("GIT_CONFIG_COUNT"),
+					read("GIT_PROXY_COMMAND"),
+				],
 				{ concurrency: "unbounded" },
 			);
-			return make(spawner, { command, program, variant, configCount: configCount(Option.getOrUndefined(count)) });
+			return make(spawner, {
+				command,
+				program,
+				variant,
+				configCount: configCount(Option.getOrUndefined(count)),
+				proxyCommand: Option.isSome(proxy),
+			});
 		}),
 	);
 
@@ -7078,6 +7530,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		sparseCheckoutList: notStubbed("sparseCheckoutList"),
 		clone: notStubbed("clone"),
 		aheadBehind: notStubbed("aheadBehind"),
+		followState: notStubbed("followState"),
 		workTreeState: notStubbed("workTreeState"),
 		submoduleState: notStubbed("submoduleState"),
 		mergeFastForward: notStubbed("mergeFastForward"),

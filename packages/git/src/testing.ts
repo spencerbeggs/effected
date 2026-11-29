@@ -9,8 +9,10 @@
  * @packageDocumentation
  */
 export {
+	type GitCall,
 	GitFixture,
 	GitFixtureError,
+	type GitRecorder,
 	type GitSpawn,
 	type GitSpawnConfig,
 	type LocalRemote,

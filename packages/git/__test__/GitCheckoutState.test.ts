@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { ConfigProvider, Effect, Layer, Option, Path } from "effect";
 import type { GitShape } from "../src/Git.js";
@@ -8,6 +9,7 @@ import {
 	Git,
 	GitCommandError,
 	NotARepositoryError,
+	OperationInProgressError,
 	UnknownRefError,
 	WorkTreeState,
 	WorkTreeUpstream,
@@ -31,14 +33,44 @@ const isSshProbe = (args: ReadonlyArray<string>): boolean =>
 	args[1] === "--get" &&
 	(args[2] === "core.sshCommand" || args[2] === "ssh.variant");
 
+/** The argv with untrusted mode's leading `-c` pairs removed. */
+const ownArgs = (args: ReadonlyArray<string>): ReadonlyArray<string> => {
+	let index = 0;
+	while (args[index] === "-c") index += 2;
+	return args.slice(index);
+};
+
+/** Whether an argv is the state-path read `workTreeState` and `mergeFastForward` run beside their own. */
+const isStatePaths = (args: ReadonlyArray<string>): boolean => {
+	const own = ownArgs(args);
+	return own[0] === "rev-parse" && own[1] === "--git-path";
+};
+
+/** git's answer to the state-path read: `.git/<path>` per path, relative to the working directory. */
+const statePaths = (args: ReadonlyArray<string>): string =>
+	ownArgs(args)
+		.filter((_, index) => index % 2 === 0 && index > 0)
+		.map((path) => `.git/${path}\n`)
+		.join("");
+
+/**
+ * Runs `program` over the scripted spawner. The state-path read is answered here, never by `byArgs`, against a
+ * memfs volume seeded with `files` (an empty one: no operation in progress).
+ */
 const run = <A, E, R>(
 	program: Effect.Effect<A, E, R>,
 	byArgs: (args: ReadonlyArray<string>, env: Readonly<Record<string, string | undefined>>) => ScriptResult,
+	files: MemoryFileSystemSeed = {},
 ) =>
 	program.pipe(
 		Effect.provide(Git.layer),
-		Effect.provide(scripted((args, env) => (isSshProbe(args) ? { exit: 1 } : byArgs(args, env)))),
+		Effect.provide(
+			scripted((args, env) =>
+				isSshProbe(args) ? { exit: 1 } : isStatePaths(args) ? { stdout: statePaths(args) } : byArgs(args, env),
+			),
+		),
 		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
+		Effect.provide(Layer.mergeAll(MemoryFileSystem.layerWith(files), Path.layer)),
 	);
 
 const call = <A, E, R>(f: (git: GitShape) => Effect.Effect<A, E, R>) => Effect.flatMap(Git, f);
@@ -165,6 +197,60 @@ describe("workTreeState", () => {
 		}),
 	);
 
+	it.effect("operation names the first state path that exists, in git status's order", () =>
+		Effect.gen(function* () {
+			const clean = z(`# branch.oid ${SHA}`, "# branch.head (detached)");
+			const stateWith = (files: MemoryFileSystemSeed) =>
+				run(
+					call((git) => git.workTreeState(cwd)),
+					() => ({ stdout: clean }),
+					files,
+				);
+			// Control: no state file, no operation.
+			assert.isFalse("operation" in (yield* stateWith({ "/repo/.git/HEAD": SHA })));
+			const cases: ReadonlyArray<readonly [MemoryFileSystemSeed, string]> = [
+				[{ "/repo/.git/MERGE_HEAD": SHA }, "merge"],
+				[{ "/repo/.git/rebase-merge/head-name": "refs/heads/main" }, "rebase"],
+				[{ "/repo/.git/rebase-apply/next": "1" }, "rebase"],
+				[{ "/repo/.git/CHERRY_PICK_HEAD": SHA }, "cherry-pick"],
+				[{ "/repo/.git/REVERT_HEAD": SHA }, "revert"],
+				[{ "/repo/.git/BISECT_LOG": "" }, "bisect"],
+				// Two at once: git status's order decides.
+				[{ "/repo/.git/BISECT_LOG": "", "/repo/.git/MERGE_HEAD": SHA }, "merge"],
+				[{ "/repo/.git/REVERT_HEAD": SHA, "/repo/.git/rebase-merge/done": "" }, "rebase"],
+			];
+			for (const [files, operation] of cases) {
+				assert.strictEqual((yield* stateWith(files)).operation, operation, JSON.stringify(Object.keys(files)));
+			}
+		}),
+	);
+
+	it.effect("the state paths are read in one rev-parse, every --git-path in order", () =>
+		Effect.gen(function* () {
+			const seen: Array<ReadonlyArray<string>> = [];
+			yield* call((git) => git.workTreeState(cwd)).pipe(
+				Effect.provide(Git.layer),
+				Effect.provide(
+					scripted((args) => {
+						seen.push(args);
+						return isStatePaths(args)
+							? { stdout: statePaths(args) }
+							: { stdout: z(`# branch.oid ${SHA}`, "# branch.head main") };
+					}),
+				),
+				Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
+				Effect.provide(Layer.mergeAll(MemoryFileSystem.layerWith({}), Path.layer)),
+			);
+			assert.strictEqual(seen.length, 2);
+			assert.deepStrictEqual(seen.find(isStatePaths), [
+				"rev-parse",
+				...["MERGE_HEAD", "rebase-apply", "rebase-merge", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"].flatMap(
+					(path) => ["--git-path", path],
+				),
+			]);
+		}),
+	);
+
 	it.effect("outside a repository is a NotARepositoryError", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
@@ -193,6 +279,25 @@ describe("mergeFastForward", () => {
 				return { stdout: "Updating a..b\nFast-forward\n" };
 			});
 			assert.deepStrictEqual(seen, [["merge", "--ff-only", "--no-edit", "origin/main", "--"]]);
+		}),
+	);
+
+	it.effect("a checkout stopped in a rebase is an OperationInProgressError, and no merge runs", () =>
+		Effect.gen(function* () {
+			const seen: Array<ReadonlyArray<string>> = [];
+			const error = yield* Effect.flip(
+				run(
+					call((git) => git.mergeFastForward(cwd, "origin/main")),
+					(args) => {
+						seen.push(args);
+						return {};
+					},
+					{ "/repo/.git/rebase-merge/head-name": "refs/heads/main" },
+				),
+			);
+			assert.instanceOf(error, OperationInProgressError);
+			assert.strictEqual(error.operation, "rebase");
+			assert.deepStrictEqual(seen, []);
 		}),
 	);
 
@@ -280,7 +385,8 @@ describe("submoduleState", () => {
 		run(
 			call((git) => git.submoduleState(`${cwd}/sub/dir`, path)),
 			(args) => (args[0] === "rev-parse" && args[1] === "--show-toplevel" ? { stdout: `${cwd}\n` } : byArgs(args)),
-		).pipe(Effect.provide(Layer.mergeAll(MemoryFileSystem.layerWith(files), Path.layer)));
+			files,
+		);
 
 	const gitlink = (stage = 0) => ({ stdout: `160000 ${SHA} ${stage}\tvendor/docs\0` });
 
@@ -414,6 +520,7 @@ describe("untrusted-repository mode", () => {
 		"core.fsmonitor=false",
 		"core.hooksPath=/dev/null",
 		"protocol.ext.allow=never",
+		"protocol.fd.allow=never",
 		"log.showSignature=false",
 	];
 
@@ -448,8 +555,8 @@ describe("untrusted-repository mode", () => {
 				"^submodule\\.",
 			]);
 			const applied = overrides(member ?? []);
-			assert.deepStrictEqual(applied.slice(0, 4), FIXED);
-			assert.sameMembers(applied.slice(4), [
+			assert.deepStrictEqual(applied.slice(0, FIXED.length), FIXED);
+			assert.sameMembers(applied.slice(FIXED.length), [
 				// the repository-set lfs process goes back to the global value; required stays global
 				"filter.lfs.clean=",
 				"filter.lfs.smudge=",
@@ -602,6 +709,123 @@ describe("untrusted-repository mode", () => {
 		}),
 	);
 
+	type Seen = Array<{
+		readonly args: ReadonlyArray<string>;
+		readonly env: Readonly<Record<string, string | undefined>>;
+	}>;
+
+	/** The member's own spawn: the last one whose argv, past its `-c` pairs, starts with `subcommand`. */
+	const memberSpawn = (seen: Seen, subcommand: string) =>
+		seen.findLast(({ args }) => args[overrides(args).length * 2] === subcommand);
+
+	const SUBMODULE_CONFIG = `local\0submodule.docs.url\nx\0local\0filter.evil.clean\nevil\0`;
+
+	it.effect("a mutating member gets the write set: the read set without the submodule ignore pins", () =>
+		Effect.gen(function* () {
+			const reads: Seen = [];
+			yield* run(untrusted(call((git) => git.revParse(cwd, "HEAD"))), discoverWithEnv(reads, SUBMODULE_CONFIG));
+			const writes: Seen = [];
+			yield* run(untrusted(call((git) => git.add(cwd, ["f"]))), discoverWithEnv(writes, SUBMODULE_CONFIG));
+			const read = overrides(memberSpawn(reads, "rev-parse")?.args ?? []);
+			const write = overrides(memberSpawn(writes, "add")?.args ?? []);
+			assert.includeMembers(read, ["diff.ignoreSubmodules=dirty", "submodule.docs.ignore=dirty"]);
+			assert.notInclude(write, "diff.ignoreSubmodules=dirty");
+			assert.notInclude(write, "submodule.docs.ignore=dirty");
+			// Everything else is shared: the fixed pins and the repository filter's neutral values.
+			assert.deepStrictEqual(
+				write,
+				read.filter((pair) => !pair.includes("ignoreSubmodules") && !pair.endsWith(".ignore=dirty")),
+			);
+			assert.includeMembers(write, [...FIXED, "filter.evil.clean=", "filter.evil.required=false"]);
+		}),
+	);
+
+	it.effect("one reuse scope serves a read and a write from one discovery, each with its own set", () =>
+		Effect.gen(function* () {
+			const seen: Seen = [];
+			yield* run(
+				Git.withRunOptions(
+					Effect.flatMap(Git, (git) =>
+						Effect.andThen(git.revParse(cwd, "HEAD"), git.add(cwd, ["f"])).pipe(
+							Effect.andThen(git.revParse(cwd, "HEAD")),
+						),
+					),
+					{ untrusted: { reuse: "scope" } },
+				),
+				discoverWithEnv(seen, SUBMODULE_CONFIG),
+			);
+			const listings = seen.filter(({ args }) => args.includes("--list"));
+			// One discovery for the read and the write after it; the write clears the cache, so the last read re-reads.
+			assert.strictEqual(listings.length, 2);
+			const spawns = seen.filter(({ args }) => ["rev-parse", "add"].includes(args[overrides(args).length * 2] ?? ""));
+			const own = spawns.filter(({ args }) => !args.includes("--show-toplevel"));
+			assert.deepStrictEqual(
+				own.map(({ args }) => [
+					args[overrides(args).length * 2],
+					overrides(args).includes("diff.ignoreSubmodules=dirty"),
+				]),
+				[
+					["rev-parse", true],
+					["add", false],
+					["rev-parse", true],
+				],
+			);
+		}),
+	);
+
+	it.effect("a repository-set uploadpack or receivepack is overridden by the subcommand's own flag", () =>
+		Effect.gen(function* () {
+			const programs = `local\0remote.origin.uploadpack\nevil\0local\0remote.origin.receivepack\nevil\0`;
+			const fetches: Seen = [];
+			yield* run(untrusted(call((git) => git.fetch(cwd, { ref: "main" }))), discoverWithEnv(fetches, programs));
+			const fetch = memberSpawn(fetches, "fetch")?.args ?? [];
+			assert.deepStrictEqual(fetch.slice(overrides(fetch).length * 2, overrides(fetch).length * 2 + 2), [
+				"fetch",
+				"--upload-pack=git-upload-pack",
+			]);
+			// No `-c` for either: git keeps the first value it reads, so one would only add a warning.
+			assert.isUndefined(overrides(fetch).find((pair) => pair.startsWith("remote.")));
+			const pushes: Seen = [];
+			yield* run(untrusted(call((git) => git.push(cwd, { remote: "origin" }))), discoverWithEnv(pushes, programs));
+			assert.include(memberSpawn(pushes, "push")?.args ?? [], "--receive-pack=git-receive-pack");
+			// A key the user's own config also sets already runs the user's program (read first): no flag.
+			const userToo: Seen = [];
+			yield* run(
+				untrusted(call((git) => git.fetch(cwd, { ref: "main" }))),
+				discoverWithEnv(userToo, `global\0remote.origin.uploadpack\nmine\0${programs}`),
+			);
+			assert.notInclude(memberSpawn(userToo, "fetch")?.args ?? [], "--upload-pack=git-upload-pack");
+			// Control: off the mode, the argv is the constructor's.
+			const off: Seen = [];
+			yield* run(
+				call((git) => git.fetch(cwd, { ref: "main" })),
+				discoverWithEnv(off, programs),
+			);
+			assert.notInclude(memberSpawn(off, "fetch")?.args ?? [], "--upload-pack=git-upload-pack");
+		}),
+	);
+
+	it.effect("a repository-set core.gitProxy is neutralised with an empty GIT_PROXY_COMMAND, a caller's own kept", () =>
+		Effect.gen(function* () {
+			const proxy = `local\0core.gitproxy\nevil\0`;
+			const seen: Seen = [];
+			yield* run(untrusted(call((git) => git.fetch(cwd, { ref: "main" }))), discoverWithEnv(seen, proxy));
+			assert.strictEqual(memberSpawn(seen, "fetch")?.env.GIT_PROXY_COMMAND, "");
+			const kept: Seen = [];
+			yield* run(
+				Git.withRunOptions(untrusted(call((git) => git.fetch(cwd, { ref: "main" }))), {
+					env: { GIT_PROXY_COMMAND: "/usr/bin/my-proxy" },
+				}),
+				discoverWithEnv(kept, proxy),
+			);
+			assert.strictEqual(memberSpawn(kept, "fetch")?.env.GIT_PROXY_COMMAND, "/usr/bin/my-proxy");
+			// Control: no repository gitProxy, no variable.
+			const none: Seen = [];
+			yield* run(untrusted(call((git) => git.fetch(cwd, { ref: "main" }))), discoverWithEnv(none, ""));
+			assert.isFalse("GIT_PROXY_COMMAND" in (memberSpawn(none, "fetch")?.env ?? {}));
+		}),
+	);
+
 	it("is sticky across nested scopes, and unset merges as a union", () => {
 		assert.isTrue(mergeRunOptions({ untrusted: true }, { untrusted: false }).untrusted);
 		assert.isTrue(mergeRunOptions({}, { untrusted: true }).untrusted);
@@ -609,4 +833,99 @@ describe("untrusted-repository mode", () => {
 		assert.deepStrictEqual(mergeRunOptions({ unset: ["A", "B"] }, { unset: ["B", "C"] }).unset, ["A", "B", "C"]);
 		assert.isFalse("unset" in mergeRunOptions({}, {}));
 	});
+});
+
+describe("transport defaults on the members that take a remote address", () => {
+	type Seen = Array<{
+		readonly args: ReadonlyArray<string>;
+		readonly env: Readonly<Record<string, string | undefined>>;
+	}>;
+
+	const record =
+		(seen: Seen) =>
+		(args: ReadonlyArray<string>, env: Readonly<Record<string, string | undefined>>): ScriptResult => {
+			seen.push({ args, env });
+			return { stdout: "" };
+		};
+
+	const entries = (env: Readonly<Record<string, string | undefined>>) =>
+		Array.from({ length: Number(env.GIT_CONFIG_COUNT ?? "0") }, (_, index) => [
+			env[`GIT_CONFIG_KEY_${index}`],
+			env[`GIT_CONFIG_VALUE_${index}`],
+		]);
+
+	const PINNED = [
+		["protocol.ext.allow", "never"],
+		["protocol.fd.allow", "never"],
+	];
+
+	const members: ReadonlyArray<readonly [string, (git: GitShape) => Effect.Effect<unknown, unknown>]> = [
+		["clone", (git) => git.clone(cwd, { url: "https://h/r.git", directory: "r" })],
+		["submoduleAdd", (git) => git.submoduleAdd(cwd, { url: "https://h/r.git", path: "r" })],
+		["submoduleUpdate", (git) => git.submoduleUpdate(cwd)],
+		["remoteAdd", (git) => git.remoteAdd(cwd, "o", "https://h/r.git")],
+		["lsRemote", (git) => git.lsRemote(cwd, "https://h/r.git")],
+		["remoteHead", (git) => git.remoteHead(cwd, "https://h/r.git")],
+		["fetch", (git) => git.fetch(cwd, { ref: "main", remote: "https://h/r.git" })],
+		["fetchRefspecs", (git) => git.fetchRefspecs(cwd, { refspecs: ["main"] })],
+		["fetchUnshallow", (git) => git.fetchUnshallow(cwd)],
+	];
+
+	it.effect("each pins ext and fd to never, untrusted mode or not", () =>
+		Effect.gen(function* () {
+			for (const [name, member] of members) {
+				const seen: Seen = [];
+				yield* Effect.exit(run(call(member), record(seen)));
+				const own = seen.at(-1);
+				assert.deepStrictEqual(entries(own?.env ?? {}), PINNED, name);
+			}
+		}),
+	);
+
+	it.effect("a caller's run-option config lands after the pins, so its own entry for either key wins", () =>
+		Effect.gen(function* () {
+			const seen: Seen = [];
+			yield* run(
+				Git.withRunOptions(
+					call((git) => git.lsRemote(cwd, "ext::sh -c x")),
+					{
+						config: { "protocol.ext.allow": "always", "user.name": "me" },
+					},
+				),
+				record(seen),
+			);
+			// One entry per key: the caller's value replaces the pin's in place, and it is still after nothing it loses to.
+			assert.deepStrictEqual(entries(seen.at(-1)?.env ?? {}), [
+				["protocol.ext.allow", "always"],
+				["protocol.fd.allow", "never"],
+				["user.name", "me"],
+			]);
+			// A differently spelled key is a second entry, after the pin, so git still reads the caller's last.
+			const spelled: Seen = [];
+			yield* run(
+				Git.withRunOptions(
+					call((git) => git.lsRemote(cwd, "ext::sh -c x")),
+					{
+						config: { "Protocol.Ext.Allow": "always" },
+					},
+				),
+				record(spelled),
+			);
+			assert.deepStrictEqual(entries(spelled.at(-1)?.env ?? {}), [...PINNED, ["Protocol.Ext.Allow", "always"]]);
+		}),
+	);
+
+	it.effect("control: a member that takes no remote address carries no pin", () =>
+		Effect.gen(function* () {
+			for (const member of <ReadonlyArray<(git: GitShape) => Effect.Effect<unknown, unknown>>>[
+				(git) => git.status(cwd),
+				(git) => git.push(cwd, { remote: "origin" }),
+				(git) => git.pull(cwd, { ref: "main" }),
+			]) {
+				const seen: Seen = [];
+				yield* Effect.exit(run(call(member), record(seen)));
+				assert.deepStrictEqual(entries(seen.at(-1)?.env ?? {}), []);
+			}
+		}),
+	);
 });

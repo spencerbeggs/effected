@@ -339,9 +339,17 @@ describe("untrusted mode closes each vector (marker absent), and each vector fir
 
 	it.effect("an ext:: remote on lsRemote, under a repository-set protocol.ext.allow", () =>
 		Effect.gen(function* () {
-			const { underMode, control } = yield* twice(markers.ext, (git) => git.lsRemote(repos.ext, "origin"));
+			// The control opts back in through run-option config: lsRemote pins ext:: to never by default, mode or not,
+			// and the opt-in is what lets the repository's own `always` through. Under the mode it does not.
+			const optIn = { config: { "protocol.ext.allow": "always" } };
+			const { underMode, control } = yield* twice(markers.ext, (git) =>
+				Git.withRunOptions(git.lsRemote(repos.ext, "origin"), optIn),
+			);
 			assert.isFalse(underMode);
 			assert.isTrue(control);
+			// And with no opt-in and no mode, the default alone closes it.
+			const { control: byDefault } = yield* twice(markers.ext, (git) => git.lsRemote(repos.ext, "origin"));
+			assert.isFalse(byDefault);
 		}),
 	);
 });

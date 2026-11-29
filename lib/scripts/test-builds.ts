@@ -26,6 +26,8 @@ export const READS_OWN_BUILD = [
 	"@effected/config-file",
 	// Not for its own tests: the plugin's entry test loads the engine's built build entry.
 	"@effected/engine",
+	// Its testing-declarations test reads the built `./testing` declarations.
+	"@effected/git",
 	"@effected/kit",
 	"@effected/markdown-lint",
 	"@effected/mcp",

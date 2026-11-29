@@ -41,7 +41,7 @@ describe("untrusted reuse wiring", () => {
 		const members = shapeMembers();
 		const entries = builtEntries();
 		// A walk that found nothing would pass the comparison below.
-		assert.strictEqual(members.size, 94);
+		assert.strictEqual(members.size, 95);
 		assert.isAbove([...members.values()].filter(Boolean).length, 40);
 		assert.deepStrictEqual(new Map([...entries].sort()), new Map([...members].sort()));
 	});

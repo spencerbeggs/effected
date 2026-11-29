@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T20:30:46Z
+  at: 2026-11-29T21:17:24Z
 x-okfit-integrity:
   generated:
-    body: adcb9de133509dec
+    body: a3194d1f96dc0791
 ---
 
 # git
@@ -189,11 +189,34 @@ the spawn sets itself (a pin, a run option's `env` or `config` entry) is never
 removed, while a locating read's own `ignoreRepositoryEnv` removal keeps its
 reach over run-option `config`.
 
+**Transport defaults.** The members that take a remote address from their
+caller (`clone`, `submoduleAdd`, `submoduleUpdate`, `remoteAdd`, `lsRemote`,
+`remoteHead`, and the fetch family: `fetch`, `fetchAny` through it,
+`fetchRefspecs`, `fetchUnshallow`, the deepen rounds) pin
+`protocol.ext.allow=never` and `protocol.fd.allow=never` by default, mode or
+not. git's own default for both is already `never`; the pins close the gap a
+user config setting either to `always` opens (okfit's control: a kit `clone`
+ran an `ext::` URL's command under such a config). The runner writes them as
+`GIT_CONFIG_COUNT` entries BEFORE run-option `config`'s (`TRANSPORT_DEFAULTS`
+merged under `config`, so a caller's entry for the same key replaces the pin
+in place, and a differently cased one lands after it), so a caller opts back
+in with `config: { "protocol.ext.allow": "always" }`. `fetch` gets the pin
+whatever its remote argument, because git reads an unconfigured name as a URL.
+`remoteAdd` carries it although `git remote add` never connects, so it is
+inert there. `push`, `pull` and `lfsFetch` (configured remotes, or a program of
+their own) do not. Under untrusted mode the mode's own `-c` pins win over the
+opt-in. Pinned in `__test__/GitCheckoutState.test.ts` (each member's entries,
+the ordering, a control member with none) and against real git in
+`__test__/integration/GitWriteSafety.int.test.ts` (a global config allowing
+`ext`: `clone` and `lsRemote` refuse an `ext::` URL whose command writes a
+marker, and run it with the opt-in) and `GitUntrusted.int.test.ts`.
+
 **Untrusted-repository mode.** `untrusted: true` in the run options (per
 scope through `withRunOptions`, program-wide through `layerRunOptions`,
 sticky: a nested scope cannot switch it off) neutralises what a
-repository's own configuration can make a read run, for directories whose
-content, `.git` included, is not trusted. Before each spawn the runner reads
+repository's own configuration can make git run, for directories whose
+content, `.git` included, is not trusted. It covers every member: read-only
+members get the full set, mutating members a write-safe subset (below). Before each spawn the runner reads
 the merged config with scopes (`config --list --show-scope -z`), the work
 tree root and its `.gitmodules` (`config --file <root>/.gitmodules --null
 --get-regexp ^submodule\.`), each read through the same `classify` path and
@@ -233,25 +256,89 @@ that is absent under the mode and present without it:
 | `gpg.program`, `gpg.<fmt>.program` | `%G?` in `commitInfo`, `--show-signature` | trusted value or git's default | `commitInfo` |
 | `log.showSignature` | every `git log` (log-tree.c) | `log.showSignature=false` | `log` |
 | hooks, `core.hooksPath` | commands that change the repository | `core.hooksPath=/dev/null` | `commit` (no read runs a hook) |
-| `protocol.ext.allow` + `ext::` URL | any transport (git-remote-ext) | `protocol.ext.allow=never` | `lsRemote` |
+| `protocol.ext.allow` + `ext::` URL | any transport (git-remote-ext) | `protocol.ext.allow=never`, and `protocol.fd.allow=never` beside it | `lsRemote` |
 | `diff.external`, `diff.<d>.textconv`/`command` | patch output only | none needed: `diffFile` passes `--no-ext-diff --no-textconv`, the other diffs print no patch | `diffFile`, with a raw `git diff` control |
 | `core.pager`, `pager.<cmd>` | stdout a terminal (pager.c) | none needed: every spawn's stdout is a pipe | not testable: no positive control exists |
 
+Two more vectors, beyond the read table, close for both classes and are
+spelled without `-c`, because git keeps the FIRST value it reads for each and
+reads command-line config last (both probed, git 2.56):
+
+- `remote.<name>.uploadpack` / `receivepack` that the repository sets and no
+  user scope sets: the runner places the subcommand's own
+  `--upload-pack=git-upload-pack` (`fetch`, `pull`, `ls-remote`) or
+  `--receive-pack=git-receive-pack` (`push`) right after it (past any leading
+  `-c` the constructor wrote; `withProgramFlag`, `PROGRAM_FLAGS`), outside
+  `redactedArgs`. A `-c remote.origin.uploadpack=…` only prints "more than one
+  uploadpack given, using the first". A key a user scope also sets already
+  runs the user's program and gets no flag. The flag replaces the program for
+  whichever remote the command talks to, so in a repository that sets one
+  remote's program, a user-set program on another remote is replaced by
+  git's default under the mode.
+- `core.gitProxy` that the repository sets: an empty `GIT_PROXY_COMMAND` in
+  the spawn's environment, which makes git skip the key (connect.c
+  `git_use_proxy`; `-c core.gitProxy=none` loses to a local entry, first match
+  wins). A `GIT_PROXY_COMMAND` the ambient environment (read once by
+  `Git.layer`) or the run options set is kept, which already makes git ignore
+  the key. The user's own `core.gitProxy` is skipped too in that repository.
+
+**Read set and write set.** Discovery computes both from one read
+(`UntrustedSets { read, write }`, cached together under reuse); the runner
+picks by the `mutating` flag in `CurrentDiscovery`, which the shape's
+`mutating(...)` wrapper now sets for every mutating member, inside a reuse
+scope or not. The wrapper is the code-level mutating classification; the
+structural test in `__test__/GitUntrustedReuse.test.ts` holds it to the
+`Mutating:` TSDoc. The write set is the read set without
+`diff.ignoreSubmodules` and `submodule.<name>.ignore` (a commit or a stash
+must see a submodule's changes): the fixed pins (fsmonitor, hooks, `ext`,
+`fd`, `log.showSignature`), the repository-defined filters put back to the
+user's commands or emptied, the gpg programs, the program flags and the proxy.
+A driver the user's global or system config defines keeps the user's
+commands, so writes still filter (git-lfs installed globally). Reads a
+mutating member makes internally (the state-path read before a fast-forward)
+get the write set too. Pinned against real git in
+`__test__/integration/GitWriteSafety.int.test.ts`, each vector a marker absent
+under the mode and present without it: `core.fsmonitor` on `fetch` and
+`mergeFastForward`; `post-merge` on the fast-forward and
+`reference-transaction` on both (hooks off already covered them; okfit
+observed both firing); `remote.origin.uploadpack` on a fetch over the local
+transport, which still succeeds under the mode; `core.gitProxy` on a fetch
+from a `git://` origin at a closed loopback port; a repository-defined smudge
+filter that the INCOMING commit's `.gitattributes` names, on the
+fast-forward's checkout; and a repository-defined clean filter named `a=b` on
+`add` (the `GIT_CONFIG_COUNT` route on a write). The positive check: a clean
+filter the user's global config defines still applies on `add` under the
+mode, while a repository-only one in the same `add` is emptied (and runs
+without the mode). In `__test__/GitCheckoutState.test.ts`: a read and a write
+in one repository differ exactly by the submodule pins, one reuse scope
+serves a read and then a write from one discovery with each its own set, the
+program flag and its user-scope exception, and the proxy variable with a
+caller's own kept.
+
 Not covered, and said so in the TSDoc: it is not a sandbox; a driver the
 caller's own config defines (git-lfs) still runs on files the repository's
-attributes assign to it; mutating members (merge drivers, editors) and
-network members (`remote.<name>.uploadpack`, `core.sshCommand`,
-`core.gitProxy`, `credential.helper`, `url.<base>.insteadOf`) are not made
-safe, `ext::` aside; a caller's own `GIT_ALLOW_PROTOCOL` overrides the
-`protocol.ext.allow` pin; a config that changes between the read and the
-command is not covered; `safe.directory` and system config are left alone
-(`GIT_CONFIG_NOSYSTEM` is not set: system config is not the repository's).
-Submodule working-tree changes go unreported under the mode; a moved
-submodule checkout is still reported. Do not wrap `add`, `commit` or
-`checkout` in the mode in a repository whose clean/smudge filters you need
-(git-lfs in the repository's own config): the mode empties repository-scoped
-filters, so content would be staged or checked out unfiltered (okfit leaves its
-restage `add` outside the mode for this reason). Cost: up to three local
+attributes assign to it; `credential.helper`, `url.<base>.insteadOf` and
+`pushInsteadOf`, `remote.<name>.url`/`pushurl`, `http.*`, `remote.<name>.vcs`,
+merge drivers, `core.editor`/`sequence.editor` and textconv on a write are left
+alone; `core.sshCommand` and `ssh.variant` are read by the service itself to
+build its `GIT_SSH_COMMAND` pin, so a repository-set ssh command runs (in batch
+mode) on an ssh remote unless the caller sets `GIT_SSH_COMMAND`; the
+configuration of a submodule a write recurses into (`submoduleUpdate`,
+`submoduleForeach`, a recursive fetch or pull) is never read, so its filters,
+programs and remotes apply (the fixed pins still reach it through git's
+children); `submoduleForeach`'s command and git-lfs's own programs
+(`lfsInstall`, `lfsFetch`) run as asked; an inherited `GIT_ALLOW_PROTOCOL`
+overrides every `protocol.<name>.allow` and an inherited
+`GIT_CONFIG_PARAMETERS` beats the `=`-named keys' `GIT_CONFIG_COUNT` route; a
+config that changes between the read and the command is not covered;
+`safe.directory` and system config are left alone (`GIT_CONFIG_NOSYSTEM` is not
+set: system config is not the repository's). Submodule working-tree changes go
+unreported to a read under the mode; a moved submodule checkout is still
+reported. A filter only the repository defines is emptied on writes too: in a
+repository whose clean/smudge filter lives only in its own config (git-lfs
+installed with `--local`), `add`/`commit` stage raw content and a checkout or
+fast-forward writes blobs unsmudged, so define the driver in the user's config
+or run those members outside the mode. Cost: up to three local
 discovery reads (`rev-parse --show-toplevel`, then config with scopes and the
 root `.gitmodules` concurrently) before every spawn, re-read each time by
 default so a config changed since the last call is never trusted, failing
@@ -487,7 +574,8 @@ rewrites the boundary. `sparseCheckoutList(cwd)` answers a
 `SparseCheckoutState { enabled, cone, patterns }`, reading git's exit 128
 `this worktree is not sparse` as `enabled: false` through the
 `"sparseList"` kind, and `core.sparseCheckoutCone` (unset is cone) for
-`cone`. `sparseCheckoutSet` answers a `SparseCheckoutSetResult {
+`cone`. Right after `clone --sparse` it answers `{ enabled: true, cone: true,
+patterns: [] }`: cone mode with no directory, the root files only. `sparseCheckoutSet` answers a `SparseCheckoutSetResult {
 leftBehind, untrackedDirectories }`, read off the exit-0 warnings git
 prints instead of refusing (the `"sparseSet"` kind, the one place a
 success reads stderr); git warns about an untracked directory only when
@@ -537,6 +625,48 @@ status`'s ` `/`+`/`-` prefixes, and `conflicted` (an unmerged gitlink or the
 It needs `FileSystem` and `Path`, like `infoExcludeList`. A path with no
 stage-0 gitlink skips `submodule status`, which refuses one.
 
+**The in-progress operation.** `WorkTreeState.operation` is `"merge"`,
+`"rebase"`, `"cherry-pick"`, `"revert"` or `"bisect"` when the checkout is
+stopped in one: the first of `MERGE_HEAD`, `rebase-apply`, `rebase-merge`,
+`CHERRY_PICK_HEAD`, `REVERT_HEAD`, `BISECT_LOG` that exists, in `git status`'s
+own order (wt-status.c `wt_status_get_state`), each located with one
+`rev-parse --git-path a --git-path b …` (`GitCommand.gitPaths`, so a
+submodule's `.git/modules/<name>` and a linked worktree resolve as git does)
+run concurrently with the status, then a `FileSystem.exists` of each answer.
+The existence check is FileSystem in `R` (`workTreeState` and
+`mergeFastForward` gained `FileSystem | Path`, as `infoExcludeList` and
+`submoduleState` have), not a git call, because no git command reports the
+state in a parseable form: porcelain v2 leaves it out and the long status
+says it in prose; a stat spawns nothing, so the member costs two processes.
+A `git am` in progress reads as `"rebase"` (git keeps both in
+`rebase-apply`). `mergeFastForward` checks the same state first and fails
+`OperationInProgressError { cwd, operation }` without running the merge: a
+rebase stopped at an `edit` or `break` step is detached and clean, and git's
+own `merge --ff-only` moves its `HEAD` (okfit hit it; the integration control
+shows git doing it). A class of its own rather than a third
+`FastForwardRefusedError.histories`, because the recovery differs (finish or
+abort the operation, not fetch or give up on a diverged branch) and a handler
+written for diverged histories would swallow it. Pinned in
+`__test__/integration/GitWriteSafety.int.test.ts`: a submodule stopped in
+`rebase -i` at a `break` (detached, clean) reads `operation: "rebase"`, and the
+fast-forward refuses with `HEAD` unmoved, with a control at the pin.
+
+**What a checkout follows.** `followState(cwd, { branch?, offline? })`
+answers `Option<FollowState { following, ahead, behind }>`, matching okfit's
+mount plumbing: the followed branch is `branch`, else `defaultBranch`
+(`origin/HEAD`), else the checked-out branch, else (online) `remoteHead(cwd,
+"origin")` with `refs/heads/` stripped, the only rung a detached submodule
+with no `origin/HEAD` can reach; `offline: true` skips that network rung, as
+okfit's offline state read does. The counts are `aheadBehind(HEAD,
+refs/remotes/origin/<following>)` (the full refname, so a local branch named
+`origin/main` cannot shadow it). Nothing nameable is `Option.none()`: an
+ordinary state (no origin, a remote with no `HEAD`, an offline read of a
+detached checkout), per the lookups-return-option convention. A named branch
+whose remote-tracking ref is missing (never fetched) is `UnknownRefError`
+rather than okfit's `0`/`0`: counts that cannot be given must not read as "up
+to date"; okfit's existing `catchTag("UnknownRefError")` keeps its old answer.
+Pinned in `GitWriteSafety.int.test.ts` on a detached submodule at its pin.
+
 `mergeFastForward(cwd, ref)` is Mutating: `merge --ff-only --no-edit <ref>
 --`, no fetch, rides the `"ffOnly"` classify kind: the dirty-worktree row
 (`DirtyWorktreeError`), then `Not possible to fast-forward` and `refusing to
@@ -558,7 +688,10 @@ off. A field keeps every existing `catchTag("GitCommandError")` seeing
 what it saw; a new tag on these members would have moved those failures
 out from under it. The rows, in order, each citing the git or ssh source
 that prints it: authentication (`terminal prompts disabled`,
-`Authentication failed for`, `Permission denied (`), unreachable (curl's
+`Authentication failed for`, `Permission denied (`, and an http 403's
+`The requested URL returned error: 403`, access denied read like a 401; the
+status code is load-bearing, a 500 reads the same with another number and
+carries no `access`), unreachable (curl's
 `Could not resolve host`/`proxy`, `Failed to connect to`, `Connection
 timed out`; OpenSSH's `Could not resolve hostname` and
 `connect to host` strerrors; git://'s `unable to connect to`/`look up`),
@@ -566,7 +699,7 @@ not-found (`does not appear to be a git repository`, `Repository not
 found`, `repository '…' not found` / `does not exist`). Four are
 reproduced offline in the integration suite (a missing file:// path, a
 closed loopback port over http and over ssh, a loopback 401 under the
-prompt pin); the GitHub and DNS rows are mock-spawner tests only. A
+prompt pin, a loopback 403, with a loopback 500 as the control); the GitHub and DNS rows are mock-spawner tests only. A
 timeout and a spawn failure carry no `access`, and an unknown remote name
 reads as `"not-found"` because git prints the same text. A TLS failure
 (`SSL certificate problem`, `SSL_connect`, gnutls's `server certificate
@@ -918,7 +1051,33 @@ scope a key is set in, the last in force: the only way to see the mode's
 recording spawner layer because `Git.layer` captures its spawner at
 construction, so a spawner wrapper cannot be scoped to one effect, and it
 would never see git's own children. A trace line that does not decode
-fails `GitFixtureError` code `"trace-unreadable"`.
+fails `GitFixtureError` code `"trace-unreadable"`. `GitFixtureError.message`
+renders any `cause` without throwing (a string `message`, else `String`, else
+JSON, else the object tag): `String` alone threw "Cannot convert object to
+primitive value" for a Schema issue object.
+
+`GitFixture.recorder()` is the recording `Git` double: `wrap(git)` wraps every
+function-valued member of a shape (iterating the live shape's own keys, so a
+member added to `GitShape` is recorded with no edit, pinned against
+`Git.makeTest`'s 95), and `layer` is `Layer<Git, never, Git>` over the `Git` it
+is given. Each call appends `{ member, args }` when its effect RUNS (inside
+`Effect.suspend`), never when the member is called, so an effect built and
+not run leaves no trace; `calls`, `callsTo(member)`, `called(member)` and
+`clear()` read it, and `called` is false is the "member X was not called"
+assertion. **Provide it at the outermost composition**, over the `Git` layer
+itself (`recorder.layer.pipe(Layer.provide(Git.layer))`): layers memoize, so a
+nested `Effect.provide` of a layer that depends on `Git` reuses the outer,
+already-built instance that captured the unwrapped `Git`, and the recorder
+stays empty while an absence assertion passes for the wrong reason (okfit's
+hand-written wrapper did exactly that; the trap is pinned as a test). Pair an
+absence assertion with a positive `called`. The `./testing` entry names `Git`
+and `GitShape` through the package's own name (`dtsExternals = ["@effected/git"]`
+in `packages/git/effected.toml`, the `@effected/npm` `./node` precedent), with
+an `ae-forgotten-export` suppression scoped to `entry point testing\.d\.ts$`
+and the `_base` rule restated; `__test__/testing-declarations.test.ts` pins what
+that suppression could hide. `GitFixture.layer`'s TSDoc shows
+`Git.layerRunOptions(GitFixture.runOptions)` as the intended spelling when the
+options are merged with a suite's own.
 
 ## Consumers
 
