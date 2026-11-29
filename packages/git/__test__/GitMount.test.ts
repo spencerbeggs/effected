@@ -193,10 +193,28 @@ describe("access refusal", () => {
 			access: "unreachable",
 		},
 		{
-			name: "TLS certificate",
+			name: "a TLS certificate failure is a configuration fault, not unreachable",
 			stderr:
 				"fatal: unable to access 'https://h/x.git/': SSL certificate problem: unable to get local issuer certificate\n",
-			access: "unreachable",
+			access: undefined,
+		},
+		{
+			name: "a TLS handshake failure carries no access",
+			stderr:
+				"fatal: unable to access 'https://h/x.git/': OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to h:443\n",
+			access: undefined,
+		},
+		{
+			name: "a gnutls verification failure carries no access",
+			stderr:
+				"fatal: unable to access 'https://h/x.git/': server certificate verification failed. CAfile: none CRLfile: none\n",
+			access: undefined,
+		},
+		{
+			name: "a schannel failure carries no access",
+			stderr:
+				"fatal: unable to access 'https://h/x.git/': schannel: SEC_E_UNTRUSTED_ROOT (0x80090325) - The certificate chain was issued by an authority that is not trusted.\n",
+			access: undefined,
 		},
 		{
 			name: "a local EACCES has no parenthesis and is not authentication",

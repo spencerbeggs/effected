@@ -147,6 +147,19 @@ describe("GitFixture.makeRemote (real git)", () => {
 			assert.strictEqual(yield* remote.push({ "b.txt": "b\n" }, "under a hook"), yield* remote.head());
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
+
+	it.effect("control: Git without an unset inherits a hook's GIT_DIR and fails", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" });
+			yield* GitFixture.git(dir, ["clone", "-q", remote.url, "checkout"]);
+			const git = yield* Git;
+			vi.stubEnv("GIT_DIR", "/nonexistent/hook-repository.git");
+			const exit = yield* Effect.exit(git.revParse(path.join(dir, "checkout"), "HEAD"));
+			assert.isTrue(Exit.isFailure(exit));
+		}).pipe(Effect.provide(BareLayer)),
+	);
 });
 
 describe("GitFixture.layer (real git)", () => {
@@ -195,7 +208,7 @@ describe("GitFixture.layer (real git)", () => {
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 
-	it.effect("cannot remove a hook's inherited GIT_DIR from Git's own spawns (run options only add)", () =>
+	it.effect("removes a hook's inherited GIT_DIR from Git's own spawns under GitFixture.layer", () =>
 		Effect.gen(function* () {
 			const path = yield* Path.Path;
 			const dir = yield* tempDir;
@@ -205,9 +218,21 @@ describe("GitFixture.layer (real git)", () => {
 			vi.stubEnv("GIT_DIR", "/nonexistent/hook-repository.git");
 			// The fixture's own spawn drops GIT_DIR and answers for the checkout...
 			assert.strictEqual(yield* GitFixture.git(path.join(dir, "checkout"), ["rev-parse", "HEAD"]), remote.seedHead);
-			// ...while Git under GitFixture.layer inherits it. When GitRunOptions can unset a variable, this flips.
+			// ...and so does Git under GitFixture.layer, whose run options unset the repository variables.
+			assert.strictEqual(yield* git.revParse(path.join(dir, "checkout"), "HEAD"), remote.seedHead);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("control: Git without an unset inherits a hook's GIT_DIR and fails", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" });
+			yield* GitFixture.git(dir, ["clone", "-q", remote.url, "checkout"]);
+			const git = yield* Git;
+			vi.stubEnv("GIT_DIR", "/nonexistent/hook-repository.git");
 			const exit = yield* Effect.exit(git.revParse(path.join(dir, "checkout"), "HEAD"));
 			assert.isTrue(Exit.isFailure(exit));
-		}).pipe(Effect.provide(FixtureLayer)),
+		}).pipe(Effect.provide(BareLayer)),
 	);
 });

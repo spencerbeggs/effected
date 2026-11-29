@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T16:29:59Z
+  at: 2026-11-29T17:58:13Z
 x-okfit-integrity:
   generated:
-    body: 60150cab7b6a07e0
+    body: b3e3961de89405b9
 ---
 
 # git
@@ -58,10 +58,18 @@ this package.
 
 ## Tier and dependencies
 
-Boundary tier. `effect` is the only peer; there are no `@effected` edges,
-no external runtime dependencies and no `node:` built-ins anywhere in
+Boundary tier. `effect` is the only peer, the one `@effected` edge is a
+regular dependency on [`files`](files.md) (itself boundary, peering on
+`effect` alone, so R3 keeps this package boundary), and there are no
+external runtime dependencies and no `node:` built-ins anywhere in
 `src/` — spawning is entirely behind core's `ChildProcessSpawner`
-contract, required in `R`. Requiring a core-declared service in `R`
+contract, required in `R`. The `files` edge serves the two `info/exclude`
+members alone: `infoExcludeAdd` replaces the file through
+`AtomicFile.write` and both read it through `AtomicFile.readText`, which
+keeps a byte order mark and fails invalid UTF-8 rather than rewriting it.
+Those two members carry `FileSystem | Path` in their own `R`; `Git.layer`'s
+`R` stays `ChildProcessSpawner`, and every other member's `R` stays
+`never`. Requiring a core-declared service in `R`
 costs the consumer nothing: the IO is discharged by the platform layer
 provided once at the edge, the same argument that keeps
 [`walker`](walker.md), [`xdg`](xdg.md) and [`config-file`](config-file.md)
@@ -103,8 +111,8 @@ never `process.env`. Each pin exists for a named failure:
   also suppresses a configured `core.askPass` and `SSH_ASKPASS`.
 - `SSH_ASKPASS_REQUIRE=never` — defense in depth for a caller-supplied ssh
   wrapper that swallows the appended `BatchMode` option.
-- `GIT_SSH_COMMAND` — the one conditional pin, scoped to the ten
-  network-touching members (`lsRemote`, `remoteHead`, `fetch`,
+- `GIT_SSH_COMMAND` — the one conditional pin, scoped to the eleven
+  network-touching members (`clone`, `lsRemote`, `remoteHead`, `fetch`,
   `fetchRefspecs`, `fetchUnshallow`, `push`, `pull`, `submoduleAdd`,
   `submoduleUpdate`, `lfsFetch`), plus each deepen
   round of `commitsThatAdd`, whose lookups stay local. `ssh` reads from
@@ -175,7 +183,55 @@ the program still overrides it key by key. A locating read that opts into `ignor
 environment it unsets. A per-call `GIT_SSH_COMMAND` is the first rung of
 the ssh pin's walk and is still pinned to batch mode on a network member; a
 per-call `GIT_SSH` and `GIT_SSH_VARIANT` take their ambient counterparts'
-rungs, above them.
+rungs, above them. `unset` removes variables from each spawn's inherited
+environment (a hook's `GIT_DIR`), merged as the union of nested scopes; a key
+the spawn sets itself (a pin, a run option's `env` or `config` entry) is never
+removed, while a locating read's own `ignoreRepositoryEnv` removal keeps its
+reach over run-option `config`.
+
+**Untrusted-repository mode.** `untrusted: true` in the run options (per
+scope through `withRunOptions`, program-wide through `layerRunOptions`,
+sticky: a nested scope cannot switch it off) neutralises what a
+repository's own configuration can make a read run, for directories whose
+content, `.git` included, is not trusted. Before each spawn the runner reads
+the merged config with scopes (`config --list --show-scope -z`), the work
+tree root and its `.gitmodules` (`config --file <root>/.gitmodules --null
+--get-regexp ^submodule\.`), each read through the same `classify` path and
+under the fixed overrides, then places `-c` pairs in FRONT of the member's
+argv and adds `GIT_OPTIONAL_LOCKS=0` as a pin. The constructors stay pure:
+the `-c` prefix is the runner's, never in `redactedArgs`, so an error and the
+transcript show the member's own argv. `-c` rather than `GIT_CONFIG_COUNT`
+because the locating reads unset `GIT_CONFIG_COUNT`, and command-line config
+reaches git's child processes through `GIT_CONFIG_PARAMETERS`. Any read that
+fails, or a key whose name holds `=` (which `-c` would split), fails the call
+closed with a `GitCommandError`. The coverage, each vector pinned by
+`__test__/integration/GitUntrusted.int.test.ts` with a marker-writing command
+that is absent under the mode and present without it:
+
+| vector | what runs it | the override | pinned on |
+| --- | --- | --- | --- |
+| `core.fsmonitor` | every index refresh (fsmonitor.c) | `core.fsmonitor=false` | `status`, `workTreeState` |
+| `filter.<d>.clean`/`process` | hashing a stat-dirty file (convert.c) | the driver's commands put back to the trusted-scope value or emptied, `required` to trusted or `false` | `status`, `workTreeState`, `unstagedChanges`; via `include.path` too |
+| a submodule's own filter | status/diff recursing into the checkout | `diff.ignoreSubmodules=dirty`, `submodule.<name>.ignore=dirty` per name in config or `.gitmodules` (`all` kept) | `status`, `workTreeState` |
+| `gpg.program`, `gpg.<fmt>.program` | `%G?` in `commitInfo`, `--show-signature` | trusted value or git's default | `commitInfo` |
+| `log.showSignature` | every `git log` (log-tree.c) | `log.showSignature=false` | `log` |
+| hooks, `core.hooksPath` | commands that change the repository | `core.hooksPath=/dev/null` | `commit` (no read runs a hook) |
+| `protocol.ext.allow` + `ext::` URL | any transport (git-remote-ext) | `protocol.ext.allow=never` | `lsRemote` |
+| `diff.external`, `diff.<d>.textconv`/`command` | patch output only | none needed: `diffFile` passes `--no-ext-diff --no-textconv`, the other diffs print no patch | `diffFile`, with a raw `git diff` control |
+| `core.pager`, `pager.<cmd>` | stdout a terminal (pager.c) | none needed: every spawn's stdout is a pipe | not testable: no positive control exists |
+
+Not covered, and said so in the TSDoc: it is not a sandbox; a driver the
+caller's own config defines (git-lfs) still runs on files the repository's
+attributes assign to it; mutating members (merge drivers, editors) and
+network members (`remote.<name>.uploadpack`, `core.sshCommand`,
+`core.gitProxy`, `credential.helper`, `url.<base>.insteadOf`) are not made
+safe, `ext::` aside; a caller's own `GIT_ALLOW_PROTOCOL` overrides the
+`protocol.ext.allow` pin; a config that changes between the read and the
+command is not covered; `safe.directory` and system config are left alone
+(`GIT_CONFIG_NOSYSTEM` is not set: system config is not the repository's).
+Submodule working-tree changes go unreported under the mode; a moved
+submodule checkout is still reported. Cost: up to three extra local runs
+before each spawn.
 
 **The Debug transcript.** Every spawn emits one `Effect.logDebug` entry,
 invisible at the default log level, so a consumer's step log (the
@@ -361,6 +417,111 @@ fetch --deepen=<by>` and retries only the unresolved paths. The literal
 omits it and so answers `undefined` for a path no longer in the working
 tree.
 
+### Mounting a checkout
+
+okfit's `bundles mount` asked for the members that make a declared
+checkout present, and they are typed here rather than in a consumer.
+`clone(cwd, { url, directory, depth?, branch?, noCheckout?, sparse?,
+filter? })` runs `git clone … -- <url> <directory>` through
+`runForNetwork`; `cwd` need not be a repository, so its `"clone"` kind
+skips the not-a-repository row, and a `--branch` the remote lacks
+(`Remote branch <b> not found in upstream origin`) is `UnknownRefError`.
+`aheadBehind(cwd, left, right)` is `rev-list --left-right --count
+<left>...<right> --` as an `AheadBehind { ahead, behind }`; it works in a
+shallow clone, counting to the boundary, but a later `fetch --depth`
+rewrites the boundary. `sparseCheckoutList(cwd)` answers a
+`SparseCheckoutState { enabled, cone, patterns }`, reading git's exit 128
+`this worktree is not sparse` as `enabled: false` through the
+`"sparseList"` kind, and `core.sparseCheckoutCone` (unset is cone) for
+`cone`. `sparseCheckoutSet` answers a `SparseCheckoutSetResult {
+leftBehind, untrackedDirectories }`, read off the exit-0 warnings git
+prints instead of refusing (the `"sparseSet"` kind, the one place a
+success reads stderr); git warns about an untracked directory only when
+the narrowing would otherwise remove it. `submoduleAdd` takes `branch`
+(`-b`) and `name` (`--name`), and `submoduleUpdate`'s TSDoc records that
+`--init` detaches an ahead submodule back to its pin and restores no
+sparse selection.
+
+`infoExcludeList(cwd)` and `infoExcludeAdd(cwd, pattern)` resolve the
+file with `git rev-parse --git-path info/exclude` against `cwd`, which is
+the common directory's file in a linked worktree and
+`.git/modules/<name>/info/exclude` in a submodule (both pinned by the
+integration suite). The list drops blank lines and `#` comments; the add
+appends the exact line only when absent (answering whether it wrote),
+keeps the content, a byte order mark and the file's line breaks, creates
+`info/` when absent and writes atomically. A pattern that is blank, spans
+lines or starts with `#` is refused typed. An IO failure is a
+`GitCommandError` with `detail`, so the error channel stays this
+package's own. The parsing and the append are pure functions beside the
+service; only the read, `makeDirectory` and the write are IO.
+
+**One-call state.** `workTreeState(cwd)` is one `status --porcelain=v2
+--branch -z --untracked-files=normal --ahead-behind --no-renames`, parsed into
+`WorkTreeState`: `branch` (absent when detached), `head` (absent on an unborn
+branch, git's `# branch.oid (initial)`), `upstream` as `WorkTreeUpstream`
+(short name, ahead, behind, and `gone` when `# branch.upstream` has no
+`# branch.ab` line, the same answer `upstream` gives), and `staged`,
+`unstaged`, `conflicted`, `untracked` from the records' XY. Every
+output-shaping flag is explicit, so `status.aheadBehind`, `status.renames`
+and `status.showUntrackedFiles` change nothing; `-z` keeps a path holding a
+newline from reading as a header, and a rename record's second path field is
+skipped rather than read. The existing `status` member and its porcelain v1
+argv are untouched. The header grammar, `(initial)`, `(detached)` and the
+gone upstream are pinned against real git in
+`__test__/integration/GitCheckoutState.int.test.ts`.
+
+`submoduleState(cwd, path)` answers `Option.none()` for a path the working
+tree's `.gitmodules` does not register, else a `SubmoduleState`: the
+`GitmodulesEntry` (read with the pure `Gitmodules` model from the WORKING
+TREE file, the one git's submodule commands read and `submoduleAdd` /
+`set-url` / `set-branch` write before any commit; git's own fallback to the
+index and `HEAD` when the file is absent is not followed), `recorded` (the
+index's stage-0 gitlink from `ls-files --stage`, the commit `submodule
+status` compares), `initialized`, `checkout` and `differs` from `submodule
+status`'s ` `/`+`/`-` prefixes, and `conflicted` (an unmerged gitlink or the
+`U` prefix). `path` is root-relative and the reads run at the work tree root.
+It needs `FileSystem` and `Path`, like `infoExcludeList`. A path with no
+stage-0 gitlink skips `submodule status`, which refuses one.
+
+`mergeFastForward(cwd, ref)` is Mutating: `merge --ff-only --no-edit <ref>
+--`, no fetch, rides the `"ffOnly"` classify kind: the dirty-worktree row
+(`DirtyWorktreeError`), then `Not possible to fast-forward` and `refusing to
+merge unrelated histories` as `FastForwardRefusedError` with `histories:
+"diverged"` / `"unrelated"`, and `not something we can merge` as
+`UnknownRefError`. The rows are kind-gated (a `pull` fed the same stderr
+stays a `GitCommandError`, pinned). The unrelated case is the shallow one:
+a clone fetched again with `--depth` has its boundary rewritten and cannot
+fast-forward, while the same fetch without a depth can (both pinned).
+
+**Access refusals are a field, not an error class.** `GitCommandError.access`
+is `"authentication"`, `"not-found"` or `"unreachable"` when git's stderr
+says a remote refused, read by rows in `classify` that only `clone`,
+`fetch`, `fetchAny` (through `fetch`), `fetchRefspecs`, `fetchUnshallow`,
+`lsRemote`, `submoduleAdd` and `submoduleUpdate` turn on, after every
+shared row (so `NotARepositoryError` and `UnknownRefError` still win).
+`push`, `pull`, `lfsFetch`, `remoteHead` and the deepen rounds leave it
+off. A field keeps every existing `catchTag("GitCommandError")` seeing
+what it saw; a new tag on these members would have moved those failures
+out from under it. The rows, in order, each citing the git or ssh source
+that prints it: authentication (`terminal prompts disabled`,
+`Authentication failed for`, `Permission denied (`), unreachable (curl's
+`Could not resolve host`/`proxy`, `Failed to connect to`, `Connection
+timed out`; OpenSSH's `Could not resolve hostname` and
+`connect to host` strerrors; git://'s `unable to connect to`/`look up`),
+not-found (`does not appear to be a git repository`, `Repository not
+found`, `repository '…' not found` / `does not exist`). Four are
+reproduced offline in the integration suite (a missing file:// path, a
+closed loopback port over http and over ssh, a loopback 401 under the
+prompt pin); the GitHub and DNS rows are mock-spawner tests only. A
+timeout and a spawn failure carry no `access`, and an unknown remote name
+reads as `"not-found"` because git prints the same text. A TLS failure
+(`SSL certificate problem`, `SSL_connect`, gnutls's `server certificate
+verification failed`, `schannel:`) carries no `access` either, deliberately:
+the host answered, and a broken certificate or an intercepting proxy is a
+configuration fault the caller must see, where a consumer reading
+`"unreachable"` as "unavailable, carry on" would hide it (pinned per phrase
+in the mock-spawner suite).
+
 ### The parsed models
 
 `Git.ts` defines its parsed results as `Schema.Class` models, one per
@@ -465,19 +626,34 @@ identities, and a remote with no identity equals nothing, itself included, so
 it is deliberately not an equivalence; compare local repositories with
 `Git.treeIdentity`.
 
-`identity(remote, { foldCase: "always" })` lowercases the path on every host;
-the default `"known-hosts"` is the rule above. **`GitRemote.parseIdentity(text,
-{ defaultHost?, foldCase? })`** is the text entry for config values that are not
-git remotes (#1480): a URL, scp or transport form gives exactly `identity`'s
-answer; `[host]/path` and a scheme-less `host/path` whose first segment holds a
-`.`, `:` or bracket read as host plus path, so a key fed back in gives the same
-key; anything else is `owner/name` shorthand on `defaultHost`, and `none`
-without one. A host with an empty dot label (`.`, `a..b`, `x.com.`) gives
-`none` from every form, URL included, so every key round-trips; a scheme-less
-one never falls back to shorthand. Accepted limit: a dotless host written without a
-scheme (`localhost/o/n`) reads as shorthand, so such keys do not round-trip
-through text. A single-segment path is accepted; rejecting it is the caller's
-rule.
+`GitRemoteIdentityOptions` takes three fields, shared by `identity` and
+`parseIdentity`, and with none set `identity` answers exactly as it always has.
+`foldCase: "always"` lowercases the path on every host; the default
+`"known-hosts"` is the rule above. `minSegments` gives `none` for a canonical
+path with fewer segments (okfit passes 2, so `host/a` has no identity); a value
+that is not a non-negative integer throws a `RangeError` as bad wiring.
+`strict: true` refuses instead of normalising: an empty segment (`//`
+anywhere, a trailing `/`), a name that is only `.git`, and a name ending in more
+than one `.git`; one trailing `.git` is still stripped, and the `/` between host
+and path is a separator, not an empty segment, so `host:/srv/r` stays clean.
+Without `strict`, stripping every trailing `.git` is deliberate: it keeps a key
+a fixed point (a key `h/b.git` fed back would strip again).
+
+**`GitRemote.parseIdentity(text, { defaultHost?, ...identity options })`** is the
+text entry for config values that are not git remotes (#1480): a URL, scp or
+transport form gives exactly `identity`'s answer; `[host]/path` and a
+scheme-less `host/path` whose first segment holds a `.`, `:` or bracket read as
+host plus path, so a key fed back in gives the same key; anything else is
+shorthand on `defaultHost`, and `none` without one. Shorthand means exactly
+`owner/name`: two segments once stripped, so `a`, `a/b/c` and `localhost/o/n`
+give `none` (the owner's ruling, with no option to widen it). A host with an
+empty dot label (`.`, `a..b`, `x.com.`) gives `none` from every form, URL
+included, so every key round-trips; a scheme-less one never falls back to
+shorthand. Accepted limit: a dotless host written without a scheme and with one
+path segment (`localhost/o`) still reads as shorthand, so such keys do not
+round-trip through text. Under okfit's options (`defaultHost: "github.com"`,
+`foldCase: "always"`, `minSegments: 2`, `strict: true`) every row of its round-1
+probe table gives `none`, pinned in `GitRemote.test.ts`.
 
 **`parse` does not trim, and that is the contract, not an oversight.** A
 consumer asked for trimming (#1137): a padded `" https://h/o/n.git "` gives
@@ -504,6 +680,33 @@ absolute; resolving it against the file's directory and any confinement check
 stay with the caller. It exists for code that must not spawn git (a lockdown
 check in `@savvy-web/silk-effects` hand-rolled it twice), which is why
 `commonDir` and `treeIdentity` do not serve.
+
+### `GitRef` — ref names, validated without git
+
+`GitRef.ts` is a third pure module beside `GitRemote` and `GitFile`: no spawn,
+no service, no regex. It answers whether a name is one git accepts, and if not
+which rule it breaks, as a closed `GitRefProblem` literal union (`empty`,
+`whitespace-or-control`, `double-dot`, `forbidden-char`, `at-brace`,
+`empty-component`, `component-leading-dot`, `component-lock-suffix`,
+`trailing-dot`, `leading-dash`, `head`, `lone-at`, `one-level`). Three forms
+share one rule table, git's refs.c: `branchNameProblem`/`isBranchName` (the
+answer of `git check-ref-format --branch`, refs.c `check_branch_ref`),
+`tagNameProblem`/`isTagName` (refs.c `check_tag_ref`, behind `git tag`), and
+`refNameProblem`/`isRefName` with `{ allowOneLevel }` (`git check-ref-format
+[--allow-onelevel]`, refs.c `check_or_sanitize_refname`); the per-component
+rules are `check_refname_component` over the `refname_disposition` table.
+Each reports the FIRST problem in git's scan order. `GitRef.BranchName` and
+`GitRef.TagName` are checked `Schema.String`s, not brands, for a config field,
+and `GitRef.describe` turns a problem into a message clause. Two edges are
+git's, not choices: only the LAST component may not end in `.` (`a./b` is
+valid), and non-ASCII whitespace is accepted because git judges bytes. It does
+not interpret a shorthand: inside a repository `--branch @{-1}` expands to the
+previous branch first, so `GitRef` answers git's no-repository question. It
+exists for okfit's `@okfit/core`, which validates a configured `branch` with no
+Node built-ins. `__test__/integration/GitRef.parity.test.ts` holds all three
+validity answers to the installed `git check-ref-format`, run outside any
+repository, over a refusal-dense and a nearly-valid generator; the second is
+the one that catches a dropped edge rule.
 
 ## Rendering status back to text
 
@@ -548,13 +751,13 @@ See [the git redaction policy](../conventions/git-redaction-policy.md).
 
 ## Module layout
 
-Eleven source modules, per the module-per-concept standard: `GitCommand.ts`
+Twelve source modules, per the module-per-concept standard: `GitCommand.ts`
 (pure invocation constructors, both tiers), `Git.ts` (the service, its
 live layer and test double, the error taxonomy, `classify`/`runClassified`
 and the parsed-result models, `TreeIdentity` and `UpstreamBranch`
 included), `GitRemote.ts` (the pure remote-address parser, a pure module
 inside the boundary package), `GitFile.ts` (the pure gitfile parser,
-likewise), `GitConfig.ts` (the lossless document
+likewise), `GitRef.ts` (the pure ref-name validator, likewise), `GitConfig.ts` (the lossless document
 model and surgical editor), `Gitmodules.ts` (the typed `.gitmodules`
 view), `internal/redact.ts` (the form-independent credential backstop and
 the exact-secret maskers), `internal/redactRemote.ts` (the one
@@ -610,6 +813,29 @@ backpressure integration test is the only thing that exercises
 be deleted — a mock spawner over in-memory streams cannot deadlock the
 way a real OS pipe can.
 
+Consumers get the local-remote fixture from `@effected/git/testing`
+(`src/testing.ts`, `src/testing/GitFixture.ts`), a separate entry point so
+no runtime import graph loads it. `GitFixture.env` is the isolated git
+environment as plain variables: global and system config ignored, a fixed
+identity and date (so equal seeds give equal SHAs), prompts off, `LC_ALL=C`,
+proxies cleared, an ssh with `-F /dev/null` in batch mode, and
+`protocol.file.allow=always` with the other fixture config carried as
+`GIT_CONFIG_COUNT` entries, the route that reaches a submodule add's
+internal clone where a superproject's own config does not (the gotcha
+above). `GitFixture.layer` is `Git.layerRunOptions` over that environment,
+the way a test hands it to `Git.layer`. `GitFixture.makeRemote(dir, files,
+{ name })` seeds `<dir>/<name>.git` over `file://` and returns its `url`,
+`path`, `seedHead`, `head(branch)` and a serialized `push(files, message,
+{ branch, remove })`; both of its directories are removed when the scope
+closes. The fixture's own spawns go through `internal/run.ts` rather than
+`Git`, so a broken `Git` member cannot break the fixtures that test it, and
+they remove git's repository variables from the inherited environment.
+`GitFixture.runOptions` carries the same removal for `Git`'s own spawns as
+run-option `unset` (git's repository variables minus the keys its `env`
+sets), so a hook's `GIT_DIR` no longer reaches a `Git` member under
+`GitFixture.layer`; `GitFixture.int.test.ts` pins it, with a control that
+fails without the removal.
+
 ## Consumers
 
 [`workspaces`](workspaces.md)' `ChangeDetector` runs on `Git`
@@ -629,8 +855,8 @@ A consumer needing a git read `Git` does not have is pointed at
 stream), redaction-capable version of the identical discipline, and the
 package README's "Need a git command this package does not have?" section
 is the sanctioned recipe, including the pins the caller re-applies by
-hand. `Git` itself does not take that edge — the package has no
-`@effected` edges by design, and consolidating would swap unbounded
+hand. `Git` itself does not take that edge — its one `@effected` edge is
+`files` for the `info/exclude` write, and consolidating would swap unbounded
 capture for a ceiling and add a child span under every member — so the
 parallel implementations are deliberate; amend this concept before
 changing that.

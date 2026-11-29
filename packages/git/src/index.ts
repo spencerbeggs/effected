@@ -15,6 +15,7 @@ export {
 	CommitLogEntry,
 	ConfigListEntry,
 	DirtyWorktreeError,
+	FastForwardRefusedError,
 	FileNotFoundError,
 	Git,
 	GitCommandError,
@@ -36,11 +37,14 @@ export {
 	StashEntry,
 	StatusEntry,
 	type StatusRenderOptions,
+	SubmoduleState,
 	SubmoduleStatusEntry,
 	TreeIdentity,
 	type TreeRelation,
 	UnknownRefError,
 	UpstreamBranch,
+	WorkTreeState,
+	WorkTreeUpstream,
 	WorktreeEntry,
 } from "./Git.js";
 export { GitCommand, type GitConfigScope, type GitInvocation, type GitUntrackedFilesMode } from "./GitCommand.js";

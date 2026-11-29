@@ -18,6 +18,7 @@ import { dual } from "effect/Function";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { GitConfigScope, GitInvocation, GitUntrackedFilesMode } from "./GitCommand.js";
 import { GitCommand } from "./GitCommand.js";
+import { Gitmodules, GitmodulesEntry } from "./Gitmodules.js";
 import type { GitRunOptions } from "./GitRunOptions.js";
 import { CurrentRunOptions, configCount, configEnv, mergeRunOptions } from "./GitRunOptions.js";
 import { GitVersion } from "./GitVersion.js";
@@ -277,9 +278,9 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * (credentials were demanded and none were usable, a prompt included, since
 	 * every `Git` spawn runs with prompts disabled), `"not-found"` (the remote
 	 * answered that the repository does not exist) or `"unreachable"` (the host
-	 * could not be resolved, connected to or spoken TLS with). Absent for every
-	 * other failure, and for every member but `clone`, the fetch members,
-	 * `lsRemote`, `submoduleAdd` and `submoduleUpdate`.
+	 * could not be resolved or connected to). Absent for every other failure,
+	 * and for every member but `clone`, the fetch members, `lsRemote`,
+	 * `submoduleAdd` and `submoduleUpdate`.
 	 *
 	 * @remarks
 	 * A field rather than a new error class, so a `catchTag("GitCommandError")`
@@ -290,6 +291,11 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * `"authentication"`, and an unknown remote NAME reads as `"not-found"`,
 	 * because git prints the same `does not appear to be a git repository` for
 	 * both. A timeout and a spawn failure carry no `access`.
+	 *
+	 * A TLS failure (a certificate git cannot verify, an intercepting proxy, a
+	 * failed handshake) carries no `access` either, deliberately: the host
+	 * answered, so it is not `"unreachable"`, and it is a configuration fault to
+	 * fix rather than a remote to report unavailable.
 	 */
 	access: Schema.optionalKey(Schema.Literals(["authentication", "not-found", "unreachable"])),
 }) {
@@ -469,6 +475,38 @@ export class ShallowHistoryError extends Schema.TaggedError<ShallowHistoryError>
 }
 
 /**
+ * `merge --ff-only` refused: the current branch cannot be fast-forwarded to
+ * the ref, so nothing moved.
+ *
+ * @remarks
+ * Raised only by `Git.mergeFastForward`. `histories` says why: `"diverged"`
+ * when the branch has commits the ref lacks (git's
+ * `Not possible to fast-forward`), `"unrelated"` when git finds no common
+ * ancestor at all (`refusing to merge unrelated histories`). The second is the shallow-clone
+ * case: a clone fetched again with a `depth` has its shallow boundary
+ * rewritten, so the old tip and the new one share no commit git can see, and
+ * fetching once more with a depth does not help. A distinct class from
+ * {@link NonFastForwardError}, which is a push the remote rejected.
+ *
+ * @public
+ */
+export class FastForwardRefusedError extends Schema.TaggedError<FastForwardRefusedError>()("FastForwardRefusedError", {
+	/** The working directory of the checkout. */
+	cwd: Schema.String,
+	/** The ref the branch was to be fast-forwarded to. */
+	ref: Schema.String,
+	/** Why git refused: the histories diverged, or git found them unrelated. */
+	histories: Schema.Literals(["diverged", "unrelated"]),
+}) {
+	/** Renders the checkout, the ref and the reason into a one-line message. */
+	override get message(): string {
+		return this.histories === "diverged"
+			? `cannot fast-forward ${this.cwd} to ${this.ref}: the histories have diverged`
+			: `cannot fast-forward ${this.cwd} to ${this.ref}: git finds the histories unrelated (a shallow boundary, or no common ancestor)`;
+	}
+}
+
+/**
  * The opt-in policy that lets `Git.commitsThatAdd` deepen a shallow clone.
  *
  * @public
@@ -546,6 +584,7 @@ type Classified =
 	| { readonly _tag: "nonFastForward" }
 	| { readonly _tag: "mergeConflict" }
 	| { readonly _tag: "dirtyWorktree" }
+	| { readonly _tag: "notFastForward"; readonly histories: FastForwardRefusedError["histories"] }
 	| {
 			readonly _tag: "sparseSet";
 			readonly leftBehind: ReadonlyArray<string>;
@@ -567,10 +606,14 @@ type Classified =
  * clone needs no repository at `cwd`) and reads a missing `--branch` as an
  * unknown ref, `"sparseList"` reads `this worktree is not sparse` as absent,
  * `"sparseSet"` reads the paths a successful `sparse-checkout set` left behind
- * off its warnings, `"generic"` enables none of them.
+ * off its warnings, `"ffOnly"` enables the dirty-worktree row and reads
+ * `Not possible to fast-forward`, `refusing to merge unrelated histories` and
+ * `not something we can merge` as their own outcomes, `"generic"` enables none
+ * of them.
  */
 type ClassifyKind =
 	| "clone"
+	| "ffOnly"
 	| "sparseList"
 	| "sparseSet"
 	| "show"
@@ -644,6 +687,17 @@ const CLONE_MISSING_BRANCH_PATTERN = "not found in upstream";
 // Scoped to the `"sparseList"` kind.
 const NOT_SPARSE_PATTERN = "this worktree is not sparse";
 
+// `merge --ff-only` refusing (builtin/merge.c, probed against git 2.56 under
+// LC_ALL=C): diverged histories exit 128 with `fatal: Not possible to
+// fast-forward, aborting.`; histories with no common ancestor (a shallow
+// boundary a later `fetch --depth` rewrote, or truly unrelated ones) exit 128
+// with `fatal: refusing to merge unrelated histories`; a ref git cannot
+// resolve exits 1 with `merge: <ref> - not something we can merge`. Scoped to
+// the `"ffOnly"` kind: no other member runs `merge`.
+const NOT_FAST_FORWARD_PATTERN = "Not possible to fast-forward";
+const UNRELATED_HISTORIES_PATTERN = "refusing to merge unrelated histories";
+const NOT_MERGEABLE_PATTERN = "not something we can merge";
+
 // The access-refusal rows, read only for a member that asks (`access: true` on
 // the run) and only once every shared row has passed. Unanchored like every
 // other row. Checked in this order, because an ssh failure always ends with
@@ -666,13 +720,17 @@ const ACCESS_AUTHENTICATION_PATTERNS = [
 // Unreachable — no conversation with the host happened:
 //  - curl's messages behind git's `unable to access '<url>': ...` (http.c):
 //    `Could not resolve host`, `Could not resolve proxy`, `Failed to connect to`
-//    (reproduced against a closed loopback port), `Connection timed out`, and
-//    the TLS failures `SSL certificate problem`, `SSL_connect`,
-//    `server certificate verification failed` (gnutls) and `schannel:`.
+//    (reproduced against a closed loopback port) and `Connection timed out`.
 //  - OpenSSH: `ssh: Could not resolve hostname <h>` (ssh.c) and
 //    `ssh: connect to host <h> port <p>: <strerror>` (sshconnect.c), whose
 //    strerror is one of `Connection refused` (reproduced), `Operation timed
 //    out`, `Connection timed out`, `No route to host`, `Network is unreachable`.
+//  Deliberately NOT here: the TLS failures (`SSL certificate problem`,
+//  `SSL_connect`, gnutls's `server certificate verification failed`,
+//  `schannel:`). The host answered; a broken certificate chain or an
+//  intercepting proxy is a configuration fault the caller must see, and a
+//  consumer that reads "unreachable" as "unavailable, carry on" would hide it.
+//  They stay plain failures with no `access`.
 //  - the git:// transport: `unable to connect to <host>` and `unable to look up
 //    <host>` (connect.c).
 const ACCESS_UNREACHABLE_PATTERNS = [
@@ -687,10 +745,6 @@ const ACCESS_UNREACHABLE_PATTERNS = [
 	"Network is unreachable",
 	"unable to connect to",
 	"unable to look up",
-	"SSL certificate problem",
-	"SSL_connect",
-	"server certificate verification failed",
-	"schannel:",
 ];
 // Not found — the host answered and there is no such repository:
 //  - `'<path>' does not appear to be a git repository`: the local and ssh
@@ -811,6 +865,22 @@ const classify = (
 			return { _tag: "mergeConflict" };
 		}
 	}
+	if (kind === "ffOnly") {
+		// The dirty refusal first, as for "merge": it aborts before git decides
+		// anything about the histories.
+		if (stderr.includes(DIRTY_WORKTREE_PATTERN)) {
+			return { _tag: "dirtyWorktree" };
+		}
+		if (stderr.includes(NOT_FAST_FORWARD_PATTERN)) {
+			return { _tag: "notFastForward", histories: "diverged" };
+		}
+		if (stderr.includes(UNRELATED_HISTORIES_PATTERN)) {
+			return { _tag: "notFastForward", histories: "unrelated" };
+		}
+		if (stderr.includes(NOT_MERGEABLE_PATTERN)) {
+			return { _tag: "unknownRef" };
+		}
+	}
 	if (kind === "log" && stderr.includes(UNBORN_HEAD_PATTERN)) {
 		return { _tag: "absent" };
 	}
@@ -897,52 +967,285 @@ const runClassified = (
 	access = false,
 ): Effect.Effect<Classified, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(Effect.service(CurrentRunOptions), (runOptions) => {
-		const args = invocation.redactedArgs;
-		const maskExact = invocation.scrub;
-		// Scoped config is appended after the GIT_CONFIG_COUNT entries already in force: the run options' own,
-		// else the inherited environment's, which the spawn extends.
-		const inherited =
-			runOptions.env?.GIT_CONFIG_COUNT === undefined
-				? inheritedConfigCount
-				: configCount(runOptions.env.GIT_CONFIG_COUNT);
-		// The BASE_ENV-carrying `env` argument is spread last, so a run option can
-		// add keys but never undo a pin.
-		const spawnEnv = { ...runOptions.env, ...configEnv(runOptions.config, inherited), ...env };
-		const duration = runOptions.timeout === undefined ? GIT_TIMEOUT : Duration.fromInputUnsafe(runOptions.timeout);
-		const command =
-			unset.length === 0
-				? ChildProcess.setEnv(ChildProcess.setCwd(invocation.command, cwd), spawnEnv)
-				: withoutVars(invocation.command, cwd, spawnEnv, unset);
-		const config = isConfigRead(args);
-		const entry = (started: number, outcome: Collected | PlatformError.PlatformError | "timeout") =>
-			transcript(invocation, cwd, config, started, outcome);
-		return Effect.flatMap(Clock.currentTimeMillis, (started) =>
-			runCollected(command).pipe(
-				Effect.tap((collected) => entry(started, collected)),
-				Effect.map((collected) => classify(cwd, args, collected, kind, maskExact, access)),
-				Effect.catch((platformError) =>
-					Effect.as(entry(started, platformError), classify(cwd, args, platformError, kind, maskExact)),
-				),
-				Effect.timeoutOrElse({
-					duration,
-					orElse: () =>
-						Effect.as(
-							entry(started, "timeout"),
-							// Names the duration actually used: the run option, or the default.
-							<Classified>{
-								_tag: "failure",
-								error: GitCommandError.make({
-									kind: "failed",
-									args,
-									cwd,
-									stderr: "",
-									detail: `timed out after ${Duration.format(duration)}`,
-								}),
-							},
+		if (runOptions.untrusted !== true) {
+			return spawnClassified(invocation, cwd, kind, env, unset, inheritedConfigCount, access, runOptions, []);
+		}
+		const untrustedEnv = { ...env, ...UNTRUSTED_ENV };
+		return Effect.flatMap(
+			untrustedOverrides(cwd, untrustedEnv, unset, inheritedConfigCount, runOptions),
+			(overrides) =>
+				Result.isFailure(overrides)
+					? Effect.succeed<Classified>({ _tag: "failure", error: overrides.failure })
+					: spawnClassified(
+							invocation,
+							cwd,
+							kind,
+							untrustedEnv,
+							unset,
+							inheritedConfigCount,
+							access,
+							runOptions,
+							overrides.success,
 						),
-				}),
-			),
 		);
+	});
+
+/**
+ * One spawn of `invocation` with `prefix` (`-c` overrides) placed in front of
+ * its argv, classified. `prefix` is the runner's, never the constructor's, and
+ * stays out of the persisted redacted argv.
+ */
+const spawnClassified = (
+	invocation: GitInvocation,
+	cwd: string,
+	kind: ClassifyKind,
+	env: Record<string, string>,
+	unset: ReadonlyArray<string>,
+	inheritedConfigCount: number,
+	access: boolean,
+	runOptions: GitRunOptions,
+	prefix: ReadonlyArray<string>,
+): Effect.Effect<Classified, never, ChildProcessSpawner.ChildProcessSpawner> => {
+	const args = invocation.redactedArgs;
+	const maskExact = invocation.scrub;
+	// Scoped config is appended after the GIT_CONFIG_COUNT entries already in force: the run options' own,
+	// else the inherited environment's, which the spawn extends.
+	const inherited =
+		runOptions.env?.GIT_CONFIG_COUNT === undefined
+			? inheritedConfigCount
+			: configCount(runOptions.env.GIT_CONFIG_COUNT);
+	// The BASE_ENV-carrying `env` argument is spread last, so a run option can
+	// add keys but never undo a pin.
+	const spawnEnv = { ...runOptions.env, ...configEnv(runOptions.config, inherited), ...env };
+	const duration = runOptions.timeout === undefined ? GIT_TIMEOUT : Duration.fromInputUnsafe(runOptions.timeout);
+	// A run option's `unset` never strips a key the spawn sets itself, so a pin survives it. The locating
+	// reads' own `unset` keeps its documented reach: it drops run-option `config` (GIT_CONFIG_COUNT) too.
+	const removals = [...unset, ...(runOptions.unset ?? []).filter((key) => !(key in spawnEnv))];
+	const base =
+		prefix.length === 0
+			? invocation.command
+			: ChildProcess.make(
+					invocation.command.command,
+					[...prefix, ...invocation.command.args],
+					invocation.command.options,
+				);
+	const command =
+		removals.length === 0
+			? ChildProcess.setEnv(ChildProcess.setCwd(base, cwd), spawnEnv)
+			: withoutVars(base, cwd, spawnEnv, removals);
+	const config = isConfigRead(args);
+	const entry = (started: number, outcome: Collected | PlatformError.PlatformError | "timeout") =>
+		transcript(invocation, cwd, config, started, outcome);
+	return Effect.flatMap(Clock.currentTimeMillis, (started) =>
+		runCollected(command).pipe(
+			Effect.tap((collected) => entry(started, collected)),
+			Effect.map((collected) => classify(cwd, args, collected, kind, maskExact, access)),
+			Effect.catch((platformError) =>
+				Effect.as(entry(started, platformError), classify(cwd, args, platformError, kind, maskExact)),
+			),
+			Effect.timeoutOrElse({
+				duration,
+				orElse: () =>
+					Effect.as(
+						entry(started, "timeout"),
+						// Names the duration actually used: the run option, or the default.
+						<Classified>{
+							_tag: "failure",
+							error: GitCommandError.make({
+								kind: "failed",
+								args,
+								cwd,
+								stderr: "",
+								detail: `timed out after ${Duration.format(duration)}`,
+							}),
+						},
+					),
+			}),
+		),
+	);
+};
+
+/**
+ * The environment untrusted-repository mode adds to every spawn, as a pin:
+ * `GIT_OPTIONAL_LOCKS=0` keeps `git status` from writing a refreshed index
+ * into a repository the caller only meant to read (git.txt).
+ */
+const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0" } as const;
+
+/**
+ * The overrides untrusted-repository mode always applies, each closing one
+ * way a repository's config makes a read run a command:
+ *
+ * - `core.fsmonitor` names a hook git runs on every index refresh
+ *   (fsmonitor.c `query_fsmonitor_hook`); `false` turns it off.
+ * - `core.hooksPath` moves the hook directory; `/dev/null` holds no hook, so
+ *   neither `.git/hooks` nor a repository-chosen directory runs.
+ * - `protocol.ext.allow` admits the `ext::` transport, whose URL git runs as
+ *   a command (transport-helper, git-remote-ext(1)); a repository can set it
+ *   to `always`.
+ * - `log.showSignature` makes every `git log` verify signatures, running the
+ *   gpg program (log-tree.c `show_signature`).
+ */
+const UNTRUSTED_FIXED: ReadonlyArray<readonly [string, string]> = [
+	["core.fsmonitor", "false"],
+	["core.hooksPath", "/dev/null"],
+	["protocol.ext.allow", "never"],
+	["log.showSignature", "false"],
+];
+
+const UNTRUSTED_FIXED_ARGS: ReadonlyArray<string> = UNTRUSTED_FIXED.flatMap(([key, value]) => [
+	"-c",
+	`${key}=${value}`,
+]);
+
+/** The config scopes a repository's own files (and what they include) report. */
+const REPOSITORY_SCOPES: ReadonlySet<string> = new Set(["local", "worktree"]);
+
+/**
+ * A filter driver's command keys and the value each takes when no trusted
+ * config sets it: an empty command is no filter (convert.c `apply_filter`
+ * runs nothing for an empty command), and `required=false` keeps git from
+ * failing the run because the emptied filter "failed".
+ */
+const FILTER_NEUTRAL: ReadonlyArray<readonly [string, string]> = [
+	["clean", ""],
+	["smudge", ""],
+	["process", ""],
+	["required", "false"],
+];
+
+/** The signature programs (gpg-interface.c) and git's built-in default for each. */
+const GPG_DEFAULTS: ReadonlyMap<string, string> = new Map([
+	["gpg.program", "gpg"],
+	["gpg.openpgp.program", "gpg"],
+	["gpg.x509.program", "gpgsm"],
+	["gpg.ssh.program", "ssh-keygen"],
+]);
+
+/** One `git config --list --show-scope -z` entry; a bare boolean key's value is `""`, as in `ConfigListEntry`. */
+interface ScopedConfigEntry {
+	readonly scope: string;
+	readonly key: string;
+	readonly value: string;
+}
+
+/** Parses `<scope>\0<key>\n<value>\0` records: a scope token, then a `parseConfigList` record. */
+const parseScopedConfig = (output: string): ReadonlyArray<ScopedConfigEntry> => {
+	const tokens = output.split("\0");
+	const entries: Array<ScopedConfigEntry> = [];
+	for (let index = 0; index + 1 < tokens.length; index += 2) {
+		const [entry] = parseConfigList(tokens[index + 1] ?? "");
+		if (entry !== undefined) entries.push({ scope: tokens[index] ?? "", key: entry.key, value: entry.value });
+	}
+	return entries;
+};
+
+/** A dotted config key's subsection: the text between its first and last dot, or `undefined`. */
+const subsectionOf = (key: string): string | undefined => {
+	const first = key.indexOf(".");
+	const last = key.lastIndexOf(".");
+	return first === last ? undefined : key.slice(first + 1, last);
+};
+
+/**
+ * The `-c` overrides for one spawn under untrusted-repository mode, computed
+ * from the merged config with scopes and the working tree's `.gitmodules`
+ * entries. Pure. Fails, closed, with the key that cannot be written as `-c`.
+ */
+const untrustedArgs = (
+	config: ReadonlyArray<ScopedConfigEntry>,
+	gitmodules: ReadonlyArray<ScopedConfigEntry>,
+): Result.Result<ReadonlyArray<string>, string> => {
+	const last = (entries: ReadonlyArray<ScopedConfigEntry>, key: string, trustedOnly: boolean) =>
+		entries.findLast((entry) => entry.key === key && !(trustedOnly && REPOSITORY_SCOPES.has(entry.scope)))?.value;
+	const overrides = new Map<string, string>();
+	const drivers = new Set<string>();
+	const gpg = new Set<string>();
+	const submodules = new Set<string>();
+	for (const entry of config) {
+		const subsection = subsectionOf(entry.key);
+		if (entry.key.startsWith("submodule.") && subsection !== undefined) submodules.add(subsection);
+		if (!REPOSITORY_SCOPES.has(entry.scope)) continue;
+		if (
+			entry.key.startsWith("filter.") &&
+			subsection !== undefined &&
+			FILTER_NEUTRAL.some(([variable]) => entry.key === `filter.${subsection}.${variable}`)
+		) {
+			drivers.add(subsection);
+		}
+		if (GPG_DEFAULTS.has(entry.key)) gpg.add(entry.key);
+	}
+	for (const entry of gitmodules) {
+		const subsection = subsectionOf(entry.key);
+		if (subsection !== undefined) submodules.add(subsection);
+	}
+	for (const driver of drivers) {
+		for (const [variable, neutral] of FILTER_NEUTRAL) {
+			const key = `filter.${driver}.${variable}`;
+			overrides.set(key, last(config, key, true) ?? neutral);
+		}
+	}
+	for (const key of gpg) overrides.set(key, last(config, key, true) ?? GPG_DEFAULTS.get(key) ?? "");
+	overrides.set("diff.ignoreSubmodules", last(config, "diff.ignoresubmodules", false) === "all" ? "all" : "dirty");
+	for (const name of submodules) {
+		const key = `submodule.${name}.ignore`;
+		const effective = last(config, key, false) ?? last(gitmodules, key, false);
+		overrides.set(key, effective === "all" ? "all" : "dirty");
+	}
+	const args = [...UNTRUSTED_FIXED_ARGS];
+	for (const [key, value] of overrides) {
+		// `-c` splits at the first `=`, so a name holding one would set another key.
+		if (key.includes("=")) return Result.fail(key);
+		args.push("-c", `${key}=${value}`);
+	}
+	return Result.succeed(args);
+};
+
+/**
+ * Reads what untrusted-repository mode needs before a spawn, each read through
+ * {@link spawnClassified} under the fixed overrides: the merged config with
+ * scopes, the work tree's root, and that root's `.gitmodules`. Any read that
+ * fails fails the spawn it guards, closed: running the command without its
+ * overrides is exactly what the mode exists to prevent.
+ */
+const untrustedOverrides = (
+	cwd: string,
+	env: Record<string, string>,
+	unset: ReadonlyArray<string>,
+	inheritedConfigCount: number,
+	runOptions: GitRunOptions,
+): Effect.Effect<
+	Result.Result<ReadonlyArray<string>, GitCommandError>,
+	never,
+	ChildProcessSpawner.ChildProcessSpawner
+> =>
+	Effect.gen(function* () {
+		const read = (invocation: GitInvocation, kind: ClassifyKind) =>
+			spawnClassified(invocation, cwd, kind, env, unset, inheritedConfigCount, false, runOptions, UNTRUSTED_FIXED_ARGS);
+		const refused = (invocation: GitInvocation, detail: string) =>
+			Result.fail(GitCommandError.make({ kind: "failed", args: invocation.redactedArgs, cwd, stderr: "", detail }));
+		const listing = GitCommand.configListWithScope();
+		const [listed, top] = yield* Effect.all([read(listing, "generic"), read(GitCommand.repoRoot(), "tree")], {
+			concurrency: "unbounded",
+		});
+		if (listed._tag === "failure") return Result.fail(listed.error);
+		if (listed._tag !== "success") return refused(listing, "untrusted mode: could not read the configuration");
+		let gitmodules: ReadonlyArray<ScopedConfigEntry> = [];
+		if (top._tag === "failure") return Result.fail(top.error);
+		if (top._tag === "success") {
+			const root = top.output.endsWith("\n") ? top.output.slice(0, -1) : top.output;
+			const modules = yield* read(GitCommand.submoduleEntriesIn(`${root}/.gitmodules`), "quiet");
+			if (modules._tag === "failure") return Result.fail(modules.error);
+			if (modules._tag === "success") {
+				gitmodules = parseConfigList(modules.output).map(({ key, value }) => ({ scope: "file", key, value }));
+			}
+		}
+		// `notARepository` and `absent` (a bare repository) have no work tree,
+		// so no .gitmodules: the command reports that itself.
+		const args = untrustedArgs(parseScopedConfig(listed.output), gitmodules);
+		return Result.isFailure(args)
+			? refused(listing, `untrusted mode: cannot override config key ${JSON.stringify(args.failure)} with -c`)
+			: Result.succeed(args.success);
 	});
 
 /** The text a transcript section keeps before truncating. */
@@ -1846,6 +2149,169 @@ export class AheadBehind extends Schema.Class<AheadBehind>("AheadBehind")({
 	ahead: Schema.Number,
 	/** Commits on the right ref that the left ref lacks. */
 	behind: Schema.Number,
+}) {}
+
+/**
+ * The upstream a working tree's branch tracks, from `Git.workTreeState`.
+ *
+ * @remarks
+ * Narrower than {@link UpstreamBranch}: `git status --porcelain=v2` names the
+ * upstream by its short name only, so there is no full refname here.
+ *
+ * @public
+ */
+export class WorkTreeUpstream extends Schema.Class<WorkTreeUpstream>("WorkTreeUpstream")({
+	/** The upstream's short name (`origin/main`), as `Git.upstream` reports it in `UpstreamBranch.name`. */
+	name: Schema.String,
+	/**
+	 * Whether the upstream is configured but its ref no longer exists (the
+	 * remote branch was deleted and pruned). `ahead` and `behind` are 0 then.
+	 */
+	gone: Schema.Boolean,
+	/** Commits on the branch that the upstream lacks. */
+	ahead: Schema.Number,
+	/** Commits on the upstream that the branch lacks. */
+	behind: Schema.Number,
+}) {}
+
+/**
+ * Everything `Git.workTreeState` reads from one
+ * `git status --porcelain=v2 --branch`: where `HEAD` is, what it tracks, and
+ * whether the working tree holds changes.
+ *
+ * @remarks
+ * - `branch` is absent when `HEAD` is detached; `head` is absent on an unborn
+ *   branch (a repository with no commits yet), where `branch` is still set.
+ * - `staged` and `unstaged` count tracked paths only, a submodule whose
+ *   checkout moved or holds changes included; `untracked` is any path git
+ *   neither tracks nor ignores. `conflicted` is an unmerged path.
+ * - A branch literally named `(detached)` reads as a detached `HEAD`, because
+ *   that is the text git prints for both.
+ *
+ * @public
+ */
+export class WorkTreeState extends Schema.Class<WorkTreeState>("WorkTreeState")({
+	/** The checked-out branch's short name; absent when `HEAD` is detached. */
+	branch: Schema.optionalKey(Schema.String),
+	/** The full object id `HEAD` points at; absent on an unborn branch. */
+	head: Schema.optionalKey(Schema.String),
+	/** The branch's upstream; absent when it has none, or when `HEAD` is detached. */
+	upstream: Schema.optionalKey(WorkTreeUpstream),
+	/** Whether the index differs from `HEAD` for any tracked path. */
+	staged: Schema.Boolean,
+	/** Whether the working tree differs from the index for any tracked path. */
+	unstaged: Schema.Boolean,
+	/** Whether any path is unmerged. */
+	conflicted: Schema.Boolean,
+	/** Whether any path is untracked and not ignored. */
+	untracked: Schema.Boolean,
+}) {}
+
+// porcelain v2 `--branch` headers (wt-status.c `wt_porcelain_v2_print_tracking`):
+// `# branch.oid <sha> | (initial)`, `# branch.head <name> | (detached)`,
+// `# branch.upstream <name>` when one is configured, and `# branch.ab +<a> -<b>`
+// only when that upstream's ref exists, so an upstream line with no `ab` line is
+// a gone upstream.
+const AB = /^\+(\d+) -(\d+)$/;
+
+/**
+ * Parses `status --porcelain=v2 --branch -z --no-renames` output, or answers
+ * `undefined` for a record git's C locale does not write.
+ */
+const parseWorkTreeState = (output: string): WorkTreeState | undefined => {
+	const headers = new Map<string, string>();
+	let staged = false;
+	let unstaged = false;
+	let conflicted = false;
+	let untracked = false;
+	const records = output.split("\0");
+	for (let index = 0; index < records.length; index++) {
+		const record = records[index] ?? "";
+		if (record === "") continue;
+		if (record.startsWith("# ")) {
+			const space = record.indexOf(" ", 2);
+			headers.set(space === -1 ? record.slice(2) : record.slice(2, space), space === -1 ? "" : record.slice(space + 1));
+			continue;
+		}
+		switch (record.slice(0, 2)) {
+			case "1 ":
+			case "2 ":
+				if (record[2] !== ".") staged = true;
+				if (record[3] !== ".") unstaged = true;
+				// A rename record carries its original path as one more field; skip it
+				// so a path that looks like a record is never read as one.
+				if (record[0] === "2") index++;
+				break;
+			case "u ":
+				conflicted = true;
+				break;
+			case "? ":
+				untracked = true;
+				break;
+			case "! ":
+				break;
+			default:
+				return undefined;
+		}
+	}
+	const oid = headers.get("branch.oid");
+	const head = headers.get("branch.head");
+	if (oid === undefined || head === undefined || oid === "") return undefined;
+	const upstreamName = headers.get("branch.upstream");
+	let upstream: WorkTreeUpstream | undefined;
+	if (upstreamName !== undefined) {
+		const ab = headers.get("branch.ab");
+		if (ab === undefined) {
+			upstream = WorkTreeUpstream.make({ name: upstreamName, gone: true, ahead: 0, behind: 0 });
+		} else {
+			const counts = AB.exec(ab);
+			if (counts === null) return undefined;
+			upstream = WorkTreeUpstream.make({
+				name: upstreamName,
+				gone: false,
+				ahead: Number(counts[1]),
+				behind: Number(counts[2]),
+			});
+		}
+	}
+	return WorkTreeState.make({
+		...(head === "(detached)" ? {} : { branch: head }),
+		...(oid === "(initial)" ? {} : { head: oid }),
+		...(upstream !== undefined && head !== "(detached)" ? { upstream } : {}),
+		staged,
+		unstaged,
+		conflicted,
+		untracked,
+	});
+};
+
+/**
+ * One registered submodule's state, from `Git.submoduleState`: its
+ * `.gitmodules` entry, the commit the superproject records for it, and what
+ * its checkout has.
+ *
+ * @remarks
+ * `recorded` is the gitlink in the superproject's INDEX, the commit
+ * `git submodule status` compares against and the next commit records; it
+ * equals `HEAD:<path>` unless the gitlink is staged. `differs` is git's `+`
+ * prefix: the checkout's `HEAD` is not `recorded`. `initialized` is git's
+ * reading too: an uninitialised submodule (`-`) has no `checkout`.
+ *
+ * @public
+ */
+export class SubmoduleState extends Schema.Class<SubmoduleState>("SubmoduleState")({
+	/** The submodule's `.gitmodules` entry: name, path, url and branch. */
+	entry: GitmodulesEntry,
+	/** Whether git reports the submodule initialised (any `submodule status` prefix but `-` and `U`). */
+	initialized: Schema.Boolean,
+	/** The commit the superproject's index records at the path; absent when it holds no gitlink there. */
+	recorded: Schema.optionalKey(Schema.String),
+	/** The commit the submodule's checkout has at `HEAD`; absent when it is not initialised. */
+	checkout: Schema.optionalKey(Schema.String),
+	/** Whether the checkout's `HEAD` differs from `recorded` (git's `+`). */
+	differs: Schema.Boolean,
+	/** Whether the gitlink is unmerged in the superproject (git's `U`). */
+	conflicted: Schema.Boolean,
 }) {}
 
 /** Parses `rev-list --left-right --count` output: two decimal counts joined by a tab. */
@@ -3127,6 +3593,109 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 				return yield* Effect.fail(classified.error);
 			default:
 				return yield* Effect.die(`Git.aheadBehind: unexpected classification "${classified._tag}"`);
+		}
+	});
+
+	const workTreeState = Effect.fn("Git.workTreeState")(function* (cwd: string) {
+		yield* Effect.annotateCurrentSpan({ cwd });
+		const invocation = GitCommand.workTreeState();
+		const classified = yield* runFor(invocation, cwd, "generic");
+		switch (classified._tag) {
+			case "success": {
+				const state = parseWorkTreeState(classified.output);
+				return state ?? (yield* Effect.fail(unparseableOutput(invocation, cwd, "unparseable porcelain v2 status")));
+			}
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				// status names no ref, so no ref-error stderr can honestly reach this arm.
+				return yield* Effect.die(`Git.workTreeState: unexpected classification "${classified._tag}"`);
+		}
+	});
+
+	const submoduleState = Effect.fn("Git.submoduleState")(function* (cwd: string, path: string) {
+		yield* Effect.annotateCurrentSpan({ cwd, path });
+		const located = GitCommand.repoRoot();
+		const top = yield* runParsed("Git.submoduleState", located, cwd, "repository root", "generic", (output) =>
+			output.endsWith("\n") ? output.slice(0, -1) : output,
+		);
+		const paths = yield* Path.Path;
+		const file = paths.join(top, ".gitmodules");
+		const text = yield* AtomicFile.readText(file).pipe(
+			Effect.map(({ text }) => Option.some(text)),
+			Effect.catch((error) =>
+				error.reason._tag === "NotFound"
+					? Effect.succeed(Option.none<string>())
+					: Effect.fail(unparseableOutput(located, cwd, `could not read ${file}: ${error.message}`)),
+			),
+		);
+		if (Option.isNone(text)) return Option.none<SubmoduleState>();
+		const parsed = Gitmodules.parseResult(text.value);
+		if (Result.isFailure(parsed)) {
+			return yield* Effect.fail(unparseableOutput(located, cwd, `unparseable ${file}: ${parsed.failure.message}`));
+		}
+		// git writes `submodule.<name>.path` without a trailing slash; accept one from the caller.
+		const wanted = path.replace(/\/+$/, "");
+		const entry = parsed.success.entries.find((candidate) => candidate.path === wanted);
+		if (entry === undefined) return Option.none<SubmoduleState>();
+		const gitlinks = (yield* runParsed(
+			"Git.submoduleState",
+			GitCommand.lsFiles([entry.path]),
+			top,
+			"index",
+			"generic",
+			parseLsFiles,
+		)).filter((candidate) => candidate.path === entry.path && candidate.mode === "160000");
+		const recorded = gitlinks.find((candidate) => candidate.stage === 0)?.oid;
+		const conflicted = gitlinks.some((candidate) => candidate.stage !== 0);
+		if (recorded === undefined) {
+			// No stage-0 gitlink: `submodule status` has nothing to compare, and
+			// refuses a path the index holds no gitlink at.
+			return Option.some(SubmoduleState.make({ entry, initialized: false, differs: false, conflicted }));
+		}
+		const listed = yield* runParsed(
+			"Git.submoduleState",
+			GitCommand.submoduleStatus([entry.path]),
+			top,
+			"submodule status",
+			"generic",
+			parseSubmoduleStatus,
+		);
+		const status = listed.find((candidate) => candidate.path === entry.path);
+		const initialized = status !== undefined && (status.state === "current" || status.state === "outOfSync");
+		return Option.some(
+			SubmoduleState.make({
+				entry,
+				initialized,
+				recorded,
+				...(initialized && status !== undefined ? { checkout: status.sha } : {}),
+				differs: status?.state === "outOfSync",
+				conflicted: conflicted || status?.state === "conflict",
+			}),
+		);
+	});
+
+	const mergeFastForward = Effect.fn("Git.mergeFastForward")(function* (cwd: string, ref: string) {
+		yield* Effect.annotateCurrentSpan({ cwd, ref });
+		yield* rejectOptionLikeRefs(cwd, [ref]);
+		const classified = yield* runFor(GitCommand.mergeFastForward(ref), cwd, "ffOnly");
+		switch (classified._tag) {
+			case "success":
+				return undefined;
+			case "notFastForward":
+				return yield* Effect.fail(new FastForwardRefusedError({ cwd, ref, histories: classified.histories }));
+			case "dirtyWorktree":
+				return yield* Effect.fail(new DirtyWorktreeError({ cwd }));
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "unknownRef":
+				return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.mergeFastForward: unexpected classification "${classified._tag}"`);
 		}
 	});
 
@@ -4416,6 +4985,9 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		sparseCheckoutList,
 		clone,
 		aheadBehind,
+		workTreeState,
+		submoduleState,
+		mergeFastForward,
 		infoExcludeList,
 		infoExcludeAdd,
 		lfsInstall,
@@ -5102,7 +5674,7 @@ export interface GitShape {
 	 * `BatchMode` are all pinned off, so a missing credential fails at once
 	 * instead of waiting for the timeout), `"not-found"` when the remote says
 	 * the repository does not exist, `"unreachable"` when the host could not
-	 * be resolved, connected to or spoken TLS with. Any other failure (a
+	 * be resolved or connected to. A TLS failure and any other failure (a
 	 * `directory` that exists and is not empty, say) leaves it unset.
 	 *
 	 * @example
@@ -5164,6 +5736,116 @@ export interface GitShape {
 		left: string,
 		right: string,
 	) => Effect.Effect<AheadBehind, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * `git status --porcelain=v2 --branch -z --untracked-files=normal --ahead-behind --no-renames`
+	 * — the "is it safe to move this checkout" answer in one process, as a
+	 * {@link WorkTreeState}: the branch (absent when detached), the `HEAD`
+	 * commit (absent on an unborn branch), the upstream with its ahead and
+	 * behind counts or `gone: true` when its ref was deleted, and whether
+	 * anything is staged, unstaged, unmerged or untracked.
+	 *
+	 * It replaces `currentBranch`, `upstream`, `status` and `aheadBehind` at a
+	 * decision point, with one difference worth knowing: the counts walk
+	 * history as `git status` does, so in a shallow clone they stop at the
+	 * shallow boundary. It leaves `status` alone: that member's porcelain v1
+	 * listing and its order are unchanged.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const state = yield* git.workTreeState("/work/docs");
+	 *   const clean = !state.staged && !state.unstaged && !state.conflicted;
+	 *   return clean && state.upstream !== undefined && state.upstream.ahead === 0 ? "safe to fast-forward" : "leave it";
+	 * });
+	 * ```
+	 */
+	readonly workTreeState: (cwd: string) => Effect.Effect<WorkTreeState, GitCommandError | NotARepositoryError>;
+	/**
+	 * One submodule's state in one answer, as a {@link SubmoduleState}, or
+	 * `Option.none()` when `path` is not registered in `.gitmodules`.
+	 *
+	 * `path` is relative to the superproject's root, as `.gitmodules` writes
+	 * it; `cwd` is anywhere inside the superproject. The registration is read
+	 * from the WORKING TREE's `.gitmodules` with the pure {@link Gitmodules}
+	 * model, because that is the file git's own submodule commands read and
+	 * the one `submoduleAdd`, `submoduleSetUrl` and `submoduleSetBranch` write
+	 * before anything is committed; a superproject whose working tree has no
+	 * `.gitmodules` registers nothing here (git itself would fall back to the
+	 * index, then `HEAD`). The recorded commit is the index's gitlink
+	 * (`git ls-files --stage`), the one `git submodule status` compares, and the
+	 * checkout's `HEAD` and whether it differs come from `git submodule status`,
+	 * its `-` (uninitialised), `+` (checkout moved) and `U` (conflict)
+	 * prefixes decoded.
+	 *
+	 * Reading `.gitmodules` needs `FileSystem` and `Path`, like
+	 * `infoExcludeList`; a file that does not parse is a `GitCommandError`
+	 * with `detail`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const state = yield* git.submoduleState("/work/site", "vendor/docs");
+	 *   return Option.match(state, {
+	 *     onNone: () => "not a submodule",
+	 *     onSome: (s) => (!s.initialized ? "run submodule update --init" : s.differs ? "checkout moved" : "at the pin"),
+	 *   });
+	 * });
+	 * ```
+	 */
+	readonly submoduleState: (
+		cwd: string,
+		path: string,
+	) => Effect.Effect<
+		Option.Option<SubmoduleState>,
+		GitCommandError | NotARepositoryError | UnknownRefError,
+		FileSystem.FileSystem | Path.Path
+	>;
+	/**
+	 * Mutating: `git merge --ff-only --no-edit <ref> --` — moves the current
+	 * branch (and the working tree) forward to `ref`, with NO fetch: a caller
+	 * that already fetched, to report ahead and behind first, does not fetch
+	 * twice. Already at or ahead of `ref`, it succeeds and moves nothing.
+	 *
+	 * A merge that is not a fast-forward fails as
+	 * {@link FastForwardRefusedError}: `histories: "diverged"` when the branch
+	 * has commits `ref` lacks, `histories: "unrelated"` when git finds no
+	 * common ancestor. The second is how a shallow checkout fails after it is
+	 * fetched again with a `depth`: the new shallow boundary shares no commit
+	 * with the old tip, and fetching again with a depth only repeats it — fetch
+	 * without a depth (or `fetchUnshallow`) instead. Local changes the merge
+	 * would overwrite fail as {@link DirtyWorktreeError}, before anything
+	 * moves; a `ref` git cannot resolve is an `UnknownRefError`, and one
+	 * beginning with `-` is refused typed before any spawn.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   yield* git.fetch("/work/docs", { ref: "main" });
+	 *   yield* git.mergeFastForward("/work/docs", "origin/main").pipe(
+	 *     Effect.catchTag("FastForwardRefusedError", (error) => Effect.logWarning(`left alone: ${error.histories}`)),
+	 *   );
+	 * });
+	 * ```
+	 */
+	readonly mergeFastForward: (
+		cwd: string,
+		ref: string,
+	) => Effect.Effect<
+		void,
+		GitCommandError | NotARepositoryError | UnknownRefError | FastForwardRefusedError | DirtyWorktreeError
+	>;
 	/**
 	 * The patterns in the checkout's `info/exclude`: every line but blank
 	 * lines and `#` comments, in file order, with line breaks removed. A file
@@ -6185,6 +6867,9 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		sparseCheckoutList: notStubbed("sparseCheckoutList"),
 		clone: notStubbed("clone"),
 		aheadBehind: notStubbed("aheadBehind"),
+		workTreeState: notStubbed("workTreeState"),
+		submoduleState: notStubbed("submoduleState"),
+		mergeFastForward: notStubbed("mergeFastForward"),
 		infoExcludeList: notStubbed("infoExcludeList"),
 		infoExcludeAdd: notStubbed("infoExcludeAdd"),
 		lfsInstall: notStubbed("lfsInstall"),

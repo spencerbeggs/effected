@@ -491,6 +491,75 @@ export class GitCommand {
 		git(["rev-list", "--left-right", "--count", `${left}...${right}`, "--"]);
 
 	/**
+	 * `git status --porcelain=v2 --branch -z --untracked-files=normal --ahead-behind --no-renames`
+	 * — the branch headers and one record per changed path, NUL-terminated.
+	 *
+	 * @remarks
+	 * Every output-shaping flag is explicit, so no config key changes the
+	 * bytes: `--ahead-behind` against `status.aheadBehind`, `--no-renames`
+	 * against `status.renames` (a rename record carries a second path field,
+	 * so dropping renames also keeps every record one field long),
+	 * `--untracked-files=normal` against `status.showUntrackedFiles`. `-z`
+	 * keeps a path holding a newline from reading as a header line. It is a
+	 * separate constructor from {@link GitCommand.status}, whose porcelain v1
+	 * argv it does not change.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.workTreeState().redactedArgs.join(" "));
+	 * // => status --porcelain=v2 --branch -z --untracked-files=normal --ahead-behind --no-renames
+	 * ```
+	 */
+	static readonly workTreeState = (): GitInvocation =>
+		git(["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal", "--ahead-behind", "--no-renames"]);
+
+	/**
+	 * Mutating: `git merge --ff-only --no-edit <ref> --` — fast-forwards the
+	 * current branch to `ref`, or refuses. No fetch: `ref` must already be
+	 * in the repository.
+	 *
+	 * @remarks
+	 * The trailing `--` ends the revision list, so a `ref` that names a file
+	 * too is still read as a revision. `--ff-only` on the command line wins
+	 * over `merge.ff`, and `--no-edit` keeps a misconfigured `merge.ff=false`
+	 * from ever opening an editor.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.mergeFastForward("origin/main").redactedArgs.join(" "));
+	 * // => merge --ff-only --no-edit origin/main --
+	 * ```
+	 */
+	static readonly mergeFastForward = (ref: string): GitInvocation =>
+		git(["merge", "--ff-only", "--no-edit", ref, "--"]);
+
+	/**
+	 * `git config --list --show-scope -z` — every entry of the merged
+	 * configuration with the scope it came from (`system`, `global`,
+	 * `local`, `worktree`, `command`), as `<scope>\0<key>\n<value>\0` records.
+	 * Included files report the scope of the file that included them.
+	 *
+	 * @remarks
+	 * The read `Git`'s untrusted-repository mode takes before each spawn, to
+	 * tell what the repository's own configuration set from what the caller's
+	 * did. Every value is printed, so its output must never be logged.
+	 */
+	static readonly configListWithScope = (): GitInvocation => git(["config", "--list", "--show-scope", "-z"]);
+
+	/**
+	 * `git config --file <file> --null --get-regexp ^submodule\.` — the
+	 * `submodule.*` entries of one file (a working-tree `.gitmodules`), as
+	 * `<key>\n<value>\0` records. A missing file, like a file with no match,
+	 * is a silent exit 1.
+	 */
+	static readonly submoduleEntriesIn = (file: string): GitInvocation =>
+		git(["config", "--file", file, "--null", "--get-regexp", "^submodule\\."]);
+
+	/**
 	 * `git rev-parse --is-shallow-repository` — prints `true` when the
 	 * repository is a shallow clone, `false` otherwise.
 	 *

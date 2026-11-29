@@ -80,7 +80,10 @@ const SPAWN_ENV: Record<string, string | undefined> = {
 	...FIXTURE_ENV,
 };
 
-const FIXTURE_RUN_OPTIONS: { readonly env: Readonly<Record<string, string>> } = { env: FIXTURE_ENV };
+const FIXTURE_RUN_OPTIONS: {
+	readonly env: Readonly<Record<string, string>>;
+	readonly unset: ReadonlyArray<string>;
+} = { env: FIXTURE_ENV, unset: REPOSITORY_ENV_VARS.filter((name) => !(name in FIXTURE_ENV)) };
 
 /**
  * A fixture git process or filesystem step failed.
@@ -265,14 +268,19 @@ export class GitFixture {
 	static readonly env: Readonly<Record<string, string>> = FIXTURE_ENV;
 
 	/**
-	 * `GitFixture.env` as `GitRunOptions`, for `Git.withRunOptions` around one effect. A `config` passed beside it is
-	 * appended after the fixture's own `GIT_CONFIG_COUNT` entries, so both apply.
+	 * `GitFixture.env` as `GitRunOptions`, for `Git.withRunOptions` around one effect, with git's repository variables
+	 * (a hook's `GIT_DIR`, `GIT_INDEX_FILE`) removed from each spawn's inherited environment, so a test run from inside
+	 * a git hook still answers for the fixture's repositories. A `config` passed beside it is appended after the
+	 * fixture's own `GIT_CONFIG_COUNT` entries, so both apply.
 	 *
 	 * @remarks
 	 * Typed structurally rather than as `GitRunOptions`, which this entry point does not re-export; the value is
 	 * assignable to it.
 	 */
-	static readonly runOptions: { readonly env: Readonly<Record<string, string>> } = FIXTURE_RUN_OPTIONS;
+	static readonly runOptions: {
+		readonly env: Readonly<Record<string, string>>;
+		readonly unset: ReadonlyArray<string>;
+	} = FIXTURE_RUN_OPTIONS;
 
 	/**
 	 * `Git.layerRunOptions(GitFixture.runOptions)`, bound once: compose it beside `Git.layer` so every `Git` member in

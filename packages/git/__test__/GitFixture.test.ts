@@ -48,6 +48,14 @@ describe("GitFixture.env", () => {
 	});
 
 	it("runOptions is the same environment, with no config or timeout of its own", () => {
-		assert.deepStrictEqual(GitFixture.runOptions, { env: GitFixture.env });
+		assert.deepStrictEqual(GitFixture.runOptions.env, GitFixture.env);
+		assert.deepStrictEqual(Object.keys(GitFixture.runOptions).sort(), ["env", "unset"]);
+	});
+
+	it("runOptions unsets git's repository variables, except the ones its env sets", () => {
+		assert.include(GitFixture.runOptions.unset, "GIT_DIR");
+		assert.include(GitFixture.runOptions.unset, "GIT_INDEX_FILE");
+		assert.notInclude(GitFixture.runOptions.unset, "GIT_CONFIG_COUNT");
+		for (const name of GitFixture.runOptions.unset) assert.notProperty(GitFixture.env, name);
 	});
 });

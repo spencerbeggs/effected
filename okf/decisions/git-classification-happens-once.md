@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-27T13:22:20Z
+  at: 2026-11-29T17:58:13Z
 x-okfit-integrity:
   generated:
-    body: 82c7193a27dcf596
+    body: 5e4aee4b436d2fb8
   verified:
     by: human:spencer
     at: 2026-10-29T00:43:21Z
@@ -59,8 +59,9 @@ Three more errors exist on the rule that **a typed error exists only
 where a consumer branches**, each raised only by the members introduced
 with it: `NonFastForwardError` (`push` rejected because the remote
 moved), `DirtyWorktreeError` (git refused before touching anything) and
-`MergeConflictError` (git wrote conflict markers). These three are
-kind-gated, so adding them changed no other member's error union —
+`MergeConflictError` (git wrote conflict markers), and a fourth since,
+`FastForwardRefusedError` (`mergeFastForward` could not fast-forward). These
+are kind-gated, so adding them changed no other member's error union —
 `checkout` failing on dirty-worktree stderr still surfaces as
 `GitCommandError`, pinned by a regression test rather than by intent.
 
@@ -79,6 +80,7 @@ it:
 | `"noSuchRemote"` | `remoteUrl` | `"No such remote"` degrades to `Option.none()` |
 | `"push"` | `push` | `[rejected]` together with `non-fast-forward`, `fetch first` or `stale info` is `NonFastForwardError`; git 2.54's remote-moved wording is `fetch first`, not the classic phrase, and the `--force-with-lease` lease failure is `stale info` |
 | `"merge"` | `pull`, `stashPop`, `stashApply` | `would be overwritten by` on stderr is `DirtyWorktreeError`; `CONFLICT (`, `Automatic merge failed` or `could not apply` is `MergeConflictError` — the one place `classify` reads **stdout**, because git's merge machinery reports conflicts there while a rebase-mode pull's `could not apply` lands on stderr |
+| `"ffOnly"` | `mergeFastForward` | `would be overwritten by` is `DirtyWorktreeError`; `Not possible to fast-forward` is `FastForwardRefusedError` with `histories: "diverged"`, `refusing to merge unrelated histories` the same with `"unrelated"` (the shallow re-fetch); `not something we can merge` is `UnknownRefError` |
 | `"log"` | `log` | an unborn HEAD (`does not have any commits yet`) is the empty listing — scoped to `log` because for every other member an unborn HEAD is a real failure |
 | `"tree"` | `treeIdentity` | `must be run in a work tree` (a bare repository, or a directory inside `.git`) degrades to `Option.none()`, as `NotARepositoryError` does for this member — scoped to `treeIdentity` because "no working tree" is its answer, while for any other member it is a real failure |
 | `"generic"` | everything else | none |

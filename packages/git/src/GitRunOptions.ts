@@ -21,6 +21,10 @@ import { Context } from "effect";
  *   rest of the repository environment, so `config` is dropped for those
  *   reads by design.
  * - `timeout` replaces the default per-run ceiling.
+ * - `unset` removes variables from the environment each spawn inherits (a
+ *   hook's `GIT_DIR` or `GIT_INDEX_FILE`, say). A key the spawn sets itself
+ *   (a pin, a run option's own `env` entry, a `config` entry) is never
+ *   removed. Nested scopes take the union.
  *
  * @public
  */
@@ -31,6 +35,80 @@ export interface GitRunOptions {
 	readonly config?: Readonly<Record<string, string>>;
 	/** Replaces the per-run timeout. */
 	readonly timeout?: Duration.Input;
+	/** Variables removed from the inherited environment of each spawn; a pinned key is never removed. */
+	readonly unset?: ReadonlyArray<string>;
+	/**
+	 * Untrusted-repository mode: neutralise the commands a repository's own
+	 * configuration can make git run, for read-only members run inside a
+	 * directory whose content (its `.git` included) is not trusted.
+	 *
+	 * @remarks
+	 * **What it does.** Before each spawn, `Git` reads the merged configuration
+	 * with its scopes (`git config --list --show-scope`) and the working tree's
+	 * `.gitmodules`, then runs the command with these `-c` overrides placed in
+	 * front of its argv, plus `GIT_OPTIONAL_LOCKS=0` (no index refresh written
+	 * into the repository):
+	 *
+	 * - always: `core.fsmonitor=false` (git runs the fsmonitor hook on every
+	 *   index refresh, `git status` and the working-tree diffs included),
+	 *   `core.hooksPath=/dev/null` (no hook runs, `.git/hooks` included),
+	 *   `protocol.ext.allow=never` (the `ext::` transport runs its URL as a
+	 *   command), `log.showSignature=false` (verification runs the gpg
+	 *   program on every `git log`);
+	 * - for each filter driver the repository's own config (`local` or
+	 *   `worktree` scope, files it includes counted) defines: its `clean`,
+	 *   `smudge` and `process` commands are put back to the value your own
+	 *   (system, global or command-line) config gives, or emptied, and
+	 *   `required` to yours or `false`. git runs the clean filter whenever it
+	 *   hashes a working-tree file, which `git status` does for any file whose
+	 *   stat data changed;
+	 * - for `gpg.program` and `gpg.<format>.program`, set by the repository:
+	 *   your value, or git's default (`gpg`, `gpgsm`, `ssh-keygen`), since
+	 *   `%G?` in `Git.commitInfo` verifies a signed commit with it;
+	 * - `diff.ignoreSubmodules=dirty` and `submodule.<name>.ignore=dirty` for
+	 *   every submodule the config or `.gitmodules` names (`all` is kept), so
+	 *   `git status` and the diffs never run git inside a submodule's
+	 *   checkout, whose own configuration this read cannot see. A submodule
+	 *   whose checkout moved is still reported; changes inside its working
+	 *   tree are not.
+	 *
+	 * **What it covers.** The local read members: `status`, `workTreeState`,
+	 * `unstagedChanges`, `stagedChanges`, `untrackedFiles`, `workingChanges`,
+	 * `diffFile`, `changedFiles`, `nameStatus`, `show`, `lsTree`, `lsFiles`,
+	 * `log`, `commitInfo`, `revParse`, `refExists`, `mergeBase`,
+	 * `mergeBaseOption`, `aheadBehind`, `currentBranch`, `upstream`,
+	 * `repoRoot`, `commonDir`, `treeIdentity`, `isShallow`, `submoduleStatus`,
+	 * `submoduleState`, `configGet`, `configList`, `branchList`, `tagList`,
+	 * `forEachRef`, `revList`, `stashList`, `worktreeList`, `checkIgnore`,
+	 * `sparseCheckoutList`, `defaultBranch`, `remoteUrl`, `version`. Two
+	 * vectors need no override for them: git starts a pager only when stdout
+	 * is a terminal, and every spawn's stdout is a pipe; and the patch member
+	 * `diffFile` already passes `--no-ext-diff --no-textconv`, while the other
+	 * diff and log members print no patch, so `diff.external` and a diff
+	 * driver's `textconv` or `command` never run.
+	 *
+	 * **What it does not cover.** It is not a sandbox: git still reads the
+	 * repository, and a driver YOUR config defines (git-lfs, typically) still
+	 * runs on files the repository's attributes assign to it. It does not make
+	 * a mutating member safe (merge drivers, editors, the checkout-time smudge
+	 * of a driver you define) or a network member safe: a repository-set
+	 * `remote.<name>.uploadpack`, `core.sshCommand`, `core.gitProxy`,
+	 * `credential.helper` or `url.<base>.insteadOf` still applies to `fetch`,
+	 * `lsRemote`, `clone`, `push` and the rest; only `ext::` is closed for
+	 * them. It reads the configuration just before the command, so a
+	 * repository whose config changes between the two reads is not covered.
+	 * It leaves `safe.directory` alone (git's own refusal of a repository
+	 * another user owns still applies, as a `GitCommandError`) and keeps
+	 * system config (`GIT_CONFIG_NOSYSTEM` is not set: system config is not
+	 * the repository's). A config key whose name holds `=` cannot be written
+	 * as a `-c` override, so a filter driver or submodule named that way
+	 * fails the call, closed, with a `GitCommandError`.
+	 *
+	 * **Cost.** Up to three extra local `git` runs before every spawn.
+	 *
+	 * Once on, a nested scope cannot switch it off.
+	 */
+	readonly untrusted?: boolean;
 }
 
 /** The ambient run options. Internal: read inside the spawn choke point. */
@@ -38,16 +116,24 @@ export const CurrentRunOptions = Context.Reference<GitRunOptions>("@effected/git
 	defaultValue: () => ({}),
 });
 
-/** Merges `inner` over `outer`: `env` and `config` key by key, `timeout` inner wins. */
+/** Merges `inner` over `outer`: `env` and `config` key by key, `timeout` inner wins, `unset` the union, `untrusted` sticky. */
 export const mergeRunOptions = (outer: GitRunOptions, inner: GitRunOptions): GitRunOptions => {
 	const env = outer.env === undefined && inner.env === undefined ? undefined : { ...outer.env, ...inner.env };
 	const config =
 		outer.config === undefined && inner.config === undefined ? undefined : { ...outer.config, ...inner.config };
 	const timeout = inner.timeout ?? outer.timeout;
+	const unset =
+		outer.unset === undefined && inner.unset === undefined
+			? undefined
+			: [...new Set([...(outer.unset ?? []), ...(inner.unset ?? [])])];
+	// Sticky: a nested `untrusted: false` cannot undo an outer `true`.
+	const untrusted = outer.untrusted === true || inner.untrusted === true;
 	return {
 		...(env === undefined ? {} : { env }),
 		...(config === undefined ? {} : { config }),
 		...(timeout === undefined ? {} : { timeout }),
+		...(unset === undefined ? {} : { unset }),
+		...(untrusted ? { untrusted } : {}),
 	};
 };
 

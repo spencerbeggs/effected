@@ -35,6 +35,7 @@
 * Updated Every git constructor and error path carries the redaction mask
 * Updated @effected/workspaces catalogs and the config-dependency seam
 * Updated @effected/workspaces/testing: the repo-shape checks
+* Updated Git failure classification happens once, in one private function
 
 ## 2026-11-28
 
