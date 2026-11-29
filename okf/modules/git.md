@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-21T19:42:38Z
+  at: 2026-11-29T07:19:47Z
 x-okfit-integrity:
   generated:
-    body: 59b41401d9955a31
+    body: 466d8fa31874ac31
 ---
 
 # git
@@ -448,6 +448,22 @@ trailing `/` and one trailing `.git` (`o/n` for both
 `https://github.com/o/n.git/` and `git@host:o/n.git`); it is a display and
 matching convenience, not a canonical key, since case is untouched and the
 host is not included.
+
+**`GitRemote.identity(remote)`** is the canonical key (#1469): an
+`Option<GitRemoteIdentity>`, a branded `<host>/<path>` string, so the HTTPS,
+ssh-URL, scp and transport forms of one repository give one value usable as a
+`Map` key or with `===`. The host is always lowercased; the path is lowercased
+only on github.com, gitlab.com and bitbucket.org (the owner's ruling: other
+hosts may be case-sensitive), where `www.` is dropped too. Port and userinfo
+are dropped, so a token never reaches the key and ssh on 2222 matches HTTPS on
+443. Leading `/`s and repeated trailing `/` and `.git` are stripped, which makes
+the key a fixed point (`identity(parse("https://" + key))` is the key). A path
+remote, `file://`, an unknown scheme, a query, fragment, `@`, whitespace or a
+`.`/`..`/empty segment gives `none`. Accepted cost: `host:/srv/r` and
+`host:srv/r` share a key. **`GitRemote.equals`** (dual) is `===` on two
+identities, and a remote with no identity equals nothing, itself included, so
+it is deliberately not an equivalence; compare local repositories with
+`Git.treeIdentity`.
 
 **`parse` does not trim, and that is the contract, not an oversight.** A
 consumer asked for trimming (#1137): a padded `" https://h/o/n.git "` gives

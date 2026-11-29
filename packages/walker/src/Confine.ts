@@ -12,9 +12,16 @@ import { resolveSegments } from "./internal/segments.js";
 import { trimTrailing } from "./internal/trimTrailing.js";
 
 /**
- * Why {@link confineRelativeResult} refused a candidate path.
+ * Why {@link confineRelativeResult} or `confineReal` refused a candidate path.
  *
  * @remarks
+ * The lexical forms (`confineRelativeResult`, `confineRelative`) produce
+ * `nulByte`, `absolute`, `traversal`, `empty` and `reservedName`. The
+ * physical forms (`confineReal`, `confineRealSync`) produce `nulByte`,
+ * `absolute`, `empty` and `reservedName` too — never `traversal`, since a
+ * `..` that leaves the base resolves to a real path outside it — plus
+ * `outside`, `unresolvable` and `baseUnresolvable`.
+ *
  * - `nulByte` — the candidate holds a NUL character, which no filesystem
  *   path can carry and which some APIs truncate at.
  * - `absolute` — the candidate is rooted: a leading `/` or `\` (which covers
@@ -23,7 +30,8 @@ import { trimTrailing } from "./internal/trimTrailing.js";
  *   normalisation (`./C:/x` and `og/../C:x` are absolute too).
  * - `traversal` — after normalisation a `..` segment climbs above the base.
  * - `empty` — the candidate names the base itself: `""`, `.`, `./`, or a
- *   path such as `og/..` that normalises to nothing.
+ *   path such as `og/..` that normalises to nothing. Never produced under
+ *   {@link ConfineOptions.allowBase}, which accepts the base instead.
  * - `reservedName` — a normalised segment win32 reads as something other
  *   than a plain entry: one holding a `:` (a drive designator, or an NTFS
  *   alternate data stream such as `x::$DATA`), one made only of dots and
@@ -33,10 +41,15 @@ import { trimTrailing } from "./internal/trimTrailing.js";
  *   (`nul.txt`).
  * - `outside` — `confineReal` only: the candidate's real path, links
  *   resolved, lies outside the base's real path.
- * - `unresolvable` — `confineReal` only: resolving the candidate or the base
- *   failed for a reason other than absence (a permission error, a link loop,
- *   a file used as a directory, a dangling link), so containment cannot be
- *   verified. The failure rides in the error's `cause`.
+ * - `unresolvable` — `confineReal` only: resolving the candidate failed for
+ *   a reason other than absence (a permission error, a link loop, a file used
+ *   as a directory, a dangling link), so containment cannot be verified. The
+ *   failure rides in the error's `cause`.
+ * - `baseUnresolvable` — `confineReal` only: resolving the trusted base
+ *   failed the same way, so nothing can be confined to it. This is the
+ *   caller's own directory going wrong, not the candidate misbehaving; it is
+ *   reported only for a candidate that passed the checks needing no IO, and
+ *   the failure rides in the error's `cause`.
  *
  * @public
  */
@@ -48,6 +61,7 @@ export const PathEscapeReason = Schema.Literals([
 	"reservedName",
 	"outside",
 	"unresolvable",
+	"baseUnresolvable",
 ]);
 
 /**
@@ -75,7 +89,7 @@ export class PathEscapeError extends Schema.TaggedError<PathEscapeError>()("Path
 	candidate: Schema.String,
 	/** Why the candidate was refused. */
 	reason: PathEscapeReason,
-	/** The resolution failure, present when `reason` is `"unresolvable"`. */
+	/** The resolution failure, present when `reason` is `"unresolvable"` or `"baseUnresolvable"`. */
 	cause: Schema.optionalKey(Schema.Defect()),
 }) {
 	override get message(): string {
@@ -92,7 +106,26 @@ const REASON_TEXT: Readonly<Record<PathEscapeReason, string>> = {
 	reservedName: "has a segment win32 reserves or reads as something else",
 	outside: "resolves, links followed, to a path outside the base directory",
 	unresolvable: "could not be resolved, so its containment cannot be verified",
+	baseUnresolvable: "cannot be confined: the base directory could not be resolved",
 };
+
+/**
+ * Options for the confinement checks, shared by {@link confineRelativeResult},
+ * {@link confineRelative}, `confineReal` and `confineRealSync`.
+ *
+ * @public
+ */
+export interface ConfineOptions {
+	/**
+	 * Accept a candidate that names the base itself — `""`, `.`, `og/..`, or,
+	 * for `confineReal`, any path whose real location IS the base's — instead
+	 * of refusing it as `empty`. Default `false`: a caller confining a path
+	 * usually means an entry under the base, and an archive entry naming its
+	 * own root is malformed. Turn it on where the base is a legitimate answer,
+	 * such as a read boundary a caller may name the root of.
+	 */
+	readonly allowBase?: boolean;
+}
 
 /** A win32 drive prefix: `C:\x`, `C:/x`, and the drive-relative `C:x`. */
 const DRIVE_PREFIX = /^[A-Za-z]:/;
@@ -144,6 +177,9 @@ const stripTrailingSeparators = (path: string): string =>
  * base can still point out of it, so a caller extracting into a directory
  * it does not own checks the result with `confineReal` as well.
  *
+ * Under {@link ConfineOptions.allowBase} a candidate that normalises to the
+ * base itself succeeds with `base`, verbatim, instead of failing `empty`.
+ *
  * {@link confineRelative} is defined in terms of this function and adds
  * only the tracing span.
  *
@@ -161,12 +197,17 @@ const stripTrailingSeparators = (path: string): string =>
  *
  * @param base - The directory the candidate must stay under.
  * @param candidate - The untrusted relative path.
+ * @param options - See {@link ConfineOptions}.
  * @returns A `Result` succeeding with the joined path, or failing with
  * {@link PathEscapeError}.
  *
  * @public
  */
-export const confineRelativeResult = (base: string, candidate: string): Result.Result<string, PathEscapeError> => {
+export const confineRelativeResult = (
+	base: string,
+	candidate: string,
+	options?: ConfineOptions,
+): Result.Result<string, PathEscapeError> => {
 	if (candidate.includes("\0")) return Result.fail(new PathEscapeError({ candidate, reason: "nulByte" }));
 	const unified = candidate.replaceAll("\\", "/");
 	if (unified.startsWith("/") || DRIVE_PREFIX.test(unified)) {
@@ -174,7 +215,9 @@ export const confineRelativeResult = (base: string, candidate: string): Result.R
 	}
 	const segments = resolveSegments(unified.split("/"));
 	if (segments === undefined) return Result.fail(new PathEscapeError({ candidate, reason: "traversal" }));
-	if (segments.length === 0) return Result.fail(new PathEscapeError({ candidate, reason: "empty" }));
+	if (segments.length === 0) {
+		return options?.allowBase ? Result.succeed(base) : Result.fail(new PathEscapeError({ candidate, reason: "empty" }));
+	}
 	if (DRIVE_PREFIX.test(segments[0] ?? "")) return Result.fail(new PathEscapeError({ candidate, reason: "absolute" }));
 	if (segments.some(isReservedSegment)) return Result.fail(new PathEscapeError({ candidate, reason: "reservedName" }));
 	const relative = segments.join("/");
@@ -201,11 +244,17 @@ export const confineRelativeResult = (base: string, candidate: string): Result.R
  *
  * @param base - The directory the candidate must stay under.
  * @param candidate - The untrusted relative path.
+ * @param options - See {@link ConfineOptions}.
  * @returns An `Effect` succeeding with the joined path, or failing with
  * {@link PathEscapeError}.
  *
  * @public
  */
-export const confineRelative: (base: string, candidate: string) => Effect.Effect<string, PathEscapeError> = Effect.fn(
-	"Walker.confineRelative",
-)((base: string, candidate: string) => Effect.fromResult(confineRelativeResult(base, candidate)));
+export const confineRelative: (
+	base: string,
+	candidate: string,
+	options?: ConfineOptions,
+) => Effect.Effect<string, PathEscapeError> = Effect.fn("Walker.confineRelative")(
+	(base: string, candidate: string, options?: ConfineOptions) =>
+		Effect.fromResult(confineRelativeResult(base, candidate, options)),
+);

@@ -70,15 +70,20 @@ it.effect("tolerates CRLF line endings", () =>
 	}),
 );
 
-it("parseSync agrees with parse on the same text", () => {
-	const sync = ChangesetFile.parseSync(TEXT);
+it("parseResult agrees with parse on the same text", () => {
+	const sync = ChangesetFile.parseResult(TEXT);
 	assert.isTrue(Result.isSuccess(sync));
 	if (Result.isSuccess(sync)) {
 		assert.strictEqual(sync.success.summary, "## Features\n\nText.");
 		assert.strictEqual(sync.success.releases.get("@effected/a"), "minor");
 	}
-	const bad = ChangesetFile.parseSync("nope");
+	const bad = ChangesetFile.parseResult("nope");
 	assert.isTrue(Result.isFailure(bad));
+});
+
+it("parseSync, the deprecated alias, answers as parseResult does", () => {
+	assert.deepStrictEqual(ChangesetFile.parseSync(TEXT), ChangesetFile.parseResult(TEXT));
+	assert.deepStrictEqual(ChangesetFile.parseSync("nope"), ChangesetFile.parseResult("nope"));
 });
 
 describe("the summary against @changesets/parse", async () => {
@@ -97,7 +102,7 @@ describe("the summary against @changesets/parse", async () => {
 	];
 	for (const [label, text] of corpus) {
 		it(`${label}: the summary is the oracle's`, () => {
-			const ours = ChangesetFile.parseSync(text);
+			const ours = ChangesetFile.parseResult(text);
 			assert.isTrue(Result.isSuccess(ours));
 			if (Result.isSuccess(ours)) assert.strictEqual(ours.success.summary, parse(text).summary);
 		});
@@ -136,7 +141,7 @@ describe("the reader against @changesets/parse", async () => {
 	for (const [label, text] of frontMatterCorpus) {
 		it(`${label}: accepted or refused, and read, as the oracle reads it`, () => {
 			const theirs = oracle(text);
-			const ours = ChangesetFile.parseSync(text);
+			const ours = ChangesetFile.parseResult(text);
 			if (theirs === undefined) {
 				assert.isTrue(Result.isFailure(ours), "a file the oracle refuses is a ChangesetParseError");
 				if (Result.isFailure(ours)) assert.strictEqual(ours.failure._tag, "ChangesetParseError");
@@ -166,7 +171,7 @@ describe("the reader against @changesets/parse", async () => {
 
 	it("keeps an integer past 2^53 in metadata as a bigint, where the oracle rounds it", () => {
 		assert.deepStrictEqual(oracle(bigintMetadata)?.metadata, { n: 9007199254740992 });
-		const ours = ChangesetFile.parseSync(bigintMetadata);
+		const ours = ChangesetFile.parseResult(bigintMetadata);
 		assert.isTrue(Result.isSuccess(ours));
 		if (Result.isSuccess(ours)) assert.deepStrictEqual(ours.success.metadata, { n: 9007199254740993n });
 	});

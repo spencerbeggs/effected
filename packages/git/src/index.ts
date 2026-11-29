@@ -60,6 +60,7 @@ export {
 export {
 	GitRemote,
 	type GitRemoteForm,
+	GitRemoteIdentity,
 	GitRemotePath,
 	GitRemoteScp,
 	GitRemoteTransport,

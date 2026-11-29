@@ -32,17 +32,17 @@ sources:
     title: "The bundler research report and the owner's rulings"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-29T01:58:06Z
+  at: 2026-11-29T07:19:06Z
 x-okfit-integrity:
   generated:
-    body: ea749f08f8661b30
+    body: 2bab57c9107654a3
 ---
 
 # @effected/changesets
 
 ## Purpose
 
-`@effected/changesets` parses changeset files and `.changeset/config.json`, and plans a release from them: which packages a set of pending changesets bumps, to which versions, including the packages bumped only because a dependency moved.[^issue-1148] Each changeset file reads to its file name, its releases, its summary and, when its front matter has an `_` block, its `metadata`.[^issue-1131] Nothing in the package writes a changeset, versions a package or publishes one. What `changeset version` would write, manifests, consumed changesets, `pre.json` and changelog text, comes back as data, and the caller does the IO.[^systems-request]
+`@effected/changesets` parses changeset files and `.changeset/config.json`, and plans a release from them: which packages a set of pending changesets bumps, to which versions, including the packages bumped only because a dependency moved.[^issue-1148] Each changeset file reads to its file name, its releases, its summary and, when its front matter has an `_` block, its `metadata`.[^issue-1131] `ChangesetFile.render` and `renderResult` turn releases and a summary into the file text `@changesets/write` would produce, checked by parsing it back, and `ChangesetFile.write` writes it into a directory (#1463). Nothing in the package versions a package or publishes one. What `changeset version` would write, manifests, consumed changesets, `pre.json` and changelog text, comes back as data, and the caller does the IO.[^systems-request]
 
 It exists because `@savvy-web/tsdown-plugins` carries `@changesets/get-release-plan` at runtime to compute next versions, and `catalog:sync` read the plan out of `changeset status --output`. The owner ruled that this package is created on the bundler branch, and that `@changesets/get-release-plan` stays only as a devDependency.[^spec]
 

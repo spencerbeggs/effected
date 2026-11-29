@@ -10,9 +10,11 @@
 | `AtomicDirectoryFiles` | TypeAlias | The file set `AtomicDirectory.write` lays down: pairs of a path relative to the directory and the file's content. | |
 | `AtomicFile` | Class | Atomic single-file writes over core `FileSystem` and `Path`. | write a file atomically, temp then rename, keep or replace a symlink, keep permissions, read text keeping a BOM for a round trip |
 | `AtomicFileConfineOptions` | Interface | Options for `AtomicFile.checkConfined`: the confinement half of `AtomicFileOptions`. | |
-| `AtomicFileConfinement` | TypeAlias | The answer of `AtomicFile.checkConfined`: the write would land at `path`, or it would be refused. | |
+| `AtomicFileConfinement` | TypeAlias | The answer of `AtomicFile.checkConfined` and `AtomicFile.checkReadable`: the write or read would act on `path`, or it would be refused. | |
 | `AtomicFileOptions` | Interface | Options for `AtomicFile.write`. | replace a symlink atomically, follow or replace a symlinked target, untrusted checkout |
 | `AtomicFileParentsOptions` | Interface | Options for `AtomicFile.makeParents`. | |
 | `AtomicFileReadOptions` | Interface | Options for `AtomicFile.readText`. | |
+| `AtomicFileReadRefusalReason` | TypeAlias | Why a confined read is refused, as `AtomicFile.checkReadable` reports it: every `AtomicFileRefusalReason`, which the default read rule shares with the write, and one of its own. | |
+| `AtomicFileReadableOptions` | Interface | Options for `AtomicFile.checkReadable`: `AtomicFileReadOptions` with the root required. | |
 | `AtomicFileRefusalReason` | TypeAlias | Why a confined write is refused, as `AtomicFile.checkConfined` reports it. | |
 | `AtomicFileText` | Interface | The answer of `AtomicFile.readText`: a file's text exactly as on disk. | |

@@ -14,6 +14,11 @@ export interface GrowthOptions {
 	 * and to no report when that is unset.
 	 */
 	readonly report?: string;
+	/**
+	 * What is being measured, such as the input unit of a check defined in a loop. It is added, in brackets, to every
+	 * failure message and report line, so a unit that fails can be named when every unit shares one call site.
+	 */
+	readonly label?: string;
 }
 
 /** What a growth measurement found. */
@@ -48,9 +53,12 @@ const HOPELESS = 8;
  */
 const CACHED = 50;
 
-const UNMEASURED =
-	"the workload could not be measured: it stays under 5 ms of CPU after 200,000 repetitions, so its ratio would " +
-	"be clock noise. Give it a larger size.";
+const unmeasured = (tag: string): string =>
+	`Growth: the workload could not be measured${tag}: it stays under 5 ms of CPU after 200,000 repetitions, so its ` +
+	"ratio would be clock noise. Give it a larger size.";
+
+/** A label as it is added to a message: ` [label]`, or nothing when there is none. */
+const tagOf = (label: string | undefined): string => (label === undefined ? "" : ` [${label}]`);
 
 const cpuNow = (): number => {
 	const used = process.cpuUsage();
@@ -74,14 +82,14 @@ const batch = (run: () => unknown, repetitions: number): number => {
 };
 
 /** The repetition count at which one batch of `run` reaches the floor, and what the very first run cost. */
-const calibrate = (run: () => unknown): { readonly repetitions: number; readonly firstMs: number } => {
+const calibrate = (run: () => unknown, tag: string): { readonly repetitions: number; readonly firstMs: number } => {
 	let repetitions = 1;
 	let firstMs = Number.NaN;
 	for (;;) {
 		const elapsed = batch(run, repetitions);
 		if (Number.isNaN(firstMs)) firstMs = elapsed;
 		if (elapsed >= FLOOR_MS) return { repetitions, firstMs };
-		if (repetitions >= MAX_REPETITIONS) throw new Error(`Growth: ${UNMEASURED}`);
+		if (repetitions >= MAX_REPETITIONS) throw new Error(unmeasured(tag));
 		const wanted = elapsed > 0 ? Math.ceil((repetitions * FLOOR_MS * 1.25) / elapsed) : repetitions * 16;
 		repetitions = Math.min(MAX_REPETITIONS, Math.max(repetitions * 2, wanted));
 	}
@@ -120,13 +128,14 @@ const measure = (
 	options: GrowthOptions & { readonly bound: number },
 ): GrowthResult => {
 	const factor = options.factor ?? 4;
+	const tag = tagOf(options.label);
 	if (!wholeAndPositive(options.from)) {
-		throw new Error(`Growth: from must be a positive whole number, got ${options.from}`);
+		throw new Error(`Growth: from must be a positive whole number${tag}, got ${options.from}`);
 	}
 	if (!Number.isInteger(factor) || factor < 2) {
-		throw new Error(`Growth: factor must be a whole number of at least 2, got ${factor}`);
+		throw new Error(`Growth: factor must be a whole number of at least 2${tag}, got ${factor}`);
 	}
-	if (!(options.bound > 1)) throw new Error(`Growth: bound must be over 1, got ${options.bound}`);
+	if (!(options.bound > 1)) throw new Error(`Growth: bound must be over 1${tag}, got ${options.bound}`);
 	// One run on an input of its own, thrown away: whatever the first run of this work in the process pays once
 	// (modules, tables built on first use, a cold compiler) is paid here, so the first run of each measured input
 	// below is slower than its later runs only if that input caches its own answer.
@@ -134,8 +143,8 @@ const measure = (
 	const small = make(options.from);
 	const large = make(options.from * factor);
 	// Calibration is also the warm-up: each thunk has run to its floor before any sample is kept.
-	const smallCalibration = calibrate(small);
-	const largeCalibration = calibrate(large);
+	const smallCalibration = calibrate(small, tag);
+	const largeCalibration = calibrate(large, tag);
 	const smallRepetitions = smallCalibration.repetitions;
 	const largeRepetitions = largeCalibration.repetitions;
 	let smallMs = Number.POSITIVE_INFINITY;
@@ -150,14 +159,14 @@ const measure = (
 		// while the small size is first timed. Timed only then, the small side reads slow and the ratio low.
 		smallMs = Math.min(smallMs, fastest(small, smallRepetitions));
 		ratio = largeMs / smallMs;
-		if (!Number.isFinite(ratio) || !(smallMs > 0)) throw new Error(`Growth: ${UNMEASURED}`);
+		if (!Number.isFinite(ratio) || !(smallMs > 0)) throw new Error(unmeasured(tag));
 		for (const [firstMs, laterMs, size] of [
 			[smallCalibration.firstMs, smallMs, options.from],
 			[largeCalibration.firstMs, largeMs, options.from * factor],
 		] as const) {
 			if (firstMs >= FLOOR_MS && laterMs * CACHED < firstMs && laterMs * CACHED < batch(make(size), 1)) {
 				throw new Error(
-					`Growth: the work is cached after its first run (${firstMs.toFixed(3)} ms, then ${laterMs.toFixed(3)} ms), ` +
+					`Growth: the work is cached after its first run${tag} (${firstMs.toFixed(3)} ms, then ${laterMs.toFixed(3)} ms), ` +
 						"so later runs measure the cache and not the work. Build the work so every run does it.",
 				);
 			}
@@ -166,7 +175,7 @@ const measure = (
 		// did different things. (Work that costs the same at both sizes reads about one, and noise moves it.)
 		if (ratio < 0.25) {
 			throw new Error(
-				`Growth: the workload could not be measured: ${factor}x the size cost ${ratio.toFixed(2)}x the time ` +
+				`Growth: the workload could not be measured${tag}: ${factor}x the size cost ${ratio.toFixed(2)}x the time ` +
 					`(${smallMs.toFixed(3)} ms -> ${largeMs.toFixed(3)} ms), so the sizes are not doing the same work.`,
 			);
 		}
@@ -178,6 +187,7 @@ const measure = (
 	if (report !== undefined && report !== "") {
 		const record = {
 			site: callSite(),
+			...(options.label === undefined ? {} : { label: options.label }),
 			from: options.from,
 			factor,
 			bound: options.bound,
@@ -204,19 +214,15 @@ const assertOrder = (
 	options: GrowthOptions & { readonly order: 1 | 2 },
 ): GrowthResult => {
 	const factor = options.factor ?? 4;
+	const tag = tagOf(options.label);
 	if (options.bound === undefined && factor !== 4) {
-		throw new Error(`Growth: a factor other than 4 needs an explicit bound, got factor ${factor}`);
+		throw new Error(`Growth: a factor other than 4 needs an explicit bound${tag}, got factor ${factor}`);
 	}
 	const bound = options.bound ?? boundFor(options.order);
-	const result = measure(make, {
-		from: options.from,
-		factor,
-		bound,
-		...(options.report === undefined ? {} : { report: options.report }),
-	});
+	const result = measure(make, { ...options, factor, bound });
 	if (result.ratio >= bound) {
 		throw new AssertionError({
-			message: `grew faster than order ${options.order}: ${result.detail}`,
+			message: `grew faster than order ${options.order}${tag}: ${result.detail}`,
 			actual: result.ratio,
 			expected: bound,
 			operator: "<",

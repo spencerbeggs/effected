@@ -35,8 +35,9 @@ Observability row blank.
    design template; brownfield fills the gap table.
 4. **Get buy-in, then build.** Present the summary and wait for the user before
    writing implementation code. The summary is cheap to correct; code is not.
-   Two carve-outs, below: a **delegated subagent** has no user to wait on, and a
-   **small pure-tier bugfix** collapses the summary to one line. Neither waives step 3.
+   Three carve-outs, below: a **delegated subagent** has no user to wait on, and a
+   **small pure-tier bugfix** or a **pure threading change** collapses the summary
+   to one line. None waives step 3.
 
 > Step 3 is not optional and not a formality. If you find yourself writing
 > `Schema.Struct`, `Context.Service`, or a `Layer` and no summary has been
@@ -184,7 +185,7 @@ the change focused; do not scope-creep a refactor the user did not ask for.
 - No `Effect.runSync`/`runPromise` in the API surface or in a fixture.
 - Brownfield: every gap has a recommended disposition.
 
-## Two carve-outs from step 4 (buy-in)
+## Three carve-outs from step 4 (buy-in)
 
 The summary in step 3 is **never** waived. What bends is *who* you wait for, and
 how heavy the summary has to be.
@@ -196,8 +197,12 @@ how heavy the summary has to be.
 - **A small pure-tier bugfix** collapses the summary to one line, naming the test
   that now fails, when all four hold: pure-tier, behaviour-preserving apart from
   the bug, no public API change, no new error case.
+- **A pure threading change** (such as one optional field passed through several
+  functions) collapses the summary to one line naming the field, its path and the
+  test, when all hold: the value is only carried, nothing new branches on it;
+  omitting it behaves as before; no new service, layer or error case.
 
-Before you proceed as a subagent, or take the one-line fix path, load
+Before you proceed as a subagent, or take either one-line path, load
 [carve-outs.md](references/carve-outs.md): it says how to tell a contradiction
 from a consequence you must flag, the three signatures of another writer in your
 files (one of them looks like a harness quirk), and the one-line template.
@@ -219,4 +224,4 @@ Proceeding past a collision multiplies the reconcile cost with every edit.
 ## Additional resources
 
 - [references/pillar-rulings.md](references/pillar-rulings.md) — the placement check with its peer-cycle case, pillar 0's cost of a sealed algorithm, the schema decisions, the error-attribute table and input-vs-wiring ruling, the contract-inventory gate and style consult, the service-tier observability rulings and the testability rules. Load when: choosing which package a capability goes in, filling a summary row you are unsure of, deciding whether a bad option is a typed error or a defect, or running the inventory for a new service.
-- [references/carve-outs.md](references/carve-outs.md) — the subagent carve-out with its stop, proceed-and-flag and concurrent-writer cases, and the small-bugfix fast path with its four conditions and template. Load when: you are running as a delegated subagent, an edit you did not make appears in your files, or you are fixing a bug in a pure-tier engine.
+- [references/carve-outs.md](references/carve-outs.md) — the subagent carve-out with its stop, proceed-and-flag and concurrent-writer cases, and the small-bugfix and pure-threading fast paths with their conditions and templates. Load when: you are running as a delegated subagent, an edit you did not make appears in your files, you are fixing a bug in a pure-tier engine, or you are passing a value through existing functions.

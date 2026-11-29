@@ -47,8 +47,11 @@ describe("Growth.assertOrder", () => {
 		assert.match(result.detail, /bound 10/);
 	});
 
-	it("fails a quadratic workload at order 1", { timeout: 60_000 }, () => {
-		assert.throws(() => Growth.assertOrder((size) => () => quadratic(size), { from: 400, order: 1 }), /bound 10/);
+	it("fails a quadratic workload at order 1, naming it by its label", { timeout: 60_000 }, () => {
+		assert.throws(
+			() => Growth.assertOrder((size) => () => quadratic(size), { from: 400, order: 1, label: "a[" }),
+			/^grew faster than order 1 \[a\[\]: .*bound 10/,
+		);
 	});
 
 	it("passes a quadratic workload at order 2 and fails a cubic one", { timeout: 60_000 }, () => {
@@ -58,7 +61,14 @@ describe("Growth.assertOrder", () => {
 
 	// A workload too fast to time gives a ratio of noise. It must fail as unmeasured, never pass.
 	it("fails when the workload cannot be measured", () => {
-		assert.throws(() => Growth.assertOrder(() => () => undefined, { from: 1, order: 1 }), /could not be measured/);
+		assert.throws(
+			() => Growth.assertOrder(() => () => undefined, { from: 1, order: 1 }),
+			/^Growth: the workload could not be measured: /,
+		);
+		assert.throws(
+			() => Growth.assertOrder(() => () => undefined, { from: 1, order: 1, label: "noop" }),
+			/^Growth: the workload could not be measured \[noop\]: /,
+		);
 	});
 
 	// Work that caches its answer does the real work once, on the first call. Every run after that costs the same
@@ -78,7 +88,10 @@ describe("Growth.assertOrder", () => {
 				return cached;
 			};
 		};
-		assert.throws(() => Growth.assertOrder(memoized, { from: 2_000, order: 1 }), /cached after its first run/);
+		assert.throws(
+			() => Growth.assertOrder(memoized, { from: 2_000, order: 1, label: "memo" }),
+			/cached after its first run \[memo\] \(/,
+		);
 	});
 
 	// One pause on the first timed run, such as a full collection of memory an earlier test let go, makes that run
@@ -162,6 +175,10 @@ describe("Growth.assertOrder", () => {
 		assert.throws(() => Growth.assertOrder((size) => () => linear(size), { from: 0, order: 1 }), /from/);
 		assert.throws(() => Growth.assertOrder((size) => () => linear(size), { from: 1.5, order: 1 }), /from/);
 		assert.throws(() => Growth.measure((size) => () => linear(size), { from: 10, factor: 1, bound: 10 }), /factor/);
+		assert.throws(
+			() => Growth.measure((size) => () => linear(size), { from: 0, bound: 10, label: "zero" }),
+			/^Growth: from must be a positive whole number \[zero\], got 0$/,
+		);
 	});
 });
 
@@ -220,12 +237,12 @@ describe("Growth.cpuNow", () => {
 describe("a growth report", () => {
 	// A ratio's margin under its bound differs by machine: one check read 4.2x on macOS and 11.9x on a Linux runner.
 	// The report is how a runner says which checks are near their bounds before one of them fails.
-	it("appends one line per measurement, with its sizing, its ratio and where it was asked for", () => {
+	it("appends one line per measurement, with its sizing, its ratio, its label and where it was asked for", () => {
 		const dir = mkdtempSync(join(tmpdir(), "effected-growth-"));
 		try {
 			const report = join(dir, "growth.jsonl");
 			const first = Growth.measure((size) => () => linear(size), { from: 200_000, bound: 10, report });
-			Growth.measure((size) => () => quadratic(size), { from: 400, bound: 32, report });
+			Growth.measure((size) => () => quadratic(size), { from: 400, bound: 32, report, label: "quadratic" });
 			const lines = readFileSync(report, "utf8").trimEnd().split("\n");
 			assert.strictEqual(lines.length, 2);
 			const [one, two] = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
@@ -238,6 +255,9 @@ describe("a growth report", () => {
 			assert.isAtLeast(one?.rounds as number, 1);
 			assert.match(one?.site as string, /^testing\/__test__\/Growth\.hostile\.test\.ts:\d+$/);
 			assert.strictEqual(two?.bound, 32);
+			// A label is recorded when one is given, and the field is absent when not.
+			assert.strictEqual(two?.label, "quadratic");
+			assert.isFalse(Object.hasOwn(one ?? {}, "label"));
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

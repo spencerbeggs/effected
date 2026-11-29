@@ -15,6 +15,7 @@ it("the root exports exactly the public surface", () => {
 		"ChangesetMetadata",
 		"ChangesetMove",
 		"ChangesetParseError",
+		"ChangesetRenderError",
 		"ComprehensiveRelease",
 		"EpicOutOfBand",
 		"FixedOutOfStep",

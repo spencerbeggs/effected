@@ -33,8 +33,13 @@ export interface CliFormatFlagOptions<
 	/**
 	 * The format when the flag is not given, spelled as on the command line (an alias by its own name): `auto` when it
 	 * is offered, otherwise the first one.
+	 *
+	 * @remarks
+	 * Checked against the offered names, never inferred from: an alias default leaves the flag's value typed as the
+	 * canonical formats alone, so `{ aliases: { text: "auto" }, default: "text" }` is a `Flag<"auto" | …>`, never one
+	 * that could hold `"text"`.
 	 */
-	readonly default?: F | Extract<keyof A, string> | C | undefined;
+	readonly default?: NoInfer<F | Extract<keyof A, string> | C> | undefined;
 	/** The flag's name; `format` by default. */
 	readonly name?: string | undefined;
 	/** The flag's description in help; one naming the offered formats by default. */

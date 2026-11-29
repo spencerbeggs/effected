@@ -12,9 +12,9 @@ copy = ["../../schemas", { from = "assets/*.png", to = "img" }]
 ```
 
 - `from`, or a bare string, is a path or glob relative to the package directory.
-- **A directory is copied whole and keeps its own basename under `to`.** `copy = ["../../schemas"]` ships `pkg/schemas/...`. `{ from = "../../schemas", to = "schemas" }` nests it as `pkg/schemas/schemas/...`.
+- **A directory is copied whole and keeps its own basename under `to`.** `copy = ["skills"]` ships `dist/prod/<group>/pkg/skills/...`, with the tree inside it intact, so a directory needs no `flatten = false`. `copy = ["../../schemas"]` ships `pkg/schemas/...`, and `{ from = "../../schemas", to = "schemas" }` nests it as `pkg/schemas/schemas/...`.
 - `to` is relative to the group's `pkg/` root, and one that leaves `pkg/` fails `ConfigValidationError`.
-- `flatten` defaults to `true`, dropping each source's directories.
+- `flatten` defaults to `true`, dropping the directories **above** each source. A glob matches files only, so under the default every match lands directly in `to`.
 - A package that compiles only a binary runs no JS pass, so `copy` there fails `ConfigValidationError`.
 
 **An `exports` or `bin` target naming no emitted file warns `exports-pattern-unmatched`** (`source: "config"`) without failing the build: a pattern such as `./schemas/*.json` matching nothing, or a literal path that does not exist. An `exports` `*` spans `/` (Node semantics), so a wrongly nested copy still satisfies the pattern; list `dist/prod/<group>/pkg` to confirm the layout.

@@ -22,6 +22,22 @@ export class ChangesetParseError extends Schema.TaggedError<ChangesetParseError>
 }
 
 /**
+ * A changeset could not be rendered or written as given: a package name or
+ * release type the parser would refuse, metadata YAML cannot write, text that
+ * would not read back as written, or a file name that is not one file.
+ *
+ * @public
+ */
+export class ChangesetRenderError extends Schema.TaggedError<ChangesetRenderError>()("ChangesetRenderError", {
+	/** What was wrong with the changeset or its file name. */
+	reason: Schema.String,
+}) {
+	override get message(): string {
+		return `Cannot render changeset: ${this.reason}`;
+	}
+}
+
+/**
  * `.changeset/config.json` is missing, is not valid JSON, or does not match
  * the documented shape.
  *

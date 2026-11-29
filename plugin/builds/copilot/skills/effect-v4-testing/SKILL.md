@@ -246,6 +246,11 @@ boundary, and test the stripper itself once it is load-bearing.
 **Zero collected tests is never a pass — read BOTH the Tests line and the exit
 code.** A filter that matches no test file prints `Tests: 0/0 passed` and exits
 **1**: the Tests line is the liar. Read `unhandledErrors` alongside both.
+**Where the test run type-checks first, a type error in a test file is a build
+abort with zero tests collected**, not a failing test. A failing-first test
+that fails only at type level therefore looks like a broken run: read the
+compiler diagnostic, confirm it is the one you meant to cause, and do not count
+the abort as red for any test that checks behaviour.
 **Run vitest from the repo root** (from inside a package it does not load the
 root config), and never `--passWithNoTests`. **Piping vitest into `tail`,
 `head` or `grep` hides its exit code** — `set -o pipefail` first, or read the
@@ -282,10 +287,16 @@ consuming tool calls returns nothing.
 - Tests live in each package's `__test__/` directory, never in `src/`. **A probe
   writes no file**: run it with `node --input-type=module -e '<script>'` from
   inside the package. Construct domain values with `X.make`, never `new`.
-- **The kit asserts with `assert.*`, never `expect`** (`toEqual` →
-  `deepStrictEqual`, `toBe` → `strictEqual`, `toBeInstanceOf` → `instanceOf`,
-  `toBe(true)` → `isTrue`, `toHaveLength` → `lengthOf`). It is convention, not a
-  constraint: in a repo whose house style is `expect`, do **not** sweep it.
+- **Assertion style follows the repository.** In the kit, and in repos that
+  follow its style, write new Effect tests with `assert.*`, not `expect`
+  (`toEqual` → `deepStrictEqual`, `toBe` → `strictEqual`, `toBeInstanceOf` →
+  `instanceOf`, `toBe(true)` → `isTrue`, `toHaveLength` → `lengthOf`). In a repo
+  with an established `expect` style, follow that style and do **not** sweep it.
+- **There is no `assert.notDeepStrictEqual`.** `assert` from `@effect/vitest` is
+  Vitest's chai `assert`, where that member is `undefined` at run time. Use
+  `assert.notDeepEqual` (chai's deep comparison does not coerce: `[1]` and
+  `["1"]` differ), or the `notDeepStrictEqual` named export of
+  `@effect/vitest/utils`.
 - Assert that the package's own error escapes (`error._tag === "JsoncParseError"`)
   and that the schema path surfaces a `SchemaError`; the two must not drift.
 - **A test that cannot fail is worse than no test** — a prototype-pollution

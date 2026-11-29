@@ -305,6 +305,13 @@ export interface LinkOptions {
 export type Document = ReadonlyArray<Block>;
 
 /**
+ * One part {@link Doc.concat} joins: a block, a document, or `false`, `null` or `undefined` for a part left out.
+ *
+ * @public
+ */
+export type DocumentPart = Block | Document | false | null | undefined;
+
+/**
  * What a constructor accepts for content: a string, one `Inline`, or an array of either.
  *
  * @remarks
@@ -690,6 +697,30 @@ export class Doc {
 			received,
 			...(options?.cap === undefined ? {} : { cap: options.cap }),
 		});
+	}
+
+	/**
+	 * A document of `parts`, in order: each block as itself and each document's blocks in place, with `false`, `null`
+	 * and `undefined` left out.
+	 *
+	 * @remarks
+	 * The way to build a document from parts rather than a `Block[]` pushed to and converted at the end: a part that
+	 * is there only sometimes is written inline (`failed && Doc.paragraph(...)`), and a loop's blocks go in as an
+	 * array. A document is flattened one level, as {@link Document} holds no nesting. The result is a new frozen
+	 * array; the blocks are kept as they are, and an input array is copied, never frozen or kept.
+	 *
+	 * ```ts
+	 * const report = Doc.concat(
+	 * 	Doc.heading(2, "Results"),
+	 * 	results.map((result) => Doc.line(result.name)),
+	 * 	failed && Doc.callout("warning", [Doc.paragraph("some checks failed")]),
+	 * )
+	 * ```
+	 *
+	 * @param parts - the blocks and documents, and any left-out parts
+	 */
+	static concat(...parts: ReadonlyArray<DocumentPart>): Document {
+		return Object.freeze(parts.flatMap((part) => (part === false || part === null || part === undefined ? [] : part)));
 	}
 
 	/**

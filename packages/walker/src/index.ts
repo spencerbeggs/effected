@@ -26,6 +26,7 @@
  * @packageDocumentation
  */
 
+export type { ConfineOptions } from "./Confine.js";
 export {
 	PathEscapeError,
 	PathEscapeReason,

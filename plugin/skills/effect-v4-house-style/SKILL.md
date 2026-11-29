@@ -215,8 +215,11 @@ The false-green catalogue and `@effect/vitest` mechanics live in
 `effect-v4-testing`; the house habits:
 
 - Tests in `__test__/`, never co-located: `*.test.ts` units at the top,
-  `integration/*.int.test.ts`, `e2e/*.e2e.test.ts`. `assert.*` exclusively —
-  `expect` does not appear. `it.effect` is the default mode.
+  `integration/*.int.test.ts`, `e2e/*.e2e.test.ts`. `it.effect` is the default
+  mode.
+- **`assert.*` for new Effect tests in the kit and in repos that follow its
+  style.** A repo with an established `expect` style keeps it: follow it, and do
+  not sweep existing tests (see `effect-v4-testing`).
 - **Shared setup is one top-level `layer(...)((it) => {...})` per group** —
   not `Effect.provide` repeated per test body. Sanctioned deviation: when
   fixtures genuinely differ per test (different files on disk per case), a

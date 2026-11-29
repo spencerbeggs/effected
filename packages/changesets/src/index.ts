@@ -6,7 +6,8 @@
  * {@link ChangesetFile} parses one file and {@link PendingChangesets} reads a
  * repository's pending set. {@link ChangesetConfig} decodes the config.
  * {@link ReleasePlan} works out what those release, including packages reached
- * only as dependents. Nothing here writes a changeset or versions a package.
+ * only as dependents. Nothing here versions a package; `ChangesetFile.write`
+ * is the one write, of a single changeset file.
  *
  * @packageDocumentation
  */
@@ -30,12 +31,14 @@ export {
 	VersionType,
 } from "./Changelog.js";
 export { ChangesetConfig } from "./ChangesetConfig.js";
+export type { ChangesetFileInput } from "./ChangesetFile.js";
 export { ChangesetFile, ChangesetMetadata, ParsedChangeset } from "./ChangesetFile.js";
 export type { VersioningErrorCode } from "./errors.js";
 export {
 	AmbiguousPackageError,
 	ChangesetConfigError,
 	ChangesetParseError,
+	ChangesetRenderError,
 	LedgerError,
 	MissingPackageError,
 	SnapshotPreModeError,

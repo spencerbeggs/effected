@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-27T22:22:16Z
+  at: 2026-11-29T07:19:36Z
 x-okfit-integrity:
   generated:
-    body: 70044468d306b089
+    body: 87c652910cf0448b
 ---
 
 # walker
@@ -464,10 +464,17 @@ scope: a symlink inside the base can still point out of it.
 
 ## Physical containment (confineReal)
 
-`confineReal(base, candidate)` and `confineRealSync(base, candidate, ops)`
-are the symlink-aware sibling: the candidate's real path when it lies
-strictly inside the base's real path, otherwise `PathEscapeError` with the
-new reasons `outside` and `unresolvable` (the failure in `cause`). The
+`confineReal(base, candidate, options?)` and
+`confineRealSync(base, candidate, ops, options?)` are the symlink-aware
+sibling: the candidate's real path when it lies strictly inside the base's
+real path, otherwise `PathEscapeError` with the reasons the lexical form
+never produces: `outside`, `unresolvable` (the candidate's resolution
+failed, the failure in `cause`) and `baseUnresolvable` (the trusted base's
+resolution failed, the failure in `cause`). The two unresolvable reasons
+are kept apart so a caller can tell a broken base from a hostile candidate
+without resolving the base itself first (#1470); the base is resolved
+before the candidate, so `baseUnresolvable` is reported only for a
+candidate that passed the no-IO checks. The
 candidate is resolved segment by segment, never collapsed lexically first,
 because node's JS `fs.realpath` — what the Node `FileSystem` uses off
 win32 — runs `path.resolve` before resolving links, so `base/link/../x`
@@ -479,7 +486,10 @@ dangling link is not found too and a write through it creates its target
 wherever it points. A dangling link is `unresolvable` even when its target
 would be inside the base, and a failed `lstat` is `unresolvable` too.
 Resolution failures other than absence refuse rather than assume, the base
-itself is `empty` (the `confineRelative` ruling), and a relative base is a
+itself is `empty` (the `confineRelative` ruling) unless the shared
+`ConfineOptions.allowBase` opts in — then the base answers its own real
+path, for a read boundary that may name its root (both the lexical and the
+physical forms take the option, so they stay consistent) — and a relative base is a
 defect — on win32 a driveless `\repo` base included. On win32 a
 drive-relative `C:x` or a driveless rooted `\x` candidate is `absolute` and
 a reserved segment is `reservedName`; the win32 shapes are tested through

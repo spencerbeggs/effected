@@ -143,3 +143,90 @@ describe("GitRemote.redact — conservative whatever the form, generated", () =>
 		{ arbitrary: { runs: Depth.pick({ sample: 5_000, full: 50_000 }) } },
 	);
 });
+
+describe("GitRemote.identity — one key per repository, generated", () => {
+	const ALPHABET = ["a", "B", "1", ".", "-", "+", "_", "/", ":", "@", "[", "]", "?", "#", "\\", " ", "é"];
+	const gitish = Arbitrary.array(Arbitrary.schema(Schema.Literals(ALPHABET)), { maxLength: 40 }).pipe(
+		Arbitrary.map((chars) => chars.join("")),
+	);
+	const schemes = Arbitrary.schema(Schema.Literals(["", "https://", "ssh://git@", "git@", "zz::https://"]));
+
+	// Generated forms of one repository: the same host and path written as an
+	// HTTPS URL, an ssh URL with a user and port, and an scp form, with random
+	// case, `www.`, trailing `/` and `.git` decoration.
+	const SEGMENT = ["a", "B", "c", "1", "-", "_", "."];
+	const segment = Arbitrary.array(Arbitrary.schema(Schema.Literals(SEGMENT)), { minLength: 1, maxLength: 8 }).pipe(
+		Arbitrary.map((chars) => chars.join("")),
+		Arbitrary.filter((s) => s !== "." && s !== ".." && !s.endsWith(".git")),
+	);
+	const repoPath = Arbitrary.array(segment, { minLength: 1, maxLength: 4 }).pipe(
+		Arbitrary.map((segments) => segments.join("/")),
+	);
+	const host = Arbitrary.schema(
+		Schema.Literals([
+			"github.com",
+			"GitHub.com",
+			"gitlab.com",
+			"bitbucket.org",
+			"git.example.com",
+			"Git.Example.COM",
+			"[::1]",
+		]),
+	);
+	const decoration = Arbitrary.schema(Schema.Literals(["", ".git", "/", ".git/", ".git.git"]));
+	const forms = (h: string, path: string, suffix: string, www: boolean): ReadonlyArray<string> => {
+		const shown = www && !h.startsWith("[") ? `www.${h}` : h;
+		return [
+			`https://${shown}/${path}${suffix}`,
+			`ssh://git@${h}:2222/${path}${suffix}`,
+			`git@${h}:${path}${suffix}`,
+			`persistent::https://tok@${h}/${path}${suffix}`,
+		];
+	};
+	const known = (h: string): boolean => ["github.com", "gitlab.com", "bitbucket.org"].includes(h.toLowerCase());
+
+	it.prop(
+		"every form of one repository gives one identity, and the identity is idempotent",
+		[host, repoPath, decoration, Arbitrary.schema(Schema.Boolean)],
+		([h, path, suffix, www]) => {
+			const ids = forms(h, path, suffix, www && known(h)).map((raw) => GitRemote.identity(parsed(raw)));
+			const first = ids[0];
+			if (first === undefined || Option.isNone(first)) return false;
+			const key = first.value;
+			const expected = `${h.toLowerCase()}/${known(h) ? path.toLowerCase() : path}`;
+			const reparsed = GitRemote.identity(parsed(`https://${key}`));
+			return (
+				key === expected &&
+				ids.every((id) => Option.isSome(id) && id.value === key) &&
+				Option.isSome(reparsed) &&
+				reparsed.value === key
+			);
+		},
+		{ arbitrary: { runs: Depth.pick({ sample: 1_000, full: 10_000 }) } },
+	);
+
+	it.prop(
+		"path case decides equality only off the known forges",
+		[host, repoPath],
+		([h, path]) => {
+			const upper = path.toUpperCase();
+			const same = GitRemote.equals(parsed(`https://${h}/${path}`), parsed(`git@${h}:${upper}`));
+			return same === (known(h) || upper === path);
+		},
+		{ arbitrary: { runs: Depth.pick({ sample: 1_000, full: 10_000 }) } },
+	);
+
+	it.prop(
+		"identity is total and, when present, is a fixed point under https:// re-parsing",
+		[schemes, gitish],
+		([scheme, rest]) => {
+			const result = GitRemote.parse(`${scheme}${rest}`);
+			if (Option.isNone(result)) return true;
+			const id = GitRemote.identity(result.value);
+			if (Option.isNone(id)) return true;
+			const again = GitRemote.identity(parsed(`https://${id.value}`));
+			return Option.isSome(again) && again.value === id.value && !id.value.includes("@");
+		},
+		{ arbitrary: { runs: Depth.pick({ sample: 2_000, full: 20_000 }) } },
+	);
+});

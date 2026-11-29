@@ -18,7 +18,8 @@ const MEASURED = MEGABYTE / 16;
 
 /**
  * The growth ratio of a parse from `build(from)` to `build(4 * from)`, `from` a quarter of `MEASURED` unless given, as
- * `Growth.measure` times it: linear
+ * `Growth.measure` times it, with `label` (the unit, for a check defined in the loop below) named in any message it
+ * fails with: linear
  * is near 4, quadratic near 16. Each size is the fastest of five CPU-time samples, a sample shorter than 5 ms is a
  * batch of repeats, so a fast parse is measured on real work and not on timer noise, and a ratio of 10 or more is
  * measured again, up to three rounds, so one pause cannot fail a linear parse, while a quadratic one fails every
@@ -48,6 +49,7 @@ const MEASURED = MEGABYTE / 16;
 const measure = (
 	build: (length: number) => string,
 	from = MEASURED / 4,
+	label?: string,
 ): {
 	readonly full: { readonly script: ShellScript };
 	readonly ratio: number;
@@ -59,7 +61,7 @@ const measure = (
 			const input = build(size);
 			return () => ShellSyntax.parse(input);
 		},
-		{ from, bound: 10 },
+		{ from, bound: 10, ...(label === undefined ? {} : { label }) },
 	);
 	return { full: { script: ShellSyntax.parse(build(MEGABYTE)) }, ratio, detail, length: MEGABYTE };
 };
@@ -181,7 +183,11 @@ const ACROSS_A_MEGABYTE: ReadonlyArray<string> = ["$((", "((", "$("];
 describe("hostile input", () => {
 	for (const unit of UNITS) {
 		it(`a megabyte of ${JSON.stringify(unit)} parses in linear time`, { timeout: 60_000 }, () => {
-			const { full, ratio, detail, length } = measure((size) => repeatTo(unit, size));
+			const { full, ratio, detail, length } = measure(
+				(size) => repeatTo(unit, size),
+				MEASURED / 4,
+				JSON.stringify(unit),
+			);
 			assert.strictEqual(full.script.source.length, length);
 			assert.isBelow(ratio, 10, `${JSON.stringify(unit)}: ${detail}`);
 		});
@@ -189,7 +195,7 @@ describe("hostile input", () => {
 
 	for (const unit of ACROSS_A_MEGABYTE) {
 		it(`four megabytes of ${JSON.stringify(unit)} parse in linear time from one megabyte`, { timeout: 60_000 }, () => {
-			const { ratio, detail } = measure((size) => repeatTo(unit, size), MEGABYTE);
+			const { ratio, detail } = measure((size) => repeatTo(unit, size), MEGABYTE, JSON.stringify(unit));
 			assert.isBelow(ratio, 10, `${JSON.stringify(unit)}: ${detail}`);
 		});
 	}

@@ -409,3 +409,50 @@ describe("Doc: the reporter blocks are frozen plain data", () => {
 		assert.notProperty(Doc.line("a"), "truncate");
 	});
 });
+
+describe("Doc.concat", () => {
+	const a = Doc.heading(1, "A");
+	const b = Doc.paragraph("b");
+	const c = Doc.paragraph("c");
+
+	it("joins blocks and documents in order, one level deep", () => {
+		const doc = Doc.concat(a, [b, c], [], c);
+		assert.deepStrictEqual(doc, [a, b, c, c]);
+		assert.strictEqual(doc[1], b, "blocks are kept, not copied");
+	});
+
+	it("drops false, null and undefined, so a conditional part is written inline", () => {
+		const failed = false;
+		const note: Block | undefined = undefined;
+		const doc = Doc.concat(a, failed && b, note, null, c);
+		assert.deepStrictEqual(doc, [a, c]);
+	});
+
+	it("returns a frozen document, and leaves its inputs as they were", () => {
+		const parts: Array<Block> = [b];
+		const doc = Doc.concat(a, parts);
+		assert.isTrue(Object.isFrozen(doc));
+		assert.isFalse(Object.isFrozen(parts), "control: a caller's own array is not frozen behind its back");
+		parts.push(c);
+		assert.deepStrictEqual(doc, [a, b], "later pushes to an input never reach the document");
+	});
+
+	it("of nothing is the empty document", () => {
+		assert.deepStrictEqual(Doc.concat(), []);
+		assert.deepStrictEqual(Doc.concat(undefined, false), []);
+	});
+
+	it("builds a document imperatively from parts gathered in a loop", () => {
+		const results = [
+			{ name: "lint", ok: true },
+			{ name: "test", ok: false },
+		];
+		const doc = Doc.concat(
+			Doc.heading(2, "Results"),
+			results.map((result) => Doc.line(`${result.ok ? "ok" : "fail"} ${result.name}`)),
+			results.some((result) => !result.ok) && Doc.paragraph("some checks failed"),
+		);
+		assert.lengthOf(doc, 4);
+		assert.strictEqual(doc[3]?._tag, "Paragraph");
+	});
+});

@@ -210,6 +210,23 @@ describe("CliFormat.flag", () => {
 		}),
 	);
 
+	it.effect("an alias default never widens the value's type to the alias: it stays the canonical format", () =>
+		Effect.gen(function* () {
+			// #1464: `default: "text"` was an inference site for the custom-format parameter, so the flag was typed
+			// `Flag<"json" | "auto" | "text">` and callers normalised a value that could never be "text".
+			const canonical: Flag.Flag<"json" | "auto"> = CliFormat.flag(["json"], {
+				aliases: { text: "auto" },
+				default: "text",
+			});
+			// @ts-expect-error an alias is not one of the values
+			const widened: Flag.Flag<"text"> = canonical;
+			assert.isDefined(widened);
+			assert.strictEqual((yield* parsed(canonical, [])).seen, "auto");
+			assert.strictEqual((yield* parsed(canonical, ["--format", "text"])).seen, "auto");
+			assert.strictEqual((yield* parsed(canonical, ["--format=text"])).seen, "auto");
+		}),
+	);
+
 	it.effect("a custom format is offered and yielded as itself", () =>
 		Effect.gen(function* () {
 			const flag = CliFormat.flag(["json"], { custom: ["mermaid", "dot"], default: "mermaid" });

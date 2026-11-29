@@ -123,6 +123,20 @@ describe("confineRelativeResult", () => {
 		assert.deepStrictEqual(confineRelativeResult("/", "x"), Result.succeed("/x"));
 	});
 
+	it("refuses the base itself by default and accepts it, verbatim, under allowBase", () => {
+		for (const candidate of ["", ".", "./", "og/..", "og\\.."]) {
+			const refusedByDefault = confineRelativeResult(BASE, candidate);
+			assert.isTrue(Result.isFailure(refusedByDefault) && refusedByDefault.failure.reason === "empty", candidate);
+			const refusedExplicitly = confineRelativeResult(BASE, candidate, { allowBase: false });
+			assert.isTrue(Result.isFailure(refusedExplicitly) && refusedExplicitly.failure.reason === "empty", candidate);
+			assert.deepStrictEqual(confineRelativeResult(BASE, candidate, { allowBase: true }), Result.succeed(BASE));
+		}
+		assert.deepStrictEqual(confineRelativeResult("", ".", { allowBase: true }), Result.succeed(""));
+		// It admits the base, nothing wider.
+		const climbing = confineRelativeResult(BASE, "..", { allowBase: true });
+		assert.isTrue(Result.isFailure(climbing) && climbing.failure.reason === "traversal");
+	});
+
 	it("an empty base yields the normalised relative path alone", () => {
 		assert.deepStrictEqual(confineRelativeResult("", "og\\./x"), Result.succeed("og/x"));
 	});
@@ -140,6 +154,13 @@ describe("confineRelative", () => {
 	it.effect("succeeds with the joined path", () =>
 		Effect.gen(function* () {
 			assert.strictEqual(yield* confineRelative(BASE, "og/card.png"), "/srv/site/og/card.png");
+		}),
+	);
+
+	it.effect("passes allowBase through", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* confineRelative(BASE, ".", { allowBase: true }), BASE);
+			assert.strictEqual((yield* Effect.flip(confineRelative(BASE, "."))).reason, "empty");
 		}),
 	);
 

@@ -264,7 +264,10 @@ which no walk calls: it serves the caller's own reads beside a walk.
   `realPath` is physical, so the `out/../passwd` cases catch a walker that
   collapses `..` itself, but NOT one that hands the whole path to a
   lexical-first `realPath` — no memfs volume behaves that way. Unresolvable
-  is refused, the base itself is `empty`, a relative base dies.
+  is refused — `unresolvable` for the candidate, `baseUnresolvable` for the
+  base, never merged back into one reason (#1470) — the base itself is
+  `empty` unless `allowBase` opts in (the lexical `confineRelative` takes
+  the same `ConfineOptions`), and a relative base dies.
 - **`NotFound` from `realPath` is never proof of absence.** A dangling link
   answers it too, and a write through one creates the target wherever it
   points. Every not-found segment is re-asked with `Present` (`lstat`); only

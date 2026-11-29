@@ -233,7 +233,8 @@
 		"UnknownPackageError": "changeset names a package missing from the workspace",
 		"VersionType": "decode a bump, major minor patch or none, changelog contract",
 		"VersioningCheck": "pnpm change check, committed versions against epic bands and fixed groups",
-		"VersioningError": "pnpm refuses a release plan, maxBump exceeded, epic band, ignored package, pnpm error code"
+		"VersioningError": "pnpm refuses a release plan, maxBump exceeded, epic band, ignored package, pnpm error code",
+		"ChangesetRenderError": "changeset render refused, invalid release name or type, text would not parse back"
 	},
 	"cli": {
 		"CLI_VERSION": "the effected command's own version, replaced at build, what effected --version prints",
@@ -513,7 +514,8 @@
 		"GitFile": "parse a worktree or submodule .git pointer file, gitdir line, no spawn",
 		"GitFileParseError": "text is not a gitfile, missing gitdir prefix or empty path",
 		"UpstreamBranch": "the current branch's upstream remote and branch, gone when deleted",
-		"GitVersion": "parse git version output, compare git versions, check git is at least a floor"
+		"GitVersion": "parse git version output, compare git versions, check git is at least a floor",
+		"GitRemoteIdentity": "canonical repository key, compare remotes across https ssh scp forms, dedupe remotes"
 	},
 	"github-actions": {
 		"Action": "run an action's main/pre/post entry point, compose the runtime, set exit code on failure",
