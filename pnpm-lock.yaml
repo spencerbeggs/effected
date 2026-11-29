@@ -1409,6 +1409,9 @@ importers:
       '@effected/kit':
         specifier: workspace:*
         version: link:../kit
+      '@effected/testing':
+        specifier: workspace:*
+        version: link:../testing
       '@effected/workspaces':
         specifier: workspace:*
         version: link:../workspaces

@@ -5,12 +5,22 @@ const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xd
 
 /** Terminal punctuation, then any closing quotes or brackets: the part already ends a sentence. */
 const SENTENCE_END = /[.!?…]["'”’)\]}»]*$/u;
-/** A clause separator left dangling at the end of a part, replaced by the period. */
-const DANGLING = /\s*[,;:]+$/;
+/** The clause separators left dangling at the end of a part, replaced by the period. */
+const SEPARATORS = ",;:";
 
+const isWhitespace = (char: string): boolean => char.trim() === "";
+
+/**
+ * Ends a part as a sentence. The dangling separators, and the whitespace before them, are removed with a backward
+ * scan, never `/\s*[,;:]+$/`: an unanchored pattern retries from every separator in a run that does not reach the
+ * end, so a long run cost time quadratic in its length.
+ */
 const endSentence = (part: string): string => {
 	if (SENTENCE_END.test(part)) return part;
-	const stripped = part.replace(DANGLING, "");
+	let end = part.length;
+	while (end > 0 && SEPARATORS.includes(part.charAt(end - 1))) end--;
+	if (end < part.length) while (end > 0 && isWhitespace(part.charAt(end - 1))) end--;
+	const stripped = part.slice(0, end);
 	return stripped === "" ? part : `${stripped}.`;
 };
 
