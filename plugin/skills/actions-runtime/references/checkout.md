@@ -100,7 +100,8 @@ for anything else, and an empty value takes the stock in-code default, which for
 `checkout` requires `Scope`, `Git`, `FileSystem`, `Path`, `ChildProcessSpawner`,
 `SecureRandom`, `ActionEnvironment`, `ActionOutputs`, `ActionState` and
 `ActionLogger`. `Action.run` already provides all but `Git`: add `Git.layer` as the
-extra layer. The repository's object format and default branch come from a client the
+extra layer. `Git.layer` itself needs `ChildProcessSpawner`, `FileSystem` and `Path`,
+which `Action.run`'s platform layer supplies; never provide them to a `Git` call. The repository's object format and default branch come from a client the
 checkout builds from its own token against its own server (a GHES `serverUrl` derives
 the API base from it), as the stock action does; a `GitHubClient` provided in the
 program is used only when the checkout has no token (an `Ssh` auth without one).

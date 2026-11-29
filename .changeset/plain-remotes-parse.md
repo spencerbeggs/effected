@@ -4,13 +4,34 @@
 
 ## Breaking Changes
 
+### `Git.layer` requires `FileSystem` and `Path`
+
+`Git.layer` is now `Layer<Git, never, ChildProcessSpawner | FileSystem | Path>`, and every member's `R` is `never`. The layer resolves the platform services once, so `workTreeState`, `submoduleState`, `mergeFastForward`, `infoExcludeList` and `infoExcludeAdd` no longer ask for `FileSystem | Path` per call. A layer graph that provides `Git.layer` with a spawner alone no longer builds; `NodeServices.layer` from `@effect/platform-node` provides all three. Remove any provide you wrapped around one of those calls. An `Effect.provide(context)` of a context captured outside a `Git.withRunOptions` scope also replaces that scope's run options, `untrusted` included, with no error; `withRunOptions` and `layerRunOptions` now say so, and `Effect.provideService` is the way to provide one service.
+
+```ts
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Git } from "@effected/git";
+import { Effect } from "effect";
+
+const program = Effect.gen(function* () {
+  const git = yield* Git;
+  return yield* git.workTreeState("/work/docs");
+});
+
+Effect.runPromise(program.pipe(Effect.provide(Git.layer), Effect.provide(NodeServices.layer)));
+```
+
+### `GitCommand.lsFiles` passes `-v`
+
+`GitCommand.lsFiles` builds `git ls-files --stage -v -z`, so each entry starts with git's one-letter status tag. Code that spawns the invocation itself and parses its output, or pins its argv, must read the tag first. `Git.lsFiles` parses it into the new `LsFilesEntry.skipWorktree` and `assumeUnchanged` fields, which default to `false` in the constructor.
+
 ### `sparseCheckoutSet` returns what it left behind
 
 `Git.sparseCheckoutSet` succeeds with a `SparseCheckoutSetResult` instead of `void`. git never refuses a reapply: a tracked file with local changes outside the new patterns, and a directory holding untracked files, are kept with a warning and exit 0. The result lists them as `leftBehind` and `untrackedDirectories`. Code that ignored the old `void` keeps working; read the result to tell a clean reapply from one that left paths on disk.
 
 ### `GitShape` gains required members
 
-`GitShape` now requires `clone`, `aheadBehind`, `followState`, `infoExcludeList`, `infoExcludeAdd`, `sparseCheckoutList`, `workTreeState`, `submoduleState` and `mergeFastForward`. A hand-written `GitShape` (a test double built with `Layer.succeed(Git, { ... })`) no longer type-checks until it supplies them.
+`GitShape` now requires `clone`, `aheadBehind`, `followState`, `infoExcludeList`, `infoExcludeAdd`, `sparseCheckoutList`, `workTreeState`, `submoduleState`, `mergeFastForward`, `ignoredFiles` and `gitDir`. A hand-written `GitShape` (a test double built with `Layer.succeed(Git, { ... })`) no longer type-checks until it supplies them.
 
 ### `ext::` and `fd::` are refused by default where an address comes from the caller
 
@@ -53,7 +74,7 @@ A first segment with no `.`, `:` or bracket reads as a shorthand owner, so write
 
 ### Refuse decorated text and short paths
 
-`GitRemote.identity` and `parseIdentity` take two more options. `strict: true` refuses text it would otherwise normalise: an empty path segment (`//` anywhere, or more than one trailing `/`), a trailing `/` on shorthand or scheme-less text, a name that is only `.git`, or one ending in more than one `.git`. One trailing `/` on a URL or scp form, such as `https://github.com/a/b/`, is accepted, as git accepts it. `minSegments` gives `none` for a path with fewer segments, and throws a `RangeError` for a value that is not a non-negative integer. Without either option the result is unchanged.
+`GitRemote.identity` and `parseIdentity` take two more options. `strict: true` refuses text it would otherwise normalise: an empty path segment (`//` anywhere, or more than one trailing `/`), a trailing `/` on shorthand text, a name that is only `.git`, or one ending in more than one `.git`. One trailing `/` on a URL or scp form, such as `https://github.com/a/b/`, or on scheme-less `host/path` text, is accepted, as git accepts it. `minSegments` gives `none` for a path with fewer segments, and throws a `RangeError` for a value that is not a non-negative integer. Without either option the result is unchanged.
 
 ```ts
 import { GitRemote } from "@effected/git";
@@ -74,8 +95,8 @@ GitRemote.parseIdentity("https://github.com/owner/name/", { strict: true });
 
 - `clone(cwd, { url, directory, depth?, branch?, noCheckout?, sparse?, filter? })`.
 - `aheadBehind(cwd, left, right)`, answering an `AheadBehind` with `ahead` and `behind` counts.
-- `infoExcludeList(cwd)` and `infoExcludeAdd(cwd, pattern)` read and extend the checkout's `info/exclude`, resolving the file correctly in a linked worktree or a submodule. The add is idempotent, answers whether it wrote the line, and replaces the file atomically through `@effected/files`. These two need `FileSystem` and `Path` in `R`.
-- `sparseCheckoutList(cwd)`, answering a `SparseCheckoutState`. Sparse checkout off is `{ enabled: false, cone: false, patterns: [] }`, not a failure. Right after a sparse `clone` it is `{ enabled: true, cone: true, patterns: [] }`, which means the files at the root only.
+- `infoExcludeList(cwd)` and `infoExcludeAdd(cwd, pattern)` read and extend the checkout's `info/exclude`, resolving the file correctly in a linked worktree or a submodule. The add is idempotent, answers whether it wrote the line, and replaces the file atomically through `@effected/files`.
+- `sparseCheckoutList(cwd)`, answering a `SparseCheckoutState`. Sparse checkout off is `{ enabled: false, cone: false, patterns: [] }`, not a failure. In cone mode `patterns` is canonical: trailing `/` stripped, deduplicated and sorted, so two selections compare directly. Right after a sparse `clone` it is `{ enabled: true, cone: true, patterns: [] }`, which means the files at the root only.
 - `submoduleAdd` takes `branch` and `name` options.
 
 The network members (`clone`, `fetch`, `lsRemote`, `submoduleAdd` and the rest) classify an authentication, not-found or unreachable failure as `GitCommandError.access` (`"authentication"`, `"not-found"` or `"unreachable"`), and none of them prompt for credentials. An HTTP 403 counts as `"authentication"`, like a 401. A TLS failure (a broken certificate or an intercepting proxy) carries no `access`, so it stays a visible error rather than reading as an offline remote.
@@ -98,9 +119,9 @@ const program = Effect.gen(function* () {
 
 ### Decide whether a checkout is safe to move
 
-`workTreeState(cwd)` answers a `WorkTreeState`: the branch, the `HEAD` commit, the upstream with its ahead and behind counts (or `gone: true`), and whether anything is staged, unstaged, unmerged or untracked. It also reports `operation` (`"merge"`, `"rebase"`, `"cherry-pick"`, `"revert"` or `"bisect"`) when the checkout is stopped in the middle of one. A rebase stopped at an `edit` step is detached and clean, so `operation` is the only field that tells it from a submodule at its pin. `submoduleState(cwd, path)` answers an `Option` of `SubmoduleState` for one registered submodule. `mergeFastForward(cwd, ref)` runs `git merge --ff-only` with no fetch. It fails as `FastForwardRefusedError` (`histories: "diverged"` or `"unrelated"`) when it cannot fast-forward, and as `OperationInProgressError` before anything moves when the checkout is mid-operation. Both members read git's state files, so they need `FileSystem` and `Path`.
+`workTreeState(cwd)` answers a `WorkTreeState`: the branch, the `HEAD` commit, the upstream with its ahead and behind counts (or `gone: true`), and whether anything is staged, unstaged, unmerged or untracked. It also reports `operation` (`"merge"`, `"rebase"`, `"cherry-pick"`, `"revert"` or `"bisect"`) when the checkout is stopped in the middle of one. A rebase stopped at an `edit` step is detached and clean, so `operation` is the only field that tells it from a submodule at its pin. `submoduleState(cwd, path)` answers an `Option` of `SubmoduleState` for one registered submodule. `mergeFastForward(cwd, ref)` runs `git merge --ff-only` with no fetch. It fails as `FastForwardRefusedError` (`histories: "diverged"` or `"unrelated"`) when it cannot fast-forward, and as `OperationInProgressError` before anything moves when the checkout is mid-operation. Both members read git's state files through the `FileSystem` and `Path` that `Git.layer` was built with.
 
-`followState(cwd, { branch?, offline? })` answers what the checkout follows on `origin` and how far `HEAD` is from it, as `Option` of `FollowState` (`following`, `ahead`, `behind`). The branch it follows is `branch`, else `origin/HEAD`, else the checked-out branch, else the remote's own `HEAD`. The last one is a network read, which `offline: true` skips. It works on a detached `HEAD`. It answers `none` when no branch can be named, and fails with `UnknownRefError` when the branch's remote-tracking ref was never fetched.
+`followState(cwd, { branch?, offline? })` answers what the checkout follows on `origin` and how far `HEAD` is from it, as `Option` of `FollowState`. That is a union on a `fetched` tag: `FollowStateFetched` (`following`, `ahead`, `behind`) when the remote-tracking ref exists, and `FollowStateUnfetched` (`following`, no counts) when the branch was never fetched. The branch it follows is `branch`, else `origin/HEAD`, else the checked-out branch, else the remote's own `HEAD`. The last one is a network read, which `offline: true` skips. It works on a detached `HEAD`, and it answers `none` when no branch can be named.
 
 ```ts
 import { Git } from "@effected/git";
@@ -132,6 +153,8 @@ Every member, read or write, runs with:
 - a repository-set `core.gitProxy` neutralised.
 
 Read-only members also keep `git status` and the diffs from running git inside a submodule's checkout.
+
+Two more pins cover fetches. A repository-set `core.alternateRefsCommand` is put back to yours, or to `true`. A `fetch` or `pull` with no recursion choice of its own gets `--no-recurse-submodules`, because a recursing fetch runs git inside each submodule under that submodule's own configuration. Pass `recurseSubmodules` to `fetch`, `fetchAny` or `pull` and your choice stands. The mode does not vet the address `submoduleUpdate` with `init` clones a submodule from beyond the `ext::` and `fd::` pins; compare `submodule.<name>.url` with `.gitmodules` before an update you do not trust.
 
 A driver your global config defines, such as git-lfs, keeps your commands, so `add`, `commit` and a fast-forward still filter. A driver that only the repository's config defines is emptied on writes too: run those members outside the mode where you need that filter. The mode leaves credential helpers, `url.*.insteadOf`, `core.sshCommand` (which the kit reads to build its own ssh pin) and a recursed submodule's own configuration alone.
 
@@ -218,7 +241,62 @@ const program = Effect.gen(function* () {
 Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestLayer)));
 ```
 
+### Read more of a checkout
+
+- `ignoredFiles(cwd, { relative?, directory? })` lists the untracked paths git ignores. `directory: true` lists a wholly ignored directory once, as `<dir>/`.
+- `gitDir(cwd)` answers the absolute repository directory this checkout uses: `.git`, `.git/worktrees/<name>` or `.git/modules/<name>`.
+- `GitCommandError.refusal` is git's own refusal line, the last `fatal:`, `error:` or `ssh:` line of `stderr`, passing over the transport trailers when an earlier line says why.
+- `fetch`, `fetchAny` and `pull` take `recurseSubmodules` (`true`, `"on-demand"` or `false`), typed as `GitRecurseSubmodules`.
+
+```ts
+import { Git } from "@effected/git";
+import { Effect } from "effect";
+
+const program = Effect.gen(function* () {
+  const git = yield* Git;
+  const ignored = yield* git.ignoredFiles("/work", { directory: true });
+  yield* git.fetch("/work", { ref: "main", recurseSubmodules: false }).pipe(
+    Effect.catchTag("GitCommandError", (error) => Effect.logWarning(error.refusal ?? error.message)),
+  );
+  return ignored;
+});
+```
+
+### Redact free text and compare local remotes
+
+`GitRemote.redactText(text)` masks every credential in text that holds remote addresses, such as a log line or git's stderr, token by token. `GitRemote.localPath(remote)` answers the path a local remote names, percent-decoding a `file://` URL. `GitRemote.sameLocal(self, that, { base? })` answers whether two local remotes name one directory, resolving both with `FileSystem.realPath`, so it needs `FileSystem | Path`. `GitRemote.equals` still answers `false` for every local remote.
+
+```ts
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { GitRemote } from "@effected/git";
+import { Effect, Option } from "effect";
+
+GitRemote.redactText("fetch https://u:s3cret@github.com/o/r.git failed");
+// "fetch https://<redacted>@github.com/o/r.git failed"
+
+const same = GitRemote.sameLocal(
+  Option.getOrThrow(GitRemote.parse("file:///srv/r.git")),
+  Option.getOrThrow(GitRemote.parse("../r.git")),
+  { base: "/srv/work" },
+).pipe(Effect.provide(NodeServices.layer));
+```
+
+### Inject faults in tests
+
+`GitFixture.faults(handlers)` replaces chosen `Git` members with handlers that receive the original member and the call's arguments, so a test can make one member slow, racy or failing while the rest run for real. It answers `{ wrap, layer }`, and the layer goes at the outermost composition, like the recorder's.
+
+```ts
+import { Git } from "@effected/git";
+import { GitFixture } from "@effected/git/testing";
+import { Effect, Layer } from "effect";
+
+const faults = GitFixture.faults({ refExists: () => Effect.succeed(false) });
+const FaultedGit = faults.layer.pipe(Layer.provide(Git.layer));
+```
+
 ## Bug Fixes
+
+- `configList(cwd, { scope: "worktree" })` answers `[]` when `extensions.worktreeConfig` is on and no `config.worktree` exists yet, instead of failing.
 
 - `GitRemote.identity` gives `none` for a host with an empty dot label, such as `https://./x` or `https://a..b/o/n`, instead of a key that `parseIdentity` would refuse.
 
