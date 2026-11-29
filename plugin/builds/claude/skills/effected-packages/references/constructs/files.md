@@ -9,8 +9,9 @@
 | `AtomicDirectoryError` | Class | `AtomicDirectory.write` could not lay down or promote a directory. | handle an atomic directory write failure, validate clear stage write or promote step failed |
 | `AtomicDirectoryFiles` | TypeAlias | The file set `AtomicDirectory.write` lays down: pairs of a path relative to the directory and the file's content. | |
 | `AtomicFile` | Class | Atomic single-file writes over core `FileSystem` and `Path`. | write a file atomically, temp then rename, keep or replace a symlink, keep permissions, read text keeping a BOM for a round trip |
+| `AtomicFileAbsent` | Interface | The answer of `AtomicFile.checkReadable` under `links: "resolve"` for a target that does not exist and would resolve inside the root. | |
 | `AtomicFileConfineOptions` | Interface | Options for `AtomicFile.checkConfined`: the confinement half of `AtomicFileOptions`. | |
-| `AtomicFileConfinement` | TypeAlias | The answer of `AtomicFile.checkConfined` and `AtomicFile.checkReadable`: the write or read would act on `path`, or it would be refused. | |
+| `AtomicFileConfinement` | TypeAlias | The answer of `AtomicFile.checkConfined` and `AtomicFile.checkReadable`: the write or read would act on `path`, or it would be refused. `checkReadable` under `links: "resolve"` has a third answer for an absent target, `AtomicFileAbsent`. | |
 | `AtomicFileOptions` | Interface | Options for `AtomicFile.write`. | replace a symlink atomically, follow or replace a symlinked target, untrusted checkout |
 | `AtomicFileParentsOptions` | Interface | Options for `AtomicFile.makeParents`. | |
 | `AtomicFileReadOptions` | Interface | Options for `AtomicFile.readText`. | |

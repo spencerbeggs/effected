@@ -505,7 +505,7 @@
 		"ShallowHistoryError": "commit that added a file is behind a shallow clone boundary, deepen or unshallow to find it",
 		"UnknownRefError": "a ref or ref range does not resolve to an object in the repository",
 		"WorktreeEntry": "one working tree from git worktree list, path head branch detached bare locked prunable",
-		"GitRemote": "parse, format and redact git remote urls, scp addresses and paths, repository path",
+		"GitRemote": "parse, format and redact git remote urls, repository identity key, shorthand owner/name",
 		"GitRemotePath": "a remote given as a filesystem path",
 		"GitRemoteScp": "a remote in scp-like user at host colon path form",
 		"GitRemoteTransport": "a remote routed through a transport helper, double-colon address",
@@ -1047,7 +1047,7 @@
 		"main": "run the effected-mcp server over stdio, the effected-mcp bin entry, a carrier bin shim passes its distribution"
 	},
 	"memfs": {
-		"MemoryFileSystem": "in-memory FileSystem test double, seed files, inject faults, inspect writes, sync and promises ports, case-insensitive volume",
+		"MemoryFileSystem": "in-memory FileSystem test double, seed files, inject faults, inspect writes, spy on or record calls, case-insensitive volume",
 		"MemoryFileSystemErrnoError": "node-shaped thrown error, fail a port fault like node:fs",
 		"MemoryFileSystemHandle": "one volume every view, assert after the run, sync setup mutators, fault the ports, emit watch events, count watchers",
 		"MemoryFileSystemFileFaults": "fault an opened file handle, fail writes on one file, decorate the File open returns",
@@ -1183,7 +1183,7 @@
 		"PnpmMatcher": "match peerDependencyRules ignoreMissing or allowAny lists, compile pnpm name patterns with negation",
 		"PnpmNpmConfig": "registry and proxy pnpm view uses, pnpm-workspace.yaml registry, httpsProxy, behind a proxy",
 		"PnpmSettings": "read pnpm effective settings, pnpm config get precedence, minimumReleaseAge, which source set a value",
-		"PnpmSettingsCatalog": "every pnpm 12 setting, per-setting schema, where it may be set, typed read",
+		"PnpmSettingsCatalog": "every pnpm 12 setting, schema, docs link, plain summary, workspace-file keys, typed read",
 		"PnpmSettingsError": "unreadable, non-yaml or non-mapping pnpm settings file",
 		"PnpmSettingsLoadOptions": "where to read pnpm settings from: cwd, environment, platform, home, global config dir",
 		"PnpmWorkspaceFile": "edit pnpm-workspace.yaml keeping comments and style, write catalogs or settings as targeted edits, canonical key order",

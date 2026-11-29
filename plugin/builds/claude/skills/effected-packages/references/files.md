@@ -6,7 +6,7 @@
 
 ```ts
 import { AtomicDirectory, AtomicFile } from "@effected/files";
-import type { AtomicFileOptions } from "@effected/files";
+import type { AtomicFileAbsent, AtomicFileConfinement, AtomicFileOptions, AtomicFileReadRefusalReason } from "@effected/files";
 ```
 
 ## Core API
@@ -21,6 +21,23 @@ import type { AtomicFileOptions } from "@effected/files";
 | a regular file or absent | replaced or created atomically | the same |
 
 Pass `{ links: "replace" }` from a tool writing into a checkout nobody has reviewed: under `"follow"`, a committed `config.json -> ~/.ssh/authorized_keys` makes a mutating command overwrite the outside file. Keep `"follow"` for a dotfile a user links in on purpose.
+
+## Confinement: `confineTo`, the checks and the read
+
+- **`AtomicFile.write(target, content, { confineTo, links? })`** refuses a target outside the root, under a linked directory, whose directory resolves elsewhere, or that is a link (unless `links: "replace"`; `"follow"` with `confineTo` is a defect), re-checking before the temp's `open`, the `chmod` and the `rename`. A refusal is a `PlatformError` tagged `PermissionDenied` with `module: "AtomicFile"`. **`AtomicFile.makeParents(target, { confineTo })`** creates the missing directories one level at a time under the same rule.
+- **`AtomicFile.checkConfined(target, { confineTo, links? })`** → `Effect<AtomicFileConfinement>`: the write's rule as data, writing nothing. `Confined { path, wouldResolve? }` or `Refused { reason, description, path, root, target?, resolved?, wouldResolve? }`, where `reason` is an `AtomicFileRefusalReason` (`"outside" | "linked-directory" | "resolved-elsewhere" | "linked-target"`) and `description` equals the write's error text.
+- **`AtomicFile.readText(target, { confineTo?, links? })`** → `Effect<AtomicFileText>` (`{ text, bom }`), decoded as fatal UTF-8 that keeps a leading BOM as `U+FEFF`; invalid UTF-8 fails `InvalidData`. Under `confineTo` a link at the target is refused (a read has no link to replace) and the check runs again after the read. `links: "resolve"` (only with `confineTo`) judges by real paths instead: links are followed, and the real target must be strictly inside the real root, checked again after the read.
+- **`AtomicFile.checkReadable(target, { confineTo, links? })`** is the read's check, its `reason` an `AtomicFileReadRefusalReason` (the four above plus `"resolves-outside"`). Its return type is `AtomicFileConfinement<AtomicFileReadRefusalReason> | AtomicFileAbsent`: match all three tags.
+
+**Absent targets are placed, not guessed** — `wouldResolve` is where a target that does not exist yet would land: the real path of its nearest existing ancestor joined with the missing segments, a dangling link on the way followed by its link text.
+
+| Answer | `wouldResolve` |
+| --- | --- |
+| `Confined` | present (equal to `path`) exactly when nothing exists at the target; absent when an entry is there, a link under `links: "replace"` included |
+| `Refused` | present when `resolved` is absent and the walk succeeds (a link cycle or a file where a directory is expected leaves it absent) |
+| `AtomicFileAbsent` `{ _tag: "Absent", wouldResolve, root }` | `checkReadable` under `links: "resolve"` only: the missing target would land strictly inside the root |
+
+Under `links: "resolve"` a missing target that would land outside the root — a dangling link out, or a missing file under a directory that links out — is the `"resolves-outside"` refusal (`target` and `wouldResolve` both the landing, no `resolved`), and `readText` refuses it as `PermissionDenied`, not `NotFound`. A missing target that lands inside fails `readText` with the resolve's own `NotFound`; only the check answers `Absent`. Compare `wouldResolve` with `root` as you would `resolved` to tell a file you may create from one behind a link out. Every answer is a snapshot: a write still refuses or follows by its own rule.
 
 ## Usage
 

@@ -18,7 +18,7 @@ the consumer's platform layer.
 
 ```ts
 import { Git, GitCommand, GitConfig, GitFile, GitVersion, Gitmodules, GitRemote, TreeIdentity, UpstreamBranch } from "@effected/git";
-import type { GitConfigScope, GitInvocation, GitRunOptions, GitLocateOptions, GitRemoteForm, GitShape, TreeRelation } from "@effected/git";
+import type { GitConfigScope, GitInvocation, GitRunOptions, GitLocateOptions, GitRemoteForm, GitRemoteIdentityOptions, GitRemoteParseIdentityOptions, GitShape, TreeRelation } from "@effected/git";
 ```
 
 Single entrypoint; no subpaths.
@@ -151,6 +151,31 @@ that an `@` in a URL path is read as userinfo and the host is lost.
 `GitRemote.repositoryPath(remote)` is the display path (`o/n` for both
 `https://github.com/o/n.git/` and `git@host:o/n.git`) — not a canonical key:
 case is untouched and the host is dropped.
+
+**`GitRemote.identity(remote, { foldCase? })`** → `Option<GitRemoteIdentity>`
+is the canonical key for "same repository" (`host/path`: host lowercased,
+`www.` dropped before a known forge, user and port dropped, leading and
+trailing `/`s and `.git` suffixes stripped; `None` for a path form or a
+non-network scheme). `foldCase` is `"known-hosts"` (default: the path is
+lowercased only on `github.com`, `gitlab.com` and `bitbucket.org`) or
+`"always"` (lowercased on every host, for a key such as a config key that
+must not differ by case). `GitRemote.equals(a, b)` (dual) asks whether two
+remotes have one key, under the default `foldCase`. `identity` takes an
+optional second parameter, so wrap it in a lambda rather than passing it
+point-free: `remotes.map(GitRemote.identity)` hands `map`'s index in as
+`options` and is a type error — write `remotes.map((r) => GitRemote.identity(r))`.
+
+**`GitRemote.parseIdentity(text, { defaultHost?, foldCase? })`** →
+`Option<GitRemoteIdentity>` is the key of text written in a config file,
+where repositories appear in forms git does not accept as a network remote:
+a remote (exactly `identity`'s answer for what `parse` reads), a bracketed
+`[::1]/a/b`, scheme-less `host/path` (`github.com/o/n`, recognised by a `.`,
+`:` or bracket in the first segment), or shorthand `owner/name` on
+`defaultHost` (`None` without one). A key round-trips:
+`parseIdentity(key, options)` gives the key back when its host holds a `.` or
+is bracketed. Blind spot: a dotless host written scheme-less (`localhost/o/n`)
+reads as a shorthand owner, so write such a host as a URL. Text starting `/`
+is a local path and gives `None`; the input is not trimmed.
 
 **`parse` does not trim; trim first unless the value came through git.**
 Whitespace is part of the address to git too (`" https://h"` fails with

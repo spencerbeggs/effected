@@ -25,7 +25,7 @@
 | `PnpmSettingOrigin` | TypeAlias | Where a setting's value came from, highest precedence first: a `pnpm_config_*` / `PNPM_CONFIG_*` environment variable, the workspace's `pnpm-workspace.yaml`, or pnpm's global `config.yaml`. | |
 | `PnpmSettingType` | TypeAlias | The decoded type of a setting in `PnpmSettingsCatalog.entries`. | from `@effected/pnpm/settings` |
 | `PnpmSettings` | Class | pnpm's effective settings: the values `pnpm config get <key>` reports for a pnpm setting, merged from the sources pnpm reads with pnpm's precedence. | read pnpm effective settings, pnpm config get precedence, minimumReleaseAge, which source set a value |
-| `PnpmSettingsCatalog` | Class | Every setting pnpm 12 reads, as data, and a typed read of one setting from `PnpmSettings`. | from `@effected/pnpm/settings` — every pnpm 12 setting, per-setting schema, where it may be set, typed read |
+| `PnpmSettingsCatalog` | Class | Every setting pnpm 12 reads, as data, and a typed read of one setting from `PnpmSettings`. | from `@effected/pnpm/settings` — every pnpm 12 setting, schema, docs link, plain summary, workspace-file keys, typed read |
 | `PnpmSettingsError` | Class | A pnpm settings file could not be used. | unreadable, non-yaml or non-mapping pnpm settings file |
 | `PnpmSettingsLoadOptions` | Interface | Options for `PnpmSettings.load`. | where to read pnpm settings from: cwd, environment, platform, home, global config dir |
 | `PnpmSettingsSource` | Interface | One YAML settings file for `PnpmSettings.fromSourcesResult`: its text and, for errors and `PnpmSettings.files`, where it came from. | |

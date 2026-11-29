@@ -5,7 +5,7 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `MemoryFileSystem` | Class | An in-memory implementation of core Effect's `FileSystem` service: an isolated virtual POSIX volume — files, directories, symlinks, hard links, open descriptors, temporary resources, globbing, watching — behind the standard `FileSystem.FileSystem` key. | in-memory FileSystem test double, seed files, inject faults, inspect writes, sync and promises ports, case-insensitive volume |
+| `MemoryFileSystem` | Class | An in-memory implementation of core Effect's `FileSystem` service: an isolated virtual POSIX volume — files, directories, symlinks, hard links, open descriptors, temporary resources, globbing, watching — behind the standard `FileSystem.FileSystem` key. | in-memory FileSystem test double, seed files, inject faults, inspect writes, spy on or record calls, case-insensitive volume |
 | `MemoryFileSystemCall` | TypeAlias | One `FileSystem` member call as a `MemoryFileSystemRecorder` saw it: the member, its real arguments, and the path arguments among them. | |
 | `MemoryFileSystemDirent` | Interface | A directory entry as `readdir(path, { withFileTypes: true })` answers it. Literal: a symbolic link is a symbolic link, never its target's kind. | readdir withFileTypes entry from the promises port |
 | `MemoryFileSystemErrnoError` | TypeAlias | The error a synchronous `node:fs` call throws: an `Error` carrying `code`, `syscall` and — for a path-based syscall — `path`, with node's message format (`"ENOENT: no such file or directory, open '/x'"`). Built by `MemoryFileSystem.errno`. | node-shaped thrown error, fail a port fault like node:fs |
@@ -15,6 +15,7 @@
 | `MemoryFileSystemFaultsFactory` | TypeAlias | The factory form of `MemoryFileSystemFaults`: called with the filesystem being wrapped, it returns the fault map. Accepted wherever a fault map is. | |
 | `MemoryFileSystemFileFaults` | TypeAlias | The override map for `MemoryFileSystem.wrapFile`: per member of a `FileSystem.File`, a handler returning a replacement `Effect` or `undefined` to delegate to the wrapped file, or a `MemoryFileSystemTransientFault`. | fault an opened file handle, fail writes on one file, decorate the File open returns |
 | `MemoryFileSystemHandle` | Interface | A synchronously built memory volume with every view over it: the `FileSystem` service, the inspection `MemoryFileSystemVolume`, a stable layer, the two read-only ports, and synchronous mutators — for Promise-style suites that never touch `Effect`. | one volume every view, assert after the run, sync setup mutators, fault the ports, emit watch events, count watchers |
+| `MemoryFileSystemOnCall` | TypeAlias | The callback `MemoryFileSystem.spiesWith` runs on every `FileSystem` member call, and `MemoryFileSystemRecorderOptions.onCall` runs before each call is recorded. | |
 | `MemoryFileSystemOptions` | Interface | Options shared by every seeded constructor. | seed root, case-insensitive volume, inject faults at build |
 | `MemoryFileSystemPortOptions` | Interface | Options for a synchronous port built over a volume. | configure faults on a sync or promises port, win32 drive-letter path spelling |
 | `MemoryFileSystemPortStats` | Interface | The stats a `MemoryFileSystemSyncFileSystem` `stat`/`lstat` answers — the `node:fs` `Stats` subset a port consumer reads. | stat result for an injected port, file directory symlink checks |
@@ -22,6 +23,7 @@
 | `MemoryFileSystemPromisesFileSystem` | Interface | The read-only `node:fs/promises` subset an injected async walker needs, as `MemoryFileSystem.promisesFileSystem` exposes it over a volume. | test double for injected fs/promises walker, readdir withFileTypes |
 | `MemoryFileSystemReadFileEncoding` | TypeAlias | The encodings `MemoryFileSystemPromisesFileSystem.readFile` accepts: UTF-8, spelled either way, bare or as node's `{ encoding }` options object. | |
 | `MemoryFileSystemRecorder` | Interface | A call trace over a `FileSystem`, built by `MemoryFileSystem.recorder`: a spy on every member that appends one `MemoryFileSystemCall` per execution. | |
+| `MemoryFileSystemRecorderOptions` | Interface | Options for `MemoryFileSystem.recorder`. | |
 | `MemoryFileSystemSeed` | Interface | A volume seed: absolute POSIX paths mapped to seed entries. | |
 | `MemoryFileSystemSeedDirectory` | Interface | A seed entry describing a directory — built with `MemoryFileSystem.directory`. The only way a seed can express an *empty* directory, and the way a directory receives an initial permission mode. | |
 | `MemoryFileSystemSeedEntry` | TypeAlias | One value in a `MemoryFileSystemSeed`: plain file contents (`string \| Uint8Array`, unchanged from the original seed shape), or a tagged entry describing a file with a mode, a directory, a symbolic link, or a special entry (device, FIFO, socket). | |
