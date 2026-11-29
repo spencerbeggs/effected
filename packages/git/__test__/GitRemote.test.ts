@@ -480,6 +480,80 @@ describe("GitRemote.identity and equals", () => {
 		}
 	});
 
+	// Every row is an existing identity result above; neither new option may move it.
+	const DEFAULTS: ReadonlyArray<readonly [string, string | undefined]> = [
+		["https://github.com/o/n.git/", "github.com/o/n"],
+		["git@GITLAB.com:Group/Sub/Repo.GIT", "gitlab.com/group/sub/repo"],
+		["https://Git.Example.com/Team/Repo.git", "git.example.com/Team/Repo"],
+		["host:/srv/r.git", "host/srv/r"],
+		["ssh://host//srv/r.git/", "host/srv/r"],
+		["https://h/o/n.git.git/", "h/o/n"],
+		["https://h/o/n.git/.git", "h/o/n"],
+		["https://example.com/a", "example.com/a"],
+		["https://h/.git", undefined],
+		["https://h/o//n", undefined],
+		["https://./x", undefined],
+		["/srv/repo.git", undefined],
+	];
+
+	it("is unchanged with no options, an empty options object, or strict false", () => {
+		for (const [raw, expected] of DEFAULTS) {
+			const want = expected === undefined ? Option.none() : Option.some(expected);
+			assert.deepStrictEqual(GitRemote.identity(parsed(raw)), want, raw);
+			assert.deepStrictEqual(GitRemote.identity(parsed(raw), {}), want, raw);
+			assert.deepStrictEqual(GitRemote.identity(parsed(raw), { strict: false }), want, raw);
+			assert.deepStrictEqual(GitRemote.identity(parsed(raw), { minSegments: 0 }), want, raw);
+		}
+	});
+
+	it("under strict, refuses empty segments and extra .git, and strips one .git", () => {
+		const strict = (raw: string) => GitRemote.identity(parsed(raw), { strict: true });
+		for (const raw of [
+			"https://h/o/n/",
+			"https://h/o//n",
+			"https://h//o/n",
+			"ssh://host//srv/r.git/",
+			"https://h/o/n.git/",
+			"https://h/o/n.git.git",
+			"https://h/o/n.git/.git",
+			"https://h/o/.git",
+			"https://h/.git",
+			"git@h:o/n.git.git",
+			"git@h:o/",
+		]) {
+			assert.isTrue(Option.isNone(strict(raw)), raw);
+		}
+		assert.deepStrictEqual(strict("https://h/o/n.git"), Option.some("h/o/n"));
+		assert.deepStrictEqual(strict("https://GitHub.com/O/N.GIT"), Option.some("github.com/o/n"));
+		assert.deepStrictEqual(strict("git@h:o/n.git"), Option.some("h/o/n"));
+		// The `/` after the host is a separator, never an empty segment: the scp
+		// form's absolute path still shares the ssh URL's key.
+		assert.deepStrictEqual(strict("host:/srv/r.git"), Option.some("host/srv/r"));
+		assert.deepStrictEqual(strict("ssh://host/srv/r.git"), Option.some("host/srv/r"));
+		// A middle segment ending in .git is a name like any other.
+		assert.deepStrictEqual(strict("https://h/a.git/b"), Option.some("h/a.git/b"));
+	});
+
+	it("gives none below minSegments", () => {
+		const min = (raw: string, minSegments: number) => GitRemote.identity(parsed(raw), { minSegments });
+		assert.isTrue(Option.isNone(min("https://example.com/a", 2)));
+		assert.isTrue(Option.isNone(min("git@example.com:a", 2)));
+		assert.deepStrictEqual(min("https://example.com/a/b", 2), Option.some("example.com/a/b"));
+		assert.isTrue(Option.isNone(min("https://example.com/a/b", 3)));
+		assert.deepStrictEqual(min("https://example.com/a", 1), Option.some("example.com/a"));
+		// Counted on the canonical path: decoration never adds a segment.
+		assert.isTrue(Option.isNone(min("https://example.com/a.git/", 2)));
+	});
+
+	it("dies on a minSegments that is not a non-negative integer, whatever the remote", () => {
+		for (const minSegments of [1.5, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+			for (const raw of ["https://h/o/n", "/srv/repo.git"]) {
+				assert.throws(() => GitRemote.identity(parsed(raw), { minSegments }), RangeError);
+			}
+			assert.throws(() => GitRemote.parseIdentity("owner/name", { minSegments }), RangeError);
+		}
+	});
+
 	it("equals nothing, itself included, when a remote has no identity", () => {
 		const local = parsed("/srv/repo.git");
 		assert.isFalse(GitRemote.equals(local, local));
@@ -488,9 +562,31 @@ describe("GitRemote.identity and equals", () => {
 });
 
 describe("GitRemote.parseIdentity", () => {
-	const okfit = { defaultHost: "github.com", foldCase: "always" } as const;
+	const okfit = { defaultHost: "github.com", foldCase: "always", minSegments: 2, strict: true } as const;
 	const key = (text: string, options?: Parameters<typeof GitRemote.parseIdentity>[1]): Option.Option<string> =>
 		GitRemote.parseIdentity(text, options);
+
+	it("gives what okfit needs for every row of its round-1 probe table (#1480)", () => {
+		const rows: ReadonlyArray<string> = [
+			"a",
+			"a/b/c",
+			"localhost/o/n",
+			"owner/",
+			"owner/name/",
+			"https://example.com/a",
+			"git@example.com:a",
+			"x.y/a",
+			"a.b/c",
+			"https://example.com//a/b",
+			"a/.git",
+			"https://e.com/a/.git",
+			"a/b.git.git",
+			"https://./x",
+		];
+		for (const text of rows) {
+			assert.isTrue(Option.isNone(key(text, okfit)), text);
+		}
+	});
 
 	it("reproduces okfit's RepoIdentity table under okfit's options (#1480)", () => {
 		const rows: ReadonlyArray<readonly [string, string | undefined]> = [
@@ -502,9 +598,9 @@ describe("GitRemote.parseIdentity", () => {
 			["https://Example.com/Foo/Bar.git", "example.com/foo/bar"],
 			["git@example.com:Foo/Bar", "example.com/foo/bar"],
 			["ssh://git@example.com:2222/Foo/Bar.git", "example.com/foo/bar"],
-			// The single-segment rejection is okfit's own check on the result.
-			["https://example.com/a", "example.com/a"],
 			["https://[::1]:8080/a/b", "[::1]/a/b"],
+			["a/b.git", "github.com/a/b"],
+			["https://example.com/a/b.git", "example.com/a/b"],
 			["git@github.com:O/N.git", "github.com/o/n"],
 		];
 		for (const [text, expected] of rows) {
@@ -554,22 +650,34 @@ describe("GitRemote.parseIdentity", () => {
 		);
 	});
 
-	it("reads shorthand only with a defaultHost, on that host, with subgroups", () => {
-		assert.deepStrictEqual(
-			key("group/sub/repo", { defaultHost: "gitlab.com" }),
-			Option.some("gitlab.com/group/sub/repo"),
-		);
+	it("reads shorthand only with a defaultHost, on that host, as exactly owner/name", () => {
+		for (const text of ["a", "a/b/c", "group/sub/repo", "localhost/o/n", "a.git/", "a/.git"]) {
+			assert.isTrue(Option.isNone(key(text, { defaultHost: "gitlab.com" })), text);
+		}
+		// Two segments once stripped: without strict, decoration is normalised away.
 		assert.deepStrictEqual(key("o/n.git/", { defaultHost: "GitHub.com" }), Option.some("github.com/o/n"));
+		assert.deepStrictEqual(key("owner/name/", { defaultHost: "github.com" }), Option.some("github.com/owner/name"));
+		assert.isTrue(Option.isNone(key("owner/name/", { defaultHost: "github.com", strict: true })));
 		assert.deepStrictEqual(
 			key("Team/Repo", { defaultHost: "git.example.com" }),
 			Option.some("git.example.com/Team/Repo"),
 		);
 		assert.deepStrictEqual(key("o/n", { defaultHost: "www.github.com" }), Option.some("github.com/o/n"));
 		// A dotless host written scheme-less is shorthand: the documented blind spot.
-		assert.deepStrictEqual(
-			key("localhost/o/n", { defaultHost: "github.com" }),
-			Option.some("github.com/localhost/o/n"),
-		);
+		assert.deepStrictEqual(key("localhost/o", { defaultHost: "github.com" }), Option.some("github.com/localhost/o"));
+		// Scheme-less host/path text keeps its subgroups.
+		assert.deepStrictEqual(key("gitlab.com/group/sub/repo"), Option.some("gitlab.com/group/sub/repo"));
+	});
+
+	it("applies strict and minSegments to scheme-less and bracketed text", () => {
+		for (const text of ["example.com//a/b", "example.com/a/b/", "[::1]//a/b", "[::1]/a/b.git.git", "example.com/a"]) {
+			assert.isTrue(Option.isNone(key(text, { strict: true, minSegments: 2 })), text);
+		}
+		assert.deepStrictEqual(key("example.com/a/b.git", { strict: true }), Option.some("example.com/a/b"));
+		assert.deepStrictEqual(key("[::1]/a/b", { strict: true, minSegments: 2 }), Option.some("[::1]/a/b"));
+		// Without strict, the same text normalises as before.
+		assert.deepStrictEqual(key("example.com//a/b"), Option.some("example.com/a/b"));
+		assert.deepStrictEqual(key("[::1]//a/b"), Option.some("[::1]/a/b"));
 	});
 
 	it("drops www. and .git on scheme-less hosts as on remotes", () => {
@@ -641,7 +749,13 @@ describe("GitRemote.parseIdentity", () => {
 			"ssh://git@[::1]:2222/A/b:c",
 			"https://h.example/a:b/c",
 		];
-		for (const options of [undefined, okfit, { defaultHost: "gitlab.com" } as const, { foldCase: "always" } as const]) {
+		for (const options of [
+			undefined,
+			okfit,
+			{ defaultHost: "gitlab.com" } as const,
+			{ foldCase: "always" } as const,
+			{ strict: true } as const,
+		]) {
 			for (const text of inputs) {
 				const first = key(text, options);
 				if (Option.isNone(first)) continue;

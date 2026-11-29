@@ -239,21 +239,18 @@ describe("GitRemote.parseIdentity — round trip and totality, generated", () =>
 	const prefixes = Arbitrary.schema(
 		Schema.Literals(["", "https://", "ssh://git@", "git@", "zz::https://", "github.com/", "[::1]/", "/", "./"]),
 	);
+	const OPTION_SETS = {
+		none: undefined,
+		shorthand: { defaultHost: "github.com" },
+		fold: { foldCase: "always" },
+		strict: { defaultHost: "github.com", strict: true },
+		min2: { foldCase: "always", minSegments: 2 },
+		okfit: { defaultHost: "github.com", foldCase: "always", minSegments: 2, strict: true },
+		"dotless-default": { defaultHost: "localhost", foldCase: "always", strict: true },
+	} as const;
 	const optionSets = Arbitrary.schema(
-		Schema.Literals(["none", "shorthand", "fold", "okfit", "dotless-default"] as const),
-	).pipe(
-		Arbitrary.map((name) =>
-			name === "none"
-				? undefined
-				: name === "shorthand"
-					? ({ defaultHost: "github.com" } as const)
-					: name === "fold"
-						? ({ foldCase: "always" } as const)
-						: name === "okfit"
-							? ({ defaultHost: "github.com", foldCase: "always" } as const)
-							: ({ defaultHost: "localhost", foldCase: "always" } as const),
-		),
-	);
+		Schema.Literals(Object.keys(OPTION_SETS) as Array<keyof typeof OPTION_SETS>),
+	).pipe(Arbitrary.map((name) => OPTION_SETS[name]));
 	const FORBIDDEN = [" ", "\t", "@", "?", "#"];
 
 	it.prop(
@@ -270,6 +267,8 @@ describe("GitRemote.parseIdentity — round trip and totality, generated", () =>
 			if (host === "" || segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
 				return false;
 			}
+			if (options !== undefined && "minSegments" in options && segments.length < options.minSegments) return false;
+			if (options !== undefined && "strict" in options && segments.at(-1)?.endsWith(".git")) return false;
 			// No identity host carries an empty dot label (`.`, `a..b`, `x.com.`).
 			if (!host.startsWith("[") && host.split(".").includes("")) return false;
 			// A dotless host re-reads as a shorthand owner: the documented blind spot.
@@ -300,19 +299,21 @@ describe("GitRemote.parseIdentity — round trip and totality, generated", () =>
 		"shorthand, scheme-less host/path and every remote form of one repository give one key under okfit's options",
 		[host, repoPath],
 		([h, path]) => {
-			const options = { defaultHost: h, foldCase: "always" } as const;
+			const options = { defaultHost: h, foldCase: "always", minSegments: 2, strict: true } as const;
 			const expected = `${h.toLowerCase()}/${path.toLowerCase()}`;
-			const texts = [
-				path,
-				`${h}/${path}`,
-				`https://${h}/${path}.git`,
-				`git@${h}:${path}`,
-				`ssh://git@${h}:2222/${path}/`,
-			];
-			return texts.every((text) => {
+			const texts = [`${h}/${path}`, `https://${h}/${path}.git`, `git@${h}:${path}`, `ssh://git@${h}:2222/${path}`];
+			const is = (text: string, want: string | undefined): boolean => {
 				const id = GitRemote.parseIdentity(text, options);
-				return Option.isSome(id) && id.value === expected;
-			});
+				return want === undefined ? Option.isNone(id) : Option.isSome(id) && id.value === want;
+			};
+			// Shorthand is exactly owner/name; strict refuses a trailing `/`, a `//` and a second `.git`.
+			return (
+				texts.every((text) => is(text, expected)) &&
+				is(path, path.split("/").length === 2 ? expected : undefined) &&
+				is(`ssh://git@${h}:2222/${path}/`, undefined) &&
+				is(`https://${h}//${path}`, undefined) &&
+				is(`https://${h}/${path}.git.git`, undefined)
+			);
 		},
 		{ arbitrary: { runs: Depth.pick({ sample: 1_000, full: 10_000 }) } },
 	);
