@@ -29,6 +29,7 @@
 * Updated pnpm-plugin-effected
 * Updated workspace
 * Updated @effected/memfs
+* Updated walker
 
 ## 2026-11-28
 

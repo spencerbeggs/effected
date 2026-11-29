@@ -240,10 +240,16 @@ export function* findUpwardAllMachine(
 // ---------------------------------------------------------------------------
 // Physical confinement.
 
-/** Why `confineReal` refused a candidate, plus the failure an unresolvable path carried. */
+/**
+ * Why `confineReal` refused a candidate, plus the failure an unresolvable path
+ * carried: the candidate's (`Unresolvable`) or the trusted base's
+ * (`BaseUnresolvable`), kept apart so a caller can tell a broken base from a
+ * hostile candidate.
+ */
 export type ConfineRefusal<C> =
 	| { readonly _tag: "Refused"; readonly reason: "nulByte" | "absolute" | "empty" | "reservedName" | "outside" }
-	| { readonly _tag: "Unresolvable"; readonly cause: C };
+	| { readonly _tag: "Unresolvable"; readonly cause: C }
+	| { readonly _tag: "BaseUnresolvable"; readonly cause: C };
 
 /** A segment of dots and spaces only, which win32 trims to nothing or to `..`. */
 const DOTS_AND_SPACES = /^[. ]+$/;
@@ -329,7 +335,8 @@ function* resolvePhysical<C>(
 
 /**
  * `confineReal`: the candidate's real path when it lies strictly inside the
- * base's real path, or why not. A relative `base` is a wiring defect.
+ * base's real path — or, under `allowBase`, is the base's real path — or why
+ * not. A relative `base` is a wiring defect.
  */
 export function* confineRealMachine<C>(
 	name: string,
@@ -337,6 +344,7 @@ export function* confineRealMachine<C>(
 	candidate: string,
 	path: PathOps,
 	within: false | { readonly requireExisting: boolean } = false,
+	allowBase = false,
 ): Walk<UpwardResult<{ readonly _tag: "Ok"; readonly value: string } | ConfineRefusal<C>>> {
 	// A win32 `\repo` is absolute to `isAbsolute`, yet which drive it names
 	// depends on the process working directory: a wiring defect like `C:repo`.
@@ -346,7 +354,8 @@ export function* confineRealMachine<C>(
 	const refuse = (reason: Extract<ConfineRefusal<C>, { _tag: "Refused" }>["reason"]) =>
 		done<ConfineRefusal<C>>({ _tag: "Refused", reason });
 	if (candidate.includes("\0")) return refuse("nulByte");
-	if (candidate === "") return refuse("empty");
+	// The empty candidate names the base itself, which only `allowBase` admits.
+	if (candidate === "" && !allowBase) return refuse("empty");
 	// `within` answers a base-relative path for an absolute candidate only.
 	if (within && !path.isAbsolute(candidate)) return refuse("absolute");
 	const win32 = path.sep === "\\";
@@ -360,13 +369,15 @@ export function* confineRealMachine<C>(
 	// lexically before the physical resolution below ever saw it.
 	const full = path.isAbsolute(candidate) ? candidate : `${trimTrailing(base, isSep)}${path.sep}${candidate}`;
 	const baseReal = yield* resolvePhysical<C>(base, path, win32, false);
+	// The base is resolved without segment checks or `requireExisting`, so it fails only as unresolvable.
+	if (baseReal._tag === "Unresolvable") return done({ _tag: "BaseUnresolvable", cause: baseReal.cause });
 	if (baseReal._tag !== "Ok") return done(baseReal);
 	const candidateReal = yield* resolvePhysical<C>(full, path, win32, true, within !== false && within.requireExisting);
 	if (candidateReal._tag !== "Ok") return done(candidateReal);
 	const root = trimTrailing(baseReal.value, isSep);
 	const resolved = trimTrailing(candidateReal.value, isSep);
 	if (within && resolved === root) return done({ _tag: "Ok", value: "" });
-	if (resolved === root) return refuse("empty");
+	if (resolved === root) return allowBase ? done({ _tag: "Ok", value: candidateReal.value }) : refuse("empty");
 	// `root` is `""` for a filesystem-root base, so the prefix is the separator alone.
 	if (!resolved.startsWith(`${root}${path.sep}`)) return refuse("outside");
 	if (within)

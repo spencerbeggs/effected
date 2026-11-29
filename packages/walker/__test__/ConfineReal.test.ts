@@ -8,6 +8,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Cause, Effect, Exit, Layer, Path, PlatformError, Result } from "effect";
+import type { ConfineOptions } from "../src/Confine.js";
 import { PathEscapeError } from "../src/Confine.js";
 import { confineReal, confineRealSync } from "../src/ConfineReal.js";
 import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
@@ -83,8 +84,8 @@ const platform = Layer.mergeAll(handle.layer, Path.layer);
 
 type Outcome = { readonly ok: string } | { readonly refused: string } | { readonly defect: string };
 
-const viaEffect = (base: string, candidate: string) =>
-	Effect.map(Effect.exit(confineReal(base, candidate).pipe(Effect.provide(platform))), (exit): Outcome => {
+const viaEffect = (base: string, candidate: string, options?: ConfineOptions) =>
+	Effect.map(Effect.exit(confineReal(base, candidate, options).pipe(Effect.provide(platform))), (exit): Outcome => {
 		if (Exit.isSuccess(exit)) return { ok: exit.value };
 		const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail");
 		if (failure?._tag === "Fail" && failure.error instanceof PathEscapeError) return { refused: failure.error.reason };
@@ -92,9 +93,9 @@ const viaEffect = (base: string, candidate: string) =>
 		return { defect: squashed instanceof Error ? squashed.message.replace(/^Walker\.\w+: /, "") : String(squashed) };
 	});
 
-const viaSync = (base: string, candidate: string, syncOps: WalkerSyncOps = ops): Outcome => {
+const viaSync = (base: string, candidate: string, syncOps: WalkerSyncOps = ops, options?: ConfineOptions): Outcome => {
 	try {
-		const result = confineRealSync(base, candidate, syncOps);
+		const result = confineRealSync(base, candidate, syncOps, options);
 		return Result.isSuccess(result) ? { ok: result.success } : { refused: result.failure.reason };
 	} catch (error) {
 		return { defect: error instanceof Error ? error.message.replace(/^Walker\.\w+: /, "") : String(error) };
@@ -102,10 +103,11 @@ const viaSync = (base: string, candidate: string, syncOps: WalkerSyncOps = ops):
 };
 
 /** Asserts both forms give `expected`. */
-const both = (base: string, candidate: string, expected: Outcome) =>
+const both = (base: string, candidate: string, expected: Outcome, options?: ConfineOptions) =>
 	Effect.gen(function* () {
-		assert.deepStrictEqual(yield* viaEffect(base, candidate), expected, `confineReal(${base}, ${candidate})`);
-		assert.deepStrictEqual(viaSync(base, candidate), expected, `confineRealSync(${base}, ${candidate})`);
+		const label = `(${base}, ${candidate}, ${JSON.stringify(options)})`;
+		assert.deepStrictEqual(yield* viaEffect(base, candidate, options), expected, `confineReal${label}`);
+		assert.deepStrictEqual(viaSync(base, candidate, ops, options), expected, `confineRealSync${label}`);
 	});
 
 describe("confineReal / confineRealSync", () => {
@@ -167,6 +169,25 @@ describe("confineReal / confineRealSync", () => {
 			yield* both("/srv/site", ".", { refused: "empty" });
 			yield* both("/srv/site", "/srv/site/", { refused: "empty" });
 			yield* both("/srv/site", "og/..", { refused: "empty" });
+			yield* both("/srv/site", "", { refused: "empty" }, { allowBase: false });
+		}),
+	);
+
+	// The opt-in a read boundary needs: the root itself is a legitimate answer.
+	it.effect("accepts the base itself under allowBase, answering its real path", () =>
+		Effect.gen(function* () {
+			const allowBase = { allowBase: true };
+			for (const candidate of ["", ".", "./", "/srv/site", "/srv/site/", "og/..", "alias/.."]) {
+				yield* both("/srv/site", candidate, { ok: "/srv/site" }, allowBase);
+			}
+			// The answer is the base's REAL path, even when the base is reached through a link.
+			yield* both("/link/site", ".", { ok: "/srv/site" }, allowBase);
+			yield* both("/", "/", { ok: "/" }, allowBase);
+			// It admits the base, nothing wider: every other refusal still holds.
+			yield* both("/srv/site", "..", { refused: "outside" }, allowBase);
+			yield* both("/srv/site", "out", { refused: "outside" }, allowBase);
+			yield* both("/srv/site", "dangling", { refused: "unresolvable" }, allowBase);
+			yield* both("/srv/site", "og/card.png", { ok: "/srv/site/og/card.png" }, allowBase);
 		}),
 	);
 
@@ -219,10 +240,33 @@ describe("confineReal / confineRealSync", () => {
 		}),
 	);
 
-	it.effect("refuses a base that is a dangling link", () =>
+	// A broken trusted base is the caller's problem, not the candidate's: the two
+	// failures carry different reasons, so a caller can tell them apart.
+	it.effect("refuses a base that cannot be resolved as baseUnresolvable, not unresolvable", () =>
 		Effect.gen(function* () {
-			yield* both("/dangling-base", "a", { refused: "unresolvable" });
+			yield* both("/dangling-base", "a", { refused: "baseUnresolvable" });
+			yield* both(LOCKED, "a", { refused: "baseUnresolvable" });
+			yield* both(GHOST, "a", { refused: "baseUnresolvable" });
+			yield* both("/srv/site/loop", "a", { refused: "baseUnresolvable" });
+			yield* both("/dangling-base", ".", { refused: "baseUnresolvable" }, { allowBase: true });
+			// The control: the same broken path as the CANDIDATE, under a sound base.
+			yield* both("/srv/site", "dangling", { refused: "unresolvable" });
+			yield* both("/srv/site", "locked/secret", { refused: "unresolvable" });
+			// A candidate refused before any IO is refused for its own reason first.
+			yield* both("/dangling-base", `a${NUL}`, { refused: "nulByte" });
 		}),
+	);
+
+	it.effect("carries the base's resolution failure as the cause", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(confineReal(LOCKED, "a"));
+			assert.strictEqual(error.reason, "baseUnresolvable");
+			assert.strictEqual(error.candidate, "a");
+			assert.instanceOf(error.cause, PlatformError.PlatformError);
+			assert.strictEqual(error.message, 'the path "a" cannot be confined: the base directory could not be resolved');
+			const sync = confineRealSync(LOCKED, "a", ops);
+			assert.isTrue(Result.isFailure(sync) && (sync.failure.cause as { code?: string }).code === "EACCES");
+		}).pipe(Effect.provide(platform)),
 	);
 
 	it.effect("carries the dangling link's resolution failure as the cause", () =>

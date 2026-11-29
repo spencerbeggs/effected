@@ -9,6 +9,7 @@
 
 import type { FileSystem, PlatformError } from "effect";
 import { Effect, Option, Path, Result } from "effect";
+import type { ConfineOptions } from "./Confine.js";
 import { PathEscapeError } from "./Confine.js";
 import type { WalkerSyncOps } from "./DescendSync.js";
 import { runUpward, runUpwardSync } from "./internal/upwardDrivers.js";
@@ -21,8 +22,9 @@ const toResult = <C>(
 	outcome: { readonly _tag: "Ok"; readonly value: string } | ConfineRefusal<C>,
 ): Result.Result<string, PathEscapeError> => {
 	if (outcome._tag === "Ok") return Result.succeed(outcome.value);
-	if (outcome._tag === "Unresolvable") {
-		return Result.fail(new PathEscapeError({ candidate, reason: "unresolvable", cause: outcome.cause }));
+	if (outcome._tag !== "Refused") {
+		const reason = outcome._tag === "Unresolvable" ? "unresolvable" : "baseUnresolvable";
+		return Result.fail(new PathEscapeError({ candidate, reason, cause: outcome.cause }));
 	}
 	return Result.fail(new PathEscapeError({ candidate, reason: outcome.reason }));
 };
@@ -30,7 +32,7 @@ const toResult = <C>(
 /**
  * Confine a path to a base directory PHYSICALLY: resolve links in both, and
  * succeed with the candidate's real path only when it lies strictly inside
- * the base's real path.
+ * the base's real path — or, under {@link ConfineOptions.allowBase}, is it.
  *
  * @remarks
  * Reach for it where `confineRelative` stops: a link inside the base that
@@ -50,18 +52,27 @@ const toResult = <C>(
  * links, because a dangling link is "not found" too, and a write through one
  * creates its target wherever it points. The base is resolved the same way.
  *
+ * The base is resolved before the candidate. When the base itself cannot be
+ * resolved (a permission error, a loop, a dangling link) the refusal is
+ * `baseUnresolvable`, kept apart from the candidate's `unresolvable`: the
+ * first is the caller's trusted directory going wrong, the second a
+ * candidate that cannot be verified. A base that does not exist yet is not
+ * unresolvable; it resolves lexically like any absent path.
+ *
  * Refused, typed as {@link PathEscapeError}: a NUL character (`nulByte`);
  * the empty string or any path whose real location IS the base (`empty`,
  * the same ruling `confineRelative` makes — a caller confining a path names
- * an entry under the base); on win32 a drive-relative `C:x` or a driveless
+ * an entry under the base — unless `options.allowBase` accepts it, answering
+ * the base's real path); on win32 a drive-relative `C:x` or a driveless
  * rooted `\x`, which names the current drive (`absolute`), or a segment
  * win32 reads as something else, such as a device name or `..  `
  * (`reservedName`); a real path outside the base's (`outside`); and a
  * resolution that fails for a reason other than absence, such as a
  * permission error, a link loop, or a dangling link — a link whose target
  * does not exist, refused even when that target would lie inside the base
- * (`unresolvable`, with the failure in `cause`) — containment that cannot be
- * verified is refused, never assumed.
+ * (`unresolvable`, with the failure in `cause`); and the same failure on the
+ * base (`baseUnresolvable`, with the failure in `cause`) — containment that
+ * cannot be verified is refused, never assumed.
  *
  * A relative `base` — the empty string included — is a **defect**: it would
  * be resolved against the process working directory, the silent wrong-root
@@ -85,10 +96,15 @@ const toResult = <C>(
  *   Effect.catchTag("PathEscapeError", (error) => Effect.die(error)),
  * );
  * // Requires `FileSystem` and `Path` from the platform layer.
+ *
+ * // A read boundary that may name its own root:
+ * const root = confineReal("/repo", ".", { allowBase: true });
+ * // succeeds with the real path of `/repo`
  * ```
  *
  * @param base - The absolute directory the candidate must stay under.
  * @param candidate - The path to check: absolute, or relative to `base`.
+ * @param options - See {@link ConfineOptions}.
  * @returns An `Effect` succeeding with the candidate's real path, or failing
  * with {@link PathEscapeError}.
  *
@@ -97,11 +113,19 @@ const toResult = <C>(
 export const confineReal: (
 	base: string,
 	candidate: string,
+	options?: ConfineOptions,
 ) => Effect.Effect<string, PathEscapeError, FileSystem.FileSystem | Path.Path> = Effect.fn("Walker.confineReal")(
-	function* (base: string, candidate: string) {
+	function* (base: string, candidate: string, options?: ConfineOptions) {
 		const path = yield* Path.Path;
 		const outcome = yield* runUpward(
-			confineRealMachine<PlatformError.PlatformError>("Walker.confineReal", base, candidate, path),
+			confineRealMachine<PlatformError.PlatformError>(
+				"Walker.confineReal",
+				base,
+				candidate,
+				path,
+				false,
+				options?.allowBase,
+			),
 		);
 		return yield* Effect.fromResult(toResult(candidate, outcome));
 	},
@@ -114,7 +138,8 @@ export const confineReal: (
  * The same resolution from the same code, through the port's `realPath`; a
  * `realPath` throwing `code: "ENOENT"` is absence only when the port's
  * `lstat` throws `ENOENT` too (otherwise a dangling link is there); anything
- * else is `unresolvable`, with the thrown value as the `cause`. A relative `base`
+ * else is `unresolvable` (or `baseUnresolvable`, when it is the base's
+ * resolution that throws), with the thrown value as the `cause`. A relative `base`
  * throws. For a caller with no Effect runtime; inside Effect, use
  * `confineReal`.
  *
@@ -131,6 +156,7 @@ export const confineReal: (
  * @param base - The absolute directory the candidate must stay under.
  * @param candidate - The path to check: absolute, or relative to `base`.
  * @param ops - The platform: spread or pass `nodeWalkerSyncOps`.
+ * @param options - See {@link ConfineOptions}.
  * @returns A `Result` succeeding with the candidate's real path, or failing
  * with {@link PathEscapeError}.
  *
@@ -140,10 +166,14 @@ export const confineRealSync = (
 	base: string,
 	candidate: string,
 	ops: WalkerSyncOps,
+	options?: ConfineOptions,
 ): Result.Result<string, PathEscapeError> =>
 	toResult(
 		candidate,
-		runUpwardSync(confineRealMachine<unknown>("Walker.confineRealSync", base, candidate, ops.path), ops.fileSystem),
+		runUpwardSync(
+			confineRealMachine<unknown>("Walker.confineRealSync", base, candidate, ops.path, false, options?.allowBase),
+			ops.fileSystem,
+		),
 	);
 
 /**
