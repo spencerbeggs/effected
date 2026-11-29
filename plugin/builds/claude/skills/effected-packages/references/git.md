@@ -25,7 +25,7 @@ import { AheadBehind, FastForwardRefusedError, Git, GitCommand, GitConfig, GitFi
 import type { GitConfigScope, GitInvocation, GitRefNameOptions, GitRefProblem, GitRunOptions, GitLocateOptions, GitRemoteForm, GitRemoteIdentityOptions, GitRemoteParseIdentityOptions, GitShape, TreeRelation } from "@effected/git";
 // Test tooling only, never from runtime code:
 import { GitFixture, GitFixtureError } from "@effected/git/testing";
-import type { LocalRemote, LocalRemotePushOptions, MakeRemoteOptions } from "@effected/git/testing";
+import type { GitSpawn, GitSpawnConfig, LocalRemote, LocalRemotePushOptions, MakeRemoteOptions, RecordSpawnsOptions } from "@effected/git/testing";
 ```
 
 The root entrypoint plus `@effected/git/testing` (the `GitFixture` local-remote
@@ -145,10 +145,31 @@ marker is the only signal a caller gets.
   `core.gitProxy`, `credential.helper` or `url.<base>.insteadOf` still applies
   to `fetch`, `lsRemote`, `clone`, `push` and the rest, only `ext::` is closed
   for them; a config that changes between its read and the command is not
-  covered; `safe.directory` and system config are left alone; and a filter
-  driver or submodule whose config key holds `=` fails the call closed with a
-  `GitCommandError`. Cost: up to three extra local `git` runs before every
-  spawn. Once on, a nested scope cannot switch it off.
+  covered; and `safe.directory` and system config are left alone. A filter
+  driver or submodule whose config key holds `=` (`[filter "a=b"]`) is covered
+  too: `-c` splits at the first `=`, so the mode writes that key as a
+  `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>` entry
+  appended after the entries already in force, so it wins and yours survive;
+  both routes reach the git processes git starts itself, a submodule's
+  included. **Do not wrap `add`, `commit` or `checkout` in it in a repository
+  whose clean or smudge filters you need** (git-lfs set up in the repository's
+  own config): the mode empties every filter driver the repository defines,
+  so `add`/`commit` would stage raw working-tree content and `checkout` would
+  write blobs unsmudged (an lfs pointer instead of the file) — run those
+  outside the mode, in a repository you trust. **Cost:** each spawn is
+  preceded by up to three local discovery reads (the config with its scopes,
+  `rev-parse --show-toplevel`, the work tree root's `.gitmodules`), re-read
+  every time with no cache so a changed config is never trusted; a failed
+  discovery read fails the spawn it guards, closed. Measured on okfit's
+  `sync --staged` over five files: 10 spawns became 40, the median run 0.76 s
+  to 0.86 s. To pay that once instead, opt in with
+  `untrusted: { reuse: "scope" }`: the three discovery results are read once
+  per `Git.withRunOptions` scope and repository root, and any mutating member
+  run inside the scope clears them, so the next spawn reads afresh. It is
+  refused on `Git.layerRunOptions`, and `untrusted: true` keeps re-reading before every spawn. Check the
+  option's exact shape in the installed `GitRunOptions` TSDoc. Once on, a
+  nested scope cannot switch untrusted mode off.
+  `GitFixture.recordSpawns` (below) is how a test shows the mode is on.
 
 ```ts
 import { Git } from "@effected/git";
@@ -252,8 +273,11 @@ key). `minSegments` gives `None` for a path with fewer `/`-separated segments
 (with `2`, `https://host/a` has no identity) and throws a `RangeError` for a
 value that is not a non-negative integer — bad wiring, not input. `strict:
 true` refuses decorated text instead of normalising it: an empty path segment
-(`host//a/b`, a trailing `/`), a name that is only `.git`, a name ending in
-more than one `.git`; one trailing `.git` is still stripped. Without either
+(`host//a/b`, or more than one trailing `/`), a name that is only `.git`, a
+name ending in more than one `.git`; one trailing `.git` is still stripped.
+One trailing `/` on a URL or scp form (`https://github.com/a/b/`,
+`git@host:a/b/`) is accepted, as git accepts it; `parseIdentity` still refuses
+one on shorthand or scheme-less text (`owner/name/`, `github.com/o/n/`). Without either
 option the result is the default normalisation. `foldCase` is `"known-hosts"` (default: the path is
 lowercased only on `github.com`, `gitlab.com` and `bitbucket.org`) or
 `"always"` (lowercased on every host, for a key such as a config key that
@@ -303,6 +327,20 @@ closed union (`"empty"`, `"whitespace-or-control"`, `"double-dot"`,
 `GitRef.BranchName` and `GitRef.TagName` are checked `Schema.String`s, not
 brands, for a config field. Validate a branch from config with these before
 handing it to `clone` or `submoduleAdd` rather than waiting for git's refusal.
+
+The same rules ship as reusable filters, **`GitRef.branchNameCheck`** and
+**`GitRef.tagNameCheck`** (`SchemaAST.Filter<string>`), to `.check()` onto a
+string schema of your own when the field needs other checks or annotations
+first: `Schema.String.annotate({ title, description, examples }).check(GitRef.branchNameCheck)`.
+Annotations survive into `Schema.toJsonSchemaDocument` output both ways — on
+your string before the check, or with `.annotate` on `GitRef.BranchName` /
+`TagName` (or on any schema checked with the filter) after it. That works
+because each filter declares the "constraint omitted" JSON Schema fragment,
+`toJsonSchema: () => [{}, true]`: git's rules have no JSON Schema form, and a
+filter with no `toJsonSchema` is dropped from the document together with every
+annotation placed on it — `.annotate` on a checked schema writes to its LAST
+check. The filters carry no `title` of their own, so they never collide with
+yours; the failure message names the rule broken.
 
 ## `GitFile` — the `.git` pointer file, parsed without git
 
@@ -490,8 +528,26 @@ real `git` (2.32 or later) on a POSIX host.
   absolute or climbs out dies as a defect.
 - `GitFixture.git(cwd, args)` runs fixture setup git under the same
   environment — never for the code under test. Setup failures are typed
-  `GitFixtureError` (`code`: `"git-failed"`, `"io-failed"`, or
-  `"empty-commit"` for a push that would change nothing).
+  `GitFixtureError` (`code`: `"git-failed"`, `"io-failed"`,
+  `"empty-commit"` for a push that would change nothing — its message and its
+  `branch` field name the branch pushed to — or `"trace-unreadable"` from
+  `recordSpawns`).
+- `GitFixture.recordSpawns(effect, { config? })` → `[result, spawns]`: runs
+  `effect` and records every git process its `Git` members spawn, git's own
+  children included, from git's trace2 event stream (`GIT_TRACE2_EVENT` into a
+  temporary file, set as a run option, so it composes with `GitFixture.layer`
+  and with `untrusted`). Each `GitSpawn` is `{ argv, child, config }`: `child`
+  is true for a process git started itself (whose argv carries no `-c` pair —
+  git hands those down in `GIT_CONFIG_PARAMETERS`), and `config` lists the
+  effective entries (`{ scope, key, value }`, last one in force) of the keys
+  `options.config` names as trace2 `configParams` patterns (`core.fsmonitor`,
+  `submodule.*.ignore`). Assert untrusted mode on a member that never reaches
+  a vector (`lsFiles`, `show`, `log`) by finding `core.fsmonitor=false` in
+  each non-child spawn's argv, with an unwrapped call as the control; a `=` key
+  the mode writes through `GIT_CONFIG_COUNT` shows in no argv, so name it in
+  `config`. Only `Git` members' spawns are seen (`GitFixture.git` is not), and
+  a failure of `effect` loses them — record `Effect.exit(effect)` to keep
+  them. Requires `FileSystem`.
 
 ```ts
 import * as NodeServices from "@effect/platform-node/NodeServices";

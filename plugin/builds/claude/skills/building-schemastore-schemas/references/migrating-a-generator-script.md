@@ -21,11 +21,11 @@ program. What varies between them is exactly the config it takes.
 | `const JSON_SCHEMA_OPTIONS = { onExcessProperty: "error" }` shared across targets | nothing — closed objects are the default; `jsonSchema: { onExcessProperty: "ignore" }` only on an entry that must stay open |
 | `const SCHEMA_URL = \`${BASE}/${VERSION}/${name}-${VERSION}.json\`` re-derived in `src/` for `Schema.Literal` | `HostedSchema.github({ repo, path, name, versions })` built once in `src/`; `Schema.Literal(hosted.$id)` there and `{ schema, hosted }` in the config |
 | `--check` / `--dry-run` → `SchemaPipeline.check` | `effected schema check` |
-| `--force` / `--allow-contract-change` → `contractChanges: "allow"` | `--force` (sugar for `--drift=allow`) |
-| `const CATALOGUED = false` selecting `"allow"` vs `"block-versioned"` | `published: false` on the schema entry; flip to `true` when the entry is accepted |
+| `--force` / `--allow-contract-change` → `contractChanges: "allow"` | `--force` (sugar for `--drift=open`), or `--allow=contract` to write only contract changes for one run |
+| `const CATALOGUED = false` selecting `"allow"` vs `"block-versioned"` | `drift: "open"` on the schema entry while it is not catalogued; delete the key (the default `"semantic"` rules) when the entry is accepted |
 | `CatalogEntry.assemble({ name, description, fileMatch, baseUrl, versions })` + `Schema.encodeSync` + a file write | the `catalog: { description, fileMatch }` block on each schema entry — `url` and `versions` derive from the schema's own key and `versions`, `name` defaults to the key (an optional `catalog.name` keeps a script's descriptive display name), and every entry lands in the config's slice `<catalogDir>/<name>.json`, merged into `catalog.json` beside `catalogDir` |
-| a previous published label kept as a second `SchemaTarget` in the array | append the new label to `versions` and set `current`; the old label freezes and is verified, not regenerated |
-| the `SchemaContractChangeError` handler printing `version → nextVersion` | the `DRIFT contract at published X → suggest Y` line and `nextVersion` in the JSON report |
+| a previous hosted label kept as a second `SchemaTarget` in the array | append the new label to `versions` and set `current`; the old label freezes and is verified, not regenerated |
+| the `SchemaContractChangeError` handler printing `version → nextVersion` | the `DRIFT contract at X, needs a version bump → suggest Y` line and `nextVersion` in the JSON report |
 | per-result `Effect.logInfo` of advisory findings | the indented finding lines under each schema |
 | `NodeServices.layer` + `SchemaFile.layer` + `SchemaValidator.layer` wiring | the command's own runtime (the engine is `AjvValidator.layer` from `@effected/engine/schema`; the library ships only the contract) |
 | `__test__/generate-schema.test.ts` asserting nothing would be written | `schema:check` in CI |
@@ -45,9 +45,12 @@ program. What varies between them is exactly the config it takes.
    call into a keyed `schemas.<name>` entry: `name` becomes the key, `$id`
    and `path` are dropped (they are now derived), and `version` becomes
    `versions: [version]`.
-3. Decide `published` per schema entry. A label that is already in the
-   SchemaStore catalog is `published: true`; one still being iterated on is
-   not.
+3. Decide each schema entry's drift rules. A label that is already in the
+   SchemaStore catalog keeps the default `"semantic"` rules (no `drift` key);
+   one still being iterated on gets `drift: "open"`. An unversioned schema
+   needs `drift: "open"` to keep rewriting through a contract change: the
+   script's `"block-versioned"` guard let it through, but under the default
+   rules it has no label to bump, so `check` refuses it (exit `1`).
 4. If the script wrote a catalog entry, replace the assembled call with a
    `catalog: { description, fileMatch }` block on the matching schema entry —
    `name`, `url` and `versions` are now derived, never written. Set
@@ -88,8 +91,8 @@ program. What varies between them is exactly the config it takes.
 ## Moving off the retired `schemastore` bin
 
 A repository that already runs `schemastore build|check|validate` from
-`@effected/schemastore-cli` changes four things; the config, the flags and the
-exit codes stay as they were:
+`@effected/schemastore-cli` changes the things below; the exit codes stay as
+they were:
 
 - Replace the `@effected/schemastore-cli` devDependency with `@effected/plugin`
   (`catalog:effected`).
@@ -101,3 +104,8 @@ exit codes stay as they were:
   while that copy is at the version the tool carries.
 - A program that imported `AjvValidator` or `AjvInstanceValidator` from the old
   package imports them from `@effected/engine/schema`.
+- Replace each `published` key and the old drift spellings, which no longer
+  load: `published: false` becomes `drift: "open"`, `published: true` is
+  deleted, and `drift: "allow"` / `--drift=allow` become `"open"` /
+  `--drift=open`. A schema that had neither and is unversioned now has its
+  contract changes refused (exit `1`) until it says `drift: "open"`.

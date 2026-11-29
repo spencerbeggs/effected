@@ -15,7 +15,7 @@
 | `ConfigEventPayload` | Variable + TypeAlias | The decoded form of `(ConfigEventPayload:variable)`: a tagged union a subscriber narrows with `switch (payload._tag)`. | discovery, parse, validate, merge, write event union, subscribe to config lifecycle |
 | `ConfigEvents` | Class | The opt-in event hook: a PubSub of `ConfigEvent` that consumers subscribe to. | opt-in pubsub hub for config discovery, parse, validate, write events |
 | `ConfigEventsShape` | Interface | The service shape `ConfigEvents` provides. | |
-| `ConfigFile` | Class | The config file service: a per-schema service factory, its layers, and the one-shot `ConfigFile.read`. | load, save and watch an application's config file across several candidate locations |
+| `ConfigFile` | Class | The config file service: a per-schema service factory, its layers, and the one-shot `ConfigFile.read` and `ConfigFile.readAll`. | load, save and watch an application's config file across several candidate locations, one-shot read and merge a known list of paths |
 | `ConfigFileMigration` | Interface | A single versioned migration step. | |
 | `ConfigFileNotFoundError` | Class | Indicates that the resolver chain produced no configuration source. | handle no config file found anywhere in the resolver chain |
 | `ConfigFileOptions` | Interface | Options for `ConfigFile.layer`. | |
@@ -26,14 +26,16 @@
 | `ConfigIssueOrigin` | Class | Where one decode issue's value came from, under a strategy that merges raw documents before decoding them. | which config file a bad value came from, merged overlay validation issue |
 | `ConfigLoadError` | TypeAlias | The failure modes of the full discovery-and-load path. | |
 | `ConfigMatch` | Interface | How a resolver found a config file, not merely where. | |
-| `ConfigMerge` | Class | Pure, synchronous merging of config values: the merge `MergeStrategy.layeredMerge` runs, without `ConfigSource` wrappers or an `Effect`. | deep merge two config values synchronously, override wins, prototype-pollution safe |
+| `ConfigMerge` | Class | Pure, synchronous merging of config values: the merge `MergeStrategy.layeredMerge` runs, without `ConfigSource` wrappers or an `Effect`. | deep merge two config values synchronously, override wins, prototype-pollution safe, which file a merged value came from, overlay provenance |
 | `ConfigMigration` | Class | Versioned migration support for config codecs. | upgrade an old config file schema to the latest version on load |
 | `ConfigMigrationError` | Class | Indicates that a versioned config migration failed. | handle a versioned config migration step failing to read, apply or write |
 | `ConfigMigrationOptions` | Interface | Options for `ConfigMigration.make`. | |
 | `ConfigProbe` | Interface | The full report of one resolver lookup: what matched, and what was checked. | |
+| `ConfigReadAllOptions` | Interface | Options for `ConfigFile.readAll`: `ConfigReadOptions` plus the strategy that combines the files. | |
+| `ConfigReadAllResult` | Interface | What `ConfigFile.readAll` returns: the combined value and every file that fed it. | |
 | `ConfigReadError` | TypeAlias | The failure modes of reading one known path. | |
 | `ConfigReadOptions` | Interface | Options for `ConfigFile.read`. | |
-| `ConfigResolver` | Class + Interface | Built-in resolvers, in the order a typical chain uses them. | find a config file: explicit path, static dir, upward walk, /etc, local override sibling |
+| `ConfigResolver` | Class + Interface | Built-in resolvers, in the order a typical chain uses them. | find a config file: explicit path, static dir, upward walk, /etc, local override sibling, custom local path naming |
 | `ConfigSaveError` | TypeAlias | The failure modes of `ConfigFileShape.save`. `CE` is the codec's error channel, as on `ConfigLoadError`. | |
 | `ConfigSource` | Interface | A single configuration source discovered during a resolver-chain pass. | |
 | `ConfigSourceRef` | Variable | A reference to one configuration source that contributed to a load. | path and resolver name that contributed a config value |
@@ -45,6 +47,7 @@
 | `JsonCodec` | Variable | A `ConfigCodec` backed by the host `JSON` global: plain JSON as configuration file content. | parse and stringify config as plain json, no parsing engine dependency |
 | `JsoncCodec` | Variable | A `ConfigCodec` backed by `@effected/jsonc`: JSON with comments and trailing commas. | from `@effected/config-file/jsonc` — parse and stringify config as jsonc, comments and trailing commas allowed |
 | `LayerConfigProviderOptions` | Interface | Options for `layerConfigProvider`. | |
+| `LocalOverlayOptions` | TypeAlias | Options for `ConfigResolver.localOverlay`: how the local file's path derives from the path the wrapped resolver found, by an `infix` or by the caller's own `localPath` function, never both. | |
 | `MergeStrategy` | Variable + Interface | Strategy for combining several `ConfigSource` entries into one value. | combine config sources: first match, deep merge, or overlay partial local override files |
 | `NonEmptySources` | TypeAlias | A source list guaranteed non-empty by the caller. | |
 | `OverlayOptions` | Interface | Options for `MergeStrategy.overlay`. | |

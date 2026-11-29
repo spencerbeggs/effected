@@ -425,10 +425,15 @@ console.log(JSON.stringify(document, null, 2))
 
 Colliding bounds tighten in place rather than stacking. `Schema.Natural` exports `{"type":"integer","minimum":0,"maximum":9007199254740991}`, and `Schema.Int.check(Schema.isGreaterThan(0))` exports `"exclusiveMinimum": 0` with the safe-integer `maximum` and no `minimum`.
 
-**Annotate before a custom check.** `.annotate(...)` after `.check(...)`
-annotates the **last check**, not the base schema. A custom `makeFilter` check
-has no JSON Schema form, so an annotation that lands on it is missing from the
-output, with no error:
+**Annotate before a custom check — or give the filter a JSON Schema
+fragment.** `.annotate(...)` after `.check(...)` annotates the **last check**,
+not the base schema: `SchemaAST.annotate` replaces the checks with
+`mapLast(ast.checks, (check) => check.annotate(annotations))` whenever the AST
+has any. And `compileCheck` in `internal/schema/toJsonSchemaDocument.ts`
+returns `undefined` for a `Filter` whose annotations carry no `toJsonSchema`
+callback — the check, and every annotation on it, drops out of the output with
+no error (the document is marked approximate). A plain `makeFilter` has no
+callback, so:
 
 ```ts
 import { Schema } from "effect"
@@ -443,11 +448,41 @@ Schema.toJsonSchemaDocument(Schema.String.check(custom).annotate({ description: 
 ```
 
 A built-in check keeps it: `Schema.String.check(Schema.isMinLength(1))` followed
-by `.annotate({ description })` emits the description. The order of the checks
-counts too: `check(Schema.isMinLength(1), custom)` then `.annotate` drops it, and
-`check(custom, Schema.isMinLength(1))` then `.annotate` keeps it. The rule that
-needs no thought: annotate the schema before you add any custom check. Passing
-the annotation to `makeFilter` itself does not emit it either.
+by `.annotate({ description })` emits the description, because `isMinLength`
+declares a fragment. The order of the checks counts too:
+`check(Schema.isMinLength(1), custom)` then `.annotate` drops it, and
+`check(custom, Schema.isMinLength(1))` then `.annotate` keeps it. Passing the
+annotation to a callback-less `makeFilter` itself does not emit it either.
+
+**The fix for a filter you export or reuse: declare the "constraint omitted"
+fragment.** When the callback is present, `compileCheck` emits its fragment
+merged with the check's ordinary annotations; `[{}, true]` is an empty fragment
+flagged approximate, the honest answer for a rule JSON Schema cannot express.
+Annotations then survive in either order, and on the filter itself:
+
+```ts
+import { Schema } from "effect"
+
+const trimmed = Schema.makeFilter((s: string) => s.trim() === s, {
+  toJsonSchema: () => [{}, true],
+})
+
+// {"type":"string","description":"D"} — both orders
+Schema.toJsonSchemaDocument(Schema.String.check(trimmed).annotate({ description: "D" }))
+Schema.toJsonSchemaDocument(Schema.String.annotate({ description: "D" }).check(trimmed))
+
+// {"type":"string","description":"own"}
+Schema.toJsonSchemaDocument(
+  Schema.String.check(
+    Schema.makeFilter((s: string) => s.trim() === s, { description: "own", toJsonSchema: () => [{}, true] }),
+  ),
+)
+```
+
+Leave a `title` off a shared filter: it emits into every consumer's document
+and collides with the title they set on their own string. `GitRef.branchNameCheck`
+from `@effected/git` is this pattern. For a one-off filter in your own module,
+annotating before the check is enough.
 
 #### The fromJsonString combinator
 

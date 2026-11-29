@@ -123,17 +123,65 @@ export interface GitRunOptions {
 	 * to the working tree unsmudged (an lfs pointer instead of the file). Run
 	 * those members outside the mode, in a repository you trust.
 	 *
-	 * **Cost.** Each spawn is preceded by up to three local discovery reads:
-	 * the configuration with its scopes, `rev-parse --show-toplevel`, and the
-	 * work tree root's `.gitmodules`. They are re-read for every spawn on
-	 * purpose, with no cache, so a configuration that changed since the last
-	 * call is never trusted; a discovery read that fails fails the spawn it
-	 * guards, closed. Measured on okfit's `sync --staged` over five files: 10
-	 * git spawns became 40, and the median run went from 0.76 s to 0.86 s.
+	 * **Cost.** By default each spawn is preceded by up to three local
+	 * discovery reads: the configuration with its scopes,
+	 * `rev-parse --show-toplevel`, and the work tree root's `.gitmodules`.
+	 * They are re-read for every spawn, with no cache, so a configuration that
+	 * changed since the last call is never trusted; a discovery read that
+	 * fails fails the spawn it guards, closed. Measured on okfit's
+	 * `sync --staged` over five files: 10 git spawns became 40, and the median
+	 * run went from 0.76 s to 0.86 s. With `{ reuse: "scope" }` the same run
+	 * costs about 13: the three reads once, then the 10 spawns.
 	 *
-	 * Once on, a nested scope cannot switch it off.
+	 * **Reuse within one scope.** `untrusted: { reuse: "scope" }` turns the
+	 * mode on exactly as `true` does, and reads the discovery results once per
+	 * `Git.withRunOptions` scope and repository root, reusing them for every
+	 * later spawn in that scope. Each new working directory still costs one
+	 * `rev-parse --show-toplevel`, which finds its root; directories in one
+	 * repository share an entry, and two repositories never do. It is opt-in
+	 * because the cache trusts the configuration read at its first spawn for
+	 * the rest of the scope: a repository whose config or `.gitmodules`
+	 * changes during the scope, through anything other than a `Git` member, is
+	 * not covered. Keep the scope as short as one command.
+	 *
+	 * - Invalidation: every mutating member (the ones whose TSDoc opens
+	 *   `Mutating:`, such as `submoduleAdd`, `checkout`, `clone`, `configSet`)
+	 *   run in the scope clears the cache when it ends, whether it succeeded
+	 *   or not, and after each of its own spawns. A mutating member run in a
+	 *   nested scope clears every enclosing scope's cache too.
+	 * - Failure: a discovery read that fails fails the spawn, as without
+	 *   reuse, and caches nothing.
+	 * - Concurrency: fibers in one scope share the cache; a fill or a clear
+	 *   runs one at a time, so two fibers never both fill an entry or store
+	 *   one a clear has already dropped. A first read for one repository waits
+	 *   for a first read for another in the same scope to finish.
+	 * - Nesting: a nested scope never widens reuse. A nested
+	 *   `{ reuse: "scope" }` starts its own empty cache; a nested `true` reads
+	 *   before every spawn again; a nested scope that leaves `untrusted` out,
+	 *   or passes `false`, shares the enclosing cache.
+	 * - `Git.layerRunOptions` refuses reuse: its type takes a boolean only, and
+	 *   a cast reuse value dies when the layer is built. A program-wide cache
+	 *   would trust a configuration read at startup for the whole life of a
+	 *   long-lived process, such as a language server. Install `true` in the
+	 *   layer and wrap each command in `withRunOptions` with reuse.
+	 *
+	 * Once on, a nested scope cannot switch the mode off.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const sync = (repo: string) =>
+	 *   Effect.gen(function* () {
+	 *     const git = yield* Git;
+	 *     const staged = yield* git.stagedChanges(repo);
+	 *     const status = yield* git.status(repo);
+	 *     return { staged, status };
+	 *   }).pipe(Git.withRunOptions({ untrusted: { reuse: "scope" } }));
+	 * ```
 	 */
-	readonly untrusted?: boolean;
+	readonly untrusted?: boolean | { readonly reuse: "scope" };
 }
 
 /** The ambient run options. Internal: read inside the spawn choke point. */
@@ -141,7 +189,14 @@ export const CurrentRunOptions = Context.Reference<GitRunOptions>("@effected/git
 	defaultValue: () => ({}),
 });
 
-/** Merges `inner` over `outer`: `env` and `config` key by key, `timeout` inner wins, `unset` the union, `untrusted` sticky. */
+/** Whether an `untrusted` value turns the mode on: `true` or a reuse object. */
+export const isUntrusted = (value: GitRunOptions["untrusted"]): boolean =>
+	value === true || (typeof value === "object" && value !== null);
+
+/**
+ * Merges `inner` over `outer`: `env` and `config` key by key, `timeout` inner wins, `unset` the union, `untrusted`
+ * sticky and normalised to `true` (the reuse object's cache lives beside the run options, not in them).
+ */
 export const mergeRunOptions = (outer: GitRunOptions, inner: GitRunOptions): GitRunOptions => {
 	const env = outer.env === undefined && inner.env === undefined ? undefined : { ...outer.env, ...inner.env };
 	const config =
@@ -151,8 +206,9 @@ export const mergeRunOptions = (outer: GitRunOptions, inner: GitRunOptions): Git
 		outer.unset === undefined && inner.unset === undefined
 			? undefined
 			: [...new Set([...(outer.unset ?? []), ...(inner.unset ?? [])])];
-	// Sticky: a nested `untrusted: false` cannot undo an outer `true`.
-	const untrusted = outer.untrusted === true || inner.untrusted === true;
+	// Sticky: a nested `untrusted: false` cannot undo an outer `true`. Reuse is
+	// not merged here: `Git.withRunOptions` carries it as a per-scope cache.
+	const untrusted = isUntrusted(outer.untrusted) || isUntrusted(inner.untrusted);
 	return {
 		...(env === undefined ? {} : { env }),
 		...(config === undefined ? {} : { config }),

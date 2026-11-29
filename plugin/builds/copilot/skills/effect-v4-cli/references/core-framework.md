@@ -68,7 +68,7 @@ import { Flag } from "effect/cli"
 
 const force = Flag.Boolean("force").pipe(
   Flag.withDefault(false),               // or Flag.optional for Option<boolean>
-  Flag.withDescription("Shorthand for --drift=allow"),
+  Flag.withDescription("Shorthand for --drift=open"),
 )
 ~~~
 

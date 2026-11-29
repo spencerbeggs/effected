@@ -1,8 +1,8 @@
 # The config file
 
 `schemastore.config.ts` is the whole schema setup of a repository: which
-Effect Schemas become documents, which of those are published, what the
-SchemaStore catalog entry says, and how much drift a build tolerates. The
+Effect Schemas become documents, what the SchemaStore catalog entry says,
+and what each kind of change to a document may do (its drift rules). The
 CLI finds it by walking upward from the working directory (`.ts`, `.mts`,
 `.js`, `.mjs` are all recognised), or takes an explicit path as the
 positional argument — the form repositories with a `lib/scripts/` convention
@@ -48,7 +48,8 @@ export default defineSchemastore({
     okfit: {
       schema: OkfitConfig,
       versions: ["1.0"],
-      published: true,
+      // Reword freely; refuse a lost title or description; bump a contract change.
+      drift: { annotations: { removed: "refuse" } },
       catalog: { description: "okfit configuration", fileMatch: ["okfit.toml", ".okfit.toml"] },
     },
   },
@@ -56,7 +57,7 @@ export default defineSchemastore({
 ```
 
 A first-run config declares a single label. A second label is appended to
-`versions` only once the first is published and its file already exists on
+`versions` only once the first is hosted and its file already exists on
 disk — see "The lifecycle" in `drift-and-versioning.md`; naming an extra
 label before its file exists fails the build with
 `FrozenVersionMissingError`.
@@ -108,11 +109,10 @@ name: non-empty, no separators, no whitespace.
 | `hosted` | no | a `HostedSchema`; supplies `baseUrl`, `versions`, `current` and `layout`, which must then not be spelled here, and its `name` must equal the key |
 | `versions` | no | every version label this schema advertises; omit for an unversioned schema. An empty array is rejected. Two labels that compare equal under `SchemaVersioning.Order` (`"1.2"` and `"1.2.0"`) are rejected as one version spelled twice |
 | `current` | no, requires `versions` | which label is generated at this entry's `path`/`$id`; the rest become frozen files. Defaults to the newest label |
-| `published` | no, default `false` | whether a consumer already depends on this document at this label |
 | `baseUrl` | with a top-level default | `"schemastore"` (expands `$id` to `json.schemastore.org`, the catalog URL to `www.schemastore.org`, forces the `"flat"` layout) or an `https://` URL used as one base for both |
 | `layout` | no | `"flat"` or `"versioned"`; defaults to `"versioned"` for a custom `baseUrl`, rejected under `baseUrl: "schemastore"` |
 | `appendVersion` | no, default `true` | whether a versioned file carries the `-<version>` suffix; `false` gives `<version>/<name>.json` and requires the `"versioned"` layout. Owned by `hosted` when given |
-| `drift` | no | overrides the config's top-level `drift` for this schema |
+| `drift` | no | this schema's drift rules: a preset (`"open"`, `"semantic"`, `"strict"`) or `{ annotations, contract }`, resolved over the config's top-level `drift` so a field left out keeps the config's. Forwarded to the target as `changes` |
 | `catalog` | required under `baseUrl: "schemastore"` | `{ name?, description, fileMatch }` — the catalog entry to assemble for this schema; `name` is its display name, defaulting to the key |
 | `jsonSchema` | no | core's `ToJsonSchemaOptions`, forwarded to generation for this target only; objects are closed by default, `{ onExcessProperty: "ignore" }` reopens this one document |
 | `rootAnnotations` | no | forwarded to the target |
@@ -225,16 +225,42 @@ patterns (`*.json`, `config.toml`) and ask for complex globs to be expanded
 into simple ones; `CatalogEntry.lintFileMatch(patterns)` answers those
 findings as values, so a test can assert on them before a reviewer does.
 
-### `drift` and `onDrift` — the default policy for published schemas
+### `drift` and `onDrift` — the rules every schema is held to
 
-`drift` (`"strict" | "semantic" | "allow"`) is a top-level default an entry
-may override; `onDrift` (`"error" | "warn"`) is top-level and run-wide,
-never overridable per schema. Together they default to
-`{ policy: "semantic", onDrift: "error" }` (`DriftPolicy.defaults`).
-`--drift` overrides every schema's own tolerance for one run; `--on-drift`
-overrides the config's top-level `onDrift`. The report gives every schema
-its own effective `policy` regardless; a report-level `policy` field
-appears only when a flag forced one tolerance over every schema's own.
+`drift` is a top-level default each entry may override: a preset name or the
+rules spelled out.
+
+```ts
+type ChangeAction = "write" | "bump" | "refuse";
+type DriftTolerance =
+  | "open" | "semantic" | "strict"
+  | {
+      annotations?: ChangeAction | { added?: ChangeAction; changed?: ChangeAction; removed?: ChangeAction };
+      contract?: ChangeAction;
+    };
+```
+
+`"open"` writes every change, `"semantic"` (the default) writes annotations
+and needs a version bump for a contract change, and `"strict"` needs a bump
+for any change. A field left out keeps the `"semantic"` action, or, on a
+schema entry, the config's own. A `bump` on a schema with no pinned version is
+a `refuse`, so under the default an unversioned or prerelease schema's
+contract change is refused — say `drift: "open"` while you iterate. What each
+action does, the lifecycle and the report are in `drift-and-versioning.md`.
+
+`onDrift` (`"error" | "warn"`) is top-level and run-wide, never overridable
+per schema. Together they default to `{ policy: "semantic", onDrift: "error" }`
+(`DriftPolicy.defaults`). `--drift=<preset>` replaces every schema's own rules
+for one run, `--allow=annotations|contract` writes one kind of change over
+them, and `--on-drift` overrides the config's top-level `onDrift`. The JSON
+report gives every schema its resolved `rules` and the `action` they call
+for; a report-level `drift.override` appears only when a flag replaced or
+widened the rules.
+
+A `published` key fails `defineConfig` (exit `2`) with a message naming
+`drift` and its presets, and `drift: "allow"` fails naming `"open"`. To
+migrate: `published: false` becomes `drift: "open"`, `published: true` is
+deleted, and `"allow"` is now `"open"`.
 
 ## Path resolution
 
@@ -250,7 +276,8 @@ paths pass through unchanged, so an existing `resolve(REPO_ROOT, …)`
 `isSchemastoreConfig(value)` recognises a `defineConfig` result — the check
 the loader runs on a module's default export. A test that wants the same
 targets the CLI sees imports the config module and reads `.schemas`, an
-array of `ResolvedSchema` (`{ name, target, frozen, drift, catalog? }`).
+array of `ResolvedSchema` (`{ name, target, frozen, catalog?, hosted? }`);
+each `target.changes` is the resolved `ChangeRules` the schema is held to.
 `SchemaTarget.make` survives unchanged as the library-level primitive for a
 caller driving `SchemaPipeline` directly; `defineConfig` lowers each config
 entry onto it.

@@ -3,77 +3,134 @@
 The library classifies every target's change against the file on disk as
 `none`, `created`, `annotations` (documentation-only keywords) or `contract`
 (anything a validator asserts or a generic tool writes into an instance).
-The CLI adds the dimension the library lacks: whether anyone depends on the
-label yet. Together they decide what a build writes.
+Each schema's **drift rules** then say what a build does with that change.
+`none` and `created` always write.
 
-## The drift table
+## The drift rules
 
-| `published` | `policy` | `none` / `created` | `annotations` | `contract` |
-| --- | --- | --- | --- | --- |
-| `false` | any | write | write | write |
-| `true` | `allow` | write | write | write, loud warning |
-| `true` | `semantic` | write | write | **drift** |
-| `true` | `strict` | write | **drift** | **drift** |
+A schema's rules hold one action for a contract change and one for each kind
+of annotation edit — `added`, `changed` or `removed`, read from the change's
+keyword list. Each action is one of:
+
+- `write` — rewrite the document in place.
+- `bump` — refuse, and suggest the next version label; moving the schema to
+  that label (a new file) clears it. A schema with no pinned version
+  (unversioned, or a prerelease label) has nothing to bump, so `bump` acts as
+  `refuse` there.
+- `refuse` — refuse with no suggestion; only `--allow` or `--force` writes it.
+
+The strictest action any part of the change calls for wins: a change that
+removes a `description` and changes a `type` reads both the `removed` rule and
+the `contract` rule. `drift` names a preset or spells the rules out:
+
+| `drift` | annotation edit | contract change |
+| --- | --- | --- |
+| `"open"` | write | write |
+| `"semantic"` (the default) | write | bump |
+| `"strict"` | bump | bump |
+| `{ annotations: { removed: "refuse" } }` | added, changed write; removed refuse | bump |
+
+```ts
+schemas: {
+  tool: {
+    schema: ToolConfig,
+    versions: ["1.0"],
+    // `annotations` is one action for every edit, or one per edit;
+    // a field left out keeps the config's own rules.
+    drift: { annotations: { removed: "refuse" }, contract: "bump" },
+  },
+},
+```
+
+A top-level `drift` is the default for every schema; a schema's own `drift`
+resolves over it field by field, so a schema that spells only `contract`
+keeps the config's annotation rules. Left out everywhere, the rules are
+`"semantic"`.
 
 Two rules are fixed and never relitigated per call site:
 
-1. **An unpublished schema is never drift.** A `contract` change at a pinned
-   but unpublished version rewrites the file in place — the iterate-until-you-
-   submit case. `published` defaults to `false`; flip it the day the catalog
-   entry is accepted upstream.
+1. **With no `drift`, an unversioned or prerelease schema's contract change is
+   refused.** `"semantic"` asks for a bump, and there is no label to bump, so
+   `check` and `build` exit `1` under `onDrift: error`. Say `drift: "open"` on
+   a schema you are still iterating on.
 2. **Gate failures are not drift.** A lint warning or an ajv strict-mode
-   finding fails both commands regardless of `onDrift` and regardless of
-   `--force`. A document the editors cannot load has no warn-and-write mode.
+   finding fails both commands regardless of `onDrift`, the rules, `--allow`
+   and `--force`. A document the editors cannot load has no warn-and-write
+   mode.
 
-## The lifecycle: iterate, publish, then freeze a new label to change the contract
+`DriftPolicy.decide({ change, version?, annotationEdits? }, rules)` is the pure
+decision behind the table, answering `{ action, nextVersion? }`;
+`DriftPolicy.classify` answers `"write"` or `"drift"` from it, and
+`DriftPolicy.rules(tolerance)` resolves a preset or partial rules into a
+`ChangeRules`. `SchemaPipeline`'s `contractChanges: "block-versioned"` guard
+reads the same decision, so a program driving the library and the
+`effected schema` command hold a document to one policy.
+
+### The `published` key is gone
+
+A `published` key — `true` or `false` — fails `defineConfig`, so the command
+exits `2` with `ConfigLoadError`, naming `drift` and its presets. The renamed
+`drift: "allow"` fails the same way, naming `"open"`. To migrate:
+
+- `published: false`, or no `published` on a schema that should keep
+  rewriting freely → `drift: "open"`.
+- `published: true` under the default policy → delete the key.
+- `drift: "allow"` → `drift: "open"`.
+
+## The lifecycle: iterate open, host semantic, freeze a new label to change the contract
 
 A schema entry's `versions` names every label the catalog advertises;
 `current` (default: the newest) is the ONE label `effected schema build`
 generates — every other label is a **frozen** file the CLI verifies still
 exists on disk but never regenerates:
 
-1. **Iterate on `current` under `published: false`.** Every change, contract
+1. **Iterate on `current` under `drift: "open"`.** Every change, contract
    included, rewrites the file in place; there is nothing yet for a consumer
    to pin against.
-2. **Flip `published: true` the day someone depends on the URL** — the
-   catalog entry is accepted upstream, or a consumer's `$ref` points at it.
-   From that day the drift table above governs `current`.
-3. **To change the contract of a published schema, append a new label to
-   `versions` and make it `current`** — never edit the published file in
-   place. The OLD label freezes exactly as it was on disk: it stays
-   advertised in the catalog and verified by the CLI, but is never
-   regenerated again.
-4. **The build refuses to advertise a frozen label with nothing on disk.**
+2. **Switch to `"semantic"` (delete the `drift` key) the day someone depends
+   on the URL** — the catalog entry is accepted upstream, or a consumer's
+   `$ref` points at it. From that day annotations still write, and a contract
+   change needs a bump.
+3. **Guard descriptions if you want them guarded.** `drift: { annotations: {
+   removed: "refuse" } }` keeps rewording free but refuses a lost `title` or
+   `description`; `"strict"` makes every edit, annotations included, a bump.
+4. **To change the contract of a hosted schema, append a new label to
+   `versions` and make it `current`** — never edit the hosted file in place.
+   The OLD label freezes exactly as it was on disk: it stays advertised in the
+   catalog and verified by the CLI, but is never regenerated again.
+5. **The build refuses to advertise a frozen label with nothing on disk.**
    Before anything is generated, the CLI checks every schema's frozen
    versions for existence; a schema whose `versions` names a label with no
    file fails typed with `FrozenVersionMissingError` and nothing is written
    for ANY schema (exit `1`) — a catalog must never point a frozen label at
    a 404.
 
-`DriftPolicy.classify({ published, change }, policy)` is the pure classifier
-behind the table, answering `"write"` or `"drift"`, if a test wants the same
-verdict the CLI reaches.
-
 ## What drift does — `onDrift`
 
 - `error` (default) — **nothing is written for any schema**, catalog entries
   included; exit `1`. A partial write would leave a repository half-bumped.
-  The message names each drifting schema, its change class, the
-  `nextVersion` the library computed, and the two ways out: bump the version
-  in the config, or `--force`.
+  The `DriftError` message names each drifting schema worded by its action
+  (`needs a version bump → suggest 1.3`, or `is refused by its rules`), then
+  the ways out: bump the marked versions in the config, change the schema's
+  drift rules, or re-run with `--allow=<kind>` or `--force`.
 - `warn` — write anyway, exit `0`, one warning per drifting schema on
   stderr. This is the posture for an automated dependency-bump workflow,
   where the bump should land and the summary should shout.
 
 ## Reading the report
 
-One line per schema:
+One line per schema, each ending `[rules <label>]` — the preset's name
+(`[rules semantic]`) or the rules spelled out (`[rules annotations added
+write, changed write, removed refuse; contract bump]`). The suffix is left off
+when a flag replaced every schema's rules, since the summary names the
+override once.
 
 - `written (contract) <path>` / `unchanged <path>` — a build that wrote.
 - `would write (annotations) <path>` — `check`: a build would touch the file.
-- `DRIFT contract at published 1.2 → suggest 1.3 — <path>` — the policy
-  refused it. A prerelease label prints no suggestion: it already declares
-  its own instability and is rewritten in place.
+- `DRIFT contract at 1.2, needs a version bump → suggest 1.3 — <path>` — the
+  rules call for a bump.
+- `DRIFT contract, refused by its rules — <path>` — the rules refuse it, or
+  ask for a bump the schema has no pinned label to take.
 - `held (drift elsewhere) <path>` / `held (gate failed elsewhere) <path>` —
   this schema was clean, but a sibling refused the run, so nothing was (or,
   under `check`, would be) written. Fix the sibling.
@@ -82,16 +139,45 @@ One line per schema:
 under the same conditions — including `held`. It is one predicate over one
 walk, not a second code path, which is why it can stand in for a drift test.
 
-## `--force`
+### Which keywords changed
 
-`--force` is sugar for `--drift=allow` for one run: the policy classifies and
-reports, then writes. The CLI logs a warning that a published document may be
-rewritten in place, which breaks every consumer pinned to its URL. Its
-legitimate uses are seeing what a dependency bump did to a document before
-deciding whether it warrants a bump, and repairing a published file whose
+Under each `written`, `would write` and `DRIFT` line the report lists up to
+ten keyword-level changes, then `… N more keyword change(s)`:
+
+```text
+DRIFT annotations at 1.0, refused by its rules — schemas/tool-1.0.json [rules annotations added write, changed write, removed refuse; contract bump]
+  removed description (annotation) at /properties/name/description
+```
+
+The list is `DocumentDiff.changes(existing, next)` from the library, run by
+the same walk that classified the change: one `{ path, keyword, kind, change,
+family? }` entry per difference (`kind` `annotation` or `contract`; `change`
+`added`, `removed` or `changed`; `family` for a declared non-standard
+keyword), capped at 50 with `total` counting all of them, and
+`annotationEdits` naming every kind of annotation edit found, past the cap
+too — which is what a per-edit annotation rule reads. The JSON report and the
+MCP result carry it as each schema's `changes` when the change is
+`annotations` or `contract` and both documents parse. That is how a lost
+`title` or `description` is named even when the rules write it without
+asking. `DocumentDiff.changesOfText` runs the same walk over two documents'
+JSON text and answers `Option.none()` when either side does not parse.
+
+## Overriding the rules for one run
+
+- `--drift=<open|semantic|strict>` replaces every schema's own rules with a
+  preset.
+- `--allow=annotations` / `--allow=contract` (repeatable) set every action of
+  that kind to `write`, over `--drift` or each schema's own rules.
+- `--force` is `--drift=open`; beside an explicit `--drift` other than `open`
+  it is a usage error (exit `64`). The CLI logs a warning that a hosted
+  document may be rewritten in place, which breaks every consumer pinned to
+  its URL.
+
+Their legitimate uses are seeing what a dependency bump did to a document
+before deciding whether it warrants a bump, and repairing a hosted file whose
 on-disk text no longer parses (the library classifies unparseable text as a
-contract change so it stays regenerable). Bumping the version is the answer
-to a contract change; forcing is not.
+contract change so it stays regenerable). Bumping the version is the answer to
+a contract change; forcing is not.
 
 ## The version grammar
 
@@ -134,7 +220,7 @@ write and told to keep the same label.
 
 ## Bumping
 
-To cut a new version of a published document: append the new label to
+To cut a new version of a hosted document: append the new label to
 `versions` and set it as `current` in the config; `$id` and `path` for the
 new label derive automatically, and the OLD label's file stays on disk,
 frozen. Run `schema:build`. The catalog entry's `versions` map picks up the

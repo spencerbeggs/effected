@@ -1,7 +1,7 @@
 ---
 name: building-schemastore-schemas
-description: Use when publishing JSON Schema documents from Effect Schemas with @effected/schemastore and the `effected schema` command — writing or fixing a schemastore.config.ts, deciding whether a schema is published, reading a DRIFT or held line, choosing a version label, annotating a schema for VS Code / taplo / tombi / IntelliJ, wiring schema:build and schema:check into package scripts, turbo and CI, or retiring a hand-rolled generate-schema.ts.
-when_to_use: schemastore.config.ts, defineConfig, SchemaTarget.make, published flag, effected schema build, effected schema check, effected schema validate, schema_check, schema_build, schema_validate, defineSchemastore, @effected/plugin, --ignore-version-mismatch, version mismatch, schema:build, schema:check, DRIFT contract, held (drift elsewhere), --on-drift, --force, --drift=allow, nextVersion, suggest 1.3, catalog.json, catalogDir, catalog slice, merged catalog, CatalogMergeError, FrozenVersionMissingError, FrozenVersionIdMismatchError, orphaned catalog, HostedSchema, hosted, fileMatch, baseUrl, markdownDescription, x-taplo, x-tombi-, x-intellij-, x-ai-hint, UndeclaredAnnotationKeyError, onExcessProperty, generate-schema.ts, SchemaStore submission, JSON Schema from Effect Schema
+description: Use when publishing JSON Schema documents from Effect Schemas with @effected/schemastore and the `effected schema` command — writing or fixing a schemastore.config.ts, choosing a schema's drift rules, reading a DRIFT or held line, choosing a version label, annotating a schema for VS Code / taplo / tombi / IntelliJ, wiring schema:build and schema:check into package scripts, turbo and CI, or retiring a hand-rolled generate-schema.ts.
+when_to_use: schemastore.config.ts, defineConfig, SchemaTarget.make, drift rules, drift open, drift semantic, drift strict, published key removed, ChangeRules, effected schema build, effected schema check, effected schema validate, schema_check, schema_build, schema_validate, defineSchemastore, @effected/plugin, --ignore-version-mismatch, version mismatch, schema:build, schema:check, DRIFT contract, held (drift elsewhere), --on-drift, --force, --drift=open, --allow=annotations, --allow=contract, needs a version bump, refused by its rules, rules semantic, nextVersion, suggest 1.3, DocumentDiff.changes, keyword changes, catalog.json, catalogDir, catalog slice, merged catalog, CatalogMergeError, FrozenVersionMissingError, FrozenVersionIdMismatchError, orphaned catalog, HostedSchema, hosted, fileMatch, baseUrl, markdownDescription, x-taplo, x-tombi-, x-intellij-, x-ai-hint, UndeclaredAnnotationKeyError, onExcessProperty, generate-schema.ts, SchemaStore submission, JSON Schema from Effect Schema
 ---
 
 # Building SchemaStore schemas
@@ -10,8 +10,8 @@ when_to_use: schemastore.config.ts, defineConfig, SchemaTarget.make, published f
 Draft-07 JSON Schema document: generate, lint, validate under ajv strict mode,
 classify the change against the file on disk, write if the content moved.
 The `effected schema` command ships the plumbing every consumer used to write
-around it — a config file, `build`, `check` and `validate` subcommands, a
-per-schema `published` flag, a drift policy, and exit codes CI can read. An
+around it — a config file, `build`, `check` and `validate` subcommands, per-schema
+drift rules (what each kind of change may do), and exit codes CI can read. An
 agent reaches the same engine through the `schema_check`, `schema_build` and
 `schema_validate` MCP tools. This skill is for two readers: the agent
 adopting the tool in a consumer repository, and the author designing the
@@ -29,7 +29,7 @@ it; it covers the config, the document, the versioning and the gate.
 | `defineSchemastore` | `@effected/plugin` | the default export of `schemastore.config.ts` — a record keyed by schema name; validates, derives every `$id`/`path`/catalog URL, fills drift defaults. It is `defineConfig` from `@effected/schemastore` under the tool's name; a repository with only `@effected/mcp` imports `defineConfig` instead |
 | `HostedSchema` | `@effected/plugin` in a config; `@effected/schemastore` in runtime code | a schema's identity (`$id`, `url`, `fileName`), built once and handed to the config's `hosted` and to the application that writes `$schema` |
 | `SchemaTarget.make` | `@effected/plugin` or `@effected/schemastore` | the library-level primitive `defineConfig` lowers each entry onto; reach for it directly only when driving `SchemaPipeline` outside the CLI |
-| `DriftPolicy` | `@effected/plugin` or `@effected/schemastore` | reading the `strict` / `semantic` / `allow` table in code, or a test that classifies a change the way the CLI will |
+| `DriftPolicy`, `ChangeRules` | `@effected/plugin` or `@effected/schemastore` | resolving a schema's rules in code (`DriftPolicy.rules`, the `open` / `semantic` / `strict` `presets`), or a test that decides a change the way the CLI will (`DriftPolicy.decide`) |
 | `SchemaVersioning` | `@effected/plugin` or `@effected/schemastore` | parsing a label, ordering versions, `next(version, "contract")`, `fileName`/`schemaUrl` for a test asserting the derived layout |
 | `CatalogEntry.lintFileMatch` | `@effected/plugin` or `@effected/schemastore` | checking `fileMatch` patterns against SchemaStore's hygiene rules before a reviewer does |
 | `effected schema build` / `check` / `validate` | `@effected/plugin` (bin) | the `schema:build` and `schema:check` scripts; `check` is the CI gate; `validate` checks a payload against a published document |
@@ -43,8 +43,9 @@ alone also works for the MCP tools). The tool and its own copy of
 `@effected/schemastore` are built into the package, and its root exports the
 whole config authoring surface from that copy: `defineSchemastore`,
 `HostedSchema`, `SchemaTarget`, `SchemaVersion`, `SchemaVersioning`,
-`DriftPolicy`, `KeywordFamilies`, `CatalogEntry`, `SchemastoreVersion` and
-their types. Import a config's values from there, and they always match the
+`DriftPolicy`, `ChangeRules`, `KeywordFamilies`, `CatalogEntry`,
+`SchemastoreVersion` and their types (`DriftPreset`, `ChangeAction`,
+`ChangeRulesInput`, `AnnotationEdit` among them). Import a config's values from there, and they always match the
 tool. Application code that reads a `HostedSchema` at runtime imports it from
 `@effected/schemastore`, a regular dependency, kept on `catalog:effected` so it
 is the version the tool carries.
@@ -60,16 +61,25 @@ is the version the tool carries.
   hand.** They, and every catalog URL, derive from the key, `outputDir`,
   `baseUrl` and `layout`. `baseUrl: "schemastore"` forces the flat layout; a
   custom `baseUrl` defaults to `"versioned"`. Before you name a schema entry or choose a layout, load [references/config.md](references/config.md).
-- **Leave `published` at its default (`false`) until the catalog entry is
-  accepted upstream, then flip it that day.** An unpublished schema
-  regenerates in place through any change, contract included; a published
-  one is held to the drift policy. To change a published schema's contract,
-  append a new label to `versions` and make it `current` — never edit the
-  old file in place. Before you flip `published` or change a published contract, load [references/drift-and-versioning.md](references/drift-and-versioning.md).
-- **Answer a `DRIFT contract` line by bumping the version in the config, not
-  by forcing.** The CLI suggests a minor bump; bump major yourself when you
-  know the change is breaking. `--force` is `--drift=allow` for one run and
-  rewrites a URL consumers pin. Before you answer a drift line, load [references/drift-and-versioning.md](references/drift-and-versioning.md).
+- **Give each schema drift rules that match where it is in its life:
+  `drift: "open"` while you iterate, the default `"semantic"` once the URL
+  is hosted.** `drift` is a preset (`"open"`, `"semantic"`, `"strict"`) or
+  `{ annotations, contract }` with each action `"write"`, `"bump"` or
+  `"refuse"`; a schema's own `drift` resolves over the config's. Under
+  `"semantic"` annotations write and a contract change needs a version bump;
+  a schema with no pinned version has nothing to bump, so its contract change
+  is refused. To change a hosted schema's contract, append a new label to
+  `versions` and make it `current` — never edit the old file in place. To
+  refuse a lost `title` or `description` while still writing a reworded one,
+  add `drift: { annotations: { removed: "refuse" } }`. A `published` key no
+  longer loads (exit `2`). Before you choose or change a schema's rules, load [references/drift-and-versioning.md](references/drift-and-versioning.md).
+- **Answer a `DRIFT … needs a version bump` line by bumping the version in
+  the config, not by forcing.** The CLI suggests a minor bump; bump major
+  yourself when you know the change is breaking. A `DRIFT … refused by its
+  rules` line has no label to move to: pin a version, or change the schema's
+  rules. `--allow=annotations` / `--allow=contract` write one kind of change
+  for one run; `--force` is `--drift=open` and rewrites a URL consumers pin.
+  Before you answer a drift line, load [references/drift-and-versioning.md](references/drift-and-versioning.md).
 - **Annotate at the definition site, and annotate a `Schema.Class` root on
   the `Struct` it wraps.** A usage-site annotation on a hoisted schema carries
   nothing; a class-level annotation never reaches the `$defs` entry. Before you annotate a schema, load [references/document-authoring.md](references/document-authoring.md).
@@ -118,6 +128,10 @@ is the version the tool carries.
   `FrozenVersionMissingError`, before anything is generated — either
   generate it once as `current` and then freeze it, or drop it from
   `versions`. Before you freeze a version label, load [references/drift-and-versioning.md](references/drift-and-versioning.md).
+- With no `drift` stated, a contract change to an unversioned or prerelease
+  schema is refused, so `check` and `build` exit `1` where the removed
+  `published` model wrote it. Say `drift: "open"` on a schema still being
+  iterated on. Before you read a refused drift line, load [references/drift-and-versioning.md](references/drift-and-versioning.md).
 - Relative `outputDir`/`path` values resolve against the config file's
   directory, never the working directory — a root-level run and a filtered
   package run must write the same files. Before you set a relative `outputDir` or `path`, load [references/config.md](references/config.md).
@@ -125,7 +139,7 @@ is the version the tool carries.
   drifted under `onDrift: error`, because nothing is written on a refused
   run — fix the sibling, not the held one. Before you fix a `held` schema, load [references/drift-and-versioning.md](references/drift-and-versioning.md).
 - Gate failures (lint warnings, ajv strict findings) exit `1` under either
-  `--on-drift` value; `--force` does not touch them. Before you read a gate failure, load [references/drift-and-versioning.md](references/drift-and-versioning.md).
+  `--on-drift` value; `--force`, `--allow` and the rules do not touch them. Before you read a gate failure, load [references/drift-and-versioning.md](references/drift-and-versioning.md).
 - A document the build rewrites is in the canonical layout (every array
   expanded), which Biome's default collapses — so `lint` after `schema:build`
   fails in CI while `check` stays green. Scope Biome's `expand: "always"` to
@@ -164,8 +178,9 @@ is the version the tool carries.
   the derived `$id`/`path`/catalog `versions`/`url`. Load when: writing or
   debugging a `schemastore.config.ts`, or a catalog entry looks wrong.
 - [references/drift-and-versioning.md](references/drift-and-versioning.md) —
-  the published × policy × change table, `onDrift`, `--force`, why gate
-  failures are never overridable, the one-to-three-component version grammar
+  the drift rules (presets, actions, per-edit annotation rules), the
+  open-then-semantic lifecycle, `onDrift`, `--drift` / `--allow` / `--force`,
+  the keyword change list, why gate failures are never overridable, the one-to-three-component version grammar
   and what `next` suggests. Load when: a run prints `DRIFT` or `held`,
   choosing a label, or deciding whether to bump.
 - [references/document-authoring.md](references/document-authoring.md) —

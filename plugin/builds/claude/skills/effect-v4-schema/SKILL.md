@@ -125,7 +125,11 @@ curried call shape. Code written against the older names fails with
   runtime, load
   [schema-identity-at-runtime.md](./references/schema-identity-at-runtime.md).
 - **`.annotate` after a custom `makeFilter` check is missing from JSON Schema
-  output.** Annotate before the custom check. Detail in
+  output** — and so is an annotation passed to `makeFilter` — unless the
+  filter declares a JSON Schema fragment. Give an exported or reusable filter
+  `toJsonSchema: () => [{}, true]` (the "constraint omitted" fragment) and
+  annotations survive in either order; otherwise annotate before the custom
+  check. Before you annotate a schema carrying a custom check, load
   [11-generation-and-tooling](./references/11-generation-and-tooling.md).
 - **The Standard Schema formatter gives no code per failure.** Before you build
   `{ code, path, message }` diagnostics from a `SchemaIssue`, load

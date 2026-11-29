@@ -28,11 +28,11 @@
 | `GitDiffFileOptions` | Interface | Options for `Git.diffFile`. | |
 | `GitFile` | Class | A parsed gitfile: the `.git` file of a linked worktree or a submodule, pointing at the repository directory git uses for it. | parse a worktree or submodule .git pointer file, gitdir line, no spawn |
 | `GitFileParseError` | Class | A text that git would refuse as a gitfile. | text is not a gitfile, missing gitdir prefix or empty path |
-| `GitFixture` | Class | Test tooling for code that drives git against a remote: an isolated git environment, the `GitRunOptions` and layer that hand it to `Git`'s live layer, and `makeRemote`, a seeded bare repository reached over `file://`. | from `@effected/git/testing` — test git against a local file remote, isolated git environment, seeded bare repository |
-| `GitFixtureError` | Class | A fixture git process or filesystem step failed. | from `@effected/git/testing` — git test fixture setup failed, git or io failure, empty commit push |
+| `GitFixture` | Class | Test tooling for code that drives git against a remote: an isolated git environment, the `GitRunOptions` and layer that hand it to `Git`'s live layer, and `makeRemote`, a seeded bare repository reached over `file://`. | from `@effected/git/testing` — test git against a local file remote, isolated git environment, seeded bare repository, record every git spawn argv and config via trace2 |
+| `GitFixtureError` | Class | A fixture git process or filesystem step failed. | from `@effected/git/testing` — git test fixture setup failed, git or io failure, empty commit push naming branch, unreadable trace |
 | `GitInvocation` | Interface | A pure `git` invocation: the spawnable command plus the diagnostic argv the error taxonomy is allowed to persist. | |
 | `GitLocateOptions` | Interface | Options for the repository-locating reads (`Git.repoRoot`, `Git.commonDir` and `Git.treeIdentity`) and for `Git.diffFile`. | |
-| `GitRef` | Class | Validates git ref names by git's own rules, with no git process: branch names, tag names and full refnames. | validate branch, tag or ref names by git rules, check-ref-format without spawning |
+| `GitRef` | Class | Validates git ref names by git's own rules, with no git process: branch names, tag names and full refnames. | validate branch, tag or ref names by git rules, check-ref-format without spawning, reusable branch and tag schema filters keeping json schema annotations |
 | `GitRefNameOptions` | Interface | Options for `GitRef.refNameProblem` and `GitRef.isRefName`. | |
 | `GitRefProblem` | TypeAlias | The rule a ref name breaks, named for git's own check. | |
 | `GitRemote` | Class | Git remote addresses: parse into verbatim parts, render back, redact for logging. | parse, format and redact git remote urls, repository identity key, shorthand owner/name, strict |
@@ -46,6 +46,8 @@
 | `GitRemoteUrl` | Class | A remote in URL form: `<scheme>://[<user>[:<password>]@]<host>[:<port>]<path>` (`https://github.com/o/n.git`, `ssh://git@host:22/o/n`, `file:///srv/r.git`). | a remote in url form with scheme, credentials, host, port and path |
 | `GitRunOptions` | Interface | Per-scope options applied to every `git` spawn a `Git` member makes while they are in force. Install them for one effect with `Git.withRunOptions`, or for a whole program with the `Git.layerRunOptions` layer. | |
 | `GitShape` | Interface | The `Git` service shape. | |
+| `GitSpawn` | Interface | One git process recorded by `GitFixture.recordSpawns`. | from `@effected/git/testing` |
+| `GitSpawnConfig` | Interface | One config entry a recorded spawn ran with, as git reports it in a trace2 `def_param` event. | from `@effected/git/testing` |
 | `GitUntrackedFilesMode` | TypeAlias | The untracked-files mode of `git status` — git's `--untracked-files` flag. | |
 | `GitVersion` | Class | A git release as `major.minor.patch`, parsed from `git version` output. | parse git version output, compare git versions, check git is at least a floor |
 | `Gitmodules` | Class | The typed view over a `.gitmodules` document: the decoded submodule entries, in first-appearance order. | typed view over a .gitmodules document, parse .gitmodules, decoded submodule entries |
@@ -62,6 +64,7 @@
 | `NameStatusEntry` | Class | One entry of a `git diff --name-status` listing. | one changed path with its one-letter status code from git diff --name-status |
 | `NonFastForwardError` | Class | A `git push` was rejected because the remote ref has moved: the classic non-fast-forward rejection (`fetch first` / `non-fast-forward`), or a `--force-with-lease` lease failure (`stale info`). | git push rejected because the remote ref moved, non-fast-forward or force-with-lease failure |
 | `NotARepositoryError` | Class | `cwd` is not inside a git work tree. | cwd is not inside a git working tree |
+| `RecordSpawnsOptions` | Interface | Options for `GitFixture.recordSpawns`. | from `@effected/git/testing` |
 | `RefEntry` | Class | One ref, from `git for-each-ref`. | one ref from git for-each-ref, refname sha and pointed-at object type |
 | `ShallowHistoryError` | Class | `Git.commitsThatAdd` hit a shallow clone's boundary for `paths` and was not allowed to deepen any further. | commit that added a file is behind a shallow clone boundary, deepen or unshallow to find it |
 | `SparseCheckoutSetResult` | Class | What a successful `git sparse-checkout set` left in the working tree outside the new patterns, read off git's warnings. | paths sparse checkout left behind, local changes or untracked directories kept |

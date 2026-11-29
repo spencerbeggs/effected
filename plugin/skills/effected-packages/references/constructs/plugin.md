@@ -5,22 +5,29 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
+| `AnnotationEdit` | TypeAlias | How an annotation keyword differs between the document on disk and the generated one: present only in the new one, present in both with different values, or present only in the old one. | |
 | `CatalogEntry` | Class | A SchemaStore `catalog.json` entry: the class is the schema, so decoding an existing entry and encoding one for submission are the same artifact. `versions` is present only for versioned catalogs (`SchemaVersioning.catalogUrls` assembles both modes). | build a schemastore catalog.json entry, assemble unversioned or versioned schema urls |
 | `CatalogInput` | Interface | The SchemaStore `catalog.json` fields a schema entry declares, minus `url`/`versions` — those are derived from the entry's `baseUrl`, `layout` and `versions`/`current` by `defineConfig`, so they cannot disagree with the schema's own identity. | |
 | `CatalogLintFinding` | Class | A fileMatch hygiene finding: a value in a lint report, not an error — SchemaStore reviewers reject entries over these, so surfacing them locally is the point, but a warned entry is still a valid entry. | catalog fileMatch hygiene warning, generic pattern or complex glob rejection |
 | `CatalogUrls` | Interface | The `url`/`versions` half of a catalog entry, as assembled by `SchemaVersioning.catalogUrls`. | |
+| `ChangeAction` | TypeAlias | What a build does with one kind of change to a schema document. | |
+| `ChangeDecision` | Interface | What `DriftPolicy.decide` answers for one target. | |
+| `ChangeRules` | Class | The resolved rules one schema is held to: an action per annotation edit and one for a contract change. | drift rules for one schema in a config, write bump or refuse per annotation edit and contract change |
+| `ChangeRulesInput` | Interface | The rules one schema is held to, as a config spells them: any field left out keeps the `"semantic"` preset's action. `annotations` is one action for every edit, or one per edit. | |
 | `CustomHostedSchemaInput` | Interface | Input to `HostedSchema.custom`. | |
-| `DriftOptions` | Interface | The drift settings a config declares and a CLI flag may override. | |
-| `DriftPolicy` | Class | Classifies one target's change against a drift tolerance. | classify a published target's change as write or drift against its configured tolerance |
-| `DriftTolerance` | TypeAlias | How much change a PUBLISHED schema document may absorb before a build is refused. | |
-| `DriftVerdict` | TypeAlias | The verdict for one target: write it, or hold it as drift. | |
+| `DriftOptions` | Interface | The drift settings a config gets when it says nothing. | |
+| `DriftPolicy` | Class | Decides what a build does with one target's change, under the `ChangeRules` the target is held to. | decide write bump or refuse for a schema change under its drift rules, open semantic strict presets, resolve and override rules |
+| `DriftPreset` | TypeAlias | A named set of `ChangeRules`: | |
+| `DriftTolerance` | TypeAlias | The drift rules a config declares for a schema: a `DriftPreset` name, or the rules spelled out. | |
+| `DriftVerdict` | TypeAlias | The verdict for one target: write it, or hold it as drift. A target is drift exactly when its `ChangeAction` is not `"write"`. | |
 | `FrozenVersion` | Interface | One version of a schema that is advertised (via `versions`) but not the one currently generated — a file the CLI verifies before any write (it exists, and its own `$id` is the derived one — the rest of its content is never compared), never regenerates. | |
 | `GitHubHostedSchemaInput` | Interface | Input to `HostedSchema.github`. | |
 | `HostedSchema` | Class | Where a JSON Schema document is hosted and which version of it is current — the one value an application derives its `$schema` URL from and hands to `defineConfig`, so the URL the code emits and the `$id` the CLI writes cannot disagree. | build a config's hosted schema identity stamped with the tool's version, $id and $schema url from one value |
 | `HostedSchemaVersionsInput` | Interface | The identity every hosted document derives from: `versions` and `current` as `defineConfig` accepts them, minus the host, which each constructor supplies. | |
 | `InvalidSchemaVersionError` | Class | Indicates that a string is not a valid SchemaStore version label. | handle a version label outside 1-3 numeric parts, optional prerelease, no build metadata |
-| `KeywordFamilies` | Class | The declared non-standard keyword families as one predicate: the vscode-json-languageservice set by exact name, plus the `x-taplo`, `x-tombi-`, `x-intellij-` and `x-ai-` prefixes. | recognize non-standard vscode taplo tombi intellij x-ai json schema keyword families, machine annotation hint |
-| `OnDrift` | TypeAlias | What a build does when it finds drift: refuse to write anything, or write and warn. | |
+| `KeywordFamilies` | Class | The declared non-standard keyword families as one predicate: the vscode-json-languageservice set by exact name, plus the `x-taplo`, `x-tombi-`, `x-intellij-` and `x-ai-` prefixes. | recognize non-standard vscode taplo tombi intellij x-ai json schema keyword families, machine annotation hint, family of a keyword |
+| `KeywordFamily` | TypeAlias | The name of one declared non-standard keyword family: `"vscode"` for the vscode-json-languageservice set, `"taplo"`, `"tombi"` and `"intellij"` for the editor prefixes, and `"ai"` for the house `x-ai-` namespace. The schema is `KeywordFamilies.Family`. | |
+| `OnDrift` | TypeAlias | What a build does when a schema's rules refuse its change: refuse to write anything, or write and warn. | |
 | `PLUGIN_VERSION` | Variable | This package's own version, which each bin shim passes to its front end as `distribution.version` beside `distribution.name: "@effected/plugin"`. The bundler replaces the exact expression `process.env.__PACKAGE_VERSION__` with the package version at build time, so it must stay spelled this way; `"0.0.0"` is the unbuilt-source fallback. | the effected carrier package version, replaced at build, passed as distribution version by both bin shims |
 | `ResolvedSchema` | Interface | One `defineConfig` schema entry, resolved: the `(SchemaTarget:interface)` to generate, its frozen predecessor versions, its effective drift tolerance, and its assembled catalog entry, if any. | |
 | `SCHEMASTORE_CATALOG_BASE` | Variable | The host SchemaStore's `catalog.json` points `url` at. | the www host constant a schemastore catalog.json entry url points at |
@@ -28,7 +35,7 @@
 | `SchemaChange` | TypeAlias | What differs between two schema documents: | |
 | `SchemaEntryInput` | Interface | One schema a `schemastore.config.ts` declares, keyed by its own file base name in `SchemastoreConfigInput.schemas`. `$id`, the write `path` and every catalog URL are derived from `outputDir`, `baseUrl` (this entry's, or the config's default) and `layout` — never spelled out by hand. | |
 | `SchemaLayout` | TypeAlias | Where a versioned document sits relative to its base: `flat` is `<name>-<version>.json` (the only shape SchemaStore serves), `versioned` nests it as `<version>/<name>-<version>.json` — or, with `appendVersion` off, `<version>/<name>.json`, the directory alone carrying the label. An unversioned document is `<name>.json` under either. | |
-| `SchemaTarget` | Class + Interface | Constructors for `SchemaTarget` values. | declare one schema publication target with its $id, path and optional version |
+| `SchemaTarget` | Class + Interface | Constructors for `SchemaTarget` values. | declare one schema publication target with its $id, path, optional version and drift rules |
 | `SchemaVersion` | Variable + TypeAlias | The type of a validated SchemaStore version label. | branded schema version label, one to three components with optional prerelease for catalog file naming |
 | `SchemaVersioning` | Class | Both SchemaStore catalog modes as pure derivations: unversioned (a plain `name.json` file, `url` only) and versioned (`name-<version>.json` files — SchemaStore's own suffix convention — a `versions` map, and `url` pointing at the latest version). | compute versioned or unversioned catalog urls, order schema version labels, derive schema file names |
 | `SchemastoreConfig` | Interface | The validated, defaults-filled config `defineConfig` answers and the CLI consumes. Recognisable via `isSchemastoreConfig`. | |
