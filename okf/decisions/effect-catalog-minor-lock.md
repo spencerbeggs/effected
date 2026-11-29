@@ -22,14 +22,14 @@ sources:
     resource: ../../packages/pnpm-plugin-effected/__test__/catalog.test.ts
     title: "holds every 4.x entry to one minor under lock-minor with a floored peer"
   - id: sync-script
-    resource: ../../lib/scripts/catalog-sync.ts
-    title: "The unattended upgrade --yes the sync runs"
+    resource: npm:rolldown-pnpm-config@3.1.0
+    title: "The unattended upgrade step rolldown-pnpm-config sync runs"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-10T04:40:05Z
+  at: 2026-11-29T05:57:46Z
 x-okfit-integrity:
   generated:
-    body: bede640a4f40193c
+    body: 8e1dd6eccb921d4a
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -75,7 +75,7 @@ Every `effect` and `@effect/*` entry in the plugin's `effect` catalog is `range:
 - **The kit's published peer admits one minor.** A kit built on one minor advertises `effect` `~4.<minor>.0`, so a consumer on the next minor gets a peer warning rather than a silent import crash. Every kit release built on an earlier minor stays stranded until it is republished, which the advance does anyway.
 
 [^incident]: [The catalog crossed an Effect minor](../incidents/catalog-crossed-effect-minor.md).
-[^sync-script]: `lib/scripts/catalog-sync.ts`
+[^sync-script]: `npm:rolldown-pnpm-config@3.1.0` — `sync`, which upgrades the `effected` catalog unattended
 [^savvy-build]: `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts`
 [^catalog-test]: `packages/pnpm-plugin-effected/__test__/catalog.test.ts`
 [^pnpm-17922]: <https://github.com/pnpm/pnpm/issues/17922>

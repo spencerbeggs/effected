@@ -1661,8 +1661,8 @@ importers:
         specifier: catalog:effected:build
         version: 26.6.11
       rolldown-pnpm-config:
-        specifier: ^3.0.7
-        version: 3.0.7(@effected/markdown-lint@0.3.2(@effected/toml@0.20.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.32.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.20.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@types/react@19.3.3)(redis@6.4.0)(rolldown@1.3.4)
+        specifier: ^3.1.0
+        version: 3.1.0(@effected/markdown-lint@0.3.2(@effected/toml@0.20.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.32.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.20.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@types/react@19.3.3)(redis@6.4.0)(rolldown@1.3.4)
       typescript:
         specifier: catalog:effected:build
         version: 7.1.0-beta
@@ -6306,8 +6306,8 @@ packages:
       vue-tsc:
         optional: true
 
-  rolldown-pnpm-config@3.0.7:
-    resolution: {integrity: sha512-GTq2JdhNH3sUtqc2toXkOyvpnn3QUS/lw3pVkbLsrzuHjrIGOlkp4Xw22oOsPazUgQbngv2uAkh0iL6iZcj0CQ==}
+  rolldown-pnpm-config@3.1.0:
+    resolution: {integrity: sha512-GhhKrNAy8bK/POO2iJSPx9dJzDQsicSGL0oW8nhIqKQm6Da+u2UeDmUWGoFdifCk1Av6S9u5rF67Y8mQT2SWUA==}
     engines: {node: '>=24.11.0'}
     hasBin: true
     peerDependencies:
@@ -11505,7 +11505,7 @@ snapshots:
       - '@yuku-toolchain/wasm'
       - oxc-resolver
 
-  rolldown-pnpm-config@3.0.7(@effected/markdown-lint@0.3.2(@effected/toml@0.20.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.32.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.20.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@types/react@19.3.3)(redis@6.4.0)(rolldown@1.3.4):
+  rolldown-pnpm-config@3.1.0(@effected/markdown-lint@0.3.2(@effected/toml@0.20.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.32.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.20.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@types/react@19.3.3)(redis@6.4.0)(rolldown@1.3.4):
     dependencies:
       '@effect/platform-node': 4.1.7(effect@4.1.7)(redis@6.4.0)
       '@effected/changesets': 0.9.0(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.4.0))(@effected/markdown-lint@0.3.2(@effected/toml@0.20.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.32.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.20.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@effected/npm@0.35.1(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.4.0))(@effected/semver@0.24.0(effect@4.1.7))(effect@4.1.7))(effect@4.1.7)

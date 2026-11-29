@@ -1,13 +1,20 @@
+# Catalog Sync: keeps the effected catalog at the versions the next release will
+# publish. Adapted from the rolldown-pnpm-config skill's assets/catalog-sync.yml;
+# the repo-specific additions over the template are the turbo remote cache, the
+# Biome format of the rewrite, the catalog tests before the commit, and the
+# manual-dispatch open-pr path.
+#
+# The commit lands on main through createCommitOnBranch, as the App. If main has
+# branch protection or a ruleset, the App must be on its bypass list, or the
+# commit step fails. Mechanics: okf/interfaces/catalog-sync-cli.md; why a
+# repaired check stays red: okf/gotchas/catalog-sync-check-goes-red-when-it-repairs.md.
 name: Catalog Sync
 
 on:
   pull_request:
-    # Base-branch filter only. The head-branch filter (this job is for the
-    # changesets release PR, not every PR into main) lives on the job's `if:`
-    # because `pull_request` has no head-branch filter.
+    # Base-branch filter only; the head-branch filter lives on the job's `if:`.
     branches: [main]
     types: [opened, synchronize, reopened]
-
   workflow_dispatch:
     inputs:
       open-pr:
@@ -21,25 +28,17 @@ concurrency:
 
 permissions:
   contents: read
-  # The reported check run below is written with GITHUB_TOKEN rather than the App
-  # token, so the App's grants do not have to change for this job to report.
+  # The check run is written with GITHUB_TOKEN, so the App's grants stay minimal.
   checks: write
   id-token: write # signs the job in to the hosted turbo cache
+
 jobs:
   catalog-sync:
-    # A `pull_request` from a FORK gets no secrets, so the App-token step below
-    # cannot mint a token and the job dies at step 1 with an opaque credential
-    # error — before it has looked at the catalog at all. Skipping is both
-    # honester and safer: this job's remediation path commits straight to `main`,
-    # which is not something a fork PR should ever be able to reach for, and a
-    # skipped job reports as skipped rather than as a spurious red check.
-    #
-    # This is the only workflow here that runs on `pull_request` AND depends on
-    # `secrets`, which is why the guard lives here and not in a shared place.
-    #
-    # The head-branch check narrows the `pull_request` trigger to the release PR
-    # changesets opens from `changeset-release/main`: that is the only PR whose
-    # manifests carry the next release versions the catalog is synced against.
+    # Fork PRs get no secrets, so the App-token step could not mint a token.
+    # The head-branch check narrows the job to the changesets release PR: it is
+    # the trigger, not the tree. The job checks out main, reads the release
+    # plan from main's pending changesets, and commits the sync to main, so
+    # the release PR regenerates with the synced catalog.
     if: >-
       github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
        github.head_ref == 'changeset-release/main')
@@ -47,16 +46,16 @@ jobs:
     steps:
       - name: Generate App Token
         id: app-token
-        # Scoped down twice: to this repository, and to the two permissions the job
-        # actually uses — createCommitOnBranch and the ref write need contents, the
-        # PR open and auto-merge need pull-requests.
         uses: actions/create-github-app-token@v3
         with:
+          # APP_CLIENT_ID: name of the variable holding the App's client id.
           client-id: ${{ vars.APP_CLIENT_ID }}
+          # APP_PRIVATE_KEY: name of the secret holding the App's private key.
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: spencerbeggs
           repositories: effected
           permission-contents: write
+          # Only the manual-dispatch open-pr path uses it: the PR open and auto-merge.
           permission-pull-requests: write
 
       - name: Checkout
@@ -65,9 +64,7 @@ jobs:
           ref: main
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
-          # Do not leave the App token in .git/config for later steps to reuse. Every
-          # write this job makes goes through the API with an explicit token; the only
-          # git commands here are local reads and staging.
+          # Every write goes through the API with an explicit token.
           persist-credentials: false
 
       - name: Setup Runtime
@@ -78,56 +75,78 @@ jobs:
 
       - name: Check the catalog
         id: catalog-check
-        # The GATE, and it has to run before `catalog:sync` mutates anything —
-        # afterwards the catalog is in sync by construction and a check would
-        # always pass, which is how this job came to report success on a branch
-        # whose catalog was wrong. `catalog:check` is read-only and exits non-zero
-        # on drift; `continue-on-error` keeps that exit code as a signal
-        # (`steps.catalog-check.outcome`) instead of ending the job here, because
-        # the sync below is the remediation and should still run.
+        # The GATE. It must run before `sync` mutates anything: afterwards the
+        # catalog is in sync by construction and a check would always pass.
+        # `exec` rather than a package script, so stdout is exactly the JSON
+        # document (a script run prints its own header line first). Exit 1 means
+        # a finding OR a section that could not be evaluated, so the exit code
+        # alone proves nothing; the next step reads the JSON. continue-on-error
+        # keeps the exit as `outcome` and lets the sync below run.
         continue-on-error: true
-        run: pnpm catalog:check
+        # `shell: bash` runs with `-eo pipefail`; the default `bash -e {0}` has no
+        # pipefail, so the pipe into `tee` would hide the CLI's exit status and
+        # `outcome` would always read success.
+        shell: bash
+        working-directory: "packages/pnpm-plugin-effected"
+        run: pnpm exec rolldown-pnpm-config sync "lib/build/pnpm-config.plugin.ts" --check --format json | tee "$RUNNER_TEMP/catalog-check.json"
+
+      - name: Read the check report
+        id: gate
+        run: |
+          # `evaluated` is false when any section errored (registry or auth
+          # failure, a malformed changeset, an unreadable release plan) or when
+          # the config could not be loaded. A missing or unparseable report
+          # (a usage error prints nothing on stdout) counts as unevaluated.
+          #
+          # `drift` is true when any section has status "findings". Both outputs
+          # come from the JSON, never from the check step's exit status.
+          #
+          # jq prints nothing for an empty file, so anything but `true` is false.
+          report="$RUNNER_TEMP/catalog-check.json"
+          evaluated=$(jq -r '.evaluated == true' "$report" 2>/dev/null || true)
+          drift=$(jq -r '[.sections[]? | select(.status == "findings")] | length > 0' "$report" 2>/dev/null || true)
+          [ "$evaluated" = "true" ] || evaluated=false
+          [ "$drift" = "true" ] || drift=false
+          echo "evaluated=$evaluated" >> "$GITHUB_OUTPUT"
+          echo "drift=$drift" >> "$GITHUB_OUTPUT"
 
       - name: Sync the catalog
-        # Resolves each catalogued package's next release version from the local
-        # workspace, rewrites the catalog literal in place, and writes the
-        # fixed-name changeset when anything moved. The script imports kit packages
-        # through their source, over the workspace links, so it needs no build.
-        run: pnpm catalog:sync
+        # Only for an evaluated run with drift: an unevaluated one is not drift
+        # (the sync would hit the same cause), and a clean one needs no repair.
+        if: steps.gate.outputs.evaluated == 'true' && steps.gate.outputs.drift == 'true'
+        id: catalog-sync
+        working-directory: "packages/pnpm-plugin-effected"
+        run: pnpm exec rolldown-pnpm-config sync "lib/build/pnpm-config.plugin.ts"
 
       - name: Format the rewrite
-        # Scope Biome to the only file the sync rewrites, so an unrelated
-        # unfixable lint diagnostic elsewhere in the repo cannot abort this job.
+        # Scope Biome to the only source file the sync rewrites, so an unrelated
+        # unfixable diagnostic elsewhere in the repo cannot abort this job. The
+        # CLI edits spans in place, so this is normally a no-op; it keeps a
+        # rewrite from ever reaching main unformatted.
+        if: steps.gate.outputs.evaluated == 'true' && steps.gate.outputs.drift == 'true'
         run: pnpm exec biome check --write packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts
 
       - name: Check for changes
         id: changes
-        # `git status --porcelain`, not `git diff --quiet` — do not "simplify" this
-        # back. The precedent workflow can use `git diff` because a separate step
-        # writes its changeset; here `catalog:sync` writes both the rewrite and
-        # `.changeset/catalog-sync.md`, which is untracked on a first sync. `git diff`
-        # cannot see an untracked file, so it would report changed=false on exactly
-        # the run that had a changeset to propose — a check that reports success
-        # while doing nothing, which is the failure class this whole design exists
-        # to eliminate.
+        if: steps.gate.outputs.evaluated == 'true' && steps.gate.outputs.drift == 'true'
+        # `git status --porcelain`, not `git diff`: the first sync writes an
+        # untracked changeset, which `git diff` cannot see.
         run: |
-          # The quoted glob is git's pathspec, not the shell's, so a floor file the
-          # sync deleted still counts as a change.
-          if [ -z "$(git status --porcelain -- packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts .changeset/catalog-sync.md '.changeset/breaking-floor-*.md')" ]; then
+          if [ -z "$(git status --porcelain -- 'packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts' .changeset)" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build and test
+        # The sync rewrites a config the build consumes; prove it still builds
+        # before it is proposed.
         if: steps.changes.outputs.changed == 'true'
         run: |
           pnpm build --filter @effected/pnpm-plugin-effected
-          # The catalog tests are the guard on the exclusion that makes this loop
-          # terminate, so they run against the rewrite before it is proposed.
-          # Coverage is disabled: this repo's vitest config enforces global
-          # thresholds a single-package subset run cannot meet, which would abort
-          # the job.
+          # The catalog tests guard the exclusion that makes this loop terminate,
+          # so they run against the rewrite before it is proposed. Coverage is
+          # disabled: the repo's global thresholds cannot be met by a subset run.
           pnpm vitest run packages/pnpm-plugin-effected --coverage.enabled=false
 
       - name: Commit the sync
@@ -136,78 +155,63 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
-          # Automated runs commit straight back to main; only a manual dispatch
-          # with open-pr=true goes through the branch + auto-merging-PR flow.
-          # (inputs.* is empty on non-dispatch events, so this resolves false.)
+          # Automated runs commit straight to main; only a manual dispatch with
+          # open-pr=true goes through the branch + auto-merging-PR flow.
           OPEN_PR: ${{ inputs.open-pr == true }}
           BRANCH: chore/catalog-sync
           BASE_BRANCH: main
-          # Fallback only. `catalog:sync` writes COMMIT_MESSAGE_PATH naming every
-          # package that moved and both of its ranges; this is what gets used if
-          # that file is somehow absent, so a missing message degrades to the old
-          # generic headline rather than failing the commit.
-          HEADLINE: "chore(pnpm-plugin-effected): sync the effected catalog"
+          # Fallback only: `sync` writes the real message (one line per move) to
+          # this path, which is gitignored and never committed.
+          HEADLINE: "chore(pnpm-plugin-effected): sync catalog to the next release versions"
           COMMIT_MESSAGE_PATH: .changeset/catalog-sync.commit.txt
-          # DCO only requires a well-formed trailer; keep the exact identity the
-          # previous `git commit --signoff` produced under this App.
           SIGNOFF: "Signed-off-by: ${{ steps.app-token.outputs.app-slug }}[bot] <${{ steps.app-token.outputs.app-slug }}[bot]@users.noreply.github.com>"
         run: |
           set -euo pipefail
 
-          # The commit is created through the GraphQL API, not `git commit` plus
-          # `git push`: GitHub signs commits it creates on the caller's behalf, so
-          # the bot's commits land verified. Locally made ones are unsigned (#159).
+          # A GraphQL `createCommitOnBranch` rather than `git commit` + push:
+          # GitHub signs commits it creates for the caller, so they land verified.
 
-          # Stage exactly the paths this job owns, then read the staged status back:
-          # that picks up the untracked changeset files alongside the rewritten
-          # catalog, and normalizes them into a path list. `.changeset/` is staged
-          # whole because the breaking-floor changesets have per-package names and a
-          # pathspec that matches nothing fails `git add`; the checkout is fresh, so
-          # every change under it is one `catalog:sync` wrote (the commit-message
-          # file is gitignored). `-A` stages a floor file the sync deleted.
-          git add -A -- packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts .changeset
+          # Stage exactly the paths this job owns: the config literal and the
+          # changesets. The commit-message file is gitignored. `--no-renames` on
+          # both diffs: a floors run that deletes one breaking-floor changeset
+          # and writes another reads as a rename otherwise, and the old path
+          # would never reach `deletions`.
+          git add -A -- 'packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts' .changeset
 
           additions='[]'
           while IFS= read -r -d '' path; do
             additions=$(jq -c --arg path "$path" --arg contents "$(base64 -w0 <"$path")" \
               '. + [{path: $path, contents: $contents}]' <<<"$additions")
-          done < <(git diff --cached --name-only -z --diff-filter=d)
+          done < <(git diff --cached --no-renames --name-only -z --diff-filter=d)
 
           deletions='[]'
           while IFS= read -r -d '' path; do
             deletions=$(jq -c --arg path "$path" '. + [{path: $path}]' <<<"$deletions")
-          done < <(git diff --cached --name-only -z --diff-filter=D)
+          done < <(git diff --cached --no-renames --name-only -z --diff-filter=D)
 
           if [ "$additions" = '[]' ] && [ "$deletions" = '[]' ]; then
-            echo "::notice::Nothing staged for $BRANCH"
+            echo "::notice::Nothing staged"
             exit 0
           fi
 
-          # The message names the moves, and only the sync knows them. First line is
-          # the headline, the rest is the body; the signoff is appended last so the
-          # DCO trailer stays the final line.
+          # First line is the headline, the rest the body; the DCO signoff last.
           if [ -s "$COMMIT_MESSAGE_PATH" ]; then
             headline=$(head -n 1 "$COMMIT_MESSAGE_PATH")
-            message_body=$(tail -n +2 "$COMMIT_MESSAGE_PATH")
-            body="${message_body}"$'\n'"$SIGNOFF"
+            body="$(tail -n +2 "$COMMIT_MESSAGE_PATH")"$'\n'"$SIGNOFF"
           else
-            echo "::warning::$COMMIT_MESSAGE_PATH is missing; falling back to the generic headline"
+            echo "::warning::$COMMIT_MESSAGE_PATH is missing; using the generic headline"
             headline="$HEADLINE"
             body="$SIGNOFF"
           fi
 
-          # Pin the guard to the commit the file contents were computed from, not
-          # to the tip read now: additions are whole files from this checkout's
-          # tree, so a main that moved during the job must fail the mutation
-          # instead of having its change to those files silently reverted. The
-          # next release-PR update reruns the sync against the new tip.
+          # Guard on the tree the rewrite was computed from: if the base moved
+          # during the job the mutation fails instead of reverting what landed.
           base_oid=$(git rev-parse HEAD)
 
           if [ "$OPEN_PR" = "true" ]; then
-            # createCommitOnBranch cannot force-push, so reset the branch pointer to
-            # the checked-out base commit first — the old `git push --force` semantics
-            # of one fresh commit on top of main, with the contents' own parent. Moving a ref creates no commit, so nothing
-            # unsigned enters history.
+            # createCommitOnBranch cannot force-push, so point the branch at the
+            # checked-out base first: one fresh commit on top of the base, with
+            # the contents' own parent. Moving a ref creates no commit.
             if gh api "repos/$REPO/git/ref/heads/$BRANCH" >/dev/null 2>&1; then
               gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" \
                 -f sha="$base_oid" -F force=true >/dev/null
@@ -217,9 +221,6 @@ jobs:
             fi
             target_branch="$BRANCH"
           else
-            # Default path: commit the signed sync directly onto main. The
-            # expectedHeadOid guard makes the mutation fail cleanly if main moved
-            # at any point since the checkout, instead of clobbering it.
             target_branch="$BASE_BRANCH"
           fi
 
@@ -241,10 +242,9 @@ jobs:
                   fileChanges: { additions: $additions, deletions: $deletions }
                 }
               }
-            }' \
-            > /tmp/commit-mutation.json
+            }' > "$RUNNER_TEMP/commit-mutation.json"
 
-          commit_url=$(gh api graphql --input /tmp/commit-mutation.json \
+          commit_url=$(gh api graphql --input "$RUNNER_TEMP/commit-mutation.json" \
             --jq '.data.createCommitOnBranch.commit.url')
           echo "$commit_url"
           echo "commit-url=$commit_url" >> "$GITHUB_OUTPUT"
@@ -261,64 +261,60 @@ jobs:
           fi
 
       - name: Report the catalog check run
-        # `always()`, and ONE call that both creates and concludes the run. The
-        # create-early-then-complete-late shape is what leaves a check run stuck
-        # `in_progress` forever when a job is cancelled or dies before its closing
-        # step — a hung check is indistinguishable from a slow one, and nothing
-        # times it out. A run that is only ever written once, with a conclusion
-        # already in hand, cannot hang.
-        if: always()
+        # `!cancelled()` (runs after a failed step, not after a cancel, which
+        # also kills a superseded run under the concurrency group), and ONE call
+        # that both creates and concludes the run: a run created early and
+        # completed late hangs `in_progress` when the job dies.
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          # The PR's HEAD sha, not `github.sha`. On a `pull_request` event
-          # `github.sha` is the ephemeral MERGE commit; a check run posted there is
-          # invisible to the PR's own status list and to any branch-protection rule
-          # keyed on this check, so the gate silently never applies.
+          # The PR's head sha, not `github.sha` (the ephemeral merge commit),
+          # so the check shows on the PR and branch protection can key on it.
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           JOB_STATUS: ${{ job.status }}
-          # `outcome` is the step's own result BEFORE continue-on-error masks it;
-          # `conclusion` would read `success` on exactly the drift runs this gate
-          # exists to catch.
-          CATALOG_CHECK: ${{ steps.catalog-check.outcome }}
+          # Both come from the check's JSON report, not its exit status.
+          EVALUATED: ${{ steps.gate.outputs.evaluated }}
+          DRIFT: ${{ steps.gate.outputs.drift }}
+          SYNC: ${{ steps.catalog-sync.outcome }}
           CHANGED: ${{ steps.changes.outputs.changed }}
           COMMIT_URL: ${{ steps.commit.outputs.commit-url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
 
-          if [ "$CATALOG_CHECK" = "success" ]; then
+          # Branch on `evaluated`, not on the check step's exit: exit 1 is both
+          # "drift" and "could not be evaluated", and only the JSON tells them apart.
+          if [ "${EVALUATED:-false}" != "true" ]; then
+            conclusion=failure
+            title="Catalog check could not be evaluated"
+            summary="\`sync --check\` did not produce an evaluated report: a setup step failed before it ran (the App token, the checkout, the install), or a section or the config errored. The catalog was neither confirmed nor repaired. This is not drift: fix the cause (token or install, registry or auth, a pending changeset, the release plan, the config) and rerun. See the run log."
+          elif [ "${DRIFT:-false}" != "true" ]; then
             conclusion=success
             title="Catalog is up to date"
-            summary="\`catalog:check\` found no drift: every catalogued package's next release version already matches the \`effected\` catalog literal."
-          elif [ "$JOB_STATUS" != "success" ]; then
+            summary="\`sync --check\` found no drift."
+          elif [ "$JOB_STATUS" != "success" ] || [ "$SYNC" = "failure" ]; then
             conclusion=failure
             title="Catalog is out of date and the sync did not complete"
-            summary="\`catalog:check\` reported drift and the job then ended \`$JOB_STATUS\`, so the catalog is still wrong and nothing has been committed. See the run log."
+            summary="\`sync --check\` reported drift and the job then ended \`$JOB_STATUS\`, so nothing has been committed. See the run log."
           elif [ -n "${COMMIT_URL:-}" ]; then
-            # The catalog WAS wrong. It has been repaired, and that is worth
-            # saying out loud rather than swallowing: a run that silently fixes
-            # drift teaches nobody that the drift happened.
+            # The drift was real at this ref even though it has been repaired,
+            # so the check stays red until a run on a ref with the commit.
             conclusion=failure
-            title="Catalog was out of date — synced"
-            summary="\`catalog:check\` reported drift, so the catalog literal was rewritten and committed: $COMMIT_URL"$'\n\n'"This check reports failure because the catalog was wrong at this ref, not because the repair failed. Re-run once the sync commit is in the branch and it goes green."
+            title="Catalog was out of date, synced"
+            summary="\`sync --check\` reported drift, so the catalog was rewritten and committed: $COMMIT_URL"$'\n\n'"This reports failure because the catalog was wrong at this ref, not because the repair failed. Rerun once the sync commit is in the branch."
           elif [ "$CHANGED" != "true" ]; then
-            # Drift reported but the rewrite produced nothing to commit — the two
-            # halves disagree, which means one of them is broken.
             conclusion=failure
             title="Catalog check and sync disagree"
-            summary="\`catalog:check\` reported drift but \`catalog:sync\` rewrote nothing, so no commit was produced. One of the two is wrong; do not treat this as a clean catalog."
+            summary="\`sync --check\` reported drift but \`sync\` wrote nothing. One of the two is wrong; do not treat this as a clean catalog."
           else
             conclusion=failure
             title="Catalog is out of date and was not synced"
-            summary="\`catalog:sync\` rewrote the catalog literal but no commit was produced, so the drift is still unresolved on the branch."
+            summary="\`sync\` rewrote the catalog but no commit was produced, so the drift is unresolved."
           fi
 
-          # The run link goes in the SUMMARY, not `details_url`. GitHub silently
-          # ignores `details_url` on a check run created with the Actions
-          # `GITHUB_TOKEN` and substitutes the check run's own URL, so passing it
-          # produced a check with no route back to the log that explains it
-          # (community#26757).
+          # The run link goes in the summary: GitHub ignores `details_url` on a
+          # check run created with GITHUB_TOKEN.
           summary="$summary"$'\n\n'"[Run log]($RUN_URL)"
 
           gh api "repos/$REPO/check-runs" \
@@ -329,8 +325,7 @@ jobs:
             -f output[title]="$title" \
             -f output[summary]="$summary" >/dev/null
 
-          echo "::notice::Catalog Sync check run: $conclusion — $title"
+          echo "::notice::Catalog Sync check run: $conclusion, $title"
 
-          # Fail the job too, so the outcome is visible whether the consumer keys
-          # on the reported check run or on this job's own status.
+          # Fail the job too, so the outcome shows either way.
           [ "$conclusion" = "success" ]

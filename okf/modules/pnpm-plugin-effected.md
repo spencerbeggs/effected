@@ -23,10 +23,10 @@ sources:
     title: "Membership, the minor-locked Effect-family entries, the derived pins and the one consumer catalog"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-10T21:32:01Z
+  at: 2026-11-29T05:57:46Z
 x-okfit-integrity:
   generated:
-    body: 432dfa9aded5bb09
+    body: 4c78c4045e3e2d13
 ---
 
 # pnpm-plugin-effected
@@ -70,7 +70,7 @@ The catalog carries no entries for packages Effect v4 absorbed into core (`@effe
 `effected:build` follows the same entry shape (`range`, `peer`, `strategy`), with no `source`: every member resolves from the registry. Three rules hold it apart from `effected`:
 
 - **It derives no override.** `overridesFromCatalogs` names only `effected`. The test asserts no derived selector targets a build-chain package.[^catalog-test]
-- **The catalog sync never moves it.** `lib/scripts/catalog-sync.ts` passes `--catalog effected`, and the upgrade CLI scopes `--yes` and `--check` to it from rolldown-pnpm-config 2.4.5. Build-chain entries move only through `pnpm:up`. See [the catalog:sync / catalog:check CLI](../interfaces/catalog-sync-cli.md).
+- **The catalog sync never moves it.** The `sync` block names `catalog: "effected"`, and `rolldown-pnpm-config sync` scopes the write and `--check` to it. Build-chain entries move only through `pnpm:up`. See [the catalog:sync / catalog:check CLI](../interfaces/catalog-sync-cli.md).
 - **It names nothing from the kit or the Effect family**, which belong to `effected`.
 
 `rolldown-plugin-dts` sits at `^0.30.0`, the line tsdown asks for itself; the kit adds no `tsdown>rolldown-plugin-dts` override. The plugin also declares one hand-written `peerDependencyRules.allowedVersions` rule, `tsdown>typescript`, because tsdown's `typescript` peer admits no 7.1 prerelease and the catalog holds `typescript` at one. Its value is silk's for the same key, so the two plugins never disagree on it. Why: [the effected build catalog](../decisions/effected-build-catalog.md).
@@ -114,7 +114,7 @@ Each pins the shared package to its parent's own version. A tool built on a rele
 
 Three root scripts drive catalog maintenance and are **user-run only**. They rewrite this package's `lib/build/pnpm-config.plugin.ts` and the root `pnpm-workspace.yaml`, which moves resolution on the next install. `pnpm pnpm:up` runs the `upgrade` CLI interactively over `lib/build/pnpm-config.plugin.ts` and recomputes each peer floor, `pnpm pnpm:export` writes the catalogs and overrides into `pnpm-workspace.yaml`, and `pnpm pnpm:preview` shows the result without writing. An Effect minor goes through [advance the effect pin](../runbooks/advance-the-effect-pin.md), which edits the tilde ranges, re-pins `.repos/effect` in the same commit, and releases the kit with it.
 
-The two `catalog:` scripts are a different class, and **agents may run them**: `pnpm catalog:sync` and `pnpm catalog:check` touch only `lib/build/pnpm-config.plugin.ts` and one fixed-name changeset, and CI runs them on every pull request to `main` and to `changeset-release/main`. See [the catalog:sync / catalog:check CLI](../interfaces/catalog-sync-cli.md). Under a tilde, the sync's `upgrade --yes` can move the Effect family to a new patch but never to a new minor. It never moves `effected:build`.
+The two `catalog:` scripts are a different class, and **agents may run them**: `pnpm catalog:check` writes nothing, and `pnpm catalog:sync` writes only `lib/build/pnpm-config.plugin.ts`, the running-list changeset `.changeset/catalog-sync.md`, the derived `.changeset/breaking-floor-<pkg>.md` files and the gitignored commit message, and CI runs them on the changesets release PR. See [the catalog:sync / catalog:check CLI](../interfaces/catalog-sync-cli.md). Under a tilde, the sync's upgrade step can move the Effect family to a new patch but never to a new minor. It never moves `effected:build`.
 
 ## Relationship to the peer discipline
 

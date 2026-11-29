@@ -637,6 +637,29 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 			},
 		},
 	},
+	// `rolldown-pnpm-config sync` (the root `catalog:sync` / `catalog:check`) reads this block; it
+	// never reaches the pnpmfile. It moves the `effected` catalog to the kit's next release versions
+	// and keeps `.changeset/catalog-sync.md` as the release's running list of those moves.
+	sync: {
+		catalog: "effected",
+		members: {
+			// Membership counts the kit's own scope only: the Effect family shares the catalog but is
+			// not a workspace package. Discovery is narrowed to `packages/*`, so the private
+			// `@effected/ai-plugins` under `plugin/` and the scratchpad are never candidates.
+			scope: "@effected/*",
+			packages: ["packages/*"],
+		},
+		// The commit headline names this package, as the release's other plugin commits do.
+		commit: { scope: "pnpm-plugin-effected" },
+		// Raise a release whose published peer floor crosses a dependency's breaking line
+		// (effected#1333), as `.changeset/breaking-floor-<pkg>.md`, before the plan is read.
+		floors: true,
+		// The pre-push `sync --local` gate compares only the build chain with pnpm-workspace.yaml.
+		// The CLI's default already skips `effected` and `effected:peers`, whose exported copy lags
+		// by design (only the user-run `pnpm:export` writes the yaml), but not `effected:exact`,
+		// which `exact: true` derives from the same entries and so lags the same way.
+		local: { catalogs: ["effected:build", "effected:build:peers"] },
+	},
 	local: {
 		minimumReleaseAgeExclude: {
 			value: ["@savvy-web/pnpm-plugin-silk"],

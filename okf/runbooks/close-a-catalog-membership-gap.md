@@ -8,15 +8,15 @@ tags:
   - ci
 sources:
   - id: catalog-sync-script
-    resource: ../../lib/scripts/catalog-sync.ts
+    resource: npm:rolldown-pnpm-config@3.1.0
   - id: pnpm-plugin-effected-savvy-build
     resource: ../../packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T20:09:15Z
+  at: 2026-11-29T05:57:46Z
 x-okfit-integrity:
   generated:
-    body: 6cc797898ce55fb2
+    body: 351cb08a01c39143
 ---
 
 # Close a catalog membership gap
@@ -26,12 +26,13 @@ x-okfit-integrity:
 `pnpm catalog:check` fails and its output names one or more packages
 missing from the `effected` catalog literal — a **membership gap**, not
 ordinary version drift. This happens when a new publishable package has
-been added to `packages/*` (its `publishConfig.access === "public"`) but
+been added to `packages/*` (its `publishConfig.access === "public"`, its
+name in the `sync` block's `members.scope`, `@effected/*`) but
 has not yet been added to the catalog `PnpmConfigPlugin(...)` call in
 `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts`.[^pnpm-plugin-effected-savvy-build]
 
 Membership is not something `pnpm catalog:sync` can close by running
-again: the upstream `rolldown-pnpm-config upgrade` CLI walks the catalog
+again: its upgrade step walks the catalog
 **literal**, so a package the literal never named is invisible to a walk
 of it, no matter how many times the walk runs. `sync` detects the same
 gap `check` does and refuses to write anything rather than committing a
@@ -39,8 +40,10 @@ changeset for a catalog it knows is still incomplete.[^catalog-sync-script]
 
 ## Steps
 
-1. Run `pnpm catalog:check` and read its output — it names exactly which
-   package(s) are missing from the catalog.
+1. Run `pnpm catalog:check` and read its `membership` section — it names
+   exactly which package(s) are missing from the catalog. A package that
+   must never be catalogued goes in the `sync` block's `members.exclude`
+   instead.
 2. Open `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts` and find the inline
    `PnpmConfigPlugin({ ... })` call. Do not move this literal into a
    separate `const`; the upstream CLI locates it by statically walking
@@ -62,7 +65,7 @@ changeset for a catalog it knows is still incomplete.[^catalog-sync-script]
 
 A **ripple bump** — a package that changesets bump only as a dependency
 ripple, carrying no changeset of its own naming it directly — produces a
-different-looking but self-closing gap. The upstream upgrade CLI resolves
+different-looking but self-closing gap. The upgrade step resolves
 `source: "workspace"` entries from the package manifest plus pending
 changesets, and a ripple has no changeset naming it, so the CLI leaves
 its catalog entry at the old version even after the catalog already knows
@@ -71,8 +74,8 @@ already-known member).
 
 `catalog:sync` closes this on its own: it asks `ReleasePlan.read` from
 `@effected/changesets` for the real release plan, ripples included, and rewrites the
-affected entries' `range`, flooring the `peer` patch under
-`lock-minor`.[^catalog-sync-script] **Never hand-edit a ripple entry** —
+affected entries' `range`, deriving the `peer` from the entry's strategy
+(`lock-minor` floors the patch).[^catalog-sync-script] **Never hand-edit a ripple entry** —
 the next `catalog:sync` run overwrites whatever you wrote, and a
 `lock-minor` floor adjustment (for example normalizing `^0.11.1` down to
 `^0.11.0`) is the correct output of that rewrite, not drift to repair
@@ -85,10 +88,10 @@ back.
 literal, and every named entry's version matches that package's actual
 next-release resolution, ripples included.
 
-[^catalog-sync-script]: `lib/scripts/catalog-sync.ts:348-350,567` — the
-    `missingFromCatalog` membership computation and the ripple-drift
-    message: "These carry no changeset of their own, so the upgrade CLI
-    cannot see them. Run `pnpm catalog:sync`."
+[^catalog-sync-script]: `npm:rolldown-pnpm-config@3.1.0` — `sync`
+    refuses before any write when a publishable member is missing, and
+    `sync --check` reports the gap and ripple drift as separate
+    sections.
 [^pnpm-plugin-effected-savvy-build]: `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts`, the `effected` catalog block
     — the inline `PnpmConfigPlugin({ ... })` call where a new entry is
     added by hand.

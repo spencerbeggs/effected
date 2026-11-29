@@ -17,6 +17,17 @@
 * Updated @effected/changesets
 * Updated @effected/shell
 * Updated @effected/testing
+* Updated Agents never run pnpm:up, pnpm:preview, or pnpm:export
+* Updated Close a catalog membership gap
+* Updated The Catalog Sync check goes RED when it found and fixed drift
+* Updated The catalog sync moved the effect catalog onto Effect 4.1 under a kit built on 4.0
+* Updated The catalog:sync / catalog:check CLI
+* Updated The effect catalog holds the Effect family to one minor with tilde ranges
+* Updated The effected catalog holds next-release versions, and the publish order follows
+* Updated The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain
+* Updated The plugin declares one catalog, effected, and pins only the Effect family by include pattern
+* Updated pnpm-plugin-effected
+* Updated workspace
 
 ## 2026-11-28
 
