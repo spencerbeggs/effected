@@ -903,7 +903,7 @@ const makeImpl = <A, I, RR, CE>(
 		Effect.gen(function* () {
 			const top = layers.paths[0] as string;
 			const encoded = yield* encodeValue(value, Option.some(top));
-			const split = splitDocument(layers.documents, encoded);
+			const split = splitDocument(layers.documents, encoded, options.strategy.newKeys ?? "highest");
 			const written: Array<string> = [];
 			for (let i = 0; i < split.length; i++) {
 				// `splitDocument` hands back an untouched file's document by reference.

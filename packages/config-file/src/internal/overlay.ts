@@ -156,10 +156,18 @@ const copy = (value: Record<string, unknown>): Record<string, unknown> => {
  * - **A changed or unchanged leaf goes to the file that supplied it**: the
  *   highest-precedence file that has the key, the one {@link originOf} names.
  *   Lower files keep the values it shadows.
- * - **A new key goes to the highest-precedence file that has its parent
- *   table**, so a key added under a table only the committed file declares
- *   lands in the committed file, and a new top-level key lands in the
- *   highest-precedence file.
+ * - **A new key goes to a file that has its parent table**, chosen by
+ *   `newKeys`: `"highest"` (the default) takes the highest-precedence one,
+ *   `"lowest"` the lowest. The files that "have the parent table" are the run
+ *   merging field-wise at that level: at the root every file; below it, every
+ *   file holding a table at the parent path, from the highest down until a
+ *   file holds a non-table value there (that value and everything under it
+ *   are shadowed, so a file below it cannot receive the key). A table only
+ *   one file declares therefore takes its new keys in that file under either
+ *   setting, and a brand-new top-level key (or a whole new table) lands in
+ *   the highest-precedence file under `"highest"` and the lowest under
+ *   `"lowest"`. A leaf that becomes a table counts its own file as having
+ *   the table.
  * - **A removed key is removed from every file that merges at that level**,
  *   because leaving it in a lower file would bring it back on the next load.
  * - **A leaf that becomes a table** (a plain object where the highest file
@@ -172,13 +180,17 @@ const copy = (value: Record<string, unknown>): Record<string, unknown> => {
  *
  * @internal
  */
-export const splitDocument = (documents: ReadonlyArray<unknown>, next: unknown): ReadonlyArray<unknown> => {
+export const splitDocument = (
+	documents: ReadonlyArray<unknown>,
+	next: unknown,
+	newKeys: "highest" | "lowest" = "highest",
+): ReadonlyArray<unknown> => {
 	// The root is atomic unless every document and the target are objects: the
 	// highest-precedence file then takes the whole value, as the merge would.
 	if (!isPlainObject(next) || !documents.every(isPlainObject)) {
 		return [next, ...documents.slice(1)];
 	}
-	return splitLevel(documents as ReadonlyArray<Record<string, unknown>>, next, 1) as ReadonlyArray<unknown>;
+	return splitLevel(documents as ReadonlyArray<Record<string, unknown>>, next, newKeys === "lowest", 1);
 };
 
 const MAX_SPLIT_DEPTH = 1024;
@@ -191,8 +203,12 @@ const MAX_SPLIT_DEPTH = 1024;
 const splitLevel = (
 	levels: ReadonlyArray<Record<string, unknown>>,
 	next: Record<string, unknown>,
+	lowest: boolean,
 	depth: number,
 ): Array<Record<string, unknown>> => {
+	// Where a key no file at this level has goes: `levels` is exactly the run of files
+	// that have the parent table, so its first or last member.
+	const fresh = lowest ? levels.length - 1 : 0;
 	const out: Array<Record<string, unknown> | undefined> = levels.map(() => undefined);
 	const write = (i: number, key: string, value: Slot): void => {
 		const level = levels[i] as Record<string, unknown>;
@@ -219,7 +235,7 @@ const splitLevel = (
 		const value = next[key];
 		const having: Array<number> = [];
 		for (let i = 0; i < levels.length; i++) if (Object.hasOwn(levels[i] as object, key)) having.push(i);
-		const owner = having[0] ?? 0;
+		const owner = having[0] ?? fresh;
 		if (!isPlainObject(value) || depth >= MAX_SPLIT_DEPTH) {
 			// A leaf: the highest file that has the key owns it, and overrides every
 			// lower one whole, so the lower ones keep what they had.
@@ -244,11 +260,11 @@ const splitLevel = (
 			}
 		}
 		if (run.length === 0) {
-			// No file has the key: the whole table is new and goes to the parent's owner.
+			// No file has the key: the whole table is new, placed like any new key.
 			write(owner, key, value);
 			continue;
 		}
-		const split = splitLevel(runLevels, value, depth + 1);
+		const split = splitLevel(runLevels, value, lowest, depth + 1);
 		for (let r = 0; r < run.length; r++) {
 			const i = run[r] as number;
 			const result = split[r] as Record<string, unknown>;

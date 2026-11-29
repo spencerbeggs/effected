@@ -46,5 +46,5 @@ export type { ConfigMatch, ConfigProbe, UpwardWalkOptions } from "./ConfigResolv
 export { ConfigResolver } from "./ConfigResolver.js";
 export { ConfigEncryptionError, EncryptedCodec, EncryptedCodecKey } from "./EncryptedCodec.js";
 export { JsonCodec } from "./JsonCodec.js";
-export type { ConfigSource, NonEmptySources } from "./MergeStrategy.js";
+export type { ConfigSource, NonEmptySources, OverlayOptions } from "./MergeStrategy.js";
 export { MergeStrategy } from "./MergeStrategy.js";

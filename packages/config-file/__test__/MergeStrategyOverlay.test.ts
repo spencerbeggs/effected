@@ -41,13 +41,24 @@ const layerFor = (host: RecordingFs, strategy: MergeStrategy<Okfit> = MergeStrat
 		parseOptions: { errors: "all" },
 	}).pipe(Layer.provide(Layer.mergeAll(host.layer, Path.layer)));
 
-const run = <A, E>(seed: MemoryFileSystemSeed, body: (cfg: ConfigFileShape<Okfit>) => Effect.Effect<A, E>) => {
+/** Load or write okfit's pair under `strategy`, returning the result and the volume. */
+const runWith = <A, E>(
+	seed: MemoryFileSystemSeed,
+	strategy: MergeStrategy<Okfit>,
+	body: (cfg: ConfigFileShape<Okfit>) => Effect.Effect<A, E>,
+) => {
 	const host = recordingFs(seed);
-	return Effect.map(Effect.flatMap(OkfitConfig, body).pipe(Effect.provide(layerFor(host))), (result) => ({
+	return Effect.map(Effect.flatMap(OkfitConfig, body).pipe(Effect.provide(layerFor(host, strategy))), (result) => ({
 		result,
 		host,
 	}));
 };
+
+const run = <A, E>(seed: MemoryFileSystemSeed, body: (cfg: ConfigFileShape<Okfit>) => Effect.Effect<A, E>) =>
+	runWith(seed, MergeStrategy.overlay<Okfit>(), body);
+
+const highest = MergeStrategy.overlay<Okfit>({ newKeys: "highest" });
+const lowest = MergeStrategy.overlay<Okfit>({ newKeys: "lowest" });
 
 const failure = (seed: MemoryFileSystemSeed) =>
 	Effect.map(
@@ -255,6 +266,122 @@ describe("MergeStrategy.overlay", () => {
 	});
 });
 
+describe("MergeStrategy.overlay newKeys", () => {
+	const parsed = (host: RecordingFs, file: string) =>
+		Effect.map(TomlCodec.parse(host.volume.text(file) as string), (doc) => doc as Record<string, unknown>);
+	const addServer = (c: Okfit): Okfit => ({ ...c, server: { port: 8080 } });
+	const addHost = (c: Okfit): Okfit => ({ ...c, server: { ...(c.server as { port: number }), host: "h" } });
+
+	it("defaults to highest, with or without an options argument", () => {
+		assert.strictEqual(MergeStrategy.overlay<Okfit>().newKeys, "highest");
+		assert.strictEqual(MergeStrategy.overlay<Okfit>({}).newKeys, "highest");
+		assert.strictEqual(lowest.newKeys, "lowest");
+	});
+
+	describe("a new top-level key in okfit's pair", () => {
+		it.effect("highest: lands in the local file, the committed file byte-identical", () =>
+			Effect.gen(function* () {
+				const { host } = yield* runWith({ [BASE]: committed, [LOCAL]: local }, highest, (cfg) => cfg.update(addServer));
+				assert.strictEqual(host.volume.text(BASE), committed);
+				assert.deepStrictEqual((yield* parsed(host, LOCAL)).server, { port: 8080 });
+			}),
+		);
+
+		it.effect("lowest: lands in the committed file, the local file byte-identical", () =>
+			Effect.gen(function* () {
+				const { host, result } = yield* runWith({ [BASE]: committed, [LOCAL]: local }, lowest, (cfg) =>
+					Effect.andThen(cfg.update(addServer), cfg.load),
+				);
+				assert.strictEqual(host.volume.text(LOCAL), local);
+				assert.deepStrictEqual((yield* parsed(host, BASE)).server, { port: 8080 });
+				assert.deepStrictEqual(result.server, { port: 8080 });
+			}),
+		);
+
+		it.effect("the default (no argument) behaves as highest", () =>
+			Effect.gen(function* () {
+				const { host } = yield* run({ [BASE]: committed, [LOCAL]: local }, (cfg) => cfg.update(addServer));
+				assert.strictEqual(host.volume.text(BASE), committed);
+				assert.deepStrictEqual((yield* parsed(host, LOCAL)).server, { port: 8080 });
+			}),
+		);
+	});
+
+	describe("a new nested key", () => {
+		const both = { [BASE]: `${committed}[server]\nport = 1\n`, [LOCAL]: `${local}[server]\nport = 2\n` };
+		const baseOnly = { [BASE]: `${committed}[server]\nport = 1\n`, [LOCAL]: local };
+		const localOnly = { [BASE]: committed, [LOCAL]: `${local}[server]\nport = 2\n` };
+
+		it.effect("under a table in both files: highest puts it in the local file", () =>
+			Effect.gen(function* () {
+				const { host } = yield* runWith(both, highest, (cfg) => cfg.update(addHost));
+				assert.strictEqual(host.volume.text(BASE), both[BASE]);
+				assert.deepStrictEqual((yield* parsed(host, LOCAL)).server, { port: 2, host: "h" });
+			}),
+		);
+
+		it.effect("under a table in both files: lowest puts it in the committed file", () =>
+			Effect.gen(function* () {
+				const { host, result } = yield* runWith(both, lowest, (cfg) => Effect.andThen(cfg.update(addHost), cfg.load));
+				assert.strictEqual(host.volume.text(LOCAL), both[LOCAL]);
+				assert.deepStrictEqual((yield* parsed(host, BASE)).server, { port: 1, host: "h" });
+				assert.deepStrictEqual(result.server, { port: 2, host: "h" });
+			}),
+		);
+
+		for (const [label, strategy] of [
+			["highest", highest],
+			["lowest", lowest],
+		] as const) {
+			it.effect(`under a table only the committed file has: the committed file (${label})`, () =>
+				Effect.gen(function* () {
+					const { host } = yield* runWith(baseOnly, strategy, (cfg) => cfg.update(addHost));
+					assert.strictEqual(host.volume.text(LOCAL), local);
+					assert.deepStrictEqual((yield* parsed(host, BASE)).server, { port: 1, host: "h" });
+				}),
+			);
+
+			it.effect(`under a table only the local file has: the local file (${label})`, () =>
+				Effect.gen(function* () {
+					const { host } = yield* runWith(localOnly, strategy, (cfg) => cfg.update(addHost));
+					assert.strictEqual(host.volume.text(BASE), committed);
+					assert.deepStrictEqual((yield* parsed(host, LOCAL)).server, { port: 2, host: "h" });
+				}),
+			);
+		}
+	});
+
+	describe("existing keys and removals are unchanged under lowest", () => {
+		it.effect("a changed local key stays in the local file", () =>
+			Effect.gen(function* () {
+				const { host } = yield* runWith({ [BASE]: committed, [LOCAL]: local }, lowest, (cfg) =>
+					cfg.update((c) => ({
+						...c,
+						checkouts: { shared: { ...(c.checkouts.shared as typeof Checkout.Type), access: "write" } },
+					})),
+				);
+				assert.strictEqual(host.volume.text(BASE), committed);
+				assert.deepStrictEqual(yield* parsed(host, LOCAL), { checkouts: { shared: { access: "write" } } });
+			}),
+		);
+
+		it.effect("a removed key leaves every file", () =>
+			Effect.gen(function* () {
+				const seed = { [BASE]: `${committed}[server]\nport = 1\n`, [LOCAL]: `${local}[server]\nport = 2\n` };
+				const { host, result } = yield* runWith(seed, lowest, (cfg) =>
+					Effect.andThen(
+						cfg.update(({ server: _, ...rest }) => rest),
+						cfg.load,
+					),
+				);
+				assert.isFalse(Object.hasOwn(result, "server"));
+				assert.notInclude(host.volume.text(BASE) as string, "server");
+				assert.notInclude(host.volume.text(LOCAL) as string, "server");
+			}),
+		);
+	});
+});
+
 describe("ConfigResolver.localOverlay", () => {
 	const resolve = (seed: MemoryFileSystemSeed, target: string, infix?: string) =>
 		Effect.provide(
@@ -316,6 +443,21 @@ describe("the overlay engine", () => {
 		const split = splitDocument(docs, { a: 9, b: 2 });
 		assert.strictEqual(split[1], docs[1]);
 		assert.deepStrictEqual(split[0], { a: 9 });
+	});
+
+	it("lowest stops at a middle file's scalar: a table below it is shadowed and never receives the key", () => {
+		const docs = [{ a: { x: 1 } }, { a: 5 }, { a: { y: 2 } }];
+		const split = splitDocument(docs, { a: { x: 1, z: 3 } }, "lowest");
+		// The run at `a` is the top file alone, so the top file is also the lowest that has the table.
+		assert.deepStrictEqual(split[0], { a: { x: 1, z: 3 } });
+		assert.strictEqual(split[1], docs[1]);
+		assert.strictEqual(split[2], docs[2]);
+	});
+
+	it("lowest sends a new key to the last file of a three-file run, highest to the first", () => {
+		const docs = [{ a: {} }, { a: {} }, { a: {} }];
+		assert.deepStrictEqual(splitDocument(docs, { a: { k: 1 } }, "lowest"), [{ a: {} }, { a: {} }, { a: { k: 1 } }]);
+		assert.deepStrictEqual(splitDocument(docs, { a: { k: 1 } }, "highest"), [{ a: { k: 1 } }, { a: {} }, { a: {} }]);
 	});
 
 	it("never writes a __proto__ key through an inherited setter", () => {

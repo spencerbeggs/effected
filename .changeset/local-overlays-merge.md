@@ -14,7 +14,7 @@
 
 `MergeStrategy.overlay` deep-merges every source's raw document, higher priority winning, and decodes the result once, so a higher-priority file may be partial. It is the shape for a git-ignored `app.local.toml` beside a committed `app.toml`: the local file can hold one key of a table the committed file declares, which `layeredMerge` rejects because it decodes each file alone. Tables merge key by key; arrays and every other value are atomic.
 
-Saving under the default `saveTarget` writes each key back to the file it came from, rewriting only the files whose keys changed. A new `MergeStrategy.decode` field (`"each"` or `"merged"`) says when the pipeline decodes.
+Saving under the default `saveTarget` writes each key back to the file it came from, rewriting only the files whose keys changed. A key no file has yet goes to a file that has its parent table, chosen by `MergeStrategy.overlay({ newKeys })`: `"highest"` (the default) puts it in the highest-priority such file, so a new top-level key lands in the local file; `"lowest"` puts it in the lowest, so the local file only ever holds keys it already overrides. A new key under a table only one file declares goes to that file under either setting. A new `MergeStrategy.decode` field (`"each"` or `"merged"`) says when the pipeline decodes, and `MergeStrategy.newKeys` carries the setting.
 
 ### Name the file a bad value came from
 
@@ -29,5 +29,5 @@ import { ConfigResolver, MergeStrategy } from "@effected/config-file";
 
 const project = ConfigResolver.upwardWalk({ filename: "app.toml" });
 const resolvers = [ConfigResolver.localOverlay(project), project];
-const strategy = MergeStrategy.overlay<{ readonly port: number }>();
+const strategy = MergeStrategy.overlay<{ readonly port: number }>({ newKeys: "lowest" });
 ```

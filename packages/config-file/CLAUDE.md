@@ -114,7 +114,11 @@ Three orthogonal seams, composed by `ConfigFile.layer`:
   decode after the merge: the pipeline parses every file, merges the raw
   documents (`internal/overlay.ts`, over the same `deepMerge`), decodes once,
   attributes each issue to its file (`ConfigValidationError.origins`), and
-  splits `save`/`update` back by file. Keep provenance and split in that one
+  splits `save`/`update` back by file. Where a NEW key goes is the consumer's
+  policy, not the library's: `overlay({ newKeys })` (`"highest"` default, or
+  `"lowest"`) picks the first or last file of the run that has the parent
+  table, carried to the split as the strategy's optional `newKeys` member.
+  Keep provenance and split in that one
   pure module, and keep them following `deepMerge`'s rules exactly: they are
   claims about what the merge did. Design → `okf/modules/config-file.md`
   "Overlay".

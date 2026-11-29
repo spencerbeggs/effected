@@ -68,6 +68,52 @@ export interface MergeStrategy<A> {
 	 * `resolve` sees the same value at every index.
 	 */
 	readonly decode?: "each" | "merged";
+	/**
+	 * Under `decode: "merged"`, which file a write puts a key no file has yet:
+	 * `"highest"` the highest-priority file that has its parent table,
+	 * `"lowest"` the lowest. Absent means `"highest"`; ignored under `"each"`.
+	 *
+	 * @remarks
+	 * Set through {@link (MergeStrategy:variable).overlay}'s
+	 * {@link OverlayOptions.newKeys}, which documents what "has its parent
+	 * table" means for a nested key.
+	 */
+	readonly newKeys?: "highest" | "lowest";
+}
+
+/**
+ * Options for {@link (MergeStrategy:variable).overlay}.
+ *
+ * @public
+ */
+export interface OverlayOptions {
+	/**
+	 * Which file a write puts a **new** key in, one no file has yet. Default
+	 * `"highest"`.
+	 *
+	 * @remarks
+	 * The candidates are the files that have the key's parent table, meaning
+	 * the files whose tables at the parent path merge field-wise: at the top
+	 * level every file; below it, every file holding a table there, from the
+	 * highest priority down until one holds a non-table value at that path,
+	 * which shadows it and every file below it. `"highest"` takes the first
+	 * candidate, `"lowest"` the last.
+	 *
+	 * So a brand-new top-level key, or a whole new table, lands in the
+	 * highest-priority file under `"highest"` (for the `*.local.*` recipe, the
+	 * git-ignored local file) and in the lowest under `"lowest"` (the committed
+	 * file). A new key under a table both files declare follows the setting the
+	 * same way. A new key under a table only one file declares goes to that
+	 * file under either setting, because no other file has the table: a key
+	 * added beside a local-only table stays local.
+	 *
+	 * Where new keys belong is the application's policy, which is why this is
+	 * an option. `"lowest"` keeps a local overlay holding only the keys it
+	 * already overrides. Existing keys and removals are unaffected: an existing
+	 * key is written to the highest-priority file holding it, and a removed key
+	 * leaves every file.
+	 */
+	readonly newKeys?: "highest" | "lowest";
 }
 
 /**
@@ -153,16 +199,31 @@ export const MergeStrategy = {
 	 *
 	 * Writes under the default `saveTarget` (`"source"` for this strategy)
 	 * split the value back by file: each key is written to the file it came
-	 * from, a new key to the highest-priority file that has its parent table,
-	 * a removed key is removed from every file, and a file whose keys did not
-	 * change is not rewritten.
+	 * from, a new key to a file that has its parent table (the highest-priority
+	 * one, or the lowest under `newKeys: "lowest"`; see
+	 * {@link OverlayOptions.newKeys}), a removed key is removed from every
+	 * file, and a file whose keys did not change is not rewritten.
 	 *
 	 * Its `resolve`, which the pipeline hands the one merged value at every
 	 * index, returns the first.
+	 *
+	 * @example
+	 * The `*.local.*` recipe, keeping keys a program adds out of the
+	 * git-ignored local file: a new key goes to the committed `app.toml`, so
+	 * `app.local.toml` only ever holds keys it already overrides.
+	 *
+	 * ```ts
+	 * import { ConfigResolver, MergeStrategy } from "@effected/config-file";
+	 *
+	 * const project = ConfigResolver.upwardWalk({ filename: "app.toml" });
+	 * const resolvers = [ConfigResolver.localOverlay(project), project];
+	 * const strategy = MergeStrategy.overlay<{ readonly port: number }>({ newKeys: "lowest" });
+	 * ```
 	 */
-	overlay: <A>(): MergeStrategy<A> => ({
+	overlay: <A>(options?: OverlayOptions): MergeStrategy<A> => ({
 		name: "overlay",
 		decode: "merged",
+		newKeys: options?.newKeys ?? "highest",
 		resolve: (sources) => Effect.succeed(sources[0].value),
 	}),
 } as const;
