@@ -4,13 +4,13 @@
 
 ## Maintenance
 
-### Updates 18 catalog:effected versions
+### Updates 19 catalog:effected versions
 
 - `@effected/app` ^0.38.0 -> ^0.39.0 (peer ^0.39.0)
 - `@effected/bundler` ^0.7.8 -> ^0.7.9 (peer ^0.7.0)
 - `@effected/changesets` ^0.11.0 -> ^0.11.1 (peer ^0.11.0)
 - `@effected/cli` ^0.33.8 -> ^0.33.9 (peer ^0.33.0)
-- `@effected/config-file` ^0.33.0 -> ^0.33.1 (peer ^0.33.0)
+- `@effected/config-file` ^0.33.0 -> ^0.34.0 (peer ^0.34.0)
 - `@effected/engine` ^0.20.8 -> ^0.20.9 (peer ^0.20.0)
 - `@effected/files` ^0.6.0 -> ^0.7.0 (peer ^0.7.0)
 - `@effected/git` ^0.35.0 -> ^0.36.0 (peer ^0.36.0)
@@ -24,3 +24,4 @@
 - `@effected/schemastore` ^0.34.1 -> ^0.34.2 (peer ^0.34.0)
 - `@effected/templates` ^0.21.1 -> ^0.21.2 (peer ^0.21.0)
 - `@effected/workspaces` ^0.49.5 -> ^0.49.6 (peer ^0.49.0)
+- `@effected/xdg` ^0.26.0 -> ^0.27.0 (peer ^0.27.0)

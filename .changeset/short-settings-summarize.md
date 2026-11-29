@@ -4,6 +4,8 @@
 
 ## Breaking Changes
 
+### The `PnpmSetting` shape
+
 These change the `PnpmSetting` shape served by `@effected/pnpm/settings`.
 
 - `PnpmSetting.summary` is a new required field. Code that builds a `PnpmSetting` value itself must supply it.
@@ -20,6 +22,13 @@ const link = Option.map(
 );
 ```
 
+### The catalog follows pnpm 12.24.0
+
+The settings catalog is reconciled with pnpm 12.24.0.
+
+- The value types of `catalog`, `overrides`, `permissions` and `nodeLinker` are now unions that accept pnpm 12's second form. `catalog` is the name-to-range map or a section holding that map under `entries` beside `mode`, `defaultSaveTarget` and `unused`. `overrides` and `permissions` are the map or a section holding it under `rules` beside `unused` (`"warn"` or `"ignore"`). `nodeLinker` is a linker name or an object tagged by `type` with that linker's options. Code that narrowed these values to a plain record or string must handle both forms.
+- `read()` no longer returns values from the global file for 29 settings pnpm 12 only reads from `pnpm-workspace.yaml` or the environment, so a global value for one of them is now ignored, as pnpm ignores it.
+
 ## Features
 
 - Every setting has a `summary`: one plain-text sentence of at most 120 characters, for a table or a completion list. `description` stays as pnpm's markdown.
@@ -33,3 +42,5 @@ const keys = ["nodeLinker", "stateDir", "notASetting"];
 keys.filter(PnpmSettingsCatalog.isWorkspaceFileSetting);
 // ["nodeLinker"]
 ```
+- New settings: `access`, `editor`, `globalPackagesConfig`, `referenceTime` and `warnUnusedOverrides`.
+- `VersioningConfig.includePrivatePackages` is a new optional boolean. When `false`, `pnpm change` leaves private packages out of the packages it offers; release planning and lanes still include them.

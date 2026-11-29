@@ -269,8 +269,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/config-file": {
-					range: "^0.33.1",
-					peer: "^0.33.0",
+					range: "^0.34.0",
+					peer: "^0.34.0",
 					strategy: "lock-minor",
 					source: "workspace",
 				},
@@ -515,8 +515,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/xdg": {
-					range: "^0.26.0",
-					peer: "^0.26.0",
+					range: "^0.27.0",
+					peer: "^0.27.0",
 					strategy: "lock-minor",
 					source: "workspace",
 				},
