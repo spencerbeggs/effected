@@ -24,7 +24,14 @@ export interface ConfigSource<A> {
 	 * source — stays valid without one.
 	 */
 	readonly match?: ConfigMatch;
-	/** The decoded, validated configuration value. */
+	/**
+	 * The decoded, validated configuration value.
+	 *
+	 * @remarks
+	 * Under a strategy that decodes after merging
+	 * ({@link (MergeStrategy:variable).overlay}), a file alone may not satisfy
+	 * the schema, so every source carries the one merged value instead.
+	 */
 	readonly value: A;
 }
 
@@ -47,11 +54,26 @@ export interface MergeStrategy<A> {
 	readonly name: string;
 	/** Combine the sources, highest priority first, into one value. */
 	readonly resolve: (sources: NonEmptySources<A>) => Effect.Effect<A>;
+	/**
+	 * When the pipeline decodes: `"each"` decodes every source on its own before
+	 * `resolve` sees it; `"merged"` deep-merges the sources' raw documents first
+	 * and decodes the result once. Absent means `"each"`.
+	 *
+	 * @remarks
+	 * Under `"each"` every file must satisfy the schema alone, so a file that
+	 * only narrows one key of a table another file declares fails with a
+	 * missing key. `"merged"` is what lets such a file exist:
+	 * {@link (MergeStrategy:variable).overlay} sets it. Under `"merged"` every
+	 * `ConfigSource.value` handed to `resolve` is the one merged value, so
+	 * `resolve` sees the same value at every index.
+	 */
+	readonly decode?: "each" | "merged";
 }
 
 /**
  * Built-in merge strategies: `firstMatch` (the highest-priority source wins
- * whole) and `layeredMerge` (every source deep-merged, higher priority winning).
+ * whole), `layeredMerge` (every decoded source deep-merged, higher priority
+ * winning) and `overlay` (every raw document deep-merged, then decoded once).
  *
  * @remarks
  * Strategies only combine sources; the walk up the directory tree belongs to
@@ -104,5 +126,43 @@ export const MergeStrategy = {
 			}
 			return Effect.succeed(merged as A);
 		},
+	}),
+	/**
+	 * Deep-merge every source's **raw** document, higher priority winning, and
+	 * decode the result once, so a higher-priority file may be partial.
+	 *
+	 * @remarks
+	 * The shape for a git-ignored `app.local.toml` beside a committed
+	 * `app.toml`: the local file may hold one key of a table the committed file
+	 * declares (`[checkouts.shared]` with only `access = "read"`), which
+	 * {@link (MergeStrategy:variable).layeredMerge} rejects because it decodes
+	 * each file alone. Put the local resolver first;
+	 * `ConfigResolver.localOverlay` builds it from the committed file's
+	 * resolver.
+	 *
+	 * The merge is `ConfigMerge.deep` over the parsed documents: plain objects
+	 * (tables) merge key by key, arrays and every other value are atomic and
+	 * the higher-priority file wins them whole, and a key present in a higher
+	 * file wins even when its value is `null`.
+	 *
+	 * A decode failure names the file the offending value came from:
+	 * `ConfigValidationError.path` is the file of its first issue, and
+	 * `origins` lists every issue's path with its file. A path the merged
+	 * document lacks entirely (a missing required key) is attributed to the
+	 * highest-priority file and marked `missing`.
+	 *
+	 * Writes under the default `saveTarget` (`"source"` for this strategy)
+	 * split the value back by file: each key is written to the file it came
+	 * from, a new key to the highest-priority file that has its parent table,
+	 * a removed key is removed from every file, and a file whose keys did not
+	 * change is not rewritten.
+	 *
+	 * Its `resolve`, which the pipeline hands the one merged value at every
+	 * index, returns the first.
+	 */
+	overlay: <A>(): MergeStrategy<A> => ({
+		name: "overlay",
+		decode: "merged",
+		resolve: (sources) => Effect.succeed(sources[0].value),
 	}),
 } as const;

@@ -32,9 +32,9 @@ re-exporting one codec (`JsoncCodec`, `YamlCodec`, `TomlCodec`).
 - `src/JsonCodec.ts` — `JsonCodec` (the other three codecs are on their
   subpaths only, never the root)
 - `src/ConfigResolver.ts` — `ConfigResolver` (+ `explicitPath`, `staticDir`,
-  `upwardWalk`, `workspaceRoot`, `gitRoot`, `systemEtc`), `ConfigMatch`,
+  `upwardWalk`, `workspaceRoot`, `gitRoot`, `systemEtc`, `localOverlay`), `ConfigMatch`,
   `UpwardWalkOptions`
-- `src/MergeStrategy.ts` — `MergeStrategy` (`firstMatch`, `layeredMerge`),
+- `src/MergeStrategy.ts` — `MergeStrategy` (`firstMatch`, `layeredMerge`, `overlay`),
   `ConfigSource`, `NonEmptySources`
 - `src/ConfigMerge.ts` — `ConfigMerge` (`deep`), the pure, synchronous merge
   `layeredMerge` folds with; its own module, reaching no codec
@@ -44,7 +44,7 @@ re-exporting one codec (`JsoncCodec`, `YamlCodec`, `TomlCodec`).
   `ConfigEncodeOptions`, the `ConfigEncodeError` union, and five
   errors: `ConfigFileNotFoundError`, `ConfigFileReadError`,
   `ConfigFileWriteError`, `ConfigDefaultPathMissingError`,
-  `ConfigValidationError`
+  `ConfigValidationError` (with `ConfigIssueOrigin` for its `origins`)
 - `src/ConfigEvent.ts` — `ConfigEvent`, `ConfigEventPayload`, `ConfigEvents`,
   `ConfigEventsShape`, `ConfigSourceRef`
 - `src/ConfigMigration.ts` — `ConfigMigration`, `ConfigMigrationError`,
@@ -109,7 +109,15 @@ Three orthogonal seams, composed by `ConfigFile.layer`:
   walks to the root, as omitting `stopAt` already does. Why →
   `okf/decisions/physical-ceiling-is-a-separate-static.md`.
 - **Strategy** — many sources → one value. Cannot fail; the empty case raises
-  `ConfigFileNotFoundError` before a strategy is consulted.
+  `ConfigFileNotFoundError` before a strategy is consulted. A strategy's
+  optional `decode: "merged"` (only `MergeStrategy.overlay` sets it) moves the
+  decode after the merge: the pipeline parses every file, merges the raw
+  documents (`internal/overlay.ts`, over the same `deepMerge`), decodes once,
+  attributes each issue to its file (`ConfigValidationError.origins`), and
+  splits `save`/`update` back by file. Keep provenance and split in that one
+  pure module, and keep them following `deepMerge`'s rules exactly: they are
+  claims about what the merge did. Design → `okf/modules/config-file.md`
+  "Overlay".
 
 **`parseOptions` threads `SchemaAST.ParseOptions` into every decode**, on
 `ConfigFileOptions` and `ConfigReadOptions` alike. It exists for
@@ -151,12 +159,15 @@ honestly fail with `ConfigDefaultPathMissingError` under it unless
 `saveTarget` (`"default"` | `"source"`) decides where `save`/`update` write.
 Unset, it follows the strategy (user ruling, 1.0): `firstMatch` defaults to
 `"source"`, because the file read is the file in effect and writing elsewhere
-loses the change; `layeredMerge` and any custom strategy default to
+loses the change; `overlay` defaults to `"source"` too, which for it means each
+key back to its own file; `layeredMerge` and any custom strategy default to
 `"default"`, because a merged value flattens least harmfully into
-`defaultPath`. The strategy is matched by `name` (`"first-match"`). `update`
-under `"source"` writes to the first source of the load it ran under its own
-lock (`loadWithSource`); `save` finds its target with the resolvers' `resolve`
-alone (`locate`), so it reads no file and its error union does not widen.
+`defaultPath`. `firstMatch` is matched by `name` (`"first-match"`), `overlay`
+by `decode: "merged"`. `update` under `"source"` writes to the first source of
+the load it ran under its own lock (`loadWithSource`); `save` finds its target
+with the resolvers' `resolve` alone (`locate`) and reads no file, except under
+`overlay`, where it reads every file to split by key — the one reason
+`ConfigSaveError` carries `ConfigFileReadError`.
 
 Both take the key as `Context.Key<Self, S> & ([ConfigFileShape<A>] extends [S]
 ? unknown : never)` with a defaulted `S extends ConfigFileShape<A>` — a pin

@@ -360,6 +360,65 @@ export class ConfigResolver {
 		);
 
 	/**
+	 * Resolves the `*.local.*` sibling of the file `resolver` finds: for
+	 * `/repo/app.toml`, `/repo/app.local.toml`, when it exists.
+	 *
+	 * @remarks
+	 * The overlay half of the committed-config-plus-local-overrides pattern.
+	 * Put it ahead of the resolver it wraps and load with
+	 * `MergeStrategy.overlay`, so the local file may hold only the keys it
+	 * changes.
+	 *
+	 * The sibling is found beside whatever `resolver` found, never searched for
+	 * on its own. Two separate walks for `app.local.toml` and `app.toml` can
+	 * stop in different directories, so a stray local file in a parent
+	 * directory would overlay the wrong project's config.
+	 *
+	 * `infix` names the overlay (default `"local"`). It goes before the last
+	 * extension, or after the name when there is none: `.apprc` becomes
+	 * `.apprc.local`. `resolver` runs again inside this one, which costs one
+	 * more lookup. The reported name is `local(<resolver name>)`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ConfigResolver, MergeStrategy } from "@effected/config-file";
+	 *
+	 * const project = ConfigResolver.upwardWalk({ filename: "app.toml" });
+	 * const resolvers = [ConfigResolver.localOverlay(project), project];
+	 * const strategy = MergeStrategy.overlay<{ readonly port: number }>();
+	 * ```
+	 */
+	static readonly localOverlay = <R>(
+		resolver: ConfigResolver<R>,
+		options?: { readonly infix?: string },
+	): ConfigResolver<R | FileSystem.FileSystem | Path.Path> =>
+		fromProbe(
+			`local(${resolver.name})`,
+			absorb(
+				Effect.gen(function* () {
+					const base: Option.Option<ConfigMatch> =
+						resolver.resolveMatch !== undefined
+							? yield* resolver.resolveMatch
+							: Option.map(yield* resolver.resolve, (found) => ({ path: found }));
+					if (Option.isNone(base)) return { match: Option.none<ConfigMatch>(), probed: [] };
+					const fs = yield* FileSystem.FileSystem;
+					const path = yield* Path.Path;
+					const infix = options?.infix ?? "local";
+					const dir = path.dirname(base.value.path);
+					const name = path.basename(base.value.path);
+					const ext = path.extname(name);
+					const filename = ext === "" ? `${name}.${infix}` : `${name.slice(0, -ext.length)}.${infix}${ext}`;
+					const candidate = path.join(dir, filename);
+					const exists = yield* fs.exists(candidate);
+					return {
+						match: exists ? Option.some<ConfigMatch>({ path: candidate, dir, filename }) : Option.none<ConfigMatch>(),
+						probed: [candidate],
+					};
+				}),
+			),
+		);
+
+	/**
 	 * Ascends from `cwd` (or the process cwd) toward `stopAt` or `ceiling`,
 	 * resolving the first `subpaths/filename` combination found at each level.
 	 *

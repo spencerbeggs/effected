@@ -1,0 +1,262 @@
+import type { SchemaIssue } from "effect";
+import { deepMerge, isPlainObject } from "./deepMerge.js";
+
+/**
+ * The pure engine behind `MergeStrategy.overlay`: merging raw documents,
+ * tracing a path back to the document that supplied it, and splitting an
+ * updated document back into one document per file.
+ *
+ * Every function takes the documents **highest precedence first**, the order
+ * the resolver chain produces them in, and follows `deepMerge`'s rules exactly,
+ * because the provenance it reports is a claim about what `deepMerge` did.
+ *
+ * @internal
+ */
+
+/** The keys `deepMerge` drops at every merged level; never traced, never split. */
+const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * Deep-merge raw documents, highest precedence first, folding from the lowest
+ * upward exactly as `MergeStrategy.layeredMerge` folds decoded values.
+ *
+ * @internal
+ */
+export const mergeDocuments = (documents: ReadonlyArray<unknown>): unknown => {
+	let merged: unknown = documents[documents.length - 1];
+	for (let i = documents.length - 2; i >= 0; i--) {
+		merged = deepMerge(merged, documents[i]);
+	}
+	return merged;
+};
+
+/**
+ * Which document the merged value at `path` came from.
+ *
+ * @remarks
+ * `index` indexes `documents`. `missing` is true when the path does not exist
+ * in the merged document at all, a missing required key being the usual case;
+ * such a path is attributed to the highest-precedence document, index 0,
+ * because no file supplied it and the highest-precedence one is where a value
+ * would take effect.
+ *
+ * At each step the candidates are the documents whose value at the prefix is
+ * merged field-wise: scanning from the highest precedence, every document that
+ * has the key, taken while its value is a plain object. The first non-plain
+ * value ends the run, because it and everything below it are overridden whole.
+ * A non-plain value (a scalar, an array, a date) is atomic in the merge, so the
+ * whole subtree under it, array elements included, comes from that document.
+ *
+ * Iterative, so a path of any length cannot overflow the stack.
+ *
+ * @internal
+ */
+export const originOf = (
+	documents: ReadonlyArray<unknown>,
+	path: ReadonlyArray<PropertyKey>,
+): { readonly index: number; readonly missing: boolean } => {
+	let candidates: Array<number> = [];
+	for (let i = 0; i < documents.length; i++) {
+		if (isPlainObject(documents[i])) candidates.push(i);
+	}
+	// A document root that is not an object (a JSON array, a scalar) is atomic: the
+	// highest-precedence document wins it whole, so it supplied everything.
+	if (candidates.length === 0 || candidates[0] !== 0) return { index: 0, missing: false };
+	for (const key of path) {
+		const name = typeof key === "symbol" ? undefined : String(key);
+		const having =
+			name === undefined || FORBIDDEN.has(name)
+				? []
+				: candidates.filter((i) => Object.hasOwn(documents[i] as object, name));
+		const first = having[0];
+		if (first === undefined) return { index: 0, missing: true };
+		const next: Array<number> = [];
+		for (const i of having) {
+			const value = (documents[i] as Record<string, unknown>)[name as string];
+			if (!isPlainObject(value)) {
+				// A leaf ends the trace: when it is the highest, it is the value. When a plain
+				// object above it shadows it, it is irrelevant, and so is everything below it.
+				if (next.length === 0) return { index: i, missing: false };
+				break;
+			}
+			next.push(i);
+		}
+		// Descend one level in every candidate in step.
+		documents = documents.map((doc, i) =>
+			next.includes(i) ? (doc as Record<string, unknown>)[name as string] : undefined,
+		);
+		candidates = next;
+	}
+	return { index: candidates[0] ?? 0, missing: false };
+};
+
+/**
+ * Every path a schema issue tree reports, in tree order.
+ *
+ * @remarks
+ * `Pointer` nodes accumulate the path; `Composite` and a non-empty `AnyOf`
+ * fan out; every other node (a leaf, or a `Filter` reported at its own path)
+ * contributes the path it sits at. A decode failure always yields at least
+ * one path, the root `[]` when nothing narrower applies.
+ *
+ * @internal
+ */
+export const issuePaths = (issue: SchemaIssue.Issue): Array<ReadonlyArray<PropertyKey>> => {
+	const out: Array<ReadonlyArray<PropertyKey>> = [];
+	// An explicit stack, not recursion: an issue tree is as deep as the document.
+	const stack: Array<readonly [SchemaIssue.Issue, ReadonlyArray<PropertyKey>]> = [[issue, []]];
+	while (stack.length > 0) {
+		const [node, at] = stack.pop() as readonly [SchemaIssue.Issue, ReadonlyArray<PropertyKey>];
+		switch (node._tag) {
+			case "Encoding":
+				stack.push([node.issue, at]);
+				break;
+			case "Pointer":
+				stack.push([node.issue, [...at, ...node.path]]);
+				break;
+			case "Composite":
+				// Reversed so the stack pops them in tree order.
+				for (let i = node.issues.length - 1; i >= 0; i--) stack.push([node.issues[i] as SchemaIssue.Issue, at]);
+				break;
+			case "AnyOf":
+				if (node.issues.length === 0) out.push(at);
+				for (let i = node.issues.length - 1; i >= 0; i--) stack.push([node.issues[i] as SchemaIssue.Issue, at]);
+				break;
+			default:
+				out.push(at);
+		}
+	}
+	return out;
+};
+
+/** Marks a key a document does not have. Never escapes this module. */
+const ABSENT: unique symbol = Symbol("absent");
+type Slot = unknown | typeof ABSENT;
+
+/** Create an own data property, never invoking an inherited setter. */
+const define = (target: Record<string, unknown>, key: string, value: unknown): void => {
+	Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+};
+
+/** A shallow own-key copy on the same prototype, so the split never mutates its input. */
+const copy = (value: Record<string, unknown>): Record<string, unknown> => {
+	const result: Record<string, unknown> = Object.create(Object.getPrototypeOf(value));
+	for (const key of Object.keys(value)) define(result, key, value[key]);
+	return result;
+};
+
+/**
+ * Split `next`, the whole document a write wants in effect, into one document
+ * per file, so that merging the results gives back `next` and each value
+ * lands in the file it came from.
+ *
+ * @remarks
+ * The rules, applied level by level:
+ *
+ * - **A changed or unchanged leaf goes to the file that supplied it**: the
+ *   highest-precedence file that has the key, the one {@link originOf} names.
+ *   Lower files keep the values it shadows.
+ * - **A new key goes to the highest-precedence file that has its parent
+ *   table**, so a key added under a table only the committed file declares
+ *   lands in the committed file, and a new top-level key lands in the
+ *   highest-precedence file.
+ * - **A removed key is removed from every file that merges at that level**,
+ *   because leaving it in a lower file would bring it back on the next load.
+ * - **A leaf that becomes a table** (a plain object where the highest file
+ *   had a scalar) is rebuilt in that file key by key, so a lower file's table
+ *   at the same key cannot merge back into it.
+ *
+ * Files are returned in input order. A file the split did not touch is the
+ * same reference it came in as, which is how the caller knows not to write it.
+ * Recursion stops at the merge's own depth cap.
+ *
+ * @internal
+ */
+export const splitDocument = (documents: ReadonlyArray<unknown>, next: unknown): ReadonlyArray<unknown> => {
+	// The root is atomic unless every document and the target are objects: the
+	// highest-precedence file then takes the whole value, as the merge would.
+	if (!isPlainObject(next) || !documents.every(isPlainObject)) {
+		return [next, ...documents.slice(1)];
+	}
+	return splitLevel(documents as ReadonlyArray<Record<string, unknown>>, next, 1) as ReadonlyArray<unknown>;
+};
+
+const MAX_SPLIT_DEPTH = 1024;
+
+/**
+ * One level of {@link splitDocument}: `levels` are the documents merging
+ * field-wise here (highest first, every one a plain object), `next` the plain
+ * object this level must merge to.
+ */
+const splitLevel = (
+	levels: ReadonlyArray<Record<string, unknown>>,
+	next: Record<string, unknown>,
+	depth: number,
+): Array<Record<string, unknown>> => {
+	const out: Array<Record<string, unknown> | undefined> = levels.map(() => undefined);
+	const write = (i: number, key: string, value: Slot): void => {
+		const level = levels[i] as Record<string, unknown>;
+		const current: Slot = Object.hasOwn(level, key) ? level[key] : ABSENT;
+		if (current === value) return;
+		let target = out[i];
+		if (target === undefined) {
+			target = copy(level);
+			out[i] = target;
+		}
+		if (value === ABSENT) delete target[key];
+		else define(target, key, value);
+	};
+
+	const keys = new Set<string>(Object.keys(next));
+	for (const level of levels) for (const key of Object.keys(level)) keys.add(key);
+
+	for (const key of keys) {
+		if (FORBIDDEN.has(key)) continue;
+		if (!Object.hasOwn(next, key)) {
+			for (let i = 0; i < levels.length; i++) write(i, key, ABSENT);
+			continue;
+		}
+		const value = next[key];
+		const having: Array<number> = [];
+		for (let i = 0; i < levels.length; i++) if (Object.hasOwn(levels[i] as object, key)) having.push(i);
+		const owner = having[0] ?? 0;
+		if (!isPlainObject(value) || depth >= MAX_SPLIT_DEPTH) {
+			// A leaf: the highest file that has the key owns it, and overrides every
+			// lower one whole, so the lower ones keep what they had.
+			write(owner, key, value);
+			continue;
+		}
+		// A table. The documents merging below this key are the run of plain objects
+		// from the highest one down; a highest non-plain value is a leaf turning into a
+		// table, rebuilt from empty so a lower table cannot merge back into it.
+		const run: Array<number> = [];
+		const runLevels: Array<Record<string, unknown>> = [];
+		for (const i of having) {
+			const held = (levels[i] as Record<string, unknown>)[key];
+			if (isPlainObject(held)) {
+				run.push(i);
+				runLevels.push(held);
+			} else if (run.length === 0) {
+				run.push(i);
+				runLevels.push({});
+			} else {
+				break;
+			}
+		}
+		if (run.length === 0) {
+			// No file has the key: the whole table is new and goes to the parent's owner.
+			write(owner, key, value);
+			continue;
+		}
+		const split = splitLevel(runLevels, value, depth + 1);
+		for (let r = 0; r < run.length; r++) {
+			const i = run[r] as number;
+			const result = split[r] as Record<string, unknown>;
+			// An untouched level keeps its reference, so `write` sees no change.
+			if (result !== runLevels[r] || !isPlainObject((levels[i] as Record<string, unknown>)[key])) {
+				write(i, key, result);
+			}
+		}
+	}
+	return levels.map((level, i) => out[i] ?? level);
+};

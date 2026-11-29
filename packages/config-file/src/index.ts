@@ -34,6 +34,7 @@ export {
 	ConfigFileNotFoundError,
 	ConfigFileReadError,
 	ConfigFileWriteError,
+	ConfigIssueOrigin,
 	ConfigValidationError,
 } from "./ConfigFile.js";
 export { ConfigMerge } from "./ConfigMerge.js";

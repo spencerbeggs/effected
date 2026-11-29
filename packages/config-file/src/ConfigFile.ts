@@ -7,6 +7,7 @@ import type { ConfigEventPayload, ConfigEvents, ConfigEventsShape } from "./Conf
 import { ConfigEvent } from "./ConfigEvent.js";
 import type { ConfigMatch, ConfigProbe } from "./ConfigResolver.js";
 import { ConfigResolver } from "./ConfigResolver.js";
+import { issuePaths, mergeDocuments, originOf, splitDocument } from "./internal/overlay.js";
 import type { ConfigSource, MergeStrategy, NonEmptySources } from "./MergeStrategy.js";
 
 /**
@@ -102,6 +103,27 @@ export class ConfigDefaultPathMissingError extends Schema.TaggedError<ConfigDefa
 }
 
 /**
+ * Where one decode issue's value came from, under a strategy that merges raw
+ * documents before decoding them.
+ *
+ * @remarks
+ * `file` is the file that supplied the value at `path` in the merged
+ * document. When the merged document has no value at `path` at all (a
+ * missing required key) no file supplied it: `missing` is `true` and `file`
+ * is the highest-priority file, where a value there would take effect.
+ *
+ * @public
+ */
+export class ConfigIssueOrigin extends Schema.Class<ConfigIssueOrigin>("ConfigIssueOrigin")({
+	/** The issue's path in the document, as the schema reports it. */
+	path: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
+	/** The file the value at `path` came from. */
+	file: Schema.String,
+	/** Whether the merged document lacks `path`, so no file supplied it. */
+	missing: Schema.Boolean,
+}) {}
+
+/**
  * Indicates that parsed config content did not satisfy the schema, or that a
  * caller-supplied `validate` rejected it.
  *
@@ -118,6 +140,17 @@ export class ConfigValidationError extends Schema.TaggedError<ConfigValidationEr
 	path: Schema.Option(Schema.String),
 	/** The structured schema issue. Never a string. */
 	issue: Schema.Defect(),
+	/**
+	 * Under `MergeStrategy.overlay`, the file each issue's value came from, one
+	 * entry per issue in the issue tree's order. `path` is then the first
+	 * entry's file.
+	 *
+	 * @remarks
+	 * Absent wherever one file was decoded alone, since `path` already names
+	 * it, and on a failure raised by the caller's `validate`, which reports
+	 * no document path.
+	 */
+	origins: Schema.optionalKey(Schema.Array(ConfigIssueOrigin)),
 }) {
 	override get message(): string {
 		const at = Option.match(this.path, { onNone: () => "", onSome: (p) => ` at "${p}"` });
@@ -207,9 +240,18 @@ export interface ConfigEncodeOptions {
  * The failure modes of {@link ConfigFileShape.save}. `CE` is the codec's error
  * channel, as on {@link ConfigLoadError}.
  *
+ * @remarks
+ * {@link ConfigFileReadError} arises only under
+ * {@link (MergeStrategy:variable).overlay} with `saveTarget` `"source"`, where
+ * `save` reads every file the chain finds to learn which file each key lives
+ * in; a codec parse failure there arrives as `CE`.
+ *
  * @public
  */
-export type ConfigSaveError<CE = ConfigCodecError> = ConfigWriteError<CE> | ConfigDefaultPathMissingError;
+export type ConfigSaveError<CE = ConfigCodecError> =
+	| ConfigWriteError<CE>
+	| ConfigDefaultPathMissingError
+	| ConfigFileReadError;
 
 /**
  * The failure modes of {@link ConfigFileShape.update}, which loads and then
@@ -291,6 +333,12 @@ export interface ConfigFileShape<A, CE = ConfigCodecError> {
 	 * The target follows {@link ConfigFileOptions.saveTarget}: `defaultPath`,
 	 * or under `"source"` (the default for `firstMatch`) the first file the
 	 * resolver chain finds, falling back to `defaultPath`.
+	 *
+	 * Under {@link (MergeStrategy:variable).overlay} `"source"` is the default
+	 * and means each key back to the file it came from: `save` reads every file
+	 * the chain finds, rewrites only those whose keys changed, and returns the
+	 * highest-priority one it wrote (the highest-priority file when nothing
+	 * changed).
 	 */
 	readonly save: (value: A) => Effect.Effect<string, ConfigSaveError<CE>>;
 	/**
@@ -304,7 +352,10 @@ export interface ConfigFileShape<A, CE = ConfigCodecError> {
 	 * The result goes where {@link ConfigFileOptions.saveTarget} says: under
 	 * `"source"` (the default for `firstMatch`) back to the highest-priority
 	 * file the load read, or `defaultPath` when the load found none and fell
-	 * back to `defaultValue`; under `"default"` to `defaultPath`.
+	 * back to `defaultValue`; under `"default"` to `defaultPath`. Under
+	 * {@link (MergeStrategy:variable).overlay} `"source"` splits the result
+	 * back by file, as {@link ConfigFileShape.save} does, and emits one
+	 * `Updated` per file written.
 	 */
 	readonly update: (fn: (current: A) => A, defaultValue?: A) => Effect.Effect<A, ConfigUpdateError<CE>>;
 }
@@ -489,6 +540,16 @@ const withCodecPath = <E>(error: E, target: string): E =>
 const prependHeader = (document: string, header: string | undefined): string =>
 	header === undefined ? document : header.endsWith("\n") ? `${header}${document}` : `${header}\n${document}`;
 
+/**
+ * The raw documents a merged-strategy load read, highest priority first, and
+ * the files they came from: what a write needs to put each key back where it
+ * came from.
+ */
+interface Layers {
+	readonly paths: ReadonlyArray<string>;
+	readonly documents: ReadonlyArray<unknown>;
+}
+
 const makeImpl = <A, I, RR, CE>(
 	options: ConfigFileOptions<A, I, RR, CE>,
 	fs: FileSystem.FileSystem,
@@ -546,16 +607,60 @@ const makeImpl = <A, I, RR, CE>(
 	const runValidate = (value: A): Effect.Effect<A, ConfigValidationError> =>
 		options.validate ? options.validate(value) : Effect.succeed(value);
 
-	const loadFrom = Effect.fn("ConfigFile.loadFrom")(function* (target: string) {
-		const raw = yield* fs
-			.readFileString(target)
-			.pipe(Effect.mapError((cause) => new ConfigFileReadError({ path: target, cause })));
+	/**
+	 * Read and parse one file, announcing the parse. Shared by `loadFrom` and the
+	 * merged-decode path, which parses every file before decoding any.
+	 */
+	const readDocument = (target: string): Effect.Effect<unknown, ConfigFileReadError | CE> =>
+		Effect.gen(function* () {
+			const raw = yield* fs
+				.readFileString(target)
+				.pipe(Effect.mapError((cause) => new ConfigFileReadError({ path: target, cause })));
+			const parsed = yield* options.codec.parse(raw).pipe(
+				Effect.mapError((error) => withCodecPath(error, target)),
+				Effect.tapError((error) => emit({ _tag: "ParseFailed", path: target, codec: options.codec.name, error })),
+			);
+			yield* emit({ _tag: "Parsed", path: target, codec: options.codec.name });
+			return parsed;
+		});
 
-		const parsed = yield* options.codec.parse(raw).pipe(
-			Effect.mapError((error) => withCodecPath(error, target)),
-			Effect.tapError((error) => emit({ _tag: "ParseFailed", path: target, codec: options.codec.name, error })),
+	/** Whether the strategy merges raw documents and decodes once (`MergeStrategy.overlay`). */
+	const mergeFirst = options.strategy.decode === "merged";
+
+	/**
+	 * Decode the merge of the layers' documents once, attributing every issue to
+	 * the file its value came from.
+	 */
+	const decodeMerged = ({ documents, paths }: Layers): Effect.Effect<A, ConfigValidationError> => {
+		const top = paths[0] as string;
+		return Schema.decodeUnknownEffect(options.schema)(mergeDocuments(documents), options.parseOptions).pipe(
+			Effect.catchTag("SchemaError", (error) => {
+				const origins = issuePaths(error.issue).map((at) => {
+					const origin = originOf(documents, at);
+					return ConfigIssueOrigin.make({
+						path: at.map((key) => (typeof key === "number" ? key : String(key))),
+						file: paths[origin.index] as string,
+						missing: origin.missing,
+					});
+				});
+				return Effect.fail(
+					new ConfigValidationError({
+						path: Option.some(origins[0]?.file ?? top),
+						issue: error.issue,
+						origins,
+					}),
+				);
+			}),
+			Effect.flatMap(runValidate),
+			Effect.tapError((error) =>
+				emit({ _tag: "ValidationFailed", path: Option.getOrElse(error.path, () => top), error }),
+			),
+			Effect.tap(() => emit({ _tag: "Validated", path: top })),
 		);
-		yield* emit({ _tag: "Parsed", path: target, codec: options.codec.name });
+	};
+
+	const loadFrom = Effect.fn("ConfigFile.loadFrom")(function* (target: string) {
+		const parsed = yield* readDocument(target);
 
 		// Schema decoding and the caller's `validate` are one validation step from a
 		// subscriber's point of view: both answer "is this document acceptable?".
@@ -568,38 +673,70 @@ const makeImpl = <A, I, RR, CE>(
 		return validated;
 	});
 
-	const discover = Effect.fn("ConfigFile.discover")(function* () {
-		const sources: Array<ConfigSource<A>> = [];
-		const candidates: Array<string> = [];
-		for (const resolver of options.resolvers) {
-			// `resolve` cannot fail — the absorption contract — so no error handling here.
-			// `resolveProbe` is the same lookup carrying its own detail plus the
-			// paths it checked; a resolver that omits it degrades to `resolveMatch`,
-			// then to a bare-path match, contributing no candidates — the mirror of
-			// `ConfigSource.match` degrading when `resolveMatch` is absent.
-			let found: Option.Option<ConfigMatch>;
-			if (resolver.resolveProbe !== undefined) {
-				const probe: ConfigProbe = yield* Effect.provide(resolver.resolveProbe, resolverEnv);
-				found = probe.match;
-				// Only a miss consumes the probe list: on a hit the prefix says which
-				// candidate won, which `ConfigMatch` already reports in full.
-				if (Option.isNone(found)) {
-					candidates.push(...probe.probed);
+	/**
+	 * Run the resolver chain, reading each file it finds as `read` says. Shared
+	 * by `discover` (which decodes) and `save` under the merged strategy (which
+	 * needs the raw documents only).
+	 */
+	const probeChain = <T, E>(read: (target: string) => Effect.Effect<T, E>) =>
+		Effect.gen(function* () {
+			const sources: Array<{
+				readonly path: string;
+				readonly resolver: string;
+				readonly match: ConfigMatch;
+				readonly read: T;
+			}> = [];
+			const candidates: Array<string> = [];
+			for (const resolver of options.resolvers) {
+				// `resolve` cannot fail — the absorption contract — so no error handling here.
+				// `resolveProbe` is the same lookup carrying its own detail plus the
+				// paths it checked; a resolver that omits it degrades to `resolveMatch`,
+				// then to a bare-path match, contributing no candidates — the mirror of
+				// `ConfigSource.match` degrading when `resolveMatch` is absent.
+				let found: Option.Option<ConfigMatch>;
+				if (resolver.resolveProbe !== undefined) {
+					const probe: ConfigProbe = yield* Effect.provide(resolver.resolveProbe, resolverEnv);
+					found = probe.match;
+					// Only a miss consumes the probe list: on a hit the prefix says which
+					// candidate won, which `ConfigMatch` already reports in full.
+					if (Option.isNone(found)) {
+						candidates.push(...probe.probed);
+					}
+				} else if (resolver.resolveMatch !== undefined) {
+					found = yield* Effect.provide(resolver.resolveMatch, resolverEnv);
+				} else {
+					found = Option.map(yield* Effect.provide(resolver.resolve, resolverEnv), (path) => ({ path }));
 				}
-			} else if (resolver.resolveMatch !== undefined) {
-				found = yield* Effect.provide(resolver.resolveMatch, resolverEnv);
-			} else {
-				found = Option.map(yield* Effect.provide(resolver.resolve, resolverEnv), (path) => ({ path }));
+				if (Option.isSome(found)) {
+					const match = found.value;
+					const target = match.path;
+					// Emitted before the read, so a corrupt file is still reported as found.
+					yield* emit({ _tag: "Discovered", path: target, resolver: resolver.name });
+					sources.push({ path: target, resolver: resolver.name, match, read: yield* read(target) });
+				}
 			}
-			if (Option.isSome(found)) {
-				const match = found.value;
-				const target = match.path;
-				// Emitted before the read, so a corrupt file is still reported as found.
-				yield* emit({ _tag: "Discovered", path: target, resolver: resolver.name });
-				sources.push({ path: target, resolver: resolver.name, match, value: yield* loadFrom(target) });
-			}
+			return { found: sources, candidates };
+		});
+
+	/**
+	 * Every source, decoded. Under the merged strategy each file is parsed, the
+	 * documents merged and decoded once, and every source carries that value;
+	 * `layers` then holds the raw documents, for a write that splits by file.
+	 */
+	const discover = Effect.fn("ConfigFile.discover")(function* () {
+		if (!mergeFirst) {
+			const { found, candidates } = yield* probeChain(loadFrom);
+			const sources: Array<ConfigSource<A>> = found.map(({ read, ...source }) => ({ ...source, value: read }));
+			return { sources, candidates, layers: Option.none<Layers>() };
 		}
-		return { sources, candidates };
+		const { found, candidates } = yield* probeChain(readDocument);
+		if (found.length === 0) {
+			return { sources: [] as Array<ConfigSource<A>>, candidates, layers: Option.none<Layers>() };
+		}
+		const layers: Layers = { paths: found.map((source) => source.path), documents: found.map((source) => source.read) };
+		const value = yield* decodeMerged(layers);
+		const sources: Array<ConfigSource<A>> = found.map(({ read: _, ...source }) => ({ ...source, value }));
+		return { sources, candidates, layers: Option.some(layers) };
 	});
 
 	const searched = options.resolvers.map((r) => r.name);
@@ -625,9 +762,12 @@ const makeImpl = <A, I, RR, CE>(
 	 * the path its own load read, so `saveTarget: "source"` writes where it
 	 * read. Not an `Effect.fn`: the public boundaries that call it open the span.
 	 */
-	const loadWithSource = (): Effect.Effect<{ readonly value: A; readonly source: string }, ConfigLoadError<CE>> =>
+	const loadWithSource = (): Effect.Effect<
+		{ readonly value: A; readonly source: string; readonly layers: Option.Option<Layers> },
+		ConfigLoadError<CE>
+	> =>
 		Effect.gen(function* () {
-			const { sources, candidates } = yield* discover();
+			const { sources, candidates, layers } = yield* discover();
 			const [first] = sources;
 			if (first === undefined) {
 				yield* emit({ _tag: "NotFound" });
@@ -635,23 +775,26 @@ const makeImpl = <A, I, RR, CE>(
 			}
 			// Guarded by the check above; TypeScript cannot narrow Array<T> to [T, ...T[]].
 			const value = yield* mergeAndEmit(sources as unknown as NonEmptySources<A>);
-			return { value, source: first.path };
+			return { value, source: first.path, layers };
 		});
 
 	/** `loadOrDefault`, also reporting the highest-priority source's path when there is one. */
 	const loadOrDefaultWithSource = (
 		defaultValue: A,
-	): Effect.Effect<{ readonly value: A; readonly source: Option.Option<string> }, ConfigReadError<CE>> =>
+	): Effect.Effect<
+		{ readonly value: A; readonly source: Option.Option<string>; readonly layers: Option.Option<Layers> },
+		ConfigReadError<CE>
+	> =>
 		Effect.gen(function* () {
-			const { sources } = yield* discover();
+			const { sources, layers } = yield* discover();
 			const [first] = sources;
 			if (first === undefined) {
 				yield* emit({ _tag: "NotFound" });
-				return { value: defaultValue, source: Option.none() };
+				return { value: defaultValue, source: Option.none(), layers: Option.none() };
 			}
 			// Guarded by the check above; TypeScript cannot narrow Array<T> to [T, ...T[]].
 			const value = yield* mergeAndEmit(sources as unknown as NonEmptySources<A>);
-			return { value, source: Option.some(first.path) };
+			return { value, source: Option.some(first.path), layers };
 		});
 
 	const load = Effect.fn("ConfigFile.load")(function* () {
@@ -664,11 +807,11 @@ const makeImpl = <A, I, RR, CE>(
 
 	/**
 	 * Whether `save` and `update` write to the source they found rather than `defaultPath`. Unset, it follows the
-	 * strategy: `firstMatch` writes the file that is in effect; `layeredMerge` and any custom strategy write
-	 * `defaultPath`, where the merged value flattens least harmfully.
+	 * strategy: `firstMatch` writes the file that is in effect; `overlay` writes each key back to its own file;
+	 * `layeredMerge` and any custom strategy write `defaultPath`, where the merged value flattens least harmfully.
 	 */
 	const toSource =
-		(options.saveTarget ?? (options.strategy.name === "first-match" ? "source" : "default")) === "source";
+		(options.saveTarget ?? (options.strategy.name === "first-match" || mergeFirst ? "source" : "default")) === "source";
 
 	/**
 	 * The first path the resolver chain finds, by lookup alone: no file is read,
@@ -709,19 +852,68 @@ const makeImpl = <A, I, RR, CE>(
 		onCodecFailure: (error: CE) => Effect.Effect<void>,
 	): Effect.Effect<string, ConfigEncodeError<CE>> =>
 		Effect.gen(function* () {
-			const encoded = yield* Schema.encodeEffect(options.schema)(value).pipe(
-				// Same normalization as `decode`: carry the structured issue, never stringify.
-				Effect.catchTag("SchemaError", (error) =>
-					Effect.fail(new ConfigValidationError({ path: target, issue: error.issue })),
-				),
-			);
-			const serialized = yield* options.codec.stringify(encoded).pipe(
-				Effect.mapError((error) =>
-					Option.match(target, { onNone: () => error, onSome: (file) => withCodecPath(error, file) }),
-				),
-				Effect.tapError(onCodecFailure),
-			);
+			const encoded = yield* encodeValue(value, target);
+			const serialized = yield* stringifyDocument(encoded, target, onCodecFailure);
 			return prependHeader(serialized, encodeOptions?.header);
+		});
+
+	/** Schema-encode `value`, normalizing the failure as `decode` does: the structured issue, never a string. */
+	const encodeValue = (value: A, target: Option.Option<string>): Effect.Effect<unknown, ConfigValidationError> =>
+		Schema.encodeEffect(options.schema)(value).pipe(
+			Effect.catchTag("SchemaError", (error) =>
+				Effect.fail(new ConfigValidationError({ path: target, issue: error.issue })),
+			),
+		);
+
+	/** Run the codec's `stringify`, naming `target` on a failure and reporting it to `onCodecFailure`. */
+	const stringifyDocument = (
+		document: unknown,
+		target: Option.Option<string>,
+		onCodecFailure: (error: CE) => Effect.Effect<void>,
+	): Effect.Effect<string, CE> =>
+		options.codec.stringify(document).pipe(
+			Effect.mapError((error) =>
+				Option.match(target, { onNone: () => error, onSome: (file) => withCodecPath(error, file) }),
+			),
+			Effect.tapError(onCodecFailure),
+		);
+
+	/** The write-path codec failure observer: a `StringifyFailed` event. */
+	const reportStringifyFailure = (error: CE): Effect.Effect<void> =>
+		emit({ _tag: "StringifyFailed", codec: options.codec.name, error });
+
+	/** Replace `target` with `text` atomically, under the configured link and confinement rules. */
+	const writeText = (target: string, text: string): Effect.Effect<void, ConfigFileWriteError> =>
+		AtomicFile.write(target, text, {
+			...(options.links !== undefined && { links: options.links }),
+			...(options.confineTo !== undefined && { confineTo: options.confineTo }),
+		}).pipe(
+			Effect.provideService(FileSystem.FileSystem, fs),
+			Effect.provideService(Path.Path, path),
+			Effect.mapError((cause) => new ConfigFileWriteError({ path: target, cause })),
+		);
+
+	/**
+	 * Under the merged strategy, write `value` back split by file: each key to
+	 * the file it came from (`splitDocument`), and only the files whose document
+	 * changed. Returns the paths written, highest priority first. Emits nothing,
+	 * like `saveTo`.
+	 */
+	const writeLayers = (value: A, layers: Layers): Effect.Effect<ReadonlyArray<string>, ConfigWriteError<CE>> =>
+		Effect.gen(function* () {
+			const top = layers.paths[0] as string;
+			const encoded = yield* encodeValue(value, Option.some(top));
+			const split = splitDocument(layers.documents, encoded);
+			const written: Array<string> = [];
+			for (let i = 0; i < split.length; i++) {
+				// `splitDocument` hands back an untouched file's document by reference.
+				if (split[i] === layers.documents[i]) continue;
+				const target = layers.paths[i] as string;
+				const text = yield* stringifyDocument(split[i], Option.some(target), reportStringifyFailure);
+				yield* writeText(target, text);
+				written.push(target);
+			}
+			return written;
 		});
 
 	/**
@@ -737,17 +929,8 @@ const makeImpl = <A, I, RR, CE>(
 		encodeOptions?: ConfigEncodeOptions,
 	): Effect.Effect<void, ConfigWriteError<CE>> =>
 		Effect.gen(function* () {
-			const serialized = yield* encodeTo(value, Option.some(target), encodeOptions, (error) =>
-				emit({ _tag: "StringifyFailed", codec: options.codec.name, error }),
-			);
-			yield* AtomicFile.write(target, serialized, {
-				...(options.links !== undefined && { links: options.links }),
-				...(options.confineTo !== undefined && { confineTo: options.confineTo }),
-			}).pipe(
-				Effect.provideService(FileSystem.FileSystem, fs),
-				Effect.provideService(Path.Path, path),
-				Effect.mapError((cause) => new ConfigFileWriteError({ path: target, cause })),
-			);
+			const serialized = yield* encodeTo(value, Option.some(target), encodeOptions, reportStringifyFailure);
+			yield* writeText(target, serialized);
 		});
 
 	// No event: nothing was written.
@@ -801,7 +984,27 @@ const makeImpl = <A, I, RR, CE>(
 		yield* emit({ _tag: "Written", path: target });
 	});
 
+	/**
+	 * The raw documents of every file the chain finds, for a `save` that splits by
+	 * file. `none` when nothing was found, so `save` falls back to `defaultPath`.
+	 */
+	const readLayers: Effect.Effect<Option.Option<Layers>, ConfigFileReadError | CE> = Effect.map(
+		probeChain(readDocument),
+		({ found }) =>
+			found.length === 0
+				? Option.none()
+				: Option.some({ paths: found.map((source) => source.path), documents: found.map((source) => source.read) }),
+	);
+
 	const save = Effect.fn("ConfigFile.save")(function* (value: A) {
+		if (toSource && mergeFirst) {
+			const layers = yield* readLayers;
+			if (Option.isSome(layers)) {
+				const written = yield* writeLayers(value, layers.value);
+				for (const file of written) yield* emit({ _tag: "Saved", path: file });
+				return written[0] ?? (layers.value.paths[0] as string);
+			}
+		}
 		const target = yield* saveTo(value, toSource ? yield* locate : Option.none());
 		yield* emit({ _tag: "Saved", path: target });
 		return target;
@@ -827,8 +1030,13 @@ const makeImpl = <A, I, RR, CE>(
 				const current =
 					defaultValue !== undefined
 						? yield* loadOrDefaultWithSource(defaultValue)
-						: yield* Effect.map(loadWithSource(), ({ value, source }) => ({ value, source: Option.some(source) }));
+						: yield* Effect.map(loadWithSource(), (loaded) => ({ ...loaded, source: Option.some(loaded.source) }));
 				const updated = fn(current.value);
+				if (toSource && Option.isSome(current.layers)) {
+					const written = yield* writeLayers(updated, current.layers.value);
+					for (const file of written) yield* emit({ _tag: "Updated", path: file });
+					return updated;
+				}
 				// `saveTo`, not `save`: calling the public method would leak its `Saved`.
 				const target = yield* saveTo(updated, toSource ? current.source : Option.none());
 				yield* emit({ _tag: "Updated", path: target });
