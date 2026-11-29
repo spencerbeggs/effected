@@ -13,6 +13,7 @@
 
 import { Effect, Schema } from "effect";
 import { scanRawFence } from "./internal/blocks/frontmatter.js";
+import { contentStart } from "./internal/preprocess.js";
 import { FrontmatterFormat } from "./MarkdownNode.js";
 
 /**
@@ -157,9 +158,6 @@ export interface FrontmatterSourceSplitOptions {
 	readonly bom?: "keep" | "skip";
 }
 
-/** U+FEFF, the byte order mark, as a UTF-16 code unit. */
-const BOM = 0xfeff;
-
 /** The opening fence line per format (the closed grammar's spellings). */
 const OPEN_FENCE: Record<FrontmatterFormat, string> = {
 	yaml: "---",
@@ -233,7 +231,7 @@ export class FrontmatterSource {
 		// Under `bom: "skip"` the grammar runs on the source after one leading
 		// U+FEFF, and `start` shifts every reported offset back onto `source`.
 		const skipBom = options?.bom === "skip";
-		const start = skipBom && source.charCodeAt(0) === BOM ? 1 : 0;
+		const start = contentStart(source, skipBom);
 		const bom = skipBom ? { bom: start === 1 } : {};
 		const fence = scanRawFence(start === 0 ? source : source.slice(start));
 		if (fence.state === "absent") {

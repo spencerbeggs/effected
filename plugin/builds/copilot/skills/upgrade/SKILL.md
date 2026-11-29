@@ -122,12 +122,15 @@ The target is the tag of the version step 2 resolved: `effect@<version>`, as in 
 
   If the submodule is not initialized, run `git submodule update --init --depth 1 <path>` first.
 
-Then verify. The first command must print `effect@<version>`, and the second the same commit with no leading `+` or `-`:
+Then verify by commit, not by tag name. The first two commands must print the same SHA, and the third must show no leading `+` or `-`:
 
 ```bash
-git -C <path> describe --tags --exact-match HEAD
+git ls-remote --tags https://github.com/Effect-TS/effect "refs/tags/effect@<version>"   # the expected commit
+git ls-files -s <path>                                                                  # the staged gitlink
 git submodule status <path>
 ```
+
+Do not check the pin with `git describe --tags`, and do not read the name in parentheses after `git submodule status`. Effect is a monorepo: every release commit carries a tag for each package released with it, and both print whichever sibling tag git picks, such as `@effect/ai-amazon-bedrock@<version>`, for a pin that is correct. This form also runs no git inside the submodule, which a silk repository's `.repos/**` guard may deny.
 
 If the repository keeps anything else naming the old pin, such as an `EFFECT_PIN` constant or a line in its own docs, update it too. `git grep -n 'effect@<old version>' -- ':!pnpm-lock.yaml' ':!**/CHANGELOG.md'` finds them; the old version is the tag the submodule pointed at before this step.
 

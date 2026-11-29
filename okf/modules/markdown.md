@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-28T03:46:15Z
+  at: 2026-11-29T01:09:21Z
 x-okfit-integrity:
   generated:
-    body: af1e5d45539dd83f
+    body: b15e0fd77606d85a
 ---
 
 # `@effected/markdown`
@@ -697,14 +697,22 @@ closes the definition, because cmark-gfm's continuation prefix tests the raw
 line for `\n`. So in `> [^1]: a\n>\n>     b\n` the kit reads `b` as indented
 code in the blockquote, while micromark keeps it inside the definition.
 
-The parser does not drop a leading byte order mark (U+FEFF), as micromark's
-preprocessing does: the mark is text at offset 0, so the mark followed by `# Title` parses
-as a paragraph, not a heading. A caller that wants micromark's reading
-strips one mark first, as [`markdown-lint`](markdown-lint.md)'s hosts do
-(`FrontmatterSource.split(source, { bom: "skip" })` does the same for the
-string-level fence, offsets kept relative to the unstripped source);
-`markdown-lint` records the divergence this leaves for a source opening with
-two or more marks. No test pins the parser's behaviour here.
+By default the parser does not drop a leading byte order mark (U+FEFF), as
+micromark's preprocessing does: the mark is text at offset 0, so the mark
+followed by `# Title` parses as a paragraph, not a heading, and offset 0 is
+not a frontmatter fence. `MarkdownParseOptions.bom: "skip"` gives micromark's
+reading: the preprocessor and the frontmatter pre-scan start at offset 1
+past exactly one leading mark (a second one is text), so the document parses
+as its markless twin, every node at offsets one higher (and column one higher
+on line 1). The mark belongs to no node, the root included, so an edit
+computed against the tree never covers it. `MarkdownDocument` records the
+choice as `bom` (`true` when a mark was skipped, `false` when there was none,
+absent without the option), and `hasFrontmatterBlock`, `frontmatterFence` and
+the unresolved-footnote re-derivation read `source` past the mark exactly when
+it is `true`. `FrontmatterSource.split(source, { bom: "skip" })` is the same
+option for the string-level fence. `markdown-lint` records the divergence this
+leaves for a source opening with two or more marks.
+`__test__/document-bom.test.ts` pins both readings.
 
 The standing goal is an empty skip map, matching the `toml` precedent: the
 dialect matrix runs the whole CommonMark corpus under both dialects with an

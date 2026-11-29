@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/kit"
-description: The platform-free primitives a carrier-pattern tool's own engine package shares across its front ends — distribution stamping, remediation shape, never-throwing error text, launch-context resolution, a one-permit lane for process-global work with scoped restores, a path-containment check that fails closed, and transport-neutral crash guards.
+description: The platform-free primitives a carrier-pattern tool's own engine package shares across its front ends — distribution stamping, remediation shape, never-throwing error text, durations in words, launch-context resolution, a one-permit lane for process-global work with scoped restores, a path-containment check that fails closed, and transport-neutral crash guards.
 status: stable
 x-okfit-kind: package
 resource: ../../packages/kit
@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T03:48:06Z
+  at: 2026-11-29T01:09:21Z
 x-okfit-integrity:
   generated:
-    body: 518233086bcbfb52
+    body: a34d02664a9c05ba
 ---
 
 # @effected/kit
@@ -57,6 +57,8 @@ object, which loses TSDoc on its members in the built `.d.ts`.
 | `ErrorText.describe(value)` | static function | `(value: unknown) => string`, never throwing: a string as itself, a value with a string `message` as that message (an `Error`, one from another realm, a plain `{ message }`, even an empty one), else its JSON, else `String(value)`, else `"[unprintable value]"`. A throwing getter is a value without a message. Not sanitised. Moved here from `@effected/cli-kit`'s `Fmt.describe`, which now delegates (#1141): an MCP front end may not depend on `cli-kit`, and both front ends of one tool must describe a failure with the same words. |
 | `ErrorText.causeMessage(value)` | static function | `(value: unknown) => string \| undefined`: the [error-standards](../conventions/error-standards.md) guarded cause read, published. Every distinct non-empty message along the `cause` chain, nearest first, joined with a colon and a space, eight nodes at most, never throwing. The `src/internal/causeMessage.ts` copy moved here from `@effected/cli-kit`, whose `Fmt.causeMessage` delegates. |
 | `ErrorText.of(value)` | static function | `(value: unknown) => string`: exactly `causeMessage(value) ?? describe(value)`, the fallback every I/O site would otherwise spell by hand (#1134); `@effected/cli-kit`'s `Fmt.errorText` is this function. The replacement for a per-site `error instanceof Error ? error.message : String(error)`, which misses a cross-realm error and the cause chain and throws on a prototype-less value. |
+| `DurationWords.format(input, options?)` | static function | `(input: Duration.Input, options?: DurationWordsOptions) => string`: a duration in words for a sentence, `5 minutes`, `1 minute`, `2 hours 30 minutes`, `1 day 4 hours`. Units days to milliseconds, never weeks or longer; balanced as core's `Duration.parts` balances, zero units skipped, the first `parts` (2) of the rest written, singular at exactly one, joined by spaces; never rounded, the remainder below the last unit written or below `smallest` dropped, and below a millisecond always; zero or under one `smallest` unit is `0 <smallest>`, infinity `infinity`, and a negative, negative-infinite or unreadable input zero. A `parts` that is not a positive integer or `Infinity`, or an unknown `smallest`, throws a `RangeError` naming `DurationWords.format`. Moved here from `@effected/cli-kit`'s `Fmt.durationWords`, which is now this function (#1456 item 5): okfit's core writes its tolerance text with it and may not depend on a CLI presentation package. A static class, not a free function, like `ErrorText`, so a later sibling has a home. |
+| `type DurationWordsUnit`, `type DurationWordsOptions` | type, interface | `"days" \| "hours" \| "minutes" \| "seconds" \| "milliseconds"`, and `{ parts?: number; smallest?: DurationWordsUnit }`. `@effected/cli-kit` re-declares both under the same names as aliases of these, so its exported names keep working. |
 | `LaunchContext.usable(value)` | static function | `(value: string \| undefined) => Option<string>`: the value trimmed, or `None` for `undefined`, an empty or whitespace-only string, or a string still carrying a literal `${VAR}`. The one guard every resolver applies; `??` would accept an empty string or a placeholder. |
 | `LaunchContext.resolve(input)` | static function | `({ argv?, env, keys }) => Option<string>`: the first usable `argv` value, then the first usable env value in `keys` order. For any launch-supplied location (a host's plugin data directory, an app override) with the caller's own fallback after it. `argv` must be parsed positionals, never raw `process.argv`: every non-empty value is a candidate. |
 | `LaunchContext.projectDir(input)` | static function | `({ argv?, env, keys, cwd }): string`: `resolve` with `cwd` as the fallback. Values are trimmed. Pure — `env` and `cwd` are passed in, never read from `process`. |
@@ -225,6 +227,13 @@ target directly.
   `causeMessage` through the kit-wide `causeMessage.test.ts` every copy
   carries, and `of` held to exactly `causeMessage ?? describe` across hostile
   values. `@effected/cli-kit`'s `Fmt.test.ts` pins its delegation by identity.
+
+- `DurationWords`: the behaviour suite moved from `@effected/cli-kit`
+  (`DurationWords.test.ts`: units and plurals, balancing, `parts`,
+  `smallest`, truncation never rounding up, sub-millisecond, zero,
+  infinity, negative and unreadable input, every `Duration.Input` form, and
+  both `RangeError`s). `@effected/cli-kit`'s `Fmt.durationWords.test.ts`
+  pins its delegation by identity.
 
 ## See also
 

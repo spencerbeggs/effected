@@ -13,7 +13,7 @@ import type { FrontmatterFenceState } from "./FrontmatterSource.js";
 import { scanFrontmatter, scanRawFence } from "./internal/blocks/frontmatter.js";
 import { imageDescriptionOf } from "./internal/imageDescriptions.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
-import { preprocessLines } from "./internal/preprocess.js";
+import { contentStart, preprocessLines } from "./internal/preprocess.js";
 import { normalizeLabelText } from "./internal/references.js";
 import { rootHeadingBounds } from "./internal/sectionBounds.js";
 import { dedupeSlugs, slugify } from "./internal/slug.js";
@@ -322,6 +322,12 @@ const lineIndexes = new WeakMap<MarkdownDocument, SourceIndex>();
 const unresolvedFootnotes = new WeakMap<MarkdownDocument, ReadonlyArray<UnresolvedFootnoteReference>>();
 
 /**
+ * Where a document's content begins in its `source`: `1` when its parse
+ * skipped a leading byte order mark (`bom: true`), else `0`.
+ */
+const contentStartOf = (document: MarkdownDocument): 0 | 1 => (document.bom === true ? 1 : 0);
+
+/**
  * A parsed markdown document: the original `source`, the mdast-shaped
  * {@link Root} tree, the non-fatal {@link MarkdownDiagnostic}s the parse
  * produced, and the link-reference `definitions` index.
@@ -346,6 +352,14 @@ const unresolvedFootnotes = new WeakMap<MarkdownDocument, ReadonlyArray<Unresolv
  * getters over the tree — no stored state, no parse-time cost, and they can
  * never disagree with the tree they read.
  *
+ * `bom` is set only when {@link MarkdownDocument.parseResult} was asked to
+ * `"skip"` a leading byte order mark (`MarkdownParseOptions.bom`): `true`
+ * when it stepped over one, `false` when the source had none. `source` keeps
+ * the mark either way, and every offset on the tree counts it. The source
+ * accessors (`hasFrontmatterBlock`, `frontmatterFence`) and a re-derivation
+ * from `source` step over the mark exactly when `bom` is `true`, so they read
+ * the source as the parse did.
+ *
  * @example
  * ```ts
  * import { MarkdownDocument } from "@effected/markdown";
@@ -365,6 +379,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	root: Root,
 	diagnostics: Schema.Array(MarkdownDiagnostic),
 	definitions: Schema.ReadonlyMap(Schema.String, Definition),
+	bom: Schema.optionalKey(Schema.Boolean),
 }) {
 	/**
 	 * The document's frontmatter capture, or `Option.none()` when there is
@@ -411,7 +426,8 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * checking repeatedly.
 	 */
 	get hasFrontmatterBlock(): boolean {
-		return scanFrontmatter(preprocessLines(this.source), this.source) !== null;
+		const start = contentStartOf(this);
+		return scanFrontmatter(preprocessLines(this.source, start), this.source, start) !== null;
 	}
 
 	/**
@@ -433,7 +449,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * `source` on every access, like the other accessors.
 	 */
 	get frontmatterFence(): FrontmatterFenceState {
-		return scanRawFence(this.source).state;
+		return scanRawFence(this.source.slice(contentStartOf(this))).state;
 	}
 
 	/**
@@ -527,7 +543,11 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 		const cached = unresolvedFootnotes.get(this);
 		if (cached !== undefined) return cached;
 		const head = this.root.children[0];
-		const pass = parsePassResult(this.source, { dialect: "gfm", frontmatter: head?.type === "frontmatter" });
+		const pass = parsePassResult(this.source, {
+			dialect: "gfm",
+			frontmatter: head?.type === "frontmatter",
+			...(contentStartOf(this) === 1 ? { bom: "skip" as const } : {}),
+		});
 		if (Result.isFailure(pass)) {
 			throw new Error(`unresolvedFootnoteReferences: the source cannot be parsed: ${pass.failure.message}`);
 		}
@@ -838,9 +858,33 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * {@link MarkdownDocument.parse}, which carries the
 	 * `MarkdownDocument.parse` tracing span.
 	 *
+	 * By default a leading BOM is an ordinary character, so a mark-led
+	 * heading reads as a paragraph and offset 0 is not a frontmatter fence.
+	 * Pass `{ bom: "skip" }` for a source that may carry one (a file read
+	 * from disk): the parse steps over exactly one leading U+FEFF, reports it
+	 * as `bom: true`, and keeps every offset, position and range relative to
+	 * `text` as passed, so a caller never strips the mark and shifts offsets
+	 * back itself — and an edit computed against the document never covers
+	 * the mark.
+	 *
+	 * @example
+	 * ```ts
+	 * import { MarkdownDocument } from "@effected/markdown";
+	 * import { Result } from "effect";
+	 *
+	 * const result = MarkdownDocument.parseResult("\uFEFF---\ntitle: hi\n---\n# Body\n", {
+	 *   frontmatter: true,
+	 *   bom: "skip",
+	 * });
+	 * if (Result.isSuccess(result)) {
+	 *   console.log(result.success.bom); // => true
+	 *   console.log(result.success.root.children[1]?.position.start.offset); // => 19
+	 * }
+	 * ```
+	 *
 	 * @param text - The markdown source to parse.
 	 * @param options - Optional {@link MarkdownParseOptions}; the dialect
-	 *   defaults to `"gfm"`.
+	 *   defaults to `"gfm"`, `frontmatter` to `false` and `bom` to `"keep"`.
 	 * @returns A `Result` succeeding with the document, or failing with
 	 *   `MarkdownParseError`.
 	 */
@@ -854,6 +898,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 				root: pass.root,
 				diagnostics: pass.carriers.map((carrier) => MarkdownDiagnostic.fromRaw(pass.lineIndex, carrier)),
 				definitions: pass.refmap,
+				...(options?.bom === "skip" ? { bom: contentStart(text, true) === 1 } : {}),
 			});
 			// The parse already built an index over this exact source; hand it
 			// to the document rather than rescanning on first access.

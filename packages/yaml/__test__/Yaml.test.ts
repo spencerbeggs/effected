@@ -253,6 +253,37 @@ describe("Yaml", () => {
 			}),
 		);
 
+		it("every offset and diagnostic position counts the BOM as one code unit, with no option", () => {
+			// Each pair is a BOM-less source and its BOM-led twin: the twin's
+			// offsets are one higher, and so is a line-0 character, while a later
+			// line's character is unchanged — the BOM is one UTF-16 unit at 0.
+			const pairs: ReadonlyArray<readonly [string, number]> = [
+				["a: [x", 0],
+				["a: 1\na: 2\n", 1],
+				["a: 1\r\n  b: 2\r\n", 1],
+			];
+			for (const [bare, line] of pairs) {
+				const diagnosticsOf = (text: string) => {
+					const result = YamlDocument.parseResult(text);
+					return Result.isFailure(result)
+						? result.failure.diagnostics
+						: [...result.success.errors, ...result.success.warnings];
+				};
+				const plain = diagnosticsOf(bare);
+				const marked = diagnosticsOf(`\uFEFF${bare}`);
+				assert.isAbove(plain.length, 0, bare);
+				assert.deepStrictEqual(
+					marked.map((d) => [d.code, d.offset, d.length, d.line, d.character]),
+					plain.map((d) => [d.code, d.offset + 1, d.length, d.line, d.line === 0 ? d.character + 1 : d.character]),
+					bare,
+				);
+				assert.strictEqual(plain[0]?.line, line, bare);
+			}
+			const doc = YamlDocument.parseResult("\uFEFF");
+			assert.isTrue(Result.isSuccess(doc));
+			if (Result.isSuccess(doc)) assert.isNull(doc.success.contents);
+		});
+
 		it.effect("a root mapping's terminal own-line comment survives behind a BOM", () =>
 			Effect.gen(function* () {
 				// The composer's column helpers count the BOM too; with it counted

@@ -37,7 +37,8 @@ import { ToolFailure } from "./ToolFailure.js";
  *
  * const Lookup = Tool.make("lookup", { parameters, success, failure: ToolRefusal })
  * // in the handler:
- * return yield* ToolRefusal.refuse(`No run "${ToolFailure.truncate(id)}".`, { hint: "List runs first.", suggestedTool: "list_runs" })
+ * return yield* ToolRefusal.refuse(`No run "${ToolFailure.truncate(id)}"`, { hint: "List runs first", suggestedTool: "list_runs" })
+ * // message: 'No run "r1". List runs first. Try list_runs.'
  * ```
  *
  * @public
@@ -47,6 +48,15 @@ export class ToolRefusal extends Schema.TaggedError<ToolRefusal>()("ToolRefusal"
 	 * A refusal for `reason`, with `remediation` folded into its message by
 	 * {@link ToolFailure.message}. `reason` must already truncate any
 	 * caller-supplied value it echoes, with {@link ToolFailure.truncate}.
+	 *
+	 * @remarks
+	 * Both parts are trimmed, and a reason or hint without terminal punctuation
+	 * is ended with `. ` before what follows it (a trailing `:`, `;` or `,`
+	 * becomes the period), so `already written: a, b` and `Fix the cause` read
+	 * `already written: a, b. Fix the cause`; one that already ends in `.`,
+	 * `!`, `?` or `…`, optionally inside closing quotes or brackets, is joined
+	 * with one space. An empty hint is dropped. The last part keeps the
+	 * punctuation it was given.
 	 */
 	static readonly refuse = (reason: string, remediation: Remediation): ToolRefusal =>
 		new ToolRefusal({ message: ToolFailure.message(reason, remediation), remediation });

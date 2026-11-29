@@ -326,7 +326,9 @@ EOF
 	grep -qF '.repos/config.json' "$skill"
 	grep -qF 'pnpm savvy repos pin effect effect@<version>' "$skill"
 	grep -qF 'git -C <path> fetch --depth 1 origin tag effect@<version>' "$skill"
-	grep -qF 'git -C <path> describe --tags --exact-match HEAD' "$skill"
+	grep -qF 'git ls-remote --tags https://github.com/Effect-TS/effect "refs/tags/effect@<version>"' "$skill"
+	grep -qF 'git ls-files -s <path>' "$skill"
+	grep -qF 'Do not check the pin with `git describe --tags`' "$skill"
 	grep -q 'vendored Effect submodule' "$skill"
 }
 

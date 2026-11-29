@@ -1212,3 +1212,323 @@ describe("AtomicFile.write confineTo option", () => {
 		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath({ [NESTED]: "old" }))),
 	);
 });
+
+describe("AtomicFile.checkConfined", () => {
+	const ROOT = "/root";
+	const NESTED = "/root/sub/config.json";
+	const ESCAPE = "/outside/secret.json";
+	const seed: MemoryFileSystemSeed = {
+		[ESCAPE]: "secret",
+		[ROOT]: MemoryFileSystem.directory(),
+		"/rootling": MemoryFileSystem.directory(),
+		"/root/sub/old.json": "old",
+		"/root/linked.json": MemoryFileSystem.symlink(ESCAPE),
+		"/root/inner/real.json": "inner",
+		"/root/alias": MemoryFileSystem.symlink("/root/inner"),
+		"/root/escape": MemoryFileSystem.symlink("/outside"),
+		"/root/moved/config.json": "moved",
+	};
+	/** `/root/moved`'s realPath answers a directory outside the root, as a link swapped in above it would. */
+	const layer = MemoryFileSystem.layerWithPath(seed, {
+		faults: () => ({
+			realPath: (path) => (path === "/root/moved" ? Effect.succeed("/outside") : undefined),
+		}),
+	});
+
+	// Every refusal, run through the check and the write: the reason is data on one side and the write's
+	// PermissionDenied description on the other, and the two never diverge.
+	for (const [label, target, reason, path] of [
+		["a .. escape", "/root/../outside/secret.json", "outside", "/root/../outside/secret.json"],
+		["an absolute path outside", ESCAPE, "outside", ESCAPE],
+		["a sibling sharing the root's prefix", "/rootling/secret.json", "outside", "/rootling/secret.json"],
+		["the root itself", ROOT, "outside", ROOT],
+		["a link at the target", "/root/linked.json", "linked-target", "/root/linked.json"],
+		["a link below the root that stays inside it", "/root/alias/real.json", "linked-directory", "/root/alias"],
+		["a link below the root that leaves it", "/root/escape/secret.json", "linked-directory", "/root/escape"],
+		["a directory resolving elsewhere", "/root/moved/config.json", "resolved-elsewhere", "/root/moved"],
+	] as const) {
+		it.effect(`${label}: the check and the write refuse alike`, () =>
+			Effect.gen(function* () {
+				const verdict = yield* AtomicFile.checkConfined(target, { confineTo: ROOT });
+				if (verdict._tag !== "Refused") return assert.fail(`expected a refusal, got ${verdict._tag}`);
+				assert.strictEqual(verdict.reason, reason);
+				assert.strictEqual(verdict.path, path);
+				const error = yield* Effect.flip(AtomicFile.write(target, "new", { confineTo: ROOT }));
+				if (error.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
+				assert.strictEqual(error.reason._tag, "PermissionDenied");
+				assert.strictEqual(error.reason.module, "AtomicFile");
+				assert.strictEqual(error.reason.description, verdict.description);
+				const volume = yield* MemoryFileSystem.Volume;
+				assert.strictEqual(volume.text(ESCAPE), "secret");
+				assert.strictEqual(volume.text("/root/inner/real.json"), "inner");
+				assert.strictEqual(volume.text("/root/moved/config.json"), "moved");
+			}).pipe(Effect.provide(layer)),
+		);
+	}
+
+	for (const [label, target] of [
+		["an absent file", NESTED],
+		["an existing file", "/root/sub/old.json"],
+	] as const) {
+		it.effect(`${label}: the check answers the path the write then replaces`, () =>
+			Effect.gen(function* () {
+				const verdict = yield* AtomicFile.checkConfined(target, { confineTo: ROOT });
+				assert.deepStrictEqual(verdict, { _tag: "Confined", path: target });
+				yield* AtomicFile.write(target, "new", { confineTo: ROOT });
+				const volume = yield* MemoryFileSystem.Volume;
+				assert.strictEqual(volume.text(target), "new");
+			}).pipe(Effect.provide(layer)),
+		);
+	}
+
+	it.effect("a target through a symlinked root answers the root's real path", () =>
+		Effect.gen(function* () {
+			const verdict = yield* AtomicFile.checkConfined("/alias/sub/config.json", { confineTo: "/alias" });
+			assert.deepStrictEqual(verdict, { _tag: "Confined", path: NESTED });
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath({
+					"/root/sub": MemoryFileSystem.directory(),
+					"/alias": MemoryFileSystem.symlink(ROOT),
+				}),
+			),
+		),
+	);
+
+	it.effect('with links: "replace", a link at the target is confined, as the write replaces it', () =>
+		Effect.gen(function* () {
+			const verdict = yield* AtomicFile.checkConfined("/root/linked.json", { confineTo: ROOT, links: "replace" });
+			assert.deepStrictEqual(verdict, { _tag: "Confined", path: "/root/linked.json" });
+			yield* AtomicFile.write("/root/linked.json", "new", { confineTo: ROOT, links: "replace" });
+			const volume = yield* MemoryFileSystem.Volume;
+			assert.strictEqual(volume.text("/root/linked.json"), "new");
+			assert.strictEqual(volume.text(ESCAPE), "secret");
+		}).pipe(Effect.provide(layer)),
+	);
+
+	it.effect("writes nothing, and an absent directory fails NotFound as the write does", () =>
+		Effect.gen(function* () {
+			const volume = yield* MemoryFileSystem.Volume;
+			const before = volume.snapshot();
+			yield* AtomicFile.checkConfined(NESTED, { confineTo: ROOT });
+			const check = yield* Effect.flip(AtomicFile.checkConfined("/root/missing/config.json", { confineTo: ROOT }));
+			const write = yield* Effect.flip(AtomicFile.write("/root/missing/config.json", "new", { confineTo: ROOT }));
+			assert.strictEqual(check.reason._tag, "NotFound");
+			assert.strictEqual(write.reason._tag, "NotFound");
+			assert.deepStrictEqual(volume.snapshot(), before);
+		}).pipe(Effect.provide(layer)),
+	);
+
+	for (const [label, options] of [
+		['links: "follow"', { confineTo: ROOT, links: "follow" }],
+		["an unknown links value", { confineTo: ROOT, links: "nope" }],
+		["a missing confineTo", {}],
+		["a non-string confineTo", { confineTo: 1 }],
+	] as const) {
+		it.effect(`${label} is a defect`, () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(
+					AtomicFile.checkConfined(NESTED, options as unknown as Parameters<typeof AtomicFile.checkConfined>[1]),
+				);
+				assert.isTrue(Exit.isFailure(exit) && Exit.hasDies(exit) && !Exit.hasFails(exit));
+			}).pipe(Effect.provide(layer)),
+		);
+	}
+});
+
+describe("AtomicFile.makeParents", () => {
+	const ROOT = "/root";
+
+	/** Asserts makeParents' refusal: PermissionDenied from AtomicFile, method makeParents; returns its description. */
+	const refusal = (error: PlatformError.PlatformError): string => {
+		if (error.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
+		assert.strictEqual(error.reason._tag, "PermissionDenied");
+		assert.strictEqual(error.reason.module, "AtomicFile");
+		assert.strictEqual(error.reason.method, "makeParents");
+		return error.reason.description ?? "";
+	};
+
+	/** The description checkConfined reports for `target`. */
+	const checked = (target: string) =>
+		AtomicFile.checkConfined(target, { confineTo: ROOT }).pipe(
+			Effect.map((verdict) => (verdict._tag === "Refused" ? verdict.description : assert.fail("expected a refusal"))),
+		);
+
+	it.effect("creates a deep missing chain, one level at a time", () => {
+		const made: Array<string> = [];
+		return Effect.gen(function* () {
+			yield* AtomicFile.makeParents("/root/a/b/c/file.json", { confineTo: ROOT });
+			const volume = yield* MemoryFileSystem.Volume;
+			assert.isTrue(volume.isDirectory("/root/a/b/c"));
+			assert.isFalse(volume.has("/root/a/b/c/file.json"));
+			assert.deepStrictEqual(made, ["/root/a:false", "/root/a/b:false", "/root/a/b/c:false"]);
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(
+					{ [ROOT]: MemoryFileSystem.directory() },
+					{
+						faults: () => ({
+							makeDirectory: (path, options) => {
+								made.push(`${path}:${options?.recursive === true}`);
+								return undefined;
+							},
+						}),
+					},
+				),
+			),
+		);
+	});
+
+	it.effect("existing directories are left alone, and a target in the root needs nothing", () =>
+		Effect.gen(function* () {
+			yield* AtomicFile.makeParents("/root/a/b/file.json", { confineTo: ROOT });
+			yield* AtomicFile.makeParents("/root/top.json", { confineTo: ROOT });
+			const volume = yield* MemoryFileSystem.Volume;
+			assert.strictEqual(volume.text("/root/a/b/keep"), "keep");
+		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath({ "/root/a/b/keep": "keep" }))),
+	);
+
+	it.effect("a target given through a symlinked root creates under the root's real path", () =>
+		Effect.gen(function* () {
+			yield* AtomicFile.makeParents("/alias/a/file.json", { confineTo: "/alias" });
+			const volume = yield* MemoryFileSystem.Volume;
+			assert.isTrue(volume.isDirectory("/root/a"));
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath({
+					[ROOT]: MemoryFileSystem.directory(),
+					"/alias": MemoryFileSystem.symlink(ROOT),
+				}),
+			),
+		),
+	);
+
+	// Each refusal matches checkConfined's description for the same path, and nothing is created past it.
+	const seed: MemoryFileSystemSeed = {
+		"/outside/keep": "keep",
+		"/root/inner": MemoryFileSystem.directory(),
+		"/root/a/alias": MemoryFileSystem.symlink("/root/inner"),
+		"/root/escape": MemoryFileSystem.symlink("/outside"),
+		"/root/moved": MemoryFileSystem.directory(),
+		"/rootling": MemoryFileSystem.directory(),
+	};
+	const layer = MemoryFileSystem.layerWithPath(seed, {
+		faults: () => ({ realPath: (path) => (path === "/root/moved" ? Effect.succeed("/outside") : undefined) }),
+	});
+	for (const [label, target, absent] of [
+		["a linked parent leaving the root", "/root/escape/new/file.json", "/outside/new"],
+		["a link at an intermediate level staying inside", "/root/a/alias/deep/file.json", "/root/inner/deep"],
+		["a directory resolving elsewhere", "/root/moved/file.json", "/outside/file.json"],
+		["a .. escape", "/root/../outside/new/file.json", "/outside/new"],
+		["a sibling sharing the root's prefix", "/rootling/new/file.json", "/rootling/new"],
+		["the root itself", ROOT, "/root/x"],
+	] as const) {
+		it.effect(`${label} is refused as checkConfined refuses it, and nothing is created`, () =>
+			Effect.gen(function* () {
+				const description = refusal(yield* Effect.flip(AtomicFile.makeParents(target, { confineTo: ROOT })));
+				assert.strictEqual(description, yield* checked(target));
+				const volume = yield* MemoryFileSystem.Volume;
+				assert.isFalse(volume.has(absent));
+			}).pipe(Effect.provide(layer)),
+		);
+	}
+
+	it.effect("a level swapped for a link right after it is created is refused before anything deeper", () =>
+		Effect.gen(function* () {
+			const description = refusal(
+				yield* Effect.flip(AtomicFile.makeParents("/root/a/b/file.json", { confineTo: ROOT })),
+			);
+			assert.strictEqual(description, "a directory below confineTo is a symbolic link (/root/a)");
+			const volume = yield* MemoryFileSystem.Volume;
+			assert.isFalse(volume.has("/outside/b"));
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(
+					{ [ROOT]: MemoryFileSystem.directory(), "/outside": MemoryFileSystem.directory() },
+					{
+						faults: (base) => ({
+							makeDirectory: (path, options) =>
+								path === "/root/a"
+									? Effect.andThen(
+											base.makeDirectory(path, options),
+											Effect.andThen(base.rename("/root/a", "/root/gone"), base.symlink("/outside", "/root/a")),
+										)
+									: undefined,
+						}),
+					},
+				),
+			),
+		),
+	);
+
+	it.effect("a parent swapped for a link above a new level is refused before anything deeper", () =>
+		Effect.gen(function* () {
+			const description = refusal(
+				yield* Effect.flip(AtomicFile.makeParents("/root/a/b/c/file.json", { confineTo: ROOT })),
+			);
+			assert.strictEqual(
+				description,
+				"the target's directory resolves to /elsewhere/a/b, not /root/a/b inside confineTo",
+			);
+			const volume = yield* MemoryFileSystem.Volume;
+			assert.isFalse(volume.has("/elsewhere/a/b/c"));
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(
+					{ [ROOT]: MemoryFileSystem.directory(), "/elsewhere": MemoryFileSystem.directory() },
+					{
+						faults: (base) => ({
+							makeDirectory: (path, options) =>
+								path === "/root/a/b"
+									? Effect.andThen(
+											base.makeDirectory(path, options),
+											Effect.andThen(base.rename("/root/a", "/elsewhere/a"), base.symlink("/elsewhere/a", "/root/a")),
+										)
+									: undefined,
+						}),
+					},
+				),
+			),
+		),
+	);
+
+	it.effect("a level another writer created first is accepted", () =>
+		Effect.gen(function* () {
+			yield* AtomicFile.makeParents("/root/a/b/file.json", { confineTo: ROOT });
+			const volume = yield* MemoryFileSystem.Volume;
+			assert.isTrue(volume.isDirectory("/root/a/b"));
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(
+					{ [ROOT]: MemoryFileSystem.directory() },
+					{
+						faults: (base) => ({
+							makeDirectory: (path, options) =>
+								path === "/root/a"
+									? Effect.andThen(base.makeDirectory(path), base.makeDirectory(path, options))
+									: undefined,
+						}),
+					},
+				),
+			),
+		),
+	);
+
+	it.effect("an absent root fails NotFound and creates nothing", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(AtomicFile.makeParents("/root/a/file.json", { confineTo: ROOT }));
+			assert.strictEqual(error.reason._tag, "NotFound");
+			const volume = yield* MemoryFileSystem.Volume;
+			assert.isFalse(volume.has(ROOT));
+		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath({}))),
+	);
+
+	it.effect("a non-string confineTo is a defect", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(
+				AtomicFile.makeParents("/root/a/file.json", { confineTo: 1 } as unknown as { confineTo: string }),
+			);
+			assert.isTrue(Exit.isFailure(exit) && Exit.hasDies(exit) && !Exit.hasFails(exit));
+		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath({ [ROOT]: MemoryFileSystem.directory() }))),
+	);
+});

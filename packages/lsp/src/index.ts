@@ -4,7 +4,10 @@
  * incrementally, as a pure function or a `Stream` transform; and launch an
  * Effect Language Server over stdio without writing anything but frames to
  * stdout, exiting with the code the specification requires; and convert
- * between `file:` URIs and paths (`LspUri`) without `node:url`.
+ * between `file:` URIs and paths (`LspUri`) without `node:url`; and build the
+ * minimal `TextEdit` between two versions of a document, in any negotiated
+ * position encoding (`LspEdit`), converting offsets to positions through a
+ * prebuilt `LspPositionIndex`.
  *
  * @remarks
  * Test tooling lives behind `@effected/lsp/testing` (`LspProbe`, `LspProcess`), so it never
@@ -12,7 +15,16 @@
  *
  * @packageDocumentation
  */
+export {
+	LspEdit,
+	type LspEditOptions,
+	type LspRange,
+	type LspTextDocumentEdit,
+	type LspTextEdit,
+	type LspWorkspaceEdit,
+} from "./LspEdit.js";
 export { LspFrame, type LspFrameDecoded, LspFrameError, LspFrameErrorCode } from "./LspFrame.js";
 export type { LspMessage } from "./LspMessage.js";
+export { type LspPosition, type LspPositionEncoding, LspPositionIndex } from "./LspPositionIndex.js";
 export { type LspExitHost, type LspSessionEnd, LspStdio } from "./LspStdio.js";
 export { LspUri, type LspUriOptions, type LspUriPlatform } from "./LspUri.js";

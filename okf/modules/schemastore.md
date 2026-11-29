@@ -28,10 +28,10 @@ sources:
     resource: ../../packages/schemastore/src/StoreDocument.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-08T12:10:34Z
+  at: 2026-11-29T01:09:21Z
 x-okfit-integrity:
   generated:
-    body: aa45d8a82e65b970
+    body: 756f5cdf462e8557
 ---
 
 # @effected/schemastore
@@ -568,7 +568,7 @@ does not parse is classified as a contract change and repaired, not
 failed typed — failing would leave a hand-corrupted generated file
 permanently un-regenerable. A `check` result also carries the canonical text a write would put on disk (`generated`) and the file's text as it is (`existing`, absent when the file is missing), and `SchemaPipeline.check` forwards both on each target's result, so a caller can show a line diff for a document it did not write without reading the file again.
 
-`SchemaWriteOptions.links` (`"follow"` by default, or `"replace"`) is forwarded to `AtomicFile.write` when a write happens, so a schema path that is a symlink is either written through or replaced by a regular file. It decides how the write lands, not whether one is needed: the comparison still reads the file the link points to.
+`SchemaWriteOptions.links` (`"follow"` by default, or `"replace"`) is forwarded to `AtomicFile.write` when a write happens, so a schema path that is a symlink is either written through or replaced by a regular file. It decides how the write lands, not whether one is needed: the comparison still reads the file the link points to. `SchemaWriteOptions.confineTo` is forwarded the same way, with `AtomicFile.write`'s semantics (a refusal is the `SchemaFileWriteError`'s `cause`, the parent is created with `AtomicFile.makeParents`). It governs the write alone: an `"unchanged"` target is not checked, and `check` ignores it.
 
 ## Change classification: annotations versus contract
 

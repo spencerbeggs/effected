@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-28T04:02:07Z
+  at: 2026-11-29T01:09:21Z
 x-okfit-integrity:
   generated:
-    body: 356fa9a94475d36d
+    body: bee3741e480f7889
 ---
 
 # `@effected/files`
@@ -34,17 +34,50 @@ interface AtomicFileOptions {
 
 AtomicFile.write(target: string, content: string | Uint8Array, options?: AtomicFileOptions):
   Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path>
+
+interface AtomicFileConfineOptions {
+  readonly confineTo: string;
+  readonly links?: "replace"; // unset refuses a link at the target; "follow" is a defect
+}
+type AtomicFileRefusalReason = "outside" | "linked-directory" | "resolved-elsewhere" | "linked-target";
+type AtomicFileConfinement =
+  | { readonly _tag: "Confined"; readonly path: string } // the real path the write would replace
+  | { readonly _tag: "Refused"; readonly reason: AtomicFileRefusalReason; readonly description: string; readonly path: string };
+
+AtomicFile.checkConfined(target: string, options: AtomicFileConfineOptions):
+  Effect.Effect<AtomicFileConfinement, PlatformError, FileSystem.FileSystem | Path.Path>
+
+interface AtomicFileParentsOptions {
+  readonly confineTo: string;
+}
+
+AtomicFile.makeParents(target: string, options: AtomicFileParentsOptions):
+  Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path>
+
+interface AtomicFileText {
+  readonly text: string; // UTF-8, a leading BOM kept as U+FEFF
+  readonly bom: boolean; // the file starts with EF BB BF
+}
+
+interface AtomicFileReadOptions {
+  readonly confineTo?: string; // a root the read must stay inside; a link at the target always refuses
+}
+
+AtomicFile.readText(target: string, options?: AtomicFileReadOptions):
+  Effect.Effect<AtomicFileText, PlatformError, FileSystem.FileSystem | Path.Path>
 ```
 
 ## Rulings
 
 - **The error channel is plain `PlatformError`.** Each adopter keeps its existing `mapError`, so adopting this changes no public error type.
-- **It does not create parent directories.** Adopters already do. An absent parent fails `NotFound`.
+- **`AtomicFile.write` does not create parent directories.** An absent parent fails `NotFound`, confined or not. The only directory creation in the package is the opt-in, always-confined `AtomicFile.makeParents` (#1456): an adopter that wrote inside a root and ran its own `mkdir -p` created directories outside the root through a linked parent before the confined write refused. It creates one level at a time with a non-recursive `makeDirectory`, `lstat`s and `realPath`s each level after creating it, and refuses with `checkConfined`'s descriptions (`method: "makeParents"`), so a link swapped in mid-way is refused before anything deeper is created. The root must exist. There is no unconfined form and no flag on `write`. Without `mkdirat`, a parent swapped for a link between the check above a level and that level's `makeDirectory` still creates one empty directory at the link's destination.
 - **A failure never falls back to a non-atomic write.** A directory without write permission fails loudly.
 - **`links` defaults to `"follow"`.** Keeping a link is right for a dotfile a user links in on purpose. `"replace"` is opt-in, and any other value is a defect, because it is a wiring mistake, not input.
-- **`links` governs only the last path component.** Symlinked parent directories are traversed in both modes. A check before the write is `@effected/walker`'s `confineReal`; closing the window between that check and the write is `confineTo`'s job.
+- **`links` governs only the last path component.** Symlinked parent directories are traversed in both modes. A check before the write is `AtomicFile.checkConfined`, with `confineTo`'s exact rule; closing the window between that check and the write is `confineTo`'s job.
 - **`confineTo` refuses, never follows.** A confined write keeps its error channel plain `PlatformError`: a refusal is a `SystemError` tagged `PermissionDenied` with `module: "AtomicFile"` and `method: "write"`, told apart from the filesystem's own by `module`. `links: "follow"` with `confineTo` is a defect.
-- **The kit's writers forward `links`, and follow by default.** `PackageJsonFile`, `ConfigFile`, `ManagedSection` and `SchemaFile` each accept `links` and pass it to `AtomicFile.write`; unset, they follow. The `effected schema build` runner still calls it with two arguments.
+- **`checkConfined` is the write's own check, answered as data** (#1456). The write and `checkConfined` both run one `planConfined`, whose check returns a refusal as data (`reason`, `description`, `path`) and a filesystem failure as the error; the write turns a refusal into its `PermissionDenied` `PlatformError` with the same `description`. So a refusal one reports, the other enforces, and the `AtomicFile.checkConfined` tests run every refusal through both. A filesystem failure (an absent root or directory, `NotFound`) stays in the error channel on both. The answer is a snapshot; the write re-checks. It lives here, not in `@effected/walker`, so the rule has one implementation and this package keeps `effect` as its only dependency.
+- **`readText` keeps the byte order mark, so a round trip needs no bookkeeping.** Core `FileSystem.readFileString` is the default `FileSystem.make` member, `new TextDecoder(encoding).decode(bytes)`, which strips a leading `EF BB BF` and substitutes `U+FFFD` for invalid bytes; the node platform and `@effected/memfs` both inherit it (probed 2026-11-28: both read `EF BB BF 61` as `"a"` and `61 FF 62` as `"a\uFFFDb"`). So a read, edit and `AtomicFile.write` loses the mark unless the reader sniffs the bytes itself, as okfit hand-rolled. `readText` decodes with `ignoreBOM: true`, keeping the mark in `text` as a leading `U+FEFF`, which is also what an editor buffer holds, so offsets computed over it match an LSP's; `AtomicFile.write` encodes `U+FEFF` as `EF BB BF`, so the write needs no option. `bom` saves the caller a second sniff; a parser that must not see the mark takes the kit parsers' `bom: "skip"` or `text.slice(1)`. Decoding is `fatal`: invalid UTF-8 fails `InvalidData` (`module: "AtomicFile"`, `method: "readText"`) rather than reading `U+FFFD` that a rewrite would write over the original bytes. A UTF-16 BOM (`FF FE`, `FE FF`) is invalid UTF-8 and fails the same way; UTF-16 is out of scope. Unconfined, the read follows links. `{ confineTo }` runs `planConfined` with a link at the target refused (a read has no link to replace), fails a refusal as `PermissionDenied` with `module: "AtomicFile"`, `method: "readText"` and `checkConfined`'s description, reads the planned real path, and runs the same check again after the read, so content read through a link swapped in between the two is refused rather than returned. The re-check is the whole guard for that window (a read leaks, it does not write, so one check after is enough); the swap tests fail without it. This is what okfit's confined reads adopt. Its consumers: `ManagedSection` reads through it (unconfined), so a file that is not valid UTF-8 now fails its read rather than being rewritten.
+- **The kit's writers forward `links` and `confineTo`, and follow by default.** `PackageJsonFile`, `ConfigFile`, `ManagedSection` and `SchemaFile` each accept `links` and `confineTo` and pass them to `AtomicFile.write`; unset, they follow and are not confined. The three that `mkdir -p` the parent (`PackageJsonFile`, `ConfigFile`'s `save`/`update`, `SchemaFile`) call `AtomicFile.makeParents` instead under `confineTo`, mapping its failure into the same write error as their unconfined `mkdir -p`. The `effected schema build` runner still calls it with two arguments.
 
 ## The choreography
 
@@ -104,7 +137,7 @@ Which option each kit writer uses:
 | --- | --- | --- |
 | `PackageJsonFile` writes | `package-json` | `links` option on `write`, `writeManifest` and `modify`; default follow |
 | `ConfigFile` writes | `config-file` | `links` on `ConfigFileOptions`; default follow |
-| `ManagedSection` writes | `templates` | `links` on `ManagedSectionOptions`; default follow |
+| `ManagedSection` writes | `templates` | `links` on `ManagedSectionOptions`; default follow; reads via `AtomicFile.readText` |
 | `SchemaFile` writes | `schemastore` | `links` on `SchemaWriteOptions`; default follow |
 | `effected schema build` output | `engine` | follow, no option |
 
@@ -118,4 +151,4 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## Layout
 
-Two static classes, `AtomicFile` in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error.
+Two static classes, `AtomicFile` (its writes, `checkConfined`, `makeParents` and `readText`) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error.

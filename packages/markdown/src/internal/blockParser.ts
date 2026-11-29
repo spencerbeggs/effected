@@ -55,7 +55,7 @@ import type { RawUnresolvedFootnote } from "./inlineTypes.js";
 import { MAX_NESTING_DEPTH } from "./limits.js";
 import { pointAt } from "./point.js";
 import type { SourceLine } from "./preprocess.js";
-import { columnsToNextTabStop, preprocessLines } from "./preprocess.js";
+import { columnsToNextTabStop, contentStart, preprocessLines } from "./preprocess.js";
 import { prepareInline } from "./rawInline.js";
 
 /** Upstream's cheap pre-filter: a line that cannot start any block. */
@@ -137,13 +137,21 @@ class BlockParser implements BlockScanner {
 	private partiallyConsumedTab = false;
 	private lastLineLength = 0;
 	private readonly frontmatterCapture: FrontmatterCapture | null;
+	/**
+	 * Where the document's content begins: `1` past a skipped leading byte
+	 * order mark, else `0`. The line table starts there, so every offset the
+	 * pass records stays relative to the source as passed, mark included; the
+	 * mark itself belongs to no node, the root included.
+	 */
+	private readonly contentStart: number;
 
-	constructor(text: string, dialect: BlockDialect, dialectName: MarkdownDialect, frontmatter = false) {
-		this.lines = preprocessLines(text);
-		// The capture is an offset-0 pre-scan, not a block start: it may fire
-		// at most once, before any line enters the loop, so it lives outside
-		// the dialect registries entirely (see blocks/frontmatter.ts).
-		this.frontmatterCapture = frontmatter ? scanFrontmatter(this.lines, text) : null;
+	constructor(text: string, dialect: BlockDialect, dialectName: MarkdownDialect, frontmatter = false, skipBom = false) {
+		this.contentStart = contentStart(text, skipBom);
+		this.lines = preprocessLines(text, this.contentStart);
+		// The capture is a pre-scan at the content start, not a block start: it
+		// may fire at most once, before any line enters the loop, so it lives
+		// outside the dialect registries entirely (see blocks/frontmatter.ts).
+		this.frontmatterCapture = frontmatter ? scanFrontmatter(this.lines, text, this.contentStart) : null;
 		// One index per parse, over `@effected/source`'s default LSP line breaks
 		// (`\n`, `\r\n` and a bare `\r`): the same three terminators the
 		// preprocessor splits on, so the index and the line loop agree about what
@@ -159,7 +167,7 @@ class BlockParser implements BlockScanner {
 		this.sourceLength = text.length;
 		this.dialect = dialect;
 		this.dialectName = dialectName;
-		this.doc = makeBlockNode("document", 0, 1);
+		this.doc = makeBlockNode("document", this.contentStart, 1);
 		this.tipNode = this.doc;
 		this.oldtip = this.doc;
 		this.lastMatchedContainer = this.doc;
@@ -504,11 +512,13 @@ class BlockParser implements BlockScanner {
 			type: "frontmatter",
 			format: capture.format,
 			value: capture.value,
-			position: this.position(0, capture.endOffset),
+			position: this.position(this.contentStart, capture.endOffset),
 			valueStart: capture.valueStart,
 		});
 		const position =
-			root.position.end.offset >= capture.endOffset ? root.position : this.position(0, capture.endOffset);
+			root.position.end.offset >= capture.endOffset
+				? root.position
+				: this.position(this.contentStart, capture.endOffset);
 		return Root.make({
 			type: "root",
 			children: [node, ...root.children],
@@ -687,8 +697,13 @@ class BlockParser implements BlockScanner {
 // `dialectOf`. The facade always passes its resolved dialect explicitly, so
 // this default only ever serves engine-level callers (tests, mostly) that
 // mean "the substrate".
+//
+// `skipBom` steps over one leading byte order mark before the first line, so
+// a mark-led document reads as the same blocks as its markless twin, at
+// offsets one higher.
 export const parseBlocks = (
 	text: string,
 	dialect: MarkdownDialect = "commonmark",
 	frontmatter = false,
-): BlockPassResult => new BlockParser(text, blockDialect(dialect), dialect, frontmatter).parse();
+	skipBom = false,
+): BlockPassResult => new BlockParser(text, blockDialect(dialect), dialect, frontmatter, skipBom).parse();

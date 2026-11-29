@@ -125,6 +125,27 @@ describe("ManagedSection", () => {
 			);
 		});
 
+		it.effect("keeps a leading BOM: the rewrite differs from the original only inside the span", () => {
+			const encode = (text: string) => new TextEncoder().encode(text);
+			const fs = memoryFs({
+				[HOOK]: new Uint8Array([0xef, 0xbb, 0xbf, ...encode(lines("#!/bin/sh", block("example-tool", "old"), ""))]),
+			});
+			return withFs(
+				fs,
+				Effect.gen(function* () {
+					const service = yield* ManagedSection;
+					assert.strictEqual((yield* service.sync(HOOK, section("example-tool", "new")))._tag, "Updated");
+					assert.deepStrictEqual(
+						fs.volume.bytes(HOOK),
+						new Uint8Array([0xef, 0xbb, 0xbf, ...encode(lines("#!/bin/sh", block("example-tool", "new"), ""))]),
+					);
+					// A second sync finds nothing to change, so the BOM'd file is written exactly once.
+					assert.strictEqual((yield* service.sync(HOOK, section("example-tool", "new")))._tag, "Unchanged");
+					assert.strictEqual(fs.writes(), 1);
+				}),
+			);
+		});
+
 		it.effect("does not write when nothing changed", () => {
 			const text = lines("#!/bin/sh", block("example-tool", "echo hi"), "");
 			const fs = memoryFs({ [HOOK]: text });
@@ -283,6 +304,35 @@ describe("ManagedSection", () => {
 					assert.strictEqual(error.path, HOOK);
 					assert.strictEqual(error.operation, "read");
 					assert.isDefined(error.cause);
+				}),
+			);
+		});
+
+		it.effect("refuses a file that is not valid UTF-8 as a read failure and leaves it untouched", () => {
+			// 0xFF outside the managed span: a lenient decode would read U+FFFD and the sync would write EF BF BD over it.
+			const original = new Uint8Array([
+				...new TextEncoder().encode("#!/bin/sh\n# caf"),
+				0xff,
+				...new TextEncoder().encode(`\n${block("example-tool", "old")}\n`),
+			]);
+			const fs = memoryFs({ [HOOK]: original });
+			return withFs(
+				fs,
+				Effect.gen(function* () {
+					const service = yield* ManagedSection;
+					const error = yield* Effect.flip(service.sync(HOOK, section("example-tool", "new")));
+					assert.strictEqual(error._tag, "SectionFileError");
+					if (error._tag !== "SectionFileError") {
+						return;
+					}
+					assert.strictEqual(error.operation, "read");
+					assert.isTrue(PlatformError.isPlatformError(error.cause));
+					if (!PlatformError.isPlatformError(error.cause)) {
+						return;
+					}
+					assert.strictEqual(error.cause.reason._tag, "InvalidData");
+					assert.strictEqual(fs.writes(), 0);
+					assert.deepStrictEqual(fs.volume.bytes(HOOK), original);
 				}),
 			);
 		});
