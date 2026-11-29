@@ -164,6 +164,24 @@ export type AtomicFileConfinement =
 			readonly description: string;
 			/** The entry that refused it: the target, or the linked or misplaced directory. */
 			readonly path: string;
+			/**
+			 * Where the refusing entry leads: its `realPath`, when `reason` is
+			 * `"linked-directory"`, `"linked-target"` or `"resolved-elsewhere"` and
+			 * the entry resolves.
+			 *
+			 * @remarks
+			 * Absent for `"outside"`, and absent when `realPath` fails on the entry
+			 * (a dangling link, say): that failure is not reported, since the
+			 * refusal stands either way. For `"resolved-elsewhere"` it is the real
+			 * path the check already found, so it is always present there.
+			 *
+			 * Compare it against the root's real path to word the refusal: a link
+			 * whose target stays inside the root ("c/alias.md is a link to
+			 * a/one.md") reads differently from one that leaves it. Like the whole
+			 * answer it is a snapshot, read once after the verdict; the link can
+			 * change before anyone acts on it.
+			 */
+			readonly target?: string;
 	  };
 
 /**
@@ -174,10 +192,31 @@ export type AtomicFileConfinement =
 export interface AtomicFileReadOptions {
 	/**
 	 * A root the read must stay inside, by {@link AtomicFileOptions.confineTo}'s
-	 * rule. A symbolic link at the target is always refused: a read has no link
-	 * to replace. Unset, the read is not confined.
+	 * rule unless `links` is `"resolve"`. Under that rule a symbolic link at the
+	 * target or below the root is always refused: a read has no link to replace.
+	 * Unset, the read is not confined.
 	 */
 	readonly confineTo?: string;
+	/**
+	 * How links under `confineTo` are judged. Unset, every link below the root
+	 * is refused, as on a confined write.
+	 *
+	 * @remarks
+	 * `"resolve"` judges the read by real paths instead: the root and the target
+	 * are each resolved with `realPath`, and the target's real path must lie
+	 * strictly below the root's (the root itself is refused). Links are followed,
+	 * so a link that stays inside the root reads and one that leads out of it is
+	 * refused. Use it for a tool that reads through in-bundle links on purpose.
+	 *
+	 * After the read the target is resolved again and must still resolve to the
+	 * same real path, so content read through a link swapped in between the two
+	 * is refused, never returned.
+	 *
+	 * Only valid with `confineTo`. Any other value, or `"resolve"` without
+	 * `confineTo`, is a defect. The write has no such mode: a confined write
+	 * always refuses links.
+	 */
+	readonly links?: "resolve";
 }
 
 /**
@@ -251,6 +290,26 @@ export class AtomicFile {
 	 * refused, and the check runs again before the temp is opened and immediately
 	 * before the rename. See {@link AtomicFileOptions.confineTo} for what that
 	 * does and does not close.
+	 *
+	 * The `FileSystem` calls, in order, so a test can place a race between two
+	 * of them. `check` is the confinement check: `lstat` of each directory below
+	 * the root from the top down, `realPath` of the target's directory, then
+	 * `lstat` of the target (skipped under `links: "replace"`); a refusal stops
+	 * it at the call that refused. `open` yields a file whose `writeAll` and
+	 * `sync` run next, and `chmod` runs only when the target exists.
+	 *
+	 * - Unconfined, `"follow"`: `realPath(target)`, then `stat` of the real
+	 *   path, `access` (existing target only), `open` of the temp, `writeAll`,
+	 *   `sync`, `chmod`, `rename`. When `realPath` fails `NotFound`, `readLink`
+	 *   runs next: a link answers with `writeFile(target)` and nothing else;
+	 *   otherwise the write continues at `stat(target)`.
+	 * - Unconfined, `"replace"`: `lstat(target)`, `access`, `open`, `writeAll`,
+	 *   `sync`, `chmod`, `rename`.
+	 * - Confined: `realPath(root)`, `check`, `lstat` of the real target,
+	 *   `access`, `check`, `open`, `writeAll`, `sync`, `check`, `chmod`,
+	 *   `check`, `rename`.
+	 *
+	 * Any failure after `open` succeeded ends with `remove` of the temp.
 	 *
 	 * @param target - The file to replace or create.
 	 * @param content - The complete new content.
@@ -367,6 +426,14 @@ export class AtomicFile {
 	 * absent root or an absent directory below it fails `NotFound`, as the write
 	 * does. Invalid options are a defect, as on the write.
 	 *
+	 * The `FileSystem` calls, in order: `realPath(root)`, then the write's check
+	 * (`lstat` of each directory below the root from the top down, `realPath`
+	 * of the target's directory, `lstat` of the target unless
+	 * `links: "replace"`), stopping at the call that refused. A
+	 * `"linked-directory"` or `"linked-target"` refusal then makes one more
+	 * call, `realPath` of the refusing entry, for `target`; no other answer
+	 * does, so the write, which repeats the check, makes none of it.
+	 *
 	 * @param target - The file a confined write would replace or create.
 	 * @param options - The root, and whether a link at the target would be
 	 * replaced.
@@ -390,9 +457,18 @@ export class AtomicFile {
 		const path = yield* Path.Path;
 		const plan = yield* planConfined(fs, path, target, confineTo, given === "replace");
 		const verdict = yield* plan.check;
-		return verdict === undefined
-			? ({ _tag: "Confined", path: plan.final } as const)
-			: ({ _tag: "Refused", ...verdict } as const);
+		if (verdict === undefined) return { _tag: "Confined", path: plan.final } as const;
+		// Where the refusing link leads, read once here and never in the check the write repeats. resolved-elsewhere
+		// already carries it; a link realPath cannot follow is still refused, so its failure is no error.
+		const leads =
+			verdict.reason === "outside" || verdict.target !== undefined
+				? undefined
+				: yield* Effect.result(fs.realPath(path.resolve(verdict.path)));
+		return {
+			_tag: "Refused",
+			...verdict,
+			...(leads !== undefined && Result.isSuccess(leads) ? { target: leads.success } : {}),
+		} as const;
 	});
 
 	/**
@@ -430,6 +506,11 @@ export class AtomicFile {
 	 * the instant between the check above it and the `makeDirectory` creates
 	 * that one empty directory at the link's destination; the check right
 	 * after refuses before anything deeper is created.
+	 *
+	 * The `FileSystem` calls, in order: `realPath(root)`, then for each level
+	 * from the root down `lstat` of it; when that fails `NotFound`,
+	 * `makeDirectory` (non-recursive), `lstat` and `realPath` of the same level
+	 * follow. Last, `realPath` of the target's directory.
 	 *
 	 * @param target - The file whose parent directories to create.
 	 * @param options - The root the directories must stay inside.
@@ -494,6 +575,20 @@ export class AtomicFile {
 	 * {@link AtomicFile.checkConfined} reports for the same path. An absent
 	 * root or directory fails `NotFound`, as the write does.
 	 *
+	 * Pass `links: "resolve"` with `confineTo` to judge by real paths instead,
+	 * following links: see {@link AtomicFileReadOptions.links}. A refusal is
+	 * the same `PermissionDenied` with `method: "readText"`.
+	 *
+	 * The `FileSystem` calls, in order; the file is read with `readFile`, never
+	 * `open`:
+	 *
+	 * - Unconfined: `readFile(target)`.
+	 * - Confined: `realPath(root)`, the write's check (`lstat` of each directory
+	 *   below the root from the top down, `realPath` of the target's directory,
+	 *   `lstat` of the target), `readFile` of the real target, the check again.
+	 * - Confined, `links: "resolve"`: `realPath(root)`, `realPath(target)`,
+	 *   `readFile` of that real path, `realPath(target)` again.
+	 *
 	 * @param target - The file to read.
 	 * @param options - The root a confined read must stay inside.
 	 * @returns An `Effect` of the text and whether it starts with a byte order
@@ -507,17 +602,35 @@ export class AtomicFile {
 		"AtomicFile.readText",
 	)(function* (target: string, options?: AtomicFileReadOptions) {
 		const confineTo: unknown = options?.confineTo;
+		const links: unknown = options?.links;
+		if (links !== undefined && links !== "resolve") {
+			return yield* Effect.die(
+				new Error(`AtomicFile.readText: links must be "resolve", received ${JSON.stringify(links)}`),
+			);
+		}
+		if (links === "resolve" && confineTo === undefined) {
+			return yield* Effect.die(new Error(`AtomicFile.readText: links "resolve" requires confineTo`));
+		}
 		yield* validate("AtomicFile.readText", confineTo, undefined);
 		const fs = yield* FileSystem.FileSystem;
+		const refuseRead = (description: string) => Effect.fail(refuse(target, description, "readText"));
 		let bytes: Uint8Array;
-		if (typeof confineTo === "string") {
+		if (typeof confineTo === "string" && links === "resolve") {
+			const path = yield* Path.Path;
+			const realRoot = yield* fs.realPath(path.resolve(confineTo));
+			const absolute = path.resolve(target);
+			const real = yield* fs.realPath(absolute);
+			if (inside(path, realRoot, real) === undefined) return yield* refuseRead(resolvesOutside(real, confineTo));
+			bytes = yield* fs.readFile(real);
+			// A link swapped in between the resolve and the read could have redirected it: resolve again before answering.
+			const again = yield* fs.realPath(absolute);
+			if (again !== real) return yield* refuseRead(resolvedAgain(real, again));
+		} else if (typeof confineTo === "string") {
 			const path = yield* Path.Path;
 			// A read never replaces a link, so a link at the target is refused, as on a confined write with links unset.
 			const plan = yield* planConfined(fs, path, target, confineTo, false);
 			const enforce = plan.check.pipe(
-				Effect.flatMap((verdict) =>
-					verdict === undefined ? Effect.void : Effect.fail(refuse(target, verdict.description, "readText")),
-				),
+				Effect.flatMap((verdict) => (verdict === undefined ? Effect.void : refuseRead(verdict.description))),
 			);
 			yield* enforce;
 			bytes = yield* fs.readFile(plan.final);
@@ -562,6 +675,8 @@ interface Refusal {
 	readonly reason: AtomicFileRefusalReason;
 	readonly description: string;
 	readonly path: string;
+	/** Where the refusing entry leads, when the check already resolved it (`resolved-elsewhere`). */
+	readonly target?: string;
 }
 
 /** A confinement refusal: a `PermissionDenied` `PlatformError` from `AtomicFile` itself. */
@@ -589,7 +704,21 @@ const resolvedElsewhere = (real: string, directory: string): Refusal => ({
 	reason: "resolved-elsewhere",
 	description: `the target's directory resolves to ${real}, not ${directory} inside confineTo`,
 	path: directory,
+	target: real,
 });
+// The links: "resolve" read's refusals: the real target is outside the real root, or moved between the read's resolves.
+const resolvesOutside = (real: string, confineTo: string): string =>
+	`the target resolves to ${real}, outside confineTo (${confineTo})`;
+const resolvedAgain = (real: string, again: string): string =>
+	`the target resolved to ${real} for the read and to ${again} after it`;
+
+/** `absolute` relative to `base` when strictly inside it (never `base` itself), else `undefined`. */
+const inside = (path: Path.Path, base: string, absolute: string): string | undefined => {
+	const relative = path.relative(base, absolute);
+	return relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)
+		? undefined
+		: relative;
+};
 
 /**
  * Where a confined target sits: the root resolved once with `realPath`, the target taken lexically inside the root (as
@@ -605,13 +734,7 @@ const locate = Effect.fnUntraced(function* (
 	const root = path.resolve(confineTo);
 	const realRoot = yield* fs.realPath(root);
 	const absolute = path.resolve(target);
-	const inside = (base: string): string | undefined => {
-		const relative = path.relative(base, absolute);
-		return relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)
-			? undefined
-			: relative;
-	};
-	const relative = inside(root) ?? inside(realRoot);
+	const relative = inside(path, root, absolute) ?? inside(path, realRoot, absolute);
 	if (relative === undefined) return undefined;
 	const segments = relative.split(path.sep);
 	return {

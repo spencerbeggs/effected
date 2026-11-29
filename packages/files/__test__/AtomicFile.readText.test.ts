@@ -24,6 +24,16 @@ const roundTrip = Effect.gen(function* () {
 
 const seeded = (content: Uint8Array) => MemoryFileSystem.layerWithPath({ [TARGET]: content });
 
+/** Runs `swap` against the unfaulted filesystem just before `read` is read: after the check or resolve before it. */
+const swapBeforeRead =
+	(
+		read: string,
+		swap: (fs: FileSystem.FileSystem) => Effect.Effect<void, PlatformError.PlatformError>,
+	): MemoryFileSystemFaultsFactory =>
+	(base) => ({
+		readFile: (path) => (path === read ? Effect.andThen(swap(base), base.readFile(path)) : undefined),
+	});
+
 describe("AtomicFile.readText", () => {
 	it.effect("keeps a leading BOM in the text and a rewrite is byte-identical", () => {
 		const original = bytes(...BOM, ...utf8("# Title\n"));
@@ -220,16 +230,6 @@ describe("AtomicFile.readText with confineTo", () => {
 		}).pipe(Effect.provide(layer)),
 	);
 
-	/** Runs `swap` against the unfaulted filesystem just before the target is read: after the first check. */
-	const swapBeforeRead =
-		(
-			target: string,
-			swap: (fs: FileSystem.FileSystem) => Effect.Effect<void, PlatformError.PlatformError>,
-		): MemoryFileSystemFaultsFactory =>
-		(base) => ({
-			readFile: (path) => (path === target ? Effect.andThen(swap(base), base.readFile(path)) : undefined),
-		});
-
 	it.effect(
 		"a parent swapped for a link after the first check is refused by the re-check, its content not returned",
 		() =>
@@ -277,4 +277,135 @@ describe("AtomicFile.readText with confineTo", () => {
 			assert.isTrue(Exit.isFailure(exit) && Exit.hasDies(exit) && !Exit.hasFails(exit));
 		}).pipe(Effect.provide(layer)),
 	);
+});
+
+describe('AtomicFile.readText with links: "resolve"', () => {
+	const ROOT = "/root";
+	const NESTED = "/root/sub/config.json";
+	const ESCAPE = "/outside/secret.json";
+	const seed: MemoryFileSystemSeed = {
+		[ESCAPE]: "secret",
+		"/outside/config.json": "outside config",
+		"/rootling/secret.json": "sibling",
+		[NESTED]: "inside",
+		"/root/a/one.md": "one",
+		"/root/c/alias.md": MemoryFileSystem.symlink("/root/a/one.md"),
+		"/root/inner/real.json": "inner",
+		"/root/alias": MemoryFileSystem.symlink("/root/inner"),
+		"/root/linked.json": MemoryFileSystem.symlink(ESCAPE),
+		"/root/escape": MemoryFileSystem.symlink("/outside"),
+		"/root/dangling.json": MemoryFileSystem.symlink("/nowhere.json"),
+		"/in-from-outside.json": MemoryFileSystem.symlink("/root/a/one.md"),
+		"/bundle": MemoryFileSystem.symlink(ROOT),
+	};
+	const layer = MemoryFileSystem.layerWithPath(seed);
+	const resolve = (target: string, confineTo = ROOT) => AtomicFile.readText(target, { confineTo, links: "resolve" });
+
+	const assertRefused = (error: PlatformError.PlatformError, description: string) => {
+		if (error.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
+		assert.strictEqual(error.reason._tag, "PermissionDenied");
+		assert.strictEqual(error.reason.module, "AtomicFile");
+		assert.strictEqual(error.reason.method, "readText");
+		assert.strictEqual(error.reason.description, description);
+	};
+
+	for (const [label, target, text] of [
+		["a file link staying inside the root", "/root/c/alias.md", "one"],
+		["a directory link staying inside the root", "/root/alias/real.json", "inner"],
+		["a plain file", NESTED, "inside"],
+		["a link outside the root leading into it", "/in-from-outside.json", "one"],
+	] as const) {
+		it.effect(`${label}: reads through the link`, () =>
+			Effect.gen(function* () {
+				assert.deepStrictEqual(yield* resolve(target), { text, bom: false });
+			}).pipe(Effect.provide(layer)),
+		);
+	}
+
+	it.effect("the default mode refuses the same in-root link", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(AtomicFile.readText("/root/c/alias.md", { confineTo: ROOT }));
+			assert.strictEqual(error.reason._tag, "PermissionDenied");
+		}).pipe(Effect.provide(layer)),
+	);
+
+	it.effect("a symlinked root is judged by its real path", () =>
+		Effect.gen(function* () {
+			assert.strictEqual((yield* resolve("/bundle/c/alias.md", "/bundle")).text, "one");
+		}).pipe(Effect.provide(layer)),
+	);
+
+	for (const [label, target, real] of [
+		["a file link leaving the root", "/root/linked.json", ESCAPE],
+		["a directory link leaving the root", "/root/escape/secret.json", ESCAPE],
+		["a .. escape", "/root/../outside/secret.json", ESCAPE],
+		["a sibling sharing the root's prefix", "/rootling/secret.json", "/rootling/secret.json"],
+		["the root itself", ROOT, ROOT],
+	] as const) {
+		it.effect(`${label}: refused, naming where it resolves`, () =>
+			Effect.gen(function* () {
+				assertRefused(
+					yield* Effect.flip(resolve(target)),
+					`the target resolves to ${real}, outside confineTo (${ROOT})`,
+				);
+			}).pipe(Effect.provide(layer)),
+		);
+	}
+
+	it.effect("a dangling link fails NotFound, not a refusal", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(resolve("/root/dangling.json"));
+			assert.strictEqual(error.reason._tag, "NotFound");
+		}).pipe(Effect.provide(layer)),
+	);
+
+	it.effect("a parent swapped for a link leaving the root before the read is refused, its content not returned", () =>
+		Effect.gen(function* () {
+			// The read went through the new link and got the outside file; the second resolve refuses it.
+			assertRefused(
+				yield* Effect.flip(resolve(NESTED)),
+				`the target resolved to ${NESTED} for the read and to /outside/config.json after it`,
+			);
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(seed, {
+					faults: swapBeforeRead(NESTED, (fs) =>
+						Effect.andThen(fs.rename("/root/sub", "/root/moved"), fs.symlink("/outside", "/root/sub")),
+					),
+				}),
+			),
+		),
+	);
+
+	it.effect("a link retargeted between the resolve and the read is refused", () =>
+		Effect.gen(function* () {
+			assertRefused(
+				yield* Effect.flip(resolve("/root/c/alias.md")),
+				`the target resolved to /root/a/one.md for the read and to ${ESCAPE} after it`,
+			);
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(seed, {
+					faults: swapBeforeRead("/root/a/one.md", (fs) =>
+						Effect.andThen(fs.remove("/root/c/alias.md"), fs.symlink(ESCAPE, "/root/c/alias.md")),
+					),
+				}),
+			),
+		),
+	);
+
+	for (const [label, options] of [
+		['"resolve" without confineTo', { links: "resolve" }],
+		["an unknown links value", { confineTo: ROOT, links: "nope" }],
+		['links: "follow"', { confineTo: ROOT, links: "follow" }],
+		['links: "replace"', { confineTo: ROOT, links: "replace" }],
+		["a non-string confineTo", { confineTo: 1, links: "resolve" }],
+	] as const) {
+		it.effect(`${label} is a defect`, () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(AtomicFile.readText(NESTED, options as never));
+				assert.isTrue(Exit.isFailure(exit) && Exit.hasDies(exit) && !Exit.hasFails(exit));
+			}).pipe(Effect.provide(layer)),
+		);
+	}
 });

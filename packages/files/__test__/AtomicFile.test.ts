@@ -1266,6 +1266,58 @@ describe("AtomicFile.checkConfined", () => {
 		);
 	}
 
+	// Where a refusing entry leads: its realPath, read once after the verdict. Absent for "outside", and absent (not an
+	// error) when the entry does not resolve.
+	const leads: MemoryFileSystemSeed = {
+		...seed,
+		"/root/dangling": MemoryFileSystem.symlink("/nowhere"),
+		"/root/dangling.json": MemoryFileSystem.symlink("/nowhere.json"),
+		"/root/denied": MemoryFileSystem.symlink("/root/inner"),
+	};
+	const leadsLayer = MemoryFileSystem.layerWithPath(leads, {
+		faults: () => ({
+			realPath: (path) =>
+				path === "/root/moved"
+					? Effect.succeed("/outside")
+					: path === "/root/denied"
+						? Effect.fail(failure("realPath", path, "PermissionDenied"))
+						: undefined,
+		}),
+	});
+	for (const [label, target, reason, leadsTo] of [
+		["a link at the target leaving the root", "/root/linked.json", "linked-target", ESCAPE],
+		["a directory link staying inside the root", "/root/alias/real.json", "linked-directory", "/root/inner"],
+		["a directory link leaving the root", "/root/escape/secret.json", "linked-directory", "/outside"],
+		["a directory resolving elsewhere", "/root/moved/config.json", "resolved-elsewhere", "/outside"],
+		["a dangling link at the target", "/root/dangling.json", "linked-target", undefined],
+		["a dangling directory link", "/root/dangling/x.json", "linked-directory", undefined],
+		["a directory link realPath refuses", "/root/denied/real.json", "linked-directory", undefined],
+		["a target outside the root", ESCAPE, "outside", undefined],
+	] as const) {
+		it.effect(`${label}: target is ${leadsTo ?? "absent"}`, () =>
+			Effect.gen(function* () {
+				const verdict = yield* AtomicFile.checkConfined(target, { confineTo: ROOT });
+				if (verdict._tag !== "Refused") return assert.fail(`expected a refusal, got ${verdict._tag}`);
+				assert.strictEqual(verdict.reason, reason);
+				if (leadsTo === undefined) assert.isFalse("target" in verdict);
+				else assert.strictEqual(verdict.target, leadsTo);
+			}).pipe(Effect.provide(leadsLayer)),
+		);
+	}
+
+	it.effect("the write's repeated check makes no realPath call for target", () => {
+		const resolved: Array<string> = [];
+		return Effect.gen(function* () {
+			yield* Effect.flip(AtomicFile.write("/root/alias/real.json", "new", { confineTo: ROOT }));
+			assert.deepStrictEqual(resolved, [ROOT]);
+			resolved.length = 0;
+			yield* AtomicFile.checkConfined("/root/alias/real.json", { confineTo: ROOT });
+			assert.deepStrictEqual(resolved, [ROOT, "/root/alias"]);
+		}).pipe(
+			Effect.provide(MemoryFileSystem.layerWithPath(seed, { spies: { realPath: (path) => void resolved.push(path) } })),
+		);
+	});
+
 	for (const [label, target] of [
 		["an absent file", NESTED],
 		["an existing file", "/root/sub/old.json"],
