@@ -22,6 +22,8 @@ export type {
 	ConfigFileShape,
 	ConfigFileTestOptions,
 	ConfigLoadError,
+	ConfigReadAllOptions,
+	ConfigReadAllResult,
 	ConfigReadError,
 	ConfigReadOptions,
 	ConfigSaveError,
@@ -42,7 +44,7 @@ export type { ConfigFileMigration, ConfigMigrationOptions } from "./ConfigMigrat
 export { ConfigMigration, ConfigMigrationError, VersionAccess } from "./ConfigMigration.js";
 export type { LayerConfigProviderOptions } from "./ConfigProvider.js";
 export { asConfigProvider, layerConfigProvider } from "./ConfigProvider.js";
-export type { ConfigMatch, ConfigProbe, UpwardWalkOptions } from "./ConfigResolver.js";
+export type { ConfigMatch, ConfigProbe, LocalOverlayOptions, UpwardWalkOptions } from "./ConfigResolver.js";
 export { ConfigResolver } from "./ConfigResolver.js";
 export { ConfigEncryptionError, EncryptedCodec, EncryptedCodecKey } from "./EncryptedCodec.js";
 export { JsonCodec } from "./JsonCodec.js";

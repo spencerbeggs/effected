@@ -1,5 +1,5 @@
 import type { SchemaIssue } from "effect";
-import { deepMerge, isPlainObject } from "./deepMerge.js";
+import { MAX_MERGE_DEPTH, canMerge, deepMerge, isPlainObject } from "./deepMerge.js";
 
 /**
  * The pure engine behind `MergeStrategy.overlay`: merging raw documents,
@@ -30,6 +30,9 @@ export const mergeDocuments = (documents: ReadonlyArray<unknown>): unknown => {
 	return merged;
 };
 
+/** No file supplied the path: attributed to the highest-precedence document. */
+const MISSING = { index: 0, missing: true } as const;
+
 /**
  * Which document the merged value at `path` came from.
  *
@@ -38,16 +41,32 @@ export const mergeDocuments = (documents: ReadonlyArray<unknown>): unknown => {
  * in the merged document at all, a missing required key being the usual case;
  * such a path is attributed to the highest-precedence document, index 0,
  * because no file supplied it and the highest-precedence one is where a value
- * would take effect.
+ * would take effect. An empty `documents` is `missing` too.
  *
- * At each step the candidates are the documents whose value at the prefix is
- * merged field-wise: scanning from the highest precedence, every document that
- * has the key, taken while its value is a plain object. The first non-plain
- * value ends the run, because it and everything below it are overridden whole.
- * A non-plain value (a scalar, an array, a date) is atomic in the merge, so the
- * whole subtree under it, array elements included, comes from that document.
+ * It replays `deepMerge`'s decisions level by level, because the answer is a
+ * claim about what the merge did:
  *
- * Iterative, so a path of any length cannot overflow the stack.
+ * - **The run.** At each level the candidates are the documents whose value
+ *   there merges field-wise: from the highest precedence down, every document
+ *   that has the key, taken while its value is a plain object. The first
+ *   non-plain value ends the run, because it and everything below it are
+ *   overridden whole. At the root the run is the chain the fold merges
+ *   (`canMerge` with the document above), so a top-level array or scalar in a
+ *   middle file shadows every file below it too.
+ * - **Atomic values.** A non-plain value (a scalar, an array, a date) is taken
+ *   whole, so the whole subtree under it, array elements included, comes from
+ *   that document.
+ * - **A level one document holds is taken whole.** The merge copies the
+ *   reference and never filters it, so its own keys, a `__proto__` data key
+ *   included, are in the merged document and belong to that file. Only a
+ *   level two or more documents merge drops `__proto__`, `constructor` and
+ *   `prototype`, and reads own enumerable keys only, as `deepMerge` does.
+ * - **The depth cap.** Below `MAX_MERGE_DEPTH` the merge takes the highest
+ *   document's value whole, and so does the trace.
+ *
+ * Keys are read with `Object.hasOwn` and `propertyIsEnumerable`, never `in`
+ * or a prototype walk, so an untrusted key cannot resolve to an inherited
+ * member. Iterative, so a path of any length cannot overflow the stack.
  *
  * @internal
  */
@@ -55,40 +74,56 @@ export const originOf = (
 	documents: ReadonlyArray<unknown>,
 	path: ReadonlyArray<PropertyKey>,
 ): { readonly index: number; readonly missing: boolean } => {
-	let candidates: Array<number> = [];
-	for (let i = 0; i < documents.length; i++) {
-		if (isPlainObject(documents[i])) candidates.push(i);
-	}
-	// A document root that is not an object (a JSON array, a scalar) is atomic: the
-	// highest-precedence document wins it whole, so it supplied everything.
-	if (candidates.length === 0 || candidates[0] !== 0) return { index: 0, missing: false };
-	for (const key of path) {
-		const name = typeof key === "symbol" ? undefined : String(key);
-		const having =
-			name === undefined || FORBIDDEN.has(name)
-				? []
-				: candidates.filter((i) => Object.hasOwn(documents[i] as object, name));
-		const first = having[0];
-		if (first === undefined) return { index: 0, missing: true };
-		const next: Array<number> = [];
-		for (const i of having) {
-			const value = (documents[i] as Record<string, unknown>)[name as string];
+	if (documents.length === 0) return MISSING;
+	// The root run: each document joins while the fold would merge it with the one above.
+	let run: Array<number> = [0];
+	for (let i = 1; i < documents.length && canMerge(documents[i], documents[i - 1]); i++) run.push(i);
+	// A lone root that is not a plain object (a JSON array, a scalar) is atomic: it
+	// supplied everything.
+	if (run.length === 1 && !isPlainObject(documents[0])) return { index: 0, missing: false };
+	let values: Array<unknown> = run.map((i) => documents[i]);
+	for (let step = 0; step < path.length; step++) {
+		const key = path[step];
+		if (typeof key === "symbol") return MISSING;
+		const name = String(key);
+		const merging = run.length > 1;
+		const having: Array<number> = [];
+		for (let r = 0; r < run.length; r++) {
+			if (hasKey(values[r] as object, name, merging)) having.push(r);
+		}
+		const top = having[0];
+		if (top === undefined) return MISSING;
+		// `deepMerge` recurses into a key only while its level is above the cap; at
+		// the cap the highest document's value is taken whole.
+		if (merging && step + 1 >= MAX_MERGE_DEPTH) return { index: run[top] as number, missing: false };
+		const nextRun: Array<number> = [];
+		const nextValues: Array<unknown> = [];
+		for (const r of having) {
+			const value = (values[r] as Record<string, unknown>)[name];
 			if (!isPlainObject(value)) {
 				// A leaf ends the trace: when it is the highest, it is the value. When a plain
 				// object above it shadows it, it is irrelevant, and so is everything below it.
-				if (next.length === 0) return { index: i, missing: false };
+				if (nextRun.length === 0) return { index: run[r] as number, missing: false };
 				break;
 			}
-			next.push(i);
+			nextRun.push(run[r] as number);
+			nextValues.push(value);
 		}
-		// Descend one level in every candidate in step.
-		documents = documents.map((doc, i) =>
-			next.includes(i) ? (doc as Record<string, unknown>)[name as string] : undefined,
-		);
-		candidates = next;
+		run = nextRun;
+		values = nextValues;
 	}
-	return { index: candidates[0] ?? 0, missing: false };
+	return { index: run[0] ?? 0, missing: false };
 };
+
+/**
+ * Whether the merged level holds `name`: at a level several documents merge,
+ * an own enumerable key that `deepMerge` does not drop; at a level one
+ * document holds whole, any own key.
+ */
+const hasKey = (value: object, name: string, merging: boolean): boolean =>
+	merging
+		? !FORBIDDEN.has(name) && Object.prototype.propertyIsEnumerable.call(value, name)
+		: Object.hasOwn(value, name);
 
 /**
  * Every path a schema issue tree reports, in tree order.

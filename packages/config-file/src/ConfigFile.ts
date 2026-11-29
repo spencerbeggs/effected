@@ -735,7 +735,7 @@ const makeImpl = <A, I, RR, CE>(
 		}
 		const layers: Layers = { paths: found.map((source) => source.path), documents: found.map((source) => source.read) };
 		const value = yield* decodeMerged(layers);
-		const sources: Array<ConfigSource<A>> = found.map(({ read: _, ...source }) => ({ ...source, value }));
+		const sources: Array<ConfigSource<A>> = found.map(({ read, ...source }) => ({ ...source, value, document: read }));
 		return { sources, candidates, layers: Option.some(layers) };
 	});
 
@@ -1163,8 +1163,48 @@ export interface ConfigReadOptions<A, I, CE = ConfigCodecError> {
 }
 
 /**
+ * Options for {@link ConfigFile.readAll}: {@link ConfigReadOptions} plus the
+ * strategy that combines the files.
+ *
+ * @public
+ */
+export interface ConfigReadAllOptions<A, I, CE = ConfigCodecError> extends ConfigReadOptions<A, I, CE> {
+	/**
+	 * How the files found combine into one value, as on
+	 * {@link ConfigFileOptions.strategy}.
+	 *
+	 * @remarks
+	 * `MergeStrategy.overlay` is the usual choice: it lets a higher-priority
+	 * file be partial, attributes a decode failure to the file the bad value
+	 * came from (`ConfigValidationError.origins`) and gives every source its
+	 * own {@link ConfigSource.document}.
+	 */
+	readonly strategy: MergeStrategy<A>;
+}
+
+/**
+ * What {@link ConfigFile.readAll} returns: the combined value and every file
+ * that fed it.
+ *
+ * @public
+ */
+export interface ConfigReadAllResult<A> {
+	/** The value the strategy combined the sources into. */
+	readonly value: A;
+	/**
+	 * Every path that existed, in the order given, highest priority first.
+	 *
+	 * @remarks
+	 * Each source's `resolver` is `"explicit"`. Under `MergeStrategy.overlay`
+	 * every `value` is the merged value and each `document` the file's own
+	 * parsed document, ready for `ConfigMerge.originOf`.
+	 */
+	readonly sources: NonEmptySources<A>;
+}
+
+/**
  * The config file service: a per-schema service factory, its layers, and the
- * one-shot {@link ConfigFile.read}.
+ * one-shot {@link ConfigFile.read} and {@link ConfigFile.readAll}.
  *
  * @public
  */
@@ -1397,4 +1437,89 @@ export class ConfigFile {
 				),
 			);
 		}).pipe(Effect.withSpan("ConfigFile.read", { attributes: { path } }));
+
+	/**
+	 * Read an ordered list of known paths, highest priority first, and combine
+	 * them under a merge strategy — no service, no layer, no tag.
+	 *
+	 * @remarks
+	 * The one-shot form of a resolver chain of `ConfigResolver.explicitPath`
+	 * entries, for a caller that already knows its files (a committed
+	 * `app.toml` and its git-ignored `app.local.toml`) and would otherwise
+	 * build a service class and a layer to read them once. It runs the
+	 * service's own pipeline, so it behaves as `load` and `discover` would
+	 * over those resolvers: under `MergeStrategy.overlay` the documents merge
+	 * before one decode, a decode failure names the file its value came from
+	 * (`ConfigValidationError.origins`), and every source carries its own
+	 * `document` for `ConfigMerge.originOf`.
+	 *
+	 * A path that does not exist is skipped, as `explicitPath` skips it,
+	 * because an absent overlay file is the normal case; one that exists and
+	 * cannot be read fails with {@link ConfigFileReadError}. When none exists,
+	 * or `paths` is empty, it fails with {@link ConfigFileNotFoundError},
+	 * whose `candidates` are the paths given.
+	 *
+	 * Like {@link ConfigFile.read} it is read-only and discovery-free, and the
+	 * codec is an explicit argument, never inferred from a file extension.
+	 * No events are published and no `validate` hook runs. It needs `Path`
+	 * beside `FileSystem`, as the service does; every platform layer provides
+	 * both.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ConfigFile, ConfigMerge, MergeStrategy } from "@effected/config-file";
+	 * import { TomlCodec } from "@effected/config-file/toml";
+	 * import { Effect, Option, Schema } from "effect";
+	 *
+	 * const App = Schema.Struct({
+	 * 	checkouts: Schema.Record(Schema.String, Schema.Struct({ repo: Schema.String, access: Schema.optionalKey(Schema.String) })),
+	 * });
+	 *
+	 * // Requires `FileSystem` and `Path` in `R`; provide them from a platform layer.
+	 * const program = Effect.gen(function* () {
+	 * 	const { value, sources } = yield* ConfigFile.readAll(["./app.local.toml", "./app.toml"], {
+	 * 		schema: App,
+	 * 		codec: TomlCodec,
+	 * 		strategy: MergeStrategy.overlay<typeof App.Type>(),
+	 * 	});
+	 * 	const documents = sources.map((source) => source.document);
+	 * 	// The file each checkout's `repo` came from.
+	 * 	return Object.keys(value.checkouts).map((name) =>
+	 * 		Option.map(ConfigMerge.originOf(documents, ["checkouts", name, "repo"]), (i) => sources[i]?.path),
+	 * 	);
+	 * });
+	 * ```
+	 */
+	static readonly readAll = <A, I, CE = ConfigCodecError>(
+		paths: ReadonlyArray<string>,
+		options: ConfigReadAllOptions<A, I, CE>,
+	): Effect.Effect<ConfigReadAllResult<A>, ConfigLoadError<CE>, FileSystem.FileSystem | Path.Path> =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const resolverEnv = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+			const resolvers = paths.map((target) => ConfigResolver.explicitPath(target));
+			const impl = makeImpl(
+				{
+					schema: options.schema,
+					codec: options.codec,
+					strategy: options.strategy,
+					resolvers,
+					...(options.parseOptions !== undefined && { parseOptions: options.parseOptions }),
+				},
+				fs,
+				path,
+				resolverEnv,
+			);
+			const sources = yield* impl.discover;
+			const [first, ...rest] = sources;
+			if (first === undefined) {
+				return yield* Effect.fail(
+					new ConfigFileNotFoundError({ searched: resolvers.map((r) => r.name), candidates: paths }),
+				);
+			}
+			const found: NonEmptySources<A> = [first, ...rest];
+			const value = yield* options.strategy.resolve(found);
+			return { value, sources: found };
+		}).pipe(Effect.withSpan("ConfigFile.readAll", { attributes: { paths } }));
 }

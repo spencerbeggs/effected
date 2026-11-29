@@ -33,14 +33,15 @@ re-exporting one codec (`JsoncCodec`, `YamlCodec`, `TomlCodec`).
   subpaths only, never the root)
 - `src/ConfigResolver.ts` — `ConfigResolver` (+ `explicitPath`, `staticDir`,
   `upwardWalk`, `workspaceRoot`, `gitRoot`, `systemEtc`, `localOverlay`), `ConfigMatch`,
-  `UpwardWalkOptions`
+  `UpwardWalkOptions`, `LocalOverlayOptions` (`infix` or `localPath`, exclusive)
 - `src/MergeStrategy.ts` — `MergeStrategy` (`firstMatch`, `layeredMerge`, `overlay`),
   `ConfigSource`, `NonEmptySources`
-- `src/ConfigMerge.ts` — `ConfigMerge` (`deep`), the pure, synchronous merge
-  `layeredMerge` folds with; its own module, reaching no codec
-- `src/ConfigFile.ts` — `ConfigFile` (`Service`, `layer`, `testLayer`, `read`),
+- `src/ConfigMerge.ts` — `ConfigMerge` (`deep`, `originOf`), the pure, synchronous merge
+  `layeredMerge` folds with and the overlay provenance over it; its own module, reaching no codec
+- `src/ConfigFile.ts` — `ConfigFile` (`Service`, `layer`, `testLayer`, `read`, `readAll`),
   `ConfigFileShape` (whose members include `encode` and `write`),
   `ConfigFileOptions`, `ConfigFileTestOptions`, `ConfigReadOptions`,
+  `ConfigReadAllOptions`, `ConfigReadAllResult`,
   `ConfigEncodeOptions`, the `ConfigEncodeError` union, and five
   errors: `ConfigFileNotFoundError`, `ConfigFileReadError`,
   `ConfigFileWriteError`, `ConfigDefaultPathMissingError`,
@@ -118,9 +119,14 @@ Three orthogonal seams, composed by `ConfigFile.layer`:
   policy, not the library's: `overlay({ newKeys })` (`"highest"` default, or
   `"lowest"`) picks the first or last file of the run that has the parent
   table, carried to the split as the strategy's optional `newKeys` member.
+  Each source carries its own parsed `document` beside the merged `value`.
   Keep provenance and split in that one
   pure module, and keep them following `deepMerge`'s rules exactly: they are
-  claims about what the merge did. Design → `okf/modules/config-file.md`
+  claims about what the merge did. `ConfigMerge.originOf` is the public face
+  of the same `originOf` (`Option` where the diagnostic says `missing`), so
+  never give it a second engine; it replays the root run (`canMerge` chain),
+  the whole-taken single-holder level (own `__proto__` kept) and the depth
+  cap, reading keys with `Object.hasOwn`, never `in`. Design → `okf/modules/config-file.md`
   "Overlay".
 
 **`parseOptions` threads `SchemaAST.ParseOptions` into every decode**, on
@@ -146,7 +152,12 @@ error that already carries a path is left alone.
 three seams: read + decode + validate one explicit path, no service, no layer,
 no tag, only `FileSystem` in `R`, schema per CALL rather than per layer. Keep it
 read-only and discovery-free — wanting a resolver chain or a write path means
-reaching for `ConfigFile.layer`, not growing this. **Never add extension-based
+reaching for `ConfigFile.layer`, not growing this.
+`ConfigFile.readAll(paths, { schema, codec, strategy })` is its many-file sibling: the same pipeline
+`makeImpl` runs, over one `explicitPath` per path (absent paths skipped, none
+found → `ConfigFileNotFoundError`), returning `{ value, sources }`; it needs
+`Path` too because it reuses `makeImpl`, and it holds to the same read-only,
+explicit-codec rules. **Never add extension-based
 codec inference to it**: the codec is an explicit argument precisely so a
 JSON-only consumer never references the JSONC/YAML/TOML modules, and a
 "convenience" that picked one by file extension would reach all four and

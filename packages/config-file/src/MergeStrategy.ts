@@ -30,9 +30,24 @@ export interface ConfigSource<A> {
 	 * @remarks
 	 * Under a strategy that decodes after merging
 	 * (`MergeStrategy.overlay`), a file alone may not satisfy
-	 * the schema, so every source carries the one merged value instead.
+	 * the schema, so every source carries the one merged value instead, and
+	 * {@link ConfigSource.document} carries what the file itself held.
 	 */
 	readonly value: A;
+	/**
+	 * The file's own parsed document, before any merge or decode. Present
+	 * only under a strategy that decodes after merging
+	 * (`MergeStrategy.overlay`); absent wherever each file decodes alone,
+	 * since `value` is then that file's own.
+	 *
+	 * @remarks
+	 * What the file wrote, as its codec parsed it: unvalidated, typed
+	 * `unknown` because a partial file need not satisfy the schema. To ask
+	 * which file's value took effect at a path, pass every source's document,
+	 * in the order the sources arrive, to `ConfigMerge.originOf`. The value is
+	 * the same reference the merge read; treat it as read-only.
+	 */
+	readonly document?: unknown;
 }
 
 /** A source list guaranteed non-empty by the caller. @public */
