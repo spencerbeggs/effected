@@ -955,7 +955,8 @@ const unparseableOutput = (invocation: GitInvocation, cwd: string, detail: strin
  *
  * Because `GIT_CONFIG_COUNT` is among the repository variables a
  * `ignoreRepositoryEnv` locating read unsets, run-option `config` does not
- * reach those reads; that is intended.
+ * reach those reads; that is intended. Untrusted mode's own environment
+ * entries still do: {@link spawnClassified} writes them after the removal.
  */
 const runClassified = (
 	invocation: GitInvocation,
@@ -968,7 +969,7 @@ const runClassified = (
 ): Effect.Effect<Classified, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(Effect.service(CurrentRunOptions), (runOptions) => {
 		if (runOptions.untrusted !== true) {
-			return spawnClassified(invocation, cwd, kind, env, unset, inheritedConfigCount, access, runOptions, []);
+			return spawnClassified(invocation, cwd, kind, env, unset, inheritedConfigCount, access, runOptions, NO_OVERRIDES);
 		}
 		const untrustedEnv = { ...env, ...UNTRUSTED_ENV };
 		return Effect.flatMap(
@@ -991,9 +992,17 @@ const runClassified = (
 	});
 
 /**
- * One spawn of `invocation` with `prefix` (`-c` overrides) placed in front of
- * its argv, classified. `prefix` is the runner's, never the constructor's, and
- * stays out of the persisted redacted argv.
+ * One spawn of `invocation` with `overrides.args` (`-c` pairs) placed in front
+ * of its argv and `overrides.config` written as `GIT_CONFIG_COUNT` entries,
+ * classified. Both are the runner's, never the constructor's, and stay out of
+ * the persisted redacted argv.
+ *
+ * The `overrides.config` entries go after every `GIT_CONFIG_COUNT` entry in
+ * force, so they win over them. When the spawn drops the inherited entries
+ * (a locating read's `ignoreRepositoryEnv`, or a run option's `unset` of
+ * `GIT_CONFIG_COUNT` that nothing in the spawn sets back), they start at
+ * index 0 instead and survive the removal, so the mode still applies while
+ * the caller's config stays dropped.
  */
 const spawnClassified = (
 	invocation: GitInvocation,
@@ -1004,7 +1013,7 @@ const spawnClassified = (
 	inheritedConfigCount: number,
 	access: boolean,
 	runOptions: GitRunOptions,
-	prefix: ReadonlyArray<string>,
+	overrides: UntrustedOverrides,
 ): Effect.Effect<Classified, never, ChildProcessSpawner.ChildProcessSpawner> => {
 	const args = invocation.redactedArgs;
 	const maskExact = invocation.scrub;
@@ -1016,17 +1025,28 @@ const spawnClassified = (
 			: configCount(runOptions.env.GIT_CONFIG_COUNT);
 	// The BASE_ENV-carrying `env` argument is spread last, so a run option can
 	// add keys but never undo a pin.
-	const spawnEnv = { ...runOptions.env, ...configEnv(runOptions.config, inherited), ...env };
+	const scoped = { ...runOptions.env, ...configEnv(runOptions.config, inherited), ...env };
+	// The mode's entries: after every entry in force, or from 0 when the spawn drops them (see above).
+	const dropsConfigCount =
+		unset.includes(CONFIG_COUNT) || (runOptions.unset?.includes(CONFIG_COUNT) === true && !(CONFIG_COUNT in scoped));
+	const countInScope = scoped[CONFIG_COUNT];
+	const inForce = dropsConfigCount ? 0 : countInScope === undefined ? inheritedConfigCount : configCount(countInScope);
+	const modeEnv = configEnv(overrides.config, inForce);
+	const spawnEnv = { ...scoped, ...modeEnv };
 	const duration = runOptions.timeout === undefined ? GIT_TIMEOUT : Duration.fromInputUnsafe(runOptions.timeout);
 	// A run option's `unset` never strips a key the spawn sets itself, so a pin survives it. The locating
-	// reads' own `unset` keeps its documented reach: it drops run-option `config` (GIT_CONFIG_COUNT) too.
-	const removals = [...unset, ...(runOptions.unset ?? []).filter((key) => !(key in spawnEnv))];
+	// reads' own `unset` keeps its documented reach: it drops run-option `config` (GIT_CONFIG_COUNT) too,
+	// but never the mode's own entries.
+	const removals = [
+		...unset.filter((key) => !(key in modeEnv)),
+		...(runOptions.unset ?? []).filter((key) => !(key in spawnEnv)),
+	];
 	const base =
-		prefix.length === 0
+		overrides.args.length === 0
 			? invocation.command
 			: ChildProcess.make(
 					invocation.command.command,
-					[...prefix, ...invocation.command.args],
+					[...overrides.args, ...invocation.command.args],
 					invocation.command.options,
 				);
 	const command =
@@ -1098,6 +1118,24 @@ const UNTRUSTED_FIXED_ARGS: ReadonlyArray<string> = UNTRUSTED_FIXED.flatMap(([ke
 	`${key}=${value}`,
 ]);
 
+/**
+ * The overrides for one spawn: `-c` pairs placed in front of its argv, and
+ * the entries `-c` cannot spell, written as `GIT_CONFIG_COUNT` environment
+ * entries instead.
+ */
+interface UntrustedOverrides {
+	readonly args: ReadonlyArray<string>;
+	readonly config: Readonly<Record<string, string>>;
+}
+
+/** No overrides: a spawn outside untrusted mode. */
+const NO_OVERRIDES: UntrustedOverrides = { args: [], config: {} };
+
+/** What each discovery read runs under: the fixed overrides alone. */
+const DISCOVERY_OVERRIDES: UntrustedOverrides = { args: UNTRUSTED_FIXED_ARGS, config: {} };
+
+const CONFIG_COUNT = "GIT_CONFIG_COUNT";
+
 /** The config scopes a repository's own files (and what they include) report. */
 const REPOSITORY_SCOPES: ReadonlySet<string> = new Set(["local", "worktree"]);
 
@@ -1148,14 +1186,24 @@ const subsectionOf = (key: string): string | undefined => {
 };
 
 /**
- * The `-c` overrides for one spawn under untrusted-repository mode, computed
- * from the merged config with scopes and the working tree's `.gitmodules`
- * entries. Pure. Fails, closed, with the key that cannot be written as `-c`.
+ * The overrides for one spawn under untrusted-repository mode, computed from
+ * the merged config with scopes and the working tree's `.gitmodules` entries.
+ * Pure and total.
+ *
+ * Every key goes on the command line as `-c` except one whose name holds `=`:
+ * `-c` splits at the first `=`, so `-c filter.a=b.clean=` sets `filter.a`
+ * instead (probed, git 2.56). Those go through `GIT_CONFIG_COUNT`, where the
+ * key is its own variable. `-c` stays the route for the rest because it wins
+ * over every other command-scope source, an inherited `GIT_CONFIG_PARAMETERS`
+ * included, which beats `GIT_CONFIG_COUNT` (probed). No other key needs a
+ * route: a config file cannot hold a newline in a name (`\n` reads as `n`),
+ * and the `-z` listing splits a record at its first newline, so no key here
+ * holds one.
  */
-const untrustedArgs = (
+const untrustedOverridesFor = (
 	config: ReadonlyArray<ScopedConfigEntry>,
 	gitmodules: ReadonlyArray<ScopedConfigEntry>,
-): Result.Result<ReadonlyArray<string>, string> => {
+): UntrustedOverrides => {
 	const last = (entries: ReadonlyArray<ScopedConfigEntry>, key: string, trustedOnly: boolean) =>
 		entries.findLast((entry) => entry.key === key && !(trustedOnly && REPOSITORY_SCOPES.has(entry.scope)))?.value;
 	const overrides = new Map<string, string>();
@@ -1193,12 +1241,13 @@ const untrustedArgs = (
 		overrides.set(key, effective === "all" ? "all" : "dirty");
 	}
 	const args = [...UNTRUSTED_FIXED_ARGS];
+	const env: Record<string, string> = {};
 	for (const [key, value] of overrides) {
 		// `-c` splits at the first `=`, so a name holding one would set another key.
-		if (key.includes("=")) return Result.fail(key);
-		args.push("-c", `${key}=${value}`);
+		if (key.includes("=")) env[key] = value;
+		else args.push("-c", `${key}=${value}`);
 	}
-	return Result.succeed(args);
+	return { args, config: env };
 };
 
 /**
@@ -1214,14 +1263,10 @@ const untrustedOverrides = (
 	unset: ReadonlyArray<string>,
 	inheritedConfigCount: number,
 	runOptions: GitRunOptions,
-): Effect.Effect<
-	Result.Result<ReadonlyArray<string>, GitCommandError>,
-	never,
-	ChildProcessSpawner.ChildProcessSpawner
-> =>
+): Effect.Effect<Result.Result<UntrustedOverrides, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.gen(function* () {
 		const read = (invocation: GitInvocation, kind: ClassifyKind) =>
-			spawnClassified(invocation, cwd, kind, env, unset, inheritedConfigCount, false, runOptions, UNTRUSTED_FIXED_ARGS);
+			spawnClassified(invocation, cwd, kind, env, unset, inheritedConfigCount, false, runOptions, DISCOVERY_OVERRIDES);
 		const refused = (invocation: GitInvocation, detail: string) =>
 			Result.fail(GitCommandError.make({ kind: "failed", args: invocation.redactedArgs, cwd, stderr: "", detail }));
 		const listing = GitCommand.configListWithScope();
@@ -1242,10 +1287,7 @@ const untrustedOverrides = (
 		}
 		// `notARepository` and `absent` (a bare repository) have no work tree,
 		// so no .gitmodules: the command reports that itself.
-		const args = untrustedArgs(parseScopedConfig(listed.output), gitmodules);
-		return Result.isFailure(args)
-			? refused(listing, `untrusted mode: cannot override config key ${JSON.stringify(args.failure)} with -c`)
-			: Result.succeed(args.success);
+		return Result.succeed(untrustedOverridesFor(parseScopedConfig(listed.output), gitmodules));
 	});
 
 /** The text a transcript section keeps before truncating. */

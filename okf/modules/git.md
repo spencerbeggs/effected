@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T19:08:40Z
+  at: 2026-11-29T19:55:06Z
 x-okfit-integrity:
   generated:
-    body: f27e1b53c4d641ab
+    body: 18c76506b8ad155c
 ---
 
 # git
@@ -200,11 +200,27 @@ tree root and its `.gitmodules` (`config --file <root>/.gitmodules --null
 under the fixed overrides, then places `-c` pairs in FRONT of the member's
 argv and adds `GIT_OPTIONAL_LOCKS=0` as a pin. The constructors stay pure:
 the `-c` prefix is the runner's, never in `redactedArgs`, so an error and the
-transcript show the member's own argv. `-c` rather than `GIT_CONFIG_COUNT`
-because the locating reads unset `GIT_CONFIG_COUNT`, and command-line config
-reaches git's child processes through `GIT_CONFIG_PARAMETERS`. Any read that
-fails, or a key whose name holds `=` (which `-c` would split), fails the call
-closed with a `GitCommandError`. The coverage, each vector pinned by
+transcript show the member's own argv. A key whose name holds `=` (a filter
+driver or submodule named `a=b`) cannot be a `-c` pair: git splits `-c` at
+the first `=`, so `-c filter.a=b.clean=` sets `filter.a` (probed, git 2.56).
+The runner writes those keys as `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_<n>` /
+`GIT_CONFIG_VALUE_<n>` entries instead, where the key is its own variable,
+appended after every entry in force (an inherited count, run-option `env`
+and `config`) so the mode wins and the caller's survive. `-c` stays the route
+for every other key, for three probed reasons: argv `-c` beats every other
+command-scope source, an inherited `GIT_CONFIG_PARAMETERS` included, which
+itself beats `GIT_CONFIG_COUNT`; the locating reads' `ignoreRepositoryEnv`
+unsets `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS` but not argv; and the
+pairs stay visible in argv for `GitFixture.recordSpawns`. Both routes reach
+git's own child processes (a submodule's status included). When a spawn drops
+the inherited entries (a locating read, or a run option's `unset` of
+`GIT_CONFIG_COUNT` that nothing in the spawn sets back), the mode's entries
+start at index 0 and are kept out of the removal, so the mode applies while
+the caller's config stays dropped. No key is left uncovered: a config file
+cannot hold a newline in a name (`\n` reads as `n`), and git refuses a
+newline key on both routes (`unable to parse command-line config`). Any
+discovery read that fails fails the call closed with a `GitCommandError`.
+The coverage, each vector pinned by
 `__test__/integration/GitUntrusted.int.test.ts` with a marker-writing command
 that is absent under the mode and present without it:
 
@@ -213,6 +229,7 @@ that is absent under the mode and present without it:
 | `core.fsmonitor` | every index refresh (fsmonitor.c) | `core.fsmonitor=false` | `status`, `workTreeState` |
 | `filter.<d>.clean`/`process` | hashing a stat-dirty file (convert.c) | the driver's commands put back to the trusted-scope value or emptied, `required` to trusted or `false` | `status`, `workTreeState`, `unstagedChanges`; via `include.path` too |
 | a submodule's own filter | status/diff recursing into the checkout | `diff.ignoreSubmodules=dirty`, `submodule.<name>.ignore=dirty` per name in config or `.gitmodules` (`all` kept) | `status`, `workTreeState` |
+| a driver or submodule named with `=` | as the two rows above | the same overrides, as `GIT_CONFIG_COUNT` entries | `status`, `unstagedChanges`, `workTreeState`; `diffFile` under `ignoreRepositoryEnv` |
 | `gpg.program`, `gpg.<fmt>.program` | `%G?` in `commitInfo`, `--show-signature` | trusted value or git's default | `commitInfo` |
 | `log.showSignature` | every `git log` (log-tree.c) | `log.showSignature=false` | `log` |
 | hooks, `core.hooksPath` | commands that change the repository | `core.hooksPath=/dev/null` | `commit` (no read runs a hook) |
@@ -855,6 +872,23 @@ run-option `unset` (git's repository variables minus the keys its `env`
 sets), so a hook's `GIT_DIR` no longer reaches a `Git` member under
 `GitFixture.layer`; `GitFixture.int.test.ts` pins it, with a control that
 fails without the removal.
+
+`GitFixture.recordSpawns(effect, { config })` records every git process the
+effect's `Git` members spawn by setting `GIT_TRACE2_EVENT` to a temporary
+file through `Git.withRunOptions` (so it composes with `GitFixture.layer`
+and any inner run options, `untrusted` included), then parses the trace2
+`start` events into `{ argv, child, config }` in start order. `child` is a
+sid holding `/` (git's own children, which get `-c` through
+`GIT_CONFIG_PARAMETERS` and show none in argv); the recorder unsets an
+inherited `GIT_TRACE2_PARENT_SID` so a suite run from a hook does not mark
+every spawn a child. `config` is the `def_param` events for the
+`trace2.configParams` patterns passed (`GIT_TRACE2_CONFIG_PARAMS`), one per
+scope a key is set in, the last in force: the only way to see the mode's
+`GIT_CONFIG_COUNT` entries, which no argv shows. A run option rather than a
+recording spawner layer because `Git.layer` captures its spawner at
+construction, so a spawner wrapper cannot be scoped to one effect, and it
+would never see git's own children. A trace line that does not decode
+fails `GitFixtureError` code `"trace-unreadable"`.
 
 ## Consumers
 

@@ -11,7 +11,10 @@
 export {
 	GitFixture,
 	GitFixtureError,
+	type GitSpawn,
+	type GitSpawnConfig,
 	type LocalRemote,
 	type LocalRemotePushOptions,
 	type MakeRemoteOptions,
+	type RecordSpawnsOptions,
 } from "./testing/GitFixture.js";

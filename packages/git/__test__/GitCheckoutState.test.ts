@@ -31,10 +31,13 @@ const isSshProbe = (args: ReadonlyArray<string>): boolean =>
 	args[1] === "--get" &&
 	(args[2] === "core.sshCommand" || args[2] === "ssh.variant");
 
-const run = <A, E, R>(program: Effect.Effect<A, E, R>, byArgs: (args: ReadonlyArray<string>) => ScriptResult) =>
+const run = <A, E, R>(
+	program: Effect.Effect<A, E, R>,
+	byArgs: (args: ReadonlyArray<string>, env: Readonly<Record<string, string | undefined>>) => ScriptResult,
+) =>
 	program.pipe(
 		Effect.provide(Git.layer),
-		Effect.provide(scripted((args) => (isSshProbe(args) ? { exit: 1 } : byArgs(args)))),
+		Effect.provide(scripted((args, env) => (isSshProbe(args) ? { exit: 1 } : byArgs(args, env)))),
 		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
 	);
 
@@ -482,15 +485,93 @@ describe("untrusted-repository mode", () => {
 		}),
 	);
 
-	it.effect("a driver name holding = fails the call closed, and the member never spawns", () =>
+	/** The spawns with their environments, the discovery reads answered as `discover` does. */
+	const discoverWithEnv =
+		(
+			seen: Array<{ readonly args: ReadonlyArray<string>; readonly env: Readonly<Record<string, string | undefined>> }>,
+			config: string,
+			gitmodules = "",
+		) =>
+		(args: ReadonlyArray<string>, env: Readonly<Record<string, string | undefined>>) => {
+			seen.push({ args, env });
+			return discover([], config, gitmodules)(args);
+		};
+
+	/** The `GIT_CONFIG_COUNT` entries an environment carries, as `[index, key, value]`. */
+	const countEntries = (env: Readonly<Record<string, string | undefined>>) =>
+		Array.from({ length: Number(env.GIT_CONFIG_COUNT ?? "0") }, (_, index) => [
+			index,
+			env[`GIT_CONFIG_KEY_${index}`],
+			env[`GIT_CONFIG_VALUE_${index}`],
+		]);
+
+	it.effect("a driver or submodule name holding = is overridden through GIT_CONFIG_COUNT, never as -c", () =>
 		Effect.gen(function* () {
-			const seen: Array<ReadonlyArray<string>> = [];
-			const error = yield* Effect.flip(
-				run(untrusted(call((git) => git.revParse(cwd, "HEAD"))), discover(seen, `local\0filter.a=b.clean\nevil\0`)),
+			const seen: Array<{
+				readonly args: ReadonlyArray<string>;
+				readonly env: Readonly<Record<string, string | undefined>>;
+			}> = [];
+			yield* run(
+				untrusted(call((git) => git.revParse(cwd, "HEAD"))),
+				discoverWithEnv(seen, `local\0filter.a=b.clean\nevil\0`, `submodule.c=d.path\nsub\0`),
 			);
-			assert.instanceOf(error, GitCommandError);
-			assert.include(error.detail ?? "", "filter.a=b.clean");
-			assert.isUndefined(seen.find((args) => args.includes("--verify")));
+			const member = seen.find(({ args }) => args.includes("--verify"));
+			assert.isDefined(member);
+			const applied = overrides(member?.args ?? []);
+			assert.isUndefined(applied.find((pair) => pair.startsWith("filter.a") || pair.startsWith("submodule.c")));
+			assert.include(applied, "core.fsmonitor=false");
+			assert.deepStrictEqual(countEntries(member?.env ?? {}), [
+				[0, "filter.a=b.clean", ""],
+				[1, "filter.a=b.smudge", ""],
+				[2, "filter.a=b.process", ""],
+				[3, "filter.a=b.required", "false"],
+				[4, "submodule.c=d.ignore", "dirty"],
+			]);
+			// The discovery reads run under the fixed overrides alone.
+			for (const { env } of seen.filter((entry) => entry !== member)) assert.isUndefined(env.GIT_CONFIG_COUNT);
+		}),
+	);
+
+	it.effect("the mode's entries go after a caller's own GIT_CONFIG_COUNT and config, never over them", () =>
+		Effect.gen(function* () {
+			const seen: Array<{
+				readonly args: ReadonlyArray<string>;
+				readonly env: Readonly<Record<string, string | undefined>>;
+			}> = [];
+			yield* run(
+				Git.withRunOptions(untrusted(call((git) => git.revParse(cwd, "HEAD"))), {
+					env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraHeader", GIT_CONFIG_VALUE_0: "x" },
+					config: { "user.name": "me" },
+				}),
+				discoverWithEnv(seen, `local\0submodule.c=d.url\nx\0`),
+			);
+			const member = seen.find(({ args }) => args.includes("--verify"));
+			assert.deepStrictEqual(countEntries(member?.env ?? {}), [
+				[0, "http.extraHeader", "x"],
+				[1, "user.name", "me"],
+				[2, "submodule.c=d.ignore", "dirty"],
+			]);
+		}),
+	);
+
+	it.effect("under ignoreRepositoryEnv the caller's config is dropped and the mode's entries still apply", () =>
+		Effect.gen(function* () {
+			const seen: Array<{
+				readonly args: ReadonlyArray<string>;
+				readonly env: Readonly<Record<string, string | undefined>>;
+			}> = [];
+			yield* run(
+				Git.withRunOptions(untrusted(call((git) => git.repoRoot(cwd, { ignoreRepositoryEnv: true }))), {
+					config: { "user.name": "me" },
+				}),
+				discoverWithEnv(seen, `local\0submodule.c=d.url\nx\0`),
+			);
+			const member = seen.at(-1);
+			assert.deepStrictEqual(member?.args.slice(-1), ["--show-toplevel"]);
+			assert.deepStrictEqual(countEntries(member?.env ?? {}), [[0, "submodule.c=d.ignore", "dirty"]]);
+			// The rest of the repository environment is still removed.
+			assert.isTrue("GIT_DIR" in (member?.env ?? {}));
+			assert.isUndefined(member?.env.GIT_DIR);
 		}),
 	);
 

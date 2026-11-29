@@ -102,7 +102,7 @@ const program = Effect.gen(function* () {
 
 ### Read an untrusted repository
 
-`GitRunOptions.untrusted: true` neutralises what a repository's own configuration can make git run during the read-only members: the fsmonitor hook, hooks, the `ext::` transport, signature verification, filter drivers the repository defines, repository-set gpg programs, and submodule status that would run git inside a submodule. It is not a sandbox and does not make a mutating or network member safe, and a nested scope cannot switch it off. Do not run `add`, `commit` or `checkout` in the mode in a repository whose clean or smudge filters you need, such as git-lfs: the mode empties the filters the repository defines, so content would be staged or checked out unfiltered. Each spawn under the mode is preceded by up to three local discovery reads, re-read every time so a changed config is never trusted. `GitRunOptions.unset` removes named variables (a hook's `GIT_DIR`, say) from each spawn's inherited environment.
+`GitRunOptions.untrusted: true` neutralises what a repository's own configuration can make git run during the read-only members: the fsmonitor hook, hooks, the `ext::` transport, signature verification, filter drivers the repository defines, repository-set gpg programs, and submodule status that would run git inside a submodule. It is not a sandbox and does not make a mutating or network member safe, and a nested scope cannot switch it off. Do not run `add`, `commit` or `checkout` in the mode in a repository whose clean or smudge filters you need, such as git-lfs: the mode empties the filters the repository defines, so content would be staged or checked out unfiltered. Each spawn under the mode is preceded by up to three local discovery reads, re-read every time so a changed config is never trusted. A filter driver or submodule whose name holds `=` (`[filter "a=b"]`) is covered too: `-c` cannot spell such a key, so the mode writes it as a `GIT_CONFIG_COUNT` entry after any you set. `GitRunOptions.unset` removes named variables (a hook's `GIT_DIR`, say) from each spawn's inherited environment.
 
 ### Validate ref names
 
@@ -123,6 +123,22 @@ const Branch = Schema.String.annotate({ title: "Branch", examples: ["main"] }).c
 ### A local-remote test fixture
 
 The new `@effected/git/testing` entrypoint exports `GitFixture`, an isolated git environment (no global or system config, no prompts, pinned identity and dates) with a layer that hands it to `Git`, and `GitFixture.makeRemote`, a seeded bare repository reached over `file://`. A push that would commit nothing fails `GitFixtureError` with code `"empty-commit"`, naming the branch in its message and its `branch` field. It keeps test code out of a runtime import graph.
+
+`GitFixture.recordSpawns(effect, { config? })` runs an effect and returns its result beside every git process its `Git` members spawned, read from git's trace2 stream: each spawn's `argv`, whether git started it itself (`child`), and the effective entries of the config keys you name. A test can show untrusted mode is on for a member that never reaches a vector, such as `lsFiles`, by finding `-c core.fsmonitor=false` in each spawn's argv, with an unwrapped call as the control.
+
+```ts
+import { Git } from "@effected/git";
+import { GitFixture } from "@effected/git/testing";
+import { Effect } from "effect";
+
+const program = Effect.gen(function* () {
+  const git = yield* Git;
+  const [, spawns] = yield* GitFixture.recordSpawns(Git.withRunOptions(git.lsFiles("/repo"), { untrusted: true }));
+  const own = spawns.filter((spawn) => !spawn.child);
+  console.log(own.every((spawn) => spawn.argv.includes("core.fsmonitor=false")));
+  // => true
+});
+```
 
 ```ts
 import * as NodeServices from "@effect/platform-node/NodeServices";

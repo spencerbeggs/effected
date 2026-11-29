@@ -90,14 +90,16 @@ const FIXTURE_RUN_OPTIONS: {
  *
  * @remarks
  * `code` says which: `"git-failed"` (git exited non-zero, with `exitCode` and `stderr`), `"io-failed"` (a spawn or
- * filesystem call failed, the `PlatformError` in `cause`), or `"empty-commit"` (a `LocalRemote` push whose files
- * change nothing, which would otherwise commit nothing and report the old tip as new). Setup failing typed rather than
- * as a defect lets a test assert on a refused push; a test that only builds fixtures can treat it as fatal.
+ * filesystem call failed, the `PlatformError` in `cause`), `"empty-commit"` (a `LocalRemote` push whose files
+ * change nothing, which would otherwise commit nothing and report the old tip as new), or `"trace-unreadable"` (a
+ * line of the trace `GitFixture.recordSpawns` read is not a trace2 event, the decode failure in `cause`; a git killed
+ * mid-write leaves one). Setup failing typed rather than as a defect lets a test assert on a refused push; a test
+ * that only builds fixtures can treat it as fatal.
  *
  * @public
  */
 export class GitFixtureError extends Schema.TaggedError<GitFixtureError>()("GitFixtureError", {
-	code: Schema.Literals(["git-failed", "io-failed", "empty-commit"]),
+	code: Schema.Literals(["git-failed", "io-failed", "empty-commit", "trace-unreadable"]),
 	/** The directory the step ran in. */
 	cwd: Schema.String,
 	/** The git argv (without `git`), or the filesystem operation and its path for `"io-failed"`. */
@@ -114,7 +116,9 @@ export class GitFixtureError extends Schema.TaggedError<GitFixtureError>()("GitF
 			? `git fixture: ${step} would commit nothing${this.branch === undefined ? "" : ` on branch ${this.branch}`}`
 			: this.code === "git-failed"
 				? `git fixture: git ${step} exited ${String(this.exitCode)}: ${(this.stderr ?? "").trim()}`
-				: `git fixture: ${step} failed: ${String(this.cause)}`;
+				: this.code === "trace-unreadable"
+					? `git fixture: a trace2 line is not an event (${step}): ${String(this.cause)}`
+					: `git fixture: ${step} failed: ${String(this.cause)}`;
 	}
 }
 
@@ -169,6 +173,116 @@ export interface LocalRemote {
 		options?: LocalRemotePushOptions,
 	) => Effect.Effect<string, GitFixtureError>;
 }
+
+/**
+ * Options for `GitFixture.recordSpawns`.
+ *
+ * @public
+ */
+export interface RecordSpawnsOptions {
+	/**
+	 * Config keys to record for each spawn, as git's `trace2.configParams` patterns (`core.fsmonitor`,
+	 * `submodule.*.ignore`); none by default. A pattern holding `,` is two patterns to git.
+	 */
+	readonly config?: ReadonlyArray<string>;
+}
+
+/**
+ * One config entry a recorded spawn ran with, as git reports it in a trace2 `def_param` event.
+ *
+ * @public
+ */
+export interface GitSpawnConfig {
+	/** The scope the entry came from: `"system"`, `"global"`, `"local"`, `"worktree"` or `"command"`. */
+	readonly scope: string;
+	/** The key as git spells it. */
+	readonly key: string;
+	readonly value: string;
+}
+
+/**
+ * One git process recorded by `GitFixture.recordSpawns`.
+ *
+ * @public
+ */
+export interface GitSpawn {
+	/** The argv as git reports it in the trace2 `start` event; `argv[0]` is the program as it was run. */
+	readonly argv: ReadonlyArray<string>;
+	/**
+	 * Whether git started this process itself (a submodule's status, a builtin re-run as `git-core/git`) rather than
+	 * the code under test. A child's argv carries no `-c` pair: git hands those to it in `GIT_CONFIG_PARAMETERS`.
+	 */
+	readonly child: boolean;
+	/**
+	 * Every entry, in the order git read it, for the keys `RecordSpawnsOptions.config` names; empty when it names none.
+	 * A key set in several scopes appears once per scope, and the last one is the value in force.
+	 */
+	readonly config: ReadonlyArray<GitSpawnConfig>;
+}
+
+/** The trace2 event fields the recorder reads; every other field and event kind passes through unread. */
+const TraceEvent = Schema.Struct({
+	event: Schema.String,
+	sid: Schema.String,
+	argv: Schema.optionalKey(Schema.Array(Schema.String)),
+	scope: Schema.optionalKey(Schema.String),
+	param: Schema.optionalKey(Schema.String),
+	value: Schema.optionalKey(Schema.String),
+});
+
+const decodeTraceLine = Schema.decodeUnknownEffect(Schema.fromJsonString(TraceEvent));
+
+/** Parses a trace2 event file into its spawns, in start order, each with its `def_param` entries. */
+const parseTrace = (trace: string, text: string): Effect.Effect<ReadonlyArray<GitSpawn>, GitFixtureError> =>
+	Effect.gen(function* () {
+		const starts: Array<{ readonly sid: string; readonly argv: ReadonlyArray<string> }> = [];
+		const config = new Map<string, Array<GitSpawnConfig>>();
+		for (const line of text.split("\n")) {
+			if (line === "") continue;
+			const event = yield* decodeTraceLine(line).pipe(
+				Effect.mapError((cause) =>
+					GitFixtureError.make({ code: "trace-unreadable", cwd: trace, args: ["read", trace], cause }),
+				),
+			);
+			if (event.event === "start" && event.argv !== undefined) starts.push({ sid: event.sid, argv: event.argv });
+			if (event.event === "def_param" && event.param !== undefined) {
+				const entries = config.get(event.sid) ?? [];
+				entries.push({ scope: event.scope ?? "", key: event.param, value: event.value ?? "" });
+				config.set(event.sid, entries);
+			}
+		}
+		// A child's sid is its parent's, a slash, then its own (trace2's `GIT_TRACE2_PARENT_SID`).
+		return starts.map(({ sid, argv }) => ({ argv, child: sid.includes("/"), config: config.get(sid) ?? [] }));
+	});
+
+const recordSpawns = Effect.fn("GitFixture.recordSpawns")(function* <A, E, R>(
+	effect: Effect.Effect<A, E, R>,
+	options: RecordSpawnsOptions = {},
+) {
+	const fs = yield* FileSystem.FileSystem;
+	const patterns = options.config ?? [];
+	return yield* Effect.acquireUseRelease(
+		fs
+			.makeTempFile({ prefix: "effected-git-trace2-", suffix: ".json" })
+			.pipe(Effect.mapError(ioFailed("", "makeTempFile", "effected-git-trace2-"))),
+		(trace) =>
+			Effect.gen(function* () {
+				const result = yield* Git.withRunOptions(effect, {
+					env: {
+						GIT_TRACE2_EVENT: trace,
+						...(patterns.length === 0 ? {} : { GIT_TRACE2_CONFIG_PARAMS: patterns.join(",") }),
+					},
+					// An inherited parent sid (a suite run from a git hook) would mark every spawn a child, and an
+					// inherited pattern list would record keys nobody asked for.
+					unset: ["GIT_TRACE2_PARENT_SID", ...(patterns.length === 0 ? ["GIT_TRACE2_CONFIG_PARAMS"] : [])],
+				});
+				const text = yield* fs.readFileString(trace).pipe(Effect.mapError(ioFailed(trace, "readFileString", trace)));
+				const spawns = yield* parseTrace(trace, text);
+				return [result, spawns] as const;
+			}),
+		(trace) => Effect.ignore(fs.remove(trace, { force: true })),
+	);
+});
 
 const ioFailed =
 	(cwd: string, operation: string, target: string) =>
@@ -300,6 +414,46 @@ export class GitFixture {
 		args: ReadonlyArray<string>,
 	) => Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =
 		Effect.fn("GitFixture.git")(gitOut);
+
+	/**
+	 * Runs `effect` and records every git process its `Git` members spawn, git's own child processes included, through
+	 * git's trace2 event stream: returns the effect's result beside the spawns in the order they started.
+	 *
+	 * @remarks
+	 * The trace goes to a temporary file named in `GIT_TRACE2_EVENT`, set with `Git.withRunOptions` around `effect`
+	 * and removed afterwards. Because it is a run option, it composes with `GitFixture.layer` (the fixture environment
+	 * still applies) and with any `Git.withRunOptions` inside `effect`, `untrusted: true` among them, and it reaches the
+	 * locating reads under `ignoreRepositoryEnv` too. It sees only `Git` members' spawns: `GitFixture.git` and other
+	 * processes run outside the run options are not recorded.
+	 *
+	 * `argv` is what to assert untrusted mode on for a member that never reaches a vector: every spawn under the mode,
+	 * its discovery reads included, carries `-c core.fsmonitor=false`. The mode writes a key whose name holds `=` as a
+	 * `GIT_CONFIG_COUNT` entry instead, which no argv shows; name it in `options.config` and read it from `config`.
+	 *
+	 * A failure of `effect` fails the call and the spawns are lost; record `Effect.exit(effect)` to keep them.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const [, spawns] = yield* GitFixture.recordSpawns(
+	 *     Git.withRunOptions(git.lsFiles("/path/to/repo"), { untrusted: true }),
+	 *   );
+	 *   const own = spawns.filter((spawn) => !spawn.child);
+	 *   console.log(own.every((spawn) => spawn.argv.includes("core.fsmonitor=false")));
+	 *   // => true
+	 * });
+	 * ```
+	 */
+	static readonly recordSpawns: <A, E, R>(
+		effect: Effect.Effect<A, E, R>,
+		options?: RecordSpawnsOptions,
+	) => Effect.Effect<readonly [A, ReadonlyArray<GitSpawn>], E | GitFixtureError, R | FileSystem.FileSystem> =
+		recordSpawns;
 
 	/**
 	 * Builds `<dir>/<name>.git`, a bare repository on `main` holding `files` in one commit, and returns it as a

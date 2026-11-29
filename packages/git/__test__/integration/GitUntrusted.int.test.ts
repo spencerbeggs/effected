@@ -76,12 +76,12 @@ const staleStat = (repo: string, files: ReadonlyArray<string>) => () => {
 	for (const file of files) utimesSync(join(repo, file), when, when);
 };
 
-/** A fresh repository with one committed file assigned the `evil` filter by `.gitattributes`. */
-const filteredRepo = (name: string) => {
+/** A fresh repository with one committed file assigned the `driver` filter (default `evil`) by `.gitattributes`. */
+const filteredRepo = (name: string, driver = "evil") => {
 	const repo = join(root, name);
 	mkdirSync(repo, { recursive: true });
 	raw(repo, ["init", "-q"]);
-	writeFileSync(join(repo, ".gitattributes"), "f.txt filter=evil\n");
+	writeFileSync(join(repo, ".gitattributes"), `f.txt filter=${driver}\n`);
 	writeFileSync(join(repo, "f.txt"), "f\n");
 	raw(repo, ["add", "-A"]);
 	raw(repo, ["commit", "-qm", "one"]);
@@ -152,6 +152,37 @@ beforeAll(() => {
 		"config",
 		"filter.evil.clean",
 		markerScript(marker("submodule"), "submodule", 0, true),
+	]);
+
+	// A filter driver named `a=b`: `-c` cannot spell its keys, so the mode writes them to GIT_CONFIG_COUNT.
+	repos.equalsFilter = filteredRepo("equals-filter", "a=b");
+	raw(repos.equalsFilter, [
+		"config",
+		"filter.a=b.clean",
+		markerScript(marker("equalsFilter"), "equalsFilter", 0, true),
+	]);
+	raw(repos.equalsFilter, ["config", "filter.a=b.required", "true"]);
+
+	// A submodule named `a=b` whose own config defines the filter, with .gitmodules ignore = none.
+	const equalsLibrary = filteredRepo("equals-library");
+	repos.equalsSuperproject = filteredRepo("equals-superproject");
+	raw(repos.equalsSuperproject, [
+		"-c",
+		"protocol.file.allow=always",
+		"submodule",
+		"add",
+		"-q",
+		"--name",
+		"a=b",
+		equalsLibrary,
+		"sub",
+	]);
+	raw(repos.equalsSuperproject, ["config", "-f", ".gitmodules", "submodule.a=b.ignore", "none"]);
+	raw(repos.equalsSuperproject, ["commit", "-qam", "sub"]);
+	raw(join(repos.equalsSuperproject, "sub"), [
+		"config",
+		"filter.evil.clean",
+		markerScript(marker("equalsSubmodule"), "equalsSubmodule", 0, true),
 	]);
 
 	// protocol.ext.allow=always plus an ext:: remote: the URL is a command.
@@ -251,6 +282,59 @@ describe("untrusted mode closes each vector (marker absent), and each vector fir
 				assert.isTrue(control);
 			}
 		}),
+	);
+
+	it.effect("a filter driver named a=b, overridden through GIT_CONFIG_COUNT, on status and unstagedChanges", () =>
+		Effect.gen(function* () {
+			for (const member of <ReadonlyArray<Member>>[
+				(git: GitShape) => git.status(repos.equalsFilter),
+				(git: GitShape) => git.unstagedChanges(repos.equalsFilter),
+			]) {
+				const { underMode, control } = yield* twice(
+					markers.equalsFilter,
+					member,
+					staleStat(repos.equalsFilter, ["f.txt"]),
+				);
+				assert.isFalse(underMode);
+				assert.isTrue(control);
+			}
+		}),
+	);
+
+	it.effect("a filter driver named a=b: the call under the mode succeeds rather than failing closed", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const exit = yield* Effect.exit(Git.withRunOptions(git.status(repos.equalsFilter), { untrusted: true }));
+			assert.strictEqual(exit._tag, "Success");
+		}).pipe(Effect.provide(TestLayer)),
+	);
+
+	it.effect("a filter driver named a=b on diffFile under ignoreRepositoryEnv, which unsets GIT_CONFIG_COUNT", () =>
+		Effect.gen(function* () {
+			const { underMode, control } = yield* twice(
+				markers.equalsFilter,
+				(git) => git.diffFile(repos.equalsFilter, "HEAD", "f.txt", { ignoreRepositoryEnv: true }),
+				staleStat(repos.equalsFilter, ["f.txt"]),
+			);
+			assert.isFalse(underMode);
+			assert.isTrue(control);
+		}),
+	);
+
+	it.effect(
+		"a submodule named a=b: its ignore override goes through GIT_CONFIG_COUNT, so status does not recurse",
+		() =>
+			Effect.gen(function* () {
+				const sub = join(repos.equalsSuperproject, "sub");
+				for (const member of <ReadonlyArray<Member>>[
+					(git: GitShape) => git.status(repos.equalsSuperproject),
+					(git: GitShape) => git.workTreeState(repos.equalsSuperproject),
+				]) {
+					const { underMode, control } = yield* twice(markers.equalsSubmodule, member, staleStat(sub, ["f.txt"]));
+					assert.isFalse(underMode);
+					assert.isTrue(control);
+				}
+			}),
 	);
 
 	it.effect("an ext:: remote on lsRemote, under a repository-set protocol.ext.allow", () =>

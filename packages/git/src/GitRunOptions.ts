@@ -19,7 +19,7 @@ import { Context } from "effect";
  *   else the inherited environment), so those survive. A locating read that
  *   opts into `ignoreRepositoryEnv` unsets `GIT_CONFIG_COUNT` along with the
  *   rest of the repository environment, so `config` is dropped for those
- *   reads by design.
+ *   reads by design; the `untrusted` overrides still reach them.
  * - `timeout` replaces the default per-run ceiling.
  * - `unset` removes variables from the environment each spawn inherits (a
  *   hook's `GIT_DIR` or `GIT_INDEX_FILE`, say). A key the spawn sets itself
@@ -45,9 +45,15 @@ export interface GitRunOptions {
 	 * @remarks
 	 * **What it does.** Before each spawn, `Git` reads the merged configuration
 	 * with its scopes (`git config --list --show-scope`) and the working tree's
-	 * `.gitmodules`, then runs the command with these `-c` overrides placed in
-	 * front of its argv, plus `GIT_OPTIONAL_LOCKS=0` (no index refresh written
-	 * into the repository):
+	 * `.gitmodules`, then runs the command with these overrides, plus
+	 * `GIT_OPTIONAL_LOCKS=0` (no index refresh written into the repository).
+	 * Each is a `-c` pair placed in front of the command's argv, except a key
+	 * whose name holds `=` (a filter driver or submodule named `a=b`): `-c`
+	 * splits at the first `=`, so that key is written as a `GIT_CONFIG_COUNT`
+	 * / `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>` entry instead, appended
+	 * after the entries already in force (yours and `config`'s), so it wins
+	 * and yours survive. Both routes reach the git processes git starts
+	 * itself, a submodule's included:
 	 *
 	 * - always: `core.fsmonitor=false` (git runs the fsmonitor hook on every
 	 *   index refresh, `git status` and the working-tree diffs included),
@@ -100,9 +106,14 @@ export interface GitRunOptions {
 	 * It leaves `safe.directory` alone (git's own refusal of a repository
 	 * another user owns still applies, as a `GitCommandError`) and keeps
 	 * system config (`GIT_CONFIG_NOSYSTEM` is not set: system config is not
-	 * the repository's). A config key whose name holds `=` cannot be written
-	 * as a `-c` override, so a filter driver or submodule named that way
-	 * fails the call, closed, with a `GitCommandError`.
+	 * the repository's).
+	 *
+	 * **Seeing it in a test.** The fixed overrides are `-c` pairs in every
+	 * spawn's argv, so a test can show the mode is on for a member that never
+	 * reaches a vector (`lsFiles`, `show`, `log`): `GitFixture.recordSpawns`
+	 * from `@effected/git/testing` records each spawn's argv, and the config
+	 * keys it is asked for with their effective values, the `=` keys'
+	 * environment entries included.
 	 *
 	 * **Do not wrap `add`, `commit` or `checkout` in it in a repository whose
 	 * clean or smudge filters you need** (git-lfs set up in the repository's
@@ -117,8 +128,8 @@ export interface GitRunOptions {
 	 * work tree root's `.gitmodules`. They are re-read for every spawn on
 	 * purpose, with no cache, so a configuration that changed since the last
 	 * call is never trusted; a discovery read that fails fails the spawn it
-	 * guards, closed. In practice the cost is negligible: okfit's sync went
-	 * from 5 git spawns to 20 with no change in wall time.
+	 * guards, closed. Measured on okfit's `sync --staged` over five files: 10
+	 * git spawns became 40, and the median run went from 0.76 s to 0.86 s.
 	 *
 	 * Once on, a nested scope cannot switch it off.
 	 */

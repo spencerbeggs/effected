@@ -249,3 +249,87 @@ describe("GitFixture.layer (real git)", () => {
 		}).pipe(Effect.provide(BareLayer)),
 	);
 });
+
+describe("GitFixture.recordSpawns (real git)", () => {
+	/** A checkout of a seeded remote, its path. */
+	const checkout = Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const dir = yield* tempDir;
+		const remote = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" });
+		yield* Effect.flatMap(Git, (git) => git.clone(dir, { url: remote.url, directory: "checkout" }));
+		return path.join(dir, "checkout");
+	});
+
+	it.effect("records untrusted mode's -c pair on every spawn of a wrapped lsFiles, and none on an unwrapped one", () =>
+		Effect.gen(function* () {
+			const repo = yield* checkout;
+			const git = yield* Git;
+			const [files, wrapped] = yield* GitFixture.recordSpawns(
+				Git.withRunOptions(git.lsFiles(repo), { untrusted: true }),
+			);
+			const [, unwrapped] = yield* GitFixture.recordSpawns(git.lsFiles(repo));
+			assert.deepStrictEqual(
+				files.map((entry) => entry.path),
+				["a.txt"],
+			);
+
+			// The discovery reads plus the member, each carrying the pair.
+			const own = wrapped.filter((spawn) => !spawn.child);
+			assert.isAbove(own.length, 1);
+			assert.isTrue(own.some((spawn) => spawn.argv.includes("ls-files")));
+			for (const spawn of own) {
+				const at = spawn.argv.indexOf("core.fsmonitor=false");
+				assert.isAbove(at, 0);
+				assert.strictEqual(spawn.argv[at - 1], "-c");
+			}
+
+			assert.lengthOf(unwrapped, 1);
+			assert.include(unwrapped[0]?.argv ?? [], "ls-files");
+			assert.notInclude(unwrapped[0]?.argv ?? [], "core.fsmonitor=false");
+			assert.isFalse(unwrapped[0]?.child);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("records the config keys asked for, the mode's GIT_CONFIG_COUNT entry for an = key included", () =>
+		Effect.gen(function* () {
+			const repo = yield* checkout;
+			yield* GitFixture.git(repo, ["config", "filter.a=b.clean", "cat"]);
+			const git = yield* Git;
+			const [, spawns] = yield* GitFixture.recordSpawns(Git.withRunOptions(git.lsFiles(repo), { untrusted: true }), {
+				config: ["filter.*.clean", "core.fsmonitor"],
+			});
+			const member = spawns.find((spawn) => spawn.argv.includes("ls-files"));
+			assert.isDefined(member);
+			const clean = (member?.config ?? []).filter((entry) => entry.key === "filter.a=b.clean");
+			// The repository's value, then the mode's, which is the one in force.
+			assert.deepStrictEqual(clean, [
+				{ scope: "local", key: "filter.a=b.clean", value: "cat" },
+				{ scope: "command", key: "filter.a=b.clean", value: "" },
+			]);
+			assert.deepStrictEqual(
+				(member?.config ?? []).filter((entry) => entry.key === "core.fsmonitor"),
+				[{ scope: "command", key: "core.fsmonitor", value: "false" }],
+			);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("records no config when none is asked for, even under an inherited pattern list", () =>
+		Effect.gen(function* () {
+			vi.stubEnv("GIT_TRACE2_CONFIG_PARAMS", "core.*");
+			const repo = yield* checkout;
+			const [, spawns] = yield* GitFixture.recordSpawns(Effect.flatMap(Git, (git) => git.lsFiles(repo)));
+			assert.lengthOf(spawns, 1);
+			assert.deepStrictEqual(spawns[0]?.config, []);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a spawn under a hook's inherited parent sid is still the code under test's, not a child", () =>
+		Effect.gen(function* () {
+			vi.stubEnv("GIT_TRACE2_PARENT_SID", "20260101T000000.000000Z-Hdeadbeef-P00000001");
+			const repo = yield* checkout;
+			const [, spawns] = yield* GitFixture.recordSpawns(Effect.flatMap(Git, (git) => git.lsFiles(repo)));
+			assert.lengthOf(spawns, 1);
+			assert.isFalse(spawns[0]?.child);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
