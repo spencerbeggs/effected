@@ -34,6 +34,28 @@ describe("CliExit", () => {
 		}).pipe(Effect.provide(CliExit.layer)),
 	);
 
+	it.effect("get reads the code back: 0 at first, then the highest set, so gates can compose on it", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* CliExit.get, 0);
+			yield* CliExit.set(1);
+			assert.strictEqual(yield* CliExit.get, 1);
+			yield* CliExit.set(3);
+			yield* CliExit.set(2);
+			assert.strictEqual(yield* CliExit.get, 3, "a lower code never downgrades what get answers");
+			// a later gate decides from what earlier gates recorded, without a cell of its own
+			if ((yield* CliExit.get) === 0) yield* CliExit.set(4);
+			assert.strictEqual(yield* CliExit.get, 3);
+		}).pipe(Effect.provide(CliExit.layer)),
+	);
+
+	it.effect("get reads the cell set calls write, not a copy", () =>
+		Effect.gen(function* () {
+			const exit = yield* CliExit;
+			MutableRef.set(exit.code, 7);
+			assert.strictEqual(yield* CliExit.get, 7);
+		}).pipe(Effect.provide(CliExit.layer)),
+	);
+
 	it.effect("each layer build is a fresh cell", () =>
 		Effect.gen(function* () {
 			yield* CliExit.set(2).pipe(Effect.provide(CliExit.layer));

@@ -75,6 +75,20 @@ export class CliExit extends Context.Service<CliExit, CliExitShape>()("@effected
 		});
 
 	/**
+	 * The exit code recorded so far: `0` until a code is set, then the highest one set.
+	 *
+	 * @remarks
+	 * Codes combine by highest-wins, the merge {@link CliExit.set} already applies, so several gates compose by each
+	 * calling `set` with its own code and never need to read first; a gate whose choice depends on what earlier gates
+	 * recorded reads it here. The value is what `CliRuntime.main` would exit with were the run to succeed now; a
+	 * program failure still beats it. Read under `CliRuntime.main`, never under a `CliExit.layer` of your own, which
+	 * answers for a second, unread cell.
+	 */
+	static readonly get: Effect.Effect<number, never, CliExit> = Effect.gen(function* () {
+		return MutableRef.get((yield* CliExit).code);
+	});
+
+	/**
 	 * Write one line to stderr, record an exit code, and succeed: the shape of a
 	 * hook-style command that must say why it exits non-zero without failing.
 	 *

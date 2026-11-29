@@ -107,6 +107,7 @@ export {
 	Doc,
 	type DocPrintOptions,
 	type Document,
+	type DocumentPart,
 	type Inline,
 	type InlineInput,
 	type InlineOf,
