@@ -275,6 +275,75 @@ describe("GitCommand", () => {
 		]);
 	});
 
+	it("submoduleAdd places -b and --name before the separator", () => {
+		assertGitCommand(
+			GitCommand.submoduleAdd("https://example.com/r.git", ".repos/r", 1, { branch: "main", name: "docs" }),
+			[
+				"submodule",
+				"add",
+				"-b",
+				"main",
+				"--name",
+				"docs",
+				"--depth",
+				"1",
+				"--",
+				"https://example.com/r.git",
+				".repos/r",
+			],
+		);
+	});
+
+	it("clone builds every option in order, url and directory behind a literal --", () => {
+		assertGitCommand(GitCommand.clone("/srv/r.git", "out"), ["clone", "--", "/srv/r.git", "out"]);
+		assertGitCommand(
+			GitCommand.clone("file:///srv/r.git", "out", {
+				depth: 1,
+				branch: "main",
+				noCheckout: true,
+				sparse: true,
+				filter: "blob:none",
+			}),
+			[
+				"clone",
+				"--depth",
+				"1",
+				"--branch",
+				"main",
+				"--no-checkout",
+				"--sparse",
+				"--filter=blob:none",
+				"--",
+				"file:///srv/r.git",
+				"out",
+			],
+		);
+	});
+
+	it("clone masks an embedded userinfo credential in the url", () => {
+		assertGitCommand(
+			GitCommand.clone("https://x-access-token:ghp_secret@github.com/a/r.git", "r"),
+			["clone", "--", "https://x-access-token:ghp_secret@github.com/a/r.git", "r"],
+			["clone", "--", "https://<redacted>@github.com/a/r.git", "r"],
+		);
+		assert.notInclude(GitCommand.clone("https://u:ghp_secret@h/r.git", "r").scrub("token ghp_secret"), "ghp_secret");
+	});
+
+	it("aheadBehind counts a symmetric range and ends the revisions with --", () => {
+		assertGitCommand(GitCommand.aheadBehind("HEAD", "origin/main"), [
+			"rev-list",
+			"--left-right",
+			"--count",
+			"HEAD...origin/main",
+			"--",
+		]);
+	});
+
+	it("sparseCheckoutList and gitPath emit their argv", () => {
+		assertGitCommand(GitCommand.sparseCheckoutList(), ["sparse-checkout", "list"]);
+		assertGitCommand(GitCommand.gitPath("info/exclude"), ["rev-parse", "--git-path", "info/exclude"]);
+	});
+
 	it("sparseCheckoutDisable, lfsInstall, lfsFetch and lsRemoteSymref emit their argv", () => {
 		assertGitCommand(GitCommand.sparseCheckoutDisable(), ["sparse-checkout", "disable"]);
 		assertGitCommand(GitCommand.lfsInstall(false), ["lfs", "install"]);

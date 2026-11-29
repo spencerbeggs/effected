@@ -429,6 +429,68 @@ export class GitCommand {
 		git(["fetch", "--unshallow", secretUrl(remote)]);
 
 	/**
+	 * Mutating: `git clone [--depth <n>] [--branch <b>] [--no-checkout] [--sparse] [--filter=<spec>] -- <url> <directory>`
+	 * — creates `directory` as a clone of `url`.
+	 *
+	 * @remarks
+	 * The literal `--` makes `url` and `directory` positional by construction, so
+	 * neither can be read as a flag. An embedded `userinfo@` credential in `url`
+	 * is masked in {@link GitInvocation.redactedArgs}. `filter` is fused into one
+	 * `--filter=<spec>` token for the same reason.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * const invocation = GitCommand.clone("https://example.com/o/n.git", "vendor/n", { depth: 1, sparse: true });
+	 * console.log(invocation.redactedArgs.join(" "));
+	 * // => clone --depth 1 --sparse -- https://example.com/o/n.git vendor/n
+	 * ```
+	 */
+	static readonly clone = (
+		url: string,
+		directory: string,
+		options: {
+			readonly depth?: number;
+			readonly branch?: string;
+			readonly noCheckout?: boolean;
+			readonly sparse?: boolean;
+			readonly filter?: string;
+		} = {},
+	): GitInvocation =>
+		git([
+			"clone",
+			...(options.depth !== undefined ? ["--depth", String(options.depth)] : []),
+			...(options.branch !== undefined ? ["--branch", options.branch] : []),
+			...(options.noCheckout ? ["--no-checkout"] : []),
+			...(options.sparse ? ["--sparse"] : []),
+			...(options.filter !== undefined ? [`--filter=${options.filter}`] : []),
+			"--",
+			secretUrl(url),
+			directory,
+		]);
+
+	/**
+	 * `git rev-list --left-right --count <left>...<right> --` — two tab-separated
+	 * counts: the commits reachable from `left` but not `right`, then the reverse.
+	 *
+	 * @remarks
+	 * The trailing `--` ends the revision list, so a file named like the range
+	 * cannot turn it into a pathspec; an unknown ref then fails as git's
+	 * `bad revision`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.aheadBehind("HEAD", "origin/main").redactedArgs.join(" "));
+	 * // => rev-list --left-right --count HEAD...origin/main --
+	 * ```
+	 */
+	static readonly aheadBehind = (left: string, right: string): GitInvocation =>
+		git(["rev-list", "--left-right", "--count", `${left}...${right}`, "--"]);
+
+	/**
 	 * `git rev-parse --is-shallow-repository` — prints `true` when the
 	 * repository is a shallow clone, `false` otherwise.
 	 *
@@ -627,16 +689,33 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git submodule add [--depth <n>] -- <url> <path>` — registers and
-	 * initializes a new submodule. The literal `--` separator makes the url and path
-	 * injection-safe by construction.
+	 * Mutating: `git submodule add [-b <branch>] [--name <name>] [--depth <n>] -- <url> <path>`
+	 * — registers and initializes a new submodule. The literal `--` separator makes
+	 * the url and path injection-safe by construction.
 	 *
 	 * @remarks
 	 * An embedded `userinfo@` credential in `url` is masked in
-	 * {@link GitInvocation.redactedArgs}.
+	 * {@link GitInvocation.redactedArgs}. `options.branch` records the branch the
+	 * submodule tracks (`-b`); `options.name` names the submodule's
+	 * `.gitmodules` section and its `.git/modules/<name>` directory, which
+	 * otherwise default to `path`.
 	 */
-	static readonly submoduleAdd = (url: string, path: string, depth?: number): GitInvocation =>
-		git(["submodule", "add", ...(depth !== undefined ? ["--depth", String(depth)] : []), "--", secretUrl(url), path]);
+	static readonly submoduleAdd = (
+		url: string,
+		path: string,
+		depth?: number,
+		options: { readonly branch?: string; readonly name?: string } = {},
+	): GitInvocation =>
+		git([
+			"submodule",
+			"add",
+			...(options.branch !== undefined ? ["-b", options.branch] : []),
+			...(options.name !== undefined ? ["--name", options.name] : []),
+			...(depth !== undefined ? ["--depth", String(depth)] : []),
+			"--",
+			secretUrl(url),
+			path,
+		]);
 
 	/**
 	 * Mutating: `git sparse-checkout set (--cone | --no-cone) <patterns...>` — configures
@@ -652,6 +731,25 @@ export class GitCommand {
 	 * tree and turns sparse checkout off.
 	 */
 	static readonly sparseCheckoutDisable = (): GitInvocation => git(["sparse-checkout", "disable"]);
+
+	/**
+	 * `git sparse-checkout list` — the sparse-checkout patterns in force, one per
+	 * line: directories in cone mode, the raw patterns otherwise. git exits 128
+	 * with `this worktree is not sparse` when sparse checkout is off.
+	 */
+	static readonly sparseCheckoutList = (): GitInvocation => git(["sparse-checkout", "list"]);
+
+	/**
+	 * `git rev-parse --git-path <path>` — where `$GIT_DIR/<path>` really lives
+	 * for this checkout, relative to the working directory unless git answers
+	 * an absolute path.
+	 *
+	 * @remarks
+	 * The answer differs from `.git/<path>` exactly where it matters: a linked
+	 * worktree resolves shared files such as `info/exclude` into the common
+	 * directory, and a submodule into the superproject's `.git/modules/<name>`.
+	 */
+	static readonly gitPath = (path: string): GitInvocation => git(["rev-parse", "--git-path", path]);
 
 	/**
 	 * Mutating: `git lfs install [--local]` — installs the LFS filter and hooks,

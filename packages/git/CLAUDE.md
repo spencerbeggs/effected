@@ -1,6 +1,6 @@
 # @effected/git
 
-Typed git introspection over core's `ChildProcessSpawner`: a **read tier** that reads a repository's state at any ref without checking it out, a clearly-marked **mutating tier** that changes it, a **pure git-config core** (`GitConfig` with `Gitmodules` on top, no subprocess anywhere near them), and **`GitRemote`** (`src/GitRemote.ts`), a pure remote-address parser inside the boundary package: no spawn, no service, no regex. Boundary tier: `effect` is the only peer, zero runtime dependencies, zero `node:` imports in `src/`.
+Typed git introspection over core's `ChildProcessSpawner`: a **read tier** that reads a repository's state at any ref without checking it out, a clearly-marked **mutating tier** that changes it, a **pure git-config core** (`GitConfig` with `Gitmodules` on top, no subprocess anywhere near them), and **`GitRemote`** (`src/GitRemote.ts`), a pure remote-address parser inside the boundary package: no spawn, no service, no regex. Boundary tier: `effect` is the only peer, one runtime dependency (`@effected/files`, for the atomic `info/exclude` write, a boundary package on `effect` alone), zero `node:` imports in `src/`.
 
 Durable knowledge lives in the OKF bundle at the repo root. Start at `okf/modules/git.md`, then load what the task needs:
 

@@ -29,10 +29,14 @@
 		"build": "effected package build",
 		"types:check": "tsc --noEmit"
 	},
+	"dependencies": {
+		"@effected/files": "workspace:^"
+	},
 	"devDependencies": {
 		"@changesets/git": "4.0.2",
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
+		"@effected/memfs": "workspace:*",
 		"@effected/testing": "workspace:*",
 		"@types/node": "catalog:effected:build",
 		"effect": "catalog:effected",

@@ -32,6 +32,7 @@
 * Updated walker
 * Updated git
 * Updated pnpm
+* Updated Every git constructor and error path carries the redaction mask
 
 ## 2026-11-28
 

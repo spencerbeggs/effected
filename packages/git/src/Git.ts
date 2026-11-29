@@ -1,3 +1,4 @@
+import { AtomicFile } from "@effected/files";
 import {
 	Clock,
 	Config,
@@ -5,8 +6,10 @@ import {
 	DateTime,
 	Duration,
 	Effect,
+	FileSystem,
 	Layer,
 	Option,
+	Path,
 	PlatformError,
 	Result,
 	Schema,
@@ -269,6 +272,26 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * it verbatim when present.
 	 */
 	detail: Schema.optionalKey(Schema.String),
+	/**
+	 * Why a remote refused access, when git's stderr says so: `"authentication"`
+	 * (credentials were demanded and none were usable, a prompt included, since
+	 * every `Git` spawn runs with prompts disabled), `"not-found"` (the remote
+	 * answered that the repository does not exist) or `"unreachable"` (the host
+	 * could not be resolved, connected to or spoken TLS with). Absent for every
+	 * other failure, and for every member but `clone`, the fetch members,
+	 * `lsRemote`, `submoduleAdd` and `submoduleUpdate`.
+	 *
+	 * @remarks
+	 * A field rather than a new error class, so a `catchTag("GitCommandError")`
+	 * written before it existed still sees every failure it saw. It is read
+	 * from git's text under `LC_ALL=C`, so it is as good as git's wording: a
+	 * host that hides a private repository behind an authentication challenge
+	 * (GitHub does for an anonymous `https` request) reads as
+	 * `"authentication"`, and an unknown remote NAME reads as `"not-found"`,
+	 * because git prints the same `does not appear to be a git repository` for
+	 * both. A timeout and a spawn failure carry no `access`.
+	 */
+	access: Schema.optionalKey(Schema.Literals(["authentication", "not-found", "unreachable"])),
 }) {
 	/** Renders the invocation and its failure into a one-line message. */
 	override get message(): string {
@@ -523,6 +546,11 @@ type Classified =
 	| { readonly _tag: "nonFastForward" }
 	| { readonly _tag: "mergeConflict" }
 	| { readonly _tag: "dirtyWorktree" }
+	| {
+			readonly _tag: "sparseSet";
+			readonly leftBehind: ReadonlyArray<string>;
+			readonly untrackedDirectories: ReadonlyArray<string>;
+	  }
 	| { readonly _tag: "failure"; readonly error: GitCommandError };
 
 /**
@@ -535,9 +563,16 @@ type Classified =
  * degrade, `"tree"` enables the no-work-tree degrade, `"exitTwoAbsent"` enables
  * the silent-exit-2-is-absent degrade (`ls-remote --exit-code` found no match),
  * `"unsetAbsent"` enables the silent-exit-5-is-absent degrade (`config --unset`
- * of a key that was never set), `"generic"` enables none of them.
+ * of a key that was never set), `"clone"` skips the not-a-repository row (a
+ * clone needs no repository at `cwd`) and reads a missing `--branch` as an
+ * unknown ref, `"sparseList"` reads `this worktree is not sparse` as absent,
+ * `"sparseSet"` reads the paths a successful `sparse-checkout set` left behind
+ * off its warnings, `"generic"` enables none of them.
  */
 type ClassifyKind =
+	| "clone"
+	| "sparseList"
+	| "sparseSet"
 	| "show"
 	| "exitTwoAbsent"
 	| "unsetAbsent"
@@ -599,6 +634,119 @@ const NO_WORK_TREE_PATTERN = "must be run in a work tree";
 const matchesAny = (stderr: string, patterns: ReadonlyArray<string>): boolean =>
 	patterns.some((pattern) => stderr.includes(pattern));
 
+// A clone whose `--branch` the remote lacks: `fatal: Remote branch <b> not found
+// in upstream origin` (builtin/clone.c, probed against git 2.56). Scoped to the
+// `"clone"` kind.
+const CLONE_MISSING_BRANCH_PATTERN = "not found in upstream";
+
+// Sparse checkout is off: `sparse-checkout list` exits 128 with `fatal: this
+// worktree is not sparse` (builtin/sparse-checkout.c, probed against git 2.56).
+// Scoped to the `"sparseList"` kind.
+const NOT_SPARSE_PATTERN = "this worktree is not sparse";
+
+// The access-refusal rows, read only for a member that asks (`access: true` on
+// the run) and only once every shared row has passed. Unanchored like every
+// other row. Checked in this order, because an ssh failure always ends with
+// git's generic `Could not read from remote repository`, which no row matches.
+//
+// Authentication — credentials were demanded and none were usable:
+//  - `could not read Username for '<url>': terminal prompts disabled` and its
+//    Password twin: git's credential prompt under GIT_TERMINAL_PROMPT=0
+//    (prompt.c `git_prompt`, credential.c; reproduced against a loopback 401).
+//  - `Authentication failed for '<url>'`: an http 401 after credentials were
+//    sent (http.c `handle_curl_result`, HTTP_NOAUTH; reproduced the same way).
+//  - `Permission denied (`: OpenSSH's `Permission denied (publickey).`
+//    (sshconnect2.c). The parenthesis is load-bearing: a local EACCES reads
+//    `...: Permission denied` with none.
+const ACCESS_AUTHENTICATION_PATTERNS = [
+	"terminal prompts disabled",
+	"Authentication failed for",
+	"Permission denied (",
+];
+// Unreachable — no conversation with the host happened:
+//  - curl's messages behind git's `unable to access '<url>': ...` (http.c):
+//    `Could not resolve host`, `Could not resolve proxy`, `Failed to connect to`
+//    (reproduced against a closed loopback port), `Connection timed out`, and
+//    the TLS failures `SSL certificate problem`, `SSL_connect`,
+//    `server certificate verification failed` (gnutls) and `schannel:`.
+//  - OpenSSH: `ssh: Could not resolve hostname <h>` (ssh.c) and
+//    `ssh: connect to host <h> port <p>: <strerror>` (sshconnect.c), whose
+//    strerror is one of `Connection refused` (reproduced), `Operation timed
+//    out`, `Connection timed out`, `No route to host`, `Network is unreachable`.
+//  - the git:// transport: `unable to connect to <host>` and `unable to look up
+//    <host>` (connect.c).
+const ACCESS_UNREACHABLE_PATTERNS = [
+	"Could not resolve host",
+	"Could not resolve proxy",
+	"Could not resolve hostname",
+	"Failed to connect to",
+	"Connection refused",
+	"Connection timed out",
+	"Operation timed out",
+	"No route to host",
+	"Network is unreachable",
+	"unable to connect to",
+	"unable to look up",
+	"SSL certificate problem",
+	"SSL_connect",
+	"server certificate verification failed",
+	"schannel:",
+];
+// Not found — the host answered and there is no such repository:
+//  - `'<path>' does not appear to be a git repository`: the local and ssh
+//    transports' answer (connect.c, upload-pack; reproduced over file://).
+//  - `Repository not found`: GitHub's `remote: Repository not found.` over https
+//    and `ERROR: Repository not found.` over ssh (the server's own text).
+//  - `repository '<url>' not found` (http.c, an http 404) and `repository
+//    '<path>' does not exist` (builtin/clone.c and submodule--helper for a
+//    plain local path; reproduced): both need the `repository '` prefix, since
+//    `not found` and `does not exist` alone are ordinary words.
+const ACCESS_NOT_FOUND_PATTERNS = ["does not appear to be a git repository", "Repository not found"];
+const ACCESS_NOT_FOUND_QUOTED_SUFFIXES = ["' not found", "' does not exist"];
+
+/** The access refusal git's stderr reports, or `undefined` for any other failure. */
+const accessRefusal = (stderr: string): GitCommandError["access"] => {
+	if (matchesAny(stderr, ACCESS_AUTHENTICATION_PATTERNS)) return "authentication";
+	if (matchesAny(stderr, ACCESS_UNREACHABLE_PATTERNS)) return "unreachable";
+	if (
+		matchesAny(stderr, ACCESS_NOT_FOUND_PATTERNS) ||
+		(stderr.includes("repository '") && matchesAny(stderr, ACCESS_NOT_FOUND_QUOTED_SUFFIXES))
+	) {
+		return "not-found";
+	}
+	return undefined;
+};
+
+// The two warnings a successful `sparse-checkout set` prints instead of
+// refusing (unpack-trees.c and dir.c, probed against git 2.56): a header line
+// followed by one tab-indented raw path per tracked file left in place, and one
+// line per directory kept for its untracked files. Paths are printed raw, so a
+// path holding a newline cannot be told apart — the line-based parse
+// `submoduleStatus` already lives with.
+const LEFT_BEHIND_HEADER = "The following paths are not up to date and were left despite sparse patterns:";
+const UNTRACKED_PREFIX = "warning: directory '";
+const UNTRACKED_SUFFIX = "' contains untracked files, but is not in the sparse-checkout cone";
+
+/** The paths a successful `sparse-checkout set` reported leaving behind. */
+const parseSparseSetWarnings = (
+	stderr: string,
+): { readonly leftBehind: ReadonlyArray<string>; readonly untrackedDirectories: ReadonlyArray<string> } => {
+	const leftBehind: Array<string> = [];
+	const untrackedDirectories: Array<string> = [];
+	let inList = false;
+	for (const line of stderr.split("\n")) {
+		if (inList && line.startsWith("\t")) {
+			leftBehind.push(line.slice(1));
+			continue;
+		}
+		inList = line.endsWith(LEFT_BEHIND_HEADER);
+		if (line.startsWith(UNTRACKED_PREFIX) && line.endsWith(UNTRACKED_SUFFIX)) {
+			untrackedDirectories.push(line.slice(UNTRACKED_PREFIX.length, line.length - UNTRACKED_SUFFIX.length));
+		}
+	}
+	return { leftBehind, untrackedDirectories };
+};
+
 /**
  * Classifies one completed run (or spawn-level `PlatformError`) against
  * git's stderr taxonomy. Written once — every `Git` method funnels through
@@ -613,6 +761,7 @@ const classify = (
 	outcome: Collected | PlatformError.PlatformError,
 	kind: ClassifyKind,
 	maskExact: (text: string) => string = (text) => text,
+	access = false,
 ): Classified => {
 	// Exact strings first (they match a secret holding a quote or a space,
 	// which the token-wise shape masker splits on), then the shape backstop.
@@ -632,13 +781,21 @@ const classify = (
 	}
 	const { stdout, stderr, exitCode } = outcome;
 	if (exitCode === 0) {
-		return { _tag: "success", output: stdout };
+		return kind === "sparseSet"
+			? { _tag: "sparseSet", ...parseSparseSetWarnings(stderr) }
+			: { _tag: "success", output: stdout };
 	}
-	if (stderr.includes(NOT_A_REPOSITORY)) {
+	if (kind !== "clone" && stderr.includes(NOT_A_REPOSITORY)) {
 		return { _tag: "notARepository" };
 	}
 	if (matchesAny(stderr, UNKNOWN_REF_PATTERNS)) {
 		return { _tag: "unknownRef" };
+	}
+	if (kind === "clone" && stderr.includes(CLONE_MISSING_BRANCH_PATTERN)) {
+		return { _tag: "unknownRef" };
+	}
+	if (kind === "sparseList" && stderr.includes(NOT_SPARSE_PATTERN)) {
+		return { _tag: "absent" };
 	}
 	if (kind === "push" && stderr.includes("[rejected]") && matchesAny(stderr, PUSH_REJECTED_PATTERNS)) {
 		return { _tag: "nonFastForward" };
@@ -686,16 +843,25 @@ const classify = (
 	// Classified on the raw stderr above; stored masked, because git echoes a
 	// remote it could not parse — token included — and the stored stderr
 	// reaches `GitCommandError.message`, logs and spans.
+	const refusal = access ? accessRefusal(stderr) : undefined;
 	return {
 		_tag: "failure",
-		error: GitCommandError.make({ kind: "failed", args, cwd, exitCode, stderr: scrub(stderr) }),
+		error: GitCommandError.make({
+			kind: "failed",
+			args,
+			cwd,
+			exitCode,
+			stderr: scrub(stderr),
+			...(refusal !== undefined ? { access: refusal } : {}),
+		}),
 	};
 };
 
 /**
- * The typed failure for a successful git exit whose output this package could
- * not parse (an older git, an unexpected locale): the redacted argv, no stderr,
- * the `detail` saying what was unparseable.
+ * The typed failure for a successful git exit whose answer this package could
+ * not use: output it could not parse (an older git, an unexpected locale), or a
+ * file the answer named that could not be read or written (`info/exclude`).
+ * The redacted argv, no stderr, the `detail` saying what went wrong.
  */
 const unparseableOutput = (invocation: GitInvocation, cwd: string, detail: string): GitCommandError =>
 	new GitCommandError({ kind: "failed", args: invocation.redactedArgs, cwd, stderr: "", detail });
@@ -728,6 +894,7 @@ const runClassified = (
 	env: Record<string, string>,
 	unset: ReadonlyArray<string> = [],
 	inheritedConfigCount = 0,
+	access = false,
 ): Effect.Effect<Classified, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(Effect.service(CurrentRunOptions), (runOptions) => {
 		const args = invocation.redactedArgs;
@@ -752,7 +919,7 @@ const runClassified = (
 		return Effect.flatMap(Clock.currentTimeMillis, (started) =>
 			runCollected(command).pipe(
 				Effect.tap((collected) => entry(started, collected)),
-				Effect.map((collected) => classify(cwd, args, collected, kind, maskExact)),
+				Effect.map((collected) => classify(cwd, args, collected, kind, maskExact, access)),
 				Effect.catch((platformError) =>
 					Effect.as(entry(started, platformError), classify(cwd, args, platformError, kind, maskExact)),
 				),
@@ -1664,6 +1831,116 @@ const parseUpstream = (output: string, branchRef: string): Option.Option<Upstrea
 };
 
 /**
+ * How far two refs have diverged, from `git rev-list --left-right --count`.
+ *
+ * @remarks
+ * `ahead` counts the commits reachable from the left ref and not the right,
+ * `behind` the reverse, so `ahead === 0 && behind > 0` is a fast-forward of
+ * the left ref to the right one. In a shallow clone the counts stop at the
+ * shallow boundary.
+ *
+ * @public
+ */
+export class AheadBehind extends Schema.Class<AheadBehind>("AheadBehind")({
+	/** Commits on the left ref that the right ref lacks. */
+	ahead: Schema.Number,
+	/** Commits on the right ref that the left ref lacks. */
+	behind: Schema.Number,
+}) {}
+
+/** Parses `rev-list --left-right --count` output: two decimal counts joined by a tab. */
+const parseAheadBehind = (output: string): AheadBehind | undefined => {
+	const fields = (output.endsWith("\n") ? output.slice(0, -1) : output).split("\t");
+	if (fields.length !== 2 || !fields.every((field) => /^\d+$/.test(field))) return undefined;
+	return AheadBehind.make({ ahead: Number(fields[0]), behind: Number(fields[1]) });
+};
+
+/**
+ * The sparse-checkout state of one worktree, from `git sparse-checkout list`
+ * and `core.sparseCheckoutCone`.
+ *
+ * @remarks
+ * Sparse checkout off is `{ enabled: false, cone: false, patterns: [] }`, an
+ * answer rather than a failure. In cone mode (`cone: true`, git's default when
+ * `core.sparseCheckoutCone` is unset) `patterns` are the directories in the
+ * cone, as `sparse-checkout set --cone` takes them; otherwise they are the raw
+ * patterns `sparse-checkout set --no-cone` took. git prints them one per line
+ * and raw, so a pattern holding a newline cannot be read back.
+ *
+ * @public
+ */
+export class SparseCheckoutState extends Schema.Class<SparseCheckoutState>("SparseCheckoutState")({
+	/** Whether sparse checkout is on for the worktree. */
+	enabled: Schema.Boolean,
+	/** Whether the patterns are cone-mode directories; `false` when sparse checkout is off. */
+	cone: Schema.Boolean,
+	/** The directories (cone mode) or patterns in force, in git's order. */
+	patterns: Schema.Array(Schema.String),
+}) {}
+
+/**
+ * What a successful `git sparse-checkout set` left in the working tree outside
+ * the new patterns, read off git's warnings.
+ *
+ * @remarks
+ * `sparse-checkout set` never refuses: a tracked file with local changes
+ * outside the patterns is kept, and so is a directory holding untracked files,
+ * and git exits 0 with a warning. Both lists are empty when nothing was kept.
+ * Paths are as git printed them, raw and repository-relative.
+ *
+ * @public
+ */
+export class SparseCheckoutSetResult extends Schema.Class<SparseCheckoutSetResult>("SparseCheckoutSetResult")({
+	/** Tracked files left in place because they were not up to date (git's "left despite sparse patterns"). */
+	leftBehind: Schema.Array(Schema.String),
+	/** Directories left in place because they hold untracked files, each ending in `/`. */
+	untrackedDirectories: Schema.Array(Schema.String),
+}) {}
+
+/** git's boolean spellings for a config value (`git config --type=bool`). */
+const gitBoolean = (value: string): boolean => {
+	const normalized = value.trim().toLowerCase();
+	if (normalized === "true" || normalized === "yes" || normalized === "on") return true;
+	if (normalized === "false" || normalized === "no" || normalized === "off" || normalized === "") return false;
+	return /^-?\d+$/.test(normalized) && Number(normalized) !== 0;
+};
+
+/** An exclude file's lines with their `\n` or `\r\n` removed and a leading byte order mark dropped. */
+const excludeLines = (text: string): ReadonlyArray<string> => {
+	const body = text.startsWith("\uFEFF") ? text.slice(1) : text;
+	if (body === "") return [];
+	const lines = body.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+	// The empty string after a final line break is not a line.
+	return body.endsWith("\n") ? lines.slice(0, -1) : lines;
+};
+
+/**
+ * The patterns of an exclude file's text: every line but blank ones and `#`
+ * comments, its line break removed, a leading byte order mark dropped.
+ * Leading whitespace is kept, as git keeps it.
+ */
+const excludePatterns = (text: string): ReadonlyArray<string> =>
+	excludeLines(text).filter((line) => line.trim() !== "" && !line.startsWith("#"));
+
+/**
+ * The exclude file's text with `pattern` appended as its own line, or
+ * `undefined` when a line equal to `pattern` is already there.
+ *
+ * @remarks
+ * Everything already in the file is kept byte for byte. The new line ends
+ * with the file's own line break, `\r\n` when its first line break is one and
+ * `\n` otherwise, and a missing final line break is added first, so the
+ * pattern never fuses onto the last line.
+ */
+const appendExcludePattern = (text: string, pattern: string): string | undefined => {
+	if (excludeLines(text).includes(pattern)) return undefined;
+	const firstBreak = text.indexOf("\n");
+	const eol = firstBreak > 0 && text[firstBreak - 1] === "\r" ? "\r\n" : "\n";
+	const separator = text === "" || text === "\uFEFF" || text.endsWith("\n") ? "" : eol;
+	return `${text}${separator}${pattern}${eol}`;
+};
+
+/**
  * One index (staging area) entry, from `git ls-files --stage`.
  *
  * @remarks
@@ -1887,11 +2164,16 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 	 * `runFor` for a member that reaches a remote. Everything else spawns with
 	 * `BASE_ENV` alone — a member that never invokes ssh has no business
 	 * pinning an ssh command, and would pay the config read for nothing.
+	 *
+	 * `access` turns on the access-refusal rows for a member that documents
+	 * `GitCommandError.access`: `clone`, the fetch members, `lsRemote`,
+	 * `submoduleAdd` and `submoduleUpdate`. `push`, `pull`, `lfsFetch`,
+	 * `remoteHead` and the deepen rounds leave it off.
 	 */
-	const runForNetwork = (invocation: GitInvocation, cwd: string, kind: ClassifyKind) =>
+	const runForNetwork = (invocation: GitInvocation, cwd: string, kind: ClassifyKind, access = false) =>
 		Effect.gen(function* () {
 			const env = yield* resolveSshEnv(cwd);
-			return yield* runClassified(invocation, cwd, kind, env, [], ssh.configCount).pipe(
+			return yield* runClassified(invocation, cwd, kind, env, [], ssh.configCount, access).pipe(
 				Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
 			);
 		});
@@ -2415,6 +2697,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			}),
 			cwd,
 			"generic",
+			true,
 		);
 		switch (classified._tag) {
 			case "success":
@@ -2437,7 +2720,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		const remote = options?.remote ?? "origin";
 		yield* Effect.annotateCurrentSpan({ cwd });
 		yield* rejectOptionLikeRefs(cwd, [remote]);
-		const classified = yield* runForNetwork(GitCommand.fetchUnshallow(remote), cwd, "generic");
+		const classified = yield* runForNetwork(GitCommand.fetchUnshallow(remote), cwd, "generic", true);
 		switch (classified._tag) {
 			case "success":
 				return undefined;
@@ -2592,6 +2875,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			GitCommand.fetch(remote, options.ref, options.depth, tag, unshallow),
 			cwd,
 			"generic",
+			true,
 		);
 		switch (classified._tag) {
 			case "success":
@@ -2659,6 +2943,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			}),
 			cwd,
 			"generic",
+			true,
 		);
 		switch (classified._tag) {
 			case "success":
@@ -2676,16 +2961,30 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 
 	const submoduleAdd = Effect.fn("Git.submoduleAdd")(function* (
 		cwd: string,
-		options: { readonly url: string; readonly path: string; readonly depth?: number },
+		options: {
+			readonly url: string;
+			readonly path: string;
+			readonly depth?: number;
+			readonly branch?: string;
+			readonly name?: string;
+		},
 	) {
 		// The url is deliberately NOT annotated: a URL can embed userinfo, and
 		// span annotations carry stable identifiers only (the redaction policy).
 		yield* Effect.annotateCurrentSpan({ cwd, path: options.path });
 		yield* rejectNonNaturalNumber(cwd, "a submodule add depth", options.depth);
+		yield* rejectOptionLikeRefs(cwd, [
+			...(options.branch !== undefined ? [options.branch] : []),
+			...(options.name !== undefined ? [options.name] : []),
+		]);
 		const classified = yield* runForNetwork(
-			GitCommand.submoduleAdd(options.url, options.path, options.depth),
+			GitCommand.submoduleAdd(options.url, options.path, options.depth, {
+				...(options.branch !== undefined ? { branch: options.branch } : {}),
+				...(options.name !== undefined ? { name: options.name } : {}),
+			}),
 			cwd,
 			"generic",
+			true,
 		);
 		switch (classified._tag) {
 			case "success":
@@ -2708,10 +3007,13 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 	) {
 		yield* Effect.annotateCurrentSpan({ cwd, cone: options.cone });
 		yield* rejectOptionLikeRefs(cwd, patterns);
-		const classified = yield* runFor(GitCommand.sparseCheckoutSet(patterns, options.cone), cwd, "generic");
+		const classified = yield* runFor(GitCommand.sparseCheckoutSet(patterns, options.cone), cwd, "sparseSet");
 		switch (classified._tag) {
-			case "success":
-				return undefined;
+			case "sparseSet":
+				return SparseCheckoutSetResult.make({
+					leftBehind: classified.leftBehind,
+					untrackedDirectories: classified.untrackedDirectories,
+				});
 			case "notARepository":
 				return yield* Effect.fail(new NotARepositoryError({ cwd }));
 			case "unknownRef":
@@ -2738,6 +3040,166 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			() => undefined,
 			() => undefined,
 		);
+	});
+
+	const sparseCheckoutList = Effect.fn("Git.sparseCheckoutList")(function* (cwd: string) {
+		yield* Effect.annotateCurrentSpan({ cwd });
+		const listed = yield* runParsed(
+			"Git.sparseCheckoutList",
+			GitCommand.sparseCheckoutList(),
+			cwd,
+			"sparse-checkout",
+			"sparseList",
+			(output): ReadonlyArray<string> => output.split("\n").filter((line) => line !== ""),
+			() => undefined,
+		);
+		if (listed === undefined) {
+			return SparseCheckoutState.make({ enabled: false, cone: false, patterns: [] });
+		}
+		// Unset is cone mode: git's default since cone mode became the default.
+		const cone = yield* runParsed(
+			"Git.sparseCheckoutList",
+			GitCommand.configGet("core.sparseCheckoutCone"),
+			cwd,
+			"core.sparseCheckoutCone",
+			"quiet",
+			gitBoolean,
+			() => true,
+		);
+		return SparseCheckoutState.make({ enabled: true, cone, patterns: listed });
+	});
+
+	const clone = Effect.fn("Git.clone")(function* (
+		cwd: string,
+		options: {
+			readonly url: string;
+			readonly directory: string;
+			readonly depth?: number;
+			readonly branch?: string;
+			readonly noCheckout?: boolean;
+			readonly sparse?: boolean;
+			readonly filter?: string;
+		},
+	) {
+		// The url is deliberately NOT annotated: a URL can embed userinfo.
+		yield* Effect.annotateCurrentSpan({ cwd, directory: options.directory });
+		if (options.depth !== undefined) yield* rejectNonPositiveInteger(cwd, "a clone depth", options.depth);
+		yield* rejectOptionLikeRefs(cwd, options.branch !== undefined ? [options.branch] : []);
+		const classified = yield* runForNetwork(
+			GitCommand.clone(options.url, options.directory, {
+				...(options.depth !== undefined ? { depth: options.depth } : {}),
+				...(options.branch !== undefined ? { branch: options.branch } : {}),
+				...(options.noCheckout ? { noCheckout: true } : {}),
+				...(options.sparse ? { sparse: true } : {}),
+				...(options.filter !== undefined ? { filter: options.filter } : {}),
+			}),
+			cwd,
+			"clone",
+			true,
+		);
+		switch (classified._tag) {
+			case "success":
+				return undefined;
+			case "unknownRef":
+				return yield* Effect.fail(new UnknownRefError({ ref: options.branch ?? "HEAD", cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.clone: unexpected classification "${classified._tag}"`);
+		}
+	});
+
+	const aheadBehind = Effect.fn("Git.aheadBehind")(function* (cwd: string, left: string, right: string) {
+		yield* Effect.annotateCurrentSpan({ cwd, left, right });
+		yield* rejectOptionLikeRefs(cwd, [left, right]);
+		const invocation = GitCommand.aheadBehind(left, right);
+		const classified = yield* runFor(invocation, cwd, "generic");
+		switch (classified._tag) {
+			case "success": {
+				const counts = parseAheadBehind(classified.output);
+				return counts ?? (yield* Effect.fail(unparseableOutput(invocation, cwd, "unparseable rev-list counts")));
+			}
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "unknownRef":
+				return yield* Effect.fail(new UnknownRefError({ ref: `${left}...${right}`, cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.aheadBehind: unexpected classification "${classified._tag}"`);
+		}
+	});
+
+	/**
+	 * Where this checkout's `info/exclude` lives, absolute: git's
+	 * `--git-path` answer resolved against `cwd`. It differs from
+	 * `<cwd>/.git/info/exclude` in a linked worktree (the common directory)
+	 * and a submodule (`.git/modules/<name>` of the superproject).
+	 */
+	const infoExcludeFile = (cwd: string) =>
+		Effect.gen(function* () {
+			const invocation = GitCommand.gitPath("info/exclude");
+			const classified = yield* runFor(invocation, cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					break;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					// `--git-path` resolves no ref, so `unknownRef` cannot honestly arise.
+					return yield* Effect.die(`Git.infoExclude: unexpected classification "${classified._tag}"`);
+			}
+			// Only git's terminating newline goes: a directory may end in whitespace.
+			const answer = classified.output.endsWith("\n") ? classified.output.slice(0, -1) : classified.output;
+			if (answer === "" || answer.includes("\n")) {
+				return yield* Effect.fail(unparseableOutput(invocation, cwd, `unparseable --git-path answer: ${answer}`));
+			}
+			const path = yield* Path.Path;
+			return { invocation, file: path.resolve(cwd, answer) };
+		});
+
+	/** The exclude file's text, `""` when it does not exist; any other IO failure is a `GitCommandError`. */
+	const readExclude = (invocation: GitInvocation, cwd: string, file: string) =>
+		AtomicFile.readText(file).pipe(
+			Effect.map(({ text }) => text),
+			Effect.catch((error) =>
+				error.reason._tag === "NotFound"
+					? Effect.succeed("")
+					: Effect.fail(unparseableOutput(invocation, cwd, `could not read ${file}: ${error.message}`)),
+			),
+		);
+
+	const infoExcludeList = Effect.fn("Git.infoExcludeList")(function* (cwd: string) {
+		yield* Effect.annotateCurrentSpan({ cwd });
+		const { invocation, file } = yield* infoExcludeFile(cwd);
+		return excludePatterns(yield* readExclude(invocation, cwd, file));
+	});
+
+	const infoExcludeAdd = Effect.fn("Git.infoExcludeAdd")(function* (cwd: string, pattern: string) {
+		yield* Effect.annotateCurrentSpan({ cwd, pattern });
+		if (pattern.trim() === "" || pattern.includes("\n") || pattern.includes("\r") || pattern.startsWith("#")) {
+			return yield* Effect.fail(
+				new GitCommandError({
+					kind: "refused",
+					args: [pattern],
+					cwd,
+					stderr: "",
+					detail: `refused an exclude pattern that is not one pattern line: ${JSON.stringify(pattern)}`,
+				}),
+			);
+		}
+		const { invocation, file } = yield* infoExcludeFile(cwd);
+		const next = appendExcludePattern(yield* readExclude(invocation, cwd, file), pattern);
+		if (next === undefined) return false;
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		yield* fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(
+			Effect.andThen(AtomicFile.write(file, next)),
+			Effect.mapError((error) => unparseableOutput(invocation, cwd, `could not write ${file}: ${error.message}`)),
+		);
+		return true;
 	});
 
 	const lfsInstall = Effect.fn("Git.lfsInstall")(function* (cwd: string, options?: { readonly local?: boolean }) {
@@ -3416,9 +3878,11 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		absent?: () => A,
 		/** Whether this member reaches a remote and so needs the ssh pin resolved. */
 		network = false,
+		/** Whether a network member's failure is read for an access refusal. */
+		access = false,
 	) =>
 		Effect.gen(function* () {
-			const classified = yield* (network ? runForNetwork : runFor)(invocation, cwd, kind);
+			const classified = yield* network ? runForNetwork(invocation, cwd, kind, access) : runFor(invocation, cwd, kind);
 			switch (classified._tag) {
 				case "success":
 					return parse(classified.output);
@@ -3464,6 +3928,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			"generic",
 			parseLsRemote,
 			undefined,
+			true,
 			true,
 		);
 	});
@@ -3948,6 +4413,11 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		submoduleForeach,
 		sparseCheckoutSet,
 		sparseCheckoutDisable,
+		sparseCheckoutList,
+		clone,
+		aheadBehind,
+		infoExcludeList,
+		infoExcludeAdd,
 		lfsInstall,
 		lfsFetch,
 		remoteHead,
@@ -4143,6 +4613,11 @@ export interface GitShape {
 	 * `GitCommandError`, deliberately untolerated) — probe with `isShallow`
 	 * first. Combining it with `options.depth` is refused typed, pre-spawn,
 	 * exactly as git itself would reject the pair.
+	 *
+	 * A failure git reports as an access refusal carries
+	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
+	 * `"unreachable"`); every other failure leaves it unset. The run never
+	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
 	 */
 	readonly fetch: (
 		cwd: string,
@@ -4164,7 +4639,9 @@ export interface GitShape {
 	 *
 	 * `NotARepositoryError` from the tag attempt propagates immediately —
 	 * the plain form would fail identically. When both attempts fail, the
-	 * PLAIN fetch's error surfaces; the tag attempt's failure is discarded.
+	 * PLAIN fetch's error surfaces; the tag attempt's failure is discarded,
+	 * so an access refusal is read off the plain fetch's
+	 * `GitCommandError.access`, as `fetch` documents it.
 	 */
 	readonly fetchAny: (
 		cwd: string,
@@ -4179,6 +4656,11 @@ export interface GitShape {
 	 * Refuses an empty `options.refspecs` and any refspec (or remote) that
 	 * begins with `-`, as `GitCommandError` of kind `refused`, before any
 	 * spawn. Refspecs pass through verbatim.
+	 *
+	 * A failure git reports as an access refusal carries
+	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
+	 * `"unreachable"`); every other failure leaves it unset. The run never
+	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
 	 */
 	readonly fetchRefspecs: (
 		cwd: string,
@@ -4207,6 +4689,11 @@ export interface GitShape {
 	 * other fetch failure shape. The caller owns the guard: probe with
 	 * `isShallow` first and skip the fetch when the repository is already
 	 * complete.
+	 *
+	 * A failure git reports as an access refusal carries
+	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
+	 * `"unreachable"`); every other failure leaves it unset. The run never
+	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
 	 */
 	readonly fetchUnshallow: (
 		cwd: string,
@@ -4377,6 +4864,20 @@ export interface GitShape {
 	 * spelling. `options.remote` tracks the remote branch's tip instead of
 	 * the recorded sha; `options.recursive` descends into nested submodules;
 	 * `options.force` discards local changes in the submodule working tree.
+	 *
+	 * **`options.init` resets a submodule to its pin.** A submodule whose
+	 * checkout is ahead of the commit the superproject records is checked out
+	 * at that commit again, detached, with no warning: the commits stay in the
+	 * submodule's object database but `HEAD` no longer names them. It does not
+	 * restore a sparse selection either: a submodule cloned by `--init` (a
+	 * fresh clone of the superproject, say) checks out every path, whatever
+	 * sparse patterns an earlier checkout of it had, so reapply them with
+	 * `sparseCheckoutSet` in the submodule afterwards.
+	 *
+	 * A failure git reports as an access refusal carries
+	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
+	 * `"unreachable"`); every other failure leaves it unset. The run never
+	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
 	 */
 	readonly submoduleUpdate: (
 		cwd: string,
@@ -4393,13 +4894,45 @@ export interface GitShape {
 		},
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
-	 * Mutating: `git submodule add [--depth <n>] -- <url> <path>` —
+	 * Mutating: `git submodule add [-b <branch>] [--name <name>] [--depth <n>] -- <url> <path>` —
 	 * registers and initializes a new submodule at `options.path`, cloned
 	 * from `options.url`, optionally shallow.
+	 *
+	 * `options.branch` (`-b`) checks out and records the branch the submodule
+	 * tracks; `options.name` (`--name`) names its `.gitmodules` section and
+	 * `.git/modules/<name>` directory, which default to the path. A branch or
+	 * name beginning with `-` is refused typed before any spawn.
+	 *
+	 * A failure git reports as an access refusal carries
+	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
+	 * `"unreachable"`); every other failure leaves it unset. The run never
+	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   yield* git.submoduleAdd("/work/site", {
+	 *     url: "https://github.com/o/docs.git",
+	 *     path: "vendor/docs",
+	 *     branch: "main",
+	 *     name: "docs",
+	 *   });
+	 * });
+	 * ```
 	 */
 	readonly submoduleAdd: (
 		cwd: string,
-		options: { readonly url: string; readonly path: string; readonly depth?: number },
+		options: {
+			readonly url: string;
+			readonly path: string;
+			readonly depth?: number;
+			readonly branch?: string;
+			readonly name?: string;
+		},
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
 	 * `git submodule status [--recursive] [-- <paths>...]` — one
@@ -4492,13 +5025,32 @@ export interface GitShape {
 	/**
 	 * Mutating: `git sparse-checkout set (--cone | --no-cone) <patterns...>`
 	 * — rewrites which paths are checked out in the working tree to
-	 * `patterns`, in cone mode or full pattern mode per `options.cone`.
+	 * `patterns`, in cone mode or full pattern mode per `options.cone`, and
+	 * answers what it left behind as a {@link SparseCheckoutSetResult}.
+	 *
+	 * git never refuses here: a tracked file with local changes outside the
+	 * new patterns, and a directory holding untracked files, are both kept
+	 * with a warning and exit 0. The result lists them (`leftBehind`,
+	 * `untrackedDirectories`), so a caller can tell a clean reapply from one
+	 * that left paths on disk without running `status` first.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const result = yield* git.sparseCheckoutSet("/work/docs", ["guides", "api"], { cone: true });
+	 *   if (result.leftBehind.length > 0) yield* Effect.logWarning(`kept: ${result.leftBehind.join(", ")}`);
+	 * });
+	 * ```
 	 */
 	readonly sparseCheckoutSet: (
 		cwd: string,
 		patterns: ReadonlyArray<string>,
 		options: { readonly cone: boolean },
-	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
+	) => Effect.Effect<SparseCheckoutSetResult, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
 	 * Mutating: `git sparse-checkout disable` — restores every path to the
 	 * working tree, then clears `extensions.worktreeConfig` from the local
@@ -4507,6 +5059,168 @@ export interface GitShape {
 	readonly sparseCheckoutDisable: (
 		cwd: string,
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * `git sparse-checkout list` — the worktree's sparse-checkout state as a
+	 * {@link SparseCheckoutState}: whether sparse checkout is on, whether it
+	 * is in cone mode (`core.sparseCheckoutCone`, unset meaning cone), and the
+	 * directories or patterns in force.
+	 *
+	 * Sparse checkout off is the answer
+	 * `{ enabled: false, cone: false, patterns: [] }`, never a failure,
+	 * although git exits 128 with `this worktree is not sparse`. Compare
+	 * `patterns` with what a reapply would set to report it as a no-op.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const state = yield* git.sparseCheckoutList("/work/docs");
+	 *   return state.enabled && state.cone ? state.patterns : [];
+	 * });
+	 * ```
+	 */
+	readonly sparseCheckoutList: (
+		cwd: string,
+	) => Effect.Effect<SparseCheckoutState, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * Mutating: `git clone [--depth <n>] [--branch <b>] [--no-checkout] [--sparse] [--filter=<spec>] -- <url> <directory>`
+	 * — creates `options.directory` (relative to `cwd`, which need not be a
+	 * repository) as a clone of `options.url`.
+	 *
+	 * The literal `--` keeps `url` and `directory` positional. A `depth`
+	 * that is not a positive integer, and a `branch` beginning with `-`, are
+	 * refused typed before any spawn. A `branch` the remote lacks fails as
+	 * `UnknownRefError`. `url`'s embedded credential never reaches an error
+	 * value or a span.
+	 *
+	 * A failure git reports as an access refusal carries
+	 * `GitCommandError.access`: `"authentication"` when credentials were
+	 * demanded (the run never prompts: credentials, askpass and ssh
+	 * `BatchMode` are all pinned off, so a missing credential fails at once
+	 * instead of waiting for the timeout), `"not-found"` when the remote says
+	 * the repository does not exist, `"unreachable"` when the host could not
+	 * be resolved, connected to or spoken TLS with. Any other failure (a
+	 * `directory` that exists and is not empty, say) leaves it unset.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   yield* git
+	 *     .clone("/work", { url: "https://github.com/o/docs.git", directory: "docs", depth: 1, sparse: true })
+	 *     .pipe(
+	 *       Effect.catchTag("GitCommandError", (error) =>
+	 *         error.access !== undefined ? Effect.logWarning(`docs unavailable: ${error.access}`) : Effect.fail(error),
+	 *       ),
+	 *     );
+	 * });
+	 * ```
+	 */
+	readonly clone: (
+		cwd: string,
+		options: {
+			readonly url: string;
+			readonly directory: string;
+			readonly depth?: number;
+			readonly branch?: string;
+			readonly noCheckout?: boolean;
+			readonly sparse?: boolean;
+			readonly filter?: string;
+		},
+	) => Effect.Effect<void, GitCommandError | UnknownRefError>;
+	/**
+	 * `git rev-list --left-right --count <left>...<right>` — how far `left`
+	 * and `right` have diverged, as an {@link AheadBehind}: `ahead` commits on
+	 * `left` that `right` lacks, `behind` the reverse.
+	 *
+	 * A ref that does not resolve fails as `UnknownRefError` with `ref` set
+	 * to the `"left...right"` range label; a ref beginning with `-` is refused
+	 * typed before any spawn. It works in a shallow clone, counting up to the
+	 * shallow boundary, but a later `fetch` with a `depth` rewrites that
+	 * boundary, so counts taken across it are not comparable, and the merge
+	 * the counts promised can then fail as
+	 * `refusing to merge unrelated histories`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const { ahead, behind } = yield* git.aheadBehind("/work/docs", "HEAD", "origin/main");
+	 *   return ahead === 0 && behind > 0 ? "fast-forward" : ahead === 0 ? "current" : "diverged";
+	 * });
+	 * ```
+	 */
+	readonly aheadBehind: (
+		cwd: string,
+		left: string,
+		right: string,
+	) => Effect.Effect<AheadBehind, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * The patterns in the checkout's `info/exclude`: every line but blank
+	 * lines and `#` comments, in file order, with line breaks removed. A file
+	 * that does not exist yet is the empty list.
+	 *
+	 * The file is the one `git rev-parse --git-path info/exclude` names from
+	 * `cwd`, which is not `<cwd>/.git/info/exclude` in a linked worktree (it
+	 * is the common directory's) or a submodule (it is under the
+	 * superproject's `.git/modules/`). Reading it needs `FileSystem` and
+	 * `Path`, the only `Git` members whose `R` is not `never`; a failed read
+	 * is a `GitCommandError` with `detail`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   return yield* git.infoExcludeList("/work/site"); // ["vendor/docs/"]
+	 * });
+	 * ```
+	 */
+	readonly infoExcludeList: (
+		cwd: string,
+	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError, FileSystem.FileSystem | Path.Path>;
+	/**
+	 * Mutating: appends `pattern` to the checkout's `info/exclude` as its own
+	 * line, unless a line equal to it is already there. Answers `true` when
+	 * it wrote the line and `false` when the file already had it, so calling
+	 * it twice is the same as calling it once.
+	 *
+	 * The file is resolved as `infoExcludeList` resolves it. The existing
+	 * content, a byte order mark and the file's line breaks (`\r\n` or `\n`)
+	 * are kept; `info/` is created when absent, and the file is replaced
+	 * atomically (a temp file and a rename, through `@effected/files`'
+	 * `AtomicFile`), following a symbolic link at the file. A pattern that is
+	 * blank, spans lines or begins with `#` (a comment line, which
+	 * `infoExcludeList` would never report; escape it as `\#`) is refused
+	 * typed before any IO. Nothing serializes two writers of the same file.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const added = yield* git.infoExcludeAdd("/work/site", "vendor/docs/");
+	 *   return added ? "excluded" : "already excluded";
+	 * });
+	 * ```
+	 */
+	readonly infoExcludeAdd: (
+		cwd: string,
+		pattern: string,
+	) => Effect.Effect<boolean, GitCommandError | NotARepositoryError, FileSystem.FileSystem | Path.Path>;
 	/**
 	 * Mutating: `git lfs install [--local]` — installs the LFS filter, into the
 	 * repository's own config when `options.local` is true.
@@ -4844,6 +5558,11 @@ export interface GitShape {
 	 * one tag exists, pass it qualified (`refs/tags/<tag>`) or compare each
 	 * entry's `LsRemoteEntry.shortName` exactly; this is the bug
 	 * `@changesets/git` 4.0.2 fixed in `remoteTagExists`.
+	 *
+	 * A failure git reports as an access refusal carries
+	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
+	 * `"unreachable"`); every other failure leaves it unset. The run never
+	 * prompts: credentials, askpass and ssh `BatchMode` are all pinned off.
 	 */
 	readonly lsRemote: (
 		cwd: string,
@@ -5253,7 +5972,7 @@ const notStubbed = (method: string) => () =>
  * then names the duration actually used.
  *
  * That ceiling is per run, not per member call. The network-touching members
- * (`lsRemote`, `remoteHead`, `fetch`, `fetchRefspecs`, `fetchUnshallow`, `push`, `pull`,
+ * (`clone`, `lsRemote`, `remoteHead`, `fetch`, `fetchRefspecs`, `fetchUnshallow`, `push`, `pull`,
  * `submoduleAdd`, `submoduleUpdate`, `lfsFetch`, and `commitsThatAdd` for each deepen round)
  * first resolve their ssh command with up to two concurrent local `git config` reads, each
  * bounded separately, so their worst case is 60 s (`commitsThatAdd` 60 s per deepen round);
@@ -5463,6 +6182,11 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		submoduleForeach: notStubbed("submoduleForeach"),
 		sparseCheckoutSet: notStubbed("sparseCheckoutSet"),
 		sparseCheckoutDisable: notStubbed("sparseCheckoutDisable"),
+		sparseCheckoutList: notStubbed("sparseCheckoutList"),
+		clone: notStubbed("clone"),
+		aheadBehind: notStubbed("aheadBehind"),
+		infoExcludeList: notStubbed("infoExcludeList"),
+		infoExcludeAdd: notStubbed("infoExcludeAdd"),
 		lfsInstall: notStubbed("lfsInstall"),
 		lfsFetch: notStubbed("lfsFetch"),
 		remoteHead: notStubbed("remoteHead"),

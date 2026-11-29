@@ -9,6 +9,7 @@
  */
 
 export {
+	AheadBehind,
 	BranchEntry,
 	CommitInfo,
 	CommitLogEntry,
@@ -30,6 +31,8 @@ export {
 	NotARepositoryError,
 	RefEntry,
 	ShallowHistoryError,
+	SparseCheckoutSetResult,
+	SparseCheckoutState,
 	StashEntry,
 	StatusEntry,
 	type StatusRenderOptions,

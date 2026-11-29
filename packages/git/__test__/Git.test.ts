@@ -3552,7 +3552,7 @@ describe("Git — remaining tiers (round 2)", () => {
 			}),
 		);
 
-		// Each of the seven members that reaches a remote must route through
+		// Each member that reaches a remote must route through
 		// `runForNetwork`. Nothing else pins that: a member reverted to `runFor`
 		// still passes its own tests, which only assert argv, and the vanished
 		// probe is invisible to them because `withoutSshProbe` swallows it by
@@ -3564,6 +3564,8 @@ describe("Git — remaining tiers (round 2)", () => {
 			{ name: "lsRemote", call: (git) => git.lsRemote(cwd, "ssh://git@example.invalid/x.git") },
 			{ name: "fetch", call: (git) => git.fetch(cwd, { ref: "main", remote: "origin" }) },
 			{ name: "fetchUnshallow", call: (git) => git.fetchUnshallow(cwd, { remote: "origin" }) },
+			{ name: "fetchRefspecs", call: (git) => git.fetchRefspecs(cwd, { refspecs: ["main"] }) },
+			{ name: "clone", call: (git) => git.clone(cwd, { url: "ssh://git@example.invalid/x.git", directory: "x" }) },
 			{ name: "push", call: (git) => git.push(cwd, { remote: "origin", refspec: "main" }) },
 			{ name: "pull", call: (git) => git.pull(cwd, { remote: "origin", ref: "main" }) },
 			{
