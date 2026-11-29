@@ -34,7 +34,15 @@ import type {
 } from "./ConfigDependencyHooks.js";
 import { ConfigDependencyHooks } from "./ConfigDependencyHooks.js";
 import type { Catalogs } from "./internal/catalogs.js";
-import { inlineCatalogs, merge, normalize, rangeOf } from "./internal/catalogs.js";
+import {
+	catalogSectionProblem,
+	defaultCatalogOf,
+	inlineCatalogs,
+	merge,
+	normalize,
+	rangeOf,
+	readPackageMap,
+} from "./internal/catalogs.js";
 import { isStringRecord } from "./internal/guards.js";
 import { importerVersionsOf } from "./internal/importerVersions.js";
 import { findLayerRoot } from "./internal/layerRoot.js";
@@ -223,7 +231,12 @@ export class CatalogSet extends Schema.Class<CatalogSet>("CatalogSet")({
 	}
 }
 
-/** The `catalog` / `catalogs` blocks of a parsed pnpm-workspace document. */
+/**
+ * The `catalog` / `catalogs` blocks of a parsed pnpm-workspace document, the
+ * default catalog read in either of pnpm 12's forms: the plain map, or the
+ * section holding it under `entries` (whose `mode`, `defaultSaveTarget` and
+ * `unused` are dropped here; they never change a resolution).
+ */
 const catalogBlocksOf = (
 	document: unknown,
 ): {
@@ -233,7 +246,7 @@ const catalogBlocksOf = (
 	if (document === null || typeof document !== "object") return {};
 	const raw = document as Record<string, unknown>;
 	return {
-		catalog: raw.catalog as Record<string, string> | undefined,
+		catalog: defaultCatalogOf(raw.catalog) as Record<string, string> | undefined,
 		catalogs: raw.catalogs as Record<string, Record<string, string>> | undefined,
 	};
 };
@@ -394,8 +407,18 @@ const manifestCatalogBlocks = (
  */
 const validatePnpmWorkspaceCatalogs = (document: unknown): Effect.Effect<void, CatalogAssemblyError> => {
 	if (!Predicate.isObject(document)) return Effect.void;
+	// pnpm 12's section form (`catalog: { entries, mode, defaultSaveTarget,
+	// unused }`): validate the options as pnpm does, then hold the nested map to
+	// the same rules as the plain form. Read flat, its `entries` and `mode`
+	// would be packages.
+	const catalog = readPackageMap(document.catalog, "entries");
+	const problem = catalog.section ? catalogSectionProblem(catalog.options) : undefined;
+	if (problem !== undefined) return Effect.fail(malformed("catalog", "catalog", problem));
 	return Effect.asVoid(
-		validatedCatalogBlocks(document.catalog, document.catalogs, { catalog: "catalog", catalogs: "catalogs" }),
+		validatedCatalogBlocks(catalog.map, document.catalogs, {
+			catalog: catalog.section ? "catalog.entries" : "catalog",
+			catalogs: "catalogs",
+		}),
 	);
 };
 

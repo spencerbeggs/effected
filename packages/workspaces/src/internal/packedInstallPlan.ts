@@ -8,6 +8,7 @@ import { PackageJsonFormat } from "@effected/package-json";
 import { Predicate, Result } from "effect";
 import type { PackageManagerName } from "../PackageManagerName.js";
 import type { WorkspacePackage } from "../WorkspacePackage.js";
+import { overrideRulesOf } from "./catalogs.js";
 import { RUNTIME_DEPENDENCY_FIELDS } from "./dependencyFields.js";
 
 /** Variables that carry the PARENT run's context into a child package manager. */
@@ -274,7 +275,8 @@ export const binConflict = (
 const BARE_NAME = /^(?:@[^/@\s>]+\/)?[^/@\s>]+$/;
 
 /**
- * The `file:` entries of a parsed `pnpm-workspace.yaml`'s `overrides:` map,
+ * The `file:` entries of a parsed `pnpm-workspace.yaml`'s `overrides:` map
+ * (the plain map, or pnpm 12's section form with the map under `rules`),
  * name to the path after `file:` (relative paths are the caller's to resolve,
  * against the workspace root, as pnpm does). Entries that are not strings,
  * not `file:`, or keyed by anything but a bare package name are skipped, and
@@ -284,8 +286,11 @@ const BARE_NAME = /^(?:@[^/@\s>]+\/)?[^/@\s>]+$/;
  */
 export const fileOverridesOf = (document: unknown): Record<string, string> => {
 	const out: Record<string, string> = Object.create(null);
-	if (!Predicate.isObject(document) || !Predicate.isObject(document.overrides)) return out;
-	for (const [name, spec] of Object.entries(document.overrides)) {
+	if (!Predicate.isObject(document)) return out;
+	// pnpm 12 also takes the section form `overrides: { rules, unused }`.
+	const rules = overrideRulesOf(document.overrides);
+	if (!Predicate.isObject(rules)) return out;
+	for (const [name, spec] of Object.entries(rules)) {
 		if (name === "__proto__") continue;
 		if (typeof spec === "string" && spec.startsWith("file:") && BARE_NAME.test(name)) out[name] = spec.slice(5);
 	}

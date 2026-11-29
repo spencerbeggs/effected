@@ -48,10 +48,10 @@ sources:
     resource: ../../packages/workspaces/__test__/e2e/PackedInstall.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-22T03:59:52Z
+  at: 2026-11-29T17:29:33Z
 x-okfit-integrity:
   generated:
-    body: 62931cad0b02e516
+    body: e5ca21e22e9992b0
 ---
 
 # @effected/workspaces/testing: the repo-shape checks
@@ -674,7 +674,7 @@ a package name to a publish-ready package directory, which is `npm pack`ed,
 or to a `.tgz`, which is used as it is; a relative path resolves against the
 workspace root. `workspaceOverrides: true` also takes every bare-name
 `"<name>": "file:<path>"` entry of the root `pnpm-workspace.yaml`'s
-`overrides:`, and an explicit `overrides` entry wins over one read there.
+`overrides:` (the plain map, or pnpm 12's `{ rules, unused }` section), and an explicit `overrides` entry wins over one read there.
 Each supplied package joins `result.tarballs` after the closure, sorted by
 name, and every consumer steers it to its tarball through the same override
 field as the closure, so the closure's transitive references install it

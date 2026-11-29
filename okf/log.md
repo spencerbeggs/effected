@@ -33,6 +33,8 @@
 * Updated git
 * Updated pnpm
 * Updated Every git constructor and error path carries the redaction mask
+* Updated @effected/workspaces catalogs and the config-dependency seam
+* Updated @effected/workspaces/testing: the repo-shape checks
 
 ## 2026-11-28
 
