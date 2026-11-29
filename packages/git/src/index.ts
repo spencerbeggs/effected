@@ -61,6 +61,8 @@ export {
 	GitRemote,
 	type GitRemoteForm,
 	GitRemoteIdentity,
+	type GitRemoteIdentityOptions,
+	type GitRemoteParseIdentityOptions,
 	GitRemotePath,
 	GitRemoteScp,
 	GitRemoteTransport,

@@ -471,3 +471,167 @@ describe("GitRemote.identity and equals", () => {
 		assert.isFalse(GitRemote.equals(local, parsed("https://github.com/o/n")));
 	});
 });
+
+describe("GitRemote.parseIdentity", () => {
+	const okfit = { defaultHost: "github.com", foldCase: "always" } as const;
+	const key = (text: string, options?: Parameters<typeof GitRemote.parseIdentity>[1]): Option.Option<string> =>
+		GitRemote.parseIdentity(text, options);
+
+	it("reproduces okfit's RepoIdentity table under okfit's options (#1480)", () => {
+		const rows: ReadonlyArray<readonly [string, string | undefined]> = [
+			["owner/name", "github.com/owner/name"],
+			["Owner/Name", "github.com/owner/name"],
+			["github.com/Owner/Name", "github.com/owner/name"],
+			["example.com/Foo/Bar", "example.com/foo/bar"],
+			["[::1]/a/b", "[::1]/a/b"],
+			["https://Example.com/Foo/Bar.git", "example.com/foo/bar"],
+			["git@example.com:Foo/Bar", "example.com/foo/bar"],
+			["ssh://git@example.com:2222/Foo/Bar.git", "example.com/foo/bar"],
+			// The single-segment rejection is okfit's own check on the result.
+			["https://example.com/a", "example.com/a"],
+			["https://[::1]:8080/a/b", "[::1]/a/b"],
+			["git@github.com:O/N.git", "github.com/o/n"],
+		];
+		for (const [text, expected] of rows) {
+			assert.deepStrictEqual(key(text, okfit), expected === undefined ? Option.none() : Option.some(expected), text);
+		}
+	});
+
+	it("leaves the default unchanged: no shorthand, known-hosts folding, remotes as identity reads them", () => {
+		assert.isTrue(Option.isNone(key("owner/name")));
+		assert.isTrue(Option.isNone(key("Owner/Name")));
+		assert.deepStrictEqual(key("https://Example.com/Foo/Bar.git"), Option.some("example.com/Foo/Bar"));
+		assert.deepStrictEqual(key("git@example.com:Foo/Bar"), Option.some("example.com/Foo/Bar"));
+		assert.deepStrictEqual(key("ssh://git@example.com:2222/Foo/Bar.git"), Option.some("example.com/Foo/Bar"));
+		assert.deepStrictEqual(key("https://example.com/a"), Option.some("example.com/a"));
+		assert.deepStrictEqual(key("example.com/Foo/Bar"), Option.some("example.com/Foo/Bar"));
+		assert.deepStrictEqual(key("github.com/Owner/Name"), Option.some("github.com/owner/name"));
+		assert.deepStrictEqual(key("[::1]/a/b"), Option.some("[::1]/a/b"));
+		// identity itself is unchanged without options.
+		assert.deepStrictEqual(
+			GitRemote.identity(parsed("https://Example.com/Foo/Bar")),
+			Option.some("example.com/Foo/Bar"),
+		);
+	});
+
+	it("gives a remote exactly what identity gives, with the same foldCase", () => {
+		for (const raw of [
+			"https://Example.com/Foo/Bar.git",
+			"git@GitHub.com:O/N.git",
+			"persistent::https://tok@h.example/A/B",
+			"file:///srv/r.git",
+			"zz://h/o/n",
+		]) {
+			for (const options of [undefined, { foldCase: "always" } as const, { foldCase: "known-hosts" } as const]) {
+				assert.deepStrictEqual(key(raw, options), GitRemote.identity(parsed(raw), options), raw);
+			}
+		}
+	});
+
+	it("folds every host's path under foldCase always, on identity too", () => {
+		assert.deepStrictEqual(
+			GitRemote.identity(parsed("https://Git.Example.com/Team/Repo"), { foldCase: "always" }),
+			Option.some("git.example.com/team/repo"),
+		);
+		assert.deepStrictEqual(
+			GitRemote.identity(parsed("https://Git.Example.com/Team/Repo"), { foldCase: "known-hosts" }),
+			Option.some("git.example.com/Team/Repo"),
+		);
+	});
+
+	it("reads shorthand only with a defaultHost, on that host, with subgroups", () => {
+		assert.deepStrictEqual(
+			key("group/sub/repo", { defaultHost: "gitlab.com" }),
+			Option.some("gitlab.com/group/sub/repo"),
+		);
+		assert.deepStrictEqual(key("o/n.git/", { defaultHost: "GitHub.com" }), Option.some("github.com/o/n"));
+		assert.deepStrictEqual(
+			key("Team/Repo", { defaultHost: "git.example.com" }),
+			Option.some("git.example.com/Team/Repo"),
+		);
+		assert.deepStrictEqual(key("o/n", { defaultHost: "www.github.com" }), Option.some("github.com/o/n"));
+		// A dotless host written scheme-less is shorthand: the documented blind spot.
+		assert.deepStrictEqual(
+			key("localhost/o/n", { defaultHost: "github.com" }),
+			Option.some("github.com/localhost/o/n"),
+		);
+	});
+
+	it("drops www. and .git on scheme-less hosts as on remotes", () => {
+		assert.deepStrictEqual(key("www.github.com/O/N.git"), Option.some("github.com/o/n"));
+		assert.deepStrictEqual(key("www.example.com/o/n/"), Option.some("www.example.com/o/n"));
+	});
+
+	it("is none for hostile or unclean text, whatever the options", () => {
+		const none = [
+			"",
+			" ",
+			"/srv/repo.git",
+			"//host/o/n",
+			"./a/b",
+			"../a/b",
+			"a..b/o/n",
+			".example.com/o/n",
+			"example.com./o/n",
+			"example.com",
+			"example.com/",
+			"example.com/.git",
+			" github.com/o/n",
+			"github.com/o/n ",
+			"github.com/o n",
+			"own er/name",
+			"owner/na\tme",
+			"owner/name\n",
+			"owner/na\u0000me",
+			"owner/na\u007fme",
+			"u@example.com/o/n",
+			"owner/n@me",
+			"owner/name?x=1",
+			"owner/name#frag",
+			"example.com/o/n?tok=1",
+			"example.com/o//n",
+			"example.com/o/../n",
+			"example.com/./n",
+			"owner/../name",
+			"owner//name",
+			"[::1]/a/../b",
+			"[::1]/",
+			"[]/a/b",
+			"[a[b]/c/d",
+			"[::1]x/a/b",
+			"ext::ssh host %S",
+		];
+		for (const text of none) {
+			for (const options of [undefined, okfit, { defaultHost: "github.com" } as const]) {
+				assert.isTrue(Option.isNone(key(text, options)), JSON.stringify(text));
+			}
+		}
+	});
+
+	it("gives none for every shorthand when defaultHost is not a clean host", () => {
+		for (const defaultHost of ["", "git@github.com", "github.com/x", "a b", "h:22", "h?x", "h#x"]) {
+			assert.isTrue(Option.isNone(key("owner/name", { defaultHost })), defaultHost);
+		}
+	});
+
+	it("round-trips: a key fed back in gives the key back under the same options", () => {
+		const inputs = [
+			"owner/name",
+			"Group/Sub/Repo",
+			"github.com/Owner/Name",
+			"example.com/Foo/Bar",
+			"[::1]/a/b",
+			"https://Example.com/Foo/Bar.git",
+			"git@example.com:Foo/Bar",
+			"ssh://git@[::1]:2222/A/b:c",
+			"https://h.example/a:b/c",
+		];
+		for (const options of [undefined, okfit, { defaultHost: "gitlab.com" } as const, { foldCase: "always" } as const]) {
+			for (const text of inputs) {
+				const first = key(text, options);
+				if (Option.isNone(first)) continue;
+				assert.deepStrictEqual(key(first.value, options), first, `${text} ${JSON.stringify(options)}`);
+			}
+		}
+	});
+});
