@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T16:06:36Z
+  at: 2026-11-29T16:29:59Z
 x-okfit-integrity:
   generated:
-    body: ed8c5b486b202d22
+    body: 60150cab7b6a07e0
 ---
 
 # git
@@ -472,8 +472,9 @@ git remotes (#1480): a URL, scp or transport form gives exactly `identity`'s
 answer; `[host]/path` and a scheme-less `host/path` whose first segment holds a
 `.`, `:` or bracket read as host plus path, so a key fed back in gives the same
 key; anything else is `owner/name` shorthand on `defaultHost`, and `none`
-without one. A scheme-less host with an empty dot label gives `none` and never
-falls back to shorthand. Accepted limit: a dotless host written without a
+without one. A host with an empty dot label (`.`, `a..b`, `x.com.`) gives
+`none` from every form, URL included, so every key round-trips; a scheme-less
+one never falls back to shorthand. Accepted limit: a dotless host written without a
 scheme (`localhost/o/n`) reads as shorthand, so such keys do not round-trip
 through text. A single-segment path is accepted; rejecting it is the caller's
 rule.

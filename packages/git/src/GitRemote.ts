@@ -373,12 +373,22 @@ const hasForbiddenChar = (text: string): boolean => {
 	return false;
 };
 
-/** A host is a bracketed literal with no `/` or nested bracket, or a name with no `/`, `:` or bracket. */
+/**
+ * A host is a bracketed literal with no `/` or nested bracket, or a name with
+ * no `/`, `:` or bracket and no empty dot-separated label, so `.`, `..`,
+ * `a..b`, `.x.com` and `x.com.` are refused.
+ */
 const isIdentityHost = (host: string): boolean => {
 	if (host === "" || hasForbiddenChar(host) || host.includes("/")) return false;
 	const bracketed = host.length > 2 && host.startsWith("[") && host.endsWith("]");
 	const name = bracketed ? host.slice(1, -1) : host;
-	return !name.includes("[") && !name.includes("]") && (bracketed || !name.includes(":"));
+	if (name.includes("[") || name.includes("]")) return false;
+	if (bracketed) return true;
+	if (name.includes(":")) return false;
+	for (const label of name.split(".")) {
+		if (label === "") return false;
+	}
+	return true;
 };
 
 /** The lowercased host, a known forge's `www.` dropped. */
@@ -458,20 +468,6 @@ const identityOf = (
 const looksLikeHost = (segment: string): boolean =>
 	segment.includes(".") || segment.includes(":") || segment.includes("[") || segment.includes("]");
 
-/**
- * A scheme-less host must be an identity host, and an unbracketed one must
- * also have no empty dot-separated label, so `.`, `..` and `a..b` (a relative
- * path's first segment, or a typo) are refused rather than read as a host.
- */
-const isSchemelessHost = (host: string): boolean => {
-	if (!isIdentityHost(host)) return false;
-	if (host.startsWith("[")) return true;
-	for (const label of host.split(".")) {
-		if (label === "") return false;
-	}
-	return true;
-};
-
 /** The identity of scheme-less text: `host/path`, or a shorthand path on `defaultHost`. */
 const schemelessIdentity = (
 	text: string,
@@ -481,7 +477,7 @@ const schemelessIdentity = (
 	const first = slash === -1 ? text : text.slice(0, slash);
 	if (looksLikeHost(first)) {
 		// A host with no path (`example.com`) is none, never a shorthand.
-		return slash !== -1 && isSchemelessHost(first) ? identityOf(first, text.slice(slash + 1), options) : Option.none();
+		return slash !== -1 && isIdentityHost(first) ? identityOf(first, text.slice(slash + 1), options) : Option.none();
 	}
 	// A shorthand. A leading `/` is an absolute local path, never `owner/name`.
 	if (first === "" || options?.defaultHost === undefined) return Option.none();
@@ -664,6 +660,9 @@ export class GitRemote {
 	 * - a path form, or a URL whose scheme is not on the list;
 	 * - an empty host, or a host holding `/`, an unbracketed `:`, or a bracket
 	 *   other than an outer `[...]` pair;
+	 * - an unbracketed host with an empty dot-separated label (`.`, `a..b`,
+	 *   `.x.com`, `x.com.`), so every key a URL gives feeds back into
+	 *   {@link GitRemote.parseIdentity} as the same key;
 	 * - a host or path holding whitespace, a control character, `?`, `#` or `@`,
 	 *   so a query, a fragment or an scp form's password text (git reads
 	 *   `u:s3cret@h:r` as host `u`, path `s3cret@h:r`) never reaches the key;
@@ -754,7 +753,7 @@ export class GitRemote {
 		if (text.startsWith("[")) {
 			const close = text.indexOf("]");
 			if (close !== -1 && text[close + 1] === "/") {
-				return isSchemelessHost(text.slice(0, close + 1))
+				return isIdentityHost(text.slice(0, close + 1))
 					? identityOf(text.slice(0, close + 1), text.slice(close + 2), options)
 					: Option.none();
 			}

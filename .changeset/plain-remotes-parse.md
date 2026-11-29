@@ -26,3 +26,7 @@ A first segment with no `.`, `:` or bracket reads as a shorthand owner, so write
 ### Fold path case on every host
 
 `GitRemote.identity` and `parseIdentity` take `foldCase: "always"` to lowercase the path on every host. The default, `"known-hosts"`, folds only on `github.com`, `gitlab.com` and `bitbucket.org`, so existing identity results are unchanged.
+
+## Bug Fixes
+
+- `GitRemote.identity` gives `none` for a host with an empty dot label, such as `https://./x` or `https://a..b/o/n`, instead of a key that `parseIdentity` would refuse.

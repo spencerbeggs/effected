@@ -354,6 +354,21 @@ describe("GitRemote.parse — the input is not trimmed (#1137)", () => {
 describe("GitRemote.identity and equals", () => {
 	const identity = (raw: string): Option.Option<string> => GitRemote.identity(parsed(raw));
 
+	it("gives none for a host with an empty dot label", () => {
+		for (const form of [
+			"https://./x",
+			"https://../x/y",
+			"https://a..b/x/y",
+			"https://.example.com/x/y",
+			"https://example.com./x/y",
+			"ssh://git@a..b/x/y",
+			"git@a..b:x/y",
+		]) {
+			assert.isTrue(Option.isNone(identity(form)), form);
+		}
+		assert.deepStrictEqual(identity("https://[::1]/a/b"), Option.some("[::1]/a/b"));
+	});
+
 	it("gives one key for the HTTPS, ssh-URL and scp forms of one repository", () => {
 		const forms = [
 			"https://github.com/o/n.git",

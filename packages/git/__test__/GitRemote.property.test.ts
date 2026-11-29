@@ -270,9 +270,10 @@ describe("GitRemote.parseIdentity — round trip and totality, generated", () =>
 			if (host === "" || segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
 				return false;
 			}
-			// A dotless host re-reads as a shorthand owner: the documented blind spot. A host with an
-			// empty dot label (`.`, `a..b`) is one identity accepts from a URL but scheme-less text refuses.
-			if (!host.startsWith("[") && (!host.includes(".") || host.split(".").includes(""))) return true;
+			// No identity host carries an empty dot label (`.`, `a..b`, `x.com.`).
+			if (!host.startsWith("[") && host.split(".").includes("")) return false;
+			// A dotless host re-reads as a shorthand owner: the documented blind spot.
+			if (!host.startsWith("[") && !host.includes(".")) return true;
 			const again = GitRemote.parseIdentity(id, options);
 			return Option.isSome(again) && again.value === id;
 		},
