@@ -1040,7 +1040,9 @@ export class GitCommand {
 	 * `userinfo@` credential in `remote` is masked in
 	 * {@link GitInvocation.redactedArgs}. An annotated tag advertises two
 	 * entries: `refs/tags/<name>` (the tag object) and `refs/tags/<name>^{}`
-	 * (the peeled commit).
+	 * (the peeled commit). A pattern matches the end of a refname at a `/`,
+	 * so a bare tag name also matches a scoped tag ending in it; qualify it as
+	 * `refs/tags/<tag>` to match that tag alone.
 	 */
 	static readonly lsRemote = (
 		remote: string,

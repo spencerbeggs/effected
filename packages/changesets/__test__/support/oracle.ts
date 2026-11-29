@@ -24,12 +24,18 @@ export const sibling = async <A>(name: string): Promise<A> => {
  * `@changesets/parse`, found the way `@changesets/read` (one of those
  * dependencies) finds it: from beside `@changesets/read`.
  */
-export const loadParse = async (): Promise<(contents: string) => { releases: unknown; summary: string }> => {
+export interface OracleChangeset {
+	readonly releases: ReadonlyArray<{ readonly name: string; readonly type: string }>;
+	readonly summary: string;
+	readonly metadata?: Record<string, unknown>;
+}
+
+export const loadParse = async (): Promise<(contents: string) => OracleChangeset> => {
 	const readDir = realpathSync(join(getReleasePlanDir, "..", "read"));
 	const dir = join(readDir, "..", "parse");
 	const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { exports: { ".": string } };
 	const module = (await import(pathToFileURL(join(dir, manifest.exports["."])).href)) as {
-		parseChangesetFile: (contents: string) => { releases: unknown; summary: string };
+		parseChangesetFile: (contents: string) => OracleChangeset;
 	};
 	return module.parseChangesetFile;
 };

@@ -4838,6 +4838,12 @@ export interface GitShape {
 	 * hand the entries to `LsRemoteEntry.nearMatches` for a suggestion (the
 	 * monorepo-prefixed-tag case, `effect@<ref>`). `remote` may be a URL; an
 	 * embedded credential never surfaces in an error value.
+	 *
+	 * git matches each pattern against the END of a refname at a `/`, so a
+	 * bare `pkg@1.0.0` also lists `refs/tags/@scope/pkg@1.0.0`. To ask whether
+	 * one tag exists, pass it qualified (`refs/tags/<tag>`) or compare each
+	 * entry's `LsRemoteEntry.shortName` exactly; this is the bug
+	 * `@changesets/git` 4.0.2 fixed in `remoteTagExists`.
 	 */
 	readonly lsRemote: (
 		cwd: string,

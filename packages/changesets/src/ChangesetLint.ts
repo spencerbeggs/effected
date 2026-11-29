@@ -5,7 +5,7 @@ import type {
 	MarkdownLintOptions,
 } from "@effected/markdown-lint";
 import { LintRule, MarkdownLint } from "@effected/markdown-lint";
-import { readFrontMatter } from "./internal/frontMatter.js";
+import { nameProblem, readFrontMatter } from "./internal/frontMatter.js";
 
 const RELEASE_TYPES: ReadonlySet<unknown> = new Set(["major", "minor", "patch", "none"]);
 
@@ -46,11 +46,12 @@ const packageName = LintRule.make({
 	tags: [...TAGS],
 	check: (context, report) => {
 		for (const entry of entriesOf(context)) {
-			if (entry.name.trim() !== "") continue;
+			const problem = nameProblem(entry.name);
+			if (problem === undefined) continue;
 			report(
 				context.diagnostic({
 					at: entry.at,
-					detail: `${JSON.stringify(entry.name)} is not a package name: a key must name a package.`,
+					detail: `${JSON.stringify(entry.name)} is not a package name: ${problem}.`,
 				}),
 			);
 		}
@@ -113,13 +114,16 @@ export interface ChangesetLintOptions extends MarkdownLintOptions {
  * The rules, named in their own scheme: `CF` for changeset front matter.
  *
  * - `CF001` `changeset-front-matter`: the file is not empty, has a front
- *   matter block between `---` lines, the block is YAML, and a non-empty
- *   value is a mapping. The block is found with `@changesets/parse`'s own
- *   pattern, which allows leading whitespace and does not require the block
- *   at the start of the file.
+ *   matter block between `---` lines, the block is YAML, its value is empty
+ *   (`null`) or a mapping, and an `_` metadata block, when present, is a
+ *   mapping. The block is found with `@changesets/parse`'s own pattern, which
+ *   allows leading whitespace and does not require the block at the start of
+ *   the file. A scalar such as `false` or `0` is refused, as
+ *   `@changesets/parse` refuses it.
  * - `CF002` `changeset-package-name`: every key is a package name, which
- *   `@changesets/parse` checks only as not blank, and neither does this: an
- *   npm-name check would refuse files changesets accepts.
+ *   `@changesets/parse` checks only as non-empty and at most 214 characters,
+ *   and neither does this check more: an npm-name check would refuse files
+ *   changesets accepts. `_` is the metadata block, never a package.
  * - `CF003` `changeset-release-type`: every value is `major`, `minor`,
  *   `patch` or `none`.
  * - `CF004` `changeset-known-package`, from
@@ -127,7 +131,8 @@ export interface ChangesetLintOptions extends MarkdownLintOptions {
  *   workspace. It runs only when the names are given.
  *
  * An empty front matter and an empty summary are both legal: they are what
- * `changeset add --empty` writes. `CF002` to `CF004` read only a front
+ * `changeset add --empty` writes. The `_` block holds arbitrary metadata a
+ * changelog module reads; no rule looks inside it. `CF002` to `CF004` read only a front
  * matter `CF001` accepts, so a broken block is reported once.
  * `__test__/ChangesetLint.test.ts` holds the defaults to `@changesets/parse`:
  * a file it parses fails none of them, and a file it refuses fails one.
@@ -144,7 +149,7 @@ export interface ChangesetLintOptions extends MarkdownLintOptions {
  * @public
  */
 export class ChangesetLint {
-	/** `CF001`: a front matter block of YAML, a mapping when not empty. */
+	/** `CF001`: a front matter block of YAML, a mapping when not empty, with `_` a mapping when present. */
 	static readonly frontMatter: LintRuleType = frontMatter;
 	/** `CF002`: every key names a package. */
 	static readonly packageName: LintRuleType = packageName;
@@ -168,7 +173,7 @@ export class ChangesetLint {
 			tags: [...TAGS],
 			check: (context, report) => {
 				for (const entry of entriesOf(context)) {
-					if (entry.name.trim() === "" || known.has(entry.name)) continue;
+					if (nameProblem(entry.name) !== undefined || known.has(entry.name)) continue;
 					report(
 						context.diagnostic({
 							at: entry.at,

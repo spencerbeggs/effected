@@ -1,4 +1,3 @@
-import type { PnpmSettingsError } from "@effected/pnpm";
 import { PnpmSettings } from "@effected/pnpm";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 

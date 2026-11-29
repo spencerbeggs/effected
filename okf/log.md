@@ -14,6 +14,7 @@
 * Updated @effected/yaml
 * Updated config-file
 * Updated package-json
+* Updated @effected/changesets
 
 ## 2026-11-28
 

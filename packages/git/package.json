@@ -30,7 +30,7 @@
 		"types:check": "tsc --noEmit"
 	},
 	"devDependencies": {
-		"@changesets/git": "4.0.1",
+		"@changesets/git": "4.0.2",
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/testing": "workspace:*",

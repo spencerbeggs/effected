@@ -88,14 +88,14 @@ const changelogs = (root: string): Record<string, string> => {
 
 /**
  * A changelog module that writes into each line what it was given: the
- * options, and each updated dependency's `dir` and `packageJson`. It is written into the copy
+ * options, each changeset's `_` metadata, and each updated dependency's `dir` and `packageJson`. It is written into the copy
  * and loaded by both sides, so `changelogOpts`, `dir` and the manifest are compared too,
  * which `@changesets/changelog-git` never prints.
  */
 const ECHO_MODULE = `export default {
-	getReleaseLine: (changeset, type, opts) => "- " + type + " " + changeset.id + " opts=" + JSON.stringify(opts),
+	getReleaseLine: (changeset, type, opts) => "- " + type + " " + changeset.id + " opts=" + JSON.stringify(opts) + " metadata=" + JSON.stringify(changeset.metadata),
 	getDependencyReleaseLine: (changesets, deps, opts) =>
-		deps.map((d) => "- dep " + d.name + "@" + d.newVersion + " dir=" + d.dir + " relativeDir=" + d.relativeDir + " opts=" + JSON.stringify(opts) + " packageJson=" + JSON.stringify(d.packageJson)).join("\\n"),
+		deps.map((d) => "- dep " + d.name + "@" + d.newVersion + " dir=" + d.dir + " relativeDir=" + d.relativeDir + " opts=" + JSON.stringify(opts) + " packageJson=" + JSON.stringify(d.packageJson) + " changesetMetadata=" + JSON.stringify(changesets.map((c) => [c.id, "metadata" in c, c.metadata ?? null]))).join("\\n"),
 };
 `;
 
@@ -237,6 +237,7 @@ const fixtures = [
 	"range-edits-gated",
 	"changelog-gates",
 	"changelog-gates-pre",
+	"changeset-metadata",
 ];
 
 describe("Changelog against @changesets/apply-release-plan with @changesets/changelog-git", () => {
@@ -308,6 +309,23 @@ describe("Changelog against @changesets/apply-release-plan with @changesets/chan
 			assert.include(
 				theirs["packages/b/CHANGELOG.md"] ?? "",
 				`- dep a@0.24.0 dir=${join(root, "packages/a")} relativeDir=packages/a opts=null`,
+			);
+		}),
+	);
+
+	it.effect("a changeset's _ block reaches getReleaseLine and getDependencyReleaseLine as metadata", () =>
+		Effect.gen(function* () {
+			const { mine, theirs } = yield* compare("changeset-metadata", {}, "echo");
+			assert.deepStrictEqual(mine, theirs);
+			// Copied from the oracle's run with the echo module.
+			const a = theirs["packages/a/CHANGELOG.md"] ?? "";
+			assert.include(a, '- minor one opts=null metadata={"pr":1337,"author":"someone-else","nested":{"list":[1,2]}}');
+			assert.include(a, "- patch two opts=null metadata=undefined");
+			const b = theirs["packages/b/CHANGELOG.md"] ?? "";
+			assert.include(b, "- patch three opts=null metadata={}");
+			assert.include(
+				b,
+				'changesetMetadata=[["one",true,{"pr":1337,"author":"someone-else","nested":{"list":[1,2]}}],["two",false,null]]',
 			);
 		}),
 	);

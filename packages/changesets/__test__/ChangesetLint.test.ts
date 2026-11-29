@@ -11,6 +11,7 @@ import type { LintDiagnostic, MarkdownlintRule } from "@effected/markdown-lint";
 import { LintRule, MarkdownlintAdapter } from "@effected/markdown-lint";
 import { Option } from "effect";
 import { ChangesetLint } from "../src/ChangesetLint.js";
+import { frontMatterCorpus as corpus } from "./support/frontMatterCorpus.js";
 import { loadParse } from "./support/oracle.js";
 
 // The markdownlint @effected/markdown-lint pins for its own host test: this
@@ -45,50 +46,6 @@ const hosted = async (text: string, rules: ReadonlyArray<LintRule>) => {
 
 const ids = (findings: ReadonlyArray<LintDiagnostic>) =>
 	findings.map((d) => [d.ruleNames[1] ?? "", d.lineNumber] as const);
-
-/**
- * Inputs chosen for the edges of `@changesets/parse`: what it accepts that a
- * stricter reader would not (leading whitespace, text before the block, an
- * empty or falsy block, an empty summary, any non-blank key), and each way
- * it refuses a file.
- */
-const corpus: ReadonlyArray<readonly [string, string]> = [
-	["a release", '---\n"@scope/a": minor\n"b": patch\n---\n\nA change.\n'],
-	["changeset add --empty", "---\n---\n"],
-	["an empty block with a summary", "---\n---\n\nNothing released.\n"],
-	["an empty summary", "---\na: patch\n---\n"],
-	["none", "---\na: none\n---\n\nNamed, not released.\n"],
-	["leading blank lines", "\n\n---\na: patch\n---\n\nX.\n"],
-	["leading spaces before the fence", "  ---\na: patch\n---\n\nX.\n"],
-	["text before the block", "Intro.\n---\na: patch\n---\n\nX.\n"],
-	["a false value", "---\nfalse\n---\n\nX.\n"],
-	["a null value", "---\nnull\n---\n\nX.\n"],
-	["a zero value", "---\n0\n---\n\nX.\n"],
-	["an uppercase name", "---\nMyPackage: patch\n---\n\nX.\n"],
-	["a numeric key", "---\n1: patch\n---\n\nX.\n"],
-	["a comment in the block", "---\n# releases\na: patch # why\n---\n\nX.\n"],
-	["CRLF line endings", "---\r\na: patch\r\n---\r\n\r\nX.\r\n"],
-	["a byte order mark", "﻿---\na: patch\n---\n\nX.\n"],
-	["single-quoted values", "---\n'a': 'minor'\n---\n\nX.\n"],
-	["a flow mapping", "---\n{ a: patch, b: minor }\n---\n\nX.\n"],
-	["an empty file", ""],
-	["whitespace only", "  \n\n"],
-	["no front matter", "Just text.\n"],
-	["an unterminated block", "---\na: patch\n\nX.\n"],
-	["invalid YAML", "---\na: [patch\n---\n\nX.\n"],
-	["a sequence", "---\n- a\n- b\n---\n\nX.\n"],
-	["a string value", "---\nhello\n---\n\nX.\n"],
-	["a blank key", '---\n"": patch\n---\n\nX.\n'],
-	["a whitespace key", '---\n" ": patch\n---\n\nX.\n'],
-	["an unknown release type", "---\na: major2\n---\n\nX.\n"],
-	["an uppercase release type", "---\na: Patch\n---\n\nX.\n"],
-	["a numeric release type", "---\na: 1\n---\n\nX.\n"],
-	["a null release type", "---\na:\n---\n\nX.\n"],
-	["a nested release type", "---\na:\n  type: patch\n---\n\nX.\n"],
-	["a release type past 2^53", '---\n"@a/b": 9007199254740993\n---\n\nX.\n'],
-	["a release type nesting a value past 2^53", "---\na: [9007199254740993]\n---\n\nX.\n"],
-	["one bad release among good ones", "---\na: patch\nb: huge\nc: minor\n---\n\nX.\n"],
-];
 
 const golden: { readonly cases: ReadonlyArray<{ readonly id: number; readonly markdown: string }> } = JSON.parse(
 	readFileSync(
@@ -157,6 +114,19 @@ describe("ChangesetLint", () => {
 	it("reports each bad entry on its own line, and a broken block once", () => {
 		assert.deepStrictEqual(ids(ChangesetLint.lint("---\na: patch\nb: huge\nc: minor\n---\n\nX.\n")), [["CF003", 3]]);
 		assert.deepStrictEqual(ids(ChangesetLint.lint("---\na: [patch\n---\n\nX.\n")), [["CF001", 1]]);
+	});
+
+	it("reports a _ block that is not a mapping as CF001 on its line, and never checks _ as a package", () => {
+		assert.deepStrictEqual(ids(ChangesetLint.lint("---\na: minor\n_: hi\n---\n\nX.\n")), [["CF001", 3]]);
+		const withMetadata = "---\na: minor\n_:\n  pr: 1\n---\n\nX.\n";
+		assert.deepStrictEqual(ids(ChangesetLint.lint(withMetadata)), []);
+		assert.deepStrictEqual(ids(ChangesetLint.lint(withMetadata, { packages: ["a"] })), []);
+	});
+
+	it("reports a name past 214 characters as CF002, and leaves it to CF002 when the workspace is given", () => {
+		const text = `---\na: patch\n${"b".repeat(215)}: patch\n---\n\nX.\n`;
+		assert.deepStrictEqual(ids(ChangesetLint.lint(text)), [["CF002", 3]]);
+		assert.deepStrictEqual(ids(ChangesetLint.lint(text, { packages: ["a"] })), [["CF002", 3]]);
 	});
 
 	it("reports a release type YAML decodes as a bigint instead of throwing on it", () => {

@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { Effect, FileSystem, Path, PlatformError, Result, Schema } from "effect";
 import { ReleaseType } from "./BumpType.js";
-import { ChangesetFile } from "./ChangesetFile.js";
+import { ChangesetFile, ChangesetMetadata } from "./ChangesetFile.js";
 import { ChangesetParseError } from "./errors.js";
 import type { Consumption, Ledger } from "./Ledger.js";
 import { normalizeProjectDir } from "./Ledger.js";
@@ -21,6 +21,11 @@ export class PendingChangeset extends Schema.Class<PendingChangeset>("PendingCha
 	releases: Schema.ReadonlyMap(Schema.String, ReleaseType),
 	/** The markdown after the front matter, trimmed as `@changesets/parse` trims it. */
 	summary: Schema.String,
+	/**
+	 * The front matter's `_` block, which `@changesets/read` passes on as
+	 * `metadata` and a changelog module reads; absent when the file has none.
+	 */
+	metadata: Schema.optionalKey(ChangesetMetadata),
 }) {
 	/**
 	 * The changeset's id, as `@changesets/read` gives it: `file` without
@@ -72,11 +77,7 @@ const filterByConsumption = (
 			}),
 		);
 		if (releases.size === 0) continue;
-		out.push(
-			releases.size === changeset.releases.size
-				? changeset
-				: PendingChangeset.make({ file: changeset.file, releases, summary: changeset.summary }),
-		);
+		out.push(releases.size === changeset.releases.size ? changeset : PendingChangeset.make({ ...changeset, releases }));
 	}
 	return out;
 };
@@ -97,8 +98,7 @@ const withFile = (file: string, error: ChangesetParseError): ChangesetParseError
 const toPending = (file: string, text: string): Result.Result<PendingChangeset, ChangesetParseError> =>
 	Result.match(ChangesetFile.parseSync(text), {
 		onFailure: (error) => Result.fail(withFile(file, error)),
-		onSuccess: (parsed) =>
-			Result.succeed(PendingChangeset.make({ file, releases: parsed.releases, summary: parsed.summary })),
+		onSuccess: (parsed) => Result.succeed(PendingChangeset.make({ ...parsed, file })),
 	});
 
 const nodeErrorTag = (code: unknown): PlatformError.SystemErrorTag => {

@@ -30,7 +30,7 @@ export {
 	VersionType,
 } from "./Changelog.js";
 export { ChangesetConfig } from "./ChangesetConfig.js";
-export { ChangesetFile, ParsedChangeset } from "./ChangesetFile.js";
+export { ChangesetFile, ChangesetMetadata, ParsedChangeset } from "./ChangesetFile.js";
 export type { VersioningErrorCode } from "./errors.js";
 export {
 	AmbiguousPackageError,
