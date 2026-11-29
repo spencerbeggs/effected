@@ -217,17 +217,30 @@ export class ChangesetFile {
 	 * @param text - The file contents.
 	 * @returns A `Result` of the parsed changeset or a {@link ChangesetParseError}.
 	 */
+	static parseResult(text: string): Result.Result<ParsedChangeset, ChangesetParseError> {
+		return parseText(text);
+	}
+
+	/**
+	 * Parse a changeset synchronously; the same function as {@link ChangesetFile.parseResult}.
+	 *
+	 * @deprecated Use {@link ChangesetFile.parseResult}, the kit's spelling of a synchronous `Result` primitive.
+	 * Scheduled for removal in a later minor.
+	 *
+	 * @param text - The file contents.
+	 * @returns A `Result` of the parsed changeset or a {@link ChangesetParseError}.
+	 */
 	static parseSync(text: string): Result.Result<ParsedChangeset, ChangesetParseError> {
 		return parseText(text);
 	}
 
 	/**
-	 * Parse a changeset; the `Effect` form of {@link ChangesetFile.parseSync}.
+	 * Parse a changeset; the `Effect` form of {@link ChangesetFile.parseResult}.
 	 *
 	 * @param text - The file contents.
 	 */
 	static readonly parse = Effect.fn("ChangesetFile.parse")((text: string) =>
-		Effect.fromResult(ChangesetFile.parseSync(text)),
+		Effect.fromResult(ChangesetFile.parseResult(text)),
 	);
 
 	/**
@@ -237,7 +250,7 @@ export class ChangesetFile {
 	 *
 	 * @remarks
 	 * The text is what `@changesets/write` writes for the same releases and
-	 * summary, and {@link ChangesetFile.parseSync} reads it back as given: the
+	 * summary, and {@link ChangesetFile.parseResult} reads it back as given: the
 	 * same releases in the same order, the summary trimmed, and the same
 	 * metadata. An empty `releases` writes `---` twice, as
 	 * `changeset add --empty` does, and an empty summary writes nothing after

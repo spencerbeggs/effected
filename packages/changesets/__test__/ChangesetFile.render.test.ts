@@ -13,7 +13,7 @@ const render = (changeset: ChangesetFileInput): string => {
 };
 
 const parsed = (text: string): ParsedChangeset => {
-	const read = ChangesetFile.parseSync(text);
+	const read = ChangesetFile.parseResult(text);
 	if (Result.isFailure(read)) throw new Error(read.failure.message);
 	return read.success;
 };
@@ -140,7 +140,7 @@ describe("ChangesetFile.renderResult over the parser's corpus", async () => {
 	// Every corpus file the parser accepts, parsed, rendered and parsed again, reads the same; and the
 	// oracle reads the rendered text as it reads the original.
 	for (const [label, text] of frontMatterCorpus) {
-		const first = ChangesetFile.parseSync(text);
+		const first = ChangesetFile.parseResult(text);
 		if (Result.isFailure(first)) continue;
 		it(`round-trips ${label}`, () => {
 			const rendered = render(first.success);

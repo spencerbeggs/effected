@@ -12,7 +12,7 @@ describe("the front matter reader on unclosed whitespace runs", () => {
 		Growth.assertOrder(
 			(count) => {
 				const text = `---${"\n ".repeat(count)}x`;
-				return () => ChangesetFile.parseSync(text);
+				return () => ChangesetFile.parseResult(text);
 			},
 			{ from: 20_000, order: 1 },
 		);
@@ -22,7 +22,7 @@ describe("the front matter reader on unclosed whitespace runs", () => {
 		Growth.assertOrder(
 			(count) => {
 				const text = `${" ".repeat(count)}x`;
-				return () => ChangesetFile.parseSync(text);
+				return () => ChangesetFile.parseResult(text);
 			},
 			{ from: 20_000, order: 1 },
 		);

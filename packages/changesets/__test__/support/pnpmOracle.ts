@@ -124,7 +124,7 @@ const toPackage = (root: string, relativePath: string): WorkspacePackage | undef
 };
 
 const parseChangeset = (file: string, text: string): PendingChangeset => {
-	const parsed = ChangesetFile.parseSync(text);
+	const parsed = ChangesetFile.parseResult(text);
 	if (Result.isFailure(parsed)) throw new Error(`${file}: ${parsed.failure.message}`);
 	return PendingChangeset.make({ file, releases: parsed.success.releases, summary: parsed.success.summary });
 };

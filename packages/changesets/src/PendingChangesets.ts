@@ -96,7 +96,7 @@ const withFile = (file: string, error: ChangesetParseError): ChangesetParseError
 	new ChangesetParseError({ reason: error.reason, file, ...(error.line === undefined ? {} : { line: error.line }) });
 
 const toPending = (file: string, text: string): Result.Result<PendingChangeset, ChangesetParseError> =>
-	Result.match(ChangesetFile.parseSync(text), {
+	Result.match(ChangesetFile.parseResult(text), {
 		onFailure: (error) => Result.fail(withFile(file, error)),
 		onSuccess: (parsed) => Result.succeed(PendingChangeset.make({ ...parsed, file })),
 	});
