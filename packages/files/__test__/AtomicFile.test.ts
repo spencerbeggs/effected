@@ -1388,7 +1388,7 @@ describe("AtomicFile.checkConfined", () => {
 				const verdict = yield* AtomicFile.checkConfined(target, { confineTo: ROOT });
 				// An absent target also says where it would land: the same path.
 				const absent = label === "an absent file" ? { wouldResolve: target } : {};
-				assert.deepStrictEqual(verdict, { _tag: "Confined", path: target, ...absent });
+				assert.deepStrictEqual(verdict, { _tag: "Confined", path: target, root: ROOT, ...absent });
 				yield* AtomicFile.write(target, "new", { confineTo: ROOT });
 				const volume = yield* MemoryFileSystem.Volume;
 				assert.strictEqual(volume.text(target), "new");
@@ -1399,7 +1399,8 @@ describe("AtomicFile.checkConfined", () => {
 	it.effect("a target through a symlinked root answers the root's real path", () =>
 		Effect.gen(function* () {
 			const verdict = yield* AtomicFile.checkConfined("/alias/sub/config.json", { confineTo: "/alias" });
-			assert.deepStrictEqual(verdict, { _tag: "Confined", path: NESTED, wouldResolve: NESTED });
+			// root is the root's real path, not the alias the caller passed.
+			assert.deepStrictEqual(verdict, { _tag: "Confined", path: NESTED, root: ROOT, wouldResolve: NESTED });
 		}).pipe(
 			Effect.provide(
 				MemoryFileSystem.layerWithPath({
@@ -1413,7 +1414,7 @@ describe("AtomicFile.checkConfined", () => {
 	it.effect('with links: "replace", a link at the target is confined, as the write replaces it', () =>
 		Effect.gen(function* () {
 			const verdict = yield* AtomicFile.checkConfined("/root/linked.json", { confineTo: ROOT, links: "replace" });
-			assert.deepStrictEqual(verdict, { _tag: "Confined", path: "/root/linked.json" });
+			assert.deepStrictEqual(verdict, { _tag: "Confined", path: "/root/linked.json", root: ROOT });
 			yield* AtomicFile.write("/root/linked.json", "new", { confineTo: ROOT, links: "replace" });
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.text("/root/linked.json"), "new");

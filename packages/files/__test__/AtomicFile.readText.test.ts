@@ -480,7 +480,7 @@ describe("AtomicFile.checkReadable", () => {
 		it.effect(`links: "resolve", ${label}: Confined at the real path the read reads`, () =>
 			Effect.gen(function* () {
 				const verdict = yield* AtomicFile.checkReadable(target, { confineTo: ROOT, links: "resolve" });
-				assert.deepStrictEqual(verdict, { _tag: "Confined", path: real });
+				assert.deepStrictEqual(verdict, { _tag: "Confined", path: real, root: ROOT });
 			}).pipe(Effect.provide(layer)),
 		);
 	}
@@ -546,7 +546,7 @@ describe("AtomicFile.checkReadable", () => {
 		Effect.gen(function* () {
 			const options = { confineTo: ROOT, links: "resolve" } as const;
 			const verdict = yield* AtomicFile.checkReadable("/root/c/alias.md", options);
-			assert.deepStrictEqual(verdict, { _tag: "Confined", path: "/root/a/one.md" });
+			assert.deepStrictEqual(verdict, { _tag: "Confined", path: "/root/a/one.md", root: ROOT });
 			assert.strictEqual(
 				yield* readRefusal("/root/c/alias.md", options),
 				`the target resolved to /root/a/one.md for the read and to ${ESCAPE} after it`,
@@ -612,14 +612,35 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 			Effect.map((error) => (error.reason._tag === "PermissionDenied" ? error.reason.description : error.reason._tag)),
 		);
 
-	for (const [label, target, wouldResolve] of [
-		["a plain absent file", "/root/missing.json", "/root/missing.json"],
-		["an absent file under an in-root linked directory", "/root/alias/new.json", "/root/inner/new.json"],
-		["an absent deep tail of several missing segments", "/root/a/b/c/new.json", "/root/a/b/c/new.json"],
-		["an absent deep tail under an in-root linked directory", "/root/alias/x/y.json", "/root/inner/x/y.json"],
-		["a dangling link pointing inside the root", "/root/in-dangling.json", "/root/inner/later.json"],
-		["a relative dangling link pointing inside the root", "/root/rel-dangling.json", "/root/inner/rel.json"],
-		["a missing file under a dangling directory link inside the root", "/root/gone/x.json", "/root/inner/gone/x.json"],
+	// The fourth column is the dangling link the walk followed, when it followed one.
+	for (const [label, target, wouldResolve, danglingLink] of [
+		["a plain absent file", "/root/missing.json", "/root/missing.json", undefined],
+		["an absent file under an in-root linked directory", "/root/alias/new.json", "/root/inner/new.json", undefined],
+		["an absent deep tail of several missing segments", "/root/a/b/c/new.json", "/root/a/b/c/new.json", undefined],
+		[
+			"an absent deep tail under an in-root linked directory",
+			"/root/alias/x/y.json",
+			"/root/inner/x/y.json",
+			undefined,
+		],
+		[
+			"a dangling link pointing inside the root",
+			"/root/in-dangling.json",
+			"/root/inner/later.json",
+			"/root/in-dangling.json",
+		],
+		[
+			"a relative dangling link pointing inside the root",
+			"/root/rel-dangling.json",
+			"/root/inner/rel.json",
+			"/root/rel-dangling.json",
+		],
+		[
+			"a missing file under a dangling directory link inside the root",
+			"/root/gone/x.json",
+			"/root/inner/gone/x.json",
+			"/root/gone",
+		],
 	] as const) {
 		it.effect(`links: "resolve", ${label}: Absent where it would land, and the read fails NotFound`, () =>
 			Effect.gen(function* () {
@@ -627,17 +648,23 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 					_tag: "Absent",
 					wouldResolve,
 					root: ROOT,
+					...(danglingLink === undefined ? {} : { danglingLink }),
 				});
 				assert.strictEqual(yield* readOutcome(target), "NotFound");
 			}).pipe(Effect.provide(layer)),
 		);
 	}
 
-	for (const [label, target, wouldResolve] of [
-		["an absent file under a directory linking out", "/root/escape/new.json", "/outside/new.json"],
-		["an absent deep tail under a directory linking out", "/root/escape/a/b.json", "/outside/a/b.json"],
-		["a dangling link pointing outside the root", "/root/out-dangling.json", "/outside/later.json"],
-		["an absent file outside the root", "/elsewhere/new.json", "/elsewhere/new.json"],
+	for (const [label, target, wouldResolve, danglingLink] of [
+		["an absent file under a directory linking out", "/root/escape/new.json", "/outside/new.json", undefined],
+		["an absent deep tail under a directory linking out", "/root/escape/a/b.json", "/outside/a/b.json", undefined],
+		[
+			"a dangling link pointing outside the root",
+			"/root/out-dangling.json",
+			"/outside/later.json",
+			"/root/out-dangling.json",
+		],
+		["an absent file outside the root", "/elsewhere/new.json", "/elsewhere/new.json", undefined],
 	] as const) {
 		it.effect(`links: "resolve", ${label}: resolves-outside carrying wouldResolve, as the read refuses`, () =>
 			Effect.gen(function* () {
@@ -650,6 +677,7 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 					root: ROOT,
 					target: wouldResolve,
 					wouldResolve,
+					...(danglingLink === undefined ? {} : { danglingLink }),
 				});
 				assert.strictEqual(yield* readOutcome(target), description);
 			}).pipe(Effect.provide(layer)),
@@ -661,6 +689,7 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 			assert.deepStrictEqual(yield* AtomicFile.checkReadable("/root/alias/real.json", resolve), {
 				_tag: "Confined",
 				path: "/root/inner/real.json",
+				root: ROOT,
 			});
 			const refused = yield* AtomicFile.checkReadable("/root/escape/secret.json", resolve);
 			if (refused._tag !== "Refused") return assert.fail(`expected a refusal, got ${refused._tag}`);
@@ -687,11 +716,13 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 				assert.deepStrictEqual(yield* AtomicFile.checkConfined("/root/sub/new.json", options), {
 					_tag: "Confined",
 					path: "/root/sub/new.json",
+					root: ROOT,
 					wouldResolve: "/root/sub/new.json",
 				});
 				assert.deepStrictEqual(yield* AtomicFile.checkConfined("/root/sub/config.json", options), {
 					_tag: "Confined",
 					path: "/root/sub/config.json",
+					root: ROOT,
 				});
 			}).pipe(Effect.provide(layer)),
 		);
@@ -704,22 +735,49 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 			assert.deepStrictEqual(verdict, {
 				_tag: "Confined",
 				path: "/root/sub/new.json",
+				root: ROOT,
 				wouldResolve: "/root/sub/new.json",
 			});
 		}).pipe(Effect.provide(layer)),
 	);
 
-	for (const [label, target, reason, wouldResolve] of [
+	for (const [label, target, reason, wouldResolve, danglingLink] of [
 		[
 			"an absent file under an in-root linked directory",
 			"/root/alias/new.json",
 			"linked-directory",
 			"/root/inner/new.json",
+			undefined,
 		],
-		["an absent file under a directory linking out", "/root/escape/new.json", "linked-directory", "/outside/new.json"],
-		["a dangling link pointing inside the root", "/root/in-dangling.json", "linked-target", "/root/inner/later.json"],
-		["a dangling link pointing outside the root", "/root/out-dangling.json", "linked-target", "/outside/later.json"],
-		["an absent file outside the root", "/elsewhere/new.json", "outside", "/elsewhere/new.json"],
+		[
+			"an absent file under a directory linking out",
+			"/root/escape/new.json",
+			"linked-directory",
+			"/outside/new.json",
+			undefined,
+		],
+		[
+			"a dangling link pointing inside the root",
+			"/root/in-dangling.json",
+			"linked-target",
+			"/root/inner/later.json",
+			"/root/in-dangling.json",
+		],
+		[
+			"a dangling link pointing outside the root",
+			"/root/out-dangling.json",
+			"linked-target",
+			"/outside/later.json",
+			"/root/out-dangling.json",
+		],
+		[
+			"a missing file under a dangling directory link",
+			"/root/gone/x.json",
+			"linked-directory",
+			"/root/inner/gone/x.json",
+			"/root/gone",
+		],
+		["an absent file outside the root", "/elsewhere/new.json", "outside", "/elsewhere/new.json", undefined],
 	] as const) {
 		it.effect(`checkConfined, ${label}: ${reason} carrying wouldResolve, no resolved`, () =>
 			Effect.gen(function* () {
@@ -728,6 +786,7 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 				assert.strictEqual(verdict.reason, reason);
 				assert.isUndefined(verdict.resolved);
 				assert.strictEqual(verdict.wouldResolve, wouldResolve);
+				assert.strictEqual(verdict.danglingLink, danglingLink);
 			}).pipe(Effect.provide(layer)),
 		);
 	}
@@ -758,6 +817,86 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 			yield* AtomicFile.checkReadable("/root/out-dangling.json", resolve);
 			yield* AtomicFile.checkConfined("/root/escape/new.json", { confineTo: ROOT });
 			assert.deepStrictEqual(volume.snapshot(), before);
+		}).pipe(Effect.provide(layer)),
+	);
+});
+
+// okfit's three cases (#1479 round 2): okfit treats a dangling link at the target or above it as an escape wherever it
+// points, so checkReadable must say a link is in the way without a second checkConfined call.
+describe("AtomicFile.checkReadable names a dangling link on the way (danglingLink)", () => {
+	const R = "/R";
+	const resolve = { confineTo: R, links: "resolve" } as const;
+	const layer = MemoryFileSystem.layerWithPath({
+		"/R/d.md": MemoryFileSystem.symlink("/R/nothere.md"),
+		"/R/real/kept.md": "kept",
+		"/R/indir": MemoryFileSystem.symlink("/R/real"),
+		"/R/chain-a": MemoryFileSystem.symlink("/R/chain-b"),
+		"/R/chain-b": MemoryFileSystem.symlink("/R/chain-end"),
+		"/B": MemoryFileSystem.symlink(R),
+	});
+
+	it.effect("R/d.md -> R/nothere.md: Absent with danglingLink naming d.md, not its text", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* AtomicFile.checkReadable("/R/d.md", resolve), {
+				_tag: "Absent",
+				wouldResolve: "/R/nothere.md",
+				root: R,
+				danglingLink: "/R/d.md",
+			});
+		}).pipe(Effect.provide(layer)),
+	);
+
+	it.effect("R/d.md/x under that dangling link: Absent with the same danglingLink", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* AtomicFile.checkReadable("/R/d.md/x", resolve), {
+				_tag: "Absent",
+				wouldResolve: "/R/nothere.md/x",
+				root: R,
+				danglingLink: "/R/d.md",
+			});
+		}).pipe(Effect.provide(layer)),
+	);
+
+	it.effect("R/indir -> R/real, R/indir/missing.md: plain Absent, no danglingLink", () =>
+		Effect.gen(function* () {
+			const verdict = yield* AtomicFile.checkReadable("/R/indir/missing.md", resolve);
+			assert.deepStrictEqual(verdict, { _tag: "Absent", wouldResolve: "/R/real/missing.md", root: R });
+			assert.isFalse("danglingLink" in verdict);
+		}).pipe(Effect.provide(layer)),
+	);
+
+	it.effect("a chain of dangling links names its first link only", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* AtomicFile.checkReadable("/R/chain-a", resolve), {
+				_tag: "Absent",
+				wouldResolve: "/R/chain-end",
+				root: R,
+				danglingLink: "/R/chain-a",
+			});
+		}).pipe(Effect.provide(layer)),
+	);
+
+	it.effect("through a symlinked root, danglingLink is under the root's real path", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* AtomicFile.checkReadable("/B/d.md/x", { confineTo: "/B", links: "resolve" }), {
+				_tag: "Absent",
+				wouldResolve: "/R/nothere.md/x",
+				root: R,
+				danglingLink: "/R/d.md",
+			});
+		}).pipe(Effect.provide(layer)),
+	);
+
+	it.effect("an existing target is Confined with the root's real path, and no danglingLink", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(
+				yield* AtomicFile.checkReadable("/B/indir/kept.md", { confineTo: "/B", links: "resolve" }),
+				{
+					_tag: "Confined",
+					path: "/R/real/kept.md",
+					root: R,
+				},
+			);
 		}).pipe(Effect.provide(layer)),
 	);
 });
