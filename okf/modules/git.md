@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T19:55:06Z
+  at: 2026-11-29T20:30:46Z
 x-okfit-integrity:
   generated:
-    body: 18c76506b8ad155c
+    body: adcb9de133509dec
 ---
 
 # git
@@ -252,10 +252,40 @@ submodule checkout is still reported. Do not wrap `add`, `commit` or
 (git-lfs in the repository's own config): the mode empties repository-scoped
 filters, so content would be staged or checked out unfiltered (okfit leaves its
 restage `add` outside the mode for this reason). Cost: up to three local
-discovery reads (config with scopes, `rev-parse --show-toplevel`, the root
-`.gitmodules`) before every spawn, re-read each time on purpose so a config
-changed since the last call is never trusted, failing closed when one fails;
-measured negligible (okfit: 5 spawns became 20, wall time unchanged).
+discovery reads (`rev-parse --show-toplevel`, then config with scopes and the
+root `.gitmodules` concurrently) before every spawn, re-read each time by
+default so a config changed since the last call is never trusted, failing
+closed when one fails (okfit `sync --staged`: 10 spawns became 40, median
+0.76 s to 0.86 s).
+
+**Discovery reuse, opt-in.** `untrusted: { reuse: "scope" }` turns the mode
+on and reads discovery once per `withRunOptions` scope and repository root
+(okfit's 40 back to about 13). The cache is a `SynchronizedRef` the scope
+makes fresh on each run, carried in an internal `Context.Reference` beside
+`CurrentRunOptions` (whose merge normalises `untrusted` to `true`). It maps
+each cwd to its root (one `rev-parse` per new cwd) and each root, or a
+no-work-tree cwd keyed by itself, to its overrides, so directories in one
+repository share an entry and two repositories never do. A fill runs under
+the ref's lock with a second lookup inside it, so concurrent fibers fill
+once; a clear takes the same lock, so it never interleaves with a fill. A
+failed read stores nothing, not even the root. Invalidation reuses the
+`Mutating:` TSDoc classification: `make` wraps each such member in
+`mutating(...)` in the returned shape, and the unit test
+`__test__/GitUntrustedReuse.test.ts` holds the wrapped set equal to the
+`GitShape` members whose TSDoc opens `Mutating:`. Inside a reuse scope a
+wrapped member clears every enclosing scope's cache after each of its own
+spawns and again when it ends, however it ends. Nested scopes never widen
+reuse: a nested reuse starts its own cache, a nested `true` re-reads before
+every spawn, and `false` or an option without `untrusted` shares the
+enclosing cache. `layerRunOptions` refuses reuse: its parameter type takes a
+boolean `untrusted`, and a cast reuse value dies at layer build, because a
+program-wide cache would trust a startup config for the life of a language
+server. Not covered: a config changed during the scope by anything but a
+`Git` member. Pinned by `__test__/integration/GitUntrustedReuse.int.test.ts`
+(spawn counts through `GitFixture.recordSpawns`, plus a repository filter
+writing a marker that stays blocked on cached spawns and a filter added by
+`configSet` mid-scope, which is blocked only because the mutation cleared
+the cache).
 
 **The Debug transcript.** Every spawn emits one `Effect.logDebug` entry,
 invisible at the default log level, so a consumer's step log (the

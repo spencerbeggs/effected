@@ -227,7 +227,8 @@ const TraceEvent = Schema.Struct({
 	argv: Schema.optionalKey(Schema.Array(Schema.String)),
 	scope: Schema.optionalKey(Schema.String),
 	param: Schema.optionalKey(Schema.String),
-	value: Schema.optionalKey(Schema.String),
+	// A string on `def_param`, but an object on `data_json` (which `git status` emits), so not decoded as one here.
+	value: Schema.optionalKey(Schema.Unknown),
 });
 
 const decodeTraceLine = Schema.decodeUnknownEffect(Schema.fromJsonString(TraceEvent));
@@ -247,7 +248,11 @@ const parseTrace = (trace: string, text: string): Effect.Effect<ReadonlyArray<Gi
 			if (event.event === "start" && event.argv !== undefined) starts.push({ sid: event.sid, argv: event.argv });
 			if (event.event === "def_param" && event.param !== undefined) {
 				const entries = config.get(event.sid) ?? [];
-				entries.push({ scope: event.scope ?? "", key: event.param, value: event.value ?? "" });
+				entries.push({
+					scope: event.scope ?? "",
+					key: event.param,
+					value: typeof event.value === "string" ? event.value : "",
+				});
 				config.set(event.sid, entries);
 			}
 		}

@@ -13,6 +13,7 @@ import {
 	PlatformError,
 	Result,
 	Schema,
+	SynchronizedRef,
 } from "effect";
 import { dual } from "effect/Function";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -20,7 +21,7 @@ import type { GitConfigScope, GitInvocation, GitUntrackedFilesMode } from "./Git
 import { GitCommand } from "./GitCommand.js";
 import { Gitmodules, GitmodulesEntry } from "./Gitmodules.js";
 import type { GitRunOptions } from "./GitRunOptions.js";
-import { CurrentRunOptions, configCount, configEnv, mergeRunOptions } from "./GitRunOptions.js";
+import { CurrentRunOptions, configCount, configEnv, isUntrusted, mergeRunOptions } from "./GitRunOptions.js";
 import { GitVersion } from "./GitVersion.js";
 import { maskCredentialsInText } from "./internal/redact.js";
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
@@ -972,23 +973,39 @@ const runClassified = (
 			return spawnClassified(invocation, cwd, kind, env, unset, inheritedConfigCount, access, runOptions, NO_OVERRIDES);
 		}
 		const untrustedEnv = { ...env, ...UNTRUSTED_ENV };
-		return Effect.flatMap(
-			untrustedOverrides(cwd, untrustedEnv, unset, inheritedConfigCount, runOptions),
-			(overrides) =>
-				Result.isFailure(overrides)
-					? Effect.succeed<Classified>({ _tag: "failure", error: overrides.failure })
-					: spawnClassified(
-							invocation,
-							cwd,
-							kind,
-							untrustedEnv,
-							unset,
-							inheritedConfigCount,
-							access,
-							runOptions,
-							overrides.success,
-						),
-		);
+		const read: DiscoveryRead = (discovery, discoveryKind) =>
+			spawnClassified(
+				discovery,
+				cwd,
+				discoveryKind,
+				untrustedEnv,
+				unset,
+				inheritedConfigCount,
+				false,
+				runOptions,
+				DISCOVERY_OVERRIDES,
+			);
+		return Effect.flatMap(Effect.service(CurrentDiscovery), (discovery) => {
+			const spawn = Effect.flatMap(
+				discovery.active === undefined ? untrustedOverrides(read, cwd) : reusedOverrides(discovery.active, read, cwd),
+				(overrides) =>
+					Result.isFailure(overrides)
+						? Effect.succeed<Classified>({ _tag: "failure", error: overrides.failure })
+						: spawnClassified(
+								invocation,
+								cwd,
+								kind,
+								untrustedEnv,
+								unset,
+								inheritedConfigCount,
+								access,
+								runOptions,
+								overrides.success,
+							),
+			);
+			// A mutating member's own next spawn must not reuse what this one may have changed.
+			return discovery.mutating ? Effect.ensuring(spawn, clearDiscovery(discovery.chain)) : spawn;
+		});
 	});
 
 /**
@@ -1250,45 +1267,165 @@ const untrustedOverridesFor = (
 	return { args, config: env };
 };
 
+/** One discovery read at the guarded spawn's `cwd`, under the fixed overrides. */
+type DiscoveryRead = (
+	invocation: GitInvocation,
+	kind: ClassifyKind,
+) => Effect.Effect<Classified, never, ChildProcessSpawner.ChildProcessSpawner>;
+
 /**
- * Reads what untrusted-repository mode needs before a spawn, each read through
- * {@link spawnClassified} under the fixed overrides: the merged config with
- * scopes, the work tree's root, and that root's `.gitmodules`. Any read that
- * fails fails the spawn it guards, closed: running the command without its
- * overrides is exactly what the mode exists to prevent.
+ * The work tree root `cwd` is in, or `undefined` when it has none: `notARepository`, and `absent` for a bare
+ * repository, have no work tree and so no `.gitmodules`; the command reports that itself.
  */
-const untrustedOverrides = (
+const discoverRoot = (
+	read: DiscoveryRead,
+): Effect.Effect<Result.Result<string | undefined, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+	Effect.map(read(GitCommand.repoRoot(), "tree"), (top) =>
+		top._tag === "failure"
+			? Result.fail(top.error)
+			: Result.succeed(
+					top._tag === "success" ? (top.output.endsWith("\n") ? top.output.slice(0, -1) : top.output) : undefined,
+				),
+	);
+
+/** The merged configuration with scopes and `root`'s `.gitmodules`, read concurrently, as the overrides. */
+const discoverOverrides = (
+	read: DiscoveryRead,
 	cwd: string,
-	env: Record<string, string>,
-	unset: ReadonlyArray<string>,
-	inheritedConfigCount: number,
-	runOptions: GitRunOptions,
+	root: string | undefined,
 ): Effect.Effect<Result.Result<UntrustedOverrides, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.gen(function* () {
-		const read = (invocation: GitInvocation, kind: ClassifyKind) =>
-			spawnClassified(invocation, cwd, kind, env, unset, inheritedConfigCount, false, runOptions, DISCOVERY_OVERRIDES);
-		const refused = (invocation: GitInvocation, detail: string) =>
-			Result.fail(GitCommandError.make({ kind: "failed", args: invocation.redactedArgs, cwd, stderr: "", detail }));
 		const listing = GitCommand.configListWithScope();
-		const [listed, top] = yield* Effect.all([read(listing, "generic"), read(GitCommand.repoRoot(), "tree")], {
-			concurrency: "unbounded",
-		});
+		const [listed, modules] = yield* Effect.all(
+			[
+				read(listing, "generic"),
+				root === undefined
+					? Effect.succeed(undefined)
+					: read(GitCommand.submoduleEntriesIn(`${root}/.gitmodules`), "quiet"),
+			],
+			{ concurrency: "unbounded" },
+		);
 		if (listed._tag === "failure") return Result.fail(listed.error);
-		if (listed._tag !== "success") return refused(listing, "untrusted mode: could not read the configuration");
-		let gitmodules: ReadonlyArray<ScopedConfigEntry> = [];
-		if (top._tag === "failure") return Result.fail(top.error);
-		if (top._tag === "success") {
-			const root = top.output.endsWith("\n") ? top.output.slice(0, -1) : top.output;
-			const modules = yield* read(GitCommand.submoduleEntriesIn(`${root}/.gitmodules`), "quiet");
-			if (modules._tag === "failure") return Result.fail(modules.error);
-			if (modules._tag === "success") {
-				gitmodules = parseConfigList(modules.output).map(({ key, value }) => ({ scope: "file", key, value }));
-			}
+		if (listed._tag !== "success") {
+			const detail = "untrusted mode: could not read the configuration";
+			return Result.fail(GitCommandError.make({ kind: "failed", args: listing.redactedArgs, cwd, stderr: "", detail }));
 		}
-		// `notARepository` and `absent` (a bare repository) have no work tree,
-		// so no .gitmodules: the command reports that itself.
+		if (modules?._tag === "failure") return Result.fail(modules.error);
+		const gitmodules =
+			modules?._tag === "success"
+				? parseConfigList(modules.output).map(({ key, value }) => ({ scope: "file", key, value }))
+				: [];
 		return Result.succeed(untrustedOverridesFor(parseScopedConfig(listed.output), gitmodules));
 	});
+
+/**
+ * Reads what untrusted-repository mode needs before a spawn, each read through
+ * {@link spawnClassified} under the fixed overrides: the work tree's root,
+ * then the merged config with scopes and that root's `.gitmodules`. Any read
+ * that fails fails the spawn it guards, closed: running the command without
+ * its overrides is exactly what the mode exists to prevent.
+ */
+const untrustedOverrides = (
+	read: DiscoveryRead,
+	cwd: string,
+): Effect.Effect<Result.Result<UntrustedOverrides, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+	Effect.flatMap(discoverRoot(read), (root) =>
+		Result.isFailure(root) ? Effect.succeed(Result.fail(root.failure)) : discoverOverrides(read, cwd, root.success),
+	);
+
+/**
+ * One reuse scope's discovery results: each working directory's root (`undefined` for none), and the overrides per
+ * entry key. Replaced whole on every change, never mutated.
+ */
+interface DiscoveryState {
+	readonly roots: ReadonlyMap<string, string | undefined>;
+	readonly overrides: ReadonlyMap<string, UntrustedOverrides>;
+}
+
+const EMPTY_DISCOVERY: DiscoveryState = { roots: new Map(), overrides: new Map() };
+
+/**
+ * The reuse caches in force: `active` is the one spawns read from (`undefined`: re-read before every spawn), `chain`
+ * every enclosing reuse scope's cache, which a mutating member clears, and `mutating` whether the spawn runs inside
+ * a mutating member. Set by `Git.withRunOptions` and by the shape's mutating-member wrapper; internal.
+ */
+interface DiscoveryScope {
+	readonly active: SynchronizedRef.SynchronizedRef<DiscoveryState> | undefined;
+	readonly chain: ReadonlyArray<SynchronizedRef.SynchronizedRef<DiscoveryState>>;
+	readonly mutating: boolean;
+}
+
+const CurrentDiscovery = Context.Reference<DiscoveryScope>("@effected/git/DiscoveryScope", {
+	defaultValue: () => ({ active: undefined, chain: [], mutating: false }),
+});
+
+/** The entry key for a root, or for a directory with no work tree, which keys by itself (a path holds no NUL). */
+const discoveryKey = (cwd: string, root: string | undefined): string => (root === undefined ? `\0${cwd}` : root);
+
+const cachedOverrides = (state: DiscoveryState, cwd: string): UntrustedOverrides | undefined =>
+	state.roots.has(cwd) ? state.overrides.get(discoveryKey(cwd, state.roots.get(cwd))) : undefined;
+
+/** A fill's answer beside the state to store, typed so every branch of the fill agrees. */
+const filled = (
+	result: Result.Result<UntrustedOverrides, GitCommandError>,
+	next: DiscoveryState,
+): readonly [Result.Result<UntrustedOverrides, GitCommandError>, DiscoveryState] => [result, next];
+
+/**
+ * The overrides for a spawn at `cwd` from the scope's cache, filling it on a miss. The fill runs under the cache's
+ * own lock and checks again inside it, so concurrent fibers never fill one entry twice, and a clear (which takes the
+ * same lock) never interleaves with a fill. A failed read stores nothing, not even the root.
+ */
+const reusedOverrides = (
+	cache: SynchronizedRef.SynchronizedRef<DiscoveryState>,
+	read: DiscoveryRead,
+	cwd: string,
+): Effect.Effect<Result.Result<UntrustedOverrides, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+	Effect.flatMap(SynchronizedRef.get(cache), (seen) => {
+		const hit = cachedOverrides(seen, cwd);
+		if (hit !== undefined) return Effect.succeed(Result.succeed(hit));
+		return SynchronizedRef.modifyEffect(cache, (state) =>
+			Effect.gen(function* () {
+				const again = cachedOverrides(state, cwd);
+				if (again !== undefined) return filled(Result.succeed(again), state);
+				let root = state.roots.get(cwd);
+				if (!state.roots.has(cwd)) {
+					const found = yield* discoverRoot(read);
+					if (Result.isFailure(found)) return filled(Result.fail(found.failure), state);
+					root = found.success;
+				}
+				const roots = new Map(state.roots).set(cwd, root);
+				const key = discoveryKey(cwd, root);
+				const known = state.overrides.get(key);
+				if (known !== undefined) return filled(Result.succeed(known), { roots, overrides: state.overrides });
+				const overrides = yield* discoverOverrides(read, cwd, root);
+				if (Result.isFailure(overrides)) return filled(overrides, state);
+				return filled(overrides, { roots, overrides: new Map(state.overrides).set(key, overrides.success) });
+			}),
+		);
+	});
+
+/** Empties every cache in `chain`; each clear takes its cache's lock, so it lands after any fill in flight. */
+const clearDiscovery = (chain: ReadonlyArray<SynchronizedRef.SynchronizedRef<DiscoveryState>>): Effect.Effect<void> =>
+	Effect.forEach(chain, (cache) => SynchronizedRef.set(cache, EMPTY_DISCOVERY), { discard: true });
+
+/**
+ * Wraps a mutating member so that, inside a reuse scope, every spawn it makes clears the caches after it runs and
+ * the member clears them again when it ends, however it ends: a mutating member can add a submodule, rewrite the
+ * config or create the repository a later read would otherwise trust stale results for. Outside a reuse scope it is
+ * the member unchanged.
+ */
+const mutating =
+	<Args extends ReadonlyArray<unknown>, A, E, R>(member: (...args: Args) => Effect.Effect<A, E, R>) =>
+	(...args: Args): Effect.Effect<A, E, R> =>
+		Effect.flatMap(Effect.service(CurrentDiscovery), (discovery) =>
+			discovery.chain.length === 0
+				? member(...args)
+				: member(...args).pipe(
+						Effect.provideService(CurrentDiscovery, { ...discovery, mutating: true }),
+						Effect.ensuring(clearDiscovery(discovery.chain)),
+					),
+		);
 
 /** The text a transcript section keeps before truncating. */
 const TRANSCRIPT_LIMIT = 4000;
@@ -4990,6 +5127,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		);
 	});
 
+	// Each mutating member (its TSDoc opens `Mutating:`) clears a reuse scope's discovery cache; see `mutating`.
 	return {
 		show,
 		diffFile,
@@ -5000,46 +5138,46 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		changedFiles,
 		workingChanges,
 		revParse,
-		checkout,
-		fetch,
-		fetchAny,
-		fetchRefspecs,
-		fetchUnshallow,
+		checkout: mutating(checkout),
+		fetch: mutating(fetch),
+		fetchAny: mutating(fetchAny),
+		fetchRefspecs: mutating(fetchRefspecs),
+		fetchUnshallow: mutating(fetchUnshallow),
 		isShallow,
-		commitsThatAdd,
-		reset,
-		clean,
-		restore,
-		branchCreate,
-		branchDelete,
-		submoduleUpdate,
-		submoduleAdd,
+		commitsThatAdd: mutating(commitsThatAdd),
+		reset: mutating(reset),
+		clean: mutating(clean),
+		restore: mutating(restore),
+		branchCreate: mutating(branchCreate),
+		branchDelete: mutating(branchDelete),
+		submoduleUpdate: mutating(submoduleUpdate),
+		submoduleAdd: mutating(submoduleAdd),
 		submoduleStatus,
-		submoduleInit,
-		submoduleDeinit,
-		submoduleSync,
-		submoduleSetUrl,
-		submoduleSetBranch,
-		submoduleAbsorbgitdirs,
-		submoduleForeach,
-		sparseCheckoutSet,
-		sparseCheckoutDisable,
+		submoduleInit: mutating(submoduleInit),
+		submoduleDeinit: mutating(submoduleDeinit),
+		submoduleSync: mutating(submoduleSync),
+		submoduleSetUrl: mutating(submoduleSetUrl),
+		submoduleSetBranch: mutating(submoduleSetBranch),
+		submoduleAbsorbgitdirs: mutating(submoduleAbsorbgitdirs),
+		submoduleForeach: mutating(submoduleForeach),
+		sparseCheckoutSet: mutating(sparseCheckoutSet),
+		sparseCheckoutDisable: mutating(sparseCheckoutDisable),
 		sparseCheckoutList,
-		clone,
+		clone: mutating(clone),
 		aheadBehind,
 		workTreeState,
 		submoduleState,
-		mergeFastForward,
+		mergeFastForward: mutating(mergeFastForward),
 		infoExcludeList,
-		infoExcludeAdd,
-		lfsInstall,
-		lfsFetch,
+		infoExcludeAdd: mutating(infoExcludeAdd),
+		lfsInstall: mutating(lfsInstall),
+		lfsFetch: mutating(lfsFetch),
 		remoteHead,
-		configSet,
-		configAdd,
-		init,
+		configSet: mutating(configSet),
+		configAdd: mutating(configAdd),
+		init: mutating(init),
 		version,
-		add,
+		add: mutating(add),
 		nameStatus,
 		unstagedChanges,
 		stagedChanges,
@@ -5056,34 +5194,34 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		log,
 		status,
 		lsRemote,
-		remoteAdd,
-		remoteRemove,
-		remoteSetUrl,
-		stashPush,
-		stashPop,
-		stashApply,
-		stashDrop,
+		remoteAdd: mutating(remoteAdd),
+		remoteRemove: mutating(remoteRemove),
+		remoteSetUrl: mutating(remoteSetUrl),
+		stashPush: mutating(stashPush),
+		stashPop: mutating(stashPop),
+		stashApply: mutating(stashApply),
+		stashDrop: mutating(stashDrop),
 		stashList,
 		branchList,
-		tagCreate,
-		tagDelete,
+		tagCreate: mutating(tagCreate),
+		tagDelete: mutating(tagDelete),
 		tagList,
 		forEachRef,
 		revList,
-		commit,
-		push,
-		pull,
+		commit: mutating(commit),
+		push: mutating(push),
+		pull: mutating(pull),
 		configList,
 		configGetAll,
-		configUnset,
-		configRemoveSection,
-		configRenameSection,
-		rm,
-		mv,
+		configUnset: mutating(configUnset),
+		configRemoveSection: mutating(configRemoveSection),
+		configRenameSection: mutating(configRenameSection),
+		rm: mutating(rm),
+		mv: mutating(mv),
 		checkIgnore,
-		worktreeAdd,
+		worktreeAdd: mutating(worktreeAdd),
 		worktreeList,
-		worktreeRemove,
+		worktreeRemove: mutating(worktreeRemove),
 		lsFiles,
 	};
 };
@@ -6751,15 +6889,33 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * `GIT_SSH_COMMAND` is still pinned to batch mode on a network member. A
 	 * locating read with `ignoreRepositoryEnv` drops `config`, because
 	 * `GIT_CONFIG_COUNT` is part of the repository environment it unsets.
+	 *
+	 * `untrusted: { reuse: "scope" }` gives this call's scope its own discovery
+	 * cache, made fresh each time the returned effect runs; a nested `true`
+	 * turns reuse off for its own scope, and a nested call that leaves
+	 * `untrusted` out shares the enclosing cache (see `GitRunOptions.untrusted`).
 	 */
 	static readonly withRunOptions: {
 		(options: GitRunOptions): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 		<A, E, R>(self: Effect.Effect<A, E, R>, options: GitRunOptions): Effect.Effect<A, E, R>;
-	} = dual(
-		2,
-		<A, E, R>(self: Effect.Effect<A, E, R>, options: GitRunOptions): Effect.Effect<A, E, R> =>
-			Effect.updateService(self, CurrentRunOptions, (outer) => mergeRunOptions(outer, options)),
-	);
+	} = dual(2, <A, E, R>(self: Effect.Effect<A, E, R>, options: GitRunOptions): Effect.Effect<A, E, R> => {
+		const scoped = Effect.updateService(self, CurrentRunOptions, (outer) => mergeRunOptions(outer, options));
+		const untrusted = options.untrusted;
+		// A nested scope narrows reuse, never widens it: a reuse object starts its own cache, `true` re-reads, and
+		// `false` or no `untrusted` keeps the enclosing cache. Every cache joins the chain a mutating member clears.
+		if (typeof untrusted === "object" && untrusted?.reuse === "scope") {
+			return Effect.flatMap(SynchronizedRef.make(EMPTY_DISCOVERY), (cache) =>
+				Effect.updateService(scoped, CurrentDiscovery, (outer) => ({
+					active: cache,
+					chain: [...outer.chain, cache],
+					mutating: outer.mutating,
+				})),
+			);
+		}
+		return isUntrusted(untrusted)
+			? Effect.updateService(scoped, CurrentDiscovery, (outer) => ({ ...outer, active: undefined }))
+			: scoped;
+	});
 
 	/**
 	 * A layer that installs {@link GitRunOptions} for every `git` spawn made by
@@ -6775,6 +6931,13 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * and keeps the rest. Without the layer or a `withRunOptions` call, every
 	 * spawn runs with the defaults. The service's pins (locale, prompt,
 	 * askpass, the batch-mode ssh pin) still win over anything installed here.
+	 *
+	 * `untrusted` takes a boolean only: reuse (`{ reuse: "scope" }`) is
+	 * refused by the type, and a cast one dies when the layer is built,
+	 * because a program-wide cache would trust a configuration read at
+	 * startup for the whole life of a long-lived process. Install
+	 * `untrusted: true` here and pass reuse to {@link Git.withRunOptions}
+	 * around each command.
 	 *
 	 * The layer provides no service of its own, so it composes beside
 	 * {@link Git.layer} in any order. Each call returns a new layer, and layers
@@ -6797,10 +6960,16 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * Effect.runPromise(program.pipe(Effect.provide(AppLayer)));
 	 * ```
 	 */
-	static readonly layerRunOptions = (options: GitRunOptions): Layer.Layer<never> =>
+	static readonly layerRunOptions = (options: GitRunOptions & { readonly untrusted?: boolean }): Layer.Layer<never> =>
 		Layer.effect(
 			CurrentRunOptions,
-			Effect.map(Effect.service(CurrentRunOptions), (outer) => mergeRunOptions(outer, options)),
+			typeof options.untrusted === "object"
+				? Effect.die(
+						new Error(
+							'Git.layerRunOptions: untrusted reuse is per scope only; install `untrusted: true` here and pass `{ reuse: "scope" }` to Git.withRunOptions',
+						),
+					)
+				: Effect.map(Effect.service(CurrentRunOptions), (outer) => mergeRunOptions(outer, options)),
 		);
 
 	/** Resolves `ChildProcessSpawner` once, at construction — every method's `R` is `never`. */

@@ -40,7 +40,10 @@ export interface GitRunOptions {
 	/**
 	 * Untrusted-repository mode: neutralise the commands a repository's own
 	 * configuration can make git run, for read-only members run inside a
-	 * directory whose content (its `.git` included) is not trusted.
+	 * directory whose content (its `.git` included) is not trusted. `true`
+	 * re-reads what the mode needs before every spawn; `{ reuse: "scope" }`
+	 * reads it once per `Git.withRunOptions` scope and repository (see
+	 * "Reuse within one scope" below); `false` or absent leaves it off.
 	 *
 	 * @remarks
 	 * **What it does.** Before each spawn, `Git` reads the merged configuration

@@ -102,7 +102,20 @@ const program = Effect.gen(function* () {
 
 ### Read an untrusted repository
 
-`GitRunOptions.untrusted: true` neutralises what a repository's own configuration can make git run during the read-only members: the fsmonitor hook, hooks, the `ext::` transport, signature verification, filter drivers the repository defines, repository-set gpg programs, and submodule status that would run git inside a submodule. It is not a sandbox and does not make a mutating or network member safe, and a nested scope cannot switch it off. Do not run `add`, `commit` or `checkout` in the mode in a repository whose clean or smudge filters you need, such as git-lfs: the mode empties the filters the repository defines, so content would be staged or checked out unfiltered. Each spawn under the mode is preceded by up to three local discovery reads, re-read every time so a changed config is never trusted. A filter driver or submodule whose name holds `=` (`[filter "a=b"]`) is covered too: `-c` cannot spell such a key, so the mode writes it as a `GIT_CONFIG_COUNT` entry after any you set. `GitRunOptions.unset` removes named variables (a hook's `GIT_DIR`, say) from each spawn's inherited environment.
+`GitRunOptions.untrusted: true` neutralises what a repository's own configuration can make git run during the read-only members: the fsmonitor hook, hooks, the `ext::` transport, signature verification, filter drivers the repository defines, repository-set gpg programs, and submodule status that would run git inside a submodule. It is not a sandbox and does not make a mutating or network member safe, and a nested scope cannot switch it off. Do not run `add`, `commit` or `checkout` in the mode in a repository whose clean or smudge filters you need, such as git-lfs: the mode empties the filters the repository defines, so content would be staged or checked out unfiltered. Each spawn under the mode is preceded by up to three local discovery reads, re-read every time so a changed config is never trusted. `untrusted: { reuse: "scope" }` reads them once per `Git.withRunOptions` scope and repository instead, which brings okfit's `sync --staged` from 40 spawns back to about 13. It is opt-in because the scope trusts the config it read first until the scope ends. Any mutating member run in the scope, such as `submoduleAdd`, `checkout`, `clone` or `configSet`, clears the cache, and `Git.layerRunOptions` refuses reuse, since a program-wide cache would trust a startup config for the life of a long-lived process. A filter driver or submodule whose name holds `=` (`[filter "a=b"]`) is covered too: `-c` cannot spell such a key, so the mode writes it as a `GIT_CONFIG_COUNT` entry after any you set. `GitRunOptions.unset` removes named variables (a hook's `GIT_DIR`, say) from each spawn's inherited environment.
+
+```ts
+import { Git } from "@effected/git";
+import { Effect } from "effect";
+
+const sync = (repo: string) =>
+  Effect.gen(function* () {
+    const git = yield* Git;
+    const staged = yield* git.stagedChanges(repo);
+    const status = yield* git.status(repo);
+    return { staged, status };
+  }).pipe(Git.withRunOptions({ untrusted: { reuse: "scope" } }));
+```
 
 ### Validate ref names
 
