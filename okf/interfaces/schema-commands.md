@@ -26,10 +26,10 @@ sources:
     resource: ../../packages/schemastore/src/SchemaPipeline.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T19:59:16Z
+  at: 2026-11-29T21:50:16Z
 x-okfit-integrity:
   generated:
-    body: e8979c9ed6cf946f
+    body: 5b4dd58bdc241854
 ---
 
 # The effected schema commands: build, check and validate
@@ -146,9 +146,9 @@ preset or spells the rules out:
 | `{ annotations: { removed: "refuse" } }` | added, changed write; removed refuse | bump |
 
 `DriftPolicy.decide` is the one decision, and `SchemaPipeline`'s
-`block-versioned` guard reads the same rules, so the library and the tool hold a
+`drift: "enforce"` guard reads the same rules, so the library and the tool hold a
 document to one policy; the `Runner` switches the guard off
-(`contractChanges: "allow"`) and decides over each `check` result itself, so the
+(`drift: "report"`) and decides over each `check` result itself, so the
 two never both hold a write. A schema whose action is not `write` is **drift**.
 
 `onDrift` then decides what **drift** means:
@@ -386,4 +386,4 @@ finish is a refusal. What binds the server is the
 
 [^design]: `docs/superpowers/specs/2026-11-04-effected-schema-design.md`: the command, the config import, the shared result classes, the line diff, the audiences and the version check.
 [^runner]: `packages/engine/src/schema/Runner.ts`: the frozen pre-flight (existence, then declared `$id`) that runs before generation, the catalog slice and merged-catalog writes, the `orphaned` and `blocked` outcomes, and the sibling-shape probe.
-[^pipeline]: `packages/schemastore/src/SchemaPipeline.ts`: `SchemaPipeline.run` and `check`, `ContractChangePolicy`, and the `change`, `blocked`, `wouldWrite`, `generated` and `existing` result fields, and the `block-versioned` guard over each target's `changes` rules.
+[^pipeline]: `packages/schemastore/src/SchemaPipeline.ts`: `SchemaPipeline.run` and `check`, `DriftEnforcement`, and the `change`, `blocked`, `refused`, `wouldWrite`, `generated` and `existing` result fields, and the `drift: "enforce"` guard over each target's `changes` rules.

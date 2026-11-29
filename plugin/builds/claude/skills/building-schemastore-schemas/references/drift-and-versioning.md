@@ -62,7 +62,7 @@ Two rules are fixed and never relitigated per call site:
 decision behind the table, answering `{ action, nextVersion? }`;
 `DriftPolicy.classify` answers `"write"` or `"drift"` from it, and
 `DriftPolicy.rules(tolerance)` resolves a preset or partial rules into a
-`ChangeRules`. `SchemaPipeline`'s `contractChanges: "block-versioned"` guard
+`ChangeRules`. `SchemaPipeline`'s `drift: "enforce"` guard
 reads the same decision, so a program driving the library and the
 `effected schema` command hold a document to one policy.
 

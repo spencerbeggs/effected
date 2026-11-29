@@ -140,7 +140,7 @@ const SEMANTIC = ChangeRules.make({ annotations: every("write"), contract: "bump
  *
  * @remarks
  * Pure and synchronous, and the one place the rules are read: the tool's
- * drift table and the library's `contractChanges: "block-versioned"` guard
+ * drift table and the library's `drift: "enforce"` guard
  * both answer from {@link DriftPolicy.decide}, so the two cannot enforce
  * different policies. Gate failures (lint warnings, validator findings) are
  * not drift and are not this module's concern.

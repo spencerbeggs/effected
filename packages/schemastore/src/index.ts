@@ -101,7 +101,7 @@ export {
 	type WriteResult,
 } from "./SchemaFile.js";
 export {
-	type ContractChangePolicy,
+	type DriftEnforcement,
 	type PipelineCheckResult,
 	PipelineFinding,
 	type PipelineResult,

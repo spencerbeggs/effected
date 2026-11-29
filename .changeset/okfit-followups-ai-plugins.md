@@ -12,6 +12,7 @@
   - `--drift`, `--allow` and `--force`;
   - the migration from `published`;
   - the refusal of a contract change to an unversioned schema under the default;
+  - the pipeline's `drift: "enforce" | "report"` guard, `SchemaChangeRefusedError` and `RefusedSchemaChange`;
   - the `[rules …]` report lines;
   - the lifecycle from `"open"` to `"semantic"`;
   - the `DocumentDiff.changes` keyword list.
@@ -19,7 +20,7 @@
 - The upgrade ledger records all three rounds' changes for downstream projects:
   - Breaks: the `AtomicFile` absent-target answers and required `Confined.root` (0045), the `PnpmSetting` shape and the pnpm 12.24.0 catalog (0046), the `@effected/git` typed breaks (0047), `ConfigSaveError` gaining `ConfigFileReadError` (0050), and `ext::` and `fd::` refused by default on the `@effected/git` members that take an address (0061).
   - Adoptions: `GitRemote.parseIdentity` (0048), `MemoryFileSystem.spiesWith` (0049), the config overlay with its provenance and `readAll` (0051), checkout mounting, state and `followState` (0052), untrusted-repository reads, writes and scope reuse (0053), `GitRef` and its filters (0054), `GitFixture`, `recordSpawns` and `recorder` (0055).
-  - The schemastore drift rules: the config migration from `published` (0056), the refused contract change to an unversioned schema (0057), the `DriftPolicy` and `SchemaTarget` API (0058), and the reports' `rules` and `action` (0059).
+  - The schemastore drift rules: the config migration from `published` (0056), the refused contract change to an unversioned schema (0057), the `DriftPolicy` and `SchemaTarget` API with the renamed pipeline guard, its error and its target (0058), and the reports' `rules` and `action` (0059).
   - The keyword change list (0060).
 - The construct index lists the new constructs.
 - The `effect-v4-services-layers` skill now says near the top that a service tag is yielded directly and has no `.asEffect()`. Calling it reports TS2339 and leaves the yielded value untyped. The `effect-api-extractor-bases` entry-points reference gives two more fixes for `ae-unresolved-link` on a second entry point: skip the re-export, or type the member structurally, as `GitFixture.runOptions` does.

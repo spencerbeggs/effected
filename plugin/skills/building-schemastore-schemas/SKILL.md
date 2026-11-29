@@ -173,7 +173,7 @@ is the version the tool carries.
 ## Out of scope — see the named skill
 
 - The library's pipeline internals (`SchemaPipeline.run` phases,
-  `ContractChangePolicy`, `SchemaGateError`) → `effected-packages`,
+  `DriftEnforcement`, `SchemaChangeRefusedError`, `SchemaGateError`) → `effected-packages`,
   `references/schemastore.md`.
 - Designing the Effect Schema itself (Class vs Struct, optionality, checks,
   `toJsonSchemaDocument` options) → `effect-v4-schema`.

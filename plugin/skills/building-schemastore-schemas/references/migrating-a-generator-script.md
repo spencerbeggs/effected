@@ -2,8 +2,9 @@
 
 Repositories that adopted `@effected/schemastore` before the `effected schema` command each own a
 `lib/scripts/generate-schema.ts`: a `targets` array, a `--check` flag that
-calls `SchemaPipeline.check`, a `--force` flag that swaps the contract policy
-to `"allow"`, a per-result log line, a `SchemaContractChangeError` handler
+calls `SchemaPipeline.check`, a `--force` flag that switches the pipeline's drift guard off
+(`drift: "report"`; `contractChanges: "allow"` in an older script), a
+per-result log line, a `SchemaChangeRefusedError` (or `SchemaContractChangeError`) handler
 that names the next version, sometimes a `CATALOGUED` constant and a
 hand-rolled catalog-entry write — plus a `__test__/generate-schema.test.ts`
 that imports `targets` and asserts `SchemaPipeline.check` finds nothing to
@@ -21,11 +22,11 @@ program. What varies between them is exactly the config it takes.
 | `const JSON_SCHEMA_OPTIONS = { onExcessProperty: "error" }` shared across targets | nothing — closed objects are the default; `jsonSchema: { onExcessProperty: "ignore" }` only on an entry that must stay open |
 | `const SCHEMA_URL = \`${BASE}/${VERSION}/${name}-${VERSION}.json\`` re-derived in `src/` for `Schema.Literal` | `HostedSchema.github({ repo, path, name, versions })` built once in `src/`; `Schema.Literal(hosted.$id)` there and `{ schema, hosted }` in the config |
 | `--check` / `--dry-run` → `SchemaPipeline.check` | `effected schema check` |
-| `--force` / `--allow-contract-change` → `contractChanges: "allow"` | `--force` (sugar for `--drift=open`), or `--allow=contract` to write only contract changes for one run |
-| `const CATALOGUED = false` selecting `"allow"` vs `"block-versioned"` | `drift: "open"` on the schema entry while it is not catalogued; delete the key (the default `"semantic"` rules) when the entry is accepted |
+| `--force` / `--allow-contract-change` → `drift: "report"` (or `contractChanges: "allow"`) | `--force` (sugar for `--drift=open`), or `--allow=contract` to write only contract changes for one run |
+| `const CATALOGUED = false` selecting `"report"` vs `"enforce"` (or `"allow"` vs `"block-versioned"`) | `drift: "open"` on the schema entry while it is not catalogued; delete the key (the default `"semantic"` rules) when the entry is accepted |
 | `CatalogEntry.assemble({ name, description, fileMatch, baseUrl, versions })` + `Schema.encodeSync` + a file write | the `catalog: { description, fileMatch }` block on each schema entry — `url` and `versions` derive from the schema's own key and `versions`, `name` defaults to the key (an optional `catalog.name` keeps a script's descriptive display name), and every entry lands in the config's slice `<catalogDir>/<name>.json`, merged into `catalog.json` beside `catalogDir` |
 | a previous hosted label kept as a second `SchemaTarget` in the array | append the new label to `versions` and set `current`; the old label freezes and is verified, not regenerated |
-| the `SchemaContractChangeError` handler printing `version → nextVersion` | the `DRIFT contract at X, needs a version bump → suggest Y` line and `nextVersion` in the JSON report |
+| the `SchemaChangeRefusedError` (or `SchemaContractChangeError`) handler printing `version → nextVersion` | the `DRIFT contract at X, needs a version bump → suggest Y` line and `nextVersion` in the JSON report |
 | per-result `Effect.logInfo` of advisory findings | the indented finding lines under each schema |
 | `NodeServices.layer` + `SchemaFile.layer` + `SchemaValidator.layer` wiring | the command's own runtime (the engine is `AjvValidator.layer` from `@effected/engine/schema`; the library ships only the contract) |
 | `__test__/generate-schema.test.ts` asserting nothing would be written | `schema:check` in CI |
@@ -49,7 +50,7 @@ program. What varies between them is exactly the config it takes.
    SchemaStore catalog keeps the default `"semantic"` rules (no `drift` key);
    one still being iterated on gets `drift: "open"`. An unversioned schema
    needs `drift: "open"` to keep rewriting through a contract change: the
-   script's `"block-versioned"` guard let it through, but under the default
+   script's pipeline guard let it through, but under the default
    rules it has no label to bump, so `check` refuses it (exit `1`).
 4. If the script wrote a catalog entry, replace the assembled call with a
    `catalog: { description, fileMatch }` block on the matching schema entry —

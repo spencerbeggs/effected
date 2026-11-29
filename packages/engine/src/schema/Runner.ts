@@ -6,7 +6,7 @@
 // the library lacks (per schema, or forced by a flag over every schema at
 // once), and only when nothing is refused does `SchemaPipeline.run` write.
 // The tool owns the drift policy, so the library's own contract guard is
-// switched off (`contractChanges: "allow"`) — the two must never both hold a
+// switched off (`drift: "report"`) — the two must never both hold a
 // write. Every catalog entry the config declares lands in ONE slice file,
 // `<catalogDir>/<name>.json`, and the merged `catalog.json` beside
 // `catalogDir` is the union of every slice there; both are compared
@@ -210,7 +210,7 @@ export interface RunOptions {
 
 // The tool owns the drift policy: the library's version guard is off so the
 // two never disagree about the same target.
-const basePipelineOptions = { contractChanges: "allow" } as const;
+const basePipelineOptions = { drift: "report" } as const;
 
 // Text on disk that does not parse is not a catalog array, so there is
 // nothing it can be content-equal to: it differs, and a build repairs it.
@@ -761,7 +761,7 @@ export class Runner {
 		const writing = options.mode === "build" && !refused;
 
 		// Unreachable: `check` already ran the same gate (so nothing is blocked
-		// here) and the contract guard is off under `contractChanges: "allow"`.
+		// here) and the contract guard is off under `drift: "report"`.
 		const written = writing
 			? yield* SchemaPipeline.run(targets, pipelineOptions).pipe(
 					Effect.catchTags({

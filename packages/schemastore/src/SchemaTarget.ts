@@ -49,7 +49,7 @@ export interface SchemaTarget {
 	 *
 	 * @remarks
 	 * Read by `DriftPolicy.decide`, which both `SchemaPipeline.run`'s
-	 * `contractChanges: "block-versioned"` guard and the `effected schema`
+	 * `drift: "enforce"` guard and the `effected schema`
 	 * drift table answer from, so the library and the tool hold a document to
 	 * one policy. Defaults to the `"semantic"` preset: annotations write, a
 	 * contract change needs a version bump, and a document with no pinned

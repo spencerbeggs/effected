@@ -246,8 +246,9 @@ export class SchemaVersioning {
 	 * a contract change inside one is not a break for anyone.
 	 *
 	 * ONE predicate consumed by two policies so they cannot drift:
-	 * `SchemaPipeline`'s `"block-versioned"` guard (a pinned versioned target
-	 * refuses an in-place contract change) and {@link SchemaVersioning.next}
+	 * `DriftPolicy.decide`, which `SchemaPipeline`'s `drift: "enforce"` guard
+	 * answers from (only a pinned target can `bump`; a prerelease's bump is a
+	 * refusal) and {@link SchemaVersioning.next}
 	 * (a non-pinned label is not bumped). If the two used different tests, a
 	 * caller could be refused a write AND told to keep the same label — a
 	 * deadlock.
@@ -278,8 +279,9 @@ export class SchemaVersioning {
 	 *   `current`. A created file has no predecessor to break; an annotation
 	 *   change is transparently replaceable (`DocumentDiff`).
 	 * - `current` is not pinned (a prerelease) → `current`. A prerelease
-	 *   declares its own instability; the pipeline's `"block-versioned"`
-	 *   policy uses the same {@link SchemaVersioning.isPinned}, so the gate
+	 *   declares its own instability; `DriftPolicy.decide`, behind the
+	 *   pipeline's `drift: "enforce"` guard, uses the same
+	 *   {@link SchemaVersioning.isPinned}, so the gate
 	 *   and the bump agree.
 	 * - otherwise → a MINOR bump, preserving the component count
 	 *   ({@link SchemaVersioning.components}): `1.2.3` → `1.3.0`, `1.2` →

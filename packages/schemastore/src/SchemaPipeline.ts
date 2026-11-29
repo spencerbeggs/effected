@@ -83,7 +83,7 @@ export class SchemaGateError extends Schema.TaggedError<SchemaGateError>()("Sche
  * Whether {@link SchemaPipeline.run} enforces each target's
  * {@link (SchemaTarget:interface).changes} rules.
  *
- * - `"block-versioned"` (the default) — every target's change is decided by
+ * - `"enforce"` (the default) — every target's change is decided by
  *   `DriftPolicy.decide` under its own `changes` rules, and any target the
  *   rules do not let write (`"bump"` or `"refuse"`) fails the run with
  *   {@link SchemaChangeRefusedError} BEFORE any write. Under the default
@@ -92,7 +92,7 @@ export class SchemaGateError extends Schema.TaggedError<SchemaGateError>()("Sche
  *   or a prerelease) has nothing to bump. The same function answers the
  *   `effected schema` drift table, so the library and the tool enforce one
  *   policy.
- * - `"allow"` — classify and report only, never refuse. Also the sanctioned REPAIR path for a published file whose
+ * - `"report"` — classify and report only, never refuse. Also the sanctioned REPAIR path for a published file whose
  *   text no longer parses — `SchemaFile` classifies unparseable text as
  *   `"contract"` so it stays regenerable, and the rules may refuse that
  *   classification.
@@ -107,7 +107,7 @@ export class SchemaGateError extends Schema.TaggedError<SchemaGateError>()("Sche
  *
  * @public
  */
-export type ContractChangePolicy = "block-versioned" | "allow";
+export type DriftEnforcement = "enforce" | "report";
 
 /**
  * One document whose change its `changes` rules do not let write: an
@@ -133,7 +133,7 @@ export class RefusedSchemaChange extends Schema.Class<RefusedSchemaChange>("Refu
 
 /**
  * Indicates that at least one target's change is refused by its `changes`
- * rules under the active {@link ContractChangePolicy}. Raised BEFORE any
+ * rules under the active {@link DriftEnforcement}. Raised BEFORE any
  * target is written and total over the targets, so two refused documents
  * surface in one run.
  *
@@ -155,7 +155,7 @@ export class SchemaChangeRefusedError extends Schema.TaggedError<SchemaChangeRef
 		return (
 			`${this.targets.length} schema document(s) changed in a way their rules do not let write; nothing was written. ` +
 			`${lines.join("; ")}. Bump a target's version, $id and path together, change its rules, ` +
-			`or pass contractChanges: "allow" to rewrite in place.`
+			`or pass drift: "report" to rewrite in place.`
 		);
 	}
 }
@@ -202,16 +202,18 @@ export interface PipelineCheckResult {
 	 */
 	readonly blocked: boolean;
 	/**
-	 * Whether the {@link ContractChangePolicy} would refuse this write.
+	 * Whether the target's `changes` rules would refuse this write under the
+	 * active {@link DriftEnforcement} — an annotation edit or a contract
+	 * change alike.
 	 *
 	 * Read it side by side with {@link PipelineCheckResult.blocked}: `blocked`
 	 * answers "would findings block a run under `blocking`", while
-	 * `contractBlocked` answers "would the contract policy refuse this write
-	 * under `contractChanges`". A drift test that reads `contractBlocked` can
+	 * `refused` answers "would the drift rules refuse this write under
+	 * `drift`". A drift test that reads `refused` can
 	 * print the right remedy — "regenerate" is wrong advice for a target the
 	 * generator will refuse; the fix is a version bump.
 	 */
-	readonly contractBlocked: boolean;
+	readonly refused: boolean;
 	/** What differs between the on-disk content and the new document. */
 	readonly change: WriteChange;
 	/** The canonical text a build would write. */
@@ -254,12 +256,12 @@ export interface SchemaPipelineOptions {
 	readonly blocking?: (finding: PipelineFinding) => boolean;
 	/**
 	 * Whether {@link SchemaPipeline.run} enforces each target's `changes`
-	 * rules. Defaults to `"block-versioned"`: a target whose rules call for a
+	 * rules. Defaults to `"enforce"`: a target whose rules call for a
 	 * bump or a refusal is refused rather than rewritten in place. Pass
-	 * `"allow"` to classify and report only — including to repair a file
+	 * `"report"` to classify and report only — including to repair a file
 	 * whose on-disk text no longer parses.
 	 */
-	readonly contractChanges?: ContractChangePolicy;
+	readonly drift?: DriftEnforcement;
 	/**
 	 * Passed through to `StoreDocument.fromSchema` for every target: the
 	 * generator of the `effect` copy that built the targets' schemas, when it
@@ -274,10 +276,10 @@ export interface SchemaPipelineOptions {
 
 const defaultBlocking = (finding: PipelineFinding): boolean => finding.severity === "warning";
 
-// Whether the guard can refuse this target at all: under "allow" never, and
+// Whether the guard can refuse this target at all: under "report" never, and
 // rules that write every change never refuse, so the predecessor read is skipped.
-const contractGuardApplies = (target: SchemaTarget, options?: SchemaPipelineOptions): boolean =>
-	(options?.contractChanges ?? "block-versioned") === "block-versioned" &&
+const driftGuardApplies = (target: SchemaTarget, options?: SchemaPipelineOptions): boolean =>
+	(options?.drift ?? "enforce") === "enforce" &&
 	Option.isNone(Option.filter(DriftPolicy.presetOf(target.changes), (preset) => preset === "open"));
 
 // ONE refusal test, on the `SchemaFile.compare` precedent: `run`'s guard and
@@ -290,7 +292,7 @@ const refusal = (
 	options?: SchemaPipelineOptions,
 ): RefusedSchemaChange | undefined => {
 	const { change } = checked;
-	if (!contractGuardApplies(target, options) || (change !== "annotations" && change !== "contract")) {
+	if (!driftGuardApplies(target, options) || (change !== "annotations" && change !== "contract")) {
 		return undefined;
 	}
 	const edits =
@@ -409,7 +411,7 @@ export class SchemaPipeline {
 	 *
 	 * **The run writes nothing unless every target passes both gates.** It
 	 * is two-phase: every target is generated, gated and (for a target the
-	 * {@link ContractChangePolicy} guards) compared against its predecessor
+	 * {@link DriftEnforcement} guards) compared against its predecessor
 	 * before any file is touched, and only then are the held documents
 	 * written in target order. A gate failure on the third target therefore
 	 * leaves the first two unwritten.
@@ -421,7 +423,7 @@ export class SchemaPipeline {
 	 *
 	 * The gates run in a fixed precedence: {@link SchemaGateError} is
 	 * fail-fast on the first blocked target, because a document the engine
-	 * rejects would never be written under any contract policy, so its
+	 * rejects would never be written under any drift rules, so its
 	 * classification is noise. {@link SchemaChangeRefusedError} is total
 	 * over the remaining targets, so two documents whose changes are refused
 	 * surface in one run.
@@ -478,7 +480,7 @@ export class SchemaPipeline {
 				});
 				const findings = yield* gather(document, options);
 				yield* gate(target, findings, options);
-				if (contractGuardApplies(target, options)) {
+				if (driftGuardApplies(target, options)) {
 					// The guarded target is read twice — once here, once by the
 					// `write` in phase 2. Accepted deliberately: deduplicating it
 					// would mean widening `SchemaFileShape` with a compare-then-
@@ -558,7 +560,7 @@ export class SchemaPipeline {
 					path: target.path,
 					wouldWrite,
 					blocked: blockingFindings(findings, options).length > 0,
-					contractBlocked: refusal(target, checked, options) !== undefined,
+					refused: refusal(target, checked, options) !== undefined,
 					change,
 					generated,
 					...(existing !== undefined ? { existing } : {}),

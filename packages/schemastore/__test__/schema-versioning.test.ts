@@ -162,9 +162,9 @@ describe("SchemaVersioning", () => {
 		});
 
 		// A delegation straight to `bump.major()` would have answered "3.0.0"
-		// here — and the pipeline's "block-versioned" guard, which shares
-		// `isPinned`, never refuses a prerelease write in the first place, so
-		// bumping one would offer a label nobody was asked to move to.
+		// here — and `DriftPolicy.decide`, behind the pipeline's drift guard,
+		// shares `isPinned` and never offers a prerelease a bump, so bumping
+		// one would offer a label nobody was asked to move to.
 		it("leaves a prerelease label alone even on a contract change", () => {
 			assert.strictEqual(SchemaVersioning.next(version("2.0.0-beta.1"), "contract"), "2.0.0-beta.1");
 			assert.strictEqual(SchemaVersioning.next(version("2.0.0-0"), "contract"), "2.0.0-0");

@@ -28,10 +28,10 @@ sources:
     resource: ../../packages/schemastore/src/StoreDocument.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T21:39:20Z
+  at: 2026-11-29T21:50:16Z
 x-okfit-integrity:
   generated:
-    body: cf0ed172017cd6b7
+    body: bd3ff3237a0e4856
 ---
 
 # @effected/schemastore
@@ -172,7 +172,7 @@ entrypoint.[^entrypoint] The load-bearing division:
 - **`SchemaFile`** — the one IO module; see
   [write-if-changed](#write-if-changed-compares-content-not-bytes).
 - **`SchemaPipeline`** — the emit verb, carrying the drift guard
-  (`ContractChangePolicy`, `SchemaChangeRefusedError`, `RefusedSchemaChange`); see
+  (`DriftEnforcement`, `SchemaChangeRefusedError`, `RefusedSchemaChange`); see
   [the pipeline](#the-pipeline-orchestration-as-a-shipped-surface).
 - **`DriftPolicy`** — the one decision over a target's `WriteChange` and its
   `ChangeRules` (`write`, `bump` or `refuse` per kind of change), read by the
@@ -645,27 +645,29 @@ genuinely exceed.
 `run` is two-phase and writes nothing unless every target passes. Phase
 1 touches no filesystem: it generates each target's document, runs the
 gate (fail-fast on `SchemaGateError`), and, only for a target the
-contract policy guards, classifies it against its on-disk predecessor.
+drift guard covers, classifies it against its on-disk predecessor.
 Phase 2 writes the held documents, in target order, only once every
 target has cleared phase 1. `check` stays total over the targets and
-never fails on findings, carrying `blocked` and `contractBlocked` per
+never fails on findings, carrying `blocked` and `refused` per
 target instead, along with the `generated` and `existing` text of each
 document.
 
-`contractChanges` is the second policy, and it reads each target's
+`drift` (a `DriftEnforcement`) is the second policy, and it reads each target's
 `changes` rules through `DriftPolicy.decide`, the function the tool's drift
 table answers from, so the library and the tool enforce one policy. The
-default, `"block-versioned"`, refuses any target whose rules do not let its
+default, `"enforce"`, refuses any target whose rules do not let its
 change write: `SchemaChangeRefusedError` carries one `RefusedSchemaChange`
 per refused target, with its `change`, its `action` (`bump` or `refuse`)
 and, on a bump, the `nextVersion`, collected across every target before
-the error is raised. The two are named for the refusal, not for contract
-changes: under rules that refuse an annotation edit, an annotation change is
-refused through the same error.
+the error is raised. The option, the error and its entries are named for drift and refusal, not
+for contract changes (they were `contractChanges`, `ContractChangePolicy`,
+`contractBlocked`, `SchemaContractChangeError` and `ContractChangeTarget`):
+under rules that refuse an annotation edit, an annotation change is refused
+through the same guard and error.
 Under the default semantic rules a contract change on an unversioned or
 prerelease target is refused, since it has no label to bump; such a target
 gets `changes: "open"` to be rewritten in place. Rules that write
-everything skip the predecessor read. `"allow"` is the escape hatch —
+everything skip the predecessor read. `"report"` is the escape hatch —
 classify and report only — and it is also the sanctioned repair path for a
 corrupted file. The policy is only coherent when the version
 participates in `path` (`schemas/<version>/<name>-<version>.json`); a

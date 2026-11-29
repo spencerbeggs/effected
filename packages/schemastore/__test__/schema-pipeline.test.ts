@@ -513,10 +513,10 @@ describe("SchemaPipeline", () => {
 			}),
 		);
 
-		it.effect('contractChanges: "allow" writes the pinned contract change', () =>
+		it.effect('drift: "report" writes the pinned contract change', () =>
 			Effect.gen(function* () {
 				const layers = memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) });
-				const results = yield* Effect.provide(SchemaPipeline.run([pinnedTarget], { contractChanges: "allow" }), layers);
+				const results = yield* Effect.provide(SchemaPipeline.run([pinnedTarget], { drift: "report" }), layers);
 				assert.strictEqual(results[0]?.outcome, "written");
 				assert.strictEqual(results[0]?.change, "contract");
 			}),
@@ -524,8 +524,8 @@ describe("SchemaPipeline", () => {
 
 		// `SchemaFile` classifies unparseable text as "contract" so a
 		// corrupted generated file stays regenerable — which the default
-		// policy then refuses. `"allow"` is the sanctioned repair path.
-		it.effect('a corrupted published file is refused by default and repaired under "allow"', () =>
+		// policy then refuses. `drift: "report"` is the sanctioned repair path.
+		it.effect('a corrupted published file is refused by default and repaired under drift: "report"', () =>
 			Effect.gen(function* () {
 				const corrupt = "{ this is not json";
 				const refused = yield* Effect.provide(
@@ -541,7 +541,7 @@ describe("SchemaPipeline", () => {
 
 				const repaired = yield* Effect.provide(
 					Effect.gen(function* () {
-						const results = yield* SchemaPipeline.run([pinnedTarget], { contractChanges: "allow" });
+						const results = yield* SchemaPipeline.run([pinnedTarget], { drift: "report" });
 						const volume = yield* MemoryFileSystem.Volume;
 						return { results, text: volume.text(PINNED_PATH) };
 					}),
@@ -608,8 +608,8 @@ describe("SchemaPipeline", () => {
 		);
 
 		// The two policies are independent axes: an advisory finding does not
-		// block under `blocking`, and the contract gate refuses anyway.
-		it.effect("blocking and contractChanges are independent", () =>
+		// block under `blocking`, and the drift guard refuses anyway.
+		it.effect("blocking and drift are independent", () =>
 			Effect.gen(function* () {
 				const advisoryPinned = SchemaTarget.make({
 					schema: Config.annotate({ description: "no docs url here" }),
@@ -645,7 +645,7 @@ describe("SchemaPipeline", () => {
 		);
 
 		describe("check reports the policy instead of enforcing it", () => {
-			it.effect("contractBlocked answers the rules: refused with nothing to bump, as a pinned bump is", () =>
+			it.effect("refused answers the rules: nothing to bump, as a pinned bump is", () =>
 				Effect.gen(function* () {
 					const layers = memLayers({
 						[PINNED_PATH]: emitted(Wider, PINNED_ID),
@@ -658,7 +658,7 @@ describe("SchemaPipeline", () => {
 					);
 					assert.strictEqual(results.length, 3, "check reports every target and never fails on policy");
 					assert.deepStrictEqual(
-						results.map((result) => result.contractBlocked),
+						results.map((result) => result.refused),
 						[true, true, true],
 					);
 					assert.deepStrictEqual(
@@ -673,14 +673,11 @@ describe("SchemaPipeline", () => {
 				}),
 			);
 
-			it.effect('contractBlocked is false under contractChanges: "allow"', () =>
+			it.effect('refused is false under drift: "report"', () =>
 				Effect.gen(function* () {
 					const layers = memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) });
-					const results = yield* Effect.provide(
-						SchemaPipeline.check([pinnedTarget], { contractChanges: "allow" }),
-						layers,
-					);
-					assert.isFalse(results[0]?.contractBlocked);
+					const results = yield* Effect.provide(SchemaPipeline.check([pinnedTarget], { drift: "report" }), layers);
+					assert.isFalse(results[0]?.refused);
 					assert.strictEqual(results[0]?.change, "contract", "the classification is unchanged by the policy");
 				}),
 			);
@@ -694,19 +691,16 @@ describe("SchemaPipeline", () => {
 					};
 					const layers = memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) });
 					yield* Effect.provide(SchemaPipeline.check([pinnedTarget], { toJsonSchemaDocument }), layers);
-					yield* Effect.provide(
-						SchemaPipeline.run([pinnedTarget], { contractChanges: "allow", toJsonSchemaDocument }),
-						layers,
-					);
+					yield* Effect.provide(SchemaPipeline.run([pinnedTarget], { drift: "report", toJsonSchemaDocument }), layers);
 					assert.deepStrictEqual(lowered, [pinnedTarget.schema, pinnedTarget.schema]);
 				}),
 			);
 
-			it.effect("checkOne carries contractBlocked", () =>
+			it.effect("checkOne carries refused", () =>
 				Effect.gen(function* () {
 					const layers = memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) });
 					const result = yield* Effect.provide(SchemaPipeline.checkOne(pinnedTarget), layers);
-					assert.isTrue(result.contractBlocked);
+					assert.isTrue(result.refused);
 				}),
 			);
 
@@ -745,7 +739,7 @@ describe("SchemaPipeline", () => {
 						const layers = memLayers({ [OPEN_PATH]: openPredecessor });
 						const result = yield* Effect.provide(SchemaPipeline.checkOne(openPinnedTargetWithoutOption), layers);
 						assert.strictEqual(result.change, "contract");
-						assert.isTrue(result.contractBlocked);
+						assert.isTrue(result.refused);
 					}),
 				);
 
@@ -754,7 +748,7 @@ describe("SchemaPipeline", () => {
 						const layers = memLayers({ [OPEN_PATH]: openPredecessor });
 						const result = yield* Effect.provide(SchemaPipeline.checkOne(openPinnedTargetWithOption), layers);
 						assert.strictEqual(result.change, "none");
-						assert.isFalse(result.contractBlocked);
+						assert.isFalse(result.refused);
 					}),
 				);
 			});

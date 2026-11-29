@@ -43,12 +43,15 @@ export default defineConfig({
 
 ### The library guard reads the same rules
 
-`SchemaPipeline.run`'s `contractChanges: "block-versioned"` guard now refuses any target whose `changes` rules do not let its change write. Before, it refused only a contract change on a pinned version. Under the default rules, an unversioned or prerelease target with a contract change now fails `SchemaChangeRefusedError`. Give such a target `changes: "open"` to rewrite it in place. `RefusedSchemaChange` gains `change` and `action`, and its `version` and `nextVersion` are now optional.
+`SchemaPipeline.run`'s guard (now `drift: "enforce"`, the default) refuses any target whose `changes` rules do not let its change write. Before, it refused only a contract change on a pinned version. Under the default rules, an unversioned or prerelease target with a contract change now fails `SchemaChangeRefusedError`. Give such a target `changes: "open"` to rewrite it in place. `RefusedSchemaChange` gains `change` and `action`, and its `version` and `nextVersion` are now optional.
 
-### The refusal error and its target are renamed
+### The drift guard, its error and its target are renamed
 
-The guard now refuses annotation edits as well as contract changes, so the two names that said "contract change" are renamed for the refusal. There is no alias:
+The guard now refuses annotation edits as well as contract changes, so the five names that said "contract change" are renamed for drift and refusal. There is no alias:
 
+- The `SchemaPipelineOptions.contractChanges` option is `drift`, and its values are renamed: `"block-versioned"` is `"enforce"` (still the default) and `"allow"` is `"report"`. Write `SchemaPipeline.run(targets, { drift: "report" })` where you passed `{ contractChanges: "allow" }`.
+- The `ContractChangePolicy` type is `DriftEnforcement`.
+- `PipelineCheckResult.contractBlocked` is `refused`.
 - `SchemaContractChangeError` is `SchemaChangeRefusedError`, and its `_tag` is `"SchemaChangeRefusedError"`. Rename the import and every `Effect.catchTag("SchemaContractChangeError", ...)` or `catchTags` key; a handler under the old tag no longer type-checks.
 - `ContractChangeTarget` is `RefusedSchemaChange`, the type of each entry in the error's `targets`.
 
