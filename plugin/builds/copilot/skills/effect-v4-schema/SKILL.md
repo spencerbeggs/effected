@@ -87,6 +87,11 @@ curried call shape. Code written against the older names fails with
   rest switches excess checking off for its whole struct.** Before you decode
   user-authored config, load [excess-keys.md](./references/excess-keys.md):
   there is no `"preserve"`, and every rest spelling that looks stricter is not.
+- **`Schema.Record` with a refined key drops the failing keys and still
+  succeeds.** To reject them, write
+  `Schema.Record(Schema.String, V).check(Schema.isPropertyNames(K))`
+  (`isPropertyNames`, `Schema.ts:9073`). Before you validate record keys, load
+  [excess-keys.md](./references/excess-keys.md).
 - **`Schema.optional` compiles clean and admits `{ field: undefined }`
   forever.** Before you choose between `optional` and `optionalKey`, load
   [exact-optional-fields.md](./references/exact-optional-fields.md).
@@ -111,6 +116,9 @@ curried call shape. Code written against the older names fails with
   Before you share a checked schema across modules, or recognise a schema at
   runtime, load
   [schema-identity-at-runtime.md](./references/schema-identity-at-runtime.md).
+- **`.annotate` after a custom `makeFilter` check is missing from JSON Schema
+  output.** Annotate before the custom check. Detail in
+  [11-generation-and-tooling](./references/11-generation-and-tooling.md).
 - **The Standard Schema formatter gives no code per failure.** Before you build
   `{ code, path, message }` diagnostics from a `SchemaIssue`, load
   [issue-diagnostics.md](./references/issue-diagnostics.md) for the walker.
@@ -138,7 +146,7 @@ flag. The skew cuts both ways: `09-classes-and-opaque-types` still documents
 House references:
 
 - [house-style.md](./references/house-style.md) — the worked code behind every table row: Class vs Struct, `make` vs `new`, `disableChecks`, linear recursive construction, fields and decoding defaults, checks/refine/makeFilter, unions, transformations and `FromString` statics, derivation, brands, derived tooling names, custom equality, Arbitrary-safe constraints and the import graph. Load when: applying a table row and you need its worked example or the reason behind it.
-- [excess-keys.md](./references/excess-keys.md) — `onExcessProperty`, `errors: "all"`, and the four rest spellings under `"error"`. Load when: decoding config a person wrote, or a typo'd key "passed validation".
+- [excess-keys.md](./references/excess-keys.md) — `onExcessProperty`, `errors: "all"`, the four rest spellings under `"error"`, and refined `Record` keys. Load when: decoding config a person wrote, validating record keys, or a typo'd key "passed validation".
 - [exact-optional-fields.md](./references/exact-optional-fields.md) — `optional` versus `optionalKey` under `exactOptionalPropertyTypes`, the source, the probe and the JSON Schema difference. Load when: declaring an optional field, or a `{ field: undefined }` compiled when it should not.
 - [classes-and-construction.md](./references/classes-and-construction.md) — the `parse`/`parseResult` pair, nested class fields (identity, forged instances, the type-level axis, linear cost), deep equality and unfrozen instances, `Schema.Record` equality, the `message` getter, `Schema.tag` for a foreign discriminator, the two factory signatures and `withConstructorDefault`. Load when: adding a static, a nested or recursive class field, a foreign `type` discriminator, a constructor default or an error `message` getter.
 - [codecs-and-wire-fidelity.md](./references/codecs-and-wire-fidelity.md) — `transformEffect`'s signature and failure shape, `SchemaIssue.InvalidValue`'s constructor, encode-lossy unions, and `Schema.instanceOf` as a `decodeTo` target with its riders. Load when: writing a fallible transformation, a union of an object and its string shorthand, or a codec that must remember its input encoding.

@@ -425,6 +425,30 @@ console.log(JSON.stringify(document, null, 2))
 
 Colliding bounds tighten in place rather than stacking. `Schema.Natural` exports `{"type":"integer","minimum":0,"maximum":9007199254740991}`, and `Schema.Int.check(Schema.isGreaterThan(0))` exports `"exclusiveMinimum": 0` with the safe-integer `maximum` and no `minimum`.
 
+**Annotate before a custom check.** `.annotate(...)` after `.check(...)`
+annotates the **last check**, not the base schema. A custom `makeFilter` check
+has no JSON Schema form, so an annotation that lands on it is missing from the
+output, with no error:
+
+```ts
+import { Schema } from "effect"
+
+const custom = Schema.makeFilter((s: string) => s.trim() === s)
+
+// {"type":"string","description":"D"}
+Schema.toJsonSchemaDocument(Schema.String.annotate({ description: "D" }).check(custom))
+
+// {"type":"string"} — the description is gone
+Schema.toJsonSchemaDocument(Schema.String.check(custom).annotate({ description: "D" }))
+```
+
+A built-in check keeps it: `Schema.String.check(Schema.isMinLength(1))` followed
+by `.annotate({ description })` emits the description. The order of the checks
+counts too: `check(Schema.isMinLength(1), custom)` then `.annotate` drops it, and
+`check(custom, Schema.isMinLength(1))` then `.annotate` keeps it. The rule that
+needs no thought: annotate the schema before you add any custom check. Passing
+the annotation to `makeFilter` itself does not emit it either.
+
 #### The fromJsonString combinator
 
 With `fromJsonString`, the generated schema describes the encoded side: a string marked with `contentMediaType: "application/json"`, with the JSON Schema of the parsed content embedded as `contentSchema`.

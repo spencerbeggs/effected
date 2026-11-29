@@ -92,6 +92,7 @@
 | `DocView` | Function | The kit's document IR (`Doc`) drawn as Ink rows, laid out by the kit's own renderers, so a live view and a static report show a document the same way. | from `@effected/cli-kit/ui` — draw a document inside an ink tree, byte for byte like the static output |
 | `DocViewProps` | Interface | Props of `DocView`. | from `@effected/cli-kit/ui` |
 | `Document` | TypeAlias | A whole document: its blocks, in order. | |
+| `DocumentPart` | TypeAlias | One part `Doc.concat` joins: a block, a document, or `false`, `null` or `undefined` for a part left out. | |
 | `DurationWordsOptions` | TypeAlias | Options for `Fmt.durationWords`: `@effected/kit`'s `DurationWordsOptions`. | |
 | `DurationWordsUnit` | TypeAlias | A unit `Fmt.durationWords` can write, largest first: `@effected/kit`'s `DurationWordsUnit`. | |
 | `EditorLinks` | TypeAlias | Whether file links open in an editor. | |

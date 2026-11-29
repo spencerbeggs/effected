@@ -46,3 +46,29 @@ key at that level, and siblings without a rest stay strict independently.
 
 So a rest cannot express "these keys and no others" in either direction, and
 `onExcessProperty: "error"` is the only strict path.
+
+## A refined `Record` key filters, it does not reject
+
+`Schema.Record(K, V)` with a refined key treats a key that fails `K` as not part
+of the record, so by default it is dropped and the decode **succeeds**:
+
+```ts
+const K = Schema.String.check(Schema.isPattern(/^[a-z]+$/u));
+
+// Success({ ok: "1" }) — "BAD" is gone, with no issue
+Schema.decodeUnknownResult(Schema.Record(K, Schema.String))({ ok: "1", BAD: "2" });
+```
+
+To reject a bad key, keep the record's key open and check the names:
+
+```ts
+const Strict = Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(K));
+
+// Failure, naming ["BAD"]
+Schema.decodeUnknownResult(Strict)({ ok: "1", BAD: "2" });
+```
+
+`onExcessProperty: "error"` also rejects the key, but it is a per-call option
+that a caller can forget; `isPropertyNames` puts the rule in the schema. Its
+JSON Schema form is `propertyNames`, where the refined-key record emits
+`patternProperties` with `additionalProperties` open.
