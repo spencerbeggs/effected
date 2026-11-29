@@ -350,3 +350,124 @@ describe("GitRemote.parse — the input is not trimmed (#1137)", () => {
 		assert.strictEqual(GitRemote.repositoryPath(Option.getOrThrow(GitRemote.parse(url))), "o/n");
 	});
 });
+
+describe("GitRemote.identity and equals", () => {
+	const identity = (raw: string): Option.Option<string> => GitRemote.identity(parsed(raw));
+
+	it("gives one key for the HTTPS, ssh-URL and scp forms of one repository", () => {
+		const forms = [
+			"https://github.com/o/n.git",
+			"https://github.com/o/n.git/",
+			"https://github.com/o/n",
+			"http://github.com/o/n",
+			"ssh://git@github.com/o/n.git",
+			"ssh://git@github.com:22/o/n.git",
+			"git+ssh://git@github.com/o/n",
+			"ssh+git://git@github.com/o/n",
+			"git+https://github.com/o/n.git",
+			"git://github.com/o/n.git",
+			"git@github.com:o/n.git",
+			"github.com:o/n",
+			"https://ghp_token@github.com/o/n.git",
+			"persistent::https://github.com/o/n",
+		];
+		for (const form of forms) {
+			assert.deepStrictEqual(identity(form), Option.some("github.com/o/n"), form);
+		}
+		for (const form of forms) {
+			assert.isTrue(GitRemote.equals(parsed(form), parsed("git@github.com:o/n.git")), form);
+			assert.isTrue(GitRemote.equals(parsed("git@github.com:o/n.git"))(parsed(form)), form);
+		}
+	});
+
+	it("folds path case on known case-insensitive forges and never elsewhere", () => {
+		assert.deepStrictEqual(identity("https://GitHub.com/Effected/Kit.git"), Option.some("github.com/effected/kit"));
+		assert.deepStrictEqual(identity("git@GITLAB.com:Group/Sub/Repo.GIT"), Option.some("gitlab.com/group/sub/repo"));
+		assert.deepStrictEqual(identity("https://bitbucket.org/O/N"), Option.some("bitbucket.org/o/n"));
+		assert.isTrue(GitRemote.equals(parsed("https://github.com/O/N"), parsed("git@github.com:o/n")));
+
+		assert.deepStrictEqual(identity("https://Git.Example.com/Team/Repo.git"), Option.some("git.example.com/Team/Repo"));
+		assert.isFalse(
+			GitRemote.equals(parsed("https://git.example.com/Team/Repo"), parsed("https://git.example.com/team/repo")),
+		);
+		assert.isTrue(
+			GitRemote.equals(parsed("https://GIT.example.com/Team/Repo"), parsed("git@git.example.com:Team/Repo")),
+		);
+	});
+
+	it("drops www. on known forges only, and ports and userinfo everywhere", () => {
+		assert.deepStrictEqual(identity("https://www.github.com/o/n"), Option.some("github.com/o/n"));
+		assert.deepStrictEqual(identity("https://www.example.com/o/n"), Option.some("www.example.com/o/n"));
+		assert.isTrue(
+			GitRemote.equals(
+				parsed("ssh://git@git.example.com:2222/team/repo.git"),
+				parsed("https://git.example.com/team/repo"),
+			),
+		);
+		assert.deepStrictEqual(identity("ssh://[::1]:2222/o/n"), Option.some("[::1]/o/n"));
+		assert.deepStrictEqual(identity("git@[::1]:o/n"), Option.some("[::1]/o/n"));
+	});
+
+	it("strips leading slashes and repeated trailing / and .git", () => {
+		assert.deepStrictEqual(identity("host:/srv/r.git"), Option.some("host/srv/r"));
+		assert.deepStrictEqual(identity("ssh://host//srv/r.git/"), Option.some("host/srv/r"));
+		assert.deepStrictEqual(identity("https://h/o/n.git.git/"), Option.some("h/o/n"));
+		assert.deepStrictEqual(identity("https://h/o/n.git/.git"), Option.some("h/o/n"));
+	});
+
+	it("is none for remotes that name no network repository or cannot make a clean key", () => {
+		const none = [
+			"/srv/repo.git",
+			"../sibling.git",
+			"owner/name",
+			"file:///srv/r.git",
+			"file://host/srv/r.git",
+			"zz://h/o/n",
+			" https://h/o/n",
+			"https://h/o/n ",
+			"https://",
+			"https://h",
+			"https://h/",
+			"https://h/.git",
+			"https://h/o/n?tok=1",
+			"https://h/o/n#frag",
+			"https://h/o//n",
+			"https://h/o/../n",
+			"https://h/./n",
+			"u:s3cret@host:repo",
+			"[::1]/foo:bar",
+			"[a:b/c]:d",
+			":path",
+			"ext::ssh host %S",
+		];
+		for (const raw of none) {
+			assert.isTrue(Option.isNone(identity(raw)), raw);
+		}
+	});
+
+	it("never carries a credential", () => {
+		const key = identity("https://user:S3CRET@github.com/o/n.git");
+		assert.deepStrictEqual(key, Option.some("github.com/o/n"));
+		assert.isTrue(Option.isNone(identity("u:S3CRET@host:repo")));
+	});
+
+	it("is idempotent: the key re-parsed as an HTTPS URL or an scp form gives the key back", () => {
+		for (const raw of [
+			"git@GitHub.com:O/N.git",
+			"ssh://h:22/Team/Repo/",
+			"git@[::1]:o/n",
+			"https://www.gitlab.com/A/B",
+		]) {
+			const key = Option.getOrThrow(identity(raw));
+			assert.deepStrictEqual(identity(`https://${key}`), Option.some(key), raw);
+			const slash = key.indexOf("/");
+			assert.deepStrictEqual(identity(`${key.slice(0, slash)}:${key.slice(slash + 1)}`), Option.some(key), raw);
+		}
+	});
+
+	it("equals nothing, itself included, when a remote has no identity", () => {
+		const local = parsed("/srv/repo.git");
+		assert.isFalse(GitRemote.equals(local, local));
+		assert.isFalse(GitRemote.equals(local, parsed("https://github.com/o/n")));
+	});
+});

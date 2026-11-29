@@ -25,6 +25,7 @@
 // The parser is total and linear: index scans only, no regex, no recursion.
 
 import { Option, Schema } from "effect";
+import { dual } from "effect/Function";
 import { REDACTED, maskUserinfoAnywhere } from "./internal/redact.js";
 
 /**
@@ -322,6 +323,100 @@ const redactAddress = (
 };
 
 /**
+ * The canonical key of the repository a remote names: `<host>/<path>`
+ * (`github.com/effected/kit`), as {@link GitRemote.identity} derives it.
+ *
+ * @remarks
+ * A branded string, so it works as a `Map` or `HashSet` key and compares with
+ * `===`. Get one from {@link GitRemote.identity}. The schema checks the brand
+ * only. It does not validate the shape, so a value made or decoded from any
+ * other source is not canonical just because it carries the brand.
+ *
+ * @public
+ */
+export const GitRemoteIdentity = Schema.String.pipe(Schema.brand("GitRemoteIdentity"));
+
+/**
+ * The canonical key of the repository a remote names. See the
+ * {@link (GitRemoteIdentity:variable) | GitRemoteIdentity schema}.
+ *
+ * @public
+ */
+export type GitRemoteIdentity = typeof GitRemoteIdentity.Type;
+
+/**
+ * The URL schemes that name a network repository: git's own transports, plus
+ * npm's `git+https` and `git+http` repository specifiers. Compared lowercased.
+ */
+const IDENTITY_SCHEMES: ReadonlySet<string> = new Set([
+	"https",
+	"http",
+	"ssh",
+	"git",
+	"git+ssh",
+	"ssh+git",
+	"git+https",
+	"git+http",
+]);
+
+/**
+ * Forges that route repository paths case-insensitively, so `O/N` and `o/n`
+ * name one repository there. Any other host keeps its path's case.
+ */
+const CASE_INSENSITIVE_HOSTS: ReadonlySet<string> = new Set(["github.com", "gitlab.com", "bitbucket.org"]);
+
+/** Whether `text` holds a character no identity part may carry: whitespace, a control character, `?`, `#` or `@`. */
+const hasForbiddenChar = (text: string): boolean => {
+	for (const char of text) {
+		if (char <= " " || char === "\u007f" || char === "?" || char === "#" || char === "@") return true;
+	}
+	return false;
+};
+
+/** A host is a bracketed literal with no `/` or nested bracket, or a name with no `/`, `:` or bracket. */
+const isIdentityHost = (host: string): boolean => {
+	if (host === "" || hasForbiddenChar(host) || host.includes("/")) return false;
+	const bracketed = host.length > 2 && host.startsWith("[") && host.endsWith("]");
+	const name = bracketed ? host.slice(1, -1) : host;
+	return !name.includes("[") && !name.includes("]") && (bracketed || !name.includes(":"));
+};
+
+/** The lowercased host, a known forge's `www.` dropped. */
+const canonicalHost = (host: string): string => {
+	const lower = host.toLowerCase();
+	return lower.startsWith("www.") && CASE_INSENSITIVE_HOSTS.has(lower.slice(4)) ? lower.slice(4) : lower;
+};
+
+/**
+ * Strips leading `/`s, then trailing `/`s and `.git` suffixes until neither is
+ * left, so the result is a fixed point. Returns `undefined` for an empty
+ * result or one with an empty, `.` or `..` segment.
+ */
+const canonicalPath = (raw: string, foldCase: boolean): string | undefined => {
+	let path = foldCase ? raw.toLowerCase() : raw;
+	let start = 0;
+	while (path[start] === "/") start++;
+	path = path.slice(start);
+	for (;;) {
+		if (path.endsWith("/")) path = path.slice(0, -1);
+		else if (path.endsWith(".git")) path = path.slice(0, -4);
+		else break;
+	}
+	if (path === "" || hasForbiddenChar(path)) return undefined;
+	for (const segment of path.split("/")) {
+		if (segment === "" || segment === "." || segment === "..") return undefined;
+	}
+	return path;
+};
+
+const identityOf = (host: string, rawPath: string): Option.Option<GitRemoteIdentity> => {
+	if (!isIdentityHost(host)) return Option.none();
+	const canonical = canonicalHost(host);
+	const path = canonicalPath(rawPath, CASE_INSENSITIVE_HOSTS.has(canonical));
+	return path === undefined ? Option.none() : Option.some(GitRemoteIdentity.make(`${canonical}/${path}`));
+};
+
+/**
  * Git remote addresses: parse into verbatim parts, render back, redact for
  * logging.
  *
@@ -444,7 +539,8 @@ export class GitRemote {
 	 *
 	 * @remarks
 	 * A convenience for display and matching. It is NOT a canonical key — case
-	 * is untouched and the host is not included.
+	 * is untouched and the host is not included. Use
+	 * {@link GitRemote.identity} for a key.
 	 */
 	static repositoryPath(remote: GitRemoteForm): string {
 		const address = remote._tag === "GitRemoteTransport" ? remote.address : remote;
@@ -454,4 +550,97 @@ export class GitRemote {
 		if (path.endsWith(".git")) path = path.slice(0, -4);
 		return path;
 	}
+
+	/**
+	 * The canonical key of the repository a network remote names,
+	 * `<host>/<path>`. The HTTPS, ssh-URL and scp forms of one repository give
+	 * one key: `https://github.com/O/N.git/`, `ssh://git@github.com:22/o/n` and
+	 * `git@github.com:o/n.git` all give `github.com/o/n`.
+	 *
+	 * @remarks
+	 * Only the host and the path are kept. The rules:
+	 *
+	 * - **Scheme.** A URL form needs a network scheme, compared lowercased:
+	 *   `https`, `http`, `ssh`, `git`, `git+ssh` and `ssh+git`, plus npm's
+	 *   `git+https` and `git+http`. Any other scheme (`file`, a helper's own) gives
+	 *   `none`. An scp form is always a network remote.
+	 * - **Host.** Always lowercased. Dropping `www.` is safe only where it is
+	 *   known to name the same server, so it is dropped only before
+	 *   `github.com`, `gitlab.com` and `bitbucket.org`. It stays on every other
+	 *   host. An IPv6 literal keeps its brackets.
+	 * - **Port and userinfo.** Both are dropped. A port says how to reach a
+	 *   server, not which repository it holds. A self-hosted forge often serves
+	 *   ssh on a non-standard port and HTTPS on 443, and those forms must match.
+	 *   Dropping the user (`git@`, a token) also keeps credentials out of the
+	 *   key.
+	 * - **Path.** Leading `/`s are stripped, then trailing `/`s and `.git`
+	 *   suffixes until neither is left. The path is lowercased only on
+	 *   `github.com`, `gitlab.com` and `bitbucket.org`, which route paths
+	 *   case-insensitively. Every other host keeps the path's case exactly.
+	 *   Percent-encoding is not decoded.
+	 * - **Transport.** A transport form answers for its address.
+	 *
+	 * Stripping the leading `/` makes `ssh://host/srv/r.git` and
+	 * `host:/srv/r.git` one key. The cost, accepted by design: it also gives
+	 * that key to `host:srv/r.git`, which ssh resolves relative to the login's
+	 * home directory. Forges draw no such distinction.
+	 *
+	 * The result is `none` for a remote that names no network repository, or
+	 * one whose parts cannot make a clean key:
+	 *
+	 * - a path form, or a URL whose scheme is not on the list;
+	 * - an empty host, or a host holding `/`, an unbracketed `:`, or a bracket
+	 *   other than an outer `[...]` pair;
+	 * - a host or path holding whitespace, a control character, `?`, `#` or `@`,
+	 *   so a query, a fragment or an scp form's password text (git reads
+	 *   `u:s3cret@h:r` as host `u`, path `s3cret@h:r`) never reaches the key;
+	 * - a path that is empty, or has an empty, `.` or `..` segment once
+	 *   stripped.
+	 *
+	 * The key is idempotent. `https://<key>` and the scp form `<host>:<path>`
+	 * both give the key back.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRemote } from "@effected/git";
+	 * import { Option } from "effect";
+	 *
+	 * Option.flatMap(GitRemote.parse("git@github.com:Effected/Kit.git"), GitRemote.identity);
+	 * // Option.some("github.com/effected/kit")
+	 * Option.flatMap(GitRemote.parse("https://git.example.com/Team/Repo"), GitRemote.identity);
+	 * // Option.some("git.example.com/Team/Repo")
+	 * ```
+	 */
+	static identity(remote: GitRemoteForm): Option.Option<GitRemoteIdentity> {
+		const address = remote._tag === "GitRemoteTransport" ? remote.address : remote;
+		switch (address._tag) {
+			case "GitRemoteUrl":
+				return IDENTITY_SCHEMES.has(address.scheme.toLowerCase())
+					? identityOf(address.host, address.path)
+					: Option.none();
+			case "GitRemoteScp":
+				return identityOf(address.host, address.path);
+			case "GitRemotePath":
+				return Option.none();
+		}
+	}
+
+	/**
+	 * Whether two remotes name one repository: both have a
+	 * {@link GitRemote.identity} and the two keys are equal.
+	 *
+	 * @remarks
+	 * This is not an equivalence relation. A remote with no identity (a local
+	 * path, a `file://` URL) equals nothing, not even itself, because nothing
+	 * says which repository it names. To compare two local paths, compare the
+	 * repositories themselves with `Git.treeIdentity`.
+	 */
+	static readonly equals: {
+		(that: GitRemoteForm): (self: GitRemoteForm) => boolean;
+		(self: GitRemoteForm, that: GitRemoteForm): boolean;
+	} = dual(2, (self: GitRemoteForm, that: GitRemoteForm): boolean => {
+		const left = GitRemote.identity(self);
+		const right = GitRemote.identity(that);
+		return Option.isSome(left) && Option.isSome(right) && left.value === right.value;
+	});
 }

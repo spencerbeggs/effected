@@ -30,6 +30,7 @@
 * Updated workspace
 * Updated @effected/memfs
 * Updated walker
+* Updated git
 
 ## 2026-11-28
 
