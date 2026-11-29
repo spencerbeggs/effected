@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T07:19:47Z
+  at: 2026-11-29T16:06:36Z
 x-okfit-integrity:
   generated:
-    body: 466d8fa31874ac31
+    body: ed8c5b486b202d22
 ---
 
 # git
@@ -464,6 +464,19 @@ remote, `file://`, an unknown scheme, a query, fragment, `@`, whitespace or a
 identities, and a remote with no identity equals nothing, itself included, so
 it is deliberately not an equivalence; compare local repositories with
 `Git.treeIdentity`.
+
+`identity(remote, { foldCase: "always" })` lowercases the path on every host;
+the default `"known-hosts"` is the rule above. **`GitRemote.parseIdentity(text,
+{ defaultHost?, foldCase? })`** is the text entry for config values that are not
+git remotes (#1480): a URL, scp or transport form gives exactly `identity`'s
+answer; `[host]/path` and a scheme-less `host/path` whose first segment holds a
+`.`, `:` or bracket read as host plus path, so a key fed back in gives the same
+key; anything else is `owner/name` shorthand on `defaultHost`, and `none`
+without one. A scheme-less host with an empty dot label gives `none` and never
+falls back to shorthand. Accepted limit: a dotless host written without a
+scheme (`localhost/o/n`) reads as shorthand, so such keys do not round-trip
+through text. A single-segment path is accepted; rejecting it is the caller's
+rule.
 
 **`parse` does not trim, and that is the contract, not an oversight.** A
 consumer asked for trimming (#1137): a padded `" https://h/o/n.git "` gives

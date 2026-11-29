@@ -31,6 +31,7 @@
 * Updated @effected/memfs
 * Updated walker
 * Updated git
+* Updated pnpm
 
 ## 2026-11-28
 

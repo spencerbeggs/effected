@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-13T09:10:21Z
+  at: 2026-11-29T16:06:36Z
 sources:
   - id: package-manager-model-design
     resource: ../../docs/superpowers/specs/2026-11-12-package-manager-model-design.md
@@ -31,7 +31,7 @@ sources:
     resource: ../../packages/pnpm/__test__/fixtures/pnpm-12.20.0-settings.README.md
 x-okfit-integrity:
   generated:
-    body: e7e775396227129b
+    body: 1665f4112e752d98
 ---
 
 # pnpm
@@ -217,7 +217,8 @@ The settings catalog is one large object a bundler cannot tree-shake, so it ship
 What it exports:[^settings-catalog-ts]
 
 - **`PnpmSettingsCatalog`**, a static-namespace class:
-  - **`PnpmSettingsCatalog.entries`** is a frozen object keyed by camelCase setting name, one **`PnpmSetting<A>`** per setting: `name`, `schema` (a `Schema.Codec<A, unknown>`), `kind` (**`PnpmSettingKind`**, the descriptor kind vocabulary rolldown-pnpm-config uses, plus `stringRecordRecord` for `catalogs`, a record of string records it had no kind for), `description`, `locations` (**`PnpmSettingLocation`**: `workspace`, `npmrc`, `global`, `env`), `envFormat` (**`PnpmSettingEnvFormat`**: how pnpm parses the `PNPM_CONFIG_*` variable, `json`, `text`, `jsonOrText`, `flag` or `subkeys`), `default` (an `Option`, `None` when pnpm computes it) and `anchor` (`settings/<page>#<id>` in pnpm's docs, empty when undocumented). It carries facts about pnpm only; strictness, merge strategy and enforcement are a consumer's policy laid over it. **`PnpmSettingName`** and **`PnpmSettingType<K>`** derive from it. The area files under `src/settings/internal/` mirror the docs' pages (`cli`, `network`, `dependency-resolution`, `peer-dependencies`, `node-modules`, `store`, `build`, `other`, `versioning`) plus `workspace`, `publish` and `tasks` for settings the settings docs do not cover.
+  - **`PnpmSettingsCatalog.entries`** is a frozen object keyed by camelCase setting name, one **`PnpmSetting<A>`** per setting: `name`, `schema` (a `Schema.Codec<A, unknown>`), `kind` (**`PnpmSettingKind`**, the descriptor kind vocabulary rolldown-pnpm-config uses, plus `stringRecordRecord` for `catalogs`, a record of string records it had no kind for), `description` (pnpm's own markdown), `summary` (one plain-text sentence of at most 120 characters, no markdown, for tables and completion lists; a presentation test holds every entry to it), `locations` (**`PnpmSettingLocation`**: `workspace`, `npmrc`, `global`, `env`), `envFormat` (**`PnpmSettingEnvFormat`**: how pnpm parses the `PNPM_CONFIG_*` variable, `json`, `text`, `jsonOrText`, `flag` or `subkeys`), `default` (an `Option`, `None` when pnpm computes it) and `anchor` (an `Option` of `<page>#<id>` relative to `https://pnpm.io/`, the page not always under `settings/`, e.g. `workspaces#linkworkspacepackages`; `None` for the deprecated spellings and settings pnpm documents only as a `--flag`, pinned by name). The extractor derives anchors from the vendored `docs/settings.md` index and pages; the few on pages the sparse checkout does not vendor sit in its `PUBLISHED_ONLY` table, which fails once one becomes derivable. It carries facts about pnpm only; strictness, merge strategy and enforcement are a consumer's policy laid over it. **`PnpmSettingName`** and **`PnpmSettingType<K>`** derive from it. The area files under `src/settings/internal/` mirror the docs' pages (`cli`, `network`, `dependency-resolution`, `peer-dependencies`, `node-modules`, `store`, `build`, `other`, `versioning`) plus `workspace`, `publish`, `tasks`, `init` (pnpm documents `init*` at `cli/init`) and `ecosystems` (`cargo`, `python`) for settings the settings docs do not cover. There is no public area field; group by the anchor's page.
+  - **`PnpmSettingsCatalog.workspaceFileSettings`** is the `ReadonlySet<PnpmSettingName>` of settings pnpm reads from `pnpm-workspace.yaml`, derived from `locations`, and **`isWorkspaceFileSetting(name)`** its point-free guard for a key read from a file.
   - **`PnpmSettingsCatalog.read(settings, key)`** reads one setting from a `PnpmSettings` through its entry, over only the sources in `locations`: environment, then workspace file, then global file; `npmrc` is never read here (that is `@effected/npm`'s `NpmConfig`). An environment value is parsed by `envFormat` as pnpm 12 parses it (a `json` boolean is `true`/`false` exactly, a `json` number a JSON number), and skipped when pnpm would ignore it. A file value that does not decode fails `PnpmSettingsError` `"shape"` with the `setting` field naming it. A file `null` is the value of a setting that accepts `null` and unset otherwise.
 
 The scalar coercions (file booleans from `yes`/`on`, canonical digit strings, `-0` refused for an unsigned setting and read as `0` for a signed one, each probed against the pnpm 12 binary) live once in `src/internal/coerce.ts`, used by both the root's typed accessors and the catalog's codecs.
