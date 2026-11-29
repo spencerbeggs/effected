@@ -28,10 +28,10 @@ sources:
     resource: ../../packages/schemastore/src/StoreDocument.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T19:59:16Z
+  at: 2026-11-29T21:39:20Z
 x-okfit-integrity:
   generated:
-    body: 36a24c75f9d05a76
+    body: cf0ed172017cd6b7
 ---
 
 # @effected/schemastore
@@ -171,8 +171,8 @@ entrypoint.[^entrypoint] The load-bearing division:
   [change classification](#change-classification-annotations-versus-contract).
 - **`SchemaFile`** — the one IO module; see
   [write-if-changed](#write-if-changed-compares-content-not-bytes).
-- **`SchemaPipeline`** — the emit verb, carrying the contract policy
-  (`ContractChangePolicy`, `SchemaContractChangeError`); see
+- **`SchemaPipeline`** — the emit verb, carrying the drift guard
+  (`ContractChangePolicy`, `SchemaChangeRefusedError`, `RefusedSchemaChange`); see
   [the pipeline](#the-pipeline-orchestration-as-a-shipped-surface).
 - **`DriftPolicy`** — the one decision over a target's `WriteChange` and its
   `ChangeRules` (`write`, `bump` or `refuse` per kind of change), read by the
@@ -656,9 +656,12 @@ document.
 `changes` rules through `DriftPolicy.decide`, the function the tool's drift
 table answers from, so the library and the tool enforce one policy. The
 default, `"block-versioned"`, refuses any target whose rules do not let its
-change write: `SchemaContractChangeError` carries each refused target's
-`change`, its `action` (`bump` or `refuse`) and, on a bump, the
-`nextVersion`, collected across every target before the error is raised.
+change write: `SchemaChangeRefusedError` carries one `RefusedSchemaChange`
+per refused target, with its `change`, its `action` (`bump` or `refuse`)
+and, on a bump, the `nextVersion`, collected across every target before
+the error is raised. The two are named for the refusal, not for contract
+changes: under rules that refuse an annotation edit, an annotation change is
+refused through the same error.
 Under the default semantic rules a contract change on an unversioned or
 prerelease target is refused, since it has no label to bump; such a target
 gets `changes: "open"` to be rewritten in place. Rules that write

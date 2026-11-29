@@ -86,7 +86,7 @@ export class SchemaGateError extends Schema.TaggedError<SchemaGateError>()("Sche
  * - `"block-versioned"` (the default) — every target's change is decided by
  *   `DriftPolicy.decide` under its own `changes` rules, and any target the
  *   rules do not let write (`"bump"` or `"refuse"`) fails the run with
- *   {@link SchemaContractChangeError} BEFORE any write. Under the default
+ *   {@link SchemaChangeRefusedError} BEFORE any write. Under the default
  *   `"semantic"` rules that refuses a contract change: a pinned `version`
  *   is told the label to move to, and a target with no pinned label (none,
  *   or a prerelease) has nothing to bump. The same function answers the
@@ -110,11 +110,13 @@ export class SchemaGateError extends Schema.TaggedError<SchemaGateError>()("Sche
 export type ContractChangePolicy = "block-versioned" | "allow";
 
 /**
- * One document whose change its `changes` rules do not let write.
+ * One document whose change its `changes` rules do not let write: an
+ * annotation edit or a contract change, held to a bump or refused outright.
+ * Each entry of {@link SchemaChangeRefusedError}'s `targets`.
  *
  * @public
  */
-export class ContractChangeTarget extends Schema.Class<ContractChangeTarget>("ContractChangeTarget")({
+export class RefusedSchemaChange extends Schema.Class<RefusedSchemaChange>("RefusedSchemaChange")({
 	/** The target's `$id`. */
 	$id: Schema.String,
 	/** The path the document would have been written to. */
@@ -137,11 +139,11 @@ export class ContractChangeTarget extends Schema.Class<ContractChangeTarget>("Co
  *
  * @public
  */
-export class SchemaContractChangeError extends Schema.TaggedError<SchemaContractChangeError>()(
-	"SchemaContractChangeError",
+export class SchemaChangeRefusedError extends Schema.TaggedError<SchemaChangeRefusedError>()(
+	"SchemaChangeRefusedError",
 	{
 		/** Every refused target, in target order. */
-		targets: Schema.Array(ContractChangeTarget),
+		targets: Schema.Array(RefusedSchemaChange),
 	},
 ) {
 	override get message(): string {
@@ -286,7 +288,7 @@ const refusal = (
 	target: SchemaTarget,
 	checked: { readonly change: WriteChange; readonly generated: string; readonly existing?: string },
 	options?: SchemaPipelineOptions,
-): ContractChangeTarget | undefined => {
+): RefusedSchemaChange | undefined => {
 	const { change } = checked;
 	if (!contractGuardApplies(target, options) || (change !== "annotations" && change !== "contract")) {
 		return undefined;
@@ -309,7 +311,7 @@ const refusal = (
 	if (decision.action === "write") {
 		return undefined;
 	}
-	return ContractChangeTarget.make({
+	return RefusedSchemaChange.make({
 		$id: target.$id,
 		path: target.path,
 		change,
@@ -420,19 +422,19 @@ export class SchemaPipeline {
 	 * The gates run in a fixed precedence: {@link SchemaGateError} is
 	 * fail-fast on the first blocked target, because a document the engine
 	 * rejects would never be written under any contract policy, so its
-	 * classification is noise. {@link SchemaContractChangeError} is total
-	 * over the remaining targets, so two published documents whose contracts
-	 * moved surface in one run.
+	 * classification is noise. {@link SchemaChangeRefusedError} is total
+	 * over the remaining targets, so two documents whose changes are refused
+	 * surface in one run.
 	 *
 	 * @example
 	 * ```ts
-	 * import { SchemaContractChangeError, SchemaPipeline } from "@effected/schemastore";
+	 * import { SchemaChangeRefusedError, SchemaPipeline } from "@effected/schemastore";
 	 * import { Effect } from "effect";
 	 *
 	 * declare const targets: Parameters<typeof SchemaPipeline.run>[0];
 	 *
 	 * const program = SchemaPipeline.run(targets).pipe(
-	 *   Effect.catchTag("SchemaContractChangeError", (error: SchemaContractChangeError) =>
+	 *   Effect.catchTag("SchemaChangeRefusedError", (error: SchemaChangeRefusedError) =>
 	 *     Effect.succeed(
 	 *       error.targets.map((target) => `${target.$id}: ${target.version} -> ${target.nextVersion}`),
 	 *     ),
@@ -446,7 +448,7 @@ export class SchemaPipeline {
 	): Effect.Effect<
 		ReadonlyArray<PipelineResult>,
 		| SchemaGateError
-		| SchemaContractChangeError
+		| SchemaChangeRefusedError
 		| SchemaConversionError
 		| UndeclaredAnnotationKeyError
 		| SchemaValidatorError
@@ -462,7 +464,7 @@ export class SchemaPipeline {
 				readonly document: StoreDocument;
 				readonly findings: ReadonlyArray<PipelineFinding>;
 			}> = [];
-			const blocked: Array<ContractChangeTarget> = [];
+			const blocked: Array<RefusedSchemaChange> = [];
 
 			// Phase 1 — generate, gate and classify. Nothing is written here.
 			for (const target of targets) {
@@ -497,7 +499,7 @@ export class SchemaPipeline {
 				held.push({ target, document, findings });
 			}
 			if (blocked.length > 0) {
-				return yield* Effect.fail(SchemaContractChangeError.make({ targets: blocked }));
+				return yield* Effect.fail(SchemaChangeRefusedError.make({ targets: blocked }));
 			}
 
 			// Phase 2 — write the held documents, in target order.
@@ -578,7 +580,7 @@ export class SchemaPipeline {
 	): Effect.Effect<
 		PipelineResult,
 		| SchemaGateError
-		| SchemaContractChangeError
+		| SchemaChangeRefusedError
 		| SchemaConversionError
 		| UndeclaredAnnotationKeyError
 		| SchemaValidatorError

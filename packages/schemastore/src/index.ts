@@ -102,11 +102,11 @@ export {
 } from "./SchemaFile.js";
 export {
 	type ContractChangePolicy,
-	ContractChangeTarget,
 	type PipelineCheckResult,
 	PipelineFinding,
 	type PipelineResult,
-	SchemaContractChangeError,
+	RefusedSchemaChange,
+	SchemaChangeRefusedError,
 	SchemaGateError,
 	SchemaPipeline,
 	type SchemaPipelineOptions,

@@ -4,7 +4,7 @@ import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Path, Result, Schema } from "effect";
 import type { SchemaVersion } from "../src/index.js";
 import {
-	SchemaContractChangeError,
+	SchemaChangeRefusedError,
 	SchemaFile,
 	SchemaGateError,
 	SchemaPipeline,
@@ -400,7 +400,7 @@ describe("SchemaPipeline", () => {
 					}),
 					memLayers({ [PINNED_PATH]: predecessor }),
 				);
-				assert.instanceOf(error, SchemaContractChangeError);
+				assert.instanceOf(error, SchemaChangeRefusedError);
 				assert.strictEqual(error.targets.length, 1);
 				assert.strictEqual(error.targets[0]?.$id, PINNED_ID);
 				assert.strictEqual(error.targets[0]?.path, PINNED_PATH);
@@ -422,7 +422,7 @@ describe("SchemaPipeline", () => {
 				const error = yield* Effect.flip(
 					Effect.provide(SchemaPipeline.run([pinnedTarget, secondPinnedTarget]), layers),
 				);
-				assert.instanceOf(error, SchemaContractChangeError);
+				assert.instanceOf(error, SchemaChangeRefusedError);
 				assert.deepStrictEqual(
 					error.targets.map((entry) => [entry.version as string | undefined, entry.nextVersion as string | undefined]),
 					[
@@ -445,7 +445,7 @@ describe("SchemaPipeline", () => {
 					}),
 					memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) }),
 				);
-				assert.instanceOf(error, SchemaContractChangeError);
+				assert.instanceOf(error, SchemaChangeRefusedError);
 				assert.isFalse(wroteClean, "the clean target that precedes the blocked one is not written");
 			}),
 		);
@@ -462,7 +462,7 @@ describe("SchemaPipeline", () => {
 				const error = yield* Effect.flip(
 					Effect.provide(SchemaPipeline.run([unversionedTarget, prereleaseTarget]), layers),
 				);
-				assert.instanceOf(error, SchemaContractChangeError);
+				assert.instanceOf(error, SchemaChangeRefusedError);
 				assert.deepStrictEqual(
 					error.targets.map((target) => [target.$id, target.action, target.nextVersion]),
 					[
@@ -507,7 +507,7 @@ describe("SchemaPipeline", () => {
 						memLayers({ [UNVERSIONED_PATH]: emitted(Titled, UNVERSIONED_ID) }),
 					),
 				);
-				assert.instanceOf(error, SchemaContractChangeError);
+				assert.instanceOf(error, SchemaChangeRefusedError);
 				assert.strictEqual(error.targets[0]?.change, "annotations");
 				assert.strictEqual(error.targets[0]?.action, "refuse");
 			}),
@@ -536,7 +536,7 @@ describe("SchemaPipeline", () => {
 					}),
 					memLayers({ [PINNED_PATH]: corrupt }),
 				);
-				assert.instanceOf(refused.error, SchemaContractChangeError);
+				assert.instanceOf(refused.error, SchemaChangeRefusedError);
 				assert.strictEqual(refused.text, corrupt, "the corrupted file is left as it was");
 
 				const repaired = yield* Effect.provide(
@@ -602,7 +602,7 @@ describe("SchemaPipeline", () => {
 			Effect.gen(function* () {
 				const layers = memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) });
 				const error = yield* Effect.flip(Effect.provide(SchemaPipeline.runOne(pinnedTarget), layers));
-				assert.instanceOf(error, SchemaContractChangeError);
+				assert.instanceOf(error, SchemaChangeRefusedError);
 				assert.strictEqual(error.targets[0]?.nextVersion, "5.1.0");
 			}),
 		);
@@ -620,7 +620,7 @@ describe("SchemaPipeline", () => {
 				});
 				const layers = memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) });
 				const error = yield* Effect.flip(Effect.provide(SchemaPipeline.run([advisoryPinned]), layers));
-				assert.instanceOf(error, SchemaContractChangeError, "the advisory does not block, but the contract does");
+				assert.instanceOf(error, SchemaChangeRefusedError, "the advisory does not block, but the contract does");
 			}),
 		);
 

@@ -766,7 +766,7 @@ export class Runner {
 			? yield* SchemaPipeline.run(targets, pipelineOptions).pipe(
 					Effect.catchTags({
 						SchemaGateError: (error) => Effect.die(error),
-						SchemaContractChangeError: (error) => Effect.die(error),
+						SchemaChangeRefusedError: (error) => Effect.die(error),
 					}),
 				)
 			: undefined;
