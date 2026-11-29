@@ -26,6 +26,7 @@
 // that same first failure, so a name with two problems names the one git
 // would have hit first.
 
+import type { SchemaAST } from "effect";
 import { Option, Schema } from "effect";
 
 /**
@@ -159,16 +160,24 @@ const DESCRIPTIONS: { readonly [K in GitRefProblem]: string } = {
 	"one-level": "has only one path component",
 };
 
-const checkedBy = (problemOf: (name: string) => Option.Option<GitRefProblem>, title: string) =>
-	Schema.String.check(
-		Schema.makeFilter(
-			(name: string) =>
-				Option.match(problemOf(name), {
-					onNone: () => undefined,
-					onSome: (problem) => `not a valid ${title}: ${DESCRIPTIONS[problem]}`,
-				}),
-			{ title },
-		),
+// A filter with no `toJsonSchema` fragment is dropped from JSON Schema output
+// together with its annotations (core's toJsonSchemaDocument `compileCheck`
+// returns `undefined` for such a `Filter`), and `.annotate` on a checked schema
+// writes to its LAST check (SchemaAST `annotate`). So the filter declares the
+// documented "constraint omitted" fragment, `[{}, true]`: the rule has no JSON
+// Schema form, the output is marked approximate exactly as before, and a
+// consumer's title, description and examples on the check now survive. The
+// filter carries no title of its own: it would emit into every consumer's
+// document and collide with the title they set on their own string. The
+// failure message comes from the returned string, not from an annotation.
+const filterBy = (problemOf: (name: string) => Option.Option<GitRefProblem>, what: string) =>
+	Schema.makeFilter(
+		(name: string) =>
+			Option.match(problemOf(name), {
+				onNone: () => undefined,
+				onSome: (problem) => `not a valid ${what}: ${DESCRIPTIONS[problem]}`,
+			}),
+		{ toJsonSchema: () => [{}, true] },
 	);
 
 /**
@@ -305,12 +314,53 @@ export class GitRef {
 	}
 
 	/**
+	 * The branch-name rule as a reusable Schema filter, to `.check()` onto a
+	 * string schema of your own; its failure message names the rule broken.
+	 *
+	 * @remarks
+	 * Reach for it when the field needs annotations or other checks:
+	 * `Schema.String.annotate({ title, description, examples }).check(GitRef.branchNameCheck)`.
+	 * The annotations survive into `Schema.toJsonSchemaDocument` output, and so
+	 * do annotations added after it with `.annotate`: the filter declares the
+	 * "constraint omitted" JSON Schema fragment (`[{}, true]`), because git's
+	 * rules have no JSON Schema form. A hand-written `Schema.makeFilter` with no
+	 * `toJsonSchema` fragment drops every annotation placed on it from the
+	 * generated document, silently.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRef } from "@effected/git";
+	 * import { Schema } from "effect";
+	 *
+	 * const Branch = Schema.String.annotate({ title: "Branch", examples: ["main"] }).check(GitRef.branchNameCheck);
+	 * console.log(JSON.stringify(Schema.toJsonSchemaDocument(Branch).schema));
+	 * // => {"type":"string","title":"Branch","examples":["main"]}
+	 * ```
+	 */
+	static readonly branchNameCheck: SchemaAST.Filter<string> = filterBy(shorthandProblem, "branch name");
+
+	/**
+	 * The tag-name rule as a reusable Schema filter, to `.check()` onto a
+	 * string schema of your own; its failure message names the rule broken.
+	 *
+	 * @remarks
+	 * Composes like {@link GitRef.branchNameCheck}, and keeps annotations in
+	 * JSON Schema output the same way.
+	 */
+	static readonly tagNameCheck: SchemaAST.Filter<string> = filterBy(shorthandProblem, "tag name");
+
+	/**
 	 * A string schema that accepts exactly the valid branch names, its failure
 	 * message naming the rule broken.
 	 *
 	 * @remarks
 	 * A checked `Schema.String`, not a brand: it validates a config field or
 	 * an input, and the decoded value is still a plain `string`.
+	 *
+	 * Annotating it is safe: `GitRef.BranchName.annotate({ title, description, examples })`
+	 * keeps all three in `Schema.toJsonSchemaDocument` output. To compose it
+	 * with other checks, or to annotate before checking, use
+	 * {@link GitRef.branchNameCheck} on your own string schema instead.
 	 *
 	 * @example
 	 * ```ts
@@ -322,11 +372,15 @@ export class GitRef {
 	 * // => main
 	 * ```
 	 */
-	static readonly BranchName: Schema.String = checkedBy(shorthandProblem, "branch name");
+	static readonly BranchName: Schema.String = Schema.String.check(GitRef.branchNameCheck);
 
 	/**
 	 * A string schema that accepts exactly the valid tag names, its failure
 	 * message naming the rule broken.
+	 *
+	 * @remarks
+	 * Annotating it is safe, as for {@link GitRef.BranchName}; the reusable
+	 * filter is {@link GitRef.tagNameCheck}.
 	 */
-	static readonly TagName: Schema.String = checkedBy(shorthandProblem, "tag name");
+	static readonly TagName: Schema.String = Schema.String.check(GitRef.tagNameCheck);
 }

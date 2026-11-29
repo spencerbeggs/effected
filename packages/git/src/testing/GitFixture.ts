@@ -105,11 +105,13 @@ export class GitFixtureError extends Schema.TaggedError<GitFixtureError>()("GitF
 	exitCode: Schema.optionalKey(Schema.Number),
 	stderr: Schema.optionalKey(Schema.String),
 	cause: Schema.optionalKey(Schema.Defect()),
+	/** The branch a `LocalRemote` push targeted; set for `"empty-commit"`. */
+	branch: Schema.optionalKey(Schema.String),
 }) {
 	override get message(): string {
 		const step = `${this.args.join(" ")} (in ${this.cwd})`;
 		return this.code === "empty-commit"
-			? `git fixture: ${step} would commit nothing`
+			? `git fixture: ${step} would commit nothing${this.branch === undefined ? "" : ` on branch ${this.branch}`}`
 			: this.code === "git-failed"
 				? `git fixture: git ${step} exited ${String(this.exitCode)}: ${(this.stderr ?? "").trim()}`
 				: `git fixture: ${step} failed: ${String(this.cause)}`;
@@ -389,7 +391,12 @@ export class GitFixture {
 			}
 			yield* run(gitOut(seed, ["add", "-A"]));
 			if ((yield* run(gitOut(seed, ["status", "--porcelain"]))) === "") {
-				return yield* GitFixtureError.make({ code: "empty-commit", cwd: seed, args: ["commit", "-m", message] });
+				return yield* GitFixtureError.make({
+					code: "empty-commit",
+					cwd: seed,
+					args: ["commit", "-m", message],
+					branch,
+				});
 			}
 			yield* run(gitOut(seed, ["commit", "-q", "-m", message]));
 			yield* run(gitOut(seed, ["push", "-q", "origin", branch]));

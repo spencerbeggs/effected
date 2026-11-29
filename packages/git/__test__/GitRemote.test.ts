@@ -506,26 +506,40 @@ describe("GitRemote.identity and equals", () => {
 		}
 	});
 
-	it("under strict, refuses empty segments and extra .git, and strips one .git", () => {
+	it("under strict, refuses empty segments and extra .git, and strips one / and one .git", () => {
 		const strict = (raw: string) => GitRemote.identity(parsed(raw), { strict: true });
 		for (const raw of [
-			"https://h/o/n/",
+			"https://h/o/n//",
+			"https://h/o/n.git//",
 			"https://h/o//n",
+			"https://h/o//n/",
 			"https://h//o/n",
 			"ssh://host//srv/r.git/",
-			"https://h/o/n.git/",
 			"https://h/o/n.git.git",
+			"https://h/o/n.git.git/",
 			"https://h/o/n.git/.git",
 			"https://h/o/.git",
+			"https://h/o/.git/",
 			"https://h/.git",
+			"https://h/",
+			"https://h//",
 			"git@h:o/n.git.git",
-			"git@h:o/",
+			"git@h:o/n//",
+			"git@h:/",
 		]) {
 			assert.isTrue(Option.isNone(strict(raw)), raw);
 		}
 		assert.deepStrictEqual(strict("https://h/o/n.git"), Option.some("h/o/n"));
 		assert.deepStrictEqual(strict("https://GitHub.com/O/N.GIT"), Option.some("github.com/o/n"));
 		assert.deepStrictEqual(strict("git@h:o/n.git"), Option.some("h/o/n"));
+		// One trailing `/` on a URL or scp form is what a browser copy carries
+		// and git accepts (okfit round 2, item 5).
+		assert.deepStrictEqual(strict("https://h/o/n/"), Option.some("h/o/n"));
+		assert.deepStrictEqual(strict("https://h/o/n.git/"), Option.some("h/o/n"));
+		assert.deepStrictEqual(strict("https://github.com/a/b/"), Option.some("github.com/a/b"));
+		assert.deepStrictEqual(strict("git@github.com:a/b/"), Option.some("github.com/a/b"));
+		assert.deepStrictEqual(strict("git@h:o/"), Option.some("h/o"));
+		assert.deepStrictEqual(strict("persistent::https://h/o/n/"), Option.some("h/o/n"));
 		// The `/` after the host is a separator, never an empty segment: the scp
 		// form's absolute path still shares the ssh URL's key.
 		assert.deepStrictEqual(strict("host:/srv/r.git"), Option.some("host/srv/r"));
@@ -573,6 +587,12 @@ describe("GitRemote.parseIdentity", () => {
 			"localhost/o/n",
 			"owner/",
 			"owner/name/",
+			"owner/name//",
+			"example.com/a/b/",
+			"github.com/owner/name/",
+			"[::1]/a/b/",
+			"https://example.com/a/b//",
+			"git@example.com:a/b//",
 			"https://example.com/a",
 			"git@example.com:a",
 			"x.y/a",
@@ -602,6 +622,11 @@ describe("GitRemote.parseIdentity", () => {
 			["a/b.git", "github.com/a/b"],
 			["https://example.com/a/b.git", "example.com/a/b"],
 			["git@github.com:O/N.git", "github.com/o/n"],
+			// One trailing `/` on a URL or scp form (okfit round 2, item 5).
+			["https://github.com/a/b/", "github.com/a/b"],
+			["https://github.com/a/b.git/", "github.com/a/b"],
+			["git@github.com:a/b/", "github.com/a/b"],
+			["ssh://git@example.com:2222/Foo/Bar/", "example.com/foo/bar"],
 		];
 		for (const [text, expected] of rows) {
 			assert.deepStrictEqual(key(text, okfit), expected === undefined ? Option.none() : Option.some(expected), text);

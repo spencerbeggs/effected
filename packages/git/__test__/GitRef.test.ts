@@ -150,3 +150,60 @@ describe("GitRef schemas", () => {
 		}),
 	);
 });
+
+// okfit round 2, item 4: `.annotate` after a custom check lands on the check,
+// and core's JSON Schema compiler drops a filter's annotations unless the
+// filter declares a `toJsonSchema` fragment. These pin that a consumer's
+// title, description and examples survive into the generated document both
+// ways: annotating the exported schema, and checking the exported filter onto
+// the consumer's own annotated string.
+describe("GitRef schemas keep consumer annotations in JSON Schema", () => {
+	const annotations = {
+		title: "Branch",
+		description: "The branch to publish from.",
+		examples: ["main", "release/1.x"],
+	} as const;
+
+	const jsonOf = (schema: Schema.Top) => Schema.toJsonSchemaDocument(schema).schema;
+
+	it("BranchName.annotate keeps title, description and examples", () => {
+		const schema = jsonOf(GitRef.BranchName.annotate(annotations));
+		assert.deepStrictEqual<unknown>(schema, { type: "string", ...annotations });
+	});
+
+	it("TagName.annotate keeps title, description and examples", () => {
+		const schema = jsonOf(GitRef.TagName.annotate(annotations));
+		assert.deepStrictEqual<unknown>(schema, { type: "string", ...annotations });
+	});
+
+	it("branchNameCheck onto an annotated string keeps its annotations", () => {
+		const schema = jsonOf(Schema.String.annotate(annotations).check(GitRef.branchNameCheck));
+		assert.deepStrictEqual<unknown>(schema, { type: "string", ...annotations });
+	});
+
+	it("tagNameCheck onto an annotated string keeps its annotations", () => {
+		const schema = jsonOf(Schema.String.annotate(annotations).check(GitRef.tagNameCheck));
+		assert.deepStrictEqual<unknown>(schema, { type: "string", ...annotations });
+	});
+
+	it("the exported schemas emit a plain string with no annotation of their own", () => {
+		assert.deepStrictEqual<unknown>(jsonOf(GitRef.BranchName), { type: "string" });
+		assert.deepStrictEqual<unknown>(jsonOf(GitRef.TagName), { type: "string" });
+	});
+
+	it.effect("branchNameCheck refuses what BranchName refuses, with the same message", () =>
+		Effect.gen(function* () {
+			const schema = Schema.String.annotate(annotations).check(GitRef.branchNameCheck);
+			const error = yield* Effect.flip(Schema.decodeUnknownEffect(schema)("HEAD"));
+			assert.include(error.message, "not a valid branch name: is `HEAD`");
+			assert.strictEqual(yield* Schema.decodeUnknownEffect(schema)("main"), "main");
+		}),
+	);
+
+	it.effect("tagNameCheck refuses a leading `-`", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(Schema.decodeUnknownEffect(Schema.String.check(GitRef.tagNameCheck))("-v1"));
+			assert.include(error.message, "not a valid tag name: starts with `-`");
+		}),
+	);
+});

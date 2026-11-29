@@ -403,17 +403,23 @@ const canonicalHost = (host: string): string => {
  * Lenient (the default): strips leading `/`s, then trailing `/`s and `.git`
  * suffixes until neither is left, so the result is a fixed point.
  *
- * Strict: strips one leading `/` (the separator after the host) and one
- * trailing `.git`, and refuses instead of normalising: any empty segment (a
- * `//`, a trailing `/`) and a name that is only `.git` or still ends in `.git`.
+ * Strict: strips one leading `/` (the separator after the host), then, on a
+ * git remote's own path (`remote`), one trailing `/`, then one trailing
+ * `.git`, and refuses instead of normalising: any empty segment (a `//`, a
+ * trailing `/` left over, every trailing `/` of scheme-less text) and a name
+ * that is only `.git` or still ends in `.git`.
  *
  * Either way it refuses an empty result, a forbidden character, or an empty,
  * `.` or `..` segment.
  */
-const canonicalPath = (raw: string, foldCase: boolean, strict: boolean): string | undefined => {
+const canonicalPath = (raw: string, foldCase: boolean, strict: boolean, remote: boolean): string | undefined => {
 	let path = foldCase ? raw.toLowerCase() : raw;
 	if (strict) {
 		if (path.startsWith("/")) path = path.slice(1);
+		// A browser-copied URL ends in one `/`; git accepts it. A second one is
+		// an empty segment, refused below. Scheme-less text gets no such grace:
+		// `owner/name/` is not how a shorthand is written.
+		if (remote && path.endsWith("/")) path = path.slice(0, -1);
 		if (path.endsWith(".git")) path = path.slice(0, -4);
 		if (path.endsWith(".git")) return undefined;
 	} else {
@@ -457,12 +463,16 @@ export interface GitRemoteIdentityOptions {
 	readonly minSegments?: number;
 	/**
 	 * Refuse decorated text instead of normalising it. With `true`, `none` for:
-	 * an empty path segment anywhere (`host//a/b`, a trailing `/`), a name that
-	 * is only `.git` (`a/.git`), and a name ending in more than one `.git`
-	 * (`a/b.git.git`). One trailing `.git` is still stripped, and the `/`
-	 * between the host and the path is not an empty segment
-	 * (`https://host/a/b` and `host:/a/b` are clean). Default `false`, which
-	 * strips every leading and trailing `/` and every trailing `.git`.
+	 * an empty path segment anywhere (`host//a/b`, `a/b//`), a trailing `/` on
+	 * scheme-less or shorthand text (`owner/name/`, `example.com/a/b/`), a name
+	 * that is only `.git` (`a/.git`), and a name ending in more than one `.git`
+	 * (`a/b.git.git`). One trailing `.git` is still stripped, and so is ONE
+	 * trailing `/` on a URL or scp form (`https://github.com/a/b/`,
+	 * `git@github.com:a/b.git/`), which git itself accepts and a browser copy
+	 * carries; a second is an empty segment. The `/` between the host and the
+	 * path is not an empty segment either (`https://host/a/b` and `host:/a/b`
+	 * are clean). Default `false`, which strips every leading and trailing `/`
+	 * and every trailing `.git`.
 	 */
 	readonly strict?: boolean;
 }
@@ -491,13 +501,16 @@ const assertOptions = (options: GitRemoteIdentityOptions | undefined): void => {
 };
 
 /**
- * The identity of a host and a raw path under `options`. `segments`, when set,
- * is the exact segment count a shorthand path must have.
+ * The identity of a host and a raw path under `options`. `remote` says the
+ * path is a git remote's (a URL or scp form), not scheme-less text; `strict`
+ * then forgives one trailing `/`. `segments`, when set, is the exact segment
+ * count a shorthand path must have.
  */
 const identityOf = (
 	host: string,
 	rawPath: string,
 	options: GitRemoteIdentityOptions | undefined,
+	remote: boolean,
 	segments?: number,
 ): Option.Option<GitRemoteIdentity> => {
 	if (!isIdentityHost(host)) return Option.none();
@@ -506,6 +519,7 @@ const identityOf = (
 		rawPath,
 		options?.foldCase === "always" || CASE_INSENSITIVE_HOSTS.has(canonical),
 		options?.strict === true,
+		remote,
 	);
 	if (path === undefined) return Option.none();
 	const count = path.split("/").length;
@@ -531,11 +545,11 @@ const schemelessIdentity = (
 	const first = slash === -1 ? text : text.slice(0, slash);
 	if (looksLikeHost(first)) {
 		// A host with no path (`example.com`) is none, never a shorthand.
-		return slash !== -1 && isIdentityHost(first) ? identityOf(first, text.slice(slash), options) : Option.none();
+		return slash !== -1 && isIdentityHost(first) ? identityOf(first, text.slice(slash), options, false) : Option.none();
 	}
 	// A shorthand is exactly `owner/name`. A leading `/` is an absolute local path.
 	if (first === "" || options?.defaultHost === undefined) return Option.none();
-	return identityOf(options.defaultHost, text, options, 2);
+	return identityOf(options.defaultHost, text, options, false, 2);
 };
 
 /**
@@ -726,8 +740,9 @@ export class GitRemote {
 	 * - a path that is empty, or has an empty, `.` or `..` segment once
 	 *   stripped;
 	 * - a path with fewer segments than `minSegments`;
-	 * - under `strict`, a path with an empty segment, a trailing `/`, a name that
-	 *   is only `.git`, or a name ending in more than one `.git`.
+	 * - under `strict`, a path with an empty segment (`//` anywhere, or more
+	 *   than one trailing `/`), a name that is only `.git`, or a name ending in
+	 *   more than one `.git`; one trailing `/` is accepted on these forms.
 	 *
 	 * With neither option set the result is what it has always been.
 	 *
@@ -754,10 +769,10 @@ export class GitRemote {
 		switch (address._tag) {
 			case "GitRemoteUrl":
 				return IDENTITY_SCHEMES.has(address.scheme.toLowerCase())
-					? identityOf(address.host, address.path, options)
+					? identityOf(address.host, address.path, options, true)
 					: Option.none();
 			case "GitRemoteScp":
-				return identityOf(address.host, address.path, options);
+				return identityOf(address.host, address.path, options, true);
 			case "GitRemotePath":
 				return Option.none();
 		}
@@ -796,7 +811,9 @@ export class GitRemote {
 	 * every reading: lowercased host, `www.` dropped before a known forge,
 	 * stripped `/`s and `.git` suffixes, `minSegments`, `strict`, and `none` for
 	 * whitespace, a control character, `?`, `#`, `@`, or an empty, `.` or `..`
-	 * segment. The input is not trimmed.
+	 * segment. The input is not trimmed. Under `strict`, one trailing `/` is
+	 * forgiven on a git remote (reading 2, `https://github.com/a/b/`) and never
+	 * on scheme-less or shorthand text (readings 1 and 3, `owner/name/`).
 	 *
 	 * Round trip: for a key whose host holds a `.` or is bracketed,
 	 * `parseIdentity(key, options)` gives the key back under the same options.
@@ -811,6 +828,8 @@ export class GitRemote {
 	 * // Option.none()
 	 * GitRemote.parseIdentity("owner/name/", { defaultHost: "github.com", strict: true });
 	 * // Option.none()
+	 * GitRemote.parseIdentity("https://github.com/Owner/Name/", { strict: true });
+	 * // Option.some("github.com/owner/name")
 	 * GitRemote.parseIdentity("example.com/Foo/Bar", { foldCase: "always" });
 	 * // Option.some("example.com/foo/bar")
 	 * GitRemote.parseIdentity("https://Example.com/Foo/Bar.git");
@@ -823,7 +842,7 @@ export class GitRemote {
 			const close = text.indexOf("]");
 			if (close !== -1 && text[close + 1] === "/") {
 				return isIdentityHost(text.slice(0, close + 1))
-					? identityOf(text.slice(0, close + 1), text.slice(close + 1), options)
+					? identityOf(text.slice(0, close + 1), text.slice(close + 1), options, false)
 					: Option.none();
 			}
 		}

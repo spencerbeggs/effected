@@ -37,13 +37,15 @@ A first segment with no `.`, `:` or bracket reads as a shorthand owner, so write
 
 ### Refuse decorated text and short paths
 
-`GitRemote.identity` and `parseIdentity` take two more options. `strict: true` refuses text it would otherwise normalise: an empty path segment, a trailing `/`, a name that is only `.git`, or one ending in more than one `.git`. `minSegments` gives `none` for a path with fewer segments, and throws a `RangeError` for a value that is not a non-negative integer. Without either option the result is unchanged.
+`GitRemote.identity` and `parseIdentity` take two more options. `strict: true` refuses text it would otherwise normalise: an empty path segment (`//` anywhere, or more than one trailing `/`), a trailing `/` on shorthand or scheme-less text, a name that is only `.git`, or one ending in more than one `.git`. One trailing `/` on a URL or scp form, such as `https://github.com/a/b/`, is accepted, as git accepts it. `minSegments` gives `none` for a path with fewer segments, and throws a `RangeError` for a value that is not a non-negative integer. Without either option the result is unchanged.
 
 ```ts
 import { GitRemote } from "@effected/git";
 
 GitRemote.parseIdentity("owner/name/", { defaultHost: "github.com", strict: true });
 // Option.none()
+GitRemote.parseIdentity("https://github.com/owner/name/", { strict: true });
+// Option.some("github.com/owner/name")
 ```
 
 ### Fold path case on every host
@@ -100,25 +102,27 @@ const program = Effect.gen(function* () {
 
 ### Read an untrusted repository
 
-`GitRunOptions.untrusted: true` neutralises what a repository's own configuration can make git run during the read-only members: the fsmonitor hook, hooks, the `ext::` transport, signature verification, filter drivers the repository defines, repository-set gpg programs, and submodule status that would run git inside a submodule. It is not a sandbox and does not make a mutating or network member safe, and a nested scope cannot switch it off. `GitRunOptions.unset` removes named variables (a hook's `GIT_DIR`, say) from each spawn's inherited environment.
+`GitRunOptions.untrusted: true` neutralises what a repository's own configuration can make git run during the read-only members: the fsmonitor hook, hooks, the `ext::` transport, signature verification, filter drivers the repository defines, repository-set gpg programs, and submodule status that would run git inside a submodule. It is not a sandbox and does not make a mutating or network member safe, and a nested scope cannot switch it off. Do not run `add`, `commit` or `checkout` in the mode in a repository whose clean or smudge filters you need, such as git-lfs: the mode empties the filters the repository defines, so content would be staged or checked out unfiltered. Each spawn under the mode is preceded by up to three local discovery reads, re-read every time so a changed config is never trusted. `GitRunOptions.unset` removes named variables (a hook's `GIT_DIR`, say) from each spawn's inherited environment.
 
 ### Validate ref names
 
-`GitRef` is a pure validator for branch names, tag names and full refnames by git's own rules, with no spawn: `GitRef.isBranchName`, `isTagName`, `isRefName`, the matching `branchNameProblem`, `tagNameProblem` and `refNameProblem` that name the first rule broken as a `GitRefProblem`, `GitRef.describe`, and the `GitRef.BranchName` and `GitRef.TagName` string schemas.
+`GitRef` is a pure validator for branch names, tag names and full refnames by git's own rules, with no spawn: `GitRef.isBranchName`, `isTagName`, `isRefName`, the matching `branchNameProblem`, `tagNameProblem` and `refNameProblem` that name the first rule broken as a `GitRefProblem`, `GitRef.describe`, the `GitRef.BranchName` and `GitRef.TagName` string schemas, and the same rules as reusable filters, `GitRef.branchNameCheck` and `GitRef.tagNameCheck`. Annotations a caller adds survive into generated JSON Schema both ways: on the exported schema with `.annotate`, or on a string of their own checked with the filter.
 
 ```ts
 import { GitRef } from "@effected/git";
-import { Option } from "effect";
+import { Option, Schema } from "effect";
 
 GitRef.isBranchName("release/1.x");
 // true
 Option.getOrUndefined(GitRef.branchNameProblem("feature..x"));
 // "double-dot"
+
+const Branch = Schema.String.annotate({ title: "Branch", examples: ["main"] }).check(GitRef.branchNameCheck);
 ```
 
 ### A local-remote test fixture
 
-The new `@effected/git/testing` entrypoint exports `GitFixture`, an isolated git environment (no global or system config, no prompts, pinned identity and dates) with a layer that hands it to `Git`, and `GitFixture.makeRemote`, a seeded bare repository reached over `file://`. It keeps test code out of a runtime import graph.
+The new `@effected/git/testing` entrypoint exports `GitFixture`, an isolated git environment (no global or system config, no prompts, pinned identity and dates) with a layer that hands it to `Git`, and `GitFixture.makeRemote`, a seeded bare repository reached over `file://`. A push that would commit nothing fails `GitFixtureError` with code `"empty-commit"`, naming the branch in its message and its `branch` field. It keeps test code out of a runtime import graph.
 
 ```ts
 import * as NodeServices from "@effect/platform-node/NodeServices";

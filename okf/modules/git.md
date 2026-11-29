@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T17:58:13Z
+  at: 2026-11-29T19:08:40Z
 x-okfit-integrity:
   generated:
-    body: b3e3961de89405b9
+    body: f27e1b53c4d641ab
 ---
 
 # git
@@ -230,8 +230,15 @@ safe, `ext::` aside; a caller's own `GIT_ALLOW_PROTOCOL` overrides the
 command is not covered; `safe.directory` and system config are left alone
 (`GIT_CONFIG_NOSYSTEM` is not set: system config is not the repository's).
 Submodule working-tree changes go unreported under the mode; a moved
-submodule checkout is still reported. Cost: up to three extra local runs
-before each spawn.
+submodule checkout is still reported. Do not wrap `add`, `commit` or
+`checkout` in the mode in a repository whose clean/smudge filters you need
+(git-lfs in the repository's own config): the mode empties repository-scoped
+filters, so content would be staged or checked out unfiltered (okfit leaves its
+restage `add` outside the mode for this reason). Cost: up to three local
+discovery reads (config with scopes, `rev-parse --show-toplevel`, the root
+`.gitmodules`) before every spawn, re-read each time on purpose so a config
+changed since the last call is never trusted, failing closed when one fails;
+measured negligible (okfit: 5 spawns became 20, wall time unchanged).
 
 **The Debug transcript.** Every spawn emits one `Effect.logDebug` entry,
 invisible at the default log level, so a consumer's step log (the
@@ -633,9 +640,13 @@ it is deliberately not an equivalence; compare local repositories with
 path with fewer segments (okfit passes 2, so `host/a` has no identity); a value
 that is not a non-negative integer throws a `RangeError` as bad wiring.
 `strict: true` refuses instead of normalising: an empty segment (`//`
-anywhere, a trailing `/`), a name that is only `.git`, and a name ending in more
-than one `.git`; one trailing `.git` is still stripped, and the `/` between host
-and path is a separator, not an empty segment, so `host:/srv/r` stays clean.
+anywhere, more than one trailing `/`), a trailing `/` on scheme-less or
+shorthand text (`owner/name/`, `host/a/b/`), a name that is only `.git`, and a
+name ending in more than one `.git`; one trailing `.git` is still stripped, ONE
+trailing `/` on a URL or scp form (`https://github.com/a/b/`,
+`git@github.com:a/b/`, which git accepts and a browser copy carries) is
+stripped before it (okfit round 2), and the `/` between host and path is a
+separator, not an empty segment, so `host:/srv/r` stays clean.
 Without `strict`, stripping every trailing `.git` is deliberate: it keeps a key
 a fixed point (a key `h/b.git` fed back would strip again).
 
@@ -697,7 +708,16 @@ answer of `git check-ref-format --branch`, refs.c `check_branch_ref`),
 rules are `check_refname_component` over the `refname_disposition` table.
 Each reports the FIRST problem in git's scan order. `GitRef.BranchName` and
 `GitRef.TagName` are checked `Schema.String`s, not brands, for a config field,
-and `GitRef.describe` turns a problem into a message clause. Two edges are
+and `GitRef.describe` turns a problem into a message clause.
+`GitRef.branchNameCheck` and `tagNameCheck` are the same rules as reusable
+`SchemaAST.Filter<string>`s, to `.check()` onto a consumer's own annotated
+string. Both forms keep a consumer's `title`/`description`/`examples` in
+`Schema.toJsonSchemaDocument` output (okfit round 2): `.annotate` on a checked
+schema writes to its last check (SchemaAST `annotate`), and core's JSON Schema
+compiler drops a `Filter` with no `toJsonSchema` callback together with its
+annotations (`compileCheck` in `internal/schema/toJsonSchemaDocument.ts`), so
+the filter declares core's documented "constraint omitted" fragment `[{}, true]`
+and carries no title of its own. Two edges are
 git's, not choices: only the LAST component may not end in `.` (`a./b` is
 valid), and non-ASCII whitespace is accepted because git judges bytes. It does
 not interpret a shorthand: inside a repository `--branch @{-1}` expands to the

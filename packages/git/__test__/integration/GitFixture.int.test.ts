@@ -88,8 +88,21 @@ describe("GitFixture.makeRemote (real git)", () => {
 			const error = yield* Effect.flip(remote.push({ "a.txt": "a\n" }, "noop"));
 			assert.strictEqual(error._tag, "GitFixtureError");
 			assert.strictEqual(error.code, "empty-commit");
-			assert.include(error.message, "would commit nothing");
+			assert.include(error.message, "would commit nothing on branch main");
+			assert.strictEqual(error.branch, "main");
 			assert.strictEqual(yield* remote.head(), remote.seedHead);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("an empty-commit failure names the branch the push targeted", () =>
+		Effect.gen(function* () {
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" });
+			yield* remote.push({ "b.txt": "b\n" }, "first", { branch: "feature/x" });
+			const error = yield* Effect.flip(remote.push({ "b.txt": "b\n" }, "noop", { branch: "feature/x" }));
+			assert.strictEqual(error.code, "empty-commit");
+			assert.strictEqual(error.branch, "feature/x");
+			assert.include(error.message, "would commit nothing on branch feature/x");
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 
