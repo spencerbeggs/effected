@@ -12,6 +12,8 @@ argument-hint: "<effect-version, e.g. 4.0.5> | --record | --reset"
 - **`--record`**: write the upgrade-ledger entries for the kit changes on this branch, with no Effect advance. Run it at the end of any branch that ships a breaking, behavioural or security change, alongside the changeset pass. See [Record mode](#record-mode).
 - **`--reset`**: close the current ledger round. Only when the user asks for it. See [Reset mode](#reset-mode).
 
+The [phases](#phases) run only in version mode, and `<version>` in them is that argument. Under `--record` or `--reset`, never run a phase command: it would expand to `npm view effect@--record` or a branch named `feat/effect---record`. Those modes keep the current branch.
+
 ## Ground rules
 
 - **The user runs the catalog commands, not you.** That means `pnpm pnpm:up`, `pnpm pnpm:export` and the install, and also any `okfit verify`.
@@ -39,21 +41,21 @@ Downstream repositories upgrade with the plugin's `/effected:upgrade` skill. Its
 ## Phases
 
 1. **Preflight**
-   - Run `npm view effect@$ARGUMENTS version` from the scratchpad, not the repo, because devEngines breaks `npm view` inside it. Core itself must resolve, not only its satellites.
-   - Create the branch `feat/effect-$ARGUMENTS`.
+   - Run `npm view effect@<version> version` from the scratchpad, not the repo, because devEngines breaks `npm view` inside it. Core itself must resolve, not only its satellites.
+   - Create the branch `feat/effect-<version>`.
    - Record the previous `effect` version: it becomes the lower edge of every Effect entry's threshold.
    - List the other kit work this release will carry: `ls .changeset/` and `git log <last release commit>..HEAD`. Each pending changeset that a consumer must act on becomes a ledger entry in phase 5.
 2. **Catalog (user)**
-   - Check whether `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts` already names `$ARGUMENTS`. If not, ask the user to run `pnpm pnpm:up`, then `pnpm pnpm:export`, then install, and to add the changesets (catalog sync plus their bump policy for the packages).
-   - When they're done, confirm the lockfile resolves `effect@$ARGUMENTS`, and compare the platform-binary lines against `HEAD:pnpm-lock.yaml`:
+   - Check whether `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts` already names `<version>`. If not, ask the user to run `pnpm pnpm:up`, then `pnpm pnpm:export`, then install, and to add the changesets (catalog sync plus their bump policy for the packages).
+   - When they're done, confirm the lockfile resolves `effect@<version>`, and compare the platform-binary lines against `HEAD:pnpm-lock.yaml`:
      `grep -cE "^  '?@?(turbo|biomejs/cli|typescript/native-preview)[^:]*(darwin|linux|win32)"`
      The counts must match.
    - **Ledger:** a `tooling` entry for any new package, renamed config dependency, or dependency or peer edge a consumer must act on (`git diff HEAD -- 'packages/*/package.json'`).
 3. **Repin**
-   - Run `repos_manage` with `action:"pin"`, `name:"effect"`, `ref:"effect@$ARGUMENTS"`. It stages `.repos/`, which fixes the commit order in phase 9.
+   - Run `repos_manage` with `action:"pin"`, `name:"effect"`, `ref:"effect@<version>"`. It stages `.repos/`, which fixes the commit order in phase 9.
    - Set `EFFECT_PIN` in `plugin/hooks/session-start/orientation.sh`.
 4. **Changelog → adoptions and dropped workarounds**
-   - Read the `## $ARGUMENTS` section of `https://raw.githubusercontent.com/Effect-TS/effect/main/packages/effect/CHANGELOG.md`.
+   - Read the `## <version>` section of `https://raw.githubusercontent.com/Effect-TS/effect/main/packages/effect/CHANGELOG.md`.
    - Read `git -C .repos/effect diff --stat <old> <new> -- packages/effect/src` for changes the changelog doesn't mention.
    - Grep `packages/*/src` and `__test__` for every API the release touches, and for `Effect-TS/effect#`. Check each cited issue with `gh issue view`; a workaround is dropped only when its issue is closed and a probe confirms the fix.
    - New APIs that would be new kit capabilities go to the user as proposals, not edits.
@@ -102,7 +104,8 @@ Downstream repositories upgrade with the plugin's `/effected:upgrade` skill. Its
 For a branch that ships kit changes without an Effect advance.
 
 1. List the pending changesets (`ls .changeset/`) and read each with its diff. Skip the ones a consumer never has to act on: dependency-only, test-only, documentation-only, or an internal refactor that keeps every published shape.
-2. For each that remains, write its entry by the rules in [The upgrade ledger](#the-upgrade-ledger). Update an existing entry instead when the branch extends a change the ledger already records.
+2. For each that remains, write its entry by the rules in [The upgrade ledger](#the-upgrade-ledger). Update an existing entry instead only when the branch extends a change recorded by an **unreleased** entry, one whose `applies` thresholds are not yet published. When an entry's threshold version is already on npm, write a new entry at the new threshold: a consumer already past the old one never selects the old entry again, so an edit to it never reaches them.
+   - **A derived `breaking-floor-<pkg>` changeset goes in the `changesets` of the entry for the break that raised it.** When two breaks raise the same floor, list it on both entries. `pnpm changeset:floors` and `catalog:sync` write these files with a `## Breaking Changes` section, so the `upgrade.bats` gate fails until an entry names each one.
 3. Ask the user about any change you cannot classify, rather than guessing a `kind`.
 4. Run `node plugin/skills/upgrade/scripts/applicable.mjs --check`, rebuild the plugin, and run `bats plugin/__test__/upgrade.bats`.
 5. Make sure an `@effected/ai-plugins` changeset covers the new entries, and leave the commit to the user's normal flow.

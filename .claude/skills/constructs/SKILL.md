@@ -19,6 +19,12 @@ longer exists, and every value-kind export (Class / Variable / Function /
 Enum) carries an intent annotation. Interfaces and type aliases ride on their
 TSDoc summary; annotating them is optional.
 
+**Rows are an entry point's top-level exports only.** A class's static
+members (`MemoryFileSystem.layerSpied`, say) get no row of their own, so
+`check --require-intent` never asks for them and a grep of the index never
+finds one by name. To make a new static searchable, widen the owning class's
+intent annotation with the static's verbs and objects, then regenerate.
+
 ## The loop
 
 1. `pnpm build --filter @effected/<pkg>` for each package you changed — the
@@ -73,8 +79,10 @@ misses documented in #188). Rules:
 - Write the words a consumer would search: verbs plus objects. "validate NTIA
   minimum elements, check SBOM compliance" — not "NTIA report class".
 - Never restate the construct's name; the name is already in the row.
-- Aim for 3–12 words, hard cap 14, lowercase, comma-separated phrases. Terse
-  beats complete.
+- Aim for 3–12 words, at most 14, lowercase, comma-separated phrases. Terse
+  beats complete. The cap is guidance: neither `check` nor the bats suite
+  counts words, so a class whose intent you widen for its statics may run
+  past it.
 - Emphasis-active tokens — anything containing `*` or `_` (env-var patterns
   like `GITHUB_*`, `snake_case` names) — must be wrapped in code spans. The
   pre-commit markdown fixer rewrites bare emphasis-like sequences, and an

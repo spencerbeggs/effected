@@ -62,7 +62,9 @@ export interface MemoryFileSystemVolume {
 	/**
 	 * The UTF-8 decoded contents of the regular file at `path`, or `undefined`
 	 * when the path is absent or not a regular file. `""` means an empty file,
-	 * never an absent one.
+	 * never an absent one. The decoder strips a leading byte order mark, so a
+	 * test asserting a preserved BOM reads {@link MemoryFileSystemVolume.bytes}
+	 * and decodes with `new TextDecoder("utf-8", { ignoreBOM: true })`.
 	 */
 	readonly text: (path: string) => string | undefined;
 	/**
@@ -861,7 +863,10 @@ export interface MemoryFileSystemRecorderOptions {
  * by a `readDirectoryEntries` per directory it lists, and `stream` or `sink`
  * (recorded when called) by `open` (recorded when run). A trace therefore
  * shows every path the program touched through the service, whichever
- * spelling it used.
+ * spelling it used. Under a second spy wrapper stacked outside it, the
+ * derived member is the outer wrapper's own (rebuilt through
+ * `FileSystem.make`), so this trace shows only the core calls: a `glob`
+ * above it appears here as its `readDirectoryEntries` calls alone.
  *
  * @public
  */
@@ -1354,6 +1359,12 @@ export class MemoryFileSystem {
 	 * throws `RangeError` at the call, checked as {@link MemoryFileSystem.makeFaulty}
 	 * checks fault keys.
 	 *
+	 * Stacked spy wrappers see derived members differently: the outer wrapper
+	 * rebuilds `glob`, `exists`, `readFileString`, `writeFileString`, `stream`
+	 * and `sink` through `FileSystem.make` over the core members, so an outer
+	 * spy sees `glob` while a spy (or recorder) on the filesystem beneath it
+	 * sees only the `readDirectoryEntries` calls that `glob` becomes.
+	 *
 	 * @param base - The filesystem to observe; any implementation works.
 	 * @param spies - The observers, typically a
 	 *   {@link MemoryFileSystem.recorder}'s `spies`.
@@ -1372,7 +1383,10 @@ export class MemoryFileSystem {
 	 * See {@link MemoryFileSystem.makeSpied}. To fault the same filesystem
 	 * too, put {@link MemoryFileSystem.layerFaulty} outside it, so a spy still
 	 * observes a call a fault declines; a call the fault replaces never
-	 * reaches the spies beneath it.
+	 * reaches the spies beneath it. Spies stacked this way also differ on
+	 * derived members: an outer `layerSpied` sees `glob`, while spies on the
+	 * volume beneath see only the `readDirectoryEntries` calls `glob` becomes
+	 * (see {@link MemoryFileSystem.makeSpied}).
 	 *
 	 * A parameterized layer factory: bind the result to a `const`.
 	 *

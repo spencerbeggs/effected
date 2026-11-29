@@ -4,7 +4,8 @@ import { parseTier } from "./lib/scripts/test-tiers.js";
 
 export function setup() {
 	// The way to measure which packages a tier reads built output from (see lib/scripts/test-builds.ts): with this
-	// set and the build output removed, whatever fails is what needs building. Never set it to make a run faster.
+	// set and the build output removed, whatever fails is what needs building. Never set it to make a run faster;
+	// the one other use (a setup build broken by a package the run does not read) is in okf/conventions/testing-standards.md.
 	if (process.env.EFFECTED_TEST_NO_BUILD === "1") return;
 	// `AgentPlugin.runScript` skips its command outright when the done-marker it wrote on the last
 	// success is younger than VITEST_AGENT_RUNSCRIPT_BUILT_RECENTLY_MS (30 s by default). That

@@ -36,6 +36,7 @@
 * Updated @effected/workspaces catalogs and the config-dependency seam
 * Updated @effected/workspaces/testing: the repo-shape checks
 * Updated Git failure classification happens once, in one private function
+* Updated Testing standards
 
 ## 2026-11-28
 

@@ -29,10 +29,10 @@ sources:
     resource: ../../packages/npm/__test__/RegistryKind.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-25T13:41:08Z
+  at: 2026-11-29T18:33:53Z
 x-okfit-integrity:
   generated:
-    body: 0a7f85b1b0971e4b
+    body: 8cb480a9b13c37df
 ---
 
 # Testing standards
@@ -253,6 +253,13 @@ concurrent runs. Two consequences for diagnosis:
 - **Never set `VITEST_AGENT_RUNSCRIPT_BUILT_RECENTLY_MS` above 1 in this
   repo** to make runs feel faster; the time saved is turbo's cache
   hit, and the price is a stale build read silently.
+- **`EFFECTED_TEST_NO_BUILD=1` has one sanctioned use besides measuring
+  the build list.** When the setup build fails on a package your tests do not
+  read (an unrelated sibling mid-edit by another agent, say), build the
+  package your tests do read with `pnpm build --filter <pkg>`, then run with
+  `EFFECTED_TEST_NO_BUILD=1`, and say in your report that you did. Never set it
+  to make a passing run faster: it skips every rebuild, so a test that reads
+  built output reads whatever `dist/prod` is on disk.
 
 ## The oracle for a ported algorithm is external
 
