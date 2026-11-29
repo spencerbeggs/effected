@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { Option } from "effect";
 import type { PnpmSettingName } from "../../src/settings.js";
 import { PnpmSettingsCatalog } from "../../src/settings.js";
 import inventory from "../fixtures/pnpm-12.20.0-settings.json" with { type: "json" };
@@ -53,7 +54,12 @@ describe("the catalog covers pnpm 12.20.0", () => {
 			const setting = PnpmSettingsCatalog.entries[entry.name as PnpmSettingName];
 			if (setting === undefined) continue;
 			assert.deepStrictEqual([...setting.locations].sort(), [...entry.locations].sort(), entry.name);
-			assert.strictEqual(setting.anchor, entry.anchor, entry.name);
+			// The fixture writes an undocumented setting's anchor as "", the catalog as `None`.
+			assert.strictEqual(
+				Option.getOrUndefined(setting.anchor),
+				entry.anchor === "" ? undefined : entry.anchor,
+				entry.name,
+			);
 			assert.strictEqual(setting.envFormat, entry.envFormat, entry.name);
 		}
 	});

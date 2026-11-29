@@ -3,6 +3,8 @@ import type { Option, Result } from "effect";
 import { build } from "./internal/build.js";
 import { cli } from "./internal/cli.js";
 import { dependencyResolution } from "./internal/dependency-resolution.js";
+import { ecosystems } from "./internal/ecosystems.js";
+import { init } from "./internal/init.js";
 import { network } from "./internal/network.js";
 import { nodeModules } from "./internal/node-modules.js";
 import { other } from "./internal/other.js";
@@ -58,6 +60,8 @@ export class PnpmSettingsCatalog {
 		...store,
 		...build,
 		...other,
+		...init,
+		...ecosystems,
 		...versioning,
 		...workspace,
 		...publish,
@@ -69,6 +73,52 @@ export class PnpmSettingsCatalog {
 		readonly peerDependencyRules: PnpmSetting<PeerDependencyRules>;
 		readonly versioning: PnpmSetting<VersioningConfig>;
 	});
+
+	/**
+	 * The settings pnpm 12 reads from `pnpm-workspace.yaml`: every entry whose
+	 * `locations` holds `"workspace"`, derived from them.
+	 *
+	 * @remarks
+	 * A setting outside the set is one a project's workspace file cannot set:
+	 * a machine-level setting such as `stateDir` (the global `config.yaml` and
+	 * the environment only), `_auth` (the global file only), or `npmPath` (no
+	 * source at all). To test a key read from a file, use
+	 * {@link PnpmSettingsCatalog.isWorkspaceFileSetting}.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
+	 *
+	 * console.log(PnpmSettingsCatalog.workspaceFileSettings.has("nodeLinker"));
+	 * // => true
+	 * console.log(PnpmSettingsCatalog.workspaceFileSettings.has("stateDir"));
+	 * // => false
+	 * ```
+	 */
+	static readonly workspaceFileSettings: ReadonlySet<PnpmSettingName> = new Set(
+		(Object.keys(PnpmSettingsCatalog.entries) as Array<PnpmSettingName>).filter((name) =>
+			PnpmSettingsCatalog.entries[name].locations.includes("workspace"),
+		),
+	);
+
+	/**
+	 * Whether `name` is a setting pnpm 12 reads from `pnpm-workspace.yaml`; see
+	 * {@link PnpmSettingsCatalog.workspaceFileSettings}.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
+	 *
+	 * const keys = ["nodeLinker", "stateDir", "notASetting"];
+	 * console.log(keys.filter(PnpmSettingsCatalog.isWorkspaceFileSetting));
+	 * // => [ 'nodeLinker' ]
+	 * ```
+	 *
+	 * @param name - A key, as written in a settings file.
+	 */
+	static isWorkspaceFileSetting(name: string): name is PnpmSettingName {
+		return (PnpmSettingsCatalog.workspaceFileSettings as ReadonlySet<string>).has(name);
+	}
 
 	/**
 	 * One setting from `settings`, decoded through its entry: the highest

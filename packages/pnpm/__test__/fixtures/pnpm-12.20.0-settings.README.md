@@ -90,8 +90,30 @@ punctuation dropped, a repeat on one page suffixed `-1`, `-2`, …). For a
 setting documented only by dotted sub-headings, it is the first sub-heading's
 id. One known disagreement: `docs/settings/node-modules.md` links
 `nodePackageMap.type` as `#nodepackagemaptype-1`, while first-come slugging
-gives that id to the later `nodePackageMapType` heading. Undocumented settings
-have an empty anchor.
+gives that id to the later `nodePackageMapType` heading.
+
+A setting with no heading under `docs/settings/` takes its anchor, in this
+order, from:
+
+1. `docs/settings.md`: its own `## packages` and `## packageConfigs`
+   sections (`settings#packages`), then the links of its settings index, which
+   name the page pnpm documents a setting on (the "Workspace settings" and
+   "Settings documented elsewhere" lists: `workspaces#failifnomatch`,
+   `cli/publish#publishbranch`). The link's path becomes the page, relative to
+   the docs root; `a / b / c` labels name each setting, and a dotted label
+   (`audit.level`) anchors its parent.
+2. The `### ` headings of `docs/npmrc.md` and `docs/config-includes.md` that
+   name a setting (`npmrc#_auth`, `config-includes#bootconfig`).
+3. `PUBLISHED_ONLY` in the extractor: five headings on pnpm.io pages the sparse
+   checkout does not vendor (`cli/patch`, `cli/publish`, `cli/deploy`,
+   `catalogs`), read from the published site. The extraction fails when one of
+   them becomes derivable from the vendored docs or names no setting.
+
+A setting anchored this way is `documented: true` without `docsDefault` or
+`docsType`. Only a heading named for the setting counts: a `--flag` heading or
+a mention in body text does not. A setting no heading names, such as a
+deprecated spelling (`auditLevel`) or a setting documented only as a flag
+(`offline`), has an empty anchor, which the catalog reads as `None`.
 
 `docsDefault` and `docsType` are the `* Default:` and `* Type:` bullets of the
 heading, verbatim, when it has them.

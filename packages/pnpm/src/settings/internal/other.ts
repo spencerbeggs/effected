@@ -1,36 +1,22 @@
 import { Schema } from "effect";
-import { Bool, Str, StringArray, closed, entry } from "./schemas.js";
+import { Bool, Str, StringArray, entry } from "./schemas.js";
 
-const Python = closed({
-	enabled: Schema.optionalKey(Bool),
-	executable: Schema.optionalKey(Str),
-	overrides: Schema.optionalKey(StringArray),
-	constraints: Schema.optionalKey(StringArray),
-	extras: Schema.optionalKey(StringArray),
-	groups: Schema.optionalKey(StringArray),
-	versions: Schema.optionalKey(StringArray),
-});
-
-/** The settings `docs/settings/other.md` documents, with `pnpm init` defaults and the non-JavaScript ecosystems. */
+/** The settings `docs/settings/other.md` documents, and `savePeer`, the `pnpm add` switch beside `saveExact` and `savePrefix`. */
 export const other = {
 	cacheDir: entry("cacheDir", {
 		schema: Str,
 		kind: "string",
 		description: "The location of the cache (package metadata, dlx cache, and some install verification results).",
+		summary: "The location of pnpm's cache of package metadata, dlx installs and install checks.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/other#cachedir",
-	}),
-	cargo: entry("cargo", {
-		schema: closed({ enabled: Schema.optionalKey(Bool) }),
-		kind: "object",
-		description: "Cargo dependency management for the workspace: whether pnpm manages Rust crates (`enabled`).",
-		locations: ["workspace"],
 	}),
 	catalogMode: entry("catalogMode", {
 		schema: Schema.Literals(["manual", "strict", "prefer"]),
 		kind: "enum",
 		description: "Controls if and how dependencies are added to the default catalog, when running `pnpm add`.",
+		summary: "Controls whether and how pnpm add writes new dependencies to the default catalog.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "jsonOrText",
 		default: "manual",
@@ -40,6 +26,7 @@ export const other = {
 		schema: Bool,
 		kind: "boolean",
 		description: "When set to `true`, pnpm will remove unused catalog entries during installation.",
+		summary: "Removes unused catalog entries during installation.",
 		locations: ["workspace", "global"],
 		default: false,
 		anchor: "settings/other#catalogprune",
@@ -49,6 +36,7 @@ export const other = {
 		kind: "boolean",
 		description:
 			"This setting explicitly tells pnpm whether the current environment is a CI (Continuous Integration) environment.",
+		summary: "Tells pnpm whether it runs in a continuous integration environment.",
 		locations: ["global", "env"],
 		envFormat: "json",
 		default: true,
@@ -59,6 +47,7 @@ export const other = {
 		kind: "boolean",
 		description:
 			"When set to `true`, dependencies that are already symlinked to the root `node_modules` directory of the workspace will not be symlinked to subproject `node_modules` directories.",
+		summary: "Skips linking a dependency into a project when the workspace root already links it.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: false,
@@ -68,6 +57,7 @@ export const other = {
 		schema: Bool,
 		kind: "boolean",
 		description: "When deploying a package or installing a local package, all files of the package are copied.",
+		summary: "Copies every file of a package when deploying it or installing it from a local path.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: false,
@@ -78,6 +68,7 @@ export const other = {
 		kind: "boolean",
 		description:
 			"When set to `true`, `pnpm pack` and `pnpm publish` add the content of the package's README file to the `readme` field of the packed `package.json`, unless that field is already set.",
+		summary: "Adds the package README to the readme field of the manifest pnpm pack and pnpm publish write.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: false,
@@ -87,6 +78,7 @@ export const other = {
 		schema: Bool,
 		kind: "boolean",
 		description: "When `true`, pnpm will run any pre/post scripts automatically.",
+		summary: "Runs the pre and post scripts of a script automatically around it.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: true,
@@ -97,6 +89,7 @@ export const other = {
 		kind: "boolean",
 		description:
 			"When `true`, pnpm sets the `NODE_PATH` environment variable in command shims (the wrapper scripts created in `node_modules/.bin`).",
+		summary: "Sets NODE_PATH in the command shims pnpm creates in node_modules/.bin.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: true,
@@ -106,6 +99,7 @@ export const other = {
 		schema: Str,
 		kind: "string",
 		description: "Allows to set the target directory for the bin files of globally installed packages.",
+		summary: "The directory for the executables of globally installed packages.",
 		locations: ["global", "env"],
 		envFormat: "text",
 		anchor: "settings/other#globalbindir",
@@ -115,6 +109,7 @@ export const other = {
 		kind: "string",
 		description:
 			"Specify a custom directory to store global packages. pnpm stores the packages in a `v11` subdirectory of this directory.",
+		summary: "The directory where pnpm stores globally installed packages.",
 		locations: ["global", "env"],
 		envFormat: "text",
 		anchor: "settings/other#globaldir",
@@ -127,6 +122,7 @@ export const other = {
 		kind: "union",
 		description:
 			"Which globally installed packages get project-aware shims: `true`/`false` for all, or a map of package names to `auto`, `prompt`, `always` or `false`.",
+		summary: "Which globally installed packages get project-aware command shims.",
 		locations: ["global", "env"],
 		envFormat: "json",
 		anchor: "settings/other#globalshims",
@@ -135,61 +131,11 @@ export const other = {
 		schema: Bool,
 		kind: "boolean",
 		description: "During installation the dependencies of some packages are automatically patched.",
+		summary: "Stops pnpm patching dependencies from its compatibility database during installation.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: false,
 		anchor: "settings/other#ignorecompatibilitydb",
-	}),
-	initAuthorEmail: entry("initAuthorEmail", {
-		schema: Str,
-		kind: "string",
-		description: "The email part of the author `pnpm init` writes.",
-		locations: ["workspace", "global", "env"],
-		envFormat: "text",
-	}),
-	initAuthorName: entry("initAuthorName", {
-		schema: Str,
-		kind: "string",
-		description: "The name part of the `name <email> (url)` author `pnpm init` writes.",
-		locations: ["workspace", "global", "env"],
-		envFormat: "text",
-	}),
-	initAuthorUrl: entry("initAuthorUrl", {
-		schema: Str,
-		kind: "string",
-		description: "The URL part of the author `pnpm init` writes.",
-		locations: ["workspace", "global", "env"],
-		envFormat: "text",
-	}),
-	initLicense: entry("initLicense", {
-		schema: Str,
-		kind: "string",
-		description: "The `license` field `pnpm init` writes, in place of `ISC`.",
-		locations: ["workspace", "global", "env"],
-		envFormat: "text",
-	}),
-	initPackageManager: entry("initPackageManager", {
-		schema: Bool,
-		kind: "boolean",
-		description:
-			"Whether `pnpm init` pins a pnpm version in the manifest it scaffolds, through `devEngines.packageManager` and the `packageManager` field.",
-		locations: ["workspace", "global", "env"],
-		envFormat: "json",
-		default: true,
-	}),
-	initType: entry("initType", {
-		schema: Schema.Literals(["module", "commonjs"]),
-		kind: "enum",
-		description: "The module system (`module` or `commonjs`) `pnpm init` records for the package it scaffolds.",
-		locations: ["workspace", "global", "env"],
-		envFormat: "jsonOrText",
-	}),
-	initVersion: entry("initVersion", {
-		schema: Str,
-		kind: "string",
-		description: "The `version` field `pnpm init` writes, in place of `1.0.0`.",
-		locations: ["workspace", "global", "env"],
-		envFormat: "text",
 	}),
 	macosBackup: entry("macosBackup", {
 		schema: Schema.Struct({
@@ -199,6 +145,7 @@ export const other = {
 		kind: "object",
 		description:
 			"When set to `true` on macOS, pnpm marks newly created `node_modules`, virtual-store, and similar directories with the `com.apple.metadata:com_apple_backup_excludeItem` extended attribute, so Time Machine skips them.",
+		summary: "Excludes the modules directories and the store from Time Machine backups on macOS.",
 		locations: ["global", "env"],
 		envFormat: "subkeys",
 		anchor: "settings/other#macosbackupexcludemodulesdir",
@@ -207,6 +154,7 @@ export const other = {
 		schema: Str,
 		kind: "string",
 		description: "The path to a file containing registry authentication tokens.",
+		summary: "The path to the file that holds registry authentication tokens.",
 		locations: ["global"],
 		anchor: "settings/other#npmrcauthfile",
 	}),
@@ -214,47 +162,28 @@ export const other = {
 		schema: Bool,
 		kind: "boolean",
 		description: "When enabled, a fast check will be performed before proceeding to installation.",
+		summary: "Runs a fast check before installing, so a repeat install with nothing changed finishes early.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: true,
 		anchor: "settings/other#optimisticrepeatinstall",
 	}),
-	packageLock: entry("packageLock", {
-		schema: Bool,
-		kind: "boolean",
-		description: "npm's alias for `lockfile`, read when `lockfile` is not set.",
-		locations: ["workspace", "global", "env"],
-		envFormat: "json",
-		default: true,
-	}),
-	pending: entry("pending", {
-		schema: Bool,
-		kind: "boolean",
-		description: "Rebuild only dependencies and projects whose builds are pending.",
-		locations: ["workspace", "env"],
-		envFormat: "json",
-	}),
 	preferSymlinkedExecutables: entry("preferSymlinkedExecutables", {
 		schema: Bool,
 		kind: "boolean",
 		description: "Create symlinks to executables in `node_modules/.bin` instead of command shims.",
+		summary: "Symlinks executables into node_modules/.bin instead of writing command shims.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: true,
 		anchor: "settings/other#prefersymlinkedexecutables",
-	}),
-	python: entry("python", {
-		schema: Python,
-		kind: "object",
-		description:
-			"Python dependency management for the workspace: whether pnpm manages Python packages, the interpreter, and the overrides, constraints, extras, groups and versions it resolves with.",
-		locations: ["workspace"],
 	}),
 	registrySupportsTimeField: entry("registrySupportsTimeField", {
 		schema: Bool,
 		kind: "boolean",
 		description:
 			'Set this to `true` if the registry that you are using returns the "time" field in the abbreviated metadata.',
+		summary: "Tells pnpm that the registry includes publish times in its abbreviated metadata.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: false,
@@ -264,6 +193,7 @@ export const other = {
 		schema: StringArray,
 		kind: "stringArray",
 		description: "Scripts listed in this array are required in each project selected by `pnpm -r run <script name>`.",
+		summary: "Scripts every project selected by a recursive run must define.",
 		locations: ["workspace"],
 		anchor: "settings/other#requiredscripts",
 	}),
@@ -271,6 +201,7 @@ export const other = {
 		schema: Schema.Literals(["highest", "time-based", "lowest-direct"]),
 		kind: "enum",
 		description: "When `resolutionMode` is set to `time-based`, dependencies will be resolved the following way.",
+		summary: "Selects how pnpm picks dependency versions: highest, time-based or lowest-direct.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "jsonOrText",
 		default: "highest",
@@ -281,6 +212,7 @@ export const other = {
 		kind: "boolean",
 		description:
 			"When set to `true`, `pnpm add` saves the resolved version without a range operator, as the `--save-exact` CLI option does.",
+		summary: "Makes pnpm add save exact versions without a range operator.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: false,
@@ -291,6 +223,7 @@ export const other = {
 		kind: "boolean",
 		description:
 			"Whether `pnpm add` also records the new dependency in `peerDependencies` (and saves it as a dev dependency).",
+		summary: "Makes pnpm add record new dependencies as peer and dev dependencies.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 	}),
@@ -298,6 +231,7 @@ export const other = {
 		schema: Str,
 		kind: "string",
 		description: "Configure how versions of packages installed to a `package.json` file get prefixed.",
+		summary: "The range prefix pnpm add writes before saved versions.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/other#saveprefix",
@@ -307,23 +241,17 @@ export const other = {
 		kind: "boolean",
 		description:
 			"When set to `true`, `pnpm add` saves available `@types/*` packages in `devDependencies` alongside registry dependencies.",
+		summary: "Makes pnpm add also save available @types packages as dev dependencies.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: false,
 		anchor: "settings/other#savetypes",
 	}),
-	scope: entry("scope", {
-		schema: Str,
-		kind: "string",
-		description:
-			"The default package scope for `pnpm login` and `pnpm adduser`: the granted token is associated with this scope and the scope-to-registry mapping is recorded.",
-		locations: ["global", "env"],
-		envFormat: "text",
-	}),
 	scriptShell: entry("scriptShell", {
 		schema: Schema.NullOr(Str),
 		kind: "string",
 		description: "The shell to use for scripts run with the `pnpm run` command.",
+		summary: "The shell pnpm run uses to run scripts.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/other#scriptshell",
@@ -332,23 +260,18 @@ export const other = {
 		schema: Bool,
 		kind: "boolean",
 		description: "When `true`, pnpm will use its built-in cross-platform, bash-like shell to execute scripts.",
+		summary: "Runs scripts in pnpm's built-in cross-platform, bash-like shell.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: false,
 		anchor: "settings/other#shellemulator",
-	}),
-	skipManifestObfuscation: entry("skipManifestObfuscation", {
-		schema: Bool,
-		kind: "boolean",
-		description: "Keep the publish-only manifest fields in packed manifests.",
-		locations: ["workspace", "env"],
-		envFormat: "json",
 	}),
 	stateDir: entry("stateDir", {
 		schema: Str,
 		kind: "string",
 		description:
 			"The directory where pnpm stores machine-level state, including the update checker's `pnpm-state.json` file.",
+		summary: "The directory where pnpm keeps machine-level state.",
 		locations: ["global", "env"],
 		envFormat: "text",
 		anchor: "settings/other#statedir",
@@ -358,6 +281,7 @@ export const other = {
 		kind: "string",
 		description:
 			"If you `pnpm add` a package and you don't provide a specific version, pnpm saves the first of these that exists.",
+		summary: "The dist-tag pnpm add installs when no version is given.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/other#tag",
@@ -367,6 +291,7 @@ export const other = {
 		kind: "boolean",
 		description:
 			"Set to `false` to suppress the update notification when using an older version of pnpm than the latest.",
+		summary: "Set to false to stop pnpm announcing that a newer pnpm is available.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: true,
@@ -376,6 +301,7 @@ export const other = {
 		schema: Bool,
 		kind: "boolean",
 		description: "When `true`, all the output is written to stderr.",
+		summary: "Writes all of pnpm's output to stderr.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: false,

@@ -81,6 +81,7 @@ interface EntryInput<A> {
 	readonly schema: Schema.Codec<A, unknown>;
 	readonly kind: PnpmSettingKind;
 	readonly description: string;
+	readonly summary: string;
 	readonly locations: ReadonlyArray<PnpmSettingLocation>;
 	readonly envFormat?: PnpmSettingEnvFormat;
 	readonly default?: unknown;
@@ -93,8 +94,9 @@ export const entry = <A>(name: string, input: EntryInput<A>): PnpmSetting<A> => 
 	schema: input.schema,
 	kind: input.kind,
 	description: input.description,
+	summary: input.summary,
 	locations: input.locations,
 	...(input.envFormat === undefined ? {} : { envFormat: input.envFormat }),
 	default: Object.hasOwn(input, "default") ? Option.some(input.default) : Option.none(),
-	anchor: input.anchor ?? "",
+	anchor: Option.fromUndefinedOr(input.anchor),
 });

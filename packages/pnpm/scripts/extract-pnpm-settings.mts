@@ -229,6 +229,53 @@ for (const file of docPages.sort()) {
 	}
 }
 
+// --- settings documented outside docs/settings ----------------------------
+
+/**
+ * Where pnpm's docs describe a setting that has no heading under
+ * `docs/settings/`, as a docs-root-relative anchor (`workspaces#failifnomatch`).
+ * First found wins, in the order the sources are read below.
+ */
+const elsewhere = new Map<string, string>();
+const offer = (name: string, anchor: string): void => {
+	if (!elsewhere.has(name)) elsewhere.set(name, anchor);
+};
+
+// `docs/settings.md`: its own `## packages` and `## packageConfigs` sections, then
+// the index's links, which name where pnpm documents the "Workspace settings" and
+// the "Settings documented elsewhere" (`[publishBranch](./cli/publish.md#publishbranch)`).
+const settingsIndex = read(join(PNPM, "docs/settings.md"));
+for (const match of settingsIndex.matchAll(/^## (\w+)$/gm)) offer(match[1] ?? "", `settings#${slug(match[1] ?? "")}`);
+for (const match of settingsIndex.matchAll(/\[([^\][]+)\]\(\.\/([^)#]+)\.mdx?#([^)]+)\)/g)) {
+	const [, label = "", path = "", fragment = ""] = match;
+	// `initAuthorName / initAuthorEmail / initAuthorUrl` names three; `audit.level` documents `audit`.
+	for (const part of label.replace(/`/g, "").split(" / "))
+		offer(part.split(".")[0]?.trim() ?? "", `${path}#${fragment}`);
+}
+
+// The `### ` headings of the other vendored pages that document settings (`_auth`, `bootConfig`).
+for (const page of ["npmrc", "config-includes"]) {
+	for (const match of read(join(PNPM, `docs/${page}.md`)).matchAll(/^### (.+)$/gm)) {
+		const name = (match[1] ?? "").replace(/`/g, "").trim();
+		if (/^\w+$/.test(name)) offer(name, `${page}#${slug(name)}`);
+	}
+}
+
+/**
+ * Setting headings on pnpm.io pages the sparse checkout of `.repos/pnpm` does not
+ * vendor, read from the published site by hand. Only a heading that names the
+ * setting itself counts (never a `--flag` heading or body text); `catalog` and
+ * `catalogs` are the sections that define them. The extraction fails when an
+ * entry here becomes derivable from the vendored docs or names no setting.
+ */
+const PUBLISHED_ONLY: Readonly<Record<string, string>> = {
+	allowUnusedPatches: "cli/patch#allowunusedpatches",
+	catalog: "catalogs#default-catalog",
+	catalogs: "catalogs#named-catalogs",
+	forceLegacyDeploy: "cli/deploy#forcelegacydeploy",
+	provenance: "cli/publish#provenance",
+};
+
 // --- the inventory --------------------------------------------------------
 
 interface Setting {
@@ -286,6 +333,21 @@ for (const [name, entry] of docs) {
 	if (known !== undefined) Object.assign(known, docFacts);
 	// A documented setting no settings struct carries: pnpm 12 reads it from no source.
 	else settings.set(name, { name, source: "docs", locations: [], ...docFacts });
+}
+for (const setting of settings.values()) {
+	if (setting.anchor !== "") continue;
+	const anchor = elsewhere.get(setting.name);
+	if (anchor === undefined) continue;
+	setting.documented = true;
+	setting.anchor = anchor;
+}
+for (const [name, anchor] of Object.entries(PUBLISHED_ONLY)) {
+	const setting = settings.get(name);
+	if (setting === undefined) throw new Error(`PUBLISHED_ONLY names no setting: ${name}`);
+	if (setting.anchor !== "")
+		throw new Error(`PUBLISHED_ONLY ${name} is documented in the vendored docs: ${setting.anchor}`);
+	setting.documented = true;
+	setting.anchor = anchor;
 }
 
 const fixture = {

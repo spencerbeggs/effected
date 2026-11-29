@@ -1,20 +1,23 @@
 import { Schema } from "effect";
 import { Bool, Str, StringArray, Unsigned, entry } from "./schemas.js";
 
-/** The network, proxy and request settings (`docs/settings/network.md`), and the registry keys an `.npmrc` also carries. */
+/** The network, proxy and request settings (`docs/settings/network.md`), the registry keys an `.npmrc` also carries, and `scope`, the default scope of `pnpm login`. */
 export const network = {
 	_auth: entry("_auth", {
 		schema: Schema.Unknown,
 		kind: "unknownRecord",
 		description:
 			"Structured registry credentials, honoured only from the global `config.yaml` so a repository cannot supply them. Its shape is validated by pnpm's credential reader, not here.",
+		summary: "Structured registry credentials, read only from the global config file.",
 		locations: ["global"],
+		anchor: "npmrc#_auth",
 	}),
 	fetchMinSpeedKiBps: entry("fetchMinSpeedKiBps", {
 		schema: Unsigned,
 		kind: "number",
 		description:
 			"A warning message is displayed if the download speed of a tarball from the registry falls below the specified threshold (in KiB/s).",
+		summary: "Warns when a tarball downloads slower than this many KiB per second.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		anchor: "settings/network#fetchminspeedkibps",
@@ -23,6 +26,7 @@ export const network = {
 		schema: Unsigned,
 		kind: "number",
 		description: "How many times to retry if pnpm fails to fetch from the registry.",
+		summary: "How many times pnpm retries a failed registry fetch.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: 2,
@@ -32,6 +36,7 @@ export const network = {
 		schema: Unsigned,
 		kind: "number",
 		description: "The exponential factor for retry backoff.",
+		summary: "The exponential factor of the fetch retry backoff.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: 10,
@@ -41,6 +46,7 @@ export const network = {
 		schema: Unsigned,
 		kind: "number",
 		description: "The upper bound (in milliseconds) of the retry exponential backoff.",
+		summary: "The longest wait between fetch retries, in milliseconds.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: 60000,
@@ -50,6 +56,7 @@ export const network = {
 		schema: Unsigned,
 		kind: "number",
 		description: "The lower bound (in milliseconds) of the retry exponential backoff.",
+		summary: "The shortest wait between fetch retries, in milliseconds.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: 10000,
@@ -60,6 +67,7 @@ export const network = {
 		kind: "number",
 		description:
 			"How long an HTTP request may go without making progress. The clock is reset on every chunk pnpm receives, so a large tarball on a slow connection is not cut off while data is still arriving; a stalled request is.",
+		summary: "How long an HTTP request may go without receiving data before pnpm gives up on it.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: 60000,
@@ -70,6 +78,7 @@ export const network = {
 		kind: "number",
 		description:
 			"A warning message is displayed if a metadata request to the registry takes longer than the specified threshold (in milliseconds).",
+		summary: "Warns when a registry metadata request takes longer than this many milliseconds.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		anchor: "settings/network#fetchwarntimeoutms",
@@ -79,6 +88,7 @@ export const network = {
 		kind: "stringArray",
 		description:
 			"When fetching dependencies that are Git repositories, if the host is listed in this setting, pnpm will use shallow cloning to fetch only the needed commit, not all the history.",
+		summary: "Git hosts pnpm fetches dependencies from with a shallow clone.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		anchor: "settings/network#gitshallowhosts",
@@ -88,6 +98,7 @@ export const network = {
 		kind: "string",
 		description:
 			"A proxy to use for outgoing HTTP requests. If `httpProxy` is unset, pnpm uses the proxy resolved for `httpsProxy`, then the `HTTP_PROXY` or `http_proxy` environment variable, then `PROXY` or `proxy`.",
+		summary: "The proxy for outgoing HTTP requests.",
 		locations: ["workspace", "npmrc", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/network#httpproxy",
@@ -97,6 +108,7 @@ export const network = {
 		kind: "string",
 		description:
 			"A proxy to use for outgoing HTTPS requests. If `httpsProxy` is unset, pnpm uses the legacy `proxy` setting, then the `HTTPS_PROXY` or `https_proxy` environment variable.",
+		summary: "The proxy for outgoing HTTPS requests.",
 		locations: ["workspace", "npmrc", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/network#httpsproxy",
@@ -105,6 +117,7 @@ export const network = {
 		schema: Str,
 		kind: "string",
 		description: "The IP address of the local interface to use when making connections to the npm registry.",
+		summary: "The address of the local network interface pnpm connects to the registry from.",
 		locations: ["workspace", "npmrc", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/network#localaddress",
@@ -113,6 +126,7 @@ export const network = {
 		schema: Unsigned,
 		kind: "number",
 		description: "The maximum number of connections to use per origin (protocol/host/port combination).",
+		summary: "The npm spelling of maxSockets, the maximum number of connections per origin.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		anchor: "settings/network#maxsockets",
@@ -122,6 +136,7 @@ export const network = {
 		kind: "number",
 		description:
 			"Maximum number of concurrent connections (sockets) to a single registry origin — the `maxSockets` setting, mirroring undici's per-origin `connections` cap that pnpm applies.",
+		summary: "The maximum number of concurrent connections to one registry origin.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 	}),
@@ -130,6 +145,7 @@ export const network = {
 		kind: "number",
 		description:
 			"The most bytes the files of one package may unpack to. A package whose files total more fails to install.",
+		summary: "The most bytes one package's files may unpack to before its installation fails.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: 4294967296,
@@ -139,6 +155,7 @@ export const network = {
 		schema: Unsigned,
 		kind: "number",
 		description: "Controls the maximum number of HTTP(S) requests to process simultaneously.",
+		summary: "The maximum number of HTTP requests pnpm processes at once.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		anchor: "settings/network#networkconcurrency",
@@ -148,6 +165,7 @@ export const network = {
 		kind: "union",
 		description:
 			"npm's spelling of `noProxy`: domain extensions a proxy is not used for. `noProxy` wins when both are set.",
+		summary: "The npm spelling of noProxy, the domains pnpm reaches without a proxy.",
 		locations: ["workspace", "npmrc", "global", "env"],
 		envFormat: "text",
 	}),
@@ -155,6 +173,7 @@ export const network = {
 		schema: Schema.Union([Str, Schema.Boolean]),
 		kind: "union",
 		description: "A comma-separated string of domain extensions that a proxy should not be used for.",
+		summary: "Domain extensions pnpm reaches without going through a proxy.",
 		locations: ["workspace", "npmrc", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/network#noproxy",
@@ -164,6 +183,7 @@ export const network = {
 		kind: "string",
 		description:
 			"Resolved proxy configuration — `https-proxy`, `http-proxy`, and `no-proxy` (plus the legacy `proxy` key and env-var fallbacks), all from `.npmrc` and the process environment.",
+		summary: "The legacy proxy setting, used for HTTPS requests when httpsProxy is not set.",
 		locations: ["workspace", "npmrc", "global", "env"],
 		envFormat: "text",
 	}),
@@ -171,13 +191,24 @@ export const network = {
 		schema: Str,
 		kind: "string",
 		description: "The base URL of the npm package registry.",
+		summary: "The base URL of the npm registry.",
 		locations: ["workspace", "npmrc", "global", "env"],
+		envFormat: "text",
+	}),
+	scope: entry("scope", {
+		schema: Str,
+		kind: "string",
+		description:
+			"The default package scope for `pnpm login` and `pnpm adduser`: the granted token is associated with this scope and the scope-to-registry mapping is recorded.",
+		summary: "The default package scope pnpm login associates its token with.",
+		locations: ["global", "env"],
 		envFormat: "text",
 	}),
 	strictSsl: entry("strictSsl", {
 		schema: Bool,
 		kind: "boolean",
 		description: "Whether or not to do SSL key validation when making requests to the registry via HTTPS.",
+		summary: "Whether pnpm validates TLS certificates on HTTPS registry requests.",
 		locations: ["workspace", "npmrc", "global", "env"],
 		envFormat: "json",
 		default: true,
@@ -187,6 +218,7 @@ export const network = {
 		schema: Str,
 		kind: "string",
 		description: "The value of the `User-Agent` header that pnpm sends with every request to the registry.",
+		summary: "The User-Agent header pnpm sends with every registry request.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/network#useragent",
