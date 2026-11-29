@@ -162,7 +162,12 @@ export type AtomicFileConfinement =
 			 * write fails with.
 			 */
 			readonly description: string;
-			/** The entry that refused it: the target, or the linked or misplaced directory. */
+			/**
+			 * The entry that refused it: the target as passed (`"outside"`,
+			 * `"linked-target"`), or the linked or misplaced directory, which is
+			 * spelled under the root's real path rather than the path the caller
+			 * passed (under a symlinked temp directory the two differ).
+			 */
 			readonly path: string;
 			/**
 			 * Where the refusing entry leads: its `realPath`, when `reason` is
@@ -177,7 +182,14 @@ export type AtomicFileConfinement =
 			 *
 			 * Compare it against the root's real path to word the refusal: a link
 			 * whose target stays inside the root ("c/alias.md is a link to
-			 * a/one.md") reads differently from one that leaves it. Like the whole
+			 * a/one.md") reads differently from one that leaves it.
+			 *
+			 * It is the real path of the refusing entry only, never of the whole
+			 * target. The check refuses at the first linked directory from the
+			 * root down, and the entries below it may be links too, so appending
+			 * the rest of the target to a `"linked-directory"` `target` does not
+			 * give where the file really is: resolve the full target for that.
+			 * Only for `"linked-target"` is it the file's own destination. Like the whole
 			 * answer it is a snapshot, read once after the verdict; the link can
 			 * change before anyone acts on it.
 			 */
