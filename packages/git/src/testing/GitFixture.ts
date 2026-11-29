@@ -1,0 +1,400 @@
+import type { Layer, PlatformError, Scope } from "effect";
+import { Effect, FileSystem, Path, Schema, Semaphore } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Git } from "../Git.js";
+import { REPOSITORY_ENV_VARS } from "../internal/repositoryEnv.js";
+import type { Collected } from "../internal/run.js";
+import { runCollected } from "../internal/run.js";
+
+/**
+ * The config every fixture git process runs with, spelled as `GIT_CONFIG_COUNT` entries so it also reaches the
+ * processes git spawns itself (a submodule add's internal clone among them).
+ */
+const FIXTURE_CONFIG: ReadonlyArray<readonly [string, string]> = [
+	["protocol.file.allow", "always"],
+	["commit.gpgsign", "false"],
+	["tag.gpgsign", "false"],
+	["init.defaultBranch", "main"],
+	["advice.detachedHead", "false"],
+	["core.excludesFile", "/dev/null"],
+	["core.attributesFile", "/dev/null"],
+];
+
+const PROXY_VARS: ReadonlyArray<string> = [
+	"http_proxy",
+	"https_proxy",
+	"all_proxy",
+	"HTTP_PROXY",
+	"HTTPS_PROXY",
+	"ALL_PROXY",
+];
+
+const FIXTURE_ENV: Readonly<Record<string, string>> = {
+	GIT_CONFIG_GLOBAL: "/dev/null",
+	GIT_CONFIG_SYSTEM: "/dev/null",
+	GIT_CONFIG_NOSYSTEM: "1",
+	GIT_TERMINAL_PROMPT: "0",
+	LC_ALL: "C",
+	GIT_AUTHOR_NAME: "Effected Fixture",
+	GIT_AUTHOR_EMAIL: "fixture@example.com",
+	GIT_AUTHOR_DATE: "@978307200 +0000",
+	GIT_COMMITTER_NAME: "Effected Fixture",
+	GIT_COMMITTER_EMAIL: "fixture@example.com",
+	GIT_COMMITTER_DATE: "@978307200 +0000",
+	// ssh must read neither the host's ~/.ssh/config nor its known_hosts, and must never prompt.
+	GIT_SSH_COMMAND:
+		"ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5",
+	// An empty proxy variable is no proxy to curl; NO_PROXY="*" closes the rest.
+	...Object.fromEntries(PROXY_VARS.map((name) => [name, ""])),
+	NO_PROXY: "*",
+	no_proxy: "*",
+	GIT_CONFIG_COUNT: String(FIXTURE_CONFIG.length),
+	...Object.fromEntries(
+		FIXTURE_CONFIG.flatMap(([key, value], index) => [
+			[`GIT_CONFIG_KEY_${index}`, key],
+			[`GIT_CONFIG_VALUE_${index}`, value],
+		]),
+	),
+};
+
+/**
+ * Host variables the fixture's own spawns remove from the inherited environment: git's repository variables (a
+ * hook's `GIT_DIR` would otherwise redirect every command) and the ones that pick another ssh, transport allow-list,
+ * editor or template directory. The keys {@link FIXTURE_ENV} sets itself are kept.
+ */
+const HOST_VARS: ReadonlyArray<string> = [
+	...REPOSITORY_ENV_VARS,
+	"GIT_SSH",
+	"GIT_SSH_VARIANT",
+	"GIT_PROXY_COMMAND",
+	"GIT_ALLOW_PROTOCOL",
+	"GIT_EDITOR",
+	"GIT_SEQUENCE_EDITOR",
+	"GIT_PAGER",
+	"GIT_TEMPLATE_DIR",
+	"GIT_EXEC_PATH",
+].filter((name) => !(name in FIXTURE_ENV));
+
+const SPAWN_ENV: Record<string, string | undefined> = {
+	...Object.fromEntries(HOST_VARS.map((name) => [name, undefined])),
+	...FIXTURE_ENV,
+};
+
+const FIXTURE_RUN_OPTIONS: { readonly env: Readonly<Record<string, string>> } = { env: FIXTURE_ENV };
+
+/**
+ * A fixture git process or filesystem step failed.
+ *
+ * @remarks
+ * `code` says which: `"git-failed"` (git exited non-zero, with `exitCode` and `stderr`), `"io-failed"` (a spawn or
+ * filesystem call failed, the `PlatformError` in `cause`), or `"empty-commit"` (a `LocalRemote` push whose files
+ * change nothing, which would otherwise commit nothing and report the old tip as new). Setup failing typed rather than
+ * as a defect lets a test assert on a refused push; a test that only builds fixtures can treat it as fatal.
+ *
+ * @public
+ */
+export class GitFixtureError extends Schema.TaggedError<GitFixtureError>()("GitFixtureError", {
+	code: Schema.Literals(["git-failed", "io-failed", "empty-commit"]),
+	/** The directory the step ran in. */
+	cwd: Schema.String,
+	/** The git argv (without `git`), or the filesystem operation and its path for `"io-failed"`. */
+	args: Schema.Array(Schema.String),
+	exitCode: Schema.optionalKey(Schema.Number),
+	stderr: Schema.optionalKey(Schema.String),
+	cause: Schema.optionalKey(Schema.Defect()),
+}) {
+	override get message(): string {
+		const step = `${this.args.join(" ")} (in ${this.cwd})`;
+		return this.code === "empty-commit"
+			? `git fixture: ${step} would commit nothing`
+			: this.code === "git-failed"
+				? `git fixture: git ${step} exited ${String(this.exitCode)}: ${(this.stderr ?? "").trim()}`
+				: `git fixture: ${step} failed: ${String(this.cause)}`;
+	}
+}
+
+/**
+ * Options for `LocalRemote.push`.
+ *
+ * @public
+ */
+export interface LocalRemotePushOptions {
+	/** The branch to commit to; created from `main` when it does not exist yet. Default `"main"`. */
+	readonly branch?: string;
+	/** Paths, relative to the repository root, to delete in the same commit. A missing path is ignored. */
+	readonly remove?: ReadonlyArray<string>;
+}
+
+/**
+ * Options for `GitFixture.makeRemote`.
+ *
+ * @public
+ */
+export interface MakeRemoteOptions {
+	/**
+	 * The repository's name: the bare repository is `<dir>/<name>.git` and its seed work tree `<dir>/<name>-seed`, so
+	 * several remotes can share one directory. Default `"remote"`.
+	 */
+	readonly name?: string;
+}
+
+/**
+ * A bare repository reached by a `file://` URL, plus the means to add commits to it, made by
+ * `GitFixture.makeRemote`.
+ *
+ * @public
+ */
+export interface LocalRemote {
+	/** The `file://` URL of the bare repository. */
+	readonly url: string;
+	/** The bare repository's absolute path. */
+	readonly path: string;
+	/** The commit the remote was seeded with, on `main`. */
+	readonly seedHead: string;
+	/** The current tip of `branch` (default `"main"`) in the bare repository. */
+	readonly head: (branch?: string) => Effect.Effect<string, GitFixtureError>;
+	/**
+	 * Writes `files` (and deletes `options.remove`), commits them with `message` on `options.branch`, pushes the
+	 * branch, and returns the new commit's SHA. Fails `GitFixtureError` with code `"empty-commit"` when the commit would
+	 * change nothing. Concurrent pushes to one remote run one at a time.
+	 */
+	readonly push: (
+		files: Readonly<Record<string, string | Uint8Array>>,
+		message: string,
+		options?: LocalRemotePushOptions,
+	) => Effect.Effect<string, GitFixtureError>;
+}
+
+const ioFailed =
+	(cwd: string, operation: string, target: string) =>
+	(cause: PlatformError.PlatformError): GitFixtureError =>
+		GitFixtureError.make({ code: "io-failed", cwd, args: [operation, target], cause });
+
+/** One fixture git run, collected; fails only when git cannot be spawned. */
+const spawnGit = (
+	cwd: string,
+	args: ReadonlyArray<string>,
+): Effect.Effect<Collected, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
+	runCollected(ChildProcess.make("git", [...args], { cwd, env: SPAWN_ENV, extendEnv: true })).pipe(
+		Effect.mapError((cause) => GitFixtureError.make({ code: "io-failed", cwd, args: [...args], cause })),
+	);
+
+/** One fixture git run that must succeed: its stdout without the trailing newline. */
+const gitOut = (
+	cwd: string,
+	args: ReadonlyArray<string>,
+): Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
+	Effect.flatMap(spawnGit(cwd, args), (result) =>
+		result.exitCode === 0
+			? Effect.succeed(result.stdout.trimEnd())
+			: Effect.fail(
+					GitFixtureError.make({
+						code: "git-failed",
+						cwd,
+						args: [...args],
+						exitCode: result.exitCode,
+						stderr: result.stderr,
+					}),
+				),
+	);
+
+/**
+ * `relative` joined under `root`, or a defect when it is absolute or climbs out: a fixture path is the test author's
+ * wiring, so an escape is a bug in the test, not a typed outcome.
+ */
+const inside = (path: Path.Path, root: string, relative: string): Effect.Effect<string> => {
+	const target = path.resolve(root, relative);
+	const back = path.relative(root, target);
+	return relative === "" || path.isAbsolute(relative) || back === "" || back.startsWith("..")
+		? Effect.die(new Error(`git fixture: path ${JSON.stringify(relative)} is not inside the repository`))
+		: Effect.succeed(target);
+};
+
+/**
+ * Test tooling for code that drives git against a remote: an isolated git environment, the `GitRunOptions` and layer
+ * that hand it to `Git`'s live layer, and `makeRemote`, a seeded bare repository reached over `file://`.
+ *
+ * @remarks
+ * Everything here spawns a real `git` (2.32 or later, for `GIT_CONFIG_GLOBAL`), on a POSIX host (`/dev/null` is the
+ * empty config, ignore and ssh-config file). Compose the live layer with the fixture layer and one platform layer:
+ *
+ * The fixture's own spawns also remove git's repository variables (`GIT_DIR`, `GIT_INDEX_FILE` and the rest) from
+ * the inherited environment, so a suite run from inside a git hook still builds its fixtures where it asked. The
+ * `layer` cannot do the same for `Git`'s own spawns: run options add variables and never remove one, so a `Git`
+ * member under the fixture layer still inherits a hook's `GIT_DIR`.
+ *
+ * @example
+ * ```ts
+ * import { Git } from "@effected/git";
+ * import { GitFixture } from "@effected/git/testing";
+ * import * as NodeServices from "@effect/platform-node/NodeServices";
+ * import { Effect, FileSystem, Layer } from "effect";
+ *
+ * const TestLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
+ *
+ * const program = Effect.gen(function* () {
+ *   const fs = yield* FileSystem.FileSystem;
+ *   const dir = yield* fs.makeTempDirectoryScoped();
+ *   const remote = yield* GitFixture.makeRemote(dir, { "README.md": "hello\n" });
+ *   const git = yield* Git;
+ *   yield* git.clone(dir, { url: remote.url, directory: "checkout" });
+ * });
+ *
+ * Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestLayer)));
+ * ```
+ *
+ * @public
+ */
+export class GitFixture {
+	private constructor() {}
+
+	/**
+	 * The isolated environment every fixture git process runs under, as plain variables: global and system config
+	 * ignored (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), a fixed author and committer identity and date
+	 * (2001-01-01T00:00:00Z, so a commit's SHA depends on its content alone), prompts off, `LC_ALL=C`, proxies cleared,
+	 * an ssh that reads no host config (`-F /dev/null`) and never prompts, and per-process config through
+	 * `GIT_CONFIG_COUNT`: `protocol.file.allow=always`, no signing, `main` as the initial branch, no detached-head
+	 * advice, and no host ignore or attributes file.
+	 *
+	 * @remarks
+	 * `protocol.file.allow` travels in the environment, not in a repository's config, because git does not pass a
+	 * superproject's own config to a submodule add's internal clone, and refuses a `file://` submodule remote by
+	 * default. The environment entries reach that clone; a `git config protocol.file.allow always` in the superproject
+	 * does not.
+	 */
+	static readonly env: Readonly<Record<string, string>> = FIXTURE_ENV;
+
+	/**
+	 * `GitFixture.env` as `GitRunOptions`, for `Git.withRunOptions` around one effect. A `config` passed beside it is
+	 * appended after the fixture's own `GIT_CONFIG_COUNT` entries, so both apply.
+	 *
+	 * @remarks
+	 * Typed structurally rather than as `GitRunOptions`, which this entry point does not re-export; the value is
+	 * assignable to it.
+	 */
+	static readonly runOptions: { readonly env: Readonly<Record<string, string>> } = FIXTURE_RUN_OPTIONS;
+
+	/**
+	 * `Git.layerRunOptions(GitFixture.runOptions)`, bound once: compose it beside `Git.layer` so every `Git` member in
+	 * the program runs under the isolated environment. `Git`'s own pins (locale, prompt, askpass, the ssh batch-mode
+	 * pin) still win over it.
+	 */
+	static readonly layer: Layer.Layer<never> = Git.layerRunOptions(FIXTURE_RUN_OPTIONS);
+
+	/**
+	 * Runs `git <args>` in `cwd` under `GitFixture.env` and returns its stdout without the trailing newline, failing
+	 * `GitFixtureError` when git exits non-zero. For fixture setup a test does beside `makeRemote` (a work repository
+	 * to clone into, a commit made by hand), never for the code under test.
+	 */
+	static readonly git: (
+		cwd: string,
+		args: ReadonlyArray<string>,
+	) => Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =
+		Effect.fn("GitFixture.git")(gitOut);
+
+	/**
+	 * Builds `<dir>/<name>.git`, a bare repository on `main` holding `files` in one commit, and returns it as a
+	 * `LocalRemote`. `dir` is created when missing.
+	 *
+	 * @remarks
+	 * Commits are made in a work tree at `<dir>/<name>-seed` and pushed over the `file` transport. Both directories
+	 * are removed when the scope closes, failure or not; `dir` itself is the caller's. A `files` key is a path relative
+	 * to the repository root; one that is absolute or climbs out of it dies as a defect.
+	 */
+	static readonly makeRemote: (
+		dir: string,
+		files: Readonly<Record<string, string | Uint8Array>>,
+		options?: MakeRemoteOptions,
+	) => Effect.Effect<
+		LocalRemote,
+		GitFixtureError,
+		ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path | Scope.Scope
+	> = Effect.fn("GitFixture.makeRemote")(function* (
+		dir: string,
+		files: Readonly<Record<string, string | Uint8Array>>,
+		options: MakeRemoteOptions = {},
+	) {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+		const name = options.name ?? "remote";
+		const root = path.resolve(dir);
+		const bare = yield* inside(path, root, `${name}.git`);
+		const seed = yield* inside(path, root, `${name}-seed`);
+
+		const run = <A>(effect: Effect.Effect<A, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner>) =>
+			Effect.provideService(effect, ChildProcessSpawner.ChildProcessSpawner, spawner);
+
+		const writeFiles = Effect.fn(function* (entries: Readonly<Record<string, string | Uint8Array>>) {
+			for (const [relative, content] of Object.entries(entries)) {
+				const target = yield* inside(path, seed, relative);
+				yield* fs
+					.makeDirectory(path.dirname(target), { recursive: true })
+					.pipe(Effect.mapError(ioFailed(seed, "makeDirectory", path.dirname(target))));
+				yield* (typeof content === "string" ? fs.writeFileString(target, content) : fs.writeFile(target, content)).pipe(
+					Effect.mapError(ioFailed(seed, "writeFile", target)),
+				);
+			}
+		});
+
+		// Removal is registered before anything is created, so a seed that fails half-way leaves nothing behind.
+		yield* Effect.addFinalizer(() =>
+			Effect.ignore(
+				Effect.all([
+					fs.remove(seed, { recursive: true, force: true }),
+					fs.remove(bare, { recursive: true, force: true }),
+				]),
+			),
+		);
+		yield* fs.makeDirectory(seed, { recursive: true }).pipe(Effect.mapError(ioFailed(root, "makeDirectory", seed)));
+		yield* run(gitOut(root, ["init", "-q", "--bare", "-b", "main", bare]));
+		yield* run(gitOut(seed, ["init", "-q", "-b", "main"]));
+		const url = `file://${bare}`;
+		yield* run(gitOut(seed, ["remote", "add", "origin", url]));
+		yield* writeFiles(files);
+		yield* run(gitOut(seed, ["add", "-A"]));
+		yield* run(gitOut(seed, ["commit", "-q", "--allow-empty", "-m", "seed"]));
+		yield* run(gitOut(seed, ["push", "-q", "origin", "main"]));
+		const seedHead = yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
+
+		const lane = yield* Semaphore.make(1);
+
+		const head = Effect.fn("LocalRemote.head")(function* (branch = "main") {
+			return yield* run(gitOut(bare, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]));
+		});
+
+		const push = Effect.fn("LocalRemote.push")(function* (
+			more: Readonly<Record<string, string | Uint8Array>>,
+			message: string,
+			pushOptions: LocalRemotePushOptions = {},
+		) {
+			const branch = pushOptions.branch ?? "main";
+			const exists = yield* run(spawnGit(seed, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`]));
+			yield* run(
+				gitOut(seed, exists.exitCode === 0 ? ["checkout", "-q", branch] : ["checkout", "-q", "-b", branch, "main"]),
+			);
+			yield* writeFiles(more);
+			for (const relative of pushOptions.remove ?? []) {
+				const target = yield* inside(path, seed, relative);
+				yield* fs
+					.remove(target, { recursive: true, force: true })
+					.pipe(Effect.mapError(ioFailed(seed, "remove", target)));
+			}
+			yield* run(gitOut(seed, ["add", "-A"]));
+			if ((yield* run(gitOut(seed, ["status", "--porcelain"]))) === "") {
+				return yield* GitFixtureError.make({ code: "empty-commit", cwd: seed, args: ["commit", "-m", message] });
+			}
+			yield* run(gitOut(seed, ["commit", "-q", "-m", message]));
+			yield* run(gitOut(seed, ["push", "-q", "origin", branch]));
+			return yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
+		});
+
+		return {
+			url,
+			path: bare,
+			seedHead,
+			head,
+			push: (more, message, pushOptions) => Semaphore.withPermits(lane, 1)(push(more, message, pushOptions)),
+		} satisfies LocalRemote;
+	});
+}

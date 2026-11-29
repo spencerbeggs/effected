@@ -1,0 +1,17 @@
+/**
+ * Test tooling for code that drives git against a remote: `GitFixture`, an isolated git environment with the layer
+ * that hands it to `Git`'s live layer, and `GitFixture.makeRemote`, a seeded bare repository reached over `file://`.
+ *
+ * @remarks
+ * A separate entrypoint, so a runtime import graph never loads test code. This module is an entry point that
+ * api-extractor models as its own surface, so every type its signatures name is re-exported here.
+ *
+ * @packageDocumentation
+ */
+export {
+	GitFixture,
+	GitFixtureError,
+	type LocalRemote,
+	type LocalRemotePushOptions,
+	type MakeRemoteOptions,
+} from "./testing/GitFixture.js";

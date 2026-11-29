@@ -1,0 +1,213 @@
+// GitFixture against a REAL git, a real filesystem and NodeServices.layer: makeRemote seeds a bare repository,
+// push and head move it, scope close removes it, and GitFixture.layer hands the isolated environment to Git's
+// live layer, a file:// submodule add included (the protocol.file.allow gotcha). Every test builds what it writes
+// in its own scoped temp directory; nothing reaches the network.
+
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { afterEach, assert, describe, it } from "@effect/vitest";
+import { Cause, Effect, Exit, FileSystem, Layer, Path } from "effect";
+import { vi } from "vitest";
+import { Git } from "../../src/Git.js";
+import { GitFixture } from "../../src/testing.js";
+
+const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
+
+// Git's live layer WITHOUT the fixture's config: global and system config still ignored, so the host's own
+// protocol.file.allow cannot make the control pass.
+const BareLayer = Layer.mergeAll(
+	Git.layer,
+	Git.layerRunOptions({ env: { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }),
+).pipe(Layer.provideMerge(NodeServices.layer));
+
+const tempDir = Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped({ prefix: "git-fixture-" }));
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
+
+describe("GitFixture.makeRemote (real git)", () => {
+	it.effect("seeds a bare repository on main that Git clones over file:// with the seeded files", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "README.md": "hello\n", "src/a.ts": "export {};\n" });
+			assert.strictEqual(remote.url, `file://${remote.path}`);
+			assert.strictEqual(remote.path, path.join(dir, "remote.git"));
+			assert.strictEqual(yield* remote.head(), remote.seedHead);
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["rev-parse", "--is-bare-repository"]), "true");
+
+			const git = yield* Git;
+			yield* git.clone(dir, { url: remote.url, directory: "checkout" });
+			const checkout = path.join(dir, "checkout");
+			assert.strictEqual(yield* fs.readFileString(path.join(checkout, "src/a.ts")), "export {};\n");
+			assert.strictEqual(yield* git.revParse(checkout, "HEAD"), remote.seedHead);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("commits under the fixed identity and date, so equal seeds give equal SHAs", () =>
+		Effect.gen(function* () {
+			const dir = yield* tempDir;
+			const one = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" }, { name: "one" });
+			const two = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" }, { name: "two" });
+			assert.strictEqual(one.seedHead, two.seedHead);
+			assert.notStrictEqual(one.url, two.url);
+			const stamp = yield* GitFixture.git(one.path, ["log", "-1", "--format=%an <%ae> %at | %cn <%ce> %ct"]);
+			assert.strictEqual(
+				stamp,
+				"Effected Fixture <fixture@example.com> 978307200 | Effected Fixture <fixture@example.com> 978307200",
+			);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("push commits files and removals on main and on a new branch cut from main", () =>
+		Effect.gen(function* () {
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "keep.txt": "1\n", "drop.txt": "x\n" });
+
+			const second = yield* remote.push({ "keep.txt": "2\n" }, "second", { remove: ["drop.txt"] });
+			assert.strictEqual(yield* remote.head(), second);
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["ls-tree", "--name-only", "main"]), "keep.txt");
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["rev-parse", "main^"]), remote.seedHead);
+
+			const feature = yield* remote.push({ "feature.txt": "f\n" }, "feature", { branch: "topic" });
+			assert.strictEqual(yield* remote.head("topic"), feature);
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["rev-parse", "topic^"]), second);
+			// main did not move.
+			assert.strictEqual(yield* remote.head(), second);
+			// A push back to main checks main out again: topic's file is not carried over.
+			const third = yield* remote.push({ "keep.txt": "3\n" }, "third");
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["ls-tree", "--name-only", third]), "keep.txt");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a push that changes nothing fails empty-commit and leaves the tip where it was", () =>
+		Effect.gen(function* () {
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" });
+			const error = yield* Effect.flip(remote.push({ "a.txt": "a\n" }, "noop"));
+			assert.strictEqual(error._tag, "GitFixtureError");
+			assert.strictEqual(error.code, "empty-commit");
+			assert.include(error.message, "would commit nothing");
+			assert.strictEqual(yield* remote.head(), remote.seedHead);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("head of a branch that does not exist fails git-failed", () =>
+		Effect.gen(function* () {
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" });
+			const error = yield* Effect.flip(remote.head("missing"));
+			assert.strictEqual(error.code, "git-failed");
+			assert.isAbove(error.exitCode ?? 0, 0);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("concurrent pushes to one remote run one at a time and all land", () =>
+		Effect.gen(function* () {
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" });
+			const shas = yield* Effect.all(
+				[1, 2, 3, 4].map((n) => remote.push({ [`f${n}.txt`]: `${n}\n` }, `push ${n}`)),
+				{ concurrency: "unbounded" },
+			);
+			assert.lengthOf(new Set(shas), 4);
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["rev-list", "--count", "main"]), "5");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("removes the bare repository and its seed tree when the scope closes, keeping dir", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const remote = yield* Effect.scoped(GitFixture.makeRemote(dir, { "a.txt": "a\n" }));
+			assert.isFalse(yield* fs.exists(remote.path));
+			assert.isFalse(yield* fs.exists(path.join(dir, "remote-seed")));
+			assert.isTrue(yield* fs.exists(dir));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a files key that climbs out of the repository dies before anything is written", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const exit = yield* Effect.exit(Effect.scoped(GitFixture.makeRemote(dir, { "../escape.txt": "x\n" })));
+			assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
+			assert.isFalse(yield* fs.exists(path.join(dir, "escape.txt")));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("builds its fixtures where asked even under a hook's inherited GIT_DIR", () =>
+		Effect.gen(function* () {
+			const dir = yield* tempDir;
+			vi.stubEnv("GIT_DIR", "/nonexistent/hook-repository.git");
+			const remote = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" });
+			assert.strictEqual(yield* remote.push({ "b.txt": "b\n" }, "under a hook"), yield* remote.head());
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
+
+describe("GitFixture.layer (real git)", () => {
+	const superproject = Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const dir = yield* tempDir;
+		const lib = yield* GitFixture.makeRemote(dir, { "lib.txt": "lib\n" }, { name: "lib" });
+		yield* GitFixture.git(dir, ["init", "-q", "super"]);
+		return { lib, root: path.join(dir, "super") };
+	});
+
+	it.effect("lets Git add a file:// submodule, which git refuses by default", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const { lib, root } = yield* superproject;
+			const git = yield* Git;
+			yield* git.submoduleAdd(root, { url: lib.url, path: "vendor/lib" });
+			assert.strictEqual(yield* fs.readFileString(path.join(root, "vendor/lib/lib.txt")), "lib\n");
+			assert.strictEqual(yield* git.revParse(path.join(root, "vendor/lib"), "HEAD"), lib.seedHead);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("control: without the fixture layer the same submodule add is refused", () =>
+		Effect.gen(function* () {
+			const { lib, root } = yield* Effect.provide(superproject, FixtureLayer);
+			const git = yield* Git;
+			const error = yield* Effect.flip(git.submoduleAdd(root, { url: lib.url, path: "vendor/lib" }));
+			assert.strictEqual(error._tag, "GitCommandError");
+			assert.include(JSON.stringify(error), "transport 'file' not allowed");
+		}).pipe(Effect.provide(BareLayer)),
+	);
+
+	it.effect("hands Git the fixed identity and date: a commit made through Git carries them", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			yield* GitFixture.git(dir, ["init", "-q", "work"]);
+			const work = path.join(dir, "work");
+			const git = yield* Git;
+			yield* git.commit(work, "through Git", { allowEmpty: true });
+			assert.strictEqual(
+				yield* GitFixture.git(work, ["log", "-1", "--format=%an %ct %s"]),
+				"Effected Fixture 978307200 through Git",
+			);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("cannot remove a hook's inherited GIT_DIR from Git's own spawns (run options only add)", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "a.txt": "a\n" });
+			yield* GitFixture.git(dir, ["clone", "-q", remote.url, "checkout"]);
+			const git = yield* Git;
+			vi.stubEnv("GIT_DIR", "/nonexistent/hook-repository.git");
+			// The fixture's own spawn drops GIT_DIR and answers for the checkout...
+			assert.strictEqual(yield* GitFixture.git(path.join(dir, "checkout"), ["rev-parse", "HEAD"]), remote.seedHead);
+			// ...while Git under GitFixture.layer inherits it. When GitRunOptions can unset a variable, this flips.
+			const exit = yield* Effect.exit(git.revParse(path.join(dir, "checkout"), "HEAD"));
+			assert.isTrue(Exit.isFailure(exit));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
