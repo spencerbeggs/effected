@@ -62,6 +62,28 @@ describe("summarize", () => {
 		assert.include(table, "1 measurements across 1 checks");
 	});
 
+	// A suite that defines its units in a loop measures them all from one call site; the label tells them apart.
+	it("keeps one site apart by its label, and names the label beside the site", () => {
+		const site = "shell/__test__/shell.hostile.test.ts:39 < shell/__test__/shell.hostile.test.ts:147";
+		const labelled = (label: string, ratio: number) =>
+			line({ site, label, from: 1000, factor: 4, bound: 10, ratio, smallMs: 1, largeMs: ratio, rounds: 1 });
+		const table = summarize([labelled('"a["', 8), labelled('")"', 3), record(site, 2)].join("\n"));
+		const rows = table.split("\n").filter((row) => row.includes("shell.hostile"));
+		assert.strictEqual(rows.length, 3);
+		assert.include(rows[0], `${site} ["a["]`);
+		assert.include(rows[1], `${site} [")"]`);
+		assert.isTrue(rows[2]?.endsWith(`${site} |`));
+	});
+
+	it("escapes a pipe in a label so the row keeps its columns", () => {
+		const site = "p/__test__/p.hostile.test.ts:1";
+		const table = summarize(
+			line({ site, label: "a|b", from: 1000, factor: 4, bound: 10, ratio: 5, smallMs: 1, largeMs: 5, rounds: 1 }),
+		);
+		const row = table.split("\n").find((candidate) => candidate.includes("p.hostile")) ?? "";
+		assert.include(row, "[a\\|b]");
+	});
+
 	it("says so when there is nothing to report", () => {
 		assert.include(summarize(""), "No growth measurements were recorded");
 	});

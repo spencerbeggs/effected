@@ -20,6 +20,8 @@ const KIT_CONTROLS = "testing/__test__/";
 
 interface Measurement {
 	readonly site: string;
+	/** The unit's label, when the check passed one: a site that measures units in a loop shares one call site. */
+	readonly label?: string;
 	readonly from: number;
 	readonly factor: number;
 	readonly bound: number;
@@ -33,6 +35,12 @@ interface Check {
 	readonly runs: number;
 }
 
+/** The row's place: the call site, then the label in brackets when there is one, with `|` escaped for the table. */
+const whereOf = (measurement: Measurement): string =>
+	measurement.label === undefined
+		? measurement.site
+		: `${measurement.site} [${measurement.label.replaceAll("|", "\\|")}]`;
+
 /** The table for the report file's text, showing the `top` checks nearest their bounds. */
 export const summarize = (text: string, top = 20): string => {
 	const measurements = text
@@ -44,7 +52,7 @@ export const summarize = (text: string, top = 20): string => {
 	if (measurements.length === 0) return "### Growth checks\n\nNo growth measurements were recorded.\n";
 	const checks = new Map<string, Check>();
 	for (const measurement of measurements) {
-		const key = `${measurement.site}\n${measurement.from}\n${measurement.factor}\n${measurement.bound}`;
+		const key = `${measurement.site}\n${measurement.label ?? ""}\n${measurement.from}\n${measurement.factor}\n${measurement.bound}`;
 		const seen = checks.get(key);
 		checks.set(key, {
 			worst: seen === undefined || measurement.ratio > seen.worst.ratio ? measurement : seen.worst,
@@ -62,13 +70,13 @@ export const summarize = (text: string, top = 20): string => {
 			`${worst.from} x${worst.factor}`,
 			`${worst.smallMs.toFixed(3)} -> ${worst.largeMs.toFixed(3)} ms`,
 			String(runs),
-			worst.site,
+			whereOf(worst),
 		].join(" | "),
 	);
 	return [
 		"### Growth checks nearest their bounds",
 		"",
-		`${measurements.length} measurements across ${checks.size} checks. A row is one call site and sizing, with its worst ratio.`,
+		`${measurements.length} measurements across ${checks.size} checks. A row is one call site, label and sizing, with its worst ratio.`,
 		"",
 		"| Of bound | Worst ratio | Bound | Sizes | Time | Runs | Where |",
 		"| --- | --- | --- | --- | --- | --- | --- |",
