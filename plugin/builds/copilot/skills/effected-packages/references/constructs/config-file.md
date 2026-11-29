@@ -23,6 +23,7 @@
 | `ConfigFileShape` | Interface | The config file service, generic over the decoded config type `A` and the codec's error channel `CE`. | |
 | `ConfigFileTestOptions` | Interface | Options for `ConfigFile.testLayer`. | |
 | `ConfigFileWriteError` | Class | Indicates that a config file could not be written to the filesystem. | handle a config file that could not be written to disk |
+| `ConfigIssueOrigin` | Class | Where one decode issue's value came from, under a strategy that merges raw documents before decoding them. | which config file a bad value came from, merged overlay validation issue |
 | `ConfigLoadError` | TypeAlias | The failure modes of the full discovery-and-load path. | |
 | `ConfigMatch` | Interface | How a resolver found a config file, not merely where. | |
 | `ConfigMerge` | Class | Pure, synchronous merging of config values: the merge `MergeStrategy.layeredMerge` runs, without `ConfigSource` wrappers or an `Effect`. | deep merge two config values synchronously, override wins, prototype-pollution safe |
@@ -32,7 +33,7 @@
 | `ConfigProbe` | Interface | The full report of one resolver lookup: what matched, and what was checked. | |
 | `ConfigReadError` | TypeAlias | The failure modes of reading one known path. | |
 | `ConfigReadOptions` | Interface | Options for `ConfigFile.read`. | |
-| `ConfigResolver` | Class + Interface | Built-in resolvers, in the order a typical chain uses them. | find a config file: explicit path, static dir, upward walk, or /etc |
+| `ConfigResolver` | Class + Interface | Built-in resolvers, in the order a typical chain uses them. | find a config file: explicit path, static dir, upward walk, /etc, local override sibling |
 | `ConfigSaveError` | TypeAlias | The failure modes of `ConfigFileShape.save`. `CE` is the codec's error channel, as on `ConfigLoadError`. | |
 | `ConfigSource` | Interface | A single configuration source discovered during a resolver-chain pass. | |
 | `ConfigSourceRef` | Variable | A reference to one configuration source that contributed to a load. | path and resolver name that contributed a config value |
@@ -44,8 +45,9 @@
 | `JsonCodec` | Variable | A `ConfigCodec` backed by the host `JSON` global: plain JSON as configuration file content. | parse and stringify config as plain json, no parsing engine dependency |
 | `JsoncCodec` | Variable | A `ConfigCodec` backed by `@effected/jsonc`: JSON with comments and trailing commas. | from `@effected/config-file/jsonc` — parse and stringify config as jsonc, comments and trailing commas allowed |
 | `LayerConfigProviderOptions` | Interface | Options for `layerConfigProvider`. | |
-| `MergeStrategy` | Variable + Interface | Strategy for combining several `ConfigSource` entries into one value. | combine several discovered config sources into one value, first-match or deep merge |
+| `MergeStrategy` | Variable + Interface | Strategy for combining several `ConfigSource` entries into one value. | combine config sources: first match, deep merge, or overlay partial local override files |
 | `NonEmptySources` | TypeAlias | A source list guaranteed non-empty by the caller. | |
+| `OverlayOptions` | Interface | Options for `MergeStrategy.overlay`. | |
 | `TomlCodec` | Variable | A `ConfigCodec` backed by `@effected/toml`. | from `@effected/config-file/toml` — parse and stringify config as toml |
 | `UpwardWalkOptions` | TypeAlias | Options for `ConfigResolver.upwardWalk`. | |
 | `VersionAccess` | Variable + Interface | How the version number is read from and written to the parsed config. | read and write the version field used by config migrations |
