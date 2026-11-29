@@ -1,5 +1,20 @@
 # @effected/app
 
+## 0.37.0
+
+### Breaking Changes
+
+- Requires `@effected/config-file` 0.32.0 (`peerDependencies`: `^0.32.0`), a breaking release from 0.31.1. A consumer still on 0.31.1 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/config-file` to 0.32.0 in the same install as this release.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.31.1 | 0.32.0 |
+| @effected/xdg | dependency | updated | 0.24.0 | 0.25.0 |
+
 ## 0.36.0
 
 ### Breaking Changes

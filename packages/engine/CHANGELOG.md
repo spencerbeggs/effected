@@ -1,5 +1,17 @@
 # @effected/engine
 
+## 0.20.7
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.7.6 | 0.7.7 |
+| @effected/files | dependency | updated | 0.4.0 | 0.5.0 |
+| @effected/kit | dependency | updated | 0.14.0 | 0.15.0 |
+| @effected/schemastore | dependency | updated | 0.33.2 | 0.34.0 |
+| @effected/workspaces | dependency | updated | 0.49.3 | 0.49.4 |
+
 ## 0.20.6
 
 ### Dependencies

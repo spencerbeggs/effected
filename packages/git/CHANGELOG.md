@@ -1,5 +1,11 @@
 # @effected/git
 
+## 0.34.1
+
+### Documentation
+
+- `Git.lsRemote` and `GitCommand.lsRemote` now say that git matches a pattern against the end of a refname at a `/`, so `pkg@1.0.0` also lists `@scope/pkg@1.0.0`. Pass a qualified `refs/tags/<tag>`, or compare `LsRemoteEntry.shortName` exactly.
+
 ## 0.34.0
 
 ### Features

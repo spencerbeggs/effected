@@ -1,5 +1,23 @@
 # @effected/mcp
 
+## 0.16.0
+
+### Breaking Changes
+
+- Requires `@effected/kit` 0.15.0 (`peerDependencies`: `^0.15.0`), a breaking release from 0.14.0. A consumer still on 0.14.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/kit` to 0.15.0 in the same install as this release.
+
+### Bug Fixes
+
+- `ToolFailure.message` and `ToolRefusal.refuse` no longer run a reason into its remediation. A reason or hint without terminal punctuation is ended with a period before what follows it, and a trailing `:`, `;` or `,` is replaced by that period. Parts are trimmed, and the last part keeps the punctuation it was given.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/kit | dependency | updated | 0.14.0 | 0.15.0 |
+
 ## 0.15.2
 
 ### Documentation
