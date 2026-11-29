@@ -7,7 +7,7 @@
 // Pure — no IO. `SchemaFile` consumes it to answer what changed alongside
 // whether it wrote.
 
-import { Option, Predicate, Schema } from "effect";
+import { Option, Predicate, Result, Schema } from "effect";
 import { CanonicalJson } from "./CanonicalJson.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import { KeywordFamilies } from "./KeywordFamilies.js";
@@ -234,6 +234,8 @@ const pointer = (path: ReadonlyArray<string>): string =>
 
 const DEFAULT_CHANGE_LIMIT = 50;
 
+const decodeJson = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Unknown));
+
 /**
  * One keyword-level difference between two schema documents, as
  * {@link DocumentDiff.changes} reports it.
@@ -275,6 +277,12 @@ export class KeywordChanges extends Schema.Class<KeywordChanges>("KeywordChanges
 	entries: Schema.Array(KeywordChange),
 	/** How many differences the walk found; larger than `entries.length` when the cap cut the list. */
 	total: Schema.Number,
+	/**
+	 * Every kind of annotation edit the walk found, beyond the cap too, in the
+	 * order `added`, `changed`, `removed`: what `DriftPolicy.decide` reads to
+	 * apply a per-edit annotation rule.
+	 */
+	annotationEdits: Schema.Array(Schema.Literals(["added", "changed", "removed"])),
 }) {}
 
 /**
@@ -358,9 +366,13 @@ export class DocumentDiff {
 			throw new RangeError(`DocumentDiff.changes: limit must be a non-negative integer, got ${limit}`);
 		}
 		const entries: Array<KeywordChange> = [];
+		const edits = new Set<ChangeEdit>();
 		let total = 0;
 		walkSchema(existing, next, 0, [], "", (path, keyword, kind, change) => {
 			total += 1;
+			if (kind === "annotation") {
+				edits.add(change);
+			}
 			if (entries.length < limit) {
 				const family = KeywordFamilies.familyOf(keyword);
 				entries.push(
@@ -375,7 +387,28 @@ export class DocumentDiff {
 			}
 			return false;
 		});
-		return KeywordChanges.make({ entries, total });
+		return KeywordChanges.make({
+			entries,
+			total,
+			annotationEdits: (["added", "changed", "removed"] as const).filter((edit) => edits.has(edit)),
+		});
+	}
+
+	/**
+	 * {@link DocumentDiff.changes} over two documents' JSON text, or
+	 * `Option.none()` when either does not parse: such a document classifies
+	 * as `"contract"` with nothing structural to name.
+	 */
+	static changesOfText(
+		existing: string,
+		next: string,
+		options?: { readonly limit?: number },
+	): Option.Option<KeywordChanges> {
+		const before = decodeJson(existing);
+		const after = decodeJson(next);
+		return Result.isSuccess(before) && Result.isSuccess(after)
+			? Option.some(DocumentDiff.changes(before.success, after.success, options))
+			: Option.none();
 	}
 
 	/**

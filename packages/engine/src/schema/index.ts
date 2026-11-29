@@ -31,6 +31,7 @@ export {
 	LineDiffHunkSchema,
 	LineDiffLineSchema,
 	MergedCatalogReport,
+	RunOverride,
 	RunReport,
 	type SchemaOutcome,
 	SchemaReport,

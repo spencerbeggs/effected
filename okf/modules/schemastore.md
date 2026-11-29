@@ -28,10 +28,10 @@ sources:
     resource: ../../packages/schemastore/src/StoreDocument.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T01:09:21Z
+  at: 2026-11-29T19:59:16Z
 x-okfit-integrity:
   generated:
-    body: 756f5cdf462e8557
+    body: 36a24c75f9d05a76
 ---
 
 # @effected/schemastore
@@ -174,8 +174,9 @@ entrypoint.[^entrypoint] The load-bearing division:
 - **`SchemaPipeline`** — the emit verb, carrying the contract policy
   (`ContractChangePolicy`, `SchemaContractChangeError`); see
   [the pipeline](#the-pipeline-orchestration-as-a-shipped-surface).
-- **`DriftPolicy`** — the pure drift classifier over a published
-  target's `WriteChange`; see [the config contract](#the-config-contract-defineconfig-drift-and-published).
+- **`DriftPolicy`** — the one decision over a target's `WriteChange` and its
+  `ChangeRules` (`write`, `bump` or `refuse` per kind of change), read by the
+  pipeline's guard and by the tool alike; see [the config contract](#the-config-contract-defineconfig-and-drift-rules).
 - **`HostedSchema`** — a `Schema.Class` over `{ name, baseUrl, versions?,
   current?, layout? }`: where a document is hosted and which version is
   current, the one value an application derives its `$schema` URL from
@@ -183,7 +184,7 @@ entrypoint.[^entrypoint] The load-bearing division:
   [hosted identity](#hosted-identity-one-value-for-schema-and-id). Also
   the home of `SCHEMASTORE_ID_BASE` and `SCHEMASTORE_CATALOG_BASE`.
 - **`SchemastoreConfig`** — `defineConfig`, the keyed `schemastore.config.ts`
-  contract; see [the config contract](#the-config-contract-defineconfig-drift-and-published).
+  contract; see [the config contract](#the-config-contract-defineconfig-and-drift-rules).
   A `ResolvedSchema` keeps the `HostedSchema` it was given as `hosted`, exactly as given.
 - **`SchemastoreVersion`** — which copy of this package produced a value:
   `current` is this copy's version and `of(value)` reads the stamp on a
@@ -333,32 +334,41 @@ untrimmed label would round-trip verbatim into a file name.
 `isPinned` is the one predicate the contract guard and the version bump
 both read, because they must never disagree: a label with no
 prerelease is "pinned" — a published, URL-pinned document — and both
-`SchemaPipeline`'s `"block-versioned"` policy and `SchemaVersioning.next`
-consume the exact same test. `next(current, change)` is pure and total
+`DriftPolicy.decide` (whose `"bump"` falls back to `"refuse"` without a
+pinned label) and `SchemaVersioning.next` consume the exact same test. `next(current, change)` is pure and total
 with three arms: any non-`"contract"` classification is identity; a
 non-pinned (prerelease) `current` is identity; otherwise a MINOR bump
 that preserves the label's component count (`1` → `2`, major being
 the only axis a one-component label has; `1.2` → `1.3`; `1.2.3` →
 `1.3.0`). It is a suggestion the command surfaces, not a
-verdict — the drift policy decides whether a published document may
+verdict — a schema's change rules decide whether its document may
 change at all — so the bump's job is to be strictly greater and
 conspicuous, not to encode SemVer compatibility: `DocumentDiff` cannot
 distinguish an added optional property from a removed required one, so
 every contract change reads as breaking regardless of whether it
 actually is.
 
-## The config contract: defineConfig, drift and published
+## The config contract: defineConfig and drift rules
 
-The [`effected schema` command](../interfaces/schema-commands.md) consumes three additions that stay in
-this library so any caller can reason with them. `SchemaTarget.published`
-(always present, default `false`) is the lifecycle switch: an
-unpublished target is regenerated in place until someone depends on its
-label, a published one is held to a drift tolerance. `DriftPolicy`
-is the pure classifier over that switch — `classify({published,
-change}, policy)` answers `"write"` or `"drift"`, with `"semantic"` (only
-a `"contract"` change is drift) as the default, `"strict"` holding
-annotation changes too and `"allow"` holding nothing; `DriftPolicy.defaults`
-is `{ policy: "semantic", onDrift: "error" }`.
+The [`effected schema` command](../interfaces/schema-commands.md) and the pipeline's own guard read one
+policy that stays in this library. `SchemaTarget.changes` (always present)
+is a `ChangeRules`: an action for each annotation edit (`added`, `changed`,
+`removed`) and one for a contract change, each `"write"`, `"bump"` or
+`"refuse"`. `DriftPolicy.decide({ change, version?, annotationEdits? },
+rules)` answers the strictest action the change calls for, with
+`nextVersion` on a `"bump"`; a `"bump"` without a pinned label is
+`"refuse"`, since there is nothing to bump. `classify` is `"drift"` exactly
+when that action is not `"write"`. A config states the rules per schema or
+config-wide as `drift`: a preset name (`"open"` writes everything,
+`"semantic"` — the default — writes annotations and bumps a contract change,
+`"strict"` bumps both) or the rules spelled out, a field left out keeping
+the config's own (`{ annotations: { removed: "refuse" } }` refuses a lost
+`title` or `description` and writes a reworded one). `DriftPolicy.rules`
+resolves either spelling; `DriftPolicy.defaults` is `{ policy: "semantic",
+onDrift: "error" }`. The rules replaced a `published` flag: the question a
+schema answers is which changes it lets a build write, not whether anyone
+depends on it, so `defineConfig` refuses a `published` key (and the old
+`drift: "allow"`, now `"open"`) and names the replacement.
 
 `defineConfig` is the `schemastore.config.ts` contract, pure and IO-free,
 keyed by schema name:
@@ -375,7 +385,7 @@ export default defineConfig({
     okfit: {
       schema: OkfitConfig,
       versions: ["1.0"],
-      published: true,
+      drift: { annotations: { removed: "refuse" } },
       catalog: { description: "okfit configuration", fileMatch: ["okfit.toml", ".okfit.toml"] },
     },
   },
@@ -383,7 +393,7 @@ export default defineConfig({
 ```
 
 A first-run config declares a single label; a second label is appended to
-`versions` only once the first is published and its file already exists on
+`versions` only once the first is released and its file already exists on
 disk — see [the schema commands' drift table](../interfaces/schema-commands.md#drift) and the
 `building-schemastore-schemas` skill's `drift-and-versioning.md` reference
 for the lifecycle.
@@ -642,16 +652,19 @@ never fails on findings, carrying `blocked` and `contractBlocked` per
 target instead, along with the `generated` and `existing` text of each
 document.
 
-`contractChanges` is the second, independent policy, keyed on
-`SchemaVersioning.isPinned(target.version)`. The default,
-`"block-versioned"`, treats a pinned versioned target as a published,
-URL-pinned document: a `"contract"` classification against it fails with
-`SchemaContractChangeError`, collected across every guarded target
-before the error is raised. An unversioned target, or one carrying a
-prerelease label, has no such consumer expectation and is rewritten in
-place exactly as before. `"allow"` is the escape hatch — classify and
-report only — and it is also the sanctioned repair path for a corrupted
-published file. The policy is only coherent when the version
+`contractChanges` is the second policy, and it reads each target's
+`changes` rules through `DriftPolicy.decide`, the function the tool's drift
+table answers from, so the library and the tool enforce one policy. The
+default, `"block-versioned"`, refuses any target whose rules do not let its
+change write: `SchemaContractChangeError` carries each refused target's
+`change`, its `action` (`bump` or `refuse`) and, on a bump, the
+`nextVersion`, collected across every target before the error is raised.
+Under the default semantic rules a contract change on an unversioned or
+prerelease target is refused, since it has no label to bump; such a target
+gets `changes: "open"` to be rewritten in place. Rules that write
+everything skip the predecessor read. `"allow"` is the escape hatch —
+classify and report only — and it is also the sanctioned repair path for a
+corrupted file. The policy is only coherent when the version
 participates in `path` (`schemas/<version>/<name>-<version>.json`); a
 versioned target whose path does not embed the label compares the same
 file forever regardless of what `version` says.

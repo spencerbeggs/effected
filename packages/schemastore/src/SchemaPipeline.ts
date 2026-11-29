@@ -7,9 +7,11 @@
 // and `SchemaValidator`, which compose through `R` for free. A service would
 // add a layer to wire for no capability the consumer does not already have.
 
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import type { CanonicalJsonError } from "./CanonicalJson.js";
+import { DocumentDiff } from "./DocumentDiff.js";
 import { DocumentLint } from "./DocumentLint.js";
+import { DriftPolicy } from "./DriftPolicy.js";
 import type {
 	SchemaFileReadError,
 	SchemaFileWriteError,
@@ -78,24 +80,27 @@ export class SchemaGateError extends Schema.TaggedError<SchemaGateError>()("Sche
 }
 
 /**
- * How {@link SchemaPipeline.run} treats a target whose document would change
- * its validation contract.
+ * Whether {@link SchemaPipeline.run} enforces each target's
+ * {@link (SchemaTarget:interface).changes} rules.
  *
- * - `"block-versioned"` (the default) — a target carrying a PINNED `version`
- *   ({@link SchemaVersioning.isPinned}) is a published, URL-pinned document:
- *   a `"contract"` change fails with {@link SchemaContractChangeError} BEFORE
- *   any write. A target with no `version`, or with a prerelease label, is a
- *   document that replaces its predecessor in place and is rewritten as
- *   before.
+ * - `"block-versioned"` (the default) — every target's change is decided by
+ *   `DriftPolicy.decide` under its own `changes` rules, and any target the
+ *   rules do not let write (`"bump"` or `"refuse"`) fails the run with
+ *   {@link SchemaContractChangeError} BEFORE any write. Under the default
+ *   `"semantic"` rules that refuses a contract change: a pinned `version`
+ *   is told the label to move to, and a target with no pinned label (none,
+ *   or a prerelease) has nothing to bump. The same function answers the
+ *   `effected schema` drift table, so the library and the tool enforce one
+ *   policy.
  * - `"allow"` — classify and report only, never refuse. Also the sanctioned REPAIR path for a published file whose
  *   text no longer parses — `SchemaFile` classifies unparseable text as
- *   `"contract"` so it stays regenerable, and under the default that
- *   classification is refused.
+ *   `"contract"` so it stays regenerable, and the rules may refuse that
+ *   classification.
  *
  * The policy reads `change`, which is content-classified under either
  * `write.compare` mode, so `"bytes"` neither strengthens nor weakens it.
  *
- * The policy is only coherent when the version participates in `path`
+ * A `"bump"` is only coherent when the version participates in `path`
  * (`schemas/<version>/<name>-<version>.json`): a versioned target at a fixed
  * path compares the same file forever, and bumping `version` does not move
  * it.
@@ -105,7 +110,7 @@ export class SchemaGateError extends Schema.TaggedError<SchemaGateError>()("Sche
 export type ContractChangePolicy = "block-versioned" | "allow";
 
 /**
- * One published document whose validation contract would change.
+ * One document whose change its `changes` rules do not let write.
  *
  * @public
  */
@@ -114,31 +119,40 @@ export class ContractChangeTarget extends Schema.Class<ContractChangeTarget>("Co
 	$id: Schema.String,
 	/** The path the document would have been written to. */
 	path: Schema.String,
-	/** The target's pinned label. */
-	version: SchemaVersion,
-	/** The label to publish under instead — {@link SchemaVersioning.next} of `version`. */
-	nextVersion: SchemaVersion,
+	/** What differs between the on-disk document and the new one. */
+	change: Schema.Literals(["annotations", "contract"]),
+	/** What the rules call for: a version bump, or a refusal with no way forward but an override. */
+	action: Schema.Literals(["bump", "refuse"]),
+	/** The target's label, when it has one. */
+	version: Schema.optionalKey(SchemaVersion),
+	/** The label to publish under instead — {@link SchemaVersioning.next} of `version`; present exactly when `action` is `"bump"`. */
+	nextVersion: Schema.optionalKey(SchemaVersion),
 }) {}
 
 /**
- * Indicates that at least one published target's contract changed under the
- * active {@link ContractChangePolicy}. Raised BEFORE any target is written
- * and total over the targets, so two broken documents surface in one run.
+ * Indicates that at least one target's change is refused by its `changes`
+ * rules under the active {@link ContractChangePolicy}. Raised BEFORE any
+ * target is written and total over the targets, so two refused documents
+ * surface in one run.
  *
  * @public
  */
 export class SchemaContractChangeError extends Schema.TaggedError<SchemaContractChangeError>()(
 	"SchemaContractChangeError",
 	{
-		/** Every published target whose contract would change, in target order. */
+		/** Every refused target, in target order. */
 		targets: Schema.Array(ContractChangeTarget),
 	},
 ) {
 	override get message(): string {
+		const lines = this.targets.map((target) =>
+			target.action === "bump"
+				? `${target.$id}: ${target.change} change needs a version bump, ${target.version} → ${target.nextVersion}`
+				: `${target.$id}: ${target.change} change is refused by its rules`,
+		);
 		return (
-			`${this.targets.length} published schema document(s) would change their validation contract; ` +
-			`nothing was written. Bump each target's version, $id and path together — ` +
-			`${this.targets.map((target) => `${target.$id}: ${target.version} → ${target.nextVersion}`).join(", ")} — ` +
+			`${this.targets.length} schema document(s) changed in a way their rules do not let write; nothing was written. ` +
+			`${lines.join("; ")}. Bump a target's version, $id and path together, change its rules, ` +
 			`or pass contractChanges: "allow" to rewrite in place.`
 		);
 	}
@@ -237,11 +251,11 @@ export interface SchemaPipelineOptions {
 	 */
 	readonly blocking?: (finding: PipelineFinding) => boolean;
 	/**
-	 * How {@link SchemaPipeline.run} treats a target whose document would
-	 * change its validation contract. Defaults to `"block-versioned"`: a
-	 * target carrying a pinned `version` is refused rather than rewritten in
-	 * place. Pass `"allow"` to classify and report only — including to repair
-	 * a published file whose on-disk text no longer parses.
+	 * Whether {@link SchemaPipeline.run} enforces each target's `changes`
+	 * rules. Defaults to `"block-versioned"`: a target whose rules call for a
+	 * bump or a refusal is refused rather than rewritten in place. Pass
+	 * `"allow"` to classify and report only — including to repair a file
+	 * whose on-disk text no longer parses.
 	 */
 	readonly contractChanges?: ContractChangePolicy;
 	/**
@@ -258,16 +272,52 @@ export interface SchemaPipelineOptions {
 
 const defaultBlocking = (finding: PipelineFinding): boolean => finding.severity === "warning";
 
-// ONE pair of predicates, on the `SchemaFile.compare` precedent: `run`'s
-// guard and `check`'s reported field are answered from the same test, so the
-// two can never disagree about the same target.
+// Whether the guard can refuse this target at all: under "allow" never, and
+// rules that write every change never refuse, so the predecessor read is skipped.
 const contractGuardApplies = (target: SchemaTarget, options?: SchemaPipelineOptions): boolean =>
 	(options?.contractChanges ?? "block-versioned") === "block-versioned" &&
-	target.version !== undefined &&
-	SchemaVersioning.isPinned(target.version);
+	Option.isNone(Option.filter(DriftPolicy.presetOf(target.changes), (preset) => preset === "open"));
 
-const contractBlocks = (target: SchemaTarget, change: WriteChange, options?: SchemaPipelineOptions): boolean =>
-	contractGuardApplies(target, options) && change === "contract";
+// ONE refusal test, on the `SchemaFile.compare` precedent: `run`'s guard and
+// `check`'s reported field are answered from it, so the two can never disagree
+// about the same target. The decision is `DriftPolicy.decide`'s, the function
+// the tool's drift table answers from too.
+const refusal = (
+	target: SchemaTarget,
+	checked: { readonly change: WriteChange; readonly generated: string; readonly existing?: string },
+	options?: SchemaPipelineOptions,
+): ContractChangeTarget | undefined => {
+	const { change } = checked;
+	if (!contractGuardApplies(target, options) || (change !== "annotations" && change !== "contract")) {
+		return undefined;
+	}
+	const edits =
+		checked.existing === undefined
+			? Option.none()
+			: Option.map(
+					DocumentDiff.changesOfText(checked.existing, checked.generated, { limit: 0 }),
+					(changes) => changes.annotationEdits,
+				);
+	const decision = DriftPolicy.decide(
+		{
+			change,
+			...(target.version !== undefined ? { version: target.version } : {}),
+			...(Option.isSome(edits) ? { annotationEdits: edits.value } : {}),
+		},
+		target.changes,
+	);
+	if (decision.action === "write") {
+		return undefined;
+	}
+	return ContractChangeTarget.make({
+		$id: target.$id,
+		path: target.path,
+		change,
+		action: decision.action,
+		...(target.version !== undefined ? { version: target.version } : {}),
+		...(decision.nextVersion !== undefined ? { nextVersion: decision.nextVersion } : {}),
+	});
+};
 
 // Collect both gates' findings for one target, normalized.
 const gather = (
@@ -352,8 +402,8 @@ export class SchemaPipeline {
 
 	/**
 	 * Run every target: build its document, gather both gates' findings,
-	 * fail with a {@link SchemaGateError} if any block, refuse a published
-	 * target whose contract changed, and write otherwise.
+	 * fail with a {@link SchemaGateError} if any block, refuse a target
+	 * whose `changes` rules do not let it write, and write otherwise.
 	 *
 	 * **The run writes nothing unless every target passes both gates.** It
 	 * is two-phase: every target is generated, gated and (for a target the
@@ -426,13 +476,12 @@ export class SchemaPipeline {
 				});
 				const findings = yield* gather(document, options);
 				yield* gate(target, findings, options);
-				const version = target.version;
-				if (version !== undefined && contractGuardApplies(target, options)) {
+				if (contractGuardApplies(target, options)) {
 					// The guarded target is read twice — once here, once by the
 					// `write` in phase 2. Accepted deliberately: deduplicating it
 					// would mean widening `SchemaFileShape` with a compare-then-
-					// write member, and the read is only paid by targets that
-					// declare themselves published. The two phases are a snapshot;
+					// write member, and the read is skipped for rules that write
+					// every change. The two phases are a snapshot;
 					// a concurrent writer between them is not defended against — and
 					// neither is one target in the SAME manifest sharing another's
 					// `path`, which phase 1 classifies against the on-disk file both
@@ -440,16 +489,9 @@ export class SchemaPipeline {
 					// post-write classification: the second target compares against
 					// what the first one just wrote, so two different documents at
 					// one path report `change` `"contract"`.
-					const { change } = yield* files.check(target.path, document, options?.write);
-					if (contractBlocks(target, change, options)) {
-						blocked.push(
-							ContractChangeTarget.make({
-								$id: target.$id,
-								path: target.path,
-								version,
-								nextVersion: SchemaVersioning.next(version, "contract"),
-							}),
-						);
+					const refused = refusal(target, yield* files.check(target.path, document, options?.write), options);
+					if (refused !== undefined) {
+						blocked.push(refused);
 					}
 				}
 				held.push({ target, document, findings });
@@ -507,13 +549,14 @@ export class SchemaPipeline {
 						: {}),
 				});
 				const findings = yield* gather(document, options);
-				const { wouldWrite, change, generated, existing } = yield* files.check(target.path, document, options?.write);
+				const checked = yield* files.check(target.path, document, options?.write);
+				const { wouldWrite, change, generated, existing } = checked;
 				results.push({
 					$id: target.$id,
 					path: target.path,
 					wouldWrite,
 					blocked: blockingFindings(findings, options).length > 0,
-					contractBlocked: contractBlocks(target, change, options),
+					contractBlocked: refusal(target, checked, options) !== undefined,
 					change,
 					generated,
 					...(existing !== undefined ? { existing } : {}),

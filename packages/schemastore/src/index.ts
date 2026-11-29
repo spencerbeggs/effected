@@ -59,7 +59,19 @@ export {
 export { CatalogEntry, CatalogLintFinding } from "./CatalogEntry.js";
 export { DocumentDiff, KeywordChange, KeywordChanges, type SchemaChange } from "./DocumentDiff.js";
 export { DocumentLint, DocumentLintFinding } from "./DocumentLint.js";
-export { type DriftOptions, DriftPolicy, type DriftTolerance, type DriftVerdict, type OnDrift } from "./DriftPolicy.js";
+export {
+	type AnnotationEdit,
+	type ChangeAction,
+	type ChangeDecision,
+	ChangeRules,
+	type ChangeRulesInput,
+	type DriftOptions,
+	DriftPolicy,
+	type DriftPreset,
+	type DriftTolerance,
+	type DriftVerdict,
+	type OnDrift,
+} from "./DriftPolicy.js";
 export {
 	type CustomHostedSchemaInput,
 	type GitHubHostedSchemaInput,

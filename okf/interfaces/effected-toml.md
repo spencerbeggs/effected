@@ -31,10 +31,10 @@ sources:
     resource: ../../packages/bundler/lib/configs/schemastore.config.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-11-20T17:34:26Z
+  at: 2026-11-29T19:59:16Z
 x-okfit-integrity:
   generated:
-    body: 918c45108b89a461
+    body: ab17c6d5bef1b466
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -280,4 +280,4 @@ drop = ["dependencies"]
 [^built-condition]: `packages/bundler/src/manifest/built-condition.ts`: the condition's checks, the strip and the target check.
 [^runtime-e2e]: `packages/bundler/__test__/e2e/runtime-subdir.e2e.test.ts`: the runtime tree, the renamed manifest and plain-Node resolution through the condition, end to end.
 [^bundled-e2e]: `packages/bundler/__test__/e2e/bundled-closure.e2e.test.ts`: the per-package stamp, the pruned manifest and the licence file, end to end.
-[^schema-config]: `packages/bundler/lib/configs/schemastore.config.ts`: the hosted identity, the catalog entry and the `published: false` hold.
+[^schema-config]: `packages/bundler/lib/configs/schemastore.config.ts`: the hosted identity, the catalog entry and the `drift: "open"` hold.

@@ -424,7 +424,7 @@ describe("SchemaPipeline", () => {
 				);
 				assert.instanceOf(error, SchemaContractChangeError);
 				assert.deepStrictEqual(
-					error.targets.map((entry) => [entry.version, entry.nextVersion]),
+					error.targets.map((entry) => [entry.version as string | undefined, entry.nextVersion as string | undefined]),
 					[
 						["5.0.0", "5.1.0"],
 						["1.2.3", "1.3.0"],
@@ -450,25 +450,66 @@ describe("SchemaPipeline", () => {
 			}),
 		);
 
-		// The shape every consumer of this package had before the gate:
-		// no version, so the document replaces its predecessor in place.
-		it.effect("an unversioned target is rewritten in place", () =>
+		// Under the default semantic rules a contract change needs a bump, and a
+		// target with no pinned label has nothing to bump: refused, the same answer
+		// the tool's drift table gives.
+		it.effect("an unversioned or prerelease target's contract change is refused under the default rules", () =>
+			Effect.gen(function* () {
+				const layers = memLayers({
+					[UNVERSIONED_PATH]: emitted(Wider, UNVERSIONED_ID),
+					[PRERELEASE_PATH]: emitted(Wider, PRERELEASE_ID),
+				});
+				const error = yield* Effect.flip(
+					Effect.provide(SchemaPipeline.run([unversionedTarget, prereleaseTarget]), layers),
+				);
+				assert.instanceOf(error, SchemaContractChangeError);
+				assert.deepStrictEqual(
+					error.targets.map((target) => [target.$id, target.action, target.nextVersion]),
+					[
+						[UNVERSIONED_ID, "refuse", undefined],
+						[PRERELEASE_ID, "refuse", undefined],
+					],
+				);
+			}),
+		);
+
+		// The shape every consumer had before the gate, now spelled as rules:
+		// open rules replace the predecessor in place.
+		it.effect("a target with open rules is rewritten in place", () =>
 			Effect.gen(function* () {
 				const layers = memLayers({ [UNVERSIONED_PATH]: emitted(Wider, UNVERSIONED_ID) });
-				const results = yield* Effect.provide(SchemaPipeline.run([unversionedTarget]), layers);
+				const open = SchemaTarget.make({
+					schema: Config,
+					$id: UNVERSIONED_ID,
+					path: UNVERSIONED_PATH,
+					changes: "open",
+				});
+				const results = yield* Effect.provide(SchemaPipeline.run([open]), layers);
 				assert.strictEqual(results[0]?.outcome, "written");
 				assert.strictEqual(results[0]?.change, "contract");
 			}),
 		);
 
-		// SemVer §9: a prerelease declares its own instability, so nobody's
-		// pin is broken by changing it.
-		it.effect("a PRERELEASE versioned target is rewritten in place", () =>
+		// The per-edit rule reaches the library guard too: a lost annotation is
+		// refused, a reworded one written.
+		it.effect("a per-edit annotation rule refuses a lost annotation in the library guard", () =>
 			Effect.gen(function* () {
-				const layers = memLayers({ [PRERELEASE_PATH]: emitted(Wider, PRERELEASE_ID) });
-				const results = yield* Effect.provide(SchemaPipeline.run([prereleaseTarget]), layers);
-				assert.strictEqual(results[0]?.outcome, "written");
-				assert.strictEqual(results[0]?.change, "contract");
+				const Titled = Schema.Struct({ name: Schema.String.annotate({ description: "The name" }) });
+				const target = SchemaTarget.make({
+					schema: Config,
+					$id: UNVERSIONED_ID,
+					path: UNVERSIONED_PATH,
+					changes: { annotations: { removed: "refuse" } },
+				});
+				const error = yield* Effect.flip(
+					Effect.provide(
+						SchemaPipeline.run([target]),
+						memLayers({ [UNVERSIONED_PATH]: emitted(Titled, UNVERSIONED_ID) }),
+					),
+				);
+				assert.instanceOf(error, SchemaContractChangeError);
+				assert.strictEqual(error.targets[0]?.change, "annotations");
+				assert.strictEqual(error.targets[0]?.action, "refuse");
 			}),
 		);
 
@@ -604,7 +645,7 @@ describe("SchemaPipeline", () => {
 		);
 
 		describe("check reports the policy instead of enforcing it", () => {
-			it.effect("contractBlocked is true only for a pinned versioned contract change", () =>
+			it.effect("contractBlocked answers the rules: refused with nothing to bump, as a pinned bump is", () =>
 				Effect.gen(function* () {
 					const layers = memLayers({
 						[PINNED_PATH]: emitted(Wider, PINNED_ID),
@@ -618,7 +659,7 @@ describe("SchemaPipeline", () => {
 					assert.strictEqual(results.length, 3, "check reports every target and never fails on policy");
 					assert.deepStrictEqual(
 						results.map((result) => result.contractBlocked),
-						[true, false, false],
+						[true, true, true],
 					);
 					assert.deepStrictEqual(
 						results.map((result) => result.change),

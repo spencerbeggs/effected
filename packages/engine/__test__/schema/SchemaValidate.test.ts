@@ -32,7 +32,7 @@ const basicConfig = (versions: ReadonlyArray<string> = ["1.0"]) =>
 		name: "test",
 		outputDir: "/repo/schemas",
 		baseUrl: "https://example.com/schemas",
-		schemas: { basic: { schema: Config, layout: "flat", published: true, versions } },
+		schemas: { basic: { schema: Config, layout: "flat", versions } },
 	});
 
 const deps = (config?: SchemastoreConfig, overrides: Partial<SchemaRunDeps> = {}): SchemaRunDeps => ({

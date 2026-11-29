@@ -2,14 +2,16 @@
 // owns the one effectful sink (`GITHUB_STEP_SUMMARY`); everything here is a
 // total function of the report value.
 
-import type { PipelineFinding } from "@effected/schemastore";
-import { Schema } from "effect";
+import type { ChangeRules, PipelineFinding } from "@effected/schemastore";
+import { DriftPolicy } from "@effected/schemastore";
+import { Option, Schema } from "effect";
 import type {
 	CatalogConflict,
 	CatalogReport,
 	CatalogSliceReport,
 	DocumentDiff,
 	MergedCatalogReport,
+	RunOverride,
 	SchemaReport,
 } from "./RunReport.js";
 import { RunReport } from "./RunReport.js";
@@ -26,8 +28,11 @@ const blockingCount = (findings: SchemaReport["findings"]): number =>
 const suggestionClause = (schema: SchemaReport): string =>
 	schema.nextVersion !== undefined && schema.nextVersion !== schema.version ? ` → suggest ${schema.nextVersion}` : "";
 
-const publishedClause = (schema: SchemaReport): string =>
-	schema.version !== undefined ? ` at published ${schema.version}` : "";
+const versionClause = (schema: SchemaReport): string => (schema.version !== undefined ? ` at ${schema.version}` : "");
+
+// What the rules call for, on a drift line: a bump names the label to move to.
+const actionClause = (schema: SchemaReport): string =>
+	schema.action === "bump" ? ", needs a version bump" : schema.action === "refuse" ? ", refused by its rules" : "";
 
 // `held` collapses two report-level facts into one flavour of the line — a
 // report only ever holds a schema for ONE reason, but which reason it was
@@ -36,8 +41,8 @@ const publishedClause = (schema: SchemaReport): string =>
 // A per-schema line names its own effective policy only when the report
 // carries no flag-forced one — `report.policy` present means every schema
 // shares it, which the summary's `driftClause` already says once.
-const policyClause = (schema: SchemaReport, report: RunReport): string =>
-	report.policy === undefined ? ` [policy ${schema.policy}]` : "";
+const rulesClause = (schema: SchemaReport, report: RunReport): string =>
+	report.override === undefined ? ` [rules ${Report.rulesLabel(schema.rules)}]` : "";
 
 const frozenClause = (schema: SchemaReport): string =>
 	schema.frozen.length > 0 ? ` (frozen: ${schema.frozen.join(", ")})` : "";
@@ -65,7 +70,7 @@ const keywordChangeLines = (schema: SchemaReport): ReadonlyArray<string> => {
 };
 
 const schemaLines = (schema: SchemaReport, report: RunReport): ReadonlyArray<string> => {
-	const suffix = `${policyClause(schema, report)}${frozenClause(schema)}`;
+	const suffix = `${rulesClause(schema, report)}${frozenClause(schema)}`;
 	switch (schema.outcome) {
 		case "written":
 			return [`written (${schema.change}) ${schema.path}${suffix}`, ...keywordChangeLines(schema)];
@@ -75,7 +80,7 @@ const schemaLines = (schema: SchemaReport, report: RunReport): ReadonlyArray<str
 			return [`would write (${schema.change}) ${schema.path}${suffix}`, ...keywordChangeLines(schema)];
 		case "drift":
 			return [
-				`DRIFT ${schema.change}${publishedClause(schema)}${suggestionClause(schema)} — ${schema.path}${suffix}`,
+				`DRIFT ${schema.change}${versionClause(schema)}${actionClause(schema)}${suggestionClause(schema)} — ${schema.path}${suffix}`,
 				...keywordChangeLines(schema),
 			];
 		case "held":
@@ -160,8 +165,14 @@ const orphanedLine = (orphan: string): string =>
 // A flag-forced policy overrides every schema's own for this run; absent one,
 // drift is classified per schema under its own tolerance. This renders from
 // `policy`'s presence.
+const overrideLabel = (override: RunOverride): string =>
+	[
+		...(override.drift !== undefined ? [override.drift] : []),
+		...(override.allow !== undefined && override.allow.length > 0 ? [`allow ${override.allow.join(", ")}`] : []),
+	].join(", ");
+
 const driftClause = (report: RunReport): string =>
-	`drift ${report.policy !== undefined ? `${report.policy} (flag)` : "per schema (config)"}, on-drift ${report.onDrift}`;
+	`drift ${report.override !== undefined ? `${overrideLabel(report.override)} (flag)` : "per schema (config)"}, on-drift ${report.onDrift}`;
 
 const summaryLine = (report: RunReport): string => {
 	const written = report.schemas.filter((schema) => schema.outcome === "written").length;
@@ -176,7 +187,7 @@ const summaryLine = (report: RunReport): string => {
 
 // `check` writes nothing, so its warn-mode line says what a build would do.
 const warningLine = (schema: SchemaReport, report: RunReport): string =>
-	`warning: DRIFT ${schema.change}${publishedClause(schema)} ${report.mode === "build" ? "written" : "would write"} under --on-drift=warn — ${schema.path}`;
+	`warning: DRIFT ${schema.change}${versionClause(schema)}${actionClause(schema)} ${report.mode === "build" ? "written" : "would write"} under --on-drift=warn — ${schema.path}`;
 
 // Cells carry untrusted text (a slice's key names, a path), so a `\` is
 // escaped FIRST, then a `|`, and a line break folded to a space: none can
@@ -220,6 +231,25 @@ const diffBlock = (schema: SchemaReport, diff: DocumentDiff): ReadonlyArray<stri
  */
 export class Report {
 	private constructor() {}
+
+	/**
+	 * Rules as one short label: the preset's name when they equal one
+	 * (`semantic`), else each action spelled out
+	 * (`annotations write, removed refuse; contract bump`), with annotation
+	 * edits named only where they differ from the rest.
+	 */
+	static rulesLabel(rules: ChangeRules): string {
+		const preset = DriftPolicy.presetOf(rules);
+		if (Option.isSome(preset)) {
+			return preset.value;
+		}
+		const { added, changed, removed } = rules.annotations;
+		const annotations =
+			added === changed && changed === removed
+				? `annotations ${added}`
+				: `annotations added ${added}, changed ${changed}, removed ${removed}`;
+		return `${annotations}; contract ${rules.contract}`;
+	}
 
 	/**
 	 * stdout lines.
@@ -283,7 +313,7 @@ export class Report {
 	static markdown(report: RunReport): string {
 		const lines: Array<string> = [`### effected schema ${report.mode}`, ""];
 		lines.push(
-			tableRow(["schema", "version", "frozen", "published", "change", "outcome"]),
+			tableRow(["schema", "version", "frozen", "rules", "change", "outcome"]),
 			tableRow(["---", "---", "---", "---", "---", "---"]),
 		);
 		for (const schema of report.schemas) {
@@ -292,7 +322,7 @@ export class Report {
 					schema.name,
 					schema.version ?? "",
 					schema.frozen.join(", "),
-					schema.published ? "yes" : "no",
+					Report.rulesLabel(schema.rules),
 					schema.change,
 					schema.outcome,
 				]),

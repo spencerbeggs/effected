@@ -1,7 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result, Schema } from "effect";
 import type { SchemaVersion } from "../src/index.js";
-import { CatalogEntry, HostedSchema, SchemaVersioning, defineConfig, isSchemastoreConfig } from "../src/index.js";
+import {
+	CatalogEntry,
+	DriftPolicy,
+	HostedSchema,
+	SchemaVersioning,
+	defineConfig,
+	isSchemastoreConfig,
+} from "../src/index.js";
 
 const version = (label: string): SchemaVersion => Result.getOrThrow(SchemaVersioning.parseResult(label));
 
@@ -17,6 +24,9 @@ const one = (entry: Record<string, unknown>, top: Record<string, unknown> = {}) 
 		schemas: { okfit: { schema: Config, catalog, ...entry } },
 		...top,
 	});
+
+const refusedBy = (entry: Record<string, unknown>, top: Record<string, unknown>, pattern: RegExp) =>
+	assert.throws(() => one(entry, top), pattern);
 
 const only = (config: ReturnType<typeof defineConfig>) => {
 	const [schema] = config.schemas;
@@ -114,21 +124,45 @@ describe("defineConfig derivation", () => {
 		assert.strictEqual(config.outputDir, "schemas");
 		assert.strictEqual(config.onDrift, "error");
 		assert.strictEqual(config.catalogDir, "schemas/catalogs");
-		assert.strictEqual(only(config).drift, "semantic");
-		assert.isFalse(only(config).target.published);
+		assert.deepStrictEqual(only(config).target.changes, DriftPolicy.presets.semantic);
 		assert.isTrue(isSchemastoreConfig(config));
 	});
 
-	it("per-entry drift, published and baseUrl override the top level; onDrift and catalogDir are top-level", () => {
+	it("per-entry drift and baseUrl override the top level; onDrift and catalogDir are top-level", () => {
 		const config = one(
-			{ drift: "allow", published: true, baseUrl: CUSTOM },
+			{ drift: "open", baseUrl: CUSTOM },
 			{ drift: "strict", onDrift: "warn", catalogDir: "public/catalogs/" },
 		);
-		assert.strictEqual(only(config).drift, "allow");
-		assert.isTrue(only(config).target.published);
+		assert.deepStrictEqual(only(config).target.changes, DriftPolicy.presets.open);
 		assert.strictEqual(only(config).target.$id, `${CUSTOM}/okfit.json`);
 		assert.strictEqual(config.onDrift, "warn");
 		assert.strictEqual(config.catalogDir, "public/catalogs", "a trailing slash is trimmed");
+	});
+
+	it("resolves an entry's spelled-out drift over the config's own", () => {
+		const config = one({ drift: { contract: "write" } }, { drift: "strict" });
+		assert.deepStrictEqual(JSON.parse(JSON.stringify(only(config).target.changes)), {
+			annotations: { added: "bump", changed: "bump", removed: "bump" },
+			contract: "write",
+		});
+		const split = one({ drift: { annotations: { removed: "refuse" } } });
+		assert.strictEqual(only(split).target.changes.annotations.removed, "refuse");
+		assert.strictEqual(only(split).target.changes.annotations.changed, "write");
+	});
+
+	it("refuses the removed published key, naming its replacement", () => {
+		refusedBy({ published: true }, {}, /schema "okfit" sets "published", which was removed: .*drift: "semantic"/);
+		refusedBy({ published: false }, {}, /sets "published", which was removed/);
+	});
+
+	it("refuses the renamed allow preset, naming open", () => {
+		refusedBy({ drift: "allow" }, {}, /schema "okfit" sets drift: "allow", which was renamed: write drift: "open"/);
+		refusedBy({}, { drift: "allow" }, /the config sets drift: "allow", which was renamed/);
+	});
+
+	it("refuses an unknown action or rule key", () => {
+		refusedBy({ drift: { contract: "maybe" } }, {}, /schema "okfit"/);
+		refusedBy({ drift: { annotations: { lost: "refuse" } } }, {}, /schema "okfit"/);
 	});
 
 	it("forwards jsonSchema and rootAnnotations onto the target", () => {
@@ -314,7 +348,7 @@ describe("defineConfig validation", () => {
 	it("rejects an invalid top-level drift tolerance", () => {
 		assert.throws(
 			() => one({}, { drift: "loose" as never }),
-			/^defineConfig: Expected "strict" \| "semantic" \| "allow" at \["drift"\]/,
+			/^defineConfig: Expected "open" \| "semantic" \| "strict" at \["drift"\]/,
 		);
 	});
 
@@ -434,8 +468,8 @@ describe("defineConfig validation", () => {
 		rejects({ versions: ["1.0"], current: 1 as never }, {}, /"okfit".*Expected string at \["current"\]/);
 	});
 
-	it("rejects a published that is not a boolean", () => {
-		rejects({ published: "yes" as never }, {}, /"okfit".*Expected boolean at \["published"\]/);
+	it("rejects a drift that is neither a preset nor rules", () => {
+		rejects({ drift: "loose" as never }, {}, /"okfit".*\["drift"\]/);
 	});
 
 	it("rejects a schema that is not an Effect Schema", () => {
@@ -451,7 +485,7 @@ describe("defineConfig validation", () => {
 	});
 
 	it("reports every issue on an entry at once", () => {
-		rejects({ published: "yes" as never, layout: "nested" as never }, {}, /\["published"\].*\["layout"\]/);
+		rejects({ current: 1 as never, layout: "nested" as never }, {}, /\["current"\].*\["layout"\]/);
 	});
 
 	it("rejects a non-object defineConfig input", () => {
@@ -476,7 +510,7 @@ describe("defineConfig validation", () => {
 		);
 		assert.strictEqual(schema.target.$id, `${CUSTOM}/okfit.json`);
 		assert.isUndefined(schema.catalog);
-		assert.isFalse(schema.target.published);
+		assert.deepStrictEqual(schema.target.changes, DriftPolicy.presets.semantic);
 	});
 
 	it("names the offending schema for a hand-spelled entry with a bad label, not a hosted field it never wrote", () => {
@@ -497,6 +531,7 @@ describe("defineConfig validation", () => {
 			() => one({ versions: [1.0] as never }),
 			() => one({ versions: ["1.0"], current: 1 as never }),
 			() => one({ published: "yes" as never }),
+			() => one({ drift: { contract: 5 } as never }),
 			() => one({ schema: {} as never }),
 			() => defineConfig(null as never),
 		];

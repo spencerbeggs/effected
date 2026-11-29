@@ -18,8 +18,9 @@ const DOC_ID = `${BASE}/app.json`;
 const Fixture = Schema.Struct({ name: Schema.String });
 const Changed = Schema.Struct({ name: Schema.String, host: Schema.optionalKey(Schema.String) });
 
+// Open rules: a changed document is stale rather than refused, as these tests expect.
 const configOf = (schema: Schema.Constraint): SchemastoreConfig =>
-	defineConfig({ name: "test", outputDir: "schemas", baseUrl: BASE, schemas: { app: { schema } } });
+	defineConfig({ name: "test", outputDir: "schemas", baseUrl: BASE, schemas: { app: { schema, drift: "open" } } });
 
 const emitted = (schema: Schema.Constraint): string =>
 	Result.getOrThrow(Result.getOrThrow(StoreDocument.fromSchemaResult(schema, { $id: DOC_ID })).serializeResult());
@@ -179,6 +180,7 @@ describe("schema tools", () => {
 					{ path: "/properties/name/description", keyword: "description", kind: "annotation", change: "removed" },
 				],
 				total: 2,
+				annotationEdits: ["removed"],
 			});
 		}).pipe(Effect.scoped),
 	);
@@ -216,7 +218,7 @@ describe("schema tools", () => {
 					name: "test",
 					outputDir: "schemas",
 					baseUrl: BASE,
-					schemas: { app: { schema: Schema.Struct(fields("new")), published: true } },
+					schemas: { app: { schema: Schema.Struct(fields("new")) } },
 				}),
 			});
 			const run = runOf(resultOf(yield* harness.callTool("schema_check", {})));

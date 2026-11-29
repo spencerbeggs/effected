@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { SchemaVersion } from "@effected/schemastore";
-import { KeywordChange, KeywordChanges, PipelineFinding } from "@effected/schemastore";
+import { DriftPolicy, KeywordChange, KeywordChanges, PipelineFinding } from "@effected/schemastore";
 import { Schema } from "effect";
 import { Report } from "../../src/schema/Report.js";
-import { CatalogReport, DocumentDiff, RunReport, SchemaReport } from "../../src/schema/RunReport.js";
+import { CatalogReport, DocumentDiff, RunOverride, RunReport, SchemaReport } from "../../src/schema/RunReport.js";
 import { VersionMismatch } from "../../src/schema/VersionCheck.js";
 
 const version = (label: string): SchemaVersion => label as SchemaVersion;
@@ -15,10 +15,10 @@ const writtenSchema = SchemaReport.make({
 	path: "schemas/1.2/okfit-1.2.json",
 	name: "okfit",
 	version: version("1.2"),
-	published: true,
 	change: "created",
 	verdict: "write",
-	policy: "semantic",
+	rules: DriftPolicy.presets.semantic,
+	action: "write",
 	outcome: "written",
 	findings: [],
 	frozen: [],
@@ -28,10 +28,10 @@ const unchangedSchema = SchemaReport.make({
 	$id: "https://example.com/schemas/plain.json",
 	path: "schemas/plain.json",
 	name: "plain",
-	published: false,
 	change: "none",
 	verdict: "write",
-	policy: "semantic",
+	rules: DriftPolicy.presets.semantic,
+	action: "write",
 	outcome: "unchanged",
 	findings: [],
 	frozen: [],
@@ -67,10 +67,10 @@ const driftSchema = SchemaReport.make({
 	path: "schemas/1.2/okfit-1.2.json",
 	name: "okfit",
 	version: version("1.2"),
-	published: true,
 	change: "contract",
 	verdict: "drift",
-	policy: "strict",
+	rules: DriftPolicy.presets.strict,
+	action: "bump",
 	outcome: "drift",
 	nextVersion: version("1.3"),
 	findings: [],
@@ -81,10 +81,10 @@ const heldSchema = SchemaReport.make({
 	$id: "https://example.com/schemas/held.json",
 	path: "schemas/held.json",
 	name: "held",
-	published: true,
 	change: "none",
 	verdict: "write",
-	policy: "strict",
+	rules: DriftPolicy.presets.strict,
+	action: "write",
 	outcome: "held",
 	findings: [],
 	frozen: [],
@@ -94,10 +94,10 @@ const gateFailedSchema = SchemaReport.make({
 	$id: "https://example.com/schemas/broken.json",
 	path: "schemas/broken.json",
 	name: "broken",
-	published: false,
 	change: "none",
 	verdict: "write",
-	policy: "strict",
+	rules: DriftPolicy.presets.strict,
+	action: "write",
 	outcome: "gate-failed",
 	findings: [
 		PipelineFinding.make({
@@ -132,7 +132,7 @@ const heldCatalog = CatalogReport.make({
 const driftAndGate = RunReport.make({
 	mode: "build",
 	configPath: "/repo/schemastore.config.ts",
-	policy: "strict",
+	override: RunOverride.make({ drift: "strict" }),
 	onDrift: "error",
 	schemas: [driftSchema, heldSchema, gateFailedSchema],
 	catalog: heldCatalog,
@@ -148,10 +148,10 @@ const warnDriftSchema = SchemaReport.make({
 	path: "schemas/1.2/okfit-1.2.json",
 	name: "okfit",
 	version: version("1.2"),
-	published: true,
 	change: "contract",
 	verdict: "drift",
-	policy: "semantic",
+	rules: DriftPolicy.presets.semantic,
+	action: "bump",
 	outcome: "written",
 	nextVersion: version("1.3"),
 	findings: [],
@@ -168,7 +168,7 @@ const warnBuild = RunReport.make({
 	wrote: true,
 });
 
-// ── Fixture D: a prerelease published contract change carries no suggestion,
+// ── Fixture D: a prerelease contract change has nothing to bump, so it is refused with no suggestion,
 // so the drift line has no `suggest` clause. ────────────────────────────────
 
 const prereleaseDriftSchema = SchemaReport.make({
@@ -176,10 +176,10 @@ const prereleaseDriftSchema = SchemaReport.make({
 	path: "schemas/pre-2.0.0-beta.1.json",
 	name: "pre",
 	version: version("2.0.0-beta.1"),
-	published: true,
 	change: "contract",
 	verdict: "drift",
-	policy: "semantic",
+	rules: DriftPolicy.presets.semantic,
+	action: "refuse",
 	outcome: "drift",
 	findings: [],
 	frozen: [],
@@ -195,7 +195,7 @@ const prereleaseDriftBuild = RunReport.make({
 	wrote: false,
 });
 
-// ── Fixture E: a schema carrying a policy and frozen labels, under a
+// ── Fixture E: a schema carrying open rules and frozen labels, under a
 // per-schema (no flag-forced) report ────────────────────────────────────────
 
 const frozenSchema = SchemaReport.make({
@@ -203,10 +203,10 @@ const frozenSchema = SchemaReport.make({
 	path: "schemas/pinned-4.1.0.json",
 	name: "pinned",
 	version: version("4.1.0"),
-	published: true,
 	change: "none",
 	verdict: "write",
-	policy: "allow",
+	rules: DriftPolicy.presets.open,
+	action: "write",
 	outcome: "unchanged",
 	findings: [],
 	frozen: [version("4.0.0"), version("4.1.0")],
@@ -281,6 +281,7 @@ const lostAnnotations = KeywordChanges.make({
 		}),
 	],
 	total: 2,
+	annotationEdits: ["changed", "removed"],
 });
 
 const annotationsSchema = (outcome: "written" | "would-write" | "drift", changes: KeywordChanges) =>
@@ -288,10 +289,10 @@ const annotationsSchema = (outcome: "written" | "would-write" | "drift", changes
 		$id: "https://example.com/schemas/config.json",
 		path: "schemas/config.json",
 		name: "config",
-		published: false,
 		change: "annotations",
 		verdict: outcome === "drift" ? "drift" : "write",
-		policy: "semantic",
+		rules: DriftPolicy.presets.semantic,
+		action: outcome === "drift" ? "bump" : "write",
 		outcome,
 		findings: [],
 		frozen: [],
@@ -312,7 +313,7 @@ const keywordRun = (mode: "build" | "check", schema: SchemaReport) =>
 describe("Report.human", () => {
 	it("renders an orphaned slice and a blocked merge with one line per problem", () => {
 		assert.deepStrictEqual(Report.human(blockedCheck), [
-			"unchanged schemas/plain.json [policy semantic]",
+			"unchanged schemas/plain.json [rules semantic]",
 			"orphaned catalog slice schemas/catalogs/okfit.json (no schema declares a catalog; the merged catalog keeps advertising its entries until it is deleted — delete it by hand; build never will)",
 			"CATALOG BLOCKED schemas/catalog.json (not written: fix the slices below)",
 			"  url https://example.com/a.json advertised by schemas/catalogs/a.json, schemas/catalogs/b.json",
@@ -370,24 +371,56 @@ describe("Report.human", () => {
 
 	it("renders a clean build", () => {
 		assert.deepStrictEqual(Report.human(cleanBuild), [
-			"written (created) schemas/1.2/okfit-1.2.json [policy semantic]",
-			"unchanged schemas/plain.json [policy semantic]",
+			"written (created) schemas/1.2/okfit-1.2.json [rules semantic]",
+			"unchanged schemas/plain.json [rules semantic]",
 			"written catalog slice schemas/catalogs/okfit.json (1 entries)",
 			"written catalog schemas/catalog.json (2 entries from 2 slice(s))",
 			"2 schema(s): 1 written, 1 unchanged, 0 drift, 0 gate failed — drift per schema (config), on-drift error",
 		]);
 	});
 
-	it("appends the policy and frozen suffixes in per-schema mode", () => {
+	it("appends the rules and frozen suffixes in per-schema mode", () => {
 		assert.deepStrictEqual(Report.human(frozenBuild), [
-			"unchanged schemas/pinned-4.1.0.json [policy allow] (frozen: 4.0.0, 4.1.0)",
+			"unchanged schemas/pinned-4.1.0.json [rules open] (frozen: 4.0.0, 4.1.0)",
 			"1 schema(s): 0 written, 1 unchanged, 0 drift, 0 gate failed — drift per schema (config), on-drift error",
 		]);
 	});
 
+	it("labels rules by preset, else spells them out, naming annotation edits only where they differ", () => {
+		assert.strictEqual(Report.rulesLabel(DriftPolicy.presets.strict), "strict");
+		assert.strictEqual(
+			Report.rulesLabel(DriftPolicy.rules({ annotations: "refuse", contract: "write" })),
+			"annotations refuse; contract write",
+		);
+		assert.strictEqual(
+			Report.rulesLabel(DriftPolicy.rules({ annotations: { removed: "refuse" } })),
+			"annotations added write, changed write, removed refuse; contract bump",
+		);
+	});
+
+	it("names a flag override in the summary, preset and allow together", () => {
+		const report = RunReport.make({
+			...frozenBuild,
+			override: RunOverride.make({ drift: "strict", allow: ["annotations"] }),
+		});
+		const lines = Report.human(report);
+		assert.strictEqual(
+			lines[0],
+			"unchanged schemas/pinned-4.1.0.json (frozen: 4.0.0, 4.1.0)",
+			"no per-schema rules under a flag",
+		);
+		assert.match(lines.at(-1) ?? "", /drift strict, allow annotations \(flag\), on-drift error$/);
+	});
+
+	it("words a refused drift by its action", () => {
+		const { version: _version, ...unversioned } = prereleaseDriftSchema;
+		const refused = RunReport.make({ ...prereleaseDriftBuild, schemas: [SchemaReport.make(unversioned)] });
+		assert.match(Report.human(refused)[0] ?? "", /^DRIFT contract, refused by its rules — /);
+	});
+
 	it("renders a contract drift, a held schema and a gate failure", () => {
 		assert.deepStrictEqual(Report.human(driftAndGate), [
-			"DRIFT contract at published 1.2 → suggest 1.3 — schemas/1.2/okfit-1.2.json",
+			"DRIFT contract at 1.2, needs a version bump → suggest 1.3 — schemas/1.2/okfit-1.2.json",
 			"held (gate failed elsewhere) schemas/held.json",
 			"GATE FAILED schemas/broken.json (2 blocking finding(s))",
 			'  UnresolvedRef at "#/properties/x": ref not found',
@@ -400,7 +433,7 @@ describe("Report.human", () => {
 
 	it("renders a prerelease contract drift with no suggest clause", () => {
 		assert.deepStrictEqual(Report.human(prereleaseDriftBuild), [
-			"DRIFT contract at published 2.0.0-beta.1 — schemas/pre-2.0.0-beta.1.json [policy semantic]",
+			"DRIFT contract at 2.0.0-beta.1, refused by its rules — schemas/pre-2.0.0-beta.1.json [rules semantic]",
 			"1 schema(s): 0 written, 0 unchanged, 1 drift, 0 gate failed — drift per schema (config), on-drift error",
 		]);
 	});
@@ -412,14 +445,14 @@ describe("Report.human", () => {
 		];
 		assert.deepStrictEqual(
 			Report.human(keywordRun("build", annotationsSchema("written", lostAnnotations))).slice(0, 3),
-			["written (annotations) schemas/config.json [policy semantic]", ...beneath],
+			["written (annotations) schemas/config.json [rules semantic]", ...beneath],
 		);
 		assert.deepStrictEqual(
 			Report.human(keywordRun("check", annotationsSchema("would-write", lostAnnotations))).slice(0, 3),
-			["would write (annotations) schemas/config.json [policy semantic]", ...beneath],
+			["would write (annotations) schemas/config.json [rules semantic]", ...beneath],
 		);
 		assert.deepStrictEqual(Report.human(keywordRun("check", annotationsSchema("drift", lostAnnotations))).slice(0, 3), [
-			"DRIFT annotations — schemas/config.json [policy semantic]",
+			"DRIFT annotations, needs a version bump — schemas/config.json [rules semantic]",
 			...beneath,
 		]);
 	});
@@ -435,6 +468,7 @@ describe("Report.human", () => {
 				}),
 			),
 			total: 120,
+			annotationEdits: ["removed"],
 		});
 		const lines = Report.human(keywordRun("build", annotationsSchema("written", many)));
 		assert.strictEqual(lines.filter((line) => line.startsWith("  removed description")).length, 10);
@@ -443,7 +477,7 @@ describe("Report.human", () => {
 
 	it("renders one line per orphaned document, before the summary", () => {
 		assert.deepStrictEqual(Report.human(orphanedCheck), [
-			"unchanged schemas/plain.json [policy semantic]",
+			"unchanged schemas/plain.json [rules semantic]",
 			"orphaned document schemas/1.2/okfit.json (no target, frozen version, or catalog entry claims it — delete it by hand; build never will)",
 			"orphaned document schemas/okfit-1.2.json (no target, frozen version, or catalog entry claims it — delete it by hand; build never will)",
 			"1 schema(s): 0 written, 1 unchanged, 0 drift, 0 gate failed — drift per schema (config), on-drift error",
@@ -472,7 +506,7 @@ describe("Report.warnings", () => {
 
 	it("carries one line per drifted-and-written schema under onDrift: warn", () => {
 		assert.deepStrictEqual(Report.warnings(warnBuild), [
-			"warning: DRIFT contract at published 1.2 written under --on-drift=warn — schemas/1.2/okfit-1.2.json",
+			"warning: DRIFT contract at 1.2, needs a version bump written under --on-drift=warn — schemas/1.2/okfit-1.2.json",
 		]);
 	});
 
@@ -484,7 +518,7 @@ describe("Report.warnings", () => {
 			wrote: false,
 		});
 		assert.deepStrictEqual(Report.warnings(warnCheck), [
-			"warning: DRIFT contract at published 1.2 would write under --on-drift=warn — schemas/1.2/okfit-1.2.json",
+			"warning: DRIFT contract at 1.2, needs a version bump would write under --on-drift=warn — schemas/1.2/okfit-1.2.json",
 		]);
 	});
 });
@@ -504,6 +538,7 @@ describe("Report.json", () => {
 				},
 			],
 			total: 2,
+			annotationEdits: ["changed", "removed"],
 		});
 		const decoded = Schema.decodeUnknownSync(RunReport.Json)(document);
 		assert.strictEqual(decoded.schemas[0]?.changes?.total, 2);
@@ -522,10 +557,10 @@ describe("Report.json", () => {
 			path: "schemas/1.2/okfit-1.2.json",
 			name: "okfit",
 			version: "1.2",
-			published: true,
 			change: "created",
+			rules: { annotations: { added: "write", changed: "write", removed: "write" }, contract: "bump" },
+			action: "write",
 			verdict: "write",
-			policy: "semantic",
 			outcome: "written",
 			findings: [],
 		});
@@ -548,16 +583,16 @@ describe("Report.json", () => {
 			drift: Record<string, unknown>;
 			schemas: ReadonlyArray<Record<string, unknown>>;
 		};
-		assert.deepStrictEqual(doc.drift, { onDrift: "error", policy: "strict" });
+		assert.deepStrictEqual(doc.drift, { onDrift: "error", override: { drift: "strict" } });
 		assert.deepStrictEqual(doc.schemas[0], {
 			$id: "https://example.com/schemas/1.2/okfit-1.2.json",
 			path: "schemas/1.2/okfit-1.2.json",
 			name: "okfit",
 			version: "1.2",
-			published: true,
 			change: "contract",
+			rules: { annotations: { added: "bump", changed: "bump", removed: "bump" }, contract: "bump" },
+			action: "bump",
 			verdict: "drift",
-			policy: "strict",
 			outcome: "drift",
 			nextVersion: "1.3",
 			findings: [],
@@ -598,17 +633,17 @@ describe("Report.json", () => {
 		assert.isFalse(Object.hasOwn(clean, "orphaned"));
 	});
 
-	it("carries policy on every schema and frozen only when non-empty", () => {
+	it("carries rules on every schema and frozen only when non-empty", () => {
 		const doc = JSON.parse(Report.json(frozenBuild)) as { schemas: ReadonlyArray<Record<string, unknown>> };
 		assert.deepStrictEqual(doc.schemas[0], {
 			$id: "https://example.com/schemas/pinned-4.1.0.json",
 			path: "schemas/pinned-4.1.0.json",
 			name: "pinned",
 			version: "4.1.0",
-			published: true,
 			change: "none",
+			rules: { annotations: { added: "write", changed: "write", removed: "write" }, contract: "write" },
+			action: "write",
 			verdict: "write",
-			policy: "allow",
 			outcome: "unchanged",
 			frozen: ["4.0.0", "4.1.0"],
 			findings: [],
@@ -622,14 +657,14 @@ describe("Report.markdown", () => {
 	it("carries the header, the schema table and a clean verdict line", () => {
 		const markdown = Report.markdown(cleanBuild);
 		assert.include(markdown, "### effected schema build");
-		assert.include(markdown, "| schema | version | frozen | published | change | outcome |");
+		assert.include(markdown, "| schema | version | frozen | rules | change | outcome |");
 		assert.include(markdown, "**Drift:** none");
 	});
 
 	it("renders the frozen column, comma-joined when populated and empty when not", () => {
 		const markdown = Report.markdown(frozenBuild);
-		assert.include(markdown, "| pinned | 4.1.0 | 4.0.0, 4.1.0 | yes | none | unchanged |");
-		assert.include(Report.markdown(cleanBuild), "| okfit | 1.2 |  | yes | created | written |");
+		assert.include(markdown, "| pinned | 4.1.0 | 4.0.0, 4.1.0 | open | none | unchanged |");
+		assert.include(Report.markdown(cleanBuild), "| okfit | 1.2 |  | semantic | created | written |");
 	});
 
 	it("ends with exactly one newline so a later append starts on its own line", () => {
@@ -810,7 +845,7 @@ describe("RunReport.Json", () => {
 		});
 	}
 
-	it("keeps the published key order", () => {
+	it("keeps the documented key order", () => {
 		const doc = JSON.parse(Report.json(frozenBuild)) as Record<string, unknown> & {
 			schemas: ReadonlyArray<Record<string, unknown>>;
 		};
@@ -828,10 +863,10 @@ describe("RunReport.Json", () => {
 			"path",
 			"name",
 			"version",
-			"published",
 			"change",
+			"rules",
+			"action",
 			"verdict",
-			"policy",
 			"outcome",
 			"frozen",
 			"findings",

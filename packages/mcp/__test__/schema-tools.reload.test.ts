@@ -38,7 +38,7 @@ export default defineConfig({
 	name: "demo",
 	outputDir: "schemas",
 	baseUrl: "https://example.com/s",
-	schemas: { app: { schema: Shape } },
+	schemas: { app: { schema: Shape, drift: "open" } },
 });
 `;
 
@@ -57,7 +57,7 @@ import { Schema } from "effect";
 const fields = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["${field}" + i, Schema.String]));
 const entries = Array.from({ length: ${MANY} }, (_, i) => [
 	"s" + i,
-	{ schema: Schema.Struct(fields), catalog: { description: "s" + i, fileMatch: ["s" + i + ".json"] } },
+	{ schema: Schema.Struct(fields), drift: "open", catalog: { description: "s" + i, fileMatch: ["s" + i + ".json"] } },
 ]);
 export default defineConfig({
 	name: "demo",

@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
 import { SchemaReport } from "@effected/engine/schema";
 import { MemoryFileSystem } from "@effected/memfs";
+import { DriftPolicy } from "@effected/schemastore";
 import { Cause, ConfigProvider, Console, Effect, Exit, Runtime } from "effect";
 import { liveProgress } from "../../src/commands/schema/LiveProgress.js";
 import { run } from "../../src/main.js";
@@ -25,10 +26,10 @@ const report = (name: string, outcome: SchemaReport["outcome"]) =>
 		$id: `https://example.com/${name}.json`,
 		path: `/repo/${name}.json`,
 		name,
-		published: false,
 		change: outcome === "unchanged" ? "none" : "annotations",
+		rules: DriftPolicy.presets.semantic,
+		action: outcome === "drift" ? "bump" : "write",
 		verdict: outcome === "drift" ? "drift" : "write",
-		policy: "semantic",
 		outcome,
 		frozen: [],
 		findings: [],
@@ -76,11 +77,19 @@ describe("the live progress view", () => {
 			assert.include(started, "checking");
 			assert.notInclude(started, "drift");
 
-			yield* view.publish({ _tag: "SchemaChecked", name: "alpha", change: "none", verdict: "write", blocked: false });
+			yield* view.publish({
+				_tag: "SchemaChecked",
+				name: "alpha",
+				change: "none",
+				action: "write",
+				verdict: "write",
+				blocked: false,
+			});
 			yield* view.publish({
 				_tag: "SchemaChecked",
 				name: "beta",
 				change: "contract",
+				action: "bump",
 				verdict: "drift",
 				blocked: false,
 			});
@@ -94,6 +103,7 @@ describe("the live progress view", () => {
 				_tag: "SchemaChecked",
 				name: "gamma",
 				change: "created",
+				action: "write",
 				verdict: "write",
 				blocked: true,
 			});
@@ -157,7 +167,7 @@ describe("the live progress view", () => {
 		Effect.gen(function* () {
 			const result = yield* session(["schema", "check", "--on-drift=warn", "--force"], { TERM: "xterm-256color" });
 			assert.strictEqual(result.mounts, 1);
-			assert.include(result.transcript, "--force: drift policy is allow");
+			assert.include(result.transcript, "--force: every change writes this run");
 		}),
 	);
 

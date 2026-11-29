@@ -7,12 +7,15 @@ import { Schema } from "effect";
 const DriftedSchema = Schema.Struct({
 	$id: Schema.String,
 	change: Schema.Literals(["none", "created", "annotations", "contract"]),
+	/** What its rules call for: a version bump, or a refusal. */
+	action: Schema.Literals(["write", "bump", "refuse"]),
 	version: Schema.optionalKey(Schema.String),
 	nextVersion: Schema.optionalKey(Schema.String),
 });
 
 /**
- * A published schema drifted under `onDrift: "error"`, so nothing was written. Exit `1`.
+ * A schema's change is refused by its rules under `onDrift: "error"`, so nothing was written. Exit `1`. Each line says
+ * what its rules call for: a version bump, with the label to move to, or a refusal.
  *
  * @public
  */
@@ -23,11 +26,17 @@ export class DriftError extends Schema.TaggedError<DriftError>()("DriftError", {
 		return this.drifted.length;
 	}
 	override get message(): string {
-		const lines = this.drifted.map(
-			(s) =>
-				`  ${s.$id}: ${s.change}${s.version !== undefined ? ` at published ${s.version}` : ""}${s.nextVersion !== undefined ? ` → suggest ${s.nextVersion}` : ""}`,
+		const lines = this.drifted.map((s) =>
+			s.action === "bump"
+				? `  ${s.$id}: ${s.change}${s.version !== undefined ? ` at ${s.version}` : ""} needs a version bump${s.nextVersion !== undefined ? ` → suggest ${s.nextVersion}` : ""}`
+				: `  ${s.$id}: ${s.change} is refused by its rules`,
 		);
-		return `${this.count} published schema(s) drifted; nothing was written.\n${lines.join("\n")}\nBump the drifting versions in the config, or re-run with --force to write anyway.`;
+		const remedies = [
+			...(this.drifted.some((s) => s.action === "bump") ? ["bump the versions marked above in the config"] : []),
+			"change the schema's drift rules",
+			"re-run with --allow=<kind> or --force to write anyway",
+		];
+		return `${this.count} schema(s) changed in a way their rules do not let write; nothing was written.\n${lines.join("\n")}\nTo go on: ${remedies.join(", or ")}.`;
 	}
 }
 

@@ -29,8 +29,8 @@ import {
 	runCli,
 } from "./harness.js";
 
-// The published document on disk was generated from the wider contract, so regenerating from `Config` is a contract
-// change at a published version.
+// The document on disk was generated from the wider contract, so regenerating from `Config` is a contract change at a
+// pinned version, which the default semantic rules hold to a bump.
 const driftedSeed: MemoryFileSystemSeed = { [CONFIG_PATH]: "", [BASIC_PATH]: emitted(Wider, BASIC_ID) };
 
 const rejectEverything = SchemaValidator.layerTest({
@@ -81,7 +81,7 @@ describe("effected schema", () => {
 			const { code, out, err, volume } = yield* runCli(schema("check"), { deps, seed: { [CONFIG_PATH]: "" } });
 			assert.strictEqual(code, 1);
 			assert.match(report(err), /^✗ StaleError: 3 document\(s\) are stale; run `effected schema build`/m);
-			assert.include(out, `would write (created) ${BASIC_PATH} [policy semantic]`);
+			assert.include(out, `would write (created) ${BASIC_PATH} [rules semantic]`);
 			assert.include(out, `would write catalog slice ${SLICE_PATH} (1 entries)`);
 			assert.include(out, `would write catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
 			assert.include(
@@ -96,7 +96,7 @@ describe("effected schema", () => {
 		Effect.gen(function* () {
 			const { code, out } = yield* runCli(schema("check"), { deps, seed: builtSeed });
 			assert.strictEqual(code, 0);
-			assert.include(out, `unchanged ${BASIC_PATH} [policy semantic]`);
+			assert.include(out, `unchanged ${BASIC_PATH} [rules semantic]`);
 			assert.include(out, `unchanged catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
 		}),
 	);
@@ -109,7 +109,7 @@ describe("effected schema", () => {
 			});
 			assert.strictEqual(code, 1);
 			assert.include(report(err), "1 document(s) are stale");
-			assert.include(out, `unchanged ${BASIC_PATH} [policy semantic]`);
+			assert.include(out, `unchanged ${BASIC_PATH} [rules semantic]`);
 			assert.include(out, `unchanged catalog slice ${SLICE_PATH} (1 entries)`);
 			assert.include(out, `would write catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
 		}),
@@ -119,7 +119,7 @@ describe("effected schema", () => {
 		Effect.gen(function* () {
 			const { code, out } = yield* runCli(schema("build"), { deps, seed: builtSeed });
 			assert.strictEqual(code, 0);
-			assert.include(out, `unchanged ${BASIC_PATH} [policy semantic]`);
+			assert.include(out, `unchanged ${BASIC_PATH} [rules semantic]`);
 			assert.include(out, `unchanged catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
 		}),
 	);
@@ -134,7 +134,7 @@ describe("effected schema", () => {
 			assert.isTrue(volume.has("/repo/lib/schemas/basic-1.0.json"));
 			assert.isTrue(volume.has("/repo/lib/schemas/catalogs/test.json"));
 			assert.isTrue(volume.has("/repo/lib/schemas/catalog.json"));
-			assert.include(out, "written (created) /repo/lib/schemas/basic-1.0.json [policy semantic]");
+			assert.include(out, "written (created) /repo/lib/schemas/basic-1.0.json [rules semantic]");
 		}),
 	);
 
@@ -268,17 +268,20 @@ describe("effected schema", () => {
 		}),
 	);
 
-	it.effect("build refuses published contract drift under onDrift error: exit 1, file unchanged", () =>
+	it.effect("build refuses a contract change that needs a bump under onDrift error: exit 1, file unchanged", () =>
 		Effect.gen(function* () {
 			const { code, out, err, volume } = yield* runCli(schema("build"), { deps, seed: driftedSeed });
 			assert.strictEqual(code, 1);
-			assert.match(report(err), /^✗ DriftError: 1 published schema\(s\) drifted; nothing was written\.$/m);
-			assert.include(report(err), `${BASIC_ID}: contract at published 1.0 → suggest 1.1`);
+			assert.match(
+				report(err),
+				/^✗ DriftError: 1 schema\(s\) changed in a way their rules do not let write; nothing was written\.$/m,
+			);
+			assert.include(report(err), `${BASIC_ID}: contract at 1.0 needs a version bump → suggest 1.1`);
 			assert.include(report(err), "--force");
 			assert.match(report(err), /^in: .*effected\.schema\.execute/m);
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Wider, BASIC_ID));
 			assert.isTrue(
-				out.some((line) => line.startsWith("DRIFT contract at published 1.0 → suggest 1.1")),
+				out.some((line) => line.startsWith("DRIFT contract at 1.0, needs a version bump → suggest 1.1")),
 				out.join("\n"),
 			);
 		}),
@@ -289,27 +292,31 @@ describe("effected schema", () => {
 			const { code, out, err, volume } = yield* runCli(schema("build", "--on-drift=warn"), { deps, seed: driftedSeed });
 			assert.strictEqual(code, 0);
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Config, BASIC_ID));
-			assert.include(out, `written (contract) ${BASIC_PATH} [policy semantic]`);
+			assert.include(out, `written (contract) ${BASIC_PATH} [rules semantic]`);
 			assert.include(
 				out,
 				"1 schema(s): 1 written, 0 unchanged, 1 drift, 0 gate failed — drift per schema (config), on-drift warn",
 			);
 			assert.isTrue(
-				err.some((line) => line.includes("warning: DRIFT contract at published 1.0 written under --on-drift=warn")),
+				err.some((line) =>
+					line.includes("warning: DRIFT contract at 1.0, needs a version bump written under --on-drift=warn"),
+				),
 				report(err),
 			);
 		}),
 	);
 
-	it.effect("check refuses published contract drift like build and holds the catalog rather than would-write", () =>
-		Effect.gen(function* () {
-			const { code, out, volume } = yield* runCli(schema("check"), { deps, seed: driftedSeed });
-			assert.strictEqual(code, 1);
-			assert.strictEqual(volume.text(BASIC_PATH), emitted(Wider, BASIC_ID));
-			assert.isFalse(volume.has(CATALOG_PATH), "check never writes");
-			assert.include(out, `held catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
-			assert.notInclude(out, `would write catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
-		}),
+	it.effect(
+		"check refuses a bump-needing contract change like build and holds the catalog rather than would-write",
+		() =>
+			Effect.gen(function* () {
+				const { code, out, volume } = yield* runCli(schema("check"), { deps, seed: driftedSeed });
+				assert.strictEqual(code, 1);
+				assert.strictEqual(volume.text(BASIC_PATH), emitted(Wider, BASIC_ID));
+				assert.isFalse(volume.has(CATALOG_PATH), "check never writes");
+				assert.include(out, `held catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
+				assert.notInclude(out, `would write catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
+			}),
 	);
 
 	it.effect("check --on-drift=warn writes nothing, says what a build would write, and still fails stale", () =>
@@ -320,25 +327,27 @@ describe("effected schema", () => {
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Wider, BASIC_ID), "check never writes");
 			assert.include(out, `would write catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
 			assert.isTrue(
-				err.some((line) => line.includes("warning: DRIFT contract at published 1.0 would write under --on-drift=warn")),
+				err.some((line) =>
+					line.includes("warning: DRIFT contract at 1.0, needs a version bump would write under --on-drift=warn"),
+				),
 				report(err),
 			);
 		}),
 	);
 
-	it.effect("--force rewrites the published document and warns about it in today's words", () =>
+	it.effect("--force rewrites the pinned document and warns about it in today's words", () =>
 		Effect.gen(function* () {
 			const { code, out, err, volume } = yield* runCli(schema("build", "--force"), { deps, seed: driftedSeed });
 			assert.strictEqual(code, 0);
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Config, BASIC_ID));
 			assert.include(
 				out,
-				"1 schema(s): 1 written, 0 unchanged, 0 drift, 0 gate failed — drift allow (flag), on-drift error",
+				"1 schema(s): 1 written, 0 unchanged, 0 drift, 0 gate failed — drift open (flag), on-drift error",
 			);
 			assert.isTrue(
 				err.some((line) =>
 					line.includes(
-						"--force: drift policy is allow for this run; a published document may be rewritten in place, which breaks every consumer pinned to its URL.",
+						"--force: every change writes this run; a hosted document may be rewritten in place, which breaks every consumer pinned to its URL.",
 					),
 				),
 				report(err),
@@ -360,9 +369,9 @@ describe("effected schema", () => {
 		);
 	}
 
-	it.effect("--force with --drift=allow is accepted (redundant, not conflicting)", () =>
+	it.effect("--force with --drift=open is accepted (redundant, not conflicting)", () =>
 		Effect.gen(function* () {
-			const { code, volume } = yield* runCli(schema("build", "--force", "--drift=allow"), { deps, seed: driftedSeed });
+			const { code, volume } = yield* runCli(schema("build", "--force", "--drift=open"), { deps, seed: driftedSeed });
 			assert.strictEqual(code, 0);
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Config, BASIC_ID));
 		}),
@@ -410,7 +419,7 @@ describe("effected schema", () => {
 			const parsed = Schema.decodeUnknownSync(RunReport.Json)(JSON.parse(stdoutCalls[0] as string));
 			assert.strictEqual(parsed.mode, "check");
 			assert.strictEqual(parsed.schemas[0]?.outcome, "would-write");
-			assert.include(err, `would write (created) ${BASIC_PATH} [policy semantic]`);
+			assert.include(err, `would write (created) ${BASIC_PATH} [rules semantic]`);
 		}),
 	);
 
@@ -428,7 +437,7 @@ describe("effected schema", () => {
 		Effect.gen(function* () {
 			const { code, out } = yield* runCli(schema("check"), { deps, seed: describedSeed });
 			assert.strictEqual(code, 1, "a would-write is stale, as before");
-			const at = out.indexOf(`would write (annotations) ${BASIC_PATH} [policy semantic]`);
+			const at = out.indexOf(`would write (annotations) ${BASIC_PATH} [rules semantic]`);
 			assert.isAtLeast(at, 0, out.join("\n"));
 			assert.deepStrictEqual(out.slice(at + 1, at + 3), [
 				"  removed title (annotation) at /properties/name/title",
@@ -447,6 +456,7 @@ describe("effected schema", () => {
 					{ path: "/properties/name/description", keyword: "description", kind: "annotation", change: "removed" },
 				],
 				total: 2,
+				annotationEdits: ["removed"],
 			});
 		}),
 	);
@@ -458,8 +468,8 @@ describe("effected schema", () => {
 				seed: driftedSeed,
 			});
 			assert.lengthOf(stdoutCalls, 1);
-			const parsed = JSON.parse(stdoutCalls[0] as string) as { drift: { policy?: string } };
-			assert.strictEqual(parsed.drift.policy, "allow");
+			const parsed = JSON.parse(stdoutCalls[0] as string) as { drift: { override?: { drift?: string } } };
+			assert.strictEqual(parsed.drift.override?.drift, "open");
 			assert.isTrue(
 				err.some((line) => line.includes("--force") && line.includes("would be rewritten")),
 				report(err),
@@ -600,7 +610,7 @@ describe("effected schema", () => {
 					name: "test",
 					outputDir: "/repo/schemas",
 					baseUrl: "https://example.com/schemas",
-					schemas: { basic: { schema: Config, layout: "flat", published: true, versions: ["1.0"] } },
+					schemas: { basic: { schema: Config, layout: "flat", versions: ["1.0"] } },
 				}),
 			);
 			const checked = yield* runCli(schema("check"), { deps: uncataloged, seed: builtSeed });

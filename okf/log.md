@@ -38,6 +38,7 @@
 * Updated Git failure classification happens once, in one private function
 * Updated Testing standards
 * Updated The effected schema commands: build, check and validate
+* Updated effected.toml: the build config's tables, defaults and discovery
 
 ## 2026-11-28
 
