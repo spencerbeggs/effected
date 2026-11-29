@@ -1,5 +1,25 @@
 # @effected/app
 
+## 0.38.0
+
+### Breaking Changes
+
+- Requires `@effected/memfs` 0.29.0 (`peerDependencies`: `^0.29.0`), a breaking release from 0.28.0. A consumer still on 0.28.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- Requires `@effected/walker` 0.33.0 (`peerDependencies`: `^0.33.0`), a breaking release from 0.32.0. A consumer still on 0.32.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/memfs` to 0.29.0, `@effected/walker` to 0.33.0 in the same install as this release.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.32.0 | 0.33.0 |
+| @effected/memfs | dependency | updated | 0.28.0 | 0.29.0 |
+| @effected/store | dependency | updated | 0.25.1 | 0.25.1 |
+| @effected/walker | dependency | updated | 0.32.0 | 0.33.0 |
+| @effected/xdg | dependency | updated | 0.25.0 | 0.26.0 |
+
 ## 0.37.0
 
 ### Breaking Changes
