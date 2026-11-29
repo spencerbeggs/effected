@@ -1,5 +1,18 @@
 # @effected/cli
 
+## 0.33.1
+
+### Refactoring
+
+- `Fmt.durationWords` is now `@effected/kit`'s `DurationWords.format`. Its output and options are unchanged; the `RangeError` for a malformed option now starts with `DurationWords.format:` instead of `Fmt.durationWords:`.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/env | dependency | updated | 0.12.0 | 0.12.0 |
+| @effected/kit | dependency | updated | 0.14.0 | 0.15.0 |
+
 ## 0.33.0
 
 ### Features

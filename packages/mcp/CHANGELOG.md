@@ -1,5 +1,19 @@
 # @effected/mcp
 
+## 0.19.8
+
+### Bug Fixes
+
+- A tool refusal whose reason lacks terminal punctuation now ends it with a period before the remediation hint, instead of running the two together.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/engine | dependency | updated | 0.20.6 | 0.20.7 |
+| @effected/kit | dependency | updated | 0.14.0 | 0.15.0 |
+| @effected/mcp-kit | dependency | updated | 0.15.2 | 0.16.0 |
+
 ## 0.19.7
 
 ### Dependencies
