@@ -60,6 +60,7 @@ export {
 	GitmodulesEntry,
 	type GitmodulesParseError,
 } from "./Gitmodules.js";
+export { GitRef, type GitRefNameOptions, type GitRefProblem } from "./GitRef.js";
 export {
 	GitRemote,
 	type GitRemoteForm,
