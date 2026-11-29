@@ -29,7 +29,7 @@ export interface ConfigSource<A> {
 	 *
 	 * @remarks
 	 * Under a strategy that decodes after merging
-	 * ({@link (MergeStrategy:variable).overlay}), a file alone may not satisfy
+	 * (`MergeStrategy.overlay`), a file alone may not satisfy
 	 * the schema, so every source carries the one merged value instead.
 	 */
 	readonly value: A;
@@ -63,7 +63,7 @@ export interface MergeStrategy<A> {
 	 * Under `"each"` every file must satisfy the schema alone, so a file that
 	 * only narrows one key of a table another file declares fails with a
 	 * missing key. `"merged"` is what lets such a file exist:
-	 * {@link (MergeStrategy:variable).overlay} sets it. Under `"merged"` every
+	 * `MergeStrategy.overlay` sets it. Under `"merged"` every
 	 * `ConfigSource.value` handed to `resolve` is the one merged value, so
 	 * `resolve` sees the same value at every index.
 	 */
@@ -74,7 +74,7 @@ export interface MergeStrategy<A> {
 	 * `"lowest"` the lowest. Absent means `"highest"`; ignored under `"each"`.
 	 *
 	 * @remarks
-	 * Set through {@link (MergeStrategy:variable).overlay}'s
+	 * Set through `MergeStrategy.overlay`'s
 	 * {@link OverlayOptions.newKeys}, which documents what "has its parent
 	 * table" means for a nested key.
 	 */
@@ -82,7 +82,7 @@ export interface MergeStrategy<A> {
 }
 
 /**
- * Options for {@link (MergeStrategy:variable).overlay}.
+ * Options for `MergeStrategy.overlay`.
  *
  * @public
  */
@@ -181,7 +181,7 @@ export const MergeStrategy = {
 	 * The shape for a git-ignored `app.local.toml` beside a committed
 	 * `app.toml`: the local file may hold one key of a table the committed file
 	 * declares (`[checkouts.shared]` with only `access = "read"`), which
-	 * {@link (MergeStrategy:variable).layeredMerge} rejects because it decodes
+	 * `MergeStrategy.layeredMerge` rejects because it decodes
 	 * each file alone. Put the local resolver first;
 	 * `ConfigResolver.localOverlay` builds it from the committed file's
 	 * resolver.

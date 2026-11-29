@@ -5855,7 +5855,7 @@ export interface GitShape {
 	 * `cwd`, which is not `<cwd>/.git/info/exclude` in a linked worktree (it
 	 * is the common directory's) or a submodule (it is under the
 	 * superproject's `.git/modules/`). Reading it needs `FileSystem` and
-	 * `Path`, the only `Git` members whose `R` is not `never`; a failed read
+	 * `Path` (as do `infoExcludeAdd` and `submoduleState`); a failed read
 	 * is a `GitCommandError` with `detail`.
 	 *
 	 * @example

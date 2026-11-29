@@ -222,9 +222,8 @@ const inside = (path: Path.Path, root: string, relative: string): Effect.Effect<
  * empty config, ignore and ssh-config file). Compose the live layer with the fixture layer and one platform layer:
  *
  * The fixture's own spawns also remove git's repository variables (`GIT_DIR`, `GIT_INDEX_FILE` and the rest) from
- * the inherited environment, so a suite run from inside a git hook still builds its fixtures where it asked. The
- * `layer` cannot do the same for `Git`'s own spawns: run options add variables and never remove one, so a `Git`
- * member under the fixture layer still inherits a hook's `GIT_DIR`.
+ * the inherited environment, so a suite run from inside a git hook still builds its fixtures where it asked.
+ * `runOptions` and `layer` carry the same removal (`unset`) for `Git`'s own spawns.
  *
  * @example
  * ```ts

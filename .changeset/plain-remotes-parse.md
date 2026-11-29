@@ -16,10 +16,6 @@
 
 `GitRemote.identity` takes an optional second argument, so passing it point-free to a callback that supplies an index, such as `remotes.map(GitRemote.identity)`, no longer type-checks. Wrap it: `remotes.map((remote) => GitRemote.identity(remote))`. `Option.flatMap(GitRemote.parse(text), GitRemote.identity)` still works.
 
-### TLS failures no longer carry an access reason
-
-A failure caused by a broken certificate is no longer tagged `access: "unreachable"` on `GitCommandError`, so it stays a visible error rather than reading as an offline remote.
-
 ## Features
 
 ### Repository keys from shorthand and scheme-less text
@@ -64,7 +60,7 @@ GitRemote.parseIdentity("owner/name/", { defaultHost: "github.com", strict: true
 - `sparseCheckoutList(cwd)`, answering a `SparseCheckoutState`; sparse checkout off is `{ enabled: false, cone: false, patterns: [] }`, not a failure.
 - `submoduleAdd` takes `branch` and `name` options.
 
-The network members (`clone`, `fetch`, `lsRemote`, `submoduleAdd` and the rest) classify an authentication, not-found or unreachable failure as `GitCommandError.access` (`"authentication"`, `"not-found"` or `"unreachable"`), and none of them prompt for credentials.
+The network members (`clone`, `fetch`, `lsRemote`, `submoduleAdd` and the rest) classify an authentication, not-found or unreachable failure as `GitCommandError.access` (`"authentication"`, `"not-found"` or `"unreachable"`), and none of them prompt for credentials. A TLS failure (a broken certificate or an intercepting proxy) carries no `access`, so it stays a visible error rather than reading as an offline remote.
 
 ```ts
 import { Git } from "@effected/git";
