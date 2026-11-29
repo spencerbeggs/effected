@@ -1,0 +1,169 @@
+// The scripted half of the read additions okfit asked for: the missing `config.worktree` degrade, `ignoredFiles`,
+// `gitDir`, cone-mode canonical patterns and `GitCommandError.refusal`. Real git runs these in
+// `integration/GitReadSurface.int.test.ts`.
+
+import { assert, describe, it } from "@effect/vitest";
+import { ConfigProvider, Effect, Schema } from "effect";
+import type { GitShape } from "../src/Git.js";
+import { Git, GitCommandError, NotARepositoryError } from "../src/Git.js";
+import type { ScriptResult } from "./fixtures.js";
+import { GitOverMemory, scripted } from "./fixtures.js";
+
+const cwd = "/repo";
+
+const run = <A, E>(f: (git: GitShape) => Effect.Effect<A, E>, byArgs: (args: ReadonlyArray<string>) => ScriptResult) =>
+	Effect.flatMap(Git, f).pipe(
+		Effect.provide(GitOverMemory),
+		Effect.provide(scripted(byArgs)),
+		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
+	);
+
+const MISSING_WORKTREE_CONFIG = {
+	exit: 128,
+	stderr: "fatal: unable to read config file '.git/config.worktree': No such file or directory\n",
+};
+
+describe("configList", () => {
+	it.effect("a worktree-scope read with no config.worktree yet is the empty list", () =>
+		Effect.gen(function* () {
+			const entries = yield* run(
+				(git) => git.configList(cwd, { scope: "worktree" }),
+				() => MISSING_WORKTREE_CONFIG,
+			);
+			assert.deepStrictEqual(entries, []);
+		}),
+	);
+
+	it.effect("control: the same stderr on another scope, and another 128 on the worktree scope, still fail", () =>
+		Effect.gen(function* () {
+			const local = yield* Effect.flip(
+				run(
+					(git) => git.configList(cwd, { scope: "local" }),
+					() => MISSING_WORKTREE_CONFIG,
+				),
+			);
+			assert.instanceOf(local, GitCommandError);
+			const other = yield* Effect.flip(
+				run(
+					(git) => git.configList(cwd, { scope: "worktree" }),
+					() => ({ exit: 128, stderr: "fatal: unable to read config file '.git/config': Permission denied\n" }),
+				),
+			);
+			assert.instanceOf(other, GitCommandError);
+		}),
+	);
+});
+
+describe("ignoredFiles", () => {
+	it.effect("lists the NUL-separated ignored paths, with the flags the options choose", () =>
+		Effect.gen(function* () {
+			const seen: Array<ReadonlyArray<string>> = [];
+			const record = (args: ReadonlyArray<string>) => {
+				seen.push(args);
+				return { stdout: "a.log\0dist/\0" };
+			};
+			const listed = yield* run((git) => git.ignoredFiles(cwd, { directory: true }), record);
+			yield* run((git) => git.ignoredFiles(cwd, { relative: true }), record);
+			assert.deepStrictEqual(listed, ["a.log", "dist/"]);
+			assert.deepStrictEqual(seen, [
+				["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--directory", "--full-name"],
+				["ls-files", "--others", "--ignored", "--exclude-standard", "-z"],
+			]);
+		}),
+	);
+});
+
+describe("gitDir", () => {
+	it.effect("answers git's path with only the terminating newline removed", () =>
+		Effect.gen(function* () {
+			const dir = yield* run(
+				(git) => git.gitDir(cwd),
+				(args) =>
+					args[0] === "rev-parse" && args[1] === "--absolute-git-dir"
+						? { stdout: "/repo/.git/worktrees/b \n" }
+						: { exit: 99 },
+			);
+			assert.strictEqual(dir, "/repo/.git/worktrees/b ");
+		}),
+	);
+
+	it.effect("outside a repository is NotARepositoryError; an answer that is not one line is a GitCommandError", () =>
+		Effect.gen(function* () {
+			const outside = yield* Effect.flip(
+				run(
+					(git) => git.gitDir(cwd),
+					() => ({ exit: 128, stderr: "fatal: not a git repository (or any of the parent directories): .git\n" }),
+				),
+			);
+			assert.instanceOf(outside, NotARepositoryError);
+			const garbled = yield* Effect.flip(
+				run(
+					(git) => git.gitDir(cwd),
+					() => ({ stdout: "a\nb\n" }),
+				),
+			);
+			assert.instanceOf(garbled, GitCommandError);
+		}),
+	);
+});
+
+describe("sparseCheckoutList", () => {
+	const list = (patterns: string) =>
+		run(
+			(git) => git.sparseCheckoutList(cwd),
+			(args) => (args[0] === "sparse-checkout" ? { stdout: patterns } : { exit: 1 }),
+		);
+
+	it.effect("cone mode is canonical: trailing slashes removed, duplicates dropped, sorted", () =>
+		Effect.gen(function* () {
+			const state = yield* list("src/\ndocs\nsrc\na b/\n");
+			assert.isTrue(state.cone);
+			assert.deepStrictEqual(state.patterns, ["a b", "docs", "src"]);
+		}),
+	);
+});
+
+describe("GitCommandError.refusal", () => {
+	const error = (stderr: string) =>
+		GitCommandError.make({ kind: "failed", args: ["fetch"], cwd, stderr, exitCode: 128 });
+
+	it("is the last fatal:, error: or ssh: line, prefix included", () => {
+		assert.strictEqual(
+			error("hint: something\nerror: pathspec 'x' did not match\nfatal: bad object x\n").refusal,
+			"fatal: bad object x",
+		);
+		assert.strictEqual(error("warning: a\r\nerror: b\r\n").refusal, "error: b");
+	});
+
+	it("passes over git's transport trailers to the line that says why", () => {
+		assert.strictEqual(
+			error(
+				"ssh: Could not resolve hostname nope: nodename nor servname provided\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\n",
+			).refusal,
+			"ssh: Could not resolve hostname nope: nodename nor servname provided",
+		);
+		// A trailer alone is still the answer.
+		assert.strictEqual(
+			error("fatal: the remote end hung up unexpectedly\n").refusal,
+			"fatal: the remote end hung up unexpectedly",
+		);
+	});
+
+	it("is undefined with no such line, never picks a remote: line, and is not part of the encoded error", () => {
+		assert.isUndefined(error("").refusal);
+		assert.isUndefined(error("remote: fatal: denied\n").refusal);
+		const encoded = Schema.encodeSync(GitCommandError)(error("fatal: x\n"));
+		assert.isFalse("refusal" in encoded);
+	});
+
+	it("reads the masked stderr: a credential never reaches it", () => {
+		const masked = GitCommandError.make({
+			kind: "failed",
+			args: ["fetch"],
+			cwd,
+			stderr: "fatal: unable to access 'https://<redacted>@example.com/r.git/': Could not resolve host\n",
+		});
+		assert.notInclude(masked.refusal ?? "", "tok");
+		assert.include(masked.refusal ?? "", "<redacted>@");
+	});
+});

@@ -13,7 +13,7 @@ import type { GitShape } from "@effected/git";
 import { Git, GitCommandError } from "@effected/git";
 import type { GitHubClientShape } from "@effected/github";
 import { GitHubClient, GitHubError } from "@effected/github";
-import type { Duration } from "effect";
+import type { Duration, FileSystem, Path } from "effect";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Option, Redacted, Schedule } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment } from "../../src/ActionEnvironment.js";
@@ -164,7 +164,7 @@ const workspace = async (): Promise<Workspace> => {
 };
 
 interface Faults {
-	readonly git?: Layer.Layer<Git, never, ChildProcessSpawner.ChildProcessSpawner>;
+	readonly git?: Layer.Layer<Git, never, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path>;
 	readonly state?: Layer.Layer<ActionState>;
 	/** The client built from the checkout's own token; the object format lookup answers 404 by default. */
 	readonly api?: Partial<GitHubClientShape>;
@@ -235,7 +235,11 @@ const checkout = (w: Workspace, options: CheckoutOptions, faults: Faults = {}) =
 	);
 
 /** The real `Git`, except that writing the first `includeIf` entry fails: after the credentials file exists. */
-const includeIfFails: Layer.Layer<Git, never, ChildProcessSpawner.ChildProcessSpawner> = Layer.effect(
+const includeIfFails: Layer.Layer<
+	Git,
+	never,
+	ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+> = Layer.effect(
 	Git,
 	Effect.map(
 		Git.useSync((git) => git),
@@ -563,7 +567,7 @@ const RunOptions = Context.Reference<{ readonly timeout?: Duration.Input }>("@ef
 /** The real `Git`, recording the timeout in force for a few of its non-network members. */
 const recordingTimeouts = (
 	seen: Map<string, Duration.Input | undefined>,
-): Layer.Layer<Git, never, ChildProcessSpawner.ChildProcessSpawner> =>
+): Layer.Layer<Git, never, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path> =>
 	Layer.effect(
 		Git,
 		Effect.map(

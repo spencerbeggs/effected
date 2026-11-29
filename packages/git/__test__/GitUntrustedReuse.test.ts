@@ -28,9 +28,10 @@ const builtEntries = (): ReadonlyMap<string, boolean> => {
 	const block = source.slice(start + "\treturn {\n".length, source.indexOf("\n\t};\n};", start));
 	const entries = new Map<string, boolean>();
 	for (const line of block.split("\n")) {
-		const match = /^\t\t(\w+)(?:: mutating\((\w+)\))?,$/.exec(line);
+		// `withPlatform(...)` only provides the platform services; `mutating(...)` is the classification read here.
+		const match = /^\t\t(\w+)(?:: (mutating\()?(?:withPlatform\()?(\w+)\)?\)?)?,$/.exec(line);
 		assert.isNotNull(match, `unrecognised shape entry: ${line}`);
-		if (match?.[2] !== undefined) assert.strictEqual(match[2], match[1]);
+		if (match?.[3] !== undefined) assert.strictEqual(match[3], match[1]);
 		entries.set(match?.[1] ?? "", match?.[2] !== undefined);
 	}
 	return entries;
@@ -41,7 +42,7 @@ describe("untrusted reuse wiring", () => {
 		const members = shapeMembers();
 		const entries = builtEntries();
 		// A walk that found nothing would pass the comparison below.
-		assert.strictEqual(members.size, 95);
+		assert.strictEqual(members.size, 97);
 		assert.isAbove([...members.values()].filter(Boolean).length, 40);
 		assert.deepStrictEqual(new Map([...entries].sort()), new Map([...members].sort()));
 	});

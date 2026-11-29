@@ -307,8 +307,8 @@ describe("GitRemote.parseIdentity — round trip and totality, generated", () =>
 				return want === undefined ? Option.isNone(id) : Option.isSome(id) && id.value === want;
 			};
 			// Shorthand is exactly owner/name. Strict forgives ONE trailing `/` on a
-			// URL or scp form only: never on scheme-less or shorthand text, never a
-			// second one, and never a `//` or a second `.git` anywhere.
+			// URL or scp form and on scheme-less host/path text: never on shorthand,
+			// never a second one, and never a `//` or a second `.git` anywhere.
 			return (
 				texts.every((text) => is(text, expected)) &&
 				is(path, path.split("/").length === 2 ? expected : undefined) &&
@@ -317,7 +317,9 @@ describe("GitRemote.parseIdentity — round trip and totality, generated", () =>
 				is(`git@${h}:${path}/`, expected) &&
 				is(`ssh://git@${h}:2222/${path}//`, undefined) &&
 				is(`git@${h}:${path}//`, undefined) &&
-				is(`${h}/${path}/`, undefined) &&
+				is(`${h}/${path}/`, expected) &&
+				is(`${h}/${path}.git/`, expected) &&
+				is(`${h}/${path}//`, undefined) &&
 				is(`${path}/`, undefined) &&
 				is(`https://${h}//${path}`, undefined) &&
 				is(`https://${h}/${path}.git.git`, undefined)

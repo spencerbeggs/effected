@@ -279,6 +279,75 @@ const makeRecorder = (): GitRecorder => {
 };
 
 /**
+ * Replacement members for `GitFixture.faults`, keyed by `GitShape` member: each handler receives the member it
+ * replaces (`original`) and the call's arguments, and returns what the member returns. Members with no handler are
+ * left as they are.
+ *
+ * @remarks
+ * A handler decides the call's whole outcome: call `original` to delegate, wrap it to delay or race it, or ignore it
+ * to fail or answer without git. Its result must have the member's own type, so a fault can fail only with an error
+ * the member already declares.
+ *
+ * @public
+ */
+export type GitFaultHandlers = {
+	readonly [K in keyof GitShape]?: GitShape[K] extends (...args: infer A) => infer R
+		? (original: GitShape[K], ...args: A) => R
+		: never;
+};
+
+/**
+ * A `Git` service with chosen members replaced by fault handlers, built by `GitFixture.faults`.
+ *
+ * @remarks
+ * Provide `layer` at the OUTERMOST point, over the `Git` layer the program uses, as with `GitRecorder`: layers
+ * memoize, so a nested `Effect.provide` inside code that already built a service over `Git` reuses that instance,
+ * which captured the unfaulted `Git`, and the fault never fires. Pair a fault test with an assertion that the fault
+ * ran (a counter in the handler, or a recorder over the faulted layer) so an unwired fault fails the test instead of
+ * passing it.
+ *
+ * @public
+ */
+export interface GitFaults {
+	/**
+	 * `inner` with each handled member replaced, for a hand-built service:
+	 * `Layer.succeed(Git, faults.wrap(Git.makeTest({ ... })))`. Every other member is `inner`'s own. Throws when a
+	 * handler names a member `inner` does not have, a wiring mistake.
+	 */
+	readonly wrap: (inner: GitShape) => GitShape;
+	/**
+	 * `Git` with the faults applied to the `Git` it is given: `faults.layer.pipe(Layer.provide(Git.layer))`. A layer
+	 * value bound once per `faults(...)` call.
+	 */
+	readonly layer: Layer.Layer<GitService, never, GitService>;
+}
+
+const makeFaults = (handlers: GitFaultHandlers): GitFaults => {
+	const wrap = (inner: GitShape): GitShape => {
+		const wrapped: Record<string, unknown> = { ...inner };
+		// Erased to one shape: each handler is typed against its own member, which the loop cannot express.
+		const entries = Object.entries(handlers) as ReadonlyArray<
+			readonly [
+				string,
+				((original: unknown, ...args: ReadonlyArray<unknown>) => Effect.Effect<unknown, unknown, unknown>) | undefined,
+			]
+		>;
+		for (const [member, handler] of entries) {
+			if (handler === undefined) continue;
+			const original: unknown = Reflect.get(inner, member);
+			if (typeof original !== "function" || typeof handler !== "function") {
+				throw new TypeError(`GitFixture.faults: ${member} is not a Git member, or its handler is not a function`);
+			}
+			// Suspended so the handler runs when the call's effect runs, as the member itself would.
+			wrapped[member] = (...args: ReadonlyArray<unknown>) => Effect.suspend(() => handler(original, ...args));
+		}
+		// `inner`'s members, with each handled one replaced by a function of the same signature.
+		return wrapped as unknown as GitShape;
+	};
+	return { wrap, layer: Layer.effect(Git, Effect.map(Effect.service(Git), wrap)) };
+};
+
+/**
  * Options for `GitFixture.recordSpawns`.
  *
  * @public
@@ -571,6 +640,42 @@ export class GitFixture {
 	 * ```
 	 */
 	static readonly recorder: () => GitRecorder = makeRecorder;
+
+	/**
+	 * A `Git` service with chosen members replaced: each handler receives the original member and the call's
+	 * arguments, so a test can make one member slow, racy or failing while every other member runs for real. Each call
+	 * to `faults(...)` builds its own layer.
+	 *
+	 * @remarks
+	 * Provide the layer at the outermost composition, over the `Git` layer itself, for the reason `GitFaults` gives.
+	 * It composes with a recorder over it, which records the calls the program made, faulted or not:
+	 * `recorder.layer.pipe(Layer.provide(faults.layer), Layer.provide(Git.layer))`.
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Effect, Layer } from "effect";
+	 *
+	 * let checked = 0;
+	 * const faults = GitFixture.faults({
+	 *   // The ref vanishes between the program's check and its use: answer "absent" from the first check on.
+	 *   refExists: () =>
+	 *     Effect.sync(() => {
+	 *       checked++;
+	 *       return false;
+	 *     }),
+	 *   // Every other member, and this one's real work, run against the live Git.
+	 *   currentBranch: (original, cwd) => Effect.andThen(Effect.yieldNow, original(cwd)),
+	 * });
+	 * const TestLayer = Layer.mergeAll(faults.layer.pipe(Layer.provide(Git.layer)), GitFixture.layer).pipe(
+	 *   Layer.provideMerge(NodeServices.layer),
+	 * );
+	 * // run the program under TestLayer, then assert checked > 0 beside the program's own outcome.
+	 * ```
+	 */
+	static readonly faults: (handlers: GitFaultHandlers) => GitFaults = makeFaults;
 
 	/**
 	 * Runs `git <args>` in `cwd` under `GitFixture.env` and returns its stdout without the trailing newline, failing

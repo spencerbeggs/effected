@@ -10,6 +10,8 @@
  */
 export {
 	type GitCall,
+	type GitFaultHandlers,
+	type GitFaults,
 	GitFixture,
 	GitFixtureError,
 	type GitRecorder,

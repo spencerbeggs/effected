@@ -22,7 +22,14 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import type { GitShape } from "../../src/Git.js";
-import { Git, GitCommandError, OperationInProgressError, UnknownRefError } from "../../src/Git.js";
+import {
+	FollowStateFetched,
+	FollowStateUnfetched,
+	Git,
+	GitCommandError,
+	OperationInProgressError,
+	UnknownRefError,
+} from "../../src/Git.js";
 
 // No GIT_ALLOW_PROTOCOL: it would override the protocol.<name>.allow config the
 // ext:: tests depend on, so it is removed from every spawn's inherited environment.
@@ -437,7 +444,7 @@ describe("followState", () => {
 			const sub = pinnedSubmodule("default");
 			const state = yield* run((git) => git.followState(sub));
 			assert.deepStrictEqual(
-				Option.map(state, (s) => [s.following, s.ahead, s.behind]),
+				Option.map(state, (s) => (s.fetched ? [s.following, s.ahead, s.behind] : [s.following])),
 				Option.some(["main", 0, 1]),
 			);
 		}),
@@ -451,7 +458,7 @@ describe("followState", () => {
 				raw(sub, ["remote", "set-head", "origin", "-d"]);
 				const online = yield* run((git) => git.followState(sub));
 				assert.deepStrictEqual(
-					Option.map(online, (s) => [s.following, s.behind]),
+					Option.map(online, (s) => (s.fetched ? [s.following, s.behind] : [s.following])),
 					Option.some(["main", 1]),
 				);
 				const offline = yield* run((git) => git.followState(sub, { offline: true }));
@@ -472,12 +479,35 @@ describe("followState", () => {
 		}),
 	);
 
-	it.effect("an explicit branch never fetched is an UnknownRefError", () =>
+	it.effect("an explicit branch never fetched is fetched: false, naming the branch, with no counts", () =>
 		Effect.gen(function* () {
 			const sub = pinnedSubmodule("branch");
-			const error = yield* Effect.flip(run((git) => git.followState(sub, { branch: "feature" })));
+			const state = yield* run((git) => git.followState(sub, { branch: "feature" }));
+			assert.deepStrictEqual(state, Option.some(FollowStateUnfetched.make({ following: "feature" })));
+			assert.isTrue(Option.isSome(state) && !("ahead" in state.value));
+		}),
+	);
+
+	it.effect("once the branch's tracking ref exists, the same call answers fetched: true with counts", () =>
+		Effect.gen(function* () {
+			const sub = pinnedSubmodule("branch-fetched");
+			raw(sub, ["update-ref", "refs/remotes/origin/feature", "HEAD"]);
+			const state = yield* run((git) => git.followState(sub, { branch: "feature" }));
+			assert.deepStrictEqual(
+				state,
+				Option.some(FollowStateFetched.make({ following: "feature", ahead: 0, behind: 0 })),
+			);
+		}),
+	);
+
+	it.effect("an unborn HEAD beside an existing tracking ref is still an UnknownRefError", () =>
+		Effect.gen(function* () {
+			const dir = join(root, `follow-unborn-${++counter}`);
+			mkdirSync(dir);
+			raw(dir, ["init", "-q"]);
+			raw(dir, ["fetch", "-q", lib, "main:refs/remotes/origin/main"]);
+			const error = yield* Effect.flip(run((git) => git.followState(dir, { branch: "main" })));
 			assert.instanceOf(error, UnknownRefError);
-			assert.include(error.ref, "refs/remotes/origin/feature");
 		}),
 	);
 });

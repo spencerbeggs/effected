@@ -3,6 +3,7 @@ import { ConfigProvider, Duration, Effect, Fiber, Layer, Sink, Stream } from "ef
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { Git, GitCommandError } from "../src/Git.js";
+import { GitOverMemory } from "./fixtures.js";
 
 const cwd = "/repo";
 
@@ -44,7 +45,7 @@ const provide = <A, E>(
 	ambient: Record<string, string> = {},
 ) =>
 	program.pipe(
-		Effect.provide(Git.layer),
+		Effect.provide(GitOverMemory),
 		Effect.provide(layer),
 		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(ambient))),
 	);

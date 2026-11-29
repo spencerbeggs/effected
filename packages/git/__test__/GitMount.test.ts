@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import { ConfigProvider, Effect, Layer, Sink, Stream } from "effect";
+import type { FileSystem } from "effect";
+import { ConfigProvider, Effect, Layer, Path, Sink, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { GitShape } from "../src/Git.js";
 import {
@@ -13,7 +14,7 @@ import {
 	UnknownRefError,
 } from "../src/Git.js";
 import type { ScriptResult } from "./fixtures.js";
-import { scripted } from "./fixtures.js";
+import { GitOverMemory, scripted } from "./fixtures.js";
 
 // The members okfit's `bundles mount` builds on: clone, aheadBehind, the
 // info/exclude pair, sparseCheckoutList, sparseCheckoutSet's result, the
@@ -29,10 +30,18 @@ const isSshProbe = (args: ReadonlyArray<string>): boolean =>
 	args[1] === "--get" &&
 	(args[2] === "core.sshCommand" || args[2] === "ssh.variant");
 
-/** Runs `program` against `Git.layer` over a scripted spawner, the ssh probes answered "unset". */
-const run = <A, E, R>(program: Effect.Effect<A, E, R>, byArgs: (args: ReadonlyArray<string>) => ScriptResult) =>
+/**
+ * Runs `program` against `Git.layer` over a scripted spawner, the ssh probes answered "unset". `volume` is the
+ * `FileSystem` the layer is BUILT with (an empty memfs by default): `Git.layer` resolves it at construction, so a
+ * seeded volume reaches the file-reading members only through here, never through a provide around the call.
+ */
+const run = <A, E, R>(
+	program: Effect.Effect<A, E, R>,
+	byArgs: (args: ReadonlyArray<string>) => ScriptResult,
+	volume: Layer.Layer<FileSystem.FileSystem> = MemoryFileSystem.layer,
+) =>
 	program.pipe(
-		Effect.provide(Git.layer),
+		Effect.provide(Git.layer.pipe(Layer.provide(Layer.mergeAll(volume, Path.layer)))),
 		Effect.provide(scripted((args) => (isSshProbe(args) ? { exit: 1 } : byArgs(args)))),
 		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
 	);
@@ -368,7 +377,7 @@ describe("never prompts", () => {
 					}),
 				);
 				yield* call(member).pipe(
-					Effect.provide(Git.layer),
+					Effect.provide(GitOverMemory),
 					Effect.provide(recording),
 					Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
 					Effect.ignore,
@@ -477,7 +486,8 @@ describe("sparseCheckoutList", () => {
 					args[0] === "sparse-checkout" ? { stdout: "/a/\n!x\n" } : { stdout: `${value}\n` },
 				);
 				assert.strictEqual(state.cone, cone, value);
-				assert.deepStrictEqual(state.patterns, ["/a/", "!x"]);
+				// Pattern mode keeps file order and spelling; cone mode is canonical (sorted, no trailing slash).
+				assert.deepStrictEqual(state.patterns, cone ? ["!x", "/a"] : ["/a/", "!x"], value);
 			}
 		}),
 	);
@@ -589,7 +599,8 @@ describe("info/exclude", () => {
 			const patterns = yield* run(
 				call((git) => git.infoExcludeList(cwd)),
 				gitPath(".git/info/exclude"),
-			).pipe(Effect.provide(handle.layer));
+				handle.layer,
+			);
 			assert.deepStrictEqual(patterns, []);
 		}),
 	);
@@ -603,7 +614,8 @@ describe("info/exclude", () => {
 			const patterns = yield* run(
 				call((git) => git.infoExcludeList(cwd)),
 				gitPath(".git/info/exclude"),
-			).pipe(Effect.provide(handle.layer));
+				handle.layer,
+			);
 			assert.deepStrictEqual(patterns, ["*.log", "  lead", "last"]);
 		}),
 	);
@@ -617,11 +629,13 @@ describe("info/exclude", () => {
 			const relative = yield* run(
 				call((git) => git.infoExcludeList("/repo/sub")),
 				gitPath("../.git/info/exclude"),
-			).pipe(Effect.provide(handle.layer));
+				handle.layer,
+			);
 			const absolute = yield* run(
 				call((git) => git.infoExcludeList("/super/m")),
 				gitPath("/super/.git/modules/m/info/exclude"),
-			).pipe(Effect.provide(handle.layer));
+				handle.layer,
+			);
 			assert.deepStrictEqual([relative, absolute], [["relative"], ["absolute"]]);
 		}),
 	);
@@ -632,7 +646,8 @@ describe("info/exclude", () => {
 			const add = run(
 				call((git) => git.infoExcludeAdd(cwd, "vendor/docs/")),
 				gitPath(".git/info/exclude"),
-			).pipe(Effect.provide(handle.layer));
+				handle.layer,
+			);
 			assert.isTrue(yield* add);
 			assert.strictEqual(handle.volume.text("/repo/.git/info/exclude"), "vendor/docs/\n");
 			assert.isFalse(yield* add);
@@ -653,7 +668,8 @@ describe("info/exclude", () => {
 				const added = yield* run(
 					call((git) => git.infoExcludeAdd(cwd, "vendor/")),
 					gitPath(".git/info/exclude"),
-				).pipe(Effect.provide(handle.layer));
+					handle.layer,
+				);
 				assert.isTrue(added, JSON.stringify(before));
 				// Bytes, not `volume.text`: its decoder drops a leading byte order mark.
 				const bytes = handle.volume.bytes("/repo/.git/info/exclude");
@@ -675,7 +691,8 @@ describe("info/exclude", () => {
 				const result = yield* run(
 					call((git) => git.infoExcludeAdd(cwd, "vendor/")),
 					gitPath(".git/info/exclude"),
-				).pipe(Effect.provide(handle.layer));
+					handle.layer,
+				);
 				assert.strictEqual(result, added, JSON.stringify(before));
 			}
 		}),
@@ -689,7 +706,8 @@ describe("info/exclude", () => {
 					run(
 						call((git) => git.infoExcludeAdd(cwd, pattern)),
 						neverSpawn,
-					).pipe(Effect.provide(handle.layer)),
+						handle.layer,
+					),
 				);
 				assert.instanceOf(error, GitCommandError, JSON.stringify(pattern));
 				assert.strictEqual(error.kind, "refused");
@@ -704,7 +722,8 @@ describe("info/exclude", () => {
 				run(
 					call((git) => git.infoExcludeList(cwd)),
 					gitPath(".git/info/exclude"),
-				).pipe(Effect.provide(handle.layer)),
+					handle.layer,
+				),
 			);
 			assert.instanceOf(unreadable, GitCommandError);
 			assert.include(unreadable.detail ?? "", "/repo/.git/info/exclude");
@@ -712,7 +731,8 @@ describe("info/exclude", () => {
 				run(
 					call((git) => git.infoExcludeList(cwd)),
 					() => ({ exit: 128, stderr: "fatal: not a git repository\n" }),
-				).pipe(Effect.provide(handle.layer)),
+					handle.layer,
+				),
 			);
 			assert.instanceOf(outside, NotARepositoryError);
 		}),

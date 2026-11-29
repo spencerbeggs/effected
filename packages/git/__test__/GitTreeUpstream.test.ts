@@ -3,14 +3,14 @@ import { ConfigProvider, Effect, Option } from "effect";
 import { Git, GitCommandError, NotARepositoryError, TreeIdentity, UpstreamBranch } from "../src/Git.js";
 import { GitCommand } from "../src/GitCommand.js";
 import type { ScriptResult } from "./fixtures.js";
-import { scripted } from "./fixtures.js";
+import { GitOverMemory, scripted } from "./fixtures.js";
 
 const cwd = "/repo";
 
 /** Runs `program` against `Git.layer` over a scripted spawner, with an empty ConfigProvider (no host env). */
 const run = <A, E>(program: Effect.Effect<A, E, Git>, byArgs: (args: ReadonlyArray<string>) => ScriptResult) =>
 	program.pipe(
-		Effect.provide(Git.layer),
+		Effect.provide(GitOverMemory),
 		Effect.provide(scripted(byArgs)),
 		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
 	);

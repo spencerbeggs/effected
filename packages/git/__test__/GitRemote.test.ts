@@ -588,9 +588,9 @@ describe("GitRemote.parseIdentity", () => {
 			"owner/",
 			"owner/name/",
 			"owner/name//",
-			"example.com/a/b/",
-			"github.com/owner/name/",
-			"[::1]/a/b/",
+			"example.com/a/b//",
+			"github.com/owner/name//",
+			"[::1]/a/b//",
 			"https://example.com/a/b//",
 			"git@example.com:a/b//",
 			"https://example.com/a",
@@ -627,6 +627,12 @@ describe("GitRemote.parseIdentity", () => {
 			["https://github.com/a/b.git/", "github.com/a/b"],
 			["git@github.com:a/b/", "github.com/a/b"],
 			["ssh://git@example.com:2222/Foo/Bar/", "example.com/foo/bar"],
+			// One trailing `/` on scheme-less host/path text: the key's own spelling
+			// plus a slash (okfit round 3, item 5).
+			["example.com/a/b/", "example.com/a/b"],
+			["github.com/owner/name/", "github.com/owner/name"],
+			["github.com/owner/name.git/", "github.com/owner/name"],
+			["[::1]/a/b/", "[::1]/a/b"],
 		];
 		for (const [text, expected] of rows) {
 			assert.deepStrictEqual(key(text, okfit), expected === undefined ? Option.none() : Option.some(expected), text);
@@ -695,9 +701,26 @@ describe("GitRemote.parseIdentity", () => {
 	});
 
 	it("applies strict and minSegments to scheme-less and bracketed text", () => {
-		for (const text of ["example.com//a/b", "example.com/a/b/", "[::1]//a/b", "[::1]/a/b.git.git", "example.com/a"]) {
+		for (const text of [
+			"example.com//a/b",
+			"example.com/a/b//",
+			"example.com/a//b/",
+			"example.com/a/b/.git",
+			"[::1]//a/b",
+			"[::1]/a/b//",
+			"[::1]/a/b.git.git",
+			"[::1]/a/b.git.git/",
+			"example.com/a",
+			"example.com/a/",
+		]) {
 			assert.isTrue(Option.isNone(key(text, { strict: true, minSegments: 2 })), text);
 		}
+		// Exactly one trailing `/` is forgiven on scheme-less host/path text, as on
+		// a URL or scp form; shorthand keeps refusing it.
+		assert.deepStrictEqual(key("example.com/a/b/", { strict: true }), Option.some("example.com/a/b"));
+		assert.deepStrictEqual(key("example.com/a/b.git/", { strict: true }), Option.some("example.com/a/b"));
+		assert.deepStrictEqual(key("[::1]/a/b/", { strict: true, minSegments: 2 }), Option.some("[::1]/a/b"));
+		assert.isTrue(Option.isNone(key("owner/name/", { defaultHost: "github.com", strict: true })));
 		assert.deepStrictEqual(key("example.com/a/b.git", { strict: true }), Option.some("example.com/a/b"));
 		assert.deepStrictEqual(key("[::1]/a/b", { strict: true, minSegments: 2 }), Option.some("[::1]/a/b"));
 		// Without strict, the same text normalises as before.

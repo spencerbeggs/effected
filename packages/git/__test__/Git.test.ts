@@ -24,7 +24,7 @@ import {
 	WorktreeEntry,
 } from "../src/Git.js";
 import type { ScriptResult } from "./fixtures.js";
-import { scripted } from "./fixtures.js";
+import { GitOverMemory, scripted } from "./fixtures.js";
 
 const cwd = "/repo";
 
@@ -40,7 +40,7 @@ const cwd = "/repo";
  */
 const run = <A, E>(program: Effect.Effect<A, E, Git>, byArgs: (args: ReadonlyArray<string>) => ScriptResult) =>
 	program.pipe(
-		Effect.provide(Git.layer),
+		Effect.provide(GitOverMemory),
 		Effect.provide(scripted(withoutSshProbe(byArgs))),
 		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
 	);
@@ -1015,7 +1015,7 @@ describe("Git", () => {
 					}),
 				);
 				yield* program.pipe(
-					Effect.provide(Git.layer),
+					Effect.provide(GitOverMemory),
 					Effect.provide(recording),
 					Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
 				);
@@ -3227,12 +3227,44 @@ describe("Git — remaining tiers (round 2)", () => {
 				});
 				const gitlink = "3a65aa2fd529914855a65806f87d44f8cb158079";
 				const blob = "78981922613b2afb6025042ff6bd878ac1994e85";
-				const output = `100644 ${blob} 0\tfile with space.txt\0` + `160000 ${gitlink} 0\t.repos/effect\0`;
+				const output = `H 100644 ${blob} 0\tfile with space.txt\0` + `H 160000 ${gitlink} 0\t.repos/effect\0`;
 				const result = yield* run(program, () => ({ stdout: output, exit: 0 }));
 				assert.deepStrictEqual(result, [
 					LsFilesEntry.make({ mode: "100644", oid: blob, stage: 0, path: "file with space.txt" }),
 					LsFilesEntry.make({ mode: "160000", oid: gitlink, stage: 0, path: ".repos/effect" }),
 				]);
+			}),
+		);
+
+		it.effect("lsFiles reads the -v tag: S is skip-worktree, lower case is assume-unchanged, M is unmerged", () =>
+			Effect.gen(function* () {
+				const program = Effect.gen(function* () {
+					const git = yield* Git;
+					return yield* git.lsFiles(cwd);
+				});
+				const blob = "78981922613b2afb6025042ff6bd878ac1994e85";
+				const seen: Array<ReadonlyArray<string>> = [];
+				const output = ["H", "S", "h", "s", "M"].map(
+					(tag, index) => `${tag} 100644 ${blob} ${tag === "M" ? 2 : 0}\tf${index}\0`,
+				);
+				const result = yield* run(program, (args) => {
+					seen.push(args);
+					return { stdout: output.join(""), exit: 0 };
+				});
+				assert.deepStrictEqual(seen, [["ls-files", "--stage", "-v", "-z"]]);
+				assert.deepStrictEqual(
+					result.map((entry) => [entry.path, entry.skipWorktree, entry.assumeUnchanged, entry.stage]),
+					[
+						["f0", false, false, 0],
+						["f1", true, false, 0],
+						["f2", false, true, 0],
+						["f3", true, true, 0],
+						["f4", false, false, 2],
+					],
+				);
+				// The constructor defaults both flags, so a double built without them reads as unflagged.
+				const plain = LsFilesEntry.make({ mode: "100644", oid: blob, stage: 0, path: "f0" });
+				assert.deepStrictEqual([plain.skipWorktree, plain.assumeUnchanged], [false, false]);
 			}),
 		);
 
@@ -3243,7 +3275,7 @@ describe("Git — remaining tiers (round 2)", () => {
 					return yield* git.lsFiles(cwd);
 				});
 				const blob = "78981922613b2afb6025042ff6bd878ac1994e85";
-				const result = yield* run(program, () => ({ stdout: `100644 ${blob} 0\tline\none.txt\0`, exit: 0 }));
+				const result = yield* run(program, () => ({ stdout: `H 100644 ${blob} 0\tline\none.txt\0`, exit: 0 }));
 				assert.deepStrictEqual(result, [
 					LsFilesEntry.make({ mode: "100644", oid: blob, stage: 0, path: "line\none.txt" }),
 				]);
@@ -3311,7 +3343,7 @@ describe("Git — remaining tiers (round 2)", () => {
 							: git.lsRemote(cwd, "ssh://git@example.invalid/x.git");
 					return yield* options.runEnv === undefined ? member : Git.withRunOptions(member, { env: options.runEnv });
 				}).pipe(
-					Effect.provide(Git.layer),
+					Effect.provide(GitOverMemory),
 					Effect.provide(recording),
 					Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(options.env ?? {}))),
 				);
@@ -3546,7 +3578,11 @@ describe("Git — remaining tiers (round 2)", () => {
 				yield* Effect.gen(function* () {
 					const git = yield* Git;
 					return yield* git.lsRemote(cwd, "ssh://git@example.invalid/x.git");
-				}).pipe(Effect.provide(Git.layer), Effect.provide(recording), Effect.provide(ConfigProvider.layer(failing)));
+				}).pipe(
+					Effect.provide(GitOverMemory),
+					Effect.provide(recording),
+					Effect.provide(ConfigProvider.layer(failing)),
+				);
 				// An unreadable provider is answered with the pin that cannot hang.
 				assert.strictEqual(captured?.env?.GIT_SSH_COMMAND, "ssh -o BatchMode=yes");
 			}),
@@ -3608,7 +3644,7 @@ describe("Git — remaining tiers (round 2)", () => {
 						const git = yield* Git;
 						return yield* member.call(git);
 					}).pipe(
-						Effect.provide(Git.layer),
+						Effect.provide(GitOverMemory),
 						Effect.provide(recording),
 						Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
 						Effect.catchCause(() => Effect.void),
@@ -3637,7 +3673,7 @@ describe("Git — remaining tiers (round 2)", () => {
 					yield* git.lsRemote(cwd, "ssh://git@example.invalid/x.git");
 					yield* git.lsRemote(cwd, "ssh://git@example.invalid/x.git");
 				}).pipe(
-					Effect.provide(Git.layer),
+					Effect.provide(GitOverMemory),
 					Effect.provide(scripted(withoutSshProbe(() => ({ stdout: "abc123\n" })))),
 					Effect.provide(ConfigProvider.layer(counting)),
 				);

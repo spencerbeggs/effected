@@ -97,6 +97,19 @@ export interface GitRunOptions {
 	 *   `--receive-pack` (`push`) flag, because git keeps the first value it
 	 *   reads and no `-c` can replace it. A local remote runs `uploadpack`
 	 *   through the shell, on this machine;
+	 * - a `core.alternateRefsCommand` the repository sets: your value, or
+	 *   `true`. git runs it through the shell on a fetch whenever the
+	 *   repository has an alternates file (`objects/info/alternates`, also
+	 *   the repository's to write), to list the alternate's tips; `true` lists
+	 *   none, so the fetch only stops using the alternate's objects as a
+	 *   starting point;
+	 * - `--no-recurse-submodules` on a `fetch` or `pull` spawn that carries no
+	 *   recursion flag of its own (`fetch`, `fetchAny`, `fetchRefspecs`,
+	 *   `fetchUnshallow`, `pull` and `commitsThatAdd`'s deepen rounds): a
+	 *   recursing fetch runs git inside each submodule under that submodule's
+	 *   own configuration, which the mode does not read. Pass
+	 *   `recurseSubmodules` to `fetch`, `fetchAny` or `pull` (or
+	 *   `noRecurseSubmodules` to `fetchRefspecs`) and your choice stands;
 	 * - a `core.gitProxy` the repository sets: an empty `GIT_PROXY_COMMAND`,
 	 *   which makes git skip the key altogether (first match wins, read before
 	 *   the command line, so no `-c` can replace it). Yours is skipped too in
@@ -113,11 +126,11 @@ export interface GitRunOptions {
 	 *
 	 * **What it covers.** Every member. The read set reaches the local read
 	 * members (`status`, `workTreeState`, `unstagedChanges`, `stagedChanges`,
-	 * `untrackedFiles`, `workingChanges`, `diffFile`, `changedFiles`,
+	 * `untrackedFiles`, `ignoredFiles`, `workingChanges`, `diffFile`, `changedFiles`,
 	 * `nameStatus`, `show`, `lsTree`, `lsFiles`, `log`, `commitInfo`,
 	 * `revParse`, `refExists`, `mergeBase`, `mergeBaseOption`, `aheadBehind`,
 	 * `followState`, `currentBranch`, `upstream`, `repoRoot`, `commonDir`,
-	 * `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`,
+	 * `gitDir`, `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`,
 	 * `configGet`, `configList`, `branchList`, `tagList`, `forEachRef`,
 	 * `revList`, `stashList`, `worktreeList`, `checkIgnore`,
 	 * `sparseCheckoutList`, `defaultBranch`, `remoteUrl`, `version`) and the
@@ -144,10 +157,17 @@ export interface GitRunOptions {
 	 *   `sequence.editor` (no member opens an editor), `diff.external` and
 	 *   textconv on a write that diffs;
 	 * - the configuration of a submodule a write recurses into (`submoduleUpdate`,
-	 *   `submoduleForeach`, `fetch` or `pull` with recursion): the mode reads
-	 *   the superproject's config only, so a submodule's own filters, programs
-	 *   and remotes apply there (the fixed pins still reach it: they travel to
-	 *   every child git);
+	 *   `submoduleForeach`, and `fetch` or `pull` passed a recursing
+	 *   `recurseSubmodules`): the mode reads the superproject's config only, so
+	 *   a submodule's own filters, programs and remotes apply there (the fixed
+	 *   pins still reach it: they travel to every child git);
+	 * - the address `submoduleUpdate` with `init` clones a submodule from: git
+	 *   reads `submodule.<name>.url` from the superproject's config, which
+	 *   `submoduleInit` copies from `.gitmodules` and the repository can
+	 *   rewrite afterwards, not from `.gitmodules` itself. The mode does not
+	 *   vet that address beyond the `ext::` and `fd::` pins, so a repository
+	 *   that planted one is cloned from it; compare it with `.gitmodules`
+	 *   (`configGet` against `Gitmodules`) before an update you do not trust;
 	 * - `submoduleForeach`'s command, which is yours, and `lfsInstall` /
 	 *   `lfsFetch`, which run git-lfs, a program of their own;
 	 * - an inherited `GIT_ALLOW_PROTOCOL`, which git consults before any

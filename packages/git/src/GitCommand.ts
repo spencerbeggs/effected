@@ -148,6 +148,32 @@ const scopeArgs = (scope: GitConfigScope | undefined): ReadonlyArray<string> =>
  */
 export type GitUntrackedFilesMode = "normal" | "all" | "no";
 
+/**
+ * Whether a `fetch` or `pull` recurses into submodules: `true` is
+ * `--recurse-submodules=yes` (every populated submodule), `"on-demand"` is
+ * `--recurse-submodules=on-demand` (only a submodule whose recorded commit the
+ * fetched history changes) and `false` is `--no-recurse-submodules`.
+ *
+ * @remarks
+ * Leaving it out passes no flag, so git's own default applies
+ * (`fetch.recurseSubmodules`, then `submodule.recurse`, then `on-demand`),
+ * except under untrusted-repository mode, where a fetch or pull with no
+ * recursion flag gets `--no-recurse-submodules`: a recursing fetch runs git
+ * inside each submodule under that submodule's own configuration, which the
+ * mode does not read. See `GitRunOptions.untrusted`.
+ *
+ * @public
+ */
+export type GitRecurseSubmodules = false | "on-demand" | true;
+
+/** The `fetch`/`pull` flag for a recursion choice; none when the choice is left to git. */
+const recurseSubmodulesArgs = (recurse: GitRecurseSubmodules | undefined): ReadonlyArray<string> =>
+	recurse === undefined
+		? []
+		: recurse === false
+			? ["--no-recurse-submodules"]
+			: [`--recurse-submodules=${recurse === true ? "yes" : "on-demand"}`];
+
 // Renders a stash index into git's reflog-style stash ref. The interpolation is
 // injection-safe by construction: the service refuses a non-integer index
 // before any spawn, and an integer cannot begin with `-`... a negative integer
@@ -312,6 +338,28 @@ export class GitCommand {
 		git(["ls-files", "--others", "--exclude-standard", "-z", ...(relative ? [] : ["--full-name"])]);
 
 	/**
+	 * `git ls-files --others --ignored --exclude-standard -z [--directory] [--full-name]`
+	 * — the untracked paths git IS ignoring (`.gitignore`, `info/exclude`,
+	 * `core.excludesFile`), NUL-terminated.
+	 *
+	 * @remarks
+	 * The ignored twin of {@link GitCommand.untrackedFiles}, with the same
+	 * `relative` rule. Without `directory` every ignored file is listed, a
+	 * whole ignored tree (`node_modules/`) file by file; `directory` lists a
+	 * directory that is ignored as a whole once, as `<dir>/`.
+	 */
+	static readonly ignoredFiles = (relative = false, directory = false): GitInvocation =>
+		git([
+			"ls-files",
+			"--others",
+			"--ignored",
+			"--exclude-standard",
+			"-z",
+			...(directory ? ["--directory"] : []),
+			...(relative ? [] : ["--full-name"]),
+		]);
+
+	/**
 	 * `git rev-parse --verify <ref>` — resolves `ref` to its full object id, or
 	 * fails if `ref` does not resolve.
 	 */
@@ -378,9 +426,10 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git fetch [--depth <n>] [--unshallow] <remote> [tag] <ref>` —
+	 * Mutating: `git fetch [--depth <n>] [--unshallow] [--[no-]recurse-submodules[=<mode>]] <remote> [tag] <ref>` —
 	 * fetches the given ref from a remote, optionally with a depth limit, the
-	 * `--unshallow` mode, and the `tag` keyword.
+	 * `--unshallow` mode, a submodule recursion choice
+	 * ({@link GitRecurseSubmodules}) and the `tag` keyword.
 	 *
 	 * @remarks
 	 * `ref` may also be a full refspec (`src:dst`, optionally `+`-prefixed) —
@@ -401,11 +450,13 @@ export class GitCommand {
 		depth?: number,
 		tag = false,
 		unshallow = false,
+		recurseSubmodules?: GitRecurseSubmodules,
 	): GitInvocation =>
 		git([
 			"fetch",
 			...(depth !== undefined ? ["--depth", String(depth)] : []),
 			...(unshallow ? ["--unshallow"] : []),
+			...recurseSubmodulesArgs(recurseSubmodules),
 			secretUrl(remote),
 			...(tag ? ["tag"] : []),
 			ref,
@@ -982,6 +1033,14 @@ export class GitCommand {
 	static readonly commonDir = (): GitInvocation => git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
 
 	/**
+	 * `git rev-parse --absolute-git-dir` — the absolute, symlink-resolved path
+	 * of the repository directory this checkout uses: `.git` in a main
+	 * worktree, `.git/worktrees/<name>` of the common directory in a linked
+	 * one, and `.git/modules/<name>` of the superproject in a submodule.
+	 */
+	static readonly gitDir = (): GitInvocation => git(["rev-parse", "--absolute-git-dir"]);
+
+	/**
 	 * `git rev-parse --show-toplevel --path-format=absolute --git-common-dir` —
 	 * a working tree's physical toplevel and its repository's common
 	 * directory, one per line, in one spawn.
@@ -1438,18 +1497,26 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git pull [--rebase] [--ff-only] <remote> [<ref>]` — fetches
-	 * and integrates.
+	 * Mutating: `git pull [--rebase] [--ff-only] [--[no-]recurse-submodules[=<mode>]] <remote> [<ref>]` —
+	 * fetches and integrates, with an optional submodule recursion choice
+	 * ({@link GitRecurseSubmodules}).
 	 *
 	 * @remarks
 	 * `remote` may be a URL as well as a remote name; an embedded `userinfo@`
 	 * credential is masked in {@link GitInvocation.redactedArgs}.
 	 */
-	static readonly pull = (remote: string, ref?: string, rebase = false, ffOnly = false): GitInvocation =>
+	static readonly pull = (
+		remote: string,
+		ref?: string,
+		rebase = false,
+		ffOnly = false,
+		recurseSubmodules?: GitRecurseSubmodules,
+	): GitInvocation =>
 		git([
 			"pull",
 			...(rebase ? ["--rebase"] : []),
 			...(ffOnly ? ["--ff-only"] : []),
+			...recurseSubmodulesArgs(recurseSubmodules),
 			secretUrl(remote),
 			...(ref !== undefined ? [ref] : []),
 		]);
@@ -1584,11 +1651,15 @@ export class GitCommand {
 		git(["worktree", "remove", ...(force ? ["--force"] : []), path]);
 
 	/**
-	 * `git ls-files --stage -z [-- <pathspec>...]` — every INDEX entry (mode,
-	 * oid, stage number, path), NUL-terminated, optionally scoped to
-	 * `pathspec`.
+	 * `git ls-files --stage -v -z [-- <pathspec>...]` — every INDEX entry (a
+	 * one-letter tag, mode, oid, stage number, path), NUL-terminated,
+	 * optionally scoped to `pathspec`.
 	 *
 	 * @remarks
+	 * `-v` prefixes each entry with git's status tag and a space: `S` for a
+	 * skip-worktree entry, `M` for an unmerged one, `H` otherwise, in lower
+	 * case when the entry is marked assume-unchanged.
+	 *
 	 * The index-side sibling of {@link GitCommand.lsTree}: `lsTree` reads a
 	 * COMMITTED tree at a ref, while this reads the staging area — the only
 	 * place a staged-but-uncommitted gitlink (`160000 <oid> 0 <path>`) is
@@ -1596,5 +1667,5 @@ export class GitCommand {
 	 * and the non-`-z` output C-quotes special-character paths.
 	 */
 	static readonly lsFiles = (pathspec: ReadonlyArray<string> = []): GitInvocation =>
-		git(["ls-files", "--stage", "-z", ...(pathspec.length > 0 ? ["--", ...pathspec] : [])]);
+		git(["ls-files", "--stage", "-v", "-z", ...(pathspec.length > 0 ? ["--", ...pathspec] : [])]);
 }

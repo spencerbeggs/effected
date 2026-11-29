@@ -388,7 +388,7 @@ describe("submoduleState", () => {
 			files,
 		);
 
-	const gitlink = (stage = 0) => ({ stdout: `160000 ${SHA} ${stage}\tvendor/docs\0` });
+	const gitlink = (stage = 0) => ({ stdout: `${stage === 0 ? "H" : "M"} 160000 ${SHA} ${stage}\tvendor/docs\0` });
 
 	it.effect("a path .gitmodules does not register is Option.none, with no index read", () =>
 		Effect.gen(function* () {
@@ -420,7 +420,7 @@ describe("submoduleState", () => {
 			assert.isFalse("checkout" in value);
 			assert.isFalse(value.differs);
 			assert.deepStrictEqual(seen, [
-				["ls-files", "--stage", "-z", "--", "vendor/docs"],
+				["ls-files", "--stage", "-v", "-z", "--", "vendor/docs"],
 				["submodule", "status", "--", "vendor/docs"],
 			]);
 		}),
@@ -823,6 +823,59 @@ describe("untrusted-repository mode", () => {
 			const none: Seen = [];
 			yield* run(untrusted(call((git) => git.fetch(cwd, { ref: "main" }))), discoverWithEnv(none, ""));
 			assert.isFalse("GIT_PROXY_COMMAND" in (memberSpawn(none, "fetch")?.env ?? {}));
+		}),
+	);
+
+	it.effect("a fetch or pull with no recursion choice gets --no-recurse-submodules; an explicit choice stands", () =>
+		Effect.gen(function* () {
+			const argvOf = (seen: Seen, subcommand: string) => {
+				const args = memberSpawn(seen, subcommand)?.args ?? [];
+				return args.slice(overrides(args).length * 2);
+			};
+			const fetches: Seen = [];
+			yield* run(untrusted(call((git) => git.fetch(cwd, { ref: "main" }))), discoverWithEnv(fetches, ""));
+			assert.deepStrictEqual(argvOf(fetches, "fetch"), ["fetch", "--no-recurse-submodules", "origin", "main"]);
+			const pulls: Seen = [];
+			yield* run(untrusted(call((git) => git.pull(cwd))), discoverWithEnv(pulls, ""));
+			assert.deepStrictEqual(argvOf(pulls, "pull"), ["pull", "--no-recurse-submodules", "origin"]);
+			// The other fetch members reach the same default through the spawn, not their own options.
+			const unshallow: Seen = [];
+			yield* run(untrusted(call((git) => git.fetchUnshallow(cwd))), discoverWithEnv(unshallow, ""));
+			assert.include(argvOf(unshallow, "fetch"), "--no-recurse-submodules");
+			const chosen: Seen = [];
+			yield* run(
+				untrusted(call((git) => git.fetch(cwd, { ref: "main", recurseSubmodules: "on-demand" }))),
+				discoverWithEnv(chosen, ""),
+			);
+			assert.deepStrictEqual(argvOf(chosen, "fetch"), ["fetch", "--recurse-submodules=on-demand", "origin", "main"]);
+			// Control: off the mode, no flag is added and git's own default applies.
+			const off: Seen = [];
+			yield* run(
+				call((git) => git.fetch(cwd, { ref: "main" })),
+				discoverWithEnv(off, ""),
+			);
+			assert.deepStrictEqual(argvOf(off, "fetch"), ["fetch", "origin", "main"]);
+		}),
+	);
+
+	it.effect("a repository-set core.alternateRefsCommand goes back to the user's, or to true", () =>
+		Effect.gen(function* () {
+			const repository = `local\0core.alternaterefscommand\n/evil.sh\0`;
+			const seen: Seen = [];
+			yield* run(untrusted(call((git) => git.fetch(cwd, { ref: "main" }))), discoverWithEnv(seen, repository));
+			assert.include(overrides(memberSpawn(seen, "fetch")?.args ?? []), "core.alternateRefsCommand=true");
+			const user: Seen = [];
+			yield* run(
+				untrusted(call((git) => git.fetch(cwd, { ref: "main" }))),
+				discoverWithEnv(user, `global\0core.alternaterefscommand\nmine\0${repository}`),
+			);
+			assert.include(overrides(memberSpawn(user, "fetch")?.args ?? []), "core.alternateRefsCommand=mine");
+			// Control: the repository sets none, so git's default (`for-each-ref`) is left alone.
+			const none: Seen = [];
+			yield* run(untrusted(call((git) => git.fetch(cwd, { ref: "main" }))), discoverWithEnv(none, ""));
+			assert.isUndefined(
+				overrides(memberSpawn(none, "fetch")?.args ?? []).find((pair) => pair.startsWith("core.alternateRefs")),
+			);
 		}),
 	);
 

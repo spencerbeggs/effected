@@ -1,5 +1,13 @@
-import { Effect, Layer, PlatformError, Sink, Stream } from "effect";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Effect, Layer, Path, PlatformError, Sink, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Git } from "../src/Git.js";
+
+/**
+ * `Git.layer` with its platform services met by an empty memfs volume and POSIX `Path`, so a unit suite provides
+ * only its scripted spawner. A suite asserting on state files seeds its own volume instead.
+ */
+export const GitOverMemory = Git.layer.pipe(Layer.provide(Layer.mergeAll(MemoryFileSystem.layer, Path.layer)));
 
 /**
  * One scripted outcome for a spawned `git` invocation: a completed run

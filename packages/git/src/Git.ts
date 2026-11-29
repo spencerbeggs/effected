@@ -17,7 +17,7 @@ import {
 } from "effect";
 import { dual } from "effect/Function";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { GitConfigScope, GitInvocation, GitUntrackedFilesMode } from "./GitCommand.js";
+import type { GitConfigScope, GitInvocation, GitRecurseSubmodules, GitUntrackedFilesMode } from "./GitCommand.js";
 import { GitCommand } from "./GitCommand.js";
 import { Gitmodules, GitmodulesEntry } from "./Gitmodules.js";
 import type { GitRunOptions } from "./GitRunOptions.js";
@@ -208,6 +208,12 @@ const sshEnv = (resolved: string): Record<string, string> =>
 		onSome: (pinned) => ({ ...BASE_ENV, GIT_SSH_COMMAND: pinned }),
 	});
 
+/** The lines git prints after a failed conversation with a remote, whatever the cause (connect.c, pkt-line.c). */
+const TRANSPORT_TRAILERS: ReadonlySet<string> = new Set([
+	"fatal: Could not read from remote repository.",
+	"fatal: the remote end hung up unexpectedly",
+]);
+
 /**
  * git ran and failed in a way that is not one of the recognized domain cases
  * ({@link NotARepositoryError} / {@link UnknownRefError}), or the spawn itself
@@ -305,6 +311,34 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 		return this.detail !== undefined
 			? `git ${this.args.join(" ")} in ${this.cwd}: ${this.detail}`
 			: `git ${this.args.join(" ")} in ${this.cwd} failed (exit ${this.exitCode ?? "?"}): ${this.stderr}`;
+	}
+
+	/**
+	 * git's own refusal: the last line of `stderr` that begins `fatal:`,
+	 * `error:` or `ssh:`, as git (or ssh) wrote it, prefix included, or
+	 * `undefined` when no line does (a timeout, a spawn failure, a pre-spawn
+	 * refusal, or a failure git explained otherwise).
+	 *
+	 * @remarks
+	 * Derived from the stored `stderr` at read time, so it is already masked
+	 * the way `stderr` is (a remote's `userinfo@` reads `<redacted>@`) and it
+	 * adds nothing to the encoded error. Paths in it are left as git printed
+	 * them, absolute ones included.
+	 *
+	 * One exception to "last": git ends every failed conversation with a
+	 * remote with `fatal: Could not read from remote repository.` or
+	 * `fatal: the remote end hung up unexpectedly`, after the line that says
+	 * why (`ssh: Could not resolve hostname …`, `error: … rejected`). Those
+	 * two trailers are passed over when an earlier line qualifies, so the
+	 * cause is the answer. A `remote:` line (the server's own text) is never
+	 * picked; it stays in `stderr`.
+	 */
+	get refusal(): string | undefined {
+		const lines = this.stderr
+			.split("\n")
+			.map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line))
+			.filter((line) => line.startsWith("fatal:") || line.startsWith("error:") || line.startsWith("ssh:"));
+		return lines.findLast((line) => !TRANSPORT_TRAILERS.has(line)) ?? lines.at(-1);
 	}
 }
 
@@ -636,6 +670,7 @@ type Classified =
  * of a key that was never set), `"clone"` skips the not-a-repository row (a
  * clone needs no repository at `cwd`) and reads a missing `--branch` as an
  * unknown ref, `"sparseList"` reads `this worktree is not sparse` as absent,
+ * `"worktreeConfig"` reads a missing `config.worktree` as absent,
  * `"sparseSet"` reads the paths a successful `sparse-checkout set` left behind
  * off its warnings, `"ffOnly"` enables the dirty-worktree row and reads
  * `Not possible to fast-forward`, `refusing to merge unrelated histories` and
@@ -646,6 +681,7 @@ type ClassifyKind =
 	| "clone"
 	| "ffOnly"
 	| "sparseList"
+	| "worktreeConfig"
 	| "sparseSet"
 	| "show"
 	| "exitTwoAbsent"
@@ -717,6 +753,16 @@ const CLONE_MISSING_BRANCH_PATTERN = "not found in upstream";
 // worktree is not sparse` (builtin/sparse-checkout.c, probed against git 2.56).
 // Scoped to the `"sparseList"` kind.
 const NOT_SPARSE_PATTERN = "this worktree is not sparse";
+
+// A worktree-scope read with `extensions.worktreeConfig` on and no worktree
+// file yet: `config --worktree --list` exits 128 with `fatal: unable to read
+// config file '<gitdir>/config.worktree': No such file or directory` (config.c,
+// probed against git 2.56 under LC_ALL=C). The file is created on the first
+// worktree-scope write, so its absence is the empty scope. Both halves are
+// required, so a missing file named anything else stays a failure. Scoped to
+// the `"worktreeConfig"` kind.
+const UNREADABLE_CONFIG_PATTERN = "unable to read config file";
+const MISSING_WORKTREE_CONFIG_PATTERN = "config.worktree': No such file or directory";
 
 // `merge --ff-only` refusing (builtin/merge.c, probed against git 2.56 under
 // LC_ALL=C): diverged histories exit 128 with `fatal: Not possible to
@@ -887,6 +933,13 @@ const classify = (
 		return { _tag: "unknownRef" };
 	}
 	if (kind === "sparseList" && stderr.includes(NOT_SPARSE_PATTERN)) {
+		return { _tag: "absent" };
+	}
+	if (
+		kind === "worktreeConfig" &&
+		stderr.includes(UNREADABLE_CONFIG_PATTERN) &&
+		stderr.includes(MISSING_WORKTREE_CONFIG_PATTERN)
+	) {
 		return { _tag: "absent" };
 	}
 	if (kind === "push" && stderr.includes("[rejected]") && matchesAny(stderr, PUSH_REJECTED_PATTERNS)) {
@@ -1126,7 +1179,8 @@ const spawnClassified = (
 		...unset.filter((key) => !(key in modeEnv)),
 		...(runOptions.unset ?? []).filter((key) => !(key in spawnEnv)),
 	];
-	const own = withProgramFlag(invocation.command.args, overrides);
+	const argv = runOptions.untrusted === true ? withoutRecursion(invocation.command.args) : invocation.command.args;
+	const own = withProgramFlag(argv, overrides);
 	const base =
 		overrides.args.length === 0 && own === invocation.command.args
 			? invocation.command
@@ -1278,17 +1332,40 @@ const PROGRAM_FLAGS: ReadonlyMap<string, readonly ["uploadPack" | "receivePack",
 	["push", ["receivePack", "--receive-pack=git-receive-pack"]],
 ]);
 
+/** Where an argv's subcommand sits: past any leading `-c` pairs the constructor wrote. */
+const subcommandIndex = <W>(args: ReadonlyArray<W>): number => {
+	let index = 0;
+	while (args[index] === "-c") index += 2;
+	return index;
+};
+
 /**
  * The argv with the default-program flag the overrides call for placed right
  * after its subcommand (past any leading `-c` pairs the constructor wrote),
  * or the same array when none applies.
  */
 const withProgramFlag = <W>(args: ReadonlyArray<W>, overrides: UntrustedOverrides): ReadonlyArray<W | string> => {
-	let index = 0;
-	while (args[index] === "-c") index += 2;
+	const index = subcommandIndex(args);
 	const entry = PROGRAM_FLAGS.get(String(args[index]));
 	if (entry === undefined || !overrides[entry[0]]) return args;
 	return [...args.slice(0, index + 1), entry[1], ...args.slice(index + 1)];
+};
+
+/** The subcommands that recurse into submodules by git's default (`fetch.recurseSubmodules`, then `on-demand`). */
+const RECURSING_SUBCOMMANDS: ReadonlySet<string> = new Set(["fetch", "pull"]);
+
+/**
+ * Under untrusted-repository mode, the argv with `--no-recurse-submodules` placed right after a `fetch` or `pull`
+ * subcommand that carries no recursion flag of its own, or the same array. A recursing fetch runs git inside each
+ * submodule under that submodule's own config, which the mode never read; a caller's explicit choice stands.
+ */
+const withoutRecursion = <W>(args: ReadonlyArray<W>): ReadonlyArray<W | string> => {
+	const index = subcommandIndex(args);
+	if (!RECURSING_SUBCOMMANDS.has(String(args[index]))) return args;
+	const decided = args.some(
+		(arg) => typeof arg === "string" && (arg === "--no-recurse-submodules" || arg.startsWith("--recurse-submodules")),
+	);
+	return decided ? args : [...args.slice(0, index + 1), "--no-recurse-submodules", ...args.slice(index + 1)];
 };
 
 /** The signature programs (gpg-interface.c) and git's built-in default for each. */
@@ -1298,6 +1375,10 @@ const GPG_DEFAULTS: ReadonlyMap<string, string> = new Map([
 	["gpg.x509.program", "gpgsm"],
 	["gpg.ssh.program", "ssh-keygen"],
 ]);
+
+/** The alternate-refs program key as it is written on the command line, and as the config listing reports it. */
+const ALTERNATE_REFS_KEY = "core.alternateRefsCommand";
+const ALTERNATE_REFS_LISTED = "core.alternaterefscommand";
 
 /** One `git config --list --show-scope -z` entry; a bare boolean key's value is `""`, as in `ConfigListEntry`. */
 interface ScopedConfigEntry {
@@ -1333,7 +1414,7 @@ const subsectionOf = (key: string): string | undefined => {
  * gpg programs put back to the user's values (or neutral), git's default
  * `uploadpack`/`receivepack` when the repository sets one the user's config
  * does not (as a flag, see `PROGRAM_FLAGS`), and a repository `core.gitProxy`
- * neutralised. Reads
+ * neutralised, and a repository `core.alternateRefsCommand` put back to the user's or to `true`. Reads
  * also get `diff.ignoreSubmodules=dirty` and `submodule.<name>.ignore=dirty`.
  *
  * Every key goes on the command line as `-c` except one whose name holds `=`:
@@ -1360,6 +1441,7 @@ const untrustedOverridesFor = (
 	const programs = { uploadpack: false, receivepack: false };
 	const submodules = new Set<string>();
 	let neutraliseProxy = false;
+	let alternateRefs = false;
 	for (const entry of config) {
 		const subsection = subsectionOf(entry.key);
 		if (entry.key.startsWith("submodule.") && subsection !== undefined) submodules.add(subsection);
@@ -1383,6 +1465,7 @@ const untrustedOverridesFor = (
 			}
 		}
 		if (GPG_DEFAULTS.has(entry.key)) gpg.add(entry.key);
+		if (entry.key === ALTERNATE_REFS_LISTED) alternateRefs = true;
 	}
 	for (const entry of gitmodules) {
 		const subsection = subsectionOf(entry.key);
@@ -1395,6 +1478,10 @@ const untrustedOverridesFor = (
 		}
 	}
 	for (const key of gpg) shared.set(key, last(config, key, true) ?? GPG_DEFAULTS.get(key) ?? "");
+	// `core.alternateRefsCommand` runs through the shell whenever a fetch advertises an alternate's tips (the
+	// repository has `objects/info/alternates`). No value spells git's default; `true` lists no tips, so the fetch
+	// only loses the alternate as a source of haves (an empty command fails with `cannot run`; both probed, 2.56).
+	if (alternateRefs) shared.set(ALTERNATE_REFS_KEY, last(config, ALTERNATE_REFS_LISTED, true) ?? "true");
 	const readOnly = new Map<string, string>();
 	readOnly.set("diff.ignoreSubmodules", last(config, "diff.ignoresubmodules", false) === "all" ? "all" : "dirty");
 	for (const name of submodules) {
@@ -2351,8 +2438,8 @@ export class TreeIdentity extends Schema.Class<TreeIdentity>("TreeIdentity")({
 }
 
 /**
- * Options for the repository-locating reads (`Git.repoRoot`, `Git.commonDir`
- * and `Git.treeIdentity`) and for `Git.diffFile`.
+ * Options for the repository-locating reads (`Git.repoRoot`, `Git.commonDir`,
+ * `Git.gitDir` and `Git.treeIdentity`) and for `Git.diffFile`.
  *
  * @public
  */
@@ -2482,18 +2569,20 @@ export class AheadBehind extends Schema.Class<AheadBehind>("AheadBehind")({
 }) {}
 
 /**
- * What a checkout follows and how far it is from it, from `Git.followState`:
- * the remote branch name and the commit counts between `HEAD` and that
- * branch's remote-tracking ref, as last fetched.
+ * A {@link FollowState} whose branch has a remote-tracking ref: the branch
+ * name and the commit counts between `HEAD` and
+ * `refs/remotes/origin/<following>`, as last fetched.
  *
  * @remarks
- * `following` is a branch name on `origin` (`main`), not a ref; the counts
- * compare `HEAD` against `refs/remotes/origin/<following>`. No commits ahead
- * and some behind is a fast-forward, as for {@link AheadBehind}.
+ * `following` is a branch name on `origin` (`main`), not a ref. No commits
+ * ahead and some behind is a fast-forward, as for {@link AheadBehind}.
+ * `fetched` is always `true`, and `make` fills it.
  *
  * @public
  */
-export class FollowState extends Schema.Class<FollowState>("FollowState")({
+export class FollowStateFetched extends Schema.Class<FollowStateFetched>("FollowStateFetched")({
+	/** The discriminant: the remote-tracking ref exists, so the counts are real. */
+	fetched: Schema.tag(true),
 	/** The branch on `origin` the checkout follows. */
 	following: Schema.String,
 	/** Commits on `HEAD` that the followed branch lacks. */
@@ -2501,6 +2590,41 @@ export class FollowState extends Schema.Class<FollowState>("FollowState")({
 	/** Commits on the followed branch that `HEAD` lacks. */
 	behind: Schema.Number,
 }) {}
+
+/**
+ * A {@link FollowState} whose branch has no remote-tracking ref yet
+ * (`refs/remotes/origin/<following>` was never fetched): the branch is
+ * named, and no counts exist to give.
+ *
+ * @remarks
+ * There is no `ahead` or `behind` here on purpose: `0`/`0` would read as "up
+ * to date". Fetch the branch (`Git.fetch` with
+ * `+refs/heads/<following>:refs/remotes/origin/<following>` under a
+ * single-branch clone) and ask again. `fetched` is always `false`, and `make`
+ * fills it.
+ *
+ * @public
+ */
+export class FollowStateUnfetched extends Schema.Class<FollowStateUnfetched>("FollowStateUnfetched")({
+	/** The discriminant: no remote-tracking ref, so no counts. */
+	fetched: Schema.tag(false),
+	/** The branch on `origin` the checkout follows. */
+	following: Schema.String,
+}) {}
+
+/**
+ * What a checkout follows and how far it is from it, from `Git.followState`,
+ * discriminated on `fetched`: {@link FollowStateFetched} carries the counts,
+ * {@link FollowStateUnfetched} names a branch whose remote-tracking ref does
+ * not exist yet.
+ *
+ * @remarks
+ * `state.fetched` narrows: `ahead` and `behind` exist only when it is
+ * `true`. Construct a variant class; there is no union constructor.
+ *
+ * @public
+ */
+export type FollowState = FollowStateFetched | FollowStateUnfetched;
 
 /**
  * The upstream a working tree's branch tracks, from `Git.workTreeState`.
@@ -2704,9 +2828,14 @@ const parseAheadBehind = (output: string): AheadBehind | undefined => {
  * Sparse checkout off is `{ enabled: false, cone: false, patterns: [] }`, an
  * answer rather than a failure. In cone mode (`cone: true`, git's default when
  * `core.sparseCheckoutCone` is unset) `patterns` are the directories in the
- * cone, as `sparse-checkout set --cone` takes them; otherwise they are the raw
- * patterns `sparse-checkout set --no-cone` took. git prints them one per line
- * and raw, so a pattern holding a newline cannot be read back.
+ * cone, as `sparse-checkout set --cone` takes them, in canonical form: no
+ * trailing `/`, no duplicate, sorted by UTF-16 code unit (`Array.sort`'s
+ * order). Canonicalise a desired list the same way and compare with `===`
+ * per element to tell a reapply that changes nothing. Otherwise they are the
+ * raw patterns `sparse-checkout set --no-cone` took, in file order and
+ * unchanged: a later non-cone pattern overrides an earlier one (`!` negation
+ * included), so sorting them would change what they select. git prints them
+ * one per line and raw, so a pattern holding a newline cannot be read back.
  *
  * @public
  */
@@ -2715,9 +2844,17 @@ export class SparseCheckoutState extends Schema.Class<SparseCheckoutState>("Spar
 	enabled: Schema.Boolean,
 	/** Whether the patterns are cone-mode directories; `false` when sparse checkout is off. */
 	cone: Schema.Boolean,
-	/** The directories (cone mode) or patterns in force, in git's order. */
+	/** The directories in force, canonical (cone mode), or the patterns in force, in file order. */
 	patterns: Schema.Array(Schema.String),
 }) {}
+
+/**
+ * Cone-mode directories in canonical form: trailing `/` removed, duplicates
+ * dropped, sorted by UTF-16 code unit. git already prints them sorted and
+ * slash-free; this pins the form rather than trusting the printer.
+ */
+const canonicalCone = (directories: ReadonlyArray<string>): ReadonlyArray<string> =>
+	[...new Set(directories.map((directory) => directory.replace(/\/+$/, "")).filter((d) => d !== ""))].sort();
 
 /**
  * What a successful `git sparse-checkout set` left in the working tree outside
@@ -2800,23 +2937,40 @@ export class LsFilesEntry extends Schema.Class<LsFilesEntry>("LsFilesEntry")({
 	stage: Schema.Number,
 	/** The entry's path, relative to `cwd`. May contain spaces or newlines. */
 	path: Schema.String,
+	/**
+	 * Whether the entry carries the skip-worktree bit (`git update-index
+	 * --skip-worktree`, and every entry outside a sparse checkout): git
+	 * leaves its working-tree file alone. Always `false` on an unmerged
+	 * entry, whose tag git reports as unmerged instead. `make` defaults it to
+	 * `false`.
+	 */
+	skipWorktree: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
+	/**
+	 * Whether the entry carries the assume-unchanged bit (`git update-index
+	 * --assume-unchanged`): git does not stat its working-tree file, so a
+	 * change there goes unreported. `make` defaults it to `false`.
+	 */
+	assumeUnchanged: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
 }) {}
 
 /**
- * Parses `git ls-files --stage -z` output: each NUL-terminated entry is
- * `<mode> <oid> <stage>\t<path>`. `path` is everything after the first tab,
- * so a path containing spaces or newlines is preserved intact — the same
- * split rule as `parseLsTree`.
+ * Parses `git ls-files --stage -v -z` output: each NUL-terminated entry is
+ * `<tag> <mode> <oid> <stage>\t<path>`. `path` is everything after the first
+ * tab, so a path containing spaces or newlines is preserved intact — the same
+ * split rule as `parseLsTree`. The tag is `S` for skip-worktree, lower case for
+ * assume-unchanged (ls-files.c `show_ce`, probed against git 2.56).
  */
 const parseLsFiles = (output: string): ReadonlyArray<LsFilesEntry> =>
 	parseNulSeparated(output).map((entry) => {
 		const tabIndex = entry.indexOf("\t");
-		const header = entry.slice(0, tabIndex).split(" ");
+		const [tag = "", mode = "", oid = "", stage = "0"] = entry.slice(0, tabIndex).split(" ");
 		return LsFilesEntry.make({
-			mode: header[0] ?? "",
-			oid: header[1] ?? "",
-			stage: Number(header[2] ?? "0"),
+			mode,
+			oid,
+			stage: Number(stage),
 			path: entry.slice(tabIndex + 1),
+			skipWorktree: tag.toUpperCase() === "S",
+			assumeUnchanged: tag !== tag.toUpperCase(),
 		});
 	});
 
@@ -2929,8 +3083,30 @@ interface SshFromEnv {
 	readonly proxyCommand: boolean;
 }
 
-/** Builds the `Git.Service` shape over an already-resolved `ChildProcessSpawner`. */
-const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: SshFromEnv) => {
+/**
+ * Builds the `Git.Service` shape over an already-resolved `ChildProcessSpawner`, `FileSystem` and `Path`, so every
+ * member's `R` is `never`: a caller never provides a platform service per call, which would also replace the run
+ * options of the scope it is provided in when the context it provides carries them.
+ */
+const make = (
+	spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+	fileSystem: FileSystem.FileSystem,
+	paths: Path.Path,
+	ssh: SshFromEnv,
+) => {
+	/**
+	 * Gives a member that reads or writes a file (the state files, `.gitmodules`, `info/exclude`) the platform
+	 * services resolved at construction. Only those two keys are provided, so the run options and the discovery scope
+	 * of the caller's fiber stay in force.
+	 */
+	const withPlatform =
+		<Args extends ReadonlyArray<unknown>, A, E, R>(member: (...args: Args) => Effect.Effect<A, E, R>) =>
+		(...args: Args): Effect.Effect<A, E, Exclude<Exclude<R, FileSystem.FileSystem>, Path.Path>> =>
+			member(...args).pipe(
+				Effect.provideService(FileSystem.FileSystem, fileSystem),
+				Effect.provideService(Path.Path, paths),
+			);
+
 	const context = (options?: Partial<SpawnContext>): SpawnContext => ({
 		...options,
 		inheritedConfigCount: ssh.configCount,
@@ -3260,6 +3436,16 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		const relative = options?.relative ?? false;
 		yield* Effect.annotateCurrentSpan({ cwd, relative });
 		return yield* collectPaths("Git.untrackedFiles", GitCommand.untrackedFiles(relative), cwd);
+	});
+
+	const ignoredFiles = Effect.fn("Git.ignoredFiles")(function* (
+		cwd: string,
+		options?: { readonly relative?: boolean; readonly directory?: boolean },
+	) {
+		const relative = options?.relative ?? false;
+		const directory = options?.directory ?? false;
+		yield* Effect.annotateCurrentSpan({ cwd, relative, directory });
+		return yield* collectPaths("Git.ignoredFiles", GitCommand.ignoredFiles(relative, directory), cwd);
 	});
 
 	const workingChanges = Effect.fn("Git.workingChanges")(function* (
@@ -3715,6 +3901,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			readonly depth?: number;
 			readonly tag?: boolean;
 			readonly unshallow?: boolean;
+			readonly recurseSubmodules?: GitRecurseSubmodules;
 		},
 	) {
 		const remote = options.remote ?? "origin";
@@ -3738,7 +3925,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			);
 		}
 		const classified = yield* runForNetwork(
-			GitCommand.fetch(remote, options.ref, options.depth, tag, unshallow),
+			GitCommand.fetch(remote, options.ref, options.depth, tag, unshallow, options.recurseSubmodules),
 			cwd,
 			"generic",
 			true,
@@ -3760,7 +3947,12 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 
 	const fetchAny = Effect.fn("Git.fetchAny")(function* (
 		cwd: string,
-		options: { readonly ref: string; readonly remote?: string; readonly depth?: number },
+		options: {
+			readonly ref: string;
+			readonly remote?: string;
+			readonly depth?: number;
+			readonly recurseSubmodules?: GitRecurseSubmodules;
+		},
 	) {
 		yield* Effect.annotateCurrentSpan({ cwd, ref: options.ref });
 		return yield* fetch(cwd, { ...options, tag: true }).pipe(
@@ -3935,7 +4127,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			gitBoolean,
 			() => true,
 		);
-		return SparseCheckoutState.make({ enabled: true, cone, patterns: listed });
+		return SparseCheckoutState.make({ enabled: true, cone, patterns: cone ? canonicalCone(listed) : listed });
 	});
 
 	const clone = Effect.fn("Git.clone")(function* (
@@ -4019,8 +4211,24 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			);
 		}
 		if (Option.isNone(following)) return Option.none<FollowState>();
-		const counts = yield* aheadBehind(cwd, "HEAD", `refs/remotes/origin/${following.value}`);
-		return Option.some(FollowState.make({ following: following.value, ahead: counts.ahead, behind: counts.behind }));
+		const branch = following.value;
+		const tracking = `refs/remotes/origin/${branch}`;
+		// The UnknownRefError path only: a missing tracking ref is a state, not a failure. A tracking ref that exists
+		// means `HEAD` did not resolve (an unborn branch), which stays the error.
+		const counts = yield* aheadBehind(cwd, "HEAD", tracking).pipe(
+			Effect.map(Option.some),
+			Effect.catchTag("UnknownRefError", (error) =>
+				Effect.flatMap(refExists(cwd, tracking), (exists) =>
+					exists ? Effect.fail(error) : Effect.succeed(Option.none<AheadBehind>()),
+				),
+			),
+		);
+		return Option.some<FollowState>(
+			Option.match(counts, {
+				onNone: () => FollowStateUnfetched.make({ following: branch }),
+				onSome: ({ ahead, behind }) => FollowStateFetched.make({ following: branch, ahead, behind }),
+			}),
+		);
 	});
 
 	/**
@@ -4485,6 +4693,31 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			default:
 				// rev-parse --git-common-dir names no ref, so no ref-error stderr can reach here.
 				return yield* Effect.die(`Git.commonDir: unexpected classification "${classified._tag}"`);
+		}
+	});
+
+	const gitDir = Effect.fn("Git.gitDir")(function* (cwd: string, options?: GitLocateOptions) {
+		yield* Effect.annotateCurrentSpan({ cwd });
+		const invocation = GitCommand.gitDir();
+		const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
+		switch (classified._tag) {
+			case "success": {
+				// Strip only git's terminating newline, never `trim`: a directory name may end in whitespace.
+				const answer = classified.output.replace(/\r?\n$/, "");
+				if (answer === "" || answer.includes("\n")) {
+					return yield* Effect.fail(
+						unparseableOutput(invocation, cwd, `unparseable absolute-git-dir output: ${JSON.stringify(answer)}`),
+					);
+				}
+				return answer;
+			}
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				// `rev-parse --absolute-git-dir` resolves no ref, so `unknownRef` cannot honestly arise.
+				return yield* Effect.die(`Git.gitDir: unexpected classification "${classified._tag}"`);
 		}
 	});
 
@@ -5226,6 +5459,7 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			readonly ref?: string;
 			readonly rebase?: boolean;
 			readonly ffOnly?: boolean;
+			readonly recurseSubmodules?: GitRecurseSubmodules;
 		},
 	) {
 		const remote = options?.remote ?? "origin";
@@ -5237,7 +5471,13 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		});
 		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.ref !== undefined ? [options.ref] : [])]);
 		const classified = yield* runForNetwork(
-			GitCommand.pull(remote, options?.ref, options?.rebase ?? false, options?.ffOnly ?? false),
+			GitCommand.pull(
+				remote,
+				options?.ref,
+				options?.rebase ?? false,
+				options?.ffOnly ?? false,
+				options?.recurseSubmodules,
+			),
 			cwd,
 			"merge",
 		);
@@ -5274,8 +5514,10 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 			GitCommand.configList(options?.file, options?.scope),
 			cwd,
 			"config",
-			"generic",
+			options?.scope === "worktree" ? "worktreeConfig" : "generic",
 			parseConfigList,
+			// Reached only through the `"worktreeConfig"` kind: no `config.worktree` yet is the empty scope.
+			() => [],
 		);
 	});
 
@@ -5473,11 +5715,11 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		clone: mutating(clone),
 		aheadBehind,
 		followState,
-		workTreeState,
-		submoduleState,
-		mergeFastForward: mutating(mergeFastForward),
-		infoExcludeList,
-		infoExcludeAdd: mutating(infoExcludeAdd),
+		workTreeState: withPlatform(workTreeState),
+		submoduleState: withPlatform(submoduleState),
+		mergeFastForward: mutating(withPlatform(mergeFastForward)),
+		infoExcludeList: withPlatform(infoExcludeList),
+		infoExcludeAdd: mutating(withPlatform(infoExcludeAdd)),
 		lfsInstall: mutating(lfsInstall),
 		lfsFetch: mutating(lfsFetch),
 		remoteHead,
@@ -5490,10 +5732,12 @@ const make = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], ssh: 
 		unstagedChanges,
 		stagedChanges,
 		untrackedFiles,
+		ignoredFiles,
 		defaultBranch,
 		currentBranch,
 		repoRoot,
 		commonDir,
+		gitDir,
 		treeIdentity,
 		upstream,
 		configGet,
@@ -5685,6 +5929,13 @@ export interface GitShape {
 	 * often comes from data. Opt back in with run-option `config`
 	 * (`Git.withRunOptions(effect, { config: { "protocol.ext.allow": "always" } })`),
 	 * whose entries land after the pins and win; see `GitRunOptions`.
+	 *
+	 * `options.recurseSubmodules` chooses whether the fetch recurses into
+	 * submodules ({@link GitRecurseSubmodules}): `true`, `"on-demand"` or
+	 * `false`. Left out, git's own default applies, except under
+	 * untrusted-repository mode, where it is `false`: a recursing fetch runs
+	 * git in each submodule under that submodule's own configuration, which the
+	 * mode does not read. Pass it explicitly to recurse under the mode.
 	 */
 	readonly fetch: (
 		cwd: string,
@@ -5694,6 +5945,7 @@ export interface GitShape {
 			readonly depth?: number;
 			readonly tag?: boolean;
 			readonly unshallow?: boolean;
+			readonly recurseSubmodules?: GitRecurseSubmodules;
 		},
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
@@ -5709,10 +5961,17 @@ export interface GitShape {
 	 * PLAIN fetch's error surfaces; the tag attempt's failure is discarded,
 	 * so an access refusal is read off the plain fetch's
 	 * `GitCommandError.access`, as `fetch` documents it.
+	 * `options.recurseSubmodules` reaches both attempts, with `fetch`'s
+	 * default.
 	 */
 	readonly fetchAny: (
 		cwd: string,
-		options: { readonly ref: string; readonly remote?: string; readonly depth?: number },
+		options: {
+			readonly ref: string;
+			readonly remote?: string;
+			readonly depth?: number;
+			readonly recurseSubmodules?: GitRecurseSubmodules;
+		},
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
 	 * Mutating: `git fetch` of several refspecs from `options.remote` (default
@@ -6290,11 +6549,14 @@ export interface GitShape {
 	 * fetched, with no fetch. Nothing to follow is `Option.none()`, an
 	 * ordinary state (no `origin`, or a remote with no `HEAD`, offline or not),
 	 * so it is a value rather than an error. A branch it named whose
-	 * remote-tracking ref does not exist (never fetched) is `UnknownRefError`
-	 * with the `HEAD...refs/remotes/origin/<branch>` label: the caller asked
-	 * for counts that cannot be given, and inventing `0`/`0` would read as "up
-	 * to date". A remote that refuses or cannot be reached on rung 4 is the
-	 * `GitCommandError` `remoteHead` fails with.
+	 * remote-tracking ref does not exist yet (never fetched) is
+	 * `Option.some` of a {@link FollowStateUnfetched}, `fetched: false`, which
+	 * carries the branch name and no counts: inventing `0`/`0` would read as
+	 * "up to date". Telling that case apart costs one more spawn
+	 * (`cat-file -e` of the tracking ref), and only on that path.
+	 * `UnknownRefError` is left for a `HEAD` that does not resolve (an unborn
+	 * branch) beside a tracking ref that does. A remote that refuses or cannot
+	 * be reached on rung 4 is the `GitCommandError` `remoteHead` fails with.
 	 *
 	 * @example
 	 * ```ts
@@ -6306,7 +6568,7 @@ export interface GitShape {
 	 *   const state = yield* git.followState("/work/site/vendor/docs", { offline: true });
 	 *   return Option.match(state, {
 	 *     onNone: () => "nothing to follow",
-	 *     onSome: ({ following, ahead, behind }) => `${following}: ${ahead} ahead, ${behind} behind`,
+	 *     onSome: (s) => (s.fetched ? `${s.following}: ${s.ahead} ahead, ${s.behind} behind` : `fetch ${s.following}`),
 	 *   });
 	 * });
 	 * ```
@@ -6332,9 +6594,10 @@ export interface GitShape {
 	 * `operation` says whether the checkout is stopped in a merge, rebase,
 	 * cherry-pick, revert or bisect. It costs one more process, run beside the
 	 * status (`git rev-parse` with a `--git-path` for each state file), and a
-	 * stat of each answer, which is why this member needs `FileSystem` and
-	 * `Path`; git reports the state in no porcelain format. A stat that fails
-	 * for any reason but absence is a `GitCommandError` with `detail`.
+	 * stat of each answer through the `FileSystem` and `Path` `Git.layer` was
+	 * built with (the member's `R` stays `never`); git reports the state in no
+	 * porcelain format. A stat that fails for any reason but absence is a
+	 * `GitCommandError` with `detail`.
 	 *
 	 * @example
 	 * ```ts
@@ -6349,9 +6612,7 @@ export interface GitShape {
 	 * });
 	 * ```
 	 */
-	readonly workTreeState: (
-		cwd: string,
-	) => Effect.Effect<WorkTreeState, GitCommandError | NotARepositoryError, FileSystem.FileSystem | Path.Path>;
+	readonly workTreeState: (cwd: string) => Effect.Effect<WorkTreeState, GitCommandError | NotARepositoryError>;
 	/**
 	 * One submodule's state in one answer, as a {@link SubmoduleState}, or
 	 * `Option.none()` when `path` is not registered in `.gitmodules`.
@@ -6369,9 +6630,9 @@ export interface GitShape {
 	 * its `-` (uninitialised), `+` (checkout moved) and `U` (conflict)
 	 * prefixes decoded.
 	 *
-	 * Reading `.gitmodules` needs `FileSystem` and `Path`, like
-	 * `infoExcludeList`; a file that does not parse is a `GitCommandError`
-	 * with `detail`.
+	 * `.gitmodules` is read through the `FileSystem` `Git.layer` was built
+	 * with, like `infoExcludeList`; a file that does not parse is a
+	 * `GitCommandError` with `detail`.
 	 *
 	 * @example
 	 * ```ts
@@ -6391,11 +6652,7 @@ export interface GitShape {
 	readonly submoduleState: (
 		cwd: string,
 		path: string,
-	) => Effect.Effect<
-		Option.Option<SubmoduleState>,
-		GitCommandError | NotARepositoryError | UnknownRefError,
-		FileSystem.FileSystem | Path.Path
-	>;
+	) => Effect.Effect<Option.Option<SubmoduleState>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
 	 * Mutating: `git merge --ff-only --no-edit <ref> --` — moves the current
 	 * branch (and the working tree) forward to `ref`, with NO fetch: a caller
@@ -6417,7 +6674,7 @@ export interface GitShape {
 	 * (`WorkTreeState.operation`) fails as {@link OperationInProgressError}
 	 * before the merge runs: git would move a rebase stopped at an `edit`
 	 * step, which is detached and clean. The check reads the state files as
-	 * `workTreeState` does, so this member needs `FileSystem` and `Path`. It
+	 * `workTreeState` does, through the services `Git.layer` was built with. It
 	 * runs just before the merge; an operation started between the two is not
 	 * seen.
 	 *
@@ -6445,8 +6702,7 @@ export interface GitShape {
 		| UnknownRefError
 		| FastForwardRefusedError
 		| DirtyWorktreeError
-		| OperationInProgressError,
-		FileSystem.FileSystem | Path.Path
+		| OperationInProgressError
 	>;
 	/**
 	 * The patterns in the checkout's `info/exclude`: every line but blank
@@ -6456,9 +6712,9 @@ export interface GitShape {
 	 * The file is the one `git rev-parse --git-path info/exclude` names from
 	 * `cwd`, which is not `<cwd>/.git/info/exclude` in a linked worktree (it
 	 * is the common directory's) or a submodule (it is under the
-	 * superproject's `.git/modules/`). Reading it needs `FileSystem` and
-	 * `Path` (as do `infoExcludeAdd` and `submoduleState`); a failed read
-	 * is a `GitCommandError` with `detail`.
+	 * superproject's `.git/modules/`). It is read through the `FileSystem`
+	 * `Git.layer` was built with (as `infoExcludeAdd` and `submoduleState`
+	 * do); a failed read is a `GitCommandError` with `detail`.
 	 *
 	 * @example
 	 * ```ts
@@ -6473,7 +6729,7 @@ export interface GitShape {
 	 */
 	readonly infoExcludeList: (
 		cwd: string,
-	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError, FileSystem.FileSystem | Path.Path>;
+	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError>;
 	/**
 	 * Mutating: appends `pattern` to the checkout's `info/exclude` as its own
 	 * line, unless a line equal to it is already there. Answers `true` when
@@ -6504,7 +6760,7 @@ export interface GitShape {
 	readonly infoExcludeAdd: (
 		cwd: string,
 		pattern: string,
-	) => Effect.Effect<boolean, GitCommandError | NotARepositoryError, FileSystem.FileSystem | Path.Path>;
+	) => Effect.Effect<boolean, GitCommandError | NotARepositoryError>;
 	/**
 	 * Mutating: `git lfs install [--local]` — installs the LFS filter, into the
 	 * repository's own config when `options.local` is true.
@@ -6627,6 +6883,34 @@ export interface GitShape {
 		options?: { readonly relative?: boolean },
 	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
+	 * `git ls-files --others --ignored --exclude-standard -z [--directory] [--full-name]`
+	 * — the untracked paths git is ignoring, by `.gitignore`, `info/exclude`
+	 * or `core.excludesFile`: the complement of `untrackedFiles` among the
+	 * files the index does not hold.
+	 *
+	 * Paths are repository-root-relative unless `options.relative`, as for
+	 * `untrackedFiles`. Every ignored file is listed, a wholly ignored tree
+	 * (`node_modules/`) file by file; `options.directory` lists such a
+	 * directory once, as `<dir>/`. A tracked file that matches an ignore
+	 * pattern is not listed: it is not untracked. Nothing ignored is the
+	 * empty array.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   return yield* git.ignoredFiles("/work/site", { directory: true }); // ["dist/", "node_modules/"]
+	 * });
+	 * ```
+	 */
+	readonly ignoredFiles: (
+		cwd: string,
+		options?: { readonly relative?: boolean; readonly directory?: boolean },
+	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
 	 * `git symbolic-ref --quiet --short refs/remotes/<remote>/HEAD` — the
 	 * bare branch name, remote prefix stripped, or `Option.none` when the
 	 * remote's HEAD is unset — run `git remote set-head` to set it.
@@ -6684,6 +6968,43 @@ export interface GitShape {
 	 * the hook's repository whatever `cwd` is.
 	 */
 	readonly commonDir: (
+		cwd: string,
+		options?: GitLocateOptions,
+	) => Effect.Effect<string, GitCommandError | NotARepositoryError>;
+	/**
+	 * `git rev-parse --absolute-git-dir` — the absolute, symlink-resolved
+	 * repository directory THIS checkout uses, with git's terminating newline
+	 * removed: `<root>/.git` in a main worktree,
+	 * `<common>/worktrees/<name>` in a linked worktree, and
+	 * `<superproject>/.git/modules/<name>` in a submodule whose `.git` is a
+	 * gitfile.
+	 *
+	 * @remarks
+	 * The per-checkout sibling of `commonDir`: the two answers are equal in a
+	 * main worktree and differ in a linked one, where this directory holds the
+	 * checkout's own `HEAD`, index and `config.worktree` while `commonDir`
+	 * holds the refs and objects every worktree shares. Read state files
+	 * through `git rev-parse --git-path` rather than joining onto this path:
+	 * some (`info/exclude`, `hooks`) live in the common directory. Only git's
+	 * terminating newline is removed, so a path ending in whitespace keeps it.
+	 *
+	 * Inside a git hook, pass `{ ignoreRepositoryEnv: true }`
+	 * ({@link GitLocateOptions}), as for `commonDir`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const own = yield* git.gitDir("/work/site-feature");
+	 *   const shared = yield* git.commonDir("/work/site-feature");
+	 *   return own === shared ? "main worktree" : "linked worktree";
+	 * });
+	 * ```
+	 */
+	readonly gitDir: (
 		cwd: string,
 		options?: GitLocateOptions,
 	) => Effect.Effect<string, GitCommandError | NotARepositoryError>;
@@ -7067,6 +7388,9 @@ export interface GitShape {
 	 * the merge stopped on conflicts (markers are in the tree; resolve or
 	 * abort). `remote` may be a URL; an embedded credential never surfaces in
 	 * an error value.
+	 *
+	 * `options.recurseSubmodules` is `fetch`'s option, with the same default:
+	 * git's own, or `false` under untrusted-repository mode.
 	 */
 	readonly pull: (
 		cwd: string,
@@ -7075,6 +7399,7 @@ export interface GitShape {
 			readonly ref?: string;
 			readonly rebase?: boolean;
 			readonly ffOnly?: boolean;
+			readonly recurseSubmodules?: GitRecurseSubmodules;
 		},
 	) => Effect.Effect<
 		void,
@@ -7097,6 +7422,13 @@ export interface GitShape {
 	 * `file` and `scope` both select a source and git accepts only one — passing
 	 * both fails typed as a {@link GitCommandError} rather than silently
 	 * preferring either.
+	 *
+	 * `{ scope: "worktree" }` in a repository with `extensions.worktreeConfig`
+	 * on and no `config.worktree` yet (git creates it on the first
+	 * worktree-scope write) answers the empty array, although git exits 128
+	 * with `unable to read config file '<gitdir>/config.worktree'`. Every other
+	 * failure of a worktree-scope read, `extensions.worktreeConfig` off
+	 * included, still fails.
 	 */
 	readonly configList: (
 		cwd: string,
@@ -7213,14 +7545,34 @@ export interface GitShape {
 		options?: { readonly force?: boolean },
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
-	 * `git ls-files --stage -z [-- <pathspec>...]` — every INDEX entry as an
-	 * {@link LsFilesEntry} (mode, oid, merge stage, path), optionally scoped
-	 * to `options.pathspec`.
+	 * `git ls-files --stage -v -z [-- <pathspec>...]` — every INDEX entry as an
+	 * {@link LsFilesEntry} (mode, oid, merge stage, path, index flags),
+	 * optionally scoped to `options.pathspec`.
 	 *
 	 * The index-side sibling of `lsTree`: the only read that sees a
 	 * staged-but-uncommitted gitlink (`160000 <oid> 0 <path>`) — the state a
 	 * stage-without-commit window (a submodule pin/add) deliberately
 	 * produces, which a HEAD-side `lsTree` misreports.
+	 *
+	 * Each entry also carries its index flags, read in the same spawn (`-v`):
+	 * `skipWorktree` (`git update-index --skip-worktree`, or outside a sparse
+	 * checkout's patterns) and `assumeUnchanged`
+	 * (`git update-index --assume-unchanged`). Both hide a working-tree change
+	 * from `status` and the diffs, so a caller about to trust a clean report
+	 * checks them here. An unmerged entry reports `skipWorktree: false`
+	 * whatever its bit, because git tags it as unmerged instead.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const entries = yield* git.lsFiles("/work/site");
+	 *   return entries.filter((entry) => entry.skipWorktree || entry.assumeUnchanged).map((entry) => entry.path);
+	 * });
+	 * ```
 	 */
 	readonly lsFiles: (
 		cwd: string,
@@ -7334,6 +7686,19 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * cache, made fresh each time the returned effect runs; a nested `true`
 	 * turns reuse off for its own scope, and a nested call that leaves
 	 * `untrusted` out shares the enclosing cache (see `GitRunOptions.untrusted`).
+	 *
+	 * **Never re-provide a captured context inside the scope.** The run options
+	 * travel in the fiber's context, so `Effect.provide(context)` of a context
+	 * captured outside this call (`yield* Effect.context()` at startup, or
+	 * under `Git.layerRunOptions`) puts the captured run options back over
+	 * this scope's for everything it wraps, `untrusted` included. It
+	 * typechecks and runs, and the mode is silently off: a consumer provided
+	 * `FileSystem` and `Path` to `workTreeState` that way inside
+	 * `withRunOptions({ untrusted: true })`, and a repository's own
+	 * `core.fsmonitor` ran. No member needs a per-call provide, because
+	 * {@link Git.layer} resolves its platform services when it is built; when
+	 * a program does need to provide one service, `Effect.provideService`
+	 * replaces that key alone.
 	 */
 	static readonly withRunOptions: {
 		(options: GitRunOptions): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
@@ -7379,6 +7744,12 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * `untrusted: true` here and pass reuse to {@link Git.withRunOptions}
 	 * around each command.
 	 *
+	 * A context captured where this layer is in force carries its run
+	 * options: re-providing it inside a {@link Git.withRunOptions} scope
+	 * (`Effect.provide(context)`) puts these options back over the scope's,
+	 * `untrusted` included, with no error. Provide single services with
+	 * `Effect.provideService` instead; no `Git` member needs one per call.
+	 *
 	 * The layer provides no service of its own, so it composes beside
 	 * {@link Git.layer} in any order. Each call returns a new layer, and layers
 	 * memoize by reference: bind the result to a `const` and reuse it.
@@ -7412,11 +7783,27 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 				: Effect.map(Effect.service(CurrentRunOptions), (outer) => mergeRunOptions(outer, options)),
 		);
 
-	/** Resolves `ChildProcessSpawner` once, at construction — every method's `R` is `never`. */
-	static readonly layer: Layer.Layer<Git, never, ChildProcessSpawner.ChildProcessSpawner> = Layer.effect(
+	/**
+	 * The live service: resolves `ChildProcessSpawner`, `FileSystem` and `Path` once, at construction, so every
+	 * member's `R` is `never`.
+	 *
+	 * @remarks
+	 * The members that read or write a file (`workTreeState`, `submoduleState`, `mergeFastForward`,
+	 * `infoExcludeList`, `infoExcludeAdd`) use the `FileSystem` and `Path` this layer was built with. Provide one
+	 * platform layer at the edge (`NodeServices.layer` from `@effect/platform-node` provides all three) and never
+	 * provide either service to a member call: see {@link Git.withRunOptions} for what re-providing a captured
+	 * context does to a scope's run options.
+	 */
+	static readonly layer: Layer.Layer<
+		Git,
+		never,
+		ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+	> = Layer.effect(
 		this,
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+			const fileSystem = yield* FileSystem.FileSystem;
+			const paths = yield* Path.Path;
 			// The AMBIENT ENVIRONMENT is read ONCE, here, and never again — it
 			// cannot change under a running service. The read goes through
 			// ConfigProvider (whose default is `fromEnv()`) rather than
@@ -7449,7 +7836,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 				],
 				{ concurrency: "unbounded" },
 			);
-			return make(spawner, {
+			return make(spawner, fileSystem, paths, {
 				command,
 				program,
 				variant,
@@ -7548,10 +7935,12 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		unstagedChanges: notStubbed("unstagedChanges"),
 		stagedChanges: notStubbed("stagedChanges"),
 		untrackedFiles: notStubbed("untrackedFiles"),
+		ignoredFiles: notStubbed("ignoredFiles"),
 		defaultBranch: notStubbed("defaultBranch"),
 		currentBranch: notStubbed("currentBranch"),
 		repoRoot: notStubbed("repoRoot"),
 		commonDir: notStubbed("commonDir"),
+		gitDir: notStubbed("gitDir"),
 		treeIdentity: notStubbed("treeIdentity"),
 		upstream: notStubbed("upstream"),
 		configGet: notStubbed("configGet"),

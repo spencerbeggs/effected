@@ -1062,9 +1062,57 @@ describe("GitCommand", () => {
 			assertGitCommand(GitCommand.worktreeRemove("../wt", true), ["worktree", "remove", "--force", "../wt"]);
 		});
 
-		it("lsFiles pins --stage -z and scopes to a -- pathspec when given", () => {
-			assertGitCommand(GitCommand.lsFiles(), ["ls-files", "--stage", "-z"]);
-			assertGitCommand(GitCommand.lsFiles([".repos/effect"]), ["ls-files", "--stage", "-z", "--", ".repos/effect"]);
+		it("lsFiles pins --stage -v -z and scopes to a -- pathspec when given", () => {
+			assertGitCommand(GitCommand.lsFiles(), ["ls-files", "--stage", "-v", "-z"]);
+			assertGitCommand(GitCommand.lsFiles([".repos/effect"]), [
+				"ls-files",
+				"--stage",
+				"-v",
+				"-z",
+				"--",
+				".repos/effect",
+			]);
+		});
+
+		it("ignoredFiles lists ignored untracked paths, --directory on request, --full-name unless relative", () => {
+			const base = ["ls-files", "--others", "--ignored", "--exclude-standard", "-z"];
+			assertGitCommand(GitCommand.ignoredFiles(), [...base, "--full-name"]);
+			assertGitCommand(GitCommand.ignoredFiles(true), base);
+			assertGitCommand(GitCommand.ignoredFiles(false, true), [...base, "--directory", "--full-name"]);
+		});
+
+		it("gitDir is rev-parse --absolute-git-dir", () => {
+			assertGitCommand(GitCommand.gitDir(), ["rev-parse", "--absolute-git-dir"]);
+		});
+
+		it("fetch and pull spell each recursion choice, and pass no flag when it is left to git", () => {
+			assertGitCommand(GitCommand.fetch("origin", "main"), ["fetch", "origin", "main"]);
+			assertGitCommand(GitCommand.fetch("origin", "main", undefined, false, false, true), [
+				"fetch",
+				"--recurse-submodules=yes",
+				"origin",
+				"main",
+			]);
+			assertGitCommand(GitCommand.fetch("origin", "main", undefined, false, false, "on-demand"), [
+				"fetch",
+				"--recurse-submodules=on-demand",
+				"origin",
+				"main",
+			]);
+			assertGitCommand(GitCommand.fetch("origin", "main", undefined, false, false, false), [
+				"fetch",
+				"--no-recurse-submodules",
+				"origin",
+				"main",
+			]);
+			assertGitCommand(GitCommand.pull("origin", "main", false, true, false), [
+				"pull",
+				"--ff-only",
+				"--no-recurse-submodules",
+				"origin",
+				"main",
+			]);
+			assertGitCommand(GitCommand.pull("origin"), ["pull", "origin"]);
 		});
 	});
 

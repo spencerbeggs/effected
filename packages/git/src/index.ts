@@ -17,7 +17,9 @@ export {
 	DirtyWorktreeError,
 	FastForwardRefusedError,
 	FileNotFoundError,
-	FollowState,
+	type FollowState,
+	FollowStateFetched,
+	FollowStateUnfetched,
 	Git,
 	GitCommandError,
 	type GitDeepenPolicy,
@@ -49,7 +51,13 @@ export {
 	WorkTreeUpstream,
 	WorktreeEntry,
 } from "./Git.js";
-export { GitCommand, type GitConfigScope, type GitInvocation, type GitUntrackedFilesMode } from "./GitCommand.js";
+export {
+	GitCommand,
+	type GitConfigScope,
+	type GitInvocation,
+	type GitRecurseSubmodules,
+	type GitUntrackedFilesMode,
+} from "./GitCommand.js";
 export {
 	GitConfig,
 	GitConfigDiagnostic,
@@ -72,6 +80,7 @@ export {
 	type GitRemoteForm,
 	GitRemoteIdentity,
 	type GitRemoteIdentityOptions,
+	type GitRemoteLocalOptions,
 	type GitRemoteParseIdentityOptions,
 	GitRemotePath,
 	GitRemoteScp,

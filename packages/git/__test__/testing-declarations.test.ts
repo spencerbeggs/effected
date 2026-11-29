@@ -41,6 +41,8 @@ describe("the built ./testing declarations", () => {
 	it("declare only the exported testing surface, plus the error class's synthesized base", () => {
 		assert.deepStrictEqual(declarationsOf(dts), [
 			["GitCall", true],
+			["GitFaultHandlers", true],
+			["GitFaults", true],
 			["GitFixture", true],
 			["GitFixtureError", true],
 			// The class factory's base, a module-local `declare const` the `_base` suppression covers.
