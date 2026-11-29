@@ -147,7 +147,9 @@ export type AtomicFileRefusalReason = "outside" | "linked-directory" | "resolved
  *
  * @remarks
  * - `"resolves-outside"`: under `links: "resolve"`, the target's real path is
- *   not strictly below the root's real path, or is the root's real path.
+ *   not strictly below the root's real path, or is the root's real path; or
+ *   the target does not exist and where it would land (see
+ *   {@link AtomicFileConfinement}'s `wouldResolve`) is not.
  *
  * Under `links: "resolve"` this is the only reason; without it the four
  * write reasons apply, `"linked-target"` for any link at the target.
@@ -159,7 +161,8 @@ export type AtomicFileReadRefusalReason = AtomicFileRefusalReason | "resolves-ou
 /**
  * The answer of {@link AtomicFile.checkConfined} and
  * {@link AtomicFile.checkReadable}: the write or read would act on `path`, or
- * it would be refused.
+ * it would be refused. `checkReadable` under `links: "resolve"` has a third
+ * answer for an absent target, {@link AtomicFileAbsent}.
  *
  * @typeParam Reason - The refusal reasons the answering check can report:
  * {@link AtomicFileRefusalReason} for `checkConfined`,
@@ -177,6 +180,19 @@ export type AtomicFileConfinement<Reason extends string = AtomicFileRefusalReaso
 			 * target's own real path.
 			 */
 			readonly path: string;
+			/**
+			 * Present when nothing exists at the target yet: where the write would
+			 * create it, or the read would find it once it exists. It equals `path`,
+			 * which the check built from real directories it verified, so it is the
+			 * absence signal rather than a second location.
+			 *
+			 * @remarks
+			 * Absent when an entry exists at the target, a link included: under
+			 * `links: "replace"` a link is the entry the write replaces at `path`.
+			 * Never present under `links: "resolve"`, whose absent target is the
+			 * {@link AtomicFileAbsent} answer instead.
+			 */
+			readonly wouldResolve?: string;
 	  }
 	| {
 			/** The write or read would be refused. */
@@ -211,7 +227,8 @@ export type AtomicFileConfinement<Reason extends string = AtomicFileRefusalReaso
 			/**
 			 * Where the refusing entry leads: its `realPath`, when `reason` is
 			 * `"linked-directory"`, `"linked-target"`, `"resolved-elsewhere"` or
-			 * `"resolves-outside"` and the entry resolves.
+			 * `"resolves-outside"` and the entry resolves; for a
+			 * `"resolves-outside"` absent target, where it would land.
 			 *
 			 * @remarks
 			 * Absent for `"outside"`, and absent when `realPath` fails on the entry
@@ -241,11 +258,62 @@ export type AtomicFileConfinement<Reason extends string = AtomicFileRefusalReaso
 			 * @remarks
 			 * Absent when `realPath` of the target fails (an absent file, or a
 			 * dangling link anywhere on the way); that failure is not reported,
-			 * since the refusal stands either way. A snapshot, read once after the
-			 * verdict, like `target`.
+			 * since the refusal stands either way; `wouldResolve` then says where
+			 * the target would land. A snapshot, read once after the verdict, like
+			 * `target`.
 			 */
 			readonly resolved?: string;
+			/**
+			 * Where the target would land, when it does not resolve: the real path
+			 * of its nearest existing ancestor joined with the missing segments
+			 * below it, a dangling link on the way followed by its link text.
+			 *
+			 * @remarks
+			 * Present exactly when `resolved` is absent and that walk succeeds, so a
+			 * caller can tell a missing file whose directories really are inside
+			 * `root` from one behind a dangling link or under a directory that links
+			 * out: compare it with `root`, as it would `resolved`. A dangling link at
+			 * the target, or on the way, lands where its text leads, not at the
+			 * link's own name. Absent when the walk fails (a link cycle, a file where
+			 * a directory is expected); that failure is not reported, since the
+			 * refusal stands either way.
+			 *
+			 * A snapshot like `resolved`, and never a promise: a write still refuses
+			 * or follows by its own rule, and a directory created or relinked after
+			 * this answer moves where the target lands.
+			 */
+			readonly wouldResolve?: string;
 	  };
+
+/**
+ * The answer of {@link AtomicFile.checkReadable} under `links: "resolve"`
+ * for a target that does not exist and would resolve inside the root.
+ *
+ * @remarks
+ * Every existing ancestor of the target resolves strictly inside the root's
+ * real path, and so does any dangling link on the way, followed by its link
+ * text. A target that would land outside is the `"resolves-outside"`
+ * refusal instead, carrying the same `wouldResolve`. `readText` of an absent
+ * target still fails `NotFound`: only the check answers `Absent`.
+ *
+ * Like every answer it is a snapshot: a link swapped in, or the file
+ * created, after it changes what the read finds.
+ *
+ * @public
+ */
+export interface AtomicFileAbsent {
+	/** Nothing exists at the target, and it would resolve inside the root. */
+	readonly _tag: "Absent";
+	/**
+	 * Where the target would resolve once it exists: the real path of its
+	 * nearest existing ancestor joined with the missing segments below it, a
+	 * dangling link on the way followed by its link text. Always strictly
+	 * inside `root`.
+	 */
+	readonly wouldResolve: string;
+	/** The root's real path, as on the `Refused` answer. */
+	readonly root: string;
+}
 
 /**
  * Options for {@link AtomicFile.readText}.
@@ -270,6 +338,9 @@ export interface AtomicFileReadOptions {
 	 * strictly below the root's (the root itself is refused). Links are followed,
 	 * so a link that stays inside the root reads and one that leads out of it is
 	 * refused. Use it for a tool that reads through in-bundle links on purpose.
+	 * A target that does not resolve is judged where it would land: inside the
+	 * root it fails `NotFound`, outside it (a dangling link out, a missing file
+	 * under a directory that links out) it is refused.
 	 *
 	 * After the read the target is resolved again and must still resolve to the
 	 * same real path, so content read through a link swapped in between the two
@@ -420,11 +491,13 @@ export class AtomicFile {
 		let verify: Effect.Effect<void, PlatformError.PlatformError> | undefined;
 		if (confineTo !== undefined) {
 			const plan = yield* planConfined(fs, path, target, confineTo, links === "replace");
-			const verdict = yield* plan.check;
-			if (verdict !== undefined) return yield* Effect.fail(refuse(target, verdict.description));
+			const { refusal } = yield* plan.check;
+			if (refusal !== undefined) return yield* Effect.fail(refuse(target, refusal.description));
 			final = plan.final;
 			verify = plan.check.pipe(
-				Effect.flatMap((again) => (again === undefined ? Effect.void : Effect.fail(refuse(target, again.description)))),
+				Effect.flatMap(({ refusal: again }) =>
+					again === undefined ? Effect.void : Effect.fail(refuse(target, again.description)),
+				),
 			);
 		} else if (links === "follow") {
 			// The rename must land on the file behind any symlinks, so the link survives. A link realPath cannot follow is
@@ -512,17 +585,31 @@ export class AtomicFile {
 	 * makes its reporting calls: for `"linked-directory"`, `realPath` of the
 	 * refusing directory for `target`; then, for every reason but
 	 * `"linked-target"`, `realPath` of the target for `resolved` (a
-	 * `"linked-target"` refusal makes that one call and uses it for both). A
-	 * `Confined` answer makes none, and neither does the write, which repeats
-	 * the check.
+	 * `"linked-target"` refusal makes that one call and uses it for both).
+	 * When that `realPath` fails, the walk for `wouldResolve` follows:
+	 * `realPath` of each ancestor upward until one resolves, `lstat` of the
+	 * first missing entry below it, and when that entry is a link, `readLink`
+	 * of it and `realPath` of where it leads, walking again from there while
+	 * that fails `NotFound`. A `Confined` answer makes none, except one `lstat`
+	 * of the target under `links: "replace"` (whose check does not look at
+	 * the target) to learn whether it is absent; the write, which repeats the
+	 * check, makes none.
 	 *
 	 * @param target - The file a confined write would replace or create.
 	 * @param options - The root, and whether a link at the target would be
 	 * replaced.
+	 * An absent target is answered where it would land, as `wouldResolve`: on
+	 * `Confined` it equals `path`, and on `Refused` it is the real path of the
+	 * nearest existing ancestor joined with the missing segments, a dangling
+	 * link on the way followed by its text. So a caller tells a target it may
+	 * create from one behind a dangling link or under a directory that links
+	 * out of the root without resolving anything itself.
+	 *
 	 * @returns An `Effect` of `Confined` with the real path the write would
-	 * replace, or `Refused` with the reason, its readable description, the
-	 * entry that refused it, the root's real path, and where the entry and the
-	 * whole target lead.
+	 * replace (and `wouldResolve` when nothing is there yet), or `Refused` with
+	 * the reason, its readable description, the entry that refused it, the
+	 * root's real path, and where the entry and the whole target lead or would
+	 * land.
 	 */
 	static readonly checkConfined: (
 		target: string,
@@ -566,29 +653,49 @@ export class AtomicFile {
 	 * reading; a refusal there is one of the reasons here, met by a link
 	 * swapped in after this answer.
 	 *
+	 * Under `links: "resolve"` a target that does not resolve is placed
+	 * instead of failing: the nearest existing ancestor's real path joined
+	 * with the missing segments, a dangling link at the target or on the way
+	 * followed by its link text (the resolver behind every `wouldResolve`).
+	 * Landing strictly inside the root's real path, it answers
+	 * {@link AtomicFileAbsent}; landing outside (a dangling link out, or a
+	 * missing file under a directory that links out), it is the
+	 * `"resolves-outside"` refusal, with `target` and `wouldResolve` both the
+	 * landing and no `resolved`, and the read refuses it with the same
+	 * `description`. `readText` of an `Absent` target fails `NotFound`. Unset
+	 * `links`, an absent target is `checkConfined`'s answer, `wouldResolve`
+	 * included.
+	 *
 	 * Nothing is read or changed. A filesystem failure is not a refusal and
-	 * stays in the error channel: an absent root or directory, and under
-	 * `links: "resolve"` an absent target or a dangling link, fail `NotFound`
-	 * as the read does. Invalid options are a defect, as on the read, and so
-	 * is a missing `confineTo`.
+	 * stays in the error channel: an absent root or directory below it fails
+	 * `NotFound` unset `links`, as the read does, and under `"resolve"` a
+	 * failure other than `NotFound` (a link cycle, a file where a directory is
+	 * expected) fails as the read does. Invalid options are a defect, as on
+	 * the read, and so is a missing `confineTo`.
 	 *
 	 * The `FileSystem` calls, in order: unset `links`, exactly
 	 * `checkConfined`'s with a link at the target refused. Under
 	 * `links: "resolve"`, `realPath(root)` and `realPath(target)`, and nothing
-	 * after them: a refusal already holds both real paths.
+	 * after them when the target resolves: a refusal already holds both real
+	 * paths. When `realPath(target)` fails `NotFound`, the walk follows:
+	 * `realPath` of each ancestor upward until one resolves, `lstat` of the
+	 * first missing entry below it, and when that entry is a link, `readLink`
+	 * of it and `realPath` of where it leads, walking again from there while
+	 * that fails `NotFound`.
 	 *
 	 * @param target - The file a confined read would read.
 	 * @param options - The root, and whether links are judged by real paths.
 	 * @returns An `Effect` of `Confined` with the real path the read would
-	 * read, or `Refused` with the reason, its readable description, the entry
-	 * that refused it, the root's real path, and where the entry and the whole
-	 * target lead.
+	 * read, `Absent` with where a missing target would resolve inside the root
+	 * (under `links: "resolve"` only), or `Refused` with the reason, its
+	 * readable description, the entry that refused it, the root's real path,
+	 * and where the entry and the whole target lead or would land.
 	 */
 	static readonly checkReadable: (
 		target: string,
 		options: AtomicFileReadableOptions,
 	) => Effect.Effect<
-		AtomicFileConfinement<AtomicFileReadRefusalReason>,
+		AtomicFileConfinement<AtomicFileReadRefusalReason> | AtomicFileAbsent,
 		PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
 	> = Effect.fn("AtomicFile.checkReadable")(function* (target: string, options: AtomicFileReadableOptions) {
@@ -602,8 +709,11 @@ export class AtomicFile {
 		const path = yield* Path.Path;
 		if (links === undefined) return yield* answerConfined(fs, path, target, confineTo, false);
 		const plan = yield* planResolved(fs, path, target, confineTo);
-		if (plan.refusal === undefined) return { _tag: "Confined", path: plan.real } as const;
-		return yield* reportRefusal(fs, path, target, plan.realRoot, plan.refusal);
+		if (plan.refusal !== undefined) return yield* reportRefusal(fs, path, target, plan.realRoot, plan.refusal);
+		if (plan.real === undefined) {
+			return { _tag: "Absent", wouldResolve: plan.wouldResolve, root: plan.realRoot } as const;
+		}
+		return { _tag: "Confined", path: plan.real } as const;
 	});
 
 	/**
@@ -712,7 +822,11 @@ export class AtomicFile {
 	 *
 	 * Pass `links: "resolve"` with `confineTo` to judge by real paths instead,
 	 * following links: see {@link AtomicFileReadOptions.links}. A refusal is
-	 * the same `PermissionDenied` with `method: "readText"`.
+	 * the same `PermissionDenied` with `method: "readText"`. A target that does
+	 * not resolve is placed as {@link AtomicFile.checkReadable} places it: one
+	 * that would land inside the root fails `NotFound` (the resolve's own
+	 * failure), and one that would land outside it, behind a dangling link out
+	 * or under a directory that links out, is refused.
 	 *
 	 * The error channel stays plain `PlatformError`, so a refusal's reason is
 	 * not on it. To learn the reason as data, ask
@@ -730,7 +844,9 @@ export class AtomicFile {
 	 *   below the root from the top down, `realPath` of the target's directory,
 	 *   `lstat` of the target), `readFile` of the real target, the check again.
 	 * - Confined, `links: "resolve"`: `realPath(root)`, `realPath(target)`,
-	 *   `readFile` of that real path, `realPath(target)` again.
+	 *   `readFile` of that real path, `realPath(target)` again. When the first
+	 *   `realPath(target)` fails `NotFound`, `checkReadable`'s walk follows it
+	 *   and nothing is read.
 	 *
 	 * @param target - The file to read.
 	 * @param options - The root a confined read must stay inside.
@@ -754,6 +870,8 @@ export class AtomicFile {
 			const path = yield* Path.Path;
 			const plan = yield* planResolved(fs, path, target, confineTo);
 			if (plan.refusal !== undefined) return yield* refuseRead(plan.refusal.description);
+			// An absent target that would resolve inside the root: the read fails as the resolve did.
+			if (plan.real === undefined) return yield* Effect.fail(plan.notFound);
 			bytes = yield* fs.readFile(plan.real);
 			// A link swapped in between the resolve and the read could have redirected it: resolve again before answering.
 			const again = yield* fs.realPath(plan.absolute);
@@ -763,7 +881,7 @@ export class AtomicFile {
 			// A read never replaces a link, so a link at the target is refused, as on a confined write with links unset.
 			const plan = yield* planConfined(fs, path, target, confineTo, false);
 			const enforce = plan.check.pipe(
-				Effect.flatMap((verdict) => (verdict === undefined ? Effect.void : refuseRead(verdict.description))),
+				Effect.flatMap(({ refusal }) => (refusal === undefined ? Effect.void : refuseRead(refusal.description))),
 			);
 			yield* enforce;
 			bytes = yield* fs.readFile(plan.final);
@@ -826,6 +944,17 @@ interface Refusal<Reason extends AtomicFileReadRefusalReason = AtomicFileRefusal
 	readonly target?: string;
 	/** The target's real path, when the check already resolved it (`resolves-outside`). */
 	readonly resolved?: string;
+	/** Where an absent target would land, when the check already walked it (`resolves-outside` of an absent target). */
+	readonly wouldResolve?: string;
+}
+
+/**
+ * One run of a confined check: the refusal, if any, and whether the check found no entry at the target (`undefined`
+ * when it did not look, under `links: "replace"`).
+ */
+interface Verdict {
+	readonly refusal: Refusal | undefined;
+	readonly absent: boolean | undefined;
 }
 
 /** A confinement refusal: a `PermissionDenied` `PlatformError` from `AtomicFile` itself. */
@@ -862,6 +991,13 @@ const resolvesOutside = (target: string, real: string, confineTo: string): Refus
 	path: target,
 	target: real,
 	resolved: real,
+});
+const wouldResolveOutside = (target: string, would: string, confineTo: string): Refusal<"resolves-outside"> => ({
+	reason: "resolves-outside",
+	description: `the target does not exist and would resolve to ${would}, outside confineTo (${confineTo})`,
+	path: target,
+	target: would,
+	wouldResolve: would,
 });
 const resolvedAgain = (real: string, again: string): string =>
 	`the target resolved to ${real} for the read and to ${again} after it`;
@@ -918,27 +1054,27 @@ const planConfined = Effect.fnUntraced(function* (
 		return {
 			realRoot,
 			final: path.resolve(target),
-			check: Effect.succeed<Refusal | undefined>(outside(target, confineTo)),
+			check: Effect.succeed<Verdict>({ refusal: outside(target, confineTo), absent: undefined }),
 		} as const;
 	}
 	const { directories, directory, final } = placed;
 
-	const check: Effect.Effect<Refusal | undefined, PlatformError.PlatformError> = Effect.gen(function* () {
+	const refused = (refusal: Refusal): Verdict => ({ refusal, absent: undefined });
+	const check: Effect.Effect<Verdict, PlatformError.PlatformError> = Effect.gen(function* () {
 		for (const entry of directories) {
 			const info = yield* fs.lstat(entry);
-			if (info.type === "SymbolicLink") return linkedDirectory(entry);
+			if (info.type === "SymbolicLink") return refused(linkedDirectory(entry));
 		}
 		const real = yield* fs.realPath(directory);
-		if (real !== directory) return resolvedElsewhere(real, directory);
-		if (!replaceLink) {
-			const info = yield* Effect.result(fs.lstat(final));
-			if (Result.isFailure(info)) {
-				if (info.failure.reason._tag !== "NotFound") return yield* Effect.fail(info.failure);
-			} else if (info.success.type === "SymbolicLink") {
-				return { reason: "linked-target", description: "the target is a symbolic link", path: target } as const;
-			}
+		if (real !== directory) return refused(resolvedElsewhere(real, directory));
+		if (replaceLink) return { refusal: undefined, absent: undefined };
+		const info = yield* Effect.result(fs.lstat(final));
+		if (Result.isSuccess(info)) {
+			if (info.success.type !== "SymbolicLink") return { refusal: undefined, absent: false };
+			return refused({ reason: "linked-target", description: "the target is a symbolic link", path: target });
 		}
-		return undefined;
+		if (info.failure.reason._tag !== "NotFound") return yield* Effect.fail(info.failure);
+		return { refusal: undefined, absent: true };
 	});
 	return { realRoot, final, check } as const;
 });
@@ -955,15 +1091,32 @@ const answerConfined = Effect.fnUntraced(function* (
 	replaceLink: boolean,
 ) {
 	const plan = yield* planConfined(fs, path, target, confineTo, replaceLink);
-	const verdict = yield* plan.check;
-	if (verdict === undefined) return { _tag: "Confined", path: plan.final } as const;
-	return yield* reportRefusal(fs, path, target, plan.realRoot, verdict);
+	const { refusal, absent } = yield* plan.check;
+	if (refusal !== undefined) return yield* reportRefusal(fs, path, target, plan.realRoot, refusal);
+	// The check verified every directory down to the target's, so an absent target lands at plan.final: what landing
+	// would answer, without walking again. Under links: "replace" the check did not look, so the answer looks once.
+	const missing =
+		absent ??
+		(yield* Effect.result(fs.lstat(plan.final)).pipe(
+			Effect.flatMap((info) =>
+				Result.isSuccess(info)
+					? Effect.succeed(false)
+					: info.failure.reason._tag === "NotFound"
+						? Effect.succeed(true)
+						: Effect.fail(info.failure),
+			),
+		));
+	return missing
+		? ({ _tag: "Confined", path: plan.final, wouldResolve: plan.final } as const)
+		: ({ _tag: "Confined", path: plan.final } as const);
 });
 
 /**
  * Plans a `links: "resolve"` read: the root's and the target's real paths, and the refusal when the real target is not
- * strictly inside the real root. `readText` and `checkReadable` both run exactly this. A filesystem failure (an absent
- * or dangling target) is the error.
+ * strictly inside the real root. When the target's `realPath` fails `NotFound`, `landing` says where it would resolve,
+ * and that is judged the same way: `real` is then `undefined`, `notFound` the resolve's own failure (what `readText`
+ * fails with) and `wouldResolve` the landing. `readText` and `checkReadable` both run exactly this. Any other
+ * filesystem failure is the error.
  */
 const planResolved = Effect.fnUntraced(function* (
 	fs: FileSystem.FileSystem,
@@ -973,10 +1126,62 @@ const planResolved = Effect.fnUntraced(function* (
 ) {
 	const realRoot = yield* fs.realPath(path.resolve(confineTo));
 	const absolute = path.resolve(target);
-	const real = yield* fs.realPath(absolute);
-	const refusal = inside(path, realRoot, real) === undefined ? resolvesOutside(target, real, confineTo) : undefined;
-	return { realRoot, absolute, real, refusal } as const;
+	const resolved = yield* Effect.result(fs.realPath(absolute));
+	if (Result.isSuccess(resolved)) {
+		const real = resolved.success;
+		const refusal = inside(path, realRoot, real) === undefined ? resolvesOutside(target, real, confineTo) : undefined;
+		return { realRoot, absolute, real, refusal } as const;
+	}
+	if (resolved.failure.reason._tag !== "NotFound") return yield* Effect.fail(resolved.failure);
+	const wouldResolve = yield* landing(fs, path, absolute);
+	const refusal =
+		inside(path, realRoot, wouldResolve) === undefined
+			? wouldResolveOutside(target, wouldResolve, confineTo)
+			: undefined;
+	return { realRoot, absolute, real: undefined, notFound: resolved.failure, wouldResolve, refusal } as const;
 });
+
+/**
+ * Where `absolute`, which does not resolve, would land: the one resolver behind every `wouldResolve`. It walks up with
+ * `realPath` to the nearest ancestor that resolves, then `lstat`s the first missing entry below it. No entry there means
+ * the rest is missing too, and the answer is that real ancestor joined with the remaining segments. A symbolic link
+ * there is dangling (else the ancestor walk would have resolved it): its text is read and taken against the real
+ * ancestor, the remaining segments are appended, and that path is resolved, walking again when it too does not
+ * resolve. Every step is the filesystem's own resolution; a cycle fails with its `ELOOP`, so there is no hop budget.
+ */
+const landing = (
+	fs: FileSystem.FileSystem,
+	path: Path.Path,
+	absolute: string,
+): Effect.Effect<string, PlatformError.PlatformError> =>
+	Effect.gen(function* () {
+		const rest: Array<string> = [];
+		let ancestor = absolute;
+		let real: string | undefined;
+		while (real === undefined) {
+			const parent = path.dirname(ancestor);
+			rest.unshift(path.basename(ancestor));
+			const result = yield* Effect.result(fs.realPath(parent));
+			if (Result.isSuccess(result)) real = result.success;
+			else if (result.failure.reason._tag !== "NotFound" || parent === path.dirname(parent)) {
+				return yield* Effect.fail(result.failure);
+			}
+			ancestor = parent;
+		}
+		const [first = "", ...below] = rest;
+		const entry = path.join(real, first);
+		const info = yield* Effect.result(fs.lstat(entry));
+		if (Result.isFailure(info)) {
+			if (info.failure.reason._tag !== "NotFound") return yield* Effect.fail(info.failure);
+			return path.join(real, ...rest);
+		}
+		if (info.success.type !== "SymbolicLink") return path.join(real, ...rest);
+		const next = path.join(path.resolve(real, yield* fs.readLink(entry)), ...below);
+		const resolved = yield* Effect.result(fs.realPath(next));
+		if (Result.isSuccess(resolved)) return resolved.success;
+		if (resolved.failure.reason._tag !== "NotFound") return yield* Effect.fail(resolved.failure);
+		return yield* landing(fs, path, next);
+	});
 
 /**
  * A refusal as the `Refused` answer: the root's real path, where the refusing entry leads (`target`) and where the
@@ -996,8 +1201,21 @@ const reportRefusal = <Reason extends AtomicFileReadRefusalReason>(
 				Result.isSuccess(result) ? result.success : undefined,
 			);
 		const leads = refusal.reason === "outside" ? undefined : (refusal.target ?? (yield* real(refusal.path)));
-		// A linked target's entry is the target itself, so the one realPath answers both.
-		const resolved = refusal.reason === "linked-target" ? leads : (refusal.resolved ?? (yield* real(target)));
+		// A linked target's entry is the target itself, so the one realPath answers both. A refusal that already walked
+		// an absent target knows it does not resolve.
+		const resolved =
+			refusal.wouldResolve !== undefined
+				? undefined
+				: refusal.reason === "linked-target"
+					? leads
+					: (refusal.resolved ?? (yield* real(target)));
+		const wouldResolve =
+			refusal.wouldResolve ??
+			(resolved === undefined
+				? yield* Effect.map(Effect.result(landing(fs, path, path.resolve(target))), (result) =>
+						Result.isSuccess(result) ? result.success : undefined,
+					)
+				: undefined);
 		return {
 			_tag: "Refused",
 			reason: refusal.reason,
@@ -1006,6 +1224,7 @@ const reportRefusal = <Reason extends AtomicFileReadRefusalReason>(
 			root,
 			...(leads === undefined ? {} : { target: leads }),
 			...(resolved === undefined ? {} : { resolved }),
+			...(wouldResolve === undefined ? {} : { wouldResolve }),
 		} as const;
 	});
 

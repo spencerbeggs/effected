@@ -24,6 +24,7 @@
 export { AtomicDirectory, AtomicDirectoryError, type AtomicDirectoryFiles } from "./AtomicDirectory.js";
 export {
 	AtomicFile,
+	type AtomicFileAbsent,
 	type AtomicFileConfineOptions,
 	type AtomicFileConfinement,
 	type AtomicFileOptions,
