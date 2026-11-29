@@ -10,9 +10,27 @@ import { Yaml, YamlDocument, YamlFormat, YamlNode, YamlStringifyOptions, YamlVis
 
 Single entrypoint; no subpaths.
 
+## Parsing outside Effect
+
+**`Yaml.parseResult(text, options?)` is the synchronous entry point**: it returns
+`Result<unknown, YamlParseError>` with no runtime, for a plain test, a script or
+a hook. `Yaml.parseAllResult` is its multi-document form. `Yaml.parse` is the
+same parse lifted into `Effect`, so never write `Effect.runSync(Yaml.parse(...))`
+to get a value synchronously.
+
+```ts
+import { Yaml } from "@effected/yaml";
+import { Result } from "effect";
+
+const parsed = Yaml.parseResult("name: Alice");
+if (Result.isSuccess(parsed)) {
+  console.log(parsed.success);
+}
+```
+
 ## Core API
 
-- **`Yaml`** (facade) — `parse(text, options?)` / `parseAll(text, options?)` → `Effect<unknown, YamlParseError>`; `stringify(value, options?)` → `Effect<string, YamlStringifyError>`; `stripComments`, `equals`/`equalsValue` (pure). Schema factories `Yaml.schema(Target, options?)`, `Yaml.fromString(options?)`, `Yaml.allFromString(options?)`, and the pre-bound `Yaml.YamlFromString` singleton. `YamlParseOptions` fields: `strict` (default `true`), `maxAliasCount` (default `100` — the alias-expansion denial-of-service guard), `uniqueKeys` (default `true`).
+- **`Yaml`** (facade) — `parse(text, options?)` / `parseAll(text, options?)` → `Effect<unknown, YamlParseError>`, with the synchronous twins `parseResult` / `parseAllResult` → `Result`; `stringify(value, options?)` → `Effect<string, YamlStringifyError>`; `stripComments`, `equals`/`equalsValue` (pure). Schema factories `Yaml.schema(Target, options?)`, `Yaml.fromString(options?)`, `Yaml.allFromString(options?)`, and the pre-bound `Yaml.YamlFromString` singleton. `YamlParseOptions` fields: `strict` (default `true`), `maxAliasCount` (default `100` — the alias-expansion denial-of-service guard), `uniqueKeys` (default `true`).
 - **`YamlStringifyOptions`** — construct with `YamlStringifyOptions.make({ ... })` (never `new`). Fields: `indent` (default `2`), `lineWidth` (default `80`; `0` disables wrapping), `defaultScalarStyle` (`"plain" | "single-quoted" | "double-quoted" | "block-literal" | "block-folded"`, default `"plain"`), `defaultCollectionStyle` (`"block" | "flow"`, default `"block"`), `sortKeys` (default `false`), `finalNewline` (default `true`), `forceDefaultStyles` (default `false`), and **`indentSequences`** (default `false`) — controls how a block sequence nested under a mapping key is presented: `false` emits it at the key's own column (the kit's byte-compatible legacy form), `true` indents it one level, matching the upstream `yaml` npm package's default output. Top-level sequences stay at column zero either way.
 - **`YamlDiagnostic`** — structured diagnostics (errors AND warnings as data) with staged code unions (`YamlLexErrorCode`, `YamlComposerErrorCode`, `YamlModifyErrorCode`, `YamlParseErrorCode`, `YamlStringifyErrorCode`). `YamlStringifyErrorCode` is `CircularReference | UnrepresentableValue`: `Yaml.stringify` fails typed on a function or symbol anywhere in the value instead of writing its `String()` form into the document, and `YamlModifyErrorCode` carries `UnrepresentableValue` too (beside `CircularReference` and `NestingDepthExceeded`). A cyclic hand-built AST handed to `YamlDocument#stringify` fails `CircularReference` on the first re-entry, not `NestingDepthExceeded` at the depth cap.
 - **`YamlDocument`** (`parse`/`parseAll` with `parseResult`/`parseAllResult` sync twins; instance `stringify` with a `stringifyResult` twin) / **`YamlNode`** family (`YamlScalar`, `YamlMap`, `YamlSeq`, `YamlPair`, `YamlAlias`) — error-tolerant full AST carrying recovered `errors`/`warnings`. A node's `offset`/`length` spans its value only, never its tag or anchor; read those from `tagRange`/`anchorRange` (on scalars, maps and sequences read from source) instead of re-lexing, and a scalar's text as written (`0.10`, not `0.1`) with `YamlScalar.sourceText(text)`. An empty tagged or anchored scalar (`a: !!null`) is zero-length right after its last property.
@@ -36,7 +54,7 @@ const program = Effect.gen(function* () {
 const value = Effect.runSync(Yaml.parse("a: 1\na: 2", { uniqueKeys: false }));
 ```
 
-Parse → mutate the plain value → stringify round-trip for a YAML config file, run from a synchronous context (e.g. a lint-staged hook) via `Effect.result` instead of letting a parse failure throw:
+Parse → mutate the plain value → stringify round-trip for a YAML config file, run from a synchronous context (e.g. a lint-staged hook) with `Yaml.parseResult` and a `Result` check:
 
 ```ts
 import { Yaml, YamlStringifyOptions } from "@effected/yaml";
@@ -50,7 +68,7 @@ interface WorkspaceConfig {
 const STRINGIFY_OPTIONS = YamlStringifyOptions.make({ indent: 2, lineWidth: 0 });
 
 function updatePackagesList(source: string, packages: ReadonlyArray<string>): string {
-  const parsed = Effect.runSync(Effect.result(Yaml.parse(source)));
+  const parsed = Yaml.parseResult(source);
   if (Result.isFailure(parsed)) {
     throw new Error(`Invalid YAML: ${parsed.failure.message}`);
   }

@@ -174,6 +174,11 @@ yields no further change, or after two rounds.
 <!-- pluginfinity:only claude -->
 Invoke the built-in `simplify` skill with the Skill tool over the diff. It
 reviews changed code for reuse, simplification, efficiency and altitude.
+
+That skill fans its review out to subagents. A dispatched subagent usually cannot
+dispatch more. If you cannot, do not skip the pass: run the same review inline
+over your own diff, reading it once each for reuse, simplification, efficiency
+and altitude, and say in your report that it ran inline.
 <!-- /pluginfinity:only -->
 <!-- pluginfinity:only copilot -->
 Walk the diff against this checklist:

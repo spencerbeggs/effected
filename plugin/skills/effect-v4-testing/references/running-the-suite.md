@@ -56,6 +56,19 @@ test ignores an edit to the output it reads, is `dist/prod/issues.json`'s
 `generatedAt` sitting before the edit: a build that did not run, not a turbo
 input gap.
 
+## A type error under a type-checking test run collects no tests
+
+Vitest does not type-check. Some repos run the compiler ahead of it, in the test
+script, a task dependency or a `globalSetup` build. There, a type error in one
+test file aborts the run before collection: the output is a build failure and
+zero tests, with no failing test name.
+
+This matters most for a failing-first test whose only failure is a type error,
+such as a call to a property that does not exist yet. The abort is not the usual
+red. Read the compiler diagnostic and confirm it names the line you expect. A
+test of run-time behaviour has not been seen to fail until it has been collected
+and run.
+
 ## A probe writes no file
 
 A temporary probe left under `__test__/` is

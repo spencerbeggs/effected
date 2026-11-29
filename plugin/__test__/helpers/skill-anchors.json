@@ -1388,6 +1388,14 @@
 		},
 		{
 			"file": "effect-v4-schema/SKILL.md",
+			"anchor": "Schema.ts:9073",
+			"source": "effect:Schema.ts",
+			"symbols": {
+				"9073": "export function isPropertyNames("
+			}
+		},
+		{
+			"file": "effect-v4-schema/SKILL.md",
 			"anchor": "Schema.ts:2349",
 			"source": "effect:Schema.ts",
 			"symbols": {

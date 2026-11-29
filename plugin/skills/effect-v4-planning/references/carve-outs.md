@@ -1,4 +1,4 @@
-# The two carve-outs from buy-in
+# The three carve-outs from buy-in
 
 The design summary is **never** waived. What bends is step 4 — *who* you wait
 for, and how heavy the summary has to be.
@@ -63,3 +63,23 @@ When it qualifies, the summary collapses to one line, and you still emit it:
 That last clause is the load-bearing one. The test that reproduces the bug *is*
 the design review for a fix this size: if you cannot name it, you do not
 understand the bug yet, and the fast path is not available to you.
+
+## Pure threading change — one line, in any tier
+
+Passing a value through code that already exists, such as an optional field
+handed down through several functions to the one that uses it, makes no new
+design decision. The gap table would read "unchanged" on every pillar.
+
+**All** of these must hold: the intermediate functions only carry the value, and
+nothing new branches on it before the consumer that was asked for; omitting it
+behaves exactly as before; no new service, layer, dependency or error case; and
+the type it carries already exists. A public signature may gain the optional
+field, so name it in the line. A required field, a new default or a new
+validation rule is a design change: run the full audit.
+
+```text
+## Thread: <field> — <entry> → <consumer>, optional, absent = unchanged. Test: <the test that now fails>.
+```
+
+The test passes the value at the entry and observes its effect at the consumer,
+so a function that drops it on the way fails.
