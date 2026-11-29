@@ -28,6 +28,7 @@
 * Updated The plugin declares one catalog, effected, and pins only the Effect family by include pattern
 * Updated pnpm-plugin-effected
 * Updated workspace
+* Updated @effected/memfs
 
 ## 2026-11-28
 

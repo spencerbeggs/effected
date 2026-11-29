@@ -17,6 +17,7 @@ import {
 	withFaults,
 	withPathStyle,
 } from "./internal/ports.js";
+import { makeRecorder } from "./internal/recorder.js";
 import { resolvePath } from "./internal/resolve.js";
 import { applyRoot, normalizeAbsolute, seedWith } from "./internal/seed.js";
 import { makeVolumeService } from "./internal/view.js";
@@ -782,6 +783,64 @@ export type MemoryFileSystemSpies = {
 	readonly [Method in MemoryFileSystemFaultMethod]?: (...args: Parameters<FileSystem.FileSystem[Method]>) => void;
 };
 
+/**
+ * One `FileSystem` member call as a {@link MemoryFileSystemRecorder} saw it:
+ * the member, its real arguments, and the path arguments among them.
+ *
+ * @remarks
+ * A union over every member, so narrowing on `method` types `args` as that
+ * member's parameters. `paths` holds the path-valued arguments verbatim, as
+ * the caller passed them, never normalized or resolved: one for most
+ * members, both for `copy`, `copyFile`, `link`, `rename` and `symlink` (for
+ * `symlink`, the target text first, then the link's path), the pattern and
+ * then `options.root` when given for `glob`, and `options.directory` when
+ * given (else nothing) for the four `makeTemp*` members.
+ *
+ * @public
+ */
+export type MemoryFileSystemCall = {
+	readonly [Method in MemoryFileSystemFaultMethod]: {
+		readonly method: Method;
+		readonly args: Parameters<FileSystem.FileSystem[Method]>;
+		readonly paths: ReadonlyArray<string>;
+	};
+}[MemoryFileSystemFaultMethod];
+
+/**
+ * A call trace over a `FileSystem`, built by
+ * {@link MemoryFileSystem.recorder}: a spy on every member that appends one
+ * {@link MemoryFileSystemCall} per execution.
+ *
+ * @remarks
+ * Pass `spies` wherever memfs takes spies: `options.spies` on a memory
+ * volume, or {@link MemoryFileSystem.makeSpied} and
+ * {@link MemoryFileSystem.layerSpied} over any other `FileSystem`, the node
+ * adapter included. The same assertions then run against either.
+ *
+ * Recording rides the spy wrapper, so a derived member records itself and
+ * then the core members it runs through: `readFileString` is followed by
+ * `readFile`, `exists` by `access`, `writeFileString` by `writeFile`, `glob`
+ * by a `readDirectoryEntries` per directory it lists, and `stream` or `sink`
+ * (recorded when called) by `open` (recorded when run). A trace therefore
+ * shows every path the program touched through the service, whichever
+ * spelling it used.
+ *
+ * @public
+ */
+export interface MemoryFileSystemRecorder {
+	/** A spy on every `FileSystem` member, each appending to this trace. */
+	readonly spies: MemoryFileSystemSpies;
+	/** A copy of the calls recorded so far, oldest first. */
+	readonly calls: ReadonlyArray<MemoryFileSystemCall>;
+	/**
+	 * The path arguments of the recorded calls, oldest first, from every
+	 * member or only from the `methods` named.
+	 */
+	readonly paths: (...methods: ReadonlyArray<MemoryFileSystemFaultMethod>) => ReadonlyArray<string>;
+	/** Forgets every call recorded so far. */
+	readonly clear: () => void;
+}
+
 const engineOptions = (options: MemoryFileSystemOptions | undefined): internal.EngineOptions => ({
 	caseSensitive: options?.caseSensitive ?? true,
 	automaticWatchEvents: options?.watchEvents !== "manual",
@@ -1242,6 +1301,104 @@ export class MemoryFileSystem {
 				return wrapFaulty(base, faults);
 			}),
 		);
+
+	/**
+	 * Wraps an existing `FileSystem` so that `spies` observe its calls; every
+	 * call still reaches the wrapped filesystem.
+	 *
+	 * @remarks
+	 * The pure core of {@link MemoryFileSystem.layerSpied}, and the same
+	 * observers `options.spies` takes on a memory volume
+	 * ({@link MemoryFileSystemOptions.spies} has the semantics: per execution,
+	 * propagating into derived members, a throw is not swallowed). Use it to
+	 * watch a filesystem memfs did not build — the node adapter over a real
+	 * temp directory, where symlinks are the host's own. An unknown spy key
+	 * throws `RangeError` at the call, checked as {@link MemoryFileSystem.makeFaulty}
+	 * checks fault keys.
+	 *
+	 * @param base - The filesystem to observe; any implementation works.
+	 * @param spies - The observers, typically a
+	 *   {@link MemoryFileSystem.recorder}'s `spies`.
+	 */
+	static readonly makeSpied = (base: FileSystem.FileSystem, spies: MemoryFileSystemSpies): FileSystem.FileSystem =>
+		wrapFaulty(base, {}, spies);
+
+	/**
+	 * A layer that wraps whatever `FileSystem` is provided to it so that
+	 * `spies` observe its calls, leaving `FileSystem` in `R`.
+	 *
+	 * @remarks
+	 * The real-disk counterpart of `MemoryFileSystem.layerWith(seed, { spies })`:
+	 * provide the node adapter beneath it and a test proves which paths a
+	 * program stat'ed, read or listed against real files and real symlinks.
+	 * See {@link MemoryFileSystem.makeSpied}. To fault the same filesystem
+	 * too, put {@link MemoryFileSystem.layerFaulty} outside it, so a spy still
+	 * observes a call a fault declines; a call the fault replaces never
+	 * reaches the spies beneath it.
+	 *
+	 * A parameterized layer factory: bind the result to a `const`.
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+	 * import { MemoryFileSystem } from "@effected/memfs";
+	 * import { Layer } from "effect";
+	 *
+	 * const recorder = MemoryFileSystem.recorder();
+	 * const Recorded = MemoryFileSystem.layerSpied(recorder.spies).pipe(Layer.provide(NodeFileSystem.layer));
+	 * // after the program runs under Recorded:
+	 * // recorder.paths("stat", "lstat", "readFile", "readDirectory") lists what it touched
+	 * ```
+	 *
+	 * @param spies - The observers, typically a
+	 *   {@link MemoryFileSystem.recorder}'s `spies`.
+	 */
+	static readonly layerSpied = (
+		spies: MemoryFileSystemSpies,
+	): Layer.Layer<FileSystem.FileSystem, never, FileSystem.FileSystem> =>
+		Layer.effect(
+			FileSystem.FileSystem,
+			Effect.gen(function* () {
+				const base = yield* FileSystem.FileSystem;
+				return wrapFaulty(base, {}, spies);
+			}),
+		);
+
+	/**
+	 * A fresh, empty call trace: a spy on every `FileSystem` member that
+	 * records the member, its arguments and its path arguments.
+	 *
+	 * @remarks
+	 * Hand its `spies` to `options.spies` for a memory volume or to
+	 * {@link MemoryFileSystem.layerSpied} / {@link MemoryFileSystem.makeSpied}
+	 * for any other filesystem; the trace reads the same either way, so a test
+	 * can move between the volume and the real disk unchanged. Paths are
+	 * recorded as the caller spelled them — on macOS a temp directory's
+	 * `/var/...` is not its real `/private/var/...` — so compare against the
+	 * spelling the program passes. See {@link MemoryFileSystemRecorder} for
+	 * how derived members appear in the trace.
+	 *
+	 * @example
+	 * ```ts
+	 * import { assert, it } from "@effect/vitest";
+	 * import { MemoryFileSystem } from "@effected/memfs";
+	 * import { Effect, FileSystem } from "effect";
+	 *
+	 * it.effect("never reads the secret", () => {
+	 *   const recorder = MemoryFileSystem.recorder();
+	 *   return Effect.gen(function* () {
+	 *     const fs = yield* FileSystem.FileSystem;
+	 *     yield* fs.readFileString("/repo/a.txt");
+	 *     assert.notInclude(recorder.paths(), "/repo/secret.txt");
+	 *   }).pipe(
+	 *     Effect.provide(
+	 *       MemoryFileSystem.layerWith({ "/repo/a.txt": "a", "/repo/secret.txt": "s" }, { spies: recorder.spies }),
+	 *     ),
+	 *   );
+	 * });
+	 * ```
+	 */
+	static readonly recorder = (): MemoryFileSystemRecorder => makeRecorder();
 
 	/**
 	 * Decorates a `FileSystem.File` — typically one an `open` fault receives

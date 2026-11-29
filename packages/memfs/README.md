@@ -356,6 +356,23 @@ A spy observes; it must not throw. A throw is not swallowed: on an `Effect`-retu
 
 **Derived members are observed too.** Spies share the fault wrapper, which rebuilds the service through `FileSystem.make`, so a spy on a core member sees the members derived from it: a `writeFile` spy also records every `writeFileString` call, `readFile` sees `readFileString`, `access` sees `exists`, and `open` sees `stream` and `sink`. That is coherent — it is the call the volume actually received — but it differs from a hand-rolled wrapper that spread the service and overrode one member, which only saw *direct* calls. A count migrated from such a wrapper can rise; spy on the derived member itself when the direct call is what you mean to count.
 
+### Recording a call trace, on the volume or a real disk
+
+`MemoryFileSystem.recorder()` is a spy on every member that appends each call — its `method`, real `args`, and the path arguments as `paths` — to one trace. Its `spies` go wherever spies do: `options.spies` on a memory volume, or `MemoryFileSystem.layerSpied(spies)` / `makeSpied(base, spies)` over any other `FileSystem`, so the same assertions run against the real disk with real symlinks:
+
+```ts
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+
+const recorder = MemoryFileSystem.recorder();
+const OnDisk = MemoryFileSystem.layerSpied(recorder.spies).pipe(Layer.provide(NodeFileSystem.layer));
+// or, on the volume: MemoryFileSystem.layerWith(seed, { spies: recorder.spies })
+
+// after the program ran:
+assert.notInclude(recorder.paths("stat", "lstat", "readFile", "readDirectory"), `${root}/secret.txt`);
+```
+
+`calls` is a copy, `paths(...methods)` filters by member, and `clear()` forgets. Paths are recorded as the caller spelled them, never resolved (on macOS a temp directory's `/var/...` is not its `/private/var/...`). A derived member records itself and then the core member it runs through (`readFileString`, then `readFile`), as above.
+
 ### Decorating opened files
 
 A `File` that `open` returns is a class instance, so spreading it copies none of its members. `MemoryFileSystem.wrapFile(file, overrides)` forwards every member and lets a handler replace one, on the same terms as a fault: it receives the real arguments and returns a replacement `Effect` or `undefined` to delegate, and `failTimes` works on every member. Return the wrapped file from an `open` fault, in the factory form so the handler reaches the unfaulted `open`, to decorate every handle the filesystem opens — the derived `stream` and `sink` then write through it too:

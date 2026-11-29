@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-27T22:22:16Z
+  at: 2026-11-29T07:18:55Z
 x-okfit-integrity:
   generated:
-    body: 5af6dee8d5961a3d
+    body: a2ecbcd2143b5d2a
 ---
 
 # @effected/memfs
@@ -125,6 +125,14 @@ Nine constructors, all in the main entry:
 - `makeFaulty(base, faults)` / `layerFaulty(faults)` — decorators over
   **any** `FileSystem`, not only this package's. `layerFaulty` is
   `Layer<FileSystem, never, FileSystem>`.
+- `makeSpied(base, spies)` / `layerSpied(spies)` — the spies-only
+  counterparts, and `recorder()` — `{ spies, calls, paths(...methods),
+  clear() }`, a call trace over any `FileSystem`, the node one included, so a
+  test proves a path was never stat'ed, read or listed against a real disk with
+  real symlinks (#1471). `spies` is the type `options.spies` takes, so one set
+  of assertions runs over the volume or the disk. The recorder's path table and
+  `wrapFaulty`'s member objects are complete mapped types: a `FileSystem`
+  member core adds later fails typecheck instead of passing through unseen.
 
 `options` is `{ root?, caseSensitive?, faults?, spies?, watchEvents? }`. `root` is a lexical
 **join base, not a jail**: a seed key joins it as `path.posix.join` does,

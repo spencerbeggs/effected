@@ -34,6 +34,7 @@
 
 export {
 	MemoryFileSystem,
+	type MemoryFileSystemCall,
 	type MemoryFileSystemDirent,
 	type MemoryFileSystemErrnoError,
 	type MemoryFileSystemFaultHandler,
@@ -48,6 +49,7 @@ export {
 	type MemoryFileSystemPromisesFaults,
 	type MemoryFileSystemPromisesFileSystem,
 	type MemoryFileSystemReadFileEncoding,
+	type MemoryFileSystemRecorder,
 	type MemoryFileSystemSeed,
 	type MemoryFileSystemSeedDirectory,
 	type MemoryFileSystemSeedEntry,

@@ -49,6 +49,9 @@ export const assertKnownFaultKeys = (faults: object, target: object, subject: st
 	}
 };
 
+// The members `FileSystem.make` derives from the core ones.
+type DerivedMember = "exists" | "glob" | "readFileString" | "sink" | "stream" | "writeFileString";
+
 export const wrapFaulty = (
 	base: FileSystem.FileSystem,
 	registration: MemoryFileSystemFaults | MemoryFileSystemFaultsFactory,
@@ -124,8 +127,11 @@ export const wrapFaulty = (
 		writeFileString: _writeFileString,
 		...primitives
 	} = base;
-	const core = FileSystem.make({
-		...primitives,
+	// Each object below is checked against a COMPLETE mapped type, so a member
+	// core adds to `FileSystem` later fails the typecheck until it is wired
+	// here — the `...primitives` spread would otherwise forward it untouched,
+	// and faults and spies (the call recorder included) would never see it.
+	const intercepted = {
 		access: intercept("access", base.access),
 		chmod: intercept("chmod", base.chmod),
 		chown: intercept("chown", base.chown),
@@ -152,16 +158,19 @@ export const wrapFaulty = (
 		utimes: intercept("utimes", base.utimes),
 		watch: interceptLazy("watch", base.watch),
 		writeFile: intercept("writeFile", base.writeFile),
-	});
-	return {
-		...core,
+	} satisfies {
+		readonly [Method in Exclude<MemoryFileSystemFaultMethod, DerivedMember>]: FileSystem.FileSystem[Method];
+	};
+	const core = FileSystem.make({ ...primitives, ...intercepted });
+	const derived = {
 		exists: intercept("exists", core.exists),
 		glob: intercept("glob", core.glob),
 		readFileString: intercept("readFileString", core.readFileString),
 		sink: interceptLazy("sink", core.sink),
 		stream: interceptLazy("stream", core.stream),
 		writeFileString: intercept("writeFileString", core.writeFileString),
-	};
+	} satisfies { readonly [Method in DerivedMember]: FileSystem.FileSystem[Method] };
+	return { ...core, ...derived };
 };
 
 // KIT EXTENSION (file decoration). A `File` is commonly a class instance whose
