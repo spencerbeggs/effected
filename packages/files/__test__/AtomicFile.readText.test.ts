@@ -409,3 +409,162 @@ describe('AtomicFile.readText with links: "resolve"', () => {
 		);
 	}
 });
+
+describe("AtomicFile.checkReadable", () => {
+	const ROOT = "/root";
+	const NESTED = "/root/sub/config.json";
+	const ESCAPE = "/outside/secret.json";
+	const seed: MemoryFileSystemSeed = {
+		[ESCAPE]: "secret",
+		"/outside/config.json": "outside config",
+		"/rootling/secret.json": "sibling",
+		[NESTED]: "inside",
+		"/root/a/one.md": "one",
+		"/root/c/alias.md": MemoryFileSystem.symlink("/root/a/one.md"),
+		"/root/inner/real.json": "inner",
+		"/root/alias": MemoryFileSystem.symlink("/root/inner"),
+		"/root/linked.json": MemoryFileSystem.symlink(ESCAPE),
+		"/root/escape": MemoryFileSystem.symlink("/outside"),
+		"/root/dangling.json": MemoryFileSystem.symlink("/nowhere.json"),
+		"/root/X/sub": MemoryFileSystem.symlink("/outside"),
+		"/root/d1": MemoryFileSystem.symlink("/root/X"),
+		"/bundle": MemoryFileSystem.symlink(ROOT),
+	};
+	const layer = MemoryFileSystem.layerWithPath(seed);
+
+	/** The description of readText's refusal, or a failure when it read. */
+	const readRefusal = (target: string, options: { readonly confineTo: string; readonly links?: "resolve" }) =>
+		Effect.flip(AtomicFile.readText(target, options)).pipe(
+			Effect.map((error) => (error.reason._tag === "BadArgument" ? undefined : error.reason.description)),
+		);
+
+	// Unset links: checkConfined's answer exactly, and readText refuses with the same description.
+	for (const target of [
+		ESCAPE,
+		"/root/linked.json",
+		"/root/alias/real.json",
+		"/root/escape/secret.json",
+		"/root/d1/sub/config.json",
+		NESTED,
+	]) {
+		it.effect(`unset links: ${target} answers as checkConfined does, and the read agrees`, () =>
+			Effect.gen(function* () {
+				const verdict = yield* AtomicFile.checkReadable(target, { confineTo: ROOT });
+				assert.deepStrictEqual(verdict, yield* AtomicFile.checkConfined(target, { confineTo: ROOT }));
+				if (verdict._tag === "Confined") {
+					assert.strictEqual(verdict.path, target);
+					assert.strictEqual((yield* AtomicFile.readText(target, { confineTo: ROOT })).text, "inside");
+				} else {
+					assert.strictEqual(yield* readRefusal(target, { confineTo: ROOT }), verdict.description);
+				}
+			}).pipe(Effect.provide(layer)),
+		);
+	}
+
+	for (const [label, target, real] of [
+		["a file link staying inside the root", "/root/c/alias.md", "/root/a/one.md"],
+		["a directory link staying inside the root", "/root/alias/real.json", "/root/inner/real.json"],
+		["a plain file", NESTED, NESTED],
+	] as const) {
+		it.effect(`links: "resolve", ${label}: Confined at the real path the read reads`, () =>
+			Effect.gen(function* () {
+				const verdict = yield* AtomicFile.checkReadable(target, { confineTo: ROOT, links: "resolve" });
+				assert.deepStrictEqual(verdict, { _tag: "Confined", path: real });
+			}).pipe(Effect.provide(layer)),
+		);
+	}
+
+	for (const [label, target, real] of [
+		["a file link leaving the root", "/root/linked.json", ESCAPE],
+		["a directory link leaving the root", "/root/escape/secret.json", ESCAPE],
+		["a link under an in-root link leaving the root", "/root/d1/sub/config.json", "/outside/config.json"],
+		["a .. escape", "/root/../outside/secret.json", ESCAPE],
+		["a sibling sharing the root's prefix", "/rootling/secret.json", "/rootling/secret.json"],
+		["the root itself", ROOT, ROOT],
+	] as const) {
+		it.effect(`links: "resolve", ${label}: resolves-outside, as the read refuses`, () =>
+			Effect.gen(function* () {
+				const options = { confineTo: ROOT, links: "resolve" } as const;
+				const description = `the target resolves to ${real}, outside confineTo (${ROOT})`;
+				assert.deepStrictEqual(yield* AtomicFile.checkReadable(target, options), {
+					_tag: "Refused",
+					reason: "resolves-outside",
+					description,
+					path: target,
+					root: ROOT,
+					target: real,
+					resolved: real,
+				});
+				assert.strictEqual(yield* readRefusal(target, options), description);
+			}).pipe(Effect.provide(layer)),
+		);
+	}
+
+	it.effect('links: "resolve" through a symlinked root reports the root\'s real path', () =>
+		Effect.gen(function* () {
+			const verdict = yield* AtomicFile.checkReadable("/bundle/linked.json", {
+				confineTo: "/bundle",
+				links: "resolve",
+			});
+			if (verdict._tag !== "Refused") return assert.fail(`expected a refusal, got ${verdict._tag}`);
+			assert.strictEqual(verdict.root, ROOT);
+			assert.strictEqual(verdict.resolved, ESCAPE);
+		}).pipe(Effect.provide(layer)),
+	);
+
+	it.effect('links: "resolve", a dangling link fails NotFound as the read does, not a refusal', () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				AtomicFile.checkReadable("/root/dangling.json", { confineTo: ROOT, links: "resolve" }),
+			);
+			assert.strictEqual(error.reason._tag, "NotFound");
+		}).pipe(Effect.provide(layer)),
+	);
+
+	// The one refusal no check ahead of the read can answer: the target resolving differently after the read.
+	it.effect('links: "resolve", a link retargeted during the read: the check said Confined, the read refuses', () =>
+		Effect.gen(function* () {
+			const options = { confineTo: ROOT, links: "resolve" } as const;
+			const verdict = yield* AtomicFile.checkReadable("/root/c/alias.md", options);
+			assert.deepStrictEqual(verdict, { _tag: "Confined", path: "/root/a/one.md" });
+			assert.strictEqual(
+				yield* readRefusal("/root/c/alias.md", options),
+				`the target resolved to /root/a/one.md for the read and to ${ESCAPE} after it`,
+			);
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(seed, {
+					faults: swapBeforeRead("/root/a/one.md", (fs) =>
+						Effect.andThen(fs.remove("/root/c/alias.md"), fs.symlink(ESCAPE, "/root/c/alias.md")),
+					),
+				}),
+			),
+		),
+	);
+
+	it.effect("reads and writes nothing", () =>
+		Effect.gen(function* () {
+			const volume = yield* MemoryFileSystem.Volume;
+			const before = volume.snapshot();
+			yield* AtomicFile.checkReadable(NESTED, { confineTo: ROOT });
+			yield* AtomicFile.checkReadable("/root/linked.json", { confineTo: ROOT, links: "resolve" });
+			assert.deepStrictEqual(volume.snapshot(), before);
+		}).pipe(Effect.provide(layer)),
+	);
+
+	for (const [label, options] of [
+		["a missing confineTo", {}],
+		['"resolve" without confineTo', { links: "resolve" }],
+		["an unknown links value", { confineTo: ROOT, links: "nope" }],
+		['links: "follow"', { confineTo: ROOT, links: "follow" }],
+		['links: "replace"', { confineTo: ROOT, links: "replace" }],
+		["a non-string confineTo", { confineTo: 1 }],
+	] as const) {
+		it.effect(`${label} is a defect`, () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(AtomicFile.checkReadable(NESTED, options as never));
+				assert.isTrue(Exit.isFailure(exit) && Exit.hasDies(exit) && !Exit.hasFails(exit));
+			}).pipe(Effect.provide(layer)),
+		);
+	}
+});

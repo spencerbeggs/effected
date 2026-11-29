@@ -221,24 +221,68 @@ describe("AtomicFile.checkConfined call order", () => {
 		}).pipe(Effect.provide(layer));
 	});
 
-	it.effect("a linked directory: the check stops at it, then one realPath of it for target", () => {
-		const { calls, layer } = recording({
-			"/root/inner/real.json": "inner",
-			"/root/alias": MemoryFileSystem.symlink("/root/inner"),
-		});
-		return Effect.gen(function* () {
-			yield* AtomicFile.checkConfined("/root/alias/real.json", { confineTo: ROOT });
-			assert.deepStrictEqual(calls, [`realPath ${ROOT}`, "lstat /root/alias", "realPath /root/alias"]);
-		}).pipe(Effect.provide(layer));
-	});
+	it.effect(
+		"a linked directory: the check stops at it, then realPath of it for target and of the target for resolved",
+		() => {
+			const { calls, layer } = recording({
+				"/root/inner/real.json": "inner",
+				"/root/alias": MemoryFileSystem.symlink("/root/inner"),
+			});
+			return Effect.gen(function* () {
+				yield* AtomicFile.checkConfined("/root/alias/real.json", { confineTo: ROOT });
+				assert.deepStrictEqual(calls, [
+					`realPath ${ROOT}`,
+					"lstat /root/alias",
+					"realPath /root/alias",
+					"realPath /root/alias/real.json",
+				]);
+			}).pipe(Effect.provide(layer));
+		},
+	);
 
-	it.effect("a linked target: the check, then one realPath of the target for target", () => {
+	it.effect("a linked target: the check, then one realPath of the target for both target and resolved", () => {
 		const { calls, layer } = recording({ "/outside/x": "x", [NESTED]: MemoryFileSystem.symlink("/outside/x") });
 		return Effect.gen(function* () {
 			yield* AtomicFile.checkConfined(NESTED, { confineTo: ROOT });
 			assert.deepStrictEqual(calls, [`realPath ${ROOT}`, ...check, `realPath ${NESTED}`]);
 		}).pipe(Effect.provide(layer));
 	});
+
+	it.effect("an outside target: the root's realPath, then one realPath of the target for resolved", () => {
+		const { calls, layer } = recording({ "/outside/x": "x", [ROOT]: MemoryFileSystem.directory() });
+		return Effect.gen(function* () {
+			yield* AtomicFile.checkConfined("/outside/x", { confineTo: ROOT });
+			assert.deepStrictEqual(calls, [`realPath ${ROOT}`, "realPath /outside/x"]);
+		}).pipe(Effect.provide(layer));
+	});
+});
+
+describe("AtomicFile.checkReadable call order", () => {
+	it.effect("unset links: exactly checkConfined's calls", () => {
+		const { calls, layer } = recording({ [NESTED]: "old" });
+		return Effect.gen(function* () {
+			yield* AtomicFile.checkReadable(NESTED, { confineTo: ROOT });
+			assert.deepStrictEqual(calls, [`realPath ${ROOT}`, ...check]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	for (const [label, target] of [
+		["confined", "/root/alias.md"],
+		["refused", "/root/out.md"],
+	] as const) {
+		it.effect(`links: "resolve", ${label}: realPath of the root and the target, nothing after`, () => {
+			const { calls, layer } = recording({
+				"/root/a/one.md": "one",
+				"/outside/x.md": "x",
+				"/root/alias.md": MemoryFileSystem.symlink("a/one.md"),
+				"/root/out.md": MemoryFileSystem.symlink("/outside/x.md"),
+			});
+			return Effect.gen(function* () {
+				yield* AtomicFile.checkReadable(target, { confineTo: ROOT, links: "resolve" });
+				assert.deepStrictEqual(calls, [`realPath ${ROOT}`, `realPath ${target}`]);
+			}).pipe(Effect.provide(layer));
+		});
+	}
 });
 
 describe("AtomicFile.makeParents call order", () => {

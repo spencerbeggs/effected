@@ -13,7 +13,8 @@
  * parent directories under the same rule. {@link AtomicFile.readText} reads a
  * file's text exactly as on disk, a leading byte order mark kept and
  * optionally confined like a write, so a read,
- * edit and write round trip preserves it. {@link AtomicDirectory.write}
+ * edit and write round trip preserves it; {@link AtomicFile.checkReadable}
+ * answers a confined read's check as data. {@link AtomicDirectory.write}
  * replaces a whole on-disk directory by staging it in a sibling and renaming
  * it into place.
  *
@@ -28,6 +29,8 @@ export {
 	type AtomicFileOptions,
 	type AtomicFileParentsOptions,
 	type AtomicFileReadOptions,
+	type AtomicFileReadRefusalReason,
+	type AtomicFileReadableOptions,
 	type AtomicFileRefusalReason,
 	type AtomicFileText,
 } from "./AtomicFile.js";
