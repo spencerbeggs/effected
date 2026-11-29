@@ -1,5 +1,23 @@
 # Log
 
+## 2026-11-29
+
+* Updated @effected/cli-kit
+* Updated @effected/files
+* Updated @effected/kit
+* Updated @effected/lsp
+* Updated @effected/markdown
+* Updated @effected/markdown frontmatter
+* Updated @effected/mcp-kit
+* Updated @effected/schemastore
+* Updated @effected/templates
+* Updated @effected/yaml
+* Updated config-file
+* Updated package-json
+* Updated @effected/changesets
+* Updated @effected/shell
+* Updated @effected/testing
+
 ## 2026-11-28
 
 * Updated @effected/testing

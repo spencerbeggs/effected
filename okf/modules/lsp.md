@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/lsp"
-description: Language Server Protocol base-protocol framing as pure functions (Content-Length encode, an incremental byte decoder and a Stream transform), an LspStdio launcher that keeps stdout the wire and exits with the specification's code, plus a ./testing subpath whose LspProbe proves a Language Server bin boots and whose LspProcess drives one frame by frame — the LSP twins of McpStdio, McpProbe and McpProcess.
+description: Language Server Protocol base-protocol framing as pure functions (Content-Length encode, an incremental byte decoder and a Stream transform), an LspStdio launcher that keeps stdout the wire and exits with the specification's code, LspUri, LspPositionIndex (offset to position and back, in any position encoding) and LspEdit (the minimal TextEdit between two texts), plus a ./testing subpath whose LspProbe proves a Language Server bin boots and whose LspProcess drives one frame by frame — the LSP twins of McpStdio, McpProbe and McpProcess.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/lsp
@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-26T04:27:59Z
+  at: 2026-11-29T01:09:21Z
 x-okfit-integrity:
   generated:
-    body: a6d4c11b94a56d36
+    body: 78d0ea60f612af84
 ---
 
 # @effected/lsp
@@ -28,7 +28,8 @@ request, item 7). The MCP half of the same test is one call,
 
 It is **not** an LSP server framework. Serving the protocol stays with
 whatever the consumer serves it with; the kit owns the wire framing, the
-stdio launch around a server the consumer wrote, and the test clients.
+stdio launch around a server the consumer wrote, the minimal text edits
+a server sends (`LspEdit`), and the test clients.
 The launcher and `LspProcess` came from okfit's first adoption round
 (carrier-friction findings, round 1): its `main.ts` hand-wrote the
 stdout-trap workaround, the exit-code mapping and an explicit process
@@ -76,6 +77,11 @@ separately.
 | `LspUri.toPath` | `(uri: string, options?: LspUriOptions) => Option<string>`. The absolute path a `file:` URI names, `.`/`..` removed, or `Option.none()` when it names none ([#1127](https://github.com/spencerbeggs/effected/issues/1127)). |
 | `LspUri.fromPath` | `(path: string, options?: LspUriOptions) => string`. The `file:` URI of an absolute path; a path no URI can name faithfully throws `TypeError`. |
 | `LspUriOptions` / `LspUriPlatform` | `{ platform?: "posix" \| "win32" }`, default `"posix"`. |
+| `LspEdit.replacement` | `(before: string, after: string, options?: LspEditOptions) => Option<LspTextEdit>`. The one minimal edit turning `before` into `after`, its range over `before`; `Option.none()` for identical texts. See "Text edits" below. |
+| `LspEdit.workspace` | `(uri: string, version: number \| null, edits: ReadonlyArray<LspTextEdit>) => LspWorkspaceEdit`. One `documentChanges` entry, a `TextDocumentEdit` whose `textDocument` is `{ uri, version }` (LSP 3.17's `OptionalVersionedTextDocumentIdentifier`; `null` for a document not open); `edits` is copied. |
+| `LspEditOptions` / `LspPositionEncoding` | `{ encoding?: "utf-8" \| "utf-16" \| "utf-32" }`, LSP's `PositionEncodingKind`, default `"utf-16"`. |
+| `LspPositionIndex.make` | `(text: string, encoding?: LspPositionEncoding) => LspPositionIndex`. One `O(n)` scan; instances carry `text`, `encoding`, `lineCount`, `positionAt(offset): LspPosition` and `offsetAt(position): number`, each `O(log n)`. Offsets are UTF-16 code-unit indexes. See "Positions" below. |
+| `LspPosition` / `LspRange` / `LspTextEdit` / `LspTextDocumentEdit` / `LspWorkspaceEdit` | The LSP 3.17 wire shapes, as plain interfaces (types only). The two arrays (`edits`, `documentChanges`) are mutable `Array`s so a value assigns to `vscode-languageserver-types`' own types. |
 
 Decoding rules: header fields end `\r\n`, the header ends `\r\n\r\n`,
 names are case-insensitive, `Content-Length` must be one decimal safe
@@ -252,10 +258,102 @@ userinfo, ports, DOS device names, `:` streams, and trailing dots and
 spaces), asserts on both platforms that every path `toPath`
 answers is one `fromPath` writes.
 
-`LspUri` converts no positions, so the package takes no `@effected/source`
-edge: the "no `@effected/*` import in `src/`" boundary stays as it was. A
-server converting offsets to LSP positions reaches for `LineIndex` from
-`@effected/source` (or a format package's re-export) itself.
+`LspUri` converts no positions. A server converting offsets to LSP
+positions uses `LspPositionIndex` (below), which honours the negotiated
+encoding. `@effected/source`'s `LineIndex` shares its line model (its
+default `"lsp"` rule breaks at `\n`, `\r\n` and a lone `\r`) but counts
+UTF-16 only, by design, so it serves a format package's diagnostics and a
+`"utf-16"` session, not a `"utf-8"` or `"utf-32"` one. The package takes no
+`@effected/source` edge either way: the "no `@effected/*` import in
+`src/`" boundary stays as it was.
+
+## Text edits (`LspEdit`)
+
+okfit's language server hand-rolled `replacementEdit(before, after)` for
+its migration quick fixes ([#1458](https://github.com/spencerbeggs/effected/issues/1458));
+`LspEdit` is that helper, pure, with the encoding negotiated rather than
+assumed. The rulings:
+
+- **One minimal edit.** The longest common prefix is trimmed, then the
+  longest common suffix that does not overlap it. The prefix settles
+  (below) before the suffix is scanned, so a unit the prefix gives back
+  can still join the suffix: `"\r"` to `"\r\n\r"` is an insertion of
+  `"\r\n"` at `0:0`, not a replacement of the whole text. The property
+  test found that case against a first cut that scanned both ends first.
+- **Never split a surrogate pair or a `\r\n`.** Either end steps back one
+  unit when it would fall between a pair's halves or between `\r` and
+  `\n`, checked in both texts: the unit before a split is shared, the one
+  after it is not, and a split in `after` alone would leave a stray half
+  or a bare `\n` in `newText`. One step settles it, since a pair and a
+  `\r\n` share no code unit. A `\r\n` has no position inside it (the
+  specification makes it one line break), and under `"utf-8"` or
+  `"utf-32"` no `character` addresses half a pair.
+- **Lines end at `\n`, `\r\n` or a lone `\r`**, the specification's three
+  line endings.
+- **The encoding is a parameter**, default `"utf-16"` (code units);
+  `"utf-8"` counts bytes and `"utf-32"` code points. A lone surrogate is
+  one code point and three UTF-8 bytes, the bytes of the U+FFFD a UTF-8
+  encoder writes for it.
+- **A shared BOM is never covered.** It falls in the common prefix, so an
+  editor buffer that keeps its BOM never loses or doubles it. Positions
+  count it as the first character of line 0, since they are over the text
+  as given, which is the buffer as the client holds it.
+- **Identical texts answer `Option.none()`**, not okfit's empty edit at
+  `0:0`: a caller then offers no quick fix and sends no
+  `workspace/applyEdit` that changes nothing. `Option.toArray` feeds the
+  result straight into `LspEdit.workspace`.
+- **Plain interfaces, not Schema classes**, as `LspMessage` is: the values
+  are built here and sent, never decoded, so a schema would only add a
+  constructor between the computation and the wire.
+
+`__test__/LspEdit.test.ts` pins each case; `LspEdit.property.test.ts`
+generates text pairs from a token alphabet built to collide (shared high
+and low surrogates, lone halves, all three line endings, a BOM) and checks,
+under every encoding, that applying the edit gives `after` through an
+oracle that shares no code with `LspEdit`, and that the edit is minimal,
+never splits a unit, and never covers a shared BOM.
+
+## Positions (`LspPositionIndex`)
+
+The one offset↔position converter in the package; `LspEdit` builds its
+ranges through it. The rulings:
+
+- **A prebuilt index, not a static per call.** A server converts every
+  diagnostic of a document, so `make` scans once and each lookup is a
+  binary search for the line. Under `"utf-8"` and `"utf-32"` the index also
+  keeps the running unit count every 64 code units, so a lookup scans at
+  most 64 units past a checkpoint: `O(log n)` even on a minified one-line
+  file, where a rescan of the line per lookup is quadratic in the
+  diagnostics. `LspPositionIndex.hostile.test.ts` pins it with `Growth`
+  (a lookup that ignored the checkpoints grew 18x at 4x the size against a
+  bound of 10). No one-shot static duplicates the instance methods,
+  following `LineIndex`, whose docs record that API Extractor cannot link
+  both: `LspPositionIndex.make(text).positionAt(offset)` is the one-shot.
+- **Out-of-range input clamps; there is no `Option`.** The specification
+  prescribes the answer for a `character` past its line ("it defaults back
+  to the line length"), so the clamp is not a miss and the
+  [lookup convention](../conventions/lookups-return-option.md) does not
+  reach it. The clamps match `LineIndex` and
+  `vscode-languageserver-textdocument`: offsets to `[0, length]`, a line
+  outside the text to its start or end, a character to its line's
+  `[start, end]` before the terminator. A non-integer throws `RangeError`.
+- **Nothing is answered inside a unit.** An offset between `\r` and `\n`
+  reads as the end of its line; an offset between a pair's halves reads as
+  the pair's start under every encoding; a `character` inside a code point
+  (a pair under `"utf-16"`, a character's bytes under `"utf-8"`) reads as
+  that code point's start. `LineIndex` leaves the pair case to the client;
+  here a client's mid-pair position never produces an offset that would
+  split a character when edited.
+- **`offsetAt` inverts `positionAt` exactly** at every code-point boundary
+  outside a `\r\n`, under every encoding. The property test checks both
+  against the test's own oracle (a regular-expression line count and a
+  code-point walk), and a unit test walks every boundary of a long mixed
+  line across many checkpoints.
+- **`src/` must stay erasable TypeScript.** `__test__/fixtures/lsp-main.ts`
+  runs `src/` under Node's strip-only type stripping, which refuses a
+  constructor parameter property (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`); the
+  index declares its fields instead. Every `LspStdio` real-process test
+  fails at load if one creeps in.
 
 ## See also
 

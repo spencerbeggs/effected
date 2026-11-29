@@ -3,6 +3,7 @@ import { assert, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Result } from "effect";
 import { ChangesetConfig } from "../src/ChangesetConfig.js";
+import { sibling } from "./support/oracle.js";
 
 const fixture = readFileSync(new URL("./fixtures/config.json", import.meta.url), "utf8");
 
@@ -57,6 +58,7 @@ it.effect("an empty object decodes to the documented defaults", () =>
 		assert.isFalse(config.commit);
 		assert.strictEqual(config.changelog, "@changesets/cli/changelog");
 		assert.deepStrictEqual(config.snapshot, { useCalculatedVersion: false });
+		assert.isFalse(config.stagedPublishing);
 	}).pipe(Effect.provide(withConfig("{}"))),
 );
 
@@ -119,12 +121,14 @@ it("make fills changelog and snapshot with the decoding defaults", () => {
 	});
 	assert.strictEqual(config.changelog, "@changesets/cli/changelog");
 	assert.deepStrictEqual(config.snapshot, { useCalculatedVersion: false });
+	assert.isFalse(config.stagedPublishing);
 });
 
 /**
- * Copied from `@changesets/config` 4.0.1's `validateConfig` (the version
- * `@changesets/get-release-plan` 5.0.2 resolves), run over each written
- * value. `accepted` is the oracle's verdict; `decoded` is that answer in the
+ * Copied from `@changesets/config`'s `validateConfig` (4.0.1, and unchanged
+ * in 4.1.0, the version `@changesets/get-release-plan` now resolves), run
+ * over each written value. The live check below runs the resolved oracle
+ * over every table, so a verdict that moves with the oracle fails there. `accepted` is the oracle's verdict; `decoded` is that answer in the
  * written form this package keeps (the oracle turns a bare id into
  * `[id, null]`). Never hand-edit a verdict.
  */
@@ -182,3 +186,67 @@ for (const { written, decoded } of snapshotOracle) {
 			}).pipe(Effect.provide(withConfig(JSON.stringify({ snapshot: written })))),
 	);
 }
+
+/** Copied from `@changesets/config` 4.1.0's `validateConfig`; see {@link changelogOracle}. */
+const stagedPublishingOracle: ReadonlyArray<{ readonly written: unknown; readonly decoded?: unknown }> = [
+	{ written: true, decoded: true },
+	{ written: false, decoded: false },
+	{ written: "true" },
+	{ written: 1 },
+	{ written: null },
+];
+
+for (const { written, decoded } of stagedPublishingOracle) {
+	it.effect(
+		`stagedPublishing ${JSON.stringify(written)} ${decoded === undefined ? "is refused" : "decodes"} as the oracle answers`,
+		() =>
+			Effect.gen(function* () {
+				const result = yield* Effect.result(ChangesetConfig.read("/repo"));
+				if (decoded === undefined) assert.isTrue(Result.isFailure(result));
+				else {
+					assert.isTrue(Result.isSuccess(result));
+					if (Result.isSuccess(result)) {
+						assert.strictEqual(result.success.stagedPublishing, decoded);
+						assert.notProperty(result.success.extra, "stagedPublishing");
+					}
+				}
+			}).pipe(Effect.provide(withConfig(JSON.stringify({ stagedPublishing: written })))),
+	);
+}
+
+it.effect("format stays on extra, biome included", () =>
+	Effect.gen(function* () {
+		const config = yield* ChangesetConfig.read("/repo");
+		assert.strictEqual(config.extra.format, "biome");
+	}).pipe(Effect.provide(withConfig('{"format":"biome"}'))),
+);
+
+interface ValidateConfig {
+	readonly validateConfig: (
+		json: unknown,
+		packages: unknown,
+	) => { readonly config: unknown; readonly errors: ReadonlyArray<string> | undefined };
+}
+
+it("every table's verdict is the resolved @changesets/config's own", async () => {
+	const { validateConfig } = await sibling<ValidateConfig>("@changesets/config");
+	const packages = {
+		rootDir: "/repo",
+		tool: "pnpm",
+		packages: [],
+		rootPackage: { dir: "/repo", relativeDir: ".", packageJson: { name: "root", version: "0.0.0" } },
+	};
+	const tables = { changelog: changelogOracle, snapshot: snapshotOracle, stagedPublishing: stagedPublishingOracle };
+	for (const [key, table] of Object.entries(tables)) {
+		for (const { written, decoded } of table) {
+			const verdict = validateConfig({ [key]: written }, packages);
+			assert.strictEqual(
+				verdict.errors === undefined,
+				decoded !== undefined,
+				`${key} ${JSON.stringify(written)}: ${JSON.stringify(verdict.errors)}`,
+			);
+		}
+	}
+	// The oracle accepts "biome" as a format, which this package carries on extra.
+	assert.isUndefined(validateConfig({ format: "biome" }, packages).errors);
+});

@@ -32,17 +32,17 @@ sources:
     title: "The bundler research report and the owner's rulings"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-24T05:55:52Z
+  at: 2026-11-29T01:58:06Z
 x-okfit-integrity:
   generated:
-    body: 125bf0093a42e10c
+    body: ea749f08f8661b30
 ---
 
 # @effected/changesets
 
 ## Purpose
 
-`@effected/changesets` parses changeset files and `.changeset/config.json`, and plans a release from them: which packages a set of pending changesets bumps, to which versions, including the packages bumped only because a dependency moved.[^issue-1148] Each changeset file reads to its file name, its releases and its summary.[^issue-1131] Nothing in the package writes a changeset, versions a package or publishes one. What `changeset version` would write, manifests, consumed changesets, `pre.json` and changelog text, comes back as data, and the caller does the IO.[^systems-request]
+`@effected/changesets` parses changeset files and `.changeset/config.json`, and plans a release from them: which packages a set of pending changesets bumps, to which versions, including the packages bumped only because a dependency moved.[^issue-1148] Each changeset file reads to its file name, its releases, its summary and, when its front matter has an `_` block, its `metadata`.[^issue-1131] Nothing in the package writes a changeset, versions a package or publishes one. What `changeset version` would write, manifests, consumed changesets, `pre.json` and changelog text, comes back as data, and the caller does the IO.[^systems-request]
 
 It exists because `@savvy-web/tsdown-plugins` carries `@changesets/get-release-plan` at runtime to compute next versions, and `catalog:sync` read the plan out of `changeset status --output`. The owner ruled that this package is created on the bundler branch, and that `@changesets/get-release-plan` stays only as a devDependency.[^spec]
 
@@ -85,16 +85,20 @@ The oracle is pnpm's applied runs on throwaway copies of `__test__/fixtures/pnpm
 
 `ReleasePlan.edits` is `changeset version` as data, held to `@changesets/apply-release-plan` run for real on temporary copies of the fixtures, the whole resulting tree compared. Its result has each manifest's new version and rewritten ranges, the changesets to delete, or in pre mode to move under `.changeset/pre/`, and the `pre.json` left behind. A pre-release consumes a changeset by moving its file and never lists an id in `pre.json`. `@effected/semver`'s `Range` is normalised (sorted comparators, `>=0.0.0` kept) where node-semver keeps the written order, so the edits read the engine's own view through `Range.writtenSetsResult` and `Range.isAny` rather than reconstructing it.
 
-`Changelog.entry` renders a release's block and `Changelog.insert` places it in a `CHANGELOG.md`, as `apply-release-plan` does. They are held to its written files, with `@changesets/changelog-git` as the module and each fixture copy made a git repository so commits resolve. The package takes a `ChangelogFunctions` value, structurally identical to `@changesets/types`' type (a compile-time test holds that both ways), so one module loads under `@changesets/cli` and here. A module's `packageJson` is the dependency's whole manifest as discovery read it, `WorkspacePackage.manifestRecord`, as the oracle hands it. Loading the module, finding commits and formatting the output stay with the caller.
+`Changelog.entry` renders a release's block and `Changelog.insert` places it in a `CHANGELOG.md`, as `apply-release-plan` does. They are held to its written files, with `@changesets/changelog-git` as the module and each fixture copy made a git repository so commits resolve. The package takes a `ChangelogFunctions` value, structurally identical to `@changesets/types`' type (a compile-time test holds that both ways), so one module loads under `@changesets/cli` and here. A module's `packageJson` is the dependency's whole manifest as discovery read it, `WorkspacePackage.manifestRecord`, as the oracle hands it. A changeset's `_` front matter block reaches `getReleaseLine` and `getDependencyReleaseLine` as `changeset.metadata`, as `@changesets/read` 1.1 passes it through `assemble-release-plan` 7.1 and `apply-release-plan` 8.2, and is absent when the file has none; `@changesets/changelog-github` 2.0 reads its `pr`, `author` and `commit` overrides from there, which the kit leaves to the module. Loading the module, finding commits and formatting the output stay with the caller.
 
-`ChangesetConfig` models `changelog` and `snapshot` as fields, which moved them off `extra`; decoding accepts every shape `@changesets/config` accepts for them.
+`ChangesetConfig` models `changelog`, `snapshot` and `stagedPublishing` (`@changesets/config` 4.1, default `false`) as fields, which keeps them off `extra`; decoding accepts every shape `@changesets/config` accepts for them, and a test runs the resolved `validateConfig` over each verdict table. `format`, `"biome"` included, stays on `extra`: the kit formats nothing.
+
+## Reading a changeset file
+
+`ChangesetFile` and the lint rules read through one internal reader, held to `@changesets/parse` 1.1 in both directions over a shared corpus: what it accepts is read, with the same releases, summary and metadata, and what it refuses is a `ChangesetParseError`. The fence pattern is the oracle's `mdRegex`, matched in linear time because the regex itself backtracks quadratically on an unclosed run of whitespace; a test holds the two to agree exhaustively over short inputs, and a hostile test bounds the growth. A `null` or empty block has no releases; a scalar block (`false`, `0`, `""`) is refused; an array block is read by its indices; a key is a package name when it is 1 to 214 characters; `__proto__`, `prototype` and `constructor` keys are passed over unchecked, as valibot's `record` does; `_` is the metadata block, which must be a mapping (an array is kept by its indices). One ruled difference: an integer past 2^53 in metadata stays a `bigint`, where the oracle's `yaml` rounds it to a `number`.
 
 ## Lint rules
 
 `ChangesetLint` (from `@effected/changesets/lint`) ships no house style. It ships style-neutral rules that check only what the changesets tool itself refuses a file for:
 
-- `CF001`: the front matter is present, is YAML, and is a mapping when not empty.
-- `CF002`: each key names a package.
+- `CF001`: the front matter is present, is YAML, is empty or a mapping, and its `_` metadata block, when present, is a mapping.
+- `CF002`: each key names a package: 1 to 214 characters, the oracle's only check.
 - `CF003`: each value is `major`, `minor`, `patch` or `none`.
 - `CF004`: only when the workspace's names are given, each named package exists.
 
@@ -105,8 +109,9 @@ A changeset file's own inline comment (`<!-- markdownlint-disable-file -->`, any
 The defaults are held to `@changesets/parse`. A file it parses fails none of them, and a file it refuses fails one, checked in both hosts. Its reading is looser than a stricter linter's:
 
 - the fence pattern is unanchored;
-- an empty block and an empty summary are legal;
-- a key is a package name when it is not blank.
+- an empty or `null` block and an empty summary are legal, while a scalar block such as `false` or `0` is refused;
+- a key is a package name when it is 1 to 214 characters, so a whitespace-only key is legal;
+- an array block is a mapping by its indices, so `- minor` releases a package named `0`, which `CF004` reports when the workspace's names are given.
 
 savvy-web's changeset rules, CSH001 to CSH005, are savvy-web's house style, and savvy-web owns them. The kit no longer provides them. [`markdown-lint`](markdown-lint.md) keeps their golden corpus and test-only copies as an engine-fidelity corpus: two independent reference engines prove one `LintRule` definition gives byte-identical output in `MarkdownLint` and `MarkdownlintAdapter`.
 

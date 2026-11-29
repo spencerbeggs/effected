@@ -20,6 +20,13 @@ import type { CheckOutcome, SyncOutcome } from "./SectionOutcome.js";
  * A **missing** file is not an error — it reads as a document with no
  * sections, and a sync creates it.
  *
+ * A file that is not valid UTF-8 fails the read (`operation: "read"`), its
+ * `cause` a `PlatformError` whose reason is tagged `InvalidData`, and nothing
+ * is written. Decoding is strict so that every byte outside a managed span
+ * survives a sync: a lenient decode would turn invalid bytes into `U+FFFD`
+ * and the rewrite would put that on disk in their place. A leading UTF-8 byte
+ * order mark is kept. A UTF-16 file is not valid UTF-8 and fails the same way.
+ *
  * @public
  */
 export class SectionFileError extends Schema.TaggedError<SectionFileError>()("SectionFileError", {
@@ -112,22 +119,25 @@ export interface ManagedSectionOptions {
 	 * has reviewed.
 	 */
 	readonly links?: "follow" | "replace";
+	/**
+	 * A directory every synced file must stay inside, as
+	 * `AtomicFileOptions.confineTo` on `AtomicFile.write`. Unset, writes are
+	 * not confined.
+	 *
+	 * @remarks
+	 * A symbolic link at the file, or at any directory between the root and
+	 * the file, refuses the write with the `PermissionDenied` `PlatformError`
+	 * `AtomicFile.write` fails with, carried as the write
+	 * {@link SectionFileError}'s `cause`. Under `confineTo`, an unset `links`
+	 * refuses a link at the file, `"replace"` replaces it, and `"follow"` is a
+	 * defect. The read before the write is not confined: a sync of a linked
+	 * file reads it, then refuses to write it. `AtomicFile.checkConfined`
+	 * answers the same check ahead of the sync.
+	 */
+	readonly confineTo?: string;
 }
 
 const notFound = (error: PlatformError.PlatformError): boolean => error.reason._tag === "NotFound";
-
-/**
- * Decodes file bytes **without** consuming a byte-order mark.
- *
- * @remarks
- * `FileSystem.readFileString` decodes through a default `TextDecoder`, which
- * strips a leading BOM. Reading through it would make the first sync of a
- * BOM-carrying file silently delete the BOM, which violates this package's
- * central promise that every byte outside a managed span survives. Reading
- * bytes and decoding with `ignoreBOM: true` keeps the mark in the leading
- * text span, where it is preserved like any other content.
- */
-const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 const make = (
 	options: ManagedSectionOptions = {},
@@ -142,24 +152,35 @@ const make = (
 		 *
 		 * One read, not an `exists` probe followed by a read: two syscalls with a
 		 * race between them, where the file can appear or vanish in the gap.
+		 *
+		 * `AtomicFile.readText`, not `readFileString`: it keeps a leading BOM in
+		 * the text, so the mark survives in the leading span like any other byte,
+		 * and it decodes strictly, so invalid UTF-8 fails the read instead of
+		 * becoming `U+FFFD` that the write would put on disk in place of the
+		 * original bytes. `readFileString` strips the mark and substitutes.
 		 */
-		const load = (path: string): Effect.Effect<SectionDocument, SectionParseError | SectionFileError> =>
-			fs.readFile(path).pipe(
-				Effect.map((bytes) => decoder.decode(bytes)),
+		const load = (file: string): Effect.Effect<SectionDocument, SectionParseError | SectionFileError> =>
+			AtomicFile.readText(file).pipe(
+				Effect.provideService(FileSystem.FileSystem, fs),
+				Effect.provideService(Path.Path, path),
+				Effect.map((read) => read.text),
 				Effect.catchTag("PlatformError", (error) =>
 					notFound(error)
 						? Effect.succeed("")
-						: Effect.fail(new SectionFileError({ path, operation: "read", cause: error })),
+						: Effect.fail(new SectionFileError({ path: file, operation: "read", cause: error })),
 				),
 				Effect.flatMap((text) =>
 					Effect.fromResult(SectionDocument.parseResult(text, dialect)).pipe(
-						Effect.mapError((error) => SectionParseError.at(path, error)),
+						Effect.mapError((error) => SectionParseError.at(file, error)),
 					),
 				),
 			);
 
 		const store = (file: string, text: string): Effect.Effect<void, SectionFileError> =>
-			AtomicFile.write(file, text, options.links === undefined ? undefined : { links: options.links }).pipe(
+			AtomicFile.write(file, text, {
+				...(options.links !== undefined && { links: options.links }),
+				...(options.confineTo !== undefined && { confineTo: options.confineTo }),
+			}).pipe(
 				Effect.provideService(FileSystem.FileSystem, fs),
 				Effect.provideService(Path.Path, path),
 				Effect.catchTag("PlatformError", (error) =>

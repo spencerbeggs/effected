@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-28T03:30:30Z
+  at: 2026-11-29T01:09:21Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:41.636Z
@@ -21,7 +21,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 444366daa4f9c2f1
+    body: a8ef7d3bc0f94a74
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -199,7 +199,9 @@ exactly one leading mark (a second one is text), records `bom` on the result
 without the option), and counts the mark in every offset, so `valueStart`,
 `valueEnd` and `bodyOffset` index the source as passed and `body` never starts
 with the skipped mark. `join` re-emits the mark when `bom` is `true`, keeping
-the round trip byte-exact.
+the round trip byte-exact. The parse path takes the same option:
+`MarkdownParseOptions.bom: "skip"` captures a mark-led block, and the
+`Frontmatter` node's position and `valueStart` count the mark the same way.
 
 `FrontmatterSourceBlock.value` deliberately differs from the parsed
 `Frontmatter` node's `value`: the string-level surface keeps every line's own

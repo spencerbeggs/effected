@@ -1,7 +1,7 @@
 ---
 name: effect-v4-mcp
 description: Use when building, wiring, testing or reviewing an MCP server on Effect v4 — effect/ai's McpServer, Tool and Toolkit plus the @effected/mcp-kit boundary that keeps stdout the JSON-RPC wire and makes tool failures readable to an agent.
-when_to_use: MCP server, McpServer, Tool.make, Toolkit, layerStdio, tools/call, server/discover, initialize, Tool.Strict, unknown keys, isError, structuredContent, InvalidParams, MCP resource, mimeType, stdio server exits 130, JSON-RPC on stdout, McpHarness, McpProbe, crash guard, ok false envelope, ToolOutcome, idempotency key, ToolReplay, StdioCapture, library writes to stdout, Exclusive, ProcessScope, chdir per request
+when_to_use: MCP server, McpServer, Tool.make, Toolkit, layerStdio, tools/call, server/discover, initialize, Tool.Strict, unknown keys, isError, structuredContent, InvalidParams, MCP resource, mimeType, stdio server exits 130, JSON-RPC on stdout, McpHarness, McpProbe, crash guard, ok false envelope, ToolOutcome, idempotency key, ToolReplay, destructiveHint, Tool.Destructive, StdioCapture, library writes to stdout, Exclusive and ProcessScope (from @effected/kit), chdir per request
 ---
 
 # Effect v4 MCP servers
@@ -19,7 +19,10 @@ shape, a crash handler or a test client, grep the kit:
 `grep -i "<intent words>" "{{skill_dir effected-packages}}/references/constructs/mcp-kit.md" "{{skill_dir effected-packages}}/references/constructs/kit.md"`.
 Confirm a core name in `$EFFECT_SRC/ai/McpServer.ts` or `Tool.ts`
 ([effect-v4-source-lookup](../effect-v4-source-lookup/SKILL.md)) before you
-call it. A server that shares its logic with a CLI follows the carrier pattern
+call it; with no vendored source, search the installed
+`node_modules/effect/dist/ai/Tool.d.ts` or `McpServer.d.ts` for the symbol. The
+references name symbols, never line numbers, which differ between the source
+and the `.d.ts`. A server that shares its logic with a CLI follows the carrier pattern
 in [design-patterns](../design-patterns/SKILL.md).
 
 | construct | import | reach for it when |
@@ -31,7 +34,7 @@ in [design-patterns](../design-patterns/SKILL.md).
 | `ToolInputSchema` | `@effected/mcp-kit` | naming unknown keys in a `Tool.dynamic` tool's raw payload, inside its own handler — core never validates a raw JSON Schema |
 | `McpToolkit.unionTool` / `unionHandler` | `@effected/mcp-kit` | a tool whose parameters are a `Schema.Union` of objects, rejected like a `Tool.make` decode failure |
 | `ToolOutcome` | `@effected/mcp-kit` | an expected domain error the agent should branch on as data: the `ok: false` envelope on the success channel, where `structuredContent` arrives |
-| `ToolReplay` | `@effected/mcp-kit` | a write tool whose retried call with the same idempotency key returns the first result instead of running again |
+| `ToolReplay` | `@effected/mcp-kit` | a write whose second application would differ (create, append, send) and whose retried call with the same idempotency key must return the first result; a write idempotent by construction (plan-then-apply) needs none |
 | `StdioCapture` | `@effected/mcp-kit/node` | an in-process library (a test runner, a bundler) that writes to stdout from inside a handler |
 | `Exclusive` | `@effected/kit` | handlers that mutate process-global state (cwd, env, a patched stream) must run one at a time, under a timeout |
 | `ProcessScope` | `@effected/kit` | a `chdir` or an env patch restored when the request's scope closes |
@@ -65,6 +68,7 @@ in [design-patterns](../design-patterns/SKILL.md).
 - A `Schema.String` success is sent as raw text with no `structuredContent` on the stateful revisions, and as JSON-quoted text plus a string `structuredContent` on `2026-07-28` — load [Failures on the wire](./references/tools.md#failures-on-the-wire) before you return a bare string.
 - `ToolOutcome.catchAsEnvelope` bound to a `const` before it is applied loses the piped effect's error type, so a misspelled tag compiles and never matches — load [The `ok: false` envelope](./references/tools.md#the-ok-false-envelope) before you bind an envelope helper.
 - A `ToolReplay` key reused with different params replays the first call's result — it compares nothing but the key, and rows never expire — and two concurrent calls with one key both run: it is replay, not exactly-once — load [Idempotent replay](./references/tools.md#idempotent-replay) before you add an idempotency key.
+- A tool not annotated `Readonly` is served `destructiveHint: true` unless it sets `Tool.Destructive` `false` explicitly, so a safe write tool reads as destructive — load [Defining a tool](./references/tools.md#defining-a-tool) before you annotate a write tool.
 - `ToolReplay.success` drops the struct's own `.check(...)` refinements; apply checks to its result — load [Idempotent replay](./references/tools.md#idempotent-replay) before you trust a replayed result's checks.
 - `StdioCapture` leaks both ways: a callback registered outside the capture (a child-pipe listener, relayed worker output) still writes to the wire, and a fiber forked inside it keeps writing to the sink after it ends — load [Keeping a library's output off the wire](./references/tools.md#keeping-a-librarys-output-off-the-wire) before you run a library that writes to stdout.
 - `Exclusive.run` is not reentrant: a nested `run` on the same lane waits on its own caller's permit and fails as the outer `ExclusiveTimeout`. `Effect.promise` inside a lane abandons the promise on timeout; use `Exclusive.promise`, and `abandon: true` for a promise that ignores its signal. A boundary test can hold the line: `SourceBoundary.scan({ root, rules: [{ promiseInExclusive: {} }] })` from `@effected/workspaces/testing` flags either call lexically inside a `lane.run(` body (pass `lanes` for a lane received as a parameter; a helper called from the body is not seen).

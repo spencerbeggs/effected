@@ -48,7 +48,9 @@ const normalizeWritten = (json: unknown): unknown => {
 /**
  * The decoded `.changeset/config.json`, with the defaults changesets
  * documents. Keys the schema does not model (`$schema`, `format`,
- * `changedFilePatterns`, ...) are kept on `extra` rather than rejected.
+ * `changedFilePatterns`, ...) are kept on `extra` rather than rejected;
+ * `format` is a formatter choice (`"auto"`, `"prettier"`, `"oxfmt"`,
+ * `"deno"`, `"biome"`, `"dprint"` or `false`) this package never acts on.
  *
  * @public
  */
@@ -93,6 +95,16 @@ export class ChangesetConfig extends Schema.Class<ChangesetConfig>("ChangesetCon
 		tag: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		version: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
+	/**
+	 * Whether `changeset publish` stages each package for approval on npm
+	 * instead of publishing it at once. Defaults to `false`, as
+	 * `@changesets/config` has it; `changeset publish --stage` and
+	 * `--no-stage` override it per run, which is the publisher's concern.
+	 */
+	stagedPublishing: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+		Schema.withConstructorDefault(Effect.succeed(false)),
+	),
 	/** The publish access level. Defaults to `restricted`. */
 	access: Schema.Literals(["public", "restricted"]).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed("restricted" as const)),

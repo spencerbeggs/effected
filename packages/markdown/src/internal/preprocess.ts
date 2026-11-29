@@ -40,11 +40,15 @@ export interface SourceLine {
  * A single trailing `\n` does not produce a final empty line (upstream's
  * rule — the document "foo\n" is one line, not two). A trailing bare `\r`
  * does, which is also upstream's behavior: the extra blank line is inert.
+ *
+ * `from` is where the scan begins: `1` past a skipped leading byte order
+ * mark, else `0`. The first line then starts at `from`, so every `start`
+ * stays an absolute offset into `text` as passed, mark included.
  */
-export const preprocessLines = (text: string): ReadonlyArray<SourceLine> => {
+export const preprocessLines = (text: string, from = 0): ReadonlyArray<SourceLine> => {
 	const lines: SourceLine[] = [];
-	let start = 0;
-	let index = 0;
+	let start = from;
+	let index = from;
 
 	while (index < text.length) {
 		const code = text.charCodeAt(index);
@@ -71,6 +75,15 @@ export const preprocessLines = (text: string): ReadonlyArray<SourceLine> => {
 
 	return lines;
 };
+
+/** U+FEFF, the byte order mark, as a UTF-16 code unit. */
+const BOM = 0xfeff;
+
+/**
+ * Where a document's content begins: `1` when `skip` is set and `text` opens
+ * with one byte order mark, else `0`. A second mark is ordinary content.
+ */
+export const contentStart = (text: string, skip: boolean): 0 | 1 => (skip && text.charCodeAt(0) === BOM ? 1 : 0);
 
 /** The spec's security substitution: U+0000 becomes U+FFFD, 1:1 by length. */
 export const replaceNul = (line: string): string =>

@@ -34,8 +34,9 @@ export type VersionType = typeof VersionType.Type;
 /**
  * A changeset as a changelog module receives it: `@changesets/types`'
  * `NewChangeset`. `id` is the file name without `.md` (`pre/<name>` for one
- * under `.changeset/pre/`), and `summary` is the text after the front matter,
- * trimmed.
+ * under `.changeset/pre/`), `summary` is the text after the front matter,
+ * trimmed, and `metadata` is the front matter's `_` block (`@changesets/types`'
+ * `ChangesetMeta`), absent when the file has none.
  *
  * @public
  */
@@ -47,6 +48,7 @@ export const NewChangeset = Schema.Struct({
 		),
 	),
 	id: Schema.mutableKey(Schema.String),
+	metadata: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown))),
 }).annotate({ identifier: "NewChangeset", description: "A changeset as a changelog module receives it" });
 
 /**
@@ -283,6 +285,7 @@ const toNewChangeset = (changeset: PendingChangeset, commit: string | undefined)
 	id: changeset.id,
 	summary: changeset.summary.trim(),
 	releases: [...changeset.releases].map(([name, type]) => ({ name, type })),
+	...(changeset.metadata === undefined ? {} : { metadata: { ...changeset.metadata } }),
 	...(commit === undefined ? {} : { commit }),
 });
 

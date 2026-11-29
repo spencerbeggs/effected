@@ -36,8 +36,13 @@ guard is `@effected/kit`'s business.
 `@effected/lsp` (`src/index.ts`): `LspFrame` (`encode`, `decodeResult`,
 `decode`, `decodeAllResult`, `decodeAll`, `decodeStream`), `LspFrameError`,
 `LspFrameErrorCode`, `LspStdio` (`exitCode`, `launch`, `teardown`), `LspUri`
-(`toPath`, `fromPath`), plus the `LspFrameDecoded`, `LspMessage`,
-`LspSessionEnd`, `LspExitHost`, `LspUriOptions` and `LspUriPlatform` types.
+(`toPath`, `fromPath`), `LspEdit` (`replacement`, `workspace`),
+`LspPositionIndex` (`make`; instances carry `text`, `encoding`,
+`lineCount`, `positionAt`, `offsetAt`), plus the
+`LspFrameDecoded`, `LspMessage`, `LspSessionEnd`, `LspExitHost`,
+`LspUriOptions`, `LspUriPlatform`, `LspEditOptions`, `LspPositionEncoding`,
+`LspPosition`, `LspRange`, `LspTextEdit`, `LspTextDocumentEdit` and
+`LspWorkspaceEdit` types.
 
 `@effected/lsp/testing` (`src/testing.ts`): `LspProbe` (`initialize`),
 `LspProcess` (`spawn`; instances carry `send`, `sendRaw`, `nextMessage`,
@@ -109,6 +114,19 @@ guard is `@effected/kit`'s business.
   drive letter is lowercase both ways. `node:url` appears only in
   `__test__/LspUri.test.ts`, as the differential oracle. The rulings are in
   `okf/modules/lsp.md` ("`file:` URIs and paths").
+- **`LspEdit` never splits a surrogate pair or a `\r\n`**, settles the
+  prefix before scanning the suffix, takes the position encoding as a
+  parameter, and answers `Option.none()` for identical texts. Rulings in
+  `okf/modules/lsp.md` ("Text edits").
+- **`LspPositionIndex` is the one offset↔position converter**; `LspEdit`
+  uses it. Prebuilt, `O(log n)` per lookup in every encoding (checkpoints
+  every 64 units, pinned by `LspPositionIndex.hostile.test.ts`), clamps as
+  the specification prescribes (no `Option`), never answers inside a `\r\n`
+  or a code point. No static one-shot duplicates the instance methods.
+  Rulings in `okf/modules/lsp.md` ("Positions").
+- **`src/` is erasable TypeScript only.** `fixtures/lsp-main.ts` runs it
+  under Node's strip-only mode: no parameter properties, enums or
+  namespaces, or every `LspStdio` real-process test dies at load.
 - **The `./testing` split mirrors `@effected/mcp-kit`.** `entrypoints.test.ts`
   pins that nothing reachable from `.` imports the probe, with positive
   controls.

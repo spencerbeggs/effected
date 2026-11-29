@@ -11,8 +11,8 @@ Every directory here is a small pnpm workspace, **hand-authored** for
 one rule a real repository only hits by accident. They are never installed; only
 their `pnpm-workspace.yaml`, `package.json` files and `.changeset/` are read.
 
-The test runs `getReleasePlan` from `@changesets/get-release-plan@5.0.2`
-(`@changesets/assemble-release-plan@7.0.0`, `@changesets/config@4.0.1`) and
+The test runs `getReleasePlan` from `@changesets/get-release-plan@5.0.3`
+(`@changesets/assemble-release-plan@7.1.0`, `@changesets/config@4.1.0`, `@changesets/read@1.1.0`) and
 `ReleasePlan.read` over each one and requires the same answer, so no expected plan
 is committed here; the new cases' tables were taken from the oracle's own answer
 on each fixture, never written by hand. The expected `name -> type` table in the test pins only that the
@@ -69,6 +69,7 @@ disagrees, work out which of the two moved before changing either.
 | `range-edits-peer-held` | `onlyUpdatePeerDependentsWhenOutOfRange` on holds an in-range peer even when the bump meets the minimum, while a dependency is rewritten. |
 | `range-edits-protocol-only` | `bumpVersionsWithWorkspaceProtocolOnly` leaves a plain range alone and rewrites a `workspace:` range. |
 | `changelog-gates` | For `Changelog.oracle.test.ts`, under `updateInternalDependencies: minor`: a `workspace:*` dependent of a patch still gets the dependency line, and a dependent whose `dependencies` range holds while its `peerDependencies` range is missed is read by `dependencies`, so it gets none. `a` also carries `description`, `scripts` and `keywords`, keys `WorkspacePackage` does not type, so the echo run shows a module gets the whole manifest. |
+| `changeset-metadata` | For `Changelog.oracle.test.ts`: changesets with a `_` metadata block (nested, and empty) and one without, so the echo run shows `metadata` reaching `getReleaseLine` and `getDependencyReleaseLine` exactly as `@changesets/read` passes it, and absent when the file has none. |
 | `changelog-gates-pre` | The same minimum in pre mode: a `workspace:^` dependent is checked against the dependency's current version, which the prerelease leaves, so it gets the dependency line. |
 
 ## Captured values

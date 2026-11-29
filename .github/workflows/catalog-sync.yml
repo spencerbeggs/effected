@@ -196,12 +196,17 @@ jobs:
             body="$SIGNOFF"
           fi
 
-          base_oid=$(gh api "repos/$REPO/git/ref/heads/$BASE_BRANCH" --jq '.object.sha')
+          # Pin the guard to the commit the file contents were computed from, not
+          # to the tip read now: additions are whole files from this checkout's
+          # tree, so a main that moved during the job must fail the mutation
+          # instead of having its change to those files silently reverted. The
+          # next release-PR update reruns the sync against the new tip.
+          base_oid=$(git rev-parse HEAD)
 
           if [ "$OPEN_PR" = "true" ]; then
             # createCommitOnBranch cannot force-push, so reset the branch pointer to
-            # the current base tip first — the old `git push --force` semantics of one
-            # fresh commit on top of main. Moving a ref creates no commit, so nothing
+            # the checked-out base commit first — the old `git push --force` semantics
+            # of one fresh commit on top of main, with the contents' own parent. Moving a ref creates no commit, so nothing
             # unsigned enters history.
             if gh api "repos/$REPO/git/ref/heads/$BRANCH" >/dev/null 2>&1; then
               gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" \
@@ -214,7 +219,7 @@ jobs:
           else
             # Default path: commit the signed sync directly onto main. The
             # expectedHeadOid guard makes the mutation fail cleanly if main moved
-            # between the read above and the commit, instead of clobbering it.
+            # at any point since the checkout, instead of clobbering it.
             target_branch="$BASE_BRANCH"
           fi
 

@@ -8,10 +8,10 @@ resource: ../../packages/templates
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-08T12:10:34Z
+  at: 2026-11-29T01:09:21Z
 x-okfit-integrity:
   generated:
-    body: 1eb674d41bbee127
+    body: 0c3053ba60fc3c02
 ---
 
 # @effected/templates
@@ -54,7 +54,7 @@ definition" is not a shell abstraction; it is a section id with
 `FileSystem` and `Path` arrive in `R` from the consumer's platform layer,
 the walker/xdg/git pattern. `Path` is required because a sync replaces the
 file through `AtomicFile.write`, which writes a temp file beside the target
-and renames it, so a crash cannot truncate the user's text. `ManagedSectionOptions.links` (`"follow"` by default, or `"replace"`) is forwarded to it, so a sync can replace a symlinked file instead of writing through it. `@effect/platform-node` is a devDependency
+and renames it, so a crash cannot truncate the user's text. `ManagedSectionOptions.links` (`"follow"` by default, or `"replace"`) is forwarded to it, so a sync can replace a symlinked file instead of writing through it. `ManagedSectionOptions.confineTo` is forwarded too: the write must stay inside that root with `AtomicFile.write`'s semantics, and a refusal is the write `SectionFileError`'s `cause`. The read before the write is not confined. `@effect/platform-node` is a devDependency
 for the integration suite only. No diff engine, no template engine, no
 `node:` import anywhere.
 
@@ -265,7 +265,8 @@ ones it could not see.
   Dropping either side means a CRLF document, or a caller supplying CRLF
   content, reports drift and rewrites forever.
 - A trailing-newline-free file stays trailing-newline-free unless a
-  section is appended, and a BOM is preserved.
+  section is appended, and a BOM is preserved. A file that is not valid
+  UTF-8 is refused at the read rather than rewritten.
 - Rendering wraps content in one EOL on each side and parsing strips
   exactly one from each side, so `""` and `"a\n"` both survive a round
   trip.
@@ -377,8 +378,14 @@ deny-by-default's cost, and the reason the double is a real volume.
 The integration suite justified itself twice: `FileSystem.readFileString`
 strips a leading BOM, so reading through it silently deleted a user's BOM
 in violation of the text-preservation promise, invisible to any in-memory
-double — the service reads `fs.readFile` and decodes with `ignoreBOM:
-true`. The suite also covers a genuinely unreadable file, real CRLF bytes
+double. The service now reads through `@effected/files`'
+`AtomicFile.readText`, which keeps the BOM and decodes strictly (2026-11-28,
+a behaviour change): a file that is not valid UTF-8, a UTF-16 file
+included, fails the read as `SectionFileError` with `operation: "read"`
+and a `cause` tagged `InvalidData`, and nothing is written. The old
+`ignoreBOM` decoder was lenient, so a stray invalid byte outside every
+span read as `U+FFFD` and the next sync wrote `EF BF BD` in its place,
+another text-preservation violation. The suite also covers a genuinely unreadable file, real CRLF bytes
 surviving the OS round trip, an unchanged-means-unchanged mtime, and a
 read failure that is not `NotFound` (reading a directory), proving the
 missing-file degrade is not over-applied.

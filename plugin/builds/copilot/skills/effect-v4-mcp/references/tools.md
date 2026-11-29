@@ -64,16 +64,16 @@ Use Tool.EmptyParams for a tool without parameters.`, followed by
 the JSON Schema it generates for its parameters, and when that schema has
 no object root it decodes it against a fixed shape (`ToolJson`) to name the
 tool, then dies; a zero-key struct produces such a shape
-(`ai/McpServer.ts:3490-3492`, the same die that kills
+(the object-root die in `registerToolkit` in `ai/McpServer.ts`, the same die that kills
 the server on a top-level union parameter — see
 [Failures on the wire](#failures-on-the-wire)). This is a **registration-time defect**, not a
 runtime rejection by a client's own schema validator — the server never
 finishes coming up.
 
 Annotate hints onto a tool with `.annotate`, one call per hint:
-`Tool.Title` (a `Context.Service` class, `ai/Tool.ts:2104`),
+`Tool.Title` (a `Context.Service` class in `ai/Tool.ts`),
 `Tool.Readonly`, `Tool.Destructive`, `Tool.Idempotent`, `Tool.OpenWorld`
-(`Context.Reference`s, `:2149`, `:2177`, `:2205`, `:2233`). Each maps
+(`Context.Reference`s exported beside it). Each maps
 directly to an MCP hint (`readOnlyHint`, `destructiveHint`,
 `idempotentHint`, `openWorldHint`); an unannotated tool defaults to the
 *less* trusting reading in every case (`Readonly` and `Idempotent` default
@@ -81,6 +81,15 @@ directly to an MCP hint (`readOnlyHint`, `destructiveHint`,
 another: a tool annotated `Readonly` with no `Destructive` of its own lists
 `destructiveHint: false`, so a read-only tool needs no `Destructive` false to
 say so. An explicit `Destructive` still wins.
+
+**A write tool that is not destructive must say so.** Only `Readonly` moves
+`destructiveHint`, so a tool that writes, even one that only applies safe,
+reversible edits, is served `destructiveHint: true` until it is annotated
+`Tool.Destructive` `false` explicitly. Pin all four hints in a test: read the
+tool from `McpHarness.listTools` and assert `readOnlyHint`,
+`destructiveHint`, `idempotentHint` and `openWorldHint` by value.
+`McpToolAudit`'s `requireHints` only checks that the hints are present, and
+core always serves them.
 
 `Toolkit.make(...tools)` collects tool *definitions*; `toolkit.toLayer(handlers)`
 is the one place a definition meets its actual implementation, keyed by tool
@@ -92,7 +101,7 @@ own is the tool boundary blurring into the engine it should be calling.
 
 A tool annotated `Tool.Strict` true is served with `additionalProperties:
 false` on every object node and decoded with `onExcessProperty: "error"`
-and `errors: "all"` (`ai/McpServer.ts:3404-3407`). Core's report is
+and `errors: "all"` (the `decodeOptions` in `registerToolkit` in `ai/McpServer.ts`). Core's report is
 complete: one `InvalidParams` names every excess key at every depth
 together with every missing or invalid field, so an agent fixes the whole
 call in one round trip.
@@ -183,7 +192,7 @@ default re-annotates it. If a test pins the served schema's
 
 `ToolInputSchema.unknownKeys`/`formatUnknownKeys` are for a **`Tool.dynamic`**
 tool's own handler only — core decodes a `Tool.make` tool's payload
-*before* the handler ever runs (`ai/McpServer.ts:3503`), so by the
+*before* the handler ever runs (the `built.handle` call in `registerToolkit` in `ai/McpServer.ts`), so by the
 time a `Tool.make` handler executes, an excess key has already been dropped
 or rejected; there is nothing left for the handler to check. A `Tool.dynamic`
 tool's raw JSON Schema is never decoded that way, so its handler is the only
@@ -226,7 +235,7 @@ A **declared** failure is different, and this is the fact `ToolFailure`
 exists to work around: when the failure is an `Error` instance — every
 `Schema.TaggedError` is — core sends `isError: true` with `error.message` as
 the **only** text, and no `structuredContent` at all
-(`ai/McpServer.ts:3428-3431`). Only a failure whose `message` is empty, or
+(`declaredFailureResult` in `registerToolkit` in `ai/McpServer.ts`). Only a failure whose `message` is empty, or
 that is no `Error` instance, is sent as its JSON-encoded value instead.
 A handler that fails with `McpSchema.InvalidParams` is the exception: core
 answers it as invalid input, not as a declared failure, so it is JSON-RPC
@@ -365,7 +374,7 @@ A top-level `Schema.Union` `parameters` schema dies the server at
 **registration**, the same way `Schema.Struct({})` does: `Tool.make`'s
 `parameters` has to resolve to an object schema for MCP's tool-JSON
 encoding, and the registration path's decode
-(`ai/McpServer.ts:3490-3492`) dies with a message naming the tool and
+(the object-root die in `registerToolkit` in `ai/McpServer.ts`) dies with a message naming the tool and
 the object-root requirement, killing the server layer while it is still
 building — a stdio server never even starts reading stdin, and a
 server exposed some other way never finishes coming up either. Design the
@@ -494,7 +503,18 @@ proportional to what an agent actually needs.
 ## Idempotent replay
 
 A write tool an agent may retry — after a timeout, a dropped connection, a
-restarted session — should not run its mutation twice. `ToolReplay.wrap`
+restarted session — should not run its mutation twice.
+
+**First ask whether the write is idempotent by construction.** A
+plan-then-apply tool, whose second call plans nothing because the first
+already applied it, needs no replay: running it again *is* the correct
+answer, and it reflects the files as they are now. Replay is wrong there:
+it answers by key alone and its rows never expire, so a retry after the
+files changed returns the stale first result instead of re-planning.
+`ToolReplay` fits a write whose second application would differ from the
+first: a create, an append, a send.
+
+For those, `ToolReplay.wrap`
 returns a repeated call's stored first result, marked
 `_idempotentReplay: true`, instead of running the handler again:
 

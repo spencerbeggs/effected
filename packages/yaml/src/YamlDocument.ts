@@ -78,6 +78,17 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 * aggregate {@link YamlParseError} when any fatal-code diagnostic is
 	 * present, and non-fatal diagnostics are data on the returned document.
 	 *
+	 * @remarks
+	 * A leading byte order mark (U+FEFF) needs no option: YAML 1.2 (§5.2)
+	 * makes it stream framing, never content, so the parse always steps over
+	 * it, as `@effected/markdown`'s `bom: "skip"` does on request. Every node
+	 * offset and diagnostic position stays relative to `text` as passed, mark
+	 * included: the mark is one UTF-16 code unit at offset 0, so a key behind
+	 * it sits at offset 1, and a line-0 diagnostic's `character` counts it. A
+	 * frontmatter value sliced out by `FrontmatterSource.split` never carries
+	 * the file's mark; add its `valueStart` (which, under `bom: "skip"`, counts
+	 * the mark) to an offset here to get the whole-file offset.
+	 *
 	 * @example
 	 * ```ts
 	 * import { YamlDocument } from "@effected/yaml";

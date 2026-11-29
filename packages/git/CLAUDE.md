@@ -31,6 +31,6 @@ Durable knowledge lives in the OKF bundle at the repo root. Start at `okf/module
 ## Commands
 
 ```bash
-pnpm vitest run packages/git        # @effect/vitest, assert.* — never expect
+pnpm vitest run packages/git/__test__   # @effect/vitest, assert.* — never expect; bare packages/git also matches the github-* packages
 pnpm build --filter @effected/git   # from the repo root, through turbo
 ```

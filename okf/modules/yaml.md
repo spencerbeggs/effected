@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-27T23:10:24Z
+  at: 2026-11-29T01:09:21Z
 x-okfit-integrity:
   generated:
-    body: cfba094a66fc1466
+    body: 0639fd84cd81b5a5
 ---
 
 # @effected/yaml
@@ -76,6 +76,15 @@ composer read a bare `\r` as content (`"- x\r- y"` was one scalar,
 `"lf"` or a fix aimed at a line end landed inside a scalar.
 `__test__/line-breaks.test.ts` pins that a document parses to the same value
 under LF, bare CR and CRLF breaks.
+
+A leading byte order mark (U+FEFF) is framing, not content (YAML 1.2 §5.2),
+so every parse steps over it with no option, unlike `@effected/markdown`,
+whose `MarkdownParseOptions.bom` defaults to `"keep"`. Positions still count
+it: node offsets and diagnostic offsets are relative to the text as passed,
+and a line-0 diagnostic's `character` is one higher than its markless twin's.
+The lexer gives the mark no column, so indentation on line 0 is unaffected.
+`__test__/Yaml.test.ts` pins the node offsets and diagnostic positions; a
+`bom` parse option would only add a `"keep"` reading the spec forbids.
 
 - `YamlDiagnostic.fromRaw(raw, text | SourceIndex)` (the structural
   interface, so an index from another installed copy of `@effected/source`

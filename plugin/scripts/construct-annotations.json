@@ -193,10 +193,11 @@
 		"BumpType": "changeset bump values, patch, minor or major",
 		"Changelog": "render changelog block for a release, insert into CHANGELOG.md, getReleaseLine",
 		"ChangelogError": "changelog module function threw or rejected while rendering",
-		"ChangesetConfig": "read and decode .changeset/config.json, changelog and snapshot options, defaults",
+		"ChangesetConfig": "read and decode .changeset/config.json, changelog, snapshot and stagedPublishing options, defaults",
 		"ChangesetConfigError": "changeset config missing, invalid json or wrong shape",
 		"ChangesetFile": "parse a changeset markdown file, front matter and summary",
 		"ChangesetLint": "lint changeset front matter, package names, release types, workspace packages, add house rules",
+		"ChangesetMetadata": "decode a changeset's _ front matter metadata block, changelog-github pr author commit overrides",
 		"ChangesetMove": "consumed changeset moved under .changeset/pre in pre mode",
 		"ChangesetParseError": "changeset without front matter, malformed yaml, or an invalid bump",
 		"ComprehensiveRelease": "decode a planned release as changelog modules get it, @changesets/types shape",
@@ -213,7 +214,7 @@
 		"NewChangeset": "decode a changeset as a changelog module gets it, id summary releases",
 		"NewChangesetWithCommit": "decode a changeset with its adding commit, getReleaseLine input",
 		"PackageJSON": "decode a manifest as changelog modules get it, open, unknown keys kept",
-		"ParsedChangeset": "released packages and summary text of one changeset",
+		"ParsedChangeset": "released packages, summary text and _ metadata of one changeset",
 		"PendingChangeset": "one unreleased changeset read from disk",
 		"PendingChangesets": "list and read unreleased changesets under .changeset",
 		"PlannedRelease": "one package's old version, new version and bump type in a plan",
@@ -443,6 +444,7 @@
 	"kit": {
 		"CurrentDistribution": "read which carrier package installed this run without it appearing in R, defaults to none",
 		"Distribution": "the carrier package name and version a tool's bins were installed through",
+		"DurationWords": "write a duration in words for a sentence, 5 minutes, 2 hours 30 minutes, 1 day 4 hours, humanize a timeout or tolerance without a cli dependency",
 		"DistributionField": "the nullable distribution field of a machine-readable envelope, null for a direct install",
 		"ErrorText": "turn any thrown value or error into text without throwing, cause-chain messages",
 		"LaunchContext": "resolve a launched tool's project directory from argv, env keys, then cwd, rejecting unsubstituted placeholders",
@@ -741,7 +743,7 @@
 	"files": {
 		"AtomicDirectory": "replace a directory atomically, stage in a sibling then rename into place, write a file set without a half-written tree",
 		"AtomicDirectoryError": "handle an atomic directory write failure, validate clear stage write or promote step failed",
-		"AtomicFile": "write a file atomically, temp then rename, keep or replace a symlink, keep permissions",
+		"AtomicFile": "write a file atomically, temp then rename, keep or replace a symlink, keep permissions, read text keeping a BOM for a round trip",
 		"AtomicFileOptions": "replace a symlink atomically, follow or replace a symlinked target, untrusted checkout"
 	},
 	"glob": {
@@ -854,9 +856,11 @@
 		"isUnsupportedLockfileVersion": "check if a lockfile parse error means the version is too old"
 	},
 	"lsp": {
+		"LspEdit": "minimal lsp TextEdit from a document's before and after text, quick fix or code action edit, versioned WorkspaceEdit with documentChanges, utf-8 utf-16 utf-32 position encoding, crlf and surrogate safe",
 		"LspFrame": "encode an lsp message with a byte-counted content-length header, decode lsp frames from chunked bytes or a stream",
 		"LspFrameError": "malformed or truncated lsp frame, missing or bad content-length, stray stdout log line",
 		"LspFrameErrorCode": "lsp frame error codes, missing content-length, header too large, truncated",
+		"LspPositionIndex": "convert a utf-16 offset to an lsp position and back, prebuilt line index for many diagnostics, utf-8 utf-16 utf-32 position encoding, offsetAt positionAt, clamps like vscode-languageserver-textdocument",
 		"LspProbe": "smoke-test a built language server bin, initialize then shutdown and exit 0",
 		"LspProcess": "drive a spawned language server bin from a test, send content-length frames, read until a response, wait for a stderr report, assert stdout carried only lsp frames",
 		"LspStdio": "launch an effect language server over stdio, keep runMain's failure report off stdout, exit 1 on exit without shutdown, end the process on exit when stdin stays open",

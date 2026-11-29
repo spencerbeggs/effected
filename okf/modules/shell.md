@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-28T03:46:42Z
+  at: 2026-11-29T03:06:37Z
 x-okfit-integrity:
   generated:
-    body: a833a98c494992f5
+    body: c9442eae5f5446b1
 ---
 
 # @effected/shell
@@ -404,18 +404,46 @@ work faster than the input, and made `$((` read 7.6x from one megabyte to
 four; held in an `Int32Array` they cost no heap, and a 4 MiB parse fell from
 about 148 ms of CPU to 96 ms.
 
-What remains past a megabyte is the collector, and it is a measurement
-effect, not super-linear work. The typed arrays are external memory, about
-37 MB per megabyte of `$((` once doubling is counted, and V8 requests an
-old-space collection for each step of external growth. Those collections
-come at a rate linear in the input, and parsing repeatedly, `$((` costs
-3.95x the CPU from one megabyte to four. But `Growth` keeps the fastest of
-five samples: at the smaller size some samples miss every collection, and
-at the larger none do, so its ratio from a quarter megabyte to one read
-5.8x to 9.2x across three runs on macOS against a bound of 10. With the
-buffers reused between parses, as an experiment, the same measurement read
-3.9x to 4.5x at both spans. That is why the hostile suite measures growth
-below a megabyte: across it the ratio measures when the collector ran.
+The scanner reuses both buffers between scans. Allocated on every parse,
+they were external memory, about 37 MB per megabyte of `$((` once doubling
+is counted, and V8 requests an old-space collection for each step of
+external growth. `Growth` keeps the fastest of five samples, so at the
+smaller size some samples missed every collection and at the larger none
+did: the ratio measured when the collector ran, not the parse. A scan takes
+the spare buffers on entry and gives them back from `finish`, so a scan
+entered while another holds them allocates its own; nothing a scan returns
+refers to them, and every field is written before it is read. A buffer the
+scan used under a quarter of is dropped instead of given back, so an
+ordinary parse after a hostile one releases it and the package holds no
+megabytes past it. `scanNested` is a leaf today: nothing it calls reaches the
+lexer or itself.
+
+Measured on 2026-11-28 with `Growth.measure` (CPU time, fastest of five,
+four times the size against the size), `$((` / `((` / `$(`:
+
+| Scanner | macOS, ¼ MiB → 1 MiB | macOS, 1 MiB → 4 MiB | Linux container with a 300k-object live heap, 1 MiB → 4 MiB |
+| --- | --- | --- | --- |
+| Allocating per scan (doubling) | 4.1–6.8x / 4.1–5.0x / 3.8–3.9x | 5.6–6.1x / 4.8–5.1x / 5.1–5.4x | 4.4–8.9x / 4.8–6.7x / 5.1–6.9x |
+| Reused buffers, quarter-use release | 4.1–4.8x / 4.0–4.6x / 4.2–4.6x | 3.7–4.4x / 3.9–4.4x / 4.1–4.9x | 3.8–4.6x / 3.8–4.2x / 4.1–4.7x |
+| Reused, never released | 4.0x / 4.0x / 4.0x | 3.9–4.1x / 3.9–4.1x / 4.0x | not run |
+| Right-sized to the input on first growth | 4.3–6.7x / 4.0x / 4.0x | 4.7–4.9x / 4.4x / 4.5–4.7x | not run |
+| Growth factor 1.5 | 7.5x / 6.4x / 4.6–6.6x | 4.4–6.8x / 3.3–3.4x / 5.3–5.7x | not run |
+| Fixed 4096-record chunks, no copying | 4.2–4.3x / 4.1–4.2x / 4.0x | 4.3–4.8x / 4.6–4.8x / 4.1–4.6x | not run |
+
+Reuse is the only shape that stops the allocation, so it is the only one
+that reads linear at both spans. A repeated 4 MiB `$((` parse costs about
+49–62 ms of CPU with it against 60–66 ms allocating; a first parse, which
+allocates either way, costs the same. Right-sizing allocates the
+input's whole bound for any scan that outgrows sixteen frames, and more in
+total than doubling did; a smaller growth factor copies more; chunks still
+allocate per parse and cost about 1.5x the CPU in accessors. Inside the
+hostile file the three units read 4.0x to 4.3x from one megabyte to four
+on macOS. On macOS they also pass on the old scanner: 4.3x to 5.5x with the
+allocating buffers, 4.9x to 8.0x with an object per `$((`. So on macOS they
+guard against a return to super-linear work and do not tell the fix from
+its absence; the evidence for the fix is the Linux container's numbers
+above, where the allocating scanner read up to 8.9x (and 9.9x from a
+quarter megabyte to one) and the reusing one stayed under 4.7x.
 
 ## Testing
 
@@ -427,7 +455,8 @@ emit (chains, `git commit -m "$(cat <<'EOF' … EOF)"`,
 `cd dir && …`, the wrappers, CRLF input, unterminated quotes). Mutation
 controls show each operator and quoting rule matters, and a hostile suite
 holds one-megabyte inputs (`"`, `$(`, `((`, `$[`, `a[`, `{`, `[`, `<<a`)
-to linear growth. `__test__/bypass-regressions.test.ts` pins every shape a review found
+to linear growth, and `$((`, `((` and `$(` from one megabyte to four as
+well. `__test__/bypass-regressions.test.ts` pins every shape a review found
 bash running that the analyzer once hid, each against a control, and runs
 them through the README's guard.
 

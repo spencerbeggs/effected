@@ -42,8 +42,9 @@ export const MarkdownDialect = Schema.Literals(["commonmark", "gfm"]);
 export type MarkdownDialect = typeof MarkdownDialect.Type;
 
 /**
- * Options controlling parse behavior: `dialect` (omitted, `"gfm"`) and
- * `frontmatter` (omitted, `false` — capture is opt-in).
+ * Options controlling parse behavior: `dialect` (omitted, `"gfm"`),
+ * `frontmatter` (omitted, `false` — capture is opt-in) and `bom` (omitted,
+ * `"keep"`).
  *
  * @remarks
  * Frontmatter capture is OFF by default because it changes how a document
@@ -56,11 +57,25 @@ export type MarkdownDialect = typeof MarkdownDialect.Type;
  * `MarkdownDocument.hasFrontmatterBlock` tells "no block in the source"
  * apart from "parsed with capture off".
  *
+ * `bom` is what to do with a leading byte order mark (U+FEFF). `"keep"`, the
+ * default, reads it as an ordinary character, so a mark-led `# Title` is a
+ * paragraph and offset 0 is not a frontmatter fence. `"skip"` steps over
+ * exactly one leading mark before the first line, so the document parses as
+ * its markless twin does; a second mark is an ordinary character. Every
+ * offset, position and range in the result stays relative to the source as
+ * passed, mark included: the mark is one UTF-16 code unit at offset 0, so a
+ * skipped one puts the first content at offset 1, line 1, column 2 (LSP
+ * character 1), and it belongs to no node, the root included.
+ * `MarkdownDocument.parseResult` records whether it skipped one as the
+ * document's `bom` field, as `FrontmatterSource.split` does. The phrasing
+ * parsers read only `dialect`, as they ignore `frontmatter`.
+ *
  * @public
  */
 export class MarkdownParseOptions extends Schema.Class<MarkdownParseOptions>("MarkdownParseOptions")({
 	dialect: Schema.optionalKey(MarkdownDialect),
 	frontmatter: Schema.optionalKey(Schema.Boolean),
+	bom: Schema.optionalKey(Schema.Literals(["keep", "skip"])),
 }) {}
 
 /**
@@ -109,6 +124,12 @@ const dialectOf = (options?: MarkdownParseOptions): MarkdownDialect => options?.
 const frontmatterOf = (options?: MarkdownParseOptions): boolean => options?.frontmatter ?? false;
 
 /**
+ * Whether an options object asks to skip a leading byte order mark. The
+ * default — `"keep"` — is spelled exactly once, here.
+ */
+const skipBomOf = (options?: MarkdownParseOptions): boolean => options?.bom === "skip";
+
+/**
  * Run the block pass, converting the engine's raw carriers into a typed
  * {@link MarkdownParseError} and letting everything else through as a defect.
  *
@@ -123,7 +144,7 @@ export const parsePassResult = (
 	options?: MarkdownParseOptions,
 ): Result.Result<BlockPassResult, MarkdownParseError> => {
 	try {
-		return Result.succeed(parseBlocks(text, dialectOf(options), frontmatterOf(options)));
+		return Result.succeed(parseBlocks(text, dialectOf(options), frontmatterOf(options), skipBomOf(options)));
 	} catch (caught) {
 		if (isGuardExceeded(caught)) {
 			return Result.fail(

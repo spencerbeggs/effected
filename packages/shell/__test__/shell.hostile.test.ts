@@ -17,7 +17,8 @@ const repeatTo = (unit: string, length: number): string =>
 const MEASURED = MEGABYTE / 16;
 
 /**
- * The growth ratio of a parse from `build(MEASURED / 4)` to `build(MEASURED)`, as `Growth.measure` times it: linear
+ * The growth ratio of a parse from `build(from)` to `build(4 * from)`, `from` a quarter of `MEASURED` unless given, as
+ * `Growth.measure` times it: linear
  * is near 4, quadratic near 16. Each size is the fastest of five CPU-time samples, a sample shorter than 5 ms is a
  * batch of repeats, so a fast parse is measured on real work and not on timer noise, and a ratio of 10 or more is
  * measured again, up to three rounds, so one pause cannot fail a linear parse, while a quadratic one fails every
@@ -25,14 +26,18 @@ const MEASURED = MEGABYTE / 16;
  *
  * Growth is measured to 64 KiB, not to the megabyte the unit parses: a quadratic scan reads 16x at any size, and a
  * short parse is repeated until it can be timed. To a quarter megabyte every unit read 3.7x to 4.7x on macOS, but
- * the worst of the 86 read 8.6x on a Linux runner, against the bound of 10. Past about a megabyte the
- * memory a parse holds starts to cost more than the parse. `$((` read 4.2x from a quarter megabyte to one and 7.6x
- * to 11.6x from one to four on macOS, and 11.9x from a quarter megabyte to one on a Linux runner, while it kept an
- * object per unit live; #1387 found the same for `((`. Neither does now, but the scanner's typed arrays are external
- * memory, for which V8 requests collections at a rate linear in the input. The fastest of five samples misses them
- * at the smaller size and cannot at the larger, so `$((` from a quarter megabyte to one still read 5.8x to 9.2x on
- * macOS, where repeated parses cost 3.95x from one megabyte to four (#1429). A ratio taken across a megabyte
- * measures when the collector ran.
+ * the worst of the 86 read 8.6x on a Linux runner, against the bound of 10.
+ *
+ * Three units, `$((`, `((` and `$(`, are also measured from one megabyte to four (`ACROSS_A_MEGABYTE`). Each keeps
+ * a scanner frame live per opener, and `$((` a recorded substitution too: over a million of them at four megabytes.
+ * Kept as objects they made the collector's work grow faster than the input (#1387, #1429). Held in typed arrays
+ * allocated on every parse, they were tens of megabytes of external memory per parse, for which V8 requests
+ * collections, and the fastest of five samples missed those at the smaller size but not at the larger, so the ratio
+ * measured when the collector ran. The scanner now reuses its buffers between parses, so a repeated parse allocates
+ * none, and the three read 4.0x to 4.3x in this file on macOS and 3.8x to 4.7x in a Linux container. On macOS they
+ * also pass on the old scanner (4.3x to 5.5x, and 4.9x to 8.0x with an object per `$((`), so there they only guard
+ * against a return to super-linear work; the evidence for the fix is the Linux container, where the allocating
+ * scanner read up to 8.9x and the reusing one stayed under 4.7x (okf/modules/shell.md).
  *
  * The ratio is the whole bound: no unit asserts an absolute time. A ceiling of 10 s of CPU on the full run measured the
  * machine, not the parse. CPU time here is the process's, GC helper threads included (about 1.4x the wall time of a
@@ -42,6 +47,7 @@ const MEASURED = MEGABYTE / 16;
  */
 const measure = (
 	build: (length: number) => string,
+	from = MEASURED / 4,
 ): {
 	readonly full: { readonly script: ShellScript };
 	readonly ratio: number;
@@ -53,7 +59,7 @@ const measure = (
 			const input = build(size);
 			return () => ShellSyntax.parse(input);
 		},
-		{ from: MEASURED / 4, bound: 10 },
+		{ from, bound: 10 },
 	);
 	return { full: { script: ShellSyntax.parse(build(MEGABYTE)) }, ratio, detail, length: MEGABYTE };
 };
@@ -169,11 +175,21 @@ const UNITS: ReadonlyArray<string> = [
 	"declare y[[[=( ",
 ];
 
+/** The units whose growth is also measured from one megabyte to four. */
+const ACROSS_A_MEGABYTE: ReadonlyArray<string> = ["$((", "((", "$("];
+
 describe("hostile input", () => {
 	for (const unit of UNITS) {
 		it(`a megabyte of ${JSON.stringify(unit)} parses in linear time`, { timeout: 60_000 }, () => {
 			const { full, ratio, detail, length } = measure((size) => repeatTo(unit, size));
 			assert.strictEqual(full.script.source.length, length);
+			assert.isBelow(ratio, 10, `${JSON.stringify(unit)}: ${detail}`);
+		});
+	}
+
+	for (const unit of ACROSS_A_MEGABYTE) {
+		it(`four megabytes of ${JSON.stringify(unit)} parse in linear time from one megabyte`, { timeout: 60_000 }, () => {
+			const { ratio, detail } = measure((size) => repeatTo(unit, size), MEGABYTE);
 			assert.isBelow(ratio, 10, `${JSON.stringify(unit)}: ${detail}`);
 		});
 	}

@@ -30,6 +30,7 @@
 // imports the engine.
 
 import { Effect, Result, Schema } from "effect";
+import { contentStart as documentStart } from "./internal/preprocess.js";
 import { Markdown, MarkdownDialect, MarkdownParseOptions } from "./Markdown.js";
 import type { MarkdownDocument } from "./MarkdownDocument.js";
 import type { MarkdownRange } from "./MarkdownEdit.js";
@@ -78,8 +79,8 @@ export type CodeBlockStyle = typeof CodeBlockStyle.Type;
 
 /**
  * Options controlling formatting: which concrete-syntax markers to normalize,
- * plus the parse knobs (`dialect`, `frontmatter`) the formatter parses the
- * source with (same defaults as `Markdown.parse`). Every marker option is
+ * plus the parse knobs (`dialect`, `frontmatter`, `bom`) the formatter parses
+ * the source with (same defaults as `Markdown.parse`). Every marker option is
  * optional and independent; an absent option normalizes nothing.
  *
  * Scope is marker normalization only — heading style, bullet
@@ -104,11 +105,17 @@ export type CodeBlockStyle = typeof CodeBlockStyle.Type;
  * list or footnote definition, merge with an adjacent code block, or fail
  * representability (empty, or blank first/last lines).
  *
+ * `bom` is `MarkdownParseOptions.bom`: `"skip"` formats a source that opens
+ * with a byte order mark as its markless twin (a mark-led `Title\n===` is a
+ * heading to normalize, not a paragraph). The mark belongs to no node, so no
+ * edit ever covers it and the formatted text keeps it.
+ *
  * @public
  */
 export class MarkdownFormattingOptions extends Schema.Class<MarkdownFormattingOptions>("MarkdownFormattingOptions")({
 	dialect: Schema.optionalKey(MarkdownDialect),
 	frontmatter: Schema.optionalKey(Schema.Boolean),
+	bom: Schema.optionalKey(Schema.Literals(["keep", "skip"])),
 	headingStyle: Schema.optionalKey(HeadingStyle),
 	bulletChar: Schema.optionalKey(BulletChar),
 	emphasisChar: Schema.optionalKey(EmphasisChar),
@@ -316,7 +323,10 @@ const formatHeading = (source: string, emit: FormatEmitter, node: Heading, targe
 	if (node.depth > 2 || content.length === 0 || SETEXT_CONTENT_HAZARD.test(content)) {
 		return;
 	}
-	if (start !== 0 && source.charCodeAt(start - 1) !== 0x0a) {
+	// The heading must open its line. The offset just past a leading byte
+	// order mark is the first line's start too: a node only sits there when
+	// the parse skipped the mark (`bom: "skip"`); kept, the mark is text.
+	if (start !== 0 && start !== documentStart(source, true) && source.charCodeAt(start - 1) !== 0x0a) {
 		return;
 	}
 	const underline = (node.depth === 1 ? "=" : "-").repeat(Math.max(3, content.length));
@@ -644,6 +654,7 @@ export class MarkdownFormat {
 			MarkdownParseOptions.make({
 				...(options?.dialect !== undefined ? { dialect: options.dialect } : {}),
 				...(options?.frontmatter !== undefined ? { frontmatter: options.frontmatter } : {}),
+				...(options?.bom !== undefined ? { bom: options.bom } : {}),
 			}),
 		);
 		if (Result.isFailure(parsed)) {

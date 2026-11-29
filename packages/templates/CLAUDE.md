@@ -13,8 +13,7 @@ there with their reasoning.
 **Boundary tier.** `effect` is the only peer; the one runtime dependency is
 `@effected/files`. `FileSystem` and `Path` are required in `R`: a sync writes
 through `AtomicFile.write`, which needs `Path` for the temp file beside the
-target, so a crash cannot truncate the user's file. Reads stay `FileSystem`
-alone. `@effect/platform-node` is a devDependency, for
+target, so a crash cannot truncate the user's file. Reads go through `AtomicFile.readText`, which needs both too. `@effect/platform-node` is a devDependency, for
 the integration suite only.
 
 v1 scope is **managed sections only**. Whole-file templating is out of scope
@@ -119,11 +118,7 @@ match consumes it, the section's span contains a CR the canonical render never
 re-emits, so every reconciliation strips one and the document never reaches a
 fixed point.
 
-**Read bytes, not `readFileString`.** `FileSystem.readFileString` decodes
-through a default `TextDecoder`, which **strips a leading BOM** (verified
-against `@effect/platform-node@4.0.0-beta.101`). Reading through it makes the
-first sync silently delete a user's BOM — a text-preservation violation. The
-service reads `fs.readFile` and decodes with `ignoreBOM: true`.
+**Read through `AtomicFile.readText`, never `readFileString`.** `FileSystem.readFileString` decodes through a default `TextDecoder`, which **strips a leading BOM** and substitutes `U+FFFD` for invalid bytes (core's `FileSystem.make` default, so node and memfs alike). Either makes a sync rewrite bytes outside every span — a text-preservation violation. `readText` keeps the BOM in the leading span and decodes strictly: a file that is not valid UTF-8 (UTF-16 included) fails the read as `SectionFileError` with `operation: "read"` and a `cause` tagged `InvalidData`, and nothing is written. That strictness is a deliberate behaviour change from the old lenient `ignoreBOM` decoder. Never swap back to a lenient decode.
 
 **The caller guarantees the parent directory exists.** `Path` is absent from `R`, so this package cannot create one and a write into a missing directory fails typed. A `Map` fixture accepts any key, so that precondition went untested for years; the volume refuses the write, and the refusal *is* the contract surfacing. Never make the fixture create parents implicitly.
 

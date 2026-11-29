@@ -1,4 +1,8 @@
-import { ErrorText } from "@effected/kit";
+import type {
+	DurationWordsOptions as KitDurationWordsOptions,
+	DurationWordsUnit as KitDurationWordsUnit,
+} from "@effected/kit";
+import { DurationWords, ErrorText } from "@effected/kit";
 import { EditDistance } from "@effected/source";
 import { Duration, Option } from "effect";
 import { displayWidth, graphemes, isEscapeOnly, stripAnsi } from "./internal/displayWidth.js";
@@ -54,38 +58,18 @@ export interface SuggestOptions {
 }
 
 /**
- * A unit {@link Fmt.durationWords} can write, largest first.
+ * A unit {@link Fmt.durationWords} can write, largest first: `@effected/kit`'s `DurationWordsUnit`.
  *
  * @public
  */
-export type DurationWordsUnit = "days" | "hours" | "minutes" | "seconds" | "milliseconds";
+export type DurationWordsUnit = KitDurationWordsUnit;
 
 /**
- * Options for {@link Fmt.durationWords}.
+ * Options for {@link Fmt.durationWords}: `@effected/kit`'s `DurationWordsOptions`.
  *
  * @public
  */
-export interface DurationWordsOptions {
-	/**
-	 * The most units written, counting only the units that are not zero; `2` by default, so `2 hours 30 minutes`.
-	 * `Infinity` writes every one. Anything else that is not a positive integer throws a `RangeError`.
-	 */
-	readonly parts?: number | undefined;
-	/** The smallest unit written; `milliseconds` by default. Whatever is left below it is dropped, never rounded up. */
-	readonly smallest?: DurationWordsUnit | undefined;
-}
-
-const WORD_UNITS: ReadonlyArray<{
-	readonly unit: DurationWordsUnit;
-	readonly singular: string;
-	readonly part: "days" | "hours" | "minutes" | "seconds" | "millis";
-}> = [
-	{ unit: "days", singular: "day", part: "days" },
-	{ unit: "hours", singular: "hour", part: "hours" },
-	{ unit: "minutes", singular: "minute", part: "minutes" },
-	{ unit: "seconds", singular: "second", part: "seconds" },
-	{ unit: "milliseconds", singular: "millisecond", part: "millis" },
-];
+export type DurationWordsOptions = KitDurationWordsOptions;
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the point is to match control characters
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
@@ -228,6 +212,9 @@ export class Fmt {
 	 * {@link Fmt.duration} treats them: a formatter in a render path never throws on its input. A number is
 	 * milliseconds and a `bigint` nanoseconds, as in core. For the compact `1m 3s` form, use {@link Fmt.duration}.
 	 *
+	 * This IS `@effected/kit`'s `DurationWords.format`, so a library with no CLI dependency writes the same words; a
+	 * malformed option's `RangeError` names `DurationWords.format`.
+	 *
 	 * ```ts
 	 * Fmt.durationWords(Duration.minutes(150)) // => "2 hours 30 minutes"
 	 * Fmt.durationWords("90 seconds", { parts: 1 }) // => "1 minute"
@@ -236,29 +223,8 @@ export class Fmt {
 	 * @param input - the duration; a number is milliseconds
 	 * @param options - how many units, and the smallest one written
 	 */
-	static readonly durationWords = (input: Duration.Input, options?: DurationWordsOptions): string => {
-		const max = options?.parts ?? 2;
-		if (max !== Number.POSITIVE_INFINITY && (!Number.isInteger(max) || max < 1)) {
-			throw new RangeError(`Fmt.durationWords: parts must be a positive integer or Infinity, received ${max}`);
-		}
-		const smallest = options?.smallest ?? "milliseconds";
-		const last = WORD_UNITS.findIndex((entry) => entry.unit === smallest);
-		if (last === -1) {
-			throw new RangeError(`Fmt.durationWords: smallest must be a duration unit, received ${String(smallest)}`);
-		}
-		const zero = `0 ${smallest}`;
-		const duration = Option.getOrUndefined(Duration.fromInput(input));
-		if (duration === undefined || Duration.isNegative(duration)) return zero;
-		if (!Duration.isFinite(duration)) return "infinity";
-		const fragments = Duration.parts(duration);
-		const words: Array<string> = [];
-		for (const entry of WORD_UNITS.slice(0, last + 1)) {
-			if (words.length >= max) break;
-			const n = fragments[entry.part];
-			if (n !== 0) words.push(Fmt.plural(n, entry.singular));
-		}
-		return words.length === 0 ? zero : words.join(" ");
-	};
+	static readonly durationWords: (input: Duration.Input, options?: DurationWordsOptions) => string =
+		DurationWords.format;
 
 	/**
 	 * A ratio from 0 to 1 as a percentage, or a number already from 0 to 100 with `scale: 100`: `83.3%`, `50%`,

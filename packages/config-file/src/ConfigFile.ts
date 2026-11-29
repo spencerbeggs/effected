@@ -428,6 +428,25 @@ export interface ConfigFileOptions<A, I, RR, CE = ConfigCodecError> {
 	 */
 	readonly links?: "follow" | "replace";
 	/**
+	 * A directory every file `write`, `save` and `update` write must stay
+	 * inside, as `AtomicFileOptions.confineTo` on `AtomicFile.write`. Unset,
+	 * writes are not confined.
+	 *
+	 * @remarks
+	 * A symbolic link at the file, or at any directory between the root and
+	 * the file, refuses the write with the `PermissionDenied` `PlatformError`
+	 * `AtomicFile.write` fails with, carried as the
+	 * {@link ConfigFileWriteError}'s `cause`. Under `confineTo`, an unset
+	 * `links` refuses a link at the file, `"replace"` replaces it, and
+	 * `"follow"` is a defect. The parent directory `save` and `update` create
+	 * is created with `AtomicFile.makeParents`, one level at a time under the
+	 * same rule, so a linked parent creates no directory outside the root; the
+	 * root itself must exist. Reads are not
+	 * confined. `AtomicFile.checkConfined` answers the same check ahead of the
+	 * write.
+	 */
+	readonly confineTo?: string;
+	/**
 	 * The opt-in event hook. Pass the `ConfigEvents` class itself.
 	 *
 	 * @remarks
@@ -721,11 +740,10 @@ const makeImpl = <A, I, RR, CE>(
 			const serialized = yield* encodeTo(value, Option.some(target), encodeOptions, (error) =>
 				emit({ _tag: "StringifyFailed", codec: options.codec.name, error }),
 			);
-			yield* AtomicFile.write(
-				target,
-				serialized,
-				options.links === undefined ? undefined : { links: options.links },
-			).pipe(
+			yield* AtomicFile.write(target, serialized, {
+				...(options.links !== undefined && { links: options.links }),
+				...(options.confineTo !== undefined && { confineTo: options.confineTo }),
+			}).pipe(
 				Effect.provideService(FileSystem.FileSystem, fs),
 				Effect.provideService(Path.Path, path),
 				Effect.mapError((cause) => new ConfigFileWriteError({ path: target, cause })),
@@ -758,9 +776,17 @@ const makeImpl = <A, I, RR, CE>(
 				// resolvers use. No cast needed.
 				target = yield* Effect.provide(configured, resolverEnv);
 			}
-			yield* fs
-				.makeDirectory(path.dirname(target), { recursive: true })
-				.pipe(Effect.mapError((cause) => new ConfigFileWriteError({ path: target, cause })));
+			// Under confineTo, `mkdir -p` would follow a linked parent and create directories outside the root before the
+			// write refused; makeParents creates each missing level under the write's own rule instead.
+			const confineTo = options.confineTo;
+			yield* (
+				confineTo === undefined
+					? fs.makeDirectory(path.dirname(target), { recursive: true })
+					: AtomicFile.makeParents(target, { confineTo }).pipe(
+							Effect.provideService(FileSystem.FileSystem, fs),
+							Effect.provideService(Path.Path, path),
+						)
+			).pipe(Effect.mapError((cause) => new ConfigFileWriteError({ path: target, cause })));
 			yield* encodeAndWrite(value, target);
 			return target;
 		});

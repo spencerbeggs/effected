@@ -50,9 +50,11 @@ describe("entrypoint boundary", () => {
 
 	it("each entrypoint exports exactly its runtime names", () => {
 		assert.deepStrictEqual(Object.keys(Main).sort(), [
+			"LspEdit",
 			"LspFrame",
 			"LspFrameError",
 			"LspFrameErrorCode",
+			"LspPositionIndex",
 			"LspStdio",
 			"LspUri",
 		]);

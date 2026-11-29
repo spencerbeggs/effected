@@ -66,6 +66,7 @@ const ours = (root: string) => ReleasePlan.read(root).pipe(Effect.provide(discov
 const cases: Record<string, Record<string, string>> = {
 	"single-patch": { a: "patch" },
 	"minor-ripple-0x": { a: "minor", b: "patch" },
+	"changeset-metadata": { a: "minor", b: "patch" },
 	"minor-no-ripple-1x": { a: "minor" },
 	"workspace-star-pin": { a: "patch", b: "patch" },
 	"dev-dependent-none": { a: "patch", b: "none" },
@@ -122,6 +123,22 @@ const cases: Record<string, Record<string, string>> = {
 };
 
 describe("ReleasePlan against @changesets/get-release-plan", () => {
+	it.effect("the plan's changesets carry each file's _ block as the oracle's do", () =>
+		Effect.gen(function* () {
+			const root = fixture("changeset-metadata");
+			const theirPlan = yield* oracle(root);
+			const myPlan = yield* ours(root);
+			const metadataOf = (changesets: ReadonlyArray<{ readonly id: string; readonly metadata?: unknown }>) =>
+				Object.fromEntries(changesets.map((c) => [c.id, "metadata" in c ? c.metadata : "absent"]));
+			assert.deepStrictEqual(metadataOf(myPlan.changesets), metadataOf(theirPlan.changesets));
+			assert.deepStrictEqual(metadataOf(theirPlan.changesets), {
+				one: { pr: 1337, author: "someone-else", nested: { list: [1, 2] } },
+				two: "absent",
+				three: {},
+			});
+		}),
+	);
+
 	for (const [name, expected] of Object.entries(cases)) {
 		it.effect(name, () =>
 			Effect.gen(function* () {

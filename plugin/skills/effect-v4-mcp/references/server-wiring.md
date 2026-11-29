@@ -83,9 +83,9 @@ details from `McpSchema.McpRequestContext` instead. Four consequences:
   and `Logger.consolePretty`. `Logger.consoleJson`, `Logger.consoleLogFmt`
   and `Logger.consoleStructured` are built with `Logger.withConsoleLog`,
   which writes through `console.log` whatever `LogToStderr` says (`effect`'s
-  `src/Logger.ts:286-292` is `withConsoleLog`; `consoleLogFmt` is `:968`,
-  `consoleStructured` `:994` and `consoleJson` `:1018`; the default logger reads
-  the reference at `src/internal/effect.ts:6975`). Never install them in an MCP server: every log
+  `Logger.ts` builds `consoleLogFmt`, `consoleStructured` and `consoleJson` on
+  `withConsoleLog`, and the default logger, `defaultLogger` in `internal/effect.ts`,
+  reads the reference too). Never install them in an MCP server: every log
   line lands on stdout, the wire. For JSON logs on stderr, install
   `Logger.layer([Logger.withConsoleError(Logger.formatJson)])`.
 - A malformed `protocols` list — more than one stateless adapter — is the
@@ -249,7 +249,7 @@ A bare `NodeRuntime.runMain(Layer.launch(Main).pipe(Effect.provideService(Refere
 typechecks and serves — and still reports a launch failure on stdout. The
 reason is where `runMain`'s own report happens: `Effect.tapCause`, attached
 by `runMain` itself, **outside** anything the launched program provided
-(`Runtime.ts:291-297`). By the time that cause reaches the tap, the
+(`makeRunMain` in `Runtime.ts`). By the time that cause reaches the tap, the
 `provideService` scope around the already-failed effect has closed and
 `LogToStderr` is back to its ambient default, so `runMain`'s own
 `Effect.logError` call writes through `console.log`.

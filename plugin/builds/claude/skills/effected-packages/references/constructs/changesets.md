@@ -12,11 +12,12 @@
 | `ChangelogEntryOptions` | Interface | The inputs `Changelog.entry` reads besides the plan and the release. | |
 | `ChangelogError` | Class | A changelog module's function threw or rejected while rendering a package's block. | changelog module function threw or rejected while rendering |
 | `ChangelogFunctions` | TypeAlias | A changelog module: `@changesets/types`' `ChangelogFunctions`, structurally identical, so one module loads under `@changesets/cli` and here alike. `__test__/Changelog.types.test.ts` holds the identity both ways. Functions are not schemas; their parameters are the schema types above. | |
-| `ChangesetConfig` | Class | The decoded `.changeset/config.json`, with the defaults changesets documents. Keys the schema does not model (`$schema`, `format`, `changedFilePatterns`, ...) are kept on `extra` rather than rejected. | read and decode .changeset/config.json, changelog and snapshot options, defaults |
+| `ChangesetConfig` | Class | The decoded `.changeset/config.json`, with the defaults changesets documents. Keys the schema does not model (`$schema`, `format`, `changedFilePatterns`, ...) are kept on `extra` rather than rejected; `format` is a formatter choice (`"auto"`, `"prettier"`, `"oxfmt"`, `"deno"`, `"biome"`, `"dprint"` or `false`) this package never acts on. | read and decode .changeset/config.json, changelog, snapshot and stagedPublishing options, defaults |
 | `ChangesetConfigError` | Class | `.changeset/config.json` is missing, is not valid JSON, or does not match the documented shape. | changeset config missing, invalid json or wrong shape |
-| `ChangesetFile` | Class | Parsing a changeset markdown file: YAML front matter mapping package names to release types, then the summary. | parse a changeset markdown file, front matter and summary |
+| `ChangesetFile` | Class | Parsing a changeset markdown file: YAML front matter mapping package names to release types, with an optional `_` metadata block, then the summary. | parse a changeset markdown file, front matter and summary |
 | `ChangesetLint` | Class | Lint rules for changeset files that hold under any house style: only what the changesets tool itself refuses a file for, as `@changesets/parse` reads one, plus, when the workspace's names are given, that each named package exists. | from `@effected/changesets/lint` — lint changeset front matter, package names, release types, workspace packages, add house rules |
 | `ChangesetLintOptions` | Interface | Options for `ChangesetLint.lint`: `MarkdownLint`'s parse options, plus the rules to run. | from `@effected/changesets/lint` |
+| `ChangesetMetadata` | Variable + TypeAlias | The decoded type of `(ChangesetMetadata:variable)`. | decode a changeset's _ front matter metadata block, changelog-github pr author commit overrides |
 | `ChangesetMove` | Class | A pending changeset a pre-release consumes: `changeset version` in pre mode moves it under `.changeset/pre/` rather than deleting it. | consumed changeset moved under .changeset/pre in pre mode |
 | `ChangesetParseError` | Class | A changeset file could not be parsed: no front matter, a malformed YAML block, or a bump outside `patch \| minor \| major`. | changeset without front matter, malformed yaml, or an invalid bump |
 | `ComprehensiveRelease` | Variable + TypeAlias | The decoded type of `(ComprehensiveRelease:variable)`. | decode a planned release as changelog modules get it, @changesets/types shape |
@@ -35,7 +36,7 @@
 | `NewChangeset` | Variable + TypeAlias | The decoded type of `(NewChangeset:variable)`. | decode a changeset as a changelog module gets it, id summary releases |
 | `NewChangesetWithCommit` | Variable + TypeAlias | The decoded type of `(NewChangesetWithCommit:variable)`. | decode a changeset with its adding commit, getReleaseLine input |
 | `PackageJSON` | Variable + TypeAlias | The decoded type of `(PackageJSON:variable)`. | decode a manifest as changelog modules get it, open, unknown keys kept |
-| `ParsedChangeset` | Class | One parsed changeset: the packages it releases and its summary text. | released packages and summary text of one changeset |
+| `ParsedChangeset` | Class | One parsed changeset: the packages it releases, its summary text, and its `_` metadata block when it has one. | released packages, summary text and _ metadata of one changeset |
 | `PendingChangeset` | Class | One pending changeset read from `.changeset/`. | one unreleased changeset read from disk |
 | `PendingChangesetFailure` | Interface | One changeset file `PendingChangesets.readSettled` could not read or parse. | |
 | `PendingChangesets` | Class | Reading the pending changesets under a repository's `.changeset/` directory. | list and read unreleased changesets under .changeset |

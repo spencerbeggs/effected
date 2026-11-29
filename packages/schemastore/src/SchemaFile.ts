@@ -165,6 +165,27 @@ export interface SchemaWriteOptions extends CanonicalJsonOptions {
 	 * needed: the comparison still reads the file the link points to.
 	 */
 	readonly links?: "follow" | "replace";
+	/**
+	 * A directory `write` must stay inside, as `AtomicFileOptions.confineTo` on
+	 * `AtomicFile.write`. Unset, the write is not confined.
+	 *
+	 * @remarks
+	 * A symbolic link at the target, or at any directory between the root and
+	 * the target, refuses the write with the `PermissionDenied` `PlatformError`
+	 * `AtomicFile.write` fails with, carried as the
+	 * {@link SchemaFileWriteError}'s `cause`. Under `confineTo`, an unset
+	 * `links` refuses a link at the target, `"replace"` replaces it, and
+	 * `"follow"` is a defect. An absent parent directory is created with
+	 * `AtomicFile.makeParents`, one level at a time under the same rule, so a
+	 * linked parent creates no directory outside the root; the root itself
+	 * must exist.
+	 *
+	 * It governs the write alone. The comparison still reads the target first,
+	 * and a target whose content needs no rewrite is reported `"unchanged"`
+	 * without the check running; `check` writes nothing and ignores it.
+	 * `AtomicFile.checkConfined` answers the check ahead of the write.
+	 */
+	readonly confineTo?: string;
 }
 
 /**
@@ -341,10 +362,22 @@ export class SchemaFile extends Context.Service<SchemaFile, SchemaFileShape>()("
 				if (!wouldWrite) {
 					return { outcome: "unchanged", change } as const satisfies WriteResult;
 				}
-				yield* fs
-					.makeDirectory(path.dirname(target), { recursive: true })
-					.pipe(Effect.mapError((cause) => SchemaFileWriteError.make({ path: target, cause })));
-				yield* AtomicFile.write(target, text, options?.links === undefined ? undefined : { links: options.links }).pipe(
+				const links = options?.links;
+				const confineTo = options?.confineTo;
+				// Under confineTo, `mkdir -p` would follow a linked parent and create directories outside the root before the
+				// write refused; makeParents creates each missing level under the write's own rule instead.
+				yield* (
+					confineTo === undefined
+						? fs.makeDirectory(path.dirname(target), { recursive: true })
+						: AtomicFile.makeParents(target, { confineTo }).pipe(
+								Effect.provideService(FileSystem.FileSystem, fs),
+								Effect.provideService(Path.Path, path),
+							)
+				).pipe(Effect.mapError((cause) => SchemaFileWriteError.make({ path: target, cause })));
+				yield* AtomicFile.write(target, text, {
+					...(links !== undefined && { links }),
+					...(confineTo !== undefined && { confineTo }),
+				}).pipe(
 					Effect.provideService(FileSystem.FileSystem, fs),
 					Effect.provideService(Path.Path, path),
 					Effect.mapError((cause) => SchemaFileWriteError.make({ path: target, cause })),

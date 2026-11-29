@@ -81,6 +81,28 @@ describe("Growth.assertOrder", () => {
 		assert.throws(() => Growth.assertOrder(memoized, { from: 2_000, order: 1 }), /cached after its first run/);
 	});
 
+	// One pause on the first timed run, such as a full collection of memory an earlier test let go, makes that run
+	// fifty times slower than the rest, as a cache would. A fresh `make` does not pause again, where a cache's first run
+	// is slow again, so this passes and the memoized workload above still fails.
+	it("does not take one pause on the first timed run for a cache", { timeout: 60_000 }, () => {
+		let calls = 0;
+		const result = Growth.measure(
+			(size) => () => {
+				calls += 1;
+				// Call one is the warm-up run; call two is the first timed run of the smaller size, and its pause is
+				// hundreds of times one run.
+				if (calls === 2) {
+					const until = Growth.cpuNow() + 50;
+					while (Growth.cpuNow() < until) linear(100);
+				}
+				linear(size);
+				return calls;
+			},
+			{ from: 20_000, bound: 10 },
+		);
+		assert.isAbove(result.ratio, 1);
+	});
+
 	// The first run of anything in a process pays for start-up: modules, tables built on first use, a cold compiler.
 	// That is not a cache, and it must not be mistaken for one, or every cheap check would be refused.
 	it("does not take a one-time start-up cost for a cache", { timeout: 60_000 }, () => {

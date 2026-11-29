@@ -121,6 +121,23 @@ export interface PackageJsonWriteOptions {
 	 * reviewed.
 	 */
 	readonly links?: "follow" | "replace";
+	/**
+	 * A directory the write must stay inside, as `AtomicFileOptions.confineTo`
+	 * on `AtomicFile.write`. Unset, the write is not confined.
+	 *
+	 * @remarks
+	 * A symbolic link at the target, or at any directory between the root and
+	 * the target, refuses the write with the `PermissionDenied` `PlatformError`
+	 * `AtomicFile.write` fails with, carried as the
+	 * {@link PackageJsonWriteError}'s `cause`. Under `confineTo`, an unset
+	 * `links` refuses a link at the target, `"replace"` replaces it, and
+	 * `"follow"` is a defect. An absent parent directory is created with
+	 * `AtomicFile.makeParents`, one level at a time under the same rule, so a
+	 * linked parent creates no directory outside the root; the root itself
+	 * must exist. `AtomicFile.checkConfined` answers the
+	 * same check ahead of the write.
+	 */
+	readonly confineTo?: string;
 }
 
 /**
@@ -277,13 +294,24 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 					return existing === undefined ? options : { ...options, sourceText: existing };
 				});
 
-			const writeText = (target: string, json: string, links?: "follow" | "replace") =>
+			const writeText = (target: string, json: string, options?: PackageJsonWriteOptions) =>
 				Effect.gen(function* () {
+					const { links, confineTo } = options ?? {};
 					const directory = path.dirname(target);
-					yield* fs
-						.makeDirectory(directory, { recursive: true })
-						.pipe(Effect.mapError((cause) => new PackageJsonWriteError({ path: target, cause })));
-					yield* AtomicFile.write(target, json, links === undefined ? undefined : { links }).pipe(
+					// Under confineTo, `mkdir -p` would follow a linked parent and create directories outside the root before the
+					// write refused; makeParents creates each missing level under the write's own rule instead.
+					yield* (
+						confineTo === undefined
+							? fs.makeDirectory(directory, { recursive: true })
+							: AtomicFile.makeParents(target, { confineTo }).pipe(
+									Effect.provideService(FileSystem.FileSystem, fs),
+									Effect.provideService(Path.Path, path),
+								)
+					).pipe(Effect.mapError((cause) => new PackageJsonWriteError({ path: target, cause })));
+					yield* AtomicFile.write(target, json, {
+						...(links !== undefined && { links }),
+						...(confineTo !== undefined && { confineTo }),
+					}).pipe(
 						Effect.provideService(FileSystem.FileSystem, fs),
 						Effect.provideService(Path.Path, path),
 						Effect.mapError((cause) => new PackageJsonWriteError({ path: target, cause })),
@@ -299,9 +327,12 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				pkg: Package,
 				options?: PackageFormatOptions & PackageJsonWriteOptions,
 			) {
-				const { links, ...format } = options ?? {};
+				const { links, confineTo, ...format } = options ?? {};
 				const effective = yield* withPreservedSource(target, format);
-				yield* writeText(target, pkg.toJsonString(effective), links);
+				yield* writeText(target, pkg.toJsonString(effective), {
+					...(links !== undefined && { links }),
+					...(confineTo !== undefined && { confineTo }),
+				});
 			});
 
 			const readManifest = Effect.fn("PackageJsonFile.readManifest")(function* (target: string) {
@@ -313,9 +344,12 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				manifest: PackageManifest,
 				options?: PackageFormatOptions & PackageJsonWriteOptions,
 			) {
-				const { links, ...format } = options ?? {};
+				const { links, confineTo, ...format } = options ?? {};
 				const effective = yield* withPreservedSource(target, format);
-				yield* writeText(target, manifest.toJsonString(effective), links);
+				yield* writeText(target, manifest.toJsonString(effective), {
+					...(links !== undefined && { links }),
+					...(confineTo !== undefined && { confineTo }),
+				});
 			});
 
 			const modify = Effect.fn("PackageJsonFile.modify")(function* (
@@ -339,7 +373,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				// A no-op edit set leaves the bytes alone entirely — no write, no
 				// mtime churn.
 				if (text !== source) {
-					yield* writeText(target, text, writeOptions?.links);
+					yield* writeText(target, text, writeOptions);
 				}
 				return text;
 			});

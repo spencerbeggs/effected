@@ -39,6 +39,11 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   describe a failure alike. `src/internal/causeMessage.ts` is the
   error-standards verbatim copy (moved here from cli), with its kit-wide
   `__test__/causeMessage.test.ts`.
+- `src/DurationWords.ts` — `DurationWords` (`format`), `DurationWordsUnit`,
+  `DurationWordsOptions`: a duration in words for a sentence (`2 hours 30
+  minutes`). `@effected/cli-kit`'s `Fmt.durationWords` IS `format` (identity
+  pinned in cli's `Fmt.durationWords.test.ts`); the behaviour suite lives
+  here in `__test__/DurationWords.test.ts`.
 - `src/Distribution.ts` also carries `withDistributionVersion(d)(formatVersion)`
   (decorates a `--version` formatter shaped like
   `CliOutput.Formatter["formatVersion"]` with `distributionSuffix`; it WRAPS

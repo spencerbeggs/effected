@@ -20,6 +20,57 @@ describe("ToolFailure.message", () => {
 	});
 });
 
+describe("ToolFailure.message punctuation", () => {
+	it("ends a reason without terminal punctuation with a period before the remediation", () => {
+		assert.strictEqual(
+			ToolFailure.message("Already written: a, b", { hint: "Fix the cause." }),
+			"Already written: a, b. Fix the cause.",
+		);
+		assert.strictEqual(
+			ToolFailure.message("No run", { hint: "", suggestedTool: "list_runs" }),
+			"No run. Try list_runs.",
+		);
+	});
+
+	it("joins a reason that already ends a sentence with a single space", () => {
+		for (const reason of [
+			"Done.",
+			"Stop!",
+			"Why?",
+			`${"a".repeat(3)}…`,
+			'No run "x."',
+			"(see above.)",
+			"No run “x.”",
+		]) {
+			assert.strictEqual(ToolFailure.message(reason, { hint: "Retry." }), `${reason} Retry.`);
+		}
+	});
+
+	it("ends a hint followed by the Try clause as a sentence too", () => {
+		assert.strictEqual(
+			ToolFailure.message("Busy.", { hint: "Retry later", suggestedTool: "status" }),
+			"Busy. Retry later. Try status.",
+		);
+	});
+
+	it("replaces a dangling colon, semicolon or comma with the period", () => {
+		assert.strictEqual(ToolFailure.message("Already written:", { hint: "Fix it." }), "Already written. Fix it.");
+		assert.strictEqual(ToolFailure.message("Busy ;", { hint: "Retry." }), "Busy. Retry.");
+		assert.strictEqual(ToolFailure.message("one, two,", { hint: "Retry." }), "one, two. Retry.");
+	});
+
+	it("trims both parts, so trailing whitespace neither hides a period nor doubles a space", () => {
+		assert.strictEqual(ToolFailure.message("  No run  \n", { hint: "  List runs.  " }), "No run. List runs.");
+		assert.strictEqual(ToolFailure.message("Done.   ", { hint: "\tRetry." }), "Done. Retry.");
+	});
+
+	it("leaves the last part as given and drops an empty or blank hint", () => {
+		assert.strictEqual(ToolFailure.message("No run", { hint: "" }), "No run");
+		assert.strictEqual(ToolFailure.message("No run ", { hint: "   " }), "No run");
+		assert.strictEqual(ToolFailure.message("No run.", { hint: "List runs first" }), "No run. List runs first");
+	});
+});
+
 describe("ToolFailure.truncate", () => {
 	it("returns a value at or under the limit unchanged", () => {
 		const value = "a".repeat(200);

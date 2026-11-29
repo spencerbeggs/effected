@@ -72,12 +72,20 @@ export interface FrontmatterCapture {
  * exact, and the value keeps CRLF interiors verbatim while the line content
  * keeps the preprocessor's U+FFFD replacement.
  *
+ * `start` is where the document's content begins — `1` past a skipped
+ * leading byte order mark (the preprocessor's own `from`), else `0` — and
+ * the opening fence must be the line starting there.
+ *
  * Returns `null` when the document has no frontmatter — which is the common
  * case and never an error.
  */
-export const scanFrontmatter = (lines: ReadonlyArray<SourceLine>, text: string): FrontmatterCapture | null => {
+export const scanFrontmatter = (
+	lines: ReadonlyArray<SourceLine>,
+	text: string,
+	start = 0,
+): FrontmatterCapture | null => {
 	const opening = lines[0];
-	if (opening === undefined || opening.start !== 0) {
+	if (opening === undefined || opening.start !== start) {
 		return null;
 	}
 	const rule = FENCES.get(opening.text);

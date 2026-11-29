@@ -74,6 +74,17 @@ describe("ToolRefusal", () => {
 		assert.strictEqual(ToolRefusal.refuse("Busy.", { hint: "Retry later." }).message, "Busy. Retry later.");
 	});
 
+	it("refuse ends an unpunctuated reason before the remediation (#1456)", () => {
+		assert.strictEqual(
+			ToolRefusal.refuse("Already written: a, b", { hint: "Fix the cause." }).message,
+			"Already written: a, b. Fix the cause.",
+		);
+		assert.strictEqual(
+			ToolRefusal.refuse('No run "x".  ', { hint: " List the runs first ", suggestedTool: "list_runs" }).message,
+			'No run "x". List the runs first. Try list_runs.',
+		);
+	});
+
 	it("round-trips through its schema", () => {
 		const refusal = ToolRefusal.refuse("Nope.", remediation);
 		const encoded = Schema.encodeSync(ToolRefusal)(refusal);

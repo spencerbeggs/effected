@@ -105,7 +105,27 @@ const control = false satisfies Mutual<
 	Omit<Theirs.NewChangesetWithCommit, "commit"> & { commit: string }
 >;
 
+// Mutual alone cannot see an optional key one side lacks, so `metadata`
+// (types 7.1's ChangesetMeta) is held key for key: present on both, the
+// same type on both, and optional on both.
+type HasOptionalKey<T, K extends PropertyKey> = K extends keyof T
+	? Partial<Pick<T, K>> extends Pick<T, K>
+		? true
+		: false
+	: false;
+const metadata = [
+	true satisfies Mutual<Ours.NewChangeset["metadata"], Theirs.NewChangeset["metadata"]>,
+	true satisfies HasOptionalKey<Ours.NewChangeset, "metadata">,
+	true satisfies HasOptionalKey<Theirs.NewChangeset, "metadata">,
+	true satisfies HasOptionalKey<Ours.NewChangesetWithCommit, "metadata">,
+	true satisfies Mutual<NonNullable<Ours.NewChangeset["metadata"]>, Theirs.ChangesetMeta>,
+] as const;
+// The control: a shape without the key answers false.
+const metadataControl = false satisfies HasOptionalKey<typeof ReadonlyChangeset.Type, "metadata">;
+
 it("the ChangelogFunctions contract is @changesets/types' both ways", () => {
+	assert.isTrue(metadata.every(Boolean));
+	assert.isFalse(metadataControl);
 	assert.isTrue(Object.values(identical).every(Boolean));
 	assert.isFalse(control);
 	assert.isTrue(Object.values(indexable).every(Boolean));
