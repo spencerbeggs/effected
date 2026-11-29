@@ -25,3 +25,21 @@ if ! in_ci && ! (cd "$ROOT/plugin" && pnpm exec pluginfinity build --check >/dev
 	echo "  Rebuild and commit: pnpm build --filter @effected/ai-plugin" >&2
 	exit 1
 fi
+
+# The catalog gate, offline: every publishable @effected/* package is in the
+# effected catalog, and pnpm-workspace.yaml matches what the BUILT pnpmfile
+# serves (the sync catalog itself excepted; version drift is `catalog:check`'s
+# question and needs the network). Adapted from the rolldown-pnpm-config skill's
+# assets/pre-push.sh. It calls `sync --local` directly: routing it through
+# `catalog:check` makes `--check --local`, a usage error (exit 64). The body runs
+# in a subshell so its `exit 0` and `cd` stay inside it, and the steps chain with
+# `&&` so a failed build stops before `--local` reads a stale pnpmfile.
+(
+	if in_ci; then
+		exit 0
+	fi
+
+	pnpm build --filter @effected/pnpm-plugin-effected >/dev/null &&
+		cd "$ROOT/packages/pnpm-plugin-effected" &&
+		pnpm exec rolldown-pnpm-config sync --local lib/build/pnpm-config.plugin.ts
+) || exit $?
