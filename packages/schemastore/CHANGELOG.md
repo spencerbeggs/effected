@@ -1,5 +1,13 @@
 # @effected/schemastore
 
+## 0.34.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.5.0 | 0.6.0 |
+
 ## 0.34.0
 
 ### Features

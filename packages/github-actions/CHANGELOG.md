@@ -1,5 +1,15 @@
 # @effected/github-actions
 
+## 0.38.6
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.34.1 | 0.35.0 |
+| @effected/templates | dependency | updated | 0.21.0 | 0.21.1 |
+| @effected/walker | dependency | updated | 0.32.0 | 0.33.0 |
+
 ## 0.38.5
 
 ### Dependencies

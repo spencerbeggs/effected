@@ -1,5 +1,16 @@
 # @effected/mcp
 
+## 0.19.9
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/engine | dependency | updated | 0.20.7 | 0.20.8 |
+| @effected/kit | dependency | updated | 0.15.0 | 0.15.0 |
+| @effected/mcp-kit | dependency | updated | 0.16.0 | 0.16.0 |
+| @effected/walker | dependency | updated | 0.32.0 | 0.33.0 |
+
 ## 0.19.8
 
 ### Bug Fixes
