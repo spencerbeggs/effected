@@ -31,3 +31,4 @@
   - a layer that resolves `FileSystem` when it is built, such as `Git.layer`, ignores a memfs volume provided around a later call.
 - The `effect-v4-schema` skill notes that a check on a `Record` or `Struct` cannot see an excess key inside its values, because the nested struct drops it first.
 - The `effected-packages` references cover `PnpmPackageMap`, `Git.mutatingMembers` and the `splitDocument` fix.
+- Only `effect-v4-source-lookup` names the vendored Effect path. The `upgrade`, `effect-v4-cli`, `effect-v4-mcp` and `pnpm-plugin-effected` texts point at its resolution ladder instead of assuming a `.repos/` layout.

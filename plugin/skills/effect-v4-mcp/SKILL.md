@@ -87,6 +87,7 @@ in [design-patterns](../design-patterns/SKILL.md).
 - [testing.md](./references/testing.md) — the in-process harness, the protocol matrix, spawned clients, the packed-install proof, and the tool audit. Load when: writing a test against an MCP server, or choosing between `McpHarness`, `McpProcess`, `McpProbe` and `McpToolAudit`.
 - `effected-packages`' [mcp-kit.md](../effected-packages/references/mcp-kit.md) — the `@effected/mcp-kit` package surface as a routing reference (import table, full API, Usage block). Load when: you need the package-level index rather than the teaching depth here.
 
-Anchors in this skill and its references cite the vendored tag at
-`.repos/effect/packages/effect/src/`; a consumer without that tree searches
-`node_modules/effect/src` by symbol name instead of by line number.
+Anchors in this skill and its references cite Effect's
+`packages/effect/src/` at the vendored tag. Resolve the source tree through the
+`effect-v4-source-lookup` ladder, and search by symbol name rather than line
+number when it lands on `node_modules/effect/src`.
