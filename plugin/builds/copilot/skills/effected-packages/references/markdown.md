@@ -84,7 +84,7 @@ const program = Effect.gen(function* () {
 
 ## Testing machinery
 
-None exported. The conformance harness (652 CommonMark examples, the GFM extension corpora, the 27 position-complete mdast interop fixtures) is internal — see `building-a-format-package` for the shared corpus architecture.
+None exported. The conformance harness (652 CommonMark examples, the GFM extension corpora, the 27 position-complete mdast interop fixtures) is internal to the package and is not part of its published surface.
 
 ## Gotchas
 

@@ -1,6 +1,9 @@
 ---
 name: building-a-format-package
-description: "Use when building, scaffolding or extending an @effected format package, a parse/edit/format library for a text format (jsonc, yaml, toml, markdown, or the next one): the module-per-concept surface, the own-the-engine policy, Effect wrapping and Result parity, the cross-package parity contract, and the conformance-corpus harness. Also use when: new format package, parse/edit/format surface, Document Node Edit Format Visitor Diagnostic modules, vendor and harden a parser, runtime parser dependency, corpus harness, VENDORED pin, differential oracle, parity contract, nesting depth cap, Edit and Range field identity"
+description: >-
+  Use when building, scaffolding or extending an @effected format package, a parse/edit/format library for a text
+  format (jsonc, yaml, toml, markdown, or the next one): the module-per-concept surface, the own-the-engine policy,
+  Effect wrapping and Result parity, the cross-package parity contract, and the conformance-corpus harness.
 ---
 
 # Building a format package
@@ -9,7 +12,7 @@ The `@effected` kit's format packages — jsonc, yaml, toml, markdown — share 
 architecture, deliberately. This skill is that architecture, so the next format
 starts from the pattern instead of re-deriving it from its siblings.
 
-**Before you write the engine, load [hardening untrusted input](../effect/references/untrusted-input.md).** This skill covers
+**Before you write the engine, load [hardening untrusted input](../../../plugin/skills/effect/references/untrusted-input.md).** This skill covers
 the package *shape*; that one covers the engine's defenses (depth caps, numeric
 bounds, prototype pollution, C0, the typed-error invariant). Both apply to every
 format package, and a guard added after the engine is written misses surfaces.
@@ -60,7 +63,7 @@ package owns its parser. Two sanctioned routes:
 - **Vendor + harden with attribution** (jsonc ← Microsoft jsonc-parser, yaml
   ← the `yaml` npm engine, glob ← minimatch): port the engine into
   `src/internal/`, keep upstream license headers, then harden per
-  [hardening untrusted input](../effect/references/untrusted-input.md).
+  [hardening untrusted input](../../../plugin/skills/effect/references/untrusted-input.md).
 - **From scratch** (toml): justified when the grammar is small, stable,
   precisely specified, and has a first-class compliance corpus — a bounded
   bet.
@@ -155,7 +158,7 @@ same way:
   proves conformance, not that the productions real files combine still parse.
 - Where the format has a **performance corpus** (markdown's pathological
   suite), it is a separate mandatory family — see the
-  algorithmic-complexity section of [hardening untrusted input](../effect/references/untrusted-input.md).
+  algorithmic-complexity section of [hardening untrusted input](../../../plugin/skills/effect/references/untrusted-input.md).
 
 Plus the hand-written families no corpus covers: CST/AST fidelity,
 edit/format/visitor behavior, and a hostile-input suite exercising every
@@ -183,7 +186,7 @@ comparison greens the suite over a real defect.
 - The Schema class factories need the narrow
   `{ messageId: "ae-forgotten-export", pattern: "_base" }` suppression, which is
   the build's default `meta.tsdoc.suppressWarnings` — never widen it (see
-  [class-factory bases and links](../effected-tool/references/api-extractor-bases.md)).
+  [class-factory bases and links](../../../plugin/skills/effected-tool/references/api-extractor-bases.md)).
 - After the first install, check the lockfile diff: a plain install has
   stripped optional platform binaries before.
 - Tests in `__test__/`, `@effect/vitest`, `assert.*` never `expect`.

@@ -143,7 +143,6 @@ trigger load it.
 - effected-packages — what each @effected package ships, with the construct index
 - actions — GitHub Actions, the GitHub API, release and publish, SBOMs and attestations
 - effected-tool — effected package build, issues.json, TSDoc fixes, effected schema
-- building-a-format-package — the shared shape of the jsonc/yaml/toml/markdown packages
 Two are user-invoked only: /effected:upgrade moves a repository onto a new kit
 release, and /effected:bootstrapping-an-action turns the action template into
 a planned action.
