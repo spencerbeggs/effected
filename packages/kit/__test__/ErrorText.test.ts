@@ -1,7 +1,7 @@
 // ErrorText: any value as error text, never throwing. The cause-chain walk itself is pinned by
 // causeMessage.test.ts (the kit-wide suite every copy carries); this file pins the public surface.
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Data, Effect, Schema } from "effect";
+import { Cause, Data, Effect, Exit, Schema } from "effect";
 import { ErrorText } from "../src/index.js";
 
 describe("ErrorText.describe", () => {
@@ -103,6 +103,48 @@ describe("ErrorText.describe on a defect", () => {
 				Effect.catchCause((cause) => Effect.succeed(ErrorText.describe(cause))),
 			);
 			assert.strictEqual(fromCause, "bad wiring");
+		}),
+	);
+});
+
+describe("ErrorText.describe on an Exit", () => {
+	class Tagged extends Data.TaggedError("Tagged")<{ readonly n: number }> {}
+
+	it("a failure reads exactly as its Cause, so a defect's message survives", () => {
+		const cases: ReadonlyArray<Exit.Exit<never, unknown>> = [
+			Exit.die(new Error("boom")),
+			Exit.die("str"),
+			Exit.fail(new Tagged({ n: 1 })),
+			Exit.fail(new Error("load failed", { cause: new Error("ENOENT") })),
+			Exit.failCause(Cause.interrupt()),
+			Exit.failCause(Cause.combine(Cause.fail("bad"), Cause.die(new Error("then a defect")))),
+		];
+		for (const exit of cases) {
+			if (!Exit.isFailure(exit)) return assert.fail("a failure");
+			assert.strictEqual(ErrorText.describe(exit), ErrorText.describe(exit.cause));
+			assert.strictEqual(ErrorText.of(exit), ErrorText.describe(exit.cause));
+		}
+		assert.strictEqual(ErrorText.describe(Exit.die(new Error("boom"))), "boom");
+		assert.strictEqual(
+			ErrorText.describe(Exit.fail(new Error("load failed", { cause: new Error("ENOENT") }))),
+			"load failed: ENOENT",
+		);
+	});
+
+	it("a success is succeeded, with the value's text when there is one", () => {
+		assert.strictEqual(ErrorText.describe(Exit.void), "succeeded");
+		assert.strictEqual(ErrorText.describe(Exit.succeed(undefined)), "succeeded");
+		assert.strictEqual(ErrorText.describe(Exit.succeed(3)), "succeeded: 3");
+		assert.strictEqual(ErrorText.describe(Exit.succeed("boom")), "succeeded: boom");
+		assert.strictEqual(ErrorText.describe(Exit.succeed({ a: 1 })), 'succeeded: {"a":1}');
+		assert.strictEqual(ErrorText.describe(Exit.succeed(null)), "succeeded: null");
+		assert.strictEqual(ErrorText.of(Exit.succeed(3)), "succeeded: 3");
+	});
+
+	it.effect("what Effect.exit hands a caller reads the same way", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(Effect.die(new TypeError("bad wiring")));
+			assert.strictEqual(ErrorText.describe(exit), "bad wiring");
 		}),
 	);
 });

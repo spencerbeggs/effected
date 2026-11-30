@@ -37,7 +37,9 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   an `Error` defect is its message, a message-less tagged error its `_tag`,
   and an Effect `Cause` its reasons in order (failure and defect read with
   `of`, interruption `interrupted`, joined `;`), because a `Cause`'s JSON
-  drops an `Error` defect's message. `@effected/cli-kit`'s `Fmt.describe`,
+  drops an `Error` defect's message. An `Exit` failure reads exactly as its
+  `Cause`; a success reads `succeeded` or `succeeded: <value text>`, so it is
+  never mistaken for a failure's message. `@effected/cli-kit`'s `Fmt.describe`,
   `Fmt.causeMessage` and `Fmt.errorText` ARE these functions (delegation
   pinned by identity in cli's `Fmt.test.ts`), so a CLI and an MCP server
   describe a failure alike. `src/internal/causeMessage.ts` is the
