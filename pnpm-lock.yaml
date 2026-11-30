@@ -244,8 +244,8 @@ catalogs:
       specifier: ^4.23.15
       version: 4.23.15
     typescript:
-      specifier: 7.1.0-beta
-      version: 7.1.0-beta
+      specifier: 7.1.0-dev.20261126.1
+      version: 7.1.0-dev.20261126.1
   effected:build:peers:
     ink:
       specifier: ^8.0.0
@@ -368,7 +368,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/bun:
     dependencies:
@@ -393,7 +393,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/bundler:
     dependencies:
@@ -477,13 +477,13 @@ importers:
         version: 1.3.4
       rolldown-plugin-dts:
         specifier: catalog:effected:build
-        version: 0.30.2(rolldown@1.3.4)(typescript@7.1.0-beta)
+        version: 0.30.2(rolldown@1.3.4)(typescript@7.1.0-dev.20261126.1)
       satori:
         specifier: ^0.63.2
         version: 0.63.2
       tsdown:
         specifier: catalog:effected:build
-        version: 0.23.7(@tsdown/exe@0.23.7)(tsx@4.23.15)(typescript@7.1.0-beta)
+        version: 0.23.7(@tsdown/exe@0.23.7)(tsx@4.23.15)(typescript@7.1.0-dev.20261126.1)
     devDependencies:
       '@effect/vitest':
         specifier: 4.1.7
@@ -502,7 +502,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/changesets:
     dependencies:
@@ -566,7 +566,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/cli:
     dependencies:
@@ -621,7 +621,7 @@ importers:
         version: 19.3.3
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/cli-kit:
     dependencies:
@@ -697,7 +697,7 @@ importers:
         version: 9.0.0
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/commands:
     devDependencies:
@@ -721,7 +721,7 @@ importers:
         version: 4.23.15
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/config-file:
     dependencies:
@@ -764,7 +764,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/crypto:
     devDependencies:
@@ -785,7 +785,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/engine:
     dependencies:
@@ -840,7 +840,7 @@ importers:
         version: 26.6.11
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/env:
     devDependencies:
@@ -864,7 +864,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/files:
     devDependencies:
@@ -882,7 +882,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/git:
     devDependencies:
@@ -906,7 +906,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/github:
     dependencies:
@@ -970,7 +970,7 @@ importers:
         version: 1.0.3
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/github-actions:
     dependencies:
@@ -1037,7 +1037,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/github-commands:
     devDependencies:
@@ -1055,7 +1055,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/github-references:
     devDependencies:
@@ -1070,7 +1070,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/glob:
     devDependencies:
@@ -1091,7 +1091,7 @@ importers:
         version: 11.0.9
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/images:
     devDependencies:
@@ -1115,7 +1115,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/jsonc:
     dependencies:
@@ -1134,7 +1134,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/jsonl:
     devDependencies:
@@ -1155,7 +1155,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/jwt:
     dependencies:
@@ -1177,7 +1177,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/kit:
     devDependencies:
@@ -1204,7 +1204,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/lockfiles:
     devDependencies:
@@ -1243,7 +1243,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/lsp:
     devDependencies:
@@ -1267,7 +1267,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/manifest:
     devDependencies:
@@ -1282,7 +1282,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/markdown:
     dependencies:
@@ -1316,7 +1316,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/markdown-lint:
     dependencies:
@@ -1350,7 +1350,7 @@ importers:
         version: 0.42.2(supports-color@8.1.1)
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/mcp:
     dependencies:
@@ -1396,7 +1396,7 @@ importers:
         version: 26.6.11
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/mcp-kit:
     devDependencies:
@@ -1423,7 +1423,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/memfs:
     devDependencies:
@@ -1441,7 +1441,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/npm:
     dependencies:
@@ -1478,7 +1478,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/oidc:
     dependencies:
@@ -1500,7 +1500,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/package-json:
     dependencies:
@@ -1540,7 +1540,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/plugin:
     dependencies:
@@ -1585,13 +1585,13 @@ importers:
         version: 1.3.4
       rolldown-plugin-dts:
         specifier: catalog:effected:build
-        version: 0.30.2(rolldown@1.3.4)(typescript@7.1.0-beta)
+        version: 0.30.2(rolldown@1.3.4)(typescript@7.1.0-dev.20261126.1)
       satori:
         specifier: ^0.63.2
         version: 0.63.2
       tsdown:
         specifier: catalog:effected:build
-        version: 0.23.7(@tsdown/exe@0.23.7)(tsx@4.23.15)(typescript@7.1.0-beta)
+        version: 0.23.7(@tsdown/exe@0.23.7)(tsx@4.23.15)(typescript@7.1.0-dev.20261126.1)
     devDependencies:
       '@effect/platform-node':
         specifier: 4.1.7
@@ -1616,7 +1616,7 @@ importers:
         version: 26.6.11
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/pnpm:
     dependencies:
@@ -1653,7 +1653,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/pnpm-plugin-effected:
     devDependencies:
@@ -1665,7 +1665,7 @@ importers:
         version: 3.1.0(@effected/markdown-lint@0.3.2(@effected/toml@0.20.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.32.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.20.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@types/react@19.3.3)(redis@6.4.0)(rolldown@1.3.4)
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/runtimes:
     dependencies:
@@ -1690,7 +1690,7 @@ importers:
         version: 0.160.0
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/s3:
     dependencies:
@@ -1712,7 +1712,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/sbom:
     dependencies:
@@ -1746,7 +1746,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/schema-org:
     devDependencies:
@@ -1764,7 +1764,7 @@ importers:
         version: 0.160.0
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/schemastore:
     dependencies:
@@ -1792,7 +1792,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/semver:
     devDependencies:
@@ -1810,7 +1810,7 @@ importers:
         version: 7.8.6
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/shell:
     devDependencies:
@@ -1828,7 +1828,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/source:
     devDependencies:
@@ -1846,7 +1846,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/spdx:
     devDependencies:
@@ -1873,7 +1873,7 @@ importers:
         version: 3.0.24
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/store:
     dependencies:
@@ -1895,7 +1895,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/templates:
     dependencies:
@@ -1920,7 +1920,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/testing:
     devDependencies:
@@ -1935,7 +1935,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/toml:
     dependencies:
@@ -1960,7 +1960,7 @@ importers:
         version: 1.9.1
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/tsconfig-json:
     devDependencies:
@@ -1987,7 +1987,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/walker:
     devDependencies:
@@ -2008,7 +2008,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/webhooks:
     dependencies:
@@ -2036,7 +2036,7 @@ importers:
         version: 2.11.1
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/workspaces:
     dependencies:
@@ -2097,7 +2097,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/xdg:
     devDependencies:
@@ -2133,7 +2133,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   packages/yaml:
     dependencies:
@@ -2155,7 +2155,7 @@ importers:
         version: 4.1.7
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   plugin:
     devDependencies:
@@ -2297,7 +2297,7 @@ importers:
         version: 4.23.15
       typescript:
         specifier: catalog:effected:build
-        version: 7.1.0-beta
+        version: 7.1.0-dev.20261126.1
 
   website:
     devDependencies:
@@ -4249,8 +4249,20 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
+  '@typescript/typescript-darwin-arm64@7.1.0-dev.20261126.1':
+    resolution: {integrity: sha512-3E9rfCv3Qefxgtgl2V4QpspgUFPeeQf1vqz52xO54J8sJ/m1lXoxSzz56gfvPHF669T935iSIn2kvf3oQ85rkA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [darwin]
+
   '@typescript/typescript-darwin-x64@7.1.0-beta':
     resolution: {integrity: sha512-D5EYqG5Wm/guw9+0j8+Mn1Jbr/gfS/VtFTuoH8PJtFbcqeDaQGMulc7SW8q51QG6Y3wGOGX3nbsTOw6fIKWWAA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@typescript/typescript-darwin-x64@7.1.0-dev.20261126.1':
+    resolution: {integrity: sha512-YZH9LKqG7VzjR6/JVjnqXnnziQ3CAbsyCUSP+vVbcQe3MX6z2oKgkt7SrfpBv0J6+eXJLVfj9RQFFkW+NCYwng==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [darwin]
@@ -4273,8 +4285,20 @@ packages:
     cpu: [arm64]
     os: [linux]
 
+  '@typescript/typescript-linux-arm64@7.1.0-dev.20261126.1':
+    resolution: {integrity: sha512-u4qZp0GuRQiez47DZ/XhpIcu5e2wsgAVejGvZsb6E/c1Pmj81aJQWydkLPiQWa/OCv3y9/Jc2eKzbpnL+VE81Q==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [linux]
+
   '@typescript/typescript-linux-arm@7.1.0-beta':
     resolution: {integrity: sha512-AvN9HmzOQh46G4312ooSgMHhbB7DtnLwg8D9mo324X49B7weMwtJrBG1MxT9IyI8kzDd7YRtW+1hWGun7WG7Qw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm]
+    os: [linux]
+
+  '@typescript/typescript-linux-arm@7.1.0-dev.20261126.1':
+    resolution: {integrity: sha512-lN8tdFqfqN22pYZnDYVC7KMzTFqC/vATFwke4/7pCBrxH9nz484YaTis8frqDHEMeHausSGz4Ax6sqeN+qzWDw==}
     engines: {node: '>=16.20.0'}
     cpu: [arm]
     os: [linux]
@@ -4315,6 +4339,12 @@ packages:
     cpu: [x64]
     os: [linux]
 
+  '@typescript/typescript-linux-x64@7.1.0-dev.20261126.1':
+    resolution: {integrity: sha512-EyCVx0Y9OkGwai7H6ExlHUW67hWHdnwpJC7cRM2QrQjXFaHxk9BawceZx21UG/ewynFoxJippcuS9nqu0V2ELg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [linux]
+
   '@typescript/typescript-netbsd-arm64@7.1.0-beta':
     resolution: {integrity: sha512-8W85YyoGK+rgGoSU9jJQUpELbrKcZcbdJk2jPNQ6UKDKI7ryPlPFTrV2jCE5RQuv4Tt96hMDTc33s4YfRrLFBA==}
     engines: {node: '>=16.20.0'}
@@ -4351,8 +4381,20 @@ packages:
     cpu: [arm64]
     os: [win32]
 
+  '@typescript/typescript-win32-arm64@7.1.0-dev.20261126.1':
+    resolution: {integrity: sha512-pQNalcKUtV0yToMAl4CmQp2VJ5Mi9vRXT27PJKZN4NJk0bPdXUUSkwGB/kMR5OQ1T9eXiaNDr7zUUaSOJc1fFA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [win32]
+
   '@typescript/typescript-win32-x64@7.1.0-beta':
     resolution: {integrity: sha512-UKcHvbybY2tDTvFW2b1vwiAvDlIRooo69lh8CXWVhOQejcvpM5+IgbiFW9EIwR5Wi5X/v+BdN7gdWbigBuJ3rw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [win32]
+
+  '@typescript/typescript-win32-x64@7.1.0-dev.20261126.1':
+    resolution: {integrity: sha512-rFDkmy/pUtUgY939y0Po4Nrx25EjhDTIpIm2xo52e0ySlW1TaCku6RlRul//Cn97GZXgUfi/qRMPtMaftWsuLA==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
@@ -6073,8 +6115,8 @@ packages:
   postcss-value-parser@4.2.0:
     resolution: {integrity: sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ==}
 
-  postcss@8.5.34:
-    resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
+  postcss@8.5.33:
+    resolution: {integrity: sha512-RVHEU9/Pp1Fnjr/MpAJsZoADukCKhfIi15OunEYiGktIkYLkPVvC1sioWolGDS7XByMTx9m/IGbro0Js13zhnQ==}
     engines: {node: ^10 || ^12 || >=14}
 
   powershell-utils@0.2.1:
@@ -6649,14 +6691,16 @@ packages:
     engines: {node: '>=16.20.0'}
     hasBin: true
 
+  typescript@7.1.0-dev.20261126.1:
+    resolution: {integrity: sha512-o6iSz1R7tyMA0qFycpdTqjsbNp0/iaGmlOtoq1bvI0h/D0KEbQjvIL523uWTNPI2WE4nAUhQkdOpF+cwvPxw2A==}
+    engines: {node: '>=16.20.0'}
+    hasBin: true
+
   uc.micro@3.0.0:
     resolution: {integrity: sha512-U3PppEkleoTnIfi8BozMx3yju3qc/L6SwqWo2Sw+54PX+PX0q9I+r1Um5HCmqD7n9VDX5/v3vQH/AjA6deDdtw==}
 
   unconfig-core@7.5.0:
     resolution: {integrity: sha512-Su3FauozOGP44ZmKdHy2oE6LPjk51M/TRRjHv2HNCWiDvfvCoxC2lno6jevMA91MYAdCdwP05QnWdWpSbncX/w==}
-
-  undici-types@8.14.0:
-    resolution: {integrity: sha512-adaTpowOLjSeKhwA1+gEN/F8Bw/wmKH7Csw+01zmDB1TAYJ+COEn/Cfb9RXSUdssbZOdPBRvI6wOubXyzbiotQ==}
 
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
@@ -8746,7 +8790,7 @@ snapshots:
     dependencies:
       obug: 3.0.0
       tinyexec: 1.4.0
-      tsdown: 0.23.7(@tsdown/exe@0.23.7)(tsx@4.23.15)(typescript@7.1.0-beta)
+      tsdown: 0.23.7(@tsdown/exe@0.23.7)(tsx@4.23.15)(typescript@7.1.0-dev.20261126.1)
       verkit: 0.5.0
 
   '@turbo/darwin-64@2.11.13':
@@ -8960,7 +9004,13 @@ snapshots:
   '@typescript/typescript-darwin-arm64@7.1.0-beta':
     optional: true
 
+  '@typescript/typescript-darwin-arm64@7.1.0-dev.20261126.1':
+    optional: true
+
   '@typescript/typescript-darwin-x64@7.1.0-beta':
+    optional: true
+
+  '@typescript/typescript-darwin-x64@7.1.0-dev.20261126.1':
     optional: true
 
   '@typescript/typescript-freebsd-arm64@7.1.0-beta':
@@ -8972,7 +9022,13 @@ snapshots:
   '@typescript/typescript-linux-arm64@7.1.0-beta':
     optional: true
 
+  '@typescript/typescript-linux-arm64@7.1.0-dev.20261126.1':
+    optional: true
+
   '@typescript/typescript-linux-arm@7.1.0-beta':
+    optional: true
+
+  '@typescript/typescript-linux-arm@7.1.0-dev.20261126.1':
     optional: true
 
   '@typescript/typescript-linux-loong64@7.1.0-beta':
@@ -8993,6 +9049,9 @@ snapshots:
   '@typescript/typescript-linux-x64@7.1.0-beta':
     optional: true
 
+  '@typescript/typescript-linux-x64@7.1.0-dev.20261126.1':
+    optional: true
+
   '@typescript/typescript-netbsd-arm64@7.1.0-beta':
     optional: true
 
@@ -9011,7 +9070,13 @@ snapshots:
   '@typescript/typescript-win32-arm64@7.1.0-beta':
     optional: true
 
+  '@typescript/typescript-win32-arm64@7.1.0-dev.20261126.1':
+    optional: true
+
   '@typescript/typescript-win32-x64@7.1.0-beta':
+    optional: true
+
+  '@typescript/typescript-win32-x64@7.1.0-dev.20261126.1':
     optional: true
 
   '@typescript/vfs@1.6.6(supports-color@8.1.1)(typescript@6.0.3)':
@@ -9382,7 +9447,7 @@ snapshots:
   bun-types@1.4.5:
     dependencies:
       '@types/node': 26.6.11
-      undici-types: 8.14.0
+      undici-types: 8.9.0
 
   bundle-name@4.1.1:
     dependencies:
@@ -11221,7 +11286,7 @@ snapshots:
 
   postcss-value-parser@4.2.0: {}
 
-  postcss@8.5.34:
+  postcss@8.5.33:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
@@ -11492,7 +11557,7 @@ snapshots:
 
   robust-predicates@3.0.3: {}
 
-  rolldown-plugin-dts@0.30.2(rolldown@1.3.4)(typescript@7.1.0-beta):
+  rolldown-plugin-dts@0.30.2(rolldown@1.3.4)(typescript@7.1.0-dev.20261126.1):
     dependencies:
       dts-resolver: 3.0.0
       get-tsconfig: 5.0.0-beta.6
@@ -11500,7 +11565,7 @@ snapshots:
       rolldown: 1.3.4
       yuku: 0.28.1
     optionalDependencies:
-      typescript: 7.1.0-beta
+      typescript: 7.1.0-dev.20261126.1
     transitivePeerDependencies:
       - '@yuku-toolchain/wasm'
       - oxc-resolver
@@ -11864,7 +11929,7 @@ snapshots:
       '@ts-morph/common': 0.28.1
       code-block-writer: 13.0.3
 
-  tsdown@0.23.7(@tsdown/exe@0.23.7)(tsx@4.23.15)(typescript@7.1.0-beta):
+  tsdown@0.23.7(@tsdown/exe@0.23.7)(tsx@4.23.15)(typescript@7.1.0-dev.20261126.1):
     dependencies:
       cac: 7.1.1
       defu: 6.1.7
@@ -11874,7 +11939,7 @@ snapshots:
       obug: 3.0.0
       picomatch: 4.0.7
       rolldown: 1.3.4
-      rolldown-plugin-dts: 0.30.2(rolldown@1.3.4)(typescript@7.1.0-beta)
+      rolldown-plugin-dts: 0.30.2(rolldown@1.3.4)(typescript@7.1.0-dev.20261126.1)
       tinyexec: 1.4.0
       tinyglobby: 0.2.17
       tinyps: 0.5.2
@@ -11883,7 +11948,7 @@ snapshots:
     optionalDependencies:
       '@tsdown/exe': 0.23.7(tsdown@0.23.7)
       tsx: 4.23.15
-      typescript: 7.1.0-beta
+      typescript: 7.1.0-dev.20261126.1
     transitivePeerDependencies:
       - '@volar/typescript'
       - '@vue/language-core'
@@ -11952,14 +12017,22 @@ snapshots:
       '@typescript/typescript-win32-arm64': 7.1.0-beta
       '@typescript/typescript-win32-x64': 7.1.0-beta
 
+  typescript@7.1.0-dev.20261126.1:
+    optionalDependencies:
+      '@typescript/typescript-darwin-arm64': 7.1.0-dev.20261126.1
+      '@typescript/typescript-darwin-x64': 7.1.0-dev.20261126.1
+      '@typescript/typescript-linux-arm': 7.1.0-dev.20261126.1
+      '@typescript/typescript-linux-arm64': 7.1.0-dev.20261126.1
+      '@typescript/typescript-linux-x64': 7.1.0-dev.20261126.1
+      '@typescript/typescript-win32-arm64': 7.1.0-dev.20261126.1
+      '@typescript/typescript-win32-x64': 7.1.0-dev.20261126.1
+
   uc.micro@3.0.0: {}
 
   unconfig-core@7.5.0:
     dependencies:
       '@quansync/fs': 1.1.0
       quansync: 1.0.0
-
-  undici-types@8.14.0: {}
 
   undici-types@8.9.0: {}
 
@@ -12045,7 +12118,7 @@ snapshots:
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
-      postcss: 8.5.34
+      postcss: 8.5.33
       rolldown: 1.3.4
       tinyglobby: 0.2.17
     optionalDependencies:
