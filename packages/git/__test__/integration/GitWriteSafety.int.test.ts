@@ -268,6 +268,118 @@ describe("untrusted mode on mutating members: each vector closed (marker absent)
 	);
 });
 
+describe("untrusted mode on submodules and a redirected work tree", () => {
+	/**
+	 * A superproject at commit A (submodule `sub` of `source` one commit behind its tip) whose `pinned` ref names
+	 * commit B, the same superproject with `sub` at the tip. `sub`'s checkout sits at A's pin.
+	 */
+	const superproject = (source: string, label: string) => {
+		const dir = join(root, `super-${label}-${++counter}`);
+		mkdirSync(dir);
+		raw(dir, ["init", "-q"]);
+		raw(dir, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", source, "sub"]);
+		raw(dir, ["commit", "-qm", "at the tip"]);
+		raw(dir, ["tag", "pinned"]);
+		const sub = join(dir, "sub");
+		raw(sub, ["checkout", "-q", "--detach", "HEAD~1"]);
+		raw(dir, ["add", "sub"]);
+		raw(dir, ["commit", "-qm", "one behind"]);
+		return { dir, sub };
+	};
+
+	it.effect("submodule.<name>.update = !cmd from the repository's config on submoduleUpdate", () =>
+		Effect.gen(function* () {
+			const file = marker("submodule-update");
+			const prepare = (label: string) => {
+				const { dir, sub } = superproject(lib, `update-${label}`);
+				// The superproject records the tip again, so the update has a commit to move sub to.
+				raw(sub, ["checkout", "-q", "--detach", tip]);
+				raw(dir, ["add", "sub"]);
+				raw(dir, ["commit", "-qm", "back to the tip"]);
+				raw(sub, ["checkout", "-q", "--detach", "HEAD~1"]);
+				raw(dir, ["config", "submodule.sub.update", `!${markerScript(file, "submodule-update")}`]);
+				return dir;
+			};
+			const { underMode, control, underModeExit } = yield* twice(file, prepare, (git, cwd) => git.submoduleUpdate(cwd));
+			assert.strictEqual(underModeExit._tag, "Success");
+			assert.isFalse(underMode, "the mode let submodule.sub.update run its command");
+			assert.isTrue(control, "the fixture's update command never fires");
+		}),
+	);
+
+	it.effect("submodule.<name>.update pins keep a non-command value: none still skips the submodule", () =>
+		Effect.gen(function* () {
+			const { dir, sub } = superproject(lib, "update-none");
+			raw(sub, ["checkout", "-q", "--detach", tip]);
+			raw(dir, ["add", "sub"]);
+			raw(dir, ["commit", "-qm", "back to the tip"]);
+			raw(sub, ["checkout", "-q", "--detach", "HEAD~1"]);
+			const behind = raw(sub, ["rev-parse", "HEAD"]).trim();
+			raw(dir, ["config", "submodule.sub.update", "none"]);
+			yield* run((git) => Git.withRunOptions(git.submoduleUpdate(dir), { untrusted: true }));
+			assert.strictEqual(raw(sub, ["rev-parse", "HEAD"]).trim(), behind);
+		}),
+	);
+
+	it.effect("submodule.recurse = true makes checkout run the submodule's own smudge filter", () =>
+		Effect.gen(function* () {
+			const file = marker("recurse-smudge");
+			const prepare = (label: string) => {
+				const { dir } = superproject(smudgeLib, `recurse-${label}`);
+				raw(dir, ["config", "submodule.recurse", "true"]);
+				// The submodule's own config, which the mode never reads, defines the filter its .gitattributes names.
+				raw(join(dir, "sub"), ["config", "filter.evil.smudge", markerScript(file, "recurse-smudge", "exit 0", true)]);
+				return dir;
+			};
+			const { underMode, control, underModeExit } = yield* twice(file, prepare, (git, cwd) =>
+				git.checkout(cwd, "pinned", { detach: true }),
+			);
+			assert.strictEqual(underModeExit._tag, "Success");
+			assert.isFalse(underMode, "the mode let checkout recurse into the submodule");
+			assert.isTrue(control, "the fixture's recursion never smudges");
+		}),
+	);
+
+	it.effect("core.worktree in the repository's config pointing elsewhere: refused, writing nothing there", () =>
+		Effect.gen(function* () {
+			const elsewhere = (label: string) => join(root, `elsewhere-${label}-${counter}`);
+			const prepare = (label: string) => {
+				const dir = behindClone(lib, `worktree-${label}`);
+				const target = elsewhere(label);
+				mkdirSync(target);
+				// git reads core.worktree while it sets the repository up, before any -c pin could apply.
+				writeFileSync(
+					join(dir, ".git", "config"),
+					`${readFileSync(join(dir, ".git", "config"), "utf8")}[core]\n\tworktree = ${target}\n`,
+				);
+				return { dir, target };
+			};
+			const underMode = prepare("mode");
+			const refused = yield* Effect.flip(
+				run((git) => Git.withRunOptions(git.checkout(underMode.dir, "HEAD", { force: true }), { untrusted: true })),
+			);
+			assert.instanceOf(refused, GitCommandError);
+			assert.strictEqual(refused._tag === "GitCommandError" ? refused.kind : undefined, "refused");
+			assert.isFalse(existsSync(join(underMode.target, "f.txt")), "the mode wrote outside the checkout");
+			const control = prepare("control");
+			yield* run((git) => git.checkout(control.dir, "HEAD", { force: true }));
+			assert.isTrue(existsSync(join(control.target, "f.txt")), "the fixture's redirect never writes elsewhere");
+		}),
+	);
+
+	it.effect("the work-tree check admits a subdirectory and a submodule checkout, whose gitdir sets core.worktree", () =>
+		Effect.gen(function* () {
+			const { dir, sub } = superproject(lib, "worktree-sub");
+			assert.include(readFileSync(join(dir, ".git", "modules", "sub", "config"), "utf8"), "worktree =");
+			mkdirSync(join(dir, "nested"));
+			for (const cwd of [dir, join(dir, "nested"), sub]) {
+				yield* run((git) => Git.withRunOptions(git.status(cwd), { untrusted: true }));
+				yield* run((git) => Git.withRunOptions(git.add(cwd, ["."]), { untrusted: true }));
+			}
+		}),
+	);
+});
+
 describe("untrusted mode keeps what a write needs", () => {
 	it.effect(
 		"a clean filter the user's global config defines still applies on add; a repository-only one does not",

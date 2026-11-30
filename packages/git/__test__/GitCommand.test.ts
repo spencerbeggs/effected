@@ -506,6 +506,10 @@ describe("GitCommand", () => {
 		assertGitCommand(GitCommand.repoRoot(), ["rev-parse", "--show-toplevel"]);
 	});
 
+	it("workTreeRoot builds `git rev-parse --show-toplevel --is-inside-work-tree`", () => {
+		assertGitCommand(GitCommand.workTreeRoot(), ["rev-parse", "--show-toplevel", "--is-inside-work-tree"]);
+	});
+
 	it("commonDir builds `git rev-parse --path-format=absolute --git-common-dir`", () => {
 		assertGitCommand(GitCommand.commonDir(), ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
 	});

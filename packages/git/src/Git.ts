@@ -1299,6 +1299,11 @@ const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0" } as const;
  *   to `always`. `protocol.fd.allow` is its `fd::` twin.
  * - `log.showSignature` makes every `git log` verify signatures, running the
  *   gpg program (log-tree.c `show_signature`).
+ * - `submodule.recurse` makes `checkout`, `reset`, `restore`, `pull` and the
+ *   rest recurse into each submodule by default, running git there under the
+ *   submodule's own config (`.git/modules/<name>/config`, its filters
+ *   included), which the mode never reads; `false` leaves recursion to an
+ *   explicit `--recurse-submodules` flag, which still wins.
  *
  * Every member gets these, read or write: none of them is something a write
  * needs (a hook a caller wants run is the caller's to run).
@@ -1309,6 +1314,7 @@ const UNTRUSTED_FIXED: ReadonlyArray<readonly [string, string]> = [
 	["protocol.ext.allow", "never"],
 	["protocol.fd.allow", "never"],
 	["log.showSignature", "false"],
+	["submodule.recurse", "false"],
 ];
 
 const UNTRUSTED_FIXED_ARGS: ReadonlyArray<string> = UNTRUSTED_FIXED.flatMap(([key, value]) => [
@@ -1472,7 +1478,8 @@ const subsectionOf = (key: string): string | undefined => {
  * gpg programs put back to the user's values (or neutral), git's default
  * `uploadpack`/`receivepack` when the repository sets one the user's config
  * does not (as a flag, see `PROGRAM_FLAGS`), and a repository `core.gitProxy`
- * neutralised, and a repository `core.alternateRefsCommand` put back to the user's or to `true`. Reads
+ * neutralised, a repository `core.alternateRefsCommand` put back to the user's or to `true`, and
+ * `submodule.<name>.update` for every submodule named, pinned to a mode (never a `!` command). Reads
  * also get `diff.ignoreSubmodules=dirty` and `submodule.<name>.ignore=dirty`.
  *
  * Every key goes on the command line as `-c` except one whose name holds `=`:
@@ -1540,6 +1547,17 @@ const untrustedOverridesFor = (
 	// repository has `objects/info/alternates`). No value spells git's default; `true` lists no tips, so the fetch
 	// only loses the alternate as a source of haves (an empty command fails with `cannot run`; both probed, 2.56).
 	if (alternateRefs) shared.set(ALTERNATE_REFS_KEY, last(config, ALTERNATE_REFS_LISTED, true) ?? "true");
+	// `submodule.<name>.update = !cmd` runs `cmd` through the shell on `submodule update`; git refuses the `!` form
+	// only from `.gitmodules`, never from the repository's own config. Keep the value git would use when it names a
+	// mode (`checkout`, `rebase`, `merge`, `none`), then the user's, then `.gitmodules`', else `checkout`.
+	for (const name of submodules) {
+		const key = `submodule.${name}.update`;
+		const effective = last(config, key, false) ?? last(gitmodules, key, false);
+		const mode = [effective, last(config, key, true), last(gitmodules, key, false)].find(
+			(value) => value !== undefined && !value.startsWith("!"),
+		);
+		shared.set(key, mode ?? "checkout");
+	}
 	const readOnly = new Map<string, string>();
 	readOnly.set("diff.ignoreSubmodules", last(config, "diff.ignoresubmodules", false) === "all" ? "all" : "dirty");
 	for (const name of submodules) {
@@ -1575,17 +1593,35 @@ type DiscoveryRead = (
 /**
  * The work tree root `cwd` is in, or `undefined` when it has none: `notARepository`, and `absent` for a bare
  * repository, have no work tree and so no `.gitmodules`; the command reports that itself.
+ *
+ * A root `cwd` does not lie inside fails, refused: the repository's own `core.worktree` (or one its config includes)
+ * moved the work tree out from under the caller, and git reads it while it sets the repository up, before any `-c`
+ * pin applies, so every write would land in a directory the caller never named. A submodule checkout's gitdir sets
+ * `core.worktree` back at that checkout, so a `cwd` inside the checkout still reads `true`.
  */
 const discoverRoot = (
 	read: DiscoveryRead,
-): Effect.Effect<Result.Result<string | undefined, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
-	Effect.map(read(GitCommand.repoRoot(), "tree"), (top) =>
-		top._tag === "failure"
-			? Result.fail(top.error)
-			: Result.succeed(
-					top._tag === "success" ? (top.output.endsWith("\n") ? top.output.slice(0, -1) : top.output) : undefined,
-				),
-	);
+	cwd: string,
+): Effect.Effect<
+	Result.Result<string | undefined, GitCommandError>,
+	never,
+	ChildProcessSpawner.ChildProcessSpawner
+> => {
+	const invocation = GitCommand.workTreeRoot();
+	return Effect.map(read(invocation, "tree"), (top) => {
+		if (top._tag === "failure") return Result.fail(top.error);
+		if (top._tag !== "success") return Result.succeed(undefined);
+		// The answer is the last line, so a root whose name holds a newline still reads whole.
+		const output = top.output.endsWith("\n") ? top.output.slice(0, -1) : top.output;
+		const split = output.lastIndexOf("\n");
+		const root = output.slice(0, Math.max(split, 0));
+		if (split !== -1 && output.slice(split + 1) === "true") return Result.succeed(root);
+		const detail = `untrusted mode: the repository's work tree (${root}) does not contain the working directory; refusing to run outside it`;
+		return Result.fail(
+			GitCommandError.make({ kind: "refused", args: invocation.redactedArgs, cwd, stderr: "", detail }),
+		);
+	});
+};
 
 /** The merged configuration with scopes and `root`'s `.gitmodules`, read concurrently, as the overrides. */
 const discoverOverrides = (
@@ -1628,7 +1664,7 @@ const untrustedOverrides = (
 	read: DiscoveryRead,
 	cwd: string,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
-	Effect.flatMap(discoverRoot(read), (root) =>
+	Effect.flatMap(discoverRoot(read, cwd), (root) =>
 		Result.isFailure(root) ? Effect.succeed(Result.fail(root.failure)) : discoverOverrides(read, cwd, root.success),
 	);
 
@@ -1689,7 +1725,7 @@ const reusedOverrides = (
 				if (again !== undefined) return filled(Result.succeed(again), state);
 				let root = state.roots.get(cwd);
 				if (!state.roots.has(cwd)) {
-					const found = yield* discoverRoot(read);
+					const found = yield* discoverRoot(read, cwd);
 					if (Result.isFailure(found)) return filled(Result.fail(found.failure), state);
 					root = found.success;
 				}
@@ -2949,6 +2985,16 @@ const parseAheadBehind = (output: string): AheadBehind | undefined => {
 };
 
 /**
+ * `path` with every trailing `/` removed, by a backward scan: linear in the run of slashes, where the
+ * `/\/+$/` replacement it stands for retries from every slash in a run that a non-slash ends (quadratic).
+ */
+const withoutTrailingSlashes = (path: string): string => {
+	let end = path.length;
+	while (end > 0 && path.charCodeAt(end - 1) === 0x2f) end--;
+	return path.slice(0, end);
+};
+
+/**
  * The sparse-checkout state of one worktree, from `git sparse-checkout list`
  * and `core.sparseCheckoutCone`.
  *
@@ -3000,9 +3046,7 @@ export class SparseCheckoutState extends Schema.Class<SparseCheckoutState>("Spar
 	 * ```
 	 */
 	static canonicalCone(directories: ReadonlyArray<string>): ReadonlyArray<string> {
-		const sorted = [
-			...new Set(directories.map((directory) => directory.replace(/\/+$/, "")).filter((d) => d !== "")),
-		].sort();
+		const sorted = [...new Set(directories.map(withoutTrailingSlashes).filter((d) => d !== ""))].sort();
 		// Sorted, a directory's descendants follow it, though not always contiguously (`a`, `a-b`, `a/b`), so each
 		// entry is checked against every kept ancestor prefix rather than only the previous entry.
 		const kept = new Set<string>();
@@ -4512,7 +4556,7 @@ const make = (
 			return yield* Effect.fail(unparseableOutput(located, cwd, `unparseable ${file}: ${parsed.failure.message}`));
 		}
 		// git writes `submodule.<name>.path` without a trailing slash; accept one from the caller.
-		const wanted = path.replace(/\/+$/, "");
+		const wanted = withoutTrailingSlashes(path);
 		const entry = parsed.success.entries.find((candidate) => candidate.path === wanted);
 		if (entry === undefined) return Option.none<SubmoduleState>();
 		const gitlinks = (yield* runParsed(

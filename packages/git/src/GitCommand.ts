@@ -1020,6 +1020,20 @@ export class GitCommand {
 	static readonly repoRoot = (): GitInvocation => git(["rev-parse", "--show-toplevel"]);
 
 	/**
+	 * `git rev-parse --show-toplevel --is-inside-work-tree` — the work tree's
+	 * root, then `true` or `false` on a line of its own: whether the working
+	 * directory lies inside that work tree.
+	 *
+	 * @remarks
+	 * The root read `Git`'s untrusted-repository mode takes before each spawn.
+	 * A repository's `core.worktree` moves its work tree anywhere, so the root
+	 * can lie outside the directory the caller named; git answers `false` there,
+	 * and compares physical paths itself, so a symlinked spelling of the
+	 * directory (every macOS temporary directory) never reads as outside.
+	 */
+	static readonly workTreeRoot = (): GitInvocation => git(["rev-parse", "--show-toplevel", "--is-inside-work-tree"]);
+
+	/**
 	 * `git rev-parse --path-format=absolute --git-common-dir` — the absolute,
 	 * symlink-resolved path of the directory a repository and all of its linked
 	 * worktrees share.

@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T03:44:21Z
+  at: 2026-11-30T08:37:02Z
 x-okfit-integrity:
   generated:
-    body: 6e886a95cde673eb
+    body: c7f387e128ad7fe3
 ---
 
 # git
@@ -259,6 +259,11 @@ the caller's config stays dropped. No key is left uncovered: a config file
 cannot hold a newline in a name (`\n` reads as `n`), and git refuses a
 newline key on both routes (`unable to parse command-line config`). Any
 discovery read that fails fails the call closed with a `GitCommandError`.
+The root read is `rev-parse --show-toplevel --is-inside-work-tree`
+(`GitCommand.workTreeRoot`): a repository's own `core.worktree` moves the
+work tree before any `-c` pin applies, so when git answers that `cwd` is not
+inside the work tree the call fails closed, `kind: "refused"`. A submodule
+checkout, whose gitdir points `core.worktree` back at it, still reads inside.
 The coverage, each vector pinned by
 `__test__/integration/GitUntrusted.int.test.ts` with a marker-writing command
 that is absent under the mode and present without it:
@@ -276,7 +281,7 @@ that is absent under the mode and present without it:
 | `diff.external`, `diff.<d>.textconv`/`command` | patch output only | none needed: `diffFile` passes `--no-ext-diff --no-textconv`, the other diffs print no patch | `diffFile`, with a raw `git diff` control |
 | `core.pager`, `pager.<cmd>` | stdout a terminal (pager.c) | none needed: every spawn's stdout is a pipe | not testable: no positive control exists |
 
-Two more vectors, beyond the read table, close for both classes and are
+More vectors, beyond the read table, close for both classes and are
 spelled without `-c`, because git keeps the FIRST value it reads for each and
 reads command-line config last (both probed, git 2.56):
 
@@ -315,6 +320,15 @@ reads command-line config last (both probed, git 2.56):
   wins). A `GIT_PROXY_COMMAND` the ambient environment (read once by
   `Git.layer`) or the run options set is kept, which already makes git ignore
   the key. The user's own `core.gitProxy` is skipped too in that repository.
+- `submodule.<name>.update = !cmd` that the repository's config sets (git
+  refuses the `!` form only from `.gitmodules`): every named submodule gets
+  `submodule.<name>.update` pinned to a mode, the value git would use when it
+  is one, then the user's, then `.gitmodules`', else `checkout`. Pinned in
+  `__test__/integration/GitWriteSafety.int.test.ts`.
+- `submodule.recurse=true` that the repository sets, which makes `checkout`,
+  `reset` and the merge members recurse into submodules under their own
+  config: `submodule.recurse=false` among the fixed pins; a caller's explicit
+  recursion flag still wins.
 
 **Read set and write set.** Discovery computes both from one read
 (`UntrustedSets { read, write }`, cached together under reuse); the runner

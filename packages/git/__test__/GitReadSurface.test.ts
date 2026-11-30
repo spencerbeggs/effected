@@ -132,6 +132,17 @@ describe("SparseCheckoutState.canonicalCone", () => {
 		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["p/q/r", "p", "p-q"]), ["p", "p-q"]);
 	});
 
+	it("trims only the trailing run of slashes, keeping inner ones, however long the runs", () => {
+		// The shape a `/\/+$/` replacement retries quadratically on: a long run of slashes a non-slash ends.
+		const run = "/".repeat(50_000);
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone([`a${run}b${run}`, `c${run}`, "d", run]), [
+			`a${run}b`,
+			"c",
+			"d",
+		]);
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["a//b///"]), ["a//b"]);
+	});
+
 	it("a desired list compares equal to the listed state when the selection is unchanged", () => {
 		const listed = ["docs", "src"];
 		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["src/", "docs", "src/lib"]), listed);

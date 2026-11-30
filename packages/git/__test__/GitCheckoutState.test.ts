@@ -504,7 +504,10 @@ describe("untrusted-repository mode", () => {
 			seen.push(args);
 			const rest = args.slice(args.findIndex((arg) => !arg.startsWith("-c") && !arg.includes("=")));
 			if (rest[0] === "config" && rest[1] === "--list") return { stdout: config };
-			if (rest[0] === "rev-parse" && rest[1] === "--show-toplevel") return { stdout: `${cwd}\n` };
+			// The discovery read also asks whether the directory lies inside the work tree.
+			if (rest[0] === "rev-parse" && rest[1] === "--show-toplevel") {
+				return { stdout: rest.includes("--is-inside-work-tree") ? `${cwd}\ntrue\n` : `${cwd}\n` };
+			}
 			if (rest[0] === "config" && rest[1] === "--file") return gitmodules === "" ? { exit: 1 } : { stdout: gitmodules };
 			return { stdout: SHA };
 		};
@@ -522,6 +525,7 @@ describe("untrusted-repository mode", () => {
 		"protocol.ext.allow=never",
 		"protocol.fd.allow=never",
 		"log.showSignature=false",
+		"submodule.recurse=false",
 	];
 
 	it.effect("off by default: the member's argv is spawned as built, with no discovery read", () =>
@@ -570,6 +574,9 @@ describe("untrusted-repository mode", () => {
 				// gpg programs: the global value, or git's default
 				"gpg.program=/usr/local/bin/gpg",
 				"gpg.ssh.program=ssh-keygen",
+				// every submodule's update pinned to a mode: nothing sets one, so git's default
+				"submodule.Docs.update=checkout",
+				"submodule.docs.update=checkout",
 				"diff.ignoreSubmodules=dirty",
 				// both submodule names, the .gitmodules `none` raised to dirty
 				"submodule.Docs.ignore=dirty",
@@ -589,6 +596,55 @@ describe("untrusted-repository mode", () => {
 			const applied = overrides(seen.find((args) => args.includes("--verify")) ?? []);
 			assert.include(applied, "diff.ignoreSubmodules=all");
 			assert.include(applied, "submodule.m.ignore=all");
+		}),
+	);
+
+	it.effect("submodule.<name>.update keeps a mode, never a ! command, on reads and writes alike", () =>
+		Effect.gen(function* () {
+			const config = [
+				["local", "submodule.evil.update\n!touch pwned"],
+				["global", "submodule.mine.update\nrebase"],
+				["local", "submodule.mine.update\n!touch pwned"],
+				["local", "submodule.off.update\nnone"],
+				["global", "submodule.ours.update\n!my-own-command"],
+			]
+				.map(([scope, record]) => `${scope}\0${record}\0`)
+				.join("");
+			const expected = [
+				// the repository's command goes to git's default
+				"submodule.evil.update=checkout",
+				// the user's mode beats the repository's command
+				"submodule.mine.update=rebase",
+				// a mode the repository sets is kept
+				"submodule.off.update=none",
+				// a command is never kept, even the user's own
+				"submodule.ours.update=checkout",
+				// a mode .gitmodules sets is kept
+				"submodule.mods.update=merge",
+			];
+			for (const member of [(git: GitShape) => git.revParse(cwd, "HEAD"), (git: GitShape) => git.add(cwd, ["f"])]) {
+				const seen: Array<ReadonlyArray<string>> = [];
+				yield* run(untrusted(call(member)), discover(seen, config, `submodule.mods.update\nmerge\0`));
+				const applied = overrides(seen.at(-1) ?? []);
+				assert.includeMembers(applied, expected);
+				assert.isUndefined(applied.find((pair) => pair.includes("update=!")));
+			}
+		}),
+	);
+
+	it.effect("a work tree that does not contain the directory refuses the call, spawning no member", () =>
+		Effect.gen(function* () {
+			const seen: Array<ReadonlyArray<string>> = [];
+			const error = yield* Effect.flip(
+				run(untrusted(call((git) => git.add(cwd, ["f"]))), (args) => {
+					seen.push(args);
+					return args.includes("--is-inside-work-tree") ? { stdout: "/elsewhere\nfalse\n" } : discover([])(args);
+				}),
+			);
+			assert.instanceOf(error, GitCommandError);
+			assert.strictEqual(error._tag === "GitCommandError" ? error.kind : undefined, "refused");
+			assert.include(error.detail ?? "", "/elsewhere");
+			assert.isUndefined(seen.find((args) => args.includes("add")));
 		}),
 	);
 
@@ -632,7 +688,8 @@ describe("untrusted-repository mode", () => {
 				[1, "filter.a=b.smudge", ""],
 				[2, "filter.a=b.process", ""],
 				[3, "filter.a=b.required", "false"],
-				[4, "submodule.c=d.ignore", "dirty"],
+				[4, "submodule.c=d.update", "checkout"],
+				[5, "submodule.c=d.ignore", "dirty"],
 			]);
 			// The discovery reads run under the fixed overrides alone.
 			for (const { env } of seen.filter((entry) => entry !== member)) assert.isUndefined(env.GIT_CONFIG_COUNT);
@@ -656,7 +713,8 @@ describe("untrusted-repository mode", () => {
 			assert.deepStrictEqual(countEntries(member?.env ?? {}), [
 				[0, "http.extraHeader", "x"],
 				[1, "user.name", "me"],
-				[2, "submodule.c=d.ignore", "dirty"],
+				[2, "submodule.c=d.update", "checkout"],
+				[3, "submodule.c=d.ignore", "dirty"],
 			]);
 		}),
 	);
@@ -675,7 +733,10 @@ describe("untrusted-repository mode", () => {
 			);
 			const member = seen.at(-1);
 			assert.deepStrictEqual(member?.args.slice(-1), ["--show-toplevel"]);
-			assert.deepStrictEqual(countEntries(member?.env ?? {}), [[0, "submodule.c=d.ignore", "dirty"]]);
+			assert.deepStrictEqual(countEntries(member?.env ?? {}), [
+				[0, "submodule.c=d.update", "checkout"],
+				[1, "submodule.c=d.ignore", "dirty"],
+			]);
 			// The rest of the repository environment is still removed.
 			assert.isTrue("GIT_DIR" in (member?.env ?? {}));
 			assert.isUndefined(member?.env.GIT_DIR);

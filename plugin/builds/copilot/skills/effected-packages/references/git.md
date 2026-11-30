@@ -149,14 +149,24 @@ its own list. It is a copy; changing it changes nothing the service does.
   sandbox. `true` re-reads what it needs before every spawn;
   `{ reuse: "scope" }` reads it once per scope (below); `false` or absent is
   off. Once on, a nested scope cannot switch it off. Before each spawn `Git`
-  reads the merged config with its scopes and the work tree's `.gitmodules`,
-  then puts `-c` overrides in front of the argv plus `GIT_OPTIONAL_LOCKS=0`.
+  reads the work tree's root, the merged config with its scopes and the work
+  tree's `.gitmodules`, then puts `-c` overrides in front of the argv plus
+  `GIT_OPTIONAL_LOCKS=0`.
   Which overrides depends on the member's tier — the members whose TSDoc
   opens `Mutating:` are the writes:
   - **Every member, read or write, gets**: `core.fsmonitor=false`;
     `core.hooksPath=/dev/null` (no hook runs, `reference-transaction` on a
     fetch or merge and `post-merge` included); `protocol.ext.allow=never` and
-    `protocol.fd.allow=never`; `log.showSignature=false`; for each filter
+    `protocol.fd.allow=never`; `log.showSignature=false`;
+    `submodule.recurse=false` (a repository-set `true` makes `checkout`,
+    `reset`, `restore`, `pull` and `push` recurse into each submodule, where
+    the submodule's own config, such as a smudge filter, runs; a
+    `recurseSubmodules` you pass still wins); `submodule.<name>.update` for
+    every submodule the config or `.gitmodules` names, pinned to a mode (the
+    value git would use when it is `checkout`, `rebase`, `merge` or `none`,
+    else yours when that is a mode, else `checkout`), because git refuses the
+    `!command` form only from `.gitmodules` and `submoduleUpdate` runs one set
+    in the repository's own config; for each filter
     driver the repository's own (`local`/`worktree`, includes counted) config
     defines, its `clean`/`smudge`/`process` put back to YOUR config's value
     or emptied and `required` to yours or `false`; a repository-set
@@ -190,7 +200,7 @@ its own list. It is a copy; changing it changes nothing the service does.
     `remoteUrl`, `version`) and the network reads `lsRemote` and
     `remoteHead`.
   - **Writes get the write-safe subset**: every override above except the
-    submodule pins, because a commit or a stash must see a submodule's
+    submodule `ignore` pins, because a commit or a stash must see a submodule's
     changes. A driver YOUR global or system config defines (git-lfs
     installed globally) keeps your commands, so `add`, `commit`, `checkout`
     and a fast-forward still filter. **A driver only the repository's config
@@ -206,8 +216,9 @@ its own list. It is a copy; changing it changes nothing the service does.
     command runs, in batch mode, on an ssh remote; a `GIT_SSH_COMMAND` you
     set wins); merge drivers, `core.editor`/`sequence.editor`, `diff.external`
     and textconv on a write that diffs; the configuration of a submodule a
-    write recurses into (`submoduleUpdate`, `submoduleForeach`, a `fetch` or
-    `pull` you passed a recursing `recurseSubmodules` — only the
+    write recurses into because you asked it to (`submoduleUpdate`,
+    `submoduleForeach`, a `fetch` or `pull` you passed a recursing
+    `recurseSubmodules` — only the
     superproject's config is read, though the fixed pins reach every child
     git); the address `submoduleUpdate` with `init` clones a submodule from
     (`submodule.<name>.url` in the superproject's config, which the
@@ -217,13 +228,24 @@ its own list. It is a copy; changing it changes nothing the service does.
     `lfsInstall`/`lfsFetch`'s git-lfs; an inherited `GIT_ALLOW_PROTOCOL` or
     `GIT_CONFIG_PARAMETERS`; a config changed between its read and the
     command; and `safe.directory` and system config, left alone.
+  - **A moved work tree is refused**: a repository's own `core.worktree`
+    moves its work tree anywhere, and git reads it before any `-c` pin
+    applies, so a checkout or reset would write outside the directory you
+    named. Every member fails with a `GitCommandError` of `kind: "refused"`,
+    running nothing, when its directory does not lie inside the work tree
+    git found (`rev-parse --is-inside-work-tree` answers `false`). A
+    subdirectory is inside, and so is a submodule's checkout, whose gitdir
+    sets `core.worktree` back at it; a directory with no work tree is not
+    refused. A member run inside a gitdir (`.git/modules/<name>`) is, and so
+    is one under a `GIT_WORK_TREE` of yours that does not hold its directory.
 
   A filter driver or submodule whose key holds `=` (`[filter "a=b"]`) is
   covered too: `-c` splits at the first `=`, so the mode writes that key as a
   `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>` entry
   appended after the entries already in force, so it wins and yours survive;
   both routes reach the git processes git starts itself. **Cost:** with
-  `true`, up to three local discovery reads (`rev-parse --show-toplevel`, the
+  `true`, up to three local discovery reads (`rev-parse --show-toplevel
+  --is-inside-work-tree`, the
   config with its scopes, the root's `.gitmodules`) precede every spawn,
   re-read each time so a changed config is never trusted; a failed discovery
   read fails the spawn it guards, closed. Measured on okfit's
@@ -265,7 +287,7 @@ const inspect = (checkout: string) =>
  }).pipe(Git.withRunOptions({ untrusted: true, unset: ["GIT_DIR", "GIT_INDEX_FILE"] }));
 ```
 
-- **`GitCommand`** — 96 pure, `cwd`-less constructors returning `GitInvocation`
+- **`GitCommand`** — 97 pure, `cwd`-less constructors returning `GitInvocation`
   values (a core `ChildProcess.StandardCommand`, `redactedArgs`, and `scrub`,
   a closure masking the argv's exact secrets in any text — a closure so the raw
   secrets are no enumerable field a serializer could surface), inspectable

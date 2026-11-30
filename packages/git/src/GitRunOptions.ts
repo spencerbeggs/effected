@@ -46,18 +46,21 @@ export interface GitRunOptions {
 	readonly unset?: ReadonlyArray<string>;
 	/**
 	 * Untrusted-repository mode: neutralise the commands a repository's own
-	 * configuration can make git run, for members run inside a directory whose
-	 * content (its `.git` included) is not trusted. Read-only members get the
-	 * full set; mutating members (the ones whose TSDoc opens `Mutating:`) get a
-	 * write-safe subset that keeps what a write needs. `true` re-reads what the
+	 * configuration can make git run, and refuse a repository whose
+	 * configuration moves its work tree away from the directory you named, for
+	 * members run inside a directory whose content (its `.git` included) is not
+	 * trusted. Read-only members get the full set; mutating members (the ones
+	 * whose TSDoc opens `Mutating:`) get a write-safe subset that keeps what a
+	 * write needs. `true` re-reads what the
 	 * mode needs before every spawn; `{ reuse: "scope" }` reads it once per
 	 * `Git.withRunOptions` scope and repository (see "Reuse within one scope"
 	 * below); `false` or absent leaves it off.
 	 *
 	 * @remarks
-	 * **What it does.** Before each spawn, `Git` reads the merged configuration
-	 * with its scopes (`git config --list --show-scope`) and the working tree's
-	 * `.gitmodules`, then runs the command with overrides, plus
+	 * **What it does.** Before each spawn, `Git` reads the work tree's root
+	 * (`git rev-parse --show-toplevel --is-inside-work-tree`), the merged
+	 * configuration with its scopes (`git config --list --show-scope`) and the
+	 * working tree's `.gitmodules`, then runs the command with overrides, plus
 	 * `GIT_OPTIONAL_LOCKS=0` (no index refresh written into the repository).
 	 * Each config override is a `-c` pair placed in front of the command's
 	 * argv, except a key whose name holds `=` (a filter driver or submodule
@@ -78,6 +81,20 @@ export interface GitRunOptions {
 	 *   transport runs its URL as a command; `fd::` speaks over inherited
 	 *   descriptors); `log.showSignature=false` (verification runs the gpg
 	 *   program on every `git log`);
+	 * - `submodule.recurse=false` (a repository that sets it `true` makes
+	 *   `checkout`, `reset`, `restore`, `pull` and `push` recurse into every
+	 *   submodule, running git there under the submodule's own configuration,
+	 *   `.git/modules/<name>/config`, which the mode does not read: its smudge
+	 *   filter runs on the checkout). A recursion flag a member passes because
+	 *   you asked for it (`recurseSubmodules`) still wins; a `true` in your own
+	 *   config does not survive the pin;
+	 * - for every submodule the config or `.gitmodules` names,
+	 *   `submodule.<name>.update` pinned to a mode: the value git would use
+	 *   when it is `checkout`, `rebase`, `merge` or `none`, else your own
+	 *   (system, global or command-line) value when that is a mode, else
+	 *   `checkout`. git refuses the `!command` form only from `.gitmodules`; set
+	 *   in the repository's own config, `submoduleUpdate` runs the command
+	 *   through the shell. A `!command` is never kept, your own included;
 	 * - for each filter driver the repository's own config (`local` or
 	 *   `worktree` scope, files it includes counted) defines: its `clean`,
 	 *   `smudge` and `process` commands are put back to the value your own
@@ -124,6 +141,22 @@ export interface GitRunOptions {
 	 * inside its working tree are not. Mutating members leave these alone: a
 	 * commit or a stash must see a submodule's changes.
 	 *
+	 * **A moved work tree is refused.** A repository's `core.worktree` (in its
+	 * own config, or a file that config includes) moves its work tree anywhere,
+	 * and git reads it while it sets the repository up, before any `-c` pin
+	 * applies, so a checkout, a reset or a restore would write into a directory
+	 * you never named. Every member, read or write, fails with a
+	 * `GitCommandError` of `kind: "refused"` (its `detail` names the work tree
+	 * git found), running nothing else, when the directory it was given does
+	 * not lie inside the work tree. A subdirectory of the checkout is inside;
+	 * so is a submodule's checkout, whose gitdir (`.git/modules/<name>`) sets
+	 * `core.worktree` back at that checkout. A directory with no work tree (not
+	 * a repository, a bare repository, a `.git` directory) is not refused: the
+	 * member reports that itself. Two setups of your own are refused too: a
+	 * `GIT_WORK_TREE` you pass in `env` naming a directory that does not hold
+	 * the one the member runs in, and a member run inside a gitdir
+	 * (`.git/modules/<name>`) rather than its checkout.
+	 *
 	 * **What it covers.** Every member. The read set reaches the local read
 	 * members (`status`, `workTreeState`, `unstagedChanges`, `stagedChanges`,
 	 * `untrackedFiles`, `ignoredFiles`, `workingChanges`, `diffFile`, `changedFiles`,
@@ -156,11 +189,14 @@ export interface GitRunOptions {
 	 * - merge drivers (`merge.<driver>.driver`), `core.editor` and
 	 *   `sequence.editor` (no member opens an editor), `diff.external` and
 	 *   textconv on a write that diffs;
-	 * - the configuration of a submodule a write recurses into (`submoduleUpdate`,
-	 *   `submoduleForeach`, and `fetch` or `pull` passed a recursing
-	 *   `recurseSubmodules`): the mode reads the superproject's config only, so
-	 *   a submodule's own filters, programs and remotes apply there (the fixed
-	 *   pins still reach it: they travel to every child git);
+	 * - the configuration of a submodule a write recurses into because you
+	 *   asked it to (`submoduleUpdate`, `submoduleForeach`, and `fetch` or
+	 *   `pull` passed a recursing `recurseSubmodules`): the mode reads the
+	 *   superproject's config only, so a submodule's own filters, programs and
+	 *   remotes apply there (the fixed pins still reach it: they travel to every
+	 *   child git). No member recurses on the repository's say-so: the
+	 *   `submodule.recurse` pin and `--no-recurse-submodules` on a fetch close
+	 *   that;
 	 * - the address `submoduleUpdate` with `init` clones a submodule from: git
 	 *   reads `submodule.<name>.url` from the superproject's config, which
 	 *   `submoduleInit` copies from `.gitmodules` and the repository can
@@ -200,7 +236,8 @@ export interface GitRunOptions {
 	 *
 	 * **Cost.** By default each spawn is preceded by up to three local
 	 * discovery reads: the configuration with its scopes,
-	 * `rev-parse --show-toplevel`, and the work tree root's `.gitmodules`.
+	 * `rev-parse --show-toplevel --is-inside-work-tree`, and the work tree
+	 * root's `.gitmodules`.
 	 * They are re-read for every spawn, with no cache, so a configuration that
 	 * changed since the last call is never trusted; a discovery read that
 	 * fails fails the spawn it guards, closed. Measured on okfit's
@@ -212,10 +249,10 @@ export interface GitRunOptions {
 	 * mode on exactly as `true` does, and reads the discovery results once per
 	 * `Git.withRunOptions` scope and repository root, reusing them for every
 	 * later spawn in that scope. Each new working directory still costs one
-	 * `rev-parse --show-toplevel`, which finds its root; directories in one
-	 * repository share an entry, and two repositories never do. It is opt-in
-	 * because the cache trusts the configuration read at its first spawn for
-	 * the rest of the scope: a repository whose config or `.gitmodules`
+	 * `rev-parse --show-toplevel --is-inside-work-tree`, which finds its root;
+	 * directories in one repository share an entry, and two repositories never
+	 * do. It is opt-in because the cache trusts the configuration read at its
+	 * first spawn for the rest of the scope: a repository whose config or `.gitmodules`
 	 * changes during the scope, through anything other than a `Git` member, is
 	 * not covered. Keep the scope as short as one command.
 	 *
