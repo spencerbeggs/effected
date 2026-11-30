@@ -14,6 +14,7 @@
 | `AtomicFileConfineOptions` | Interface | Options for `AtomicFile.checkConfined`: the confinement half of `AtomicFileOptions`. | |
 | `AtomicFileConfinement` | TypeAlias | The answer of `AtomicFile.checkConfined` and `AtomicFile.checkReadable`: the write or read would act on `path`, or it would be refused. `checkReadable` under `links: "resolve"` has a third answer for an absent target, `AtomicFileAbsent`. | |
 | `AtomicFileGoneError` | Class | `AtomicFile.(update:1)` found no file to update. | update target absent without mayCreate, or removed before the rename, a deleted file is never recreated |
+| `AtomicFileLockConflictError` | Class | `AtomicFile.(update:1)` found an entry at the lock path that is not a lock file: a directory, a symbolic link, a FIFO or any other kind of entry. | lock path holds a directory, symlink or fifo instead of a lock file, update refused, cannot take the lock |
 | `AtomicFileLockOptions` | Interface | Options for the lock `AtomicFile.(update:1)` holds while it reads, transforms and writes. | |
 | `AtomicFileLockedError` | Class | `AtomicFile.(update:1)` could not take its lock: another writer held it for the whole wait. | update lock held by another writer for the whole wait, lock file left by a dead process, stale lock |
 | `AtomicFileOptions` | Interface | Options for `AtomicFile.write`. | replace a symlink atomically, follow or replace a symlinked target, untrusted checkout |
@@ -22,6 +23,10 @@
 | `AtomicFileReadRefusalReason` | TypeAlias | Why a confined read is refused, as `AtomicFile.checkReadable` reports it: every `AtomicFileRefusalReason`, which the default read rule shares with the write, and one of its own. | |
 | `AtomicFileReadableOptions` | Interface | Options for `AtomicFile.checkReadable`: `AtomicFileReadOptions` with the root required. | |
 | `AtomicFileRefusalReason` | TypeAlias | Why a confined write is refused, as `AtomicFile.checkConfined` reports it. | |
+| `AtomicFileStepError` | Class | A filesystem call inside `AtomicFile.(update:1)` failed: `operation` says which step, `cause` is the `PlatformError` it failed with, unchanged. | which update step failed, lock read or write, the platform error behind an atomic update failure |
 | `AtomicFileText` | Interface | The answer of `AtomicFile.readText`: a file's text exactly as on disk. | |
-| `AtomicFileUpdateError` | TypeAlias | Every failure of `AtomicFile.(update:1)` apart from the transform's own: a `PlatformError` from the read, the lock or the write (a confinement refusal included), or one of the three update errors. | |
+| `AtomicFileUpdateCreateOptions` | Interface | Options for the form of `AtomicFile.(update:2)` that may create the file: `mayCreate: true`, so the transform receives the text as an `Option`. | |
+| `AtomicFileUpdateError` | TypeAlias | Every failure of `AtomicFile.(update:1)` apart from the transform's own: an `AtomicFileStepError` for a filesystem failure in the lock, the read or the write (a confinement refusal included), or one of the four update errors. | |
+| `AtomicFileUpdateExistingOptions` | Interface | Options for the form of `AtomicFile.(update:1)` that updates an existing file: `mayCreate` unset or `false`, so the transform receives the text as a `string`. | |
 | `AtomicFileUpdateOptions` | Interface | Options for `AtomicFile.(update:1)`. | |
+| `AtomicFileUpdateStep` | TypeAlias | The step of `AtomicFile.(update:1)` a filesystem failure happened in. | |

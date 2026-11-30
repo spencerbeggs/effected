@@ -37,6 +37,7 @@
 | `GitFixture` | Class | Test tooling for code that drives git against a remote: an isolated git environment, the `GitRunOptions` and layer that hand it to `Git`'s live layer, and `makeRemote`, a seeded bare repository reached over `file://`. | from `@effected/git/testing` — test git against a local file remote, isolated git environment, seeded bare repository, record every git spawn argv and config via trace2, record git member calls, assert member not called, inject faults into one git member, keep tests off the network with only the file transport allowed |
 | `GitFixtureError` | Class | A fixture git process or filesystem step failed. | from `@effected/git/testing` — git test fixture setup failed, git or io failure, empty commit push naming branch, unreadable trace |
 | `GitFixtureOptions` | Interface | Options for `GitFixture.runOptionsWith`. | from `@effected/git/testing` |
+| `GitIgnoreSubmodules` | TypeAlias | How far `git status` and the working-tree diff look into a submodule, as git's `--ignore-submodules=<when>`: `"none"` reports a submodule whose checkout moved or whose working tree holds changes or untracked files, `"untracked"` leaves its untracked files out, `"dirty"` reports only a moved checkout (a commit other than the one recorded), and `"all"` reports nothing about submodules at all. | |
 | `GitInvocation` | Interface | A pure `git` invocation: the spawnable command plus the diagnostic argv the error taxonomy is allowed to persist. | |
 | `GitLocateOptions` | Interface | Options for the repository-locating reads (`Git.repoRoot`, `Git.commonDir`, `Git.gitDir` and `Git.treeIdentity`) and for `Git.diffFile`. | |
 | `GitRecorder` | Interface | A call trace over a `Git` service, built by `GitFixture.recorder`: every member wrapped so that each call appends one `GitCall` when its effect runs, then runs the member it wraps. | from `@effected/git/testing` — record git member calls, assert a member was not called, recording git test double |
@@ -52,6 +53,7 @@
 | `GitRemoteLocalOptions` | Interface | Options for `GitRemote.sameLocal`. | |
 | `GitRemoteParseIdentityOptions` | Interface | Options for `GitRemote.parseIdentity`. | |
 | `GitRemotePath` | Class | A remote that is a filesystem path: no `:`, or a `/` before the first `:` (`/srv/repo.git`, `../sibling.git`, `./a:b`, `owner/name`). | a remote given as a filesystem path |
+| `GitRemoteResolveOptions` | Interface | Options for `GitRemote.resolveLocalPath`. | |
 | `GitRemoteScp` | Class | A remote in git's scp-like form: `[<user>@]<host>:<path>` (`git@github.com:o/n.git`). Git reads an address as this form when a `:` comes before any `/`. | a remote in scp-like user at host colon path form |
 | `GitRemoteTransport` | Class | A remote routed through a named remote helper: `<transport>::<address>` (`persistent::https://host/r`, `ext::ssh host %S`). git runs `git-remote-<transport>` and hands it `address`. | a remote routed through a transport helper, double-colon address |
 | `GitRemoteUrl` | Class | A remote in URL form: `<scheme>://[<user>[:<password>]@]<host>[:<port>]<path>` (`https://github.com/o/n.git`, `ssh://git@host:22/o/n`, `file:///srv/r.git`). | a remote in url form with scheme, credentials, host, port and path |
@@ -90,6 +92,7 @@
 | `TreeRelation` | TypeAlias | How two working trees relate: the same tree, two worktrees of one repository, or two repositories. | |
 | `UnknownRefError` | Class | `ref` does not resolve to an object in the repository at `cwd`. | a ref or ref range does not resolve to an object in the repository |
 | `UpstreamBranch` | Class | The current branch's upstream, from `Git.upstream`. | the current branch's upstream remote and branch, gone when deleted |
+| `WorkTreeOperation` | TypeAlias | An operation a checkout can be stopped in, as `WorkTreeState`'s `operation` and `Git.operationInProgress` report it. | |
 | `WorkTreeState` | Class | Everything `Git.workTreeState` reads from one `git status --porcelain=v2 --branch`: where `HEAD` is, what it tracks, and whether the working tree holds changes. | is checkout safe to move, branch, head, upstream counts, dirty or untracked, merge or rebase in progress |
 | `WorkTreeUpstream` | Class | The upstream a working tree's branch tracks, from `Git.workTreeState`. | branch upstream short name with ahead behind counts, gone when deleted |
 | `WorktreeEntry` | Class | One working tree, from `git worktree list --porcelain`. | one working tree from git worktree list, path head branch detached bare locked prunable |
