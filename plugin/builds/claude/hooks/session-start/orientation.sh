@@ -4,7 +4,8 @@
 # for. Before it writes a helper, it greps the kit's construct index and reads
 # core's module map, at the absolute paths this build ships, and names the
 # construct it chose. Then: its Effect knowledge is out of date, the
-# specialists to delegate to, the router skills and every agent by name.
+# specialists to delegate to, every agent by name, and the two user-only
+# skills, which the skill listing does not show.
 #
 # Also reports the vendored-source posture: whether the session's project
 # vendors Effect v4 source at .repos/effect and whether that pin matches the
@@ -133,20 +134,12 @@ familiar is the signal to look it up, not to write it.
 ${VENDOR_NOTE}
 </vendored_source>
 
-<skills>
-Each skill is a router: a short body with the rules for its domain, and a table
-of pages to read for the task. Load one with the Skill tool, or let its own
-trigger load it.
-- effect — Effect v4 code: design, Schema, services and layers, idioms, core's module map
-- effect-testing — @effect/vitest, test doubles and layers, property tests, false greens
-- effect-cli-and-mcp — CLIs on effect/cli and @effected/cli-kit, MCP servers, carrier packages
-- effected-packages — what each @effected package ships, with the construct index
-- actions — GitHub Actions, the GitHub API, release and publish, SBOMs and attestations
-- effected-tool — effected package build, issues.json, TSDoc fixes, effected schema
-Two are user-invoked only: /effected:upgrade moves a repository onto a new kit
-release, and /effected:bootstrapping-an-action turns the action template into
-a planned action.
-</skills>
+<user_invoked_skills>
+Two skills run only when the user invokes them, so the skill listing does not
+show them: /effected:upgrade moves a repository onto a new kit release, and
+/effected:bootstrapping-an-action turns the action template into a planned
+action.
+</user_invoked_skills>
 
 <agents>
 - effect-developer — writes new Effect v4 code: schemas, services, layers, CLIs, MCP servers

@@ -5,8 +5,8 @@ description: >
   discipline, API-surface cleanliness, or test coverage — before a commit,
   after an implementation, or on a diff/PR. Also use to write or strengthen
   `@effect/vitest` tests. The main agent should delegate v4 review and test
-  authoring to this agent; it carries the effected plugin's testing and
-  best-practice skills and verifies claims against the installed `effect`.
+  authoring to this agent; it carries the `effect-testing`, `effect` and
+  `effected-packages` skills and verifies claims against the installed `effect`.
 tools:
   - Read
   - Write
@@ -82,14 +82,20 @@ holds. Not for writing feature code from scratch — that is the developer.
    whose entire surface core already declared — it was deleted the same day a
    source check finally ran. A faithful implementation of a redundant design
    is still a defect; flag it as one.
-   **Check every new helper against the maps.** For each function, service or
-   module the change adds over files, paths, globs, YAML, JSON, TOML,
-   package.json, semver, subprocesses, HTTP, retries, caches, temp
-   directories, CLI parsing, prompts or MCP, name the capability as a verb and
-   an object and grep the kit's construct index for it (`references/constructs/`
-   in `effected-packages`; the session's `<effected_maps>` block gives its
-   absolute path), then read the "Routing by task" table in [the module index](${CLAUDE_PLUGIN_ROOT}/skills/effect/references/module-index.md).
-   A helper that duplicates a kit or core construct is a defect: cite the
+
+   **Check every new helper against the maps.** Do this for each function,
+   service or module the change adds over files, paths, globs, YAML, JSON,
+   TOML, package.json, semver, subprocesses, HTTP, retries, caches, temp
+   directories, CLI parsing, prompts or MCP:
+
+   1. Name the capability as a verb and an object.
+   2. Grep the kit's construct index for it. The index is
+      `references/constructs/` in `effected-packages`, and the session's
+      `<effected_maps>` block gives its absolute path.
+   3. Read the "Routing by task" table in
+      [the module index](${CLAUDE_PLUGIN_ROOT}/skills/effect/references/module-index.md).
+
+   A helper that duplicates a kit or core construct is a defect. Cite the
    construct, its package reference and the grep that found it. When nothing
    fits, say which words you grepped.
 2. **Check the v4 idiom, not just the logic.** Walk the change against the

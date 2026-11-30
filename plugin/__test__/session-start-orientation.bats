@@ -12,7 +12,7 @@
 #   - each host's response shape (nested hookSpecificOutput on Claude Code, a
 #     flat additionalContext on Copilot), exactly one JSON object per run;
 #   - the briefing itself, byte-identical on both hosts but for each build's
-#     root, naming every router skill and agent on disk, with the do-not-guess block,
+#     root, naming every agent on disk and the user-only skills, with the do-not-guess block,
 #     no v3 migration framing, and a lookup ritual whose map paths resolve in
 #     the build that ran it;
 #   - the vendored-source posture for every branch, against the SESSION's
@@ -169,41 +169,32 @@ _project() {
 
 # --- the briefing's content -------------------------------------------------
 
-@test "the briefing names every model-invocable skill and lists no user-only one as a bullet, on both hosts" {
-	# Once every description fits the listing budget the briefing stops listing
-	# skills to make up for dropped ones: it names the routers, and the two
-	# user-only skills in a sentence, since a user-only skill costs the listing
-	# nothing and cannot load on its own trigger.
-	local host skill_dir skill found invocable
-	invocable=0
-	for skill_dir in "$PLUGIN_DIR"/skills/*/; do
-		grep -qx "disable-model-invocation: true" "$skill_dir/SKILL.md" || invocable=$((invocable + 1))
-	done
+@test "the briefing lists no router skill and names both user-only skills, on both hosts" {
+	# Every model-invocable description fits the listing budget, so the briefing
+	# no longer lists skills to make up for dropped descriptions. A user-only
+	# skill is not in the listing, so the briefing names it by its command.
+	local host skill_dir skill routers=0 user_only=0
 	for host in $HOSTS; do
 		_brief "$host" "$REPO_ROOT"
-		found=0
 		for skill_dir in "$PLUGIN_DIR"/skills/*/; do
 			skill="$(basename "$skill_dir")"
 			if grep -qx "disable-model-invocation: true" "$skill_dir/SKILL.md"; then
-				! grep -qF -- "- $skill " <<<"$ctx" || {
-					echo "$host: user-only skill listed as a bullet: $skill" >&2
-					return 1
-				}
 				grep -qF -- "/effected:$skill" <<<"$ctx" || {
 					echo "$host: user-only skill not named: $skill" >&2
 					return 1
 				}
-				continue
+				user_only=$((user_only + 1))
+			else
+				! grep -qE -- "^- $skill( |$)" <<<"$ctx" || {
+					echo "$host: router skill listed as a bullet: $skill" >&2
+					return 1
+				}
+				routers=$((routers + 1))
 			fi
-			grep -qF -- "- $skill " <<<"$ctx" || {
-				echo "$host: missing skill bullet: $skill" >&2
-				return 1
-			}
-			found=$((found + 1))
 		done
-		# Derived from the tree, never a hand-kept floor, and never vacuous.
-		[ "$found" -eq "$invocable" ] && [ "$invocable" -gt 0 ]
 	done
+	# Never vacuous: both kinds exist on disk.
+	[ "$routers" -gt 0 ] && [ "$user_only" -gt 0 ]
 }
 
 @test "the briefing names every agent on disk, on both hosts" {

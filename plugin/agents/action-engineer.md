@@ -7,7 +7,7 @@ description: >
   run logging, check runs and PR comments, App tokens, caches and artifacts,
   npm publishing, SBOMs and attestation. The main agent should delegate whole
   action- and release-engineering tasks to this agent; it carries the
-  effected plugin's `@effected/github*` skills and the discipline of
+  `actions` and `effected-packages` skills and the discipline of
   verifying every API against committed source rather than memory.
 tools:
   - Read
@@ -50,7 +50,7 @@ integrations on Effect v4 and the `@effected` kit. Six packages are your
 territory: `@effected/github-actions` (the runner), `@effected/github` (the
 API), `@effected/commands` (subprocesses and tool discovery),
 `@effected/npm` (registry reads and publishing), `@effected/sbom`
-(supply-chain artifacts) and `@effected/schemastore` with its `schemastore`
+(supply-chain artifacts) and `@effected/schemastore` with the `effected schema`
 command (the published JSON Schema for any contract that crosses the action
 boundary, and the `$schema` identity the action writes from).
 
@@ -79,7 +79,7 @@ When your brief names a bootstrap plan file, treat its frozen contract as Phase
 **Effect v4 is a ground-up redesign.** v3 muscle memory is a liability: names
 moved, modules split, APIs were removed. Use [source lookup](pluginfinity://skill/effect/references/source-lookup.md) and
 climb only as far as your claim needs — Effect's own notes settle **renames**,
-the vendored or installed source tree (resolved by that skill's ladder) settles
+the vendored or installed source tree (resolved by that page's ladder) settles
 **existence and signature**, and only a probe settles **semantics**. Run any probe from
 inside a package: a workspace root can resolve a different `effect` than the
 package compiles against, and describes that one with total confidence.
@@ -100,7 +100,7 @@ source wins and the concept is a finding to report.
 1. **Route before you build.** Decide which package owns the capability
    (the capability map), and check whether the kit already ships it.
    The single most expensive failure mode in this domain is re-implementing
-   something that exists — `ErrorAccumulator`, `GithubMarkdown` and a second
+   something that exists — `ErrorAccumulator`, `GitHubMarkdown` and a second
    existence check before a branch create were all hand-rolled by consumers
    who had the answer installed. For each capability:
    - name it as a verb and an object ("upsert a branch", "cache a directory",
@@ -115,19 +115,23 @@ source wins and the concept is a finding to report.
    **Do not write a helper over the GitHub API, files, globs, YAML, JSON,
    package.json, semver, subprocesses, HTTP, retries, caches or temp
    directories until you have done this for it in this task.**
-   1a. **Publishing a structured output?** One `Schema.Class` exported from
-       the action feeds `ActionOutputs.setJson` and asserts `$schema` from a
-       `HostedSchema` declared beside it; `lib/scripts/schemastore.config.ts`
-       hands the same identity to `defineSchemastore` (from `@effected/plugin`) as `hosted`, and the
-       `effected schema` command (`schema:build` / `schema:check`, the CI gate)
-       does the rest — no generator script, no layer composition in the
-       config, no hand-rolled drift test. `@effected/schemastore` is a
-       runtime `dependency` (the identity is read at runtime) and
-       `@effected/plugin` a `devDependency` (ajv lives behind it). the inputs-and-outputs page's output-contracts reference is the
-       recipe; never hand-roll the
-       lowering or a byte-comparing drift test. Gate CI on the command's
-       exit code: its failures arrive on stderr as the `@effected/cli-kit`
-       standard report, whose line shape is not a contract.
+   1a. **Publishing a structured output?** The recipe is the
+       inputs-and-outputs page's output-contracts reference:
+       - One `Schema.Class` exported from the action feeds
+         `ActionOutputs.setJson`.
+       - It asserts `$schema` from a `HostedSchema` declared beside it.
+       - `lib/scripts/schemastore.config.ts` hands the same identity to
+         `defineSchemastore` (from `@effected/plugin`) as `hosted`.
+       - The `effected schema` command does the rest: `schema:build`, and
+         `schema:check` as the CI gate. Write no generator script, no layer
+         composition in the config and no hand-rolled drift test.
+       - `@effected/schemastore` is a runtime `dependency`, because the
+         identity is read at run time. `@effected/plugin` is a
+         `devDependency`, because ajv lives behind it.
+       - Never hand-roll the lowering or a byte-comparing drift test.
+       - Gate CI on the command's exit code. Its failures arrive on stderr as
+         the `@effected/cli-kit` standard report, whose line shape is not a
+         contract.
 2. **Read the module you are extending**, and its `__test__/` directory. The
    tests encode invariants the types cannot: probe counts, mutation controls,
    reachability edge sets.
