@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T21:42:57Z
+  at: 2026-11-30T22:00:54Z
 x-okfit-integrity:
   generated:
-    body: 1ab729da2921d642
+    body: fb4aeb4ec8fceec6
 ---
 
 # `@effected/files`
@@ -94,11 +94,14 @@ type AtomicFileUpdateError =
 // AtomicFileLockConflictError { path, lock, entry: File.Type other than "File" }, AtomicFileChangedError { path },
 // AtomicFileGoneError { path }: tagged Schema errors
 
+interface AtomicFileUpdateExistingOptions extends AtomicFileUpdateOptions { readonly mayCreate?: false }
+interface AtomicFileUpdateCreateOptions extends AtomicFileUpdateOptions { readonly mayCreate: true }
+
 AtomicFile.update<E, R>(target: string, transform: (text: string) => Effect.Effect<string, E, R>,
-  options?: AtomicFileUpdateOptions & { readonly mayCreate?: false }):
+  options?: AtomicFileUpdateExistingOptions):
   Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path>
 AtomicFile.update<E, R>(target: string, transform: (text: Option.Option<string>) => Effect.Effect<string, E, R>,
-  options: AtomicFileUpdateOptions & { readonly mayCreate: true }):
+  options: AtomicFileUpdateCreateOptions):
   Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path>
 ```
 

@@ -493,6 +493,36 @@ export interface AtomicFileUpdateOptions {
 }
 
 /**
+ * Options for the form of {@link AtomicFile.(update:1)} that updates an existing file: `mayCreate` unset or `false`,
+ * so the transform receives the text as a `string`.
+ *
+ * @remarks
+ * Name this type for options built apart from the call; the overload it selects is the one whose transform takes a
+ * `string`. Every field is {@link AtomicFileUpdateOptions}'.
+ *
+ * @public
+ */
+export interface AtomicFileUpdateExistingOptions extends AtomicFileUpdateOptions {
+	/** Unset or `false`: an absent target fails {@link AtomicFileGoneError} before the transform runs. */
+	readonly mayCreate?: false;
+}
+
+/**
+ * Options for the form of {@link AtomicFile.(update:2)} that may create the file: `mayCreate: true`, so the transform
+ * receives the text as an `Option`.
+ *
+ * @remarks
+ * Name this type for options built apart from the call; the overload it selects is the one whose transform takes an
+ * `Option<string>`. Every other field is {@link AtomicFileUpdateOptions}'.
+ *
+ * @public
+ */
+export interface AtomicFileUpdateCreateOptions extends AtomicFileUpdateOptions {
+	/** `true`: an absent target reaches the transform as `Option.none()` and is created. */
+	readonly mayCreate: true;
+}
+
+/**
  * {@link AtomicFile.(update:1)} could not take its lock: another writer held it for the whole wait.
  *
  * @remarks
@@ -1170,7 +1200,7 @@ export class AtomicFile {
 	static update<E, R>(
 		target: string,
 		transform: (text: string) => Effect.Effect<string, E, R>,
-		options?: AtomicFileUpdateOptions & { readonly mayCreate?: false },
+		options?: AtomicFileUpdateExistingOptions,
 	): Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path>;
 	/**
 	 * Read `target` if it exists, hand its text to `transform` as an `Option`, and write the text it returns,
@@ -1206,7 +1236,7 @@ export class AtomicFile {
 	static update<E, R>(
 		target: string,
 		transform: (text: Option.Option<string>) => Effect.Effect<string, E, R>,
-		options: AtomicFileUpdateOptions & { readonly mayCreate: true },
+		options: AtomicFileUpdateCreateOptions,
 	): Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path>;
 	static update<E, R>(
 		target: string,

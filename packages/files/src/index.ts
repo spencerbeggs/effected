@@ -40,7 +40,9 @@ export {
 	type AtomicFileRefusalReason,
 	AtomicFileStepError,
 	type AtomicFileText,
+	type AtomicFileUpdateCreateOptions,
 	type AtomicFileUpdateError,
+	type AtomicFileUpdateExistingOptions,
 	type AtomicFileUpdateOptions,
 	type AtomicFileUpdateStep,
 } from "./AtomicFile.js";

@@ -7,7 +7,7 @@ import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Deferred, Effect, Fiber, FileSystem, Option, PlatformError } from "effect";
 import { TestClock } from "effect/testing";
-import type { AtomicFileUpdateOptions } from "../src/index.js";
+import type { AtomicFileUpdateCreateOptions, AtomicFileUpdateExistingOptions } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/work/config.json";
@@ -213,6 +213,24 @@ describe("AtomicFile.update", () => {
 		}).pipe(Effect.provide(seeded({ "/work/other": "" }))),
 	);
 
+	it.effect("options built apart from the call select their overload through the named types", () =>
+		Effect.gen(function* () {
+			// A bare object literal bound to a const widens nothing here, but a value typed as the shared
+			// AtomicFileUpdateOptions (mayCreate: boolean) matches neither overload: the named types are the fix.
+			const existing: AtomicFileUpdateExistingOptions = { lock: { timeout: "1 second" } };
+			const create: AtomicFileUpdateCreateOptions = { mayCreate: true };
+			yield* AtomicFile.update(TARGET, (text: string) => Effect.succeed(`${text}+`), existing);
+			yield* AtomicFile.update(
+				"/work/new.json",
+				(text: Option.Option<string>) => Effect.succeed(Option.getOrElse(text, () => "fresh")),
+				create,
+			);
+			const fs = yield* FileSystem.FileSystem;
+			assert.strictEqual(yield* fs.readFileString(TARGET), "0+");
+			assert.strictEqual(yield* fs.readFileString("/work/new.json"), "fresh");
+		}).pipe(Effect.provide(seeded({ [TARGET]: "0" }))),
+	);
+
 	it.effect("keeps a leading BOM through the transform", () =>
 		Effect.gen(function* () {
 			yield* AtomicFile.update(TARGET, (text) => Effect.succeed(text.replace("a", "b")));
@@ -244,7 +262,7 @@ const denied = (method: string, path: string) =>
 	PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method, pathOrDescriptor: path });
 
 /** Run an update that is expected to fail, returning its error. */
-const failed = (options?: AtomicFileUpdateOptions & { readonly mayCreate?: false }) =>
+const failed = (options?: AtomicFileUpdateExistingOptions) =>
 	AtomicFile.update(TARGET, (text) => Effect.succeed(`${text}!`), options).pipe(Effect.flip);
 
 // A filesystem failure says which step it came from, and keeps the PlatformError whole as its cause.
@@ -327,7 +345,7 @@ describe("AtomicFile.update failure steps", () => {
 // with one answer instead of waiting out the timeout. These run under it.effect's TestClock, which never advances on
 // its own: an update that waited would hang here, not pass.
 describe("AtomicFile.update: an entry at the lock path that is not a lock file", () => {
-	const conflictEntry = (options?: AtomicFileUpdateOptions & { readonly mayCreate?: false }) =>
+	const conflictEntry = (options?: AtomicFileUpdateExistingOptions) =>
 		Effect.gen(function* () {
 			const error = yield* failed(options);
 			assert.strictEqual(error._tag, "AtomicFileLockConflictError");
@@ -383,25 +401,15 @@ describe("AtomicFile.update: an entry at the lock path that is not a lock file",
 		),
 	);
 
-	it.effect("any other kind of entry (a FIFO) fails at once, named by its type", () =>
+	it.effect("any other kind of entry (a FIFO, a socket, a device) fails at once, named by its type", () =>
 		Effect.gen(function* () {
-			assert.strictEqual(yield* conflictEntry(), "FIFO");
-		}).pipe(
-			Effect.provide(
-				MemoryFileSystem.layerWithPath(
-					{ [TARGET]: "0", [LOCK]: "" },
-					{
-						// memfs seeds no FIFO: report the seeded file at the lock path as one.
-						faults: (base) => ({
-							lstat: (path) =>
-								path === LOCK
-									? Effect.map(base.lstat(path), (info) => ({ ...info, type: "FIFO" as const }))
-									: undefined,
-						}),
-					},
-				),
-			),
-		),
+			for (const entry of ["FIFO", "Socket", "CharacterDevice", "BlockDevice"] as const) {
+				const found = yield* conflictEntry().pipe(
+					Effect.provide(seeded({ [TARGET]: "0", [LOCK]: MemoryFileSystem.special(entry) })),
+				);
+				assert.strictEqual(found, entry);
+			}
+		}),
 	);
 
 	it.effect("a lock released between the create and the lstat is retried and taken", () =>
