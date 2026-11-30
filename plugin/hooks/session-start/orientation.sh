@@ -145,11 +145,9 @@ Effect v4:
 - effect-v4-schema — Schema classes, structs, optionality, checks, codecs, brands
 - effect-v4-services-layers — Context.Service, Layer composition, memoization
 - effect-v4-idioms — generators, typed errors, Result, Scope, fibers, Config
-- effect-v4-cli — effect/cli and @effected/cli-kit: output, exit codes, prompts, Ink
-- effect-v4-mcp — MCP servers on effect/ai and @effected/mcp-kit
+- effect-cli-and-mcp — CLIs on effect/cli and @effected/cli-kit, MCP servers, carrier packages
 - effect-v4-observability — logging, spans, metrics, OpenTelemetry at the edge
 - effect-v4-testing — @effect/vitest, test layers, property tests, false greens
-- design-patterns — proven architectures, such as one carrier package for several bins
 - hardening-a-parser-port — depth guards and typed failures for untrusted text
 - building-a-format-package — the shared shape of the jsonc/yaml/toml/markdown packages
 Building and publishing a kit package:

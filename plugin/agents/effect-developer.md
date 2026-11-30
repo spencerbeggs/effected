@@ -43,12 +43,9 @@ skills:
   - effect-v4-schema
   - effect-v4-services-layers
   - effect-v4-idioms
-  - effect-v4-cli
-  - effect-v4-mcp
   - effect-v4-testing
   - effect-v4-observability
   - hardening-a-parser-port
-  - design-patterns
 model: inherit
 color: blue
 ---
@@ -200,8 +197,9 @@ Walk the diff against this checklist:
   on a `@public` method signature. In repos that gate on API Extractor,
   suppress the synthesized `_base` forgotten-export in the build config for a
   zero-warning report. See the `effected-tool` skill's class-factory bases page.
-+ **Front ends**: `effect-v4-cli` for command-line programs, `effect-v4-mcp`
-  for MCP servers, `design-patterns` for a tool that ships more than one bin.
++ **Front ends**: for a command-line program, an MCP server or a tool that
+  ships more than one bin, load the `effect-cli-and-mcp` skill before you write
+  the front end.
   On `@effected/cli-kit`, an agent is never written an escape: paint through the
   theme (`CliTheme.forAudience`, `CliLog.status`), never by hand. Map a
   screen's answer with `CliUi.map`, load a live view lazily with

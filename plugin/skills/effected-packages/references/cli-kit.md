@@ -1,6 +1,6 @@
 # @effected/cli-kit
 
-Teaching skill: `effect-v4-cli`.
+Teaching skill: [CLIs](../../effect-cli-and-mcp/references/cli.md).
 
 The presentation boundary of a command-line program built on `effect/cli`: who the output is for (a person, an agent, a CI job), what the terminal can do, how output is themed and rendered for that audience, how a failure is reported and exits, how diagnostics stay apart from output, and when a run may prompt. **It is not a CLI framework and must never grow into one** — `effect/cli` owns argument parsing, flags, the command tree, help and core's `Prompt`. Boundary tier for the root: `effect` and `@effected/env` (detection), `@effected/glob` and `@effected/walker` (editor-link project discovery) are required peers, and three regular dependencies: `@effected/github-commands`, `@effected/kit` (for `MainOptions.distribution`) and `@effected/commands` (its `./node-sync` `ModuleResolution`, which `./ui`'s Ink loader imports lazily, only when a screen mounts) — and **no platform package, required or optional** (a `@effect/platform-node` edge would make the package unusable from Bun and Deno for no gain). `@effected/cli-kit/ui` adds `ink` (^8.0.0) and `react` (^19.3.0) as optional peers, loaded only when a screen mounts; the root never reaches it. Nothing in the kit may depend on `cli-kit` but an application (`@effected/cli`, the `effected` command, imports the boundary root and `./ui`) — it and `@effected/app` are siblings, not layers.
 
@@ -25,7 +25,7 @@ pnpm add ink react                  # only for @effected/cli-kit/ui
 pnpm add -D @types/react @types/node
 ```
 
-`@effected/env`, `@effected/walker` and `@effected/glob` are required peers of the root; `ink`, `react` and `@types/react` are optional peers for `./ui` only. A `.tsx` screen needs `"jsx": "react-jsx"` in its tsconfig (classic `"jsx": "react"` crashes at mount with `React is not defined`), and a module of your own that holds JSX or imports `ink` loads React whenever it loads — keep screens in their own modules and mount them with `CliUi.lazy` so `--agent` and CI runs never load React. Detail in `effect-v4-cli`'s `prompts-and-screens.md`.
+`@effected/env`, `@effected/walker` and `@effected/glob` are required peers of the root; `ink`, `react` and `@types/react` are optional peers for `./ui` only. A `.tsx` screen needs `"jsx": "react-jsx"` in its tsconfig (classic `"jsx": "react"` crashes at mount with `React is not defined`), and a module of your own that holds JSX or imports `ink` loads React whenever it loads — keep screens in their own modules and mount them with `CliUi.lazy` so `--agent` and CI runs never load React. Detail in [CLIs](../../effect-cli-and-mcp/references/cli.md)'s `prompts-and-screens.md`.
 
 ## Feature surface
 
@@ -68,7 +68,7 @@ pnpm add -D @types/react @types/node
 | `TestTerminal.make()` | driving core prompts in a test |
 | `CliUiTest.render`/`view`/`session`/`live` | driving a screen, a whole wizard (`session`, run forked, `next` per screen) or a live view with keys and reading its frames; `CliUiTest.serializer` for snapshots, registered with `snapshotSerializers: ["@effected/cli-kit/ui/testing/serializer"]`; a session's `transcript` shows what reached the terminal |
 
-The presentation layer and `./ui` are taught in depth in `effect-v4-cli` (`presentation.md`, `prompts-and-screens.md`, `live-view.md`, `testing-a-cli.md`); the API below is the boundary core those build on.
+The presentation layer and `./ui` are taught in depth in [CLIs](../../effect-cli-and-mcp/references/cli.md) (`presentation.md`, `prompts-and-screens.md`, `live-view.md`, `testing-a-cli.md`); the API below is the boundary core those build on.
 
 ## Core API
 

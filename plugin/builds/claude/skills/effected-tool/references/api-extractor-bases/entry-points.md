@@ -99,5 +99,5 @@ api-extractor model and no docs page** — all of that machinery reads a
 `.d.ts` that does not exist. It is also the one package shape a
 doc-model-driven enumerator (a construct index, a docs site) must exclude by
 its `exports` map (every key `"./package.json"`), or it reports the bin as a
-perpetually missing build. The `effect-v4-cli` skill covers the package shape
+perpetually missing build. The [CLIs](../../../effect-cli-and-mcp/references/cli.md) page covers the package shape
 itself.

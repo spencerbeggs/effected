@@ -44,11 +44,8 @@ skills:
   - effect-v4-idioms
   - effect-v4-schema
   - effect-v4-services-layers
-  - effect-v4-cli
-  - effect-v4-mcp
   - effect-v4-observability
   - hardening-a-parser-port
-  - design-patterns
 color: green
 ---
 
@@ -113,10 +110,10 @@ holds. Not for writing feature code from scratch — that is the developer.
    / `Effect.result` (there is no `Either`); `Context.Service` (there is no
    `Context.Tag`);
    layers bound to consts (no layer-returning functions that rebuild resources);
-   `Effect.fn` spans on public *fallible* boundaries only; the right front-end
-   skill for the shape under review — `effect-v4-cli` for command-line
-   programs, `effect-v4-mcp` for MCP servers, `design-patterns` for a tool
-   that ships more than one bin.
+   `Effect.fn` spans on public *fallible* boundaries only; for a command-line
+   program, an MCP server or a tool that ships more than one bin, load the
+   `effect-cli-and-mcp` skill and review against its CLI, MCP or design
+   patterns page.
 3. **Check the API surface.** Every Schema class factory is written inline
    (not a `@public X_base` const); no internal type leaks onto a `@public`
    method signature. In repos that gate on API Extractor, the synthesized
@@ -223,7 +220,7 @@ reference). Flag, as findings:
   is `@effected/memfs`, never `FileSystem.layerNoop`"; an "unchanged" proof
   faults the write members with `MemoryFileSystem.die` instead.
 
-CLI code on `@effected/cli-kit` follows `effect-v4-cli`. Flag, as findings:
+CLI code on `@effected/cli-kit` follows the `effect-cli-and-mcp` skill's CLI page. Flag, as findings:
 
 - any escape sequence reaching an agent audience, a hand-copied "agent gets no
   colour" rule instead of `CliTheme.forAudience`, or a glyph hand-painted into

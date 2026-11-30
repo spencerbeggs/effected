@@ -163,7 +163,7 @@ is the version the tool carries.
   `references/schemastore.md`.
 - Designing the Effect Schema itself (Class vs Struct, optionality, checks,
   `toJsonSchemaDocument` options) → `effect-v4-schema`.
-- Building a CLI on `effect/cli` → `effect-v4-cli`.
+- Building a CLI on `effect/cli` → [CLIs](../../effect-cli-and-mcp/references/cli.md).
 
 ## Additional resources
 

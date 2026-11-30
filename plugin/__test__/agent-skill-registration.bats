@@ -5,7 +5,7 @@
 # This exists because a presence check cannot catch a key in the wrong array.
 # The sibling roster test asserts the SessionStart briefing mentions every
 # skill; a skill listed under `tools:` instead of `skills:` would satisfy that
-# test while never being preloaded by the agent. `grep -q effect-v4-cli` is
+# test while never being preloaded by the agent. `grep -q effect-testing` is
 # true in both worlds. The assertion has to discriminate the KEY, so these
 # tests extract the `skills:` block specifically and search only inside it.
 
@@ -49,30 +49,12 @@ _tools_block() {
 	done
 }
 
-@test "effect-v4-cli is registered under skills, in both Effect agents" {
+@test "both Effect agents send a front-end task to the effect-cli-and-mcp skill" {
+	# The CLI, MCP and carrier pages sit behind one router that neither agent
+	# preloads: the body must name it, so a CLI or MCP dispatch loads it first.
 	for agent in effect-developer effect-reviewer; do
-		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effect-v4-cli" || {
-			echo "agent $agent does not list effect-v4-cli under skills:" >&2
-			return 1
-		}
-	done
-}
-
-@test "design-patterns is registered under skills, in both Effect agents" {
-	for agent in effect-developer effect-reviewer; do
-		_skills_block "$AGENTS/$agent.md" | grep -qx -- "design-patterns" || {
-			echo "agent $agent does not list design-patterns under skills:" >&2
-			return 1
-		}
-	done
-}
-
-@test "effect-v4-mcp is registered under skills, in both Effect agents" {
-	# An agent dispatched to build or review an MCP server must arrive with the
-	# MCP skill preloaded; a mention anywhere else in the file does not preload it.
-	for agent in effect-developer effect-reviewer; do
-		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effect-v4-mcp" || {
-			echo "agent $agent does not list effect-v4-mcp under skills:" >&2
+		grep -qF '`effect-cli-and-mcp` skill' "$AGENTS/$agent.md" || {
+			echo "agent $agent never names the effect-cli-and-mcp skill" >&2
 			return 1
 		}
 	done

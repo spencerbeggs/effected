@@ -115,7 +115,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "Path.ts:931",
 			"source": "effect:Path.ts",
 			"symbols": {
@@ -123,7 +123,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "FileSystem.ts:848",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -722,7 +722,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "cli/Flag.ts:62-452",
 			"source": "effect:cli/Flag.ts",
 			"symbols": {
@@ -731,7 +731,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "Argument.ts:64-310",
 			"source": "effect:cli/Argument.ts",
 			"symbols": {
@@ -740,7 +740,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "Prompt.ts:892-1446",
 			"source": "effect:cli/Prompt.ts",
 			"symbols": {
@@ -749,7 +749,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "GlobalFlag.ts:111,130",
 			"source": "effect:cli/GlobalFlag.ts",
 			"symbols": {
@@ -758,7 +758,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "cli/Flag.ts:82",
 			"source": "effect:cli/Flag.ts",
 			"symbols": {
@@ -766,7 +766,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "`:74`",
 			"source": "effect:cli/Flag.ts",
 			"symbols": {
@@ -775,7 +775,7 @@
 			"comment": true
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "cli/Param.ts:2249",
 			"source": "effect:cli/Param.ts",
 			"symbols": {
@@ -783,7 +783,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "effect/cli/Command.ts:411",
 			"source": "effect:cli/Command.ts",
 			"symbols": {
@@ -791,7 +791,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "Stdio.ts:166",
 			"source": "effect:Stdio.ts",
 			"symbols": {
@@ -799,7 +799,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "ChildProcess.ts:731,825,860,929,969",
 			"source": "effect:process/ChildProcess.ts",
 			"symbols": {
@@ -811,7 +811,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "ChildProcess.ts:478",
 			"source": "effect:process/ChildProcess.ts",
 			"symbols": {
@@ -819,7 +819,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "ChildProcessSpawner.ts:276",
 			"source": "effect:process/ChildProcessSpawner.ts",
 			"symbols": {
@@ -827,7 +827,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/exit-codes.md",
+			"file": "effect-cli-and-mcp/references/cli/exit-codes.md",
 			"anchor": "CliError.ts:157",
 			"source": "effect:cli/CliError.ts",
 			"symbols": {
@@ -835,7 +835,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/gotchas.md",
+			"file": "effect-cli-and-mcp/references/cli/gotchas.md",
 			"anchor": "cli/Command.ts:1697",
 			"source": "effect:cli/Command.ts",
 			"symbols": {
@@ -843,7 +843,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/gotchas.md",
+			"file": "effect-cli-and-mcp/references/cli/gotchas.md",
 			"anchor": "cli/Primitive.ts:525",
 			"source": "effect:cli/Primitive.ts",
 			"symbols": {
@@ -851,7 +851,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/gotchas.md",
+			"file": "effect-cli-and-mcp/references/cli/gotchas.md",
 			"anchor": "cli/Primitive.ts:516",
 			"source": "effect:cli/Primitive.ts",
 			"symbols": {
@@ -859,7 +859,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/gotchas.md",
+			"file": "effect-cli-and-mcp/references/cli/gotchas.md",
 			"anchor": "cli/GlobalFlag.ts:165,189,213,234,270",
 			"source": "effect:cli/GlobalFlag.ts",
 			"symbols": {
@@ -874,7 +874,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-cli/references/gotchas.md",
+			"file": "effect-cli-and-mcp/references/cli/gotchas.md",
 			"anchor": "Command.ts:1931",
 			"source": "effect:cli/Command.ts",
 			"symbols": {
@@ -1972,7 +1972,7 @@
 			"comment": true
 		},
 		{
-			"file": "effect-v4-cli/references/core-framework.md",
+			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
 			"anchor": "CommandLine.ts:60",
 			"source": "effect:process/CommandLine.ts",
 			"symbols": {
@@ -2320,7 +2320,7 @@
 	],
 	"ignore": [
 		{
-			"file": "effect-v4-cli/references/recipes.md",
+			"file": "effect-cli-and-mcp/references/cli/recipes.md",
 			"anchor": "index.ts:1",
 			"reason": "example scanner output (`index.ts:1:14 process process`), not a source citation"
 		},
