@@ -13,7 +13,7 @@ LINKS="$PLUGIN_ROOT/scripts/check-skill-links.mjs"
 
 # Routers that ship a generated index, and routers small enough to name every page in SKILL.md.
 INDEXED_ROUTERS="actions"
-SMALL_ROUTERS="effected-tool effect-cli-and-mcp"
+SMALL_ROUTERS="effected-tool effect-cli-and-mcp effect-testing"
 
 setup() {
 	export NODE_OPTIONS=

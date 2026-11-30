@@ -212,14 +212,14 @@ The mechanics live in `effect-v4-services-layers`; the house habits:
 ## Test organization
 
 The false-green catalogue and `@effect/vitest` mechanics live in
-`effect-v4-testing`; the house habits:
+[effect-testing](../effect-testing/SKILL.md); the house habits:
 
 - Tests in `__test__/`, never co-located: `*.test.ts` units at the top,
   `integration/*.int.test.ts`, `e2e/*.e2e.test.ts`. `it.effect` is the default
   mode.
 - **`assert.*` for new Effect tests in the kit and in repos that follow its
   style.** A repo with an established `expect` style keeps it: follow it, and do
-  not sweep existing tests (see `effect-v4-testing`).
+  not sweep existing tests (see [effect-testing](../effect-testing/SKILL.md)).
 - **Shared setup is one top-level `layer(...)((it) => {...})` per group** —
   not `Effect.provide` repeated per test body. Sanctioned deviation: when
   fixtures genuinely differ per test (different files on disk per case), a
@@ -263,7 +263,7 @@ Details in `effect-v4-observability`; the house numbers:
 
 - `effect-v4-schema` — Schema depth: Class-vs-Struct, optionality, make-vs-new, brands, and its house-style reference for Schema-specific patterns. Load it before you write or change a schema.
 - `effect-v4-services-layers` — the memoization discipline and layer mechanics. Load it before you compose layers.
-- `effect-v4-testing` — the false-green catalogue. Load it before you trust a green suite.
+- [effect-testing](../effect-testing/SKILL.md) — the false-green catalogue. Load it before you trust a green suite.
 - [class-factory bases and links](../effected-tool/references/api-extractor-bases.md) — the `_base` idiom and `{@link}` rules. Load it when the build reports an `ae-*` code.
 - `hardening-a-parser-port` — input hardening. Load it before a parser takes untrusted text.
 - `effected-packages` — what the kit ships. Load it before you write a capability the kit may own.

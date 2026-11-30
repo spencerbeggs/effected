@@ -127,7 +127,7 @@ zero `@effected/*` edges, zero `node:` imports.
   "spawn a subprocess".
 - `effect-v4-idioms`, `effect-v4-services-layers` — general v4 generator,
   error-handling and service/layer rules; nothing here repeats them.
-- `effect-v4-testing` — stub the spawner, not `Run` — `Run` is free
+- [effect-testing](../effect-testing/SKILL.md) — stub the spawner, not `Run` — `Run` is free
   functions, so there is nothing service-shaped to mock.
 - `effected-packages` — the full `@effected/commands` package profile.
 - [action caches and artifacts](../actions/references/cache-and-artifacts.md), [action state and secrets](../actions/references/state-and-secrets.md),

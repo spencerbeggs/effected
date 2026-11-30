@@ -1,6 +1,6 @@
 # Testing GitHub Actions, GitHub API and supply-chain code
 
-This is the domain companion to `effect-v4-testing`, which owns `it.effect`,
+This is the domain companion to [effect-testing](../../effect-testing/SKILL.md), which owns `it.effect`,
 `Effect.flip`/`.result`/`.exit`, `layer(...)` and its memoization trap,
 `TestClock`, property tests, the false-greens catalog, the structural-check
 anatomy, the two-latch concurrency rule, and the mutate-the-edges
@@ -148,7 +148,7 @@ Absence means unwired; a recorded error means *this route fails, and here is why
   volume (`options.faults`). Runner-file assertions run AFTER the action,
   so build the volume with `makeSync`/`makeHandle` and provide its pinned
   `handle.layer` — a fresh `layerWith` re-seeds per provide and the read-back
-  sees a volume nobody wrote to. Forms and traps → `effect-v4-testing`'s
+  sees a volume nobody wrote to. Forms and traps → [effect-testing](../../effect-testing/SKILL.md)'s
   `references/memfs.md`.
 - A layers test that asserts a runtime condition can regress silently;
   the discriminating form is a **compile-time** assertion that both the
@@ -172,7 +172,7 @@ failure surfaces at the point furthest from its cause.
 
 The deeper reason is that the existing passing suite **is** the characterization
 gate for the port, and a gate rewritten alongside the thing it gates is not a
-gate. `effect-v4-testing` documents TestClock-at-epoch as a false green in
+gate. [effect-testing](../../effect-testing/SKILL.md) documents TestClock-at-epoch as a false green in
 isolation; this is its sequencing consequence.
 
 Full process context: [designing an action](designing/porting.md).

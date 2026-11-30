@@ -118,7 +118,7 @@ mentioning `Redacted.value` must vanish under stripping, and a real call
 inside a line comment must survive. For the general anatomy of a
 structural source scan — why it needs a control asserting the set is
 non-empty, and how each failure mode maps to include vs. notInclude — see
-`effect-v4-testing`; this is only the one instance.
+[effect-testing](../../../effect-testing/SKILL.md); this is only the one instance.
 
 ## `Redaction`: the kit-wide policy, one level up
 

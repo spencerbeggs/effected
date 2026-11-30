@@ -2,7 +2,7 @@
 
 In-memory implementation of core Effect's `FileSystem` service: `MemoryFileSystem`, an isolated virtual POSIX volume — files, directories, symlinks, hard links, open descriptors, temporary resources, globbing, watching — behind the standard `FileSystem.FileSystem` key, plus the `@effected/memfs/node-sync` subpath. Pure tier: `effect` is the only peer, zero runtime dependencies, zero `@effected/*` edges, and the memory layers' `R` is `never`. It exists because a hand-rolled `FileSystem.layerNoop` stub answering unarranged reads with `""` caused a real silent-changeset-drop bug (effected#249).
 
-Choosing the form, seeding, faults and the traps that make a memfs test lie → `effect-v4-testing`'s `references/memfs.md`. This file is the surface.
+Choosing the form, seeding, faults and the traps that make a memfs test lie → [effect-testing](../../effect-testing/SKILL.md)'s `references/memfs.md`. This file is the surface.
 
 ## Import
 

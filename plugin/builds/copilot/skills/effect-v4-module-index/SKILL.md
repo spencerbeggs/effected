@@ -144,7 +144,7 @@ routes the kit. For patterns:
 [effect-v4-idioms](../effect-v4-idioms/SKILL.md) (errors, resources, fibers),
 [effect-v4-schema](../effect-v4-schema/SKILL.md) (everything Schema),
 [effect-v4-services-layers](../effect-v4-services-layers/SKILL.md)
-(Context/Layer discipline), [effect-v4-testing](../effect-v4-testing/SKILL.md)
+(Context/Layer discipline), [effect-testing](../effect-testing/SKILL.md)
 (the test idioms), [effect-v4-observability](../effect-v4-observability/SKILL.md)
 (spans/logs/metrics), [CLIs](../effect-cli-and-mcp/references/cli.md) (`cli`),
 [MCP servers](../effect-cli-and-mcp/references/mcp.md) (`ai`'s MCP server), and

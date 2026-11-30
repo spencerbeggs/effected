@@ -5,7 +5,7 @@ Cutting and publishing a release from Effect v4 spans three packages:
 decides what versions and tags a release needs, `@effected/github` cuts the
 tag and the release. General Effect v4 rules — service shapes, layer
 composition, `Schema.Class`, testing idioms — live in
-`effect-v4-services-layers`, `effect-v4-schema`, `effect-v4-testing`,
+`effect-v4-services-layers`, `effect-v4-schema`, [effect-testing](../../effect-testing/SKILL.md),
 `effected-packages`; this page states only what these packages do for a
 release pipeline.
 

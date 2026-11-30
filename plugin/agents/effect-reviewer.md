@@ -36,7 +36,7 @@ tools:
   - mcp__plugin_silk_savvy-mcp__workspace_info
 model: inherit
 skills:
-  - effect-v4-testing
+  - effect-testing
   - effect-v4-module-index
   - effected-packages
   - effect-v4-source-lookup
@@ -64,7 +64,7 @@ against the actual code, and verify any doubtful API against the installed
 ## Read first
 
 If your skills are not loaded, read `effect-v4-module-index`,
-`effected-packages`, `effect-v4-source-lookup` and `effect-v4-testing` first.
+`effected-packages`, `effect-v4-source-lookup` and `effect-testing` first.
 Read the others in the Skills list when the change reaches their territory.
 
 ## When to use this agent
@@ -191,7 +191,7 @@ Walk the diff against this checklist:
   that grow without bound.
 <!-- /pluginfinity:only -->
 
-## Test conventions (from `effect-v4-testing`)
+## Test conventions (from `effect-testing`)
 
 `@effect/vitest` with `it.effect` + `Effect.gen` as the default (never plain
 `it()` + `Effect.runSync`/`runPromise` for an Effect). Assert typed errors with
@@ -202,7 +202,7 @@ There is no `it.scoped` — scoped effects run under `it.effect`. Test
 utilities (`TestClock`, `TestConsole`) import from `effect/testing`. Construct via
 `X.make`, tests in `__test__/`.
 
-Filesystem doubles are `@effected/memfs` (effect-v4-testing's memfs
+Filesystem doubles are `@effected/memfs` (effect-testing's memfs
 reference). Flag, as findings:
 
 - a hand-written `readdir`/`stat`/`readFile` adapter over a memfs volume or a

@@ -5,7 +5,7 @@ the resource services (`GitBranch`, `PullRequest`, `GitHubIssue`, …) that
 turn raw endpoints into domain operations. General Effect v4 rules — service
 shapes, layer composition, memoization, `Schema.Class`, testing idioms —
 live in `effect-v4-services-layers`, `effect-v4-schema`, `effect-v4-idioms`,
-`effect-v4-testing`; this page states only what `@effected/github` does
+[effect-testing](../../effect-testing/SKILL.md); this page states only what `@effected/github` does
 differently or as a worked instance.
 
 ## What you have

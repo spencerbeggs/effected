@@ -55,7 +55,7 @@ to know the *built artifact* behaves that way.
   which has no `node_modules`).
 - **Never name a probe `*.test.ts`**: one scratch test file with a load-time
   error fails the package's whole run (`✗ test suite failed to load`, exit 1 —
-  see `effect-v4-testing`).
+  see [effect-testing](../../effect-testing/SKILL.md)).
 
 ## Running a probe
 

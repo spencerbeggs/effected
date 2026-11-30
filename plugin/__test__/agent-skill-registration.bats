@@ -60,13 +60,13 @@ _tools_block() {
 	done
 }
 
-@test "effect-v4-testing is registered under skills, in both Effect agents" {
+@test "effect-testing is registered under skills, in both Effect agents" {
 	# The developer is told to prefer writing the test first, and a consumer may
 	# adopt with that agent alone; the testing skill's false-green catalogue has
 	# to arrive preloaded, not one Skill call away.
 	for agent in effect-developer effect-reviewer; do
-		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effect-v4-testing" || {
-			echo "agent $agent does not list effect-v4-testing under skills:" >&2
+		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effect-testing" || {
+			echo "agent $agent does not list effect-testing under skills:" >&2
 			return 1
 		}
 	done

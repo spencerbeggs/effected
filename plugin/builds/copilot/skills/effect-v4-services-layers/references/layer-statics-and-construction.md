@@ -38,7 +38,7 @@ false green:
 > The module throws **at import time** while **typechecking completely clean**.
 > The only signal is vitest reporting **`0 tests passed` with exit 0** for every
 > file that imports it. A suite that collects zero tests is not a passing suite.
-> The `effect-v4-testing` skill covers reading that signal.
+> The [effect-testing](../../effect-testing/SKILL.md) skill covers reading that signal.
 
 **A second trigger, which fires on a class *declaration* too: a static that reads
 a module-local `make` declared further down the file.** The rule above covers the

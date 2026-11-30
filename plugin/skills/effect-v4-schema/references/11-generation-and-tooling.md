@@ -789,7 +789,7 @@ Re-run with `{ replay: result.replay }` to reproduce the shrink path; a replay
 token is only promised to work on the same unstable release, so preserve an
 important counterexample as an explicit regression test rather than a token.
 Inside `@effect/vitest` the same string is the test's failure message — see
-`effect-v4-testing` for the runner's options and for the reporter that
+[effect-testing](../../effect-testing/SKILL.md) for the runner's options and for the reporter that
 compacts it.
 
 #### Integration with Synthetic Data Generation Tools

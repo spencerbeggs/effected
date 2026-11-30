@@ -43,7 +43,7 @@ skills:
   - effect-v4-schema
   - effect-v4-services-layers
   - effect-v4-idioms
-  - effect-v4-testing
+  - effect-testing
   - effect-v4-observability
   - hardening-a-parser-port
 model: inherit
@@ -217,7 +217,7 @@ Walk the diff against this checklist:
   store and app references.
 + **Filesystem doubles**: a filesystem double is `@effected/memfs`, never
   `FileSystem.layerNoop` or a hand-rolled port stub; pick the form from the
-  effect-v4-testing memfs reference (`layerWith` + `Volume` to assert inside
+  effect-testing memfs reference (`layerWith` + `Volume` to assert inside
   the program, `makeHandle`/`makeSync` and its pinned `layer` to assert after
   it, `options.faults` or `handle.withFaults` for failures).
 

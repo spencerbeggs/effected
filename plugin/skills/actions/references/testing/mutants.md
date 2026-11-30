@@ -3,7 +3,7 @@
 Load when: writing or reviewing a test that claims to guard one of these
 behaviors, and wanting the specific mutation that must turn it red. General
 mutate-the-edges discipline (baseline, mutate, watch red, revert, confirm
-against the baseline not an empty diff) is `effect-v4-testing`'s; these are
+against the baseline not an empty diff) is [effect-testing](../../../effect-testing/SKILL.md)'s; these are
 the domain instances, each written as a scenario a passing suite must
 actually catch.
 

@@ -202,7 +202,7 @@ Walk the diff against this checklist:
   new one is "would a real implementation legitimately answer this?", not "is
   it convenient".
 - **A filesystem double is `@effected/memfs`, never `FileSystem.layerNoop` or a
-  hand-rolled port stub**; pick the form from the effect-v4-testing memfs
+  hand-rolled port stub**; pick the form from the effect-testing memfs
   reference. Runner files (`ActionOutputs`/`ActionState` append with
   `flag: "a"`) need a real volume: build it with `makeSync`/`makeHandle`,
   provide its pinned `handle.layer`, and assert on `handle.volume` after the

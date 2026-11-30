@@ -30,5 +30,5 @@ and `Logger.map(logger, f)` post-processes an output.
 Because the route goes through the `Console` service, `TestConsole` captures it:
 `Effect.logInfo("hello")` under `Logger.layer([withConsoleLog(format)])` lands
 in `TestConsole.logLines` as `["Info: hello"]`, and the `withConsoleError` twin
-in `errorLines`. The `ConsoleRef` coupling `effect-v4-testing` warns about is
+in `errorLines`. The `ConsoleRef` coupling [effect-testing](../../effect-testing/SKILL.md) warns about is
 the same mechanism, and here it works for you.

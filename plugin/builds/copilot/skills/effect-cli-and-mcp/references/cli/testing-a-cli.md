@@ -5,7 +5,7 @@ Loaded from [CLIs](../cli.md). Covers the two false-green traps specific to test
 ## Testing a CLI
 
 Two false-green traps bite CLIs specifically. Both are covered in
-`effect-v4-testing`, and both have cost this repo a bug:
+[effect-testing](../../../effect-testing/SKILL.md), and both have cost this repo a bug:
 
 - **`it.effect` installs `TestClock` at the epoch**, so anything reading
   `DateTime.now` computes against **1970**. A CLI that filters releases by date

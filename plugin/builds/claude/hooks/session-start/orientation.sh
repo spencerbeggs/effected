@@ -147,7 +147,7 @@ Effect v4:
 - effect-v4-idioms — generators, typed errors, Result, Scope, fibers, Config
 - effect-cli-and-mcp — CLIs on effect/cli and @effected/cli-kit, MCP servers, carrier packages
 - effect-v4-observability — logging, spans, metrics, OpenTelemetry at the edge
-- effect-v4-testing — @effect/vitest, test layers, property tests, false greens
+- effect-testing — @effect/vitest, test doubles and layers, property tests, false greens
 - hardening-a-parser-port — depth guards and typed failures for untrusted text
 - building-a-format-package — the shared shape of the jsonc/yaml/toml/markdown packages
 Building and publishing a kit package:

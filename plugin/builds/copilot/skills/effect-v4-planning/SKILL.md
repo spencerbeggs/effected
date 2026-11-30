@@ -121,7 +121,7 @@ fill it even if the answer is "none."**
   boundaries only; OTel at the app edge only; PubSub only when the feature is
   genuinely event-driven (default **no**).
 
-### Pillar 4 — Testability → `effect-v4-testing`
+### Pillar 4 — Testability → [effect-testing](../effect-testing/SKILL.md)
 
 Design *for* the test now: dependencies are injectable layers, functions return
 Effects (never pre-run), `it.effect` is the runner with property tests over the

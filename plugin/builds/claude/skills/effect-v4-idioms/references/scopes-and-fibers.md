@@ -15,7 +15,7 @@ Effect.uninterruptible(Effect.andThen(Ref.set(current, Option.none()), Scope.clo
 ```
 
 A low `Scheduler.MaxOpsBeforeYield` in a test is how to prove the window
-exists — the `effect-v4-testing` skill covers that test.
+exists — the [effect-testing](../../effect-testing/SKILL.md) skill covers that test.
 
 ## `FileSystem.makeTempDirectoryScoped`'s release is `Effect.orDie`
 

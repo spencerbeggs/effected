@@ -8,7 +8,7 @@
 	"scope": ["."],
 	"anchors": [
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "internal/internal.ts:490",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
@@ -16,7 +16,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "packages/vitest/src/internal/internal.ts:345,390,392",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
@@ -26,7 +26,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "packages/vitest/src/index.ts:139-155",
 			"source": "vitest:index.ts",
 			"symbols": {
@@ -35,7 +35,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "`:363-375`",
 			"source": "vitest:index.ts",
 			"symbols": {
@@ -44,7 +44,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "internal.ts:363-364",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
@@ -53,7 +53,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "packages/vitest/src/internal/internal.ts:98-105",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
@@ -62,7 +62,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "`:129`",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
@@ -70,7 +70,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "internal.ts:101",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
@@ -78,7 +78,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "packages/vitest/src/index.ts:129,185",
 			"source": "vitest:index.ts",
 			"symbols": {
@@ -91,7 +91,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "index.ts:140",
 			"source": "vitest:index.ts",
 			"symbols": {
@@ -99,7 +99,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/SKILL.md",
+			"file": "effect-testing/SKILL.md",
 			"anchor": "Path.ts:931",
 			"source": "effect:Path.ts",
 			"symbols": {
@@ -107,7 +107,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/SKILL.md",
+			"file": "effect-testing/SKILL.md",
 			"anchor": "FileSystem.ts:848",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -131,7 +131,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "FileSystem.ts:848",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -139,7 +139,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/SKILL.md",
+			"file": "effect-testing/SKILL.md",
 			"anchor": "FileSystem.ts:712",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -147,7 +147,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "FileSystem.ts:712",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -155,7 +155,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "`:712`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -163,7 +163,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "FileSystem.ts:650",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -171,7 +171,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "`:733`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -179,7 +179,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "`:778`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -187,7 +187,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "`:742`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -195,7 +195,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "`:755`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -204,7 +204,7 @@
 			"after": "makeTempFileScoped() {"
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "`:586`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -212,7 +212,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "`:733`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -220,7 +220,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "`:778`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -228,7 +228,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "`:742`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -236,7 +236,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "`:755`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -245,7 +245,7 @@
 			"after": "makeTempFileScoped() {"
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "`:586`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -253,7 +253,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "FileSystem.ts:583",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -261,7 +261,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "FileSystem.ts:583-594",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
@@ -270,7 +270,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "Layer.ts:2109",
 			"source": "effect:Layer.ts",
 			"symbols": {
@@ -278,7 +278,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/providing-layers.md",
+			"file": "effect-testing/references/providing-layers.md",
 			"anchor": "Layer.ts:2354",
 			"source": "effect:Layer.ts",
 			"symbols": {
@@ -286,7 +286,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/fault-injection.md",
+			"file": "effect-testing/references/fault-injection.md",
 			"anchor": "Layer.ts:2109",
 			"source": "effect:Layer.ts",
 			"symbols": {
@@ -294,7 +294,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/fault-injection.md",
+			"file": "effect-testing/references/fault-injection.md",
 			"anchor": "Layer.ts:2354",
 			"source": "effect:Layer.ts",
 			"symbols": {
@@ -302,7 +302,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/fault-injection.md",
+			"file": "effect-testing/references/fault-injection.md",
 			"anchor": "Layer.ts:2207",
 			"source": "effect:Layer.ts",
 			"symbols": {
@@ -310,7 +310,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/env-seam.md",
+			"file": "effect-testing/references/env-seam.md",
 			"anchor": "ConfigProvider.ts:351",
 			"source": "effect:ConfigProvider.ts",
 			"symbols": {
@@ -318,7 +318,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/env-seam.md",
+			"file": "effect-testing/references/env-seam.md",
 			"anchor": "ConfigProvider.ts:955",
 			"source": "effect:ConfigProvider.ts",
 			"symbols": {
@@ -326,7 +326,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/env-seam.md",
+			"file": "effect-testing/references/env-seam.md",
 			"anchor": "ConfigProvider.ts:682",
 			"source": "effect:ConfigProvider.ts",
 			"symbols": {
@@ -334,7 +334,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "Arbitrary.ts:240",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
@@ -342,7 +342,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "Arbitrary.ts:416",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
@@ -350,7 +350,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "internal/arbitrary/schema.ts:1181-1186",
 			"source": "effect:internal/arbitrary/schema.ts",
 			"symbols": {
@@ -359,7 +359,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "`:1398-1399`",
 			"source": "effect:internal/arbitrary/schema.ts",
 			"symbols": {
@@ -368,7 +368,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "runner.ts:482,741",
 			"source": "effect:internal/arbitrary/runner.ts",
 			"symbols": {
@@ -381,7 +381,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "internal/arbitrary/model.ts:646",
 			"source": "effect:internal/arbitrary/model.ts",
 			"symbols": {
@@ -390,7 +390,7 @@
 			"after": "function numberBiasRanges("
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "`:587`",
 			"source": "effect:internal/arbitrary/model.ts",
 			"symbols": {
@@ -399,7 +399,7 @@
 			"after": "function makeRandomInt("
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "internal/arbitrary/regexp.ts:345,351,833",
 			"source": "effect:internal/arbitrary/regexp.ts",
 			"symbols": {
@@ -412,7 +412,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "regexp.ts:836",
 			"source": "effect:internal/arbitrary/regexp.ts",
 			"symbols": {
@@ -420,7 +420,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "Schema.ts:6949",
 			"source": "effect:Schema.ts",
 			"symbols": {
@@ -428,7 +428,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "schema.ts:1149-1150",
 			"source": "effect:internal/arbitrary/schema.ts",
 			"symbols": {
@@ -437,7 +437,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/testclock.md",
+			"file": "effect-testing/references/testclock.md",
 			"anchor": "TestClock.ts:296",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
@@ -445,7 +445,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/testclock.md",
+			"file": "effect-testing/references/testclock.md",
 			"anchor": "Clock.ts:195",
 			"source": "effect:Clock.ts",
 			"symbols": {
@@ -453,7 +453,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/testclock.md",
+			"file": "effect-testing/references/testclock.md",
 			"anchor": "TestClock.ts:571",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
@@ -461,7 +461,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/testclock.md",
+			"file": "effect-testing/references/testclock.md",
 			"anchor": "`:647`",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
@@ -469,7 +469,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/testclock.md",
+			"file": "effect-testing/references/testclock.md",
 			"anchor": "TestClock.ts:610",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
@@ -477,7 +477,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/testclock.md",
+			"file": "effect-testing/references/testclock.md",
 			"anchor": "TestClock.ts:311",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
@@ -485,7 +485,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/testclock.md",
+			"file": "effect-testing/references/testclock.md",
 			"anchor": "`:326`",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
@@ -493,7 +493,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/test-console.md",
+			"file": "effect-testing/references/test-console.md",
 			"anchor": "Console.ts:86",
 			"source": "effect:Console.ts",
 			"symbols": {
@@ -501,7 +501,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/test-console.md",
+			"file": "effect-testing/references/test-console.md",
 			"anchor": "testing/TestConsole.ts:330",
 			"source": "effect:testing/TestConsole.ts",
 			"symbols": {
@@ -509,7 +509,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/test-console.md",
+			"file": "effect-testing/references/test-console.md",
 			"anchor": "Logger.ts:290",
 			"source": "effect:Logger.ts",
 			"symbols": {
@@ -518,7 +518,7 @@
 			"after": "export const withConsoleLog"
 		},
 		{
-			"file": "effect-v4-testing/references/test-console.md",
+			"file": "effect-testing/references/test-console.md",
 			"anchor": "`:335`",
 			"source": "effect:Logger.ts",
 			"symbols": {
@@ -527,7 +527,7 @@
 			"after": "export const withConsoleError"
 		},
 		{
-			"file": "effect-v4-testing/references/test-console.md",
+			"file": "effect-testing/references/test-console.md",
 			"anchor": "`:391`",
 			"source": "effect:Logger.ts",
 			"symbols": {
@@ -536,7 +536,7 @@
 			"after": "export const withLeveledConsole"
 		},
 		{
-			"file": "effect-v4-testing/references/migrating-a-repo.md",
+			"file": "effect-testing/references/migrating-a-repo.md",
 			"anchor": "Console.ts:86",
 			"source": "effect:Console.ts",
 			"symbols": {
@@ -544,7 +544,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/migrating-a-repo.md",
+			"file": "effect-testing/references/migrating-a-repo.md",
 			"anchor": "testing/TestConsole.ts:330",
 			"source": "effect:testing/TestConsole.ts",
 			"symbols": {
@@ -552,7 +552,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/migrating-a-repo.md",
+			"file": "effect-testing/references/migrating-a-repo.md",
 			"anchor": "Logger.ts:290",
 			"source": "effect:Logger.ts",
 			"symbols": {
@@ -561,7 +561,7 @@
 			"after": "export const withConsoleLog"
 		},
 		{
-			"file": "effect-v4-testing/references/migrating-a-repo.md",
+			"file": "effect-testing/references/migrating-a-repo.md",
 			"anchor": "`:335`",
 			"source": "effect:Logger.ts",
 			"symbols": {
@@ -570,7 +570,7 @@
 			"after": "export const withConsoleError"
 		},
 		{
-			"file": "effect-v4-testing/references/migrating-a-repo.md",
+			"file": "effect-testing/references/migrating-a-repo.md",
 			"anchor": "`:391`",
 			"source": "effect:Logger.ts",
 			"symbols": {
@@ -579,7 +579,7 @@
 			"after": "export const withLeveledConsole"
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "PubSub.ts:1376",
 			"source": "effect:PubSub.ts",
 			"symbols": {
@@ -587,7 +587,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "PubSub.ts:1466",
 			"source": "effect:PubSub.ts",
 			"symbols": {
@@ -595,7 +595,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "PubSub.ts:1259",
 			"source": "effect:PubSub.ts",
 			"symbols": {
@@ -603,7 +603,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "Effect.ts:9289",
 			"source": "effect:Effect.ts",
 			"symbols": {
@@ -611,7 +611,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "`:9360`",
 			"source": "effect:Effect.ts",
 			"symbols": {
@@ -619,7 +619,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "`:9431`",
 			"source": "effect:Effect.ts",
 			"symbols": {
@@ -627,7 +627,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "`:9489`",
 			"source": "effect:Effect.ts",
 			"symbols": {
@@ -635,7 +635,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "Stream.ts:1239",
 			"source": "effect:Stream.ts",
 			"symbols": {
@@ -643,7 +643,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "internal/effect.ts:3485",
 			"source": "effect:internal/effect.ts",
 			"symbols": {
@@ -651,7 +651,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "packages/github-actions/__test__/results.ts:63-73",
 			"source": "repo:packages/github-actions/__test__/results.ts",
 			"symbols": {
@@ -660,7 +660,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "BlobStore.test.ts:157",
 			"source": "repo:packages/github-actions/__test__/BlobStore.test.ts",
 			"symbols": {
@@ -668,7 +668,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "packages/github-actions/__test__/ActionEnvironment.test.ts:277-303",
 			"source": "repo:packages/github-actions/__test__/ActionEnvironment.test.ts",
 			"symbols": {
@@ -677,7 +677,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "packages/github-actions/__test__/DetachedProcess.test.ts:55-63",
 			"source": "repo:packages/github-actions/__test__/DetachedProcess.test.ts",
 			"symbols": {
@@ -686,7 +686,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "packages/github-actions/__test__/Action.test.ts:71-80",
 			"source": "repo:packages/github-actions/__test__/Action.test.ts",
 			"symbols": {
@@ -695,7 +695,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/false-greens.md",
+			"file": "effect-testing/references/false-greens.md",
 			"anchor": "packages/github-actions/src/DetachedProcess.ts:320-326",
 			"source": "repo:packages/github-actions/src/DetachedProcess.ts",
 			"symbols": {
@@ -705,7 +705,7 @@
 			"comment": true
 		},
 		{
-			"file": "effect-v4-testing/references/structural-checks.md",
+			"file": "effect-testing/references/structural-checks.md",
 			"anchor": "packages/npm/__test__/reachability.test.ts:130-146",
 			"source": "repo:packages/npm/__test__/reachability.test.ts",
 			"symbols": {
@@ -1935,7 +1935,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/property-testing.md",
+			"file": "effect-testing/references/property-testing.md",
 			"anchor": "internal/arbitrary/runner.ts:313",
 			"source": "effect:internal/arbitrary/runner.ts",
 			"symbols": {
@@ -2293,7 +2293,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/the-default-runner.md",
+			"file": "effect-testing/references/the-default-runner.md",
 			"anchor": "packages/vitest/src/internal/internal.ts:68",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
@@ -2301,7 +2301,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/the-default-runner.md",
+			"file": "effect-testing/references/the-default-runner.md",
 			"anchor": "internal.ts:490",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
@@ -2309,7 +2309,7 @@
 			}
 		},
 		{
-			"file": "effect-v4-testing/references/the-default-runner.md",
+			"file": "effect-testing/references/the-default-runner.md",
 			"anchor": "packages/vitest/src/index.ts:82-83",
 			"source": "vitest:index.ts",
 			"symbols": {

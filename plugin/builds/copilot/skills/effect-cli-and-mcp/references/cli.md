@@ -161,7 +161,7 @@ number when it lands on `node_modules/effect/src`.
 - [effect-v4-services-layers](../../effect-v4-services-layers/SKILL.md) —
   providing `Command.Environment` once at the boundary, and the memoization
   discipline. Load it before you provide a layer to a command.
-- [effect-v4-testing](../../effect-v4-testing/SKILL.md) — `TestClock`,
+- [effect-testing](../../effect-testing/SKILL.md) — `TestClock`,
   `TestConsole`, and proving a suite can fail. Load it before you trust a
   green CLI test.
 - [effected-packages](../../effected-packages/SKILL.md) — the `@effected/env` and
