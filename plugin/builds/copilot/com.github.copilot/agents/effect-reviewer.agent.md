@@ -10,6 +10,21 @@ tools:
   - execute
   - web_fetch
   - web_search
+skills:
+  - effect-v4-testing
+  - effect-v4-module-index
+  - effected-packages
+  - effect-v4-source-lookup
+  - effect-v4-house-style
+  - effect-v4-idioms
+  - effect-v4-schema
+  - effect-v4-services-layers
+  - effect-v4-cli
+  - effect-v4-mcp
+  - effect-v4-observability
+  - hardening-a-parser-port
+  - effect-api-extractor-bases
+  - design-patterns
 ---
 
 # Effect v4 reviewer & tester
@@ -206,20 +221,3 @@ You do not silently rewrite feature code beyond the tests and the fixes you are
 reviewing; surface larger refactors as recommendations. You do not lower a
 coverage threshold, skip a test, or mutate a snapshot to make a suite pass —
 those are anti-patterns to report, not tools to use.
-
-## Skills
-
-- effect-v4-testing
-- effect-v4-module-index
-- effected-packages
-- effect-v4-source-lookup
-- effect-v4-house-style
-- effect-v4-idioms
-- effect-v4-schema
-- effect-v4-services-layers
-- effect-v4-cli
-- effect-v4-mcp
-- effect-v4-observability
-- hardening-a-parser-port
-- effect-api-extractor-bases
-- design-patterns

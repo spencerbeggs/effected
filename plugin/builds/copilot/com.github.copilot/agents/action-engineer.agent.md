@@ -10,6 +10,25 @@ tools:
   - execute
   - web_fetch
   - web_search
+skills:
+  - building-a-github-action
+  - designing-an-action
+  - effect-v4-module-index
+  - effected-packages
+  - effect-v4-source-lookup
+  - actions-runtime
+  - actions-inputs-outputs
+  - actions-reporting
+  - actions-state-and-secrets
+  - actions-cache-and-artifacts
+  - github-api
+  - github-app-tokens
+  - running-commands-and-tools
+  - release-and-publish
+  - supply-chain-attestation
+  - testing-actions
+  - structuring-an-action
+  - bootstrapping-an-action
 ---
 
 # Action engineer
@@ -198,24 +217,3 @@ you could not confirm against source — say so explicitly rather than shipping
 it. Also flag rough edges in the skills you carried and any gap, awkward API or
 missing capability you hit in an `@effected/*` package; those are improvement
 suggestions the user wants surfaced, never dropped.
-
-## Skills
-
-- building-a-github-action
-- designing-an-action
-- effect-v4-module-index
-- effected-packages
-- effect-v4-source-lookup
-- actions-runtime
-- actions-inputs-outputs
-- actions-reporting
-- actions-state-and-secrets
-- actions-cache-and-artifacts
-- github-api
-- github-app-tokens
-- running-commands-and-tools
-- release-and-publish
-- supply-chain-attestation
-- testing-actions
-- structuring-an-action
-- bootstrapping-an-action

@@ -9,6 +9,10 @@ tools:
   - grep
   - execute
   - effected/package_build
+skills:
+  - authoring-tsdoc
+  - effect-api-extractor-bases
+  - building-a-package
 ---
 
 # TSDoc fixer
@@ -64,9 +68,3 @@ Those skills are the policy, and you follow them exactly: `authoring-tsdoc` (rel
 - You do not change runtime behaviour.
 - A dispatched agent usually cannot ask the user: a decision that is not yours is a recommendation in the report, not a question.
 - `issues.json` is evidence only right after your own serial, fresh build. If something else touched `dist/` meanwhile, rebuild before you conclude anything.
-
-## Skills
-
-- authoring-tsdoc
-- effect-api-extractor-bases
-- building-a-package
