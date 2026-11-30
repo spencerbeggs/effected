@@ -1644,7 +1644,18 @@ const physical = (platform: DiscoveryPlatform, path: string): Effect.Effect<stri
 	platform.fileSystem.realPath(path).pipe(Effect.orElseSucceed(() => undefined));
 
 /**
- * Whether `<root>/.git` is the repository directory `gitDir` (git's `--absolute-git-dir`, physical): that directory
+ * Whether `a` and `b` name the same directory, both resolved through `realPath`: git prints its paths in its own
+ * spelling (forward slashes from Git for Windows) and `realPath` in the platform's, so neither side is compared raw.
+ * A path that does not resolve matches nothing.
+ */
+const samePhysical = (platform: DiscoveryPlatform, a: string, b: string): Effect.Effect<boolean> =>
+	Effect.map(
+		Effect.all([physical(platform, a), physical(platform, b)]),
+		([left, right]) => left !== undefined && left === right,
+	);
+
+/**
+ * Whether `<root>/.git` is the repository directory `gitDir` (git's `--absolute-git-dir`): that directory
  * itself, or a gitfile (a linked worktree's, a submodule's) whose `gitdir:` line, resolved against `root` as git
  * resolves it, names it. Anything else, an unreadable entry included, is `false`.
  */
@@ -1653,11 +1664,11 @@ const holdsGitDir = (platform: DiscoveryPlatform, root: string, gitDir: string):
 	const entry = paths.join(root, ".git");
 	return Effect.gen(function* () {
 		const info = yield* fileSystem.stat(entry);
-		if (info.type === "Directory") return (yield* physical(platform, entry)) === gitDir;
+		if (info.type === "Directory") return yield* samePhysical(platform, entry, gitDir);
 		if (info.type !== "File") return false;
 		const parsed = GitFile.parseResult(yield* fileSystem.readFileString(entry));
 		if (Result.isFailure(parsed)) return false;
-		return (yield* physical(platform, paths.resolve(root, parsed.success.gitdir))) === gitDir;
+		return yield* samePhysical(platform, paths.resolve(root, parsed.success.gitdir), gitDir);
 	}).pipe(Effect.orElseSucceed(() => false));
 };
 
@@ -1674,10 +1685,10 @@ const holdsGitDir = (platform: DiscoveryPlatform, root: string, gitDir: string):
 const acceptsRoot = (check: WorkTreeCheck, cwd: string, root: string, gitDir: string): Effect.Effect<boolean> => {
 	const { platform, workTree } = check;
 	if (workTree !== undefined) {
-		return Effect.map(physical(platform, platform.paths.resolve(cwd, workTree)), (named) => named === root);
+		return samePhysical(platform, platform.paths.resolve(cwd, workTree), root);
 	}
 	return Effect.flatMap(holdsGitDir(platform, root, gitDir), (holds) =>
-		holds || !check.gitDir ? Effect.succeed(holds) : Effect.map(physical(platform, cwd), (here) => here === root),
+		holds || !check.gitDir ? Effect.succeed(holds) : samePhysical(platform, cwd, root),
 	);
 };
 

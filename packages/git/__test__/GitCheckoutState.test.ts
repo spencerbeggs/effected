@@ -738,6 +738,23 @@ describe("untrusted-repository mode", () => {
 		}),
 	);
 
+	it.effect("compares git's spelling and the platform's by real path on both sides, never raw", () =>
+		Effect.gen(function* () {
+			// git answers in its own spelling (Git for Windows prints C:/repo), the platform resolves to another
+			// (C:\\repo): modelled by an alias that resolves to the same directory. Both name /repo/.git.
+			const files = { [`${cwd}/.git`]: MemoryFileSystem.directory(), "/alias": MemoryFileSystem.symlink(cwd) };
+			const spelled = yield* addWith(`/alias\n/alias/.git\ntrue\n`, files);
+			assert.isTrue(Exit.isSuccess(spelled.exit));
+			assert.isTrue(spelled.added);
+			// A caller's GIT_WORK_TREE in the platform's spelling matches git's root in its own.
+			const named = yield* addWith(`/alias\n/store.git\ntrue\n`, files, { GIT_WORK_TREE: cwd });
+			assert.isTrue(Exit.isSuccess(named.exit));
+			// A spelling that resolves nowhere still refuses: an unresolvable side matches nothing.
+			const missing = yield* addWith(`/nowhere\n/nowhere/.git\ntrue\n`, files);
+			assert.strictEqual(refusedKind(missing.exit), "refused");
+		}),
+	);
+
 	it.effect("an inherited GIT_DIR + GIT_WORK_TREE pair counts as the caller's: a bare dotfiles repository runs", () =>
 		Effect.gen(function* () {
 			// No .git anywhere: the repository is /store.git, the work tree cwd, both from the process environment.
