@@ -66,6 +66,9 @@ describe("Gitmodules.resolveUrl", () => {
 			// an empty segment from a doubled slash
 			["/srv//r", "../../s"],
 			["", "../s"],
+			// git writes https://h/o/r/..\x: a leading ..\ or .\ is relative to init but not consumed on POSIX
+			["https://h/o/r", "..\\x"],
+			["https://h/o/r", ".\\x"],
 		];
 		for (const [base, url] of cases) assert.deepStrictEqual(resolve(base, url), Option.none(), `${base} + ${url}`);
 		// Control: the same bases resolve one step fewer.

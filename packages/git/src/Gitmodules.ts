@@ -323,12 +323,17 @@ export class Gitmodules extends Schema.Class<Gitmodules>("Gitmodules")({
 	 * `scheme://authority` (`https://host/r` + `../../s`, which git writes as
 	 * `https://s`), one past the root of an absolute or scp path, one past a
 	 * relative base's own leading `..` or `.`, and one that would remove an
-	 * empty segment (`/srv//r`). An empty `base` is `none` too. POSIX only:
-	 * no `\` separators or drive letters.
+	 * empty segment (`/srv//r`). An empty `base` is `none` too, where git
+	 * aborts (`BUG: invalid empty remote_url`). A URL starting `.\` or `..\`
+	 * is `none` as well: `submodule init` counts it relative, but on POSIX git
+	 * consumes only `/` and writes `<base>/..\x`, the backslash text joined as
+	 * a file name (probed, git 2.56). A `\` later in the URL is appended
+	 * verbatim, as git does. POSIX only: no drive letters.
 	 *
 	 * **Getting the base.** git takes it from the superproject: the raw value
 	 * of `remote.<default>.url` (`configGet`, the last value, with no
-	 * `insteadOf` rewrite), where the default remote is the current branch's
+	 * `insteadOf` rewrite; an empty value before it changes nothing here, and
+	 * an empty last value is an empty base), where the default remote is the current branch's
 	 * `branch.<name>.remote`, else the only remote when there is exactly one,
 	 * else `origin`; with no such URL, the superproject's work tree
 	 * (`repoRoot`), as an absolute path.
@@ -346,6 +351,9 @@ export class Gitmodules extends Schema.Class<Gitmodules>("Gitmodules")({
 	static resolveUrl(base: string, url: string): Option.Option<string> {
 		// git's `relative_url` with no `up_path`, as `submodule init` calls it, stopping where git would die or chop
 		// a segment the `..` steps do not mean.
+		// `submodule init` takes `./` and `../` with either separator as relative, but `relative_url` consumes only
+		// `/` on POSIX, so git writes `<base>/..\x`, the backslash text as a file name: none, not that.
+		if (url.startsWith(".\\") || url.startsWith("..\\")) return Option.none();
 		if (!url.startsWith("./") && !url.startsWith("../")) return Option.some(url);
 		if (base === "") return Option.none();
 		let remote = base.endsWith("/") ? base.slice(0, -1) : base;

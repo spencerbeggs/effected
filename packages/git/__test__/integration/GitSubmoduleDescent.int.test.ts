@@ -71,7 +71,8 @@ const script = (name: string, body: string) => {
  */
 const arm = () => {
 	rmSync(marker, { force: true });
-	const at = Date.now() / 1000 + 60 * ++stamp;
+	// A fixed base far past any real mtime: no clock read, and every call still moves forward.
+	const at = 2_000_000_000 + 60 * ++stamp;
 	utimesSync(join(sub, "f"), at, at);
 };
 

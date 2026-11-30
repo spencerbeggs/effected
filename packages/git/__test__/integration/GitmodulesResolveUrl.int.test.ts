@@ -114,6 +114,8 @@ const RESOLVED: ReadonlyArray<readonly [string, string]> = [
 	["../up/r", "../../s"],
 	["https://h/o/r", "https://other/x.git"],
 	["https://h/o/r", "/abs/x.git"],
+	// Only the leading ./ and ../ run is consumed; a backslash after it is appended verbatim, as git does.
+	["https://h/o/r", "../a\\..\\x"],
 ];
 
 /** Rows resolveUrl answers none: what git does instead, `undefined` when it dies. */
@@ -128,6 +130,9 @@ const UNRESOLVABLE: ReadonlyArray<readonly [string, string, string | undefined]>
 	["../up/r", "../../../s", undefined],
 	["../../r", "../../s", "../s"],
 	["/srv//r", "../../s", "/srv/s"],
+	// init counts .\ and ..\ relative, but relative_url consumes only / on POSIX: the backslash text is joined as a name.
+	["https://h/o/r", "..\\x", "https://h/o/r/..\\x"],
+	["https://h/o/r", ".\\x", "https://h/o/r/.\\x"],
 ];
 
 describe("Gitmodules.resolveUrl agrees with git submodule init", () => {
@@ -148,23 +153,23 @@ describe("Gitmodules.resolveUrl agrees with git submodule init", () => {
 
 	it("takes its base where git does: the branch's remote, else the only remote, else origin, else the work tree", () => {
 		const url = "../s.git";
-		const expect = (base: string) => Option.getOrUndefined(Gitmodules.resolveUrl(base, url));
+		const ours = (base: string) => Option.getOrUndefined(Gitmodules.resolveUrl(base, url));
 		// The current branch's remote wins over origin.
-		assert.strictEqual(initWith(url, { origin: "https://o/a/r", up: "https://u/b/r" }, "up"), expect("https://u/b/r"));
+		assert.strictEqual(initWith(url, { origin: "https://o/a/r", up: "https://u/b/r" }, "up"), ours("https://u/b/r"));
 		// No branch remote and exactly one remote, not named origin: that one.
-		assert.strictEqual(initWith(url, { up: "https://u/b/r" }), expect("https://u/b/r"));
+		assert.strictEqual(initWith(url, { up: "https://u/b/r" }), ours("https://u/b/r"));
 		// Two remotes, no branch remote: origin.
-		assert.strictEqual(initWith(url, { origin: "https://o/a/r", up: "https://u/b/r" }), expect("https://o/a/r"));
+		assert.strictEqual(initWith(url, { origin: "https://o/a/r", up: "https://u/b/r" }), ours("https://o/a/r"));
 		// The value as written, the last of several, with no insteadOf applied.
 		must(["config", "url.https://rewritten/.insteadOf", "gh:"]);
 		initWith(url, { origin: "gh:first/r" });
 		must(["config", "--add", "remote.origin.url", "gh:o/r"]);
 		git(["config", "--unset-all", "submodule.s.url"]);
 		must(["submodule", "init", "--", "s"]);
-		assert.strictEqual(must(["config", "--get", "submodule.s.url"]), expect("gh:o/r"));
+		assert.strictEqual(must(["config", "--get", "submodule.s.url"]), ours("gh:o/r"));
 		must(["config", "--unset", "url.https://rewritten/.insteadOf"]);
 		// No remote at all: the work tree, as git reports it.
 		const top = must(["rev-parse", "--show-toplevel"]);
-		assert.strictEqual(initWith(url, {}), expect(top));
+		assert.strictEqual(initWith(url, {}), ours(top));
 	});
 });

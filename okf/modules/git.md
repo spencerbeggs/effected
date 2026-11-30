@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T22:05:53Z
+  at: 2026-11-30T22:18:19Z
 x-okfit-integrity:
   generated:
-    body: 637cb813b884f533
+    body: 5b7f53e7561ec58f
 ---
 
 # git
@@ -523,8 +523,12 @@ a CI token route) changes every remote's answer. `remoteUrl(cwd, { asWritten:
 true })` is the URL as written in the configuration — the right source for
 anything persisted or compared with a declared URL (okfit compared the
 rewritten one and read every checkout as wired to the wrong remote): the
-first `remote.<remote>.url` value from `config --get-all`, which is the one
-`get-url` starts from (probed). It reads the configuration only, so a legacy
+first `remote.<remote>.url` value after the last empty one, from
+`config --get-all`: git (remote.c) treats an empty `url =` as clearing every URL
+before it, so `get-url` starts there (probed: `first`, `""`, `second` answers
+`second`). With no URL left (none set, or an empty value last) it is none,
+where `get-url` falls back to printing the remote's own name. `configGetAll`
+keeps an empty value as `""` for this (`parseNulTerminated`; it used to drop it). It reads the configuration only, so a legacy
 `.git/remotes/` remote reads none.
 
 **`upstream(cwd)`** is the current branch's upstream with its tracking
@@ -1211,8 +1215,11 @@ form is kept (`host:r` + `../s` is `host:s`). Where git dies or writes a URL
 the `..` steps do not mean, it is `Option.none()` (okfit's "unresolvable"): a
 chop into a URL's `scheme://authority` (git writes `https://s`), past a rooted
 or scp path's root, past a relative base's leading `..`/`.`, or across an empty
-segment. The base is git's: the raw `remote.<default>.url` (last value, no
-`insteadOf`), the default remote being the branch's `branch.<name>.remote`, else
+segment; and a URL starting `.\` or `..\`, which `submodule init` counts relative
+while `relative_url` consumes only `/` on POSIX, so git writes `<base>/..\x`
+(probed). The base is git's: the raw `remote.<default>.url` (last value, no
+`insteadOf`; an empty value before it changes nothing, an empty last value
+makes git abort with `BUG: invalid empty remote_url`), the default remote being the branch's `branch.<name>.remote`, else
 the only remote, else `origin`; with none, the work tree. Pinned against real
 `git submodule init` over a table of URL, scp and local pairs, the
 unresolvable rows with what git wrote instead, and the base selection, in

@@ -2055,6 +2055,13 @@ const parseNulSeparated = (output: string): ReadonlyArray<string> =>
 	output.split("\0").filter((entry) => entry.length > 0);
 
 /**
+ * Parses NUL-terminated output whose entries may be empty (`git config --get-all -z`): every record git
+ * terminated, an empty value included, with only the text after the last NUL dropped. An empty config value is
+ * meaningful (an empty `remote.<name>.url` clears the URLs before it), so it must survive.
+ */
+const parseNulTerminated = (output: string): ReadonlyArray<string> => output.split("\0").slice(0, -1);
+
+/**
  * Parses `git ls-tree -r -z` output: each NUL-terminated entry is
  * `<mode> <type> <oid>\t<path>`. `path` is everything after the first tab,
  * so a path containing spaces or newlines is preserved intact.
@@ -5362,9 +5369,10 @@ const make = (
 		yield* Effect.annotateCurrentSpan({ cwd, remote, asWritten });
 		yield* rejectOptionLikeRefs(cwd, [remote]);
 		if (asWritten) {
-			// `get-url` starts from the first value (remote.c keeps them in config order); `--get-all` lists them so.
+			// `get-url` answers the first value after the last empty one: an empty `url` clears every URL before it
+			// (remote.c), and `--get-all` lists the values in config order. Nothing after it is no URL configured.
 			const values = yield* configGetAll(cwd, `remote.${remote}.url`);
-			return Option.fromUndefinedOr(values[0]);
+			return Option.fromUndefinedOr(values[values.lastIndexOf("") + 1]);
 		}
 		const classified = yield* runFor(GitCommand.remoteUrl(remote), cwd, "noSuchRemote");
 		switch (classified._tag) {
@@ -6076,7 +6084,7 @@ const make = (
 			cwd,
 			key,
 			"quiet",
-			parseNulSeparated,
+			parseNulTerminated,
 			() => [],
 		);
 	});
@@ -7734,12 +7742,16 @@ export interface GitShape {
 	 * rule reads `https://github.com/me/repo` here, and a global rewrite (an
 	 * ssh route, a CI token route) changes every remote's answer.
 	 *
-	 * `asWritten: true` reads the first `remote.<remote>.url` value instead
-	 * (`git config --get-all`, every scope merged, the one `get-url` starts
-	 * from), with no rewrite: the right source for anything persisted or
-	 * compared with a declared URL, across machines whose rewrite rules
-	 * differ. It reads the configuration only, so a remote defined by a
-	 * legacy `.git/remotes/` or `.git/branches/` file reads `Option.none`.
+	 * `asWritten: true` reads `remote.<remote>.url` as configured instead
+	 * (`git config --get-all`, every scope merged), with no rewrite: the first
+	 * value after the last empty one, the one `get-url` starts from, since an
+	 * empty `url =` clears every URL before it. The right source for anything
+	 * persisted or compared with a declared URL, across machines whose rewrite
+	 * rules differ. `Option.none` when no URL is left: no value, or an empty
+	 * one last (where `get-url` falls back to printing the remote's name, as
+	 * git uses a remote with no URL as its own address). It reads the
+	 * configuration only, so a remote defined by a legacy `.git/remotes/` or
+	 * `.git/branches/` file reads `Option.none`.
 	 */
 	readonly remoteUrl: (
 		cwd: string,
@@ -8103,9 +8115,11 @@ export interface GitShape {
 	) => Effect.Effect<ReadonlyArray<ConfigListEntry>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
 	 * `git config [-f <file>] --get-all -z <key>` — every value of a
-	 * (possibly multi-valued) key, in order. An unset key degrades to the
-	 * empty array, never an error — the multi-valued sibling of `configGet`'s
-	 * `Option.none`.
+	 * (possibly multi-valued) key, in order, an empty value (`key =`) kept as
+	 * `""`: git gives some keys a meaning for it (an empty
+	 * `remote.<name>.url` clears the URLs before it). An unset key degrades to
+	 * the empty array, never an error — the multi-valued sibling of
+	 * `configGet`'s `Option.none`.
 	 */
 	readonly configGetAll: (
 		cwd: string,

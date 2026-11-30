@@ -208,6 +208,19 @@ describe("remoteUrl", () => {
 			raw(dir, ["config", "remote.Up.Per.url", "gh:o/up"]);
 			assert.deepStrictEqual(yield* git.remoteUrl(dir, { remote: "Up.Per", asWritten: true }), Option.some("gh:o/up"));
 			assert.deepStrictEqual(yield* git.remoteUrl(dir, { remote: "missing", asWritten: true }), Option.none());
+			// An empty value clears every URL before it: get-url answers the first one after the last reset.
+			raw(dir, ["config", "--add", "remote.origin.url", ""]);
+			raw(dir, ["config", "--add", "remote.origin.url", "gh:o/third"]);
+			assert.strictEqual(raw(dir, ["remote", "get-url", "origin"]).trim(), "https://rewritten.example/o/third");
+			assert.deepStrictEqual(yield* git.remoteUrl(dir, { asWritten: true }), Option.some("gh:o/third"));
+			// A trailing reset, or a sole empty value, leaves no URL: get-url falls back to the remote's own name.
+			raw(dir, ["config", "--add", "remote.origin.url", ""]);
+			assert.strictEqual(raw(dir, ["remote", "get-url", "origin"]).trim(), "origin");
+			assert.deepStrictEqual(yield* git.remoteUrl(dir, { asWritten: true }), Option.none());
+			raw(dir, ["config", "--unset-all", "remote.origin.url"]);
+			raw(dir, ["config", "remote.origin.url", ""]);
+			assert.strictEqual(raw(dir, ["remote", "get-url", "origin"]).trim(), "origin");
+			assert.deepStrictEqual(yield* git.remoteUrl(dir, { asWritten: true }), Option.none());
 			assert.deepStrictEqual(yield* git.remoteUrl(dir, { remote: "missing" }), Option.none());
 		}).pipe(Effect.provide(TestLayer)),
 	);
