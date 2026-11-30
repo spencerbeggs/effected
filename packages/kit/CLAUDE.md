@@ -33,7 +33,11 @@ One module per concept. `src/index.ts` is the only re-exporting module.
 - `src/Remediation.ts` — `Remediation` (`Schema.Struct` + type): what a
   caller, usually an agent, should do after a failure.
 - `src/ErrorText.ts` — `ErrorText` (`describe`, `causeMessage`, `of`): any
-  value as error text, never throwing. `@effected/cli-kit`'s `Fmt.describe`,
+  value as error text, never throwing. A defect needs no caller handling:
+  an `Error` defect is its message, a message-less tagged error its `_tag`,
+  and an Effect `Cause` its reasons in order (failure and defect read with
+  `of`, interruption `interrupted`, joined `;`), because a `Cause`'s JSON
+  drops an `Error` defect's message. `@effected/cli-kit`'s `Fmt.describe`,
   `Fmt.causeMessage` and `Fmt.errorText` ARE these functions (delegation
   pinned by identity in cli's `Fmt.test.ts`), so a CLI and an MCP server
   describe a failure alike. `src/internal/causeMessage.ts` is the

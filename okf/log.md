@@ -14,6 +14,7 @@
 * Updated @effected/files
 * Updated effected.toml: the build config's tables, defaults and discovery
 * Updated toml
+* Updated @effected/kit
 
 ## 2026-11-29
 
