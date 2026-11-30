@@ -166,8 +166,11 @@ export interface GitRunOptions {
 	 * member runs when it holds the directory it was given, and is refused
 	 * otherwise. A `GIT_DIR` you pass in `env` alone also admits the member's
 	 * own directory as the work tree, where git puts it when no `core.worktree`
-	 * moved it. Either variable counts only as a run option; one inherited
-	 * from the process environment gets the `.git` check. A member run inside
+	 * moved it. Either variable counts the same whether it is a run option or
+	 * inherited from the process environment (read once by `Git.layer`; a run
+	 * option wins), because both are yours, not the repository's: a bare
+	 * dotfiles repository or a hook's exported pair runs with no `.git` on
+	 * disk. A key the spawn unsets does not count. A member run inside
 	 * a gitdir (`.git/modules/<name>`) rather than its checkout is refused.
 	 *
 	 * **What it covers.** Every member. The read set reaches the local read

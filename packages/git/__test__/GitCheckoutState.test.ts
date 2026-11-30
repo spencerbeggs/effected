@@ -62,6 +62,7 @@ const run = <A, E, R>(
 	program: Effect.Effect<A, E, R>,
 	byArgs: (args: ReadonlyArray<string>, env: Readonly<Record<string, string | undefined>>) => ScriptResult,
 	files: MemoryFileSystemSeed = { [`${cwd}/.git`]: MemoryFileSystem.directory() },
+	ambient: Readonly<Record<string, string>> = {},
 ) =>
 	program.pipe(
 		Effect.provide(Git.layer),
@@ -70,7 +71,7 @@ const run = <A, E, R>(
 				isSshProbe(args) ? { exit: 1 } : isStatePaths(args) ? { stdout: statePaths(args) } : byArgs(args, env),
 			),
 		),
-		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
+		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(ambient))),
 		Effect.provide(Layer.mergeAll(MemoryFileSystem.layerWith(files), Path.layer)),
 	);
 
@@ -654,7 +655,12 @@ describe("untrusted-repository mode", () => {
 	);
 
 	/** Runs `add` under the mode with the discovery read answering `answer`, over `files`, with `env` in force. */
-	const addWith = (answer: string, files: MemoryFileSystemSeed, env: Readonly<Record<string, string>> = {}) => {
+	const addWith = (
+		answer: string,
+		files: MemoryFileSystemSeed,
+		env: Readonly<Record<string, string>> = {},
+		ambient: Readonly<Record<string, string>> = {},
+	) => {
 		const seen: Array<ReadonlyArray<string>> = [];
 		const program = run(
 			Git.withRunOptions(
@@ -666,6 +672,7 @@ describe("untrusted-repository mode", () => {
 				return args.includes("--is-inside-work-tree") ? { stdout: answer } : discover([])(args);
 			},
 			files,
+			ambient,
 		);
 		return Effect.map(Effect.exit(program), (exit) => ({ exit, added: seen.some((args) => args.includes("add")) }));
 	};
@@ -728,6 +735,28 @@ describe("untrusted-repository mode", () => {
 			const moved = yield* addWith(`/\n/store.git\ntrue\n`, empty, { GIT_DIR: "/store.git" });
 			assert.strictEqual(refusedKind(moved.exit), "refused");
 			assert.isFalse(moved.added);
+		}),
+	);
+
+	it.effect("an inherited GIT_DIR + GIT_WORK_TREE pair counts as the caller's: a bare dotfiles repository runs", () =>
+		Effect.gen(function* () {
+			// No .git anywhere: the repository is /store.git, the work tree cwd, both from the process environment.
+			const empty = { "/work": MemoryFileSystem.directory(), [cwd]: MemoryFileSystem.directory() };
+			const answer = `${cwd}\n/store.git\ntrue\n`;
+			const pair = { GIT_DIR: "/store.git", GIT_WORK_TREE: cwd };
+			const inherited = yield* addWith(answer, empty, {}, pair);
+			assert.isTrue(Exit.isSuccess(inherited.exit));
+			assert.isTrue(inherited.added);
+			// GIT_DIR alone, inherited: cwd itself is admitted as the root, as for a run option.
+			const gitDirOnly = yield* addWith(answer, empty, {}, { GIT_DIR: "/store.git" });
+			assert.isTrue(Exit.isSuccess(gitDirOnly.exit));
+			// Inherited but moved: a GIT_WORK_TREE naming another directory than git's root is refused.
+			const elsewhere = yield* addWith(answer, empty, {}, { GIT_DIR: "/store.git", GIT_WORK_TREE: "/work" });
+			assert.strictEqual(refusedKind(elsewhere.exit), "refused");
+			// Control: the same answer with nothing inherited has no .git to vouch for the root, and is refused.
+			const none = yield* addWith(answer, empty);
+			assert.strictEqual(refusedKind(none.exit), "refused");
+			assert.isFalse(none.added);
 		}),
 	);
 

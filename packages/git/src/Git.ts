@@ -1182,6 +1182,8 @@ interface SpawnContext {
 	readonly access?: boolean;
 	readonly transports?: boolean;
 	readonly ambientProxy: boolean;
+	/** The repository variables the process environment sets, which a spawn inherits unless it unsets them. */
+	readonly ambientRepository: AmbientRepository;
 }
 
 /**
@@ -1619,19 +1621,21 @@ interface DiscoveryPlatform {
 
 /**
  * What decides whether a discovered work tree root is the caller's: the platform to read `.git` through, and the
- * repository variables the caller's own run options hand the spawn (a key the spawn's `unset` drops does not count).
+ * repository variables the spawn's git sees, the run options' over the process's inherited ones (a key the spawn's
+ * `unset` drops does not count): both are the caller's, never the repository's.
  */
 interface WorkTreeCheck {
 	readonly platform: DiscoveryPlatform;
-	/** The run options' `GIT_WORK_TREE`, which git prefers to any `core.worktree`. */
+	/** The `GIT_WORK_TREE` the spawn's git sees, which git prefers to any `core.worktree`. */
 	readonly workTree: string | undefined;
-	/** Whether the run options set `GIT_DIR`, so git took the repository from the caller rather than discovering it. */
+	/** Whether the spawn's git sees a `GIT_DIR`, so it took the repository from the caller rather than discovering it. */
 	readonly gitDir: boolean;
 }
 
 const workTreeCheck = (context: SpawnContext, runOptions: GitRunOptions): WorkTreeCheck => {
-	const reaching = (key: string): string | undefined =>
-		context.unset?.includes(key) === true ? undefined : runOptions.env?.[key];
+	// What the spawn's git sees: the run options' value over the inherited one, unless the spawn unsets the key.
+	const reaching = (key: "GIT_DIR" | "GIT_WORK_TREE"): string | undefined =>
+		context.unset?.includes(key) === true ? undefined : (runOptions.env?.[key] ?? context.ambientRepository[key]);
 	return { platform: context.platform, workTree: reaching("GIT_WORK_TREE"), gitDir: reaching("GIT_DIR") !== undefined };
 };
 
@@ -3412,6 +3416,18 @@ interface SshFromEnv {
 	readonly configCount: number;
 	/** Whether `GIT_PROXY_COMMAND` is set and not blank, which makes git skip `core.gitProxy` itself. */
 	readonly proxyCommand: boolean;
+	/**
+	 * `GIT_DIR` and `GIT_WORK_TREE` as the process inherited them: the caller's own repository variables (a bare
+	 * dotfiles repository, a hook's environment), which git honours and untrusted mode's work-tree check counts as
+	 * the caller's, like the same keys in run-option `env`.
+	 */
+	readonly repository: AmbientRepository;
+}
+
+/** The repository variables a spawn inherits from the process, read once by `Git.layer`. */
+interface AmbientRepository {
+	readonly GIT_DIR?: string;
+	readonly GIT_WORK_TREE?: string;
 }
 
 /**
@@ -3444,6 +3460,7 @@ const make = (
 		platform,
 		inheritedConfigCount: ssh.configCount,
 		ambientProxy: ssh.proxyCommand,
+		ambientRepository: ssh.repository,
 	});
 
 	const runFor = (
@@ -8209,13 +8226,15 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 					// variable is not a configuration worth preserving.
 					Effect.map(Option.filter((value) => value.trim() !== "")),
 				);
-			const [command, program, variant, count, proxy] = yield* Effect.all(
+			const [command, program, variant, count, proxy, gitDir, workTree] = yield* Effect.all(
 				[
 					read("GIT_SSH_COMMAND"),
 					read("GIT_SSH"),
 					read("GIT_SSH_VARIANT"),
 					read("GIT_CONFIG_COUNT"),
 					read("GIT_PROXY_COMMAND"),
+					read("GIT_DIR"),
+					read("GIT_WORK_TREE"),
 				],
 				{ concurrency: "unbounded" },
 			);
@@ -8225,6 +8244,10 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 				variant,
 				configCount: configCount(Option.getOrUndefined(count)),
 				proxyCommand: Option.isSome(proxy),
+				repository: {
+					...(Option.isSome(gitDir) ? { GIT_DIR: gitDir.value } : {}),
+					...(Option.isSome(workTree) ? { GIT_WORK_TREE: workTree.value } : {}),
+				},
 			});
 		}),
 	);

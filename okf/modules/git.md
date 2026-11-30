@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T09:13:15Z
+  at: 2026-11-30T09:17:06Z
 x-okfit-integrity:
   generated:
-    body: 4d482dff49e23f9b
+    body: bff7be9c08c94551
 ---
 
 # git
@@ -278,9 +278,11 @@ confirms is taken. A caller's own `GIT_WORK_TREE` in the run options keeps
 the earlier rule (git prefers it to `core.worktree`, so the root must be that
 directory, physically); a caller's `GIT_DIR` alone also admits `cwd` itself
 as the root, where git puts it when no `core.worktree` moved it. Either
-variable counts only when the spawn's own `unset` does not drop it; one
-inherited from the process environment is not seen and gets the `.git`
-check.
+variable counts only when the spawn's own `unset` does not drop it, and
+counts the same inherited from the process environment (read once by
+`Git.layer`, a run option over it) as set in run options: both are the
+caller's, never the repository's, and a bare dotfiles repository or a hook's
+exported `GIT_DIR` + `GIT_WORK_TREE` pair has no `.git` on disk.
 The coverage, each vector pinned by
 `__test__/integration/GitUntrusted.int.test.ts` with a marker-writing command
 that is absent under the mode and present without it:

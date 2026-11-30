@@ -242,7 +242,9 @@ its own list. It is a copy; changing it changes nothing the service does.
     A member run inside a gitdir (`.git/modules/<name>`) is. A `GIT_WORK_TREE`
     of yours in `env` names the work tree instead (refused unless it holds the
     member's directory), and a `GIT_DIR` of yours alone also admits the
-    member's directory itself as the root.
+    member's directory itself as the root. Both count the same whether set in
+    run-option `env` or inherited from the process (a bare dotfiles repository,
+    a hook's exported pair), since they are yours, not the repository's.
 
   A filter driver or submodule whose key holds `=` (`[filter "a=b"]`) is
   covered too: `-c` splits at the first `=`, so the mode writes that key as a
