@@ -353,6 +353,7 @@ describe("mergeFastForward", () => {
 			const error = yield* Effect.flip(merge(neverSpawn, "--no-ff"));
 			assert.instanceOf(error, GitCommandError);
 			assert.strictEqual(error.kind, "refused");
+			assert.isUndefined(error.reason);
 		}),
 	);
 
@@ -646,6 +647,7 @@ describe("untrusted-repository mode", () => {
 			);
 			assert.instanceOf(error, GitCommandError);
 			assert.strictEqual(error._tag === "GitCommandError" ? error.kind : undefined, "refused");
+			assert.strictEqual(error._tag === "GitCommandError" ? error.reason : undefined, "work-tree-moved");
 			assert.include(error.detail ?? "", "/elsewhere");
 			assert.isUndefined(seen.find((args) => args.includes("add")));
 		}),
@@ -671,7 +673,9 @@ describe("untrusted-repository mode", () => {
 	/** The `GitCommandError` kind an exit failed with, if it did. */
 	const refusedKind = (exit: Exit.Exit<unknown, unknown>) => {
 		const error = Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
-		return error instanceof GitCommandError ? error.kind : undefined;
+		// Every work-tree refusal carries its reason; one without it is not this refusal.
+		if (!(error instanceof GitCommandError)) return undefined;
+		return error.kind === "refused" && error.reason !== "work-tree-moved" ? "refused without reason" : error.kind;
 	};
 
 	it.effect("a work tree moved to an ancestor that holds the directory is refused: its .git is not the gitdir", () =>

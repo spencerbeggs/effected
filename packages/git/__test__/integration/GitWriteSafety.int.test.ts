@@ -360,6 +360,7 @@ describe("untrusted mode on submodules and a redirected work tree", () => {
 			);
 			assert.instanceOf(refused, GitCommandError);
 			assert.strictEqual(refused._tag === "GitCommandError" ? refused.kind : undefined, "refused");
+			assert.strictEqual(refused._tag === "GitCommandError" ? refused.reason : undefined, "work-tree-moved");
 			assert.isFalse(existsSync(join(underMode.target, "f.txt")), "the mode wrote outside the checkout");
 			const control = prepare("control");
 			yield* run((git) => git.checkout(control.dir, "HEAD", { force: true }));
@@ -386,12 +387,14 @@ describe("untrusted mode on submodules and a redirected work tree", () => {
 				);
 				assert.instanceOf(refused, GitCommandError);
 				assert.strictEqual(refused._tag === "GitCommandError" ? refused.kind : undefined, "refused");
+				assert.strictEqual(refused._tag === "GitCommandError" ? refused.reason : undefined, "work-tree-moved");
 				assert.isFalse(existsSync(join(underMode.parent, "f.txt")), "the mode wrote into the parent");
 				// Reads are refused the same way: the read set would otherwise run in the parent's work tree.
 				const read = yield* Effect.flip(
 					run((git) => Git.withRunOptions(git.status(underMode.dir), { untrusted: true })),
 				);
 				assert.strictEqual(read._tag === "GitCommandError" ? read.kind : undefined, "refused");
+				assert.strictEqual(read._tag === "GitCommandError" ? read.reason : undefined, "work-tree-moved");
 				const control = prepare("control");
 				yield* run((git) => git.checkout(control.dir, "HEAD", { force: true }));
 				assert.isTrue(existsSync(join(control.parent, "f.txt")), "the fixture's redirect never writes into the parent");

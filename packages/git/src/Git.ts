@@ -320,6 +320,20 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * fix rather than a remote to report unavailable.
 	 */
 	access: Schema.optionalKey(Schema.Literals(["authentication", "not-found", "unreachable"])),
+	/**
+	 * Which pre-spawn refusal this is, when a caller may need to act on it:
+	 * `"work-tree-moved"` — untrusted mode refused because the repository's own
+	 * configuration (`core.worktree`) moved its work tree away from the
+	 * directory holding its `.git`, outside the working directory or to an
+	 * ancestor of it. Only ever set with `kind: "refused"`, and absent on every
+	 * other refusal and failure.
+	 *
+	 * @remarks
+	 * A field rather than a new error class, as with `access`, so a
+	 * `catchTag("GitCommandError")` written before it existed still sees the
+	 * refusal; route on it instead of on `detail` text.
+	 */
+	reason: Schema.optionalKey(Schema.Literals(["work-tree-moved"])),
 }) {
 	/** Renders the invocation and its failure into a one-line message. */
 	override get message(): string {
@@ -1686,7 +1700,16 @@ const discoverRoot = (
 	const invocation = GitCommand.workTreeRoot();
 	type Found = Result.Result<string | undefined, GitCommandError>;
 	const refuse = (detail: string): Found =>
-		Result.fail(GitCommandError.make({ kind: "refused", args: invocation.redactedArgs, cwd, stderr: "", detail }));
+		Result.fail(
+			GitCommandError.make({
+				kind: "refused",
+				reason: "work-tree-moved",
+				args: invocation.redactedArgs,
+				cwd,
+				stderr: "",
+				detail,
+			}),
+		);
 	return Effect.flatMap(read(invocation, "tree"), (top): Effect.Effect<Found> => {
 		if (top._tag === "failure") return Effect.succeed(Result.fail(top.error));
 		if (top._tag !== "success") return Effect.succeed(Result.succeed(undefined));

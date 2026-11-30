@@ -146,8 +146,8 @@ export interface GitRunOptions {
 	 * and git reads it while it sets the repository up, before any `-c` pin
 	 * applies, so a checkout, a reset or a restore would write into a directory
 	 * you never named. Every member, read or write, fails with a
-	 * `GitCommandError` of `kind: "refused"` (its `detail` names the work tree
-	 * git found), running nothing else, when that work tree is not the
+	 * `GitCommandError` of `kind: "refused"` and `reason: "work-tree-moved"`
+	 * (its `detail` names the work tree git found), running nothing else, when that work tree is not the
 	 * directory holding the `.git` git discovered: when the directory it was
 	 * given does not lie inside the work tree, and when the work tree is an
 	 * ancestor of that directory (`core.worktree = ../..`), which contains it

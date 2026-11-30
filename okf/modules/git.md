@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T09:08:39Z
+  at: 2026-11-30T09:13:15Z
 x-okfit-integrity:
   generated:
-    body: d5114c9120badfdf
+    body: 4d482dff49e23f9b
 ---
 
 # git
@@ -262,7 +262,7 @@ discovery read that fails fails the call closed with a `GitCommandError`.
 The root read is `rev-parse --show-toplevel --absolute-git-dir
 --is-inside-work-tree` (`GitCommand.workTreeRoot`), one spawn: a repository's
 own `core.worktree` moves the work tree before any `-c` pin applies, so the
-call fails closed, `kind: "refused"`, when git answers that `cwd` is not
+call fails closed, `kind: "refused"` with `reason: "work-tree-moved"`, when git answers that `cwd` is not
 inside the work tree, and also when it is inside one the config moved to an
 ancestor (`core.worktree = ../..` makes the toplevel a parent of `cwd`, and a
 forced checkout writes the parent's files). The root is accepted only when

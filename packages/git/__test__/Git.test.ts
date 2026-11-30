@@ -721,6 +721,8 @@ describe("Git", () => {
 				assert.instanceOf(failure, GitCommandError);
 				if (failure instanceof GitCommandError) {
 					assert.strictEqual(failure.kind, "refused");
+					// Only the work-tree refusal carries a reason.
+					assert.isUndefined(failure.reason);
 				}
 			}),
 		);

@@ -231,8 +231,8 @@ its own list. It is a copy; changing it changes nothing the service does.
   - **A moved work tree is refused**: a repository's own `core.worktree`
     moves its work tree anywhere, and git reads it before any `-c` pin
     applies, so a checkout or reset would write outside the directory you
-    named. Every member fails with a `GitCommandError` of `kind: "refused"`,
-    running nothing, when the work tree git found is not the directory
+    named. Every member fails with a `GitCommandError` of `kind: "refused"`
+    and `reason: "work-tree-moved"` (route on that field), running nothing, when the work tree git found is not the directory
     holding the `.git` it discovered: outside the member's directory
     (`--is-inside-work-tree` answers `false`), or an ancestor of it
     (`core.worktree = ../..`, which a containment check alone admits). The
