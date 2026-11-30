@@ -39,9 +39,17 @@ declare const layering: typeof WorkspaceLayering
 
 A second entrypoint that re-exports types whose TSDoc `{@link}`s a class only
 the main entry exports fails `ae-unresolved-link` on the second entry's own
-report: the link has nothing to resolve against there. Spell those references
-in backticks instead of `{@link}`, as `@effected/commands` and
-`@effected/memfs` do.
+report: the link has nothing to resolve against there. Three fixes, each
+keeping the second entry's surface closed:
+
+- Spell those references in backticks instead of `{@link}`, as
+  `@effected/commands` and `@effected/memfs` do.
+- Don't re-export the type from the second entry at all, when none of its own
+  signatures name it.
+- Type the member structurally, so the second entry never names the root
+  type. `@effected/git/testing`'s `GitFixture.runOptions` is declared as
+  `{ readonly env; readonly unset }` rather than as `GitRunOptions`, which
+  that entry does not re-export; the value is still assignable to it.
 
 ## A subpath that names the root's types: the self-import pattern
 

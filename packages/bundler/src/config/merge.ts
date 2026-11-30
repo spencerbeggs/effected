@@ -6,7 +6,8 @@ import { ConfigMerge } from "@effected/config-file";
  * @remarks
  * Two tables merge per key; an array or a scalar replaces whatever the root had, whole. It runs on the raw
  * documents, before any decoding, so a default can never outrank a value the root wrote. Neither input is
- * modified, and `__proto__`, `constructor` and `prototype` keys are dropped.
+ * modified. `__proto__`, `constructor` and `prototype` keys are kept as own data, never set as a prototype;
+ * the strict config decode then refuses them as unknown keys.
  *
  * @param root - The root tier's document.
  * @param pkg - The package tier's document, which wins every conflict.

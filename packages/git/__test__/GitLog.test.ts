@@ -8,12 +8,12 @@ import { DateTime, Effect, Exit, PlatformError, Schema } from "effect";
 import type { GitShape } from "../src/Git.js";
 import { CommitLogEntry, Git, GitCommandError, NotARepositoryError } from "../src/Git.js";
 import type { ScriptResult } from "./fixtures.js";
-import { scripted } from "./fixtures.js";
+import { GitOverMemory, scripted } from "./fixtures.js";
 
 const cwd = "/repo";
 
 const run = <A, E>(program: Effect.Effect<A, E, Git>, byArgs: (args: ReadonlyArray<string>) => ScriptResult) =>
-	program.pipe(Effect.provide(Git.layer), Effect.provide(scripted(byArgs)));
+	program.pipe(Effect.provide(GitOverMemory), Effect.provide(scripted(byArgs)));
 
 const log = (options?: Parameters<GitShape["log"]>[1]) =>
 	Effect.gen(function* () {

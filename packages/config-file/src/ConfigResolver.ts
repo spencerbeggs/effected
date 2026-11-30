@@ -92,6 +92,32 @@ export interface ConfigMatch {
 }
 
 /**
+ * Options for `ConfigResolver.localOverlay`: how the local file's path
+ * derives from the path the wrapped resolver found, by an `infix` or by the
+ * caller's own `localPath` function, never both.
+ *
+ * @remarks
+ * Exclusive by type, as `upwardWalk`'s `stopAt` and `ceiling` are: with both
+ * set, one would silently win.
+ *
+ * @public
+ */
+export type LocalOverlayOptions =
+	| {
+			/** The name inserted before the last extension, or appended without one. Default `"local"`. */
+			readonly infix?: string;
+			readonly localPath?: never;
+	  }
+	| {
+			/**
+			 * The local file's path for the path the wrapped resolver found. A
+			 * relative result is taken against the found file's directory.
+			 */
+			readonly localPath: (projectPath: string) => string;
+			readonly infix?: never;
+	  };
+
+/**
  * The full report of one resolver lookup: what matched, and what was checked.
  *
  * @remarks
@@ -353,6 +379,99 @@ export class ConfigResolver {
 						match: exists
 							? Option.some<ConfigMatch>({ path: candidate, dir: options.dir, filename: options.filename })
 							: Option.none<ConfigMatch>(),
+						probed: [candidate],
+					};
+				}),
+			),
+		);
+
+	/**
+	 * Resolves the `*.local.*` sibling of the file `resolver` finds: for
+	 * `/repo/app.toml`, `/repo/app.local.toml`, when it exists.
+	 *
+	 * @remarks
+	 * The overlay half of the committed-config-plus-local-overrides pattern.
+	 * Put it ahead of the resolver it wraps and load with
+	 * `MergeStrategy.overlay`, so the local file may hold only the keys it
+	 * changes.
+	 *
+	 * The sibling is found beside whatever `resolver` found, never searched for
+	 * on its own. Two separate walks for `app.local.toml` and `app.toml` can
+	 * stop in different directories, so a stray local file in a parent
+	 * directory would overlay the wrong project's config.
+	 *
+	 * The local path comes from one of two exclusive options. `infix` names
+	 * the overlay (default `"local"`); it goes before the last extension, or
+	 * after the name when there is none: `.apprc` becomes `.apprc.local`.
+	 * `localPath` replaces that rule with the caller's own, a function from the
+	 * path `resolver` found to the local file's path, for a naming the infix
+	 * cannot spell (`x.cfg` → `x.cfg.local.toml`) or one an application shares
+	 * with its own lints. A relative result is taken against the found file's
+	 * directory. A result naming the found file itself finds nothing, since a
+	 * file overlaid on itself would be read twice. The function runs inside
+	 * the lookup, so a throw from it is a defect, not a quiet miss.
+	 *
+	 * `resolver` runs again inside this one, which costs one more lookup. The
+	 * reported name is `local(<resolver name>)` under either option.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ConfigResolver, MergeStrategy } from "@effected/config-file";
+	 *
+	 * const project = ConfigResolver.upwardWalk({ filename: "app.toml" });
+	 * const resolvers = [ConfigResolver.localOverlay(project), project];
+	 * const strategy = MergeStrategy.overlay<{ readonly port: number }>();
+	 * ```
+	 *
+	 * @example
+	 * The caller's own rule: `/repo/x.cfg` overlaid by `/repo/x.cfg.local.toml`.
+	 *
+	 * ```ts
+	 * import { ConfigResolver } from "@effected/config-file";
+	 *
+	 * const project = ConfigResolver.explicitPath("/repo/x.cfg");
+	 * const local = ConfigResolver.localOverlay(project, { localPath: (found) => `${found}.local.toml` });
+	 * ```
+	 */
+	static readonly localOverlay = <R>(
+		resolver: ConfigResolver<R>,
+		options?: LocalOverlayOptions,
+	): ConfigResolver<R | FileSystem.FileSystem | Path.Path> =>
+		fromProbe(
+			`local(${resolver.name})`,
+			absorb(
+				Effect.gen(function* () {
+					const base: Option.Option<ConfigMatch> =
+						resolver.resolveMatch !== undefined
+							? yield* resolver.resolveMatch
+							: Option.map(yield* resolver.resolve, (found) => ({ path: found }));
+					if (Option.isNone(base)) return { match: Option.none<ConfigMatch>(), probed: [] };
+					const fs = yield* FileSystem.FileSystem;
+					const path = yield* Path.Path;
+					const found = base.value.path;
+					const foundDir = path.dirname(found);
+					let candidate: string;
+					if (options?.localPath !== undefined) {
+						const chosen = options.localPath(found);
+						candidate = path.isAbsolute(chosen) ? chosen : path.join(foundDir, chosen);
+					} else {
+						const infix = options?.infix ?? "local";
+						const name = path.basename(found);
+						const ext = path.extname(name);
+						candidate = path.join(
+							foundDir,
+							ext === "" ? `${name}.${infix}` : `${name.slice(0, -ext.length)}.${infix}${ext}`,
+						);
+					}
+					// The found file overlaid on itself is not an overlay.
+					if (path.normalize(candidate) === path.normalize(found)) {
+						return { match: Option.none<ConfigMatch>(), probed: [] };
+					}
+					const exists = yield* fs.exists(candidate);
+					const dir = path.dirname(candidate);
+					const filename = path.basename(candidate);
+					return {
+						match: exists ? Option.some<ConfigMatch>({ path: candidate, dir, filename }) : Option.none<ConfigMatch>(),
 						probed: [candidate],
 					};
 				}),

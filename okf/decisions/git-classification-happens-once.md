@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-27T13:22:20Z
+  at: 2026-11-30T03:44:21Z
 x-okfit-integrity:
   generated:
-    body: 82c7193a27dcf596
+    body: a29b230933af1cd6
   verified:
     by: human:spencer
     at: 2026-10-29T00:43:21Z
@@ -59,8 +59,9 @@ Three more errors exist on the rule that **a typed error exists only
 where a consumer branches**, each raised only by the members introduced
 with it: `NonFastForwardError` (`push` rejected because the remote
 moved), `DirtyWorktreeError` (git refused before touching anything) and
-`MergeConflictError` (git wrote conflict markers). These three are
-kind-gated, so adding them changed no other member's error union —
+`MergeConflictError` (git wrote conflict markers), and a fourth since,
+`FastForwardRefusedError` (`mergeFastForward` could not fast-forward). These
+are kind-gated, so adding them changed no other member's error union —
 `checkout` failing on dirty-worktree stderr still surfaces as
 `GitCommandError`, pinned by a regression test rather than by intent.
 
@@ -79,8 +80,11 @@ it:
 | `"noSuchRemote"` | `remoteUrl` | `"No such remote"` degrades to `Option.none()` |
 | `"push"` | `push` | `[rejected]` together with `non-fast-forward`, `fetch first` or `stale info` is `NonFastForwardError`; git 2.54's remote-moved wording is `fetch first`, not the classic phrase, and the `--force-with-lease` lease failure is `stale info` |
 | `"merge"` | `pull`, `stashPop`, `stashApply` | `would be overwritten by` on stderr is `DirtyWorktreeError`; `CONFLICT (`, `Automatic merge failed` or `could not apply` is `MergeConflictError` — the one place `classify` reads **stdout**, because git's merge machinery reports conflicts there while a rebase-mode pull's `could not apply` lands on stderr |
+| `"ffOnly"` | `mergeFastForward` | `would be overwritten by` is `DirtyWorktreeError`; `Not possible to fast-forward` is `FastForwardRefusedError` with `histories: "diverged"`, `refusing to merge unrelated histories` the same with `"unrelated"` (the shallow re-fetch); `not something we can merge` is `UnknownRefError` |
 | `"log"` | `log` | an unborn HEAD (`does not have any commits yet`) is the empty listing — scoped to `log` because for every other member an unborn HEAD is a real failure |
 | `"tree"` | `treeIdentity` | `must be run in a work tree` (a bare repository, or a directory inside `.git`) degrades to `Option.none()`, as `NotARepositoryError` does for this member — scoped to `treeIdentity` because "no working tree" is its answer, while for any other member it is a real failure |
+| `"worktreeConfig"` | `configList` on the worktree scope | `unable to read config file` together with `config.worktree': No such file or directory` (worktree config enabled, file not yet written) is the empty listing; every other failure stays a failure |
+| `"refFree"` | `untrackedFiles`, `ignoredFiles` | the unknown-ref row is skipped: these listings name no ref, so an unknown-ref phrase in stderr (a path in a message) stays a `GitCommandError` instead of an accidental `UnknownRefError` |
 | `"generic"` | everything else | none |
 
 `upstream` makes two spawns on two kinds: `headRef` runs `"quiet"`, so a
@@ -115,6 +119,22 @@ The stderr matching itself is unanchored substring matching against
 name that literally contains one of these phrases could theoretically
 misclassify, and anchoring is deferred until a real collision is
 observed.
+
+The access rows (`GitCommandError.access`) are matched **line by line**,
+never against the stream as a whole or its last line, because git prints
+its generic trailers after the line that says why: `Could not read from
+remote repository` after an ssh failure, `fatal: clone of '<url>' into
+submodule path '<path>' failed` after a submodule clone. When two lines read
+as different refusals, precedence decides: `authentication`, then
+`unreachable`, then `not-found`, the most specific cause first.
+`GitCommandError.refusal` is derived from the same reading at read time, so
+it can never disagree with `access`: with `access` set it is the first
+`fatal:`, `error:` or `ssh:` line that reads as that refusal, else the first
+line of any shape that does; otherwise it is the last such prefixed line that
+is not a transport or submodule-clone trailer, or a trailer when nothing else
+qualifies. `refusal` runs the same per-line matcher (`accessOfLine` in
+`Git.ts`) over the stored, already-masked `stderr`, so it adds no second
+interpretation of git's output and never sees an unmasked credential.
 
 ## Alternatives rejected
 

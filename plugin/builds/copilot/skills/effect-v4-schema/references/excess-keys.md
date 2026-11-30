@@ -72,3 +72,27 @@ Schema.decodeUnknownResult(Strict)({ ok: "1", BAD: "2" });
 that a caller can forget; `isPropertyNames` puts the rule in the schema. Its
 JSON Schema form is `propertyNames`, where the refined-key record emits
 `patternProperties` with `additionalProperties` open.
+
+## A container's check cannot see an excess key inside its values
+
+A `.check(...)` on a `Record` or a `Struct` runs on the **decoded** value, after
+every nested struct has already applied `onExcessProperty`. Under the default
+`"ignore"` the nested keys are gone before the check runs, so a check written to
+reject them never fires:
+
+```ts
+const Inner = Schema.Struct({ a: Schema.Number });
+const NoExtra = Schema.Record(Schema.String, Inner).check(
+  Schema.makeFilter((rec) => Object.values(rec).every((v) => !Object.hasOwn(v, "extra")) || "value carries extra"),
+);
+
+// Success({ x: { a: 1 }, y: { a: 2 } }) — the check ran and saw no "extra"
+Schema.decodeUnknownResult(NoExtra)({ x: { a: 1, extra: true }, y: { a: 2 } });
+```
+
+The same holds for a `Struct` check over a nested `Struct` field. Under
+`onExcessProperty: "error"` the decode fails at `["x"]["extra"]` before the
+check runs at all, `errors: "all"` included. So a container check is never the
+place to catch an unknown key: decode with `onExcessProperty: "error"`, or type
+the values as `Schema.Record(Schema.String, Schema.Unknown)` when the check
+must read the raw keys itself.

@@ -93,4 +93,13 @@ export const maskSecrets = (text: string, secrets: ReadonlyArray<string>): strin
  * scan plus a linear mask per token.
  */
 export const maskCredentialsInText = (text: string): string =>
-	text.includes("@") ? text.replace(/[^\s'"`]+/g, (token) => maskUserinfoAnywhere(token)) : text;
+	text.includes("@") ? mapTextTokens(text, maskUserinfoAnywhere) : text;
+
+/**
+ * Replaces every whitespace- or quote-delimited token of `text` with `f(token)`,
+ * leaving the delimiters in place. The one tokenizer behind
+ * {@link maskCredentialsInText} and `GitRemote.redactText`, so both split free
+ * text the same way.
+ */
+export const mapTextTokens = (text: string, f: (token: string) => string): string =>
+	text.replace(/[^\s'"`]+/g, (token) => f(token));

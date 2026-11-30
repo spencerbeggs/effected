@@ -1,5 +1,7 @@
 import type { Schema } from "effect";
 import { Result } from "effect";
+import type { ChangeRules, DriftTolerance } from "./DriftPolicy.js";
+import { DriftPolicy } from "./DriftPolicy.js";
 import type { SchemaVersion } from "./SchemaVersioning.js";
 import { SchemaVersioning } from "./SchemaVersioning.js";
 
@@ -31,29 +33,29 @@ export interface SchemaTarget {
 	/**
 	 * The version label, for versioned catalog mode. Omit for unversioned.
 	 *
-	 * It carries a second meaning the catalog does not: presence of a
-	 * **pinned** label (one with no prerelease) declares that consumers pin
-	 * this document's URL, so `SchemaPipeline.run` refuses to rewrite it in
-	 * place when its validation contract changes — bump `version`, `$id` and
-	 * `path` together instead, or pass `contractChanges: "allow"`. That is
-	 * only coherent when the version participates in `path`
+	 * It carries a second meaning the catalog does not: a **pinned** label
+	 * (one with no prerelease) is what a `"bump"` rule in `changes` moves —
+	 * bump `version`, `$id` and `path` together. That is only coherent when
+	 * the version participates in `path`
 	 * (`schemas/<version>/<name>-<version>.json`): a versioned target at a
 	 * fixed path compares the same file forever, and bumping `version` does
-	 * not move it. A prerelease label declares its own instability and is
-	 * rewritten in place.
+	 * not move it. A prerelease label, like no label, has nothing to bump, so
+	 * a `"bump"` rule refuses it.
 	 */
 	readonly version?: SchemaVersion;
 	/**
-	 * Whether a consumer already depends on this document at this label.
+	 * The rules a change to this document is held to: what an annotation edit
+	 * and a contract change each do (write, bump or refuse).
 	 *
 	 * @remarks
-	 * The lifecycle switch the drift policy reads: an unpublished target is
-	 * always regenerated in place, a published one is held to the configured
-	 * drift tolerance. Defaults to `false`. The library's own
-	 * `contractChanges: "block-versioned"` policy keys on a pinned `version`,
-	 * not on this flag — the CLI is what reads it.
+	 * Read by `DriftPolicy.decide`, which both `SchemaPipeline.run`'s
+	 * `drift: "enforce"` guard and the `effected schema`
+	 * drift table answer from, so the library and the tool hold a document to
+	 * one policy. Defaults to the `"semantic"` preset: annotations write, a
+	 * contract change needs a version bump, and a document with no pinned
+	 * `version` has nothing to bump, so its contract change is refused.
 	 */
-	readonly published: boolean;
+	readonly changes: ChangeRules;
 	/**
 	 * Options passed through to {@link @effected/schemastore#StoreDocument.fromSchema | StoreDocument.fromSchema} (and, from
 	 * there, core's `Schema.toJsonSchemaDocument`).
@@ -94,7 +96,7 @@ export class SchemaTarget {
 		readonly $id: string;
 		readonly name?: string;
 		readonly path: string;
-		readonly published?: boolean;
+		readonly changes?: DriftTolerance;
 		readonly jsonSchema?: Schema.ToJsonSchemaOptions;
 		readonly rootAnnotations?: Readonly<Record<string, unknown>>;
 	}): SchemaTarget;
@@ -111,7 +113,7 @@ export class SchemaTarget {
 		readonly name: string;
 		readonly path: string;
 		readonly version: SchemaVersion | string;
-		readonly published?: boolean;
+		readonly changes?: DriftTolerance;
 		readonly jsonSchema?: Schema.ToJsonSchemaOptions;
 		readonly rootAnnotations?: Readonly<Record<string, unknown>>;
 	}): SchemaTarget;
@@ -129,7 +131,7 @@ export class SchemaTarget {
 		readonly name?: string;
 		readonly path: string;
 		readonly version?: SchemaVersion | string;
-		readonly published?: boolean;
+		readonly changes?: DriftTolerance;
 		readonly jsonSchema?: Schema.ToJsonSchemaOptions;
 		readonly rootAnnotations?: Readonly<Record<string, unknown>>;
 	}): SchemaTarget {
@@ -158,7 +160,7 @@ export class SchemaTarget {
 			schema: options.schema,
 			$id: options.$id,
 			path: options.path,
-			published: options.published ?? false,
+			changes: DriftPolicy.rules(options.changes),
 			...(options.name !== undefined ? { name: options.name } : {}),
 			...(version !== undefined ? { version } : {}),
 			...(options.jsonSchema !== undefined ? { jsonSchema: options.jsonSchema } : {}),

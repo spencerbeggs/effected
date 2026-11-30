@@ -1,0 +1,16 @@
+#:schema https://raw.githubusercontent.com/spencerbeggs/effected/main/schemas/1.0/config.json
+
+# The ./testing entry names `Git` and `GitShape` (GitFixture.recorder) through the package's own name; keep that import
+# external in the declarations so the subpath refers to the root's types instead of carrying a copy of the service.
+[package.build]
+dtsExternals = ["@effected/git"]
+
+[package.build.meta.tsdoc]
+suppressWarnings = [
+  { messageId = "ae-forgotten-export", pattern = "_base" },
+  # The second API Extractor pass resolves the ./testing entry's self-referencing "@effected/git" import to the built
+  # root declarations, but still reports the root types it reaches as forgotten (the @effected/npm ./node precedent).
+  # Scoped to the testing entry only. What it would hide, a declaration local to the testing entry left unexported,
+  # is pinned by __test__/testing-declarations.test.ts over the built testing.d.ts.
+  { messageId = "ae-forgotten-export", pattern = 'entry point testing\.d\.ts$' },
+]

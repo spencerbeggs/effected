@@ -22,6 +22,8 @@ export type {
 	ConfigFileShape,
 	ConfigFileTestOptions,
 	ConfigLoadError,
+	ConfigReadAllOptions,
+	ConfigReadAllResult,
 	ConfigReadError,
 	ConfigReadOptions,
 	ConfigSaveError,
@@ -34,6 +36,7 @@ export {
 	ConfigFileNotFoundError,
 	ConfigFileReadError,
 	ConfigFileWriteError,
+	ConfigIssueOrigin,
 	ConfigValidationError,
 } from "./ConfigFile.js";
 export { ConfigMerge } from "./ConfigMerge.js";
@@ -41,9 +44,9 @@ export type { ConfigFileMigration, ConfigMigrationOptions } from "./ConfigMigrat
 export { ConfigMigration, ConfigMigrationError, VersionAccess } from "./ConfigMigration.js";
 export type { LayerConfigProviderOptions } from "./ConfigProvider.js";
 export { asConfigProvider, layerConfigProvider } from "./ConfigProvider.js";
-export type { ConfigMatch, ConfigProbe, UpwardWalkOptions } from "./ConfigResolver.js";
+export type { ConfigMatch, ConfigProbe, LocalOverlayOptions, UpwardWalkOptions } from "./ConfigResolver.js";
 export { ConfigResolver } from "./ConfigResolver.js";
 export { ConfigEncryptionError, EncryptedCodec, EncryptedCodecKey } from "./EncryptedCodec.js";
 export { JsonCodec } from "./JsonCodec.js";
-export type { ConfigSource, NonEmptySources } from "./MergeStrategy.js";
+export type { ConfigSource, NonEmptySources, OverlayOptions } from "./MergeStrategy.js";
 export { MergeStrategy } from "./MergeStrategy.js";

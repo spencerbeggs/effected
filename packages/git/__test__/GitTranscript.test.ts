@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Logger, PlatformError, References } from "effect";
 import { Git } from "../src/Git.js";
 import type { ScriptResult } from "./fixtures.js";
-import { scripted } from "./fixtures.js";
+import { GitOverMemory, scripted } from "./fixtures.js";
 
 const cwd = "/repo";
 
@@ -27,7 +27,7 @@ const capture = <A, E>(
 			annotations: options.fiber.getRef(References.CurrentLogAnnotations),
 		});
 	});
-	const layer = Layer.mergeAll(Git.layer.pipe(Layer.provide(scripted(script))), Logger.layer([logger]));
+	const layer = Layer.mergeAll(GitOverMemory.pipe(Layer.provide(scripted(script))), Logger.layer([logger]));
 	const withLevel = level === undefined ? program : Effect.provideService(program, References.MinimumLogLevel, level);
 	return withLevel.pipe(
 		Effect.provide(layer),

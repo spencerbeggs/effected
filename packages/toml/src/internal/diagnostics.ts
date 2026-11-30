@@ -45,6 +45,10 @@ export const TOML_STRINGIFY_ERROR_CODES = [
 	// nesting guard trip) applies on both the parse and stringify sides.
 	"IntegerOutOfRange",
 	"NestingDepthExceeded",
+	// A string or key holding an unpaired UTF-16 surrogate: TOML text is
+	// UTF-8, which has no encoding for one, so a write would turn it into
+	// U+FFFD and the file would no longer round-trip to the value.
+	"LoneSurrogate",
 ] as const;
 
 export type TomlLexErrorCodeRaw = (typeof TOML_LEX_ERROR_CODES)[number];

@@ -34,10 +34,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-28T02:22:45Z
+  at: 2026-11-30T00:11:59Z
 x-okfit-integrity:
   generated:
-    body: 05b8f24fd9ffa59d
+    body: 63b96cee929ae0d9
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -95,10 +95,11 @@ The tag reaches a file only because the config passes `discoverStrategy: strateg
 
 ### What each tier builds
 
-Workspace links resolve to source, so a test needs a build only when it reads built output, and only of the package it reads. `lib/scripts/test-builds.ts` holds the list, `READS_OWN_BUILD`, and both the CI scripts and the pre-test build in `vitest.setup.ts` take their turbo filters from it.[^test-builds][^vitest-setup]
+Workspace links resolve to source, so a test needs a build only when it reads built output, and only of the package it reads. `lib/scripts/test-builds.ts` holds the lists: `READS_OWN_BUILD`, the eleven packages whose own tests read their build, and `READS_OTHER_BUILDS`, the one project that reads another's (the plugin reads the engine's). Both the CI scripts and the pre-test build in `vitest.setup.ts` take their turbo filters from them.[^test-builds][^vitest-setup]
 
-- The fast, hostile and full tiers build the twelve listed packages alone, with no dependency closure.
-- The slow tier, and a run with no tier, which includes the slow files, add `@effected/plugin...`: the packed-install e2e packs the plugin with everything it depends on.
+- The CI scripts build a tier's whole list. The fast, hostile and full tiers build the twelve packages alone, with no dependency closure. The slow tier adds `@effected/plugin...`: the packed-install e2e packs the plugin with everything it depends on.
+- The pre-test build in `vitest.setup.ts` builds only for the projects the run selects, read from the test files vitest collected before the setup ran. It adds the plugin's closure only when the packed-install e2e is among them, and builds nothing when no selected project reads a build. A watch run, or a run whose files are unknown, builds the whole list as the CI script does. So a type error mid-edit in one listed package fails only the runs that read its build (#1487).
+- `__test__/reads-own-build.test.ts` scans package tests for a `dist/prod` path anchored on the test's own location and fails when the package is in neither list, unless `NOT_A_BUILD_READ` names the file with a reason. It does not see a read through module resolution, so the measurement below stays the authority.
 
 The list was measured, not reasoned. With every `dist/prod` removed and the pre-test build off (`EFFECTED_TEST_NO_BUILD=1`), the fast tier failed in eleven packages; with those built, one plugin test still failed for want of the engine's build; with twelve built, the fast, hostile and full tiers pass from a clean tree. The fast tier had built the plugin's whole closure, 41 packages, which took about six minutes on a runner whenever a source file had changed. A runner starts from a clean checkout, so a test that comes to read a build the list does not name fails there rather than passing on a stale one.
 
@@ -146,5 +147,5 @@ The full tier is the exception, and deliberately: it proves parity over a whole 
 [^growth-control]: `packages/testing/__test__/Growth.hostile.test.ts` — "gives a test in a hostile file a one-minute timeout".
 [^owner-design]: The design the repository owner approved on 2026-11-24: the full run gates the release pull request and runs on dispatch, with no nightly schedule.
 [^root-package-json]: `package.json` — `ci:test` sets `EFFECTED_TEST_TIER=fast`; `ci:test:slow`, `ci:test:hostile`, `ci:test:full`, `test:hostile` and `test:full` each set their tier with `--coverage.enabled=false`, and each `ci:test*` script first builds its tier's packages through `lib/scripts/test-builds.ts`.
-[^test-builds]: `lib/scripts/test-builds.ts` — `READS_OWN_BUILD`, `buildFilters` and `buildCommand`.
-[^vitest-setup]: `vitest.setup.ts` — the pre-test build and `EFFECTED_TEST_NO_BUILD`.
+[^test-builds]: `lib/scripts/test-builds.ts` — `READS_OWN_BUILD`, `READS_OTHER_BUILDS`, `selectionOf`, `buildFilters` and `buildCommand`.
+[^vitest-setup]: `vitest.setup.ts` — the pre-test build, scoped to the run's selected files, and `EFFECTED_TEST_NO_BUILD`.

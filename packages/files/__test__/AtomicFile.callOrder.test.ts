@@ -285,6 +285,69 @@ describe("AtomicFile.checkReadable call order", () => {
 	}
 });
 
+describe("placing an absent target: call order", () => {
+	it.effect("checkConfined, a refusal whose target does not resolve: the walk after the resolved realPath", () => {
+		const { calls, layer } = recording({
+			"/root/inner": MemoryFileSystem.directory(),
+			"/root/alias": MemoryFileSystem.symlink("/root/inner"),
+		});
+		return Effect.gen(function* () {
+			yield* AtomicFile.checkConfined("/root/alias/a/new.json", { confineTo: ROOT });
+			assert.deepStrictEqual(calls, [
+				`realPath ${ROOT}`,
+				"lstat /root/alias",
+				"realPath /root/alias",
+				"realPath /root/alias/a/new.json",
+				"realPath /root/alias/a",
+				"realPath /root/alias",
+				"lstat /root/inner/a",
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect('checkConfined, links: "replace", Confined: one lstat of the target after the check', () => {
+		const { calls, layer } = recording({ "/root/sub": MemoryFileSystem.directory() });
+		return Effect.gen(function* () {
+			yield* AtomicFile.checkConfined(NESTED, { confineTo: ROOT, links: "replace" });
+			assert.deepStrictEqual(calls, [`realPath ${ROOT}`, "lstat /root/sub", "realPath /root/sub", `lstat ${NESTED}`]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect('checkReadable, links: "resolve", a dangling link: the walk, readLink, realPath of where it leads', () => {
+		const { calls, layer } = recording({
+			"/root/inner": MemoryFileSystem.directory(),
+			"/root/link.md": MemoryFileSystem.symlink("/root/inner/later.md"),
+		});
+		return Effect.gen(function* () {
+			yield* AtomicFile.checkReadable("/root/link.md", { confineTo: ROOT, links: "resolve" });
+			assert.deepStrictEqual(calls, [
+				`realPath ${ROOT}`,
+				"realPath /root/link.md",
+				`realPath ${ROOT}`,
+				"lstat /root/link.md",
+				"readLink /root/link.md",
+				"realPath /root/inner/later.md",
+				"realPath /root/inner",
+				"lstat /root/inner/later.md",
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect('readText, links: "resolve", an absent target: the same walk, and nothing is read', () => {
+		const { calls, layer } = recording({ [ROOT]: MemoryFileSystem.directory() });
+		return Effect.gen(function* () {
+			yield* Effect.flip(AtomicFile.readText("/root/a/new.md", { confineTo: ROOT, links: "resolve" }));
+			assert.deepStrictEqual(calls, [
+				`realPath ${ROOT}`,
+				"realPath /root/a/new.md",
+				"realPath /root/a",
+				`realPath ${ROOT}`,
+				"lstat /root/a",
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+});
+
 describe("AtomicFile.makeParents call order", () => {
 	it.effect(
 		"an existing level is lstat'ed; a missing one is made, lstat'ed and realPath'ed; last the directory",
@@ -335,6 +398,60 @@ describe("AtomicFile.readText call order", () => {
 				"realPath /root/alias.md",
 				"readFile /root/a/one.md",
 				"realPath /root/alias.md",
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+});
+
+describe("AtomicFile.update call order", () => {
+	it.effect("unconfined: the lock, readText, the write with readFile before the rename, removal of the lock", () => {
+		const { calls, layer } = recording({ [TARGET]: "old" });
+		return Effect.gen(function* () {
+			yield* AtomicFile.update(TARGET, () => Effect.succeed("new"));
+			assert.deepStrictEqual(calls, [
+				`writeFile ${TARGET}.lock`,
+				`readFile ${TARGET}`,
+				`realPath ${TARGET}`,
+				`stat ${TARGET}`,
+				`access ${TARGET}`,
+				`open ${TEMP}`,
+				"writeAll",
+				"sync",
+				`chmod ${TEMP}`,
+				`readFile ${TARGET}`,
+				`rename ${TEMP} ${TARGET}`,
+				`remove ${TARGET}.lock`,
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("confined: checkConfined of the lock first, and the write's last check after the readFile", () => {
+		const { calls, layer } = recording({ [NESTED]: "old" });
+		return Effect.gen(function* () {
+			yield* AtomicFile.update(NESTED, () => Effect.succeed("new"), { confineTo: ROOT });
+			const lockCheck = ["lstat /root/sub", "realPath /root/sub", `lstat ${NESTED}.lock`];
+			assert.deepStrictEqual(calls, [
+				`realPath ${ROOT}`,
+				...lockCheck,
+				`writeFile ${NESTED}.lock`,
+				`realPath ${ROOT}`,
+				...check,
+				`readFile ${NESTED}`,
+				...check,
+				`realPath ${ROOT}`,
+				...check,
+				`lstat ${NESTED}`,
+				`access ${NESTED}`,
+				...check,
+				"open /root/sub/TEMP",
+				"writeAll",
+				"sync",
+				...check,
+				"chmod /root/sub/TEMP",
+				`readFile ${NESTED}`,
+				...check,
+				`rename /root/sub/TEMP ${NESTED}`,
+				`remove ${NESTED}.lock`,
 			]);
 		}).pipe(Effect.provide(layer));
 	});

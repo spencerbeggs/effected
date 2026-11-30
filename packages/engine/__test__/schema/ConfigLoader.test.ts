@@ -306,7 +306,7 @@ describe("ConfigLoader.load", () => {
 			// errors: "all" — every missing target field is named, not just the first.
 			assert.include(error.reason, 'Missing key at ["schemas"][0]["target"]["schema"]');
 			assert.include(error.reason, 'Missing key at ["schemas"][0]["target"]["path"]');
-			assert.include(error.reason, 'Missing key at ["schemas"][0]["target"]["published"]');
+			assert.include(error.reason, 'Missing key at ["schemas"][0]["target"]["changes"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
 
@@ -403,11 +403,13 @@ describe("ConfigLoader.load", () => {
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
 
-	it.effect("fails typed when a schema's drift is not a drift tolerance", () =>
+	it.effect("fails typed when a target's change rules are not rules", () =>
 		Effect.gen(function* () {
-			const error = yield* loadForged(schemaWith({ drift: "loose" }));
+			const target = { ...config.schemas[0]?.target, changes: { annotations: "write", contract: "maybe" } };
+			const error = yield* loadForged(schemaWith({ target }));
 			assert.instanceOf(error, ConfigLoadError);
-			assert.include(error.reason, 'at ["schemas"][0]["drift"]');
+			assert.include(error.reason, 'at ["schemas"][0]["target"]["changes"]["annotations"]');
+			assert.include(error.reason, 'at ["schemas"][0]["target"]["changes"]["contract"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
 

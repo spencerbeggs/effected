@@ -95,6 +95,22 @@ Run against open skill tickets.
 4. Close the ticket citing the evidence. Rung 2 cites a file and line under `.repos/effect`. Rung 3 pastes the probe and its output, including the resolved version line.
 5. Reload plugins so the edit takes effect in-session.
 
+## Editing a skill's frontmatter
+
+Tune often widens a skill's `description` or `when_to_use` with the words a reader searched for. Those values are YAML, and pluginfinity parses them with `@effected/yaml`'s `Yaml.parse`. On a single-line **plain** value (no quotes, no `>-`), two sequences are not text:
+
+- **A colon followed by a space ends the plain scalar.** `when_to_use: drift rules, drift: "open", ...` fails to parse (`Implicit mapping key on same line as previous value indicator`), and `pluginfinity build` stops on it. A colon with no space after it (`TERM=dumb`, `effect/cli`) is safe.
+- **A space followed by `#` starts a comment, silently.** `when_to_use: a, b #c, d` parses as `"a, b"`. Nothing fails, and every word after the `#` drops out of the skill's trigger text.
+
+Before you add a term containing either sequence, move the value to a folded block, as several skills already do:
+
+```yaml
+when_to_use: >-
+  drift rules, drift: "open", held (drift elsewhere), #754 catalog slices
+```
+
+Then run `pnpm exec pluginfinity build --check` from `plugin/` and read the error, not only the exit code. It parses every skill's frontmatter from source: a parse failure names the file and the line, while `BuildStale` (the builds lag your edit) means the source parsed. The comment case parses either way, so check that the value has not lost its last terms.
+
 ## Sweeping after a dependency bump: grep the causal claims, not the symbols
 
 Established 2026-09-05 on the rc.112 advance, at a cost of six missed edits across one package.

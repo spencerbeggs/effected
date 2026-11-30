@@ -275,6 +275,82 @@ describe("GitCommand", () => {
 		]);
 	});
 
+	it("submoduleAdd places -b and --name before the separator", () => {
+		assertGitCommand(
+			GitCommand.submoduleAdd("https://example.com/r.git", ".repos/r", 1, { branch: "main", name: "docs" }),
+			[
+				"submodule",
+				"add",
+				"-b",
+				"main",
+				"--name",
+				"docs",
+				"--depth",
+				"1",
+				"--",
+				"https://example.com/r.git",
+				".repos/r",
+			],
+		);
+	});
+
+	it("clone builds every option in order, url and directory behind a literal --", () => {
+		assertGitCommand(GitCommand.clone("/srv/r.git", "out"), ["clone", "--", "/srv/r.git", "out"]);
+		assertGitCommand(
+			GitCommand.clone("file:///srv/r.git", "out", {
+				depth: 1,
+				branch: "main",
+				noCheckout: true,
+				sparse: true,
+				filter: "blob:none",
+			}),
+			[
+				"clone",
+				"--depth",
+				"1",
+				"--branch",
+				"main",
+				"--no-checkout",
+				"--sparse",
+				"--filter=blob:none",
+				"--",
+				"file:///srv/r.git",
+				"out",
+			],
+		);
+	});
+
+	it("clone masks an embedded userinfo credential in the url", () => {
+		assertGitCommand(
+			GitCommand.clone("https://x-access-token:ghp_secret@github.com/a/r.git", "r"),
+			["clone", "--", "https://x-access-token:ghp_secret@github.com/a/r.git", "r"],
+			["clone", "--", "https://<redacted>@github.com/a/r.git", "r"],
+		);
+		assert.notInclude(GitCommand.clone("https://u:ghp_secret@h/r.git", "r").scrub("token ghp_secret"), "ghp_secret");
+	});
+
+	it("aheadBehind counts a symmetric range and ends the revisions with --", () => {
+		assertGitCommand(GitCommand.aheadBehind("HEAD", "origin/main"), [
+			"rev-list",
+			"--left-right",
+			"--count",
+			"HEAD...origin/main",
+			"--",
+		]);
+	});
+
+	it("sparseCheckoutList and gitPath emit their argv", () => {
+		assertGitCommand(GitCommand.sparseCheckoutList(), ["sparse-checkout", "list"]);
+		assertGitCommand(GitCommand.gitPath("info/exclude"), ["rev-parse", "--git-path", "info/exclude"]);
+		assertGitCommand(GitCommand.gitPaths(["MERGE_HEAD", "rebase-merge"]), [
+			"rev-parse",
+			"--git-path",
+			"MERGE_HEAD",
+			"--git-path",
+			"rebase-merge",
+		]);
+	});
+
 	it("sparseCheckoutDisable, lfsInstall, lfsFetch and lsRemoteSymref emit their argv", () => {
 		assertGitCommand(GitCommand.sparseCheckoutDisable(), ["sparse-checkout", "disable"]);
 		assertGitCommand(GitCommand.lfsInstall(false), ["lfs", "install"]);
@@ -428,6 +504,15 @@ describe("GitCommand", () => {
 
 	it("repoRoot builds `git rev-parse --show-toplevel`", () => {
 		assertGitCommand(GitCommand.repoRoot(), ["rev-parse", "--show-toplevel"]);
+	});
+
+	it("workTreeRoot builds `git rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`", () => {
+		assertGitCommand(GitCommand.workTreeRoot(), [
+			"rev-parse",
+			"--show-toplevel",
+			"--absolute-git-dir",
+			"--is-inside-work-tree",
+		]);
 	});
 
 	it("commonDir builds `git rev-parse --path-format=absolute --git-common-dir`", () => {
@@ -986,9 +1071,57 @@ describe("GitCommand", () => {
 			assertGitCommand(GitCommand.worktreeRemove("../wt", true), ["worktree", "remove", "--force", "../wt"]);
 		});
 
-		it("lsFiles pins --stage -z and scopes to a -- pathspec when given", () => {
-			assertGitCommand(GitCommand.lsFiles(), ["ls-files", "--stage", "-z"]);
-			assertGitCommand(GitCommand.lsFiles([".repos/effect"]), ["ls-files", "--stage", "-z", "--", ".repos/effect"]);
+		it("lsFiles pins --stage -v -z and scopes to a -- pathspec when given", () => {
+			assertGitCommand(GitCommand.lsFiles(), ["ls-files", "--stage", "-v", "-z"]);
+			assertGitCommand(GitCommand.lsFiles([".repos/effect"]), [
+				"ls-files",
+				"--stage",
+				"-v",
+				"-z",
+				"--",
+				".repos/effect",
+			]);
+		});
+
+		it("ignoredFiles lists ignored untracked paths, --directory on request, --full-name unless relative", () => {
+			const base = ["ls-files", "--others", "--ignored", "--exclude-standard", "-z"];
+			assertGitCommand(GitCommand.ignoredFiles(), [...base, "--full-name"]);
+			assertGitCommand(GitCommand.ignoredFiles(true), base);
+			assertGitCommand(GitCommand.ignoredFiles(false, true), [...base, "--directory", "--full-name"]);
+		});
+
+		it("gitDir is rev-parse --absolute-git-dir", () => {
+			assertGitCommand(GitCommand.gitDir(), ["rev-parse", "--absolute-git-dir"]);
+		});
+
+		it("fetch and pull spell each recursion choice, and pass no flag when it is left to git", () => {
+			assertGitCommand(GitCommand.fetch("origin", "main"), ["fetch", "origin", "main"]);
+			assertGitCommand(GitCommand.fetch("origin", "main", undefined, false, false, true), [
+				"fetch",
+				"--recurse-submodules=yes",
+				"origin",
+				"main",
+			]);
+			assertGitCommand(GitCommand.fetch("origin", "main", undefined, false, false, "on-demand"), [
+				"fetch",
+				"--recurse-submodules=on-demand",
+				"origin",
+				"main",
+			]);
+			assertGitCommand(GitCommand.fetch("origin", "main", undefined, false, false, false), [
+				"fetch",
+				"--no-recurse-submodules",
+				"origin",
+				"main",
+			]);
+			assertGitCommand(GitCommand.pull("origin", "main", false, true, false), [
+				"pull",
+				"--ff-only",
+				"--no-recurse-submodules",
+				"origin",
+				"main",
+			]);
+			assertGitCommand(GitCommand.pull("origin"), ["pull", "origin"]);
 		});
 	});
 

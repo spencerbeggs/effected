@@ -1,5 +1,20 @@
 # Log
 
+## 2026-11-30
+
+* Updated A second published entrypoint is a measured cost, not a convenience
+* Updated Testing standards
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
+* Updated workspace
+* Updated @effected/workspaces catalogs and the config-dependency seam
+* Updated Git failure classification happens once, in one private function
+* Updated config-file
+* Updated git
+* Updated pnpm
+* Updated @effected/files
+* Updated effected.toml: the build config's tables, defaults and discovery
+* Updated toml
+
 ## 2026-11-29
 
 * Updated @effected/cli-kit
@@ -31,6 +46,14 @@
 * Updated @effected/memfs
 * Updated walker
 * Updated git
+* Updated pnpm
+* Updated Every git constructor and error path carries the redaction mask
+* Updated @effected/workspaces catalogs and the config-dependency seam
+* Updated @effected/workspaces/testing: the repo-shape checks
+* Updated Git failure classification happens once, in one private function
+* Updated Testing standards
+* Updated The effected schema commands: build, check and validate
+* Updated effected.toml: the build config's tables, defaults and discovery
 
 ## 2026-11-28
 

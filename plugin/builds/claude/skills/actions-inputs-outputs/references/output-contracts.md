@@ -222,7 +222,7 @@ export default defineSchemastore({
   // Relative paths resolve against this file's directory, not the repo root.
   outputDir: "../../schemas",
   schemas: {
-    [ScanResultIdentity.name]: { schema: ScanResult, hosted: ScanResultIdentity, published: false },
+    [ScanResultIdentity.name]: { schema: ScanResult, hosted: ScanResultIdentity, drift: "open" },
   },
 });
 ```
@@ -297,22 +297,25 @@ re-publish event for every frozen label: the frozen files still carry the
 old host in `$id`, and the command refuses them (`FrozenVersionIdMismatchError`)
 rather than advertising documents that self-identify elsewhere.
 
-**`published` is the lifecycle switch, and the command holds the write.**
-Leave it at the default `false` until a consumer pins the document — an
-unpublished schema regenerates in place through any change, contract
-included. Flip it to `true` the day the document is depended on: from then a
-`contract` change at the current label (`DocumentDiff` counts `default`,
-`examples`, `readOnly` and `writeOnly` as contract — consumers act on them)
-is **drift**, and under the config's `onDrift: "error"` default the command
-refuses every write and names the label to bump to (`nextVersion`, from
-`SchemaVersioning.next`). `--on-drift=warn` writes and shouts;
-`--force` (`--drift=allow`) is the escape hatch and the sanctioned repair
+**`drift` is the lifecycle switch, and the command holds the write.**
+Set `drift: "open"` until a consumer pins the document — under `"open"` the
+schema regenerates in place through any change, contract included. Delete
+the key the day the document is depended on, so the default `"semantic"`
+rules hold it: from then a `contract` change at the current label
+(`DocumentDiff` counts `default`, `examples`, `readOnly` and `writeOnly` as
+contract — consumers act on them) is **drift**, and under the config's
+`onDrift: "error"` default the command refuses every write and names the
+label to bump to (`nextVersion`, from `SchemaVersioning.next`).
+`drift: { annotations: { removed: "refuse" } }` also refuses a lost `title`
+or `description`. `--on-drift=warn` writes and shouts; `--allow=contract`
+or `--force` (`--drift=open`) is the escape hatch and the sanctioned repair
 path for a committed file whose text no longer parses.
 
 An unversioned document at a fixed path — an input schema, or a
-documentation-facing output nobody pins — omits `versions` and replaces its
-predecessor in place; the moment a consumer starts pinning it, give it a
-label.
+documentation-facing output nobody pins — omits `versions` and says
+`drift: "open"` to replace its predecessor in place: under the default
+rules it has no label to bump, so its contract change is refused. The moment
+a consumer starts pinning it, give it a label and drop the `"open"`.
 
 ### Annotations for LLM and workflow consumers
 

@@ -35,9 +35,13 @@ const Meta = Schema.Struct({
 const parseDoc = (source: string) => MarkdownDocument.parse(source, withFrontmatter);
 
 describe("frontmatter round-trip property", () => {
-	// Newline-free strings only — see the file header for why. The count stays
-	// in the 32-bit range every frontmatter codec represents exactly.
-	const Scalar = Schema.String.check(Schema.makeFilter((s) => !s.includes("\n") && !s.includes("\r")));
+	// Newline-free strings only — see the file header for why — and well-formed:
+	// TOML holds Unicode scalar values only, so its stringify refuses a lone
+	// surrogate. The count stays in the 32-bit range every frontmatter codec
+	// represents exactly.
+	const Scalar = Schema.String.check(
+		Schema.makeFilter((s) => !s.includes("\n") && !s.includes("\r") && s.isWellFormed()),
+	);
 	const MetaArb = Schema.Struct({
 		title: Scalar,
 		count: Schema.Int.check(Schema.isBetween({ minimum: -(2 ** 31), maximum: 2 ** 31 - 1 })),

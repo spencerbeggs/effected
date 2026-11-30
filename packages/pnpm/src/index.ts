@@ -8,7 +8,9 @@
  * {@link PnpmMatcher} (the package-name pattern lists pnpm reads through
  * `@pnpm/matcher`), {@link OverrideKey} (the `overrides` selector grammar),
  * {@link PeerDependencyRules} (the `peerDependencyRules` block),
- * {@link PnpmWorkspaceFile} (the `pnpm-workspace.yaml` editor), and the native `pnpm-lock.yaml` documents:
+ * {@link PnpmWorkspaceFile} (the `pnpm-workspace.yaml` editor),
+ * {@link PnpmPackageMap} (the map-or-section rule of `catalog` and
+ * `overrides`), and the native `pnpm-lock.yaml` documents:
  * {@link PnpmLockDocument} (the lockfile document), {@link PnpmEnvDocument}
  * (the env preamble ahead of it) and {@link PnpmExtension} (the lockfile
  * header pnpm alone records).
@@ -23,6 +25,12 @@ export { type PnpmCatalogs, PnpmExtension } from "./PnpmExtension.js";
 export { PnpmLockDocument } from "./PnpmLockDocument.js";
 export { PnpmMatcher } from "./PnpmMatcher.js";
 export { PnpmNpmConfig, type PnpmNpmConfigSources } from "./PnpmNpmConfig.js";
+export {
+	PnpmPackageMap,
+	PnpmPackageMapError,
+	type PnpmPackageMapRead,
+	type PnpmPackageMapSetting,
+} from "./PnpmPackageMap.js";
 export {
 	type PnpmSettingOrigin,
 	PnpmSettings,

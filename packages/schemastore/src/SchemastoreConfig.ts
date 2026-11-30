@@ -1,6 +1,6 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import { CatalogEntry } from "./CatalogEntry.js";
-import type { DriftTolerance, OnDrift } from "./DriftPolicy.js";
+import type { ChangeAction, ChangeRules, DriftPreset, DriftTolerance, OnDrift } from "./DriftPolicy.js";
 import { DriftPolicy } from "./DriftPolicy.js";
 import { HostedSchema, SCHEMASTORE_CATALOG_BASE, SCHEMASTORE_ID_BASE, isHostedSchema } from "./HostedSchema.js";
 import { stampVersion } from "./internal/version.js";
@@ -70,11 +70,6 @@ export interface SchemaEntryInput {
 	 */
 	readonly current?: string;
 	/**
-	 * Whether a consumer already depends on this document at this label —
-	 * forwarded to {@link (SchemaTarget:class).(make:1)}. Defaults to `false`.
-	 */
-	readonly published?: boolean;
-	/**
 	 * Where this schema is hosted: the literal `"schemastore"` (the only
 	 * value that expands `$id` to {@link SCHEMASTORE_ID_BASE} and the catalog
 	 * URL to {@link SCHEMASTORE_CATALOG_BASE}, and forces the `"flat"`
@@ -97,7 +92,13 @@ export interface SchemaEntryInput {
 	 * the `"versioned"` layout. Owned by `hosted` when that is given.
 	 */
 	readonly appendVersion?: boolean;
-	/** Overrides {@link SchemastoreConfigInput.drift} for this schema. */
+	/**
+	 * The rules this schema's changes are held to: a preset name or the rules
+	 * spelled out (see {@link DriftTolerance}), resolved over
+	 * {@link SchemastoreConfigInput.drift} so a field left out keeps the
+	 * config's. Forwarded to {@link (SchemaTarget:class).(make:1)} as
+	 * `changes`.
+	 */
 	readonly drift?: DriftTolerance;
 	/**
 	 * The catalog entry to assemble for this schema. Required under
@@ -132,7 +133,12 @@ export interface SchemastoreConfigInput {
 	readonly outputDir: string;
 	/** The default {@link SchemaEntryInput.baseUrl} for an entry that declares none. */
 	readonly baseUrl?: string;
-	/** The default {@link SchemaEntryInput.drift} for an entry that declares none. Defaults to `"semantic"`. */
+	/**
+	 * The rules every schema is held to unless its own
+	 * {@link SchemaEntryInput.drift} says otherwise. Defaults to `"semantic"`:
+	 * annotations write, a contract change needs a version bump (refused for a
+	 * schema with no pinned version).
+	 */
 	readonly drift?: DriftTolerance;
 	/** What a build does when it finds drift. Defaults to `"error"`. */
 	readonly onDrift?: OnDrift;
@@ -192,8 +198,6 @@ export interface ResolvedSchema {
 	readonly target: SchemaTarget;
 	/** Every OTHER advertised version, as a frozen file to verify. */
 	readonly frozen: ReadonlyArray<FrozenVersion>;
-	/** This entry's effective drift tolerance, after falling back to the config default. */
-	readonly drift: DriftTolerance;
 	/** The assembled catalog entry, when {@link SchemaEntryInput.catalog} was given. */
 	readonly catalog?: CatalogEntry;
 	/**
@@ -239,7 +243,37 @@ const trimSlashes = (dir: string): string => {
 // is a compile error, so the literal list cannot drift from the exported type.
 const members = <K extends string>(record: Record<K, null>): ReadonlyArray<K> => Object.keys(record) as Array<K>;
 
-const DriftToleranceInput = Schema.Literals(members<DriftTolerance>({ strict: null, semantic: null, allow: null }));
+const ChangeActionInput = Schema.Literals(members<ChangeAction>({ write: null, bump: null, refuse: null }));
+const DriftToleranceInput = Schema.Union([
+	Schema.Literals(members<DriftPreset>({ open: null, semantic: null, strict: null })),
+	Schema.Struct({
+		annotations: Schema.optionalKey(
+			Schema.Union([
+				ChangeActionInput,
+				Schema.Struct({
+					added: Schema.optionalKey(ChangeActionInput),
+					changed: Schema.optionalKey(ChangeActionInput),
+					removed: Schema.optionalKey(ChangeActionInput),
+				}),
+			]),
+		),
+		contract: Schema.optionalKey(ChangeActionInput),
+	}),
+]);
+
+// The spellings the drift model replaced, refused with the replacement named
+// rather than a bare unknown-key or literal error: a config written for the old
+// model must not load as if it said nothing.
+const legacyDrift = (where: string, input: unknown): void => {
+	if (Predicate.isObject(input) && Object.hasOwn(input, "published") && input.published !== undefined) {
+		fail(
+			`${where}sets "published", which was removed: state what its changes may do instead, with drift: "semantic" (annotations write, a contract change needs a version bump), "strict", "open", or drift: { annotations, contract } (each "write", "bump" or "refuse")`,
+		);
+	}
+	if (Predicate.isObject(input) && input.drift === "allow") {
+		fail(`${where}sets drift: "allow", which was renamed: write drift: "open"`);
+	}
+};
 const OnDriftInput = Schema.Literals(members<OnDrift>({ error: null, warn: null }));
 const LayoutInput = Schema.Literals(members<SchemaLayout>({ flat: null, versioned: null }));
 
@@ -269,7 +303,6 @@ const EntryInput = Schema.Struct({
 	hosted: Schema.optionalKey(HostedInput),
 	versions: Schema.optionalKey(Schema.Array(Schema.String)),
 	current: Schema.optionalKey(Schema.String),
-	published: Schema.optionalKey(Schema.Boolean),
 	baseUrl: Schema.optionalKey(Schema.String),
 	layout: Schema.optionalKey(LayoutInput),
 	appendVersion: Schema.optionalKey(Schema.Boolean),
@@ -364,13 +397,15 @@ const resolveIdentity = (name: string, entry: Entry, defaultBaseUrl: string | un
 const resolveEntry = (
 	name: string,
 	input: unknown,
-	defaults: { readonly baseUrl: string | undefined; readonly drift: DriftTolerance },
+	defaults: { readonly baseUrl: string | undefined; readonly drift: ChangeRules },
 	outputDir: string,
 ): ResolvedSchema => {
 	if (!SchemaVersioning.isSimpleName(name)) {
 		return fail(`schema "${name}" must be keyed by a simple file base name (no separators, no whitespace)`);
 	}
+	legacyDrift(`schema "${name}" `, input);
 	const entry = decodeOrThrow(EntryInput, withoutUndefinedCatalog(withoutUndefined(input)), `schema "${name}" `);
+	const changes = DriftPolicy.rules(entry.drift, defaults.drift);
 	const hosted = resolveIdentity(name, entry, defaults.baseUrl);
 	if (hosted.baseUrl === "schemastore" && entry.catalog === undefined) {
 		return fail(`schema "${name}" must declare a catalog block under baseUrl "schemastore"`);
@@ -389,7 +424,7 @@ const resolveEntry = (
 					$id: hosted.idFor(current),
 					name,
 					path: file(current),
-					published: entry.published ?? false,
+					changes,
 					...generation,
 				})
 			: SchemaTarget.make({
@@ -398,7 +433,7 @@ const resolveEntry = (
 					name,
 					path: file(current),
 					version: current,
-					published: entry.published ?? false,
+					changes,
 					...generation,
 				});
 	const frozen: ReadonlyArray<FrozenVersion> = versions
@@ -421,7 +456,6 @@ const resolveEntry = (
 		name,
 		target,
 		frozen,
-		drift: entry.drift ?? defaults.drift,
 		...(catalog !== undefined ? { catalog } : {}),
 		...(entry.hosted !== undefined ? { hosted: entry.hosted } : {}),
 	};
@@ -569,6 +603,7 @@ export const defineConfig = (input: SchemastoreConfigInput): SchemastoreConfig =
 	if (Predicate.isObject(raw) && !Object.hasOwn(raw, "name")) {
 		return fail("name is required — the base name of this config's catalog slice (<catalogDir>/<name>.json)");
 	}
+	legacyDrift("the config ", raw);
 	const config = decodeOrThrow(ConfigInput, raw, "");
 	if (!SchemaVersioning.isSimpleName(config.name)) {
 		return fail(`name "${config.name}" must be a simple file base name (no separators, no whitespace)`);
@@ -577,8 +612,9 @@ export const defineConfig = (input: SchemastoreConfigInput): SchemastoreConfig =
 	if (Object.keys(config.schemas).length === 0) {
 		return fail("at least one schema is required");
 	}
-	// Validated once here, even when every entry overrides it.
-	const defaults = { baseUrl: config.baseUrl, drift: config.drift ?? DriftPolicy.defaults.policy };
+	// Resolved once here, even when every entry overrides it; each entry's own
+	// `drift` resolves over it.
+	const defaults = { baseUrl: config.baseUrl, drift: DriftPolicy.rules(config.drift ?? DriftPolicy.defaults.policy) };
 	const schemas = Object.entries(config.schemas).map(([name, entry]) => resolveEntry(name, entry, defaults, outputDir));
 	assertUniqueCatalogNames(schemas);
 	const catalogDir = config.catalogDir !== undefined ? trimSlashes(config.catalogDir) : `${outputDir}/catalogs`;

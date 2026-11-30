@@ -126,7 +126,7 @@ const program = SchemaPipeline.run(targets).pipe(
 );
 ```
 
-`run` is two-phase and all-or-nothing across targets: every target is generated, gated and — for a pinned version — classified against its predecessor before any file is written. A blocking finding fails with `SchemaGateError`; a contract change on a pinned, published version fails with `SchemaContractChangeError` carrying the `nextVersion` to publish under instead (`contractChanges: "allow"` classifies and reports only). `check` is the same walk with no writes. Findings are values, never logs, and the gating predicate (`blocking`) is yours to replace.
+`run` is two-phase and all-or-nothing across targets: every target is generated, gated and — for a pinned version — classified against its predecessor before any file is written. A blocking finding fails with `SchemaGateError`; a change that a target's `changes` rules do not let write (an annotation edit or a contract change) fails with `SchemaChangeRefusedError`, which names each `RefusedSchemaChange` and, for a bump, the `nextVersion` to publish under instead (`drift: "report"` classifies and reports only). `check` is the same walk with no writes. Findings are values, never logs, and the gating predicate (`blocking`) is yours to replace.
 
 ## What the library owns
 

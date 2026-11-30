@@ -57,9 +57,21 @@ export {
 	NonJsonValueError,
 } from "./CanonicalJson.js";
 export { CatalogEntry, CatalogLintFinding } from "./CatalogEntry.js";
-export { DocumentDiff, type SchemaChange } from "./DocumentDiff.js";
+export { DocumentDiff, KeywordChange, KeywordChanges, type SchemaChange } from "./DocumentDiff.js";
 export { DocumentLint, DocumentLintFinding } from "./DocumentLint.js";
-export { type DriftOptions, DriftPolicy, type DriftTolerance, type DriftVerdict, type OnDrift } from "./DriftPolicy.js";
+export {
+	type AnnotationEdit,
+	type ChangeAction,
+	type ChangeDecision,
+	ChangeRules,
+	type ChangeRulesInput,
+	type DriftOptions,
+	DriftPolicy,
+	type DriftPreset,
+	type DriftTolerance,
+	type DriftVerdict,
+	type OnDrift,
+} from "./DriftPolicy.js";
 export {
 	type CustomHostedSchemaInput,
 	type GitHubHostedSchemaInput,
@@ -75,7 +87,7 @@ export {
 	type InstanceValidatorOptions,
 	type InstanceValidatorShape,
 } from "./InstanceValidator.js";
-export { KeywordFamilies } from "./KeywordFamilies.js";
+export { KeywordFamilies, type KeywordFamily } from "./KeywordFamilies.js";
 export {
 	type CheckResult,
 	SchemaFile,
@@ -89,12 +101,12 @@ export {
 	type WriteResult,
 } from "./SchemaFile.js";
 export {
-	type ContractChangePolicy,
-	ContractChangeTarget,
+	type DriftEnforcement,
 	type PipelineCheckResult,
 	PipelineFinding,
 	type PipelineResult,
-	SchemaContractChangeError,
+	RefusedSchemaChange,
+	SchemaChangeRefusedError,
 	SchemaGateError,
 	SchemaPipeline,
 	type SchemaPipelineOptions,

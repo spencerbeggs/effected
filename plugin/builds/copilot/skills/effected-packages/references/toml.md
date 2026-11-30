@@ -17,6 +17,7 @@ Single entrypoint; no subpaths.
 - **`Toml`** (facade) — `parse(text)` → `Effect<unknown, TomlParseError>`; `stringify(value, options?)` → `Effect<string, TomlStringifyError>`; schema factories `Toml.schema(target)`, `Toml.fromString`, and the `Toml.TomlFromString` singleton. `TomlStringifyOptions` has exactly one knob (`newline`); there is NO `TomlParseOptions` — TOML 1.1.0 parsing has no knobs (`src/Toml.ts:189`).
 - **`TomlDocument`** — the lossless document: `parse` (sync twin `parseResult`), `schema()`, `toValue()` (sync twin `toValueResult()`), `stringify()`; carries `source`, `expressions`, `diagnostics`.
 - **`TomlEdit`** + `applyAll`, **`TomlFormat`** (`format`/`formatToString` pure and total; `modify`/`modifyToString` → `Effect<_, TomlParseError | TomlModificationError>`, with `modifyResult`/`modifyToStringResult` sync twins) — edit vocabulary parity-identical in shape to jsonc/yaml.
+- **`TomlFormat.insertTable(text, path, entries, options?)`** → `Effect<ReadonlyArray<TomlEdit>, TomlParseError | TomlModificationError>` (sync twin `insertTableResult`; `insertTableToString` / `insertTableToStringResult` apply the edit) — add a new `[path]` table without touching a byte of the rest of the file: the answer is ONE zero-length edit. `entries` is a plain object, rendered through the stringifier (nested plain objects become `[path.sub]`, arrays of plain objects `[[path.sub]]`). Missing parents are fine. Placement: after the last section of the deepest existing group sharing the new table's parent prefix (`[server.tls]` goes after `[server]` and whatever sits under it), falling back one segment at a time, and at the end of the document when no group exists; under an array of tables only the last element's sections count. It lands after the anchor's directly attached trailing comments (comment lines ended by a blank line or the end of the file); a comment run that runs straight into the next header belongs to that header and stays below the new table. One blank line on each side, none added where one already is. `TomlInsertTableOptions { after?, newline? }`: `after: ["a", "b"]` puts it after `[a.b]` and everything beneath it instead; `newline` overrides the document's dominant newline. Refusals are `TomlModificationError` with a diagnostic `code`: `TableRedefined` (the table exists), `ArrayOfTablesConflict`, `DuplicateKey` (a key of that name holds a value), `DottedKeyConflict` (a dotted-key table has the name, a parent holds a value, an empty `path`, an `after` naming no table), `InlineTableExtended` (a parent is an inline table), `NestingDepthExceeded`, and the stringifier's codes. The result is reparsed and the table looked up at `path` before it is returned. Use it instead of string-appending `[section]` text, and instead of `modify` when the table does not exist yet.
 - **`TomlVisitor`** — `Stream<TomlVisitorEvent, TomlParseError>` (`TableStart`/`ArrayTableStart`/`KeyValue`/`Comment`).
 - **Date-time value objects** — `TomlLocalDate`, `TomlLocalTime`, `TomlLocalDateTime`, `TomlOffsetDateTime`: four `Schema.Class`es with real Gregorian validation; none subclasses JS `Date`.
 - **`TomlDiagnostic`** — `code`, `message`, `offset`/`length`, zero-based `line`/`character` (LSP line breaks: `\n`, `\r\n`, bare `\r`), five staged error-code unions. It satisfies `@effected/source`'s `SourceDiagnostic`, so an LSP server or annotation printer written over that interface reads it directly.
@@ -69,6 +70,19 @@ const program = TomlVisitor.visit('[owner]\nname = "Tom"\n').pipe(
 );
 ```
 
+Adding a table to a hand-edited file, keeping its comments and layout:
+
+```ts
+import { TomlFormat } from "@effected/toml";
+import { Effect } from "effect";
+
+const text = "[server]\nport = 1\n# dev only\n\n[client]\n";
+const program = TomlFormat.insertTableToString(text, ["server", "tls"], { cert: "a.pem" });
+// => '[server]\nport = 1\n# dev only\n\n[server.tls]\ncert = "a.pem"\n\n[client]\n'
+const refused = Effect.flip(TomlFormat.insertTableToString(text, ["server"], {}));
+// TomlModificationError, diagnostic.code "TableRedefined"
+```
+
 ## Testing machinery
 
 None exported (differential testing against `smol-toml` and the toml-test corpus is internal).
@@ -78,5 +92,6 @@ None exported (differential testing against `smol-toml` and the toml-test corpus
 - Integers split `number`/`bigint` at `±(2^53 − 1)`; 64-bit overflow fails `IntegerOutOfRange`.
 - An integral float (`1.0`) stringifies as `1` — indistinguishable from an integer on round-trip; shared limitation of every JS TOML emitter, deliberately not papered over with a wrapper type.
 - `U+FFFD` is rejected as `InvalidUtf8` on purpose (corpus-compliant deviation from RFC 3629) — do not "fix".
-- `TomlEdit.applyAll` rejects overlapping edits as a defect (yaml's does not).
+- `TomlEdit.applyAll` rejects overlapping edits as a defect, as jsonc's, yaml's and markdown's do.
+- **A lone UTF-16 surrogate fails every write** with diagnostic code `LoneSurrogate` (in `TomlStringifyErrorCode` and `TomlErrorCode`): `Toml.stringify`/`stringifyResult`, the `TomlFromString`, `schema()` and `bind()` encodes, `TomlFormat.modify` and `insertTable`, and `@effected/config-file`'s `TomlCodec.stringify` (a `ConfigCodecError` whose `cause` is the `TomlStringifyError`). TOML text is UTF-8, which cannot encode one, and a raw write would silently become U+FFFD. A well-formed pair is fine. Strip or replace lone surrogates from untrusted strings before writing; an exhaustive `switch` over the stringify codes needs the new case. Parse still accepts a raw lone surrogate in its input, so a value parsed from such text will not write back.
 - Only genuinely recursive structures (arrays, inline tables) hit the 256 depth cap; table-header/dotted-key nesting is iterative and deliberately uncapped.

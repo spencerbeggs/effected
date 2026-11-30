@@ -32,19 +32,20 @@ re-exporting one codec (`JsoncCodec`, `YamlCodec`, `TomlCodec`).
 - `src/JsonCodec.ts` — `JsonCodec` (the other three codecs are on their
   subpaths only, never the root)
 - `src/ConfigResolver.ts` — `ConfigResolver` (+ `explicitPath`, `staticDir`,
-  `upwardWalk`, `workspaceRoot`, `gitRoot`, `systemEtc`), `ConfigMatch`,
-  `UpwardWalkOptions`
-- `src/MergeStrategy.ts` — `MergeStrategy` (`firstMatch`, `layeredMerge`),
+  `upwardWalk`, `workspaceRoot`, `gitRoot`, `systemEtc`, `localOverlay`), `ConfigMatch`,
+  `UpwardWalkOptions`, `LocalOverlayOptions` (`infix` or `localPath`, exclusive)
+- `src/MergeStrategy.ts` — `MergeStrategy` (`firstMatch`, `layeredMerge`, `overlay`),
   `ConfigSource`, `NonEmptySources`
-- `src/ConfigMerge.ts` — `ConfigMerge` (`deep`), the pure, synchronous merge
-  `layeredMerge` folds with; its own module, reaching no codec
-- `src/ConfigFile.ts` — `ConfigFile` (`Service`, `layer`, `testLayer`, `read`),
+- `src/ConfigMerge.ts` — `ConfigMerge` (`deep`, `originOf`), the pure, synchronous merge
+  `layeredMerge` folds with and the overlay provenance over it; its own module, reaching no codec
+- `src/ConfigFile.ts` — `ConfigFile` (`Service`, `layer`, `testLayer`, `read`, `readAll`),
   `ConfigFileShape` (whose members include `encode` and `write`),
   `ConfigFileOptions`, `ConfigFileTestOptions`, `ConfigReadOptions`,
+  `ConfigReadAllOptions`, `ConfigReadAllResult`,
   `ConfigEncodeOptions`, the `ConfigEncodeError` union, and five
   errors: `ConfigFileNotFoundError`, `ConfigFileReadError`,
   `ConfigFileWriteError`, `ConfigDefaultPathMissingError`,
-  `ConfigValidationError`
+  `ConfigValidationError` (with `ConfigIssueOrigin` for its `origins`)
 - `src/ConfigEvent.ts` — `ConfigEvent`, `ConfigEventPayload`, `ConfigEvents`,
   `ConfigEventsShape`, `ConfigSourceRef`
 - `src/ConfigMigration.ts` — `ConfigMigration`, `ConfigMigrationError`,
@@ -109,7 +110,37 @@ Three orthogonal seams, composed by `ConfigFile.layer`:
   walks to the root, as omitting `stopAt` already does. Why →
   `okf/decisions/physical-ceiling-is-a-separate-static.md`.
 - **Strategy** — many sources → one value. Cannot fail; the empty case raises
-  `ConfigFileNotFoundError` before a strategy is consulted.
+  `ConfigFileNotFoundError` before a strategy is consulted. A strategy's
+  optional `decode: "merged"` (only `MergeStrategy.overlay` sets it) moves the
+  decode after the merge: the pipeline parses every file, merges the raw
+  documents (`internal/overlay.ts`, over the same `deepMerge`), decodes once,
+  attributes each issue to its file (`ConfigValidationError.origins`), and
+  splits `save`/`update` back by file. Where a NEW key goes is the consumer's
+  policy, not the library's: `overlay({ newKeys })` (`"highest"` default, or
+  `"lowest"`) picks the first or last file of the run that has the parent
+  table, carried to the split as the strategy's optional `newKeys` member.
+  Each source carries its own parsed `document` beside the merged `value`.
+  Keep provenance and split in that one
+  pure module, and keep them following `deepMerge`'s rules exactly: they are
+  claims about what the merge did. `ConfigMerge.originOf` is the public face
+  of the same `originOf` (`Option` where the diagnostic says `missing`), so
+  never give it a second engine; it replays the root run (`canMerge` chain),
+  the whole-taken single-holder level and the depth cap, keeps
+  prototype-named keys exactly as the merge does, and `splitDocument` reads
+  keys with `Object.hasOwn`, never `in`. Design → `okf/modules/config-file.md`
+  "Overlay".
+
+**Structured issues are core's formatter, never a package API.**
+`ConfigValidationError.issue` stays `Schema.Defect()` (typed `unknown`,
+because a caller's `validate` may put anything there); a decode or encode
+failure always stores a `SchemaIssue.Issue`. Its TSDoc points callers at
+`SchemaIssue.isIssue` plus
+`SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues` (`{ message,
+path? }[]`), pinned in `__test__/ConfigValidationIssues.test.ts`. The package adds
+no formatter or `{ path, message }` field of its own. `origins` lines up index for
+index with those entries for plain field failures only; a struct-level check
+wrapping a composite issue can break the alignment, so the TSDoc promises no
+more than that.
 
 **`parseOptions` threads `SchemaAST.ParseOptions` into every decode**, on
 `ConfigFileOptions` and `ConfigReadOptions` alike. It exists for
@@ -134,7 +165,12 @@ error that already carries a path is left alone.
 three seams: read + decode + validate one explicit path, no service, no layer,
 no tag, only `FileSystem` in `R`, schema per CALL rather than per layer. Keep it
 read-only and discovery-free — wanting a resolver chain or a write path means
-reaching for `ConfigFile.layer`, not growing this. **Never add extension-based
+reaching for `ConfigFile.layer`, not growing this.
+`ConfigFile.readAll(paths, { schema, codec, strategy })` is its many-file sibling: the same pipeline
+`makeImpl` runs, over one `explicitPath` per path (absent paths skipped, none
+found → `ConfigFileNotFoundError`), returning `{ value, sources }`; it needs
+`Path` too because it reuses `makeImpl`, and it holds to the same read-only,
+explicit-codec rules. **Never add extension-based
 codec inference to it**: the codec is an explicit argument precisely so a
 JSON-only consumer never references the JSONC/YAML/TOML modules, and a
 "convenience" that picked one by file extension would reach all four and
@@ -151,12 +187,15 @@ honestly fail with `ConfigDefaultPathMissingError` under it unless
 `saveTarget` (`"default"` | `"source"`) decides where `save`/`update` write.
 Unset, it follows the strategy (user ruling, 1.0): `firstMatch` defaults to
 `"source"`, because the file read is the file in effect and writing elsewhere
-loses the change; `layeredMerge` and any custom strategy default to
+loses the change; `overlay` defaults to `"source"` too, which for it means each
+key back to its own file; `layeredMerge` and any custom strategy default to
 `"default"`, because a merged value flattens least harmfully into
-`defaultPath`. The strategy is matched by `name` (`"first-match"`). `update`
-under `"source"` writes to the first source of the load it ran under its own
-lock (`loadWithSource`); `save` finds its target with the resolvers' `resolve`
-alone (`locate`), so it reads no file and its error union does not widen.
+`defaultPath`. `firstMatch` is matched by `name` (`"first-match"`), `overlay`
+by `decode: "merged"`. `update` under `"source"` writes to the first source of
+the load it ran under its own lock (`loadWithSource`); `save` finds its target
+with the resolvers' `resolve` alone (`locate`) and reads no file, except under
+`overlay`, where it reads every file to split by key — the one reason
+`ConfigSaveError` carries `ConfigFileReadError`.
 
 Both take the key as `Context.Key<Self, S> & ([ConfigFileShape<A>] extends [S]
 ? unknown : never)` with a defaulted `S extends ConfigFileShape<A>` — a pin
@@ -212,7 +251,12 @@ Read the comments before touching these; each shape is load-bearing.
   assignment and **never** `Object.assign`. A bare `result[k] = v` uses `[[Set]]`
   semantics and fires `Object.prototype`'s inherited `__proto__` accessor — that
   is prototype pollution, and it was a real regression caught in review.
-  `__proto__` / `constructor` / `prototype` are filtered from **both** sides.
+  `__proto__` / `constructor` / `prototype` are **kept** as own data
+  properties like any key (a consumer's `[checkouts.constructor]` table used
+  to vanish silently once a second file merged); `defineProperty` is what
+  keeps them inert, and the tests assert `Object.prototype` and the result's
+  prototype are untouched. Never reintroduce a drop list: a silent drop is
+  the one outcome a consumer cannot see.
   At the top level two values merge if both are plain (either prototype,
   `Object.prototype` or `null`) or both are record-like **and share a
   prototype**, so a decoded `Schema.Class` survives a merge as a real

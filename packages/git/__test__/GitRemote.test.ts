@@ -354,6 +354,21 @@ describe("GitRemote.parse — the input is not trimmed (#1137)", () => {
 describe("GitRemote.identity and equals", () => {
 	const identity = (raw: string): Option.Option<string> => GitRemote.identity(parsed(raw));
 
+	it("gives none for a host with an empty dot label", () => {
+		for (const form of [
+			"https://./x",
+			"https://../x/y",
+			"https://a..b/x/y",
+			"https://.example.com/x/y",
+			"https://example.com./x/y",
+			"ssh://git@a..b/x/y",
+			"git@a..b:x/y",
+		]) {
+			assert.isTrue(Option.isNone(identity(form)), form);
+		}
+		assert.deepStrictEqual(identity("https://[::1]/a/b"), Option.some("[::1]/a/b"));
+	});
+
 	it("gives one key for the HTTPS, ssh-URL and scp forms of one repository", () => {
 		const forms = [
 			"https://github.com/o/n.git",
@@ -465,9 +480,433 @@ describe("GitRemote.identity and equals", () => {
 		}
 	});
 
+	// Every row is an existing identity result above; neither new option may move it.
+	const DEFAULTS: ReadonlyArray<readonly [string, string | undefined]> = [
+		["https://github.com/o/n.git/", "github.com/o/n"],
+		["git@GITLAB.com:Group/Sub/Repo.GIT", "gitlab.com/group/sub/repo"],
+		["https://Git.Example.com/Team/Repo.git", "git.example.com/Team/Repo"],
+		["host:/srv/r.git", "host/srv/r"],
+		["ssh://host//srv/r.git/", "host/srv/r"],
+		["https://h/o/n.git.git/", "h/o/n"],
+		["https://h/o/n.git/.git", "h/o/n"],
+		["https://example.com/a", "example.com/a"],
+		["https://h/.git", undefined],
+		["https://h/o//n", undefined],
+		["https://./x", undefined],
+		["/srv/repo.git", undefined],
+	];
+
+	it("is unchanged with no options, an empty options object, or strict false", () => {
+		for (const [raw, expected] of DEFAULTS) {
+			const want = expected === undefined ? Option.none() : Option.some(expected);
+			assert.deepStrictEqual(GitRemote.identity(parsed(raw)), want, raw);
+			assert.deepStrictEqual(GitRemote.identity(parsed(raw), {}), want, raw);
+			assert.deepStrictEqual(GitRemote.identity(parsed(raw), { strict: false }), want, raw);
+			assert.deepStrictEqual(GitRemote.identity(parsed(raw), { minSegments: 0 }), want, raw);
+		}
+	});
+
+	it("under strict, refuses empty segments and extra .git, and strips one / and one .git", () => {
+		const strict = (raw: string) => GitRemote.identity(parsed(raw), { strict: true });
+		for (const raw of [
+			"https://h/o/n//",
+			"https://h/o/n.git//",
+			"https://h/o//n",
+			"https://h/o//n/",
+			"https://h//o/n",
+			"ssh://host//srv/r.git/",
+			"https://h/o/n.git.git",
+			"https://h/o/n.git.git/",
+			"https://h/o/n.git/.git",
+			"https://h/o/.git",
+			"https://h/o/.git/",
+			"https://h/.git",
+			"https://h/",
+			"https://h//",
+			"git@h:o/n.git.git",
+			"git@h:o/n//",
+			"git@h:/",
+		]) {
+			assert.isTrue(Option.isNone(strict(raw)), raw);
+		}
+		assert.deepStrictEqual(strict("https://h/o/n.git"), Option.some("h/o/n"));
+		assert.deepStrictEqual(strict("https://GitHub.com/O/N.GIT"), Option.some("github.com/o/n"));
+		assert.deepStrictEqual(strict("git@h:o/n.git"), Option.some("h/o/n"));
+		// One trailing `/` on a URL or scp form is what a browser copy carries
+		// and git accepts (okfit round 2, item 5).
+		assert.deepStrictEqual(strict("https://h/o/n/"), Option.some("h/o/n"));
+		assert.deepStrictEqual(strict("https://h/o/n.git/"), Option.some("h/o/n"));
+		assert.deepStrictEqual(strict("https://github.com/a/b/"), Option.some("github.com/a/b"));
+		assert.deepStrictEqual(strict("git@github.com:a/b/"), Option.some("github.com/a/b"));
+		assert.deepStrictEqual(strict("git@h:o/"), Option.some("h/o"));
+		assert.deepStrictEqual(strict("persistent::https://h/o/n/"), Option.some("h/o/n"));
+		// The `/` after the host is a separator, never an empty segment: the scp
+		// form's absolute path still shares the ssh URL's key.
+		assert.deepStrictEqual(strict("host:/srv/r.git"), Option.some("host/srv/r"));
+		assert.deepStrictEqual(strict("ssh://host/srv/r.git"), Option.some("host/srv/r"));
+		// A middle segment ending in .git is a name like any other.
+		assert.deepStrictEqual(strict("https://h/a.git/b"), Option.some("h/a.git/b"));
+	});
+
+	it("gives none below minSegments", () => {
+		const min = (raw: string, minSegments: number) => GitRemote.identity(parsed(raw), { minSegments });
+		assert.isTrue(Option.isNone(min("https://example.com/a", 2)));
+		assert.isTrue(Option.isNone(min("git@example.com:a", 2)));
+		assert.deepStrictEqual(min("https://example.com/a/b", 2), Option.some("example.com/a/b"));
+		assert.isTrue(Option.isNone(min("https://example.com/a/b", 3)));
+		assert.deepStrictEqual(min("https://example.com/a", 1), Option.some("example.com/a"));
+		// Counted on the canonical path: decoration never adds a segment.
+		assert.isTrue(Option.isNone(min("https://example.com/a.git/", 2)));
+	});
+
+	it("dies on a minSegments that is not a non-negative integer, whatever the remote", () => {
+		for (const minSegments of [1.5, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+			for (const raw of ["https://h/o/n", "/srv/repo.git"]) {
+				assert.throws(() => GitRemote.identity(parsed(raw), { minSegments }), RangeError);
+			}
+			assert.throws(() => GitRemote.parseIdentity("owner/name", { minSegments }), RangeError);
+		}
+	});
+
 	it("equals nothing, itself included, when a remote has no identity", () => {
 		const local = parsed("/srv/repo.git");
 		assert.isFalse(GitRemote.equals(local, local));
 		assert.isFalse(GitRemote.equals(local, parsed("https://github.com/o/n")));
+	});
+});
+
+describe("GitRemote.parseIdentity", () => {
+	const okfit = { defaultHost: "github.com", foldCase: "always", minSegments: 2, strict: true } as const;
+	const key = (text: string, options?: Parameters<typeof GitRemote.parseIdentity>[1]): Option.Option<string> =>
+		GitRemote.parseIdentity(text, options);
+
+	it("gives what okfit needs for every row of its round-1 probe table (#1480)", () => {
+		const rows: ReadonlyArray<string> = [
+			"a",
+			"a/b/c",
+			"localhost/o/n",
+			"owner/",
+			"owner/name/",
+			"owner/name//",
+			"example.com/a/b//",
+			"github.com/owner/name//",
+			"[::1]/a/b//",
+			"https://example.com/a/b//",
+			"git@example.com:a/b//",
+			"https://example.com/a",
+			"git@example.com:a",
+			"x.y/a",
+			"a.b/c",
+			"https://example.com//a/b",
+			"a/.git",
+			"https://e.com/a/.git",
+			"a/b.git.git",
+			"https://./x",
+		];
+		for (const text of rows) {
+			assert.isTrue(Option.isNone(key(text, okfit)), text);
+		}
+	});
+
+	it("reproduces okfit's RepoIdentity table under okfit's options (#1480)", () => {
+		const rows: ReadonlyArray<readonly [string, string | undefined]> = [
+			["owner/name", "github.com/owner/name"],
+			["Owner/Name", "github.com/owner/name"],
+			["github.com/Owner/Name", "github.com/owner/name"],
+			["example.com/Foo/Bar", "example.com/foo/bar"],
+			["[::1]/a/b", "[::1]/a/b"],
+			["https://Example.com/Foo/Bar.git", "example.com/foo/bar"],
+			["git@example.com:Foo/Bar", "example.com/foo/bar"],
+			["ssh://git@example.com:2222/Foo/Bar.git", "example.com/foo/bar"],
+			["https://[::1]:8080/a/b", "[::1]/a/b"],
+			["a/b.git", "github.com/a/b"],
+			["https://example.com/a/b.git", "example.com/a/b"],
+			["git@github.com:O/N.git", "github.com/o/n"],
+			// One trailing `/` on a URL or scp form (okfit round 2, item 5).
+			["https://github.com/a/b/", "github.com/a/b"],
+			["https://github.com/a/b.git/", "github.com/a/b"],
+			["git@github.com:a/b/", "github.com/a/b"],
+			["ssh://git@example.com:2222/Foo/Bar/", "example.com/foo/bar"],
+			// One trailing `/` on scheme-less host/path text: the key's own spelling
+			// plus a slash (okfit round 3, item 5).
+			["example.com/a/b/", "example.com/a/b"],
+			["github.com/owner/name/", "github.com/owner/name"],
+			["github.com/owner/name.git/", "github.com/owner/name"],
+			["[::1]/a/b/", "[::1]/a/b"],
+		];
+		for (const [text, expected] of rows) {
+			assert.deepStrictEqual(key(text, okfit), expected === undefined ? Option.none() : Option.some(expected), text);
+		}
+	});
+
+	it("leaves the default unchanged: no shorthand, known-hosts folding, remotes as identity reads them", () => {
+		assert.isTrue(Option.isNone(key("owner/name")));
+		assert.isTrue(Option.isNone(key("Owner/Name")));
+		assert.deepStrictEqual(key("https://Example.com/Foo/Bar.git"), Option.some("example.com/Foo/Bar"));
+		assert.deepStrictEqual(key("git@example.com:Foo/Bar"), Option.some("example.com/Foo/Bar"));
+		assert.deepStrictEqual(key("ssh://git@example.com:2222/Foo/Bar.git"), Option.some("example.com/Foo/Bar"));
+		assert.deepStrictEqual(key("https://example.com/a"), Option.some("example.com/a"));
+		assert.deepStrictEqual(key("example.com/Foo/Bar"), Option.some("example.com/Foo/Bar"));
+		assert.deepStrictEqual(key("github.com/Owner/Name"), Option.some("github.com/owner/name"));
+		assert.deepStrictEqual(key("[::1]/a/b"), Option.some("[::1]/a/b"));
+		// identity itself is unchanged without options.
+		assert.deepStrictEqual(
+			GitRemote.identity(parsed("https://Example.com/Foo/Bar")),
+			Option.some("example.com/Foo/Bar"),
+		);
+	});
+
+	it("gives a remote exactly what identity gives, with the same foldCase", () => {
+		for (const raw of [
+			"https://Example.com/Foo/Bar.git",
+			"git@GitHub.com:O/N.git",
+			"persistent::https://tok@h.example/A/B",
+			"file:///srv/r.git",
+			"zz://h/o/n",
+		]) {
+			for (const options of [undefined, { foldCase: "always" } as const, { foldCase: "known-hosts" } as const]) {
+				assert.deepStrictEqual(key(raw, options), GitRemote.identity(parsed(raw), options), raw);
+			}
+		}
+	});
+
+	it("folds every host's path under foldCase always, on identity too", () => {
+		assert.deepStrictEqual(
+			GitRemote.identity(parsed("https://Git.Example.com/Team/Repo"), { foldCase: "always" }),
+			Option.some("git.example.com/team/repo"),
+		);
+		assert.deepStrictEqual(
+			GitRemote.identity(parsed("https://Git.Example.com/Team/Repo"), { foldCase: "known-hosts" }),
+			Option.some("git.example.com/Team/Repo"),
+		);
+	});
+
+	it("reads shorthand only with a defaultHost, on that host, as exactly owner/name", () => {
+		for (const text of ["a", "a/b/c", "group/sub/repo", "localhost/o/n", "a.git/", "a/.git"]) {
+			assert.isTrue(Option.isNone(key(text, { defaultHost: "gitlab.com" })), text);
+		}
+		// Two segments once stripped: without strict, decoration is normalised away.
+		assert.deepStrictEqual(key("o/n.git/", { defaultHost: "GitHub.com" }), Option.some("github.com/o/n"));
+		assert.deepStrictEqual(key("owner/name/", { defaultHost: "github.com" }), Option.some("github.com/owner/name"));
+		assert.isTrue(Option.isNone(key("owner/name/", { defaultHost: "github.com", strict: true })));
+		assert.deepStrictEqual(
+			key("Team/Repo", { defaultHost: "git.example.com" }),
+			Option.some("git.example.com/Team/Repo"),
+		);
+		assert.deepStrictEqual(key("o/n", { defaultHost: "www.github.com" }), Option.some("github.com/o/n"));
+		// A dotless host written scheme-less is shorthand: the documented blind spot.
+		assert.deepStrictEqual(key("localhost/o", { defaultHost: "github.com" }), Option.some("github.com/localhost/o"));
+		// Scheme-less host/path text keeps its subgroups.
+		assert.deepStrictEqual(key("gitlab.com/group/sub/repo"), Option.some("gitlab.com/group/sub/repo"));
+	});
+
+	it("applies strict and minSegments to scheme-less and bracketed text", () => {
+		for (const text of [
+			"example.com//a/b",
+			"example.com/a/b//",
+			"example.com/a//b/",
+			"example.com/a/b/.git",
+			"[::1]//a/b",
+			"[::1]/a/b//",
+			"[::1]/a/b.git.git",
+			"[::1]/a/b.git.git/",
+			"example.com/a",
+			"example.com/a/",
+		]) {
+			assert.isTrue(Option.isNone(key(text, { strict: true, minSegments: 2 })), text);
+		}
+		// Exactly one trailing `/` is forgiven on scheme-less host/path text, as on
+		// a URL or scp form; shorthand keeps refusing it.
+		assert.deepStrictEqual(key("example.com/a/b/", { strict: true }), Option.some("example.com/a/b"));
+		assert.deepStrictEqual(key("example.com/a/b.git/", { strict: true }), Option.some("example.com/a/b"));
+		assert.deepStrictEqual(key("[::1]/a/b/", { strict: true, minSegments: 2 }), Option.some("[::1]/a/b"));
+		assert.isTrue(Option.isNone(key("owner/name/", { defaultHost: "github.com", strict: true })));
+		assert.deepStrictEqual(key("example.com/a/b.git", { strict: true }), Option.some("example.com/a/b"));
+		assert.deepStrictEqual(key("[::1]/a/b", { strict: true, minSegments: 2 }), Option.some("[::1]/a/b"));
+		// Without strict, the same text normalises as before.
+		assert.deepStrictEqual(key("example.com//a/b"), Option.some("example.com/a/b"));
+		assert.deepStrictEqual(key("[::1]//a/b"), Option.some("[::1]/a/b"));
+	});
+
+	it("drops www. and .git on scheme-less hosts as on remotes", () => {
+		assert.deepStrictEqual(key("www.github.com/O/N.git"), Option.some("github.com/o/n"));
+		assert.deepStrictEqual(key("www.example.com/o/n/"), Option.some("www.example.com/o/n"));
+	});
+
+	it("is none for hostile or unclean text, whatever the options", () => {
+		const none = [
+			"",
+			" ",
+			"/srv/repo.git",
+			"//host/o/n",
+			"./a/b",
+			"../a/b",
+			"a..b/o/n",
+			".example.com/o/n",
+			"example.com./o/n",
+			"example.com",
+			"example.com/",
+			"example.com/.git",
+			" github.com/o/n",
+			"github.com/o/n ",
+			"github.com/o n",
+			"own er/name",
+			"owner/na\tme",
+			"owner/name\n",
+			"owner/na\u0000me",
+			"owner/na\u007fme",
+			"u@example.com/o/n",
+			"owner/n@me",
+			"owner/name?x=1",
+			"owner/name#frag",
+			"example.com/o/n?tok=1",
+			"example.com/o//n",
+			"example.com/o/../n",
+			"example.com/./n",
+			"owner/../name",
+			"owner//name",
+			"[::1]/a/../b",
+			"[::1]/",
+			"[]/a/b",
+			"[a[b]/c/d",
+			"[::1]x/a/b",
+			"ext::ssh host %S",
+		];
+		for (const text of none) {
+			for (const options of [undefined, okfit, { defaultHost: "github.com" } as const]) {
+				assert.isTrue(Option.isNone(key(text, options)), JSON.stringify(text));
+			}
+		}
+	});
+
+	it("gives none for every shorthand when defaultHost is not a clean host", () => {
+		for (const defaultHost of ["", "git@github.com", "github.com/x", "a b", "h:22", "h?x", "h#x"]) {
+			assert.isTrue(Option.isNone(key("owner/name", { defaultHost })), defaultHost);
+		}
+	});
+
+	it("round-trips: a key fed back in gives the key back under the same options", () => {
+		const inputs = [
+			"owner/name",
+			"Group/Sub/Repo",
+			"github.com/Owner/Name",
+			"example.com/Foo/Bar",
+			"[::1]/a/b",
+			"https://Example.com/Foo/Bar.git",
+			"git@example.com:Foo/Bar",
+			"ssh://git@[::1]:2222/A/b:c",
+			"https://h.example/a:b/c",
+		];
+		for (const options of [
+			undefined,
+			okfit,
+			{ defaultHost: "gitlab.com" } as const,
+			{ foldCase: "always" } as const,
+			{ strict: true } as const,
+		]) {
+			for (const text of inputs) {
+				const first = key(text, options);
+				if (Option.isNone(first)) continue;
+				assert.deepStrictEqual(key(first.value, options), first, `${text} ${JSON.stringify(options)}`);
+			}
+		}
+	});
+});
+
+describe("GitRemote.credentials", () => {
+	const none = {
+		userIsSecret: false,
+		hasPassword: false,
+		strayUserinfo: false,
+		hasCredential: false,
+	};
+
+	it("a clean remote carries none, in every form", () => {
+		for (const text of ["https://github.com/o/n.git", "/srv/r.git", "owner/name", "file:///srv/r", ""]) {
+			assert.deepStrictEqual(GitRemote.credentials(text), none, text);
+		}
+	});
+
+	it("an ssh-family user is a login, not a secret; any other user is", () => {
+		for (const text of ["git@github.com:o/n.git", "ssh://git@h/o/n", "git+ssh://git@h/o/n", "ssh+git://git@h/o/n"]) {
+			assert.deepStrictEqual(GitRemote.credentials(text), { ...none, user: "git" }, text);
+		}
+		assert.deepStrictEqual(GitRemote.credentials("https://ghp_x@github.com/o/n"), {
+			...none,
+			user: "ghp_x",
+			userIsSecret: true,
+			hasCredential: true,
+		});
+		// Compared case-insensitively, as git reads the scheme.
+		assert.isFalse(GitRemote.credentials("SSH://git@h/o/n").userIsSecret);
+		assert.isTrue(GitRemote.credentials("git://u@h/o/n").userIsSecret);
+	});
+
+	it("reports a password the parsed form drops, on any scheme, behind a transport too", () => {
+		assert.deepStrictEqual(GitRemote.credentials("ssh://git:pw@h/o/n"), {
+			...none,
+			user: "git",
+			hasPassword: true,
+			hasCredential: true,
+		});
+		const https = GitRemote.credentials("https://u:t@ken@github.com/o/n");
+		assert.strictEqual(https.user, "u");
+		assert.isTrue(https.hasPassword);
+		assert.isTrue(GitRemote.credentials("persistent::https://u:pw@h/r").hasPassword);
+		// An empty password is still a password field.
+		assert.isTrue(GitRemote.credentials("https://u:@h/r").hasPassword);
+	});
+
+	it("reports a URL's query and fragment, a `?` after `#` belonging to the fragment", () => {
+		assert.deepStrictEqual(GitRemote.credentials("https://h/o/n.git?token=abc#frag"), {
+			...none,
+			query: "token=abc",
+			fragment: "frag",
+			hasCredential: true,
+		});
+		const late = GitRemote.credentials("https://h/o/n#a?b");
+		assert.isUndefined(late.query);
+		assert.strictEqual(late.fragment, "a?b");
+		assert.strictEqual(GitRemote.credentials("https://h/o/n?").query, "");
+		// git reads `?` and `#` literally in an scp or path form: no query there.
+		assert.deepStrictEqual(GitRemote.credentials("git@h:o/n?x#y"), { ...none, user: "git" });
+	});
+
+	it("reports userinfo-shaped text git does not read as userinfo", () => {
+		for (const text of ["u:s3cret@host:repo", "https:/u:tok@h/r", "//u:tok@h/r", "https::tok@h", "u:pw@h://x"]) {
+			const found = GitRemote.credentials(text);
+			assert.isTrue(found.strayUserinfo, text);
+			assert.isTrue(found.hasCredential, text);
+		}
+	});
+});
+
+describe("GitRemote.sameRepository", () => {
+	it("treats the https, .git and scp spellings of one repository as one", () => {
+		const forms = [
+			"https://h.example/o/n",
+			"https://h.example/o/n.git",
+			"git@h.example:o/n",
+			"ssh://git@h.example:2222/o/n/",
+		];
+		for (const a of forms) for (const b of forms) assert.isTrue(GitRemote.sameRepository(a, b), `${a} ~ ${b}`);
+		assert.isFalse(GitRemote.sameRepository("https://h.example/o/n", "https://h.example/o/m"));
+		assert.isFalse(GitRemote.sameRepository("https://h.example/o/n", "https://other.example/o/n"));
+	});
+
+	it("reads shorthand on the defaultHost, and is data-last too", () => {
+		assert.isTrue(
+			GitRemote.sameRepository("Owner/Name", "git@github.com:owner/name.git", { defaultHost: "github.com" }),
+		);
+		assert.isFalse(GitRemote.sameRepository("owner/name", "git@github.com:owner/name.git"));
+		assert.isTrue(GitRemote.sameRepository("https://github.com/o/n")("git@github.com:O/N.git"));
+		assert.isTrue(GitRemote.sameRepository("git@github.com:o/n", { defaultHost: "github.com" })("o/n"));
+	});
+
+	it("a local remote is the same as nothing, not even itself: that is sameLocal's question", () => {
+		for (const local of ["/srv/r.git", "file:///srv/r.git", "../r.git"]) {
+			assert.isFalse(GitRemote.sameRepository(local, local), local);
+		}
+		assert.isFalse(GitRemote.sameRepository("", ""));
 	});
 });

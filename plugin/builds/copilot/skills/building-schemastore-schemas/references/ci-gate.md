@@ -87,18 +87,21 @@ cannot make the two agree. There, format after the build instead —
 ## Commands and flags
 
 ```text
-effected schema build [config] [--drift=strict|semantic|allow] [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
-effected schema check [config] [--drift=strict|semantic|allow] [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
+effected schema build [config] [--drift=open|semantic|strict] [--allow=annotations|contract]... [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
+effected schema check [config] [--drift=open|semantic|strict] [--allow=annotations|contract]... [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
 effected schema validate <payload.json> [config] [--schema <path|$id|url>] [--format=human|json] [--ignore-version-mismatch]
 ```
 
-- `--drift` and `--on-drift` are separate overrides: `--drift` replaces
-  every schema's own tolerance for one run, `--on-drift` replaces the
-  config's top-level `onDrift`. The report's `drift` block carries the
-  effective `onDrift` always, and `policy` only when a flag forced one
-  tolerance over every schema's own — its absence means each schema kept
-  its own (config) tolerance.
-- `--force` is sugar for `--drift=allow`.
+- `--drift`, `--allow` and `--on-drift` are separate overrides: `--drift`
+  replaces every schema's own rules with a preset for one run, `--allow`
+  (repeatable) sets every action of one kind (`annotations` or `contract`)
+  to `write` over `--drift` or each schema's own rules, and `--on-drift`
+  replaces the config's top-level `onDrift`. The report's `drift` block
+  carries the effective `onDrift` always, and `override: { drift?, allow? }`
+  only when a flag replaced or widened the rules — its absence means each
+  schema kept its own rules.
+- `--force` is sugar for `--drift=open`; beside an explicit `--drift` other
+  than `open` it is a usage error (exit `64`).
 - `--format=json` emits one JSON document on stdout and moves human text to
   stderr, so stdout stays parseable. Without `--format`, an `--agent` run
   defaults to JSON and everyone else gets human text.
@@ -141,11 +144,12 @@ refuse for it: they run and put a `versionMismatch` warning in the result.
 
 An agent working in the repository can call `schema_check` and
 `schema_validate` (read-only) and `schema_build` (writes) instead of shelling
-out. They take the same `config`, `drift`, `onDrift` and `force` parameters.
+out. They take the same `config`, `drift` (a preset), `allow` (an array of
+`"annotations"` and `"contract"`), `onDrift` and `force` parameters.
 Their result is not the CLI's `--format=json` document: the MCP `report` is the
-`RunReport` class encoding (`onDrift` and `policy` flat; `frozen`, `conflicts`
+`RunReport` class encoding (`onDrift` and `override` flat; `frozen`, `conflicts`
 and `invalid` always present), while the CLI document nests
-`drift: { onDrift, policy? }` and omits empty arrays. `RunReport.Json` decodes
+`drift: { onDrift, override? }` and omits empty arrays. `RunReport.Json` decodes
 the CLI document into the class.
 
 - Drift and staleness are ordinary results carrying the verdict and each
@@ -164,22 +168,23 @@ the CLI document into the class.
 | code | meaning |
 | --- | --- |
 | `0` | success, including drift under `--on-drift=warn` |
-| `1` | drift under `--on-drift=error`, a gate failure (lint warning, ajv strict finding), a missing frozen version (`FrozenVersionMissingError`), a merged catalog blocked by a `url` or `name` advertised twice or an invalid slice (`CatalogMergeError`), or — for `check` — any document `build` would write (the slice and merged catalog included) or an orphaned output (a catalog slice no schema declares, a merged catalog with no slice left, a document an `appendVersion` or `layout` rename left behind) |
-| `2` | config not found, failed to load, failed `defineConfig` validation, or a `catalogDir` that is a file or cannot be listed (`CatalogDirError`, before anything is written) |
+| `1` | drift under `--on-drift=error` (including, with no `drift` stated, a contract change to an unversioned or prerelease schema, which the default `semantic` rules refuse), a gate failure (lint warning, ajv strict finding), a missing frozen version (`FrozenVersionMissingError`), a merged catalog blocked by a `url` or `name` advertised twice or an invalid slice (`CatalogMergeError`), or — for `check` — any document `build` would write (the slice and merged catalog included) or an orphaned output (a catalog slice no schema declares, a merged catalog with no slice left, a document an `appendVersion` or `layout` rename left behind) |
+| `2` | config not found, failed to load, failed `defineConfig` validation (a leftover `published` key or `drift: "allow"` among them), or a `catalogDir` that is a file or cannot be listed (`CatalogDirError`, before anything is written) |
 | `3` | infrastructure failure |
-| `64` | usage error (an unknown flag, a bad literal, or `--wizard` on a run that is not interactive: the kit's prompt-gated flag is left out of help and rejected there) |
+| `64` | usage error (an unknown flag, a bad literal, `--force` beside a `--drift` other than `open`, or `--wizard` on a run that is not interactive: the kit's prompt-gated flag is left out of help and rejected there) |
 
 The failure itself is written to stderr as the kit's standard
 `@effected/cli-kit` report: a status line naming the error and its message
-(`✗ DriftError: 1 published schema(s) drifted; nothing was written.`), the
-message's further lines, and, when the failure happened inside a span, an
+(`✗ DriftError: 1 schema(s) changed in a way their rules do not let write; nothing was written.`), the
+message's further lines (one per schema, `needs a version bump → suggest 1.3` or
+`is refused by its rules`, then the ways out), and, when the failure happened inside a span, an
 `in: …` line naming the command's own spans
 (the kit's are left out). It is painted for a person at a terminal, plain
 for an agent, and a GitHub Actions log line under Actions. Match on the exit
 code and on the error's text, not on the line's first characters.
 
 A gate failure exits `1` under either `--on-drift` value and is not
-overridable by `--force`. When both a gate failure and drift occur, the gate
+overridable by `--force`, `--allow` or the rules. When both a gate failure and drift occur, the gate
 failure is what the run reports as its error.
 
 Before anything is generated, every schema's frozen versions (every label
@@ -206,13 +211,23 @@ drift or gate finding.
       "path": "/abs/path/schemas/my-tool-1.2.json",
       "name": "my-tool",
       "version": "1.2",
-      "published": true,
       "change": "contract",
+      "rules": {
+        "annotations": { "added": "write", "changed": "write", "removed": "write" },
+        "contract": "bump"
+      },
+      "action": "bump",
       "verdict": "drift",
-      "policy": "semantic",
       "outcome": "drift",
       "nextVersion": "1.3",
-      "findings": []
+      "findings": [],
+      "changes": {
+        "entries": [
+          { "path": "/properties/name", "keyword": "type", "kind": "contract", "change": "changed" }
+        ],
+        "total": 1,
+        "annotationEdits": []
+      }
     }
   ],
   "catalog": {
@@ -230,21 +245,29 @@ drift or gate finding.
 }
 ```
 
-- `drift` — `{ onDrift, policy? }`, never `source`. `onDrift` is always
-  present; `policy` appears only when a flag forced one tolerance over
-  every schema's own for this run.
+- `drift` — `{ onDrift, override? }`, never `source`. `onDrift` is always
+  present; `override` (`{ drift?, allow? }`) appears only when `--drift`,
+  `--allow` or `--force` replaced or widened every schema's own rules for
+  this run.
 - `change` — `none` | `created` | `annotations` | `contract`.
-- `verdict` — `write` | `drift`; a schema written under `--on-drift=warn`
-  keeps `drift`.
-- `policy` — every schema line carries its own effective drift tolerance
-  (its own override, or the config default), regardless of whether the
-  report-level `drift.policy` is present.
+- `rules` — the resolved rules the schema was held to,
+  `{ annotations: { added, changed, removed }, contract }`: its own `drift`
+  over the config's, or a flag's override over every schema.
+- `action` — `write` | `bump` | `refuse`, what the rules call for. A `bump`
+  on a schema with no pinned version is reported as `refuse`.
+- `verdict` — `write` | `drift`; `drift` exactly when `action` is not
+  `write`. A schema written under `--on-drift=warn` keeps `drift`.
 - `outcome` — `written` | `unchanged` | `would-write` | `drift` | `held` |
   `gate-failed`. `outcome` is the authoritative "was/would the file be
   touched" answer; never infer it from `change`.
-- `nextVersion` — present only for a `contract` change on a PINNED
-  (non-prerelease) versioned schema; a prerelease label already declares
-  its own instability, so there is nothing to suggest.
+- `nextVersion` — present when `action` is `bump`, and for any `contract`
+  change on a PINNED (non-prerelease) versioned schema even where the rules
+  write it. An unversioned or prerelease schema has nothing to suggest.
+- `changes` — present when `change` is `annotations` or `contract` and both
+  documents parse: `DocumentDiff.changes`'s keyword list, one
+  `{ path, keyword, kind, change, family? }` entry per difference, capped at
+  50, with `total` counting all of them and `annotationEdits` every kind of
+  annotation edit found. The human report shows up to ten under the line.
 - `frozen` — present, and non-empty, only when the schema declares
   `versions` besides `current`: the other advertised labels the run
   verified exist on disk.
@@ -270,7 +293,7 @@ drift or gate finding.
 ## The GitHub step summary
 
 When `GITHUB_STEP_SUMMARY` is set, both commands append a markdown table
-(schema · version · frozen · published · change · outcome), a catalog
+(schema · version · frozen · rules · change · outcome), a catalog
 table (a slice row and a merged row, plus the conflicts and invalid slices
 of a blocked merge), and the drift verdict. It is
 read through Effect `Config`, so an empty value counts as unset. A failure to
@@ -291,7 +314,9 @@ and wrong for a bot.
 ## Local versus CI
 
 - Locally: `pnpm schema:build`, read the lines, commit what changed. A
-  `DRIFT` line means bump the version in the config and build again.
+  `DRIFT … needs a version bump` line means bump the version in the config
+  and build again; `DRIFT … refused by its rules` means pin a version or
+  change the schema's `drift` rules.
 - In CI: `pnpm schema:check`; a non-zero exit fails the job. Read the
   human output in the job log or the step summary; parse `--format=json`
   from stdout only when a later step needs the data.

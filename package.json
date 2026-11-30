@@ -51,7 +51,7 @@
 		"scratchpad:probe": "pnpm --filter scratchpad probe",
 		"scratchpad:reset": "pnpm --filter scratchpad reset",
 		"test": "vitest run --passWithNoTests",
-		"test:bats": "bats --recursive plugin/__test__ < /dev/null",
+		"test:bats": "bash lib/scripts/test-bats.sh",
 		"test:coverage": "vitest run --coverage",
 		"test:full": "EFFECTED_TEST_TIER=full EFFECTED_TEST_DEPTH=full vitest run --coverage.enabled=false --passWithNoTests",
 		"test:hostile": "EFFECTED_TEST_TIER=hostile vitest run --coverage.enabled=false --passWithNoTests",
@@ -66,7 +66,7 @@
 		"@effected/workspaces": "link:packages/workspaces",
 		"@okfit/plugin": "^0.6.1",
 		"@savvy-web/silk": "^5.1.12",
-		"@vitest-agent/plugin": "^6.2.3",
+		"@vitest-agent/plugin": "^6.3.0",
 		"effect": "catalog:effected",
 		"tsx": "^4.23.12"
 	},

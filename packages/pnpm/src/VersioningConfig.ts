@@ -71,6 +71,12 @@ export class VersioningConfig extends Schema.Class<VersioningConfig>("Versioning
 	fixed: Schema.optionalKey(Schema.Array(Schema.Array(Schema.String))),
 	/** Packages permanently excluded from versioning and dependent propagation. */
 	ignore: Schema.optionalKey(Schema.Array(Schema.String)),
+	/**
+	 * When `false`, `pnpm change` leaves private packages out of the packages it
+	 * offers and refuses one named on the command line; release planning and
+	 * lanes still include them. Absent means `true`.
+	 */
+	includePrivatePackages: Schema.optionalKey(Schema.Boolean),
 	/** The largest bump a release from this checkout may apply. */
 	maxBump: Schema.optionalKey(Schema.Literals(["patch", "minor", "major"])),
 	/** Per-package release lanes: package to lane name. */

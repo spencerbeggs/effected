@@ -19,13 +19,19 @@
  */
 
 export {
+	type AnnotationEdit,
 	CatalogEntry,
 	type CatalogInput,
 	CatalogLintFinding,
 	type CatalogUrls,
+	type ChangeAction,
+	type ChangeDecision,
+	ChangeRules,
+	type ChangeRulesInput,
 	type CustomHostedSchemaInput,
 	type DriftOptions,
 	DriftPolicy,
+	type DriftPreset,
 	type DriftTolerance,
 	type DriftVerdict,
 	type FrozenVersion,
@@ -34,6 +40,7 @@ export {
 	type HostedSchemaVersionsInput,
 	InvalidSchemaVersionError,
 	KeywordFamilies,
+	type KeywordFamily,
 	type OnDrift,
 	type ResolvedSchema,
 	SCHEMASTORE_CATALOG_BASE,

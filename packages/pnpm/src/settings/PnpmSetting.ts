@@ -83,8 +83,17 @@ export interface PnpmSetting<A> {
 	readonly schema: Schema.Codec<A, unknown>;
 	/** The broad shape of the value. */
 	readonly kind: PnpmSettingKind;
-	/** What the setting does, in one or two sentences. */
+	/**
+	 * What the setting does, in one or two sentences of pnpm's docs: markdown,
+	 * and not always readable away from the paragraph it opens.
+	 */
 	readonly description: string;
+	/**
+	 * What the setting does, as one plain-text sentence that stands on its own:
+	 * no markdown, at most 120 characters, ending with a period. Written for a
+	 * table or a completion list, where `description` would not render.
+	 */
+	readonly summary: string;
 	/** The sources pnpm 12 reads the setting from; empty when it reads it from none. */
 	readonly locations: ReadonlyArray<PnpmSettingLocation>;
 	/** How pnpm parses the setting's environment variable; absent when pnpm reads none. */
@@ -92,8 +101,12 @@ export interface PnpmSetting<A> {
 	/** pnpm's default, when it is one fixed value; `None` when it is computed or absent. */
 	readonly default: Option.Option<unknown>;
 	/**
-	 * Where pnpm's docs describe the setting, as `settings/<page>#<heading id>`
-	 * relative to the docs root; empty when pnpm's settings docs do not.
+	 * Where pnpm's docs describe the setting, as `<page>#<heading id>` relative
+	 * to the docs root (`settings/network#fetchretries`,
+	 * `workspaces#linkworkspacepackages`): prefix `https://pnpm.io/` for a link.
+	 * `None` when no heading in pnpm's docs names the setting, which holds for
+	 * deprecated spellings and for settings documented only as a command-line
+	 * flag.
 	 */
-	readonly anchor: string;
+	readonly anchor: Option.Option<string>;
 }

@@ -1,5 +1,5 @@
 // The shapes pnpm 12 corrected relative to the older descriptors, each held to
-// what pnpm 12.20.0's config crate deserializes. Every check decodes a value
+// what pnpm 12.24.0's config crate deserializes. Every check decodes a value
 // pnpm accepts AND one it refuses, so a schema that accepted everything fails.
 
 import { assert, describe, it } from "@effect/vitest";
@@ -7,25 +7,101 @@ import { Equal, Option, Schema } from "effect";
 import { PeerDependencyRules, VersioningConfig } from "../../src/index.js";
 import type { PnpmSettingName } from "../../src/settings.js";
 import { PnpmSettingsCatalog } from "../../src/settings.js";
-import inventory from "../fixtures/pnpm-12.20.0-settings.json" with { type: "json" };
+import inventory from "../fixtures/pnpm-12.24.0-settings.json" with { type: "json" };
 
 const accepts = (schema: Schema.Codec<unknown, unknown>, value: unknown): boolean =>
 	Schema.decodeUnknownResult(schema)(value)._tag === "Success";
 
 describe("the pnpm 12 shapes", () => {
-	it("nodeLinker accepts loaded and the loaded-linker object", () => {
+	it("nodeLinker accepts a linker name and a linker object tagged by type", () => {
 		const { schema } = PnpmSettingsCatalog.entries.nodeLinker;
 		for (const value of [
 			"isolated",
 			"hoisted",
 			"pnp",
 			"loaded",
+			{ type: "isolated" },
+			{ type: "isolated", hoist: false },
+			{ type: "isolated", hoist: null },
+			{ type: "isolated", hoist: { public: [], private: ["*"] } },
+			{ type: "hoisted", hoistingLimits: "workspaces" },
+			{ type: "pnp" },
 			{ type: "loaded" },
 			{ type: "loaded", excluded: ["vitest"] },
 		])
 			assert.isTrue(accepts(schema, value), JSON.stringify(value));
-		for (const value of ["flat", { type: "hoisted" }, { type: "loaded", extra: true }])
+		for (const value of [
+			"flat",
+			{ type: "flat" },
+			{ hoist: true },
+			{ type: "loaded", extra: true },
+			// Options belong to one linker: pnpm rejects an option its linker does not take.
+			{ type: "hoisted", hoist: true },
+			{ type: "isolated", excluded: [] },
+			{ type: "isolated", hoist: { public: [], shamefully: true } },
+			{ type: "hoisted", hoistingLimits: "everything" },
+		])
 			assert.isFalse(accepts(schema, value), JSON.stringify(value));
+	});
+
+	it("catalog accepts the map and the entries section, and refuses a package beside the section", () => {
+		const { schema } = PnpmSettingsCatalog.entries.catalog;
+		for (const value of [
+			{ react: "^18.2.0" },
+			// Without a nested map, `entries` and `unused` are packages.
+			{ entries: "^1.0.0", unused: "^2.0.0" },
+			{ entries: {} },
+			{ entries: { react: "^18.2.0" }, mode: "prefer", defaultSaveTarget: "tools", unused: "prune" },
+		])
+			assert.isTrue(accepts(schema, value), JSON.stringify(value));
+		for (const value of [
+			{ entries: { react: "^18.2.0" }, vue: "^3.0.0" },
+			{ entries: {}, mode: "loose" },
+			{ entries: {}, unused: "warn" },
+			{ react: 18 },
+		])
+			assert.isFalse(accepts(schema, value), JSON.stringify(value));
+	});
+
+	it("overrides accepts the map and the rules section, its keys OverrideKey selectors either way", () => {
+		const { schema } = PnpmSettingsCatalog.entries.overrides;
+		for (const value of [
+			{ rules: "1.0.0", unused: "2.0.0" },
+			{ rules: {} },
+			{ rules: { foo: "1.0.0", "bar@^1>baz": "-" }, unused: "ignore" },
+		])
+			assert.isTrue(accepts(schema, value), JSON.stringify(value));
+		for (const value of [
+			{ rules: { foo: "1.0.0" }, bar: "2.0.0" },
+			{ rules: {}, unused: "prune" },
+			{ rules: { "a>b>c": "1.0.0" } },
+		])
+			assert.isFalse(accepts(schema, value), JSON.stringify(value));
+	});
+
+	it("permissions accepts the map and the rules section, as pnpm tells them apart", () => {
+		const { schema } = PnpmSettingsCatalog.entries.permissions;
+		for (const value of [
+			{ esbuild: { build: true }, "@scope/tool": { skills: ["lint"] } },
+			{ rules: { esbuild: { build: true } }, unused: "warn" },
+			{ rules: {} },
+			// An empty `rules` beside a package is a package named `rules`.
+			{ rules: {}, esbuild: { build: false } },
+		])
+			assert.isTrue(accepts(schema, value), JSON.stringify(value));
+		for (const value of [
+			{ rules: { esbuild: { build: true } }, sharp: { build: true } },
+			{ unused: "warn", esbuild: { build: true } },
+			{ rules: {}, unused: "prune" },
+		])
+			assert.isFalse(accepts(schema, value), JSON.stringify(value));
+	});
+
+	it("editor is tri-state, and no workspace file may set it", () => {
+		const { locations, schema } = PnpmSettingsCatalog.entries.editor;
+		assert.isTrue(accepts(schema, "code --wait"));
+		assert.sameMembers([...locations], ["global", "env"]);
+		assert.isFalse(PnpmSettingsCatalog.isWorkspaceFileSetting("editor"));
 	});
 
 	it("lockfile accepts a boolean and its object form", () => {
@@ -74,7 +150,7 @@ describe("the pnpm 12 shapes", () => {
 
 	it("every tri-state setting accepts null and its value, and still refuses a wrong type", () => {
 		const triStates = inventory.settings.filter((entry) => entry.triState === true).map((entry) => entry.name);
-		assert.sameMembers(triStates, ["hoistPattern", "nodeOptions", "publicHoistPattern", "scriptShell"]);
+		assert.sameMembers(triStates, ["editor", "hoistPattern", "nodeOptions", "publicHoistPattern", "scriptShell"]);
 		for (const name of triStates) {
 			const { schema } = PnpmSettingsCatalog.entries[name as PnpmSettingName] as {
 				readonly schema: Schema.Codec<unknown, unknown>;
@@ -115,8 +191,13 @@ describe("the pnpm 12 shapes", () => {
 	});
 
 	it("versioning and peerDependencyRules are the package's own schemas", () => {
-		const versioning = Schema.decodeUnknownSync(PnpmSettingsCatalog.entries.versioning.schema)({ fixed: [["a", "b"]] });
+		const versioning = Schema.decodeUnknownSync(PnpmSettingsCatalog.entries.versioning.schema)({
+			fixed: [["a", "b"]],
+			includePrivatePackages: false,
+		});
 		assert.instanceOf(versioning, VersioningConfig);
+		assert.strictEqual(versioning.includePrivatePackages, false);
+		assert.isFalse(accepts(PnpmSettingsCatalog.entries.versioning.schema, { includePrivatePackages: "no" }));
 		const rules = Schema.decodeUnknownSync(PnpmSettingsCatalog.entries.peerDependencyRules.schema)({
 			ignoreMissing: ["react"],
 		});

@@ -8,7 +8,9 @@
 // root inserts land after the last root expression (before the first
 // header), section inserts after the section's last non-trivia expression,
 // dotted tables render as dotted keys appended to their defining section,
-// and inline or implicit tables refuse with a typed error.
+// and inline or implicit tables refuse with a typed error. insertTable rides
+// the same semantic index to splice a whole `[a.b]` section in as one
+// zero-length edit, then reparses its own output to prove it.
 //
 // Cycle firewall: the engine throws raw carriers (RawTomlError,
 // GuardExceeded); this module materializes TomlDiagnostic instances and the
@@ -21,8 +23,9 @@ import { isRawTomlError } from "./internal/diagnostics.js";
 import { MAX_NESTING_DEPTH, isGuardExceeded } from "./internal/limits.js";
 import { parseExpressions } from "./internal/parser.js";
 import { analyze } from "./internal/semantic.js";
-import { renderInlineValue, renderKey } from "./internal/stringifyValue.js";
+import { renderInlineValue, renderKey, stringifyTableSection } from "./internal/stringifyValue.js";
 import type { TomlParseError } from "./Toml.js";
+import { Toml } from "./Toml.js";
 import { TomlDiagnostic } from "./TomlDiagnostic.js";
 import { TomlDocument } from "./TomlDocument.js";
 import type { TomlPath, TomlRange, TomlSegment } from "./TomlEdit.js";
@@ -60,11 +63,32 @@ export class TomlFormattingOptions extends Schema.Class<TomlFormattingOptions>("
 }) {}
 
 /**
+ * Options for `TomlFormat.insertTable`: where the new table goes when the
+ * default placement is not wanted, and the newline its lines use.
+ *
+ * @remarks
+ * `after` names an existing table by its key path (`["a", "b"]` for
+ * `[a.b]`; an array of tables means its last element). The new table lands
+ * after that table and every table beneath it, in place of the default
+ * placement. `newline` overrides the document's dominant newline for the
+ * inserted lines, as {@link TomlFormattingOptions}' does for `modify`.
+ *
+ * @public
+ */
+export class TomlInsertTableOptions extends Schema.Class<TomlInsertTableOptions>("TomlInsertTableOptions")({
+	after: Schema.optionalKey(Schema.Array(Schema.String)),
+	newline: Schema.optionalKey(Schema.Literals(["\n", "\r\n"])),
+}) {}
+
+/**
  * Raised when `TomlFormat.modify` cannot resolve the requested path against
  * the document's semantic view, when the insertion target refuses (an inline
  * table or an implicitly created table), or when the replacement value
- * cannot render as TOML. Carries one structured {@link TomlDiagnostic} —
- * never a collapsed `reason` string.
+ * cannot render as TOML; and when `TomlFormat.insertTable` refuses a table
+ * (it exists, a key of that name holds a value, its parent is an inline
+ * table or another value, an array of tables is in the way) or cannot
+ * render its entries. Carries one structured {@link TomlDiagnostic} — never
+ * a collapsed `reason` string.
  *
  * @public
  */
@@ -602,6 +626,8 @@ interface ModifyContext {
 	readonly source: string;
 	readonly sections: ReadonlyArray<Section>;
 	readonly nl: "\n" | "\r\n";
+	/** The caller's path, named in a rendering diagnostic. */
+	readonly path: TomlPath;
 }
 
 /** Delete one array item, splicing the separator: leading comma for a last item, trailing for the rest. */
@@ -639,7 +665,7 @@ const insertEdit = (table: ResTable, key: string, value: unknown, ctx: ModifyCon
 		);
 	}
 	const keyPath = table.origin === "dotted" ? [...table.relPath, key] : [key];
-	const line = `${keyPath.map(renderKey).join(".")} = ${renderInlineValue(value)}`;
+	const line = `${keyPath.map((segment) => renderKey(segment, ctx.path)).join(".")} = ${renderInlineValue(value, ctx.path)}`;
 	let offset: number;
 	if (table.sectionIndex === 0) {
 		const firstHeader = ctx.sections.length > 1 ? ctx.sections[1].header : undefined;
@@ -672,7 +698,9 @@ const terminal = (cur: Cursor, segment: TomlSegment, value: unknown, ctx: Modify
 		if (existing.kind !== "value") {
 			return failResolve("DottedKeyConflict", `"${key}" is already defined as a table and cannot become a value`);
 		}
-		return [{ offset: existing.node.offset, length: existing.node.length, newText: renderInlineValue(value) }];
+		return [
+			{ offset: existing.node.offset, length: existing.node.length, newText: renderInlineValue(value, ctx.path) },
+		];
 	}
 	if (cur.t === "array-tables") {
 		const idx = requireIndex(segment, "an array of tables", 0, 0);
@@ -719,7 +747,9 @@ const terminal = (cur: Cursor, segment: TomlSegment, value: unknown, ctx: Modify
 				cur.table.length,
 			);
 		}
-		return [{ offset: full.entry.value.offset, length: full.entry.value.length, newText: renderInlineValue(value) }];
+		return [
+			{ offset: full.entry.value.offset, length: full.entry.value.length, newText: renderInlineValue(value, ctx.path) },
+		];
 	}
 	const node = cur.node;
 	if (node instanceof TomlArray) {
@@ -738,9 +768,277 @@ const terminal = (cur: Cursor, segment: TomlSegment, value: unknown, ctx: Modify
 				node.length,
 			);
 		}
-		return [{ offset: node.items[idx].offset, length: node.items[idx].length, newText: renderInlineValue(value) }];
+		return [
+			{ offset: node.items[idx].offset, length: node.items[idx].length, newText: renderInlineValue(value, ctx.path) },
+		];
 	}
 	return failResolve("DottedKeyConflict", "cannot address a key beneath a scalar value", node.offset, node.length);
+};
+
+// ── Internal: insertTable ───────────────────────────────────────────────────
+
+const startsWith = (path: ReadonlyArray<string>, prefix: ReadonlyArray<string>): boolean =>
+	prefix.length <= path.length && prefix.every((segment, i) => path[i] === segment);
+
+/**
+ * The index of the last section in `prefix`'s group: a section whose header
+ * path starts with `prefix`, or the section that defines `table` when dotted
+ * keys created it. Sections before `floor` (the last array-of-tables element
+ * the path descends into) belong to earlier elements and never count.
+ */
+const groupEnd = (
+	headerPaths: ReadonlyArray<ReadonlyArray<string> | undefined>,
+	prefix: ReadonlyArray<string>,
+	table: ResTable | undefined,
+	floor: number,
+): number | undefined => {
+	let last: number | undefined;
+	if (table !== undefined && table.origin === "dotted" && table.sectionIndex >= floor) {
+		last = table.sectionIndex;
+	}
+	for (let i = Math.max(floor, 1); i < headerPaths.length; i++) {
+		const header = headerPaths[i];
+		if (header !== undefined && startsWith(header, prefix) && (last === undefined || i > last)) {
+			last = i;
+		}
+	}
+	return last;
+};
+
+/**
+ * Extend `anchor` (a line start, or the end of text) over the comment lines
+ * attached to the content before it. A run of comment-only lines directly
+ * after the content is attached when a blank line or the end of the document
+ * ends it; a run that runs straight into the next header belongs to that
+ * header, so the anchor stays put.
+ */
+const attachedCommentsEnd = (source: string, anchor: number): number => {
+	let pos = anchor;
+	while (pos < source.length) {
+		const first = scanWs(source, pos, source.length);
+		if (first >= source.length) {
+			return pos;
+		}
+		const code = source.charCodeAt(first);
+		if (code === LF || code === CR) {
+			return pos;
+		}
+		if (code !== HASH) {
+			return anchor;
+		}
+		const lf = source.indexOf("\n", first);
+		pos = lf === -1 ? source.length : lf + 1;
+	}
+	return pos;
+};
+
+/** Whether the line that ends just before `pos` (at a newline) is blank. */
+const blankLineBefore = (source: string, pos: number): boolean => {
+	let end = pos - 1;
+	if (end > 0 && source.charCodeAt(end - 1) === CR) {
+		end -= 1;
+	}
+	const start = scanWsBack(source, end, 0);
+	return start === 0 || source.charCodeAt(start - 1) === LF;
+};
+
+/**
+ * Resolve a table path through the semantic index the way a header does:
+ * an array of tables descends into its last element. Returns the tables
+ * along the way (`chain[k]` is the table at `path[0..k)`, `undefined` once a
+ * segment is missing) and the floor section of the last element entered.
+ */
+const resolveTablePath = (
+	root: ResTable,
+	path: ReadonlyArray<string>,
+	what: string,
+): { readonly chain: ReadonlyArray<ResTable | undefined>; readonly floor: number } => {
+	const chain: Array<ResTable | undefined> = [root];
+	let current: ResTable | undefined = root;
+	let floor = 0;
+	for (const segment of path) {
+		const child: ResNode | undefined = current?.entries.get(segment);
+		if (child === undefined) {
+			current = undefined;
+		} else if (child.kind === "value") {
+			return child.node instanceof TomlInlineTable
+				? failResolve(
+						"InlineTableExtended",
+						`${what} "${segment}" is an inline table, which no header can extend`,
+						child.node.offset,
+						child.node.length,
+					)
+				: failResolve(
+						"DottedKeyConflict",
+						`${what} "${segment}" holds a value, not a table`,
+						child.node.offset,
+						child.node.length,
+					);
+		} else if (child.kind === "array-tables") {
+			current = child.elements[child.elements.length - 1];
+			floor = Math.max(floor, current.sectionIndex);
+		} else {
+			current = child;
+		}
+		chain.push(current);
+	}
+	return { chain, floor };
+};
+
+/** Refuse a new table whose name is already taken under `parent`. */
+const checkTerminal = (
+	parent: ResTable,
+	name: string,
+	entries: Readonly<Record<string, unknown>>,
+	sections: ReadonlyArray<Section>,
+): undefined => {
+	const existing = parent.entries.get(name);
+	if (existing === undefined) {
+		return;
+	}
+	if (existing.kind === "value") {
+		return failResolve(
+			"DuplicateKey",
+			`key "${name}" already holds a value`,
+			existing.expr.offset,
+			existing.expr.length,
+		);
+	}
+	if (existing.kind === "array-tables") {
+		const header = sections[existing.elements[0].sectionIndex].header;
+		return failResolve(
+			"ArrayOfTablesConflict",
+			`"${name}" is already an array of tables`,
+			header?.offset,
+			header?.length,
+		);
+	}
+	if (existing.origin === "explicit") {
+		const header = sections[existing.sectionIndex].header;
+		return failResolve("TableRedefined", `table "${name}" already exists`, header?.offset, header?.length);
+	}
+	if (existing.origin === "dotted") {
+		return failResolve("DottedKeyConflict", `table "${name}" was created by dotted keys and cannot take a header`);
+	}
+	// An implicit table (created by a longer header) may be defined once; its
+	// entries must not collide with what the longer headers already put there.
+	for (const key of Object.keys(entries)) {
+		if (existing.entries.has(key)) {
+			return failResolve("DuplicateKey", `entry "${key}" collides with the existing "${name}.${key}"`);
+		}
+	}
+};
+
+/** Navigate a decoded value the way a header does; `undefined` when it does not land on a table. */
+const landedTable = (value: unknown, path: ReadonlyArray<string>): Record<string, unknown> | undefined => {
+	let current: unknown = value;
+	for (const segment of path) {
+		if (Array.isArray(current)) {
+			current = current[current.length - 1];
+		}
+		if (typeof current !== "object" || current === null || !Object.hasOwn(current, segment)) {
+			return undefined;
+		}
+		current = (current as Record<string, unknown>)[segment];
+	}
+	if (Array.isArray(current)) {
+		current = current[current.length - 1];
+	}
+	return typeof current === "object" && current !== null && !Array.isArray(current)
+		? (current as Record<string, unknown>)
+		: undefined;
+};
+
+/** The one insertion edit: the section text with one blank line each side. */
+const insertTableEdit = (
+	source: string,
+	path: ReadonlyArray<string>,
+	entries: Readonly<Record<string, unknown>>,
+	after: ReadonlyArray<string> | undefined,
+	nl: "\n" | "\r\n",
+	root: ResTable,
+	sections: ReadonlyArray<Section>,
+): RawEdit => {
+	const { chain, floor } = resolveTablePath(root, path.slice(0, -1), "parent");
+	const parent = chain[chain.length - 1];
+	if (parent !== undefined) {
+		checkTerminal(parent, path[path.length - 1], entries, sections);
+	}
+	const headerPaths = sections.map((section) => section.header?.keyPath.map((key) => key.value));
+	let anchorSection: number | undefined;
+	if (after !== undefined) {
+		const resolved = resolveTablePath(root, after, "after");
+		const target = resolved.chain[resolved.chain.length - 1];
+		if (target === undefined) {
+			return failResolve("DottedKeyConflict", `after: table "${after.join(".")}" does not exist`);
+		}
+		anchorSection = groupEnd(headerPaths, after, target, resolved.floor);
+		if (anchorSection === undefined) {
+			return failResolve("DottedKeyConflict", `after: table "${after.join(".")}" has no section to follow`);
+		}
+		if (anchorSection < floor) {
+			return failResolve(
+				"ArrayOfTablesConflict",
+				"after: places the table before the array-of-tables element its path joins",
+			);
+		}
+	} else {
+		for (let k = path.length - 1; k >= 1 && anchorSection === undefined; k--) {
+			anchorSection = groupEnd(headerPaths, path.slice(0, k), chain[k], floor);
+		}
+	}
+	const pos =
+		anchorSection === undefined ? source.length : attachedCommentsEnd(source, sections[anchorSection].insertAfter ?? 0);
+	const lead = pos === 0 ? "" : source.charCodeAt(pos - 1) !== LF ? nl + nl : blankLineBefore(source, pos) ? "" : nl;
+	const next = scanWs(source, pos, source.length);
+	const trail = next >= source.length || source.charCodeAt(next) === LF || source.charCodeAt(next) === CR ? "" : nl;
+	return { offset: pos, length: 0, newText: `${lead}${stringifyTableSection(path, entries, nl)}${trail}` };
+};
+
+// ── Internal: shared failure materialization ───────────────────────────────
+
+/** A {@link TomlModificationError} positioned in `text`. */
+const modificationError = (
+	text: string,
+	code: TomlErrorCodeRaw,
+	message: string,
+	offset = 0,
+	length = 0,
+): TomlModificationError =>
+	new TomlModificationError({ diagnostic: TomlDiagnostic.fromRaw(text, { code, message, offset, length }) });
+
+/**
+ * Materialize a throw from the resolution helpers or the engine (a
+ * `ModifyFailure`, a `RawTomlError` from the stringifier, a `GuardExceeded`
+ * depth trip) as a {@link TomlModificationError}. Anything else is a genuine
+ * defect and rethrows.
+ */
+const toModificationError = (text: string, defect: unknown): TomlModificationError => {
+	if (defect instanceof ModifyFailure) {
+		return modificationError(text, defect.code, defect.message, defect.offset, defect.len);
+	}
+	if (isRawTomlError(defect)) {
+		return new TomlModificationError({ diagnostic: TomlDiagnostic.fromRaw(text, defect.diagnostic) });
+	}
+	if (isGuardExceeded(defect)) {
+		return modificationError(text, "NestingDepthExceeded", defect.message, defect.offset);
+	}
+	throw defect;
+};
+
+/** Parse `text` and build its semantic index; a semantic diagnostic fails as a modification error. */
+const indexDocument = (
+	text: string,
+): Result.Result<ReturnType<typeof buildSemanticIndex>, TomlParseError | TomlModificationError> => {
+	const parsed = TomlDocument.parseResult(text);
+	if (Result.isFailure(parsed)) {
+		return Result.fail(parsed.failure);
+	}
+	const doc = parsed.success;
+	if (doc.diagnostics.length > 0) {
+		return Result.fail(new TomlModificationError({ diagnostic: doc.diagnostics[0] }));
+	}
+	return Result.succeed(buildSemanticIndex(doc.expressions));
 };
 
 // ── Facade ──────────────────────────────────────────────────────────────────
@@ -852,26 +1150,19 @@ export class TomlFormat {
 		value: unknown,
 		options?: TomlFormattingOptions,
 	): Result.Result<ReadonlyArray<TomlEdit>, TomlParseError | TomlModificationError> {
-		const failWith = (code: TomlErrorCodeRaw, message: string, offset = 0, length = 0) =>
-			Result.fail(
-				new TomlModificationError({ diagnostic: TomlDiagnostic.fromRaw(text, { code, message, offset, length }) }),
-			);
+		const failWith = (code: TomlErrorCodeRaw, message: string) => Result.fail(modificationError(text, code, message));
 		if (path.length === 0) {
 			return failWith("DottedKeyConflict", "an empty path does not address a value");
 		}
 		if (path.length > MAX_NESTING_DEPTH) {
 			return failWith("NestingDepthExceeded", `path depth ${path.length} exceeds the ${MAX_NESTING_DEPTH} cap`);
 		}
-		const parsed = TomlDocument.parseResult(text);
-		if (Result.isFailure(parsed)) {
-			return Result.fail(parsed.failure);
+		const indexed = indexDocument(text);
+		if (Result.isFailure(indexed)) {
+			return Result.fail(indexed.failure);
 		}
-		const doc = parsed.success;
-		if (doc.diagnostics.length > 0) {
-			return Result.fail(new TomlModificationError({ diagnostic: doc.diagnostics[0] }));
-		}
-		const { root, sections } = buildSemanticIndex(doc.expressions);
-		const ctx: ModifyContext = { source: text, sections, nl: options?.newline ?? dominantNewline(text) };
+		const { root, sections } = indexed.success;
+		const ctx: ModifyContext = { source: text, sections, nl: options?.newline ?? dominantNewline(text), path };
 		let raw: Array<RawEdit>;
 		try {
 			let cursor: Cursor = { t: "table", table: root };
@@ -880,16 +1171,7 @@ export class TomlFormat {
 			}
 			raw = terminal(cursor, path[path.length - 1], value, ctx);
 		} catch (defect) {
-			if (defect instanceof ModifyFailure) {
-				return failWith(defect.code, defect.message, defect.offset, defect.len);
-			}
-			if (isRawTomlError(defect)) {
-				return Result.fail(new TomlModificationError({ diagnostic: TomlDiagnostic.fromRaw(text, defect.diagnostic) }));
-			}
-			if (isGuardExceeded(defect)) {
-				return failWith("NestingDepthExceeded", defect.message, defect.offset);
-			}
-			throw defect;
+			return Result.fail(toModificationError(text, defect));
 		}
 		return Result.succeed(
 			raw.map((edit) => TomlEdit.make({ offset: edit.offset, length: edit.length, content: edit.newText })),
@@ -975,5 +1257,181 @@ export class TomlFormat {
 	static readonly modifyToString = Effect.fn("TomlFormat.modifyToString")(
 		(text: string, path: TomlPath, value: unknown, options?: TomlFormattingOptions) =>
 			Effect.fromResult(TomlFormat.modifyToStringResult(text, path, value, options)),
+	);
+
+	/**
+	 * Compute the one edit that inserts a new `[path]` table holding
+	 * `entries`, synchronously — the primitive {@link TomlFormat.insertTable}
+	 * is defined in terms of. Every byte of `text` is kept: the edit is a
+	 * single zero-length insertion. `entries` render through the package's
+	 * stringifier, so keys are quoted when they are not bare, nested plain
+	 * objects become `[path.sub]` sections and arrays of plain objects
+	 * `[[path.sub]]` sections.
+	 *
+	 * Placement: the new table goes after the last table in the deepest
+	 * existing group it belongs to — the tables whose header path starts with
+	 * its parent's path (the parent's own section, siblings and their
+	 * descendants), or, when none exists, its grandparent's, and so on up to
+	 * one segment; a parent created by dotted keys counts its defining
+	 * section. With no group to join (a top-level table joins every header),
+	 * it goes at the end of the document. Under an array of tables the header
+	 * joins the last element, so only sections of that element count.
+	 * `options.after` overrides the rule. The edit lands after the anchor
+	 * section's attached trailing comments — a run of comment lines right
+	 * after its last line, ended by a blank line or the end of the document;
+	 * a run that runs straight into the next header belongs to that header and
+	 * stays below the new table — with one blank line each side, adding none
+	 * where one is already there and none at the start of an empty document.
+	 *
+	 * Missing parents are fine: a header creates them. An implicitly created
+	 * table (one only a longer header mentions) may be defined, as long as
+	 * `entries` do not collide with what is already under it.
+	 *
+	 * @param text - The TOML source to insert into.
+	 * @param path - The new table's key path: `["a", "b"]` writes `[a.b]`.
+	 * @param entries - The table's contents, as a plain object.
+	 * @param options - Optional {@link TomlInsertTableOptions}: `after` to name
+	 *   the table to follow, `newline` to override the inherited newline.
+	 * @returns A `Result` succeeding with the one edit to apply (via
+	 *   `TomlEdit.applyAll`), or failing with {@link TomlParseError} when the
+	 *   source does not parse, or {@link TomlModificationError} when the table
+	 *   is refused: `TableRedefined` (it exists), `ArrayOfTablesConflict` (an
+	 *   array of tables has the name, or `after` precedes the element the path
+	 *   joins), `DuplicateKey` (a key of that name holds a value, or an entry
+	 *   collides with an implicit table's existing child), `DottedKeyConflict`
+	 *   (a dotted-key table has the name, a parent holds a non-table value, an
+	 *   empty path, or an `after` that names no table),
+	 *   `InlineTableExtended` (a parent is an inline table),
+	 *   `NestingDepthExceeded`, and the stringifier's `UnsupportedValue`,
+	 *   `IntegerOutOfRange`, `CircularReference` and `LoneSurrogate`.
+	 *
+	 * @remarks
+	 * The result is reparsed before it is returned, and the table is looked up
+	 * at `path` in the decoded value, so a success is a document that parses
+	 * with the table where it was asked for. A reparse failure (which no known
+	 * input produces) fails as {@link TomlModificationError} with a diagnostic
+	 * positioned in the OUTPUT text, not in `text`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { TomlEdit, TomlFormat } from "@effected/toml";
+	 * import { Result } from "effect";
+	 *
+	 * const text = "[server]\nport = 1\n# dev only\n\n[client]\n";
+	 * const result = TomlFormat.insertTableResult(text, ["server", "tls"], { cert: "a.pem" });
+	 * if (Result.isSuccess(result)) {
+	 *   console.log(TomlEdit.applyAll(text, result.success));
+	 *   // => '[server]\nport = 1\n# dev only\n\n[server.tls]\ncert = "a.pem"\n\n[client]\n'
+	 * }
+	 * ```
+	 */
+	static insertTableResult(
+		text: string,
+		path: ReadonlyArray<string>,
+		entries: Readonly<Record<string, unknown>>,
+		options?: TomlInsertTableOptions,
+	): Result.Result<ReadonlyArray<TomlEdit>, TomlParseError | TomlModificationError> {
+		const failWith = (code: TomlErrorCodeRaw, message: string) => Result.fail(modificationError(text, code, message));
+		const after = options?.after;
+		if (path.length === 0) {
+			return failWith("DottedKeyConflict", "an empty path names no table");
+		}
+		if (after !== undefined && after.length === 0) {
+			return failWith("DottedKeyConflict", "after: an empty path names no table");
+		}
+		const longest = Math.max(path.length, after?.length ?? 0);
+		if (longest > MAX_NESTING_DEPTH) {
+			return failWith("NestingDepthExceeded", `path depth ${longest} exceeds the ${MAX_NESTING_DEPTH} cap`);
+		}
+		const indexed = indexDocument(text);
+		if (Result.isFailure(indexed)) {
+			return Result.fail(indexed.failure);
+		}
+		const { root, sections } = indexed.success;
+		const nl = options?.newline ?? dominantNewline(text);
+		let raw: RawEdit;
+		try {
+			raw = insertTableEdit(text, path, entries, after, nl, root, sections);
+		} catch (defect) {
+			return Result.fail(toModificationError(text, defect));
+		}
+		const edit = TomlEdit.make({ offset: raw.offset, length: raw.length, content: raw.newText });
+		const out = TomlEdit.applyAll(text, [edit]);
+		const reparsed = Toml.parseResult(out);
+		if (Result.isFailure(reparsed)) {
+			return Result.fail(new TomlModificationError({ diagnostic: reparsed.failure.diagnostics[0] }));
+		}
+		const landed = landedTable(reparsed.success, path);
+		if (landed === undefined || !Object.keys(entries).every((key) => Object.hasOwn(landed, key))) {
+			return failWith("DottedKeyConflict", `the inserted table did not land at "${path.join(".")}"`);
+		}
+		return Result.succeed([edit]);
+	}
+
+	/**
+	 * Compute the one edit that inserts a new `[path]` table holding
+	 * `entries`. Defined in terms of {@link TomlFormat.insertTableResult},
+	 * which carries the full contract — the placement rule, the `after`
+	 * override, the refusals and the reparse proof — behind a
+	 * `TomlFormat.insertTable` span.
+	 *
+	 * @param text - The TOML source to insert into.
+	 * @param path - The new table's key path: `["a", "b"]` writes `[a.b]`.
+	 * @param entries - The table's contents, as a plain object.
+	 * @param options - Optional {@link TomlInsertTableOptions}.
+	 * @returns An `Effect` that succeeds with the one edit to apply, or fails
+	 *   with {@link TomlParseError} or {@link TomlModificationError}, as
+	 *   {@link TomlFormat.insertTableResult} does.
+	 */
+	static readonly insertTable = Effect.fn("TomlFormat.insertTable")(
+		(
+			text: string,
+			path: ReadonlyArray<string>,
+			entries: Readonly<Record<string, unknown>>,
+			options?: TomlInsertTableOptions,
+		) => Effect.fromResult(TomlFormat.insertTableResult(text, path, entries, options)),
+	);
+
+	/**
+	 * Synchronous {@link TomlFormat.insertTableToString}: insert the table and
+	 * apply the edit in one step (`TomlEdit.applyAll ∘ insertTableResult`).
+	 *
+	 * @param text - The TOML source to insert into.
+	 * @param path - The new table's key path.
+	 * @param entries - The table's contents, as a plain object.
+	 * @param options - Optional {@link TomlInsertTableOptions}.
+	 * @returns A `Result` succeeding with the new text, or failing with
+	 *   {@link TomlParseError} or {@link TomlModificationError}.
+	 */
+	static insertTableToStringResult(
+		text: string,
+		path: ReadonlyArray<string>,
+		entries: Readonly<Record<string, unknown>>,
+		options?: TomlInsertTableOptions,
+	): Result.Result<string, TomlParseError | TomlModificationError> {
+		return Result.map(TomlFormat.insertTableResult(text, path, entries, options), (edits) =>
+			TomlEdit.applyAll(text, edits),
+		);
+	}
+
+	/**
+	 * Insert the table and apply the edit in one step
+	 * (`TomlEdit.applyAll ∘ insertTable`). Defined in terms of
+	 * {@link TomlFormat.insertTableToStringResult}.
+	 *
+	 * @param text - The TOML source to insert into.
+	 * @param path - The new table's key path.
+	 * @param entries - The table's contents, as a plain object.
+	 * @param options - Optional {@link TomlInsertTableOptions}.
+	 * @returns An `Effect` that succeeds with the new text, or fails with
+	 *   {@link TomlParseError} or {@link TomlModificationError}.
+	 */
+	static readonly insertTableToString = Effect.fn("TomlFormat.insertTableToString")(
+		(
+			text: string,
+			path: ReadonlyArray<string>,
+			entries: Readonly<Record<string, unknown>>,
+			options?: TomlInsertTableOptions,
+		) => Effect.fromResult(TomlFormat.insertTableToStringResult(text, path, entries, options)),
 	);
 }

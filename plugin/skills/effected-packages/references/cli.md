@@ -30,7 +30,7 @@ passes its own `distribution`. Shared logic belongs in `@effected/engine`.
 ## `effected schema`
 
 ```text
-effected schema build [config] [--drift=strict|semantic|allow] [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
+effected schema build [config] [--drift=open|semantic|strict] [--allow=annotations|contract]... [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
 effected schema check [config] [same flags]
 effected schema validate <payload.json> [config] [--schema <path|$id|url>] [--format=human|json] [--ignore-version-mismatch]
 ```
@@ -40,7 +40,7 @@ pass its path; none found is exit `2`. The config default-exports
 `defineSchemastore(...)` from `@effected/plugin`.
 
 - **`build`** generates, gates (structural lint plus ajv strict mode), applies
-  the drift table and writes what passes. A gate failure, or drift under
+  each schema's drift rules and writes what passes. A gate failure, or drift under
   `onDrift: "error"`, writes nothing.
 - **`check`** is the same walk with no writes and the CI gate: it also exits `1`
   when a build would write anything or an orphaned output sits on disk. A
@@ -50,18 +50,37 @@ pass its path; none found is exit `2`. The config default-exports
   has `location: { file, line, column }`, one-based, from the payload text.
 - **`--format`** defaults to JSON under `--agent` and to human text otherwise;
   JSON writes one document to stdout and human text moves to stderr.
-- **`--force`** is `--drift=allow` for one run and is refused beside any other
-  `--drift`.
+- **`--drift=<preset>`** replaces every schema's own rules for one run;
+  **`--allow=annotations|contract`** (repeatable) writes every change of that
+  kind over them; **`--force`** is `--drift=open` and is refused beside any
+  other `--drift` (exit `64`).
 - **Version mismatch.** When the config's `@effected/schemastore` is not the
   tool's, the command fails with exit `2` naming both versions. Align them
   through the catalog; `--ignore-version-mismatch` runs on with a warning.
 
-| published | policy | no change / created | annotations | contract |
-| --- | --- | --- | --- | --- |
-| `false` | any | write | write | write |
-| `true` | `allow` | write | write | write, loud warning |
-| `true` | `semantic` | write | write | drift |
-| `true` | `strict` | write | drift | drift |
+Each schema's `drift` rules give an action, `write`, `bump` (refuse and
+suggest the next label) or `refuse`, for a contract change and for each kind of
+annotation edit (`added`, `changed`, `removed`); the strictest action any part
+of a change calls for wins, and `none` / `created` always write. A `bump` on a
+schema with no pinned version is a `refuse`.
+
+| `drift` | annotation edit | contract change |
+| --- | --- | --- |
+| `"open"` | write | write |
+| `"semantic"` (the default) | write | bump |
+| `"strict"` | bump | bump |
+| `{ annotations: { removed: "refuse" } }` | added, changed write; removed refuse | bump |
+
+A `published` key or `drift: "allow"` fails config load (exit `2`): replace
+`published: false` with `drift: "open"`, delete `published: true`, and write
+`"allow"` as `"open"`. With no `drift`, a contract change to an unversioned or
+prerelease schema is refused (exit `1`). Each human line ends `[rules …]`
+(the preset's name, or the rules spelled out) unless a flag overrode them, and
+a drift line says what the rules call for: `DRIFT contract at 1.2, needs a
+version bump → suggest 1.3` or `DRIFT contract, refused by its rules`. Under
+each `written`, `would write` and `DRIFT` line the report names up to ten
+changed keywords (`removed description (annotation) at
+/properties/name/description`), from `DocumentDiff.changes`.
 
 Exit codes: `0` success (including drift under `onDrift: "warn"`); `1` drift
 under `error`, a gate failure, a blocked catalog merge, a stale or orphaned

@@ -1,14 +1,16 @@
 import { Schema } from "effect";
-import { Bool, Str, StringArray, Unsigned, closed, entry } from "./schemas.js";
+import { closed } from "../../internal/sections.js";
+import { Bool, Str, StringArray, Unsigned, entry } from "./schemas.js";
 
-/** The store and lockfile settings (`docs/settings/store.md`). */
+/** The store and lockfile settings (`docs/settings/store.md`), and `packageLock`, npm's alias of `lockfile`. */
 export const store = {
 	excludeLinksFromLockfile: entry("excludeLinksFromLockfile", {
 		schema: Bool,
 		kind: "boolean",
 		description:
 			"When set to `true`, dependencies declared with the `link:` protocol are left out of `pnpm-lock.yaml`.",
-		locations: ["workspace", "env"],
+		summary: "Leaves dependencies declared with the link protocol out of the lockfile.",
+		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: false,
 		anchor: "settings/store#excludelinksfromlockfile",
@@ -18,13 +20,16 @@ export const store = {
 		kind: "boolean",
 		description:
 			"Force `pnpm deploy` to use the legacy install-based implementation even when a shared workspace lockfile is available.",
+		summary: "Makes pnpm deploy use its legacy install-based implementation.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
+		anchor: "cli/deploy#forcelegacydeploy",
 	}),
 	frozenLockfile: entry("frozenLockfile", {
 		schema: Bool,
 		kind: "boolean",
 		description: "When set to `true`, pnpm fails the installation if the lockfile needs updating or is missing.",
+		summary: "Fails installation when the lockfile is missing or needs updating.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "settings/store#frozenlockfile",
@@ -34,6 +39,7 @@ export const store = {
 		kind: "boolean",
 		description:
 			"Lets `pnpm install` run against a package store that lives on a read-only filesystem, for example a Nix store, a read-only bind mount, or an OCI image layer.",
+		summary: "Lets pnpm install run against a package store on a read-only filesystem.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: false,
@@ -44,6 +50,7 @@ export const store = {
 		kind: "boolean",
 		description:
 			"When set to `true`, the generated lockfile name after installation will be named based on the current branch name to completely avoid merge conflicts.",
+		summary: "Names the lockfile after the current git branch to avoid merge conflicts.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: false,
@@ -61,6 +68,7 @@ export const store = {
 		kind: "union",
 		description:
 			"When `false`, pnpm neither reads nor writes `pnpm-lock.yaml`. The object form keeps the lockfile and sets its `format`, `integrityTarget` and `includeResolutionSettings`.",
+		summary: "Whether pnpm reads and writes pnpm-lock.yaml, and the lockfile's format in the object form.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: true,
@@ -70,7 +78,8 @@ export const store = {
 		schema: Str,
 		kind: "string",
 		description: "The directory in which `pnpm-lock.yaml` is created. Several projects may share a single lockfile.",
-		locations: ["workspace", "global", "env"],
+		summary: "The directory pnpm-lock.yaml is written to, which several projects may share.",
+		locations: ["workspace", "env"],
 		envFormat: "text",
 		anchor: "settings/store#lockfiledir",
 	}),
@@ -78,6 +87,7 @@ export const store = {
 		schema: Bool,
 		kind: "boolean",
 		description: "Add the full URL to the package's tarball to every entry in `pnpm-lock.yaml`.",
+		summary: "Records each package's full tarball URL in the lockfile.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: false,
@@ -88,6 +98,7 @@ export const store = {
 		kind: "boolean",
 		description:
 			"Fold every `pnpm-lock.<branch>.yaml` into `pnpm-lock.yaml` and delete them, which is what a branch's merge back into the mainline needs.",
+		summary: "Merges every branch lockfile into pnpm-lock.yaml and deletes them.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 	}),
@@ -96,15 +107,26 @@ export const store = {
 		kind: "stringArray",
 		description:
 			"This configuration matches the current branch name to determine whether to merge all git branch lockfile files.",
+		summary: "Branch name patterns on which pnpm merges the branch lockfiles.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "settings/store#mergegitbranchlockfilesbranchpattern",
+	}),
+	packageLock: entry("packageLock", {
+		schema: Bool,
+		kind: "boolean",
+		description: "npm's alias for `lockfile`, read when `lockfile` is not set.",
+		summary: "The npm alias of lockfile, read when lockfile is not set.",
+		locations: ["workspace", "global", "env"],
+		envFormat: "json",
+		default: true,
 	}),
 	peersSuffixMaxLength: entry("peersSuffixMaxLength", {
 		schema: Unsigned,
 		kind: "number",
 		description: "Max length of the peer IDs suffix added to dependency keys in the lockfile.",
-		locations: ["workspace", "global", "env"],
+		summary: "The maximum length of the peer suffix in lockfile dependency keys.",
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: 1000,
 		anchor: "settings/store#peerssuffixmaxlength",
@@ -114,6 +136,7 @@ export const store = {
 		kind: "boolean",
 		description:
 			"When set to `true` and the available `pnpm-lock.yaml` satisfies the `package.json` dependencies directive, a headless installation is performed.",
+		summary: "Runs a headless install when the lockfile already satisfies the manifests.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: true,
@@ -123,6 +146,7 @@ export const store = {
 		schema: Str,
 		kind: "string",
 		description: "The location where all the packages are saved on the disk.",
+		summary: "The location of the package store on disk.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "text",
 		anchor: "settings/store#storedir",
@@ -131,6 +155,7 @@ export const store = {
 		schema: Schema.Literals(["sqlite", "files"]),
 		kind: "enum",
 		description: "How the store records which files each package has.",
+		summary: "How the store records which files each package contains.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "jsonOrText",
 		default: "sqlite",
@@ -141,7 +166,8 @@ export const store = {
 		kind: "boolean",
 		description:
 			"Some registries allow the exact same content to be published under different package names and/or versions.",
-		locations: ["workspace", "global", "env"],
+		summary: "Whether pnpm verifies the names and versions of the packages in the store.",
+		locations: ["workspace", "env"],
 		envFormat: "json",
 		default: true,
 		anchor: "settings/store#strictstorepkgcontentcheck",
@@ -151,6 +177,7 @@ export const store = {
 		kind: "stringArray",
 		description:
 			"When `pnpm-lock.yaml` is a symlink, pnpm reads it through the link but refuses to write changes to it.",
+		summary: "Directories a symlinked lockfile may point into, which pnpm then writes the updated lockfile to.",
 		locations: ["global", "env"],
 		envFormat: "json",
 		anchor: "settings/store#symlinkedlockfiletargetdirs",
@@ -160,6 +187,7 @@ export const store = {
 		kind: "boolean",
 		description:
 			"By default, if a file in the store has been modified, the content of this file is checked before linking it to a project's `node_modules`.",
+		summary: "Checks the content of a modified store file before linking it into a project.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
 		default: true,

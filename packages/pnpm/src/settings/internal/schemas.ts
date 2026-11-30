@@ -62,25 +62,12 @@ export const StringRecord = Schema.Record(Schema.String, Schema.String);
 /** Any mapping: the outer shape of a section the catalog does not model further. */
 export const UnknownRecord = Schema.Record(Schema.String, Schema.Unknown);
 
-/**
- * A struct that refuses keys it does not declare, whatever decode options the
- * caller passes, as pnpm's `deny_unknown_fields` sections do.
- */
-export const closed = <const Fields extends Schema.Struct.Fields>(fields: Fields) => {
-	const allowed: ReadonlySet<string> = new Set(Object.keys(fields));
-	return UnknownRecord.check(
-		Schema.makeFilter((record) => {
-			const unknown = Object.keys(record).filter((key) => !allowed.has(key));
-			return unknown.length === 0 ? true : `Unknown key${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}`;
-		}),
-	).pipe(Schema.decodeTo(Schema.Struct(fields), SchemaTransformation.passthrough({ strict: false })));
-};
-
 /** What an area writes for one entry; `name` comes from its key. */
 interface EntryInput<A> {
 	readonly schema: Schema.Codec<A, unknown>;
 	readonly kind: PnpmSettingKind;
 	readonly description: string;
+	readonly summary: string;
 	readonly locations: ReadonlyArray<PnpmSettingLocation>;
 	readonly envFormat?: PnpmSettingEnvFormat;
 	readonly default?: unknown;
@@ -93,8 +80,9 @@ export const entry = <A>(name: string, input: EntryInput<A>): PnpmSetting<A> => 
 	schema: input.schema,
 	kind: input.kind,
 	description: input.description,
+	summary: input.summary,
 	locations: input.locations,
 	...(input.envFormat === undefined ? {} : { envFormat: input.envFormat }),
 	default: Object.hasOwn(input, "default") ? Option.some(input.default) : Option.none(),
-	anchor: input.anchor ?? "",
+	anchor: Option.fromUndefinedOr(input.anchor),
 });

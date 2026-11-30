@@ -18,15 +18,21 @@ const CONFIG_DESCRIPTION =
 const RunParameters = Schema.Struct({
 	config: Schema.optionalKey(Schema.String.annotate({ description: CONFIG_DESCRIPTION })),
 	drift: Schema.optionalKey(
-		Schema.Literals(["strict", "semantic", "allow"]).annotate({
-			description: "One drift tolerance over every schema's own.",
+		Schema.Literals(["open", "semantic", "strict"]).annotate({
+			description:
+				"One drift preset in place of every schema's own rules: open writes every change, semantic needs a version bump for a contract change, strict for any change.",
+		}),
+	),
+	allow: Schema.optionalKey(
+		Schema.Array(Schema.Literals(["annotations", "contract"])).annotate({
+			description: "Kinds of change written whatever the rules say, over drift or each schema's own rules.",
 		}),
 	),
 	onDrift: Schema.optionalKey(
 		Schema.Literals(["error", "warn"]).annotate({ description: "Overrides the config's onDrift." }),
 	),
 	force: Schema.optionalKey(
-		Schema.Boolean.annotate({ description: 'Shorthand for drift "allow", and refused beside any other drift.' }),
+		Schema.Boolean.annotate({ description: 'Shorthand for drift "open", and refused beside any other drift.' }),
 	),
 });
 
@@ -138,7 +144,7 @@ const refusalOf = (error: EngineFailure, root: string, mismatch: VersionMismatch
 			);
 		case "ConflictingFlagsError":
 			return refuse(
-				`force means drift "allow", so it conflicts with drift "${error.policy}".`,
+				`force means drift "open", so it conflicts with drift "${error.policy}".`,
 				"Pass one or the other.",
 			);
 		case "MissingSchemaRefError":
@@ -238,6 +244,7 @@ export const makeSchemaHandlers = (options: SchemaToolOptions = {}) =>
 								mode,
 								config: loaded.path,
 								...(params.drift !== undefined ? { drift: params.drift } : {}),
+								...(params.allow !== undefined ? { allow: params.allow } : {}),
 								...(params.onDrift !== undefined ? { onDrift: params.onDrift } : {}),
 								force: params.force ?? false,
 								versionMismatch: "warn",

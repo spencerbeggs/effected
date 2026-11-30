@@ -61,6 +61,8 @@
  * cannot drift.
  */
 
+import { Option, Schema } from "effect";
+
 // The vscode-json-languageservice extension set (exact names).
 const VSCODE_KEYWORDS = new Set([
 	"allowTrailingCommas",
@@ -69,6 +71,16 @@ const VSCODE_KEYWORDS = new Set([
 	"markdownDescription",
 	"markdownEnumDescriptions",
 ]);
+
+/**
+ * The name of one declared non-standard keyword family: `"vscode"` for the
+ * vscode-json-languageservice set, `"taplo"`, `"tombi"` and `"intellij"` for
+ * the editor prefixes, and `"ai"` for the house `x-ai-` namespace. The
+ * schema is `KeywordFamilies.Family`.
+ *
+ * @public
+ */
+export type KeywordFamily = typeof KeywordFamilies.Family.Type;
 
 /**
  * The declared non-standard keyword families as one predicate: the
@@ -80,6 +92,28 @@ const VSCODE_KEYWORDS = new Set([
 export class KeywordFamilies {
 	private constructor() {}
 
+	/** The schema of a {@link KeywordFamily} name. */
+	static readonly Family = Schema.Literals(["vscode", "taplo", "tombi", "intellij", "ai"]);
+
+	/**
+	 * The declared family `key` belongs to, or `Option.none()` for any other
+	 * key (Draft-07's own keywords included). {@link KeywordFamilies.isDeclared}
+	 * answers from this lookup, so the two cannot disagree.
+	 */
+	static familyOf(key: string): Option.Option<KeywordFamily> {
+		return VSCODE_KEYWORDS.has(key)
+			? Option.some("vscode")
+			: key.startsWith("x-taplo")
+				? Option.some("taplo")
+				: key.startsWith("x-tombi-")
+					? Option.some("tombi")
+					: key.startsWith("x-intellij-")
+						? Option.some("intellij")
+						: key.startsWith("x-ai-")
+							? Option.some("ai")
+							: Option.none();
+	}
+
 	/**
 	 * Whether `key` belongs to a declared non-standard keyword family.
 	 * Draft-07's own keywords are a separate vocabulary — this predicate
@@ -87,12 +121,6 @@ export class KeywordFamilies {
 	 * house `x-ai-` machine-annotation namespace.
 	 */
 	static isDeclared(key: string): boolean {
-		return (
-			VSCODE_KEYWORDS.has(key) ||
-			key.startsWith("x-taplo") ||
-			key.startsWith("x-tombi-") ||
-			key.startsWith("x-intellij-") ||
-			key.startsWith("x-ai-")
-		);
+		return Option.isSome(KeywordFamilies.familyOf(key));
 	}
 }

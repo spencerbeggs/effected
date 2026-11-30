@@ -19,6 +19,12 @@ longer exists, and every value-kind export (Class / Variable / Function /
 Enum) carries an intent annotation. Interfaces and type aliases ride on their
 TSDoc summary; annotating them is optional.
 
+**Rows are an entry point's top-level exports only.** A class's static
+members (`MemoryFileSystem.layerSpied`, say) get no row of their own, so
+`check --require-intent` never asks for them and a grep of the index never
+finds one by name. To make a new static searchable, widen the owning class's
+intent annotation with the static's verbs and objects, then regenerate.
+
 ## The loop
 
 1. `pnpm build --filter @effected/<pkg>` for each package you changed — the
@@ -39,10 +45,32 @@ TSDoc summary; annotating them is optional.
    including the other side of an `implements` link. A bare `generate` reads
    every package's model, so a stale local build of an unrelated package
    would otherwise rewrite its rows (effected#839).
+
+   **A row's Purpose is the construct's TSDoc summary, so a TSDoc edit alone
+   changes a table**, and some tables change through a package you did not
+   name:
+
+   - `@effected/plugin` re-exports the `schemastore.config.ts` authoring
+     surface from the copy of `@effected/schemastore` built into it, so a
+     schemastore export or summary change rewrites `plugin.md` as well as
+     `schemastore.md`. Build and name both: `--only schemastore,plugin`.
+   - A changed error class, or any reworded summary, in a tool package
+     (`cli`, `mcp`, `engine`) changes that package's table even when the
+     change was made for another package's sake. Name every package whose
+     `src/` the branch touched, not only the one the work was about:
+     `git diff --name-only main... -- packages/ | cut -d/ -f2 | sort -u`.
+
+   `--only` checks and rewrites only the packages it names, so a missed one
+   passes it and drifts silently.
 5. `pnpm build --filter @effected/ai-plugins` — copies the regenerated tables
    into both committed builds under `plugin/builds/`. The pre-push gate
    blocks a push whose builds lag the source.
 6. `bats plugin/__test__/construct-index-repo.bats` — must be green before commit.
+   It regenerates and checks **every** package, never an `--only` subset, so
+   it is the check that catches a table you did not name in step 4: a green
+   `check --only <pkg,...>` is not a green repo. Run it, then
+   `node plugin/scripts/generate-constructs.mts check --require-intent` with
+   no `--only`, before every commit that touches exports or TSDoc.
    `construct-index.bats` beside it pins the generator against fixtures.
 
 ## Annotations file shape
@@ -73,8 +101,10 @@ misses documented in #188). Rules:
 - Write the words a consumer would search: verbs plus objects. "validate NTIA
   minimum elements, check SBOM compliance" — not "NTIA report class".
 - Never restate the construct's name; the name is already in the row.
-- Aim for 3–12 words, hard cap 14, lowercase, comma-separated phrases. Terse
-  beats complete.
+- Aim for 3–12 words, at most 14, lowercase, comma-separated phrases. Terse
+  beats complete. The cap is guidance: neither `check` nor the bats suite
+  counts words, so a class whose intent you widen for its statics may run
+  past it.
 - Emphasis-active tokens — anything containing `*` or `_` (env-var patterns
   like `GITHUB_*`, `snake_case` names) — must be wrapped in code spans. The
   pre-commit markdown fixer rewrites bare emphasis-like sequences, and an

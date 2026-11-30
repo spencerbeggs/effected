@@ -6,7 +6,7 @@
 
 import type {
 	CanonicalJsonError,
-	DriftTolerance,
+	DriftPreset,
 	InstanceValidator,
 	OnDrift,
 	SchemaConversionError,
@@ -30,13 +30,13 @@ import type {
 } from "./Runner.js";
 import { Runner } from "./Runner.js";
 import type { SchemaReport } from "./RunReport.js";
-import { RunReport } from "./RunReport.js";
+import { RunOverride, RunReport } from "./RunReport.js";
 import { VersionCheck, VersionMismatch, VersionMismatchError } from "./VersionCheck.js";
 
 /**
- * `--force` (shorthand for `--drift=allow`) was combined with an explicit
- * `--drift` that is not `allow`. Contradictory, so refused as a usage
- * error rather than silently resolving to `allow`.
+ * `--force` (shorthand for `--drift=open`) was combined with an explicit
+ * `--drift` that is not `open`. Contradictory, so refused as a usage
+ * error rather than silently resolving to `open`.
  *
  * @public
  */
@@ -44,7 +44,7 @@ export class ConflictingFlagsError extends Schema.TaggedError<ConflictingFlagsEr
 	policy: Schema.String,
 }) {
 	override get message(): string {
-		return `--force conflicts with --drift=${this.policy}: --force means --drift=allow`;
+		return `--force conflicts with --drift=${this.policy}: --force means --drift=open`;
 	}
 }
 
@@ -57,11 +57,13 @@ export interface SchemaRunInput {
 	readonly mode: "build" | "check";
 	/** An explicit config path, resolved against `cwd`; absent, discovery upward from `cwd`. */
 	readonly config?: string;
-	/** One tolerance over every schema's own. */
-	readonly drift?: DriftTolerance;
+	/** One preset in place of every schema's own rules. */
+	readonly drift?: DriftPreset;
+	/** Kinds of change written whatever the rules say, over the preset or each schema's own rules. */
+	readonly allow?: ReadonlyArray<"annotations" | "contract">;
 	/** Overrides the config's `onDrift`. */
 	readonly onDrift?: OnDrift;
-	/** Sugar for `drift: "allow"`, and contradictory with any other `drift`. */
+	/** Sugar for `drift: "open"`, and contradictory with any other `drift`. */
 	readonly force: boolean;
 	/** `"fail"` refuses a version mismatch; `"warn"` runs and carries it on the result. */
 	readonly versionMismatch: "fail" | "warn";
@@ -187,7 +189,7 @@ export class SchemaRun {
 		| PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
 	> = Effect.fn("SchemaRun.run")(function* (input: SchemaRunInput, deps: SchemaRunDeps) {
-		if (input.force && input.drift !== undefined && input.drift !== "allow") {
+		if (input.force && input.drift !== undefined && input.drift !== "open") {
 			return yield* new ConflictingFlagsError({ policy: input.drift });
 		}
 		const loaded = yield* ConfigLoader.load({
@@ -207,13 +209,21 @@ export class SchemaRun {
 			names: loaded.config.schemas.map((schema) => schema.name),
 			...(Option.isSome(mismatch) ? { versionMismatch: mismatch.value } : {}),
 		}) ?? Effect.void;
-		const policy = input.force ? "allow" : input.drift;
+		const drift = input.force ? "open" : input.drift;
+		const allow = input.allow !== undefined && input.allow.length > 0 ? [...new Set(input.allow)].sort() : undefined;
+		const override =
+			drift !== undefined || allow !== undefined
+				? RunOverride.make({
+						...(drift !== undefined ? { drift } : {}),
+						...(allow !== undefined ? { allow } : {}),
+					})
+				: undefined;
 		const lower = loaded.toJsonSchemaDocument ?? deps.toJsonSchemaDocument;
 		const report = yield* Runner.run(loaded.config, {
 			mode: input.mode,
 			configPath: loaded.path,
 			onDrift: input.onDrift ?? loaded.config.onDrift,
-			...(policy !== undefined ? { policy } : {}),
+			...(override !== undefined ? { override } : {}),
 			...(lower !== undefined ? { toJsonSchemaDocument: lower } : {}),
 			...(onProgress !== undefined
 				? { onChecked: (checked: SchemaChecked) => onProgress({ _tag: "SchemaChecked", ...checked }) }

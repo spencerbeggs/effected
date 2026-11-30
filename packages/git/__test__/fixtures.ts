@@ -1,5 +1,13 @@
-import { Effect, Layer, PlatformError, Sink, Stream } from "effect";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Effect, Layer, Path, PlatformError, Sink, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Git } from "../src/Git.js";
+
+/**
+ * `Git.layer` with its platform services met by an empty memfs volume and POSIX `Path`, so a unit suite provides
+ * only its scripted spawner. A suite asserting on state files seeds its own volume instead.
+ */
+export const GitOverMemory = Git.layer.pipe(Layer.provide(Layer.mergeAll(MemoryFileSystem.layer, Path.layer)));
 
 /**
  * One scripted outcome for a spawned `git` invocation: a completed run
@@ -14,9 +22,12 @@ export type ScriptResult =
 /**
  * A scripted mock `ChildProcessSpawner`. `byArgs` receives the argv of the
  * spawned command and returns either a completed-run script (stdout/stderr/
- * exit, optionally hanging) or a `PlatformError` to fail the spawn with.
+ * exit, optionally hanging) or a `PlatformError` to fail the spawn with. It
+ * also receives the environment the command sets (not the inherited one).
  */
-export const scripted = (byArgs: (args: ReadonlyArray<string>) => ScriptResult) =>
+export const scripted = (
+	byArgs: (args: ReadonlyArray<string>, env: Readonly<Record<string, string | undefined>>) => ScriptResult,
+) =>
 	Layer.succeed(
 		ChildProcessSpawner.ChildProcessSpawner,
 		ChildProcessSpawner.make((command) => {
@@ -24,7 +35,15 @@ export const scripted = (byArgs: (args: ReadonlyArray<string>) => ScriptResult) 
 				return Effect.die("piped commands not scripted");
 			}
 			const result = // Git passes no `Redacted` argument; `String` yields its placeholder if one ever appears.
-				byArgs(command.args.map(String));
+				byArgs(
+					command.args.map(String),
+					Object.fromEntries(
+						Object.entries(command.options.env ?? {}).map(([key, value]) => [
+							key,
+							value === undefined ? undefined : String(value),
+						]),
+					),
+				);
 			if (result instanceof PlatformError.PlatformError) {
 				return Effect.fail(result);
 			}

@@ -93,7 +93,7 @@ A tool that pins the kit exactly never needs this; when the tool is one this rep
 
 ## Step 4: repin the vendored Effect source
 
-**Run this step every time the repository vendors Effect, on every upgrade, a patch included.** Repositories on the kit commonly keep Effect's source as a git submodule, typically at `.repos/effect`, so agents can read what Effect really exports. When the installed `effect` moves and the submodule does not, the two drift apart silently: every source lookup then answers for a version this repository no longer runs, with nothing to say so.
+**Run this step every time the repository vendors Effect, on every upgrade, a patch included.** Some repositories on the kit keep Effect's source as a git submodule, wherever they choose to vendor it, so agents can read what Effect really exports. When the installed `effect` moves and the submodule does not, the two drift apart silently: every source lookup then answers for a version this repository no longer runs, with nothing to say so.
 
 Find the submodule. It is any entry in `.gitmodules` whose `url` is `Effect-TS/effect` or `Effect-TS/effect-smol`:
 

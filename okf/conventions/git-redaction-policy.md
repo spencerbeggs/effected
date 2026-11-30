@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-27T14:31:24Z
+  at: 2026-11-29T17:19:40Z
 x-okfit-integrity:
   generated:
-    body: 9ffc8771da39d65f
+    body: 3b955a672528868c
 ---
 
 # Every git constructor and error path carries the redaction mask
@@ -25,7 +25,7 @@ returns a `GitInvocation { command, redactedArgs, scrub }`; the constructor
 is the one place that knows which of its own positionals are sensitive.
 Two mask kinds exist: a config value (`configSet`) is replaced wholesale by
 `<redacted>`; a URL positional is redacted by form. Every remote-accepting
-constructor rides the URL mask — `fetch`, `fetchUnshallow`, `lsRemote`,
+constructor rides the URL mask — `clone`, `fetch`, `fetchUnshallow`, `lsRemote`,
 `push`, `pull`, `remoteAdd`, `remoteSetUrl`, `submoduleAdd` and
 `submoduleSetUrl`. A new constructor taking a remote or URL positional must
 apply the mask; a constructor with no sensitive positional must produce

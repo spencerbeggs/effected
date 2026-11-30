@@ -1,12 +1,18 @@
 // KIT EXTENSION (call recording). A full spy map that appends every member
 // call, with its path arguments, to one trace. It rides `wrapFaulty`'s spies,
 // so it records over ANY `FileSystem` — a memory volume or the node adapter.
+//
+// `pathExtractors` is the ONE member list: `makeSpiesWith` (behind
+// `MemoryFileSystem.spiesWith`) iterates its keys, and the recorder is built
+// on `makeSpiesWith`, so the two cannot disagree on which members they spy.
 
 import type { FileSystem } from "effect";
 import type {
 	MemoryFileSystemCall,
 	MemoryFileSystemFaultMethod,
+	MemoryFileSystemOnCall,
 	MemoryFileSystemRecorder,
+	MemoryFileSystemRecorderOptions,
 	MemoryFileSystemSpies,
 } from "../MemoryFileSystem.js";
 
@@ -61,17 +67,26 @@ const pathExtractors: PathExtractors = {
 
 type ErasedExtractor = (...args: ReadonlyArray<unknown>) => ReadonlyArray<string>;
 
-export const makeRecorder = (): MemoryFileSystemRecorder => {
-	const calls: Array<MemoryFileSystemCall> = [];
+export const makeSpiesWith = (onCall: MemoryFileSystemOnCall): MemoryFileSystemSpies => {
 	const spies: Record<string, (...args: ReadonlyArray<unknown>) => void> = {};
 	for (const method of Object.keys(pathExtractors) as Array<MemoryFileSystemFaultMethod>) {
 		const extract = pathExtractors[method] as ErasedExtractor;
 		spies[method] = (...args) => {
-			calls.push({ method, args, paths: extract(...args) } as MemoryFileSystemCall);
+			onCall(method, extract(...args), args);
 		};
 	}
+	return spies as MemoryFileSystemSpies;
+};
+
+export const makeRecorder = (options?: MemoryFileSystemRecorderOptions): MemoryFileSystemRecorder => {
+	const calls: Array<MemoryFileSystemCall> = [];
+	const onCall = options?.onCall;
+	const spies = makeSpiesWith((method, paths, args) => {
+		onCall?.(method, paths, args);
+		calls.push({ method, args, paths } as MemoryFileSystemCall);
+	});
 	return {
-		spies: spies as MemoryFileSystemSpies,
+		spies,
 		get calls() {
 			return calls.slice();
 		},

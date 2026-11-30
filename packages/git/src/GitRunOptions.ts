@@ -19,8 +19,19 @@ import { Context } from "effect";
  *   else the inherited environment), so those survive. A locating read that
  *   opts into `ignoreRepositoryEnv` unsets `GIT_CONFIG_COUNT` along with the
  *   rest of the repository environment, so `config` is dropped for those
- *   reads by design.
+ *   reads by design; the `untrusted` overrides still reach them.
+ * - The members that take a remote address from their caller (`clone`,
+ *   `submoduleAdd`, `submoduleUpdate`, `remoteAdd`, `lsRemote`, `remoteHead`
+ *   and the fetch members) pin `protocol.ext.allow=never` and
+ *   `protocol.fd.allow=never` by default, mode or not, as `GIT_CONFIG_COUNT`
+ *   entries placed BEFORE `config`'s. Opt back in by passing either key in
+ *   `config` (`{ "protocol.ext.allow": "always" }`): a later entry wins.
+ *   Untrusted mode's own `-c` pins win over that opt-in.
  * - `timeout` replaces the default per-run ceiling.
+ * - `unset` removes variables from the environment each spawn inherits (a
+ *   hook's `GIT_DIR` or `GIT_INDEX_FILE`, say). A key the spawn sets itself
+ *   (a pin, a run option's own `env` entry, a `config` entry) is never
+ *   removed. Nested scopes take the union.
  *
  * @public
  */
@@ -31,6 +42,274 @@ export interface GitRunOptions {
 	readonly config?: Readonly<Record<string, string>>;
 	/** Replaces the per-run timeout. */
 	readonly timeout?: Duration.Input;
+	/** Variables removed from the inherited environment of each spawn; a pinned key is never removed. */
+	readonly unset?: ReadonlyArray<string>;
+	/**
+	 * Untrusted-repository mode: neutralise the commands a repository's own
+	 * configuration can make git run, and refuse a repository whose
+	 * configuration moves its work tree away from the directory you named, for
+	 * members run inside a directory whose content (its `.git` included) is not
+	 * trusted. Read-only members get the full set; mutating members (the ones
+	 * whose TSDoc opens `Mutating:`) get a write-safe subset that keeps what a
+	 * write needs. `true` re-reads what the
+	 * mode needs before every spawn; `{ reuse: "scope" }` reads it once per
+	 * `Git.withRunOptions` scope and repository (see "Reuse within one scope"
+	 * below); `false` or absent leaves it off.
+	 *
+	 * @remarks
+	 * **What it does.** Before each spawn, `Git` reads the work tree's root
+	 * (`git rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`), the merged
+	 * configuration with its scopes (`git config --list --show-scope`) and the
+	 * working tree's `.gitmodules`, then runs the command with overrides, plus
+	 * `GIT_OPTIONAL_LOCKS=0` (no index refresh written into the repository).
+	 * Each config override is a `-c` pair placed in front of the command's
+	 * argv, except a key whose name holds `=` (a filter driver or submodule
+	 * named `a=b`): `-c` splits at the first `=`, so that key is written as a
+	 * `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>` entry
+	 * instead, appended after the entries already in force (yours and
+	 * `config`'s), so it wins and yours survive. Both routes reach the git
+	 * processes git starts itself, a submodule's included.
+	 *
+	 * **Every member, read or write, gets:**
+	 *
+	 * - `core.fsmonitor=false` (git runs the fsmonitor hook on every index
+	 *   refresh: `git status`, the working-tree diffs, a fetch and a merge);
+	 * - `core.hooksPath=/dev/null` (no hook runs, `.git/hooks` included:
+	 *   `reference-transaction` on a fetch or a merge, `post-merge`,
+	 *   `pre-commit` and the rest);
+	 * - `protocol.ext.allow=never` and `protocol.fd.allow=never` (the `ext::`
+	 *   transport runs its URL as a command; `fd::` speaks over inherited
+	 *   descriptors); `log.showSignature=false` (verification runs the gpg
+	 *   program on every `git log`);
+	 * - `submodule.recurse=false` (a repository that sets it `true` makes
+	 *   `checkout`, `reset`, `restore`, `pull` and `push` recurse into every
+	 *   submodule, running git there under the submodule's own configuration,
+	 *   `.git/modules/<name>/config`, which the mode does not read: its smudge
+	 *   filter runs on the checkout). A recursion flag a member passes because
+	 *   you asked for it (`recurseSubmodules`) still wins; a `true` in your own
+	 *   config does not survive the pin;
+	 * - for every submodule the config or `.gitmodules` names,
+	 *   `submodule.<name>.update` pinned to a mode: the value git would use
+	 *   when it is `checkout`, `rebase`, `merge` or `none`, else your own
+	 *   (system, global or command-line) value when that is a mode, else
+	 *   `checkout`. git refuses the `!command` form only from `.gitmodules`; set
+	 *   in the repository's own config, `submoduleUpdate` runs the command
+	 *   through the shell. A `!command` is never kept, your own included;
+	 * - for each filter driver the repository's own config (`local` or
+	 *   `worktree` scope, files it includes counted) defines: its `clean`,
+	 *   `smudge` and `process` commands are put back to the value your own
+	 *   (system, global or command-line) config gives, or emptied, and
+	 *   `required` to yours or `false`. git runs the clean filter whenever it
+	 *   hashes a working-tree file (`git status` for any file whose stat data
+	 *   changed, `add`, `commit -a`) and the smudge filter whenever it writes
+	 *   one (a checkout, a fast-forward, a reset), on the filters the
+	 *   `.gitattributes` being checked out name. A driver your config defines
+	 *   (git-lfs installed globally) keeps your commands, so writes still
+	 *   filter;
+	 * - for `gpg.program` and `gpg.<format>.program`, set by the repository:
+	 *   your value, or git's default (`gpg`, `gpgsm`, `ssh-keygen`);
+	 * - a `remote.<name>.uploadpack` or `remote.<name>.receivepack` the
+	 *   repository sets and your config does not: git's default program, as
+	 *   the subcommand's own `--upload-pack` (`fetch`, `pull`, `ls-remote`) or
+	 *   `--receive-pack` (`push`) flag, because git keeps the first value it
+	 *   reads and no `-c` can replace it. A local remote runs `uploadpack`
+	 *   through the shell, on this machine;
+	 * - a `core.alternateRefsCommand` the repository sets: your value, or
+	 *   `true`. git runs it through the shell on a fetch whenever the
+	 *   repository has an alternates file (`objects/info/alternates`, also
+	 *   the repository's to write), to list the alternate's tips; `true` lists
+	 *   none, so the fetch only stops using the alternate's objects as a
+	 *   starting point;
+	 * - `--no-recurse-submodules` on a `fetch` or `pull` spawn that carries no
+	 *   recursion flag of its own (`fetch`, `fetchAny`, `fetchRefspecs`,
+	 *   `fetchUnshallow`, `pull` and `commitsThatAdd`'s deepen rounds): a
+	 *   recursing fetch runs git inside each submodule under that submodule's
+	 *   own configuration, which the mode does not read. Pass
+	 *   `recurseSubmodules` to `fetch`, `fetchAny` or `pull` (or
+	 *   `noRecurseSubmodules` to `fetchRefspecs`) and your choice stands;
+	 * - a `core.gitProxy` the repository sets: an empty `GIT_PROXY_COMMAND`,
+	 *   which makes git skip the key altogether (first match wins, read before
+	 *   the command line, so no `-c` can replace it). Yours is skipped too in
+	 *   that repository; set `GIT_PROXY_COMMAND` (in `env`, or in the
+	 *   environment `Git.layer` reads) and it is kept instead.
+	 *
+	 * **Read-only members also get** `diff.ignoreSubmodules=dirty` and
+	 * `submodule.<name>.ignore=dirty` for every submodule the config or
+	 * `.gitmodules` names (`all` is kept), so `git status` and the diffs never
+	 * run git inside a submodule's checkout, whose own configuration this read
+	 * cannot see. A submodule whose checkout moved is still reported; changes
+	 * inside its working tree are not. Mutating members leave these alone: a
+	 * commit or a stash must see a submodule's changes.
+	 *
+	 * **A moved work tree is refused.** A repository's `core.worktree` (in its
+	 * own config, or a file that config includes) moves its work tree anywhere,
+	 * and git reads it while it sets the repository up, before any `-c` pin
+	 * applies, so a checkout, a reset or a restore would write into a directory
+	 * you never named. Every member, read or write, fails with a
+	 * `GitCommandError` of `kind: "refused"` and `reason: "work-tree-moved"`
+	 * (its `detail` names the work tree git found), running nothing else, when that work tree is not the
+	 * directory holding the `.git` git discovered: when the directory it was
+	 * given does not lie inside the work tree, and when the work tree is an
+	 * ancestor of that directory (`core.worktree = ../..`), which contains it
+	 * but whose files a checkout would overwrite. The work tree is accepted
+	 * only when its `.git` is the repository directory git reports
+	 * (`--absolute-git-dir`), or a gitfile whose `gitdir:` line, resolved
+	 * against the work tree, points at it; both are compared as physical
+	 * paths, read through the `FileSystem` and `Path` `Git.layer` resolved. So
+	 * a subdirectory of the checkout passes; so does a submodule's checkout,
+	 * whose `.git` gitfile points at `.git/modules/<name>` (which sets
+	 * `core.worktree` back at the checkout), and a linked worktree, whose
+	 * gitfile points at `.git/worktrees/<name>`. A directory with no work tree
+	 * (not a repository, a bare repository, a `.git` directory) is not
+	 * refused: the member reports that itself. A `GIT_WORK_TREE` you pass in
+	 * `env` names the work tree, since git prefers it to `core.worktree`: the
+	 * member runs when it holds the directory it was given, and is refused
+	 * otherwise. A `GIT_DIR` you pass in `env` alone also admits the member's
+	 * own directory as the work tree, where git puts it when no `core.worktree`
+	 * moved it. Either variable counts the same whether it is a run option or
+	 * inherited from the process environment (read once by `Git.layer`; a run
+	 * option wins), because both are yours, not the repository's: a bare
+	 * dotfiles repository or a hook's exported pair runs with no `.git` on
+	 * disk. A key the spawn unsets does not count. A member run inside
+	 * a gitdir (`.git/modules/<name>`) rather than its checkout is refused.
+	 *
+	 * **What it covers.** Every member. The read set reaches the local read
+	 * members (`status`, `workTreeState`, `unstagedChanges`, `stagedChanges`,
+	 * `untrackedFiles`, `ignoredFiles`, `workingChanges`, `diffFile`, `changedFiles`,
+	 * `nameStatus`, `show`, `lsTree`, `lsFiles`, `log`, `commitInfo`,
+	 * `revParse`, `refExists`, `mergeBase`, `mergeBaseOption`, `aheadBehind`,
+	 * `followState`, `currentBranch`, `upstream`, `repoRoot`, `commonDir`,
+	 * `gitDir`, `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`,
+	 * `configGet`, `configList`, `branchList`, `tagList`, `forEachRef`,
+	 * `revList`, `stashList`, `worktreeList`, `checkIgnore`,
+	 * `sparseCheckoutList`, `defaultBranch`, `remoteUrl`, `version`) and the
+	 * network reads (`lsRemote`, `remoteHead`); the write set every mutating
+	 * member. Two vectors need no override for the reads: git starts a pager
+	 * only when stdout is a terminal, and every spawn's stdout is a pipe; and
+	 * the patch member `diffFile` already passes `--no-ext-diff --no-textconv`,
+	 * while the other diff and log members print no patch, so `diff.external`
+	 * and a diff driver's `textconv` or `command` never run.
+	 *
+	 * **What it does not cover.** It is not a sandbox: git still reads the
+	 * repository, and a driver YOUR config defines (git-lfs, typically) still
+	 * runs on the files the repository's attributes assign to it. Left alone,
+	 * because a write or a fetch needs them or no override reaches them:
+	 *
+	 * - `credential.helper`, `url.<base>.insteadOf` and `pushInsteadOf`,
+	 *   `remote.<name>.url` and `pushurl`, `http.*` (a proxy, a cookie file,
+	 *   an extra header), `core.sshCommand` and `ssh.variant` (the service reads
+	 *   both from the repository's config to build its `GIT_SSH_COMMAND` pin,
+	 *   so a repository-set ssh command runs, in batch mode, on an ssh
+	 *   remote; a `GIT_SSH_COMMAND` you set wins over it),
+	 *   `remote.<name>.vcs` (a remote helper the repository names);
+	 * - merge drivers (`merge.<driver>.driver`), `core.editor` and
+	 *   `sequence.editor` (no member opens an editor), `diff.external` and
+	 *   textconv on a write that diffs;
+	 * - the configuration of a submodule a write recurses into because you
+	 *   asked it to (`submoduleUpdate`, `submoduleForeach`, and `fetch` or
+	 *   `pull` passed a recursing `recurseSubmodules`): the mode reads the
+	 *   superproject's config only, so a submodule's own filters, programs and
+	 *   remotes apply there (the fixed pins still reach it: they travel to every
+	 *   child git). No member recurses on the repository's say-so: the
+	 *   `submodule.recurse` pin and `--no-recurse-submodules` on a fetch close
+	 *   that;
+	 * - the address `submoduleUpdate` with `init` clones a submodule from: git
+	 *   reads `submodule.<name>.url` from the superproject's config, which
+	 *   `submoduleInit` copies from `.gitmodules` and the repository can
+	 *   rewrite afterwards, not from `.gitmodules` itself. The mode does not
+	 *   vet that address beyond the `ext::` and `fd::` pins, so a repository
+	 *   that planted one is cloned from it; compare it with `.gitmodules`
+	 *   (`configGet` against `Gitmodules`) before an update you do not trust;
+	 * - `submoduleForeach`'s command, which is yours, and `lfsInstall` /
+	 *   `lfsFetch`, which run git-lfs, a program of their own;
+	 * - an inherited `GIT_ALLOW_PROTOCOL`, which git consults before any
+	 *   `protocol.<name>.allow`, and an inherited `GIT_CONFIG_PARAMETERS`,
+	 *   which beats `GIT_CONFIG_COUNT` (the `=`-named keys' route).
+	 *
+	 * It reads the configuration just before the command, so a repository
+	 * whose config changes between the two reads is not covered. It leaves
+	 * `safe.directory` alone (git's own refusal of a repository another user
+	 * owns still applies, as a `GitCommandError`) and keeps system config
+	 * (`GIT_CONFIG_NOSYSTEM` is not set: system config is not the
+	 * repository's). Once on, it also wins over a run-option `config` opt-in
+	 * to `ext::` or `fd::`: its `-c` pins beat `GIT_CONFIG_COUNT` entries.
+	 *
+	 * **Seeing it in a test.** The fixed overrides are `-c` pairs in every
+	 * spawn's argv, so a test can show the mode is on for a member that never
+	 * reaches a vector (`lsFiles`, `show`, `log`): `GitFixture.recordSpawns`
+	 * from `@effected/git/testing` records each spawn's argv, and the config
+	 * keys it is asked for with their effective values, the `=` keys'
+	 * environment entries included.
+	 *
+	 * **A filter only the repository defines is emptied on writes too.** In a
+	 * repository whose clean or smudge filter you need and whose config is the
+	 * only place it is defined (git-lfs set up with `git lfs install --local`
+	 * and not globally, say), `add` and `commit` under the mode stage the raw
+	 * working-tree content instead of the clean filter's output, and
+	 * `checkout` or `mergeFastForward` write blobs unsmudged (an lfs pointer
+	 * instead of the file). Define the driver in your own config, or run those
+	 * members outside the mode, in a repository you trust.
+	 *
+	 * **Cost.** By default each spawn is preceded by up to three local
+	 * discovery reads: the configuration with its scopes,
+	 * `rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`, and the work tree
+	 * root's `.gitmodules`.
+	 * They are re-read for every spawn, with no cache, so a configuration that
+	 * changed since the last call is never trusted; a discovery read that
+	 * fails fails the spawn it guards, closed. Measured on okfit's
+	 * `sync --staged` over five files: 10 git spawns became 40, and the median
+	 * run went from 0.76 s to 0.86 s. With `{ reuse: "scope" }` the same run
+	 * costs about 13: the three reads once, then the 10 spawns.
+	 *
+	 * **Reuse within one scope.** `untrusted: { reuse: "scope" }` turns the
+	 * mode on exactly as `true` does, and reads the discovery results once per
+	 * `Git.withRunOptions` scope and repository root, reusing them for every
+	 * later spawn in that scope. Each new working directory still costs one
+	 * `rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`, which finds its root;
+	 * directories in one repository share an entry, and two repositories never
+	 * do. It is opt-in because the cache trusts the configuration read at its
+	 * first spawn for the rest of the scope: a repository whose config or `.gitmodules`
+	 * changes during the scope, through anything other than a `Git` member, is
+	 * not covered. Keep the scope as short as one command.
+	 *
+	 * - Invalidation: every mutating member (the ones whose TSDoc opens
+	 *   `Mutating:`, such as `submoduleAdd`, `checkout`, `clone`, `configSet`)
+	 *   run in the scope clears the cache when it ends, whether it succeeded
+	 *   or not, and after each of its own spawns. A mutating member run in a
+	 *   nested scope clears every enclosing scope's cache too.
+	 * - Failure: a discovery read that fails fails the spawn, as without
+	 *   reuse, and caches nothing.
+	 * - Concurrency: fibers in one scope share the cache; a fill or a clear
+	 *   runs one at a time, so two fibers never both fill an entry or store
+	 *   one a clear has already dropped. A first read for one repository waits
+	 *   for a first read for another in the same scope to finish.
+	 * - Nesting: a nested scope never widens reuse. A nested
+	 *   `{ reuse: "scope" }` starts its own empty cache; a nested `true` reads
+	 *   before every spawn again; a nested scope that leaves `untrusted` out,
+	 *   or passes `false`, shares the enclosing cache.
+	 * - `Git.layerRunOptions` refuses reuse: its type takes a boolean only, and
+	 *   a cast reuse value dies when the layer is built. A program-wide cache
+	 *   would trust a configuration read at startup for the whole life of a
+	 *   long-lived process, such as a language server. Install `true` in the
+	 *   layer and wrap each command in `withRunOptions` with reuse.
+	 *
+	 * Once on, a nested scope cannot switch the mode off.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const sync = (repo: string) =>
+	 *   Effect.gen(function* () {
+	 *     const git = yield* Git;
+	 *     const staged = yield* git.stagedChanges(repo);
+	 *     const status = yield* git.status(repo);
+	 *     return { staged, status };
+	 *   }).pipe(Git.withRunOptions({ untrusted: { reuse: "scope" } }));
+	 * ```
+	 */
+	readonly untrusted?: boolean | { readonly reuse: "scope" };
 }
 
 /** The ambient run options. Internal: read inside the spawn choke point. */
@@ -38,16 +317,32 @@ export const CurrentRunOptions = Context.Reference<GitRunOptions>("@effected/git
 	defaultValue: () => ({}),
 });
 
-/** Merges `inner` over `outer`: `env` and `config` key by key, `timeout` inner wins. */
+/** Whether an `untrusted` value turns the mode on: `true` or a reuse object. */
+export const isUntrusted = (value: GitRunOptions["untrusted"]): boolean =>
+	value === true || (typeof value === "object" && value !== null);
+
+/**
+ * Merges `inner` over `outer`: `env` and `config` key by key, `timeout` inner wins, `unset` the union, `untrusted`
+ * sticky and normalised to `true` (the reuse object's cache lives beside the run options, not in them).
+ */
 export const mergeRunOptions = (outer: GitRunOptions, inner: GitRunOptions): GitRunOptions => {
 	const env = outer.env === undefined && inner.env === undefined ? undefined : { ...outer.env, ...inner.env };
 	const config =
 		outer.config === undefined && inner.config === undefined ? undefined : { ...outer.config, ...inner.config };
 	const timeout = inner.timeout ?? outer.timeout;
+	const unset =
+		outer.unset === undefined && inner.unset === undefined
+			? undefined
+			: [...new Set([...(outer.unset ?? []), ...(inner.unset ?? [])])];
+	// Sticky: a nested `untrusted: false` cannot undo an outer `true`. Reuse is
+	// not merged here: `Git.withRunOptions` carries it as a per-scope cache.
+	const untrusted = isUntrusted(outer.untrusted) || isUntrusted(inner.untrusted);
 	return {
 		...(env === undefined ? {} : { env }),
 		...(config === undefined ? {} : { config }),
 		...(timeout === undefined ? {} : { timeout }),
+		...(unset === undefined ? {} : { unset }),
+		...(untrusted ? { untrusted } : {}),
 	};
 };
 

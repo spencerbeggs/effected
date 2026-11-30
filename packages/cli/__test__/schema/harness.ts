@@ -41,8 +41,7 @@ export const basicConfig = (
 			basic: {
 				schema: Config,
 				layout: "flat",
-				// Published: the drift policy holds it to its version.
-				published: true,
+				// The default semantic rules hold it to its version.
 				versions: options.versions ?? ["1.0"],
 				catalog: { description: "basic fixture", fileMatch: ["basic.json"] },
 			},

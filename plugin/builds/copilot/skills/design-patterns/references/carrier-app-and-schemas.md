@@ -114,7 +114,7 @@ export default defineConfig({
     [okfitConfigSchemaHost.name]: {
       schema: okfitConfigDocumentFields,
       hosted: okfitConfigSchemaHost,
-      published: false,
+      drift: "open",
       catalog: {
         description: "okfit config file for an Open Knowledge Format (OKF) bundle",
         fileMatch: ["okfit.toml", ".okfit.toml", "**/.config/okfit.toml"],
@@ -150,17 +150,19 @@ The load-bearing details:
   happens to still work when run from one directory and breaks the moment
   someone runs `schema:build` from a different one — resolving against the
   config file, not the invoking shell, is exactly what avoids that.
-- **`published: false` until the document is catalogued.** This is also
-  the *default* when the field is omitted — okfit states it explicitly
-  because the intent matters here: while `published` is `false`, a schema
-  contract change rewrites the current version label (`1.0`) in place.
-  Once the document is catalogued (flipped to `published: true`), the same
-  kind of change instead **appends** a new label (`1.1`) and the old one
-  freezes — the versioning discipline the CI drift gate (`schema:check`)
-  enforces either way. See `building-schemastore-schemas` for the full
-  drift-gate mechanics; this reference only needs the placement fact: the
-  flag is a per-schema property the *shape's owner* sets, alongside the
-  shape.
+- **`drift: "open"` until the document is catalogued.** The default is
+  `"semantic"`, under which a contract change needs a version bump, and
+  okfit states `"open"` because the intent matters here: under `"open"` a
+  schema contract change rewrites the current version label (`1.0`) in
+  place. Once the document is catalogued (the `drift` key deleted, so the
+  `"semantic"` default applies), the same kind of change instead **appends**
+  a new label (`1.1`) and the old one freezes — the versioning discipline
+  the CI drift gate (`schema:check`) enforces either way. A schema that
+  wants a lost `title` or `description` refused as well says
+  `drift: { annotations: { removed: "refuse" } }`. See
+  `building-schemastore-schemas` for the full drift-gate mechanics; this
+  reference only needs the placement fact: the rules are a per-schema
+  property the *shape's owner* sets, alongside the shape.
 - **`catalog.fileMatch` lists only the project-tier filenames** —
   `okfit.toml`, `.okfit.toml`, `**/.config/okfit.toml`, the same three
   candidates `buildConfigLayer`'s discovery resolver walks upward for (see

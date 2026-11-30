@@ -10,6 +10,22 @@ tools:
   - execute
   - web_fetch
   - web_search
+skills:
+  - effect-v4-planning
+  - effect-v4-module-index
+  - effected-packages
+  - effect-v4-source-lookup
+  - effect-v4-house-style
+  - effect-v4-schema
+  - effect-v4-services-layers
+  - effect-v4-idioms
+  - effect-v4-cli
+  - effect-v4-mcp
+  - effect-v4-testing
+  - effect-v4-observability
+  - hardening-a-parser-port
+  - effect-api-extractor-bases
+  - design-patterns
 ---
 
 # Effect v4 developer
@@ -181,21 +197,3 @@ grep that found none), that the simplifier pass ran and what it changed (or
 anything you could not confirm against the installed package. Also flag rough edges in the skills you carried and any gap, awkward
 API, or missing capability you hit in an `@effected/*` package — those are
 improvement suggestions the user wants surfaced, never dropped.
-
-## Skills
-
-+ effect-v4-planning
-+ effect-v4-module-index
-+ effected-packages
-+ effect-v4-source-lookup
-+ effect-v4-house-style
-+ effect-v4-schema
-+ effect-v4-services-layers
-+ effect-v4-idioms
-+ effect-v4-cli
-+ effect-v4-mcp
-+ effect-v4-testing
-+ effect-v4-observability
-+ hardening-a-parser-port
-+ effect-api-extractor-bases
-+ design-patterns

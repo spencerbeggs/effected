@@ -148,6 +148,32 @@ const scopeArgs = (scope: GitConfigScope | undefined): ReadonlyArray<string> =>
  */
 export type GitUntrackedFilesMode = "normal" | "all" | "no";
 
+/**
+ * Whether a `fetch` or `pull` recurses into submodules: `true` is
+ * `--recurse-submodules=yes` (every populated submodule), `"on-demand"` is
+ * `--recurse-submodules=on-demand` (only a submodule whose recorded commit the
+ * fetched history changes) and `false` is `--no-recurse-submodules`.
+ *
+ * @remarks
+ * Leaving it out passes no flag, so git's own default applies
+ * (`fetch.recurseSubmodules`, then `submodule.recurse`, then `on-demand`),
+ * except under untrusted-repository mode, where a fetch or pull with no
+ * recursion flag gets `--no-recurse-submodules`: a recursing fetch runs git
+ * inside each submodule under that submodule's own configuration, which the
+ * mode does not read. See `GitRunOptions.untrusted`.
+ *
+ * @public
+ */
+export type GitRecurseSubmodules = false | "on-demand" | true;
+
+/** The `fetch`/`pull` flag for a recursion choice; none when the choice is left to git. */
+const recurseSubmodulesArgs = (recurse: GitRecurseSubmodules | undefined): ReadonlyArray<string> =>
+	recurse === undefined
+		? []
+		: recurse === false
+			? ["--no-recurse-submodules"]
+			: [`--recurse-submodules=${recurse === true ? "yes" : "on-demand"}`];
+
 // Renders a stash index into git's reflog-style stash ref. The interpolation is
 // injection-safe by construction: the service refuses a non-integer index
 // before any spawn, and an integer cannot begin with `-`... a negative integer
@@ -312,6 +338,28 @@ export class GitCommand {
 		git(["ls-files", "--others", "--exclude-standard", "-z", ...(relative ? [] : ["--full-name"])]);
 
 	/**
+	 * `git ls-files --others --ignored --exclude-standard -z [--directory] [--full-name]`
+	 * — the untracked paths git IS ignoring (`.gitignore`, `info/exclude`,
+	 * `core.excludesFile`), NUL-terminated.
+	 *
+	 * @remarks
+	 * The ignored twin of {@link GitCommand.untrackedFiles}, with the same
+	 * `relative` rule. Without `directory` every ignored file is listed, a
+	 * whole ignored tree (`node_modules/`) file by file; `directory` lists a
+	 * directory that is ignored as a whole once, as `<dir>/`.
+	 */
+	static readonly ignoredFiles = (relative = false, directory = false): GitInvocation =>
+		git([
+			"ls-files",
+			"--others",
+			"--ignored",
+			"--exclude-standard",
+			"-z",
+			...(directory ? ["--directory"] : []),
+			...(relative ? [] : ["--full-name"]),
+		]);
+
+	/**
 	 * `git rev-parse --verify <ref>` — resolves `ref` to its full object id, or
 	 * fails if `ref` does not resolve.
 	 */
@@ -378,9 +426,10 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git fetch [--depth <n>] [--unshallow] <remote> [tag] <ref>` —
+	 * Mutating: `git fetch [--depth <n>] [--unshallow] [--[no-]recurse-submodules[=<mode>]] <remote> [tag] <ref>` —
 	 * fetches the given ref from a remote, optionally with a depth limit, the
-	 * `--unshallow` mode, and the `tag` keyword.
+	 * `--unshallow` mode, a submodule recursion choice
+	 * ({@link GitRecurseSubmodules}) and the `tag` keyword.
 	 *
 	 * @remarks
 	 * `ref` may also be a full refspec (`src:dst`, optionally `+`-prefixed) —
@@ -401,11 +450,13 @@ export class GitCommand {
 		depth?: number,
 		tag = false,
 		unshallow = false,
+		recurseSubmodules?: GitRecurseSubmodules,
 	): GitInvocation =>
 		git([
 			"fetch",
 			...(depth !== undefined ? ["--depth", String(depth)] : []),
 			...(unshallow ? ["--unshallow"] : []),
+			...recurseSubmodulesArgs(recurseSubmodules),
 			secretUrl(remote),
 			...(tag ? ["tag"] : []),
 			ref,
@@ -427,6 +478,137 @@ export class GitCommand {
 	 */
 	static readonly fetchUnshallow = (remote = "origin"): GitInvocation =>
 		git(["fetch", "--unshallow", secretUrl(remote)]);
+
+	/**
+	 * Mutating: `git clone [--depth <n>] [--branch <b>] [--no-checkout] [--sparse] [--filter=<spec>] -- <url> <directory>`
+	 * — creates `directory` as a clone of `url`.
+	 *
+	 * @remarks
+	 * The literal `--` makes `url` and `directory` positional by construction, so
+	 * neither can be read as a flag. An embedded `userinfo@` credential in `url`
+	 * is masked in {@link GitInvocation.redactedArgs}. `filter` is fused into one
+	 * `--filter=<spec>` token for the same reason.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * const invocation = GitCommand.clone("https://example.com/o/n.git", "vendor/n", { depth: 1, sparse: true });
+	 * console.log(invocation.redactedArgs.join(" "));
+	 * // => clone --depth 1 --sparse -- https://example.com/o/n.git vendor/n
+	 * ```
+	 */
+	static readonly clone = (
+		url: string,
+		directory: string,
+		options: {
+			readonly depth?: number;
+			readonly branch?: string;
+			readonly noCheckout?: boolean;
+			readonly sparse?: boolean;
+			readonly filter?: string;
+		} = {},
+	): GitInvocation =>
+		git([
+			"clone",
+			...(options.depth !== undefined ? ["--depth", String(options.depth)] : []),
+			...(options.branch !== undefined ? ["--branch", options.branch] : []),
+			...(options.noCheckout ? ["--no-checkout"] : []),
+			...(options.sparse ? ["--sparse"] : []),
+			...(options.filter !== undefined ? [`--filter=${options.filter}`] : []),
+			"--",
+			secretUrl(url),
+			directory,
+		]);
+
+	/**
+	 * `git rev-list --left-right --count <left>...<right> --` — two tab-separated
+	 * counts: the commits reachable from `left` but not `right`, then the reverse.
+	 *
+	 * @remarks
+	 * The trailing `--` ends the revision list, so a file named like the range
+	 * cannot turn it into a pathspec; an unknown ref then fails as git's
+	 * `bad revision`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.aheadBehind("HEAD", "origin/main").redactedArgs.join(" "));
+	 * // => rev-list --left-right --count HEAD...origin/main --
+	 * ```
+	 */
+	static readonly aheadBehind = (left: string, right: string): GitInvocation =>
+		git(["rev-list", "--left-right", "--count", `${left}...${right}`, "--"]);
+
+	/**
+	 * `git status --porcelain=v2 --branch -z --untracked-files=normal --ahead-behind --no-renames`
+	 * — the branch headers and one record per changed path, NUL-terminated.
+	 *
+	 * @remarks
+	 * Every output-shaping flag is explicit, so no config key changes the
+	 * bytes: `--ahead-behind` against `status.aheadBehind`, `--no-renames`
+	 * against `status.renames` (a rename record carries a second path field,
+	 * so dropping renames also keeps every record one field long),
+	 * `--untracked-files=normal` against `status.showUntrackedFiles`. `-z`
+	 * keeps a path holding a newline from reading as a header line. It is a
+	 * separate constructor from {@link GitCommand.status}, whose porcelain v1
+	 * argv it does not change.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.workTreeState().redactedArgs.join(" "));
+	 * // => status --porcelain=v2 --branch -z --untracked-files=normal --ahead-behind --no-renames
+	 * ```
+	 */
+	static readonly workTreeState = (): GitInvocation =>
+		git(["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal", "--ahead-behind", "--no-renames"]);
+
+	/**
+	 * Mutating: `git merge --ff-only --no-edit <ref> --` — fast-forwards the
+	 * current branch to `ref`, or refuses. No fetch: `ref` must already be
+	 * in the repository.
+	 *
+	 * @remarks
+	 * The trailing `--` ends the revision list, so a `ref` that names a file
+	 * too is still read as a revision. `--ff-only` on the command line wins
+	 * over `merge.ff`, and `--no-edit` keeps a misconfigured `merge.ff=false`
+	 * from ever opening an editor.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.mergeFastForward("origin/main").redactedArgs.join(" "));
+	 * // => merge --ff-only --no-edit origin/main --
+	 * ```
+	 */
+	static readonly mergeFastForward = (ref: string): GitInvocation =>
+		git(["merge", "--ff-only", "--no-edit", ref, "--"]);
+
+	/**
+	 * `git config --list --show-scope -z` — every entry of the merged
+	 * configuration with the scope it came from (`system`, `global`,
+	 * `local`, `worktree`, `command`), as `<scope>\0<key>\n<value>\0` records.
+	 * Included files report the scope of the file that included them.
+	 *
+	 * @remarks
+	 * The read `Git`'s untrusted-repository mode takes before each spawn, to
+	 * tell what the repository's own configuration set from what the caller's
+	 * did. Every value is printed, so its output must never be logged.
+	 */
+	static readonly configListWithScope = (): GitInvocation => git(["config", "--list", "--show-scope", "-z"]);
+
+	/**
+	 * `git config --file <file> --null --get-regexp ^submodule\.` — the
+	 * `submodule.*` entries of one file (a working-tree `.gitmodules`), as
+	 * `<key>\n<value>\0` records. A missing file, like a file with no match,
+	 * is a silent exit 1.
+	 */
+	static readonly submoduleEntriesIn = (file: string): GitInvocation =>
+		git(["config", "--file", file, "--null", "--get-regexp", "^submodule\\."]);
 
 	/**
 	 * `git rev-parse --is-shallow-repository` — prints `true` when the
@@ -627,16 +809,33 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git submodule add [--depth <n>] -- <url> <path>` — registers and
-	 * initializes a new submodule. The literal `--` separator makes the url and path
-	 * injection-safe by construction.
+	 * Mutating: `git submodule add [-b <branch>] [--name <name>] [--depth <n>] -- <url> <path>`
+	 * — registers and initializes a new submodule. The literal `--` separator makes
+	 * the url and path injection-safe by construction.
 	 *
 	 * @remarks
 	 * An embedded `userinfo@` credential in `url` is masked in
-	 * {@link GitInvocation.redactedArgs}.
+	 * {@link GitInvocation.redactedArgs}. `options.branch` records the branch the
+	 * submodule tracks (`-b`); `options.name` names the submodule's
+	 * `.gitmodules` section and its `.git/modules/<name>` directory, which
+	 * otherwise default to `path`.
 	 */
-	static readonly submoduleAdd = (url: string, path: string, depth?: number): GitInvocation =>
-		git(["submodule", "add", ...(depth !== undefined ? ["--depth", String(depth)] : []), "--", secretUrl(url), path]);
+	static readonly submoduleAdd = (
+		url: string,
+		path: string,
+		depth?: number,
+		options: { readonly branch?: string; readonly name?: string } = {},
+	): GitInvocation =>
+		git([
+			"submodule",
+			"add",
+			...(options.branch !== undefined ? ["-b", options.branch] : []),
+			...(options.name !== undefined ? ["--name", options.name] : []),
+			...(depth !== undefined ? ["--depth", String(depth)] : []),
+			"--",
+			secretUrl(url),
+			path,
+		]);
 
 	/**
 	 * Mutating: `git sparse-checkout set (--cone | --no-cone) <patterns...>` — configures
@@ -652,6 +851,40 @@ export class GitCommand {
 	 * tree and turns sparse checkout off.
 	 */
 	static readonly sparseCheckoutDisable = (): GitInvocation => git(["sparse-checkout", "disable"]);
+
+	/**
+	 * `git sparse-checkout list` — the sparse-checkout patterns in force, one per
+	 * line: directories in cone mode, the raw patterns otherwise. git exits 128
+	 * with `this worktree is not sparse` when sparse checkout is off.
+	 */
+	static readonly sparseCheckoutList = (): GitInvocation => git(["sparse-checkout", "list"]);
+
+	/**
+	 * `git rev-parse --git-path <path>` — where `$GIT_DIR/<path>` really lives
+	 * for this checkout, relative to the working directory unless git answers
+	 * an absolute path.
+	 *
+	 * @remarks
+	 * The answer differs from `.git/<path>` exactly where it matters: a linked
+	 * worktree resolves shared files such as `info/exclude` into the common
+	 * directory, and a submodule into the superproject's `.git/modules/<name>`.
+	 */
+	static readonly gitPath = (path: string): GitInvocation => git(["rev-parse", "--git-path", path]);
+
+	/**
+	 * `git rev-parse --git-path <a> --git-path <b> ...` — {@link GitCommand.gitPath}
+	 * for several paths in one process, one answer line per path in order.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.gitPaths(["MERGE_HEAD", "rebase-merge"]).redactedArgs.join(" "));
+	 * // => rev-parse --git-path MERGE_HEAD --git-path rebase-merge
+	 * ```
+	 */
+	static readonly gitPaths = (paths: ReadonlyArray<string>): GitInvocation =>
+		git(["rev-parse", ...paths.flatMap((path) => ["--git-path", path])]);
 
 	/**
 	 * Mutating: `git lfs install [--local]` — installs the LFS filter and hooks,
@@ -787,6 +1020,26 @@ export class GitCommand {
 	static readonly repoRoot = (): GitInvocation => git(["rev-parse", "--show-toplevel"]);
 
 	/**
+	 * `git rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree` —
+	 * the work tree's root, the absolute, symlink-resolved repository
+	 * directory, then `true` or `false`, one per line: whether the working
+	 * directory lies inside that work tree.
+	 *
+	 * @remarks
+	 * The root read `Git`'s untrusted-repository mode takes before each spawn.
+	 * A repository's `core.worktree` moves its work tree anywhere, so the root
+	 * can lie outside the directory the caller named; git answers `false` there,
+	 * and compares physical paths itself, so a symlinked spelling of the
+	 * directory (every macOS temporary directory) never reads as outside. The
+	 * root can also be an ancestor of that directory (`core.worktree = ../..`),
+	 * which reads `true`; the repository directory is what tells the two apart:
+	 * the mode accepts the root only when its `.git` is that directory, or a
+	 * gitfile pointing at it.
+	 */
+	static readonly workTreeRoot = (): GitInvocation =>
+		git(["rev-parse", "--show-toplevel", "--absolute-git-dir", "--is-inside-work-tree"]);
+
+	/**
 	 * `git rev-parse --path-format=absolute --git-common-dir` — the absolute,
 	 * symlink-resolved path of the directory a repository and all of its linked
 	 * worktrees share.
@@ -798,6 +1051,14 @@ export class GitCommand {
 	 * git 2.31 or later.
 	 */
 	static readonly commonDir = (): GitInvocation => git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+
+	/**
+	 * `git rev-parse --absolute-git-dir` — the absolute, symlink-resolved path
+	 * of the repository directory this checkout uses: `.git` in a main
+	 * worktree, `.git/worktrees/<name>` of the common directory in a linked
+	 * one, and `.git/modules/<name>` of the superproject in a submodule.
+	 */
+	static readonly gitDir = (): GitInvocation => git(["rev-parse", "--absolute-git-dir"]);
 
 	/**
 	 * `git rev-parse --show-toplevel --path-format=absolute --git-common-dir` —
@@ -1256,18 +1517,26 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git pull [--rebase] [--ff-only] <remote> [<ref>]` — fetches
-	 * and integrates.
+	 * Mutating: `git pull [--rebase] [--ff-only] [--[no-]recurse-submodules[=<mode>]] <remote> [<ref>]` —
+	 * fetches and integrates, with an optional submodule recursion choice
+	 * ({@link GitRecurseSubmodules}).
 	 *
 	 * @remarks
 	 * `remote` may be a URL as well as a remote name; an embedded `userinfo@`
 	 * credential is masked in {@link GitInvocation.redactedArgs}.
 	 */
-	static readonly pull = (remote: string, ref?: string, rebase = false, ffOnly = false): GitInvocation =>
+	static readonly pull = (
+		remote: string,
+		ref?: string,
+		rebase = false,
+		ffOnly = false,
+		recurseSubmodules?: GitRecurseSubmodules,
+	): GitInvocation =>
 		git([
 			"pull",
 			...(rebase ? ["--rebase"] : []),
 			...(ffOnly ? ["--ff-only"] : []),
+			...recurseSubmodulesArgs(recurseSubmodules),
 			secretUrl(remote),
 			...(ref !== undefined ? [ref] : []),
 		]);
@@ -1402,11 +1671,15 @@ export class GitCommand {
 		git(["worktree", "remove", ...(force ? ["--force"] : []), path]);
 
 	/**
-	 * `git ls-files --stage -z [-- <pathspec>...]` — every INDEX entry (mode,
-	 * oid, stage number, path), NUL-terminated, optionally scoped to
-	 * `pathspec`.
+	 * `git ls-files --stage -v -z [-- <pathspec>...]` — every INDEX entry (a
+	 * one-letter tag, mode, oid, stage number, path), NUL-terminated,
+	 * optionally scoped to `pathspec`.
 	 *
 	 * @remarks
+	 * `-v` prefixes each entry with git's status tag and a space: `S` for a
+	 * skip-worktree entry, `M` for an unmerged one, `H` otherwise, in lower
+	 * case when the entry is marked assume-unchanged.
+	 *
 	 * The index-side sibling of {@link GitCommand.lsTree}: `lsTree` reads a
 	 * COMMITTED tree at a ref, while this reads the staging area — the only
 	 * place a staged-but-uncommitted gitlink (`160000 <oid> 0 <path>`) is
@@ -1414,5 +1687,5 @@ export class GitCommand {
 	 * and the non-`-z` output C-quotes special-character paths.
 	 */
 	static readonly lsFiles = (pathspec: ReadonlyArray<string> = []): GitInvocation =>
-		git(["ls-files", "--stage", "-z", ...(pathspec.length > 0 ? ["--", ...pathspec] : [])]);
+		git(["ls-files", "--stage", "-v", "-z", ...(pathspec.length > 0 ? ["--", ...pathspec] : [])]);
 }

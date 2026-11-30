@@ -5,15 +5,21 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
+| `AheadBehind` | Class | How far two refs have diverged, from `git rev-list --left-right --count`. | commits ahead and behind between two refs, divergence counts |
 | `BranchEntry` | Class | One local (or remote-tracking) branch, from `git branch --list`. | one local or remote-tracking branch, name sha and whether it is checked out |
 | `CommitInfo` | Class | The metadata of a single commit, read via `git log -1` with NUL-separated `%H` / `%G?` / `%B` placeholders. | one commit's sha, GPG signature verdict, and raw message from git log |
 | `CommitLogEntry` | Class | One commit of a `git log` listing, with the paths that commit touched. | one commit from git log with sha, author identity, both dates as DateTime.Utc, and touched paths |
 | `ConfigListEntry` | Class | One configuration entry, from `git config --list`. | one git config key/value pair from git config --list |
 | `DirtyWorktreeError` | Class | A merge-shaped operation refused to start because local modifications would be overwritten — git's refusal reads `Your local changes ... would be overwritten by merge`. | merge-shaped op refused because local changes would be overwritten, commit or stash first |
+| `FastForwardRefusedError` | Class | `merge --ff-only` refused: the current branch cannot be fast-forwarded to the ref, so nothing moved. | fast-forward merge refused, diverged or unrelated histories, shallow boundary |
 | `FileNotFoundError` | Class | `Git.diffFile` found `path` neither at `ref` nor in the index. | diffFile path found neither at the ref nor in the index, patch text of one file |
-| `Git` | Class | Typed git introspection over core's `ChildProcessSpawner`: read a repository's state at any ref without checking it out (including the network read `lsRemote` and the index read `lsFiles`), plus the mutating tier — checkout/fetch, the working-tree restore trio and stash, branches and tags, remotes, worktrees, commit/push/pull, submodules, sparse-checkout, config writes and staging — that changes it. Every mutating method's TSDoc opens with the literal word `Mutating:`. | run git commands with redacted argv, read file at ref, patch text of one file, status untracked files mode |
+| `FollowState` | TypeAlias | What a checkout follows and how far it is from it, from `Git.followState`, discriminated on `fetched`: `FollowStateFetched` carries the counts, `FollowStateUnfetched` names a branch whose remote-tracking ref does not exist yet. | which origin branch a checkout or submodule follows, fetched or not yet fetched, commits ahead and behind it |
+| `FollowStateFetched` | Class | A `FollowState` whose branch has a remote-tracking ref: the branch name and the commit counts between `HEAD` and `refs/remotes/origin/<following>`, as last fetched. | followed origin branch whose tracking ref exists, commits ahead and behind it |
+| `FollowStateUnfetched` | Class | A `FollowState` whose branch has no remote-tracking ref yet (`refs/remotes/origin/<following>` was never fetched): the branch is named, and no counts exist to give. | followed origin branch never fetched, no tracking ref, no ahead behind counts |
+| `Git` | Class | Typed git introspection over core's `ChildProcessSpawner`: read a repository's state at any ref without checking it out (including the network read `lsRemote` and the index read `lsFiles`), plus the mutating tier — checkout/fetch, the working-tree restore trio and stash, branches and tags, remotes, worktrees, commit/push/pull, submodules, sparse-checkout, config writes and staging — that changes it. Every mutating method's TSDoc opens with the literal word `Mutating:`. | run git commands, read file at ref, clone and mount checkouts, fast-forward merge, which branch a checkout follows, ahead behind origin, untrusted repository reads and writes |
+| `GitCall` | Interface | One `Git` member call a `GitRecorder` recorded: the member's name and the arguments it was called with. | from `@effected/git/testing` |
 | `GitCommand` | Class | Pure constructors for the `git` `GitInvocation` values this package spawns. | pure constructors for git argv/invocations with redacted secrets |
-| `GitCommandError` | Class | git ran and failed in a way that is not one of the recognized domain cases (`NotARepositoryError` / `UnknownRefError`), or the spawn itself failed before git could run at all. | git command failed or spawn/timeout failure, exit code and redacted argv and stderr |
+| `GitCommandError` | Class | git ran and failed in a way that is not one of the recognized domain cases (`NotARepositoryError` / `UnknownRefError`), or the spawn itself failed before git could run at all. | git command failed or timed out, redacted argv and stderr, git's fatal refusal line, access refused, authentication, unreachable |
 | `GitConfig` | Class | A lossless git-config document: the source text plus the structural index scanned from it. | lossless git-config document, parse and surgically edit git config text preserving formatting |
 | `GitConfigDiagnostic` | Class | One structural problem found while parsing git-config text. | one structural problem found parsing git-config text, malformed config line |
 | `GitConfigEditError` | Class | A surgical edit could not be applied to a `GitConfig` document. | a set/append/unset/section edit to a git config document was refused |
@@ -24,40 +30,66 @@
 | `GitConfigSection` | Class | One section of a git-config document. | one [section] or [section "subsection"] block of a parsed git-config document |
 | `GitDeepenPolicy` | Interface | The opt-in policy that lets `Git.commitsThatAdd` deepen a shallow clone. | |
 | `GitDiffFileOptions` | Interface | Options for `Git.diffFile`. | |
+| `GitFaultHandlers` | TypeAlias | Replacement members for `GitFixture.faults`, keyed by `GitShape` member: each handler receives the member it replaces (`original`) and the call's arguments, and returns what the member returns. Members with no handler are left as they are. | from `@effected/git/testing` |
+| `GitFaults` | Interface | A `Git` service with chosen members replaced by fault handlers, built by `GitFixture.faults`. | from `@effected/git/testing` |
 | `GitFile` | Class | A parsed gitfile: the `.git` file of a linked worktree or a submodule, pointing at the repository directory git uses for it. | parse a worktree or submodule .git pointer file, gitdir line, no spawn |
 | `GitFileParseError` | Class | A text that git would refuse as a gitfile. | text is not a gitfile, missing gitdir prefix or empty path |
+| `GitFixture` | Class | Test tooling for code that drives git against a remote: an isolated git environment, the `GitRunOptions` and layer that hand it to `Git`'s live layer, and `makeRemote`, a seeded bare repository reached over `file://`. | from `@effected/git/testing` — test git against a local file remote, isolated git environment, seeded bare repository, record every git spawn argv and config via trace2, record git member calls, assert member not called, inject faults into one git member, keep tests off the network with only the file transport allowed |
+| `GitFixtureError` | Class | A fixture git process or filesystem step failed. | from `@effected/git/testing` — git test fixture setup failed, git or io failure, empty commit push naming branch, unreadable trace |
+| `GitFixtureOptions` | Interface | Options for `GitFixture.runOptionsWith`. | from `@effected/git/testing` |
 | `GitInvocation` | Interface | A pure `git` invocation: the spawnable command plus the diagnostic argv the error taxonomy is allowed to persist. | |
-| `GitLocateOptions` | Interface | Options for the repository-locating reads (`Git.repoRoot`, `Git.commonDir` and `Git.treeIdentity`) and for `Git.diffFile`. | |
-| `GitRemote` | Class | Git remote addresses: parse into verbatim parts, render back, redact for logging. | parse, format and redact git remote urls, scp addresses and paths, repository path |
+| `GitLocateOptions` | Interface | Options for the repository-locating reads (`Git.repoRoot`, `Git.commonDir`, `Git.gitDir` and `Git.treeIdentity`) and for `Git.diffFile`. | |
+| `GitRecorder` | Interface | A call trace over a `Git` service, built by `GitFixture.recorder`: every member wrapped so that each call appends one `GitCall` when its effect runs, then runs the member it wraps. | from `@effected/git/testing` — record git member calls, assert a member was not called, recording git test double |
+| `GitRecurseSubmodules` | TypeAlias | Whether a `fetch` or `pull` recurses into submodules: `true` is `--recurse-submodules=yes` (every populated submodule), `"on-demand"` is `--recurse-submodules=on-demand` (only a submodule whose recorded commit the fetched history changes) and `false` is `--no-recurse-submodules`. | |
+| `GitRef` | Class | Validates git ref names by git's own rules, with no git process: branch names, tag names and full refnames. | validate branch, tag or ref names by git rules, check-ref-format without spawning, reusable branch and tag schema filters keeping json schema annotations |
+| `GitRefNameOptions` | Interface | Options for `GitRef.refNameProblem` and `GitRef.isRefName`. | |
+| `GitRefProblem` | TypeAlias | The rule a ref name breaks, named for git's own check. | |
+| `GitRemote` | Class | Git remote addresses: parse into verbatim parts, render back, redact for logging. | parse, format and redact git remote urls, mask credentials in log text, repository identity key, shorthand owner/name, strict, compare local file remotes by real path, find a token or password before committing a remote, same repository from text |
+| `GitRemoteCredentials` | Interface | What `GitRemote.credentials` found in a remote address held as text: each position that can carry a credential, read before any of it is dropped. | |
 | `GitRemoteForm` | TypeAlias | A parsed git remote address. | |
 | `GitRemoteIdentity` | Variable + TypeAlias | The canonical key of the repository a remote names. See the `GitRemoteIdentity schema`. | canonical repository key, compare remotes across https ssh scp forms, dedupe remotes |
+| `GitRemoteIdentityOptions` | Interface | Options for `GitRemote.identity` and `GitRemote.parseIdentity`. | |
+| `GitRemoteLocalOptions` | Interface | Options for `GitRemote.sameLocal`. | |
+| `GitRemoteParseIdentityOptions` | Interface | Options for `GitRemote.parseIdentity`. | |
 | `GitRemotePath` | Class | A remote that is a filesystem path: no `:`, or a `/` before the first `:` (`/srv/repo.git`, `../sibling.git`, `./a:b`, `owner/name`). | a remote given as a filesystem path |
 | `GitRemoteScp` | Class | A remote in git's scp-like form: `[<user>@]<host>:<path>` (`git@github.com:o/n.git`). Git reads an address as this form when a `:` comes before any `/`. | a remote in scp-like user at host colon path form |
 | `GitRemoteTransport` | Class | A remote routed through a named remote helper: `<transport>::<address>` (`persistent::https://host/r`, `ext::ssh host %S`). git runs `git-remote-<transport>` and hands it `address`. | a remote routed through a transport helper, double-colon address |
 | `GitRemoteUrl` | Class | A remote in URL form: `<scheme>://[<user>[:<password>]@]<host>[:<port>]<path>` (`https://github.com/o/n.git`, `ssh://git@host:22/o/n`, `file:///srv/r.git`). | a remote in url form with scheme, credentials, host, port and path |
 | `GitRunOptions` | Interface | Per-scope options applied to every `git` spawn a `Git` member makes while they are in force. Install them for one effect with `Git.withRunOptions`, or for a whole program with the `Git.layerRunOptions` layer. | |
 | `GitShape` | Interface | The `Git` service shape. | |
+| `GitSpawn` | Interface | One git process recorded by `GitFixture.recordSpawns`. | from `@effected/git/testing` |
+| `GitSpawnConfig` | Interface | One config entry a recorded spawn ran with, as git reports it in a trace2 `def_param` event. | from `@effected/git/testing` |
 | `GitUntrackedFilesMode` | TypeAlias | The untracked-files mode of `git status` — git's `--untracked-files` flag. | |
 | `GitVersion` | Class | A git release as `major.minor.patch`, parsed from `git version` output. | parse git version output, compare git versions, check git is at least a floor |
 | `Gitmodules` | Class | The typed view over a `.gitmodules` document: the decoded submodule entries, in first-appearance order. | typed view over a .gitmodules document, parse .gitmodules, decoded submodule entries |
 | `GitmodulesDecodeError` | Class | A `[submodule]` section could not be decoded into a `GitmodulesEntry`. | a [submodule] section in .gitmodules failed to decode, missing path or url |
 | `GitmodulesEntry` | Class | One `[submodule "<name>"]` entry of a `.gitmodules` document, decoded into typed fields. | one decoded submodule entry from .gitmodules: name path url branch shallow update ignore |
 | `GitmodulesParseError` | TypeAlias | Everything `Gitmodules.parseResult` can fail with: the text failed to parse as git-config at all, or a submodule section failed to decode. | |
-| `LsFilesEntry` | Class | One index (staging area) entry, from `git ls-files --stage`. | one staged index entry from git ls-files --stage, mode oid stage path, staged gitlink |
+| `LocalRemote` | Interface | A bare repository reached by a `file://` URL, plus the means to add commits to it, made by `GitFixture.makeRemote`. | from `@effected/git/testing` |
+| `LocalRemotePushOptions` | Interface | Options for `LocalRemote.push`. | from `@effected/git/testing` |
+| `LsFilesEntry` | Class | One index (staging area) entry, from `git ls-files --stage`. | one staged index entry from git ls-files --stage, mode oid stage path, staged gitlink, skip-worktree, assume-unchanged |
 | `LsRemoteEntry` | Class | One ref a remote advertises, from `git ls-remote`. | one ref a remote advertises via git ls-remote, sha and full refname |
 | `LsTreeEntry` | Class | One entry of a `git ls-tree` listing. | one entry of a git ls-tree listing at a ref, mode type oid path |
+| `MakeRemoteOptions` | Interface | Options for `GitFixture.makeRemote`. | from `@effected/git/testing` |
 | `MergeConflictError` | Class | A merge-shaped operation (`pull`, `stash pop`, `stash apply`) stopped with conflict markers in the working tree. | merge-shaped operation stopped with conflict markers, pull or stash pop conflict |
 | `NameStatusEntry` | Class | One entry of a `git diff --name-status` listing. | one changed path with its one-letter status code from git diff --name-status |
 | `NonFastForwardError` | Class | A `git push` was rejected because the remote ref has moved: the classic non-fast-forward rejection (`fetch first` / `non-fast-forward`), or a `--force-with-lease` lease failure (`stale info`). | git push rejected because the remote ref moved, non-fast-forward or force-with-lease failure |
 | `NotARepositoryError` | Class | `cwd` is not inside a git work tree. | cwd is not inside a git working tree |
+| `OperationInProgressError` | Class | `Git.mergeFastForward` refused to move a checkout that is stopped in the middle of a merge, rebase, cherry-pick, revert or bisect; nothing moved. | fast-forward refused mid merge, rebase, cherry-pick, revert or bisect, finish or abort first |
+| `RecordSpawnsOptions` | Interface | Options for `GitFixture.recordSpawns`. | from `@effected/git/testing` |
 | `RefEntry` | Class | One ref, from `git for-each-ref`. | one ref from git for-each-ref, refname sha and pointed-at object type |
 | `ShallowHistoryError` | Class | `Git.commitsThatAdd` hit a shallow clone's boundary for `paths` and was not allowed to deepen any further. | commit that added a file is behind a shallow clone boundary, deepen or unshallow to find it |
+| `SparseCheckoutSetResult` | Class | What a successful `git sparse-checkout set` left in the working tree outside the new patterns, read off git's warnings. | paths sparse checkout left behind, local changes or untracked directories kept |
+| `SparseCheckoutState` | Class | The sparse-checkout state of one worktree, from `git sparse-checkout list` and `core.sparseCheckoutCone`. | read sparse checkout patterns, cone mode, whether sparse checkout is enabled, canonical cone directory list to compare before reapplying |
 | `StashEntry` | Class | One stash entry, from `git stash list`. | one stash entry from git stash list, reflog selector sha and subject |
 | `StatusEntry` | Class | One entry of a `git status --porcelain -z` listing. | one entry of git status --porcelain, index and working-tree status codes and path |
 | `StatusRenderOptions` | Interface | Options for `StatusEntry.toLine` / `StatusEntry.format`: how a rename/copy entry's path field renders. | |
+| `SubmoduleState` | Class | One registered submodule's state, from `Git.submoduleState`: its `.gitmodules` entry, the commit the superproject records for it, and what its checkout has. | one submodule's recorded commit, checkout head, initialized, moved or conflicted |
 | `SubmoduleStatusEntry` | Class | One line of a `git submodule status` listing. | one line of git submodule status, decoded state current uninitialized outOfSync conflict |
 | `TreeIdentity` | Class | A working tree's identity, from `Git.treeIdentity`: its physical toplevel and its repository's common directory. | compare working trees, same worktree, same repository or unrelated, physical toplevel |
 | `TreeRelation` | TypeAlias | How two working trees relate: the same tree, two worktrees of one repository, or two repositories. | |
 | `UnknownRefError` | Class | `ref` does not resolve to an object in the repository at `cwd`. | a ref or ref range does not resolve to an object in the repository |
 | `UpstreamBranch` | Class | The current branch's upstream, from `Git.upstream`. | the current branch's upstream remote and branch, gone when deleted |
+| `WorkTreeState` | Class | Everything `Git.workTreeState` reads from one `git status --porcelain=v2 --branch`: where `HEAD` is, what it tracks, and whether the working tree holds changes. | is checkout safe to move, branch, head, upstream counts, dirty or untracked, merge or rebase in progress |
+| `WorkTreeUpstream` | Class | The upstream a working tree's branch tracks, from `Git.workTreeState`. | branch upstream short name with ahead behind counts, gone when deleted |
 | `WorktreeEntry` | Class | One working tree, from `git worktree list --porcelain`. | one working tree from git worktree list, path head branch detached bare locked prunable |

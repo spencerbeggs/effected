@@ -29,7 +29,8 @@ export type SchemaCommandDeps = Omit<SchemaRunDeps, "onProgress">;
 /** The parsed flags and argument of `build` and `check`. */
 export interface ExecuteInput {
 	readonly config: Option.Option<string>;
-	readonly drift: Option.Option<"strict" | "semantic" | "allow">;
+	readonly drift: Option.Option<"open" | "semantic" | "strict">;
+	readonly allow: ReadonlyArray<"annotations" | "contract">;
 	readonly onDrift: Option.Option<"error" | "warn">;
 	readonly force: boolean;
 	readonly format: Option.Option<"human" | "json">;
@@ -129,6 +130,7 @@ const failOnVerdict = (result: SchemaRunResult) => {
 				.map((schema) => ({
 					$id: schema.$id,
 					change: schema.change,
+					action: schema.action,
 					...(schema.version !== undefined ? { version: schema.version } : {}),
 					...(schema.nextVersion !== undefined ? { nextVersion: schema.nextVersion } : {}),
 				}));
@@ -179,7 +181,7 @@ export const execute = Effect.fn("effected.schema.execute")(function* (
 			if (event._tag !== "Started") return;
 			if (input.force) {
 				yield* Effect.logWarning(
-					`--force: drift policy is allow for this run; a published document ${mode === "check" ? "would be" : "may be"} rewritten in place, which breaks every consumer pinned to its URL.`,
+					`--force: every change writes this run; a hosted document ${mode === "check" ? "would be" : "may be"} rewritten in place, which breaks every consumer pinned to its URL.`,
 				);
 			}
 			if (event.versionMismatch !== undefined) yield* warnVersionMismatch(event.versionMismatch);
@@ -193,6 +195,7 @@ export const execute = Effect.fn("effected.schema.execute")(function* (
 				versionMismatch: input.ignoreVersionMismatch ? "warn" : "fail",
 				...(Option.isSome(input.config) ? { config: input.config.value } : {}),
 				...(Option.isSome(input.drift) ? { drift: input.drift.value } : {}),
+				...(input.allow.length > 0 ? { allow: input.allow } : {}),
 				...(Option.isSome(input.onDrift) ? { onDrift: input.onDrift.value } : {}),
 			},
 			{ ...deps, onProgress: (event) => Effect.andThen(announce(event), onProgress(event)) },

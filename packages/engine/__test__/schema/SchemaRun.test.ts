@@ -5,7 +5,7 @@ import type { SchemastoreConfig } from "@effected/schemastore";
 import { SchemaValidator, StoreDocument, ValidationFinding, defineConfig } from "@effected/schemastore";
 import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Path, Result, Schema } from "effect";
 import { Report } from "../../src/schema/Report.js";
-import { RunReport } from "../../src/schema/RunReport.js";
+import { RunOverride, RunReport } from "../../src/schema/RunReport.js";
 import type { SchemaProgress, SchemaRunDeps, SchemaRunInput } from "../../src/schema/SchemaRun.js";
 import { SchemaRun } from "../../src/schema/SchemaRun.js";
 import { StepSummary } from "../../src/schema/StepSummary.js";
@@ -21,8 +21,9 @@ const CONFIG_PATH = "/repo/schemastore.config.ts";
 const DOC_PATH = "/repo/schemas/app.json";
 const DOC_ID = `${BASE}/app.json`;
 
+// Open rules, so a changed document is stale rather than refused: what these tests exercise.
 const configOf = (schema: Schema.Constraint): SchemastoreConfig =>
-	defineConfig({ name: "test", outputDir: "schemas", baseUrl: BASE, schemas: { app: { schema } } });
+	defineConfig({ name: "test", outputDir: "schemas", baseUrl: BASE, schemas: { app: { schema, drift: "open" } } });
 
 const emitted = (schema: Schema.Constraint): string =>
 	Result.getOrThrow(Result.getOrThrow(StoreDocument.fromSchemaResult(schema, { $id: DOC_ID })).serializeResult());
@@ -218,10 +219,36 @@ describe("SchemaRun.run", () => {
 		}).pipe(Effect.provide(volume(seedConfig))),
 	);
 
-	it.effect("--force alone is drift allow over every schema", () =>
+	it.effect("--force alone is drift open over every schema", () =>
 		Effect.gen(function* () {
 			const result = yield* SchemaRun.run(input({ force: true }), deps(configOf(Fixture)));
-			assert.strictEqual(result.report.policy, "allow");
+			assert.deepStrictEqual(Schema.encodeSync(RunOverride)(result.report.override ?? RunOverride.make({})), {
+				drift: "open",
+			});
+		}).pipe(Effect.provide(volume({ ...seedConfig, [DOC_PATH]: emitted(Fixture) }))),
+	);
+
+	it.effect("--force with --drift=open is redundant, not a conflict", () =>
+		Effect.gen(function* () {
+			const result = yield* SchemaRun.run(input({ force: true, drift: "open" }), deps(configOf(Fixture)));
+			assert.strictEqual(result.report.override?.drift, "open");
+		}).pipe(Effect.provide(volume({ ...seedConfig, [DOC_PATH]: emitted(Fixture) }))),
+	);
+
+	it.effect("--allow is deduplicated and sorted onto the override, and writes the kind it names", () =>
+		Effect.gen(function* () {
+			const config = defineConfig({
+				name: "test",
+				outputDir: "schemas",
+				baseUrl: BASE,
+				schemas: { app: { schema: Changed } },
+			});
+			const refused = yield* SchemaRun.run(input(), deps(config));
+			assert.strictEqual(refused.verdict, "drift");
+			const allowed = yield* SchemaRun.run(input({ allow: ["contract", "annotations", "contract"] }), deps(config));
+			assert.deepStrictEqual(allowed.report.override?.allow, ["annotations", "contract"]);
+			assert.strictEqual(allowed.report.schemas[0]?.action, "write");
+			assert.strictEqual(allowed.verdict, "stale");
 		}).pipe(Effect.provide(volume({ ...seedConfig, [DOC_PATH]: emitted(Fixture) }))),
 	);
 
@@ -254,6 +281,7 @@ describe("SchemaRun.run", () => {
 				_tag: "SchemaChecked",
 				name: "app",
 				change: "created",
+				action: "write",
 				verdict: "write",
 				blocked: false,
 			});
@@ -384,7 +412,7 @@ describe("SchemaRun.run", () => {
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,
-				schemas: { app: { schema: Changed, published: true } },
+				schemas: { app: { schema: Changed } },
 			});
 			const gated = yield* SchemaRun.run(input(), deps(config, { validator: refusing }));
 			assert.isTrue(gated.report.drifted);
@@ -403,7 +431,7 @@ describe("SchemaRun.run", () => {
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,
-				schemas: { app: { schema: Changed, published: true } },
+				schemas: { app: { schema: Changed } },
 			});
 			const refused = yield* SchemaRun.run(input(), deps(config));
 			assert.strictEqual(refused.verdict, "drift");

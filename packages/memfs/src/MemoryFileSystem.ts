@@ -17,7 +17,7 @@ import {
 	withFaults,
 	withPathStyle,
 } from "./internal/ports.js";
-import { makeRecorder } from "./internal/recorder.js";
+import { makeRecorder, makeSpiesWith } from "./internal/recorder.js";
 import { resolvePath } from "./internal/resolve.js";
 import { applyRoot, normalizeAbsolute, seedWith } from "./internal/seed.js";
 import { makeVolumeService } from "./internal/view.js";
@@ -62,7 +62,9 @@ export interface MemoryFileSystemVolume {
 	/**
 	 * The UTF-8 decoded contents of the regular file at `path`, or `undefined`
 	 * when the path is absent or not a regular file. `""` means an empty file,
-	 * never an absent one.
+	 * never an absent one. The decoder strips a leading byte order mark, so a
+	 * test asserting a preserved BOM reads {@link MemoryFileSystemVolume.bytes}
+	 * and decodes with `new TextDecoder("utf-8", { ignoreBOM: true })`.
 	 */
 	readonly text: (path: string) => string | undefined;
 	/**
@@ -807,6 +809,44 @@ export type MemoryFileSystemCall = {
 }[MemoryFileSystemFaultMethod];
 
 /**
+ * The callback {@link MemoryFileSystem.spiesWith} runs on every
+ * `FileSystem` member call, and {@link MemoryFileSystemRecorderOptions.onCall}
+ * runs before each call is recorded.
+ *
+ * @remarks
+ * It receives the member's name, the path arguments among the call's
+ * arguments — exactly the `paths` a {@link MemoryFileSystemCall} records, as
+ * the caller spelled them — and the raw arguments. `args` is untyped per
+ * member: a parameter list correlated with `method` would reject a callback
+ * taking fewer than all three parameters, so when a test needs a member's
+ * typed arguments it reads them from a {@link MemoryFileSystemRecorder}'s
+ * `calls`, which narrow on `method`. Like any spy it runs before the
+ * member's fault and per execution, and its return is ignored; a throw is
+ * not swallowed (see {@link MemoryFileSystemOptions.spies}).
+ *
+ * @public
+ */
+export type MemoryFileSystemOnCall = (
+	method: MemoryFileSystemFaultMethod,
+	paths: ReadonlyArray<string>,
+	args: ReadonlyArray<unknown>,
+) => void;
+
+/**
+ * Options for {@link MemoryFileSystem.recorder}.
+ *
+ * @public
+ */
+export interface MemoryFileSystemRecorderOptions {
+	/**
+	 * Runs on every member call, before the call is appended to the trace —
+	 * so a test can change the disk at a chosen call and still read the full
+	 * trace afterwards. See {@link MemoryFileSystemOnCall}.
+	 */
+	readonly onCall?: MemoryFileSystemOnCall | undefined;
+}
+
+/**
  * A call trace over a `FileSystem`, built by
  * {@link MemoryFileSystem.recorder}: a spy on every member that appends one
  * {@link MemoryFileSystemCall} per execution.
@@ -823,7 +863,10 @@ export type MemoryFileSystemCall = {
  * by a `readDirectoryEntries` per directory it lists, and `stream` or `sink`
  * (recorded when called) by `open` (recorded when run). A trace therefore
  * shows every path the program touched through the service, whichever
- * spelling it used.
+ * spelling it used. Under a second spy wrapper stacked outside it, the
+ * derived member is the outer wrapper's own (rebuilt through
+ * `FileSystem.make`), so this trace shows only the core calls: a `glob`
+ * above it appears here as its `readDirectoryEntries` calls alone.
  *
  * @public
  */
@@ -1316,6 +1359,12 @@ export class MemoryFileSystem {
 	 * throws `RangeError` at the call, checked as {@link MemoryFileSystem.makeFaulty}
 	 * checks fault keys.
 	 *
+	 * Stacked spy wrappers see derived members differently: the outer wrapper
+	 * rebuilds `glob`, `exists`, `readFileString`, `writeFileString`, `stream`
+	 * and `sink` through `FileSystem.make` over the core members, so an outer
+	 * spy sees `glob` while a spy (or recorder) on the filesystem beneath it
+	 * sees only the `readDirectoryEntries` calls that `glob` becomes.
+	 *
 	 * @param base - The filesystem to observe; any implementation works.
 	 * @param spies - The observers, typically a
 	 *   {@link MemoryFileSystem.recorder}'s `spies`.
@@ -1334,7 +1383,10 @@ export class MemoryFileSystem {
 	 * See {@link MemoryFileSystem.makeSpied}. To fault the same filesystem
 	 * too, put {@link MemoryFileSystem.layerFaulty} outside it, so a spy still
 	 * observes a call a fault declines; a call the fault replaces never
-	 * reaches the spies beneath it.
+	 * reaches the spies beneath it. Spies stacked this way also differ on
+	 * derived members: an outer `layerSpied` sees `glob`, while spies on the
+	 * volume beneath see only the `readDirectoryEntries` calls `glob` becomes
+	 * (see {@link MemoryFileSystem.makeSpied}).
 	 *
 	 * A parameterized layer factory: bind the result to a `const`.
 	 *
@@ -1397,8 +1449,43 @@ export class MemoryFileSystem {
 	 *   );
 	 * });
 	 * ```
+	 *
+	 * @param options - `onCall` runs on every call before it is recorded; see
+	 *   {@link MemoryFileSystemRecorderOptions}.
 	 */
-	static readonly recorder = (): MemoryFileSystemRecorder => makeRecorder();
+	static readonly recorder = (options?: MemoryFileSystemRecorderOptions): MemoryFileSystemRecorder =>
+		makeRecorder(options);
+
+	/**
+	 * A spy on every `FileSystem` member, each running one `onCall` callback
+	 * with the member's name, its path arguments and its raw arguments.
+	 *
+	 * @remarks
+	 * The uniform-hook counterpart of {@link MemoryFileSystem.recorder}: where
+	 * the recorder keeps a trace, this runs code at each call — typically to
+	 * change the disk at a chosen call. The member list and the path
+	 * extraction are the recorder's own, so `paths` is exactly what a
+	 * {@link MemoryFileSystemCall} would record and no member is missed. Hand
+	 * the result to `options.spies`, {@link MemoryFileSystem.makeSpied} or
+	 * {@link MemoryFileSystem.layerSpied}. To both hook and record, pass
+	 * `{ onCall }` to {@link MemoryFileSystem.recorder} instead.
+	 *
+	 * @example
+	 * ```ts
+	 * import { MemoryFileSystem } from "@effected/memfs";
+	 *
+	 * let realPaths = 0;
+	 * const spies = MemoryFileSystem.spiesWith((method, paths) => {
+	 *   if (method === "realPath" && ++realPaths === 3) {
+	 *     // swap paths[0] for a link before the third realPath runs
+	 *   }
+	 * });
+	 * const Hooked = MemoryFileSystem.layerSpied(spies);
+	 * ```
+	 *
+	 * @param onCall - Runs on every member call; see {@link MemoryFileSystemOnCall}.
+	 */
+	static readonly spiesWith = (onCall: MemoryFileSystemOnCall): MemoryFileSystemSpies => makeSpiesWith(onCall);
 
 	/**
 	 * Decorates a `FileSystem.File` — typically one an `open` fault receives

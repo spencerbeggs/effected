@@ -126,7 +126,7 @@ A clean `check` from `packages/tool` prints the tool's own documents, its
 slice, and the merged file with where its entries came from:
 
 ```text
-unchanged …/public/schemas/1.0/tool.json [policy semantic]
+unchanged …/public/schemas/1.0/tool.json [rules semantic]
 unchanged catalog slice …/public/schemas/catalogs/tool.json (1 entries)
 unchanged catalog …/public/schemas/catalog.json (2 entries from 2 slice(s))
 ```

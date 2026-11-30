@@ -9,12 +9,17 @@
  */
 
 export {
+	AheadBehind,
 	BranchEntry,
 	CommitInfo,
 	CommitLogEntry,
 	ConfigListEntry,
 	DirtyWorktreeError,
+	FastForwardRefusedError,
 	FileNotFoundError,
+	type FollowState,
+	FollowStateFetched,
+	FollowStateUnfetched,
 	Git,
 	GitCommandError,
 	type GitDeepenPolicy,
@@ -28,19 +33,31 @@ export {
 	NameStatusEntry,
 	NonFastForwardError,
 	NotARepositoryError,
+	OperationInProgressError,
 	RefEntry,
 	ShallowHistoryError,
+	SparseCheckoutSetResult,
+	SparseCheckoutState,
 	StashEntry,
 	StatusEntry,
 	type StatusRenderOptions,
+	SubmoduleState,
 	SubmoduleStatusEntry,
 	TreeIdentity,
 	type TreeRelation,
 	UnknownRefError,
 	UpstreamBranch,
+	WorkTreeState,
+	WorkTreeUpstream,
 	WorktreeEntry,
 } from "./Git.js";
-export { GitCommand, type GitConfigScope, type GitInvocation, type GitUntrackedFilesMode } from "./GitCommand.js";
+export {
+	GitCommand,
+	type GitConfigScope,
+	type GitInvocation,
+	type GitRecurseSubmodules,
+	type GitUntrackedFilesMode,
+} from "./GitCommand.js";
 export {
 	GitConfig,
 	GitConfigDiagnostic,
@@ -57,10 +74,15 @@ export {
 	GitmodulesEntry,
 	type GitmodulesParseError,
 } from "./Gitmodules.js";
+export { GitRef, type GitRefNameOptions, type GitRefProblem } from "./GitRef.js";
 export {
 	GitRemote,
+	type GitRemoteCredentials,
 	type GitRemoteForm,
 	GitRemoteIdentity,
+	type GitRemoteIdentityOptions,
+	type GitRemoteLocalOptions,
+	type GitRemoteParseIdentityOptions,
 	GitRemotePath,
 	GitRemoteScp,
 	GitRemoteTransport,

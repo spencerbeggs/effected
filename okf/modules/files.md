@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/files"
-description: Atomic file and directory replacement over core FileSystem and Path in R. AtomicFile writes a temp file beside the target, syncs it and renames it into place, so a crash never leaves a truncated user file. A symlinked target is followed by default (a link realPath cannot follow is then written through directly) or replaced with links "replace".
+description: Atomic file and directory replacement over core FileSystem and Path in R, plus a locked read-modify-write. AtomicFile writes a temp file beside the target, syncs it and renames it into place, so a crash never leaves a truncated user file. A symlinked target is followed by default (a link realPath cannot follow is then written through directly) or replaced with links "replace".
 status: draft
 x-okfit-kind: package
 resource: ../../packages/files
@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T07:19:24Z
+  at: 2026-11-30T03:44:21Z
 x-okfit-integrity:
   generated:
-    body: 9bc7f4222b4eddaf
+    body: e833bd0a8e6ffbaa
 ---
 
 # `@effected/files`
@@ -41,9 +41,9 @@ interface AtomicFileConfineOptions {
 }
 type AtomicFileRefusalReason = "outside" | "linked-directory" | "resolved-elsewhere" | "linked-target";
 type AtomicFileConfinement =
-  | { readonly _tag: "Confined"; readonly path: string } // the real path the write would replace
+  | { readonly _tag: "Confined"; readonly path: string; readonly root: string; readonly wouldResolve?: string } // root: the root's real path; wouldResolve: present (= path) when nothing exists at the target
   | { readonly _tag: "Refused"; readonly reason: AtomicFileRefusalReason; readonly description: string; readonly path: string;
-      readonly root: string; readonly target?: string; readonly resolved?: string }; // generic over the reason: AtomicFileConfinement<Reason>
+      readonly root: string; readonly target?: string; readonly resolved?: string; readonly wouldResolve?: string; readonly danglingLink?: string }; // generic over the reason: AtomicFileConfinement<Reason>
 
 AtomicFile.checkConfined(target: string, options: AtomicFileConfineOptions):
   Effect.Effect<AtomicFileConfinement, PlatformError, FileSystem.FileSystem | Path.Path>
@@ -74,12 +74,33 @@ interface AtomicFileReadableOptions {
 }
 
 AtomicFile.checkReadable(target: string, options: AtomicFileReadableOptions):
-  Effect.Effect<AtomicFileConfinement<AtomicFileReadRefusalReason>, PlatformError, FileSystem.FileSystem | Path.Path>
+  Effect.Effect<AtomicFileConfinement<AtomicFileReadRefusalReason> | AtomicFileAbsent, PlatformError, FileSystem.FileSystem | Path.Path>
+interface AtomicFileAbsent { readonly _tag: "Absent"; readonly wouldResolve: string; readonly root: string; readonly danglingLink?: string } // links "resolve" only
+
+interface AtomicFileLockOptions {
+  readonly path?: string; // default `${target}.lock`, named from the target as passed
+  readonly timeout?: Duration.Input; // default 5 seconds, bounds retry with Schedule.upTo
+  readonly retry?: Schedule.Schedule<unknown>; // default Schedule.spaced(25 millis); only AlreadyExists retries
+}
+interface AtomicFileUpdateOptions {
+  readonly confineTo?: string; // the read, the write and the lock stay inside
+  readonly mayCreate?: boolean; // default false: an absent target fails AtomicFileGoneError
+  readonly lock?: AtomicFileLockOptions;
+}
+type AtomicFileUpdateError = PlatformError | AtomicFileLockedError | AtomicFileChangedError | AtomicFileGoneError;
+// AtomicFileLockedError { path, lock }, AtomicFileChangedError { path }, AtomicFileGoneError { path }: tagged Schema errors
+
+AtomicFile.update<E, R>(target: string, transform: (text: string) => Effect.Effect<string, E, R>,
+  options?: AtomicFileUpdateOptions & { readonly mayCreate?: false }):
+  Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path>
+AtomicFile.update<E, R>(target: string, transform: (text: Option.Option<string>) => Effect.Effect<string, E, R>,
+  options: AtomicFileUpdateOptions & { readonly mayCreate: true }):
+  Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path>
 ```
 
 ## Rulings
 
-- **The error channel is plain `PlatformError`.** Each adopter keeps its existing `mapError`, so adopting this changes no public error type.
+- **The write, read and check entry points fail with plain `PlatformError`.** Each adopter keeps its existing `mapError`, so adopting one changes no public error type. `AtomicFile.update` is a new member with its own tagged errors (`AtomicFileLockedError`, `AtomicFileChangedError`, `AtomicFileGoneError`) beside `PlatformError`, because a held lock, a file changed underneath and a file that is gone are outcomes a caller recovers from differently, and no existing member's channel widened to carry them.
 - **`AtomicFile.write` does not create parent directories.** An absent parent fails `NotFound`, confined or not. The only directory creation in the package is the opt-in, always-confined `AtomicFile.makeParents` (#1456): an adopter that wrote inside a root and ran its own `mkdir -p` created directories outside the root through a linked parent before the confined write refused. It creates one level at a time with a non-recursive `makeDirectory`, `lstat`s and `realPath`s each level after creating it, and refuses with `checkConfined`'s descriptions (`method: "makeParents"`), so a link swapped in mid-way is refused before anything deeper is created. The root must exist. There is no unconfined form and no flag on `write`. Without `mkdirat`, a parent swapped for a link between the check above a level and that level's `makeDirectory` still creates one empty directory at the link's destination.
 - **A failure never falls back to a non-atomic write.** A directory without write permission fails loudly.
 - **`links` defaults to `"follow"`.** Keeping a link is right for a dotfile a user links in on purpose. `"replace"` is opt-in, and any other value is a defect, because it is a wiring mistake, not input.
@@ -87,8 +108,23 @@ AtomicFile.checkReadable(target: string, options: AtomicFileReadableOptions):
 - **`confineTo` refuses, never follows.** A confined write keeps its error channel plain `PlatformError`: a refusal is a `SystemError` tagged `PermissionDenied` with `module: "AtomicFile"` and `method: "write"`, told apart from the filesystem's own by `module`. `links: "follow"` with `confineTo` is a defect.
 - **`checkConfined` is the write's own check, answered as data** (#1456). The write and `checkConfined` both run one `planConfined`, whose check returns a refusal as data (`reason`, `description`, `path`) and a filesystem failure as the error; the write turns a refusal into its `PermissionDenied` `PlatformError` with the same `description`. So a refusal one reports, the other enforces, and the `AtomicFile.checkConfined` tests run every refusal through both. A filesystem failure (an absent root or directory, `NotFound`) stays in the error channel on both. The answer is a snapshot; the write re-checks. It lives here, not in `@effected/walker`, so the rule has one implementation and this package keeps `effect` as its only dependency.
 - **`readText` keeps the byte order mark, so a round trip needs no bookkeeping.** Core `FileSystem.readFileString` is the default `FileSystem.make` member, `new TextDecoder(encoding).decode(bytes)`, which strips a leading `EF BB BF` and substitutes `U+FFFD` for invalid bytes; the node platform and `@effected/memfs` both inherit it (probed 2026-11-28: both read `EF BB BF 61` as `"a"` and `61 FF 62` as `"a\uFFFDb"`). So a read, edit and `AtomicFile.write` loses the mark unless the reader sniffs the bytes itself, as okfit hand-rolled. `readText` decodes with `ignoreBOM: true`, keeping the mark in `text` as a leading `U+FEFF`, which is also what an editor buffer holds, so offsets computed over it match an LSP's; `AtomicFile.write` encodes `U+FEFF` as `EF BB BF`, so the write needs no option. `bom` saves the caller a second sniff; a parser that must not see the mark takes the kit parsers' `bom: "skip"` or `text.slice(1)`. Decoding is `fatal`: invalid UTF-8 fails `InvalidData` (`module: "AtomicFile"`, `method: "readText"`) rather than reading `U+FFFD` that a rewrite would write over the original bytes. A UTF-16 BOM (`FF FE`, `FE FF`) is invalid UTF-8 and fails the same way; UTF-16 is out of scope. Unconfined, the read follows links. `{ confineTo }` runs `planConfined` with a link at the target refused (a read has no link to replace), fails a refusal as `PermissionDenied` with `module: "AtomicFile"`, `method: "readText"` and `checkConfined`'s description, reads the planned real path, and runs the same check again after the read, so content read through a link swapped in between the two is refused rather than returned. The re-check is the whole guard for that window (a read leaks, it does not write, so one check after is enough); the swap tests fail without it. This is what okfit's confined reads adopt. Its consumers: `ManagedSection` reads through it (unconfined), so a file that is not valid UTF-8 now fails its read rather than being rewritten.
-- **A refusal answer carries `root` and `resolved`, and `checkReadable` answers the read's check** (#1472). `root` is the root's real path, so a caller compares `target` or `resolved` against it without its own `realPath`. `target` for `linked-directory` is the first linked directory's real path only: entries below it can be links too (`root/d1` → `root/X` inside, `root/X/sub` → outside), so appending the remainder lexically misjudges; `resolved`, one `realPath` of the whole target made after the verdict, is where the file really is. `checkReadable` gives `readText`'s refusals a data-level reason without touching its plain `PlatformError` channel (no marker on the `SystemError`): unset `links` it is `checkConfined`'s answer, under `"resolve"` it shares `planResolved` with the read and refuses as `"resolves-outside"`. The read's after-the-read re-resolve (`resolvedAgain`) stays outside it: that race exists only between the read's own two resolves.
+- **Every answer carries `root`; a refusal also carries `resolved`, and `checkReadable` answers the read's check** (#1472). `root` is the root's real path, on `Confined`, `Refused` and `Absent` alike (on `Confined` since #1479 round 2, so a caller makes `path` root-relative without its own `realPath`), so a caller compares `target` or `resolved` against it without its own `realPath`. `target` for `linked-directory` is the first linked directory's real path only: entries below it can be links too (`root/d1` → `root/X` inside, `root/X/sub` → outside), so appending the remainder lexically misjudges; `resolved`, one `realPath` of the whole target made after the verdict, is where the file really is. `checkReadable` gives `readText`'s refusals a data-level reason without touching its plain `PlatformError` channel (no marker on the `SystemError`): unset `links` it is `checkConfined`'s answer, under `"resolve"` it shares `planResolved` with the read and refuses as `"resolves-outside"`. The read's after-the-read re-resolve (`resolvedAgain`) stays outside it: that race exists only between the read's own two resolves.
+- **An absent target is placed by the check itself** (#1479). `wouldResolve` is where a target that does not resolve would land: the nearest existing ancestor's real path joined with the missing tail, a dangling link on the way followed by its link text (`readLink` against the real ancestor, then the walk again; a cycle fails `ELOOP`). One internal `landing` walk serves both checks; the write's repeated check never runs it. On `Refused` it is present whenever `resolved` is absent and the walk succeeds; on `Confined` it equals `path` and only signals absence (under `links: "replace"` a link at the target is the entry being replaced, not absence). Under `links: "resolve"`, `checkReadable` answers `Absent` when the landing is inside the real root and refuses `resolves-outside` (with `target` = `wouldResolve`) when it leads out; `Absent` is outside `AtomicFileConfinement`, so `checkConfined`'s union does not widen. `readText` keeps the invariant that a check's refusal is the read's: a plain missing in-root target still fails `NotFound`, but a dangling link out of the root or a missing file under a directory that links out fails `PermissionDenied`. A dangling link pointing inside reads as `Absent`, and `danglingLink` tells it from a plain missing file: present whenever the walk followed a dangling link, at the target or at any directory above it, wherever it points, naming the first such link's own entry (its nearest resolving ancestor's real path joined with its name, so under the root's real path for a link inside the root), never its text; a chain names its first link only, and a directory link that resolves (`R/indir -> R/real`, then `R/indir/missing.md`) is never named. It rides on every answer `landing` places (`Absent`, and any `Refused` whose `wouldResolve` came from the walk, `resolves-outside` included), so a caller that treats any dangling link as an escape needs no second `checkConfined` call (okfit). This replaced okfit's hand-rolled `relativeWithin`.
 - **The kit's writers forward `links` and `confineTo`, and follow by default.** `PackageJsonFile`, `ConfigFile`, `ManagedSection` and `SchemaFile` each accept `links` and `confineTo` and pass them to `AtomicFile.write`; unset, they follow and are not confined. The three that `mkdir -p` the parent (`PackageJsonFile`, `ConfigFile`'s `save`/`update`, `SchemaFile`) call `AtomicFile.makeParents` instead under `confineTo`, mapping its failure into the same write error as their unconfined `mkdir -p`. The `effected schema build` runner still calls it with two arguments.
+
+## Locked read-modify-write
+
+`AtomicFile.update(target, transform, options?)` is the read, transform and `AtomicFile.write` that okfit hand-rolled, with the lost-update race closed between cooperating writers. Two plain read-transform-write runs that overlap both read the same bytes, and the second rename discards the first writer's edit.
+
+- **The lock is an exclusive-create sibling.** `writeFile` of `<target>.lock` (or `lock.path`) with flag `wx` succeeds for exactly one writer. Only `AlreadyExists` is retried, every 25 milliseconds by default (`lock.retry`), bounded to five seconds by `Schedule.upTo` (`lock.timeout`), and the wait reads `Clock`, so tests drive it with `TestClock`. A lock still held fails `AtomicFileLockedError { path, lock }` before anything is read. Under `confineTo` the lock path runs `checkConfined` first.
+- **The lock is released on every exit.** A finalizer removes it on success, on any failure (the transform's own included) and on interruption, and the wait is interruptible. A lock this update did not create is never removed. It is not reentrant: a transform that updates the same file waits on its own lock and fails `AtomicFileLockedError`.
+- **No stale-lock breaking.** A process that died holding the lock leaves the file, and every later update fails `AtomicFileLockedError` naming it until someone removes it. Breaking a lock by age or pid would let two writers in at once, the race the lock exists to close; the caller decides, with `lock` in hand.
+- **The read and write are the existing entry points.** The text is read as `readText` reads it (BOM kept as `U+FEFF`) and written through `write` with its temp, rename, link and confinement rules. The transform's result is always written, even when it equals the text read.
+- **A writer that skips the lock is detected, not excluded.** Immediately before the rename, after the temp is written and synced, the target's bytes are read again and compared with what the transform was given. Different bytes, or a file created where none was read, fail `AtomicFileChangedError`; a file removed since the read fails `AtomicFileGoneError`. The temp is removed and nothing is written. This narrows the window to the calls between that read and the rename; core `FileSystem` has no compare-and-swap, so it cannot close it.
+- **`mayCreate` is opt-in.** Unset or `false`, an absent target fails `AtomicFileGoneError` before the transform runs, so a file a user deleted is never recreated from nothing, and the transform takes a `string`. `mayCreate: true` hands it an `Option<string>` (one overload per form) and creates the file, its parent required to exist as for `write`.
+- **The default lock name is lexical.** It is built from the target as passed, not its real path, so two writers reaching one file through a link and its destination take different locks unless both name the same `lock.path`. Unlike the temp name it carries the basename, so a basename within five bytes of the name limit fails the lock's `writeFile`.
+
+The `FileSystem` call order is in its TSDoc and pinned in `__test__/AtomicFile.callOrder.test.ts`; behaviour, faults and races are in `__test__/AtomicFile.update.test.ts`.
 
 ## The choreography
 
@@ -162,4 +198,4 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## Layout
 
-Two static classes, `AtomicFile` (its writes, `checkConfined`, `makeParents` and `readText`) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error.
+Two static classes, `AtomicFile` (its writes, `checkConfined`, `checkReadable`, `makeParents`, `readText` and `update`, with the three update errors) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error.

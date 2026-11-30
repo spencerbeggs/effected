@@ -1,5 +1,5 @@
-// The catalog against the inventory extracted from pnpm 12.20.0's source
-// (`../fixtures/pnpm-12.20.0-settings.json`, provenance in its README). Set
+// The catalog against the inventory extracted from pnpm 12.24.0's source
+// (`../fixtures/pnpm-12.24.0-settings.json`, provenance in its README). Set
 // equality both ways: a setting pnpm reads that the catalog lacks, and a catalog
 // entry pnpm does not read, each fail by name.
 
@@ -7,9 +7,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { Option } from "effect";
 import type { PnpmSettingName } from "../../src/settings.js";
 import { PnpmSettingsCatalog } from "../../src/settings.js";
-import inventory from "../fixtures/pnpm-12.20.0-settings.json" with { type: "json" };
+import inventory from "../fixtures/pnpm-12.24.0-settings.json" with { type: "json" };
 
 interface InventoryEntry {
 	readonly name: string;
@@ -27,19 +28,19 @@ const entries: ReadonlyArray<InventoryEntry> = inventory.settings;
 const catalogNames = new Set(Object.keys(PnpmSettingsCatalog.entries));
 const inventoryNames = new Set(entries.map((entry) => entry.name));
 
-describe("the catalog covers pnpm 12.20.0", () => {
+describe("the catalog covers pnpm 12.24.0", () => {
 	it("the inventory was extracted", () => {
 		// The control: an empty walk would make both set checks vacuous.
 		assert.isAbove(entries.length, 200);
 		assert.isAbove(entries.filter((entry) => entry.documented).length, 130);
 	});
 
-	it("every documented pnpm 12.20.0 setting has a catalog entry", () => {
+	it("every documented pnpm 12.24.0 setting has a catalog entry", () => {
 		const missing = entries.filter((entry) => !catalogNames.has(entry.name)).map((entry) => entry.name);
 		assert.deepStrictEqual(missing, []);
 	});
 
-	it("every catalog entry exists in pnpm 12.20.0", () => {
+	it("every catalog entry exists in pnpm 12.24.0", () => {
 		const extra = [...catalogNames].filter((name) => !inventoryNames.has(name));
 		assert.deepStrictEqual(extra, []);
 	});
@@ -53,7 +54,12 @@ describe("the catalog covers pnpm 12.20.0", () => {
 			const setting = PnpmSettingsCatalog.entries[entry.name as PnpmSettingName];
 			if (setting === undefined) continue;
 			assert.deepStrictEqual([...setting.locations].sort(), [...entry.locations].sort(), entry.name);
-			assert.strictEqual(setting.anchor, entry.anchor, entry.name);
+			// The fixture writes an undocumented setting's anchor as "", the catalog as `None`.
+			assert.strictEqual(
+				Option.getOrUndefined(setting.anchor),
+				entry.anchor === "" ? undefined : entry.anchor,
+				entry.name,
+			);
 			assert.strictEqual(setting.envFormat, entry.envFormat, entry.name);
 		}
 	});

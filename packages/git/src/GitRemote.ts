@@ -23,10 +23,15 @@
 //      host_end's bracket rule (a leading `[...]`, or one right after `@[`).
 //
 // The parser is total and linear: index scans only, no regex, no recursion.
+//
+// One member is not pure: `GitRemote.sameLocal` compares two local-path
+// remotes by real path, so it requires `FileSystem` and `Path` in R. Every
+// other member is a plain function.
 
-import { Option, Schema } from "effect";
+import type { PlatformError } from "effect";
+import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { dual } from "effect/Function";
-import { REDACTED, maskUserinfoAnywhere } from "./internal/redact.js";
+import { REDACTED, mapTextTokens, maskUserinfoAnywhere } from "./internal/redact.js";
 
 /**
  * A remote in URL form: `<scheme>://[<user>[:<password>]@]<host>[:<port>]<path>`
@@ -373,12 +378,22 @@ const hasForbiddenChar = (text: string): boolean => {
 	return false;
 };
 
-/** A host is a bracketed literal with no `/` or nested bracket, or a name with no `/`, `:` or bracket. */
+/**
+ * A host is a bracketed literal with no `/` or nested bracket, or a name with
+ * no `/`, `:` or bracket and no empty dot-separated label, so `.`, `..`,
+ * `a..b`, `.x.com` and `x.com.` are refused.
+ */
 const isIdentityHost = (host: string): boolean => {
 	if (host === "" || hasForbiddenChar(host) || host.includes("/")) return false;
 	const bracketed = host.length > 2 && host.startsWith("[") && host.endsWith("]");
 	const name = bracketed ? host.slice(1, -1) : host;
-	return !name.includes("[") && !name.includes("]") && (bracketed || !name.includes(":"));
+	if (name.includes("[") || name.includes("]")) return false;
+	if (bracketed) return true;
+	if (name.includes(":")) return false;
+	for (const label of name.split(".")) {
+		if (label === "") return false;
+	}
+	return true;
 };
 
 /** The lowercased host, a known forge's `www.` dropped. */
@@ -388,19 +403,40 @@ const canonicalHost = (host: string): string => {
 };
 
 /**
- * Strips leading `/`s, then trailing `/`s and `.git` suffixes until neither is
- * left, so the result is a fixed point. Returns `undefined` for an empty
- * result or one with an empty, `.` or `..` segment.
+ * The canonical path, or `undefined` when it cannot make a clean key.
+ *
+ * Lenient (the default): strips leading `/`s, then trailing `/`s and `.git`
+ * suffixes until neither is left, so the result is a fixed point.
+ *
+ * Strict: strips one leading `/` (the separator after the host), then, when
+ * `trailingSlash` allows it, one trailing `/`, then one trailing `.git`, and
+ * refuses instead of normalising: any empty segment (a `//`, a trailing `/`
+ * left over, every trailing `/` of shorthand text) and a name that is only
+ * `.git` or still ends in `.git`.
+ *
+ * Either way it refuses an empty result, a forbidden character, or an empty,
+ * `.` or `..` segment.
  */
-const canonicalPath = (raw: string, foldCase: boolean): string | undefined => {
+const canonicalPath = (raw: string, foldCase: boolean, strict: boolean, trailingSlash: boolean): string | undefined => {
 	let path = foldCase ? raw.toLowerCase() : raw;
-	let start = 0;
-	while (path[start] === "/") start++;
-	path = path.slice(start);
-	for (;;) {
-		if (path.endsWith("/")) path = path.slice(0, -1);
-		else if (path.endsWith(".git")) path = path.slice(0, -4);
-		else break;
+	if (strict) {
+		if (path.startsWith("/")) path = path.slice(1);
+		// A browser-copied URL ends in one `/`; git accepts it, and `host/o/n/` is
+		// the key's own spelling plus that slash. A second one is an empty
+		// segment, refused below. Shorthand gets no such grace: `owner/name/` is
+		// not how a shorthand is written.
+		if (trailingSlash && path.endsWith("/")) path = path.slice(0, -1);
+		if (path.endsWith(".git")) path = path.slice(0, -4);
+		if (path.endsWith(".git")) return undefined;
+	} else {
+		let start = 0;
+		while (path[start] === "/") start++;
+		path = path.slice(start);
+		for (;;) {
+			if (path.endsWith("/")) path = path.slice(0, -1);
+			else if (path.endsWith(".git")) path = path.slice(0, -4);
+			else break;
+		}
 	}
 	if (path === "" || hasForbiddenChar(path)) return undefined;
 	for (const segment of path.split("/")) {
@@ -409,12 +445,308 @@ const canonicalPath = (raw: string, foldCase: boolean): string | undefined => {
 	return path;
 };
 
-const identityOf = (host: string, rawPath: string): Option.Option<GitRemoteIdentity> => {
+/**
+ * Options for {@link GitRemote.identity} and {@link GitRemote.parseIdentity}.
+ *
+ * @public
+ */
+export interface GitRemoteIdentityOptions {
+	/**
+	 * Which hosts have their path lowercased. `"known-hosts"`, the default,
+	 * folds only on `github.com`, `gitlab.com` and `bitbucket.org`, which route
+	 * paths case-insensitively; use it to compare real remotes. `"always"` folds
+	 * on every host, for a key that should not differ by case whatever the
+	 * server does (a config key, say). The host is lowercased either way.
+	 */
+	readonly foldCase?: "known-hosts" | "always";
+	/**
+	 * The fewest `/`-separated path segments a key may have. An identity whose
+	 * canonical path has fewer gives `none`: with `2`, `https://host/a` and
+	 * `host/a` have no identity, while `host/a/b` does. Default: no minimum.
+	 * It must be a non-negative integer; anything else throws a `RangeError`,
+	 * since a bad value is a programming mistake, not input.
+	 */
+	readonly minSegments?: number;
+	/**
+	 * Refuse decorated text instead of normalising it. With `true`, `none` for:
+	 * an empty path segment anywhere (`host//a/b`, `a/b//`), a trailing `/` on
+	 * shorthand text (`owner/name/`), a name that is only `.git` (`a/.git`),
+	 * and a name ending in more than one `.git` (`a/b.git.git`). One trailing
+	 * `.git` is still stripped, and so is ONE trailing `/` on a URL or scp form
+	 * (`https://github.com/a/b/`, `git@github.com:a/b.git/`), which git itself
+	 * accepts and a browser copy carries, and on scheme-less `host/path` text
+	 * (`example.com/a/b/`, `[::1]/a/b/`), the key's own spelling plus that
+	 * slash; a second is an empty segment. The `/` between the host and the
+	 * path is not an empty segment either (`https://host/a/b` and `host:/a/b`
+	 * are clean). Default `false`, which strips every leading and trailing `/`
+	 * and every trailing `.git`.
+	 */
+	readonly strict?: boolean;
+}
+
+/**
+ * Options for {@link GitRemote.parseIdentity}.
+ *
+ * @public
+ */
+export interface GitRemoteParseIdentityOptions extends GitRemoteIdentityOptions {
+	/**
+	 * The host a shorthand `owner/name` names, such as `github.com`. Without
+	 * it a shorthand gives `none`. It must be a valid identity host (no `/`,
+	 * whitespace, `@`, `?`, `#`, or unbracketed `:`); an invalid one makes
+	 * every shorthand give `none`. It is lowercased like any host.
+	 */
+	readonly defaultHost?: string;
+}
+
+/** Dies on a `minSegments` that is not a non-negative integer: bad wiring, never input. */
+const assertOptions = (options: GitRemoteIdentityOptions | undefined): void => {
+	const minSegments = options?.minSegments;
+	if (minSegments !== undefined && !(Number.isInteger(minSegments) && minSegments >= 0)) {
+		throw new RangeError(`GitRemote: minSegments must be a non-negative integer, got ${minSegments}`);
+	}
+};
+
+/**
+ * The identity of a host and a raw path under `options`. `trailingSlash` says
+ * `strict` forgives one trailing `/`: true for a URL or scp form and for
+ * scheme-less `host/path` text, false for shorthand. `segments`, when set, is the exact segment
+ * count a shorthand path must have.
+ */
+const identityOf = (
+	host: string,
+	rawPath: string,
+	options: GitRemoteIdentityOptions | undefined,
+	trailingSlash: boolean,
+	segments?: number,
+): Option.Option<GitRemoteIdentity> => {
 	if (!isIdentityHost(host)) return Option.none();
 	const canonical = canonicalHost(host);
-	const path = canonicalPath(rawPath, CASE_INSENSITIVE_HOSTS.has(canonical));
-	return path === undefined ? Option.none() : Option.some(GitRemoteIdentity.make(`${canonical}/${path}`));
+	const path = canonicalPath(
+		rawPath,
+		options?.foldCase === "always" || CASE_INSENSITIVE_HOSTS.has(canonical),
+		options?.strict === true,
+		trailingSlash,
+	);
+	if (path === undefined) return Option.none();
+	const count = path.split("/").length;
+	if ((segments !== undefined && count !== segments) || count < (options?.minSegments ?? 0)) {
+		return Option.none();
+	}
+	return Option.some(GitRemoteIdentity.make(`${canonical}/${path}`));
 };
+
+/**
+ * Whether the first segment of a scheme-less `host/path` reads as a host: it
+ * holds a `.`, a `:` or a bracket. Anything else is a shorthand owner.
+ */
+const looksLikeHost = (segment: string): boolean =>
+	segment.includes(".") || segment.includes(":") || segment.includes("[") || segment.includes("]");
+
+/** The identity of scheme-less text: `host/path`, or a shorthand path on `defaultHost`. */
+const schemelessIdentity = (
+	text: string,
+	options: GitRemoteParseIdentityOptions | undefined,
+): Option.Option<GitRemoteIdentity> => {
+	const slash = text.indexOf("/");
+	const first = slash === -1 ? text : text.slice(0, slash);
+	if (looksLikeHost(first)) {
+		// A host with no path (`example.com`) is none, never a shorthand.
+		return slash !== -1 && isIdentityHost(first) ? identityOf(first, text.slice(slash), options, true) : Option.none();
+	}
+	// A shorthand is exactly `owner/name`. A leading `/` is an absolute local path.
+	if (first === "" || options?.defaultHost === undefined) return Option.none();
+	return identityOf(options.defaultHost, text, options, false, 2);
+};
+
+/**
+ * Options for {@link GitRemote.sameLocal}.
+ *
+ * @public
+ */
+export interface GitRemoteLocalOptions {
+	/**
+	 * The directory a relative local path is resolved against: for a remote read
+	 * from a repository's config, that repository's working directory, which is
+	 * where git resolves it. Default: the process working directory, as
+	 * `Path.resolve` reads it; a relative `base` is resolved against it, and the
+	 * base itself is normalized lexically.
+	 */
+	readonly base?: string;
+}
+
+/**
+ * What `GitRemote.credentials` found in a remote address held as text: each
+ * position that can carry a credential, read before any of it is dropped.
+ *
+ * @public
+ */
+export interface GitRemoteCredentials {
+	/**
+	 * The user of a URL or scp form, verbatim (before a URL's password `:`).
+	 * Absent when the address names none. A token used as the user
+	 * (`https://ghp_x@github.com/...`) is here as written.
+	 */
+	readonly user?: string;
+	/**
+	 * Whether `user` is present and may be a secret: `true` for every scheme
+	 * but the ssh family, where the user is a login name (`git@github.com:o/n`,
+	 * `ssh://git@host/...`, `git+ssh://` and `ssh+git://`, the scheme compared
+	 * lowercased). On `https`, `http`, `git`, `file` or any other scheme a user
+	 * is how a token is written into a URL, so it counts.
+	 */
+	readonly userIsSecret: boolean;
+	/**
+	 * Whether a URL form's userinfo holds a `:`, so a password field, however
+	 * short (`https://u:@h/r` counts). `GitRemote.parse` never retains the
+	 * password itself; this is the only place its presence is reported.
+	 */
+	readonly hasPassword: boolean;
+	/** A URL form's query, between `?` and `#` (or the end), without the `?`; absent when there is no `?` before any `#`. */
+	readonly query?: string;
+	/** A URL form's fragment, after the first `#`, without it; absent when there is no `#`. */
+	readonly fragment?: string;
+	/**
+	 * Whether the address holds userinfo-shaped text git does not read as
+	 * userinfo, which `GitRemote.redact` masks anyway: git's reading of
+	 * `u:s3cret@host:repo` as host `u`, a mistyped URL (`https:/u:tok@h/r`,
+	 * `//u:tok@h/r`, `https::tok@h`), or text before a late `://` holding an
+	 * `@` (`u:pw@h://x`).
+	 */
+	readonly strayUserinfo: boolean;
+	/**
+	 * Whether any of the above is set: a secret-capable `user`, a password, a
+	 * query, a fragment, or stray userinfo. The question "may this address be
+	 * committed to a file" answers `false` exactly when this is `true`.
+	 */
+	readonly hasCredential: boolean;
+}
+
+/** The URL schemes whose user is a login name rather than a credential. Compared lowercased. */
+const SSH_SCHEMES: ReadonlySet<string> = new Set(["ssh", "git+ssh", "ssh+git"]);
+
+/** The query and fragment of a URL form's path: a `?` after the first `#` is part of the fragment. */
+const queryAndFragment = (path: string): { readonly query?: string; readonly fragment?: string } => {
+	const hash = path.indexOf("#");
+	const question = path.indexOf("?");
+	const hasQuery = question !== -1 && (hash === -1 || question < hash);
+	return {
+		...(hasQuery && { query: path.slice(question + 1, hash === -1 ? undefined : hash) }),
+		...(hash !== -1 && { fragment: path.slice(hash + 1) }),
+	};
+};
+
+/** The credentials of one address that is not a transport form, from its raw text and its parse. */
+const addressCredentials = (
+	raw: string,
+	address: GitRemoteUrl | GitRemoteScp | GitRemotePath,
+	separated: boolean,
+): GitRemoteCredentials => {
+	let user: string | undefined;
+	let userIsSecret = false;
+	let hasPassword = false;
+	let strayUserinfo: boolean;
+	let extra: { readonly query?: string; readonly fragment?: string } = {};
+	switch (address._tag) {
+		case "GitRemoteUrl": {
+			user = address.user;
+			userIsSecret = user !== undefined && !SSH_SCHEMES.has(address.scheme.toLowerCase());
+			// The parse split userinfo at the LAST `@` after `://`; its first `:` starts the dropped password.
+			const rest = raw.slice(raw.indexOf("://") + 3);
+			const at = rest.lastIndexOf("@");
+			hasPassword = at !== -1 && rest.slice(0, at).includes(":");
+			strayUserinfo = address.scheme.includes("@");
+			extra = queryAndFragment(address.path);
+			break;
+		}
+		case "GitRemoteScp":
+		case "GitRemotePath": {
+			user = address._tag === "GitRemoteScp" ? address.user : undefined;
+			// The same form-independent backstop `redact` applies, a transport's `::` standing in for the `:`.
+			strayUserinfo = separated ? maskUserinfoAnywhere(`:${raw}`) !== `:${raw}` : maskUserinfoAnywhere(raw) !== raw;
+			break;
+		}
+	}
+	return {
+		...(user !== undefined && { user }),
+		userIsSecret,
+		hasPassword,
+		...extra,
+		strayUserinfo,
+		hasCredential:
+			userIsSecret || hasPassword || extra.query !== undefined || extra.fragment !== undefined || strayUserinfo,
+	};
+};
+
+/** Whether `char` is one hexadecimal digit. */
+const isHexDigit = (char: string | undefined): boolean =>
+	char !== undefined && ((char >= "0" && char <= "9") || (char >= "a" && char <= "f") || (char >= "A" && char <= "F"));
+
+/**
+ * git's url_decode over a `file://` path: each `%HH` becomes its byte, a `%`
+ * not followed by two hex digits stays, and the bytes are read as UTF-8 (an
+ * invalid sequence becomes U+FFFD). Linear.
+ */
+const percentDecode = (text: string): string => {
+	if (!text.includes("%")) return text;
+	const encoder = new TextEncoder();
+	const bytes: Array<number> = [];
+	// A loop, not `push(...)`: spreading a long literal run would exceed the argument limit.
+	const pushLiteral = (literal: string): void => {
+		for (const byte of encoder.encode(literal)) bytes.push(byte);
+	};
+	let literalStart = 0;
+	for (let index = 0; index < text.length; index++) {
+		if (text[index] === "%" && isHexDigit(text[index + 1]) && isHexDigit(text[index + 2])) {
+			pushLiteral(text.slice(literalStart, index));
+			bytes.push(Number.parseInt(text.slice(index + 1, index + 3), 16));
+			index += 2;
+			literalStart = index + 1;
+		}
+	}
+	pushLiteral(text.slice(literalStart));
+	return new TextDecoder().decode(Uint8Array.from(bytes));
+};
+
+/**
+ * One whitespace- or quote-delimited token of free text, redacted: a URL (bare
+ * or behind `<transport>::`) that carries userinfo or a query goes through
+ * {@link GitRemote.redact}; anything else through the form-independent
+ * userinfo backstop, which leaves a token with no credential shape untouched.
+ */
+const redactToken = (token: string): string => {
+	const parsed = GitRemote.parse(token);
+	if (Option.isSome(parsed)) {
+		const remote = parsed.value;
+		const address = remote._tag === "GitRemoteTransport" ? remote.address : remote;
+		if (address._tag === "GitRemoteUrl" && (address.user !== undefined || address.path.includes("?"))) {
+			return GitRemote.format(GitRemote.redact(remote));
+		}
+	}
+	return maskUserinfoAnywhere(token);
+};
+
+/**
+ * The real path of `absolute`, or, when it does not exist, the real path of
+ * its nearest existing ancestor with the rest joined lexically. Fails only on a
+ * failure that is not `NotFound`.
+ */
+const realOrLexical = (
+	fs: FileSystem.FileSystem,
+	path: Path.Path,
+	absolute: string,
+): Effect.Effect<string, PlatformError.PlatformError> =>
+	fs.realPath(absolute).pipe(
+		Effect.catchIf(
+			(error) => error.reason._tag === "NotFound",
+			() => {
+				const parent = path.dirname(absolute);
+				return parent === absolute
+					? Effect.succeed(path.normalize(absolute))
+					: Effect.map(realOrLexical(fs, path, parent), (real) => path.join(real, path.basename(absolute)));
+			},
+		),
+	);
 
 /**
  * Git remote addresses: parse into verbatim parts, render back, redact for
@@ -531,6 +863,149 @@ export class GitRemote {
 	}
 
 	/**
+	 * Masks every credential in a remote address held as text, or in free text
+	 * that holds remote addresses (a log line, an error message, git's own
+	 * stderr), for logging.
+	 *
+	 * @remarks
+	 * The text is split on whitespace and quotes (`'`, `"`, a backtick), and each
+	 * token is redacted on its own; the delimiters are kept, so prose stays
+	 * readable. A token that parses as a URL (bare or behind `<transport>::`)
+	 * and carries userinfo or a query is rendered back through
+	 * {@link GitRemote.redact}: the password dropped, the user and the query
+	 * masked. Every other token goes through the same form-independent backstop
+	 * `redact` applies to the scp and path forms, so a mistyped credential URL
+	 * (`https:/u:tok@h/r`, `//u:tok@h/r`) is masked too. A token with no `@` and
+	 * no `?`, a credential-free URL and a plain `git@host:path` are untouched.
+	 *
+	 * The limits come from the tokenizing. A password holding a space or a quote
+	 * is split across tokens and only its first part is masked; a URL is written
+	 * with such characters percent-encoded, so a well-formed one never is.
+	 * Text glued to a URL's front (`(https://u:p@h/r)`) becomes part of its
+	 * scheme, which `redact` then masks as invalid: over-masked, never leaked.
+	 *
+	 * The same tokenizer and backstop scrub the stderr every `GitCommandError`
+	 * carries, so text redacted here reads like the package's own errors.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRemote } from "@effected/git";
+	 *
+	 * console.log(GitRemote.redactText("fetch https://u:s3cret@github.com/o/r.git?token=abc failed"));
+	 * // => fetch https://<redacted>@github.com/o/r.git?<redacted> failed
+	 * console.log(GitRemote.redactText("git@github.com:o/r.git"));
+	 * // => git@github.com:o/r.git
+	 * ```
+	 */
+	static redactText(text: string): string {
+		return text.includes("@") || text.includes("?") ? mapTextTokens(text, redactToken) : text;
+	}
+
+	/**
+	 * The filesystem path a local remote names, as git reads it: a path form's
+	 * path verbatim, or a `file://` URL's path percent-decoded. `none` for every
+	 * other remote, a transport form included.
+	 *
+	 * @remarks
+	 * git 2.56 reads `file://` URLs this way (probed): the scheme must be
+	 * lowercase `file` (`FILE://` is a remote helper's name to git), the host is
+	 * ignored (`file://anything/srv/r` opens `/srv/r`), and the path is
+	 * percent-decoded (`file:///srv/a%20b` opens `/srv/a b`). A `file://` URL
+	 * with no path gives `none`. The path is not resolved: a relative path form
+	 * stays relative, and nothing here touches the filesystem.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRemote } from "@effected/git";
+	 * import { Option } from "effect";
+	 *
+	 * Option.flatMap(GitRemote.parse("file:///srv/a%20b.git"), GitRemote.localPath);
+	 * // Option.some("/srv/a b.git")
+	 * Option.flatMap(GitRemote.parse("../sibling.git"), GitRemote.localPath);
+	 * // Option.some("../sibling.git")
+	 * Option.flatMap(GitRemote.parse("git@github.com:o/n.git"), GitRemote.localPath);
+	 * // Option.none()
+	 * ```
+	 */
+	static localPath(remote: GitRemoteForm): Option.Option<string> {
+		switch (remote._tag) {
+			case "GitRemotePath":
+				return Option.some(remote.path);
+			case "GitRemoteUrl":
+				return remote.scheme === "file" && remote.path !== "" ? Option.some(percentDecode(remote.path)) : Option.none();
+			default:
+				return Option.none();
+		}
+	}
+
+	/**
+	 * Whether two local remotes name one directory on disk: both have a
+	 * {@link GitRemote.localPath}, and the two resolve to one real path.
+	 *
+	 * @remarks
+	 * The local counterpart of {@link GitRemote.equals}, which answers `false`
+	 * for every local remote because spelling says nothing about which
+	 * directory a path names: `../r.git`, `/srv/r.git/` and `file:///srv/r.git`
+	 * can all be one repository, and `/link/r.git` can be `/srv/r.git` through
+	 * a symbolic link.
+	 *
+	 * Each path is made absolute against `options.base` (default: the process
+	 * working directory) and resolved with `FileSystem.realPath`, which follows
+	 * every link. A path that does not exist (a remote not created yet, a
+	 * dangling link) falls back to the real path of its nearest existing
+	 * ancestor with the missing rest joined lexically, so `..` in that rest is
+	 * collapsed by spelling, not through the filesystem. With nothing on disk
+	 * at all the comparison is purely lexical.
+	 *
+	 * `false`, without touching the filesystem, when either remote is not
+	 * local. It compares directories, not repositories: git also tries a
+	 * `.git` suffix when it opens a local path (`/srv/r` can open `/srv/r.git`),
+	 * and this does not, so `/srv/r` and `/srv/r.git` differ here. Case is
+	 * compared exactly, so on a case-insensitive filesystem two spellings that
+	 * differ only in case may differ here, as `realPath` reports them.
+	 *
+	 * Fails with the `PlatformError` of a resolution that fails for any reason
+	 * but `NotFound` (a permission refusal, a component that is a file).
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRemote } from "@effected/git";
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * const same = GitRemote.sameLocal(
+	 *   Option.getOrThrow(GitRemote.parse("file:///srv/r.git")),
+	 *   Option.getOrThrow(GitRemote.parse("../r.git")),
+	 *   { base: "/srv/work" },
+	 * ).pipe(Effect.provide(NodeServices.layer));
+	 * ```
+	 */
+	static readonly sameLocal: (
+		self: GitRemoteForm,
+		that: GitRemoteForm,
+		options?: GitRemoteLocalOptions,
+	) => Effect.Effect<boolean, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
+		"GitRemote.sameLocal",
+	)(function* (self: GitRemoteForm, that: GitRemoteForm, options?: GitRemoteLocalOptions) {
+		const left = GitRemote.localPath(self);
+		const right = GitRemote.localPath(that);
+		if (Option.isNone(left) || Option.isNone(right)) return false;
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		// A relative base is itself resolved against the process working directory.
+		const base = path.resolve(options?.base ?? ".");
+		// Joined by hand, not with `path.join`/`resolve`, which collapse `..`
+		// lexically: `realPath` must see `link/..` and resolve it physically.
+		const absolute = (local: string): string =>
+			path.isAbsolute(local) ? local : `${base.endsWith("/") ? base : `${base}/`}${local}`;
+		const real = yield* Effect.all([
+			realOrLexical(fs, path, absolute(left.value)),
+			realOrLexical(fs, path, absolute(right.value)),
+		]);
+		return real[0] === real[1];
+	});
+
+	/**
 	 * The repository path a remote names: the path with, in order, a URL's
 	 * leading `/`, one trailing `/` and one trailing `.git` removed. `o/n` for
 	 * both `https://github.com/o/n.git/` and `git@host:o/n.git`; a path-form
@@ -574,9 +1049,13 @@ export class GitRemote {
 	 *   Dropping the user (`git@`, a token) also keeps credentials out of the
 	 *   key.
 	 * - **Path.** Leading `/`s are stripped, then trailing `/`s and `.git`
-	 *   suffixes until neither is left. The path is lowercased only on
-	 *   `github.com`, `gitlab.com` and `bitbucket.org`, which route paths
-	 *   case-insensitively. Every other host keeps the path's case exactly.
+	 *   suffixes until neither is left. Stripping every `.git`, not just one, is
+	 *   deliberate: it keeps a key a fixed point, since a key `h/b.git` fed back
+	 *   in would lose its `.git` again. `strict: true` refuses such text
+	 *   instead (see `GitRemoteIdentityOptions.strict`). By default the path is lowercased
+	 *   only on `github.com`, `gitlab.com` and `bitbucket.org`, which route
+	 *   paths case-insensitively, and every other host keeps the path's case
+	 *   exactly; `foldCase: "always"` lowercases it on every host.
 	 *   Percent-encoding is not decoded.
 	 * - **Transport.** A transport form answers for its address.
 	 *
@@ -591,14 +1070,26 @@ export class GitRemote {
 	 * - a path form, or a URL whose scheme is not on the list;
 	 * - an empty host, or a host holding `/`, an unbracketed `:`, or a bracket
 	 *   other than an outer `[...]` pair;
+	 * - an unbracketed host with an empty dot-separated label (`.`, `a..b`,
+	 *   `.x.com`, `x.com.`), so every key a URL gives feeds back into
+	 *   {@link GitRemote.parseIdentity} as the same key;
 	 * - a host or path holding whitespace, a control character, `?`, `#` or `@`,
 	 *   so a query, a fragment or an scp form's password text (git reads
 	 *   `u:s3cret@h:r` as host `u`, path `s3cret@h:r`) never reaches the key;
 	 * - a path that is empty, or has an empty, `.` or `..` segment once
-	 *   stripped.
+	 *   stripped;
+	 * - a path with fewer segments than `minSegments`;
+	 * - under `strict`, a path with an empty segment (`//` anywhere, or more
+	 *   than one trailing `/`), a name that is only `.git`, or a name ending in
+	 *   more than one `.git`; one trailing `/` is accepted on these forms.
+	 *
+	 * With neither option set the result is what it has always been.
 	 *
 	 * The key is idempotent. `https://<key>` and the scp form `<host>:<path>`
-	 * both give the key back.
+	 * both give the key back under the same options.
+	 *
+	 * A form only: shorthand (`owner/name`) and scheme-less `host/path` text,
+	 * which git reads as local paths, take {@link GitRemote.parseIdentity}.
 	 *
 	 * @example
 	 * ```ts
@@ -611,19 +1102,188 @@ export class GitRemote {
 	 * // Option.some("git.example.com/Team/Repo")
 	 * ```
 	 */
-	static identity(remote: GitRemoteForm): Option.Option<GitRemoteIdentity> {
+	static identity(remote: GitRemoteForm, options?: GitRemoteIdentityOptions): Option.Option<GitRemoteIdentity> {
+		assertOptions(options);
 		const address = remote._tag === "GitRemoteTransport" ? remote.address : remote;
 		switch (address._tag) {
 			case "GitRemoteUrl":
 				return IDENTITY_SCHEMES.has(address.scheme.toLowerCase())
-					? identityOf(address.host, address.path)
+					? identityOf(address.host, address.path, options, true)
 					: Option.none();
 			case "GitRemoteScp":
-				return identityOf(address.host, address.path);
+				return identityOf(address.host, address.path, options, true);
 			case "GitRemotePath":
 				return Option.none();
 		}
 	}
+
+	/**
+	 * The canonical key of the repository a piece of text names: a git remote,
+	 * or one of the two forms a repository is written in config files that git
+	 * itself does not accept as a network remote.
+	 *
+	 * @remarks
+	 * Three readings, in order:
+	 *
+	 * 1. **Bracketed scheme-less.** Text starting `[...]/` is a bracketed host
+	 *    and a path (`[::1]/a/b`), the form an IPv6 key has. git would read it
+	 *    as an scp form with a mangled host.
+	 * 2. **A git remote.** Anything {@link GitRemote.parse} reads as a URL, scp
+	 *    or transport form gives exactly what {@link GitRemote.identity} gives
+	 *    for it, with the same `foldCase`.
+	 * 3. **Scheme-less text** — what `parse` reads as a path form. The first
+	 *    `/`-separated segment decides: one holding a `.`, a `:` or a bracket is
+	 *    a host (`github.com/o/n`, `example.com/g/r`); anything else is shorthand
+	 *    on `defaultHost`, and shorthand means exactly `owner/name`: two segments
+	 *    once stripped, so `a`, `a/b/c` and `localhost/o/n` give `none`. Without
+	 *    a `defaultHost` every shorthand gives `none`. A host-looking segment that
+	 *    is not a clean host (`.`, `..`, `a..b`, or one holding a forbidden
+	 *    character) gives `none`; it never falls back to shorthand. Text
+	 *    starting with `/` is a local path and gives `none`.
+	 *
+	 * The rule has a known blind spot: a dotless host (`localhost`, an intranet
+	 * name) written scheme-less reads as a shorthand owner, so `localhost/o`
+	 * with `defaultHost: "github.com"` is `github.com/localhost/o` (and
+	 * `localhost/o/n` is `none`). Write such a host as a URL.
+	 *
+	 * Every rule of {@link GitRemote.identity} applies to the host and path of
+	 * every reading: lowercased host, `www.` dropped before a known forge,
+	 * stripped `/`s and `.git` suffixes, `minSegments`, `strict`, and `none` for
+	 * whitespace, a control character, `?`, `#`, `@`, or an empty, `.` or `..`
+	 * segment. The input is not trimmed. Under `strict`, one trailing `/` is
+	 * forgiven on a git remote (reading 2, `https://github.com/a/b/`) and on
+	 * scheme-less `host/path` text (readings 1 and 3, `example.com/a/b/`,
+	 * `[::1]/a/b/`), never on shorthand (`owner/name/`), and never a second one.
+	 *
+	 * Round trip: for a key whose host holds a `.` or is bracketed,
+	 * `parseIdentity(key, options)` gives the key back under the same options.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRemote } from "@effected/git";
+	 *
+	 * GitRemote.parseIdentity("Owner/Name", { defaultHost: "github.com" });
+	 * // Option.some("github.com/owner/name")
+	 * GitRemote.parseIdentity("a/b/c", { defaultHost: "github.com" });
+	 * // Option.none()
+	 * GitRemote.parseIdentity("owner/name/", { defaultHost: "github.com", strict: true });
+	 * // Option.none()
+	 * GitRemote.parseIdentity("https://github.com/Owner/Name/", { strict: true });
+	 * // Option.some("github.com/owner/name")
+	 * GitRemote.parseIdentity("example.com/Foo/Bar", { foldCase: "always" });
+	 * // Option.some("example.com/foo/bar")
+	 * GitRemote.parseIdentity("https://Example.com/Foo/Bar.git");
+	 * // Option.some("example.com/Foo/Bar")
+	 * ```
+	 */
+	static parseIdentity(text: string, options?: GitRemoteParseIdentityOptions): Option.Option<GitRemoteIdentity> {
+		assertOptions(options);
+		if (text.startsWith("[")) {
+			const close = text.indexOf("]");
+			if (close !== -1 && text[close + 1] === "/") {
+				return isIdentityHost(text.slice(0, close + 1))
+					? identityOf(text.slice(0, close + 1), text.slice(close + 1), options, true)
+					: Option.none();
+			}
+		}
+		const form = GitRemote.parse(text);
+		if (Option.isNone(form)) return Option.none();
+		return form.value._tag === "GitRemotePath"
+			? schemelessIdentity(text, options)
+			: GitRemote.identity(form.value, options);
+	}
+
+	/**
+	 * Every position of a remote address, held as text, that can carry a
+	 * credential, as a {@link GitRemoteCredentials}: the user and whether it
+	 * may be a secret for the scheme, whether a password is present (which
+	 * {@link GitRemote.parse} drops), a URL's query and fragment, and
+	 * userinfo-shaped text git does not read as userinfo. `hasCredential` sums
+	 * them up.
+	 *
+	 * @remarks
+	 * Text, not a parsed form, because the form has already lost the password.
+	 * Pure and total: blank text carries nothing. The input is not trimmed, as
+	 * for `parse`. A transport form answers for its address.
+	 *
+	 * The ssh-family rule exists because `git@github.com:o/n` is how every ssh
+	 * remote is written: refusing it as a credential would refuse every ssh
+	 * address. A password on an ssh URL still counts. An scp or path form has
+	 * no query or fragment: git reads `?` and `#` there literally.
+	 *
+	 * The check a tool needs before committing a remote to a file is
+	 * `hasCredential`; comparing `format(parse(text))` with the text catches a
+	 * password only.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRemote } from "@effected/git";
+	 *
+	 * console.log(GitRemote.credentials("git@github.com:o/n.git").hasCredential);
+	 * // => false
+	 * console.log(GitRemote.credentials("https://x-access-token:ghs_1@github.com/o/n").hasPassword);
+	 * // => true
+	 * console.log(GitRemote.credentials("https://github.com/o/n.git?token=abc").query);
+	 * // => token=abc
+	 * ```
+	 */
+	static credentials(text: string): GitRemoteCredentials {
+		const form = GitRemote.parse(text);
+		if (Option.isNone(form)) {
+			return { userIsSecret: false, hasPassword: false, strayUserinfo: false, hasCredential: false };
+		}
+		const remote = form.value;
+		return remote._tag === "GitRemoteTransport"
+			? addressCredentials(text.slice(remote.transport.length + 2), remote.address, true)
+			: addressCredentials(text, remote, false);
+	}
+
+	/**
+	 * Whether two remote addresses, held as text, name one repository: both
+	 * have a {@link GitRemote.parseIdentity} under `options` and the two keys
+	 * are equal. `https://h/o/n`, `https://h/o/n.git`, `git@h:o/n` and
+	 * `ssh://git@h:2222/o/n/` are one repository; with
+	 * `defaultHost: "github.com"`, so is the shorthand `o/n` of
+	 * `git@github.com:o/n`.
+	 *
+	 * @remarks
+	 * The text counterpart of {@link GitRemote.equals}, for a rule such as
+	 * "origin must be the configured repository", where the configured value is
+	 * text and may be shorthand. Every rule of `parseIdentity` applies to both
+	 * sides under the same `options`: the host lowercased, `www.` dropped
+	 * before a known forge, the path folded on `github.com`, `gitlab.com` and
+	 * `bitbucket.org`, the port and user dropped, and `strict` refusing
+	 * decorated text.
+	 *
+	 * A local remote (a path, a `file://` URL, `../r.git`) has no identity, so
+	 * it is the same as nothing, itself included: whether two local paths name
+	 * one directory needs the filesystem, and is {@link GitRemote.sameLocal}'s
+	 * question. Text that is blank, or shorthand with no `defaultHost`, is the
+	 * same as nothing too.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRemote } from "@effected/git";
+	 *
+	 * console.log(GitRemote.sameRepository("https://github.com/o/n", "git@github.com:O/N.git"));
+	 * // => true
+	 * console.log(GitRemote.sameRepository("o/n", "https://github.com/o/n.git", { defaultHost: "github.com" }));
+	 * // => true
+	 * console.log(GitRemote.sameRepository("/srv/r.git", "/srv/r.git"));
+	 * // => false
+	 * ```
+	 */
+	static readonly sameRepository: {
+		(that: string, options?: GitRemoteParseIdentityOptions): (self: string) => boolean;
+		(self: string, that: string, options?: GitRemoteParseIdentityOptions): boolean;
+	} = dual(
+		(args) => typeof args[1] === "string",
+		(self: string, that: string, options?: GitRemoteParseIdentityOptions): boolean => {
+			const left = GitRemote.parseIdentity(self, options);
+			const right = GitRemote.parseIdentity(that, options);
+			return Option.isSome(left) && Option.isSome(right) && left.value === right.value;
+		},
+	);
 
 	/**
 	 * Whether two remotes name one repository: both have a
@@ -632,8 +1292,9 @@ export class GitRemote {
 	 * @remarks
 	 * This is not an equivalence relation. A remote with no identity (a local
 	 * path, a `file://` URL) equals nothing, not even itself, because nothing
-	 * says which repository it names. To compare two local paths, compare the
-	 * repositories themselves with `Git.treeIdentity`.
+	 * says which repository it names. To compare two local paths by the
+	 * directory they name, use {@link GitRemote.sameLocal}; to compare the
+	 * repositories themselves, `Git.treeIdentity`.
 	 */
 	static readonly equals: {
 		(that: GitRemoteForm): (self: GitRemoteForm) => boolean;

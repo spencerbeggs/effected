@@ -26,6 +26,13 @@ A contract core declares is required in `R`, never re-declared. Settle whether
 a name exists with
 [effect-v4-source-lookup](../effect-v4-source-lookup/SKILL.md).
 
+**A service tag is itself an Effect: `yield* Git`, never `Git.asEffect()`.**
+`Context.Service` keys have no `.asEffect()` (that method belongs to
+`Effectable` classes). Calling it reports TS2339 on the tag, and the value
+yielded from it loses its type, so the errors that follow read as opaque
+`unknown` or `any` inference far from the call. `yield* FileSystem.FileSystem`
+is the whole spelling.
+
 ## One service form: `Context.Service`
 
 `Context.Tag`, `Context.GenericTag`, `Effect.Tag`, and `Effect.Service` are

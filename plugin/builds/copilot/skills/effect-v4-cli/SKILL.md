@@ -149,9 +149,10 @@ exist.
 - [gotchas.md](./references/gotchas.md) — seven traps that pass a type-check and a casual run: `Command.provide`'s build order, `Flag.File`'s parse-time existence check, positional binding order, `decodeUnknownSync`'s defect, the exit-code marker, `Argument.Path`/`Flag.Path` resolution, and the on-by-default global flags. Load when: a handler isn't seeing the value you expect, or an exit code doesn't match what the handler did.
 - [recipes.md](./references/recipes.md) — patterns the kit deliberately does not package: the main-assembly file layout, the version constant and the carrier on `--version`, the JSON failure tap, reading stdin safely, process confinement, and an injectable clock. Load when: wiring up a new CLI front end from scratch.
 
-Anchors in this skill and its references cite the vendored tag at
-`.repos/effect/packages/effect/src/`; a consumer without that tree searches
-`node_modules/effect/src` by symbol name instead of by line number.
+Anchors in this skill and its references cite Effect's
+`packages/effect/src/` at the vendored tag. Resolve the source tree through the
+`effect-v4-source-lookup` ladder, and search by symbol name rather than line
+number when it lands on `node_modules/effect/src`.
 
 ## Related skills
 

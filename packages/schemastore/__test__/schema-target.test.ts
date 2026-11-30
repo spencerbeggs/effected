@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result, Schema } from "effect";
-import { SchemaTarget, SchemaVersioning } from "../src/index.js";
+import { DriftPolicy, SchemaTarget, SchemaVersioning } from "../src/index.js";
 
 const Config = Schema.Struct({ name: Schema.String });
 
@@ -99,22 +99,30 @@ describe("SchemaTarget", () => {
 	});
 });
 
-describe("published", () => {
-	it("defaults to false", () => {
+describe("changes", () => {
+	it("defaults to the semantic rules", () => {
 		const target = SchemaTarget.make({ schema: Config, $id: "https://x/a.json", path: "a.json" });
-		assert.strictEqual(target.published, false);
+		assert.deepStrictEqual(target.changes, DriftPolicy.presets.semantic);
 	});
 
-	it("carries an explicit true", () => {
-		const target = SchemaTarget.make({
+	it("resolves a preset name or spelled-out rules", () => {
+		const strict = SchemaTarget.make({
 			schema: Config,
 			$id: "https://x/a-1.2.json",
 			name: "a",
 			version: "1.2",
 			path: "a-1.2.json",
-			published: true,
+			changes: "strict",
 		});
-		assert.strictEqual(target.published, true);
+		assert.deepStrictEqual(strict.changes, DriftPolicy.presets.strict);
+		const spelled = SchemaTarget.make({
+			schema: Config,
+			$id: "https://x/a.json",
+			path: "a.json",
+			changes: { annotations: { removed: "refuse" } },
+		});
+		assert.strictEqual(spelled.changes.annotations.removed, "refuse");
+		assert.strictEqual(spelled.changes.contract, "bump");
 	});
 });
 

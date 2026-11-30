@@ -21,6 +21,7 @@ The main entry imports nothing from `node:*`; only the `./node-sync` subpath doe
 - **`MemoryFileSystem.layerWithPath(seed?, options?)`** — `layerWith` with core's `Path.layer` merged in (`FileSystem | MemoryFileSystemVolume | Path`).
 - **`MemoryFileSystem.makeHandle(seed?, options?)`** (`Effect`) / **`makeSync(seed?, options?)`** (synchronous; throws node-shaped errors) — a `MemoryFileSystemHandle`: `fileSystem`, `volume`, a `layer` pinned to that one volume (`FileSystem | MemoryFileSystemVolume | Path`, stable across provides), `sync` and `promises` ports, `root`, `withFaults({ sync?, promises? })`, `emit(path, event)` and `watcherCount()` for driving watch events, and setup mutators `write`/`mkdir`/`remove`/`symlink`.
 - **`MemoryFileSystem.makeFaulty(base, faults)` / `layerFaulty(faults)`** — delegate-by-default fault injection over ANY `FileSystem`; `layerFaulty` leaves `FileSystem` in `R`.
+- **`MemoryFileSystem.makeSpied(base, spies)` / `layerSpied(spies)`** — the same wrapping for spies alone: every call delegates, the spies only observe.
 
 `options` is `{ root?, caseSensitive?, faults?, spies?, watchEvents? }`:
 
@@ -31,6 +32,23 @@ The main entry imports nothing from `node:*`; only the `./node-sync` subpath doe
 - `watchEvents` — `"automatic"` (default) or `"manual"`, which stops mutations from publishing watch events so only `handle.emit` delivers them.
 
 **Every memory layer publishes `MemoryFileSystem.Volume`** beside `FileSystem`; `yield* MemoryFileSystem.Volume` resolves the synchronous, live, **literal** view (`snapshot`, `text`, `bytes`, `has`, `paths`, `readDirectory`, `isDirectory`, `mtime`, `readLink`, `lstat`). Literal means a link is never followed, not even mid-path; absence is `undefined`, never `""`, `[]` or `0`.
+
+## Spies, recorder and spiesWith
+
+- **`MemoryFileSystem.recorder({ onCall? })`** → `MemoryFileSystemRecorder`: a spy on every `FileSystem` member that appends one `MemoryFileSystemCall` (`{ method, args, paths }`, narrowing on `method`) per execution. Read `calls` (a copy, oldest first), `paths(...methods)` (the path arguments, from every member or the ones named) and `clear()`; hand `spies` to `options.spies`, `makeSpied` or `layerSpied`. It records over any `FileSystem`, the node adapter included. `onCall` runs on each call before it is appended, so a test can change the disk at a chosen call and still read the full trace afterwards.
+- **`MemoryFileSystem.spiesWith(onCall)`** → `MemoryFileSystemSpies`: a complete, typed spy record that runs one `MemoryFileSystemOnCall` callback, `(method, paths, args) => void`, on every member — the hook without the trace, and no hand-built record or cast. `paths` is exactly what the recorder would record for that call, as the caller spelled it; `args` is untyped per member (read typed arguments from a recorder's `calls`). The member list is the recorder's own, so neither can miss a member. To hook and record at once, pass `{ onCall }` to `recorder` instead.
+
+```ts
+let realPaths = 0;
+const spies = MemoryFileSystem.spiesWith((method, paths) => {
+  if (method === "realPath" && ++realPaths === 3) {
+    // swap paths[0] for a link before the third realPath runs
+  }
+});
+const Hooked = MemoryFileSystem.layerSpied(spies);
+```
+
+Like every spy, `onCall` runs per execution and before the member's fault; its return is ignored and a throw is not swallowed.
 
 ## Ports
 

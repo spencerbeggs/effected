@@ -9,6 +9,7 @@ import {
 	floorFile,
 	planFloors,
 	renderFloorChangeset,
+	upToDateMessage,
 } from "../lib/scripts/breaking-floors.js";
 
 const roots: string[] = [];
@@ -182,5 +183,24 @@ describe("breaking floors", () => {
 		});
 		assert.strictEqual(text.split("\n").filter((line) => line.startsWith("- ")).length, 2);
 		assert.include(text, "To upgrade, move `a` to 0.2.0, `b` to 0.4.0 in the same install as this release.");
+	});
+});
+
+describe("what a run with nothing to change says (#1487)", () => {
+	// The message names files, not causes.
+	const raise = (name: string) => ({ name, required: "minor" as const, causes: [] });
+
+	it("says no release crosses a floor only when none does", () => {
+		assert.strictEqual(upToDateMessage([], "write"), "No release crosses a breaking floor; nothing written.\n");
+		assert.strictEqual(upToDateMessage([], "check"), "No release crosses a breaking floor.\n");
+	});
+
+	it("names the pending floor files as current when they already hold every raise", () => {
+		const text = upToDateMessage([raise("@scope/app"), raise("@scope/xdg")], "write");
+		assert.isTrue(text.startsWith("2 breaking-floor files are current; nothing written:\n"), text);
+		assert.include(text, `(.changeset/${floorFile("@scope/app")})`);
+		assert.include(text, `(.changeset/${floorFile("@scope/xdg")})`);
+		assert.notInclude(text, "No release crosses");
+		assert.isTrue(upToDateMessage([raise("@scope/app")], "check").startsWith("1 breaking-floor file is current:\n"));
 	});
 });

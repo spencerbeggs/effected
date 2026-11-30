@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T07:18:55Z
+  at: 2026-11-29T16:06:36Z
 x-okfit-integrity:
   generated:
-    body: a2ecbcd2143b5d2a
+    body: e83c7b0b2bc5e92a
 ---
 
 # @effected/memfs
@@ -133,6 +133,17 @@ Nine constructors, all in the main entry:
   of assertions runs over the volume or the disk. The recorder's path table and
   `wrapFaulty`'s member objects are complete mapped types: a `FileSystem`
   member core adds later fails typecheck instead of passing through unseen.
+- `spiesWith(onCall)` — a complete `MemoryFileSystemSpies` with one spy per
+  member, each calling `onCall(method, paths, args)`, so a hook that changes
+  the disk at a chosen call needs no cast or borrowed key list (#1481).
+  `recorder({ onCall })` runs the same callback before each call is recorded.
+  Both are built on one internal `makeSpiesWith` over the recorder's path
+  table, so they cannot disagree on which members they spy or which paths
+  they report. `args` is `ReadonlyArray<unknown>`: a tuple union narrowing
+  on `method` makes TypeScript reject callbacks with fewer than three
+  parameters; `recorder.calls` narrows instead. Stacked spy layers see
+  derived members differently: an outer `layerSpied` sees `glob`, a spy on
+  the inner volume only the `readDirectoryEntries` it becomes.
 
 `options` is `{ root?, caseSensitive?, faults?, spies?, watchEvents? }`. `root` is a lexical
 **join base, not a jail**: a seed key joins it as `path.posix.join` does,

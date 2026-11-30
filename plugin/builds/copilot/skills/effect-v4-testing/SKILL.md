@@ -41,6 +41,8 @@ index:
 | `FileSystem` | `MemoryFileSystem.layerWith(seed)` — never `FileSystem.layerNoop` or a `node:fs` stub | `@effected/memfs` ([memfs](./references/memfs.md)) |
 | `Path` | `Path.layer` (POSIX) | `effect` |
 | `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }` | `@effected/commands` |
+| the processes git starts itself (hooks, helpers, submodules), which no spawner double sees | `GitFixture.recordSpawns(effect, { config })` over git's trace2 stream (`GIT_TRACE2_EVENT`) ([false-greens](./references/false-greens.md)) | `@effected/git/testing` |
+| real `git` against local repositories, kept off the network | `GitFixture.layer` beside `Git.layer`: an isolated environment that allows only the `file` transport (`GIT_ALLOW_PROTOCOL=file`), so a remote derived by mistake fails `transport 'https' not allowed` instead of reaching a real host; widen it for one loopback suite with `GitFixture.runOptionsWith({ allowProtocol: ["file", "http"] })` | `@effected/git/testing` |
 | `HttpClient` | `HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body))))` in a `Layer.succeed(HttpClient.HttpClient, …)` | `effect/http` |
 | `Config` reads | `ConfigProvider.fromUnknown({ KEY: "value" })` — never `process.env` ([env-seam](./references/env-seam.md)) | `effect` |
 | `Clock`, `Schedule`, timeouts | `TestClock` (already installed by `it.effect`) | `effect/testing` |
@@ -150,6 +152,9 @@ splits them) — typed `NotFound`, silent success (`exists` → `false`), and
   that runs a third-party engine reading `node:fs` itself.
 - **Every `Effect.provide` of a memfs layer re-seeds a fresh volume**, so assert
   inside the one provide or provide a pinned `handle.layer`.
+- **A layer that resolves `FileSystem` when it is built (`Git.layer`) ignores a
+  memfs layer provided around a later call**: build it over the volume,
+  `Git.layer.pipe(Layer.provide(Layer.mergeAll(spawner.layer, handle.layer)))`.
 - **A service on `@effected/store` is tested over its real implementation** via
   a `layerMemory()` factory over `Store.layerTest`; an app on `@effected/app`
   over `AppTest.layer(options)`.
@@ -274,7 +279,7 @@ subprocess with a hard timeout); a stray `process.exitCode` failing the vitest
 **both sides** of a comparison; an `Effect.timeout` guard inert under
 `it.effect` until `TestClock.adjust` passes it, and losing to vitest's default
 under a real clock at 5 s or more; a forked fiber's failure never observed
-unless joined.
+unless joined; a spawner double that cannot see the processes git starts itself.
 
 **Test the sync facade over the same fixture as the Effect form.** A `*Sync`
 function or a `parseResult` beside an `Effect` one is a separate code path, and
@@ -314,7 +319,7 @@ consuming tool calls returns nothing.
 - [property-testing.md](./references/property-testing.md) — `it.effect.prop` and `it.prop`, the `arbitrary` options bag, and the fix for each generator trap. Load when: writing or debugging a property test.
 - [testclock.md](./references/testclock.md) — the hang, `it.live` for real I/O, the epoch start, and driving the clock. Load when: the code under test sleeps, retries, times out, polls or reads the time, or a test hangs for exactly the timeout.
 - [test-console.md](./references/test-console.md) — why `Effect.log*` lands in `TestConsole`, and the immune emit paths. Load when: asserting on console or log output, or a "no output" test passes too easily.
-- [mutation-testing.md](./references/mutation-testing.md) — the mutate-the-edges discipline, sweeping many mutants, the unfalsifiable rule, firing controls, reading a run, and `satisfies` exhaustiveness. Load when: claiming a suite proves a property, or a search came back empty.
+- [mutation-testing.md](./references/mutation-testing.md) — the mutate-the-edges discipline, sweeping many mutants (a `sed` mutant that matched nothing, a zsh loop over `$VAR` that ran once), the unfalsifiable rule, firing controls, reading a run, and `satisfies` exhaustiveness. Load when: claiming a suite proves a property, or a search came back empty.
 - [structural-checks.md](./references/structural-checks.md) — the direction rule, the three false passes of an include check, comment strippers and their own test. Load when: asserting over source text, imports or exports.
 - [running-the-suite.md](./references/running-the-suite.md) — zero-collection, running from the root, the setup-path `ERR_LOAD_URL`, stale `dist` after a skipped `globalSetup`, and probes that write no file. Load when: a run says `0/0`, its exit code disagrees with its summary, or a test ignores an edit to built output.
 - [false-greens.md](./references/false-greens.md) — every false green above with its probe, plus fake `fetch` bodies, `assert.doesNotThrow`'s arguments, control characters, case folding, links to directories and credential walks. Load when: a green run surprises you, or before testing a `PubSub`, a timeout, a forked fiber, a spy or a concurrency window.

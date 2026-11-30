@@ -193,8 +193,8 @@ const describeImportFailure = (cause: unknown): string => {
 // `defineConfig` validates every field it can check by shape, but a
 // hand-rolled module can forge the brand directly, skipping `defineConfig`
 // entirely. The loader re-checks every field the pipeline and the drift
-// policy dereference — `onDrift` and each schema's `drift` included, since a
-// missing or bogus value there would quietly switch the drift gate off. A v4
+// policy dereference — `onDrift` and each target's `changes` rules included,
+// since a missing or bogus value there would quietly switch the drift gate off. A v4
 // Schema value is callable (`typeof` says "function"), hence the
 // `Schema.isSchema` declaration rather than an object check.
 //
@@ -216,12 +216,18 @@ const ForgedConfigShape = Schema.Struct({
 				schema: Schema.declare(Schema.isSchema, { expected: "an Effect Schema" }),
 				$id: Schema.String,
 				path: Schema.String,
-				published: Schema.Boolean,
+				changes: Schema.Struct({
+					annotations: Schema.Struct({
+						added: Schema.Literals(["write", "bump", "refuse"]),
+						changed: Schema.Literals(["write", "bump", "refuse"]),
+						removed: Schema.Literals(["write", "bump", "refuse"]),
+					}),
+					contract: Schema.Literals(["write", "bump", "refuse"]),
+				}),
 			}),
 			frozen: Schema.Array(
 				Schema.Struct({ version: Schema.String, path: Schema.String, $id: Schema.String, url: Schema.String }),
 			),
-			drift: Schema.Literals(["strict", "semantic", "allow"]),
 			// `optionalKey`, deliberately: a PRESENT `catalog: undefined` is
 			// rejected along with every other non-entry value. `defineConfig`
 			// never produces one, so only a forged config can.

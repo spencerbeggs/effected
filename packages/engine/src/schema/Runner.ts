@@ -6,7 +6,7 @@
 // the library lacks (per schema, or forced by a flag over every schema at
 // once), and only when nothing is refused does `SchemaPipeline.run` write.
 // The tool owns the drift policy, so the library's own contract guard is
-// switched off (`contractChanges: "allow"`) — the two must never both hold a
+// switched off (`drift: "report"`) — the two must never both hold a
 // write. Every catalog entry the config declares lands in ONE slice file,
 // `<catalogDir>/<name>.json`, and the merged `catalog.json` beside
 // `catalogDir` is the union of every slice there; both are compared
@@ -15,7 +15,8 @@
 import { AtomicFile } from "@effected/files";
 import type {
 	CanonicalJsonError,
-	DriftTolerance,
+	ChangeAction,
+	ChangeRules,
 	DriftVerdict,
 	OnDrift,
 	PipelineResult,
@@ -32,6 +33,7 @@ import {
 	CanonicalJson,
 	CatalogEntry,
 	DriftPolicy,
+	DocumentDiff as KeywordDiff,
 	SchemaFileWriteError,
 	SchemaPipeline,
 	SchemaVersioning,
@@ -42,7 +44,7 @@ import { Effect, FileSystem, Option, Order, Path, Predicate, Result, Schema } fr
 import type { LoadedConfig } from "./ConfigLoader.js";
 import { ConfigLoader } from "./ConfigLoader.js";
 import { decodeJson, flattenSchemaError } from "./internal/decode.js";
-import type { CatalogConflict, InvalidSlice, SchemaOutcome } from "./RunReport.js";
+import type { CatalogConflict, InvalidSlice, RunOverride, SchemaOutcome } from "./RunReport.js";
 import {
 	CatalogReport,
 	CatalogSliceReport,
@@ -176,7 +178,9 @@ export interface SchemaChecked {
 	readonly name: string;
 	/** What differs between the on-disk document and the generated one. */
 	readonly change: WriteChange;
-	/** The drift policy's verdict under the tolerance applied to this schema. */
+	/** What the rules applied to this schema call for. */
+	readonly action: ChangeAction;
+	/** `"drift"` exactly when `action` is not `"write"`. */
 	readonly verdict: DriftVerdict;
 	/** Whether this schema's findings block a build. */
 	readonly blocked: boolean;
@@ -193,8 +197,8 @@ export interface RunOptions {
 	readonly configPath: string;
 	/** What a build does when it finds drift. */
 	readonly onDrift: OnDrift;
-	/** Present only when a flag forced one tolerance over every schema's own. */
-	readonly policy?: DriftTolerance;
+	/** Present only when a flag overrode every schema's own rules. */
+	readonly override?: RunOverride;
 	/** Told as each schema's check finishes, before the next one starts. */
 	readonly onChecked?: (checked: SchemaChecked) => Effect.Effect<void>;
 	/**
@@ -206,7 +210,7 @@ export interface RunOptions {
 
 // The tool owns the drift policy: the library's version guard is off so the
 // two never disagree about the same target.
-const basePipelineOptions = { contractChanges: "allow" } as const;
+const basePipelineOptions = { drift: "report" } as const;
 
 // Text on disk that does not parse is not a catalog array, so there is
 // nothing it can be content-equal to: it differs, and a build repairs it.
@@ -299,6 +303,20 @@ const documentDiff = (path: string, generated: string, existing: string | undefi
 		unified: LineDiff.unified(hunks, { before: existing === undefined ? "/dev/null" : path, after: path }),
 	});
 };
+
+// The keyword-level differences behind a classified change, by the same walk
+// that classified it. Absent for a created document (there is no predecessor)
+// and when either side does not parse, which classifies as `contract` with
+// nothing structural to name.
+const keywordChanges = (change: WriteChange, generated: string, existing: string | undefined) =>
+	(change !== "annotations" && change !== "contract") || existing === undefined
+		? undefined
+		: Option.getOrUndefined(KeywordDiff.changesOfText(existing, generated));
+
+// The rules one schema is held to this run: a flag's preset in place of its
+// own, then a flag's `allow` over either.
+const effectiveRules = (own: ChangeRules, override: RunOverride | undefined): ChangeRules =>
+	DriftPolicy.allow(override?.drift !== undefined ? DriftPolicy.presets[override.drift] : own, override?.allow ?? []);
 
 const CatalogEntries = Schema.Array(CatalogEntry);
 
@@ -705,17 +723,36 @@ export class Runner {
 		for (const schema of config.schemas) {
 			const target = schema.target;
 			const check = yield* SchemaPipeline.checkOne(target, pipelineOptions);
-			const policy = options.policy ?? schema.drift;
-			const verdict = DriftPolicy.classify({ published: target.published, change: check.change }, policy);
-			// A prerelease label declares its own instability: `next` would answer
-			// the same label, so there is no suggestion to carry.
+			const rules = effectiveRules(target.changes, options.override);
+			const changes = keywordChanges(check.change, check.generated, check.existing);
+			// The one decision the library's own guard makes too.
+			const decision = DriftPolicy.decide(
+				{
+					change: check.change,
+					...(target.version !== undefined ? { version: target.version } : {}),
+					...(changes !== undefined ? { annotationEdits: changes.annotationEdits } : {}),
+				},
+				rules,
+			);
+			const verdict: DriftVerdict = decision.action === "write" ? "write" : "drift";
+			// A bump names its label; a contract change on a pinned version names
+			// the bump it implies even where the rules write it. A prerelease label
+			// declares its own instability: `next` would answer the same label, so
+			// there is no suggestion to carry.
 			const nextVersion =
-				target.version !== undefined && check.change === "contract" && SchemaVersioning.isPinned(target.version)
+				decision.nextVersion ??
+				(target.version !== undefined && check.change === "contract" && SchemaVersioning.isPinned(target.version)
 					? SchemaVersioning.next(target.version, "contract")
-					: undefined;
-			classified.push({ schema, target, check, verdict, policy, nextVersion });
+					: undefined);
+			classified.push({ schema, target, check, verdict, action: decision.action, rules, changes, nextVersion });
 			if (options.onChecked !== undefined) {
-				yield* options.onChecked({ name: schema.name, change: check.change, verdict, blocked: check.blocked });
+				yield* options.onChecked({
+					name: schema.name,
+					change: check.change,
+					action: decision.action,
+					verdict,
+					blocked: check.blocked,
+				});
 			}
 		}
 		const gateFailed = classified.some((entry) => entry.check.blocked);
@@ -724,17 +761,17 @@ export class Runner {
 		const writing = options.mode === "build" && !refused;
 
 		// Unreachable: `check` already ran the same gate (so nothing is blocked
-		// here) and the contract guard is off under `contractChanges: "allow"`.
+		// here) and the contract guard is off under `drift: "report"`.
 		const written = writing
 			? yield* SchemaPipeline.run(targets, pipelineOptions).pipe(
 					Effect.catchTags({
 						SchemaGateError: (error) => Effect.die(error),
-						SchemaContractChangeError: (error) => Effect.die(error),
+						SchemaChangeRefusedError: (error) => Effect.die(error),
 					}),
 				)
 			: undefined;
 
-		const schemas = classified.map(({ schema, target, check, verdict, policy, nextVersion }, i) => {
+		const schemas = classified.map(({ schema, target, check, verdict, action, rules, changes, nextVersion }, i) => {
 			const outcome: SchemaOutcome = check.blocked
 				? "gate-failed"
 				: written !== undefined
@@ -746,16 +783,17 @@ export class Runner {
 				$id: target.$id,
 				path: target.path,
 				name: schema.name,
-				published: target.published,
 				change: check.change,
+				rules,
+				action,
 				verdict,
-				policy,
 				outcome,
 				findings: check.findings,
 				frozen: schema.frozen.map((frozen) => frozen.version),
 				...(target.version !== undefined ? { version: target.version } : {}),
 				...(nextVersion !== undefined ? { nextVersion } : {}),
 				...(check.change !== "none" ? { diff: documentDiff(target.path, check.generated, check.existing) } : {}),
+				...(changes !== undefined ? { changes } : {}),
 			});
 		});
 
@@ -816,7 +854,7 @@ export class Runner {
 			mode: options.mode,
 			configPath: options.configPath,
 			onDrift: options.onDrift,
-			...(options.policy !== undefined ? { policy: options.policy } : {}),
+			...(options.override !== undefined ? { override: options.override } : {}),
 			schemas,
 			...(catalog !== undefined ? { catalog } : {}),
 			...(orphaned.length > 0 ? { orphaned } : {}),

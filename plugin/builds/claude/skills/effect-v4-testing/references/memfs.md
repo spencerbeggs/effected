@@ -297,6 +297,30 @@ is spelled cannot rely on a glob pattern for that.
   `Effect.provide(MemoryFileSystem.Volume, Volume)` inspects a FRESH volume
   holding only the seed, so "nothing was written" passes vacuously. Assert
   inside the one provide, or use a handle and its pinned `layer`.
+- **A layer that resolves `FileSystem` when it is BUILT never sees a volume
+  provided around a later call.** Some service layers read `FileSystem` (and
+  `Path`) once, in their constructor, and hand the captured service to every
+  member. `Git.layer` from `@effected/git` does this: its `R` is
+  `ChildProcessSpawner | FileSystem | Path`, and every member's `R` is `never`.
+  Wrapping one member call in `Effect.provide(memfsLayer)` changes nothing that
+  member reads. It keeps using whatever `FileSystem` the layer was built with,
+  and if that was the real disk, the test reads the real disk. Give the volume
+  to the layer when the layer is built:
+
+  ```ts
+  const spawner = ScriptedSpawner.make(() => ({ stdout: "/repo/.git/info/exclude\n" }));
+  const handle = MemoryFileSystem.makeSync({ "/repo/.git/info/exclude": "built/\n" });
+  const TestGit = Git.layer.pipe(Layer.provide(Layer.mergeAll(spawner.layer, handle.layer)));
+
+  // Under Effect.provide(TestGit), both calls answer ["built/"]: the second
+  // call's provide of another memfs layer is ignored.
+  git.infoExcludeList("/repo");
+  git.infoExcludeList("/repo").pipe(Effect.provide(otherHandle.layer));
+  ```
+
+  Then assert on `handle.volume`. The tell is a member whose `R` is `never`
+  while its implementation reads files. Read the layer's own `R` (and its
+  TSDoc) for what it resolves at construction.
 - **The view is literal; the ports follow links.** `volume.isDirectory` on a
   link to a directory is `false`, and `volume.has("/link/child")` is `false`
   even when the target holds `child` — the view never follows a link, not even

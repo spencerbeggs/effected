@@ -31,10 +31,10 @@ sources:
     resource: ../../packages/bundler/lib/configs/schemastore.config.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-11-20T17:34:26Z
+  at: 2026-11-30T03:44:21Z
 x-okfit-integrity:
   generated:
-    body: 918c45108b89a461
+    body: 75fc268efe5ed156
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -43,7 +43,7 @@ x-okfit-integrity:
 
 ## JSON Schema
 
-`EffectedConfig`, the schema the strict decode uses, is published as a Draft-07 document for editors at `schemas/1.0/config.json`, with its SchemaStore catalog in `schemas/catalog.json`. Its `fileMatch` covers `effected.toml`, `**/.config/effected.toml` and `**/lib/configs/effected.toml`. `@effected/bundler` builds it from `lib/configs/schemastore.config.ts`: `pnpm schema:build` / `pnpm schema:check` at the root, and the package's `build` regenerates it first. Until the kit's 1.0 the target is `published: false`, so a contract change rewrites the document in place and is never drift; flip it to `true` at the first release that freezes the shape.[^schema-config]
+`EffectedConfig`, the schema the strict decode uses, is published as a Draft-07 document for editors at `schemas/1.0/config.json`, with its SchemaStore catalog in `schemas/catalog.json`. Its `fileMatch` covers `effected.toml`, `**/.config/effected.toml` and `**/lib/configs/effected.toml`. `@effected/bundler` builds it from `lib/configs/schemastore.config.ts`: `pnpm schema:build` / `pnpm schema:check` at the root, and the package's `build` regenerates it first. Until the kit's 1.0 the target states `drift: "open"`, so a contract change rewrites the document in place and is never drift; switch it to `"semantic"` at the first release that freezes the shape.[^schema-config]
 
 The identity lives in one place, `@effected/bundler`'s exported `EffectedConfigSchema`: `host` is the `HostedSchema.github` input the schemastore config publishes with, `url` is the document's `$id`, and `directive` is the `#:schema <url>` line. A test holds `url` to what `HostedSchema` derives from `host`. Every `effected.toml` in the repository opens with that directive and the blank line tombi wants after it, and `effected action init` writes it into the file it scaffolds. Editors resolve the URL from `main`.
 
@@ -60,7 +60,7 @@ The merge runs on the raw documents before any decoding, so a default can never 
 
 - **Two tables merge per key.**
 - **An array or a scalar replaces whatever the root had, whole.** A package's `externals` does not add to the root's.
-- `__proto__`, `constructor` and `prototype` keys are dropped.
+- `__proto__`, `constructor` and `prototype` keys are kept as inert own data properties, never reaching a prototype. None is a config key, so the strict decode below refuses one as an unknown key.
 
 A table the root writes reaches every package under it, `[action]` included, and that makes each of them an action to `effected action build`.
 
@@ -280,4 +280,4 @@ drop = ["dependencies"]
 [^built-condition]: `packages/bundler/src/manifest/built-condition.ts`: the condition's checks, the strip and the target check.
 [^runtime-e2e]: `packages/bundler/__test__/e2e/runtime-subdir.e2e.test.ts`: the runtime tree, the renamed manifest and plain-Node resolution through the condition, end to end.
 [^bundled-e2e]: `packages/bundler/__test__/e2e/bundled-closure.e2e.test.ts`: the per-package stamp, the pruned manifest and the licence file, end to end.
-[^schema-config]: `packages/bundler/lib/configs/schemastore.config.ts`: the hosted identity, the catalog entry and the `published: false` hold.
+[^schema-config]: `packages/bundler/lib/configs/schemastore.config.ts`: the hosted identity, the catalog entry and the `drift: "open"` hold.

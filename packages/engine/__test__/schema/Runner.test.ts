@@ -4,6 +4,7 @@ import { MemoryFileSystem } from "@effected/memfs";
 import type { DriftTolerance } from "@effected/schemastore";
 import {
 	CatalogEntry,
+	DriftPolicy,
 	SchemaFile,
 	SchemaValidator,
 	SchemaVersioning,
@@ -21,6 +22,7 @@ import {
 	Runner,
 } from "../../src/schema/Runner.js";
 import type { CatalogReport, MergedCatalogReport, RunReport } from "../../src/schema/RunReport.js";
+import { RunOverride } from "../../src/schema/RunReport.js";
 
 // ── Layers ────────────────────────────────────────────────────────────────
 //
@@ -87,9 +89,7 @@ const assertCatalog = (report: RunReport, outcome: "written" | "unchanged" | "wo
 		merged: { path: MERGED_PATH, entries, outcome, slices: [SLICE_PATH], conflicts: [], invalid: [] },
 	});
 
-const twoSchemas = (
-	options: { readonly schema?: Schema.Constraint; readonly published?: boolean; readonly drift?: DriftTolerance } = {},
-) =>
+const twoSchemas = (options: { readonly schema?: Schema.Constraint; readonly drift?: DriftTolerance } = {}) =>
 	defineConfig({
 		name: "test",
 		outputDir: "/repo/schemas",
@@ -98,11 +98,11 @@ const twoSchemas = (
 			pinned: {
 				schema: options.schema ?? Config,
 				versions: ["4.0.0", "5.0.0"],
-				published: options.published ?? true,
 				catalog: { description: "Pinned configuration", fileMatch: ["pinned.json"] },
 				...(options.drift !== undefined ? { drift: options.drift } : {}),
 			},
-			plain: { schema: Config },
+			// What an unpublished schema was: every change writes.
+			plain: { schema: Config, drift: "open" },
 		},
 	});
 
@@ -158,17 +158,17 @@ describe("Runner.run", () => {
 			assert.strictEqual(report.mode, "check");
 			assert.strictEqual(report.configPath, "/repo/schemastore.config.ts");
 			assert.strictEqual(report.onDrift, "error");
-			assert.isUndefined(report.policy);
+			assert.isUndefined(report.override);
 			assert.strictEqual(report.schemas.length, 2);
 			for (const schema of report.schemas) {
 				assert.strictEqual(schema.change, "created");
+				assert.strictEqual(schema.action, "write");
 				assert.strictEqual(schema.verdict, "write");
 				assert.strictEqual(schema.outcome, "would-write");
-				assert.strictEqual(schema.policy, "semantic");
 			}
 			assert.strictEqual(byId(report, PINNED_ID).name, "pinned");
-			assert.strictEqual(byId(report, PINNED_ID).published, true);
-			assert.strictEqual(byId(report, PLAIN_ID).published, false);
+			assert.deepStrictEqual(byId(report, PINNED_ID).rules, DriftPolicy.presets.semantic);
+			assert.deepStrictEqual(byId(report, PLAIN_ID).rules, DriftPolicy.presets.open);
 			assert.isUndefined(byId(report, PINNED_ID).nextVersion, "a created document needs no bump");
 			assert.deepStrictEqual(byId(report, PINNED_ID).frozen, [version("4.0.0")]);
 			assert.deepStrictEqual(byId(report, PLAIN_ID).frozen, []);
@@ -235,13 +235,14 @@ describe("Runner.run", () => {
 		}),
 	);
 
-	it.effect("published + semantic + contract predecessor + onDrift error: drift, nextVersion, nothing written", () =>
+	it.effect("semantic + contract predecessor + onDrift error: drift, nextVersion, nothing written", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const predecessor = emitted(Wider, PINNED_ID);
 			const report = yield* Runner.run(twoSchemas(), options("build"));
 			const schema = byId(report, PINNED_ID);
 			assert.strictEqual(schema.change, "contract");
+			assert.strictEqual(schema.action, "bump");
 			assert.strictEqual(schema.verdict, "drift");
 			assert.strictEqual(schema.outcome, "drift");
 			assert.strictEqual(schema.version, version("5.0.0"));
@@ -258,7 +259,7 @@ describe("Runner.run", () => {
 		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Wider, PINNED_ID) }))),
 	);
 
-	it.effect("a prerelease published contract change carries no nextVersion", () => {
+	it.effect("a prerelease contract change has nothing to bump: refused, with no nextVersion", () => {
 		const PRE_ID = `${BASE}/2.0.0-beta.1/pre-2.0.0-beta.1.json`;
 		const PRE_PATH = "/repo/schemas/2.0.0-beta.1/pre-2.0.0-beta.1.json";
 		const predecessor = emitted(Wider, PRE_ID);
@@ -266,20 +267,21 @@ describe("Runner.run", () => {
 			name: "test",
 			outputDir: "/repo/schemas",
 			baseUrl: BASE,
-			schemas: { pre: { schema: Config, versions: ["2.0.0-beta.1"], published: true } },
+			schemas: { pre: { schema: Config, versions: ["2.0.0-beta.1"] } },
 		});
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const report = yield* Runner.run(config, options("build"));
 			const schema = byId(report, PRE_ID);
 			assert.strictEqual(schema.change, "contract");
+			assert.strictEqual(schema.action, "refuse", "bump falls back to refuse with no pinned version");
 			assert.strictEqual(schema.verdict, "drift");
 			assert.isUndefined(schema.nextVersion, "a prerelease declares its own instability; nothing to suggest");
 			assert.strictEqual(yield* fs.readFileString(PRE_PATH), predecessor, "the predecessor is left alone");
 		}).pipe(Effect.provide(layers({ [PRE_PATH]: predecessor })));
 	});
 
-	it.effect("published + semantic + contract predecessor + onDrift warn: written, verdict stays drift", () =>
+	it.effect("semantic + contract predecessor + onDrift warn: written, verdict stays drift", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const report = yield* Runner.run(twoSchemas(), options("build", { onDrift: "warn" }));
@@ -296,32 +298,33 @@ describe("Runner.run", () => {
 		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Wider, PINNED_ID) }))),
 	);
 
-	it.effect("published + policy allow (--force) + contract predecessor: write, not drift", () =>
+	it.effect("an open override (--force) + contract predecessor: write, not drift", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
-			const report = yield* Runner.run(twoSchemas(), options("build", { policy: "allow" }));
+			const override = RunOverride.make({ drift: "open" });
+			const report = yield* Runner.run(twoSchemas(), options("build", { override }));
 			const schema = byId(report, PINNED_ID);
 			assert.strictEqual(schema.change, "contract");
+			assert.strictEqual(schema.action, "write");
 			assert.strictEqual(schema.verdict, "write");
-			assert.strictEqual(schema.policy, "allow");
+			assert.deepStrictEqual(schema.rules, DriftPolicy.presets.open);
 			assert.strictEqual(schema.outcome, "written");
 			assert.strictEqual(schema.nextVersion, version("5.1.0"), "the bump is still reported for the reader");
-			assert.strictEqual(report.policy, "allow");
+			assert.deepStrictEqual(report.override, override);
 			assert.isFalse(report.drifted);
 			assert.isTrue(report.wrote);
 			assert.strictEqual(yield* fs.readFileString(PINNED_PATH), emitted(Config, PINNED_ID));
 		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Wider, PINNED_ID) }))),
 	);
 
-	it.effect("unpublished + strict + contract predecessor: never drift, rewritten in place", () =>
+	it.effect("open rules + contract predecessor: never drift, rewritten in place", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
-			const report = yield* Runner.run(twoSchemas({ published: false, drift: "strict" }), options("build"));
+			const report = yield* Runner.run(twoSchemas({ drift: "open" }), options("build"));
 			const schema = byId(report, PINNED_ID);
-			assert.strictEqual(schema.published, false);
 			assert.strictEqual(schema.change, "contract");
 			assert.strictEqual(schema.verdict, "write");
-			assert.strictEqual(schema.policy, "strict");
+			assert.deepStrictEqual(schema.rules, DriftPolicy.presets.open);
 			assert.strictEqual(schema.outcome, "written");
 			assert.isFalse(report.drifted);
 			assert.isTrue(report.wrote);
@@ -329,7 +332,7 @@ describe("Runner.run", () => {
 		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Wider, PINNED_ID) }))),
 	);
 
-	it.effect("published + strict + annotations-only predecessor: drift", () =>
+	it.effect("strict + annotations-only predecessor: drift, with the bump named", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const predecessor = emitted(Described, PINNED_ID);
@@ -338,11 +341,81 @@ describe("Runner.run", () => {
 			assert.strictEqual(schema.change, "annotations");
 			assert.strictEqual(schema.verdict, "drift");
 			assert.strictEqual(schema.outcome, "drift");
-			assert.isUndefined(schema.nextVersion, "an annotations change needs no bump");
+			assert.strictEqual(schema.action, "bump");
+			assert.strictEqual(schema.nextVersion, version("5.1.0"), "strict asks for a bump on annotations too");
 			assert.isTrue(report.drifted);
 			assert.isFalse(report.wrote);
 			assert.strictEqual(yield* fs.readFileString(PINNED_PATH), predecessor);
 		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Described, PINNED_ID) }))),
+	);
+
+	// The annotation-only case the semantic tolerance writes freely: the report
+	// still names what was replaced, keyword by keyword, in both modes.
+	const Annotated = Schema.Struct({
+		name: Schema.String.annotate({ title: "Name", description: "The name", examples: ["a"] }),
+	});
+	const Titled = Schema.Struct({ name: Schema.String.annotate({ title: "Name", description: "The name" }) });
+
+	it.effect("semantic + annotations-only predecessor: written, every lost annotation named", () =>
+		Effect.gen(function* () {
+			const report = yield* Runner.run(twoSchemas(), options("build"));
+			const schema = byId(report, PINNED_ID);
+			assert.strictEqual(schema.change, "annotations");
+			assert.strictEqual(schema.verdict, "write");
+			assert.strictEqual(schema.outcome, "written");
+			assert.deepStrictEqual(plain(schema.changes), {
+				entries: [
+					{ path: "/properties/name/title", keyword: "title", kind: "annotation", change: "removed" },
+					{ path: "/properties/name/description", keyword: "description", kind: "annotation", change: "removed" },
+				],
+				total: 2,
+				annotationEdits: ["removed"],
+			});
+		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Titled, PINNED_ID) }))),
+	);
+
+	it.effect("check reports the same annotation changes on a would-write line", () =>
+		Effect.gen(function* () {
+			const report = yield* Runner.run(twoSchemas(), options("check"));
+			const schema = byId(report, PINNED_ID);
+			assert.strictEqual(schema.outcome, "would-write");
+			assert.strictEqual(schema.changes?.total, 2);
+			assert.isTrue(schema.changes?.entries.every((entry) => entry.kind === "annotation"));
+		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Titled, PINNED_ID) }))),
+	);
+
+	it.effect("strict + annotations-only predecessor: the drift carries its changes", () =>
+		Effect.gen(function* () {
+			const report = yield* Runner.run(twoSchemas({ drift: "strict" }), options("build"));
+			const schema = byId(report, PINNED_ID);
+			assert.strictEqual(schema.outcome, "drift");
+			assert.deepStrictEqual(
+				schema.changes?.entries.map((entry) => entry.keyword),
+				["title", "description"],
+			);
+		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Titled, PINNED_ID) }))),
+	);
+
+	it.effect("a lost examples is a contract entry, so semantic drifts on it", () =>
+		Effect.gen(function* () {
+			const report = yield* Runner.run(twoSchemas(), options("check"));
+			const schema = byId(report, PINNED_ID);
+			assert.strictEqual(schema.change, "contract");
+			assert.strictEqual(schema.outcome, "drift");
+			assert.deepStrictEqual(
+				schema.changes?.entries.map((entry) => `${entry.change} ${entry.kind} ${entry.keyword}`),
+				["removed annotation title", "removed annotation description", "removed contract examples"],
+			);
+		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Annotated, PINNED_ID) }))),
+	);
+
+	it.effect("an unchanged or created document carries no changes", () =>
+		Effect.gen(function* () {
+			const report = yield* Runner.run(twoSchemas(), options("check"));
+			assert.isUndefined(byId(report, PINNED_ID).changes, "unchanged");
+			assert.strictEqual(byId(report, PLAIN_ID).change, "created");
+			assert.isUndefined(byId(report, PLAIN_ID).changes, "created");
+		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Config, PINNED_ID) }))),
 	);
 
 	// Gate failures are not drift and have no warn-and-write mode: even under
@@ -558,7 +631,7 @@ describe("Runner.run", () => {
 				name: "test",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
-				schemas: { pinned: { schema: Config, versions: ["3.0.0", "4.0.0", "5.0.0"], published: true } },
+				schemas: { pinned: { schema: Config, versions: ["3.0.0", "4.0.0", "5.0.0"] } },
 			});
 			const error = yield* Effect.flip(Runner.run(config, options("check")));
 			assert.instanceOf(error, FrozenVersionIdMismatchError);
@@ -585,7 +658,7 @@ describe("Runner.run", () => {
 				name: "test",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
-				schemas: { pinned: { schema: Config, versions: ["1.0.0", "2.0.0", "3.0.0", "4.0.0"], published: true } },
+				schemas: { pinned: { schema: Config, versions: ["1.0.0", "2.0.0", "3.0.0", "4.0.0"] } },
 			});
 			const error = yield* Effect.flip(Runner.run(config, options("check")));
 			assert.instanceOf(error, FrozenVersionIdMismatchError);
@@ -782,7 +855,6 @@ describe("Runner.run", () => {
 					pinned: {
 						schema: Config,
 						versions: ["3.0.0", "4.0.0", "5.0.0"],
-						published: true,
 					},
 				},
 			});
@@ -798,21 +870,62 @@ describe("Runner.run", () => {
 		}).pipe(Effect.provide(layers({}))),
 	);
 
-	it.effect("classifies each schema under its own drift tolerance unless a flag forces one", () =>
+	it.effect("classifies each schema under its own rules unless a flag overrides them", () =>
 		Effect.gen(function* () {
 			const seed = { ...frozenSeed, [PINNED_PATH]: emitted(Wider, PINNED_ID) };
-			const own = yield* Runner.run(twoSchemas({ drift: "allow" }), options("check")).pipe(
-				Effect.provide(layers(seed)),
-			);
+			const own = yield* Runner.run(twoSchemas({ drift: "open" }), options("check")).pipe(Effect.provide(layers(seed)));
 			assert.strictEqual(own.schemas[0]?.verdict, "write");
-			assert.strictEqual(own.schemas[0]?.policy, "allow");
-			assert.strictEqual(own.schemas[1]?.policy, "semantic");
-			const forced = yield* Runner.run(twoSchemas({ drift: "allow" }), options("check", { policy: "strict" })).pipe(
-				Effect.provide(layers(seed)),
-			);
+			assert.deepStrictEqual(own.schemas[0]?.rules, DriftPolicy.presets.open);
+			const forced = yield* Runner.run(
+				twoSchemas({ drift: "open" }),
+				options("check", { override: RunOverride.make({ drift: "strict" }) }),
+			).pipe(Effect.provide(layers(seed)));
 			assert.strictEqual(forced.schemas[0]?.verdict, "drift");
-			assert.strictEqual(forced.schemas[0]?.policy, "strict");
+			assert.deepStrictEqual(forced.schemas[0]?.rules, DriftPolicy.presets.strict);
+			assert.deepStrictEqual(forced.schemas[1]?.rules, DriftPolicy.presets.strict, "over every schema");
+			const allowed = yield* Runner.run(
+				twoSchemas(),
+				options("check", { override: RunOverride.make({ allow: ["contract"] }) }),
+			).pipe(Effect.provide(layers(seed)));
+			assert.strictEqual(allowed.schemas[0]?.action, "write", "--allow=contract writes the bump-needing change");
+			assert.strictEqual(allowed.schemas[0]?.rules.contract, "write");
 		}),
+	);
+
+	// The per-edit split okfit asked for: a reworded description writes, a lost one is refused.
+	it.effect("a per-edit annotation rule refuses a lost annotation and writes a reworded one", () =>
+		Effect.gen(function* () {
+			const Reworded = Schema.Struct({ name: Schema.String.annotate({ title: "Name", description: "A name" }) });
+			const Titled = Schema.Struct({ name: Schema.String.annotate({ title: "Name", description: "The name" }) });
+			const rules = { annotations: { removed: "refuse" } } as const;
+			const lost = yield* Runner.run(twoSchemas({ drift: rules }), options("check")).pipe(
+				Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Titled, PINNED_ID) })),
+			);
+			assert.strictEqual(byId(lost, PINNED_ID).change, "annotations");
+			assert.strictEqual(byId(lost, PINNED_ID).action, "refuse");
+			assert.strictEqual(byId(lost, PINNED_ID).outcome, "drift");
+			const reworded = yield* Runner.run(twoSchemas({ schema: Reworded, drift: rules }), options("check")).pipe(
+				Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Titled, PINNED_ID) })),
+			);
+			assert.strictEqual(byId(reworded, PINNED_ID).action, "write");
+			assert.strictEqual(byId(reworded, PINNED_ID).outcome, "would-write");
+		}),
+	);
+
+	it.effect("an unversioned schema under the default rules refuses a contract change: nothing to bump", () =>
+		Effect.gen(function* () {
+			const config = defineConfig({
+				name: "test",
+				outputDir: "/repo/schemas",
+				baseUrl: BASE,
+				schemas: { plain: { schema: Config } },
+			});
+			const report = yield* Runner.run(config, options("check"));
+			const schema = byId(report, PLAIN_ID);
+			assert.strictEqual(schema.change, "contract");
+			assert.strictEqual(schema.action, "refuse");
+			assert.isUndefined(schema.nextVersion);
+		}).pipe(Effect.provide(layers({ [PLAIN_PATH]: emitted(Wider, PLAIN_ID) }))),
 	);
 
 	it.effect("writes one catalog.json holding every entry, and none when no schema opts in", () =>

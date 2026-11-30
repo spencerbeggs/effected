@@ -6,8 +6,8 @@
 // header line except at document start.
 //
 // Error carriers per the engine firewall: RawTomlError for value errors
-// (UnsupportedValue, IntegerOutOfRange, CircularReference — offsets 0, there
-// is no source text) and GuardExceeded for the nesting-depth cap. ONLY the
+// (UnsupportedValue, IntegerOutOfRange, CircularReference, LoneSurrogate —
+// offsets 0, there is no source text) and GuardExceeded for the nesting-depth cap. ONLY the
 // public facade catches them.
 
 import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../TomlDateTime.js";
@@ -35,7 +35,11 @@ const guardDepth = (depth: number): void => {
 	}
 };
 
-/** Render an error path for diagnostics: dotted keys, bracketed indices. */
+/**
+ * Render an error path for diagnostics: dotted keys, bracketed indices. Keys
+ * go through the display form, which escapes a lone surrogate instead of
+ * raising, so a message about a bad key never raises again or carries one.
+ */
 const renderPath = (path: Path): string => {
 	if (path.length === 0) {
 		return "(root)";
@@ -45,7 +49,8 @@ const renderPath = (path: Path): string => {
 		if (typeof segment === "number") {
 			out += `[${segment}]`;
 		} else {
-			out += out === "" ? renderKey(segment) : `.${renderKey(segment)}`;
+			const key = BARE_KEY.test(segment) ? segment : renderString(segment, undefined);
+			out += out === "" ? key : `.${key}`;
 		}
 	}
 	return out;
@@ -63,12 +68,42 @@ const jsTypeName = (value: unknown): string => {
 	return typeof name === "string" && name.length > 0 ? name : "object";
 };
 
-/** A basic single-line string: `"` `\` and control characters escaped. */
-const renderString = (value: string): string => {
+const hex4 = (code: number): string => code.toString(16).toUpperCase().padStart(4, "0");
+
+/**
+ * A basic single-line string: `"` `\` and control characters escaped.
+ *
+ * A lone UTF-16 surrogate has no TOML spelling: TOML text is UTF-8, which
+ * encodes scalar values only, and a `\uD800` escape is invalid TOML. Written
+ * raw, a UTF-8 encoder turns it into U+FFFD and the file no longer
+ * round-trips. With `at` (the path of the string or key being written) it
+ * raises `LoneSurrogate`; without it — diagnostic text only, never TOML — it
+ * renders as a `\uXXXX` escape so the message stays well-formed.
+ *
+ * U+FFFD is a legal scalar value, but the scanner refuses it raw as the mark
+ * of a lossy UTF-8 decode (`assertValidUnicode`), so it is written as the
+ * `\uFFFD` escape, which reads back as the same character. Every string and
+ * quoted key the emitter writes passes through here; it writes no literal
+ * strings, so no other spelling needs the escape.
+ */
+const renderString = (value: string, at: Path | undefined): string => {
 	let out = '"';
 	for (let i = 0; i < value.length; i++) {
 		const code = value.charCodeAt(i);
-		if (code === 0x22) {
+		if (code >= 0xd800 && code <= 0xdfff) {
+			const next = value.charCodeAt(i + 1);
+			if (code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+				out += value[i] + value[i + 1];
+				i++;
+			} else if (at === undefined) {
+				out += `\\u${hex4(code)}`;
+			} else {
+				raise(
+					"LoneSurrogate",
+					`lone surrogate U+${hex4(code)} at code unit ${i} of the string at ${renderPath(at)}: TOML text holds Unicode scalar values only, and a UTF-8 write would replace it with U+FFFD`,
+				);
+			}
+		} else if (code === 0x22) {
 			out += '\\"';
 		} else if (code === 0x5c) {
 			out += "\\\\";
@@ -82,8 +117,8 @@ const renderString = (value: string): string => {
 			out += "\\f";
 		} else if (code === 0x0d) {
 			out += "\\r";
-		} else if (code < 0x20 || code === 0x7f) {
-			out += `\\u${code.toString(16).toUpperCase().padStart(4, "0")}`;
+		} else if (code < 0x20 || code === 0x7f || code === 0xfffd) {
+			out += `\\u${hex4(code)}`;
 		} else {
 			out += value[i];
 		}
@@ -91,11 +126,15 @@ const renderString = (value: string): string => {
 	return `${out}"`;
 };
 
-/** A key: bare when it matches the bare-key grammar, else basic-quoted. */
-export const renderKey = (key: string): string => (BARE_KEY.test(key) ? key : renderString(key));
+/**
+ * A key: bare when it matches the bare-key grammar, else basic-quoted. `at`
+ * is the path of the key itself, named in a `LoneSurrogate` diagnostic.
+ */
+export const renderKey = (key: string, at: Path): string => (BARE_KEY.test(key) ? key : renderString(key, at));
 
 /** A dotted header path, quoting per-segment by the key rule. */
-const renderHeaderPath = (path: ReadonlyArray<string>): string => path.map(renderKey).join(".");
+const renderHeaderPath = (path: ReadonlyArray<string>): string =>
+	path.map((key, index) => renderKey(key, path.slice(0, index + 1))).join(".");
 
 /**
  * A `number`: integral values inside the int64 range emit as decimal integers
@@ -146,7 +185,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 const renderScalar = (value: unknown, path: Path): string | undefined => {
 	switch (typeof value) {
 		case "string":
-			return renderString(value);
+			return renderString(value, path);
 		case "boolean":
 			return value ? "true" : "false";
 		case "number":
@@ -197,7 +236,7 @@ const renderInline = (value: unknown, path: Path, depth: number, ancestors: Set<
 		checkCircular(value, ancestors, path);
 		ancestors.add(value);
 		const parts = Object.keys(value).map(
-			(key) => `${renderKey(key)} = ${renderInline(value[key], [...path, key], depth + 1, ancestors)}`,
+			(key) => `${renderKey(key, [...path, key])} = ${renderInline(value[key], [...path, key], depth + 1, ancestors)}`,
 		);
 		ancestors.delete(value);
 		return parts.length === 0 ? "{}" : `{ ${parts.join(", ")} }`;
@@ -208,9 +247,9 @@ const renderInline = (value: unknown, path: Path, depth: number, ancestors: Set<
 /**
  * Render a single value as an inline TOML fragment (scalars, arrays and
  * objects all inline). The single-value seam the document modify entry point
- * rides on.
+ * rides on; `at` is where the value is written, named in diagnostics.
  */
-export const renderInlineValue = (value: unknown): string => renderInline(value, [], 0, new Set());
+export const renderInlineValue = (value: unknown, at: Path = []): string => renderInline(value, at, 0, new Set());
 
 /** A table's entries split into the three layout groups, document order kept. */
 interface Classified {
@@ -262,7 +301,9 @@ const emitTable = (
 	ancestors.add(table);
 	const { pairs, tables, arrayTables } = classify(table);
 	for (const key of pairs) {
-		lines.push(`${renderKey(key)} = ${renderInline(table[key], [...errorPath, key], depth + 1, ancestors)}`);
+		lines.push(
+			`${renderKey(key, [...errorPath, key])} = ${renderInline(table[key], [...errorPath, key], depth + 1, ancestors)}`,
+		);
 	}
 	for (const key of tables) {
 		pushHeader(lines, `[${renderHeaderPath([...headerPath, key])}]`);
@@ -303,4 +344,23 @@ export const stringifyValue = (value: unknown, newline: string): string => {
 	const lines: Array<string> = [];
 	emitTable(value, [], [], lines, 0, new Set());
 	return lines.length === 0 ? "" : `${lines.join(newline)}${newline}`;
+};
+
+/**
+ * Render one table as a `[path]` section — the header, then the body under
+ * the same layout contract as {@link stringifyValue} (pairs, sub-table
+ * sections, array-of-tables sections, each header path written in full from
+ * the root) — with every line, the last included, ended by `newline`. The
+ * seam `TomlFormat.insertTable` rides on.
+ */
+export const stringifyTableSection = (path: ReadonlyArray<string>, entries: unknown, newline: string): string => {
+	if (!isPlainObject(entries)) {
+		return raise(
+			"UnsupportedValue",
+			`unsupported ${jsTypeName(entries)} value at ${renderPath(path)} — a table's entries are a plain object`,
+		);
+	}
+	const lines: Array<string> = [`[${renderHeaderPath(path)}]`];
+	emitTable(entries, path, path, lines, 0, new Set());
+	return `${lines.join(newline)}${newline}`;
 };

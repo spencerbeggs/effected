@@ -31,9 +31,17 @@ export const ignoreVersionMismatchFlag = Flag.Boolean("ignore-version-mismatch")
 /** What `build` and `check` take. */
 export const commandFlags = {
 	config: configArgument,
-	drift: Flag.Literals("drift", ["strict", "semantic", "allow"]).pipe(
-		Flag.withDescription("Drift tolerance for published schemas; overrides every schema's drift"),
+	drift: Flag.Literals("drift", ["open", "semantic", "strict"]).pipe(
+		Flag.withDescription(
+			"One drift preset in place of every schema's own rules: open writes every change, semantic needs a version bump for a contract change, strict for any change",
+		),
 		Flag.optional,
+	),
+	allow: Flag.Literals("allow", ["annotations", "contract"]).pipe(
+		Flag.atLeast(0),
+		Flag.withDescription(
+			"Write this kind of change whatever the rules say, over --drift or each schema's own rules; repeat for both",
+		),
 	),
 	onDrift: Flag.Literals("on-drift", ["error", "warn"]).pipe(
 		Flag.withDescription(
@@ -41,7 +49,10 @@ export const commandFlags = {
 		),
 		Flag.optional,
 	),
-	force: Flag.Boolean("force").pipe(Flag.withDefault(false), Flag.withDescription("Shorthand for --drift=allow")),
+	force: Flag.Boolean("force").pipe(
+		Flag.withDefault(false),
+		Flag.withDescription("Shorthand for --drift=open: write every change"),
+	),
 	format: formatFlag,
 	ignoreVersionMismatch: ignoreVersionMismatchFlag,
 };

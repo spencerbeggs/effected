@@ -26,10 +26,10 @@ sources:
     resource: ../../packages/schemastore/src/SchemaPipeline.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T06:55:47Z
+  at: 2026-11-29T21:50:16Z
 x-okfit-integrity:
   generated:
-    body: 51439ce904e44038
+    body: 5b4dd58bdc241854
 ---
 
 # The effected schema commands: build, check and validate
@@ -37,8 +37,9 @@ x-okfit-integrity:
 `effected schema` is the command-line half of
 [`@effected/schemastore`](../modules/schemastore.md): it loads a
 `schemastore.config.ts`, builds or checks every schema and catalog entry the
-config declares under a per-schema `published` flag and a drift policy, and
-validates a payload against a published document. It is a command of the
+config declares under each schema's drift rules (what a change may do: write,
+need a version bump, or be refused), and validates a payload against a
+published document. It is a command of the
 [effected tool](../decisions/one-tool-beside-the-libraries.md): the flags and exit
 codes live in [`@effected/cli`](../modules/cli.md), the logic in
 [`@effected/engine`](../modules/engine.md)'s `./schema` subpath, and the
@@ -46,8 +47,8 @@ codes live in [`@effected/cli`](../modules/cli.md), the logic in
 ([why it moved here](../decisions/schema-commands-live-in-the-tool.md)).[^design]
 
 ```text
-effected schema build [config] [--drift=strict|semantic|allow] [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
-effected schema check [config] [--drift=…] [--on-drift=…] [--force] [--format=human|json] [--ignore-version-mismatch]
+effected schema build [config] [--drift=open|semantic|strict] [--allow=annotations|contract]... [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
+effected schema check [config] [--drift=…] [--allow=…]... [--on-drift=…] [--force] [--format=human|json] [--ignore-version-mismatch]
 effected schema validate <payload.json> [config] [--schema <path|$id|url>] [--format=human|json] [--ignore-version-mismatch]
 ```
 
@@ -68,7 +69,7 @@ carrier re-exports as `defineSchemastore`, so a config can import it from
 `@effected/plugin` (the carrier's root stays cheap to import: it reaches no front
 end, no ajv and no Ink). The fields, the hosting and version rules and the
 `HostedSchema` shorthand are
-[the library's](../modules/schemastore.md#the-config-contract-defineconfig-drift-and-published);
+[the library's](../modules/schemastore.md#the-config-contract-defineconfig-and-drift-rules);
 what the commands add is below.
 
 ```ts
@@ -83,7 +84,8 @@ export default defineSchemastore({
     okfit: {
       schema: OkfitConfig,
       versions: ["1.0"],
-      published: true,
+      // Reword freely; refuse a lost title or description; bump a contract change.
+      drift: { annotations: { removed: "refuse" } },
       catalog: { description: "okfit configuration", fileMatch: ["okfit.toml", ".okfit.toml"] },
     },
   },
@@ -109,8 +111,11 @@ export default defineSchemastore({
   directory a derived document sits directly in is rejected, by `defineConfig`
   and again by the loader on resolved paths.
 - `onDrift` is run-wide and top-level only; `drift` is a top-level default each
-  schema may override; command-line flags override the effective policy for one
-  run.
+  schema may override, a field a schema leaves out keeping the config's own;
+  command-line flags override the effective rules for one run.
+- A `published` key, from the model the rules replaced, fails `defineConfig`
+  (so `ConfigLoadError`, exit `2`) with a message naming `drift` and its
+  presets; so does the renamed `drift: "allow"`, naming `"open"`.
 - The config is evaluated afresh on every call, along with the TypeScript and
   JSON it imports; what that cannot reach is
   [a limitation of the long-lived server](../limitations/mcp-config-reload-cache.md).
@@ -119,35 +124,63 @@ export default defineSchemastore({
 
 `SchemaPipeline` classifies each target's change as `none`, `created`,
 `annotations` (documentation-only keywords) or `contract` (anything a validator
-asserts or a tool writes into an instance).[^pipeline] The commands add the
-lifecycle dimension the library lacks: whether anyone depends on the label yet.
-`SchemaPipeline`'s own `block-versioned` guard is switched off
-(`contractChanges: "allow"`), and the `Runner` applies `DriftPolicy.classify`
-over each `check` result itself.
+asserts or a tool writes into an instance).[^pipeline] Each schema's drift rules
+then say what a build does with it: one action for a contract change and one per
+kind of annotation edit (`added`, `changed`, `removed`, read from the change's
+keyword list), each of:
 
-| published | policy | `none` / `created` | `annotations` | `contract` |
-| ----------- | ------------ | -------------------- | --------------- | ---------------------- |
-| `false` | any | write | write | write |
-| `true` | `allow` | write | write | write, loud warning |
-| `true` | `semantic` | write | write | **drift** |
-| `true` | `strict` | write | **drift** | **drift** |
+- `write`: rewrite the document in place.
+- `bump`: refuse, and suggest `nextVersion`; moving the schema to the next label
+  (a new file) clears it. A schema with no pinned version (unversioned, or a
+  prerelease label) has nothing to bump, so `bump` is reported as `refuse`.
+- `refuse`: refuse with no suggestion; only `--allow` or `--force` writes it.
+
+The strictest action any part of the change calls for wins. `drift` names a
+preset or spells the rules out:
+
+| `drift` | annotation edit | `contract` |
+| ----------------------------------------- | --------------------------- | ---------- |
+| `"open"` | write | write |
+| `"semantic"` (the default) | write | bump |
+| `"strict"` | bump | bump |
+| `{ annotations: { removed: "refuse" } }` | added, changed write; removed refuse | bump |
+
+`DriftPolicy.decide` is the one decision, and `SchemaPipeline`'s
+`drift: "enforce"` guard reads the same rules, so the library and the tool hold a
+document to one policy; the `Runner` switches the guard off
+(`drift: "report"`) and decides over each `check` result itself, so the
+two never both hold a write. A schema whose action is not `write` is **drift**.
 
 `onDrift` then decides what **drift** means:
 
 - `error` (the default): nothing is written for ANY schema, because a partial
   write would leave a repository half-bumped; exit `1` with `DriftError`, which
-  carries `drifted: [{ $id, change, version?, nextVersion? }]` and renders one
-  line per schema, then the two ways out: bump the version in the config, or
-  `--force`.
+  carries `drifted: [{ $id, change, action, version?, nextVersion? }]` and
+  renders one line per schema, worded by its action (`needs a version bump →
+  suggest 1.3`, or `is refused by its rules`), then the ways out: bump the
+  marked versions, change the schema's rules, or `--allow=<kind>` / `--force`.
 - `warn`: write anyway, exit `0`, one warning per drifting schema. This is the
   posture for an automated dependency-bump workflow, where the bump should land
   and the summary should shout.
 
-Two rules never move: an **unpublished** schema is never drift (a `contract`
-change at a pinned but unpublished version rewrites the file in place), and
-**gate failures are not drift**: lint warnings and ajv strict-mode findings fail
-both commands regardless of `onDrift`, because a document the editors cannot
-load has no warn-and-write mode.
+**Gate failures are not drift**: lint warnings and ajv strict-mode findings fail
+both commands regardless of `onDrift` or the rules, because a document the
+editors cannot load has no warn-and-write mode.
+
+### Flags over the rules
+
+- `--drift=<preset>` replaces every schema's own rules with a preset for one run.
+- `--allow=annotations` / `--allow=contract` (repeatable) set every action of
+  that kind to `write`, over `--drift` or each schema's own rules.
+- `--force` is `--drift=open`.
+
+**Exit-code contract change.** The codes are the ones below, but a default config
+now reaches exit `1` where it used to exit `0`: with no `drift` stated, the
+`semantic` default holds a contract change to a bump, and an unversioned or
+prerelease schema has nothing to bump, so its contract change is refused (drift,
+exit `1` under `onDrift: error`). The old default treated every schema as
+unpublished and wrote it. A config that wants the old behaviour says
+`drift: "open"`.
 
 ## Commands
 
@@ -193,10 +226,10 @@ load has no warn-and-write mode.
   verdicts and before `StaleError`), naming every conflicting URL or name with its
   slices and every invalid slice. `build` still writes the schemas and its own
   slice; only the merged file is left as it is.
-- `--force` is sugar for `--drift=allow` and nothing more: beside an explicit
-  `--drift` other than `allow` it is a contradiction, refused before the config
+- `--force` is sugar for `--drift=open` and nothing more: beside an explicit
+  `--drift` other than `open` it is a contradiction, refused before the config
   loads as `ConflictingFlagsError` at exit `64`. It prints a warning that a
-  published document may be rewritten in place, which breaks every consumer
+  hosted document may be rewritten in place, which breaks every consumer
   pinned to its URL.
 - `validate` answers whether THIS payload conforms to the published document it
   names. The reference is `--schema` or the payload's own `$schema`, resolved
@@ -221,7 +254,7 @@ load has no warn-and-write mode.
 | 1 | drift under `onDrift: error`, a gate failure, a missing frozen version (`FrozenVersionMissingError`), a frozen file without its derived `$id` (`FrozenVersionIdMismatchError`), a blocked merged catalog (`CatalogMergeError`), for `check` any document `build` would write (a catalog slice or the merged catalog included), an orphaned slice or merged catalog, or an orphaned document, or for `validate` a payload that does not conform (`ValidationFailedError`, one finding per problem) |
 | 2 | the run could not start: config not found (`NoConfigError`) or failed to load or validate (`ConfigLoadError`), a `catalogDir` that is a file or cannot be listed (`CatalogDirError`), a version mismatch the run refused (`VersionMismatchError`), or for `validate` a payload that cannot be read or parsed (`PayloadError`) or a schema reference that resolves to no readable document (`SchemaResolutionError`) |
 | 3 | infrastructure failure (`CliRuntime.main`'s `exitCode` fallback; for `validate`, an engine mechanism failure such as a document the instance engine cannot compile flows here unmarked) |
-| 64 | usage error: `ShowHelp` carrying parse errors, `--force` with an explicit non-`allow` `--drift` (`ConflictingFlagsError`), a `validate` payload naming no `$schema` with no `--schema` given (`MissingSchemaRefError`), or `--wizard` on a run that is not interactive |
+| 64 | usage error: `ShowHelp` carrying parse errors, `--force` with an explicit non-`open` `--drift` (`ConflictingFlagsError`), a `validate` payload naming no `$schema` with no `--schema` given (`MissingSchemaRefError`), or `--wizard` on a run that is not interactive |
 
 Exit `1` means it ran and found a problem; exit `2` means it could not run. The
 MCP tools have no exit codes: the same verdicts arrive as the result's `verdict`.
@@ -298,19 +331,34 @@ every slice:
 `RunReport` and its neighbours are `Schema` classes in the engine; the
 `--format=json` document and the MCP result are encodings of the same classes, so
 they cannot drift. A run reports per schema `{ $id, path, name, version?,
-published, change, verdict, policy, outcome, nextVersion?, frozen?, findings }`,
+change, rules, action, verdict, outcome, nextVersion?, frozen?, findings }`
+(`rules` the resolved `{ annotations: { added, changed, removed }, contract }`,
+`action` what they call for), the run's `drift: { onDrift, override? }` in the
+JSON document (`override: { drift?, allow? }` when a flag replaced the rules),
 plus `catalog: { slice?, merged? }`, `orphaned`, and the run's
 `drifted`/`gateFailed`/`wrote`. A document whose content differs also carries its
 line diff, the hunks and the same hunks as git-style unified text, with both sides
 in the canonical layout so a space-formatted repository does not see every line
 changed. A `check` or `build` that refused a write carries the generated text, so
-the diff exists for a document that was not written.
+the diff exists for a document that was not written. A document whose `change` is
+`annotations` or `contract`, with both sides parsing, also carries `changes`:
+`DocumentDiff.changes` from the library, run by the same walk that classified it,
+one `{ path, keyword, kind, change, family? }` entry per difference (`kind`
+`annotation` or `contract`, `change` `added`, `removed` or `changed`), capped at 50
+with `total` counting all of them and `annotationEdits` the kinds of annotation
+edit found beyond the cap too, which a per-edit rule reads. That is how a lost
+`title` or `description` is named even when the rules write it without asking.
 
 - **Human** (default for a person and for CI): one line per schema (`written
   (contract)`, `unchanged`, `would write (annotations)`, `DRIFT contract at
-  published 1.2 → suggest 1.3`, `held (drift elsewhere)`), advisory findings
+  1.2, needs a version bump → suggest 1.3`, `DRIFT contract, refused by its
+  rules`, `held (drift elsewhere)`), each suffixed `[rules semantic]` (the
+  preset's name, or the rules spelled out) unless a flag overrode them, advisory findings
   beneath, one line per catalog file, one per orphaned document, each changed
-  document's coloured diff capped per schema with a `… N more lines` tail, and a
+  document's coloured diff capped per schema with a `… N more lines` tail, up to
+  ten keyword changes under each `written`, `would write` and `DRIFT` line
+  (`removed description (annotation) at /properties/name/description`, then
+  `… N more keyword change(s)`), and a
   summary line whose `drift` count is verdict-based. At an interactive terminal a
   live view shows one row per schema turning into its verdict; Ink and React load
   only then, never for an agent, CI or piped run.
@@ -319,7 +367,7 @@ the diff exists for a document that was not written.
   parseable. The MCP result always carries the full diff.
 - **GitHub step summary**: `GITHUB_STEP_SUMMARY` is read through Effect `Config`,
   never `process.env`. When set, `build` and `check` append a markdown table
-  (schema, version, frozen, published, change, outcome), a catalog table and the
+  (schema, version, frozen, rules, change, outcome), a catalog table and the
   drift verdict, with a fenced `diff` block for a changed document. The append is
   the CLI's and never the engine's, so a read-only `schema_check` over MCP inside
   an Actions step cannot write it. A failure to write the summary is logged and
@@ -328,7 +376,8 @@ the diff exists for a document that was not written.
 ## The MCP tools
 
 `schema_check`, `schema_build` and `schema_validate` take the flags as
-parameters (`config`, `drift`, `onDrift`, `force`; `payload` and `schema` for
+parameters (`config`, `drift` a preset, `allow` an array of kinds, `onDrift`,
+`force`; `payload` and `schema` for
 validate) and answer the same verdicts as a declared result schema. Drift,
 staleness and a failed validation are ordinary results; only a config that cannot
 be found or loaded, a path outside the workspace root, or a run that could not
@@ -337,4 +386,4 @@ finish is a refusal. What binds the server is the
 
 [^design]: `docs/superpowers/specs/2026-11-04-effected-schema-design.md`: the command, the config import, the shared result classes, the line diff, the audiences and the version check.
 [^runner]: `packages/engine/src/schema/Runner.ts`: the frozen pre-flight (existence, then declared `$id`) that runs before generation, the catalog slice and merged-catalog writes, the `orphaned` and `blocked` outcomes, and the sibling-shape probe.
-[^pipeline]: `packages/schemastore/src/SchemaPipeline.ts`: `SchemaPipeline.run` and `check`, `ContractChangePolicy`, and the `change`, `blocked`, `wouldWrite`, `generated` and `existing` result fields. The pipeline never reads `published`.
+[^pipeline]: `packages/schemastore/src/SchemaPipeline.ts`: `SchemaPipeline.run` and `check`, `DriftEnforcement`, and the `change`, `blocked`, `refused`, `wouldWrite`, `generated` and `existing` result fields, and the `drift: "enforce"` guard over each target's `changes` rules.
