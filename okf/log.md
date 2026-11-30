@@ -18,6 +18,17 @@
 * Updated @effected/memfs
 * Updated Build a GitHub Action repository to the kit's canonical shape
 * Updated Input-hardening standards
+* Updated @effected/schemastore
+* Updated @effected/workspaces/testing: the repo-shape checks
+* Updated A plugin skill is a router over topic pages
+* Updated Carrier-only bins are recommended; shared bins are a supported choice
+* Updated D6: CLI and MCP knowledge stays in separate skills, linked from design-patterns
+* Updated No shipped templates/ directory
+* Updated The effected schema commands: build, check and validate
+* Added The plugin's skills are six routers over topic pages
+* Updated The schemastore commands live in the effected tool, and the companion package is removed
+* Updated ai-plugin
+* Updated github-actions
 
 ## 2026-11-29
 

@@ -28,10 +28,10 @@ sources:
     resource: ../../packages/schemastore/src/StoreDocument.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T21:50:16Z
+  at: 2026-11-30T23:32:47Z
 x-okfit-integrity:
   generated:
-    body: bd3ff3237a0e4856
+    body: ff1011732e3b9024
 ---
 
 # @effected/schemastore
@@ -395,7 +395,7 @@ export default defineConfig({
 A first-run config declares a single label; a second label is appended to
 `versions` only once the first is released and its file already exists on
 disk — see [the schema commands' drift table](../interfaces/schema-commands.md#drift) and the
-`building-schemastore-schemas` skill's `drift-and-versioning.md` reference
+`effected-tool` skill's `schemastore/drift-and-versioning.md` page
 for the lifecycle.
 
 Self-hosted, the same entry takes

@@ -12,13 +12,13 @@ Then work out which shape of repository you are in, because it decides how much 
 
 - **A single-package Effect library.** The whole `src/` is in scope, but you will still only examine a handful of modules closely — pick them in Phase 1.
 - **A monorepo of Effect packages.** Pick **one package**, then **three to six modules inside it**. Do not sweep the workspace. A sweep that touches five packages is unreviewable and will be closed.
-- **A GitHub Action built on `@effected/*`.** The entry points, the step modules, the shared services and the layer wiring. The `structuring-an-action` skill defines the canonical shape; a file in the wrong place is a legitimate finding here in a way it is not elsewhere.
+- **A GitHub Action built on `@effected/*`.** The entry points, the step modules, the shared services and the layer wiring. The `actions` skill's structuring page defines the canonical shape; a file in the wrong place is a legitimate finding here in a way it is not elsewhere.
 
 ## Phase 1 — load the standard, then choose the slice
 
-**Load the `effect-v4-house-style` skill before looking at any source.** It is the authority for this sweep: module layout and the cycle firewall, naming, the typed-error taxonomy, API-surface and TSDoc habits, layer conventions, test organization, observability posture. Everything you flag must trace back to a rule in it, in a repo-local instruction file, or to a convention the surrounding code establishes on its own.
+**Load the `effect` skill and read its house-style page before looking at any source.** It is the authority for this sweep: module layout and the cycle firewall, naming, the typed-error taxonomy, API-surface and TSDoc habits, layer conventions, test organization, observability posture. Everything you flag must trace back to a rule in it, in a repo-local instruction file, or to a convention the surrounding code establishes on its own.
 
-Load `effect-v4-schema` as well if the slice you pick is schema-heavy, and `structuring-an-action` if you are in an action repo.
+Read its Schema page as well if the slice you pick is schema-heavy, and the `actions` skill's structuring page if you are in an action repo.
 
 Choose the slice by looking for the code most likely to have drifted, not the code that is easiest to read:
 

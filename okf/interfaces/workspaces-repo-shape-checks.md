@@ -48,10 +48,10 @@ sources:
     resource: ../../packages/workspaces/__test__/e2e/PackedInstall.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T17:29:33Z
+  at: 2026-11-30T23:32:47Z
 x-okfit-integrity:
   generated:
-    body: e5ca21e22e9992b0
+    body: 16d80ec1029aa181
 ---
 
 # @effected/workspaces/testing: the repo-shape checks
@@ -659,8 +659,8 @@ Nothing reads `process`. The suite wires the decision with `describe.runIf`: one
 `"run"`, one whose single test `assert.fail(gate.message)`s for `"fail"`. There
 is deliberately **no vitest-facing wrapper** in the package: a `packedDescribe`
 would make `vitest` a dependency of a subpath that today needs none, for two
-lines of consumer code, and the recipe in `design-patterns`'
-`carrier-verification.md` carries them. The reason the gate exists: a plain
+lines of consumer code, and the recipe in the `effect-cli-and-mcp` skill's
+`carrier-verification.md` page carries them. The reason the gate exists: a plain
 skip gate silently skips in a PR job that never ran the prod build, which is
 how okfit's first version would have gone green having proven nothing.
 

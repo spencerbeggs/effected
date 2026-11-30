@@ -24,10 +24,10 @@ sources:
     resource: schemastore-no-bin.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T06:58:37Z
+  at: 2026-11-30T23:32:47Z
 x-okfit-integrity:
   generated:
-    body: 4434f81aa1487d59
+    body: 1bbabec4ee48d51c
   verified:
     by: human:spencer
     at: 2026-11-06T01:54:11Z
@@ -106,7 +106,7 @@ These two alternatives are inferred by the author of this concept. Nobody discus
 ## Consequences
 
 - The `effected` catalog drops the old package and the construct index regenerates; the agent plugin's
-  `building-schemastore-schemas` skill and its references name `effected schema`.
+  SchemaStore pages, in its `effected-tool` skill, name `effected schema`.
 - `@effected/schemastore` gained what the tool needs and nothing else: `SchemastoreVersion`, the generated and existing
   text on a pipeline check result (the line diff needs the text of a document that was not written), `ResolvedSchema.hosted`,
   and recognition of a `HostedSchema` by brand. `@effected/source` gained `LineDiff`, `@effected/kit` gained

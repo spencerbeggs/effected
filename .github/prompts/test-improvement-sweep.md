@@ -12,11 +12,11 @@ Then establish the shape and the slice size:
 
 - **A single-package library** — the suite is in scope, narrowed to a handful of modules in Phase 1.
 - **A monorepo** — **one package, three to six modules** and their tests. Never sweep the workspace.
-- **A GitHub Action on `@effected/*`** — the step modules, the service doubles, the lifecycle path through the action runtime. Load `testing-actions`; this domain has its own doubles convention and its own discriminating mutants.
+- **A GitHub Action on `@effected/*`** — the step modules, the service doubles, the lifecycle path through the action runtime. Load the `actions` skill and read its testing page; this domain has its own doubles convention and its own discriminating mutants.
 
 ## Phase 1 — load the standard, then choose the slice
 
-**Load `effect-v4-testing` before reading any test.** It is the authority here, and more than half of it is about false greens — suites that pass while proving nothing. You cannot assess a suite you are surveying from general testing instinct.
+**Load `effect-testing` before reading any test.** It is the authority here, and more than half of it is about false greens — suites that pass while proving nothing. You cannot assess a suite you are surveying from general testing instinct.
 
 Load `effected-packages` too if the slice touches the filesystem, so you reach for the kit's in-memory filesystem rather than inventing a double.
 

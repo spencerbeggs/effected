@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-22T05:32:31Z
+  at: 2026-11-30T23:32:47Z
 x-okfit-integrity:
   generated:
-    body: dc872f5b55320fcc
+    body: 8dddd68a412e100e
 ---
 
 # github-actions
@@ -100,8 +100,8 @@ the stock in-code default (`persist-credentials` false). `cleanup` is uninterrup
 never fails, so a cancelled job leaves no credentials behind and a post step
 cannot turn a green job red. An action that uses `"job"` without calling
 `cleanup` in its post entry leaves the token on the runner, and the
-[canon](../conventions/github-action-canon.md) and the plugin's `actions-runtime`
-skill say so. The runner's git must be at least the floor, checked once before
+[canon](../conventions/github-action-canon.md) and the plugin's `actions` skill
+(its runtime page) say so. The runner's git must be at least the floor, checked once before
 any other git runs, and a fork pull request under a privileged event is refused
 unless the caller opts in. Each failure is its own tagged error class, per
 [the per-reason errors decision](../decisions/github-actions-per-reason-tagged-errors.md);

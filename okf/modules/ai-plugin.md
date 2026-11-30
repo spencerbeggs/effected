@@ -19,10 +19,10 @@ sources:
     resource: "npm:pluginfinity"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-28T00:21:23Z
+  at: 2026-11-30T23:32:47Z
 x-okfit-integrity:
   generated:
-    body: 2b72af91c5849a7e
+    body: d1fb8d9a7efce722
 ---
 
 # ai-plugin
@@ -74,7 +74,7 @@ plugin/
   skills/ agents/ hooks/   # the source dirs pluginfinity ships
   monitors/                # build-diagnostics.mjs, shipped to the Claude build only
   bin/start-mcp.sh         # the effected-mcp launcher, copied into each build
-  scripts/                 # construct-index generator, pre-push gate, anchor re-deriver (never shipped)
+  scripts/                 # construct-index and page-index generators, link checker, pre-push gate, anchor re-deriver (never shipped)
   __test__/                # bats suites and their fixtures
   builds/claude/           # GENERATED, committed
   builds/copilot/          # GENERATED, committed
@@ -122,14 +122,12 @@ From `plugin/`:
 pluginfinity translates the source per host, so the source carries a
 small amount of host-aware markup and nothing else:
 
-- **Copilot description limit.** Copilot caps a skill's merged
-  `description` and `when_to_use` at 1024 characters. Four skills
-  exceed it and carry a `targets.copilot.description`:
-  `building-schemastore-schemas`, `effect-v4-cli`, `effect-v4-testing`
-  and `effected-packages`.
-- **Host blocks.** `agents/action-engineer.md` and
-  `agents/effect-reviewer.md` wrap their "preloaded skills" lines in
-  `<!-- pluginfinity:only claude/copilot -->` host blocks.
+- **Descriptions fit the budget on both hosts.** pluginfinity reports a description over 300 characters, a listing
+  over 3,000 and more than about eight model-invocable skills. Copilot folds `when_to_use` into the description, so
+  no skill carries a `when_to_use` catalog and none needs a `targets.copilot.description`.
+- **One read-first line, on both hosts.** Each agent's body says to read its routers first when they are not loaded.
+  An agent started as a session's main agent on Claude Code gets no preload, and Copilot now preloads too, so no
+  host block is needed.
 - **One briefing, two response shapes.** The SessionStart hook is one
   script on both hosts, with no per-target override in
   `pluginfinity.config.ts`.[^pluginfinity-config] The pluginfinity hook
@@ -148,37 +146,28 @@ and every finding the build can report.
 
 ## Skill catalog
 
-Skills live under `plugin/skills/`, each a `SKILL.md` whose frontmatter
-`description` is the authoritative trigger. The directory listing is the
-roster. The roles below are what a listing does not show:
+Skills live under `plugin/skills/`. Six are model-invocable routers and two are user-only task skills; see
+[the plugin's skills are six routers over topic pages](../decisions/plugin-skills-are-routers.md) for why. Each router
+is a body of the rules that bite for its domain and a table of pages with a condition for reading each, as
+[how a skill is shaped](../conventions/skill-shape.md) describes.
 
-**Routing** — consulted first so nobody designs a capability core or the
-kit already ships: `effect-v4-module-index` (every core Effect v4 module
-in one table) and `effected-packages` (one table row per `@effected`
-package, per-package `references/`, and the generated construct index —
-see [construct-annotations](../models/construct-annotations.md) —
-preloaded by the first three agents).
-
-**Process** — decides what to write: `effect-v4-planning`, walking four
-design pillars (data types and errors, services and layers,
-observability, testability) before any implementation code exists.
-
-**Best-practice skills**: `effect-v4-house-style`, `effect-v4-schema`,
-`effect-v4-services-layers`, `effect-v4-idioms`, `effect-v4-cli`,
-`effect-v4-mcp`, `effect-v4-observability`, `effect-v4-testing`.
-
-**The evidence discipline**: `effect-v4-source-lookup`, the evidence
-ladder and probe preconditions — see
-[the evidence-ladder convention](../conventions/evidence-ladder.md).
-
-**API-surface and hardening discipline**: `effect-api-extractor-bases`,
-`hardening-a-parser-port`, `building-a-format-package`.
-
-**Consumer adoption of a kit package**: `building-schemastore-schemas`,
-teaching a consumer repository to publish SchemaStore-shaped JSON Schema
-documents through `@effected/schemastore` and the `effected schema`
-command of the effected tool — the config file (`defineSchemastore` from
-`@effected/plugin`), the drift policy, document authoring, and the CI gate.
+- **`effect`** — Effect v4 code. Its pages are the former planning, house-style, idioms, Schema, services-and-layers,
+  observability, source-lookup and core module-index skills, and the general half of the parser-hardening skill
+  (`references/untrusted-input.md`). Its 65 pages are listed in a generated `references/index.md`. The module index
+  page holds the "Routing by task" table both hooks point at, and the source-lookup page holds the evidence ladder
+  (see [the evidence-ladder convention](../conventions/evidence-ladder.md)).
+- **`effect-testing`** — `@effect/vitest`, test doubles, layers, `TestClock`, property tests and false greens. It stays
+  its own skill because it has its own moment and is the reviewer's first preload.
+- **`effect-cli-and-mcp`** — CLIs on `effect/cli` and `@effected/cli-kit`, MCP servers on `effect/ai` and
+  `@effected/mcp-kit`, and the carrier pattern for a tool with several bins. It names all 25 of its pages.
+- **`effected-packages`** — one row per `@effected` package, a reference per package, the generated construct index
+  (see [construct-annotations](../models/construct-annotations.md)), the full package table and dependency facts under
+  `references/using-the-kit/`, and the running-commands pages under `references/commands/`.
+- **`actions`** — the teaching surface for a GitHub Action repository on the kit: the capability map, the build order
+  (`designing.md`), the repository shape (`structuring.md`), `effected action init` and `build`, and one page per
+  capability. Its 52 pages are listed in a generated `references/index.md`.
+- **`effected-tool`** — `effected package build`, `effected.toml` and `dist/prod/issues.json`, the TSDoc and API
+  Extractor fixes, and `effected schema` with `schemastore.config.ts`. It feeds the `tsdoc-fixer` agent.
 
 **Consumer upgrades**: `upgrade`, which is user-invoked only
 (`disable-model-invocation: true`). It moves a consumer repository onto a
@@ -197,64 +186,39 @@ project-level `effect-upgrade` skill. See
 [the ledger entry model](../models/renovate-ledger-entry.md) and
 [the upgrade-ledger decision](../decisions/upgrade-ledger-in-the-plugin.md).
 
-**Building a kit package and its TSDoc**: `building-a-package`, the
-`effected package build` mechanics, `effected.toml` and the order to read
-`dist/prod/issues.json` in (`buildOk` before any bucket); and
-`authoring-tsdoc`, the release-tag policy, the supported tag allow-list, the
-fix for each `ae-*` and `tsdoc-*` diagnostic and the suppression policy.
-Both feed the `tsdoc-fixer` agent.
+**The action template interview**: `bootstrapping-an-action`, also user-only. An eight-question interview turns a
+fresh action-template copy into a plan file and hands off to `action-engineer`.
 
-**Architecture**: `design-patterns`, which indexes proven architecture
-patterns as loadable references, starting with the carrier package
-pattern for multi-bin tools.
-
-**The actions suite** — the catalog's largest group and the teaching
-surface for building a GitHub Action repository on the kit. Three entry
-points divide cleanly and each names the other two rather than absorbing
-them: `building-a-github-action` (which package owns a capability, plus
-what the kit deliberately does not ship), `designing-an-action` (the
-build order: recon, frozen spec, API dossier, contracts-first walking
-skeleton, TDD fill), `structuring-an-action` (the shape the build
-produces). `bootstrapping-an-action` is user-invoked only: an eight-
-question interview that turns a fresh action-template copy into a plan
-file and hands off to `action-engineer`. Behind those sit the
-per-capability skills: `actions-runtime`, `actions-inputs-outputs`,
-`actions-state-and-secrets`, `actions-cache-and-artifacts`,
-`actions-reporting`, `github-api`, `github-app-tokens`,
-`running-commands-and-tools`, `release-and-publish`,
-`supply-chain-attestation`, `testing-actions`.
-
-See [how a skill is shaped](../conventions/skill-shape.md) for the
-authoring contract every one of these follows.
+The plugin carries no v3-to-v4 migration material, and no knowledge about how this repository builds its own
+packages: the format-package skill lives in this repository's `.claude/skills/building-a-format-package/`.
 
 ## Specialist agents
 
-Four subagents live under `plugin/agents/` — `effect-developer.md`,
-`effect-reviewer.md`, `action-engineer.md`, `tsdoc-fixer.md` — each
-arriving with its relevant skills preloaded via frontmatter `skills`
-lists. The first three preload `effected-packages`, `effect-v4-module-index` and `effect-v4-house-style`, gate any new helper on a lookup in those maps (and name the construct they chose in their report), verify at
-capability level by running the host repo's own gates (preferring
-structured session tools over hard-coded pnpm/turbo commands), and
-report `@effected` package improvement suggestions alongside skill rough
-edges. Both Effect agents additionally preload `design-patterns`,
-`effect-v4-cli` and `effect-v4-mcp` — the front-end skills, so a
-dispatch to build or review a CLI or MCP server arrives with the
-matching skill already loaded rather than reached for mid-task.
+Four subagents live under `plugin/agents/`: `effect-developer.md`, `effect-reviewer.md`, `action-engineer.md` and
+`tsdoc-fixer.md`. Each preloads routers through its frontmatter `skills` list, never a domain's every page, and each
+preload stays under pluginfinity's 6,000-word budget. Each body also says to read its routers first when they are not
+loaded, since a session's main agent on Claude Code gets no preload. The first three gate any new helper on a lookup
+in the maps (the kit's construct index and core's "Routing by task" table) and name the construct they chose in
+their report. They verify at capability level by running the host repo's own gates, preferring structured session
+tools over hard-coded pnpm or turbo commands. They report `@effected` package improvement suggestions alongside skill
+rough edges.
 
-- `effect-developer` — writes new idiomatic v4 code, starting any
-  non-trivial feature with `effect-v4-planning`'s design summary.
-- `effect-reviewer` — reviews v4 code for idiom, error-channel and
-  API-surface correctness, and writes or strengthens `@effect/vitest`
-  tests.
-- `action-engineer` — builds, extends, debugs and reviews GitHub
-  Actions, release/publish pipelines and GitHub API programs; preloads
-  the whole actions suite including `bootstrapping-an-action`.
+- `effect-developer` — writes new idiomatic v4 code, starting any non-trivial feature with the `effect` skill's
+  planning page and its design summary. Preloads `effect`, `effected-packages` and `effect-testing`, since it is told
+  to write the test first.
+- `effect-reviewer` — reviews v4 code for idiom, error-channel and API-surface correctness, and writes or strengthens
+  `@effect/vitest` tests. Preloads `effect-testing`, `effect` and `effected-packages`.
+- `action-engineer` — builds, extends, debugs and reviews GitHub Actions, release and publish pipelines and GitHub API
+  programs. Preloads `actions` and `effected-packages`, and links the `effect` skill's module-index and source-lookup
+  pages from its body.
+
+Neither Effect agent preloads `effect-cli-and-mcp`. Both bodies send a CLI, MCP or multi-bin task to it.
+
 - `tsdoc-fixer` — drives one package's `ae-*` and `tsdoc-*` diagnostics to
   zero, using `dist/prod/issues.json` from its own serial, fresh local
-  build as the evidence. It preloads `authoring-tsdoc`,
-  `effect-api-extractor-bases` and `building-a-package` and follows them
-  exactly; it does not preload `effected-packages` or the house-style
-  skill. Its contract is **source-only edits**: TSDoc comments, release
+  build as the evidence. It preloads the `effected-tool` router and reads its TSDoc,
+  class-factory bases and `issues.json` pages before the first build, and
+  follows them exactly; it does not preload `effected-packages` or `effect`. Its contract is **source-only edits**: TSDoc comments, release
   tags and the export statements a diagnostic calls for. A `package.json`
   dependency, a `dtsExternals` or other `effected.toml` change, a new or
   widened `suppressWarnings` rule, a public-signature reshape made only to
@@ -292,18 +256,24 @@ reads the source.
 
 - `session-start-orientation.bats` — the briefing hook on both hosts
   through pluginfinity's `run_hook`, against `plugin/builds/`: each
-  host's response shape, a briefing byte-identical across hosts, a skill
-  and agent roster derived from the directories on disk, every
+  host's response shape, a briefing byte-identical across hosts, a
+  router and agent roster derived from the directories on disk (each
+  model-invocable skill as a bullet, each user-only one by its slash command), every
   vendored-source posture against the session's project, and the
   no-op cases. It reads the pin from the hook's one `EFFECT_PIN` line
   and checks it against `.repos/config.json` and the lockfile, so the
   pin is stated nowhere else. Build before running it.
 - `agent-skill-registration.bats` — each agent's frontmatter `skills`
-  list, including a membership test naming every Actions skill
-  `action-engineer` must list, a membership test naming the three skills
-  `tsdoc-fixer` must preload, a check that pins the specialist roster
-  at exactly four, and a preload test per front-end skill confirming
-  both Effect agents list it under `skills:`, not merely in the body.
+  list: the routers each agent preloads, that `bootstrapping-an-action` is
+  user-only and preloaded by none, that the three code-writing agents reach
+  both maps and the source ladder, that every agent build carries the
+  read-first line on both hosts, and a check that pins the specialist roster
+  at exactly four.
+- `skill-structure.bats` — every relative link and anchor in the skills and
+  agents resolves (`scripts/check-skill-links.mjs`), each small router names
+  every page in its `SKILL.md`, and each indexed router's
+  `references/index.md` is what `scripts/generate-reference-index.mjs`
+  writes, with positive controls for both scripts.
 - `monitor-build-diagnostics.bats` — the monitor, on the built script with
   `--once` plus the registered command through pluginfinity's
   `run_monitor`. Most cases assert silence: a crashed or unknown build, a
@@ -364,9 +334,11 @@ pluginfinity writes into each build (`hooks/lib/pluginfinity/hook.sh`),
 reports the vendored-source posture against `hook_session_dir`, and
 emits through `hook_context`; the plugin vendors no hook helpers of its
 own. `EFFECT_PIN` in that script is the plugin's only statement of the
-kit's Effect pin. The briefing names the skills and agents the
-plugin ships and tells the main agent to delegate whole write-or-review
-Effect tasks to the matching agent rather than hand-rolling them inline.
+kit's Effect pin. The briefing names the router skills and the agents the
+plugin ships, and the two user-only skills by their slash commands, and
+tells the main agent to delegate whole write-or-review Effect tasks to the
+matching agent rather than hand-rolling them inline. It stopped listing
+every skill once every description fit the listing budget.
 It opens with a `<lookup_before_writing>` ritual: name the capability as a verb and an object, grep the construct index and read the package reference, read core's "Routing by task" table, confirm in source, then name the construct used or the reason none fits. Its paths are absolute, built from `hook_plugin_root`, so the grep runs as written in an installed plugin.
 Its `dogfood_feedback` block carries two loops — plugin feedback and
 `@effected` package feedback — and filing an issue always requires the
@@ -395,7 +367,7 @@ plugin is published but not advertised: shipped, unannounced, and
 promoted to end users only when the maintainer is ready.
 
 [^pluginfinity-npm]: `npm:pluginfinity` — `plugin/package.json` declares
-    `"pluginfinity": "^0.3.0"` as its only devDependency.
+    `"pluginfinity": "^0.5.1"` as its only devDependency.
 [^claude-plugin-json]: `plugin/builds/claude/.claude-plugin/plugin.json` —
     `name: "effected"`.
 [^turbo-json]: `plugin/turbo.json` — `build` has
