@@ -1,4 +1,4 @@
-// Mutation controls in the hardening-a-parser-port style: every operator and
+// Mutation controls in the input-hardening-standards style: every operator and
 // every quoting rule is pinned by a pair (or set) of inputs that differ in
 // exactly the character the rule is about, and must parse differently. A rule
 // that no input could falsify would show up here as two identical rows.
