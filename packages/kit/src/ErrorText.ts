@@ -136,5 +136,5 @@ export class ErrorText {
 	 *
 	 * @param value - the error, or whatever was thrown
 	 */
-	static readonly of = (value: unknown): string => causeMessage(value) ?? describe(value);
+	static readonly of: (value: unknown) => string = text;
 }
