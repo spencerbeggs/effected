@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import type { WorkTreeState } from "../../src/Git.js";
 import { Git, GitCommandError, NotARepositoryError } from "../../src/Git.js";
 
@@ -189,6 +189,26 @@ describe("gitDir", () => {
 			assert.notStrictEqual(linked, yield* git.commonDir(join(root, "linked")));
 			const outside = yield* Effect.flip(git.gitDir(root));
 			assert.instanceOf(outside, NotARepositoryError);
+		}).pipe(Effect.provide(TestLayer)),
+	);
+});
+
+describe("remoteUrl", () => {
+	it.effect("applies insteadOf by default, and asWritten answers the first configured value with no rewrite", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const dir = repo("remote-url");
+			raw(dir, ["config", "url.https://rewritten.example/.insteadOf", "gh:"]);
+			raw(dir, ["config", "remote.origin.url", "gh:o/first"]);
+			raw(dir, ["config", "--add", "remote.origin.url", "gh:o/second"]);
+			// Control: git's own get-url rewrites and answers the first value.
+			assert.strictEqual(raw(dir, ["remote", "get-url", "origin"]).trim(), "https://rewritten.example/o/first");
+			assert.deepStrictEqual(yield* git.remoteUrl(dir), Option.some("https://rewritten.example/o/first"));
+			assert.deepStrictEqual(yield* git.remoteUrl(dir, { asWritten: true }), Option.some("gh:o/first"));
+			raw(dir, ["config", "remote.Up.Per.url", "gh:o/up"]);
+			assert.deepStrictEqual(yield* git.remoteUrl(dir, { remote: "Up.Per", asWritten: true }), Option.some("gh:o/up"));
+			assert.deepStrictEqual(yield* git.remoteUrl(dir, { remote: "missing", asWritten: true }), Option.none());
+			assert.deepStrictEqual(yield* git.remoteUrl(dir, { remote: "missing" }), Option.none());
 		}).pipe(Effect.provide(TestLayer)),
 	);
 });

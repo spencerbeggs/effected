@@ -55,6 +55,40 @@ const volume = MemoryFileSystem.layerWithPath({
 const same = (a: string, b: string, base?: string) =>
 	GitRemote.sameLocal(parsed(a), parsed(b), base === undefined ? undefined : { base });
 
+describe("GitRemote.resolveLocalPath", () => {
+	const at = (raw: string, home?: string) =>
+		GitRemote.resolveLocalPath(parsed(raw), { base: "/work/site", ...(home === undefined ? {} : { home }) });
+
+	it("joins a relative path under base textually, keeping every ..", () => {
+		assert.deepStrictEqual(at("../docs.git"), Option.some("/work/site/../docs.git"));
+		assert.deepStrictEqual(at("./docs.git"), Option.some("/work/site/./docs.git"));
+		assert.deepStrictEqual(at("owner/name"), Option.some("/work/site/owner/name"));
+		assert.deepStrictEqual(
+			GitRemote.resolveLocalPath(parsed("r.git"), { base: "/work/site/" }),
+			Option.some("/work/site/r.git"),
+		);
+	});
+
+	it("keeps an absolute path and decodes a file:// URL's", () => {
+		assert.deepStrictEqual(at("/srv/r.git"), Option.some("/srv/r.git"));
+		assert.deepStrictEqual(at("file:///srv/a%20b.git"), Option.some("/srv/a b.git"));
+	});
+
+	it("expands ~ and ~/ against home, and is none for ~user or with no home", () => {
+		assert.deepStrictEqual(at("~/src/r.git", "/home/me"), Option.some("/home/me/src/r.git"));
+		assert.deepStrictEqual(at("~", "/home/me"), Option.some("/home/me"));
+		assert.deepStrictEqual(at("~/r.git", "/home/me/"), Option.some("/home/me/r.git"));
+		assert.deepStrictEqual(at("~/r.git"), Option.none());
+		assert.deepStrictEqual(at("~other/r.git", "/home/me"), Option.none());
+	});
+
+	it("is none for a remote that is not local", () => {
+		for (const raw of ["https://github.com/o/n.git", "git@github.com:o/n.git", "ext::sh -c x"]) {
+			assert.deepStrictEqual(at(raw, "/home/me"), Option.none(), raw);
+		}
+	});
+});
+
 describe("GitRemote.sameLocal", () => {
 	it.effect("is true for one directory however it is spelled or linked", () =>
 		Effect.gen(function* () {
@@ -80,6 +114,15 @@ describe("GitRemote.sameLocal", () => {
 			assert.isTrue(yield* same("../../srv/r.git", "/srv/r.git", "/work/app"));
 			assert.isTrue(yield* same("../../link/r.git", "file:///srv/alias.git", "/work/app/"));
 			assert.isFalse(yield* same("../r.git", "/srv/r.git", "/work/app"));
+		}).pipe(Effect.provide(volume)),
+	);
+
+	it.effect("expands a ~ path against home, and never matches one with no home", () =>
+		Effect.gen(function* () {
+			assert.isTrue(yield* GitRemote.sameLocal(parsed("~/r.git"), parsed("/srv/r.git"), { home: "/srv" }));
+			assert.isTrue(yield* GitRemote.sameLocal(parsed("~/alias.git"), parsed("/srv/r.git"), { home: "/link" }));
+			// Without home, `~` names no directory: never `base/~/r.git`.
+			assert.isFalse(yield* GitRemote.sameLocal(parsed("~/r.git"), parsed("~/r.git"), { base: "/srv" }));
 		}).pipe(Effect.provide(volume)),
 	);
 

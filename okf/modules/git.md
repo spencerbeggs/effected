@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T09:17:06Z
+  at: 2026-11-30T21:58:54Z
 x-okfit-integrity:
   generated:
-    body: bff7be9c08c94551
+    body: fa7dd7e3e089ba40
 ---
 
 # git
@@ -299,6 +299,7 @@ that is absent under the mode and present without it:
 | `protocol.ext.allow` + `ext::` URL | any transport (git-remote-ext) | `protocol.ext.allow=never`, and `protocol.fd.allow=never` beside it | `lsRemote` |
 | `diff.external`, `diff.<d>.textconv`/`command` | patch output only | none needed: `diffFile` passes `--no-ext-diff --no-textconv`, the other diffs print no patch | `diffFile`, with a raw `git diff` control |
 | `core.pager`, `pager.<cmd>` | stdout a terminal (pager.c) | none needed: every spawn's stdout is a pipe | not testable: no positive control exists |
+| a submodule's or nested repository's own programs | in a repository that holds submodules or nested repositories, `workTreeState`, `unstagedChanges` and `add` run their programs; the mode on the superproject does not read their config | reads: the `diff.ignoreSubmodules=dirty` pin keeps git out, and `ignoreSubmodules` is raised to `dirty`; `add`: the fixed pins reach the nested git, its own filters still run | `GitSubmoduleDescent.int.test.ts` |
 
 More vectors, beyond the read table, close for both classes and are
 spelled without `-c`, because git keeps the FIRST value it reads for each and
@@ -517,9 +518,14 @@ Introspection probes degrade "not there" to `Option.none`:
 maps to none — a fake branch name would be worse than an honest absence),
 `configGet`, `remoteUrl` and `mergeBaseOption`. `remoteUrl` answers the
 URL as git would fetch from it: `git remote get-url` applies the
-`url.<base>.insteadOf` rewrites in effect, so for the URL as written in the
-configuration — the right source for anything persisted or compared across
-machines — read `configGet(cwd, "remote.<remote>.url")`.
+`url.<base>.insteadOf` rewrites in effect, so a global rewrite (an ssh route,
+a CI token route) changes every remote's answer. `remoteUrl(cwd, { asWritten:
+true })` is the URL as written in the configuration — the right source for
+anything persisted or compared with a declared URL (okfit compared the
+rewritten one and read every checkout as wired to the wrong remote): the
+first `remote.<remote>.url` value from `config --get-all`, which is the one
+`get-url` starts from (probed). It reads the configuration only, so a legacy
+`.git/remotes/` remote reads none.
 
 **`upstream(cwd)`** is the current branch's upstream with its tracking
 state, as `Option<UpstreamBranch>`: `ref` (the full refname,
@@ -676,8 +682,13 @@ rewrites the boundary. `sparseCheckoutList(cwd)` answers a
 `this worktree is not sparse` as `enabled: false` through the
 `"sparseList"` kind, and `core.sparseCheckoutCone` (unset is cone) for
 `cone`. In cone mode `patterns` is canonical, by the public
-`SparseCheckoutState.canonicalCone(dirs)`: each directory with its trailing
-`/` stripped, empty entries dropped, deduplicated, every directory inside
+`SparseCheckoutState.canonicalCone(dirs)`: each directory normalized as git's
+`strbuf_to_cone_pattern` normalizes it (builtin/sparse-checkout.c: git's
+spaces trimmed, then `strbuf_normalize_path`, so leading, trailing and doubled
+`/` collapse, `.` goes and `..` removes the segment before it; an entry whose
+`..` climbs above the root is dropped, since git refuses the list with "could
+not normalize path"; probed: `set --cone b//c`, `./b/c`, ` b/x/../c ` and
+`--skip-checks /b/c` all list `b/c`), empty entries dropped, deduplicated, every directory inside
 another listed one dropped (`a/b` under `a`, while `ab` is not inside `a`), and
 sorted by UTF-16 code unit. git applies the same reduction (`set --cone a/b a
 c/ d/e ab` lists `a`, `ab`, `c`, `d/e`), so a caller canonicalises the list it
@@ -736,8 +747,9 @@ stage-0 gitlink skips `submodule status`, which refuses one.
 **The in-progress operation.** `WorkTreeState.operation` is `"merge"`,
 `"rebase"`, `"cherry-pick"`, `"revert"` or `"bisect"` when the checkout is
 stopped in one: the first of `MERGE_HEAD`, `rebase-apply`, `rebase-merge`,
-`CHERRY_PICK_HEAD`, `REVERT_HEAD`, `BISECT_LOG` that exists, in `git status`'s
-own order (wt-status.c `wt_status_get_state`), each located with one
+`CHERRY_PICK_HEAD`, `REVERT_HEAD`, `sequencer/todo`, `BISECT_LOG` that
+exists, in `git status`'s own order (wt-status.c `wt_status_get_state`), each
+located with one
 `rev-parse --git-path a --git-path b …` (`GitCommand.gitPaths`, so a
 submodule's `.git/modules/<name>` and a linked worktree resolve as git does)
 run concurrently with the status, then a `FileSystem.exists` of each answer.
@@ -747,7 +759,18 @@ git call, because no git command reports the
 state in a parseable form: porcelain v2 leaves it out and the long status
 says it in prose; a stat spawns nothing, so the member costs two processes.
 A `git am` in progress reads as `"rebase"` (git keeps both in
-`rebase-apply`). `mergeFastForward` checks the same state first and fails
+`rebase-apply`). A multi-commit cherry-pick or revert whose stopped step was
+resolved and committed leaves only `sequencer/` (no `CHERRY_PICK_HEAD` or
+`REVERT_HEAD`; probed, and `git status` still says "Cherry-pick currently in
+progress"), which the bare file list missed (okfit #1490). The todo list's
+first command names it, as git's `sequencer_get_last_command` reads it:
+`pick`/`p` is `"cherry-pick"`, `revert` is `"revert"`, anything else is no
+operation, and a missing or non-directory parent is absence.
+`operationInProgress(cwd)` answers the same question alone as
+`Option<WorkTreeOperation>`, with no `git status`: it refreshes no index and
+enters no submodule, so it runs no fsmonitor, hook or nested repository's
+program, which is why okfit wanted it. Both read through the one private
+`operationOf`, so they cannot disagree. `mergeFastForward` checks the same state first and fails
 `OperationInProgressError { cwd, operation }` without running the merge: a
 rebase stopped at an `edit` or `break` step is detached and clean, and git's
 own `merge --ff-only` moves its `HEAD` (okfit hit it; the integration control
@@ -757,7 +780,36 @@ abort the operation, not fetch or give up on a diverged branch) and a handler
 written for diverged histories would swallow it. Pinned in
 `__test__/integration/GitWriteSafety.int.test.ts`: a submodule stopped in
 `rebase -i` at a `break` (detached, clean) reads `operation: "rebase"`, and the
-fast-forward refuses with `HEAD` unmoved, with a control at the pin.
+fast-forward refuses with `HEAD` unmoved, with a control at the pin;
+`__test__/integration/GitOperationInProgress.int.test.ts` pins a linked
+worktree, a repository that is itself a submodule, both sequencer-only states
+(git's prose as the control) and agreement with `workTreeState`.
+
+**Descending into submodules.** `workTreeState`, `unstagedChanges` and `add`
+run the programs of a submodule or nested repository the index records as a
+gitlink: git runs itself there to read the working tree, under that
+repository's own config, so its `core.fsmonitor`, clean filters and
+`post-index-change` hook run (probed; an untracked nested repository is never
+entered). `workTreeState(cwd, { ignoreSubmodules })` and `unstagedChanges(cwd,
+{ relative, ignoreSubmodules })` take a `GitIgnoreSubmodules` (`"none"`,
+`"untracked"`, `"dirty"`, `"all"`) passed as `--ignore-submodules=<when>`;
+`"dirty"` and `"all"` start nothing inside, `"none"` and `"untracked"` do. The
+flag beats the untrusted read set's `-c diff.ignoreSubmodules=dirty`, so under
+the mode the member raises `"none"` and `"untracked"` to `"dirty"`
+(`ignoreSubmodulesFor`, reading `CurrentRunOptions`). `add` takes no option:
+under the mode its fixed pins reach the nested git (no fsmonitor, no hook) but
+the nested repository's own filter runs. Pinned in
+`__test__/integration/GitSubmoduleDescent.int.test.ts` with a marker for each
+of the three programs and a raw-git control showing the flag reopening the
+descent under the mode's pins.
+
+**Populated submodule paths.** `submoduleUpdate({ init: true })` over a path
+git reports uninitialised where a repository already sits registers it and
+runs `checkout` inside that repository, under its config and hooks (a
+`post-checkout` there ran; probed); `submoduleAdd` over an existing repository
+prints "Adding existing repo", clones nothing and stages a gitlink at its
+`HEAD`, which can be unpublished. Both say so in their TSDoc; okfit refuses
+the state before calling either.
 
 **What a checkout follows.** `followState(cwd, { branch?, offline? })`
 answers `Option<FollowState>`, matching okfit's
@@ -944,9 +996,18 @@ URL's front is over-masked, never leaked.
 names, as git reads it: a path form's path verbatim, or a lowercase `file://`
 URL's path percent-decoded (git's url_decode; the host is ignored), `none` for
 every other form and for a `file://` with no path. It touches nothing.
-**`GitRemote.sameLocal(self, that, { base? })`** answers whether two local
+**`GitRemote.resolveLocalPath(remote, { base, home? })`** is the directory a
+local remote names, made absolute as git opens it (okfit's hand-rolled
+`mountUrl` resolution): `localPath`, then `~` or `~/...` expanded against
+`home` (git expands it through `HOME`; probed, `git ls-remote '~/repo'`), a
+relative path joined under `base` textually with every `..` kept, an absolute
+one kept. `none` for a remote that is not local, for `~user/...` (git reads the
+user database) and for `~` with no `home`. Pure; `GitRemoteResolveOptions` is
+its options type.
+**`GitRemote.sameLocal(self, that, { base?, home? })`** answers whether two local
 remotes name one directory: both need a `localPath`, each is made absolute
-against `base` (default the process working directory) by hand, not with
+by `resolveLocalPath` against `base` (default the process working directory)
+and `home` (a `~` path with no `home` answers `false`, never `base/~/...`), not with
 `path.join`, so `link/..` reaches `FileSystem.realPath` and resolves
 physically, then compared by real path. A missing path falls back to its
 nearest existing ancestor's real path with the rest joined lexically, so a
@@ -1129,7 +1190,21 @@ unparseable text dies as a defect — bad wiring, not bad input. `Gitmodules` is
 (`setUrl`/`setPath`/`setBranch`/`setShallow`/`add`/`remove`/`rename`)
 compiling into `GitConfig`'s surgical editor so git's own formatting
 survives. Its `update` field stays a raw string deliberately, since git
-accepts `!command` values there.
+accepts `!command` values there. **`Gitmodules.resolveUrl(base, url)`** resolves a
+relative submodule URL as `git submodule init` does before writing
+`submodule.<name>.url`: a port of git's `relative_url` (remote.c, read at
+v2.56.0) with no `up_path`, so only `./`/`../` URLs change, one trailing `/`
+goes from the base and from the result when `url` ends in one, and the base's
+form is kept (`host:r` + `../s` is `host:s`). Where git dies or writes a URL
+the `..` steps do not mean, it is `Option.none()` (okfit's "unresolvable"): a
+chop into a URL's `scheme://authority` (git writes `https://s`), past a rooted
+or scp path's root, past a relative base's leading `..`/`.`, or across an empty
+segment. The base is git's: the raw `remote.<default>.url` (last value, no
+`insteadOf`), the default remote being the branch's `branch.<name>.remote`, else
+the only remote, else `origin`; with none, the work tree. Pinned against real
+`git submodule init` over a table of URL, scp and local pairs, the
+unresolvable rows with what git wrote instead, and the base selection, in
+`__test__/integration/GitmodulesResolveUrl.int.test.ts`.
 
 ## The redaction policy
 
@@ -1243,7 +1318,12 @@ worktree from `def_repo` (git moves there and reports a real path, so `/var`
 reads `/private/var` on macOS), else the parent's own directory, joined
 textually with the `cd` of the matching `child_start`; a child started through
 a shell or a non-git program is reported where that program started. `command`
-is `cmd_path`'s executable where the build reports one, else `argv[0]`. `child` is a
+is `cmd_path`'s executable where the build reports one, else `argv[0]`, never
+looked up on `PATH` by the recorder: the spawn found it there (Node's
+`child_process.spawn` without a shell searches the spawn env's `PATH`), but a
+lookup redone afterwards could name a different binary, so `GitSpawn.command`'s
+TSDoc says so and points at `ToolDiscovery` (okfit #1493; macOS Homebrew git
+reports no `cmd_path`, so a member's own spawn reads `git` there). `child` is a
 sid holding `/` (git's own children, which get `-c` through
 `GIT_CONFIG_PARAMETERS` and show none in argv); the recorder unsets an
 inherited `GIT_TRACE2_PARENT_SID` so a suite run from a hook does not mark
@@ -1262,7 +1342,7 @@ primitive value" for a Schema issue object.
 `GitFixture.recorder()` is the recording `Git` double: `wrap(git)` wraps every
 function-valued member of a shape (iterating the live shape's own keys, so a
 member added to `GitShape` is recorded with no edit, pinned against
-`Git.makeTest`'s 97), and `layer` is `Layer<Git, never, Git>` over the `Git` it
+`Git.makeTest`'s 98), and `layer` is `Layer<Git, never, Git>` over the `Git` it
 is given. Each call appends `{ member, args }` when its effect RUNS (inside
 `Effect.suspend`), never when the member is called, so an effect built and
 not run leaves no trace; `calls`, `callsTo(member)`, `called(member)` and

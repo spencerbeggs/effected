@@ -32,6 +32,7 @@ import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { dual } from "effect/Function";
 import { REDACTED, mapTextTokens, maskUserinfoAnywhere } from "./internal/redact.js";
+import { isSchemeChar, schemeRunLength } from "./internal/scheme.js";
 
 /**
  * A remote in URL form: `<scheme>://[<user>[:<password>]@]<host>[:<port>]<path>`
@@ -141,20 +142,6 @@ export class GitRemoteTransport extends Schema.TaggedClass<GitRemoteTransport>()
  * @public
  */
 export type GitRemoteForm = GitRemoteUrl | GitRemoteScp | GitRemotePath | GitRemoteTransport;
-
-/** git's is_urlschemechar: alphanumeric, plus `+`, `-` and `.` after the first character. */
-const isSchemeChar = (char: string, first: boolean): boolean =>
-	(char >= "a" && char <= "z") ||
-	(char >= "A" && char <= "Z") ||
-	(char >= "0" && char <= "9") ||
-	(!first && (char === "+" || char === "-" || char === "."));
-
-/** The length of the leading run of scheme characters. */
-const schemeRunLength = (raw: string): number => {
-	let index = 0;
-	while (index < raw.length && isSchemeChar(raw[index] ?? "", index === 0)) index++;
-	return index;
-};
 
 /** The index of the first `/`, `?` or `#` in `text`, or `text.length`. */
 const authorityEnd = (text: string): number => {
@@ -573,7 +560,48 @@ export interface GitRemoteLocalOptions {
 	 * base itself is normalized lexically.
 	 */
 	readonly base?: string;
+	/**
+	 * The home directory a `~` or `~/...` path is expanded against, as git
+	 * expands it (from `HOME`). Without it a `~` remote names no directory
+	 * here, so it is never the same as another remote.
+	 */
+	readonly home?: string;
 }
+
+/**
+ * Options for {@link GitRemote.resolveLocalPath}.
+ *
+ * @public
+ */
+export interface GitRemoteResolveOptions {
+	/**
+	 * The directory a relative local path is resolved against: for a remote read
+	 * from a repository's config, that repository's work tree root, where git
+	 * resolves it. Pass an absolute path; the result is only as absolute as it.
+	 */
+	readonly base: string;
+	/**
+	 * The home directory a `~` or `~/...` path is expanded against, as git
+	 * expands it (from `HOME`). Without it a `~` path resolves to `none`.
+	 */
+	readonly home?: string;
+}
+
+/** `local` joined under `dir` textually, keeping every `..`: no lexical collapse, so a link resolves as git sees it. */
+const joinUnder = (dir: string, local: string): string => `${dir.endsWith("/") ? dir : `${dir}/`}${local}`;
+
+/**
+ * A local path made absolute as git opens it: `~` and `~/...` expanded against
+ * `home`, a relative path joined under `base`, an absolute one kept. `none` for
+ * `~user/...` (git reads the user database) and for `~` with no `home`.
+ */
+const resolveLocal = (local: string, base: string, home: string | undefined): Option.Option<string> => {
+	if (local.startsWith("~")) {
+		if (home === undefined || (local !== "~" && !local.startsWith("~/"))) return Option.none();
+		return Option.some(local === "~" ? home : joinUnder(home, local.slice(2)));
+	}
+	return Option.some(local.startsWith("/") ? local : joinUnder(base, local));
+};
 
 /**
  * What `GitRemote.credentials` found in a remote address held as text: each
@@ -939,6 +967,43 @@ export class GitRemote {
 	}
 
 	/**
+	 * The directory a local remote names, made absolute the way git opens it:
+	 * {@link GitRemote.localPath}, then `~` or `~/...` expanded against
+	 * `options.home`, and a relative path (`./sibling.git`, `../r.git`,
+	 * `owner/name`) joined under `options.base`. `none` for a remote that is not
+	 * local, for `~user/...`, and for a `~` path with no `home`.
+	 *
+	 * @remarks
+	 * Pure: nothing here touches the filesystem. The join is textual and keeps
+	 * every `..`, because git opens the path through the filesystem and a `..`
+	 * after a symbolic link climbs from the link's target, not its parent; for
+	 * a comparison that follows links, use {@link GitRemote.sameLocal}. git
+	 * resolves a relative remote against the directory it runs in, which for a
+	 * remote read from a repository's config is its work tree root, so pass
+	 * that as `base`. git also expands `~/` in a local path through `HOME`
+	 * (probed, git 2.56: `git ls-remote '~/repo'` opens `$HOME/repo`). It
+	 * tries a `.git` suffix when it opens the result, and this does not.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRemote } from "@effected/git";
+	 * import { Option } from "effect";
+	 *
+	 * const at = (raw: string) =>
+	 *   Option.flatMap(GitRemote.parse(raw), (remote) =>
+	 *     GitRemote.resolveLocalPath(remote, { base: "/work/site", home: "/home/me" }),
+	 *   );
+	 * at("../docs.git"); // Option.some("/work/site/../docs.git")
+	 * at("~/src/docs.git"); // Option.some("/home/me/src/docs.git")
+	 * at("file:///srv/docs.git"); // Option.some("/srv/docs.git")
+	 * at("git@github.com:o/docs.git"); // Option.none()
+	 * ```
+	 */
+	static resolveLocalPath(remote: GitRemoteForm, options: GitRemoteResolveOptions): Option.Option<string> {
+		return Option.flatMap(GitRemote.localPath(remote), (local) => resolveLocal(local, options.base, options.home));
+	}
+
+	/**
 	 * Whether two local remotes name one directory on disk: both have a
 	 * {@link GitRemote.localPath}, and the two resolve to one real path.
 	 *
@@ -949,8 +1014,10 @@ export class GitRemote {
 	 * can all be one repository, and `/link/r.git` can be `/srv/r.git` through
 	 * a symbolic link.
 	 *
-	 * Each path is made absolute against `options.base` (default: the process
-	 * working directory) and resolved with `FileSystem.realPath`, which follows
+	 * Each path is made absolute as {@link GitRemote.resolveLocalPath} makes it,
+	 * against `options.base` (default: the process working directory) and
+	 * `options.home` (a `~` path with no `home` names no directory, so the
+	 * answer is `false`), and resolved with `FileSystem.realPath`, which follows
 	 * every link. A path that does not exist (a remote not created yet, a
 	 * dangling link) falls back to the real path of its nearest existing
 	 * ancestor with the missing rest joined lexically, so `..` in that rest is
@@ -987,21 +1054,20 @@ export class GitRemote {
 	) => Effect.Effect<boolean, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 		"GitRemote.sameLocal",
 	)(function* (self: GitRemoteForm, that: GitRemoteForm, options?: GitRemoteLocalOptions) {
-		const left = GitRemote.localPath(self);
-		const right = GitRemote.localPath(that);
-		if (Option.isNone(left) || Option.isNone(right)) return false;
+		if (Option.isNone(GitRemote.localPath(self)) || Option.isNone(GitRemote.localPath(that))) return false;
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		// A relative base is itself resolved against the process working directory.
-		const base = path.resolve(options?.base ?? ".");
-		// Joined by hand, not with `path.join`/`resolve`, which collapse `..`
-		// lexically: `realPath` must see `link/..` and resolve it physically.
-		const absolute = (local: string): string =>
-			path.isAbsolute(local) ? local : `${base.endsWith("/") ? base : `${base}/`}${local}`;
-		const real = yield* Effect.all([
-			realOrLexical(fs, path, absolute(left.value)),
-			realOrLexical(fs, path, absolute(right.value)),
-		]);
+		// A relative base is itself resolved against the process working directory. The join below is
+		// `resolveLocalPath`'s textual one, not `path.join`/`resolve`, which collapse `..` lexically: `realPath` must
+		// see `link/..` and resolve it physically.
+		const resolved = {
+			base: path.resolve(options?.base ?? "."),
+			...(options?.home === undefined ? {} : { home: options.home }),
+		};
+		const left = GitRemote.resolveLocalPath(self, resolved);
+		const right = GitRemote.resolveLocalPath(that, resolved);
+		if (Option.isNone(left) || Option.isNone(right)) return false;
+		const real = yield* Effect.all([realOrLexical(fs, path, left.value), realOrLexical(fs, path, right.value)]);
 		return real[0] === real[1];
 	});
 

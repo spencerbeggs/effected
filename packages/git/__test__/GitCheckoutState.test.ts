@@ -220,11 +220,101 @@ describe("workTreeState", () => {
 				// Two at once: git status's order decides.
 				[{ "/repo/.git/BISECT_LOG": "", "/repo/.git/MERGE_HEAD": SHA }, "merge"],
 				[{ "/repo/.git/REVERT_HEAD": SHA, "/repo/.git/rebase-merge/done": "" }, "rebase"],
+				// A resolved step of a multi-commit pick or revert leaves only the sequencer: its first command names it,
+				// as git's sequencer_get_last_command reads it.
+				[{ "/repo/.git/sequencer/todo": `pick ${SHA} one\npick ${SHA2} two\n` }, "cherry-pick"],
+				[{ "/repo/.git/sequencer/todo": `  \n\tp ${SHA} one\n` }, "cherry-pick"],
+				[{ "/repo/.git/sequencer/todo": `revert\t${SHA} one\n` }, "revert"],
+				// The sequencer is consulted after REVERT_HEAD and before BISECT_LOG, as git status does.
+				[{ "/repo/.git/sequencer/todo": `revert ${SHA} one\n`, "/repo/.git/CHERRY_PICK_HEAD": SHA }, "cherry-pick"],
+				[{ "/repo/.git/sequencer/todo": `pick ${SHA} one\n`, "/repo/.git/BISECT_LOG": "" }, "cherry-pick"],
 			];
 			for (const [files, operation] of cases) {
 				assert.strictEqual((yield* stateWith(files)).operation, operation, JSON.stringify(Object.keys(files)));
 			}
 		}),
+	);
+
+	it.effect("a sequencer todo list git would not read as a pick or revert names no operation", () =>
+		Effect.gen(function* () {
+			const clean = z(`# branch.oid ${SHA}`, "# branch.head main");
+			for (const todo of ["", "\n", `pickle ${SHA}\n`, "pick\n", `exec make\n`, `edit ${SHA}\n`, `reverted ${SHA}`]) {
+				const state = yield* run(
+					call((git) => git.workTreeState(cwd)),
+					() => ({ stdout: clean }),
+					{ "/repo/.git/sequencer/todo": todo },
+				);
+				assert.isFalse("operation" in state, JSON.stringify(todo));
+			}
+			// A todo path under a file is no sequencer, not a failure (git's ENOTDIR).
+			const underFile = yield* run(
+				call((git) => git.workTreeState(cwd)),
+				() => ({ stdout: clean }),
+				{ "/repo/.git/sequencer": "not a directory" },
+			);
+			assert.isFalse("operation" in underFile);
+			// Positive control: the same harness does read a pick.
+			const picking = yield* run(
+				call((git) => git.workTreeState(cwd)),
+				() => ({ stdout: clean }),
+				{ "/repo/.git/sequencer/todo": `pick ${SHA}\n` },
+			);
+			assert.strictEqual(picking.operation, "cherry-pick");
+		}),
+	);
+
+	it.effect(
+		"passes ignoreSubmodules as --ignore-submodules, and under untrusted mode raises none and untracked to dirty",
+		() =>
+			Effect.gen(function* () {
+				const seen: Array<ReadonlyArray<string>> = [];
+				const record = (args: ReadonlyArray<string>): ScriptResult => {
+					const own = ownArgs(args);
+					if (own[0] === "status" || own[0] === "diff") seen.push(own);
+					return own[0] === "status" ? { stdout: z(`# branch.oid ${SHA}`, "# branch.head main") } : { stdout: "" };
+				};
+				const flags = () => seen.splice(0).map((args) => args.find((arg) => arg.startsWith("--ignore-submodules")));
+				yield* run(
+					call((git) =>
+						Effect.all([
+							git.workTreeState(cwd),
+							git.workTreeState(cwd, { ignoreSubmodules: "all" }),
+							git.unstagedChanges(cwd, { ignoreSubmodules: "none" }),
+						]),
+					),
+					record,
+				);
+				assert.deepStrictEqual(flags(), [undefined, "--ignore-submodules=all", "--ignore-submodules=none"]);
+				const answer = (args: ReadonlyArray<string>): ScriptResult => {
+					const own = ownArgs(args);
+					if (own[0] === "rev-parse" && own.includes("--show-toplevel"))
+						return { stdout: `${cwd}\n${cwd}/.git\ntrue\n` };
+					if (own[0] === "config") return { stdout: "" };
+					return record(args);
+				};
+				yield* run(
+					Git.withRunOptions(
+						call((git) =>
+							Effect.all([
+								git.workTreeState(cwd, { ignoreSubmodules: "none" }),
+								git.workTreeState(cwd, { ignoreSubmodules: "untracked" }),
+								git.unstagedChanges(cwd, { ignoreSubmodules: "none" }),
+								git.workTreeState(cwd, { ignoreSubmodules: "all" }),
+								git.workTreeState(cwd),
+							]),
+						),
+						{ untrusted: true },
+					),
+					answer,
+				);
+				assert.deepStrictEqual(flags(), [
+					"--ignore-submodules=dirty",
+					"--ignore-submodules=dirty",
+					"--ignore-submodules=dirty",
+					"--ignore-submodules=all",
+					undefined,
+				]);
+			}),
 	);
 
 	it.effect("the state paths are read in one rev-parse, every --git-path in order", () =>
@@ -246,9 +336,15 @@ describe("workTreeState", () => {
 			assert.strictEqual(seen.length, 2);
 			assert.deepStrictEqual(seen.find(isStatePaths), [
 				"rev-parse",
-				...["MERGE_HEAD", "rebase-apply", "rebase-merge", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"].flatMap(
-					(path) => ["--git-path", path],
-				),
+				...[
+					"MERGE_HEAD",
+					"rebase-apply",
+					"rebase-merge",
+					"CHERRY_PICK_HEAD",
+					"REVERT_HEAD",
+					"sequencer/todo",
+					"BISECT_LOG",
+				].flatMap((path) => ["--git-path", path]),
 			]);
 		}),
 	);
@@ -259,6 +355,56 @@ describe("workTreeState", () => {
 				run(
 					call((git) => git.workTreeState(cwd)),
 					() => ({ exit: 128, stderr: "fatal: not a git repository (or any of the parent directories): .git\n" }),
+				),
+			);
+			assert.instanceOf(error, NotARepositoryError);
+		}),
+	);
+});
+
+describe("operationInProgress", () => {
+	it.effect("answers what workTreeState's operation does, with no status spawn", () =>
+		Effect.gen(function* () {
+			const seen: Array<ReadonlyArray<string>> = [];
+			const cases: ReadonlyArray<readonly [MemoryFileSystemSeed, string | undefined]> = [
+				[{ "/repo/.git/HEAD": SHA }, undefined],
+				[{ "/repo/.git/MERGE_HEAD": SHA }, "merge"],
+				[{ "/repo/.git/rebase-merge/done": "" }, "rebase"],
+				[{ "/repo/.git/CHERRY_PICK_HEAD": SHA }, "cherry-pick"],
+				[{ "/repo/.git/sequencer/todo": `revert ${SHA}\n` }, "revert"],
+				[{ "/repo/.git/BISECT_LOG": "" }, "bisect"],
+			];
+			for (const [files, expected] of cases) {
+				const [alone, state] = yield* run(
+					call((git) => Effect.all([git.operationInProgress(cwd), git.workTreeState(cwd)])),
+					(args) => {
+						seen.push(ownArgs(args));
+						return { stdout: z(`# branch.oid ${SHA}`, "# branch.head main") };
+					},
+					files,
+				);
+				assert.deepStrictEqual(alone, Option.fromUndefinedOr(expected), JSON.stringify(Object.keys(files)));
+				assert.strictEqual(state.operation, expected);
+			}
+			// Only workTreeState's status reached the script; operationInProgress spawned the state-path read alone.
+			assert.lengthOf(seen, cases.length);
+			assert.isTrue(seen.every((args) => args[0] === "status"));
+		}),
+	);
+
+	it.effect("outside a repository is a NotARepositoryError", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				call((git) => git.operationInProgress(cwd)).pipe(
+					Effect.provide(Git.layer),
+					Effect.provide(
+						scripted(() => ({
+							exit: 128,
+							stderr: "fatal: not a git repository (or any of the parent directories): .git\n",
+						})),
+					),
+					Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
+					Effect.provide(Layer.mergeAll(MemoryFileSystem.layerWith({}), Path.layer)),
 				),
 			);
 			assert.instanceOf(error, NotARepositoryError);

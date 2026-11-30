@@ -149,6 +149,31 @@ const scopeArgs = (scope: GitConfigScope | undefined): ReadonlyArray<string> =>
 export type GitUntrackedFilesMode = "normal" | "all" | "no";
 
 /**
+ * How far `git status` and the working-tree diff look into a submodule, as
+ * git's `--ignore-submodules=<when>`: `"none"` reports a submodule whose
+ * checkout moved or whose working tree holds changes or untracked files,
+ * `"untracked"` leaves its untracked files out, `"dirty"` reports only a
+ * moved checkout (a commit other than the one recorded), and `"all"` reports
+ * nothing about submodules at all.
+ *
+ * @remarks
+ * `"none"` and `"untracked"` run git inside every populated submodule (and
+ * every nested repository the index records as a gitlink) to read its working
+ * tree, under that repository's own configuration: its `core.fsmonitor`, its
+ * clean filters and its `post-index-change` hook run (probed, git 2.56).
+ * `"dirty"` and `"all"` start no process there. Leaving the option out passes
+ * no flag, so `diff.ignoreSubmodules` and `submodule.<name>.ignore` decide,
+ * and git's own default is `"none"`.
+ *
+ * @public
+ */
+export type GitIgnoreSubmodules = "none" | "untracked" | "dirty" | "all";
+
+/** The `--ignore-submodules` flag for a choice; none when the choice is left to git's config. */
+const ignoreSubmodulesArgs = (ignore: GitIgnoreSubmodules | undefined): ReadonlyArray<string> =>
+	ignore === undefined ? [] : [`--ignore-submodules=${ignore}`];
+
+/**
  * Whether a `fetch` or `pull` recurses into submodules: `true` is
  * `--recurse-submodules=yes` (every populated submodule), `"on-demand"` is
  * `--recurse-submodules=on-demand` (only a submodule whose recorded commit the
@@ -307,10 +332,17 @@ export class GitCommand {
 	 * `relative` behaves as it does for {@link GitCommand.changedFiles}, including the
 	 * explicit-flag-in-both-branches rule: `--no-relative` is passed for
 	 * `relative: false` so a configured `diff.relative=true` cannot silently make the
-	 * output cwd-relative.
+	 * output cwd-relative. `ignoreSubmodules` adds `--ignore-submodules=<when>`
+	 * ({@link GitIgnoreSubmodules}); left out, no flag is passed.
 	 */
-	static readonly unstagedChanges = (relative = false): GitInvocation =>
-		git(["diff", "--name-only", "-z", relative ? "--relative" : "--no-relative"]);
+	static readonly unstagedChanges = (relative = false, ignoreSubmodules?: GitIgnoreSubmodules): GitInvocation =>
+		git([
+			"diff",
+			"--name-only",
+			"-z",
+			relative ? "--relative" : "--no-relative",
+			...ignoreSubmodulesArgs(ignoreSubmodules),
+		]);
 
 	/**
 	 * `git diff --name-only -z (--relative | --no-relative) --cached` — the paths
@@ -553,7 +585,9 @@ export class GitCommand {
 	 * `--untracked-files=normal` against `status.showUntrackedFiles`. `-z`
 	 * keeps a path holding a newline from reading as a header line. It is a
 	 * separate constructor from {@link GitCommand.status}, whose porcelain v1
-	 * argv it does not change.
+	 * argv it does not change. `ignoreSubmodules` appends
+	 * `--ignore-submodules=<when>` ({@link GitIgnoreSubmodules}); left out, no
+	 * flag is passed and git's config decides.
 	 *
 	 * @example
 	 * ```ts
@@ -563,8 +597,17 @@ export class GitCommand {
 	 * // => status --porcelain=v2 --branch -z --untracked-files=normal --ahead-behind --no-renames
 	 * ```
 	 */
-	static readonly workTreeState = (): GitInvocation =>
-		git(["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal", "--ahead-behind", "--no-renames"]);
+	static readonly workTreeState = (ignoreSubmodules?: GitIgnoreSubmodules): GitInvocation =>
+		git([
+			"status",
+			"--porcelain=v2",
+			"--branch",
+			"-z",
+			"--untracked-files=normal",
+			"--ahead-behind",
+			"--no-renames",
+			...ignoreSubmodulesArgs(ignoreSubmodules),
+		]);
 
 	/**
 	 * Mutating: `git merge --ff-only --no-edit <ref> --` — fast-forwards the

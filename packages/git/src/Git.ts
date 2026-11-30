@@ -17,7 +17,13 @@ import {
 } from "effect";
 import { dual } from "effect/Function";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { GitConfigScope, GitInvocation, GitRecurseSubmodules, GitUntrackedFilesMode } from "./GitCommand.js";
+import type {
+	GitConfigScope,
+	GitIgnoreSubmodules,
+	GitInvocation,
+	GitRecurseSubmodules,
+	GitUntrackedFilesMode,
+} from "./GitCommand.js";
 import { GitCommand } from "./GitCommand.js";
 import { GitFile } from "./GitFile.js";
 import { Gitmodules, GitmodulesEntry } from "./Gitmodules.js";
@@ -2963,9 +2969,14 @@ export class WorkTreeUpstream extends Schema.Class<WorkTreeUpstream>("WorkTreeUp
  *   that is the text git prints for both.
  * - `operation` is the operation the checkout is stopped in, read from the
  *   state files git keeps for it (`MERGE_HEAD`, `rebase-merge`,
- *   `rebase-apply`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `BISECT_LOG`, each
- *   where `git rev-parse --git-path` puts it). It is the first of those
- *   found in that order, as `git status` checks them. A rebase stopped at an
+ *   `rebase-apply`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `sequencer/todo`,
+ *   `BISECT_LOG`, each where `git rev-parse --git-path` puts it). It is the
+ *   first of those found in that order, as `git status` checks them. A
+ *   multi-commit cherry-pick or revert whose stopped step was resolved and
+ *   committed leaves only `sequencer/` behind, with no `CHERRY_PICK_HEAD` or
+ *   `REVERT_HEAD` (probed, git 2.56); git still reports it in progress, and
+ *   so does this field, reading `"cherry-pick"` or `"revert"` off the todo
+ *   list's first command as git does. A rebase stopped at an
  *   `edit` or `break` step is detached and clean, so this field is the only
  *   thing that tells it from a submodule at its pin. A `git am` in progress
  *   reads as `"rebase"`: git keeps both in `rebase-apply`.
@@ -2992,18 +3003,48 @@ export class WorkTreeState extends Schema.Class<WorkTreeState>("WorkTreeState")(
 }) {}
 
 /**
+ * An operation a checkout can be stopped in, as {@link WorkTreeState}'s
+ * `operation` and `Git.operationInProgress` report it.
+ *
+ * @public
+ */
+export type WorkTreeOperation = NonNullable<WorkTreeState["operation"]>;
+
+/** The `OPERATION_PATHS` marker for the sequencer's todo list, whose first command names the operation. */
+const SEQUENCER_TODO = "sequencer";
+
+/**
  * The state paths each in-progress operation leaves under the git directory,
  * in the order `git status` checks them (wt-status.c `wt_status_get_state`):
- * the first that exists names the operation.
+ * the first that exists names the operation. `sequencer/todo` names one only
+ * through its first command (`SEQUENCER_TODO`), so it sits between the
+ * `REVERT_HEAD` and `BISECT_LOG` rows, where git consults it.
  */
-const OPERATION_PATHS: ReadonlyArray<readonly [string, NonNullable<WorkTreeState["operation"]>]> = [
+const OPERATION_PATHS: ReadonlyArray<readonly [string, WorkTreeOperation | typeof SEQUENCER_TODO]> = [
 	["MERGE_HEAD", "merge"],
 	["rebase-apply", "rebase"],
 	["rebase-merge", "rebase"],
 	["CHERRY_PICK_HEAD", "cherry-pick"],
 	["REVERT_HEAD", "revert"],
+	["sequencer/todo", "sequencer"],
 	["BISECT_LOG", "bisect"],
 ];
+
+/**
+ * The operation a sequencer todo list belongs to, read as git's
+ * `sequencer_get_last_command` reads it: leading whitespace skipped, then
+ * `pick` (or its nickname `p`) or `revert`, followed by a space or a tab.
+ * Anything else names no operation. Pure.
+ */
+const sequencerOperation = (todo: string): WorkTreeOperation | undefined => {
+	let start = 0;
+	while (start < todo.length && " \t\r\n".includes(todo[start] ?? "")) start++;
+	const line = todo.slice(start);
+	const command = (word: string) => line.startsWith(word) && (line[word.length] === " " || line[word.length] === "\t");
+	if (command("pick") || command("p")) return "cherry-pick";
+	if (command("revert")) return "revert";
+	return undefined;
+};
 
 // porcelain v2 `--branch` headers (wt-status.c `wt_porcelain_v2_print_tracking`):
 // `# branch.oid <sha> | (initial)`, `# branch.head <name> | (detached)`,
@@ -3129,6 +3170,31 @@ const withoutTrailingSlashes = (path: string): string => {
 	return path.slice(0, end);
 };
 
+/** The characters git's `isspace` (and so `strbuf_trim`) counts as space: not `\v` or `\f`. */
+const GIT_SPACE = " \t\n\r";
+
+/**
+ * One cone directory as git normalizes it (`strbuf_to_cone_pattern`): trimmed of git's spaces, then split on `/`
+ * with empty and `.` segments dropped and `..` removing the segment before it. `""` when nothing is left, or when a
+ * `..` climbs above the root, which git refuses.
+ */
+const normalizeConeDirectory = (directory: string): string => {
+	let start = 0;
+	let end = directory.length;
+	while (start < end && GIT_SPACE.includes(directory.charAt(start))) start++;
+	while (end > start && GIT_SPACE.includes(directory.charAt(end - 1))) end--;
+	const segments: Array<string> = [];
+	for (const segment of directory.slice(start, end).split("/")) {
+		if (segment === "" || segment === ".") continue;
+		if (segment === "..") {
+			if (segments.pop() === undefined) return "";
+			continue;
+		}
+		segments.push(segment);
+	}
+	return segments.join("/");
+};
+
 /**
  * The sparse-checkout state of one worktree, from `git sparse-checkout list`
  * and `core.sparseCheckoutCone`.
@@ -3138,7 +3204,8 @@ const withoutTrailingSlashes = (path: string): string => {
  * answer rather than a failure. In cone mode (`cone: true`, git's default when
  * `core.sparseCheckoutCone` is unset) `patterns` are the directories in the
  * cone, as `sparse-checkout set --cone` takes them, in canonical form
- * ({@link SparseCheckoutState.canonicalCone}): no trailing `/`, no duplicate,
+ * ({@link SparseCheckoutState.canonicalCone}): normalized as git normalizes them (no leading, trailing or
+ * doubled `/`, no `.` or `..` segment), no duplicate,
  * no directory inside another listed one, sorted by UTF-16 code unit
  * (`Array.sort`'s order). Canonicalise a desired list with the same static and
  * compare element by element to tell a reapply that changes nothing. Otherwise they are the
@@ -3159,11 +3226,24 @@ export class SparseCheckoutState extends Schema.Class<SparseCheckoutState>("Spar
 }) {
 	/**
 	 * Cone-mode directories in the canonical form `sparseCheckoutList` answers
-	 * with: every trailing `/` removed, empty entries dropped, duplicates
-	 * dropped, every directory inside another listed one dropped (`a/b` under
-	 * `a`; `ab` is not inside `a`), sorted by UTF-16 code unit.
+	 * with: each normalized as git normalizes a cone directory, empty entries
+	 * dropped, duplicates dropped, every directory inside another listed one
+	 * dropped (`a/b` under `a`; `ab` is not inside `a`), sorted by UTF-16 code
+	 * unit.
 	 *
 	 * @remarks
+	 * Each entry is normalized as git's `strbuf_to_cone_pattern` does before
+	 * it writes the cone (builtin/sparse-checkout.c, git 2.56): leading and
+	 * trailing spaces, tabs, carriage returns and newlines trimmed, then
+	 * `strbuf_normalize_path`: a leading `/` and doubled `/` collapse, `.`
+	 * segments go, and `..` removes the segment before it. So `b//c`, `/b/c`,
+	 * `./b/c/` and `b/x/../c` all read `b/c` (probed:
+	 * `sparse-checkout set --cone b//c` lists `b/c`; a leading `/` is refused by `set`'s own check
+	 * but normalizes to the same cone under `--skip-checks`). An entry whose
+	 * `..` climbs above the root (`../x`, `a/../..`) is dropped: git refuses
+	 * the whole list with "could not normalize path", so no listed state can
+	 * hold one.
+	 *
 	 * git applies the same reduction: probed against git 2.56,
 	 * `sparse-checkout set --cone a/b a c/ d/e ab` lists `a`, `ab`, `c`, `d/e`,
 	 * since a listed directory already selects everything below it. So the
@@ -3181,7 +3261,7 @@ export class SparseCheckoutState extends Schema.Class<SparseCheckoutState>("Spar
 	 * ```
 	 */
 	static canonicalCone(directories: ReadonlyArray<string>): ReadonlyArray<string> {
-		const sorted = [...new Set(directories.map(withoutTrailingSlashes).filter((d) => d !== ""))].sort();
+		const sorted = [...new Set(directories.map(normalizeConeDirectory).filter((d) => d !== ""))].sort();
 		// Sorted, a directory's descendants follow it, though not always contiguously (`a`, `a-b`, `a/b`), so each
 		// entry is checked against every kept ancestor prefix rather than only the previous entry.
 		const kept = new Set<string>();
@@ -3793,11 +3873,12 @@ const make = (
 
 	const unstagedChanges = Effect.fn("Git.unstagedChanges")(function* (
 		cwd: string,
-		options?: { readonly relative?: boolean },
+		options?: { readonly relative?: boolean; readonly ignoreSubmodules?: GitIgnoreSubmodules },
 	) {
 		const relative = options?.relative ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, relative });
-		return yield* collectPaths("Git.unstagedChanges", GitCommand.unstagedChanges(relative), cwd);
+		const ignoreSubmodules = yield* ignoreSubmodulesFor(options?.ignoreSubmodules);
+		yield* Effect.annotateCurrentSpan({ cwd, relative, ignoreSubmodules: ignoreSubmodules ?? "(config)" });
+		return yield* collectPaths("Git.unstagedChanges", GitCommand.unstagedChanges(relative, ignoreSubmodules), cwd);
 	});
 
 	const stagedChanges = Effect.fn("Git.stagedChanges")(function* (
@@ -4648,6 +4729,21 @@ const make = (
 			const path = yield* Path.Path;
 			for (const [index, [, operation]] of OPERATION_PATHS.entries()) {
 				const file = path.resolve(cwd, answers[index] ?? "");
+				if (operation === SEQUENCER_TODO) {
+					// git reads the todo list itself (`sequencer_get_last_command`): absent, or under a non-directory,
+					// is no sequencer; any other read failure is the stat failure below.
+					const todo = yield* fs.readFileString(file).pipe(
+						Effect.map(Option.some),
+						Effect.catch((error) =>
+							error.reason._tag === "NotFound" || error.reason._tag === "BadResource"
+								? Effect.succeed(Option.none<string>())
+								: Effect.fail(unparseableOutput(invocation, cwd, `could not read ${file}: ${error.message}`)),
+						),
+					);
+					const found = Option.isSome(todo) ? sequencerOperation(todo.value) : undefined;
+					if (found !== undefined) return found;
+					continue;
+				}
 				const found = yield* fs
 					.exists(file)
 					.pipe(
@@ -4658,9 +4754,28 @@ const make = (
 			return undefined;
 		});
 
-	const workTreeState = Effect.fn("Git.workTreeState")(function* (cwd: string) {
+	/**
+	 * The `--ignore-submodules` value a status or working-tree diff runs with. Under untrusted-repository mode a
+	 * choice weaker than `dirty` is raised to `dirty`: the flag beats the mode's `-c diff.ignoreSubmodules=dirty`
+	 * pin, and `none` or `untracked` would run git inside each submodule under that submodule's own config.
+	 */
+	const ignoreSubmodulesFor = (requested: GitIgnoreSubmodules | undefined) =>
+		Effect.map(Effect.service(CurrentRunOptions), (options): GitIgnoreSubmodules | undefined =>
+			isUntrusted(options.untrusted) && (requested === "none" || requested === "untracked") ? "dirty" : requested,
+		);
+
+	const operationInProgress = Effect.fn("Git.operationInProgress")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
-		const invocation = GitCommand.workTreeState();
+		return Option.fromUndefinedOr(yield* operationOf(cwd));
+	});
+
+	const workTreeState = Effect.fn("Git.workTreeState")(function* (
+		cwd: string,
+		options?: { readonly ignoreSubmodules?: GitIgnoreSubmodules },
+	) {
+		const ignoreSubmodules = yield* ignoreSubmodulesFor(options?.ignoreSubmodules);
+		yield* Effect.annotateCurrentSpan({ cwd, ignoreSubmodules: ignoreSubmodules ?? "(config)" });
+		const invocation = GitCommand.workTreeState(ignoreSubmodules);
 		const [classified, operation] = yield* Effect.all(
 			[runFor(invocation, cwd, "generic"), Effect.result(operationOf(cwd))],
 			{ concurrency: "unbounded" },
@@ -5204,10 +5319,19 @@ const make = (
 		}
 	});
 
-	const remoteUrl = Effect.fn("Git.remoteUrl")(function* (cwd: string, options?: { readonly remote?: string }) {
+	const remoteUrl = Effect.fn("Git.remoteUrl")(function* (
+		cwd: string,
+		options?: { readonly remote?: string; readonly asWritten?: boolean },
+	) {
 		const remote = options?.remote ?? "origin";
-		yield* Effect.annotateCurrentSpan({ cwd, remote });
+		const asWritten = options?.asWritten ?? false;
+		yield* Effect.annotateCurrentSpan({ cwd, remote, asWritten });
 		yield* rejectOptionLikeRefs(cwd, [remote]);
+		if (asWritten) {
+			// `get-url` starts from the first value (remote.c keeps them in config order); `--get-all` lists them so.
+			const values = yield* configGetAll(cwd, `remote.${remote}.url`);
+			return Option.fromUndefinedOr(values[0]);
+		}
 		const classified = yield* runFor(GitCommand.remoteUrl(remote), cwd, "noSuchRemote");
 		switch (classified._tag) {
 			case "success":
@@ -6100,6 +6224,7 @@ const make = (
 		aheadBehind,
 		followState,
 		workTreeState: withPlatform(workTreeState),
+		operationInProgress: withPlatform(operationInProgress),
 		submoduleState: withPlatform(submoduleState),
 		mergeFastForward: withPlatform(mergeFastForward),
 		infoExcludeList: withPlatform(infoExcludeList),
@@ -6598,6 +6723,16 @@ export interface GitShape {
 	 * sparse patterns an earlier checkout of it had, so reapply them with
 	 * `sparseCheckoutSet` in the submodule afterwards.
 	 *
+	 * **A populated path is adopted, not replaced.** When git reports a
+	 * submodule uninitialised but a repository already sits at its path (a
+	 * clone made by hand, a leftover checkout), `options.init` registers it
+	 * and runs `checkout` inside that repository, under its configuration
+	 * and hooks (a `post-checkout` hook there runs; probed, git 2.56), moving
+	 * its `HEAD` to the recorded commit. Untrusted mode on the superproject
+	 * does not read that repository's config. Check the path
+	 * (`submoduleState`, or that it is empty) before an update you do not
+	 * trust.
+	 *
 	 * A failure git reports as an access refusal carries
 	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
 	 * `"unreachable"`); every other failure leaves it unset. The run never
@@ -6633,6 +6768,13 @@ export interface GitShape {
 	 * tracks; `options.name` (`--name`) names its `.gitmodules` section and
 	 * `.git/modules/<name>` directory, which default to the path. A branch or
 	 * name beginning with `-` is refused typed before any spawn.
+	 *
+	 * **A repository already at `options.path` is adopted.** git prints
+	 * "Adding existing repo at 'vendor/docs' to the index", clones nothing, and
+	 * stages a gitlink at that repository's `HEAD`, which may be a commit
+	 * that exists nowhere but there (probed, git 2.56); `options.url` is only
+	 * recorded. Refuse a populated path first when the gitlink must name a
+	 * published commit.
 	 *
 	 * A failure git reports as an access refusal carries
 	 * `GitCommandError.access` (`"authentication"`, `"not-found"` or
@@ -6981,7 +7123,26 @@ export interface GitShape {
 	 * stat of each answer through the `FileSystem` and `Path` `Git.layer` was
 	 * built with (the member's `R` stays `never`); git reports the state in no
 	 * porcelain format. A stat that fails for any reason but absence is a
-	 * `GitCommandError` with `detail`.
+	 * `GitCommandError` with `detail`. `operationInProgress` answers the same
+	 * question alone, with no status.
+	 *
+	 * `options.ignoreSubmodules` passes `--ignore-submodules=<when>`
+	 * ({@link GitIgnoreSubmodules}); left out, no flag is passed and git's
+	 * config decides.
+	 *
+	 * **Nested repositories.** In a repository that holds submodules or nested
+	 * repositories, this runs their programs: git reads each populated
+	 * submodule's working tree (and that of any nested repository the index
+	 * records as a gitlink) by running git there, under that repository's own
+	 * configuration, so its `core.fsmonitor`, clean filters and
+	 * `post-index-change` hook run (probed, git 2.56). Untrusted mode on the
+	 * superproject reads none of that configuration; it stops the descent only
+	 * through its read-set pin `diff.ignoreSubmodules=dirty`, and a weaker
+	 * `ignoreSubmodules` passed here is raised to `"dirty"` under the mode so
+	 * the pin holds. Pass `ignoreSubmodules: "all"` (or `"dirty"`) to start no
+	 * process inside a submodule without the mode: a moved submodule checkout
+	 * is then reported under `"dirty"` only, and nothing about submodules under
+	 * `"all"`. An untracked nested repository is never entered.
 	 *
 	 * @example
 	 * ```ts
@@ -6996,7 +7157,48 @@ export interface GitShape {
 	 * });
 	 * ```
 	 */
-	readonly workTreeState: (cwd: string) => Effect.Effect<WorkTreeState, GitCommandError | NotARepositoryError>;
+	readonly workTreeState: (
+		cwd: string,
+		options?: { readonly ignoreSubmodules?: GitIgnoreSubmodules },
+	) => Effect.Effect<WorkTreeState, GitCommandError | NotARepositoryError>;
+	/**
+	 * The operation `cwd`'s checkout is stopped in (merge, rebase,
+	 * cherry-pick, revert or bisect), with no `git status`: the same answer as
+	 * {@link WorkTreeState}'s `operation`, `Option.none()` when none is.
+	 *
+	 * @remarks
+	 * One `git rev-parse` with a `--git-path` for each state file git keeps
+	 * (`MERGE_HEAD`, `rebase-apply`, `rebase-merge`, `CHERRY_PICK_HEAD`,
+	 * `REVERT_HEAD`, `sequencer/todo`, `BISECT_LOG`), then a stat of each
+	 * answer (and a read of the todo list) through the `FileSystem` and `Path`
+	 * `Git.layer` was built with. `--git-path` puts each file where git keeps
+	 * it, so a linked worktree reads its own `.git/worktrees/<name>` and a
+	 * repository that is itself a submodule reads the superproject's
+	 * `.git/modules/<name>`. Nothing here refreshes the index or enters a
+	 * submodule, so unlike `workTreeState` it runs no nested repository's
+	 * program, and no `core.fsmonitor` or hook of this one.
+	 *
+	 * A multi-commit cherry-pick or revert whose stopped step was resolved and
+	 * committed keeps only `sequencer/`; it reads `"cherry-pick"` or
+	 * `"revert"` from the todo list's first command, as `git status` does. A
+	 * stat or read that fails for any reason but absence is a
+	 * `GitCommandError` with `detail`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const operation = yield* git.operationInProgress("/work/docs");
+	 *   return Option.isSome(operation) ? `finish the ${operation.value} first` : "free to move";
+	 * });
+	 * ```
+	 */
+	readonly operationInProgress: (
+		cwd: string,
+	) => Effect.Effect<Option.Option<WorkTreeOperation>, GitCommandError | NotARepositoryError>;
 	/**
 	 * One submodule's state in one answer, as a {@link SubmoduleState}, or
 	 * `Option.none()` when `path` is not registered in `.gitmodules`.
@@ -7237,6 +7439,15 @@ export interface GitShape {
 	/**
 	 * Mutating: `git add -- <paths...>` — stages `paths` in the index for
 	 * the next commit.
+	 *
+	 * @remarks
+	 * In a repository that holds submodules or nested repositories, this runs
+	 * their programs: staging a gitlink path runs git inside that checkout,
+	 * under its own configuration, so its `core.fsmonitor`, clean filters and
+	 * `post-index-change` hook run (probed, git 2.56). Untrusted mode on the
+	 * superproject reads none of that configuration: its fixed pins
+	 * (`core.fsmonitor=false`, `core.hooksPath=/dev/null`) travel to the
+	 * nested git, but the nested repository's own filters still run.
 	 */
 	readonly add: (
 		cwd: string,
@@ -7251,10 +7462,32 @@ export interface GitShape {
 		cwd: string,
 		options: { readonly base: string; readonly head?: string; readonly relative?: boolean },
 	) => Effect.Effect<ReadonlyArray<NameStatusEntry>, GitCommandError | NotARepositoryError | UnknownRefError>;
-	/** `git diff --name-only -z [--relative]` — the unstaged working-tree paths. */
+	/**
+	 * `git diff --name-only -z [--relative] [--ignore-submodules=<when>]` — the
+	 * unstaged working-tree paths.
+	 *
+	 * @remarks
+	 * `options.ignoreSubmodules` passes `--ignore-submodules=<when>`
+	 * ({@link GitIgnoreSubmodules}); left out, no flag is passed and git's
+	 * config decides.
+	 *
+	 * **Nested repositories.** In a repository that holds submodules or nested
+	 * repositories, this runs their programs: git reads each populated
+	 * submodule's working tree (and that of any nested repository the index
+	 * records as a gitlink) by running git there, under that repository's own
+	 * configuration, so its `core.fsmonitor`, clean filters and
+	 * `post-index-change` hook run (probed, git 2.56). Untrusted mode on the
+	 * superproject reads none of that configuration; it stops the descent only
+	 * through its read-set pin `diff.ignoreSubmodules=dirty`, and a weaker
+	 * `ignoreSubmodules` passed here is raised to `"dirty"` under the mode so
+	 * the pin holds. Pass `ignoreSubmodules: "all"` (or `"dirty"`) to start no
+	 * process inside a submodule without the mode: a moved submodule checkout
+	 * is then reported under `"dirty"` only, and nothing about submodules under
+	 * `"all"`. An untracked nested repository is never entered.
+	 */
 	readonly unstagedChanges: (
 		cwd: string,
-		options?: { readonly relative?: boolean },
+		options?: { readonly relative?: boolean; readonly ignoreSubmodules?: GitIgnoreSubmodules },
 	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/** `git diff --name-only -z [--relative] --cached` — the staged paths. */
 	readonly stagedChanges: (
@@ -7447,20 +7680,27 @@ export interface GitShape {
 		options?: { readonly scope?: GitConfigScope },
 	) => Effect.Effect<Option.Option<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
-	 * `git remote get-url <remote>` — the trimmed URL, or `Option.none` when the remote does not exist.
+	 * `git remote get-url <remote>` — the trimmed URL with `insteadOf` applied, or
+	 * the URL as configured with `{ asWritten: true }`; `Option.none` when the
+	 * remote has none.
 	 *
 	 * @remarks
-	 * The URL as git would fetch from it: `git remote get-url` applies the
-	 * `url.<base>.insteadOf` rewrites in effect (probed against git 2.56), so
-	 * a remote added as `gh:me/repo` under an `insteadOf = gh:` rule reads
-	 * `https://github.com/me/repo` here. For the URL as written in the
-	 * configuration, read `configGet(cwd, "remote.<remote>.url")` — the right
-	 * source for anything persisted or compared across machines, whose
-	 * rewrite rules differ.
+	 * By default, the URL as git would fetch from it: `git remote get-url`
+	 * applies the `url.<base>.insteadOf` rewrites in effect (probed against
+	 * git 2.56), so a remote added as `gh:me/repo` under an `insteadOf = gh:`
+	 * rule reads `https://github.com/me/repo` here, and a global rewrite (an
+	 * ssh route, a CI token route) changes every remote's answer.
+	 *
+	 * `asWritten: true` reads the first `remote.<remote>.url` value instead
+	 * (`git config --get-all`, every scope merged, the one `get-url` starts
+	 * from), with no rewrite: the right source for anything persisted or
+	 * compared with a declared URL, across machines whose rewrite rules
+	 * differ. It reads the configuration only, so a remote defined by a
+	 * legacy `.git/remotes/` or `.git/branches/` file reads `Option.none`.
 	 */
 	readonly remoteUrl: (
 		cwd: string,
-		options?: { readonly remote?: string },
+		options?: { readonly remote?: string; readonly asWritten?: boolean },
 	) => Effect.Effect<Option.Option<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
 	 * `git log -1 --format=%H%x00%G?%x00%B <ref>` — a single commit's sha,
@@ -8343,6 +8583,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		aheadBehind: notStubbed("aheadBehind"),
 		followState: notStubbed("followState"),
 		workTreeState: notStubbed("workTreeState"),
+		operationInProgress: notStubbed("operationInProgress"),
 		submoduleState: notStubbed("submoduleState"),
 		mergeFastForward: notStubbed("mergeFastForward"),
 		infoExcludeList: notStubbed("infoExcludeList"),

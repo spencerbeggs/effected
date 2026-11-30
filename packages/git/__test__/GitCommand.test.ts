@@ -96,6 +96,20 @@ describe("GitCommand", () => {
 	it("unstagedChanges builds `git diff --name-only -z`, with an explicit --no-relative/--relative", () => {
 		assertGitCommand(GitCommand.unstagedChanges(), ["diff", "--name-only", "-z", "--no-relative"]);
 		assertGitCommand(GitCommand.unstagedChanges(true), ["diff", "--name-only", "-z", "--relative"]);
+		assertGitCommand(GitCommand.unstagedChanges(false, "all"), [
+			"diff",
+			"--name-only",
+			"-z",
+			"--no-relative",
+			"--ignore-submodules=all",
+		]);
+		assertGitCommand(GitCommand.unstagedChanges(true, "untracked"), [
+			"diff",
+			"--name-only",
+			"-z",
+			"--relative",
+			"--ignore-submodules=untracked",
+		]);
 	});
 
 	it("stagedChanges builds `git diff --name-only -z --cached`, with an explicit --no-relative/--relative", () => {

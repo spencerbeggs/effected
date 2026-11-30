@@ -547,8 +547,9 @@ describe("sparseCheckoutList", () => {
 					args[0] === "sparse-checkout" ? { stdout: "/a/\n!x\n" } : { stdout: `${value}\n` },
 				);
 				assert.strictEqual(state.cone, cone, value);
-				// Pattern mode keeps file order and spelling; cone mode is canonical (sorted, no trailing slash).
-				assert.deepStrictEqual(state.patterns, cone ? ["!x", "/a"] : ["/a/", "!x"], value);
+				// Pattern mode keeps file order and spelling; cone mode is canonical (sorted, normalized as git
+				// normalizes a cone directory: no leading or trailing slash).
+				assert.deepStrictEqual(state.patterns, cone ? ["!x", "a"] : ["/a/", "!x"], value);
 			}
 		}),
 	);

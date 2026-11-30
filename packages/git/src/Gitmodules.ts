@@ -1,7 +1,8 @@
-import { Effect, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import { Effect, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import type { GitConfigEditError, GitConfigParseError } from "./GitConfig.js";
 import { GitConfig } from "./GitConfig.js";
 import { serializeHeader, serializeValue } from "./internal/config.js";
+import { schemeRunLength } from "./internal/scheme.js";
 
 /**
  * One `[submodule "<name>"]` entry of a `.gitmodules` document, decoded into
@@ -112,6 +113,28 @@ const render = (fields: (typeof Gitmodules)["Encoded"]): string => {
 	}
 	return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
 };
+
+/**
+ * Where the path of a `scheme://authority/path` URL starts: the first `/` after
+ * the `://`, or the URL's length when it has no path. `-1` when `remote` is not
+ * a URL (git's `is_url`: a run of scheme characters, then `://`).
+ */
+const urlPathStart = (remote: string): number => {
+	const separator = schemeRunLength(remote);
+	if (separator === 0 || !remote.startsWith("://", separator)) return -1;
+	const slash = remote.indexOf("/", separator + 3);
+	return slash === -1 ? remote.length : slash;
+};
+
+/** git's `url_is_local_not_ssh` on POSIX: no `:`, or a `/` before the first one. */
+const isLocalNotSsh = (url: string): boolean => {
+	const colon = url.indexOf(":");
+	const slash = url.indexOf("/");
+	return colon === -1 || (slash !== -1 && slash < colon);
+};
+
+/** A segment a `..` cannot honestly remove: git's textual chop would mis-resolve past it. */
+const isPhantomSegment = (segment: string): boolean => segment === "" || segment === "." || segment === "..";
 
 /**
  * The typed view over a `.gitmodules` document: the decoded submodule
@@ -280,6 +303,82 @@ export class Gitmodules extends Schema.Class<Gitmodules>("Gitmodules")({
 			}),
 		),
 	);
+
+	/**
+	 * Resolves a submodule URL against a base exactly as `git submodule init`
+	 * does before it writes `submodule.<name>.url`: a URL starting `./` or
+	 * `../` is joined to `base`, each `../` removing one segment; any other
+	 * URL is returned unchanged.
+	 *
+	 * @remarks
+	 * A port of git's `relative_url` (remote.c, git 2.56), held to
+	 * `git submodule init` by a parity test over URL, scp-style and local
+	 * bases. Like git it removes one trailing `/` from `base` and one from the
+	 * result when `url` ends in `/`, keeps the base's form (`https://h/a/r` +
+	 * `../s` is `https://h/a/s`; `host:r` + `../s` is `host:s`), and joins a
+	 * relative local base textually (`up/r` + `../s` is `up/s`).
+	 *
+	 * Where git writes a URL that does not mean what the `..` steps say, or
+	 * dies, this is `Option.none()`: a `..` that would cut into a URL's
+	 * `scheme://authority` (`https://host/r` + `../../s`, which git writes as
+	 * `https://s`), one past the root of an absolute or scp path, one past a
+	 * relative base's own leading `..` or `.`, and one that would remove an
+	 * empty segment (`/srv//r`). An empty `base` is `none` too. POSIX only:
+	 * no `\` separators or drive letters.
+	 *
+	 * **Getting the base.** git takes it from the superproject: the raw value
+	 * of `remote.<default>.url` (`configGet`, the last value, with no
+	 * `insteadOf` rewrite), where the default remote is the current branch's
+	 * `branch.<name>.remote`, else the only remote when there is exactly one,
+	 * else `origin`; with no such URL, the superproject's work tree
+	 * (`repoRoot`), as an absolute path.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Gitmodules } from "@effected/git";
+	 *
+	 * console.log(Gitmodules.resolveUrl("https://example.com/org/site.git", "../docs.git"));
+	 * // => Option.some("https://example.com/org/docs.git")
+	 * console.log(Gitmodules.resolveUrl("https://example.com/site", "../../docs"));
+	 * // => Option.none()
+	 * ```
+	 */
+	static resolveUrl(base: string, url: string): Option.Option<string> {
+		// git's `relative_url` with no `up_path`, as `submodule init` calls it, stopping where git would die or chop
+		// a segment the `..` steps do not mean.
+		if (!url.startsWith("./") && !url.startsWith("../")) return Option.some(url);
+		if (base === "") return Option.none();
+		let remote = base.endsWith("/") ? base.slice(0, -1) : base;
+		const relative = isLocalNotSsh(remote) && !remote.startsWith("/");
+		if (relative && !remote.startsWith("./") && !remote.startsWith("../")) remote = `./${remote}`;
+		const pathStart = urlPathStart(remote);
+		let rest = url;
+		let colonSeparated = false;
+		for (;;) {
+			if (rest.startsWith("../")) {
+				rest = rest.slice(3);
+				const slash = remote.lastIndexOf("/");
+				if (slash !== -1) {
+					// A `/` inside `scheme://authority` would chop the host away (`https://x` from `https://host` + `../x`).
+					if (pathStart !== -1 && slash < pathStart) return Option.none();
+					if (isPhantomSegment(remote.slice(slash + 1))) return Option.none();
+					remote = remote.slice(0, slash);
+					continue;
+				}
+				const colon = remote.lastIndexOf(":");
+				if (colon === -1 || isPhantomSegment(remote.slice(colon + 1))) return Option.none();
+				remote = remote.slice(0, colon);
+				colonSeparated = true;
+			} else if (rest.startsWith("./")) {
+				rest = rest.slice(2);
+			} else {
+				break;
+			}
+		}
+		const joined = `${remote}${colonSeparated ? ":" : "/"}${rest}`;
+		const trimmed = rest.endsWith("/") ? joined.slice(0, -1) : joined;
+		return Option.some(trimmed.startsWith("./") ? trimmed.slice(2) : trimmed);
+	}
 
 	/**
 	 * Rewrites `submodule.<name>.url` in the document — a surgical
