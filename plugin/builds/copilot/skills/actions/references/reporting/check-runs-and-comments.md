@@ -194,7 +194,7 @@ CheckRunOutput.make({
 ```
 
 This is the same conditional-spread discipline `CheckRunOutput.truncated()`
-follows internally, and that `effect-v4-idioms` states generally — check
+follows internally, and that [idioms](../../../effect/references/idioms.md) states generally — check
 runs are simply where a caller is most likely to have an optional
 `text`/`annotations` value already in hand.
 

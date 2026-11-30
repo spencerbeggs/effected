@@ -43,7 +43,7 @@ expensive misread. The roster:
 Combinators stay lowercase (`Flag.optional`, `Flag.withHidden`,
 `Argument.optional`, `Prompt.succeed`, `Prompt.makeTheme`). The same
 convention applies to `Config` (`Config.String`/`Int`/`Boolean`/`Redacted`/
-`Array`/`Record`…, `Config.mapEffect`) — the `effect-v4-idioms` and
+`Array`/`Record`…, `Config.mapEffect`) — the [idioms](../../../effect/references/idioms.md) and
 [action inputs and outputs](../../../actions/references/inputs-outputs.md) pages show it.
 
 `effect/http` carries `HttpClient` and `FetchHttpClient`.

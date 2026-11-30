@@ -6,7 +6,7 @@ emitter, the statement/provenance models, the signer), `@effected/github-actions
 (the OIDC token the signer needs), and `@effected/github` (the REST
 upload). None of the three packages import each other for this — the seams
 are the point. General Effect v4 service/layer and schema rules live in
-`effect-v4-services-layers`, `effect-v4-schema`, [effect-testing](../../effect-testing/SKILL.md),
+[services and layers](../../effect/references/services-layers.md), [Schema](../../effect/references/schema.md), [effect-testing](../../effect-testing/SKILL.md),
 `effected-packages`; this page states only the supply-chain instance.
 
 `@effected/sbom` is two independent capabilities wearing one package:

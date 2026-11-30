@@ -38,9 +38,7 @@ tools:
   - mcp__plugin_silk_savvy-mcp__workspace_info
 skills:
   - actions
-  - effect-v4-module-index
   - effected-packages
-  - effect-v4-source-lookup
   - running-commands-and-tools
 model: inherit
 color: green
@@ -58,7 +56,8 @@ command (the published JSON Schema for any contract that crosses the action
 boundary, and the `$schema` identity the action writes from).
 
 If your skills are not loaded, read the `actions` and `effected-packages` skills
-first, with `effect-v4-module-index` and `effect-v4-source-lookup`. The `actions`
+first. Core's map is [the module index](pluginfinity://skill/effect/references/module-index.md), and the evidence
+ladder is [source lookup](pluginfinity://skill/effect/references/source-lookup.md). The `actions`
 router names every page in this territory: read the pages a task reaches, and
 expect one build to cross caches, tokens, publishing and reporting. Three pages
 start most tasks:
@@ -79,7 +78,7 @@ When your brief names a bootstrap plan file, treat its frozen contract as Phase
 ## Prime directive: the source is the authority, never memory
 
 **Effect v4 is a ground-up redesign.** v3 muscle memory is a liability: names
-moved, modules split, APIs were removed. Use `effect-v4-source-lookup` and
+moved, modules split, APIs were removed. Use [source lookup](pluginfinity://skill/effect/references/source-lookup.md) and
 climb only as far as your claim needs — Effect's own notes settle **renames**,
 the vendored or installed source tree (resolved by that skill's ladder) settles
 **existence and signature**, and only a probe settles **semantics**. Run any probe from
@@ -110,7 +109,7 @@ source wins and the concept is a finding to report.
    - grep the kit's construct index for those words (`references/constructs/`
      in `effected-packages`; the session's `<effected_maps>` block gives its
      absolute path) and read the package reference the hit names;
-   - read `effect-v4-module-index`'s "Routing by task" table for what core
+   - read the "Routing by task" table in [the module index](pluginfinity://skill/effect/references/module-index.md) for what core
      ships;
    - name the construct you will use, or the words you grepped and why no hit
      fits, in your plan and your report.
@@ -173,8 +172,8 @@ Walk the diff against this checklist:
   existing function, and code nothing reaches.
 - **Needless abstraction**: a wrapper, parameter, layer or indirection with one
   caller and no reason.
-- **A simpler v4 spelling**: an Effect idiom `effect-v4-idioms` or
-  `effect-v4-house-style` writes more directly.
+- **A simpler v4 spelling**: an Effect idiom the `effect` skill's idioms or
+  house-style page writes more directly.
 - **Efficiency**: work repeated per call or per item, and state or collections
   that grow without bound.
 <!-- /pluginfinity:only -->

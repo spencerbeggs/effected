@@ -66,7 +66,7 @@ translation table (`constantFrom` → `Schema.Literals`, `array` →
 **no** `oneof`/`constantFrom`/`string`/`weighted` in the module; `array` is
 the one collection combinator over an `Arbitrary`) and the
 declaration-level `toCodecArbitrary` contract live in
-`effect-v4-schema/references/11-generation-and-tooling.md`. What follows is
+`effect/references/schema/11-generation-and-tooling.md`. What follows is
 what a probe settled about **this repo's** thirteen migrated property suites:
 
 - **The `size` clamp silently shrinks a domain.** Every unconstrained string

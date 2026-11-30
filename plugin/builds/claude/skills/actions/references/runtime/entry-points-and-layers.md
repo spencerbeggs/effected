@@ -79,7 +79,7 @@ static readonly layer: Layer.Layer<ActionServices> = Layer.mergeAll(
 It is a class field holding one layer value, not a `static layer()`
 function — a layer-returning function mints a fresh reference per call, and
 layers memoize by reference, so a factory here would rebuild the environment
-snapshot at every composition site (`effect-v4-services-layers`'s
+snapshot at every composition site ([services and layers](../../../effect/references/services-layers.md)'s
 memoization section is the general form of this rule). A test pins it:
 `ActionRuntime.layer === ActionRuntime.layer`.
 
@@ -182,7 +182,7 @@ A consumer never mentions the platform at all. `Action.run` provides
 layer names against `ActionServices` — the platform, the HTTP client, every
 runner service — is already satisfied there. This is the type argument that
 decides how wide a program's `R` channel is allowed to be
-(`effect-v4-services-layers`'s composition-operators section is the general
+([services and layers](../../../effect/references/services-layers.md)'s composition-operators section is the general
 form). A regression test pins exactly this shape: a layer requiring both
 `FileSystem` and `ActionOutputs`, handed to `Action.run` with no
 sub-provide, still lets a masked value reach the runner. Its discriminating

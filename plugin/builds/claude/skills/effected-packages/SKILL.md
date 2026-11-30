@@ -19,7 +19,7 @@ They take under a minute. A kit capability rebuilt by hand costs a review
 round, a second copy to maintain, and the kit's schema-first typed errors.
 
 1. **Check core.** Read the *Routing by task* table in
-   [the core module index](../effect-v4-module-index/SKILL.md). The kit builds
+   [the core module index](../effect/references/module-index.md). The kit builds
    on core and never duplicates it.
 2. **Grep the construct index by what you want done,** not by a name you
    guess. Use two or three intent words, then a second phrasing:
@@ -254,7 +254,7 @@ there when you are actually building an action.
 
 ## Related skills
 
-- [effect-v4-module-index](../effect-v4-module-index/SKILL.md) routes Effect
+- [module index](../effect/references/module-index.md) routes Effect
   core; load it first, before you look for a kit package. The kit requires
   core contracts (`FileSystem`, `ChildProcessSpawner`) in `R` rather than
   re-declaring them.

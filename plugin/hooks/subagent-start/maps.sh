@@ -25,7 +25,7 @@ esac
 PLUGIN_ROOT="$(hook_plugin_root)"
 CONSTRUCTS="$PLUGIN_ROOT/skills/effected-packages/references/constructs"
 PACKAGE_REFS="$PLUGIN_ROOT/skills/effected-packages/references"
-MODULE_INDEX="$PLUGIN_ROOT/skills/effect-v4-module-index/SKILL.md"
+MODULE_INDEX="$PLUGIN_ROOT/skills/effect/references/module-index.md"
 
 hook_context "$(
 	cat <<CONTEXT

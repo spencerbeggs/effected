@@ -162,7 +162,7 @@ is the version the tool carries.
   `DriftEnforcement`, `SchemaChangeRefusedError`, `SchemaGateError`) → `effected-packages`,
   `references/schemastore.md`.
 - Designing the Effect Schema itself (Class vs Struct, optionality, checks,
-  `toJsonSchemaDocument` options) → `effect-v4-schema`.
+  `toJsonSchemaDocument` options) → [Schema](../../effect/references/schema.md).
 - Building a CLI on `effect/cli` → [CLIs](../../effect-cli-and-mcp/references/cli.md).
 
 ## Additional resources

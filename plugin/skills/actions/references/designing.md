@@ -1,6 +1,6 @@
 # Designing an action
 
-The build process for an action-shaped program on the `@effected` suite: recon → frozen spec → API dossier → contracts-first walking skeleton → TDD fill. Companion to [capability map](capabilities.md) (routes capabilities to packages and skills) and `effect-v4-planning` (gates the design of any individual module) — this page owns only the sequence.
+The build process for an action-shaped program on the `@effected` suite: recon → frozen spec → API dossier → contracts-first walking skeleton → TDD fill. Companion to [capability map](capabilities.md) (routes capabilities to packages and skills) and [planning](../../effect/references/planning.md) (gates the design of any individual module) — this page owns only the sequence.
 
 The core commitment: the whole pipeline exists as typed contracts with inert stub implementations before any business logic is written. Everything before the skeleton exists to make the contracts trustworthy; everything after fills them in, one step at a time, against a frozen interface.
 

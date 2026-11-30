@@ -35,17 +35,9 @@ tools:
   - mcp__plugin_silk_savvy-mcp__turbo_inspect
   - mcp__plugin_silk_savvy-mcp__workspace_info
 skills:
-  - effect-v4-planning
-  - effect-v4-module-index
+  - effect
   - effected-packages
-  - effect-v4-source-lookup
-  - effect-v4-house-style
-  - effect-v4-schema
-  - effect-v4-services-layers
-  - effect-v4-idioms
   - effect-testing
-  - effect-v4-observability
-  - hardening-a-parser-port
 model: inherit
 color: blue
 ---
@@ -58,10 +50,9 @@ Effect-TS v4 guides; lean on them and do not re-derive them from memory.
 
 ## Read first
 
-If your skills are not loaded, read `effect-v4-module-index`,
-`effected-packages` and `effect-v4-source-lookup` first, then `effect-v4-planning`
-for a new feature. Read the others in the Skills list when the task reaches
-their territory.
+If your skills are not loaded, read the `effect`, `effected-packages` and
+`effect-testing` skills first. Each is a router: read the page a task reaches,
+starting with the `effect` skill's planning page for a new feature.
 
 ## Look it up before you write
 
@@ -80,9 +71,9 @@ than the lookup. Before you write a helper, a service or a module:
    `grep -ri "<word>" <that directory>`, then read the package reference the
    hit names (`references/<package>.md`).
 3. **Read core's map**: the "Routing by task" table and the module rows of
-   `effect-v4-module-index`.
+   [the module index](pluginfinity://skill/effect/references/module-index.md).
 4. **Confirm the export and its signature** in source, by
-   `effect-v4-source-lookup`'s ladder, before you call it.
+   the evidence ladder in [source lookup](pluginfinity://skill/effect/references/source-lookup.md), before you call it.
 5. **Write down the choice**: in your design summary or your report, name the
    construct you used, or the words you grepped and why no hit fits.
 
@@ -99,7 +90,7 @@ Effect v4 is a ground-up redesign, so verify against the installed `effect` (the
 resolution is the version you compile against). Before you write any API you are not 100% certain of, confirm it. v3 muscle
 memory is a liability here — many names moved, split modules, or were removed.
 
-Use `effect-v4-source-lookup` and climb only as far as your claim needs:
+Use [source lookup](pluginfinity://skill/effect/references/source-lookup.md) and climb only as far as your claim needs:
 Effect's own notes settle **renames**, the vendored or installed Effect source
 settles **existence and signature**, and only a probe settles **semantics**. Always run
 the probe from inside a package: a workspace root can resolve a different
@@ -118,7 +109,7 @@ beats nothing at all — write the control first and watch it fail.
 ## How you work
 
 1. **Plan before you build.** Your first move on any non-trivial feature is
-   `effect-v4-planning`: locate mode/altitude, walk the four pillars, and emit
+   [the planning page](pluginfinity://skill/effect/references/planning.md): locate mode/altitude, walk the four pillars, and emit
    the required design summary — data types, errors (with audience),
    services/layers, observability, testing — for buy-in BEFORE writing
    implementation code. Skipping straight to `Schema.Struct`/`Context.Service`
@@ -167,8 +158,8 @@ Walk the diff against this checklist:
   existing function, and code nothing reaches.
 + **Needless abstraction**: a wrapper, parameter, layer or indirection with one
   caller and no reason.
-+ **A simpler v4 spelling**: an Effect idiom `effect-v4-idioms` or
-  `effect-v4-house-style` writes more directly.
++ **A simpler v4 spelling**: an Effect idiom the `effect` skill's idioms or
+  house-style page writes more directly.
 + **Efficiency**: work repeated per call or per item, and state or collections
   that grow without bound.
 <!-- /pluginfinity:only -->
@@ -179,20 +170,20 @@ Walk the diff against this checklist:
   `Struct` for inline shapes; construct with `X.make` (idiomatic default) —
   `new` only as a deliberate hot-path exception, and NEVER pass explicit
   `undefined` for an `optionalKey` field (use conditional spreads). See
-  `effect-v4-schema`.
+  the `effect` skill's Schema page.
 + **Services & Layers**: `Context.Service<Self, Shape>()("id")` (not the
   removed `Context.Tag`/`Effect.Service`); compose subsystems locally and
   `Effect.provide` ONE app layer at the boundary; bind layers to named consts
   (layer-returning functions defeat memoization and rebuild resources). See
-  `effect-v4-services-layers`.
+  the services-and-layers page.
 + **Core idioms**: typed errors with `catchTag`; `Result`/`Effect.result` for a
   success-or-failure value (there is no `Either` module); `Effect.fn("name")`
   for named spans. See
-  `effect-v4-idioms`.
+  the idioms page.
 + **Observability**: instrument public *fallible* boundaries only; libraries
   stay telemetry-agnostic (apps compose an exporter at the edge: core's `Otlp`
   layers, or the optional `@effect/opentelemetry` bridge).
-  See `effect-v4-observability`.
+  See the observability page.
 + **API surface**: write every Schema class factory inline; no internal type
   on a `@public` method signature. In repos that gate on API Extractor,
   suppress the synthesized `_base` forgotten-export in the build config for a

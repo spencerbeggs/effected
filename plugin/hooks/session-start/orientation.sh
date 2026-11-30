@@ -4,7 +4,7 @@
 # for. Before it writes a helper, it greps the kit's construct index and reads
 # core's module map, at the absolute paths this build ships, and names the
 # construct it chose. Then: its Effect knowledge is out of date, the
-# specialists to delegate to, and every skill and agent by name.
+# specialists to delegate to, the router skills and every agent by name.
 #
 # Also reports the vendored-source posture: whether the session's project
 # vendors Effect v4 source at .repos/effect and whether that pin matches the
@@ -77,7 +77,7 @@ fi
 PLUGIN_ROOT="$(hook_plugin_root)"
 CONSTRUCTS="$PLUGIN_ROOT/skills/effected-packages/references/constructs"
 PACKAGE_REFS="$PLUGIN_ROOT/skills/effected-packages/references"
-MODULE_INDEX="$PLUGIN_ROOT/skills/effect-v4-module-index/SKILL.md"
+MODULE_INDEX="$PLUGIN_ROOT/skills/effect/references/module-index.md"
 
 CONTEXT=$(
 	cat <<CONTEXT
@@ -100,8 +100,8 @@ this kit were hand-rolled helpers whose replacement was already installed.
    ${PACKAGE_REFS}/<package>.md
 3. Read the "Routing by task" table and the module rows of core's map:
    ${MODULE_INDEX}
-4. Confirm the export and its signature in source (effect-v4-source-lookup)
-   before you call it.
+4. Confirm the export and its signature in source (the effect skill's evidence
+   ladder) before you call it.
 5. Say which construct you will use, or which words you grepped and why no hit
    fits, before you write the code.
 
@@ -123,8 +123,8 @@ familiar is the signal to look it up, not to write it.
   effect-reviewer reviews and tests it, action-engineer owns GitHub Actions and
   GitHub API code. Each arrives with the skills and this lookup ritual, and
   runs a simplifier pass over its diff before it reports.
-- Without dispatch, load the skills yourself: effect-v4-planning before a
-  design, then the skill for the construct you are writing.
+- Without dispatch, load the skills yourself: the effect skill and its planning
+  page before a design, then the page for the construct you are writing.
 - The vendored source settles what exists and its signature. Only a probe run
   from inside a package settles behaviour.
 </do_not_guess>
@@ -134,29 +134,20 @@ ${VENDOR_NOTE}
 </vendored_source>
 
 <skills>
-Load with the Skill tool; most also load on their own trigger.
-The maps, read before writing:
-- effect-v4-module-index — what Effect core ships, by task and by module
-- effected-packages — what each @effected package ships, with the construct index
-- effect-v4-source-lookup — confirming an API exists, its signature, its behaviour
-Effect v4:
-- effect-v4-planning — the design summary to write before implementation code
-- effect-v4-house-style — module layout, naming, error taxonomy, layer and test habits
-- effect-v4-schema — Schema classes, structs, optionality, checks, codecs, brands
-- effect-v4-services-layers — Context.Service, Layer composition, memoization
-- effect-v4-idioms — generators, typed errors, Result, Scope, fibers, Config
-- effect-cli-and-mcp — CLIs on effect/cli and @effected/cli-kit, MCP servers, carrier packages
-- effect-v4-observability — logging, spans, metrics, OpenTelemetry at the edge
+Each skill is a router: a short body with the rules for its domain, and a table
+of pages to read for the task. Load one with the Skill tool, or let its own
+trigger load it.
+- effect — Effect v4 code: design, Schema, services and layers, idioms, core's module map
 - effect-testing — @effect/vitest, test doubles and layers, property tests, false greens
-- hardening-a-parser-port — depth guards and typed failures for untrusted text
-- building-a-format-package — the shared shape of the jsonc/yaml/toml/markdown packages
-Building and publishing a kit package:
-- effected-tool — effected package build, issues.json, TSDoc and ae-*/tsdoc-* fixes, effected schema
-- upgrade — /effected:upgrade, user-invoked: move a repository onto a new kit release
-GitHub Actions and the GitHub API:
-- actions — actions, the GitHub API, release and publish, SBOMs and attestations
-- bootstrapping-an-action — user-invoked only: the template interview
+- effect-cli-and-mcp — CLIs on effect/cli and @effected/cli-kit, MCP servers, carrier packages
+- effected-packages — what each @effected package ships, with the construct index
+- actions — GitHub Actions, the GitHub API, release and publish, SBOMs and attestations
+- effected-tool — effected package build, issues.json, TSDoc fixes, effected schema
 - running-commands-and-tools — subprocesses, tool discovery, redaction
+- building-a-format-package — the shared shape of the jsonc/yaml/toml/markdown packages
+Two are user-invoked only: /effected:upgrade moves a repository onto a new kit
+release, and /effected:bootstrapping-an-action turns the action template into
+a planned action.
 </skills>
 
 <agents>

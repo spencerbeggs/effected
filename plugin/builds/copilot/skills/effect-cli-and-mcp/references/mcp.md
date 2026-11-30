@@ -13,7 +13,7 @@ shape, a crash handler or a test client, grep the kit: the construct index's
 `mcp-kit.md` and `kit.md`, with the second command in
 [the router's lookup section](../SKILL.md#look-it-up-first).
 Confirm a core name in `$EFFECT_SRC/ai/McpServer.ts` or `Tool.ts`
-([effect-v4-source-lookup](../../effect-v4-source-lookup/SKILL.md)) before you
+([source lookup](../../effect/references/source-lookup.md)) before you
 call it; with no vendored source, search the installed
 `node_modules/effect/dist/ai/Tool.d.ts` or `McpServer.d.ts` for the symbol. The
 references name symbols, never line numbers, which differ between the source
@@ -84,5 +84,5 @@ in [design patterns](design-patterns.md).
 
 Anchors in this page and its references cite Effect's
 `packages/effect/src/` at the vendored tag. Resolve the source tree through the
-`effect-v4-source-lookup` ladder, and search by symbol name rather than line
+[source lookup](../../effect/references/source-lookup.md) ladder, and search by symbol name rather than line
 number when it lands on `node_modules/effect/src`.

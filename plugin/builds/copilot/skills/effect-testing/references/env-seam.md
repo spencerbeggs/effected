@@ -41,5 +41,5 @@ wraps a provider in `Layer.succeed(ConfigProvider)` (`ConfigProvider.ts:682`).
 An empty record is the "variable unset" case — spell it, because the default
 provider would otherwise answer from whatever the developer's shell exports.
 The trap this replaces: mutating `process.env` in `beforeEach`, which leaks
-across tests and cannot be scoped to one `Effect.provide`. `effect-v4-idioms`
+across tests and cannot be scoped to one `Effect.provide`. [idioms](../../effect/references/idioms.md)
 covers the same reference from the production side.

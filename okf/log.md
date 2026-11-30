@@ -17,6 +17,7 @@
 * Updated @effected/kit
 * Updated @effected/memfs
 * Updated Build a GitHub Action repository to the kit's canonical shape
+* Updated Input-hardening standards
 
 ## 2026-11-29
 

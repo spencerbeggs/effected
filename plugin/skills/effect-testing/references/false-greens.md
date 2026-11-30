@@ -213,14 +213,14 @@ the edit before reading the test as wrong.
 producers to recognise:
 
 - **A module-level throw** — most commonly the `Context.Service` TDZ (see
-  `effect-v4-services-layers`). Typechecks clean, so nothing else warns you.
+  [services and layers](../../effect/references/services-layers.md)). Typechecks clean, so nothing else warns you.
   The reporter prints `✗ test suite failed to load` and names the file; import
   the file directly and look at the throw before believing anything else the
   suite says.
 - **A scratch test file left in a test tree** fails to load the same way and
   turns a whole package's run red. Never leave scratch `*.test.ts` files in a
   test tree — probe with `npx tsx` against a probe file INSIDE the package tree
-  (see `effect-v4-source-lookup` for why `/tmp` cannot resolve `effect`).
+  (see [source lookup](../../effect/references/source-lookup.md) for why `/tmp` cannot resolve `effect`).
 
 **Do not "fix" a `0/0` by reaching for `--passWithNoTests`.** It is the one flag
 that genuinely does turn these runs green: a zero-match run exits 1 by default

@@ -2,7 +2,7 @@
 
 Everything in `@effected/github-actions` that crosses a phase boundary, or that must not leak. Each phase (`pre`/`main`/`post`) is a **separate process**; GitHub's own mechanism for carrying a value between them is a write-only file (`GITHUB_STATE`) whose entries the runner republishes to the next phase as `STATE_<key>` environment variables. That asymmetry — write through a file, read through the environment — is why `ActionState` is a service rather than a pair of helper functions.
 
-Load `effect-v4-services-layers` before you shape a service or layer, `effect-v4-idioms` before you handle a typed error, a `Cause` or a `Scope`, and `effect-v4-schema` before you encode state. This page carries only the Actions-specific instance of those rules.
+Load [services and layers](../../effect/references/services-layers.md) before you shape a service or layer, [idioms](../../effect/references/idioms.md) before you handle a typed error, a `Cause` or a `Scope`, and [Schema](../../effect/references/schema.md) before you encode state. This page carries only the Actions-specific instance of those rules.
 
 ## What you have
 

@@ -113,7 +113,7 @@ over a stored artifact zip rather than buffering it, and an S3 signer's
 HMAC chain — because core's cryptography contract at this Effect version
 exposes digests but no HMAC. `node:zlib` and `node:stream` back the cache
 and artifact codecs for the same reason. This is the one package in the
-kit licensed for a direct `node:` import; see `effect-v4-services-layers`'s
+kit licensed for a direct `node:` import; see [services and layers](../../../effect/references/services-layers.md)'s
 platform-capabilities section for why every other package requires-in-`R`
 instead.
 

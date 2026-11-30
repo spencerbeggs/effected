@@ -152,15 +152,21 @@ _tools_block() {
 	}
 }
 
-@test "the three code-writing agents preload both maps and the source ladder" {
+@test "the three code-writing agents reach both maps and the source ladder" {
 	# The maps are what stop a hand-rolled helper: core's module index, the
 	# kit's package index with its construct index, and the evidence ladder.
-	# Every other preload is territory; these three are the lookup itself.
-	local agent skill
+	# The kit's index is preloaded by all three. Core's map and the ladder are
+	# pages of the effect router: preloaded with it, or linked from the body.
+	local agent page
 	for agent in effect-developer effect-reviewer action-engineer; do
-		for skill in effect-v4-module-index effected-packages effect-v4-source-lookup; do
-			_skills_block "$AGENTS/$agent.md" | grep -qx -- "$skill" || {
-				echo "agent $agent does not list $skill under skills:" >&2
+		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effected-packages" || {
+			echo "agent $agent does not list effected-packages under skills:" >&2
+			return 1
+		}
+		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effect" && continue
+		for page in module-index.md source-lookup.md; do
+			grep -qF "skill/effect/references/$page" "$AGENTS/$agent.md" || {
+				echo "agent $agent neither preloads effect nor links its $page" >&2
 				return 1
 			}
 		done

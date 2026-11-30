@@ -114,10 +114,10 @@ zero `@effected/*` edges, zero `node:` imports.
 
 ## Point elsewhere, don't restate
 
-- `effect-v4-module-index` — what `effect/process` declares
+- [module index](../effect/references/module-index.md) — what `effect/process` declares
   (`ChildProcess`/`ChildProcessSpawner`), and the routing-by-task row for
   "spawn a subprocess".
-- `effect-v4-idioms`, `effect-v4-services-layers` — general v4 generator,
+- [idioms](../effect/references/idioms.md), [services and layers](../effect/references/services-layers.md) — general v4 generator,
   error-handling and service/layer rules; nothing here repeats them.
 - [effect-testing](../effect-testing/SKILL.md) — stub the spawner, not `Run` — `Run` is free
   functions, so there is nothing service-shaped to mock.

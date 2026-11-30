@@ -2,7 +2,7 @@
 
 The runner-file I/O surface of `@effected/github-actions`: reading what a workflow author configured, and publishing what the action produced. Both modules fail through structured errors, and neither ever spells a runner variable name — that mangling lives in exactly one function per direction.
 
-Load the owning skill before you cross into its territory: [actions runtime](runtime.md) for everything else the runtime provides (`ActionState`, `Secret`, `GitHubToken`, the default layer composition), [action state and secrets](state-and-secrets.md) for `Redacted`/masking and cross-phase state, [action reporting](reporting.md) for the job summary and log annotations beyond `setFailed`/`setSecret`, and [testing actions](testing.md) before you write a test double. General Effect v4 `Config`/`Schema` rules live in `effect-v4-schema` and `effect-v4-idioms`; this page carries only the Actions-specific instance of those rules.
+Load the owning skill before you cross into its territory: [actions runtime](runtime.md) for everything else the runtime provides (`ActionState`, `Secret`, `GitHubToken`, the default layer composition), [action state and secrets](state-and-secrets.md) for `Redacted`/masking and cross-phase state, [action reporting](reporting.md) for the job summary and log annotations beyond `setFailed`/`setSecret`, and [testing actions](testing.md) before you write a test double. General Effect v4 `Config`/`Schema` rules live in [Schema](../../effect/references/schema.md) and [idioms](../../effect/references/idioms.md); this page carries only the Actions-specific instance of those rules.
 
 ## What you have
 

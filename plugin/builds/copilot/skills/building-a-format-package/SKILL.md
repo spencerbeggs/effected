@@ -9,7 +9,7 @@ The `@effected` kit's format packages — jsonc, yaml, toml, markdown — share 
 architecture, deliberately. This skill is that architecture, so the next format
 starts from the pattern instead of re-deriving it from its siblings.
 
-**Before you write the engine, load `hardening-a-parser-port`.** This skill covers
+**Before you write the engine, load [hardening untrusted input](../effect/references/untrusted-input.md).** This skill covers
 the package *shape*; that one covers the engine's defenses (depth caps, numeric
 bounds, prototype pollution, C0, the typed-error invariant). Both apply to every
 format package, and a guard added after the engine is written misses surfaces.
@@ -60,7 +60,7 @@ package owns its parser. Two sanctioned routes:
 - **Vendor + harden with attribution** (jsonc ← Microsoft jsonc-parser, yaml
   ← the `yaml` npm engine, glob ← minimatch): port the engine into
   `src/internal/`, keep upstream license headers, then harden per
-  `hardening-a-parser-port`.
+  [hardening untrusted input](../effect/references/untrusted-input.md).
 - **From scratch** (toml): justified when the grammar is small, stable,
   precisely specified, and has a first-class compliance corpus — a bounded
   bet.
@@ -155,7 +155,7 @@ same way:
   proves conformance, not that the productions real files combine still parse.
 - Where the format has a **performance corpus** (markdown's pathological
   suite), it is a separate mandatory family — see the
-  algorithmic-complexity section of `hardening-a-parser-port`.
+  algorithmic-complexity section of [hardening untrusted input](../effect/references/untrusted-input.md).
 
 Plus the hand-written families no corpus covers: CST/AST fidelity,
 edit/format/visitor behavior, and a hostile-input suite exercising every

@@ -116,4 +116,4 @@ Two house rules this seam produced, general past this one contract:
    `PublishabilityDetector.npm.detect(pkg)` directly instead of
    re-entering the tag it is replacing.
 
-See `effect-v4-services-layers` for the general form of both rules.
+See [services and layers](../../../effect/references/services-layers.md) for the general form of both rules.

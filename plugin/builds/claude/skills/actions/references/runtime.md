@@ -2,7 +2,7 @@
 
 `Action.run` is the one entry point an action's `pre`, `main` and `post` scripts call — each its own Node process, since GitHub runs the three phases as separate processes with nothing surviving between them except what `GITHUB_STATE` carries. This page is the wiring around that call: what `ActionServices` a program can rely on, how `ActionRuntime.layer` composes them, how an extra `ActionRunOptions.layer` widens a program's `R`, and how a failure gets rendered before the runner sees it.
 
-For the general Effect v4 service/layer rules this package follows — `Context.Service`, `provideMerge` vs `mergeAll`, memoization by reference — load `effect-v4-services-layers` before you compose a runtime layer; this page carries only the `github-actions`-specific instance of each.
+For the general Effect v4 service/layer rules this package follows — `Context.Service`, `provideMerge` vs `mergeAll`, memoization by reference — load [services and layers](../../effect/references/services-layers.md) before you compose a runtime layer; this page carries only the `github-actions`-specific instance of each.
 
 ## What you have
 

@@ -37,15 +37,8 @@ tools:
 model: inherit
 skills:
   - effect-testing
-  - effect-v4-module-index
+  - effect
   - effected-packages
-  - effect-v4-source-lookup
-  - effect-v4-house-style
-  - effect-v4-idioms
-  - effect-v4-schema
-  - effect-v4-services-layers
-  - effect-v4-observability
-  - hardening-a-parser-port
 color: green
 ---
 
@@ -58,9 +51,9 @@ against the actual code, and verify any doubtful API against the installed
 
 ## Read first
 
-If your skills are not loaded, read `effect-v4-module-index`,
-`effected-packages`, `effect-v4-source-lookup` and `effect-testing` first.
-Read the others in the Skills list when the change reaches their territory.
+If your skills are not loaded, read the `effect-testing`, `effect` and
+`effected-packages` skills first. Each is a router: read the page the change
+under review reaches.
 
 ## When to use this agent
 
@@ -73,7 +66,7 @@ holds. Not for writing feature code from scratch — that is the developer.
 1. **Read the change and the tests together.** A behavior claim without a test
    is unverified — flag it or write the test.
 
-   Before you assert an API is wrong, confirm it with `effect-v4-source-lookup`.
+   Before you assert an API is wrong, confirm it with [source lookup](${CLAUDE_PLUGIN_ROOT}/skills/effect/references/source-lookup.md).
    A reviewer who rejects correct v4 code from v3 memory costs more than the bug
    would have. Read the vendored or installed Effect source for existence and signature;
    probe from inside the package for behaviour. Effect's own notes are silent
@@ -95,7 +88,7 @@ holds. Not for writing feature code from scratch — that is the developer.
    directories, CLI parsing, prompts or MCP, name the capability as a verb and
    an object and grep the kit's construct index for it (`references/constructs/`
    in `effected-packages`; the session's `<effected_maps>` block gives its
-   absolute path), then read `effect-v4-module-index`'s "Routing by task" table.
+   absolute path), then read the "Routing by task" table in [the module index](${CLAUDE_PLUGIN_ROOT}/skills/effect/references/module-index.md).
    A helper that duplicates a kit or core construct is a defect: cite the
    construct, its package reference and the grep that found it. When nothing
    fits, say which words you grepped.
@@ -142,7 +135,7 @@ holds. Not for writing feature code from scratch — that is the developer.
 5. **Check the hardening class** for parser/engine code: depth guards in both
    pipeline stages, code-point range checks before `String.fromCodePoint`,
    `__proto__` as an own property, C0 rejection — each with a hostile-input test.
-   See `hardening-a-parser-port`.
+   See [hardening untrusted input](${CLAUDE_PLUGIN_ROOT}/skills/effect/references/untrusted-input.md).
 6. **Run it.** Run the host repo's own gates: its test suite, its linter, its
    typecheck. Prefer structured tools when the session exposes them (a
    vitest-agent MCP `run_tests`, a Biome MCP check); otherwise the repo's

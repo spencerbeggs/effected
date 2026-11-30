@@ -4,7 +4,7 @@ Typed GitHub REST and GraphQL over `@octokit/core`'s request surface, plus
 the resource services (`GitBranch`, `PullRequest`, `GitHubIssue`, …) that
 turn raw endpoints into domain operations. General Effect v4 rules — service
 shapes, layer composition, memoization, `Schema.Class`, testing idioms —
-live in `effect-v4-services-layers`, `effect-v4-schema`, `effect-v4-idioms`,
+live in [services and layers](../../effect/references/services-layers.md), [Schema](../../effect/references/schema.md), [idioms](../../effect/references/idioms.md),
 [effect-testing](../../effect-testing/SKILL.md); this page states only what `@effected/github` does
 differently or as a worked instance.
 

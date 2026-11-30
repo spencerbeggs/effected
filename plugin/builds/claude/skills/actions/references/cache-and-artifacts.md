@@ -2,7 +2,7 @@
 
 The storage tier of `@effected/github-actions`: caches, artifacts, blobs, and installed tools. `@actions/cache` and `@actions/artifact` are both re-implemented directly against their own HTTP protocols rather than taken as dependencies — either one alone drags a tree larger than this whole package.
 
-For the general Effect v4 service/layer rules this package follows — `Context.Service`, `provideMerge` vs `mergeAll`, memoization by reference — load `effect-v4-services-layers` before you compose a storage layer; this page carries only the storage-specific instance of each.
+For the general Effect v4 service/layer rules this package follows — `Context.Service`, `provideMerge` vs `mergeAll`, memoization by reference — load [services and layers](../../effect/references/services-layers.md) before you compose a storage layer; this page carries only the storage-specific instance of each.
 
 ## What you have
 

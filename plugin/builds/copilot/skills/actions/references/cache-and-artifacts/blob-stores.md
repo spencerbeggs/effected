@@ -180,7 +180,7 @@ real protocol at a local endpoint.
 
 **A parameterized layer factory mints a fresh reference per call** — bind
 `layerWith(transfer)`'s result to a `const` rather than calling it at each
-composition site; see `effect-v4-services-layers`'s memoization section
+composition site; see [services and layers](../../../effect/references/services-layers.md)'s memoization section
 for why that matters.
 
 `BlobStore.layerMemory` is the in-memory double for `BlobStore` itself,

@@ -10,6 +10,8 @@ tags:
 sources:
   - id: jsonc-limits
     resource: ../../packages/jsonc/src/internal/limits.ts
+  - id: jsonc-navigate
+    resource: ../../packages/jsonc/src/internal/navigate.ts
   - id: yaml-yaml
     resource: ../../packages/yaml/src/Yaml.ts
   - id: yaml-stringifier
@@ -22,10 +24,10 @@ sources:
     resource: ../../packages/commands/src/Run.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-23T21:37:50Z
+  at: 2026-11-30T23:22:27Z
 x-okfit-integrity:
   generated:
-    body: 44be07ffc9d76c51
+    body: 6300813ae6f4a2a4
 ---
 
 # Input-hardening standards
@@ -121,6 +123,25 @@ untyped result: both give the caller a value whose shape nothing checked.
   `cause`.[^commands-run] Shape-check
   the parsed value with a Schema afterwards, as usual.
 
+## The parser-port review in this repository
+
+The plugin's `effect` skill teaches the general guards in its
+[hardening untrusted input page](../../plugin/skills/effect/references/untrusted-input.md).
+What is specific to this repository stays here:
+
+- **The cloud reviewer re-derives every hardening claim against source on
+  each parser port.** It checks that every recursion surface is enumerated
+  and either capped, with paired `enter`/`exit` in `try/finally`, or provably
+  non-recursive. It checks the `0x10FFFF` bound before `fromCodePoint` in a
+  format with wide escapes, the `defineProperty` route for `__proto__`, and
+  the C0 scan. Ship each guard and its hostile-input test in one commit, or
+  the claim reads as unverified.
+- **The cap is the shared `MAX_NESTING_DEPTH`**, the parity constant above.
+- **`@effected/jsonc`'s `navigate.skipValue` is the worked example of removing
+  the recursion.** It skips a value by counting bracket depth over the flat
+  token stream (`packages/jsonc/src/internal/navigate.ts`, `skipValue`), so
+  `navigate` and `JsoncModifier` need no cap.[^jsonc-navigate]
+
 [^jsonc-limits]: `packages/jsonc/src/internal/limits.ts:22` —
     `MAX_NESTING_DEPTH = 256`, imported by every recursive surface in
     `@effected/jsonc`.
@@ -142,3 +163,5 @@ untyped result: both give the caller a value whose shape nothing checked.
     one module-level `decodeJson` built from
     `Schema.fromJsonString(Schema.Unknown)`, shared by the package's
     untyped reads.
+[^jsonc-navigate]: `packages/jsonc/src/internal/navigate.ts` — `function skipValue(): number`,
+    the non-recursive skip over the token stream.

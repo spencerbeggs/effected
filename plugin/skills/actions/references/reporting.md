@@ -2,7 +2,7 @@
 
 One surface — `Effect.log*` or a value a program already has — and four sinks: the runner log (workflow commands), the job summary, a GitHub check run, a sticky pull-request comment. The first two live in `@effected/github-actions` (`ActionLogger`, `WorkflowCommand`, `ActionOutputs`); the last two live in `@effected/github` (`CheckRun`, `PullRequestComment`). A GFM writer, a marker-delimited document primitive, and a debounced check-state reconciler sit between "a value my program has" and the comment/description sinks.
 
-Load the owning skill before you cross into its territory: `effect-v4-observability` for the general `Effect.log*`/span rules, `effect-v4-services-layers` for `Context.Service`/`Layer` mechanics, [actions runtime](runtime.md) for the rest of the runtime, [action inputs and outputs](inputs-outputs.md) for inputs and the rest of `ActionOutputs`, [action state and secrets](state-and-secrets.md) for `Redacted` and masking, [GitHub API](github-api.md) for the REST/GraphQL client, and [testing actions](testing.md) before you write a test double.
+Load the owning skill before you cross into its territory: [observability](../../effect/references/observability.md) for the general `Effect.log*`/span rules, [services and layers](../../effect/references/services-layers.md) for `Context.Service`/`Layer` mechanics, [actions runtime](runtime.md) for the rest of the runtime, [action inputs and outputs](inputs-outputs.md) for inputs and the rest of `ActionOutputs`, [action state and secrets](state-and-secrets.md) for `Redacted` and masking, [GitHub API](github-api.md) for the REST/GraphQL client, and [testing actions](testing.md) before you write a test double.
 
 ## What you have
 

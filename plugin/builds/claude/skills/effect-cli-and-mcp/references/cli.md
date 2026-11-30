@@ -31,7 +31,7 @@ hand-write colour, a table, a spinner, a prompt, a `--json` mode or a `process`
 read, grep the rest of the kit: the construct index's `cli-kit.md` and `env.md`,
 with the first command in [the router's lookup section](../SKILL.md#look-it-up-first).
 Confirm a core constructor in `$EFFECT_SRC/cli/Flag.ts` or `Argument.ts`
-([effect-v4-source-lookup](../../effect-v4-source-lookup/SKILL.md)) before you
+([source lookup](../../effect/references/source-lookup.md)) before you
 write it: they are PascalCase (`Flag.Boolean`), and a camelCase guess does not
 exist.
 
@@ -146,19 +146,19 @@ exist.
 
 Anchors in this page and its references cite Effect's
 `packages/effect/src/` at the vendored tag. Resolve the source tree through the
-`effect-v4-source-lookup` ladder, and search by symbol name rather than line
+[source lookup](../../effect/references/source-lookup.md) ladder, and search by symbol name rather than line
 number when it lands on `node_modules/effect/src`.
 
 ## Related skills
 
-- [effect-v4-module-index](../../effect-v4-module-index/SKILL.md) — which core
+- [module index](../../effect/references/module-index.md) — which core
   module owns a capability, including `effect/process` and the
   `NodeServices.layer` boundary. Load it before a command spawns a process or
   you write a helper core may ship.
-- [effect-v4-idioms](../../effect-v4-idioms/SKILL.md) — `PlatformError`, typed
+- [idioms](../../effect/references/idioms.md) — `PlatformError`, typed
   errors and core patterns. Load it before you recover from a handler's
   failure.
-- [effect-v4-services-layers](../../effect-v4-services-layers/SKILL.md) —
+- [services and layers](../../effect/references/services-layers.md) —
   providing `Command.Environment` once at the boundary, and the memoization
   discipline. Load it before you provide a layer to a command.
 - [effect-testing](../../effect-testing/SKILL.md) — `TestClock`,

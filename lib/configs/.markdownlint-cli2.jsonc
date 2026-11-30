@@ -93,6 +93,7 @@
 		"**/__test__/**/fixtures/**",
 		"**/__fixtures__/**",
 		"**/skills/*/references/[0-9]*.md",
+		"**/skills/*/references/schema/[0-9]*.md",
 		"**/.repos",
 		"plugin/builds/**"
 	],
