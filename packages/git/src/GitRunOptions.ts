@@ -179,7 +179,7 @@ export interface GitRunOptions {
 	 * `nameStatus`, `show`, `lsTree`, `lsFiles`, `log`, `commitInfo`,
 	 * `revParse`, `refExists`, `mergeBase`, `mergeBaseOption`, `aheadBehind`,
 	 * `followState`, `currentBranch`, `upstream`, `repoRoot`, `commonDir`,
-	 * `gitDir`, `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`,
+	 * `gitDir`, `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`, `submoduleUrlBase`,
 	 * `configGet`, `configList`, `branchList`, `tagList`, `forEachRef`,
 	 * `revList`, `stashList`, `worktreeList`, `checkIgnore`,
 	 * `sparseCheckoutList`, `defaultBranch`, `remoteUrl`, `version`) and the

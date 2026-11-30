@@ -11,8 +11,10 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { Option } from "effect";
+import { Effect, Layer, Option } from "effect";
+import { Git } from "../../src/Git.js";
 import { Gitmodules } from "../../src/Gitmodules.js";
 
 const SUITE_ENV = {
@@ -172,4 +174,102 @@ describe("Gitmodules.resolveUrl agrees with git submodule init", () => {
 		const top = must(["rev-parse", "--show-toplevel"]);
 		assert.strictEqual(initWith(url, {}), ours(top));
 	});
+});
+
+const TestLayer = Layer.mergeAll(Git.layer, Git.layerRunOptions({ env: SUITE_ENV })).pipe(
+	Layer.provideMerge(NodeServices.layer),
+);
+
+describe("Git.submoduleUrlBase agrees with the base git submodule init uses", () => {
+	let fresh = 0;
+
+	/** A new superproject with a gitlink at `s`, `.gitmodules` url `../sub.git`, and `config` applied in order. */
+	const superproject = (config: ReadonlyArray<ReadonlyArray<string>>) => {
+		const dir = join(root, `base-${++fresh}`);
+		mkdirSync(join(dir, "nested", "dir"), { recursive: true });
+		const at = (args: ReadonlyArray<string>) => {
+			const result = spawnSync("git", ["-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", ...args], {
+				cwd: dir,
+				env: { PATH: process.env.PATH ?? "", HOME: root, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", ...SUITE_ENV },
+				encoding: "utf8",
+			});
+			if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
+			return result.stdout.trim();
+		};
+		at(["init", "-q"]);
+		at(["config", "-f", ".gitmodules", "submodule.s.path", "s"]);
+		at(["config", "-f", ".gitmodules", "submodule.s.url", "../sub.git"]);
+		at(["add", ".gitmodules"]);
+		at(["update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},s`]);
+		at(["commit", "-qm", "gitlink"]);
+		for (const args of config) at(args);
+		return { dir, at };
+	};
+
+	/** What `git submodule init` writes for `.gitmodules`' `../sub.git`, against what the member and resolveUrl give. */
+	const compare = (label: string, config: ReadonlyArray<ReadonlyArray<string>>, from = "") =>
+		Effect.gen(function* () {
+			const { dir, at } = superproject(config);
+			const git = yield* Git;
+			const base = yield* git.submoduleUrlBase(from === "" ? dir : join(dir, from));
+			at(["submodule", "init", "--", "s"]);
+			const written = at(["config", "--get", "submodule.s.url"]);
+			assert.deepStrictEqual(Gitmodules.resolveUrl(base, "../sub.git"), Option.some(written), label);
+			return base;
+		});
+
+	it.effect("covers the branch remote, the only remote, origin and the work tree", () =>
+		Effect.gen(function* () {
+			// The only remote, not named origin.
+			assert.strictEqual(yield* compare("one remote", [["config", "remote.up.url", "https://u/a/r"]]), "https://u/a/r");
+			// The branch's remote beats origin, and its last value wins.
+			const branch = yield* compare("branch remote", [
+				["config", "remote.origin.url", "https://o/a/r"],
+				["config", "remote.up.url", "https://u/a/r"],
+				["config", "remote.side.url", "https://s/a/r"],
+				["config", "branch.main.remote", "side"],
+				["config", "--add", "branch.main.remote", "up"],
+			]);
+			assert.strictEqual(branch, "https://u/a/r");
+			// Two remotes and no branch remote: origin.
+			const origin = yield* compare("origin", [
+				["config", "remote.origin.url", "https://o/a/r"],
+				["config", "remote.up.url", "https://u/a/r"],
+			]);
+			assert.strictEqual(origin, "https://o/a/r");
+			// A detached HEAD has no branch remote, so origin again.
+			yield* compare("detached", [
+				["config", "remote.origin.url", "https://o/a/r"],
+				["config", "remote.up.url", "https://u/a/r"],
+				["config", "branch.main.remote", "up"],
+				["checkout", "-q", "--detach"],
+			]);
+			// An unborn branch still has a branch remote: the ref goes, the index keeps the gitlink.
+			const unborn = yield* compare("unborn branch", [
+				["config", "remote.origin.url", "https://o/a/r"],
+				["config", "remote.up.url", "https://u/a/r"],
+				["config", "branch.main.remote", "up"],
+				["update-ref", "-d", "refs/heads/main"],
+			]);
+			assert.strictEqual(unborn, "https://u/a/r");
+			// No remote: the work tree root, also when asked from a subdirectory.
+			const none = yield* compare("no remote", [], join("nested", "dir"));
+			assert.isTrue(none.endsWith(`base-${fresh}`), none);
+			// One remote with no url: that remote has none, so the work tree.
+			yield* compare("fetch-only remote", [["config", "remote.up.fetch", "+refs/heads/*:refs/remotes/up/*"]]);
+			// Two remotes and no lowercase origin: names are case-sensitive, so the work tree.
+			yield* compare("Origin is not origin", [
+				["config", "remote.Origin.url", "https://cap/a/r"],
+				["config", "remote.up.url", "https://u/a/r"],
+			]);
+			// The last raw url value, an empty one before it included, with no insteadOf.
+			const raw = yield* compare("last raw value", [
+				["config", "url.https://rewritten/.insteadOf", "gh:"],
+				["config", "remote.origin.url", "gh:first/r"],
+				["config", "--add", "remote.origin.url", ""],
+				["config", "--add", "remote.origin.url", "gh:o/r"],
+			]);
+			assert.strictEqual(raw, "gh:o/r");
+		}).pipe(Effect.provide(TestLayer)),
+	);
 });

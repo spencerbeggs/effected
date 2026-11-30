@@ -49,7 +49,7 @@ describe("GitFixture.recorder", () => {
 		const wrapped = GitFixture.recorder().wrap(double);
 		const members = Object.keys(double);
 		// makeTest lists every GitShape member; a walk that found nothing would pass the comparison.
-		assert.strictEqual(members.length, 98);
+		assert.strictEqual(members.length, 99);
 		assert.sameMembers(Object.keys(wrapped), members);
 		for (const member of members) assert.notStrictEqual(Reflect.get(wrapped, member), Reflect.get(double, member));
 	});

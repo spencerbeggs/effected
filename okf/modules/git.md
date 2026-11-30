@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T22:18:19Z
+  at: 2026-11-30T22:38:32Z
 x-okfit-integrity:
   generated:
-    body: 5b7f53e7561ec58f
+    body: fdb279b8a9ae439f
 ---
 
 # git
@@ -1220,7 +1220,20 @@ while `relative_url` consumes only `/` on POSIX, so git writes `<base>/..\x`
 (probed). The base is git's: the raw `remote.<default>.url` (last value, no
 `insteadOf`; an empty value before it changes nothing, an empty last value
 makes git abort with `BUG: invalid empty remote_url`), the default remote being the branch's `branch.<name>.remote`, else
-the only remote, else `origin`; with none, the work tree. Pinned against real
+the only remote, else `origin`; with none, the work tree. **`Git.submoduleUrlBase(cwd)`** answers that base so a caller
+does not rebuild it (okfit did it in three calls and missed the only-remote rule): one
+`config --list -z` and one `symbolic-ref --quiet HEAD` run concurrently, then the
+pure `submoduleBaseFrom` picks the remote (`branch.<name>.remote`'s last value,
+an unborn branch included and a detached `HEAD` excluded; else the only remote,
+any `remote.<name>.*` key making one; else `origin`, case-sensitive) and returns
+its last raw `url`; a `rev-parse --show-toplevel` runs only when there is none,
+since git then uses the work tree root from any subdirectory. It returns `""`
+for an empty last value (where git aborts), which `resolveUrl` answers none for.
+It is a member, not a `SubmoduleState` field, because the base is one per
+repository and a field would repeat the reads per submodule. Pinned against
+real `git submodule init` (one remote, branch remote with its last value,
+origin, detached, unborn, no remote from a subdirectory, fetch-only remote,
+`Origin`, the last raw value past an empty reset with an `insteadOf` in force). Pinned against real
 `git submodule init` over a table of URL, scp and local pairs, the
 unresolvable rows with what git wrote instead, and the base selection, in
 `__test__/integration/GitmodulesResolveUrl.int.test.ts`.
@@ -1361,7 +1374,7 @@ primitive value" for a Schema issue object.
 `GitFixture.recorder()` is the recording `Git` double: `wrap(git)` wraps every
 function-valued member of a shape (iterating the live shape's own keys, so a
 member added to `GitShape` is recorded with no edit, pinned against
-`Git.makeTest`'s 98), and `layer` is `Layer<Git, never, Git>` over the `Git` it
+`Git.makeTest`'s 99), and `layer` is `Layer<Git, never, Git>` over the `Git` it
 is given. Each call appends `{ member, args }` when its effect RUNS (inside
 `Effect.suspend`), never when the member is called, so an effect built and
 not run leaves no trace; `calls`, `callsTo(member)`, `called(member)` and

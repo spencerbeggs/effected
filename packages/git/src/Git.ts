@@ -2627,6 +2627,25 @@ const parseConfigList = (output: string): ReadonlyArray<ConfigListEntry> =>
 	});
 
 /**
+ * The base `git submodule init` resolves a relative submodule URL against, chosen from the merged config as
+ * submodule--helper's `resolve_relative_url` chooses it: the default remote is the current branch's
+ * `branch.<name>.remote` (last value), else the only remote when exactly one is configured (any
+ * `remote.<name>.*` key makes one), else `origin`; the base is that remote's last raw `url` value, no `insteadOf`
+ * applied. `undefined` when that remote has no `url`, where git uses the work tree. Pure.
+ */
+const submoduleBaseFrom = (config: ReadonlyArray<ConfigListEntry>, branch: string | undefined): string | undefined => {
+	const lastOf = (key: string) => config.findLast((entry) => entry.key === key)?.value;
+	const remotes = new Set<string>();
+	for (const entry of config) {
+		const name = entry.key.startsWith("remote.") ? subsectionOf(entry.key) : undefined;
+		if (name !== undefined) remotes.add(name);
+	}
+	const branchRemote = branch === undefined ? undefined : lastOf(`branch.${branch}.remote`);
+	const remote = branchRemote ?? (remotes.size === 1 ? [...remotes][0] : undefined) ?? "origin";
+	return lastOf(`remote.${remote}.url`);
+};
+
+/**
  * One working tree, from `git worktree list --porcelain`.
  *
  * @public
@@ -4902,6 +4921,40 @@ const make = (
 		);
 	});
 
+	const submoduleUrlBase = Effect.fn("Git.submoduleUrlBase")(function* (cwd: string) {
+		yield* Effect.annotateCurrentSpan({ cwd });
+		const configInvocation = GitCommand.configList();
+		const [listed, head] = yield* Effect.all(
+			[runFor(configInvocation, cwd, "generic"), runFor(GitCommand.headRef(), cwd, "quiet")],
+			{ concurrency: "unbounded" },
+		);
+		const failed = [listed, head].find((classified) => classified._tag !== "success" && classified._tag !== "absent");
+		if (failed !== undefined) {
+			switch (failed._tag) {
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(failed.error);
+				default:
+					// Neither read names a ref the caller gave, so no ref error can honestly arise.
+					return yield* Effect.die(`Git.submoduleUrlBase: unexpected classification "${failed._tag}"`);
+			}
+		}
+		if (listed._tag !== "success") {
+			return yield* Effect.fail(unparseableOutput(configInvocation, cwd, "config --list reported no configuration"));
+		}
+		// `symbolic-ref --quiet HEAD` names the branch even when it is unborn; a quiet exit 1 is a detached HEAD.
+		const ref = head._tag === "success" ? head.output.replace(/\r?\n$/, "") : undefined;
+		const branch = ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : undefined;
+		const url = submoduleBaseFrom(parseConfigList(listed.output), branch);
+		if (url !== undefined) return url;
+		// No URL: git resolves against the directory `submodule init` runs in, the work tree root.
+		const located = GitCommand.repoRoot();
+		return yield* runParsed("Git.submoduleUrlBase", located, cwd, "repository root", "generic", (output) =>
+			output.endsWith("\n") ? output.slice(0, -1) : output,
+		).pipe(Effect.catchTag("UnknownRefError", () => Effect.die("Git.submoduleUrlBase: rev-parse named no ref")));
+	});
+
 	const mergeFastForward = Effect.fn("Git.mergeFastForward")(function* (cwd: string, ref: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
@@ -6268,6 +6321,7 @@ const make = (
 		workTreeState: withPlatform(workTreeState),
 		operationInProgress: withPlatform(operationInProgress),
 		submoduleState: withPlatform(submoduleState),
+		submoduleUrlBase,
 		mergeFastForward: withPlatform(mergeFastForward),
 		infoExcludeList: withPlatform(infoExcludeList),
 		infoExcludeAdd: withPlatform(infoExcludeAdd),
@@ -7290,6 +7344,47 @@ export interface GitShape {
 		cwd: string,
 		path: string,
 	) => Effect.Effect<Option.Option<SubmoduleState>, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * The base `git submodule init` resolves a relative `.gitmodules` URL
+	 * against in `cwd`'s repository, chosen exactly as git chooses it: feed it
+	 * to `Gitmodules.resolveUrl` to get the URL `submodule init` would write,
+	 * without writing anything.
+	 *
+	 * @remarks
+	 * The default remote is the current branch's `branch.<name>.remote` (the
+	 * last value; an unborn branch counts, a detached `HEAD` has none), else
+	 * the only remote when exactly one is configured (any `remote.<name>.*`
+	 * key makes one, a `fetch` alone included), else `origin`. The base is that
+	 * remote's raw `remote.<remote>.url`, the LAST value and with no `insteadOf`
+	 * applied, unlike `remoteUrl`, because that is what `submodule init` reads.
+	 * With no such URL it is the work tree root (`repoRoot`), wherever in the
+	 * work tree `cwd` is. Remote names are case-sensitive (`Origin` is not
+	 * `origin`). Probed against git 2.56 and held to real `git submodule init`.
+	 *
+	 * An empty last value is returned as `""`, the base git itself takes there
+	 * (and aborts on: `BUG: invalid empty remote_url`), which
+	 * `Gitmodules.resolveUrl` answers `Option.none` for. Remotes defined only
+	 * by legacy `.git/remotes/` or `.git/branches/` files are not counted.
+	 *
+	 * Two local processes, run concurrently: `git config --list -z` and
+	 * `git symbolic-ref --quiet HEAD`, plus `git rev-parse --show-toplevel`
+	 * only when no URL is configured. A per-submodule field on
+	 * `SubmoduleState` would repeat them for every submodule; the base is the
+	 * same for all of them, so read it once.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git, Gitmodules } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const base = yield* git.submoduleUrlBase("/work/site");
+	 *   return Gitmodules.resolveUrl(base, "../docs.git");
+	 * });
+	 * ```
+	 */
+	readonly submoduleUrlBase: (cwd: string) => Effect.Effect<string, GitCommandError | NotARepositoryError>;
 	/**
 	 * Mutating: `git merge --ff-only --no-edit <ref> --` — moves the current
 	 * branch (and the working tree) forward to `ref`, with NO fetch: a caller
@@ -8642,6 +8737,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		workTreeState: notStubbed("workTreeState"),
 		operationInProgress: notStubbed("operationInProgress"),
 		submoduleState: notStubbed("submoduleState"),
+		submoduleUrlBase: notStubbed("submoduleUrlBase"),
 		mergeFastForward: notStubbed("mergeFastForward"),
 		infoExcludeList: notStubbed("infoExcludeList"),
 		infoExcludeAdd: notStubbed("infoExcludeAdd"),
