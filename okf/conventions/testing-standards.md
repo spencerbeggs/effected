@@ -29,10 +29,10 @@ sources:
     resource: ../../packages/npm/__test__/RegistryKind.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T18:33:53Z
+  at: 2026-11-30T00:11:59Z
 x-okfit-integrity:
   generated:
-    body: 8cb480a9b13c37df
+    body: 92d566de89b7b124
 ---
 
 # Testing standards
@@ -253,10 +253,19 @@ concurrent runs. Two consequences for diagnosis:
 - **Never set `VITEST_AGENT_RUNSCRIPT_BUILT_RECENTLY_MS` above 1 in this
   repo** to make runs feel faster; the time saved is turbo's cache
   hit, and the price is a stale build read silently.
-- **`EFFECTED_TEST_NO_BUILD=1` has one sanctioned use besides measuring
-  the build list.** When the setup build fails on a package your tests do not
-  read (an unrelated sibling mid-edit by another agent, say), build the
-  package your tests do read with `pnpm build --filter <pkg>`, then run with
+- **The setup builds only for the projects a run selects.** It reads the test
+  files vitest collected before the setup started (`vitest.state.getPaths()`),
+  maps each to its package, and builds what those projects read: a project's
+  own build when it is in `READS_OWN_BUILD`, the packages `READS_OTHER_BUILDS`
+  names for it, and the plugin's packed-install closure only when the
+  packed-install e2e is selected. A run that selects no such project builds
+  nothing. So a sibling mid-edit by another agent fails only the runs that read
+  its build, and the `run_tests` MCP tool, which cannot pass
+  `EFFECTED_TEST_NO_BUILD`, needs no workaround. A watch run, or a run whose
+  paths are unknown, builds the whole list.
+- **`EFFECTED_TEST_NO_BUILD=1` is for measuring the build list.** If a selected
+  run's build still fails on a package your tests do not read, build the
+  package they do read with `pnpm build --filter <pkg>`, run with
   `EFFECTED_TEST_NO_BUILD=1`, and say in your report that you did. Never set it
   to make a passing run faster: it skips every rebuild, so a test that reads
   built output reads whatever `dist/prod` is on disk.

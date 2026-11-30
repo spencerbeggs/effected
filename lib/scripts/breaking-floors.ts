@@ -153,6 +153,18 @@ export function describeFloorEdits(raised: readonly RaisedRelease[], edits: read
 		.join("");
 }
 
+/**
+ * What a run with nothing to change says: that no release crosses a floor, or that the floor files already pending
+ * are current. Saying the first while committed floor files stand read as though they were stale (#1487).
+ */
+export function upToDateMessage(raised: readonly RaisedRelease[], mode: "check" | "write"): string {
+	const tail = mode === "write" ? "; nothing written" : "";
+	if (raised.length === 0) return `No release crosses a breaking floor${tail}.\n`;
+	const noun = raised.length === 1 ? "breaking-floor file is" : "breaking-floor files are";
+	const names = raised.map((r) => `  ${r.name}  -> ${r.required}  (.changeset/${floorFile(r.name)})\n`).join("");
+	return `${raised.length} ${noun} current${tail}:\n${names}`;
+}
+
 const DEFAULT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 if (import.meta.main) {
@@ -166,15 +178,11 @@ if (import.meta.main) {
 				);
 				process.exitCode = 1;
 			} else {
-				process.stdout.write("No release crosses a breaking floor.\n");
+				process.stdout.write(upToDateMessage(raised, "check"));
 			}
 		} else {
 			applyFloorEdits(DEFAULT_ROOT, edits);
-			process.stdout.write(
-				edits.length > 0
-					? describeFloorEdits(raised, edits)
-					: "No release crosses a breaking floor; nothing written.\n",
-			);
+			process.stdout.write(edits.length > 0 ? describeFloorEdits(raised, edits) : upToDateMessage(raised, "write"));
 		}
 	} catch (error) {
 		process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);

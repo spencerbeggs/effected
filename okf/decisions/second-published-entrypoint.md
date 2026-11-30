@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/mcp-kit/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-02T15:53:05Z
+  at: 2026-11-30T00:11:59Z
 x-okfit-integrity:
   generated:
-    body: c026823980b28852
+    body: cf4aa074461c510f
   verified:
     by: human:spencer
     at: 2026-11-02T17:04:46Z
@@ -117,6 +117,15 @@ reachable from `.` names `@effected/memfs`, the testing modules or a
 self-reference to `@effected/app/testing`, type-only imports included, and
 mcp's that nothing reachable from `.` or `./testing` reaches `node.ts` or
 `StdioCapture.ts`; all three have the positive control.
+
+A subpath that needs a built-declaration test (the one that pins an
+entry-scoped `ae-forgotten-export` suppression, such as
+`@effected/git/testing`'s `testing-declarations.test.ts`) makes its package
+read its own build, so the package must be in `READS_OWN_BUILD` in
+`lib/scripts/test-builds.ts`. A package missing from it still passes locally
+on an old `dist/prod` and fails on a runner's clean checkout. The root
+`__test__/reads-own-build.test.ts` fails when a package test anchors a
+`dist/prod` path on its own location and its package is not listed.
 
 See [the case-collision rule](../gotchas/subpath-case-collision.md) for
 the naming trap a subpath walks into on a case-insensitive filesystem.

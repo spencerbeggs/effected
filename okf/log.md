@@ -1,5 +1,12 @@
 # Log
 
+## 2026-11-30
+
+* Updated A second published entrypoint is a measured cost, not a convenience
+* Updated Testing standards
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
+* Updated workspace
+
 ## 2026-11-29
 
 * Updated @effected/cli-kit
