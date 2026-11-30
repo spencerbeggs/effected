@@ -209,4 +209,4 @@ their own domain:
 - [GitHub API](github-api.md) — the route-is-the-key REST/GraphQL surface.
 - [GitHub App tokens](github-app-tokens.md) — the App JWT and installation-token bridge.
 - [supply-chain attestation](supply-chain-attestation.md) — SBOM, in-toto, SLSA and Sigstore signing.
-- `running-commands-and-tools` — `Run`, `ToolDiscovery`, `LocalExec`.
+- [running commands and tools](../../effected-packages/references/commands/running-commands.md) — `Run`, `ToolDiscovery`, `LocalExec`.

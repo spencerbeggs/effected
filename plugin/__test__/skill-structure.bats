@@ -78,3 +78,17 @@ setup() {
 	run node "$INDEX" r --skills "$fx" --check
 	[ "$status" -eq 1 ]
 }
+
+@test "effected-packages names every page that is not a package reference in its SKILL.md" {
+	# Its package references are pinned row by row in effected-packages-index.bats
+	# and its constructs/ tables are generated; every other page needs a row here.
+	run node "$INDEX" effected-packages --router-only --unnamed
+	local unnamed
+	unnamed="$(grep -vE '^references/[a-z0-9-]+\.md$' <<<"$output" || true)"
+	[ -z "$unnamed" ] || {
+		echo "effected-packages: pages its SKILL.md does not name: $unnamed" >&2
+		return 1
+	}
+	# Never vacuous: the subdirectory pages exist.
+	[ -f "$PLUGIN_ROOT/skills/effected-packages/references/commands/running-commands.md" ]
+}

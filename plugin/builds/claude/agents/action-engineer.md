@@ -39,7 +39,6 @@ tools:
 skills:
   - actions
   - effected-packages
-  - running-commands-and-tools
 model: inherit
 color: green
 ---

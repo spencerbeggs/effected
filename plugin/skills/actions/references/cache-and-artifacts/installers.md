@@ -133,7 +133,7 @@ to twice with exponential backoff, gated on a retryable classification
 rather than "later"). Extraction and every archive step in `ActionCache`
 and `Artifact` run over core `ChildProcessSpawner` in `R`, never a
 hand-rolled process spawn — the same subprocess discipline
-`running-commands-and-tools` documents for the rest of the kit applies to
+[running commands and tools](../../../effected-packages/references/commands/running-commands.md) documents for the rest of the kit applies to
 this tier exactly as it does everywhere else. `CacheKey` reads file
 contents over core `FileSystem`. The `node:` license here covers what core
 genuinely cannot do — HMAC, gzip framing — not a blanket exemption from

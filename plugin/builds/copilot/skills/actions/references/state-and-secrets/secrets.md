@@ -131,7 +131,7 @@ caller forgot to declare. Span annotations built from a `Redacted` carry
 **stable identifiers only** — `key`, `tool`, `pid`, `name` — never a value:
 a span annotation is one of the easiest unaudited leak paths, and this
 package's observability standard names it as exactly that. See
-`running-commands-and-tools` for `Redaction`'s full surface; this
+[running commands and tools](../../../effected-packages/references/commands/running-commands.md) for `Redaction`'s full surface; this
 reference only names where it lives and how it composes with `Secret`.
 
 **The honest limit: a `Redacted` cannot survive serialization, by

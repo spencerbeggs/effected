@@ -55,9 +55,9 @@ errors, masking and test doubles the kit ships.
 | install a toolchain on the runner | `ToolInstaller` | [action caches and artifacts](cache-and-artifacts.md) |
 | pin and install an exact npm/pnpm/bun | `PackageManagerInstaller` | [action caches and artifacts](cache-and-artifacts.md) |
 | compute a cache key from file contents | `CacheKey` | [action caches and artifacts](cache-and-artifacts.md) |
-| run a subprocess and get a typed result | `Run.collect` / `text` / `lines` / `json` | `running-commands-and-tools` |
-| ask whether a CLI tool is installed | `ToolDiscovery` | `running-commands-and-tools` |
-| run a local binary in a workspace or a bare repo | `LocalExec` | `running-commands-and-tools` |
+| run a subprocess and get a typed result | `Run.collect` / `text` / `lines` / `json` | [running commands and tools](../../effected-packages/references/commands/running-commands.md) |
+| ask whether a CLI tool is installed | `ToolDiscovery` | [running commands and tools](../../effected-packages/references/commands/running-commands.md) |
+| run a local binary in a workspace or a bare repo | `LocalExec` | [running commands and tools](../../effected-packages/references/commands/running-commands.md) |
 | read a registry: latest version, dist-tags, times | `NpmRegistry` | [release and publish](release-and-publish.md) |
 | pack and publish a package | `PackagePublish`, `NpmExecutor` | [release and publish](release-and-publish.md) |
 | derive a release tag or a tracking tag | `ReleaseTag`, `VersioningStrategy` | [release and publish](release-and-publish.md) |

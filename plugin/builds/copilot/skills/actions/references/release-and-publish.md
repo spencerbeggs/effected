@@ -116,7 +116,7 @@ release pipeline.
 
 - `@effected/commands`' `Run` and `LocalExec` in full (the combinators
   `PackagePublish` runs through, the argv-prefix table) →
-  `running-commands-and-tools`.
+  [running commands and tools](../../effected-packages/references/commands/running-commands.md).
 - `GitBranch`/`GitTag`/`GitHubRelease`'s full member catalogue,
   `GitHubError` classification, pagination, retry policy → [GitHub API](github-api.md).
 - GitHub App authentication and token lifecycle → [GitHub App tokens](github-app-tokens.md).

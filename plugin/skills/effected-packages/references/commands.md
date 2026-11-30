@@ -4,7 +4,7 @@ Structured command running (`Run`) and CLI tool discovery (`ToolDiscovery`) over
 
 It also holds synchronous primitives for code with no Effect runtime (config evaluation, a Vitest `globalSetup`, a Node SEA sidecar): `PrebuiltBinary` resolution over a caller-supplied host, the cross-process `RunOnce` lock, and the `ProcessLiveness` contract they need — core declares no process-identity or liveness contract, so the kit declares this narrow one. Their Node bindings live in `./node-sync`.
 
-Task-by-task teaching lives in the `running-commands-and-tools` skill; this is the surface map.
+Task-by-task teaching lives in the [running commands and tools](commands/running-commands.md) page; this is the surface map.
 
 ## Import
 

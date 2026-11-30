@@ -267,7 +267,7 @@ single-package checkout (an action) uses `LocalExec.layerFor("npm")` or
 `LocalExec.layerNone` and never installs `@effected/workspaces`; a monorepo
 consumer uses `Workspaces.localExecLayer()`, which resolves the workspace
 root and detects the package manager, then feeds `NpmExecutor` the right
-prefixes. See `running-commands-and-tools` for `Run`/`LocalExec` in full.
+prefixes. See [running commands and tools](../../../effected-packages/references/commands/running-commands.md) for `Run`/`LocalExec` in full.
 
 ## Which registry am I talking to — `classifyRegistry`
 

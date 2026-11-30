@@ -1,8 +1,3 @@
----
-name: running-commands-and-tools
-description: "Use when running a subprocess in Effect v4, spawning a command, capturing stdout/stderr/exit code, checking whether a CLI tool is installed or which copy to run, running a package-manager script through the project's launcher, detaching a background process, or redacting a secret from argv or captured output, even when the task only says \"shell out\" or reaches for node:child_process. Also use when: Run.collect, Run.text, Run.json, Run.detach, ToolDiscovery, LocalExec, ExecContext, Redaction, Retry, ScriptedSpawner, ChildProcessSpawner, run git/pnpm/npm/npx from Effect, child_process, execa, exec, spawn, shell out, which, is a tool installed, capture command output"
----
-
 # Running commands and finding tools
 
 `@effected/commands` is the kit's tool-and-output layer over core's
@@ -80,7 +75,7 @@ zero `@effected/*` edges, zero `node:` imports.
   unbounded concurrency; a mocked spawner over in-memory streams cannot
   reproduce this class of bug, so the real dual-stream backpressure test
   must never be deleted. See
-  [`references/run-combinators.md`](references/run-combinators.md).
+  [`references/run-combinators.md`](run-combinators.md).
 - `Run.detach` must unref **before** its scope closes — reversed, the
   scoped release kills the child anyway, defeating detachment entirely.
 - `Run.text` trims leading and trailing whitespace, which silently corrupts
@@ -95,18 +90,18 @@ zero `@effected/*` edges, zero `node:` imports.
 
 ## Additional resources
 
-- [references/run-combinators.md](references/run-combinators.md) — the
+- [references/run-combinators.md](run-combinators.md) — the
   full `Run` combinator table, `RunOptions`, and all seven subprocess traps
   (deadlocking collection, `collectTee`'s `R` split, detach/unref ordering,
   env-extension, text-trim corruption, double-execution) with the error
   taxonomy. Load when: choosing a combinator, tuning `RunOptions`, or
   classifying a command failure.
-- [references/tool-discovery.md](references/tool-discovery.md) —
+- [references/tool-discovery.md](tool-discovery.md) —
   `ToolDiscovery`'s presence semantics, `VersionProbe` variants, the
   evidence-cache TTL rules, and `LocalExec`'s full contract-inversion story
   including the four package managers' argv prefixes. Load when: resolving
   tool presence/version, or wiring a project-local launcher.
-- [references/subprocess-traps.md](references/subprocess-traps.md) —
+- [references/subprocess-traps.md](subprocess-traps.md) —
   `Redaction`'s value-based and heuristic layers, `Retry`'s transient
   classification, and the shipped `ScriptedSpawner` test double. Load
   when: redacting a secret, retrying a transient command failure, or
@@ -114,15 +109,15 @@ zero `@effected/*` edges, zero `node:` imports.
 
 ## Point elsewhere, don't restate
 
-- [module index](../effect/references/module-index.md) — what `effect/process` declares
+- [module index](../../../effect/references/module-index.md) — what `effect/process` declares
   (`ChildProcess`/`ChildProcessSpawner`), and the routing-by-task row for
   "spawn a subprocess".
-- [idioms](../effect/references/idioms.md), [services and layers](../effect/references/services-layers.md) — general v4 generator,
+- [idioms](../../../effect/references/idioms.md), [services and layers](../../../effect/references/services-layers.md) — general v4 generator,
   error-handling and service/layer rules; nothing here repeats them.
-- [effect-testing](../effect-testing/SKILL.md) — stub the spawner, not `Run` — `Run` is free
+- [effect-testing](../../../effect-testing/SKILL.md) — stub the spawner, not `Run` — `Run` is free
   functions, so there is nothing service-shaped to mock.
 - `effected-packages` — the full `@effected/commands` package profile.
-- [action caches and artifacts](../actions/references/cache-and-artifacts.md), [action state and secrets](../actions/references/state-and-secrets.md),
-  [release and publish](../actions/references/release-and-publish.md), [testing actions](../actions/references/testing.md) — what
+- [action caches and artifacts](../../../actions/references/cache-and-artifacts.md), [action state and secrets](../../../actions/references/state-and-secrets.md),
+  [release and publish](../../../actions/references/release-and-publish.md), [testing actions](../../../actions/references/testing.md) — what
   `@effected/github-actions`, `@effected/npm` and test doubles built on top
   of this package do that this package deliberately does not.

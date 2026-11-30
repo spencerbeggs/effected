@@ -13,7 +13,6 @@ tools:
 skills:
   - actions
   - effected-packages
-  - running-commands-and-tools
 ---
 
 # Action engineer
