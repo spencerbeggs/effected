@@ -1380,11 +1380,7 @@ const updateWith = <E, R>(
 			if (answer._tag === "Refused") {
 				// A link at the lock path is the lock path's own entry, not an escape: the same answer as without confineTo.
 				if (answer.reason === "linked-target") return yield* conflict("SymbolicLink");
-				return yield* AtomicFileStepError.make({
-					operation: "lock",
-					path: target,
-					cause: refuse(lock, answer.description, "update"),
-				});
+				return yield* inStep("lock", Effect.fail(refuse(lock, answer.description, "update")));
 			}
 		}
 		const schedule = (options?.lock?.retry ?? Schedule.spaced("25 millis")).pipe(
@@ -1402,24 +1398,16 @@ const updateWith = <E, R>(
 			});
 		// acquireRelease arms the removal in the same uninterruptible step as the exclusive create, so a lock we made is
 		// always removed and one another writer made never is. The retry sits outside it, so the wait stays interruptible.
-		yield* Effect.acquireRelease(fs.writeFile(lock, new Uint8Array(0), { flag: "wx" }), () =>
-			fs.remove(lock).pipe(Effect.ignore),
-		).pipe(
-			Effect.catchIf(
-				(error) => error.reason._tag === "AlreadyExists",
-				(error) => held(error),
-			),
-			Effect.retry({
-				schedule,
-				while: (error) => error instanceof PlatformError.PlatformError && error.reason._tag === "AlreadyExists",
-			}),
-			Effect.catch(
-				(error): Effect.Effect<never, AtomicFileStepError | AtomicFileLockedError | AtomicFileLockConflictError> =>
-					error instanceof PlatformError.PlatformError
-						? error.reason._tag === "AlreadyExists"
-							? Effect.fail(AtomicFileLockedError.make({ path: target, lock }))
-							: Effect.fail(AtomicFileStepError.make({ operation: "lock", path: target, cause: error }))
-						: Effect.fail(error),
+		const taken = (error: unknown): error is PlatformError.PlatformError =>
+			error instanceof PlatformError.PlatformError && error.reason._tag === "AlreadyExists";
+		yield* inStep(
+			"lock",
+			Effect.acquireRelease(fs.writeFile(lock, new Uint8Array(0), { flag: "wx" }), () =>
+				fs.remove(lock).pipe(Effect.ignore),
+			).pipe(
+				Effect.catchIf(taken, held),
+				Effect.retry({ schedule, while: taken }),
+				Effect.catchIf(taken, () => Effect.fail(AtomicFileLockedError.make({ path: target, lock }))),
 			),
 		);
 
