@@ -1,6 +1,6 @@
 # Effect v4 feature planning
 
-The orchestration skill. Every other `effect-v4-*` skill teaches *how to write*
+The orchestration page. Every other page of the `effect` skill teaches *how to write*
 one thing well; this one runs *before* them and decides *what to write*. It walks
 four design pillars, then makes you emit a compact **design summary** and get
 buy-in **before** any implementation code exists.
@@ -24,7 +24,7 @@ Observability row blank.
      of a sibling that already peers on the target, which closes a cycle. The
      tier tags in the [effected-packages](../../effected-packages/SKILL.md) index
      decide what a package admits.
-2. **Walk the four pillars** (below), routing into the detailed skill each owns.
+2. **Walk the four pillars** (below), routing into the detailed page each owns.
    Brownfield: read the existing code through each pillar as an *audit lens*.
 3. **Emit the design summary** — the required-slot block. Greenfield fills the
    design template; brownfield fills the gap table.
@@ -46,8 +46,8 @@ type-check reports until the install.
 
 ## The four pillars
 
-Each pillar: the decisions to make and the skill that owns the mechanics.
-Consult the linked skill; do not re-derive it here. **Before you fill a pillar's
+Each pillar: the decisions to make and the page that owns the mechanics.
+Consult the linked page; do not re-derive it here. **Before you fill a pillar's
 summary row and are unsure of its ruling, load
 [pillar-rulings.md](planning/pillar-rulings.md)**: it holds the schema
 decisions, the error-attribute table, the input-vs-wiring ruling, the inventory
@@ -92,7 +92,7 @@ service, seam or vocabulary:
 1. Core: the *Routing by task* table and module tables in
    [module index](module-index.md), then the
    signature in `$EFFECT_SRC` (the `@stability unstable` namespaces included).
-2. Kit: `grep -ri "<intent words>" "${CLAUDE_PLUGIN_ROOT}/skills/effected-packages/references/constructs/"`,
+2. Kit: grep the construct index with [the router's lookup command](../SKILL.md#look-it-up-before-you-write-it),
    then the package's reference in
    [effected-packages](../../effected-packages/SKILL.md).
 

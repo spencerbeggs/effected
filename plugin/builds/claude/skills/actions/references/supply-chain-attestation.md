@@ -1,7 +1,7 @@
 # Supply-chain attestation
 
 The end-to-end pipeline spans **three packages**, which is why it is one
-skill rather than a single API reference: `@effected/sbom` (the SBOM
+page rather than a single API reference: `@effected/sbom` (the SBOM
 emitter, the statement/provenance models, the signer), `@effected/github-actions`
 (the OIDC token the signer needs), and `@effected/github` (the REST
 upload). None of the three packages import each other for this — the seams
@@ -99,7 +99,7 @@ and vice versa.
   absent (and when that reverses). Load when: auditing a dependency
   decision or debugging a reachability-suite result.
 
-## Related skills
+## Related pages
 
 [actions runtime](runtime.md), [action state and secrets](state-and-secrets.md), [GitHub API](github-api.md) and
 [release and publish](release-and-publish.md) cover the surrounding runner, state, REST-client and

@@ -18,8 +18,8 @@ and every `file:line` citation — is verified against the pinned Effect source.
 Probe anything not shown here before writing it
 (`node --input-type=module -e "import * as S from 'effect/Schema'; console.log(typeof S.X)"`).
 When a name doesn't resolve, climb the [source lookup](../source-lookup.md) ladder; for the
-canonical upstream detail on any construct, see the vendored `references/` in
-this skill.
+canonical upstream detail on any construct, see the vendored numbered pages beside
+this page.
 
 ## Class vs Struct: the first decision
 

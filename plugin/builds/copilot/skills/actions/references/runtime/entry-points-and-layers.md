@@ -222,7 +222,7 @@ await Action.run(program, { layer: ActionCache.layer });
 
 For the protocol these three modules speak, the transport seam, and the
 transport-confinement rule that keeps light modules from reaching it, see [action caches and artifacts](../cache-and-artifacts.md) — this reference stops at
-"it's one line," that skill covers the rest.
+"it's one line," that page covers the rest.
 
 ## The `pre` / `main` / `post` entry shapes
 

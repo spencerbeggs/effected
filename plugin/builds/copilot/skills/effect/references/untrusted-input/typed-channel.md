@@ -23,7 +23,7 @@ assert.strictEqual(r._tag, "Failure");
 ```
 
 A `try/catch` around `Effect.runSync` that catches a `RangeError` is the smell
-this skill exists to eliminate — that is a defect that reached the caller.
+this page exists to eliminate — that is a defect that reached the caller.
 
 ## Scope: this governs INPUT, not caller-supplied callbacks
 

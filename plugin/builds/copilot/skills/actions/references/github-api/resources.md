@@ -251,7 +251,7 @@ mechanics) see [action reporting](../reporting.md)'s reference.
 
 REST upload/list only — signing and SBOM assembly belong to `@effected/sbom`
 and the consumer's pipeline respectively (see [supply-chain attestation](../supply-chain-attestation.md), out
-of scope for this skill).
+of scope for this page).
 
 | Member | Signature | Notes |
 | --- | --- | --- |

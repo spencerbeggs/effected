@@ -1,6 +1,6 @@
 # @effected/cli-kit
 
-Teaching skill: [CLIs](../../effect-cli-and-mcp/references/cli.md).
+Teaching page: [CLIs](../../effect-cli-and-mcp/references/cli.md).
 
 The presentation boundary of a command-line program built on `effect/cli`: who the output is for (a person, an agent, a CI job), what the terminal can do, how output is themed and rendered for that audience, how a failure is reported and exits, how diagnostics stay apart from output, and when a run may prompt. **It is not a CLI framework and must never grow into one** — `effect/cli` owns argument parsing, flags, the command tree, help and core's `Prompt`. Boundary tier for the root: `effect` and `@effected/env` (detection), `@effected/glob` and `@effected/walker` (editor-link project discovery) are required peers, and three regular dependencies: `@effected/github-commands`, `@effected/kit` (for `MainOptions.distribution`) and `@effected/commands` (its `./node-sync` `ModuleResolution`, which `./ui`'s Ink loader imports lazily, only when a screen mounts) — and **no platform package, required or optional** (a `@effect/platform-node` edge would make the package unusable from Bun and Deno for no gain). `@effected/cli-kit/ui` adds `ink` (^8.0.0) and `react` (^19.3.0) as optional peers, loaded only when a screen mounts; the root never reaches it. Nothing in the kit may depend on `cli-kit` but an application (`@effected/cli`, the `effected` command, imports the boundary root and `./ui`) — it and `@effected/app` are siblings, not layers.
 

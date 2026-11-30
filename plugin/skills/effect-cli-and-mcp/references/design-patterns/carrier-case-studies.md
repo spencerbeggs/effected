@@ -2,8 +2,8 @@
 
 Three real repositories implement the carrier pattern (see
 [carrier-package.md](./carrier-package.md)). None of the three is complete
-on its own — the prescriptive rule across the other references in this
-skill is a best-of-three composite. This file is where each repository's
+on its own — the prescriptive rule across the other carrier pages
+is a best-of-three composite. This file is where each repository's
 own shape, strengths and gaps live, so a reader can go straight to a real
 example instead of taking the composite on faith.
 
@@ -204,7 +204,7 @@ Gaps and deviations:
 ## What to take from all three together
 
 No single repository is the complete reference — read the prescriptive
-files in this skill as the composite of what all three got right, and use
+files in these pages as the composite of what all three got right, and use
 this file to go straight to whichever repository actually built the piece
 you need. The one property all three share, and the one worth keeping
 above all the individual pieces: **the graph stays acyclic, and the

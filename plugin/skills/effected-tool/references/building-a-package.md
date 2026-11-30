@@ -24,7 +24,7 @@ The authority for every key is `PackageBuildConfig` (the `[package.build]` table
 - **Declare publish groups in `package.json`, not in `effected.toml`.** `publishConfig.targets` decides them; with none there is one group, `npm`.
 - **Keep code in the two code keys.** `plugins` (module paths) and `manifest.drop`/`manifest.set` are the only ways code or manifest edits enter a build; everything else is data.
 - **Read `issues.json`'s `buildOk` before any bucket**, then `ciFatal`, then the warnings. Check that the command did not exit 2 (a refused run may write none) and that `generatedAt` postdates your last source edit before trusting any of it.
-- **Hand API Extractor diagnostics to the TSDoc skills.** `ae-*` and `tsdoc-*` codes are fixed in doc comments and the export surface, never with a new suppression: [TSDoc](tsdoc.md) owns the policy, [class-factory bases and links](api-extractor-bases.md) the class-factory `_base` rule and `{@link}` selectors, and the `tsdoc-fixer` agent the end-to-end fix loop.
+- **Hand API Extractor diagnostics to the TSDoc pages.** `ae-*` and `tsdoc-*` codes are fixed in doc comments and the export surface, never with a new suppression: [TSDoc](tsdoc.md) owns the policy, [class-factory bases and links](api-extractor-bases.md) the class-factory `_base` rule and `{@link}` selectors, and the `tsdoc-fixer` agent the end-to-end fix loop.
 
 ## What CI changes
 

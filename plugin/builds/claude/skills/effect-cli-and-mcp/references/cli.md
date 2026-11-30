@@ -149,7 +149,7 @@ Anchors in this page and its references cite Effect's
 [source lookup](../../effect/references/source-lookup.md) ladder, and search by symbol name rather than line
 number when it lands on `node_modules/effect/src`.
 
-## Related skills
+## Related pages
 
 - [module index](../../effect/references/module-index.md) — which core
   module owns a capability, including `effect/process` and the

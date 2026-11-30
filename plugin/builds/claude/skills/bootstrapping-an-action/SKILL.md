@@ -54,9 +54,9 @@ Write one plan file to the plans directory your host configures for this reposit
 
 On the user's approval, dispatch the `action-engineer` agent with this brief, substituting the path:
 
-> Run the [designing an action](../actions/references/designing.md) loop from Phase 0 against the plan at `<plan path>`. Phase −1 recon is complete: the plan's I/O contract, phase decision and dependency list are frozen inputs, and its known-unknowns ledger lists what still needs verifying against the installed kit before the walking skeleton. Build the skeleton, then fill step by step. Report what you built, what you verified and with which commands, and any kit gap you hit.
+> Run the designing loop (the `actions` skill's designing page) from Phase 0 against the plan at `<plan path>`. Phase −1 recon is complete: the plan's I/O contract, phase decision and dependency list are frozen inputs, and its known-unknowns ledger lists what still needs verifying against the installed kit before the walking skeleton. Build the skeleton, then fill step by step. Report what you built, what you verified and with which commands, and any kit gap you hit.
 
-When subagent dispatch is unavailable, tell the user to load [designing an action](../actions/references/designing.md) inline with the plan as its input.
+When subagent dispatch is unavailable, tell the user to run `/effected:actions` and follow its designing page with the plan as input.
 
 ## Standards
 

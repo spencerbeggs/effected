@@ -67,7 +67,7 @@ through `it.effect`", and the two shapes that look close to it and are not.
   and a vacuous test is then cited as proof of the very behaviour it fails to
   pin: a false green does not merely miss a regression, it gets used as
   evidence. The shape is greppable, so it belongs in a structural check (the
-  skill's `structural-checks.md` reference covers writing one).
+  [structural-checks.md](structural-checks.md) page covers writing one).
 - **Never launder an Effect into a fixture with `Effect.runSync`.** If a test
   input comes from an Effect (a parse, a decode), the test *is* an `it.effect`
   and you `yield*` it; if you only need a domain value, build it with `X.make`.

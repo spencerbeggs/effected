@@ -6,8 +6,8 @@ runtime, equality. This page owns patterns, not the map.
 **Look it up first.** Before you write a retry loop, a poll, a cache, a
 resource wrapper, a parser or a path walk, find what core ships in
 [module index](module-index.md)'s *Routing by
-task* table, then grep the kit:
-`grep -ri "<intent words>" "{{skill_dir effected-packages}}/references/constructs/"`.
+task* table, then grep the kit's construct index with
+[the router's lookup command](../SKILL.md#look-it-up-before-you-write-it).
 Confirm a name exists with
 [source lookup](source-lookup.md) before you rely
 on it. Every identifier below was verified to exist, and

@@ -98,7 +98,7 @@ const AppLayer = Layer.mergeAll(DomainLayer, HttpLayer).pipe(Layer.provide(Telem
 
 Reach for it only when the app must run the OpenTelemetry JS SDK itself (its
 span processors, an exporter core does not ship, or another library already
-instrumented through the SDK). This skill names none of its members, so
+instrumented through the SDK). This page names none of its members, so
 **verify every name against the installed package** before writing it; do not take one
 from memory or from older guides.
 

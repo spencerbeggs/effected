@@ -146,7 +146,7 @@ Verified against the live API:
   a tree is `GitCommit` (Git Database API, no subprocess); reading what a
   commit says is `GitHubCommit` (the higher-level commits API).
 
-## Out of scope — see the named skill
+## Out of scope — see the named page
 
 - GitHub App authentication, token lifecycle, client constructors →
   [GitHub App tokens](github-app-tokens.md).

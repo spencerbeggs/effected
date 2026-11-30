@@ -15,8 +15,8 @@ cheap.
 already declare the contract (`FileSystem`, `Path`, `HttpClient`,
 `ChildProcessSpawner`, `Stdio`, the `effect/crypto` families) in
 [module index](module-index.md), and that the kit
-does not already ship it with a test layer:
-`grep -ri "<intent words>" "<skill base directory>/../effected-packages/references/constructs/"`.
+does not already ship it with a test layer: grep the construct index with
+[the router's lookup command](../SKILL.md#look-it-up-before-you-write-it).
 A contract core declares is required in `R`, never re-declared. Settle whether
 a name exists with
 [source lookup](source-lookup.md).

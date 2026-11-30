@@ -136,11 +136,11 @@ rest of the `constructs/` directory.
   missing, and the deviations each made and why. Load when: you want a
   worked, citable example instead of the prescriptive rule alone.
 
-## Related skills
+## Related pages
 
 - **[CLIs](cli.md)** and **[MCP servers](mcp.md)** own each front end's own depth
   — assembling `main.ts`, exit codes, protocol wiring, tool definitions and
   testing. This page teaches the shape a multi-front-end tool takes; the
-  two front-end skills teach what happens inside each front end. Knowledge
-  stays split rather than duplicated across all three. Load the front end's
-  skill before you write its `main.ts`, its exit codes or its tools.
+  two front-end pages teach what happens inside each front end. Knowledge
+  stays split rather than duplicated across all three. Read the front end's
+  page before you write its `main.ts`, its exit codes or its tools.

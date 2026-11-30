@@ -1,6 +1,9 @@
 ---
 name: upgrade
-description: "Use when the user runs /effected:upgrade, or asks to move a repository onto a new @effected kit release or a new Effect version, even if they only say \"upgrade effected\" or \"renovate the kit\". Runs unattended end to end and adopts what the release offers. Also use when: upgrade the effected kit, adopt a new @effected release, bump pnpm-plugin-effected, move to a new Effect patch or minor, repin the vendored Effect submodule after an upgrade, silk-update-action stuck on a breaking kit release, regenerate the lockfile after a catalog bump, what changed in this effected release"
+description: >-
+  Use when the user runs /effected:upgrade, or asks to move a repository onto a new @effected kit
+  release or a new Effect version, even if they only say "upgrade effected" or "renovate the kit".
+  Runs unattended end to end and adopts what the release offers.
 disable-model-invocation: true
 argument-hint: "[--no-upgrade] [--stop-after <step>] [--base <git-ref>]"
 ---

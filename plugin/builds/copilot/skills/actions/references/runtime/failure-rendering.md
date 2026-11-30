@@ -1,7 +1,7 @@
 # Failure rendering: the canonical `describeCause` home
 
 This is the one place `describeCause`/`describeError` is documented across
-the suite — every other skill that touches a failure `Action.run` eventually
+the suite — every other page that touches a failure `Action.run` eventually
 renders points here rather than restating the code.
 
 ## `describeCause`

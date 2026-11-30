@@ -384,7 +384,7 @@ runnable example in this reference does.
 Composed with `PackedInstall.run` (`@effected/workspaces/testing`) in the
 consumer's own end-to-end test — this is typecheck-only here: it really
 packs each package and installs into a scratch project per available
-manager, too heavy for this skill's own gate, and adapted from
+manager, too heavy for this page's own gate, and adapted from
 `@effected/workspaces`' own README. `consumer.command(name, args?, options?)`
 is the command `runBin` would spawn (the install's scrubbed environment,
 the consumer's directory) with stdin left open, which is what the probe

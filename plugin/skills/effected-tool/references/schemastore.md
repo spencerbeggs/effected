@@ -156,7 +156,7 @@ is the version the tool carries.
   text and `check` shows a coloured line diff. A JSON run puts human text on
   stderr; parse stdout only. Before you parse the command's output, load [references/ci-gate.md](schemastore/ci-gate.md).
 
-## Out of scope — see the named skill
+## Out of scope — see the named page
 
 - The library's pipeline internals (`SchemaPipeline.run` phases,
   `DriftEnforcement`, `SchemaChangeRefusedError`, `SchemaGateError`) → `effected-packages`,

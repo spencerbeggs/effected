@@ -4,7 +4,7 @@ This is the domain companion to [effect-testing](../../effect-testing/SKILL.md),
 `Effect.flip`/`.result`/`.exit`, `layer(...)` and its memoization trap,
 `TestClock`, property tests, the false-greens catalog, the structural-check
 anatomy, the two-latch concurrency rule, and the mutate-the-edges
-discipline. Read that skill first for the general rule — this one carries
+discipline. Read that skill first for the general rule — this page carries
 only the instance specific to `@effected/github-actions`, `@effected/github`,
 `@effected/sbom` and `@effected/commands`.
 
@@ -195,7 +195,7 @@ Full process context: [designing an action](designing/porting.md).
   passing suite must actually catch. Load when: writing or reviewing a
   test that claims to guard one of these specific behaviors.
 
-## Sibling skills
+## Sibling pages
 
 Point at these by name rather than duplicating their content — they own
 their own domain:

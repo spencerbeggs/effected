@@ -92,3 +92,17 @@ setup() {
 	# Never vacuous: the subdirectory pages exist.
 	[ -f "$PLUGIN_ROOT/skills/effected-packages/references/commands/running-commands.md" ]
 }
+
+@test "no {{skill_dir}} token survives in a references/ page" {
+	# The token is only known to expand in a skill's SKILL.md body. A page that
+	# needs a command links to the one in its router instead.
+	local hits
+	hits="$(grep -rlF '{{skill_dir' "$PLUGIN_ROOT"/skills/*/references 2>/dev/null || true)"
+	[ -z "$hits" ] || {
+		echo "pages carrying a skill_dir token:" >&2
+		echo "$hits" >&2
+		return 1
+	}
+	# Never vacuous: the routers do carry the token.
+	grep -qF '{{skill_dir' "$PLUGIN_ROOT/skills/effect/SKILL.md"
+}

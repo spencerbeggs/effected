@@ -1,6 +1,6 @@
 # @effected/github-commands
 
-Teaching skill: [action reporting](../../actions/references/reporting.md).
+Teaching page: [action reporting](../../actions/references/reporting.md).
 
 The GitHub Actions **workflow-command grammar** as pure functions: strings in, strings out. No service, no layer, no `R`, no `node:` import and no `effect` import at all — pure tier with zero dependencies and no peer, so any package at any tier may depend on it. Two modules, the same protocol seen from its two ends: `WorkflowCommand` writes a command the runner will execute, and `CommandNeutralizer` makes arbitrary text safe to write so the runner executes nothing.
 

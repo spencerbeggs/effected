@@ -1,7 +1,7 @@
 # Effect v4 house style
 
 The rules that make the code read as one hand's work. Each rule is stated
-once here (or linked to the skill that owns it); when writing new code, match
+once here (or linked to the page that owns it); when writing new code, match
 these before inventing a local convention.
 
 ## Module layout
@@ -248,7 +248,7 @@ Details in [observability](observability.md); the house numbers:
 - A consumer-facing event stream (a domain `PubSub`) is a FEATURE, not the
   observability channel — keep it separate from spans and say so in TSDoc.
 
-## Related skills
+## Related pages
 
 - [Schema](schema.md) — Schema depth: Class-vs-Struct, optionality, make-vs-new, brands, and its house-style reference for Schema-specific patterns. Load it before you write or change a schema.
 - [services and layers](services-layers.md) — the memoization discipline and layer mechanics. Load it before you compose layers.

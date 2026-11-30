@@ -1,6 +1,6 @@
 # Sharp corners in core
 
-The traps the module index surfaced that no other skill covers, each with the
+The traps the module index surfaced that no other page covers, each with the
 source line that settles it. The `SKILL.md` lists each as one line; this is the
 detail.
 

@@ -1,6 +1,6 @@
 # Effect v4 Schema
 
-The single skill for Effect v4 `Schema`. (For which of the `Schema*` satellite
+The single page for Effect v4 `Schema`. (For which of the `Schema*` satellite
 modules is consumer-facing vs machinery, see [module index](module-index.md).) It
 carries three layers:
 
@@ -20,7 +20,7 @@ thousand lines.
 **Look it up first.** Before you write a schema for a format someone else
 defines (a version, a version range, an SPDX licence, `package.json`,
 `tsconfig.json`, a lockfile, a GitHub event, a JSON Schema document), grep the
-kit: `grep -ri "<format> schema" "{{skill_dir effected-packages}}/references/constructs/"`.
+kit's construct index for `"<format> schema"` with [the router's lookup command](../SKILL.md#look-it-up-before-you-write-it).
 Core already ships `SemVer`, `SemVerRange`, `ByteSize`, `Duration`,
 `DateTime` and network-address schemas
 ([module index](module-index.md)). A hand-written
@@ -173,7 +173,7 @@ Effect's canonical guide, one topic per file; each carries a provenance banner:
 - [15-advanced-topics](./schema/15-advanced-topics.md) — the internal model, type hierarchy, typed annotations, generics and separate requirement parameters. Load when: writing a generic helper over schemas.
 - [16-integrations](./schema/16-integrations.md) — TanStack Form, Elysia. Load when: wiring Schema into one of those frameworks.
 
-## Related skills
+## Related pages
 
 - **[idioms](idioms.md)** — core Effect patterns, and the **call-not-value** list
   (`Schema.Defect()`, `Schema.ErrorInstance()`, `TestClock.layer()`) — names that

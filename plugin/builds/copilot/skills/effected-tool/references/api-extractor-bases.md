@@ -155,7 +155,7 @@ dollar-alias names that look like a defect and are not.
 - [references/entry-points.md](api-extractor-bases/entry-points.md) — a second entry point's own surface with a worked example, the three-part self-import pattern, and the bin-only `emitDts = false` shape. Load when: adding or reviewing a subpath export, a subpath's gate reports a forgotten export the root already exports, or a build fails with `Cannot merge zero API models`.
 - [references/reading-the-gate.md](api-extractor-bases/reading-the-gate.md) — the four rules for trusting `issues.json`, the `.d.ts`-relative line numbers and the dollar-alias names in built declarations. Load when: deciding whether a package build passed, a build looks flaky, or you are about to report a gate result.
 
-## Related skills
+## Related pages
 
 [TSDoc](tsdoc.md) owns the general policy this page assumes: the binary
 release-tag rule, the supported-tag allow-list, custom tags, when a

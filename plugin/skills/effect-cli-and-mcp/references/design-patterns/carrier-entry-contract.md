@@ -60,8 +60,8 @@ The crash-guard requirement below still applies and is not something
 shipped crash-guard policies and when to choose each, lives in
 [MCP servers](../mcp.md)'s
 [`server-wiring.md#crash-guards`](../mcp/server-wiring.md#crash-guards) —
-this file only names the requirement, since the depth belongs to the skill
-that owns MCP knowledge (see this skill's own **Related skills** line).
+this file only names the requirement, since the depth belongs to the page
+that owns MCP knowledge (see the design-patterns page's **Related pages** list).
 
 An MCP server's `main.ts` needs one thing no other front end does: its
 `uncaughtException` and `unhandledRejection` handlers must be registered

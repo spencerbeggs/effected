@@ -1,7 +1,7 @@
 # Effect v4 module index
 
 Every module of `effect@4` core, one row each: **what it is**, **when to reach
-for it**. This page exists so the other skills can stop explaining what things
+for it**. This page exists so the other pages can stop explaining what things
 are and spend their space on patterns — and so no one designs a capability core
 already ships (the [planning](planning.md) contract-inventory gate).
 
@@ -29,7 +29,7 @@ against Effect code, and it is the cheapest one to avoid.
    [source lookup](source-lookup.md).
 3. **Then check the kit.** A kit package may wrap the module with the schema,
    the typed errors or the test double you need:
-   `grep -ri "<intent words>" "${CLAUDE_PLUGIN_ROOT}/skills/effected-packages/references/constructs/"`,
+   grep the construct index with [the router's lookup command](../SKILL.md#look-it-up-before-you-write-it),
    then [effected-packages](../../effected-packages/SKILL.md) for the package.
 
 ## Source and stability
@@ -132,7 +132,7 @@ large, or branch on an HTTP client failure, load
 exit-dependent TTL example and the six `reason` tags. A retry branch written on
 the wrong tag is dead code that green tests never catch.
 
-## How the skills divide the territory
+## How the pages divide the territory
 
 This index routes core; [effected-packages](../../effected-packages/SKILL.md)
 routes the kit. For patterns:
