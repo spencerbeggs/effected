@@ -85,10 +85,13 @@ describe("TomlDiagnostic", () => {
 		const stringify = new Set(TOML_STRINGIFY_ERROR_CODES);
 		const intersect = (a: ReadonlySet<string>, b: ReadonlySet<string>) => [...a].filter((code) => b.has(code)).sort();
 
-		// The lex and semantic stages share no codes with any other stage.
+		// The semantic stage shares no codes with any other stage, and the lex
+		// stage shares one, below.
 		assert.deepStrictEqual(intersect(lex, parse), []);
 		assert.deepStrictEqual(intersect(lex, semantic), []);
-		assert.deepStrictEqual(intersect(lex, stringify), []);
+		// Lex and stringify share LoneSurrogate: the read side refuses the raw
+		// code unit the write side refuses, under one code.
+		assert.deepStrictEqual(intersect(lex, stringify), ["LoneSurrogate"]);
 		assert.deepStrictEqual(intersect(semantic, parse), []);
 		assert.deepStrictEqual(intersect(semantic, stringify), []);
 		// Parse and stringify intentionally share these two codes (same concept,

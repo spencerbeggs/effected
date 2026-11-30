@@ -67,23 +67,60 @@ export const isBareKeyChar = (code: number): boolean =>
 /** The number of code units to skip for a single leading U+FEFF BOM. */
 export const skipBom = (source: string): number => (source.charCodeAt(0) === BOM ? 1 : 0);
 
+/** The index of the first unpaired UTF-16 surrogate in `source`, or -1. */
+const firstLoneSurrogate = (source: string): number => {
+	for (let i = 0; i < source.length; i++) {
+		const code = source.charCodeAt(i);
+		if (code >= 0xd800 && code <= 0xdbff) {
+			const next = source.charCodeAt(i + 1);
+			if (next >= 0xdc00 && next <= 0xdfff) {
+				i++;
+				continue;
+			}
+			return i;
+		}
+		if (code >= 0xdc00 && code <= 0xdfff) {
+			return i;
+		}
+	}
+	return -1;
+};
+
 /**
- * Reject a document carrying U+FFFD REPLACEMENT CHARACTER. TOML requires
- * a valid UTF-8 document, but this engine receives an already-decoded JS
- * string — after Node's lossy utf8 decode, U+FFFD is the only surviving
- * evidence of a malformed byte sequence. The grammar technically admits
- * U+FFFD inside strings and comments, so this trades away a pathological
- * legal character to honor the encoding rule the toml-test corpus pins
- * (invalid/encoding/bad-utf8-in-string.toml, bad-utf8-in-comment.toml,
- * bad-codepoint.toml and friends).
+ * Reject a document that is not valid Unicode text. TOML requires a valid
+ * UTF-8 document, but this engine receives an already-decoded JS string, so
+ * two marks of invalid text can survive the decode:
+ *
+ * - U+FFFD REPLACEMENT CHARACTER: after Node's lossy utf8 decode, it is the
+ *   only surviving evidence of a malformed byte sequence. The grammar
+ *   technically admits U+FFFD inside strings and comments, so this trades
+ *   away a pathological legal character to honor the encoding rule the
+ *   toml-test corpus pins (invalid/encoding/bad-utf8-in-string.toml,
+ *   bad-utf8-in-comment.toml, bad-codepoint.toml and friends).
+ * - An unpaired UTF-16 surrogate (`LoneSurrogate`): no UTF-8 byte sequence
+ *   decodes to one, so it comes from a JS string built in memory, and a
+ *   value holding it could never be written back (the stringifier refuses
+ *   it with the same code).
+ *
+ * Whichever comes first is reported. `isWellFormed` keeps the common case
+ * to one native pass; the scan for the offset runs only on a bad document.
  */
 export const assertValidUnicode = (source: string): void => {
-	const index = source.indexOf("�");
-	if (index !== -1) {
+	const replacement = source.indexOf("\uFFFD");
+	const surrogate = source.isWellFormed() ? -1 : firstLoneSurrogate(source);
+	if (surrogate !== -1 && (replacement === -1 || surrogate < replacement)) {
+		raise(
+			"LoneSurrogate",
+			`lone surrogate ${codeLabel(source.charCodeAt(surrogate))}: TOML text holds Unicode scalar values only`,
+			surrogate,
+			1,
+		);
+	}
+	if (replacement !== -1) {
 		raise(
 			"InvalidUtf8",
 			"invalid UTF-8: U+FFFD REPLACEMENT CHARACTER marks a malformed byte sequence in the decoded input",
-			index,
+			replacement,
 			1,
 		);
 	}
