@@ -8,10 +8,14 @@
 | `AtomicDirectory` | Class | Atomic whole-directory replacement over core `FileSystem`. | replace a directory atomically, stage in a sibling then rename into place, write a file set without a half-written tree |
 | `AtomicDirectoryError` | Class | `AtomicDirectory.write` could not lay down or promote a directory. | handle an atomic directory write failure, validate clear stage write or promote step failed |
 | `AtomicDirectoryFiles` | TypeAlias | The file set `AtomicDirectory.write` lays down: pairs of a path relative to the directory and the file's content. | |
-| `AtomicFile` | Class | Atomic single-file writes over core `FileSystem` and `Path`. | write a file atomically, temp then rename, keep or replace a symlink, keep permissions, read text keeping a BOM for a round trip |
+| `AtomicFile` | Class | Atomic single-file writes over core `FileSystem` and `Path`. | write a file atomically, temp then rename, keep or replace a symlink, keep permissions, read text keeping a BOM for a round trip, locked read-modify-write update without lost edits |
 | `AtomicFileAbsent` | Interface | The answer of `AtomicFile.checkReadable` under `links: "resolve"` for a target that does not exist and would resolve inside the root. | |
+| `AtomicFileChangedError` | Class | `AtomicFile.(update:1)` found the target's bytes changed between its read and its rename. | another writer changed or created the file while an update transformed it, nothing written, retry the update |
 | `AtomicFileConfineOptions` | Interface | Options for `AtomicFile.checkConfined`: the confinement half of `AtomicFileOptions`. | |
 | `AtomicFileConfinement` | TypeAlias | The answer of `AtomicFile.checkConfined` and `AtomicFile.checkReadable`: the write or read would act on `path`, or it would be refused. `checkReadable` under `links: "resolve"` has a third answer for an absent target, `AtomicFileAbsent`. | |
+| `AtomicFileGoneError` | Class | `AtomicFile.(update:1)` found no file to update. | update target absent without mayCreate, or removed before the rename, a deleted file is never recreated |
+| `AtomicFileLockOptions` | Interface | Options for the lock `AtomicFile.(update:1)` holds while it reads, transforms and writes. | |
+| `AtomicFileLockedError` | Class | `AtomicFile.(update:1)` could not take its lock: another writer held it for the whole wait. | update lock held by another writer for the whole wait, lock file left by a dead process, stale lock |
 | `AtomicFileOptions` | Interface | Options for `AtomicFile.write`. | replace a symlink atomically, follow or replace a symlinked target, untrusted checkout |
 | `AtomicFileParentsOptions` | Interface | Options for `AtomicFile.makeParents`. | |
 | `AtomicFileReadOptions` | Interface | Options for `AtomicFile.readText`. | |
@@ -19,3 +23,5 @@
 | `AtomicFileReadableOptions` | Interface | Options for `AtomicFile.checkReadable`: `AtomicFileReadOptions` with the root required. | |
 | `AtomicFileRefusalReason` | TypeAlias | Why a confined write is refused, as `AtomicFile.checkConfined` reports it. | |
 | `AtomicFileText` | Interface | The answer of `AtomicFile.readText`: a file's text exactly as on disk. | |
+| `AtomicFileUpdateError` | TypeAlias | Every failure of `AtomicFile.(update:1)` apart from the transform's own: a `PlatformError` from the read, the lock or the write (a confinement refusal included), or one of the three update errors. | |
+| `AtomicFileUpdateOptions` | Interface | Options for `AtomicFile.(update:1)`. | |

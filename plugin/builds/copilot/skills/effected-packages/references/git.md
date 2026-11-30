@@ -22,10 +22,10 @@ anywhere near it, a remote-address parser (`GitRemote`, pure except
 
 ```ts
 import { AheadBehind, FastForwardRefusedError, FollowStateFetched, FollowStateUnfetched, Git, GitCommand, GitConfig, GitFile, GitRef, GitVersion, Gitmodules, GitRemote, OperationInProgressError, SparseCheckoutSetResult, SparseCheckoutState, SubmoduleState, TreeIdentity, UpstreamBranch, WorkTreeState, WorkTreeUpstream } from "@effected/git";
-import type { FollowState, GitConfigScope, GitInvocation, GitRecurseSubmodules, GitRefNameOptions, GitRefProblem, GitRunOptions, GitLocateOptions, GitRemoteForm, GitRemoteIdentityOptions, GitRemoteLocalOptions, GitRemoteParseIdentityOptions, GitShape, TreeRelation } from "@effected/git";
+import type { FollowState, GitConfigScope, GitRemoteCredentials, GitInvocation, GitRecurseSubmodules, GitRefNameOptions, GitRefProblem, GitRunOptions, GitLocateOptions, GitRemoteForm, GitRemoteIdentityOptions, GitRemoteLocalOptions, GitRemoteParseIdentityOptions, GitShape, TreeRelation } from "@effected/git";
 // Test tooling only, never from runtime code:
 import { GitFixture, GitFixtureError } from "@effected/git/testing";
-import type { GitCall, GitFaultHandlers, GitFaults, GitRecorder, GitSpawn, GitSpawnConfig, LocalRemote, LocalRemotePushOptions, MakeRemoteOptions, RecordSpawnsOptions } from "@effected/git/testing";
+import type { GitCall, GitFaultHandlers, GitFaults, GitFixtureOptions, GitRecorder, GitSpawn, GitSpawnConfig, LocalRemote, LocalRemotePushOptions, MakeRemoteOptions, RecordSpawnsOptions } from "@effected/git/testing";
 ```
 
 The root entrypoint plus `@effected/git/testing` (the `GitFixture` local-remote
@@ -64,7 +64,7 @@ build. `GitConfig`/`Gitmodules`, `GitRef` and `GitRemote` (but for
 | Config reads | `configGet` (`None` when unset), `configGetAll` (`[]` when unset), `configList` (`ConfigListEntry[]`); `configGet` and `configList` take `{ scope?: GitConfigScope }` (`"local"` / `"global"` / `"system"` / `"worktree"`), `configGetAll` does NOT | **Omitted `scope` means the MERGED read** — repository plus global plus system — so a globally set key shadows what this checkout itself declares; pass `{ scope: "local" }` for the precise read. `configList` additionally takes `file`, and `file` + `scope` together fail typed (git accepts only one source). `configList` splits at the first newline so multi-line values survive. `configList(cwd, { scope: "worktree" })` answers `[]` when `extensions.worktreeConfig` is on and no `config.worktree` exists yet (git creates it on the first worktree-scope write), not a failure |
 | Remotes / network | `remoteUrl` (`None` when the remote doesn't exist; the URL **after** `url.<base>.insteadOf` rewrites — for the URL as written, persisted or compared across machines, read `configGet(cwd, "remote.<name>.url")`), `lsRemote` (`LsRemoteEntry[]` — the ONE network read, still a read) | `LsRemoteEntry.shortName` and `.nearMatches` are pure decode-side statics; the near-miss suggestion policy lives on the entry VALUE, not the service |
 | Versions / default branch | `version` (`GitVersion`: `parse`, `compare`, `atLeast`), `remoteHead` (`Option<string>` — the full ref a remote's `HEAD` points at, via `ls-remote --symref`; none when the remote has no `HEAD` symref) | `remoteHead` is a network read; its silent exit 2 degrades to `None` (`exitTwoAbsent`) |
-| Checkout state | `workTreeState` (`WorkTreeState`: one `git status --porcelain=v2 --branch` process plus one `rev-parse --git-path` for the operation state), `followState(cwd, { branch?, offline? })` (`Option<FollowState>`), `aheadBehind(cwd, left, right)` (`AheadBehind`), `submoduleState(cwd, path)` (`Option<SubmoduleState>`), `sparseCheckoutList` (`SparseCheckoutState`), `infoExcludeList` (`string[]`) | **`workTreeState` is the "is it safe to move this checkout" answer**, replacing `currentBranch` + `upstream` + `status` + `aheadBehind` at a decision point: `branch` (absent when detached), `head` (absent on an unborn branch), `upstream?` (`WorkTreeUpstream`: `name`, `gone`, `ahead`, `behind`; a deleted-and-pruned upstream is `gone: true` with zero counts) and the booleans `staged`, `unstaged`, `conflicted`, `untracked`, plus `operation?` (`"merge"`, `"rebase"`, `"cherry-pick"`, `"revert"` or `"bisect"`, the first of git's state files that exists, in `git status`'s order; a `git am` reads `"rebase"`) — a rebase stopped at an `edit` or `break` step is detached and clean, so `operation` is the only field that tells it from a submodule at its pin; `status` is unchanged. **`followState`** answers what the checkout follows on `origin`, no fetch, as a `FollowState` union on its `fetched` tag: `FollowStateFetched` (`fetched: true`, `following` — a branch name, not a ref — `ahead`, `behind`, counted from `HEAD` against `refs/remotes/origin/<following>` as last fetched) or `FollowStateUnfetched` (`fetched: false`, `following`, no counts) when that remote-tracking ref does not exist yet — never invented `0`/`0`; switch on `state.fetched`. The branch comes from `branch`, else `origin/HEAD`, else the checked-out branch, else the remote's own `HEAD` (a network read, the only rung a detached submodule can reach; `offline: true` skips it). It works on a detached `HEAD`; nothing nameable is `None`, and an unborn `HEAD` beside an existing tracking ref still fails `UnknownRefError`. `aheadBehind` counts `ahead` on `left` and `behind` on `right` (`ahead === 0 && behind > 0` is a fast-forward), fails `UnknownRefError` with the `"left...right"` label, and in a shallow clone stops at the shallow boundary — counts taken across a re-fetch with a `depth` are not comparable. `submoduleState` reads the WORKING TREE's `.gitmodules` (`path` relative to the superproject root; `None` when it is not registered there) and answers `entry`, `initialized`, `recorded` (the INDEX gitlink, absent when none), `checkout` (absent when uninitialised), `differs` (git's `+`) and `conflicted` (git's `U`). `sparseCheckoutList` answers sparse checkout off as `{ enabled: false, cone: false, patterns: [] }`, never a failure; in cone mode `patterns` is canonical (trailing `/` stripped, deduplicated, sorted), so compare two selections directly, while a non-cone list keeps file order. `infoExcludeList` reads the file `rev-parse --git-path info/exclude` names — the common directory's in a linked worktree, under `.git/modules/` in a submodule — skipping blank lines and `#` comments; a missing file is `[]` |
+| Checkout state | `workTreeState` (`WorkTreeState`: one `git status --porcelain=v2 --branch` process plus one `rev-parse --git-path` for the operation state), `followState(cwd, { branch?, offline? })` (`Option<FollowState>`), `aheadBehind(cwd, left, right)` (`AheadBehind`), `submoduleState(cwd, path)` (`Option<SubmoduleState>`), `sparseCheckoutList` (`SparseCheckoutState`), `infoExcludeList` (`string[]`) | **`workTreeState` is the "is it safe to move this checkout" answer**, replacing `currentBranch` + `upstream` + `status` + `aheadBehind` at a decision point: `branch` (absent when detached), `head` (absent on an unborn branch), `upstream?` (`WorkTreeUpstream`: `name`, `gone`, `ahead`, `behind`; a deleted-and-pruned upstream is `gone: true` with zero counts) and the booleans `staged`, `unstaged`, `conflicted`, `untracked`, plus `operation?` (`"merge"`, `"rebase"`, `"cherry-pick"`, `"revert"` or `"bisect"`, the first of git's state files that exists, in `git status`'s order; a `git am` reads `"rebase"`) — a rebase stopped at an `edit` or `break` step is detached and clean, so `operation` is the only field that tells it from a submodule at its pin; `status` is unchanged. **`followState`** answers what the checkout follows on `origin`, no fetch, as a `FollowState` union on its `fetched` tag: `FollowStateFetched` (`fetched: true`, `following` — a branch name, not a ref — `ahead`, `behind`, counted from `HEAD` against `refs/remotes/origin/<following>` as last fetched) or `FollowStateUnfetched` (`fetched: false`, `following`, no counts) when that remote-tracking ref does not exist yet — never invented `0`/`0`; switch on `state.fetched`. The branch comes from `branch`, else `origin/HEAD`, else the checked-out branch, else the remote's own `HEAD` (a network read, the only rung a detached submodule can reach; `offline: true` skips it). It works on a detached `HEAD`; nothing nameable is `None`, and an unborn `HEAD` beside an existing tracking ref still fails `UnknownRefError`. `aheadBehind` counts `ahead` on `left` and `behind` on `right` (`ahead === 0 && behind > 0` is a fast-forward), fails `UnknownRefError` with the `"left...right"` label, and in a shallow clone stops at the shallow boundary — counts taken across a re-fetch with a `depth` are not comparable. `submoduleState` reads the WORKING TREE's `.gitmodules` (`path` relative to the superproject root; `None` when it is not registered there) and answers `entry`, `initialized`, `recorded` (the INDEX gitlink, absent when none), `checkout` (absent when uninitialised), `differs` (git's `+`) and `conflicted` (git's `U`). `sparseCheckoutList` answers sparse checkout off as `{ enabled: false, cone: false, patterns: [] }`, never a failure; in cone mode `patterns` is canonical by **`SparseCheckoutState.canonicalCone(dirs)`** (a public static: trailing `/` stripped, empties and duplicates dropped, every directory inside another listed one dropped — `a/b` under `a`, but not `ab` — sorted by UTF-16 code unit, as git itself reduces the list), so canonicalise the list you are about to set with the same static and compare element by element to skip a reapply that changes nothing, while a non-cone list keeps file order. `infoExcludeList` reads the file `rev-parse --git-path info/exclude` names — the common directory's in a linked worktree, under `.git/modules/` in a submodule — skipping blank lines and `#` comments; a missing file is `[]` |
 | Misc | `stashList` (`StashEntry[]` — array position IS the current stash index), `worktreeList` (`WorktreeEntry[]`), `submoduleStatus` (`SubmoduleStatusEntry[]`), `checkIgnore` (`[]` when nothing is ignored) | |
 
 ### Mutating tier (50 members) — nothing serializes concurrent access to the same `cwd`
@@ -284,14 +284,20 @@ const inspect = (checkout: string) =>
   also `mergeFastForward`), `FastForwardRefusedError` and
   `OperationInProgressError` (`cwd`, `operation`; both `mergeFastForward`) and
   `ShallowHistoryError` (`commitsThatAdd`).
-- **`GitCommandError.refusal`** — a getter: git's own refusal line, the last
-  `stderr` line that begins `fatal:`, `error:` or `ssh:` (prefix kept), or
-  `undefined` when none does (a timeout, a spawn failure, a pre-spawn
-  refusal). It reads the already-masked `stderr`, and passes over git's two
-  transport trailers (`fatal: Could not read from remote repository.`,
-  `fatal: the remote end hung up unexpectedly`) when an earlier line says
-  why; a `remote:` line is never picked. Use it for a one-line message
-  instead of splitting `stderr` yourself.
+- **`GitCommandError.refusal`** — a getter: the `stderr` line that says why
+  git refused, prefix kept, or `undefined` when none does (a timeout, a spawn
+  failure, a pre-spawn refusal). With `access` set it is the line that reading
+  came from: the first `fatal:`, `error:` or `ssh:` line that reads as it, else
+  the first line of any shape that does (OpenSSH's unprefixed
+  `git@host: Permission denied (publickey).`, GitHub's
+  `ERROR: Repository not found.`, a `remote:` line). Otherwise it is the last
+  `fatal:`, `error:` or `ssh:` line, passing over the trailers git prints after
+  the cause when an earlier line qualifies (`fatal: Could not read from remote
+  repository.`, `fatal: the remote end hung up unexpectedly`, and a submodule
+  clone's `fatal: clone of '<url>' into submodule path '<path>' failed`); a
+  `remote:` line is never picked under this rule. It reads the already-masked
+  `stderr`. Use it for a one-line message instead of splitting `stderr`
+  yourself.
 - **`GitCommandError.access`** — why a remote refused access, read from git's
   `LC_ALL=C` stderr: `"authentication"` (credentials were demanded and none
   were usable, or an HTTP 401 or 403 — access denied reads like a missing
@@ -306,7 +312,9 @@ const inspect = (checkout: string) =>
   still sees every failure. It is as good as git's wording: a host that hides
   a private repository behind an authentication challenge (GitHub, for an
   anonymous `https` request) reads `"authentication"`, and an unknown remote
-  NAME reads `"not-found"`. **No `Git` spawn ever prompts**: credentials,
+  NAME reads `"not-found"`. Every stderr line is read on its own, so a cause
+  anywhere in the stream counts whatever git prints last; when lines
+  disagree, `"authentication"` beats `"unreachable"` beats `"not-found"`. **No `Git` spawn ever prompts**: credentials,
   askpass and ssh `BatchMode` are pinned off, so a missing credential fails at
   once instead of waiting out the timeout.
 
@@ -382,6 +390,39 @@ remotes have one key, under the default `foldCase`. `identity` takes an
 optional second parameter, so wrap it in a lambda rather than passing it
 point-free: `remotes.map(GitRemote.identity)` hands `map`'s index in as
 `options` and is a type error — write `remotes.map((r) => GitRemote.identity(r))`.
+
+**`GitRemote.sameRepository(self, that, options?)`** (dual, over text) is
+`equals` for two addresses held as strings: both have a `parseIdentity` under
+the same `GitRemoteParseIdentityOptions` and the keys are equal, so with
+`defaultHost: "github.com"` the shorthand `o/n` matches
+`git@github.com:o/n.git`. Use it for "origin must be the configured
+repository" when the configured value is text and may be shorthand, instead
+of parsing both sides and comparing by hand. A local remote has no identity
+and matches nothing, itself included; ask `sameLocal` instead.
+
+**`GitRemote.credentials(text)`** → `GitRemoteCredentials { user?,
+userIsSecret, hasPassword, query?, fragment?, strayUserinfo, hasCredential }`:
+every place an address held as text can carry a credential, read before
+`parse` drops the password. `userIsSecret` is `false` only for the ssh family
+(`ssh://`, `git+ssh://`, `ssh+git://`, the scp form `git@host:o/n`), where the
+user is a login name; on any other scheme a user is how a token is written
+(`https://ghp_x@github.com/...`). `hasPassword` is any `:` in a URL's userinfo.
+`query`/`fragment` are a URL form's only (git reads `?` and `#` literally in
+scp and path forms). `strayUserinfo` is userinfo-shaped text git does not read
+as userinfo but `redact` masks anyway (`u:s3cret@host:repo`,
+`https:/u:tok@h/r`). **Check `hasCredential` before committing a remote to a
+file** (a config, a lockfile, a manifest): comparing `format(parse(text))` with
+the text catches a password only, and misses a token in the user, a query
+token and stray userinfo. Pure and total; blank text carries nothing.
+
+```ts
+import { GitRemote } from "@effected/git";
+
+GitRemote.credentials("git@github.com:o/n.git").hasCredential; // false
+GitRemote.credentials("https://ghp_x@github.com/o/n").userIsSecret; // true
+GitRemote.sameRepository("https://github.com/o/n", "git@github.com:O/N.git"); // true
+GitRemote.sameRepository("o/n", "https://github.com/o/n.git", { defaultHost: "github.com" }); // true
+```
 
 **`GitRemote.parseIdentity(text, { defaultHost?, foldCase?, minSegments?, strict? })`** →
 `Option<GitRemoteIdentity>` is the key of text written in a config file,
@@ -641,6 +682,18 @@ real `git` (2.32 or later) on a POSIX host.
   ssh that reads no host config, and `GIT_CONFIG_COUNT` entries
   (`protocol.file.allow=always` — in the environment so it reaches a
   submodule add's internal clone — no signing, `main` as the initial branch).
+  **Only the `file` transport is allowed** (`GIT_ALLOW_PROTOCOL=file`, which
+  git reads before any `protocol.<name>.allow`), so a probe never reaches the
+  network: a remote the code under test derives by mistake (a bare
+  `owner/name` expanded to `https://github.com/owner/name`) fails
+  `transport 'https' not allowed` instead of cloning from GitHub. A suite
+  that must talk `http` or `ssh` to a loopback server widens it with
+  **`GitFixture.runOptionsWith({ allowProtocol })`** (`GitFixtureOptions`):
+  a list (`["file", "http"]`), or `"any"` to set none and unset an inherited
+  one so git's own `protocol.<name>.allow` rules apply. An empty entry, or
+  one holding `:` or whitespace, throws a `RangeError`. Bind the resulting
+  layer to a `const` once:
+  `Layer.mergeAll(Git.layer, Git.layerRunOptions(GitFixture.runOptionsWith({ allowProtocol: ["file", "http"] })))`.
 - `GitFixture.runOptions` (for `Git.withRunOptions` around one effect) and
   `GitFixture.layer` (`Git.layerRunOptions(GitFixture.runOptions)`, composed
   beside `Git.layer`) hand that environment to `Git`, with git's repository
@@ -663,7 +716,16 @@ real `git` (2.32 or later) on a POSIX host.
   `effect` and records every git process its `Git` members spawn, git's own
   children included, from git's trace2 event stream (`GIT_TRACE2_EVENT` into a
   temporary file, set as a run option, so it composes with `GitFixture.layer`
-  and with `untrusted`). Each `GitSpawn` is `{ argv, child, config }`: `child`
+  and with `untrusted`). Each `GitSpawn` is `{ argv, child, config, cwd,
+  command }`. `cwd` is the directory the process started in: exact for a
+  `Git` member's own spawn (the `cwd` it was called with, as passed), derived
+  best-effort for a child (the parent's worktree as git reports it, a real
+  path, so `/var/...` reads `/private/var/...` on macOS, joined textually with
+  the `cd` git started the child with; a child started through a shell or a
+  non-git program is reported where that program started). `command` is the
+  executable trace2's `cmd_path` reports where the build reports one, else
+  `argv[0]` as run, so on a host whose git reports no path a member's own
+  spawn reads `git`. `child`
   is true for a process git started itself (whose argv carries no `-c` pair —
   git hands those down in `GIT_CONFIG_PARAMETERS`), and `config` lists the
   effective entries (`{ scope, key, value }`, last one in force) of the keys

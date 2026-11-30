@@ -1,12 +1,12 @@
 # @effected/files
 
-`AtomicFile.write` refuses a target the caller may not write, then replaces one file through a temp file beside it, a sync and a rename, so a crash leaves the old content or the new content and never a truncated file. A symlinked target is followed by default or replaced on request; when following, a link `realPath` cannot follow is the one exception: it is written through directly. `FileSystem` and `Path` are in `R`, and the error is plain `PlatformError`, so an adopter keeps its existing `mapError`.
+`AtomicFile.write` refuses a target the caller may not write, then replaces one file through a temp file beside it, a sync and a rename, so a crash leaves the old content or the new content and never a truncated file. A symlinked target is followed by default or replaced on request; when following, a link `realPath` cannot follow is the one exception: it is written through directly. `FileSystem` and `Path` are in `R`, and every member but `update` fails with plain `PlatformError`, so an adopter keeps its existing `mapError`. `AtomicFile.update` is the locked read-modify-write over `readText` and `write`, with three tagged errors of its own.
 
 ## Import
 
 ```ts
-import { AtomicDirectory, AtomicFile } from "@effected/files";
-import type { AtomicFileAbsent, AtomicFileConfinement, AtomicFileOptions, AtomicFileReadRefusalReason } from "@effected/files";
+import { AtomicDirectory, AtomicFile, AtomicFileChangedError, AtomicFileGoneError, AtomicFileLockedError } from "@effected/files";
+import type { AtomicFileAbsent, AtomicFileConfinement, AtomicFileOptions, AtomicFileReadRefusalReason, AtomicFileUpdateError, AtomicFileUpdateOptions } from "@effected/files";
 ```
 
 ## Core API
@@ -21,6 +21,41 @@ import type { AtomicFileAbsent, AtomicFileConfinement, AtomicFileOptions, Atomic
 | a regular file or absent | replaced or created atomically | the same |
 
 Pass `{ links: "replace" }` from a tool writing into a checkout nobody has reviewed: under `"follow"`, a committed `config.json -> ~/.ssh/authorized_keys` makes a mutating command overwrite the outside file. Keep `"follow"` for a dotfile a user links in on purpose.
+
+## Read-modify-write: `AtomicFile.update`
+
+A read, a transform and `AtomicFile.write` lose an edit when two runs overlap: both read the same bytes, and the second rename replaces the first writer's result. **`AtomicFile.update(target, transform, options?)`** holds a lock across all three, so cooperating writers run one at a time, each reading what the last one wrote. Reach for it instead of hand-rolling read, edit, write on a file another process (or a second run of your own tool) may also edit.
+
+```ts
+import { AtomicFile } from "@effected/files";
+import { Effect, Option } from "effect";
+
+// The file must exist: an absent target fails AtomicFileGoneError before the transform runs.
+const addBundle = AtomicFile.update("/home/me/.config/okfit/config.json", (text) =>
+  Effect.sync(() => {
+    const config = JSON.parse(text);
+    config.bundles = [...(config.bundles ?? []), "docs"];
+    return `${JSON.stringify(config, null, 2)}\n`;
+  }),
+);
+
+// mayCreate: true hands the transform an Option and creates the file when it is absent.
+const ignoreDist = AtomicFile.update(
+  "/work/.gitignore",
+  (text) => Effect.succeed(`${Option.getOrElse(text, () => "")}dist/\n`),
+  { mayCreate: true },
+);
+```
+
+- **Returns** `Effect<void, E | AtomicFileUpdateError, R | FileSystem | Path>`, where `E` and `R` are the transform's own and `AtomicFileUpdateError` is `PlatformError | AtomicFileLockedError | AtomicFileChangedError | AtomicFileGoneError`. Unlike the other `AtomicFile` members, `update` has tagged errors: route them with `catchTag`.
+- **The lock** is an empty sibling `<target>.lock` created with the exclusive `wx` flag. `lock: { path?, timeout?, retry? }` overrides it: `retry` defaults to every 25 milliseconds (`Schedule.spaced`), `timeout` to five seconds (bounding `retry` with `Schedule.upTo`, so the wait can run one interval past it). Only `AlreadyExists` is retried. A lock held the whole wait fails **`AtomicFileLockedError { path, lock }`** before anything is read. The wait reads `Clock`: drive it with `TestClock` in a test.
+- **The lock is always released**: success, any failure (the transform's own included) and interruption all remove it. A lock this update did not create is never removed. **It is not reentrant**: a transform that updates the same file waits on its own lock and fails `AtomicFileLockedError`.
+- **A stale lock is never broken.** A process that died holding it leaves the file, and every later update fails `AtomicFileLockedError` until something removes it. `lock` names the file, so report it, or remove it once you know the holder is gone.
+- **A writer that skips the lock** (an editor, another tool) is detected, not excluded: just before the rename the target is read again. Changed bytes, or a file created where none was read, fail **`AtomicFileChangedError { path }`**; a file removed since the read fails **`AtomicFileGoneError { path }`**. Nothing is written, and the update can be run again. This narrows the race to a few calls; it cannot close it, because core `FileSystem` has no compare-and-swap.
+- **`mayCreate`** defaults to `false`: an absent target fails `AtomicFileGoneError` and the transform takes a `string`, so a file a user deleted is never recreated from nothing. `mayCreate: true` is a separate overload whose transform takes `Option<string>`; the parent must exist, as for `write`.
+- **The text** is read as `readText` reads it (a leading BOM kept as `U+FEFF`) and written through `write`, with its temp, rename, permission, link and confinement rules. The transform's result is always written, even when it equals the text read.
+- **`confineTo`** confines the read, the write and the lock (the lock path is checked with `checkConfined` before it is created); every refusal is the same `PermissionDenied` `PlatformError` those members fail with.
+- **Every writer of one file must name the same lock.** The default is built from the target as passed, not its real path, so two writers reaching one file through a link and its destination take different locks unless both pass the same `lock.path`. The lock name carries the basename (the temp name does not), so a basename within five bytes of the filesystem's name limit fails the lock's `writeFile`; pass a shorter `lock.path` for such a file.
 
 ## Confinement: `confineTo`, the checks and the read
 

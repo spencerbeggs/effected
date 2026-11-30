@@ -42,6 +42,7 @@ index:
 | `Path` | `Path.layer` (POSIX) | `effect` |
 | `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }` | `@effected/commands` |
 | the processes git starts itself (hooks, helpers, submodules), which no spawner double sees | `GitFixture.recordSpawns(effect, { config })` over git's trace2 stream (`GIT_TRACE2_EVENT`) ([false-greens](./references/false-greens.md)) | `@effected/git/testing` |
+| real `git` against local repositories, kept off the network | `GitFixture.layer` beside `Git.layer`: an isolated environment that allows only the `file` transport (`GIT_ALLOW_PROTOCOL=file`), so a remote derived by mistake fails `transport 'https' not allowed` instead of reaching a real host; widen it for one loopback suite with `GitFixture.runOptionsWith({ allowProtocol: ["file", "http"] })` | `@effected/git/testing` |
 | `HttpClient` | `HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body))))` in a `Layer.succeed(HttpClient.HttpClient, …)` | `effect/http` |
 | `Config` reads | `ConfigProvider.fromUnknown({ KEY: "value" })` — never `process.env` ([env-seam](./references/env-seam.md)) | `effect` |
 | `Clock`, `Schedule`, timeouts | `TestClock` (already installed by `it.effect`) | `effect/testing` |

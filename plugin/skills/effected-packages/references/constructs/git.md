@@ -34,8 +34,9 @@
 | `GitFaults` | Interface | A `Git` service with chosen members replaced by fault handlers, built by `GitFixture.faults`. | from `@effected/git/testing` |
 | `GitFile` | Class | A parsed gitfile: the `.git` file of a linked worktree or a submodule, pointing at the repository directory git uses for it. | parse a worktree or submodule .git pointer file, gitdir line, no spawn |
 | `GitFileParseError` | Class | A text that git would refuse as a gitfile. | text is not a gitfile, missing gitdir prefix or empty path |
-| `GitFixture` | Class | Test tooling for code that drives git against a remote: an isolated git environment, the `GitRunOptions` and layer that hand it to `Git`'s live layer, and `makeRemote`, a seeded bare repository reached over `file://`. | from `@effected/git/testing` — test git against a local file remote, isolated git environment, seeded bare repository, record every git spawn argv and config via trace2, record git member calls, assert member not called, inject faults into one git member |
+| `GitFixture` | Class | Test tooling for code that drives git against a remote: an isolated git environment, the `GitRunOptions` and layer that hand it to `Git`'s live layer, and `makeRemote`, a seeded bare repository reached over `file://`. | from `@effected/git/testing` — test git against a local file remote, isolated git environment, seeded bare repository, record every git spawn argv and config via trace2, record git member calls, assert member not called, inject faults into one git member, keep tests off the network with only the file transport allowed |
 | `GitFixtureError` | Class | A fixture git process or filesystem step failed. | from `@effected/git/testing` — git test fixture setup failed, git or io failure, empty commit push naming branch, unreadable trace |
+| `GitFixtureOptions` | Interface | Options for `GitFixture.runOptionsWith`. | from `@effected/git/testing` |
 | `GitInvocation` | Interface | A pure `git` invocation: the spawnable command plus the diagnostic argv the error taxonomy is allowed to persist. | |
 | `GitLocateOptions` | Interface | Options for the repository-locating reads (`Git.repoRoot`, `Git.commonDir`, `Git.gitDir` and `Git.treeIdentity`) and for `Git.diffFile`. | |
 | `GitRecorder` | Interface | A call trace over a `Git` service, built by `GitFixture.recorder`: every member wrapped so that each call appends one `GitCall` when its effect runs, then runs the member it wraps. | from `@effected/git/testing` — record git member calls, assert a member was not called, recording git test double |
@@ -43,7 +44,8 @@
 | `GitRef` | Class | Validates git ref names by git's own rules, with no git process: branch names, tag names and full refnames. | validate branch, tag or ref names by git rules, check-ref-format without spawning, reusable branch and tag schema filters keeping json schema annotations |
 | `GitRefNameOptions` | Interface | Options for `GitRef.refNameProblem` and `GitRef.isRefName`. | |
 | `GitRefProblem` | TypeAlias | The rule a ref name breaks, named for git's own check. | |
-| `GitRemote` | Class | Git remote addresses: parse into verbatim parts, render back, redact for logging. | parse, format and redact git remote urls, mask credentials in log text, repository identity key, shorthand owner/name, strict, compare local file remotes by real path |
+| `GitRemote` | Class | Git remote addresses: parse into verbatim parts, render back, redact for logging. | parse, format and redact git remote urls, mask credentials in log text, repository identity key, shorthand owner/name, strict, compare local file remotes by real path, find a token or password before committing a remote, same repository from text |
+| `GitRemoteCredentials` | Interface | What `GitRemote.credentials` found in a remote address held as text: each position that can carry a credential, read before any of it is dropped. | |
 | `GitRemoteForm` | TypeAlias | A parsed git remote address. | |
 | `GitRemoteIdentity` | Variable + TypeAlias | The canonical key of the repository a remote names. See the `GitRemoteIdentity schema`. | canonical repository key, compare remotes across https ssh scp forms, dedupe remotes |
 | `GitRemoteIdentityOptions` | Interface | Options for `GitRemote.identity` and `GitRemote.parseIdentity`. | |
@@ -78,7 +80,7 @@
 | `RefEntry` | Class | One ref, from `git for-each-ref`. | one ref from git for-each-ref, refname sha and pointed-at object type |
 | `ShallowHistoryError` | Class | `Git.commitsThatAdd` hit a shallow clone's boundary for `paths` and was not allowed to deepen any further. | commit that added a file is behind a shallow clone boundary, deepen or unshallow to find it |
 | `SparseCheckoutSetResult` | Class | What a successful `git sparse-checkout set` left in the working tree outside the new patterns, read off git's warnings. | paths sparse checkout left behind, local changes or untracked directories kept |
-| `SparseCheckoutState` | Class | The sparse-checkout state of one worktree, from `git sparse-checkout list` and `core.sparseCheckoutCone`. | read sparse checkout patterns, cone mode, whether sparse checkout is enabled |
+| `SparseCheckoutState` | Class | The sparse-checkout state of one worktree, from `git sparse-checkout list` and `core.sparseCheckoutCone`. | read sparse checkout patterns, cone mode, whether sparse checkout is enabled, canonical cone directory list to compare before reapplying |
 | `StashEntry` | Class | One stash entry, from `git stash list`. | one stash entry from git stash list, reflog selector sha and subject |
 | `StatusEntry` | Class | One entry of a `git status --porcelain -z` listing. | one entry of git status --porcelain, index and working-tree status codes and path |
 | `StatusRenderOptions` | Interface | Options for `StatusEntry.toLine` / `StatusEntry.format`: how a rename/copy entry's path field renders. | |

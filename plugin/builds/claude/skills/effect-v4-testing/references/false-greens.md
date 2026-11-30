@@ -991,8 +991,10 @@ each child's own events, and `def_param` for the config keys named in
 `GIT_TRACE2_CONFIG_PARAMS`. Real git has to run, so these tests use a real
 repository, never a double. On `@effected/git`, `GitFixture.recordSpawns(effect, { config })` from
 `@effected/git/testing` does this for you. It returns `[result, spawns]`, where
-each spawn's `child` flag marks a process git started itself, and `config`
-lists the effective values of the keys you name. Record
+each spawn's `child` flag marks a process git started itself, `config`
+lists the effective values of the keys you name, `cwd` is the directory it ran
+in (exact for a member's own spawn, derived from the trace for a child), and
+`command` is the program that ran. Record
 `Effect.exit(effect)` when the effect may fail, or its spawns are lost with the
 failure. Pair the assertion with an unwrapped control call that shows the
 property is absent there, so a recorder that saw nothing cannot pass.
