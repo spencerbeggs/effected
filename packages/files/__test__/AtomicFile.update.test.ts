@@ -215,8 +215,8 @@ describe("AtomicFile.update", () => {
 
 	it.effect("options built apart from the call select their overload through the named types", () =>
 		Effect.gen(function* () {
-			// A bare object literal bound to a const widens nothing here, but a value typed as the shared
-			// AtomicFileUpdateOptions (mayCreate: boolean) matches neither overload: the named types are the fix.
+			// Options bound to an unannotated const widen mayCreate to boolean, as does a value typed as the shared
+			// AtomicFileUpdateOptions, and match neither overload: the named types keep the literal.
 			const existing: AtomicFileUpdateExistingOptions = { lock: { timeout: "1 second" } };
 			const create: AtomicFileUpdateCreateOptions = { mayCreate: true };
 			yield* AtomicFile.update(TARGET, (text: string) => Effect.succeed(`${text}+`), existing);
