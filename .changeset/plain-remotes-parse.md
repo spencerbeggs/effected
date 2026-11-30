@@ -4,6 +4,10 @@
 
 ## Breaking Changes
 
+### `untrackedFiles` no longer declares `UnknownRefError`
+
+`untrackedFiles` and `ignoredFiles` name no ref, so their error union is now `GitCommandError | NotARepositoryError`. Before, an unknown-ref phrase that happened to appear in git's stderr could surface as `UnknownRefError`. A `catchTag("UnknownRefError")` on these members is now a type error; delete it.
+
 ### `Git.layer` requires `FileSystem` and `Path`
 
 `Git.layer` is now `Layer<Git, never, ChildProcessSpawner | FileSystem | Path>`, and every member's `R` is `never`. The layer resolves the platform services once, so `workTreeState`, `submoduleState`, `mergeFastForward`, `infoExcludeList` and `infoExcludeAdd` no longer ask for `FileSystem | Path` per call. A layer graph that provides `Git.layer` with a spawner alone no longer builds; `NodeServices.layer` from `@effect/platform-node` provides all three. Remove any provide you wrapped around one of those calls. An `Effect.provide(context)` of a context captured outside a `Git.withRunOptions` scope also replaces that scope's run options, `untrusted` included, with no error; `withRunOptions` and `layerRunOptions` now say so, and `Effect.provideService` is the way to provide one service.
@@ -54,6 +58,17 @@ const program = Effect.gen(function* () {
 `GitRemote.identity` takes an optional second argument, so passing it point-free to a callback that supplies an index, such as `remotes.map(GitRemote.identity)`, no longer type-checks. Wrap it: `remotes.map((remote) => GitRemote.identity(remote))`. `Option.flatMap(GitRemote.parse(text), GitRemote.identity)` still works.
 
 ## Features
+
+### Which members write
+
+`Git.mutatingMembers` is the set of `GitShape` member names that change a checkout, the same list the service uses to clear untrusted-mode reuse after a write.
+
+```ts
+import { Git } from "@effected/git";
+
+Git.mutatingMembers.has("checkout"); // true
+Git.mutatingMembers.has("status"); // false
+```
 
 ### Repository keys from shorthand and scheme-less text
 

@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { Bool, Str, StringArray, UnknownRecord, Unsigned, closed, entry } from "./schemas.js";
+import { closed } from "../../internal/sections.js";
+import { Bool, Str, StringArray, UnknownRecord, Unsigned, entry } from "./schemas.js";
 
 const BootConfig = closed({
 	minimumReleaseAge: Schema.optionalKey(Unsigned),

@@ -126,7 +126,7 @@ Three orthogonal seams, composed by `ConfigFile.layer`:
   of the same `originOf` (`Option` where the diagnostic says `missing`), so
   never give it a second engine; it replays the root run (`canMerge` chain),
   the whole-taken single-holder level (own `__proto__` kept) and the depth
-  cap, reading keys with `Object.hasOwn`, never `in`. Design → `okf/modules/config-file.md`
+  cap, and `splitDocument` follows the same single-holder rule, reading keys with `Object.hasOwn`, never `in`. Design → `okf/modules/config-file.md`
   "Overlay".
 
 **`parseOptions` threads `SchemaAST.ParseOptions` into every decode**, on

@@ -75,6 +75,8 @@ describe("@effected/pnpm root entry", () => {
 			"PnpmLockDocument",
 			"PnpmMatcher",
 			"PnpmNpmConfig",
+			"PnpmPackageMap",
+			"PnpmPackageMapError",
 			"PnpmSettings",
 			"PnpmSettingsError",
 			"PnpmWorkspaceFile",

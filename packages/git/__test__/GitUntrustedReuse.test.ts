@@ -1,5 +1,7 @@
-// Untrusted reuse's two wiring rules, without git: every mutating member clears a reuse scope's cache, held to
-// the shape's own `Mutating:` TSDoc so a new member cannot be forgotten, and `Git.layerRunOptions` refuses reuse.
+// Untrusted reuse's two wiring rules, without git: every mutating member clears a reuse scope's cache, the
+// classification (`MUTATING_MEMBERS`, published as `Git.mutatingMembers`) held to the shape's own `Mutating:`
+// TSDoc so a new member cannot be forgotten, and `Git.layerRunOptions` refuses reuse. That a member the tuple names
+// gets the write set is GitCheckoutState.test.ts's "a mutating member gets the write set".
 // Behaviour against real git: integration/GitUntrustedReuse.int.test.ts.
 
 import { readFileSync } from "node:fs";
@@ -22,29 +24,46 @@ const shapeMembers = (): ReadonlyMap<string, boolean> => {
 	return members;
 };
 
-/** Each entry of the shape `make` returns, and whether it is wrapped in `mutating(...)`. */
-const builtEntries = (): ReadonlyMap<string, boolean> => {
-	const start = source.indexOf("\treturn {\n\t\tshow,\n");
-	const block = source.slice(start + "\treturn {\n".length, source.indexOf("\n\t};\n};", start));
-	const entries = new Map<string, boolean>();
+/** Each entry of the shape `make` returns, held to name its own member (`withPlatform(x)` provides services only). */
+const builtEntries = (): ReadonlyArray<string> => {
+	const start = source.indexOf("\treturn wrapMutating({\n\t\tshow,\n");
+	assert.isAbove(start, -1, "the shape block was found");
+	const block = source.slice(
+		start + "\treturn wrapMutating({\n".length,
+		source.indexOf("\n\t} satisfies GitShape);\n};", start),
+	);
+	const entries: Array<string> = [];
 	for (const line of block.split("\n")) {
-		// `withPlatform(...)` only provides the platform services; `mutating(...)` is the classification read here.
-		const match = /^\t\t(\w+)(?:: (mutating\()?(?:withPlatform\()?(\w+)\)?\)?)?,$/.exec(line);
+		const match = /^\t\t(\w+)(?:: withPlatform\((\w+)\))?,$/.exec(line);
 		assert.isNotNull(match, `unrecognised shape entry: ${line}`);
-		if (match?.[3] !== undefined) assert.strictEqual(match[3], match[1]);
-		entries.set(match?.[1] ?? "", match?.[2] !== undefined);
+		if (match?.[2] !== undefined) assert.strictEqual(match[2], match[1]);
+		entries.push(match?.[1] ?? "");
 	}
 	return entries;
 };
 
+/** The private `MUTATING_MEMBERS` tuple the wrapper reads, as written. */
+const mutatingTuple = (): ReadonlyArray<string> => {
+	const start = source.indexOf("const MUTATING_MEMBERS = [\n");
+	assert.isAbove(start, -1, "the tuple was found");
+	const body = source.slice(start, source.indexOf("] as const", start));
+	return [...body.matchAll(/^\t"(\w+)",$/gm)].map((match) => match[1] ?? "");
+};
+
 describe("untrusted reuse wiring", () => {
-	it("wraps exactly the members whose TSDoc opens Mutating:", () => {
+	it("classifies exactly the members whose TSDoc opens Mutating:, and publishes that set", () => {
 		const members = shapeMembers();
-		const entries = builtEntries();
-		// A walk that found nothing would pass the comparison below.
+		// A walk that found nothing would pass the comparisons below.
 		assert.strictEqual(members.size, 97);
-		assert.isAbove([...members.values()].filter(Boolean).length, 40);
-		assert.deepStrictEqual(new Map([...entries].sort()), new Map([...members].sort()));
+		const documented = [...members]
+			.filter(([, mutating]) => mutating)
+			.map(([name]) => name)
+			.sort();
+		assert.isAbove(documented.length, 40);
+		// The shape lists every member once, unwrapped: the wrapper reads the tuple.
+		assert.deepStrictEqual([...builtEntries()].sort(), [...members.keys()].sort());
+		assert.deepStrictEqual([...mutatingTuple()].sort(), documented);
+		assert.deepStrictEqual([...Git.mutatingMembers].sort(), documented);
 	});
 
 	it.effect("Git.layerRunOptions refuses reuse: by its type, and as a defect for a cast value", () =>

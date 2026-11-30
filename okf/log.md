@@ -6,6 +6,11 @@
 * Updated Testing standards
 * Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
 * Updated workspace
+* Updated @effected/workspaces catalogs and the config-dependency seam
+* Updated Git failure classification happens once, in one private function
+* Updated config-file
+* Updated git
+* Updated pnpm
 
 ## 2026-11-29
 

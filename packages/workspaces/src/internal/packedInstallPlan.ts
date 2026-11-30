@@ -5,10 +5,10 @@
 
 import type { PackageJsonSyntaxError } from "@effected/package-json";
 import { PackageJsonFormat } from "@effected/package-json";
+import { PnpmPackageMap } from "@effected/pnpm";
 import { Predicate, Result } from "effect";
 import type { PackageManagerName } from "../PackageManagerName.js";
 import type { WorkspacePackage } from "../WorkspacePackage.js";
-import { overrideRulesOf } from "./catalogs.js";
 import { RUNTIME_DEPENDENCY_FIELDS } from "./dependencyFields.js";
 
 /** Variables that carry the PARENT run's context into a child package manager. */
@@ -288,7 +288,7 @@ export const fileOverridesOf = (document: unknown): Record<string, string> => {
 	const out: Record<string, string> = Object.create(null);
 	if (!Predicate.isObject(document)) return out;
 	// pnpm 12 also takes the section form `overrides: { rules, unused }`.
-	const rules = overrideRulesOf(document.overrides);
+	const rules = PnpmPackageMap.read(document.overrides, "overrides").map;
 	if (!Predicate.isObject(rules)) return out;
 	for (const [name, spec] of Object.entries(rules)) {
 		if (name === "__proto__") continue;

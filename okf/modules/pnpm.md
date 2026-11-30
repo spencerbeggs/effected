@@ -1,7 +1,7 @@
 ---
 type: Module
 title: pnpm
-description: Everything pnpm owns alone — its effective settings (PnpmSettings), its registry, proxy and TLS view as an npm NpmConfig (PnpmNpmConfig), the pnpm 12 settings catalog on the ./settings subpath (PnpmSettingsCatalog with entries and read), release-age gate (ReleaseAgeGate), package-name pattern lists (PnpmMatcher), versioning block, overrides grammar, pnpm-lock.yaml documents (PnpmLockDocument, PnpmEnvDocument, PnpmExtension) and its pnpm-workspace.yaml editor (PnpmWorkspaceFile) — over the npm vocabulary it shares.
+description: Everything pnpm owns alone — its effective settings (PnpmSettings), its registry, proxy and TLS view as an npm NpmConfig (PnpmNpmConfig), the pnpm 12 settings catalog on the ./settings subpath (PnpmSettingsCatalog with entries and read), release-age gate (ReleaseAgeGate), package-name pattern lists (PnpmMatcher), versioning block, overrides grammar, the catalog and overrides map-or-section rule (PnpmPackageMap), pnpm-lock.yaml documents (PnpmLockDocument, PnpmEnvDocument, PnpmExtension) and its pnpm-workspace.yaml editor (PnpmWorkspaceFile) — over the npm vocabulary it shares.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/pnpm
@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T16:49:47Z
+  at: 2026-11-30T00:12:25Z
 sources:
   - id: package-manager-model-design
     resource: ../../docs/superpowers/specs/2026-11-12-package-manager-model-design.md
@@ -25,13 +25,15 @@ sources:
     resource: ../../packages/pnpm/src/PnpmMatcher.ts
   - id: pnpm-lock-document-ts
     resource: ../../packages/pnpm/src/PnpmLockDocument.ts
+  - id: pnpm-package-map-ts
+    resource: ../../packages/pnpm/src/PnpmPackageMap.ts
   - id: settings-catalog-ts
     resource: ../../packages/pnpm/src/settings/PnpmSettingsCatalog.ts
   - id: settings-inventory
     resource: ../../packages/pnpm/__test__/fixtures/pnpm-12.24.0-settings.README.md
 x-okfit-integrity:
   generated:
-    body: 8dd934a195aa8755
+    body: 1339053e9ef02b0c
 ---
 
 # pnpm
@@ -52,6 +54,7 @@ Boundary tier at the root: `effect`, `@effected/npm` and `@effected/semver` are 
 - **`PnpmLockDocument`**, **`PnpmEnvDocument`** and **`PnpmExtension`** (with the `PnpmCatalogs` type): the native documents of a `pnpm-lock.yaml`. That file is a YAML stream of up to two documents, an env preamble then the lockfile document, and an internal splitter (`internal/stream.ts`) is the one place the framing is decided, so the two parsers cannot disagree about which document is which. `PnpmLockDocument.parse` reads the last document and fails `@effected/npm`'s `LockfileDocumentError` on, in order: syntax (with the YAML engine's first diagnostic line), framing (`unexpectedDocuments` past two documents, `noLockfileDocument` for an empty lockfile position, both with the document count), version (`lockfileVersion` below 9, gated before the shape decode in `internal/version.ts`), shape, then framing `noImporters`. `PnpmEnvDocument.parse` reads the first of two documents as an `Option`, gated and decoded the same way. `PnpmExtension` is the lockfile header (`catalogs`, `overrides`, `settings`) carried on `lockfiles`' `Lockfile.extension`. `PnpmLockDocument` reuses its field schemas, so the two cannot drift.[^pnpm-lock-document-ts]
 - **`PnpmMatcher`**: `compile(patterns)` turns a `peerDependencyRules.ignoreMissing` or `allowAny` list into a predicate with `@pnpm/matcher`'s composition rules (negation, ordered resets). Its single-pattern step is `ReleaseAgeGate.matchesExclude`, so a change to one moves the other. `@effected/workspaces`' `PeerCheck` is its consumer.[^pnpm-matcher-ts]
 
+- **`PnpmPackageMap`** and **`PnpmPackageMapError`** (with the `PnpmPackageMapRead` and `PnpmPackageMapSetting` types): pnpm 12's map-or-section rule for the default `catalog` (the map, or a section with it under `entries` beside `mode`, `defaultSaveTarget` and `unused`) and `overrides` (the map, or `{ rules, unused }`), restated from `map_settings`' `ReadSection` visitor (vendored under `.repos/pnpm`). `PnpmPackageMap.catalog` and `PnpmPackageMap.overrides` are the setting schemas, the very values the settings catalog's `catalog` and `overrides` entries hold; `read(value, setting)` is the tolerant structural read (the value is the section exactly when the section key holds a mapping) and `readResult` fails `PnpmPackageMapError` (`code` `UnknownOption` or `InvalidOption`, a `null` option refused as the schema refuses it) on an option pnpm refuses, leaving the package map to the caller. It is on the root so a `pnpm-workspace.yaml` reader reuses the rule without the catalog; `@effected/workspaces` reads both forms through it. `__test__/PnpmPackageMap.test.ts` holds the schemas and `readResult` to one verdict over a shared table.[^pnpm-package-map-ts] The section helpers both share (`closed`, `UnusedPolicy`) live in `src/internal/sections.ts`, under the root.
 - **`OverrideKey`** and **`OverrideKeyError`**: the selector grammar of an `overrides` key only, restated from pnpm's `parse_pkg_and_parent_selector`, `parse_wanted_dependency` and `is_valid_old_npm_package_name` (vendored under `.repos/pnpm`). `OverrideKey.parseResult(key)` returns a `Result` and `OverrideKey.parse` is the `Effect` form behind an `OverrideKey.parse` span; `path` is the parent segment then the target, each a name plus an `Option` range and an optional `:prod`/`:optional`/`:peer` suffix on the target; `format()` round-trips. The parent delimiter is the first `>` not preceded by space, `|` or `@`, so a path holds one segment or two. `path` is schema-checked to one or two segments. Failures are `invalid-selector` or `empty-range-with-parent`. `peerDependencyRules.allowedVersions` keys are not `OverrideKey` selectors: pnpm splits them on a plain first `>` and never fails (`deps-inspection-peers/src/filter.rs`), so `PeerCheck` keeps its own split and must not be rewired onto this class.
 - **`PeerDependencyRules`**: the `peerDependencyRules` block as a class with every axis `optionalKey`; `empty` is the shared all-axes-present value, and `matchesIgnoreMissing`/`matchesAllowAny` delegate to `PnpmMatcher.compile`. It replaces the `PeerDependencyRules` type and `NoPeerDependencyRules` constant `@effected/workspaces` used to export.
 
@@ -229,7 +232,7 @@ The corrections over rolldown-pnpm-config's former descriptors, each pinned by `
 
 ## Current state
 
-The root entry exports `PnpmSettings`, `PnpmSettingsError`, `PnpmNpmConfig`, `ReleaseAgeGate`, `PartialReleaseAgeGate`, `PnpmMatcher`, `OverrideKey`, `OverrideKeyError`, `PeerDependencyRules`, `VersioningConfig`, `Epic`, `PnpmWorkspaceFile`, `PnpmWorkspaceFileError`, `PnpmLockDocument`, `PnpmEnvDocument` and `PnpmExtension`, pinned by `__test__/entrypoints.test.ts`; the `./settings` subpath exports the catalog above.
+The root entry exports `PnpmSettings`, `PnpmSettingsError`, `PnpmNpmConfig`, `ReleaseAgeGate`, `PartialReleaseAgeGate`, `PnpmMatcher`, `OverrideKey`, `OverrideKeyError`, `PeerDependencyRules`, `VersioningConfig`, `Epic`, `PnpmWorkspaceFile`, `PnpmWorkspaceFileError`, `PnpmPackageMap`, `PnpmPackageMapError`, `PnpmLockDocument`, `PnpmEnvDocument` and `PnpmExtension`, pinned by `__test__/entrypoints.test.ts`; the `./settings` subpath exports the catalog above.
 
 `VersioningConfig` reads `pnpm-workspace.yaml`'s `versioning` block the way pnpm's release planner reads it, not the way `pnpm lane` writes it. A lane named `main` in any letter case is refused, as `resolve_lanes` refuses it (`crates/versioning/src/plan/configuration.rs:18`). The stricter syntax, alphanumerics and hyphens and not purely numeric, belongs to `pnpm lane`'s `check_lane_name` (`crates/cli/src/cli_args/lane.rs:203`) when it assigns a new lane. No kit package assigns lanes, so the schema does not carry that check, and a file pnpm plans from decodes here.
 
@@ -241,6 +244,7 @@ The `PnpmEnvLockfile` readers, `ConfigDependencyLock` and `PackageManagerLock` d
 [^pnpm-npm-config-ts]: `packages/pnpm/src/PnpmNpmConfig.ts` and `src/internal/pnpmNpmrc.ts`; the tests are `__test__/PnpmNpmConfig.test.ts`.
 [^release-age-gate-ts]: `packages/pnpm/src/ReleaseAgeGate.ts`
 [^pnpm-matcher-ts]: `packages/pnpm/src/PnpmMatcher.ts`
+[^pnpm-package-map-ts]: `packages/pnpm/src/PnpmPackageMap.ts` and `src/internal/sections.ts`; the tests are `__test__/PnpmPackageMap.test.ts`.
 [^pnpm-lock-document-ts]: `packages/pnpm/src/PnpmLockDocument.ts` and `PnpmEnvDocument.ts`; the tests are `__test__/PnpmLockDocument.test.ts`, over copies of `lockfiles`' fixtures with a provenance README.
 [^settings-catalog-ts]: `packages/pnpm/src/settings.ts`, `src/settings/` and `src/internal/coerce.ts`; the tests are under `__test__/settings/`.
 [^settings-inventory]: `packages/pnpm/__test__/fixtures/pnpm-12.24.0-settings.README.md`

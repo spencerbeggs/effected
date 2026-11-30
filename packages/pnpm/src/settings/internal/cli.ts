@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { Bool, Str, StringRecord, closed, entry } from "./schemas.js";
+import { closed } from "../../internal/sections.js";
+import { Bool, Str, StringRecord, entry } from "./schemas.js";
 
 /** `tools`: per-tool download sources; only Node.js publishes release channels. */
 const ToolSettings = closed({ mirror: Schema.optionalKey(Str), channels: Schema.optionalKey(StringRecord) });

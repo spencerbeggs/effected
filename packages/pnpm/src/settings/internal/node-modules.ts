@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { Bool, Str, StringArray, Unsigned, closed, entry } from "./schemas.js";
+import { closed } from "../../internal/sections.js";
+import { Bool, Str, StringArray, Unsigned, entry } from "./schemas.js";
 
 const NodePackageMapType = Schema.Literals(["standard", "loose"]);
 

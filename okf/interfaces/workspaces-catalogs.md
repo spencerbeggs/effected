@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/workspaces/src/internal/configDependencySpecGrammar.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T17:29:33Z
+  at: 2026-11-30T00:12:25Z
 x-okfit-integrity:
   generated:
-    body: 3015a8aad30b9cbb
+    body: 6dfbecc87c394665
 ---
 
 # @effected/workspaces catalogs and the config-dependency seam
@@ -70,13 +70,18 @@ to "absent" and selecting the wrong reader.[^workspace-catalogs-ts]
 The pnpm readers take both of pnpm 12's forms of the default `catalog`: the
 plain name-to-range map, and the section `{ entries, mode,
 defaultSaveTarget, unused }` holding that map under `entries`. The rule is
-pnpm's own `ReadSection`, restated once in the catalog engine: the value is
-a section exactly when `entries` holds a mapping, and an `entries` holding a
-range string is a package of the plain map. A section's options never change
+pnpm's own `ReadSection`, which this package does not restate: it reads
+through `@effected/pnpm`'s `PnpmPackageMap` (`read` for the tolerant
+readers, `readResult` for the live one), the same rule behind that
+package's setting schemas. The value is a section exactly when `entries`
+holds a mapping, and an `entries` holding a range string is a package of
+the plain map. A section's options never change
 what `catalog:` resolves to (`mode` and `defaultSaveTarget` steer `pnpm add`
 and `pnpm update`, `unused` steers pruning), so the readers discard them.
 The live reader still refuses what pnpm refuses, typed: a package beside the
-section, an unknown `mode` or `unused`, or a non-string `defaultSaveTarget`.
+section, an unknown `mode` or `unused`, or a non-string option (`null`
+included, as pnpm's catalog schema refuses it), with `PnpmPackageMapError`'s
+message as the `CatalogAssemblyError` cause.
 The at-ref reader takes `entries` and ignores the rest. Named `catalogs`
 have no section form. `PackedInstall`'s `workspaceOverrides` reads
 `overrides` the same way, with the map under `rules`.[^internal-catalogs-ts]

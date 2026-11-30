@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-29T23:31:53Z
+  at: 2026-11-30T00:12:25Z
 x-okfit-integrity:
   generated:
-    body: 941eb2cda9a358e1
+    body: d8dbfa33979d2b11
 ---
 
 # git
@@ -43,6 +43,11 @@ A method that mutates only under an option opens with the option-gated
 form instead, naming the option, what it changes and that it is read-only
 otherwise: `Mutating: only with deepen — fetches from the remote and
 deepens the clone; read-only otherwise.` (`commitsThatAdd`).
+The same classification is published as `Git.mutatingMembers`
+(`ReadonlySet<keyof GitShape>`), for a tool that records, replays or gates
+git calls by tier; it is a copy of the private `MUTATING_MEMBERS` tuple the
+service wraps from, so changing the published set changes nothing the
+service does.
 
 ## Why it owns git interpretation
 
@@ -390,10 +395,13 @@ repository share an entry and two repositories never do. A fill runs under
 the ref's lock with a second lookup inside it, so concurrent fibers fill
 once; a clear takes the same lock, so it never interleaves with a fill. A
 failed read stores nothing, not even the root. Invalidation reuses the
-`Mutating:` TSDoc classification: `make` wraps each such member in
-`mutating(...)` in the returned shape, and the unit test
-`__test__/GitUntrustedReuse.test.ts` holds the wrapped set equal to the
-`GitShape` members whose TSDoc opens `Mutating:`. Inside a reuse scope a
+`Mutating:` TSDoc classification through one private tuple,
+`MUTATING_MEMBERS`: `make` builds the shape unwrapped and `wrapMutating`
+wraps each member the tuple names in `mutating(...)`, and `Git.mutatingMembers`
+is a `Set` copied from the same tuple. The unit test
+`__test__/GitUntrustedReuse.test.ts` holds the tuple and the published set
+equal to the `GitShape` members whose TSDoc opens `Mutating:`, and that the
+shape lists every member once, unwrapped. Inside a reuse scope a
 wrapped member clears every enclosing scope's cache after each of its own
 spawns and again when it ends, however it ends. Nested scopes never widen
 reuse: a nested reuse starts its own cache, a nested `true` re-reads before
@@ -457,7 +465,13 @@ git's one-letter tag, read into `LsFilesEntry.skipWorktree` (`S`) and
 constructor. `ignoredFiles(cwd, { relative?, directory? })` is the ignored
 twin of `untrackedFiles` (`ls-files --others --ignored --exclude-standard
 -z`, with the same `relative` rule); `directory` lists a wholly ignored
-directory once as `<dir>/` instead of file by file.
+directory once as `<dir>/` instead of file by file. Both `ls-files` listings
+name no ref, so they classify as `"refFree"`, the one `ClassifyKind` that
+skips the unknown-ref row: `UnknownRefError` is not in their error channel,
+and a stderr that happens to carry an unknown-ref phrase (a path in a
+message) is a `GitCommandError`. `unstagedChanges` and `stagedChanges` keep
+`UnknownRefError` defensively, since `git diff --cached` compares against
+`HEAD`.
 `configList(cwd, { scope: "worktree" })` answers `[]` when
 `extensions.worktreeConfig` is on and no `config.worktree` exists yet: git
 exits 128 with `unable to read config file '<gitdir>/config.worktree': No

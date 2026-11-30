@@ -857,6 +857,51 @@ describe("Git", () => {
 				assert.deepStrictEqual(result, ["new.txt"]);
 			}),
 		);
+
+		// The ls-files listings name no ref, so an unknown-ref phrase in their stderr (here a path git quotes in its
+		// message) is a generic failure, never `UnknownRefError`, which is not in their error channel.
+		const refPhraseFailure = { stderr: "fatal: cannot read 'bad revision/x': Input/output error\n", exit: 128 };
+
+		it.effect("untrackedFiles and ignoredFiles fail GitCommandError on a stderr naming an unknown-ref phrase", () =>
+			Effect.gen(function* () {
+				for (const member of ["untrackedFiles", "ignoredFiles"] as const) {
+					const error = yield* Effect.flip(
+						run(
+							Effect.flatMap(Git, (git) => git[member](cwd)),
+							() => refPhraseFailure,
+						),
+					);
+					assert.strictEqual(error._tag, "GitCommandError", member);
+				}
+			}),
+		);
+
+		it.effect("control: a ref-taking diff fed the same stderr still fails UnknownRefError", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					run(
+						Effect.flatMap(Git, (git) => git.stagedChanges(cwd)),
+						() => refPhraseFailure,
+					),
+				);
+				assert.strictEqual(error._tag, "UnknownRefError");
+			}),
+		);
+
+		it.effect("UnknownRefError is not in their error channel", () =>
+			Effect.gen(function* () {
+				const program = Effect.flatMap(Git, (git) => git.ignoredFiles(cwd)).pipe(
+					// @ts-expect-error UnknownRefError is not a tag of ignoredFiles' error channel.
+					Effect.catchTag("UnknownRefError", () => Effect.succeed([])),
+				);
+				const untracked = Effect.flatMap(Git, (git) => git.untrackedFiles(cwd)).pipe(
+					// @ts-expect-error nor of untrackedFiles'.
+					Effect.catchTag("UnknownRefError", () => Effect.succeed([])),
+				);
+				assert.deepStrictEqual(yield* run(program, () => ({ stdout: "a\0" })), ["a"]);
+				assert.deepStrictEqual(yield* run(untracked, () => ({ stdout: "b\0" })), ["b"]);
+			}),
+		);
 	});
 
 	describe("lsTree pathspec", () => {

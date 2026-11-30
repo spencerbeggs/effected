@@ -674,8 +674,10 @@ type Classified =
  * `"sparseSet"` reads the paths a successful `sparse-checkout set` left behind
  * off its warnings, `"ffOnly"` enables the dirty-worktree row and reads
  * `Not possible to fast-forward`, `refusing to merge unrelated histories` and
- * `not something we can merge` as their own outcomes, `"generic"` enables none
- * of them.
+ * `not something we can merge` as their own outcomes, `"refFree"` skips the
+ * unknown-ref row (an invocation that names no ref cannot fail on one, so a
+ * stderr carrying that text, a path in a message say, stays a generic
+ * failure), `"generic"` enables none of them.
  */
 type ClassifyKind =
 	| "clone"
@@ -693,6 +695,7 @@ type ClassifyKind =
 	| "merge"
 	| "log"
 	| "tree"
+	| "refFree"
 	| "generic";
 
 const NOT_A_REPOSITORY = "not a git repository";
@@ -926,7 +929,7 @@ const classify = (
 	if (kind !== "clone" && stderr.includes(NOT_A_REPOSITORY)) {
 		return { _tag: "notARepository" };
 	}
-	if (matchesAny(stderr, UNKNOWN_REF_PATTERNS)) {
+	if (kind !== "refFree" && matchesAny(stderr, UNKNOWN_REF_PATTERNS)) {
 		return { _tag: "unknownRef" };
 	}
 	if (kind === "clone" && stderr.includes(CLONE_MISSING_BRANCH_PATTERN)) {
@@ -1655,7 +1658,7 @@ const clearDiscovery = (chain: ReadonlyArray<SynchronizedRef.SynchronizedRef<Dis
  * set (`UntrustedSets.write`) rather than the read set, and inside a reuse scope every such spawn clears the caches
  * after it runs and the member clears them again when it ends, however it ends: a mutating member can add a
  * submodule, rewrite the config or create the repository a later read would otherwise trust stale results for.
- * This wrapper is the code-level mutating classification; the structural test holds it to the `Mutating:` TSDoc.
+ * `wrapMutating` applies it to every member `MUTATING_MEMBERS` names.
  */
 const mutating =
 	<Args extends ReadonlyArray<unknown>, A, E, R>(member: (...args: Args) => Effect.Effect<A, E, R>) =>
@@ -1664,6 +1667,76 @@ const mutating =
 			const marked = Effect.provideService(member(...args), CurrentDiscovery, { ...discovery, mutating: true });
 			return discovery.chain.length === 0 ? marked : Effect.ensuring(marked, clearDiscovery(discovery.chain));
 		});
+
+/**
+ * The mutating members of {@link GitShape}, the ones whose TSDoc opens `Mutating:`: the one source of the
+ * classification. `wrapMutating` wraps each in `mutating`, and `Git.mutatingMembers` publishes a copy, so a consumer
+ * holding the public set cannot change what the service wraps. The structural test holds it to the TSDoc.
+ */
+const MUTATING_MEMBERS = [
+	"checkout",
+	"fetch",
+	"fetchAny",
+	"fetchRefspecs",
+	"fetchUnshallow",
+	"commitsThatAdd",
+	"reset",
+	"clean",
+	"restore",
+	"branchCreate",
+	"branchDelete",
+	"submoduleUpdate",
+	"submoduleAdd",
+	"submoduleInit",
+	"submoduleDeinit",
+	"submoduleSync",
+	"submoduleSetUrl",
+	"submoduleSetBranch",
+	"submoduleAbsorbgitdirs",
+	"submoduleForeach",
+	"sparseCheckoutSet",
+	"sparseCheckoutDisable",
+	"clone",
+	"mergeFastForward",
+	"infoExcludeAdd",
+	"lfsInstall",
+	"lfsFetch",
+	"configSet",
+	"configAdd",
+	"init",
+	"add",
+	"remoteAdd",
+	"remoteRemove",
+	"remoteSetUrl",
+	"stashPush",
+	"stashPop",
+	"stashApply",
+	"stashDrop",
+	"tagCreate",
+	"tagDelete",
+	"commit",
+	"push",
+	"pull",
+	"configUnset",
+	"configRemoveSection",
+	"configRenameSection",
+	"rm",
+	"mv",
+	"worktreeAdd",
+	"worktreeRemove",
+] as const satisfies ReadonlyArray<keyof GitShape>;
+
+/** Wraps every member `MUTATING_MEMBERS` names in `mutating`; the rest pass through unchanged. */
+const wrapMutating = (shape: GitShape): GitShape => {
+	const wrapped: Record<string, unknown> = { ...shape };
+	for (const name of MUTATING_MEMBERS) {
+		// `mutating` preserves each member's own signature; the loop only loses which one it holds.
+		wrapped[name] = mutating(
+			shape[name] as (...args: ReadonlyArray<unknown>) => Effect.Effect<unknown, unknown, unknown>,
+		);
+	}
+	return wrapped as unknown as GitShape;
+};
 
 /** The text a transcript section keeps before truncating. */
 const TRANSCRIPT_LIMIT = 4000;
@@ -3390,10 +3463,11 @@ const make = (
 		}
 	});
 
-	// Runs a NUL-separated, ref-free path listing (the working-tree queries) and
-	// classifies through the shared path. No ref is involved, so `unknownRef`
-	// cannot arise in practice — it is handled defensively to keep the switch
-	// exhaustive and the error channel uniform with the ref-taking methods.
+	// Runs a NUL-separated `git diff` path listing (the unstaged and staged
+	// queries) and classifies through the shared path. No ref is named, so
+	// `unknownRef` should not arise; it is kept in their error channel
+	// defensively, as `git diff --cached` compares against `HEAD`. The ref-free
+	// `ls-files` listings use `collectRefFreePaths` instead.
 	const collectPaths = (method: string, invocation: GitInvocation, cwd: string) =>
 		Effect.gen(function* () {
 			const classified = yield* runFor(invocation, cwd, "generic");
@@ -3404,6 +3478,24 @@ const make = (
 					return yield* Effect.fail(new NotARepositoryError({ cwd }));
 				case "unknownRef":
 					return yield* Effect.fail(new UnknownRefError({ ref: "working tree", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`${method}: unexpected classification "${classified._tag}"`);
+			}
+		});
+
+	// The `git ls-files` listings (untracked and ignored paths) read the index and walk the working tree, naming no
+	// ref at all, so they classify as `"refFree"` and `UnknownRefError` is not in their error channel. A stderr that
+	// happens to carry an unknown-ref phrase (a path in a message) is the generic failure it is.
+	const collectRefFreePaths = (method: string, invocation: GitInvocation, cwd: string) =>
+		Effect.gen(function* () {
+			const classified = yield* runFor(invocation, cwd, "refFree");
+			switch (classified._tag) {
+				case "success":
+					return parseNulSeparated(classified.output);
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
 				case "failure":
 					return yield* Effect.fail(classified.error);
 				default:
@@ -3435,7 +3527,7 @@ const make = (
 	) {
 		const relative = options?.relative ?? false;
 		yield* Effect.annotateCurrentSpan({ cwd, relative });
-		return yield* collectPaths("Git.untrackedFiles", GitCommand.untrackedFiles(relative), cwd);
+		return yield* collectRefFreePaths("Git.untrackedFiles", GitCommand.untrackedFiles(relative), cwd);
 	});
 
 	const ignoredFiles = Effect.fn("Git.ignoredFiles")(function* (
@@ -3445,7 +3537,7 @@ const make = (
 		const relative = options?.relative ?? false;
 		const directory = options?.directory ?? false;
 		yield* Effect.annotateCurrentSpan({ cwd, relative, directory });
-		return yield* collectPaths("Git.ignoredFiles", GitCommand.ignoredFiles(relative, directory), cwd);
+		return yield* collectRefFreePaths("Git.ignoredFiles", GitCommand.ignoredFiles(relative, directory), cwd);
 	});
 
 	const workingChanges = Effect.fn("Git.workingChanges")(function* (
@@ -5676,8 +5768,8 @@ const make = (
 		);
 	});
 
-	// Each mutating member (its TSDoc opens `Mutating:`) clears a reuse scope's discovery cache; see `mutating`.
-	return {
+	// Each member `MUTATING_MEMBERS` names (its TSDoc opens `Mutating:`) is wrapped in `mutating` here.
+	return wrapMutating({
 		show,
 		diffFile,
 		lsTree,
@@ -5687,47 +5779,47 @@ const make = (
 		changedFiles,
 		workingChanges,
 		revParse,
-		checkout: mutating(checkout),
-		fetch: mutating(fetch),
-		fetchAny: mutating(fetchAny),
-		fetchRefspecs: mutating(fetchRefspecs),
-		fetchUnshallow: mutating(fetchUnshallow),
+		checkout,
+		fetch,
+		fetchAny,
+		fetchRefspecs,
+		fetchUnshallow,
 		isShallow,
-		commitsThatAdd: mutating(commitsThatAdd),
-		reset: mutating(reset),
-		clean: mutating(clean),
-		restore: mutating(restore),
-		branchCreate: mutating(branchCreate),
-		branchDelete: mutating(branchDelete),
-		submoduleUpdate: mutating(submoduleUpdate),
-		submoduleAdd: mutating(submoduleAdd),
+		commitsThatAdd,
+		reset,
+		clean,
+		restore,
+		branchCreate,
+		branchDelete,
+		submoduleUpdate,
+		submoduleAdd,
 		submoduleStatus,
-		submoduleInit: mutating(submoduleInit),
-		submoduleDeinit: mutating(submoduleDeinit),
-		submoduleSync: mutating(submoduleSync),
-		submoduleSetUrl: mutating(submoduleSetUrl),
-		submoduleSetBranch: mutating(submoduleSetBranch),
-		submoduleAbsorbgitdirs: mutating(submoduleAbsorbgitdirs),
-		submoduleForeach: mutating(submoduleForeach),
-		sparseCheckoutSet: mutating(sparseCheckoutSet),
-		sparseCheckoutDisable: mutating(sparseCheckoutDisable),
+		submoduleInit,
+		submoduleDeinit,
+		submoduleSync,
+		submoduleSetUrl,
+		submoduleSetBranch,
+		submoduleAbsorbgitdirs,
+		submoduleForeach,
+		sparseCheckoutSet,
+		sparseCheckoutDisable,
 		sparseCheckoutList,
-		clone: mutating(clone),
+		clone,
 		aheadBehind,
 		followState,
 		workTreeState: withPlatform(workTreeState),
 		submoduleState: withPlatform(submoduleState),
-		mergeFastForward: mutating(withPlatform(mergeFastForward)),
+		mergeFastForward: withPlatform(mergeFastForward),
 		infoExcludeList: withPlatform(infoExcludeList),
-		infoExcludeAdd: mutating(withPlatform(infoExcludeAdd)),
-		lfsInstall: mutating(lfsInstall),
-		lfsFetch: mutating(lfsFetch),
+		infoExcludeAdd: withPlatform(infoExcludeAdd),
+		lfsInstall,
+		lfsFetch,
 		remoteHead,
-		configSet: mutating(configSet),
-		configAdd: mutating(configAdd),
-		init: mutating(init),
+		configSet,
+		configAdd,
+		init,
 		version,
-		add: mutating(add),
+		add,
 		nameStatus,
 		unstagedChanges,
 		stagedChanges,
@@ -5746,36 +5838,36 @@ const make = (
 		log,
 		status,
 		lsRemote,
-		remoteAdd: mutating(remoteAdd),
-		remoteRemove: mutating(remoteRemove),
-		remoteSetUrl: mutating(remoteSetUrl),
-		stashPush: mutating(stashPush),
-		stashPop: mutating(stashPop),
-		stashApply: mutating(stashApply),
-		stashDrop: mutating(stashDrop),
+		remoteAdd,
+		remoteRemove,
+		remoteSetUrl,
+		stashPush,
+		stashPop,
+		stashApply,
+		stashDrop,
 		stashList,
 		branchList,
-		tagCreate: mutating(tagCreate),
-		tagDelete: mutating(tagDelete),
+		tagCreate,
+		tagDelete,
 		tagList,
 		forEachRef,
 		revList,
-		commit: mutating(commit),
-		push: mutating(push),
-		pull: mutating(pull),
+		commit,
+		push,
+		pull,
 		configList,
 		configGetAll,
-		configUnset: mutating(configUnset),
-		configRemoveSection: mutating(configRemoveSection),
-		configRenameSection: mutating(configRenameSection),
-		rm: mutating(rm),
-		mv: mutating(mv),
+		configUnset,
+		configRemoveSection,
+		configRenameSection,
+		rm,
+		mv,
 		checkIgnore,
-		worktreeAdd: mutating(worktreeAdd),
+		worktreeAdd,
 		worktreeList,
-		worktreeRemove: mutating(worktreeRemove),
+		worktreeRemove,
 		lsFiles,
-	};
+	} satisfies GitShape);
 };
 
 /**
@@ -5870,7 +5962,7 @@ export interface GitShape {
 	 * `relative: true` for `cwd`-relative diff paths (`ls-files` reports
 	 * `cwd`-relative paths by default too; when `relative` is `false`,
 	 * `--full-name` makes it repo-root-relative instead, matching the
-	 * un-`--relative` diffs). No ref is involved, so it never fails `UnknownRefError`.
+	 * un-`--relative` diffs). Its error union still lists `UnknownRefError`, inherited from `stagedChanges`, which compares the index against `HEAD`.
 	 */
 	readonly workingChanges: (
 		cwd: string,
@@ -6881,7 +6973,7 @@ export interface GitShape {
 	readonly untrackedFiles: (
 		cwd: string,
 		options?: { readonly relative?: boolean },
-	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
+	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError>;
 	/**
 	 * `git ls-files --others --ignored --exclude-standard -z [--directory] [--full-name]`
 	 * — the untracked paths git is ignoring, by `.gitignore`, `info/exclude`
@@ -6909,7 +7001,7 @@ export interface GitShape {
 	readonly ignoredFiles: (
 		cwd: string,
 		options?: { readonly relative?: boolean; readonly directory?: boolean },
-	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
+	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError>;
 	/**
 	 * `git symbolic-ref --quiet --short refs/remotes/<remote>/HEAD` — the
 	 * bare branch name, remote prefix stripped, or `Option.none` when the
@@ -7670,6 +7762,33 @@ const notStubbed = (method: string) => () =>
  * @public
  */
 export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
+	/**
+	 * The names of the {@link GitShape} members that change a repository, its
+	 * configuration, its index or a working tree: the members whose TSDoc
+	 * opens `Mutating:`. Every other member only reads.
+	 *
+	 * @remarks
+	 * This is the classification the service itself acts on: in untrusted mode
+	 * a mutating member's spawns get the write set rather than the read set,
+	 * and inside a reuse scope it clears the cached discovery. A tool that
+	 * records, replays or gates git calls (a recorder that stores only writes,
+	 * a policy that allows reads alone) reads it here rather than keeping a
+	 * second list that drifts as members are added.
+	 *
+	 * A fresh copy of the service's own list: changing it changes nothing the
+	 * service does. A member's name being absent means it reads, including a
+	 * member added after a consumer last checked.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 *
+	 * console.log(Git.mutatingMembers.has("commit"), Git.mutatingMembers.has("status"));
+	 * // => true false
+	 * ```
+	 */
+	static readonly mutatingMembers: ReadonlySet<keyof GitShape> = new Set<keyof GitShape>(MUTATING_MEMBERS);
+
 	/**
 	 * Runs `self` with {@link GitRunOptions} applied to every `git` spawn it
 	 * makes, network and non-network members alike.

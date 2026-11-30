@@ -13,7 +13,7 @@ import { MAX_MERGE_DEPTH, canMerge, deepMerge, isPlainObject } from "./deepMerge
  * @internal
  */
 
-/** The keys `deepMerge` drops at every merged level; never traced, never split. */
+/** The keys `deepMerge` drops at a level two or more documents merge; neither traced nor split there. */
 const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
 
 /**
@@ -208,6 +208,10 @@ const copy = (value: Record<string, unknown>): Record<string, unknown> => {
  * - **A leaf that becomes a table** (a plain object where the highest file
  *   had a scalar) is rebuilt in that file key by key, so a lower file's table
  *   at the same key cannot merge back into it.
+ * - **`__proto__`, `constructor` and `prototype`** are left untouched at a
+ *   level two or more files merge, because the merge drops them there; at a
+ *   level one file holds they are split like any key, because the merge takes
+ *   that level whole, keys included, as {@link originOf} reports.
  *
  * Files are returned in input order. A file the split did not touch is the
  * same reference it came in as, which is how the caller knows not to write it.
@@ -261,8 +265,11 @@ const splitLevel = (
 	const keys = new Set<string>(Object.keys(next));
 	for (const level of levels) for (const key of Object.keys(level)) keys.add(key);
 
+	// A level two or more files merge drops `__proto__`, `constructor` and `prototype`, so the split leaves them
+	// where they are; a level one file holds is taken whole by the merge, so they are ordinary keys there.
+	const merging = levels.length > 1;
 	for (const key of keys) {
-		if (FORBIDDEN.has(key)) continue;
+		if (merging && FORBIDDEN.has(key)) continue;
 		if (!Object.hasOwn(next, key)) {
 			for (let i = 0; i < levels.length; i++) write(i, key, ABSENT);
 			continue;

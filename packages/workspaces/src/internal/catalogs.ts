@@ -5,10 +5,6 @@
 //
 // - `inlineCatalogs` is `pnpm_catalogs_config::get_catalogs_from_workspace_manifest`
 //   (vendored at `.repos/pnpm/pnpm/crates/catalogs-config`);
-// - `readPackageMap` is `pnpm_workspace::map_settings::specifiers`' `ReadSection`
-//   (pnpm 12.24.0, `.repos/pnpm/pnpm/crates/workspace/src/map_settings`): the
-//   default `catalog` and `overrides` take the plain map or a section holding it
-//   under `entries` / `rules`;
 // - `catalogNameOf` is `pnpm_catalogs_protocol_parser::parse_catalog_protocol`;
 // - `rangeOf` is `pnpm_catalogs_resolver::resolve_from_catalog` with the
 //   `AsWritten` anchor: an entry resolves to its specifier exactly as written,
@@ -17,8 +13,6 @@
 //
 // The pnpm 11 JavaScript packages (`@pnpm/catalogs.*`) this replaced reject a
 // `link:` / `file:` entry, which pnpm 12 resolves.
-
-import { Predicate } from "effect";
 
 /** A catalog map: catalog name → dependency → specifier. */
 export type Catalogs = Record<string, Record<string, string>>;
@@ -59,76 +53,6 @@ export const inlineCatalogs = (manifest: {
 		for (const [name, entries] of Object.entries(named)) define(catalogs, name, entries);
 	}
 	return catalogs;
-};
-
-/**
- * What pnpm 12 reads from a package-map setting that takes either the plain map
- * or a section holding it under one key: the default `catalog` (`entries`) and
- * `overrides` (`rules`). This restates `pnpm_workspace::map_settings::specifiers`'
- * `ReadSection`: the value is a section exactly when that key holds a mapping;
- * the key holding a specifier string is a package of the plain map. Named
- * `catalogs` have no section form in pnpm 12.
- */
-export interface PackageMapRead {
-	/** The package map: the value itself, or the section's nested map. */
-	readonly map: unknown;
-	/** Whether the value was the section form. */
-	readonly section: boolean;
-	/** The section's other keys (its options, or stray packages); empty for the plain map. */
-	readonly options: Readonly<Record<string, unknown>>;
-}
-
-/** Read a map-or-section setting under pnpm 12's rule; see {@link PackageMapRead}. */
-export const readPackageMap = (value: unknown, key: "entries" | "rules"): PackageMapRead => {
-	// `Predicate.isObject` refuses null and arrays: only a mapping opens a section.
-	if (!Predicate.isObject(value) || !Object.hasOwn(value, key) || !Predicate.isObject(value[key])) {
-		return { map: value, section: false, options: {} };
-	}
-	const options: Record<string, unknown> = {};
-	for (const [name, option] of Object.entries(value)) if (name !== key) define(options, name, option);
-	return { map: value[key], section: true, options };
-};
-
-/**
- * The options pnpm 12's default-catalog section (`CatalogSettings`) accepts
- * beside `entries`, with the values each takes (`null`: any string).
- *
- * None of them changes what a `catalog:` specifier resolves to: `mode` is how
- * `pnpm add` / `pnpm update` reconcile a direct version with the catalog,
- * `defaultSaveTarget` the catalog `pnpm add` saves to, and `unused` whether an
- * install prunes unused entries. The engine validates them so a file pnpm
- * refuses fails typed, and otherwise discards them.
- */
-const CATALOG_SECTION_OPTIONS: Readonly<Record<string, ReadonlyArray<string> | null>> = {
-	mode: ["manual", "strict", "prefer"],
-	defaultSaveTarget: null,
-	unused: ["ignore", "prune"],
-};
-
-/** The default catalog's package map, in either form. Tolerant: the section's options are not checked. */
-export const defaultCatalogOf = (value: unknown): unknown => readPackageMap(value, "entries").map;
-
-/** The `overrides` package map, in either form (`{ rules, unused }`). Tolerant: `unused` is not checked. */
-export const overrideRulesOf = (value: unknown): unknown => readPackageMap(value, "rules").map;
-
-/**
- * Why pnpm 12 would refuse a default-catalog section's options, or `undefined`
- * when it accepts them: a key that is not an option (pnpm: "put all package
- * specifiers inside the nested map"), or an option of the wrong value.
- */
-export const catalogSectionProblem = (options: Readonly<Record<string, unknown>>): string | undefined => {
-	for (const [name, value] of Object.entries(options)) {
-		const allowed = Object.hasOwn(CATALOG_SECTION_OPTIONS, name) ? CATALOG_SECTION_OPTIONS[name] : undefined;
-		if (allowed === undefined) {
-			return `"catalog" declares "${name}" beside its "entries" section; put all package specifiers inside the nested map`;
-		}
-		if (value === null) continue;
-		if (typeof value !== "string") return `"catalog.${name}" must be a string`;
-		if (allowed !== null && !allowed.includes(value)) {
-			return `"catalog.${name}" must be one of ${allowed.join(", ")}, got "${value}"`;
-		}
-	}
-	return undefined;
 };
 
 /**

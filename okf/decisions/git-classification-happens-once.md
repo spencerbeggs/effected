@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T17:58:13Z
+  at: 2026-11-30T00:12:25Z
 x-okfit-integrity:
   generated:
-    body: 5e4aee4b436d2fb8
+    body: 59654ee5e1068844
   verified:
     by: human:spencer
     at: 2026-10-29T00:43:21Z
@@ -83,6 +83,8 @@ it:
 | `"ffOnly"` | `mergeFastForward` | `would be overwritten by` is `DirtyWorktreeError`; `Not possible to fast-forward` is `FastForwardRefusedError` with `histories: "diverged"`, `refusing to merge unrelated histories` the same with `"unrelated"` (the shallow re-fetch); `not something we can merge` is `UnknownRefError` |
 | `"log"` | `log` | an unborn HEAD (`does not have any commits yet`) is the empty listing — scoped to `log` because for every other member an unborn HEAD is a real failure |
 | `"tree"` | `treeIdentity` | `must be run in a work tree` (a bare repository, or a directory inside `.git`) degrades to `Option.none()`, as `NotARepositoryError` does for this member — scoped to `treeIdentity` because "no working tree" is its answer, while for any other member it is a real failure |
+| `"worktreeConfig"` | `configList` on the worktree scope | `unable to read config file` together with `config.worktree': No such file or directory` (worktree config enabled, file not yet written) is the empty listing; every other failure stays a failure |
+| `"refFree"` | `untrackedFiles`, `ignoredFiles` | the unknown-ref row is skipped: these listings name no ref, so an unknown-ref phrase in stderr (a path in a message) stays a `GitCommandError` instead of an accidental `UnknownRefError` |
 | `"generic"` | everything else | none |
 
 `upstream` makes two spawns on two kinds: `headRef` runs `"quiet"`, so a

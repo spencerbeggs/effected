@@ -44,3 +44,17 @@ keys.filter(PnpmSettingsCatalog.isWorkspaceFileSetting);
 ```
 - New settings: `access`, `editor`, `globalPackagesConfig`, `referenceTime` and `warnUnusedOverrides`.
 - `VersioningConfig.includePrivatePackages` is a new optional boolean. When `false`, `pnpm change` leaves private packages out of the packages it offers; release planning and lanes still include them.
+
+### Read a catalog or overrides section from the root
+
+`PnpmPackageMap` on the root export reads pnpm's `catalog` and `overrides` settings in either form: a plain map, or the section form with `entries` or `rules` beside its options. The root does not pull in the `./settings` catalog.
+
+```ts
+import { PnpmPackageMap } from "@effected/pnpm";
+import { Result } from "effect";
+
+const read = PnpmPackageMap.readResult({ entries: { react: "^19.0.0" }, mode: "strict" }, "catalog");
+if (Result.isSuccess(read)) console.log(read.success.map, read.success.options);
+```
+
+`PnpmPackageMap.catalog` and `.overrides` are the schemas, the same values the settings catalog serves. `read` throws and `readResult` fails with `PnpmPackageMapError` on an unknown or invalid section option.

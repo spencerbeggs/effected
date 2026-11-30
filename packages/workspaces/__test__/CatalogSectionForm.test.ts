@@ -7,7 +7,6 @@ import { assert, describe, it, layer } from "@effect/vitest";
 import { CatalogAssemblyError } from "@effected/npm";
 import { Effect, Layer, Option } from "effect";
 import { CatalogSet, WorkspaceCatalogs, Workspaces } from "../src/index.js";
-import { readPackageMap } from "../src/internal/catalogs.js";
 import { fileOverridesOf } from "../src/internal/packedInstallPlan.js";
 import type { Tree } from "./fixtures.js";
 import { manifest, platform } from "./fixtures.js";
@@ -24,28 +23,8 @@ const pnpmTree = (...lines: ReadonlyArray<string>): Tree => ({
 	"/repo/packages/a/package.json": manifest("@x/a", { dependencies: { effect: "catalog:" } }),
 });
 
-// ── the rule itself ────────────────────────────────────────────────────────
-
-describe("readPackageMap", () => {
-	it("a key holding a mapping is the section", () => {
-		const read = readPackageMap({ entries: { effect: "^4.0.0" }, mode: "strict" }, "entries");
-		assert.isTrue(read.section);
-		assert.deepStrictEqual(read.map, { effect: "^4.0.0" });
-		assert.deepStrictEqual(read.options, { mode: "strict" });
-	});
-
-	it("a key holding a specifier is a package of the plain map, as pnpm reads it", () => {
-		const value = { entries: "^1.0.0", mode: "^2.0.0" };
-		const read = readPackageMap(value, "entries");
-		assert.isFalse(read.section);
-		assert.strictEqual(read.map, value);
-	});
-
-	it("only the named key opens a section: `rules` is a package of a catalog", () => {
-		assert.isFalse(readPackageMap({ rules: { a: "1" } }, "entries").section);
-		assert.isTrue(readPackageMap({ rules: { a: "1" } }, "rules").section);
-	});
-});
+// The rule itself (which key opens a section, and the options pnpm refuses) is
+// `@effected/pnpm`'s `PnpmPackageMap`, tested there.
 
 // ── CatalogSet.fromWorkspaceYaml (the tolerant reader) ─────────────────────
 
@@ -186,6 +165,11 @@ describe("WorkspaceCatalogs.set — the section-form default catalog", () => {
 		"an unused policy that belongs to overrides fails typed",
 		["catalog:", "  unused: warn", "  entries:", "    effect: ^4.0.0"],
 		{ path: "catalog", message: "ignore, prune" },
+	);
+	refused(
+		"an option left empty (null) fails typed, as pnpm's own catalog schema refuses it",
+		["catalog:", "  mode:", "  entries:", "    effect: ^4.0.0"],
+		{ path: "catalog", message: '"catalog.mode" must be a string' },
 	);
 	refused(
 		"a non-string entry inside the section fails typed under its own label",

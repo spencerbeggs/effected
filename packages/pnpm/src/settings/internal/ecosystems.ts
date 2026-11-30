@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { Bool, Str, StringArray, closed, entry } from "./schemas.js";
+import { closed } from "../../internal/sections.js";
+import { Bool, Str, StringArray, entry } from "./schemas.js";
 
 const Python = closed({
 	enabled: Schema.optionalKey(Bool),

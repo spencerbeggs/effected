@@ -1,25 +1,11 @@
+import { PnpmPackageMap } from "@effected/pnpm";
 import { Schema } from "effect";
-import { Bool, Integer, Str, StringArray, StringRecord, UnknownRecord, closed, entry } from "./schemas.js";
-
-/**
- * The default catalog, as pnpm 12's `DefaultCatalog` reads it: the map, or a
- * closed section with the map under `entries`. The section is tried first; an
- * `entries` key holding a version range is a package of the map.
- */
-const DefaultCatalog = Schema.Union([
-	closed({
-		entries: StringRecord,
-		mode: Schema.optionalKey(Schema.Literals(["manual", "strict", "prefer"])),
-		defaultSaveTarget: Schema.optionalKey(Str),
-		unused: Schema.optionalKey(Schema.Literals(["ignore", "prune"])),
-	}),
-	StringRecord,
-]);
+import { Bool, Integer, Str, StringArray, StringRecord, UnknownRecord, entry } from "./schemas.js";
 
 /** The workspace-structure settings: membership, catalogs, linking and recursive selection. */
 export const workspace = {
 	catalog: entry("catalog", {
-		schema: DefaultCatalog,
+		schema: PnpmPackageMap.catalog,
 		kind: "union",
 		description:
 			"The default catalog: dependency names and the version ranges the `catalog:` protocol resolves to. Either the map itself, or a section holding it under `entries` beside `mode` (as `catalogMode`), `defaultSaveTarget` (the catalog `pnpm add` saves to, `default` or a named catalog) and `unused` (`ignore` or `prune`, as `catalogPrune`); each nested setting wins over its top-level one.",

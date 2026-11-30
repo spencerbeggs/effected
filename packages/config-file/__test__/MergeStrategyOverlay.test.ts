@@ -4,7 +4,7 @@ import { Effect, Layer, Option, Path, Schema } from "effect";
 import type { ConfigFileShape, ConfigValidationError } from "../src/ConfigFile.js";
 import { ConfigFile } from "../src/ConfigFile.js";
 import { ConfigResolver } from "../src/ConfigResolver.js";
-import { originOf, splitDocument } from "../src/internal/overlay.js";
+import { mergeDocuments, originOf, splitDocument } from "../src/internal/overlay.js";
 import { MergeStrategy } from "../src/MergeStrategy.js";
 import { TomlCodec } from "../src/toml.js";
 import type { RecordingFs } from "./helpers.js";
@@ -458,6 +458,49 @@ describe("the overlay engine", () => {
 		const docs = [{ a: {} }, { a: {} }, { a: {} }];
 		assert.deepStrictEqual(splitDocument(docs, { a: { k: 1 } }, "lowest"), [{ a: {} }, { a: {} }, { a: { k: 1 } }]);
 		assert.deepStrictEqual(splitDocument(docs, { a: { k: 1 } }, "highest"), [{ a: { k: 1 } }, { a: {} }, { a: {} }]);
+	});
+
+	describe("a __proto__ key agrees with the merge", () => {
+		/** The own `__proto__` data property at `table`, or `undefined` when absent. */
+		const protoOf = (document: unknown, table: string): unknown => {
+			const level = (document as Record<string, unknown>)[table] as object;
+			return Object.getOwnPropertyDescriptor(level, "__proto__")?.value;
+		};
+
+		it("in a table one file holds, a changed value is written to that file and merges back", () => {
+			const docs = [{ server: { port: 1 } }, JSON.parse('{"checkouts": {"__proto__": {"repo": "x/y"}}}')];
+			const next = JSON.parse('{"server": {"port": 1}, "checkouts": {"__proto__": {"repo": "a/b"}}}');
+			const split = splitDocument(docs, next);
+			assert.strictEqual(split[0], docs[0]);
+			assert.deepStrictEqual(protoOf(split[1], "checkouts"), { repo: "a/b" });
+			assert.deepStrictEqual(protoOf(mergeDocuments(split), "checkouts"), { repo: "a/b" });
+			assert.isUndefined(({} as Record<string, unknown>).repo);
+		});
+
+		it("in a table one file holds, a removed key is removed from that file", () => {
+			const docs = [
+				{ server: { port: 1 } },
+				JSON.parse('{"checkouts": {"__proto__": {"repo": "x/y"}, "a": {"repo": "a"}}}'),
+			];
+			const split = splitDocument(docs, { server: { port: 1 }, checkouts: { a: { repo: "a" } } });
+			const checkouts = (split[1] as { checkouts: object }).checkouts;
+			assert.isFalse(Object.hasOwn(checkouts, "__proto__"));
+			assert.isFalse(Object.hasOwn((mergeDocuments(split) as { checkouts: object }).checkouts, "__proto__"));
+		});
+
+		it("a lone document's root is one file's level too", () => {
+			const docs = [JSON.parse('{"__proto__": {"polluted": true}, "a": 1}')];
+			const split = splitDocument(docs, { a: 1 });
+			assert.isFalse(Object.hasOwn(split[0] as object, "__proto__"));
+			assert.isUndefined(({} as Record<string, unknown>).polluted);
+		});
+
+		it("control: in a table two files merge, the merge drops it, so the split leaves it alone", () => {
+			const docs = [{ checkouts: { b: { repo: "b" } } }, JSON.parse('{"checkouts": {"__proto__": {"repo": "x/y"}}}')];
+			const split = splitDocument(docs, { checkouts: { b: { repo: "b" } } });
+			assert.strictEqual(split[0], docs[0]);
+			assert.strictEqual(split[1], docs[1]);
+		});
 	});
 
 	it("never writes a __proto__ key through an inherited setter", () => {

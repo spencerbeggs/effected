@@ -9,7 +9,7 @@ import type { Lockfile } from "@effected/lockfiles";
 import { filenameFor } from "@effected/lockfiles";
 import { CatalogAssemblyError, CatalogResolver, DependencyResolutionError } from "@effected/npm";
 import { PackageJsonFormat } from "@effected/package-json";
-import { PartialReleaseAgeGate, PeerDependencyRules, ReleaseAgeGate } from "@effected/pnpm";
+import { PartialReleaseAgeGate, PeerDependencyRules, PnpmPackageMap, ReleaseAgeGate } from "@effected/pnpm";
 import { Yaml } from "@effected/yaml";
 import {
 	Context,
@@ -22,6 +22,7 @@ import {
 	Path,
 	PlatformError,
 	Predicate,
+	Result,
 	Schema,
 } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
@@ -34,15 +35,7 @@ import type {
 } from "./ConfigDependencyHooks.js";
 import { ConfigDependencyHooks } from "./ConfigDependencyHooks.js";
 import type { Catalogs } from "./internal/catalogs.js";
-import {
-	catalogSectionProblem,
-	defaultCatalogOf,
-	inlineCatalogs,
-	merge,
-	normalize,
-	rangeOf,
-	readPackageMap,
-} from "./internal/catalogs.js";
+import { inlineCatalogs, merge, normalize, rangeOf } from "./internal/catalogs.js";
 import { isStringRecord } from "./internal/guards.js";
 import { importerVersionsOf } from "./internal/importerVersions.js";
 import { findLayerRoot } from "./internal/layerRoot.js";
@@ -246,7 +239,7 @@ const catalogBlocksOf = (
 	if (document === null || typeof document !== "object") return {};
 	const raw = document as Record<string, unknown>;
 	return {
-		catalog: defaultCatalogOf(raw.catalog) as Record<string, string> | undefined,
+		catalog: PnpmPackageMap.read(raw.catalog, "catalog").map as Record<string, string> | undefined,
 		catalogs: raw.catalogs as Record<string, Record<string, string>> | undefined,
 	};
 };
@@ -408,12 +401,12 @@ const manifestCatalogBlocks = (
 const validatePnpmWorkspaceCatalogs = (document: unknown): Effect.Effect<void, CatalogAssemblyError> => {
 	if (!Predicate.isObject(document)) return Effect.void;
 	// pnpm 12's section form (`catalog: { entries, mode, defaultSaveTarget,
-	// unused }`): validate the options as pnpm does, then hold the nested map to
-	// the same rules as the plain form. Read flat, its `entries` and `mode`
-	// would be packages.
-	const catalog = readPackageMap(document.catalog, "entries");
-	const problem = catalog.section ? catalogSectionProblem(catalog.options) : undefined;
-	if (problem !== undefined) return Effect.fail(malformed("catalog", "catalog", problem));
+	// unused }`): pnpm's own rule refuses the options it refuses, then the nested
+	// map is held to the same rules as the plain form. Read flat, its `entries`
+	// and `mode` would be packages.
+	const read = PnpmPackageMap.readResult(document.catalog, "catalog");
+	if (Result.isFailure(read)) return Effect.fail(malformed("catalog", "catalog", read.failure.message));
+	const catalog = read.success;
 	return Effect.asVoid(
 		validatedCatalogBlocks(catalog.map, document.catalogs, {
 			catalog: catalog.section ? "catalog.entries" : "catalog",

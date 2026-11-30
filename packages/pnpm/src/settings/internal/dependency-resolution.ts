@@ -1,43 +1,8 @@
-import { OverrideKey } from "@effected/pnpm";
-import { Result, Schema } from "effect";
-import {
-	Bool,
-	Str,
-	StringArray,
-	StringRecord,
-	UnknownRecord,
-	Unsigned,
-	UnusedPolicy,
-	closed,
-	entry,
-} from "./schemas.js";
+import { PnpmPackageMap } from "@effected/pnpm";
+import { Schema } from "effect";
+import { Bool, Str, StringArray, StringRecord, UnknownRecord, Unsigned, entry } from "./schemas.js";
 
 const AuditLevel = Schema.Literals(["info", "low", "moderate", "high", "critical"]);
-
-/**
- * The `overrides` map: every key a selector `OverrideKey` parses, every value a
- * string. Checked over the whole record: a `Record` key schema drops a key that
- * fails it instead of reporting it.
- */
-const Overrides = StringRecord.check(
-	Schema.makeFilter((record) => {
-		for (const key of Object.keys(record)) {
-			const parsed = OverrideKey.parseResult(key);
-			if (Result.isFailure(parsed)) return parsed.failure.message;
-		}
-		return true;
-	}),
-);
-
-/**
- * `overrides` as pnpm 12's `Rules` reads it: the map, or a closed section with
- * the map under `rules`. The section is tried first; a `rules` key holding a
- * version is a package of the map.
- */
-const OverridesSetting = Schema.Union([
-	closed({ rules: Overrides, unused: Schema.optionalKey(UnusedPolicy) }),
-	Overrides,
-]);
 
 const PackageExtension = Schema.Struct({
 	dependencies: Schema.optionalKey(StringRecord),
@@ -214,7 +179,7 @@ export const dependencyResolution = {
 		anchor: "settings/dependency-resolution#optional",
 	}),
 	overrides: entry("overrides", {
-		schema: OverridesSetting,
+		schema: PnpmPackageMap.overrides,
 		kind: "union",
 		description:
 			"This field allows you to instruct pnpm to override any dependency in the dependency graph, including peer dependencies. Either the map itself, or a section holding it under `rules` beside `unused` (`warn` or `ignore`), which decides whether an install warns about entries that matched no dependency; it wins over `warnUnusedOverrides`.",

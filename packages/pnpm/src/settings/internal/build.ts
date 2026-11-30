@@ -1,15 +1,6 @@
 import { Schema, SchemaTransformation } from "effect";
-import {
-	Bool,
-	Integer,
-	Str,
-	StringArray,
-	StringRecord,
-	UnknownRecord,
-	UnusedPolicy,
-	closed,
-	entry,
-} from "./schemas.js";
+import { UnusedPolicy, closed } from "../../internal/sections.js";
+import { Bool, Integer, Str, StringArray, StringRecord, UnknownRecord, entry } from "./schemas.js";
 
 /** An `allowBuilds`-style decision: `true`/`false`, or a string pnpm leaves undecided. */
 const BuildDecision = Schema.Union([Schema.Boolean, Schema.String]);
