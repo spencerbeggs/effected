@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
+import { TomlLocalDate } from "@effected/toml";
 import { Effect, Layer, Option, Path, Schema } from "effect";
 import type { ConfigFileShape, ConfigValidationError } from "../src/ConfigFile.js";
 import { ConfigFile } from "../src/ConfigFile.js";
@@ -532,5 +533,70 @@ describe("the overlay engine", () => {
 		const docs = [JSON.parse('{"__proto__": {"polluted": true}, "a": 1}'), { b: 2 }];
 		splitDocument(docs, { a: 2, b: 2 });
 		assert.isUndefined(({} as Record<string, unknown>).polluted);
+	});
+});
+
+describe("MergeStrategy.overlay leaves a file whose values did not change alone", () => {
+	// `save` encodes through the schema, and Schema.encode builds fresh arrays and
+	// objects for every array field, so an untouched array is never the same
+	// reference as the one in the file. A reference compare rewrote the file.
+	const Tagged = Schema.Struct({
+		tags: Schema.Array(Schema.String),
+		hosts: Schema.Array(Schema.Struct({ name: Schema.String, ports: Schema.Array(Schema.Number) })),
+		server: Schema.Struct({ port: Schema.Number }),
+	});
+	type Tagged = typeof Tagged.Type;
+	class TaggedConfig extends ConfigFile.Service<TaggedConfig, Tagged>()("test/OverlayArrays") {}
+	const APP = "/repo/app.toml";
+	const APP_LOCAL = "/repo/app.local.toml";
+	const appCommitted = `# committed, with a comment to keep\ntags = ["a", "b"] # inline\n\n[[hosts]]\nname = "x"\nports = [1, 2]\n\n[server]\nport = 1\n`;
+	const appLocal = `[server]\nport = 2\n`;
+	const appProject = ConfigResolver.explicitPath(APP);
+
+	it.effect("save changing only a local key leaves the committed file's arrays and comments byte-identical", () =>
+		Effect.gen(function* () {
+			const host = recordingFs({ [APP]: appCommitted, [APP_LOCAL]: appLocal });
+			const layer = ConfigFile.layer(TaggedConfig, {
+				schema: Tagged,
+				codec: TomlCodec,
+				resolvers: [ConfigResolver.localOverlay(appProject), appProject],
+				strategy: MergeStrategy.overlay<Tagged>(),
+			}).pipe(Layer.provide(Layer.mergeAll(host.layer, Path.layer)));
+			const written = yield* Effect.flatMap(TaggedConfig, (cfg) =>
+				Effect.flatMap(cfg.load, (current) => cfg.save({ ...current, server: { port: 3 } })),
+			).pipe(Effect.provide(layer));
+			assert.strictEqual(written, APP_LOCAL);
+			assert.strictEqual(host.volume.text(APP), appCommitted);
+			assert.deepStrictEqual(yield* TomlCodec.parse(host.volume.text(APP_LOCAL) as string), { server: { port: 3 } });
+		}),
+	);
+
+	it("a structurally equal leaf is untouched: arrays, nested tables in arrays, and TOML dates", () => {
+		const date = TomlLocalDate.make({ year: 2026, month: 11, day: 30 });
+		const base = { tags: ["a"], hosts: [{ name: "x" }], since: date, port: 1 };
+		const localDoc = { port: 2 };
+		const next = {
+			tags: ["a"],
+			hosts: [{ name: "x" }],
+			since: TomlLocalDate.make({ year: 2026, month: 11, day: 30 }),
+			port: 3,
+		};
+		const [splitLocal, splitBase] = splitDocument([localDoc, base], next);
+		assert.strictEqual(splitBase, base);
+		assert.deepStrictEqual(splitLocal, { port: 3 });
+	});
+
+	it("a changed array element still rewrites the file that owns it", () => {
+		const base = { tags: ["a"], port: 1 };
+		const [, splitBase] = splitDocument([{ port: 2 }, base], { tags: ["a", "b"], port: 2 });
+		assert.notStrictEqual(splitBase, base);
+		assert.deepStrictEqual(splitBase, { tags: ["a", "b"], port: 1 });
+	});
+
+	it("0 becoming -0 is a change, since TOML writes them differently", () => {
+		const base = { zero: 0, port: 1 };
+		const [, splitBase] = splitDocument([{ port: 2 }, base], { zero: -0, port: 2 });
+		assert.notStrictEqual(splitBase, base);
+		assert.isTrue(Object.is((splitBase as { zero: number }).zero, -0));
 	});
 });

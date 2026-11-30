@@ -79,6 +79,12 @@ const hex4 = (code: number): string => code.toString(16).toUpperCase().padStart(
  * round-trips. With `at` (the path of the string or key being written) it
  * raises `LoneSurrogate`; without it — diagnostic text only, never TOML — it
  * renders as a `\uXXXX` escape so the message stays well-formed.
+ *
+ * U+FFFD is a legal scalar value, but the scanner refuses it raw as the mark
+ * of a lossy UTF-8 decode (`assertValidUnicode`), so it is written as the
+ * `\uFFFD` escape, which reads back as the same character. Every string and
+ * quoted key the emitter writes passes through here; it writes no literal
+ * strings, so no other spelling needs the escape.
  */
 const renderString = (value: string, at: Path | undefined): string => {
 	let out = '"';
@@ -111,7 +117,7 @@ const renderString = (value: string, at: Path | undefined): string => {
 			out += "\\f";
 		} else if (code === 0x0d) {
 			out += "\\r";
-		} else if (code < 0x20 || code === 0x7f) {
+		} else if (code < 0x20 || code === 0x7f || code === 0xfffd) {
 			out += `\\u${hex4(code)}`;
 		} else {
 			out += value[i];

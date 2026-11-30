@@ -48,3 +48,7 @@ const program = Effect.gen(function* () {
   // '[server]\nport = 1\n# dev only\n\n[server.tls]\ncert = "a.pem"\n\n[client]\n'
 });
 ```
+
+## Bug Fixes
+
+- `Toml.stringify`, `TomlFormat.modify` and `TomlFormat.insertTable` write U+FFFD in a string or key as the `\uFFFD` escape. Written raw, it made the output fail to parse, because the parser refuses a raw U+FFFD as the mark of a lossy UTF-8 decode.

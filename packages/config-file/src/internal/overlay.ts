@@ -1,4 +1,5 @@
 import type { SchemaIssue } from "effect";
+import { Equal } from "effect";
 import { MAX_MERGE_DEPTH, canMerge, deepMerge, isPlainObject } from "./deepMerge.js";
 
 /**
@@ -207,7 +208,9 @@ const copy = (value: Record<string, unknown>): Record<string, unknown> => {
  *   write goes through `define`, so none reaches an inherited setter.
  *
  * Files are returned in input order. A file the split did not touch is the
- * same reference it came in as, which is how the caller knows not to write it.
+ * same reference it came in as, which is how the caller knows not to write it;
+ * a leaf whose new value is structurally equal to the file's counts as
+ * untouched.
  * Recursion stops at the merge's own depth cap.
  *
  * @internal
@@ -228,6 +231,21 @@ export const splitDocument = (
 const MAX_SPLIT_DEPTH = 1024;
 
 /**
+ * Whether a file's value at a key already is the value the split would write.
+ * Structural, not by reference: `next` comes from `Schema.encode`, which builds
+ * a fresh array for every array field, so an untouched array is never the
+ * file's own reference, and a reference compare rewrote a file whose keys did
+ * not change. `Equal.equals` compares arrays, plain objects (own keys only) and
+ * the TOML codec's `Schema.Class` date values by value; the YAML and JSON
+ * codecs decode dates as strings. A primitive compares with `Object.is`, so
+ * `0` and `-0` (which TOML writes differently) are a change.
+ */
+const sameLeaf = (current: Slot, value: Slot): boolean =>
+	typeof current === "object" && current !== null && typeof value === "object" && value !== null
+		? Equal.equals(current, value)
+		: Object.is(current, value);
+
+/**
  * One level of {@link splitDocument}: `levels` are the documents merging
  * field-wise here (highest first, every one a plain object), `next` the plain
  * object this level must merge to.
@@ -245,7 +263,7 @@ const splitLevel = (
 	const write = (i: number, key: string, value: Slot): void => {
 		const level = levels[i] as Record<string, unknown>;
 		const current: Slot = Object.hasOwn(level, key) ? level[key] : ABSENT;
-		if (current === value) return;
+		if (sameLeaf(current, value)) return;
 		let target = out[i];
 		if (target === undefined) {
 			target = copy(level);
