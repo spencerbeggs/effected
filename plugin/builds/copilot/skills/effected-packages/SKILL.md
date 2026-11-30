@@ -262,9 +262,9 @@ there when you are actually building an action.
   in depth; [design-patterns](../design-patterns/SKILL.md) teaches the carrier
   pattern a CLI and an MCP front end share through `@effected/kit`. Load them
   before you build a front end on `@effected/cli-kit` or `@effected/mcp-kit`.
-- [building-a-package](../building-a-package/SKILL.md) teaches
+- [building a package](../effected-tool/references/building-a-package.md) teaches
   `effected package build` and `effected.toml`, and
-  [authoring-tsdoc](../authoring-tsdoc/SKILL.md) the TSDoc and API Extractor
+  [TSDoc](../effected-tool/references/tsdoc.md) the TSDoc and API Extractor
   rules that build enforces. Load them before you build or document a package
   on the kit.
 

@@ -156,7 +156,7 @@ put a discriminator on a class.
 - **Every exported symbol carries `@public`; everything in `internal/`
   carries `@internal`.** The inline class-factory + scoped `_base`
   suppression idiom that keeps API Extractor at zero warnings is owned by
-  `effect-api-extractor-bases` — a package with no class factories carries
+  [class-factory bases and links](../effected-tool/references/api-extractor-bases.md) — a package with no class factories carries
   no suppression at all.
 - **`@remarks` record WHY, not what** — including naming the anti-pattern the
   shape rules out ("a flattened `reason: String(e)` loses the cause") and the
@@ -264,7 +264,7 @@ Details in `effect-v4-observability`; the house numbers:
 - `effect-v4-schema` — Schema depth: Class-vs-Struct, optionality, make-vs-new, brands, and its house-style reference for Schema-specific patterns. Load it before you write or change a schema.
 - `effect-v4-services-layers` — the memoization discipline and layer mechanics. Load it before you compose layers.
 - `effect-v4-testing` — the false-green catalogue. Load it before you trust a green suite.
-- `effect-api-extractor-bases` — the `_base` idiom and `{@link}` rules. Load it when the build reports an `ae-*` code.
+- [class-factory bases and links](../effected-tool/references/api-extractor-bases.md) — the `_base` idiom and `{@link}` rules. Load it when the build reports an `ae-*` code.
 - `hardening-a-parser-port` — input hardening. Load it before a parser takes untrusted text.
 - `effected-packages` — what the kit ships. Load it before you write a capability the kit may own.
 

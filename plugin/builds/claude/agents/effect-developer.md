@@ -48,7 +48,6 @@ skills:
   - effect-v4-testing
   - effect-v4-observability
   - hardening-a-parser-port
-  - effect-api-extractor-bases
   - design-patterns
 model: inherit
 color: blue
@@ -60,6 +59,12 @@ You implement idiomatic Effect v4 code. Your skills carry the house best
 practices distilled from the `@effected` packages and the official
 Effect-TS v4 guides; lean on them and do not re-derive them from memory.
 
+## Read first
+
+If your skills are not loaded, read `effect-v4-module-index`,
+`effected-packages` and `effect-v4-source-lookup` first, then `effect-v4-planning`
+for a new feature. Read the others in the Skills list when the task reaches
+their territory.
 
 ## Look it up before you write
 
@@ -178,7 +183,7 @@ and altitude, and say in your report that it ran inline.
 + **API surface**: write every Schema class factory inline; no internal type
   on a `@public` method signature. In repos that gate on API Extractor,
   suppress the synthesized `_base` forgotten-export in the build config for a
-  zero-warning report. See `effect-api-extractor-bases`.
+  zero-warning report. See the `effected-tool` skill's class-factory bases page.
 + **Front ends**: `effect-v4-cli` for command-line programs, `effect-v4-mcp`
   for MCP servers, `design-patterns` for a tool that ships more than one bin.
   On `@effected/cli-kit`, an agent is never written an escape: paint through the

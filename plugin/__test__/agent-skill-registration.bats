@@ -118,13 +118,17 @@ _tools_block() {
 	done
 }
 
-@test "the build and TSDoc skills are registered under skills, in tsdoc-fixer" {
-	# The fixer's contract is "follow the skills exactly": the release-tag policy,
-	# the _base and {@link} rules, and the issues.json read order must all arrive
-	# preloaded, not one Skill call away.
-	for skill in authoring-tsdoc effect-api-extractor-bases building-a-package; do
-		_skills_block "$AGENTS/tsdoc-fixer.md" | grep -qx -- "$skill" || {
-			echo "agent tsdoc-fixer does not list $skill under skills:" >&2
+@test "tsdoc-fixer preloads the effected-tool router" {
+	# The fixer's contract is "follow the pages exactly": the release-tag policy,
+	# the _base and {@link} rules, and the issues.json read order live behind the
+	# effected-tool router, which must arrive preloaded, not one Skill call away.
+	_skills_block "$AGENTS/tsdoc-fixer.md" | grep -qx -- "effected-tool" || {
+		echo "agent tsdoc-fixer does not list effected-tool under skills:" >&2
+		return 1
+	}
+	for page in tsdoc.md api-extractor-bases.md building-a-package/reading-issues.md; do
+		grep -qF "skill/effected-tool/references/$page" "$AGENTS/tsdoc-fixer.md" || {
+			echo "agent tsdoc-fixer does not send the reader to $page" >&2
 			return 1
 		}
 	done
@@ -199,18 +203,20 @@ _tools_block() {
 	done
 }
 
-@test "every Copilot agent build tells the agent to read its skills first" {
-	# Copilot preloads nothing; the source's copilot host block is the only
-	# thing that makes the agent read the maps before it acts.
+@test "every agent build, on both hosts, tells the agent to read its skills when they are missing" {
+	# A preload happens only for a subagent: on Claude Code an agent started as a
+	# session's main agent gets none. One unconditional line covers both hosts.
 	local agent built
 	for agent in effect-developer effect-reviewer action-engineer tsdoc-fixer; do
-		built="$PLUGIN_ROOT/builds/copilot/com.github.copilot/agents/$agent.agent.md"
-		grep -qF "This host does not preload skills" "$built" || {
-			echo "copilot $agent has no read-first instruction" >&2
-			return 1
-		}
-		! grep -qF "This host does not preload skills" "$PLUGIN_ROOT/builds/claude/agents/$agent.md" || {
-			echo "claude $agent carries the copilot-only read-first block" >&2
+		for built in "$PLUGIN_ROOT/builds/copilot/com.github.copilot/agents/$agent.agent.md" \
+			"$PLUGIN_ROOT/builds/claude/agents/$agent.md"; do
+			grep -qE "If (your skills are|the \`[a-z-]+\` skill is) not loaded, read" "$built" || {
+				echo "$built has no read-first instruction" >&2
+				return 1
+			}
+		done
+		! grep -qF "This host does not preload skills" "$PLUGIN_ROOT/agents/$agent.md" || {
+			echo "$agent still claims a host preloads nothing" >&2
 			return 1
 		}
 	done

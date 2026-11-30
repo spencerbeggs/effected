@@ -190,7 +190,7 @@ comparison greens the suite over a real defect.
 - The Schema class factories need the narrow
   `{ messageId: "ae-forgotten-export", pattern: "_base" }` suppression, which is
   the build's default `meta.tsdoc.suppressWarnings` — never widen it (see
-  `effect-api-extractor-bases`).
+  [class-factory bases and links](../effected-tool/references/api-extractor-bases.md)).
 - After the first install, check the lockfile diff: a plain install has
   stripped optional platform binaries before.
 - Tests in `__test__/`, `@effect/vitest`, `assert.*` never `expect`.

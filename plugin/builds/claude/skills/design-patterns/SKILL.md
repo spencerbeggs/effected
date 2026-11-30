@@ -135,7 +135,7 @@ then the rest of the `constructs/` directory.
   shape/version/hosted identity, the engine owns platform + discovery,
   front ends only pass in process-derived inputs. Load when: the tool has
   a user config file a person hand-edits, or publishes a JSON Schema for
-  it — cross-links `building-schemastore-schemas` for the generation and
+  it — cross-links [SchemaStore schemas](../effected-tool/references/schemastore.md) for the generation and
   drift-gate mechanics rather than re-teaching them here.
 - [references/carrier-case-studies.md](./references/carrier-case-studies.md)
   — okfit, vitest-agent and systems: what each does best, what each is

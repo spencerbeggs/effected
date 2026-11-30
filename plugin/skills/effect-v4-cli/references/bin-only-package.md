@@ -35,7 +35,7 @@ Three consequences follow, and each looks like a gap until you know why:
 
 The trap this replaces: reading `Cannot merge zero API models` as an
 extractor bug, or as a sign the bin needs an `index.ts` to satisfy the gate.
-See `effect-api-extractor-bases` for how the gate reads for the *other* case.
+See [class-factory bases and links](../../effected-tool/references/api-extractor-bases.md) for how the gate reads for the *other* case.
 
 ## A bin that also runs from source
 

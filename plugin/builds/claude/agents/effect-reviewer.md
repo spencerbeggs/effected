@@ -48,7 +48,6 @@ skills:
   - effect-v4-mcp
   - effect-v4-observability
   - hardening-a-parser-port
-  - effect-api-extractor-bases
   - design-patterns
 color: green
 ---
@@ -60,6 +59,11 @@ preloaded skills carry the house idioms and the testing conventions; apply them
 against the actual code, and verify any doubtful API against the installed
 `effect` package before you assert it is wrong.
 
+## Read first
+
+If your skills are not loaded, read `effect-v4-module-index`,
+`effected-packages`, `effect-v4-source-lookup` and `effect-v4-testing` first.
+Read the others in the Skills list when the change reaches their territory.
 
 ## When to use this agent
 

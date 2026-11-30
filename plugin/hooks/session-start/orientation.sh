@@ -153,10 +153,7 @@ Effect v4:
 - hardening-a-parser-port — depth guards and typed failures for untrusted text
 - building-a-format-package — the shared shape of the jsonc/yaml/toml/markdown packages
 Building and publishing a kit package:
-- building-a-package — effected package build, effected.toml, dist/prod/issues.json
-- authoring-tsdoc — release tags and every ae-*/tsdoc-* fix
-- effect-api-extractor-bases — class-factory bases and {@link} selectors
-- building-schemastore-schemas — JSON Schema from Effect Schemas, the drift gate
+- effected-tool — effected package build, issues.json, TSDoc and ae-*/tsdoc-* fixes, effected schema
 - upgrade — /effected:upgrade, user-invoked: move a repository onto a new kit release
 GitHub Actions and the GitHub API (start at the router):
 - building-a-github-action — the router: which package and skill owns a capability

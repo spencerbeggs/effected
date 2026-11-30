@@ -8,7 +8,7 @@ front end needs to discover the same way every time.
 
 The rule this reference teaches is a placement rule, not a mechanics
 lesson — for the JSON Schema generation and drift-gate mechanics
-themselves, see `building-schemastore-schemas`. This file only covers
+themselves, see [SchemaStore schemas](../../effected-tool/references/schemastore.md). This file only covers
 *where* each piece belongs and *why*, using okfit as the worked example
 (the only one of the three carrier case-study repos that builds this out).
 
@@ -160,7 +160,7 @@ The load-bearing details:
   the CI drift gate (`schema:check`) enforces either way. A schema that
   wants a lost `title` or `description` refused as well says
   `drift: { annotations: { removed: "refuse" } }`. See
-  `building-schemastore-schemas` for the full drift-gate mechanics; this
+  [SchemaStore schemas](../../effected-tool/references/schemastore.md) for the full drift-gate mechanics; this
   reference only needs the placement fact: the rules are a per-schema
   property the *shape's owner* sets, alongside the shape.
 - **`catalog.fileMatch` lists only the project-tier filenames** —

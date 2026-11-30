@@ -2325,12 +2325,12 @@
 			"reason": "example scanner output (`index.ts:1:14 process process`), not a source citation"
 		},
 		{
-			"file": "effect-api-extractor-bases/references/link-resolution.md",
+			"file": "effected-tool/references/api-extractor-bases/link-resolution.md",
 			"anchor": "`:3`",
 			"reason": "TSDoc overload selector (`{@link fn:3}`), not a source citation"
 		},
 		{
-			"file": "effect-api-extractor-bases/references/link-resolution.md",
+			"file": "effected-tool/references/api-extractor-bases/link-resolution.md",
 			"anchor": "`:1`",
 			"reason": "TSDoc overload selector (`{@link fn:1}`), not a source citation"
 		}

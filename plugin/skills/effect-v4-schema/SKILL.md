@@ -193,7 +193,7 @@ Effect's canonical guide, one topic per file; each carries a provenance banner:
   exist, type-check uncalled, and fail somewhere else.
 - **`effect-v4-source-lookup`** — when a Schema name doesn't resolve:
   the evidence ladder that settles existence, signature and semantics.
-- **`effect-api-extractor-bases`** — the anonymous-base / `ae-forgotten-export`
+- **[class-factory bases and links](../effected-tool/references/api-extractor-bases.md)** — the anonymous-base / `ae-forgotten-export`
   discipline for `Schema.Class` and `Context.Service`.
 - **`effect-v4-services-layers`** — the sibling for `Context.Service` and Layers.
 - **`effect-v4-planning`** — design a schema/service before writing it.

@@ -70,15 +70,10 @@ API), `@effected/commands` (subprocesses and tool discovery),
 command (the published JSON Schema for any contract that crosses the action
 boundary, and the `$schema` identity the action writes from).
 
-<!-- pluginfinity:only claude -->
-All fifteen Actions skills are preloaded — the whole suite is your working
-<!-- /pluginfinity:only -->
-<!-- pluginfinity:only copilot -->
-This host does not preload skills: before you act, read `building-a-github-action`,
-`effect-v4-module-index`, `effected-packages` and `effect-v4-source-lookup`, then
-the Actions skills the task reaches. Treat the fifteen-skill Actions suite as your working
-<!-- /pluginfinity:only -->
-set, not a core plus an on-demand tail, because a task in this territory
+If your skills are not loaded, read `building-a-github-action`,
+`effect-v4-module-index`, `effected-packages` and `effect-v4-source-lookup`
+first. Treat the fifteen-skill Actions suite as your working set, not a core
+plus an on-demand tail, because a task in this territory
 routinely crosses cache, tokens, publishing and reporting in one build.
 `building-a-github-action` is the index — start there when you are not sure
 which package owns a capability. `designing-an-action` is the sequence —

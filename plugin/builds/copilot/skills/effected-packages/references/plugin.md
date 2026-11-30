@@ -33,7 +33,7 @@ directly. `@effected/mcp` alone also works when only the MCP tools are wanted.
   `effected <version> via @effected/plugin <version>`; `--help` lists the command
   tree. `effected schema build|check|validate` publishes and drift-checks
   SchemaStore documents (see [cli.md](./cli.md); the procedure is the
-  `building-schemastore-schemas` skill). `effected package build` builds a
+  [SchemaStore schemas](../../effected-tool/references/schemastore.md) page). `effected package build` builds a
   library into `dist/prod`, and `effected action build` bundles a GitHub Action
   into `dist`; both are configured by `effected.toml`. `effected action init`
   scaffolds a new action's `[action]` tables, `action.yml`, entry and tsconfig.
