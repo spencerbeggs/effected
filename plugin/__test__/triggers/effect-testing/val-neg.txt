@@ -1,0 +1,3 @@
+test a Python function with pytest
+which kit package gives me a scripted ChildProcessSpawner? I'm writing the service, not the test
+add a span to this function

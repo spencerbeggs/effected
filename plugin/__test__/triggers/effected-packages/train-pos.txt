@@ -1,0 +1,7 @@
+is there a kit package for matching glob patterns before I write my own
+walk up from the cwd to find the nearest package.json
+parse YAML and edit one key while keeping comments
+compare two semver ranges in Effect
+read a pnpm lockfile and list the resolved versions
+run npx tsc from my Effect code and capture stdout and exit code
+find out whether biome is installed locally or globally

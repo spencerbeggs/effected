@@ -1,0 +1,7 @@
+I need to add a new service to our Effect app that caches user lookups, how should I design it before writing code?
+how do i declare a Context.Service in effect v4? Context.Tag gives me an error
+Write a Schema.Class for an Invoice with an optional notes field and a branded id
+my Layer keeps building the db pool twice, packages/api/src/layers.ts
+what's the v4 way to catch one tagged error and recover, catchTag?
+add OpenTelemetry tracing to this Effect.gen workflow, spans on the public functions
+Does Effect have a built-in for retrying a request with exponential backoff, or do I write a loop with Effect.sleep?

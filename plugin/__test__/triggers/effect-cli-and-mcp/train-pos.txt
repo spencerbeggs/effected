@@ -1,0 +1,6 @@
+build a command-line tool on effect/cli with subcommands and a --format json flag
+my CLI prints colour escapes when an agent runs it, how do I stop that
+add an interactive picker prompt with Ink to our cli-kit program
+a linter command should exit 1 when it finds problems but not crash
+write an MCP server on effect/ai with two tools over stdio
+my MCP server's logs are corrupting the JSON-RPC stream on stdout

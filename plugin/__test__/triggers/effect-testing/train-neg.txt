@@ -1,0 +1,5 @@
+design a new Schema for a config file
+test my GitHub Action's pre/main/post lifecycle with the octokit harness
+write a CLI wizard with Ink prompts
+set up the vitest config for a new monorepo package
+my Layer builds twice in production

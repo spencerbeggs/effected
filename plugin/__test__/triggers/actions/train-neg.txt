@@ -1,0 +1,5 @@
+write a GitHub workflow YAML that runs on push
+bootstrap this action template into my action
+run git log from an Effect CLI tool
+test an Effect service with a fake HttpClient
+build my library package with effected package build
