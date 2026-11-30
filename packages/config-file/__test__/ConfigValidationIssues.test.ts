@@ -53,3 +53,75 @@ describe("ConfigValidationError.issue as structured { path, message } entries", 
 		}),
 	);
 });
+
+// The pairing contract: `origins[i]` is the origin of the i-th entry core's formatters report, for every issue
+// shape, so a caller can zip the two lists. A struct-level check that reports several paths is the case that once
+// broke it: the check's Filter node wraps a Composite of Pointers, which core's formatters expand per path.
+const Pair = Schema.Struct({ low: Schema.Number, high: Schema.Number });
+const Ranged = Schema.Struct({
+	name: Schema.String,
+	port: Schema.Number,
+	range: Pair.check(
+		Schema.makeFilter((pair) =>
+			pair.low <= pair.high
+				? undefined
+				: [
+						{ path: ["low"], issue: "low must not exceed high" },
+						{ path: ["high"], issue: "high must not be below low" },
+					],
+		),
+	),
+	tags: Schema.Array(Schema.String),
+});
+type Ranged = typeof Ranged.Type;
+
+const failRanged = (files: Record<string, string>) =>
+	Effect.flip(
+		ConfigFile.readAll([LOCAL, BASE], {
+			schema: Ranged,
+			codec: TomlCodec,
+			strategy: MergeStrategy.overlay<Ranged>(),
+			parseOptions: { errors: "all" },
+		}).pipe(Effect.provide(Layer.mergeAll(recordingFs(files).layer, Path.layer))),
+	);
+
+describe("ConfigValidationError.origins pairs index for index with the formatted issues", () => {
+	it.effect("several issues across files, a struct-level check reporting two paths, and array elements", () =>
+		Effect.gen(function* () {
+			const error = (yield* failRanged({
+				[BASE]: `name = 1\ntags = ["a", 2]\n\n[range]\nlow = 1\nhigh = 2\n`,
+				[LOCAL]: `port = "x"\n\n[range]\nlow = 9\n`,
+			})) as ConfigValidationError;
+			if (!SchemaIssue.isIssue(error.issue)) return assert.fail("a decode failure carries a SchemaIssue");
+			const { issues } = SchemaIssue.makeFormatterStandardSchemaV1()(error.issue);
+			const formatted = issues.map((i) => ({ path: i.path, message: i.message }));
+			assert.deepStrictEqual(
+				formatted.map((i) => i.path),
+				[["name"], ["port"], ["range", "low"], ["range", "high"], ["tags", 1]],
+			);
+			// Zipped: the same path at every index, with the file that supplied it.
+			assert.deepStrictEqual(
+				error.origins?.map((o) => [o.path, o.file, o.missing]),
+				[
+					[["name"], BASE, false],
+					[["port"], LOCAL, false],
+					[["range", "low"], LOCAL, false],
+					[["range", "high"], BASE, false],
+					[["tags", 1], BASE, false],
+				],
+			);
+			// The default formatter (an Issue's own toString) walks the same order.
+			const lines = SchemaIssue.makeFormatterDefault()(error.issue)
+				.split("\n")
+				.filter((line) => line.startsWith("  at "));
+			assert.deepStrictEqual(lines, [
+				'  at ["name"]',
+				'  at ["port"]',
+				'  at ["range"]["low"]',
+				'  at ["range"]["high"]',
+				'  at ["tags"][1]',
+			]);
+			assert.strictEqual(error.path._tag === "Some" ? error.path.value : undefined, BASE);
+		}),
+	);
+});

@@ -208,7 +208,8 @@ export const MergeStrategy = {
 	 *
 	 * A decode failure names the file the offending value came from:
 	 * `ConfigValidationError.path` is the file of its first issue, and
-	 * `origins` lists every issue's path with its file. A path the merged
+	 * `origins` lists every issue's path with its file, in the order core's
+	 * issue formatters list the issues. A path the merged
 	 * document lacks entirely (a missing required key) is attributed to the
 	 * highest-priority file and marked `missing`.
 	 *

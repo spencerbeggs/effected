@@ -121,13 +121,19 @@ const hasKey = (value: object, name: string, merging: boolean): boolean =>
 	merging ? Object.prototype.propertyIsEnumerable.call(value, name) : Object.hasOwn(value, name);
 
 /**
- * Every path a schema issue tree reports, in tree order.
+ * Every path a schema issue tree reports, in tree order: one per entry core's
+ * formatters (`makeFormatterStandardSchemaV1`, `makeFormatterDefault`) emit,
+ * in their order, so `origins[i]` pairs with the i-th formatted issue.
  *
  * @remarks
- * `Pointer` nodes accumulate the path; `Composite` and a non-empty `AnyOf`
- * fan out; every other node (a leaf, or a `Filter` reported at its own path)
+ * The walk mirrors core's `toDefaultIssues` node for node: `Pointer` nodes
+ * accumulate the path; `Filter` and `Encoding` descend into the issue they
+ * wrap (a struct-level check reporting several paths is a `Filter` over a
+ * `Composite` of `Pointer`s, which core expands per path); `Composite` and
+ * a non-empty `AnyOf` fan out; every other node, an empty `AnyOf` included,
  * contributes the path it sits at. A decode failure always yields at least
- * one path, the root `[]` when nothing narrower applies.
+ * one path, the root `[]` when nothing narrower applies. Keep the two walks
+ * in step: `__test__/ConfigValidationIssues.test.ts` zips them.
  *
  * @internal
  */
@@ -139,6 +145,7 @@ export const issuePaths = (issue: SchemaIssue.Issue): Array<ReadonlyArray<Proper
 		const [node, at] = stack.pop() as readonly [SchemaIssue.Issue, ReadonlyArray<PropertyKey>];
 		switch (node._tag) {
 			case "Encoding":
+			case "Filter":
 				stack.push([node.issue, at]);
 				break;
 			case "Pointer":
