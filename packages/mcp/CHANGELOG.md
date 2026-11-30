@@ -1,5 +1,28 @@
 # @effected/mcp
 
+## 0.20.0
+
+### Breaking Changes
+
+#### `drift` takes a preset
+
+- The `drift` parameter of `schema_check` and `schema_build` is now `"open" | "semantic" | "strict"`, which replaces `"strict" | "semantic" | "allow"`. `force` means `drift: "open"`. Each schema in the result carries `rules` and `action` in place of `published` and `policy`, and the report's `override` replaces `policy`.
+
+### Features
+
+#### `allow` writes one kind of change
+
+- The new `allow` parameter, an array of `"annotations"` and `"contract"`, writes every change of the named kinds for one call, whatever the rules say.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/engine | dependency | updated | 0.20.8 | 0.21.0 |
+| @effected/kit | dependency | updated | 0.15.0 | 0.15.0 |
+| @effected/mcp-kit | dependency | updated | 0.16.0 | 0.16.0 |
+| @effected/walker | dependency | updated | 0.33.0 | 0.33.0 |
+
 ## 0.19.9
 
 ### Dependencies

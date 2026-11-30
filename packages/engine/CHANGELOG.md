@@ -1,5 +1,44 @@
 # @effected/engine
 
+## 0.21.0
+
+### Breaking Changes
+
+#### The run report carries rules and an action
+
+- `SchemaReport.published` and `SchemaReport.policy` are removed. Each schema now reports `rules`, the resolved `ChangeRules` it was held to, and `action`: `write`, `bump` or `refuse`. `verdict` is `drift` exactly when `action` is not `write`. `nextVersion` is set for a `bump`, and still for any contract change on a pinned version.
+
+- `RunReport.policy` is replaced by `override`, a `RunOverride` (`{ drift?, allow? }`) that is present only when a flag replaced the rules. In `RunReport.Json` this is `drift: { onDrift, override? }`, which replaces `drift: { onDrift, policy? }`.
+
+- `RunOptions.policy` is replaced by `override`. `SchemaRunInput.drift` takes a preset (`open`, `semantic` or `strict`). The new `allow` names the kinds of change that write whatever the rules say. `force` means `drift: "open"`. `ConflictingFlagsError` now means `force` beside a `drift` other than `open`. `SchemaChecked` gains `action`.
+
+- The human report labels each schema `[rules semantic]`, with a preset's name or the rules spelled out. A drift line says what the rules call for: `DRIFT contract at 1.2, needs a version bump → suggest 1.3`, or `DRIFT contract, refused by its rules`. The step summary's `published` column is now `rules`.
+
+### Features
+
+- `Report.rulesLabel(rules)` renders rules as a short label. The config loader checks each target's `changes` rules in a forged config.
+
+#### Name each keyword a schema change touches
+
+- `DocumentDiff.changes(existing, next)` lists every keyword-level difference between two schema documents. Each `KeywordChange` gives the JSON pointer (`path`), the `keyword`, its `kind` (`annotation` or `contract`), the `change` (`added`, `removed` or `changed`) and, for a declared non-standard keyword, its `family`. It runs the same walk as `DocumentDiff.classify` and shares its keyword tables, so each entry's `kind` is how `classify` counts that difference. The list is capped (50 entries by default, set with `limit`), `total` counts every difference, and the walk stays linear in the size of the documents. `annotationEdits` lists every kind of annotation edit the walk found, past the cap too. `DocumentDiff.changesOfText(existing, next)` runs the same walk over two documents' JSON text and returns `Option.none()` when either side does not parse.
+
+- `KeywordFamilies.familyOf(key)` returns the declared family of a keyword as an `Option` of `KeywordFamily` (`vscode`, `taplo`, `tombi`, `intellij` or `ai`). `@effected/plugin` re-exports the `KeywordFamily` type.
+
+#### See what `effected schema` replaced
+
+- Each `SchemaReport` in the `--format=json` document and in the `schema_check` / `schema_build` MCP result now has an optional `changes` field. It is present when `change` is `annotations` or `contract` and both documents parse. The human report lists up to ten of those changes under each `written`, `would write` and `DRIFT` line (for example `removed description (annotation) at /properties/name/description`), then a count of the rest. A lost `title` or `description` is therefore named even when the drift policy writes it freely. Exit codes and verdicts are unchanged.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.7.8 | 0.7.9 |
+| @effected/files | dependency | updated | 0.6.0 | 0.7.0 |
+| @effected/jsonl | dependency | updated | 0.20.0 | 0.20.0 |
+| @effected/kit | dependency | updated | 0.15.0 | 0.15.0 |
+| @effected/schemastore | dependency | updated | 0.34.1 | 0.35.0 |
+| @effected/workspaces | dependency | updated | 0.49.5 | 0.49.6 |
+
 ## 0.20.8
 
 ### Dependencies
