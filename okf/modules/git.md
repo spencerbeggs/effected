@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T08:37:02Z
+  at: 2026-11-30T09:08:39Z
 x-okfit-integrity:
   generated:
-    body: c7f387e128ad7fe3
+    body: d5114c9120badfdf
 ---
 
 # git
@@ -259,11 +259,28 @@ the caller's config stays dropped. No key is left uncovered: a config file
 cannot hold a newline in a name (`\n` reads as `n`), and git refuses a
 newline key on both routes (`unable to parse command-line config`). Any
 discovery read that fails fails the call closed with a `GitCommandError`.
-The root read is `rev-parse --show-toplevel --is-inside-work-tree`
-(`GitCommand.workTreeRoot`): a repository's own `core.worktree` moves the
-work tree before any `-c` pin applies, so when git answers that `cwd` is not
-inside the work tree the call fails closed, `kind: "refused"`. A submodule
-checkout, whose gitdir points `core.worktree` back at it, still reads inside.
+The root read is `rev-parse --show-toplevel --absolute-git-dir
+--is-inside-work-tree` (`GitCommand.workTreeRoot`), one spawn: a repository's
+own `core.worktree` moves the work tree before any `-c` pin applies, so the
+call fails closed, `kind: "refused"`, when git answers that `cwd` is not
+inside the work tree, and also when it is inside one the config moved to an
+ancestor (`core.worktree = ../..` makes the toplevel a parent of `cwd`, and a
+forced checkout writes the parent's files). The root is accepted only when
+`<root>/.git`, read through the `FileSystem` and `Path` `Git.layer` resolved,
+is git's `--absolute-git-dir` itself, or a gitfile (`GitFile.parseResult`)
+whose `gitdir:` line, resolved against the root, names it; both sides are
+compared physically (`realPath`, as git's own answer is). So a subdirectory,
+a submodule checkout (its gitfile points at `.git/modules/<name>`, whose
+`core.worktree` points back) and a linked worktree (its gitfile points at
+`.git/worktrees/<name>`) still pass. A root or gitdir holding a newline is
+split at every candidate line break, and only a split the filesystem
+confirms is taken. A caller's own `GIT_WORK_TREE` in the run options keeps
+the earlier rule (git prefers it to `core.worktree`, so the root must be that
+directory, physically); a caller's `GIT_DIR` alone also admits `cwd` itself
+as the root, where git puts it when no `core.worktree` moved it. Either
+variable counts only when the spawn's own `unset` does not drop it; one
+inherited from the process environment is not seen and gets the `.git`
+check.
 The coverage, each vector pinned by
 `__test__/integration/GitUntrusted.int.test.ts` with a marker-writing command
 that is absent under the mode and present without it:

@@ -58,7 +58,7 @@ export interface GitRunOptions {
 	 *
 	 * @remarks
 	 * **What it does.** Before each spawn, `Git` reads the work tree's root
-	 * (`git rev-parse --show-toplevel --is-inside-work-tree`), the merged
+	 * (`git rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`), the merged
 	 * configuration with its scopes (`git config --list --show-scope`) and the
 	 * working tree's `.gitmodules`, then runs the command with overrides, plus
 	 * `GIT_OPTIONAL_LOCKS=0` (no index refresh written into the repository).
@@ -147,15 +147,28 @@ export interface GitRunOptions {
 	 * applies, so a checkout, a reset or a restore would write into a directory
 	 * you never named. Every member, read or write, fails with a
 	 * `GitCommandError` of `kind: "refused"` (its `detail` names the work tree
-	 * git found), running nothing else, when the directory it was given does
-	 * not lie inside the work tree. A subdirectory of the checkout is inside;
-	 * so is a submodule's checkout, whose gitdir (`.git/modules/<name>`) sets
-	 * `core.worktree` back at that checkout. A directory with no work tree (not
-	 * a repository, a bare repository, a `.git` directory) is not refused: the
-	 * member reports that itself. Two setups of your own are refused too: a
-	 * `GIT_WORK_TREE` you pass in `env` naming a directory that does not hold
-	 * the one the member runs in, and a member run inside a gitdir
-	 * (`.git/modules/<name>`) rather than its checkout.
+	 * git found), running nothing else, when that work tree is not the
+	 * directory holding the `.git` git discovered: when the directory it was
+	 * given does not lie inside the work tree, and when the work tree is an
+	 * ancestor of that directory (`core.worktree = ../..`), which contains it
+	 * but whose files a checkout would overwrite. The work tree is accepted
+	 * only when its `.git` is the repository directory git reports
+	 * (`--absolute-git-dir`), or a gitfile whose `gitdir:` line, resolved
+	 * against the work tree, points at it; both are compared as physical
+	 * paths, read through the `FileSystem` and `Path` `Git.layer` resolved. So
+	 * a subdirectory of the checkout passes; so does a submodule's checkout,
+	 * whose `.git` gitfile points at `.git/modules/<name>` (which sets
+	 * `core.worktree` back at the checkout), and a linked worktree, whose
+	 * gitfile points at `.git/worktrees/<name>`. A directory with no work tree
+	 * (not a repository, a bare repository, a `.git` directory) is not
+	 * refused: the member reports that itself. A `GIT_WORK_TREE` you pass in
+	 * `env` names the work tree, since git prefers it to `core.worktree`: the
+	 * member runs when it holds the directory it was given, and is refused
+	 * otherwise. A `GIT_DIR` you pass in `env` alone also admits the member's
+	 * own directory as the work tree, where git puts it when no `core.worktree`
+	 * moved it. Either variable counts only as a run option; one inherited
+	 * from the process environment gets the `.git` check. A member run inside
+	 * a gitdir (`.git/modules/<name>`) rather than its checkout is refused.
 	 *
 	 * **What it covers.** Every member. The read set reaches the local read
 	 * members (`status`, `workTreeState`, `unstagedChanges`, `stagedChanges`,
@@ -236,7 +249,7 @@ export interface GitRunOptions {
 	 *
 	 * **Cost.** By default each spawn is preceded by up to three local
 	 * discovery reads: the configuration with its scopes,
-	 * `rev-parse --show-toplevel --is-inside-work-tree`, and the work tree
+	 * `rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`, and the work tree
 	 * root's `.gitmodules`.
 	 * They are re-read for every spawn, with no cache, so a configuration that
 	 * changed since the last call is never trusted; a discovery read that
@@ -249,7 +262,7 @@ export interface GitRunOptions {
 	 * mode on exactly as `true` does, and reads the discovery results once per
 	 * `Git.withRunOptions` scope and repository root, reusing them for every
 	 * later spawn in that scope. Each new working directory still costs one
-	 * `rev-parse --show-toplevel --is-inside-work-tree`, which finds its root;
+	 * `rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`, which finds its root;
 	 * directories in one repository share an entry, and two repositories never
 	 * do. It is opt-in because the cache trusts the configuration read at its
 	 * first spawn for the rest of the scope: a repository whose config or `.gitmodules`

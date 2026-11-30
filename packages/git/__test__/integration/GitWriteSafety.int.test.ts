@@ -367,6 +367,37 @@ describe("untrusted mode on submodules and a redirected work tree", () => {
 		}),
 	);
 
+	it.effect(
+		"core.worktree = ../.. moving the work tree to an ancestor of the directory: refused, writing nothing",
+		() =>
+			Effect.gen(function* () {
+				const prepare = (label: string) => {
+					const parent = join(root, `ancestor-${label}-${++counter}`);
+					mkdirSync(parent);
+					const dir = join(parent, "repo");
+					raw(root, ["clone", "-q", lib, dir]);
+					// Relative to the gitdir (parent/repo/.git), so the work tree becomes parent, which holds the directory.
+					raw(dir, ["config", "core.worktree", "../.."]);
+					return { dir, parent };
+				};
+				const underMode = prepare("mode");
+				const refused = yield* Effect.flip(
+					run((git) => Git.withRunOptions(git.checkout(underMode.dir, "HEAD", { force: true }), { untrusted: true })),
+				);
+				assert.instanceOf(refused, GitCommandError);
+				assert.strictEqual(refused._tag === "GitCommandError" ? refused.kind : undefined, "refused");
+				assert.isFalse(existsSync(join(underMode.parent, "f.txt")), "the mode wrote into the parent");
+				// Reads are refused the same way: the read set would otherwise run in the parent's work tree.
+				const read = yield* Effect.flip(
+					run((git) => Git.withRunOptions(git.status(underMode.dir), { untrusted: true })),
+				);
+				assert.strictEqual(read._tag === "GitCommandError" ? read.kind : undefined, "refused");
+				const control = prepare("control");
+				yield* run((git) => git.checkout(control.dir, "HEAD", { force: true }));
+				assert.isTrue(existsSync(join(control.parent, "f.txt")), "the fixture's redirect never writes into the parent");
+			}),
+	);
+
 	it.effect("the work-tree check admits a subdirectory and a submodule checkout, whose gitdir sets core.worktree", () =>
 		Effect.gen(function* () {
 			const { dir, sub } = superproject(lib, "worktree-sub");
@@ -376,6 +407,22 @@ describe("untrusted mode on submodules and a redirected work tree", () => {
 				yield* run((git) => Git.withRunOptions(git.status(cwd), { untrusted: true }));
 				yield* run((git) => Git.withRunOptions(git.add(cwd, ["."]), { untrusted: true }));
 			}
+		}),
+	);
+
+	it.effect("the work-tree check admits a linked worktree, whose .git is a gitfile into .git/worktrees/<name>", () =>
+		Effect.gen(function* () {
+			const dir = behindClone(lib, "linked");
+			const linked = join(root, `linked-tree-${++counter}`);
+			raw(dir, ["worktree", "add", "-q", "--detach", linked]);
+			assert.include(readFileSync(join(linked, ".git"), "utf8"), "gitdir:");
+			mkdirSync(join(linked, "nested"));
+			writeFileSync(join(linked, "nested", "n.txt"), "n\n");
+			for (const cwd of [linked, join(linked, "nested")]) {
+				yield* run((git) => Git.withRunOptions(git.status(cwd), { untrusted: true }));
+				yield* run((git) => Git.withRunOptions(git.add(cwd, ["."]), { untrusted: true }));
+			}
+			assert.include(raw(linked, ["diff", "--cached", "--name-only"]), "nested/n.txt");
 		}),
 	);
 });

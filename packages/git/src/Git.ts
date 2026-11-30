@@ -19,6 +19,7 @@ import { dual } from "effect/Function";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { GitConfigScope, GitInvocation, GitRecurseSubmodules, GitUntrackedFilesMode } from "./GitCommand.js";
 import { GitCommand } from "./GitCommand.js";
+import { GitFile } from "./GitFile.js";
 import { Gitmodules, GitmodulesEntry } from "./Gitmodules.js";
 import type { GitRunOptions } from "./GitRunOptions.js";
 import { CurrentRunOptions, configCount, configEnv, isUntrusted, mergeRunOptions } from "./GitRunOptions.js";
@@ -1122,9 +1123,12 @@ const runClassified = (
 			const discoveryContext: SpawnContext = { ...context, access: false, transports: false };
 			const read: DiscoveryRead = (discovery, discoveryKind) =>
 				spawnClassified(discovery, cwd, discoveryKind, untrustedEnv, discoveryContext, runOptions, DISCOVERY_OVERRIDES);
+			const check = workTreeCheck(context, runOptions);
 			return Effect.flatMap(Effect.service(CurrentDiscovery), (discovery) => {
 				const spawn = Effect.flatMap(
-					discovery.active === undefined ? untrustedOverrides(read, cwd) : reusedOverrides(discovery.active, read, cwd),
+					discovery.active === undefined
+						? untrustedOverrides(read, cwd, check)
+						: reusedOverrides(discovery.active, read, cwd, check),
 					(sets) =>
 						Result.isFailure(sets)
 							? Effect.succeed<Classified>({ _tag: "failure", error: sets.failure })
@@ -1153,10 +1157,13 @@ const runClassified = (
  * `config` is appended after, whether the failure is read for an access
  * refusal, whether the `ext::` and `fd::` transports are pinned to `never`
  * by default (`TRANSPORT_DEFAULTS`), and whether the ambient environment
- * sets `GIT_PROXY_COMMAND`, which untrusted mode then leaves alone.
+ * sets `GIT_PROXY_COMMAND`, which untrusted mode then leaves alone, and the
+ * platform services the mode's work-tree check reads through.
  */
 interface SpawnContext {
 	readonly unset?: ReadonlyArray<string>;
+	/** The platform services `Git.layer` resolved, which untrusted mode's work-tree check reads `.git` through. */
+	readonly platform: DiscoveryPlatform;
 	readonly inheritedConfigCount: number;
 	readonly access?: boolean;
 	readonly transports?: boolean;
@@ -1590,35 +1597,123 @@ type DiscoveryRead = (
 	kind: ClassifyKind,
 ) => Effect.Effect<Classified, never, ChildProcessSpawner.ChildProcessSpawner>;
 
+/** The platform services untrusted mode's work-tree check reads `.git` through, the ones `Git.layer` resolved. */
+interface DiscoveryPlatform {
+	readonly fileSystem: FileSystem.FileSystem;
+	readonly paths: Path.Path;
+}
+
+/**
+ * What decides whether a discovered work tree root is the caller's: the platform to read `.git` through, and the
+ * repository variables the caller's own run options hand the spawn (a key the spawn's `unset` drops does not count).
+ */
+interface WorkTreeCheck {
+	readonly platform: DiscoveryPlatform;
+	/** The run options' `GIT_WORK_TREE`, which git prefers to any `core.worktree`. */
+	readonly workTree: string | undefined;
+	/** Whether the run options set `GIT_DIR`, so git took the repository from the caller rather than discovering it. */
+	readonly gitDir: boolean;
+}
+
+const workTreeCheck = (context: SpawnContext, runOptions: GitRunOptions): WorkTreeCheck => {
+	const reaching = (key: string): string | undefined =>
+		context.unset?.includes(key) === true ? undefined : runOptions.env?.[key];
+	return { platform: context.platform, workTree: reaching("GIT_WORK_TREE"), gitDir: reaching("GIT_DIR") !== undefined };
+};
+
+/** `path`'s physical spelling, or `undefined` when it cannot be resolved; every caller then refuses. */
+const physical = (platform: DiscoveryPlatform, path: string): Effect.Effect<string | undefined> =>
+	platform.fileSystem.realPath(path).pipe(Effect.orElseSucceed(() => undefined));
+
+/**
+ * Whether `<root>/.git` is the repository directory `gitDir` (git's `--absolute-git-dir`, physical): that directory
+ * itself, or a gitfile (a linked worktree's, a submodule's) whose `gitdir:` line, resolved against `root` as git
+ * resolves it, names it. Anything else, an unreadable entry included, is `false`.
+ */
+const holdsGitDir = (platform: DiscoveryPlatform, root: string, gitDir: string): Effect.Effect<boolean> => {
+	const { fileSystem, paths } = platform;
+	const entry = paths.join(root, ".git");
+	return Effect.gen(function* () {
+		const info = yield* fileSystem.stat(entry);
+		if (info.type === "Directory") return (yield* physical(platform, entry)) === gitDir;
+		if (info.type !== "File") return false;
+		const parsed = GitFile.parseResult(yield* fileSystem.readFileString(entry));
+		if (Result.isFailure(parsed)) return false;
+		return (yield* physical(platform, paths.resolve(root, parsed.success.gitdir))) === gitDir;
+	}).pipe(Effect.orElseSucceed(() => false));
+};
+
+/**
+ * Whether the work tree git found, `root` beside the repository directory `gitDir`, is one untrusted mode runs in:
+ *
+ * - a `GIT_WORK_TREE` of the caller's names it (git prefers that variable to any `core.worktree`, so it is exactly
+ *   that directory, physically);
+ * - else `root`'s own `.git` is `gitDir` ({@link holdsGitDir}): git discovered the repository there, and nothing
+ *   moved the work tree away from it;
+ * - else, under a `GIT_DIR` of the caller's alone, `root` is `cwd` itself, which is where git puts the work tree
+ *   when no `core.worktree` moved it.
+ */
+const acceptsRoot = (check: WorkTreeCheck, cwd: string, root: string, gitDir: string): Effect.Effect<boolean> => {
+	const { platform, workTree } = check;
+	if (workTree !== undefined) {
+		return Effect.map(physical(platform, platform.paths.resolve(cwd, workTree)), (named) => named === root);
+	}
+	return Effect.flatMap(holdsGitDir(platform, root, gitDir), (holds) =>
+		holds || !check.gitDir ? Effect.succeed(holds) : Effect.map(physical(platform, cwd), (here) => here === root),
+	);
+};
+
 /**
  * The work tree root `cwd` is in, or `undefined` when it has none: `notARepository`, and `absent` for a bare
  * repository, have no work tree and so no `.gitmodules`; the command reports that itself.
  *
- * A root `cwd` does not lie inside fails, refused: the repository's own `core.worktree` (or one its config includes)
- * moved the work tree out from under the caller, and git reads it while it sets the repository up, before any `-c`
- * pin applies, so every write would land in a directory the caller never named. A submodule checkout's gitdir sets
- * `core.worktree` back at that checkout, so a `cwd` inside the checkout still reads `true`.
+ * A root git found that is not the caller's fails, refused: the repository's own `core.worktree` (or one its config
+ * includes) moved the work tree away from the directory holding its `.git`, and git reads it while it sets the
+ * repository up, before any `-c` pin applies, so every write would land in a directory the caller never named. A
+ * root `cwd` does not lie inside is refused at once; one that holds `cwd` (`core.worktree = ../..` moves it to an
+ * ancestor) is refused unless {@link acceptsRoot} accepts it. A submodule checkout's gitdir sets `core.worktree`
+ * back at that checkout, whose `.git` gitfile points at that gitdir, so it is accepted, and so is a linked worktree.
  */
 const discoverRoot = (
 	read: DiscoveryRead,
 	cwd: string,
+	check: WorkTreeCheck,
 ): Effect.Effect<
 	Result.Result<string | undefined, GitCommandError>,
 	never,
 	ChildProcessSpawner.ChildProcessSpawner
 > => {
 	const invocation = GitCommand.workTreeRoot();
-	return Effect.map(read(invocation, "tree"), (top) => {
-		if (top._tag === "failure") return Result.fail(top.error);
-		if (top._tag !== "success") return Result.succeed(undefined);
-		// The answer is the last line, so a root whose name holds a newline still reads whole.
+	type Found = Result.Result<string | undefined, GitCommandError>;
+	const refuse = (detail: string): Found =>
+		Result.fail(GitCommandError.make({ kind: "refused", args: invocation.redactedArgs, cwd, stderr: "", detail }));
+	return Effect.flatMap(read(invocation, "tree"), (top): Effect.Effect<Found> => {
+		if (top._tag === "failure") return Effect.succeed(Result.fail(top.error));
+		if (top._tag !== "success") return Effect.succeed(Result.succeed(undefined));
+		// Root, repository directory, flag: the flag is the last line. Either path may hold a newline, so every
+		// split of the two is a candidate, and only one the filesystem confirms is taken.
 		const output = top.output.endsWith("\n") ? top.output.slice(0, -1) : top.output;
-		const split = output.lastIndexOf("\n");
-		const root = output.slice(0, Math.max(split, 0));
-		if (split !== -1 && output.slice(split + 1) === "true") return Result.succeed(root);
-		const detail = `untrusted mode: the repository's work tree (${root}) does not contain the working directory; refusing to run outside it`;
-		return Result.fail(
-			GitCommandError.make({ kind: "refused", args: invocation.redactedArgs, cwd, stderr: "", detail }),
+		const flag = output.lastIndexOf("\n");
+		const paths = output.slice(0, Math.max(flag, 0));
+		const splits: Array<number> = [];
+		for (let at = paths.indexOf("\n"); at !== -1; at = paths.indexOf("\n", at + 1)) splits.push(at);
+		const shown = splits.length === 0 ? paths : paths.slice(0, splits[0]);
+		if (flag === -1 || output.slice(flag + 1) !== "true" || splits.length === 0) {
+			return Effect.succeed(
+				refuse(
+					`untrusted mode: the repository's work tree (${shown}) does not contain the working directory; refusing to run outside it`,
+				),
+			);
+		}
+		return Effect.map(
+			Effect.findFirst(splits, (at) => acceptsRoot(check, cwd, paths.slice(0, at), paths.slice(at + 1))),
+			Option.match({
+				onNone: () =>
+					refuse(
+						`untrusted mode: the repository's configuration moved its work tree (${shown}) away from the directory holding its .git; refusing to run there`,
+					),
+				onSome: (at) => Result.succeed(paths.slice(0, at)),
+			}),
 		);
 	});
 };
@@ -1663,8 +1758,9 @@ const discoverOverrides = (
 const untrustedOverrides = (
 	read: DiscoveryRead,
 	cwd: string,
+	check: WorkTreeCheck,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
-	Effect.flatMap(discoverRoot(read, cwd), (root) =>
+	Effect.flatMap(discoverRoot(read, cwd, check), (root) =>
 		Result.isFailure(root) ? Effect.succeed(Result.fail(root.failure)) : discoverOverrides(read, cwd, root.success),
 	);
 
@@ -1715,6 +1811,7 @@ const reusedOverrides = (
 	cache: SynchronizedRef.SynchronizedRef<DiscoveryState>,
 	read: DiscoveryRead,
 	cwd: string,
+	check: WorkTreeCheck,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(SynchronizedRef.get(cache), (seen) => {
 		const hit = cachedOverrides(seen, cwd);
@@ -1725,7 +1822,7 @@ const reusedOverrides = (
 				if (again !== undefined) return filled(Result.succeed(again), state);
 				let root = state.roots.get(cwd);
 				if (!state.roots.has(cwd)) {
-					const found = yield* discoverRoot(read, cwd);
+					const found = yield* discoverRoot(read, cwd, check);
 					if (Result.isFailure(found)) return filled(Result.fail(found.failure), state);
 					root = found.success;
 				}
@@ -3318,8 +3415,10 @@ const make = (
 				Effect.provideService(Path.Path, paths),
 			);
 
+	const platform: DiscoveryPlatform = { fileSystem, paths };
 	const context = (options?: Partial<SpawnContext>): SpawnContext => ({
 		...options,
+		platform,
 		inheritedConfigCount: ssh.configCount,
 		ambientProxy: ssh.proxyCommand,
 	});

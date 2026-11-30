@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { ConfigProvider, Effect, Layer, Option, Path } from "effect";
+import { Cause, ConfigProvider, Effect, Exit, Layer, Option, Path } from "effect";
 import type { GitShape } from "../src/Git.js";
 import {
 	DirtyWorktreeError,
@@ -55,12 +55,13 @@ const statePaths = (args: ReadonlyArray<string>): string =>
 
 /**
  * Runs `program` over the scripted spawner. The state-path read is answered here, never by `byArgs`, against a
- * memfs volume seeded with `files` (an empty one: no operation in progress).
+ * memfs volume seeded with `files` (by default only an empty `/repo/.git`: no operation in progress, and the
+ * repository directory untrusted mode's discovery read names, which its work-tree check reads back).
  */
 const run = <A, E, R>(
 	program: Effect.Effect<A, E, R>,
 	byArgs: (args: ReadonlyArray<string>, env: Readonly<Record<string, string | undefined>>) => ScriptResult,
-	files: MemoryFileSystemSeed = {},
+	files: MemoryFileSystemSeed = { [`${cwd}/.git`]: MemoryFileSystem.directory() },
 ) =>
 	program.pipe(
 		Effect.provide(Git.layer),
@@ -504,9 +505,9 @@ describe("untrusted-repository mode", () => {
 			seen.push(args);
 			const rest = args.slice(args.findIndex((arg) => !arg.startsWith("-c") && !arg.includes("=")));
 			if (rest[0] === "config" && rest[1] === "--list") return { stdout: config };
-			// The discovery read also asks whether the directory lies inside the work tree.
+			// The discovery read also asks for the repository directory and whether the directory lies inside the work tree.
 			if (rest[0] === "rev-parse" && rest[1] === "--show-toplevel") {
-				return { stdout: rest.includes("--is-inside-work-tree") ? `${cwd}\ntrue\n` : `${cwd}\n` };
+				return { stdout: rest.includes("--is-inside-work-tree") ? `${cwd}\n${cwd}/.git\ntrue\n` : `${cwd}\n` };
 			}
 			if (rest[0] === "config" && rest[1] === "--file") return gitmodules === "" ? { exit: 1 } : { stdout: gitmodules };
 			return { stdout: SHA };
@@ -638,13 +639,91 @@ describe("untrusted-repository mode", () => {
 			const error = yield* Effect.flip(
 				run(untrusted(call((git) => git.add(cwd, ["f"]))), (args) => {
 					seen.push(args);
-					return args.includes("--is-inside-work-tree") ? { stdout: "/elsewhere\nfalse\n" } : discover([])(args);
+					return args.includes("--is-inside-work-tree")
+						? { stdout: "/elsewhere\n/elsewhere/.git\nfalse\n" }
+						: discover([])(args);
 				}),
 			);
 			assert.instanceOf(error, GitCommandError);
 			assert.strictEqual(error._tag === "GitCommandError" ? error.kind : undefined, "refused");
 			assert.include(error.detail ?? "", "/elsewhere");
 			assert.isUndefined(seen.find((args) => args.includes("add")));
+		}),
+	);
+
+	/** Runs `add` under the mode with the discovery read answering `answer`, over `files`, with `env` in force. */
+	const addWith = (answer: string, files: MemoryFileSystemSeed, env: Readonly<Record<string, string>> = {}) => {
+		const seen: Array<ReadonlyArray<string>> = [];
+		const program = run(
+			Git.withRunOptions(
+				call((git) => git.add(cwd, ["f"])),
+				{ untrusted: true, env },
+			),
+			(args) => {
+				seen.push(args);
+				return args.includes("--is-inside-work-tree") ? { stdout: answer } : discover([])(args);
+			},
+			files,
+		);
+		return Effect.map(Effect.exit(program), (exit) => ({ exit, added: seen.some((args) => args.includes("add")) }));
+	};
+
+	/** The `GitCommandError` kind an exit failed with, if it did. */
+	const refusedKind = (exit: Exit.Exit<unknown, unknown>) => {
+		const error = Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
+		return error instanceof GitCommandError ? error.kind : undefined;
+	};
+
+	it.effect("a work tree moved to an ancestor that holds the directory is refused: its .git is not the gitdir", () =>
+		Effect.gen(function* () {
+			// core.worktree = .. in /repo/.git/config: git answers / as the root, and true.
+			const moved = yield* addWith(`/\n${cwd}/.git\ntrue\n`, { [`${cwd}/.git`]: MemoryFileSystem.directory() });
+			assert.strictEqual(refusedKind(moved.exit), "refused");
+			assert.isFalse(moved.added);
+			// Control: the same volume with the root git discovered the repository in runs the member.
+			const own = yield* addWith(`${cwd}\n${cwd}/.git\ntrue\n`, { [`${cwd}/.git`]: MemoryFileSystem.directory() });
+			assert.isTrue(Exit.isSuccess(own.exit));
+			assert.isTrue(own.added);
+		}),
+	);
+
+	it.effect("a gitfile is accepted only when its gitdir line resolves, against the root, to the gitdir", () =>
+		Effect.gen(function* () {
+			const files = {
+				[`${cwd}/.git`]: "gitdir: ../main/.git/worktrees/repo\n",
+				"/main/.git/worktrees/repo": MemoryFileSystem.directory(),
+				"/other": MemoryFileSystem.directory(),
+			};
+			const linked = yield* addWith(`${cwd}\n/main/.git/worktrees/repo\ntrue\n`, files);
+			assert.isTrue(Exit.isSuccess(linked.exit));
+			const pointsElsewhere = yield* addWith(`${cwd}\n/other\ntrue\n`, files);
+			assert.strictEqual(refusedKind(pointsElsewhere.exit), "refused");
+			assert.isFalse(pointsElsewhere.added);
+			const notAGitfile = yield* addWith(`${cwd}\n/other\ntrue\n`, { [`${cwd}/.git`]: "nonsense\n" });
+			assert.strictEqual(refusedKind(notAGitfile.exit), "refused");
+		}),
+	);
+
+	it.effect("a root and gitdir holding newlines are split where the filesystem confirms them", () =>
+		Effect.gen(function* () {
+			const root = "/a\nb";
+			const odd = yield* addWith(`${root}\n${root}/.git\ntrue\n`, { [`${root}/.git`]: MemoryFileSystem.directory() });
+			assert.isTrue(Exit.isSuccess(odd.exit));
+		}),
+	);
+
+	it.effect("a caller's GIT_WORK_TREE keeps the containing rule; a caller's GIT_DIR alone admits cwd itself", () =>
+		Effect.gen(function* () {
+			const empty = { "/work": MemoryFileSystem.directory(), [cwd]: MemoryFileSystem.directory() };
+			// GIT_WORK_TREE=/repo: git's root is exactly that directory, with no .git of its own.
+			const workTree = yield* addWith(`${cwd}\n/store.git\ntrue\n`, empty, { GIT_WORK_TREE: cwd });
+			assert.isTrue(Exit.isSuccess(workTree.exit));
+			// GIT_DIR alone: git takes cwd as the root unless the gitdir's core.worktree moved it.
+			const here = yield* addWith(`${cwd}\n/store.git\ntrue\n`, empty, { GIT_DIR: "/store.git" });
+			assert.isTrue(Exit.isSuccess(here.exit));
+			const moved = yield* addWith(`/\n/store.git\ntrue\n`, empty, { GIT_DIR: "/store.git" });
+			assert.strictEqual(refusedKind(moved.exit), "refused");
+			assert.isFalse(moved.added);
 		}),
 	);
 

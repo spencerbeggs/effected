@@ -232,12 +232,17 @@ its own list. It is a copy; changing it changes nothing the service does.
     moves its work tree anywhere, and git reads it before any `-c` pin
     applies, so a checkout or reset would write outside the directory you
     named. Every member fails with a `GitCommandError` of `kind: "refused"`,
-    running nothing, when its directory does not lie inside the work tree
-    git found (`rev-parse --is-inside-work-tree` answers `false`). A
-    subdirectory is inside, and so is a submodule's checkout, whose gitdir
-    sets `core.worktree` back at it; a directory with no work tree is not
-    refused. A member run inside a gitdir (`.git/modules/<name>`) is, and so
-    is one under a `GIT_WORK_TREE` of yours that does not hold its directory.
+    running nothing, when the work tree git found is not the directory
+    holding the `.git` it discovered: outside the member's directory
+    (`--is-inside-work-tree` answers `false`), or an ancestor of it
+    (`core.worktree = ../..`, which a containment check alone admits). The
+    root passes only when its `.git` is git's `--absolute-git-dir`, or a
+    gitfile pointing at it, so a subdirectory, a submodule's checkout and a
+    linked worktree still run; a directory with no work tree is not refused.
+    A member run inside a gitdir (`.git/modules/<name>`) is. A `GIT_WORK_TREE`
+    of yours in `env` names the work tree instead (refused unless it holds the
+    member's directory), and a `GIT_DIR` of yours alone also admits the
+    member's directory itself as the root.
 
   A filter driver or submodule whose key holds `=` (`[filter "a=b"]`) is
   covered too: `-c` splits at the first `=`, so the mode writes that key as a
@@ -245,7 +250,7 @@ its own list. It is a copy; changing it changes nothing the service does.
   appended after the entries already in force, so it wins and yours survive;
   both routes reach the git processes git starts itself. **Cost:** with
   `true`, up to three local discovery reads (`rev-parse --show-toplevel
-  --is-inside-work-tree`, the
+  --absolute-git-dir --is-inside-work-tree`, the
   config with its scopes, the root's `.gitmodules`) precede every spawn,
   re-read each time so a changed config is never trusted; a failed discovery
   read fails the spawn it guards, closed. Measured on okfit's
