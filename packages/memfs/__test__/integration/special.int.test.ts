@@ -115,6 +115,28 @@ describe.skipIf(!supported)("special entries agree with the host", () => {
 		}),
 	);
 
+	// An exclusive create checks existence before it opens, so it answers EEXIST for any entry, a FIFO and a socket
+	// included, without blocking on the FIFO or reaching the socket's ENXIO. A lock taken with `wx` relies on it.
+	it.effect("an exclusive create onto a socket, a FIFO or a link to one fails AlreadyExists on both", () =>
+		Effect.gen(function* () {
+			const node = yield* Effect.provide(FileSystem.FileSystem, NodeFileSystem.layer);
+			const creates = (fs: FileSystem.FileSystem, at: (name: string) => string) =>
+				["sock", "pipe", "link"].flatMap((name) => [
+					["writeFile", fs.writeFile(at(name), new Uint8Array(0), { flag: "wx" })] as const,
+					["open", Effect.scoped(fs.open(at(name), { flag: "wx" }))] as const,
+				]);
+			const real = creates(node, (name) => join(host, name));
+			const virtual = creates(memory.fileSystem, (name) => `/r/${name}`);
+			for (let index = 0; index < real.length; index++) {
+				const [method, realEffect] = real[index] as (typeof real)[number];
+				const [, virtualEffect] = virtual[index] as (typeof virtual)[number];
+				const expected = { tag: "AlreadyExists" as const, method, code: "EEXIST" };
+				assert.deepStrictEqual(outcome(yield* Effect.flip(realEffect)), expected, `node ${index} ${method}`);
+				assert.deepStrictEqual(outcome(yield* Effect.flip(virtualEffect)), expected, `memory ${index} ${method}`);
+			}
+		}),
+	);
+
 	// A KNOWN divergence, both sides asserted: node's `fs.cp` refuses a socket
 	// with its own code before it opens anything; memfs refuses every special
 	// entry in `copy` with the one ENXIO its other content operations raise.
