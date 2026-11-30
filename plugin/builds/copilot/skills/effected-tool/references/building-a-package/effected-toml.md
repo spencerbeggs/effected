@@ -1,6 +1,6 @@
 # effected.toml: every package key
 
-`effected package build` reads `effected.toml`. Every key has a default or may be absent, so no file is a complete config. The authority is `@effected/bundler`'s `EffectedConfig`, `PackageConfig`, `PackageBuildConfig`, `MetaConfig`, `TsdocConfig` and `BundleConfig` in its installed `index.d.ts`. The `[action]` tables belong to `effected action build`; see `building-a-github-action`.
+`effected package build` reads `effected.toml`. Every key has a default or may be absent, so no file is a complete config. The authority is `@effected/bundler`'s `EffectedConfig`, `PackageConfig`, `PackageBuildConfig`, `MetaConfig`, `TsdocConfig` and `BundleConfig` in its installed `index.d.ts`. The `[action]` tables belong to `effected action build`; see [capability map](../../../actions/references/capabilities.md).
 
 ## Discovery and merge
 

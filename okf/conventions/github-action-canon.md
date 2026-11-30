@@ -9,17 +9,17 @@ tags:
   - dx
 sources:
   - id: skill-building
-    resource: ../../plugin/skills/building-a-github-action/SKILL.md
+    resource: ../../plugin/skills/actions/SKILL.md
   - id: skill-designing
-    resource: ../../plugin/skills/designing-an-action/SKILL.md
+    resource: ../../plugin/skills/actions/references/designing.md
   - id: skill-structuring
-    resource: ../../plugin/skills/structuring-an-action/SKILL.md
+    resource: ../../plugin/skills/actions/references/structuring.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-20T22:40:19Z
+  at: 2026-11-30T23:06:14Z
 x-okfit-integrity:
   generated:
-    body: 22a84ed3d480c048
+    body: 3486ef6dda565e7b
 ---
 
 # Build a GitHub Action repository to the kit's canonical shape
@@ -44,11 +44,11 @@ while actually building:
 | Surface | Owns |
 | --- | --- |
 | This convention | The rules, the rationale, and the resolved decisions. |
-| [`designing-an-action`](../../plugin/skills/designing-an-action/SKILL.md) | The build sequence as a process to execute — recon, frozen spec, API dossier, walking skeleton, TDD fill. |
-| [`structuring-an-action`](../../plugin/skills/structuring-an-action/SKILL.md) | The repository shape below, taught as an annotated tree with structural standards a consumer-repo reader can apply directly. |
-| [`building-a-github-action`](../../plugin/skills/building-a-github-action/SKILL.md) | Capability → package → skill routing; it routes, it does not teach. |
-| The `actions-*` skills ([`actions-inputs-outputs`](../../plugin/skills/actions-inputs-outputs/SKILL.md), [`actions-runtime`](../../plugin/skills/actions-runtime/SKILL.md), [`actions-state-and-secrets`](../../plugin/skills/actions-state-and-secrets/SKILL.md), [`actions-reporting`](../../plugin/skills/actions-reporting/SKILL.md), [`actions-cache-and-artifacts`](../../plugin/skills/actions-cache-and-artifacts/SKILL.md), [`testing-actions`](../../plugin/skills/testing-actions/SKILL.md)) | The per-capability depth. |
-| [`github-app-tokens`](../../plugin/skills/github-app-tokens/SKILL.md) | The full App-auth token lifecycle recipe (§B3). |
+| [`designing-an-action`](../../plugin/skills/actions/references/designing.md) | The build sequence as a process to execute — recon, frozen spec, API dossier, walking skeleton, TDD fill. |
+| [`structuring-an-action`](../../plugin/skills/actions/references/structuring.md) | The repository shape below, taught as an annotated tree with structural standards a consumer-repo reader can apply directly. |
+| [`building-a-github-action`](../../plugin/skills/actions/SKILL.md) | Capability → package → skill routing; it routes, it does not teach. |
+| The `actions-*` skills ([`actions-inputs-outputs`](../../plugin/skills/actions/references/inputs-outputs.md), [`actions-runtime`](../../plugin/skills/actions/references/runtime.md), [`actions-state-and-secrets`](../../plugin/skills/actions/references/state-and-secrets.md), [`actions-reporting`](../../plugin/skills/actions/references/reporting.md), [`actions-cache-and-artifacts`](../../plugin/skills/actions/references/cache-and-artifacts.md), [`testing-actions`](../../plugin/skills/actions/references/testing.md)) | The per-capability depth. |
+| [`github-app-tokens`](../../plugin/skills/actions/references/github-app-tokens.md) | The full App-auth token lifecycle recipe (§B3). |
 
 Keep the two surfaces synchronized in that order: an incident amends this
 convention first, then the skill that teaches the affected step, then the

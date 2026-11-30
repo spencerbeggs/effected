@@ -54,8 +54,8 @@ transport is `fetch`.
 | `GraphQLDocument` | a typed GraphQL query — a name, a document and a response codec |
 | `RepoRef`, `BotIdentity`, `CommentMarker`, `PageOptions`, `CheckRunOutput` | pure values that reach nothing but `effect` and need no layer |
 
-Task-level guides live elsewhere: `github-api` teaches calling the API,
-`github-app-tokens` teaches App auth end to end. This file is the surface map.
+Task-level guides live elsewhere: [GitHub API](../../actions/references/github-api.md) teaches calling the API,
+[GitHub App tokens](../../actions/references/github-app-tokens.md) teaches App auth end to end. This file is the surface map.
 
 ## The route is the key
 

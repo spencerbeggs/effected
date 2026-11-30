@@ -122,7 +122,7 @@ of misleading.
 
 Formatting the version line itself — combining `distributionSuffix` with
 core's own `formatVersion` hook — is `effect-v4-cli`'s
-[`recipes.md#version-formatter`](../../effect-v4-cli/references/recipes.md#version-formatter),
+[`recipes.md#--version-and-the-carrier`](../../effect-v4-cli/references/recipes.md#--version-and-the-carrier),
 not re-taught here: that reference covers the exact `(name, version)` arity
 `formatVersion` takes and the ruling that only a *consumer* front end may
 depend on `@effected/kit`, never the kit's own `@effected/cli-kit` package. This file

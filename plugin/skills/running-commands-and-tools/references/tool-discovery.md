@@ -122,4 +122,4 @@ a fabrication. `ToolDiscovery.makeTest` keeps the loud default: none of its
 members has an honest default, since a fabricated resolved tool would leak
 into consumer logic as fact. The test for admissibility is "would a real
 implementation legitimately answer this?", not "is it convenient" — see
-`testing-actions` for the fuller doctrine.
+[testing actions](../../actions/references/testing.md) for the fuller doctrine.

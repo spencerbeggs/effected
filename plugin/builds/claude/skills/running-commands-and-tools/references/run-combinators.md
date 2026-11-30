@@ -100,7 +100,7 @@ alone can't pass by accident.
 **Not in `Run`, with named homes elsewhere:** signalling a bare pid later —
 no handle survives an Actions main→post process boundary, and the signal
 call needs a process-global import a boundary package may not take; home is
-`@effected/github-actions`'s `DetachedProcess`, see `actions-state-and-secrets`.
+`@effected/github-actions`'s `DetachedProcess`, see [action state and secrets](../../actions/references/state-and-secrets.md).
 Routing a detached child's output to a log file has no home here
 either — core's stdio options don't support both detachment and a sink
 destination together; this is an upstream gap, not a hole to patch with a

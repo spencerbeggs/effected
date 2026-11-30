@@ -14,7 +14,7 @@ The authority for every key is `PackageBuildConfig` (the `[package.build]` table
 | `[package.bundle]` | `effected.toml` | the emitted `bundle.json`: `name`, `tagline`, `description`, `openGraph`, `registries` |
 | `publishConfig.targets` | `package.json` | publishing more than one name or registry: it decides the publish groups |
 | `dist/prod/issues.json` | the build's output | deciding whether the build passed, and what it reported |
-| `effected action build` and `[action]` | `effected.toml` | a GitHub Action, not a library: load `building-a-github-action` instead |
+| `effected action build` and `[action]` | `effected.toml` | a GitHub Action, not a library: load [capability map](../../actions/references/capabilities.md) instead |
 
 ## Standards
 
@@ -50,4 +50,4 @@ The authority for every key is `PackageBuildConfig` (the `[package.build]` table
 - [references/workspace-wiring.md](building-a-package/workspace-wiring.md) — links to `src/`, the scripts and turbo tasks, `nodeOptions` tsx, self-registering bins, tests of built output and built bins, and the `effected-built` condition. Load when: setting up a workspace on the kit, wiring a test that reads `dist`, or a plain-Node consumer such as `rspress build` cannot load a workspace sibling.
 - [references/reading-issues.md](building-a-package/reading-issues.md) — the `issues.json` shape, the read order (`buildOk`, `ciFatal`, warnings), freshness, the journals, and a `jq` recipe. Load when: deciding whether a build passed, or before fixing anything it reported.
 - [TSDoc](tsdoc.md) — the release-tag policy, the supported-tag allow-list, custom tags and every `ae-*`/`tsdoc-*` fix. Load when: `issues.json` reports an `ae-*` or `tsdoc-*` code.
-- `building-a-github-action` — `effected action build`, `effected action init` and the `[action]` tables, which this page does not cover. Load when: the package is a GitHub Action.
+- [capability map](../../actions/references/capabilities.md) — `effected action build`, `effected action init` and the `[action]` tables, which this page does not cover. Load when: the package is a GitHub Action.

@@ -67,7 +67,7 @@ index:
 | a CLI bin; an Ink screen | `CliTest`; `CliUiTest`, whose snapshot serializer is the one place a test uses `expect` ([effect-v4-cli](../effect-v4-cli/SKILL.md)) | `@effected/cli-kit/testing`; `@effected/cli-kit/ui/testing` |
 | an MCP server; an LSP server | `McpHarness`, `McpProbe` ([effect-v4-mcp](../effect-v4-mcp/SKILL.md)); `LspProbe` | `@effected/mcp-kit/testing`; `@effected/lsp/testing` |
 | a JWT or OIDC verifier | `TestIssuer` | `@effected/jwt/testing` |
-| an action, the GitHub API, an SBOM signer | the doubles in [testing-actions](../testing-actions/SKILL.md) | `@effected/github-actions`, `@effected/github` |
+| an action, the GitHub API, an SBOM signer | the doubles in [testing actions](../actions/references/testing.md) | `@effected/github-actions`, `@effected/github` |
 | a monorepo's own layering and packed installs | the repo-shape checks | `@effected/workspaces/testing` |
 
 ## The default runner: `it.effect` + `Effect.gen`

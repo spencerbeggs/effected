@@ -61,7 +61,7 @@ returns. When the caller must finish first, defer it:
   unknown key to `never`, `Effect.ts:3020-3021`), so **removing an error from
   a public signature breaks every caller that handled it**, even when it could
   never fire: version it as a breaking change and tell callers to delete the
-  dead handler ([release-and-publish](../release-and-publish/SKILL.md)).
+  dead handler ([release and publish](../actions/references/release-and-publish.md)).
 - **`Effect.catch`** for any typed failure (no `catchAll`), **`catchCause`** for
   the full cause, **`catchDefect`** for defects, **`Effect.match`** to totalize.
 - Selective recovery takes a `Filter`, not an `Option`-returning predicate:

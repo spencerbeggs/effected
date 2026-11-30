@@ -90,29 +90,28 @@ _tools_block() {
 	done
 }
 
-@test "designing-an-action is registered under skills, in action-engineer" {
-	# Pins the fix for the round-2 audit finding: action-engineer had no path,
-	# preloaded or on-demand, to the one skill that sequences a whole action
-	# build. A future edit that silently drops it from frontmatter must fail
-	# here instead of round-tripping that audit.
-	_skills_block "$AGENTS/action-engineer.md" | grep -qx -- "designing-an-action" || {
-		echo "agent action-engineer does not list designing-an-action under skills:" >&2
+@test "action-engineer preloads the actions router and names its three starting pages" {
+	# The whole actions territory sits behind one router, so the preload is the
+	# router and the body names the pages most tasks start from.
+	_skills_block "$AGENTS/action-engineer.md" | grep -qx -- "actions" || {
+		echo "agent action-engineer does not list actions under skills:" >&2
 		return 1
 	}
+	for page in capabilities.md designing.md structuring.md; do
+		grep -qF "skill/actions/references/$page" "$AGENTS/action-engineer.md" || {
+			echo "agent action-engineer does not send the reader to $page" >&2
+			return 1
+		}
+	done
 }
 
-@test "all fifteen Actions skills are registered under skills, in action-engineer" {
-	# Pins the forward decision in the skills-rewrite spec: the whole Actions
-	# suite is preloaded, not a core plus an on-demand tail. A future edit that
-	# drops one of the four skills the split used to defer on demand
-	# (actions-cache-and-artifacts, supply-chain-attestation,
-	# running-commands-and-tools, release-and-publish), or drops the net-new
-	# structuring-an-action, must fail here. bootstrapping-an-action joined so
-	# the agent can be dispatched by it with the interview's plan in hand.
-	local expected="building-a-github-action designing-an-action structuring-an-action bootstrapping-an-action actions-runtime actions-inputs-outputs actions-reporting actions-state-and-secrets actions-cache-and-artifacts github-api github-app-tokens running-commands-and-tools release-and-publish supply-chain-attestation testing-actions"
-	for skill in $expected; do
-		_skills_block "$AGENTS/action-engineer.md" | grep -qx -- "$skill" || {
-			echo "agent action-engineer does not list $skill under skills:" >&2
+@test "bootstrapping-an-action is user-only and preloaded by no agent" {
+	# A user-only skill cannot be preloaded on Claude Code, and the interview has
+	# side effects, so it is the user's to start.
+	grep -qx "disable-model-invocation: true" "$PLUGIN_ROOT/skills/bootstrapping-an-action/SKILL.md"
+	for agent in effect-developer effect-reviewer action-engineer tsdoc-fixer; do
+		! _skills_block "$AGENTS/$agent.md" | grep -qx -- "bootstrapping-an-action" || {
+			echo "agent $agent preloads the user-only bootstrapping-an-action" >&2
 			return 1
 		}
 	done

@@ -992,7 +992,7 @@
 			"after": "export const catchTags: {"
 		},
 		{
-			"file": "release-and-publish/SKILL.md",
+			"file": "actions/references/release-and-publish.md",
 			"anchor": "Effect.ts:2911",
 			"source": "effect:Effect.ts",
 			"symbols": {
@@ -1001,7 +1001,7 @@
 			"after": "export const catchTag: {"
 		},
 		{
-			"file": "release-and-publish/SKILL.md",
+			"file": "actions/references/release-and-publish.md",
 			"anchor": "Effect.ts:3020-3021",
 			"source": "effect:Effect.ts",
 			"symbols": {

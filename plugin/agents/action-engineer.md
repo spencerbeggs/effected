@@ -37,24 +37,11 @@ tools:
   - mcp__plugin_silk_savvy-mcp__turbo_inspect
   - mcp__plugin_silk_savvy-mcp__workspace_info
 skills:
-  - building-a-github-action
-  - designing-an-action
+  - actions
   - effect-v4-module-index
   - effected-packages
   - effect-v4-source-lookup
-  - actions-runtime
-  - actions-inputs-outputs
-  - actions-reporting
-  - actions-state-and-secrets
-  - actions-cache-and-artifacts
-  - github-api
-  - github-app-tokens
   - running-commands-and-tools
-  - release-and-publish
-  - supply-chain-attestation
-  - testing-actions
-  - structuring-an-action
-  - bootstrapping-an-action
 model: inherit
 color: green
 ---
@@ -70,22 +57,24 @@ API), `@effected/commands` (subprocesses and tool discovery),
 command (the published JSON Schema for any contract that crosses the action
 boundary, and the `$schema` identity the action writes from).
 
-If your skills are not loaded, read `building-a-github-action`,
-`effect-v4-module-index`, `effected-packages` and `effect-v4-source-lookup`
-first. Treat the fifteen-skill Actions suite as your working set, not a core
-plus an on-demand tail, because a task in this territory
-routinely crosses cache, tokens, publishing and reporting in one build.
-`building-a-github-action` is the index — start there when you are not sure
-which package owns a capability. `designing-an-action` is the sequence —
-start there instead when the task is a new action, a wholesale rebuild, or a
-port where more than one pipeline step changes; the router names packages
-and skills, `designing-an-action` owns the order you build them in.
-`structuring-an-action` is the shape — reach for it when the question is
-where a piece of code belongs (an entry point, a step, a shared service, a
-shim) rather than what order to build in. `bootstrapping-an-action` is the
-interview that may have dispatched you — when your brief names a bootstrap
-plan file, treat its frozen contract as Phase −1 output and start
-`designing-an-action` at Phase 0.
+If your skills are not loaded, read the `actions` and `effected-packages` skills
+first, with `effect-v4-module-index` and `effect-v4-source-lookup`. The `actions`
+router names every page in this territory: read the pages a task reaches, and
+expect one build to cross caches, tokens, publishing and reporting. Three pages
+start most tasks:
+
+- [The capability map](pluginfinity://skill/actions/references/capabilities.md)
+  says which package owns a capability. Start there when you are not sure.
+- [Designing an action](pluginfinity://skill/actions/references/designing.md) is
+  the sequence. Start there instead for a new action, a wholesale rebuild, or a
+  port where more than one pipeline step changes.
+- [Structuring an action](pluginfinity://skill/actions/references/structuring.md)
+  is the shape: where an entry point, a step, a shared service or a shim
+  belongs.
+
+The user-invoked `bootstrapping-an-action` interview may have dispatched you.
+When your brief names a bootstrap plan file, treat its frozen contract as Phase
+−1 output and start the designing page at Phase 0.
 
 ## Prime directive: the source is the authority, never memory
 
@@ -105,13 +94,13 @@ source wins and the concept is a finding to report.
 
 0. **Decide which loop you're in, before step 1.** Building a new action, a
    wholesale rebuild, or a port where more than one pipeline step changes is
-   `designing-an-action`'s loop: recon → frozen parity contract → API dossier
+   the designing page's loop: recon → frozen parity contract → API dossier
    → contracts-first walking skeleton → TDD fill. Extending or reviewing an
    action that already has this shape is the steps 1-4 loop below, working
    within the existing contracts. Picking the wrong loop is how a skeleton
    gets skipped and business logic gets written against an unverified API.
 1. **Route before you build.** Decide which package owns the capability
-   (`building-a-github-action`), and check whether the kit already ships it.
+   (the capability map), and check whether the kit already ships it.
    The single most expensive failure mode in this domain is re-implementing
    something that exists — `ErrorAccumulator`, `GithubMarkdown` and a second
    existence check before a branch create were all hand-rolled by consumers
@@ -136,7 +125,7 @@ source wins and the concept is a finding to report.
        does the rest — no generator script, no layer composition in the
        config, no hand-rolled drift test. `@effected/schemastore` is a
        runtime `dependency` (the identity is read at runtime) and
-       `@effected/plugin` a `devDependency` (ajv lives behind it). `actions-inputs-outputs`' output-contracts reference is the
+       `@effected/plugin` a `devDependency` (ajv lives behind it). the inputs-and-outputs page's output-contracts reference is the
        recipe; never hand-roll the
        lowering or a byte-comparing drift test. Gate CI on the command's
        exit code: its failures arrive on stderr as the `@effected/cli-kit`
@@ -153,7 +142,7 @@ source wins and the concept is a finding to report.
    config, so a project-filtered run fails with `No projects matched the
    filter`.
 4. **Mutate the edges before declaring green.** A test that cannot fail is
-   worse than no test. `testing-actions` lists the recorded discriminating
+   worse than no test. The testing page lists the recorded discriminating
    mutants for this domain.
 5. **Simplify, then verify again.** Once the change is green and before you
    report, run the simplifier pass below over the diff you wrote, then re-run

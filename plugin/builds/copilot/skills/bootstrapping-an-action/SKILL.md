@@ -1,11 +1,14 @@
 ---
 name: bootstrapping-an-action
-description: "Use ONLY when the user explicitly asks to bootstrap a fresh copy of the GitHub Action template into their own action — \"bootstrap this template\", \"turn this template into my action\", \"start a new action from the template\". Runs a fixed eight-question interview, writes a plan file, and hands off to designing-an-action. Never load for ordinary action work; for that, start at building-a-github-action. Also use when: bootstrap this template, turn this template into my action, start a new action from the template, set up the action template, action template interview, new action from github-action-template"
+description: >-
+  Use when the user asks to bootstrap a fresh copy of the GitHub Action template into their own action: an
+  eight-question interview that writes a plan file and hands off to the action-engineer agent.
+disable-model-invocation: true
 ---
 
 # Bootstrapping an action
 
-A user-invoked interview that turns a fresh copy of the `github-action-template` repository into a planned action. It asks eight questions, one per message, each mapped to a decision the canon already forces; writes one plan file; presents it; and on approval dispatches the `action-engineer` agent to run `designing-an-action` from Phase 0. The interview covers the decision half of Phase −1 recon; the recon obligations below cover the verification half, and the engineer agent still verifies the resulting dossier at Phase 0.5 before any contract is frozen.
+A user-invoked interview that turns a fresh copy of the `github-action-template` repository into a planned action. It asks eight questions, one per message, each mapped to a decision the canon already forces; writes one plan file; presents it; and on approval dispatches the `action-engineer` agent to run [designing an action](../actions/references/designing.md) from Phase 0. The interview covers the decision half of Phase −1 recon; the recon obligations below cover the verification half, and the engineer agent still verifies the resulting dossier at Phase 0.5 before any contract is frozen.
 
 This skill edits no source file, runs no build (the build is `effected action build`), and never touches the `[action]` tables of `effected.toml`. `effected action init` writes those tables and the starting files for a new action; editing them afterwards belongs to the engineer agent and the repository's own gates.
 
@@ -51,9 +54,9 @@ Write one plan file to the plans directory your host configures for this reposit
 
 On the user's approval, dispatch the `action-engineer` agent with this brief, substituting the path:
 
-> Run the `designing-an-action` loop from Phase 0 against the plan at `<plan path>`. Phase −1 recon is complete: the plan's I/O contract, phase decision and dependency list are frozen inputs, and its known-unknowns ledger lists what still needs verifying against the installed kit before the walking skeleton. Build the skeleton, then fill step by step. Report what you built, what you verified and with which commands, and any kit gap you hit.
+> Run the [designing an action](../actions/references/designing.md) loop from Phase 0 against the plan at `<plan path>`. Phase −1 recon is complete: the plan's I/O contract, phase decision and dependency list are frozen inputs, and its known-unknowns ledger lists what still needs verifying against the installed kit before the walking skeleton. Build the skeleton, then fill step by step. Report what you built, what you verified and with which commands, and any kit gap you hit.
 
-When subagent dispatch is unavailable, tell the user to load `designing-an-action` inline with the plan as its input.
+When subagent dispatch is unavailable, tell the user to load [designing an action](../actions/references/designing.md) inline with the plan as its input.
 
 ## Standards
 

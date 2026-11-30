@@ -155,22 +155,10 @@ Effect v4:
 Building and publishing a kit package:
 - effected-tool — effected package build, issues.json, TSDoc and ae-*/tsdoc-* fixes, effected schema
 - upgrade — /effected:upgrade, user-invoked: move a repository onto a new kit release
-GitHub Actions and the GitHub API (start at the router):
-- building-a-github-action — the router: which package and skill owns a capability
-- designing-an-action — the build order for a new, rebuilt or ported action
-- structuring-an-action — where each piece of an action's code belongs
+GitHub Actions and the GitHub API:
+- actions — actions, the GitHub API, release and publish, SBOMs and attestations
 - bootstrapping-an-action — user-invoked only: the template interview
-- actions-runtime — Action.run and the runtime layer
-- actions-inputs-outputs — ActionInput, ActionOutputs, output contracts
-- actions-reporting — logs, summaries, check runs, pull-request comments
-- actions-state-and-secrets — ActionState, Secret, DryRun, detached processes
-- actions-cache-and-artifacts — caches, artifacts, blob stores, tool installs
-- github-api — typed REST and GraphQL calls, pagination, GitHubError
-- github-app-tokens — App and plain tokens and their lifecycle
 - running-commands-and-tools — subprocesses, tool discovery, redaction
-- release-and-publish — npm registry reads, publishing, release tags
-- supply-chain-attestation — SBOM, in-toto, SLSA, Sigstore, attestations
-- testing-actions — makeTest/layerTest doubles and the scripted octokit harness
 </skills>
 
 <agents>

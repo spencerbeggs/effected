@@ -44,7 +44,7 @@ Combinators stay lowercase (`Flag.optional`, `Flag.withHidden`,
 `Argument.optional`, `Prompt.succeed`, `Prompt.makeTheme`). The same
 convention applies to `Config` (`Config.String`/`Int`/`Boolean`/`Redacted`/
 `Array`/`Record`…, `Config.mapEffect`) — the `effect-v4-idioms` and
-`actions-inputs-outputs` skills show it.
+[action inputs and outputs](../../actions/references/inputs-outputs.md) pages show it.
 
 `effect/http` carries `HttpClient` and `FetchHttpClient`.
 **`FetchHttpClient.layer` is `Layer<HttpClient>` with no error channel and no

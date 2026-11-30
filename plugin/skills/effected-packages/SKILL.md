@@ -143,8 +143,8 @@ backend/runtime dependency that propagates to consumers. **Companion** and **too
 **Every row has a `references/` file.** The installed package's `.d.ts` remains
 the authority when the two disagree; the reference is the routing layer over it.
 For `github`, `github-actions` and `commands` specifically, depth also lives
-one level up: [building-a-github-action](../building-a-github-action/SKILL.md) routes a 14-skill suite (capability
-references plus `designing-an-action`'s build sequence) covering these three
+one level up: [capability map](../actions/SKILL.md) routes a 14-skill suite (capability
+references plus [designing an action](../actions/references/designing.md)'s build sequence) covering these three
 packages and `npm`/`sbom` in more depth than one reference file can — start
 there when you are actually building an action.
 

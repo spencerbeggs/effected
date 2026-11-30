@@ -85,7 +85,7 @@ You can customize the messages of the `Issue` object in two main ways:
 
 For the exact rule used by the default formatter for identifiers, filter
 `expected`, and `message` annotations, see
-[Filter error messages and schema identifiers](#filter-error-messages-and-schema-identifiers).
+[Filter error messages and schema identifiers](05-validation.md#filter-error-messages-and-schema-identifiers).
 
 ##### Hooks
 
