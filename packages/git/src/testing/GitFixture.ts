@@ -8,6 +8,7 @@ import { Git } from "../Git.js";
 import { REPOSITORY_ENV_VARS } from "../internal/repositoryEnv.js";
 import type { Collected } from "../internal/run.js";
 import { runCollected } from "../internal/run.js";
+import { CurrentSpawnTrace, SPAWN_CWD_VAR } from "../internal/spawnTrace.js";
 
 /**
  * The config every fixture git process runs with, spelled as `GIT_CONFIG_COUNT` entries so it also reaches the
@@ -47,6 +48,10 @@ const FIXTURE_ENV: Readonly<Record<string, string>> = {
 	// ssh must read neither the host's ~/.ssh/config nor its known_hosts, and must never prompt.
 	GIT_SSH_COMMAND:
 		"ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5",
+	// Only the file transport (local paths and file://): a remote a test derives by mistake (a bare `owner/name`
+	// expanded to https, say) is refused before any connection instead of reaching a real host. git reads it before
+	// any protocol.<name>.allow. GitFixture.runOptionsWith widens it.
+	GIT_ALLOW_PROTOCOL: "file",
 	// An empty proxy variable is no proxy to curl; NO_PROXY="*" closes the rest.
 	...Object.fromEntries(PROXY_VARS.map((name) => [name, ""])),
 	NO_PROXY: "*",
@@ -87,6 +92,39 @@ const FIXTURE_RUN_OPTIONS: {
 	readonly env: Readonly<Record<string, string>>;
 	readonly unset: ReadonlyArray<string>;
 } = { env: FIXTURE_ENV, unset: REPOSITORY_ENV_VARS.filter((name) => !(name in FIXTURE_ENV)) };
+
+/**
+ * Options for `GitFixture.runOptionsWith`.
+ *
+ * @public
+ */
+export interface GitFixtureOptions {
+	/**
+	 * The transports git may use, as `GIT_ALLOW_PROTOCOL` takes them (`file`, `https`, `ssh`, `git`, a remote helper's
+	 * name). Default `["file"]`, the fixture's own, which keeps a test off every real host. `"any"` sets no
+	 * `GIT_ALLOW_PROTOCOL` and removes an inherited one, so git falls back to its own `protocol.<name>.allow` rules. An
+	 * entry that is empty, or holds a `:` or whitespace, throws a `RangeError`: a wiring mistake, not input.
+	 */
+	readonly allowProtocol?: ReadonlyArray<string> | "any";
+}
+
+/** The fixture's run options with `options` applied. Throws on a malformed `allowProtocol` entry. */
+const fixtureRunOptions = (
+	options: GitFixtureOptions = {},
+): { readonly env: Readonly<Record<string, string>>; readonly unset: ReadonlyArray<string> } => {
+	const allow = options.allowProtocol;
+	if (allow === undefined) return FIXTURE_RUN_OPTIONS;
+	if (allow === "any") {
+		const { GIT_ALLOW_PROTOCOL: _dropped, ...env } = FIXTURE_ENV;
+		return { env, unset: [...FIXTURE_RUN_OPTIONS.unset, "GIT_ALLOW_PROTOCOL"] };
+	}
+	for (const name of allow) {
+		if (name === "" || name.includes(":") || /\s/.test(name)) {
+			throw new RangeError(`GitFixture.runOptionsWith: ${JSON.stringify(name)} is not a protocol name`);
+		}
+	}
+	return { env: { ...FIXTURE_ENV, GIT_ALLOW_PROTOCOL: allow.join(":") }, unset: FIXTURE_RUN_OPTIONS.unset };
+};
 
 /**
  * Any `cause` as text, never throwing: an `Error`'s (or any object's) string `message`, a string itself, else
@@ -391,26 +429,90 @@ export interface GitSpawn {
 	 * A key set in several scopes appears once per scope, and the last one is the value in force.
 	 */
 	readonly config: ReadonlyArray<GitSpawnConfig>;
+	/**
+	 * The directory the process was started in.
+	 *
+	 * @remarks
+	 * For a `Git` member's own spawn (`child: false`) it is exact: the `cwd` the member was called with, as passed,
+	 * relative or not. For a child it is derived from what git reports, because no process reports its own directory:
+	 * the parent's directory joined with the `cd` git started the child with (a submodule's checkout runs in
+	 * `<worktree>/<path>`), or the parent's directory when git names none. A parent's directory, for this purpose, is
+	 * its worktree when it set one up (git moves there before running a repository command, and reports it as a real
+	 * path, so `/var/...` reads `/private/var/...` on macOS), else its own `cwd`. A child git starts through a shell or
+	 * through a program that is not git (an upload-pack, a dashed script) is reported in the directory that program
+	 * was started in; a directory such a program moves to itself is not seen. The join is textual, not normalized.
+	 */
+	readonly cwd: string;
+	/**
+	 * The program that ran: the executable path git reports in its trace2 `cmd_path` event where its build reports one
+	 * (Linux and Windows builds with a runtime prefix), else `argv[0]` as it was run. So a `Git` member's own spawn
+	 * reads `git` on a host whose git reports no path (it was found on `PATH`), and a builtin git re-ran itself reads
+	 * as the absolute `.../git-core/git` it re-ran.
+	 */
+	readonly command: string;
 }
 
-/** The trace2 event fields the recorder reads; every other field and event kind passes through unread. */
+/**
+ * The trace2 event fields the recorder reads; every other field and event kind passes through unread. The fields
+ * only some events carry are decoded as unknown and read only when they are strings, since another event kind may
+ * use the same name for another shape (`value` is an object on `data_json`).
+ */
 const TraceEvent = Schema.Struct({
 	event: Schema.String,
 	sid: Schema.String,
 	argv: Schema.optionalKey(Schema.Array(Schema.String)),
 	scope: Schema.optionalKey(Schema.String),
 	param: Schema.optionalKey(Schema.String),
-	// A string on `def_param`, but an object on `data_json` (which `git status` emits), so not decoded as one here.
 	value: Schema.optionalKey(Schema.Unknown),
+	// `child_start`: the directory git starts the child in, and whether through a shell.
+	cd: Schema.optionalKey(Schema.Unknown),
+	use_shell: Schema.optionalKey(Schema.Unknown),
+	// `def_repo`: the worktree git moved to; `cmd_path`: the executable's path.
+	worktree: Schema.optionalKey(Schema.Unknown),
+	path: Schema.optionalKey(Schema.Unknown),
 });
 
 const decodeTraceLine = Schema.decodeUnknownEffect(Schema.fromJsonString(TraceEvent));
 
-/** Parses a trace2 event file into its spawns, in start order, each with its `def_param` entries. */
+/** One `child_start` event a parent wrote, for matching to the child's own `start`. */
+interface ChildStart {
+	readonly argv: ReadonlyArray<string>;
+	readonly cd: string | undefined;
+	readonly shell: boolean;
+	matched: boolean;
+}
+
+/** What the trace says about one process, gathered across its events. */
+interface TraceProcess {
+	readonly config: Array<GitSpawnConfig>;
+	readonly children: Array<ChildStart>;
+	marker?: string;
+	worktree?: string;
+	cmdPath?: string;
+}
+
+const asString = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+
+/** `cd` taken from `dir`: as is when absolute, else joined textually. */
+const within = (dir: string, cd: string): string =>
+	cd.startsWith("/") ? cd : `${dir.endsWith("/") ? dir.slice(0, -1) : dir}/${cd}`;
+
+/** Whether two argv tails (the program dropped: a child re-run reports its own path for it) are equal. */
+const sameTail = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
+	a.length === b.length && a.every((arg, index) => index === 0 || arg === b[index]);
+
+/** Parses a trace2 event file into its spawns, in start order, each with its `def_param` entries and directory. */
 const parseTrace = (trace: string, text: string): Effect.Effect<ReadonlyArray<GitSpawn>, GitFixtureError> =>
 	Effect.gen(function* () {
 		const starts: Array<{ readonly sid: string; readonly argv: ReadonlyArray<string> }> = [];
-		const config = new Map<string, Array<GitSpawnConfig>>();
+		const processes = new Map<string, TraceProcess>();
+		const processOf = (sid: string): TraceProcess => {
+			const existing = processes.get(sid);
+			if (existing !== undefined) return existing;
+			const created: TraceProcess = { config: [], children: [] };
+			processes.set(sid, created);
+			return created;
+		};
 		for (const line of text.split("\n")) {
 			if (line === "") continue;
 			const event = yield* decodeTraceLine(line).pipe(
@@ -418,19 +520,58 @@ const parseTrace = (trace: string, text: string): Effect.Effect<ReadonlyArray<Gi
 					GitFixtureError.make({ code: "trace-unreadable", cwd: trace, args: ["read", trace], cause }),
 				),
 			);
+			const entry = processOf(event.sid);
 			if (event.event === "start" && event.argv !== undefined) starts.push({ sid: event.sid, argv: event.argv });
 			if (event.event === "def_param" && event.param !== undefined) {
-				const entries = config.get(event.sid) ?? [];
-				entries.push({
-					scope: event.scope ?? "",
-					key: event.param,
-					value: typeof event.value === "string" ? event.value : "",
+				if (event.param === SPAWN_CWD_VAR) {
+					entry.marker = asString(event.value) ?? "";
+				} else {
+					entry.config.push({ scope: event.scope ?? "", key: event.param, value: asString(event.value) ?? "" });
+				}
+			}
+			if (event.event === "child_start" && event.argv !== undefined) {
+				entry.children.push({
+					argv: event.argv,
+					cd: asString(event.cd),
+					shell: event.use_shell === true,
+					matched: false,
 				});
-				config.set(event.sid, entries);
+			}
+			if (event.event === "def_repo") {
+				const worktree = asString(event.worktree);
+				if (worktree !== undefined) entry.worktree = worktree;
+			}
+			if (event.event === "cmd_path") {
+				const path = asString(event.path);
+				if (path !== undefined) entry.cmdPath = path;
 			}
 		}
-		// A child's sid is its parent's, a slash, then its own (trace2's `GIT_TRACE2_PARENT_SID`).
-		return starts.map(({ sid, argv }) => ({ argv, child: sid.includes("/"), config: config.get(sid) ?? [] }));
+		// A parent's start precedes its children's, so each directory is known before a child asks for it.
+		const cwds = new Map<string, string>();
+		return starts.map(({ sid, argv }): GitSpawn => {
+			const entry = processOf(sid);
+			// A child's sid is its parent's, a slash, then its own (trace2's `GIT_TRACE2_PARENT_SID`).
+			const slash = sid.lastIndexOf("/");
+			let cwd: string;
+			if (slash === -1) {
+				cwd = entry.marker ?? "";
+			} else {
+				const parentSid = sid.slice(0, slash);
+				const parent = processOf(parentSid);
+				const dir = parent.worktree ?? cwds.get(parentSid) ?? entry.marker ?? "";
+				const start = parent.children.find((child) => !child.matched && !child.shell && sameTail(child.argv, argv));
+				if (start !== undefined) start.matched = true;
+				cwd = start?.cd === undefined ? dir : within(dir, start.cd);
+			}
+			cwds.set(sid, cwd);
+			return {
+				argv,
+				child: slash !== -1,
+				config: entry.config,
+				cwd,
+				command: entry.cmdPath ?? argv[0] ?? "",
+			};
+		});
 	});
 
 const recordSpawns = Effect.fn("GitFixture.recordSpawns")(function* <A, E, R>(
@@ -445,9 +586,11 @@ const recordSpawns = Effect.fn("GitFixture.recordSpawns")(function* <A, E, R>(
 			.pipe(Effect.mapError(ioFailed("", "makeTempFile", "effected-git-trace2-"))),
 		(trace) =>
 			Effect.gen(function* () {
-				const result = yield* Git.withRunOptions(effect, {
+				const result = yield* Git.withRunOptions(Effect.provideService(effect, CurrentSpawnTrace, true), {
 					env: {
 						GIT_TRACE2_EVENT: trace,
+						// Every spawn's own directory, written into its trace by git and inherited by its children.
+						GIT_TRACE2_ENV_VARS: SPAWN_CWD_VAR,
 						...(patterns.length === 0 ? {} : { GIT_TRACE2_CONFIG_PARAMS: patterns.join(",") }),
 					},
 					// An inherited parent sid (a suite run from a git hook) would mark every spawn a child, and an
@@ -550,7 +693,8 @@ export class GitFixture {
 	 * (2001-01-01T00:00:00Z, so a commit's SHA depends on its content alone), prompts off, `LC_ALL=C`, proxies cleared,
 	 * an ssh that reads no host config (`-F /dev/null`) and never prompts, and per-process config through
 	 * `GIT_CONFIG_COUNT`: `protocol.file.allow=always`, no signing, `main` as the initial branch, no detached-head
-	 * advice, and no host ignore or attributes file.
+	 * advice, and no host ignore or attributes file. Only the `file` transport is allowed
+	 * (`GIT_ALLOW_PROTOCOL=file`), so nothing a test runs reaches the network; `GitFixture.runOptionsWith` widens it.
 	 *
 	 * @remarks
 	 * `protocol.file.allow` travels in the environment, not in a repository's config, because git does not pass a
@@ -574,6 +718,40 @@ export class GitFixture {
 		readonly env: Readonly<Record<string, string>>;
 		readonly unset: ReadonlyArray<string>;
 	} = FIXTURE_RUN_OPTIONS;
+
+	/**
+	 * `GitFixture.runOptions` with `options` applied: today, a wider or lifted transport allow-list
+	 * (`allowProtocol`) for a test that must speak `https` or `ssh` to a loopback server. With no options it is
+	 * `runOptions` itself.
+	 *
+	 * @remarks
+	 * The fixture allows the `file` transport alone (`GIT_ALLOW_PROTOCOL=file`), so a remote a test derives by mistake
+	 * never reaches a real host: a checkout declared only as `owner/name` that the code under test expands to
+	 * `https://github.com/owner/name` fails with `transport 'https' not allowed` instead of cloning from GitHub. Widen
+	 * it deliberately, for the one suite that needs it, and bind the layer to a `const` once, as in the example.
+	 *
+	 * Throws a `RangeError` for an `allowProtocol` entry that is empty or holds a `:` or whitespace.
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Layer } from "effect";
+	 *
+	 * // A suite that talks to a loopback http server: file and http, nothing else.
+	 * const HttpLayer = Layer.mergeAll(
+	 *   Git.layer,
+	 *   Git.layerRunOptions(GitFixture.runOptionsWith({ allowProtocol: ["file", "http"] })),
+	 * ).pipe(Layer.provideMerge(NodeServices.layer));
+	 * ```
+	 */
+	static runOptionsWith(options?: GitFixtureOptions): {
+		readonly env: Readonly<Record<string, string>>;
+		readonly unset: ReadonlyArray<string>;
+	} {
+		return fixtureRunOptions(options);
+	}
 
 	/**
 	 * `Git.layerRunOptions(GitFixture.runOptions)`, bound once: compose it beside `Git.layer` so every `Git` member in

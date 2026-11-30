@@ -47,23 +47,62 @@ describe("ConfigMerge.deep", () => {
 		assert.deepStrictEqual({ ...(merged.s as Rec) }, { b: 2, a: 1 });
 	});
 
-	it("never copies __proto__, constructor or prototype, and pollutes nothing", () => {
-		const hostileBase = JSON.parse('{"__proto__":{"polluted":"base"},"constructor":1,"keep":1}') as Rec;
+	it("keeps __proto__, constructor and prototype as own data properties, and pollutes nothing", () => {
+		const hostileBase = JSON.parse('{"__proto__":{"polluted":"base"},"constructor":{"a":1},"keep":1}') as Rec;
 		const hostileOverride = JSON.parse(
-			'{"__proto__":{"polluted":"override"},"prototype":2,"n":{"__proto__":{"polluted":"nested"}}}',
+			'{"__proto__":{"polluted":"override"},"constructor":{"b":2},"prototype":2,"n":{"__proto__":{"polluted":"nested"}}}',
 		) as Rec;
-		// The payloads really are own keys, so the guard has something to stop.
+		// The payloads really are own keys, so the merge has something to keep or misuse.
 		assert.isTrue(Object.hasOwn(hostileOverride, "__proto__"));
 		const merged = ConfigMerge.deep<Rec>(hostileBase, hostileOverride);
+		// The result's prototype is override's, never the `__proto__` payload.
 		assert.strictEqual(Object.getPrototypeOf(merged), Object.prototype);
-		for (const key of ["__proto__", "constructor", "prototype"]) assert.isFalse(Object.hasOwn(merged, key), key);
+		const own = (key: string) => Object.getOwnPropertyDescriptor(merged, key);
+		// Every name is an own, enumerable data property, not an accessor.
+		for (const key of ["__proto__", "constructor", "prototype"]) {
+			assert.isTrue(Object.hasOwn(merged, key), key);
+			assert.isTrue(own(key)?.enumerable, key);
+			assert.isTrue(Object.hasOwn(own(key) as object, "value"), key);
+		}
+		// Two plain objects merge under these names like under any other.
+		assert.deepStrictEqual({ ...(own("__proto__")?.value as Rec) }, { polluted: "override" });
+		assert.deepStrictEqual({ ...(own("constructor")?.value as Rec) }, { b: 2, a: 1 });
+		assert.strictEqual(own("prototype")?.value, 2);
 		// `n` is only on override, so it is taken whole: its own `__proto__` data
 		// key is kept as written, and stays inert.
 		assert.strictEqual(merged.n, hostileOverride.n);
 		assert.strictEqual(Object.getPrototypeOf(merged.n), Object.prototype);
 		assert.isUndefined((merged as { polluted?: unknown }).polluted);
 		assert.isUndefined(({} as { polluted?: unknown }).polluted);
+		assert.strictEqual(({} as Rec).constructor, Object);
 		assert.strictEqual(merged.keep, 1);
+	});
+
+	it("keeps prototype-named keys on a null-prototype result without giving it a prototype", () => {
+		const base = JSON.parse('{"__proto__":{"x":1}}') as Rec;
+		const override: Rec = Object.create(null);
+		Object.defineProperty(override, "__proto__", {
+			value: { y: 2 },
+			enumerable: true,
+			writable: true,
+			configurable: true,
+		});
+		const merged = ConfigMerge.deep<Rec>(base, override);
+		assert.strictEqual(Object.getPrototypeOf(merged), null);
+		assert.deepStrictEqual({ ...(Object.getOwnPropertyDescriptor(merged, "__proto__")?.value as Rec) }, { y: 2, x: 1 });
+	});
+
+	it("keeps a key named like any other Object.prototype member", () => {
+		const merged = ConfigMerge.deep<Rec>(
+			{ checkouts: { constructor: { repo: "a/b" }, toString: { repo: "c/d" } } },
+			{ checkouts: { constructor: { access: "read" }, valueOf: { repo: "e/f" } } },
+		);
+		const checkouts = merged.checkouts as Rec;
+		assert.deepStrictEqual(Object.keys(checkouts).sort(), ["constructor", "toString", "valueOf"]);
+		assert.deepStrictEqual(Object.getOwnPropertyDescriptor(checkouts, "constructor")?.value, {
+			access: "read",
+			repo: "a/b",
+		});
 	});
 
 	it("merges two instances of one class at the top level and keeps the class", () => {
@@ -150,13 +189,13 @@ describe("ConfigMerge.deep", () => {
 		assert.deepStrictEqual(sharedOverride, { port: 9090 });
 	});
 
-	it("still drops prototype keys on a revisited pair", () => {
+	it("keeps prototype keys inert on a revisited pair", () => {
 		const evil = JSON.parse('{"__proto__": {"polluted": true}, "constructor": 1, "k": 1}') as Rec;
 		const shared: Rec = { k: 0 };
 		const merged = ConfigMerge.deep<Rec>({ a: shared, b: shared }, { a: evil, b: evil });
 		assert.strictEqual(merged.a, merged.b);
-		assert.isFalse(Object.hasOwn(merged.a as Rec, "__proto__"));
-		assert.isFalse(Object.hasOwn(merged.a as Rec, "constructor"));
+		assert.isTrue(Object.hasOwn(merged.a as Rec, "__proto__"));
+		assert.strictEqual(Object.getOwnPropertyDescriptor(merged.a, "constructor")?.value, 1);
 		assert.strictEqual(Object.getPrototypeOf(merged.a), Object.prototype);
 		assert.isUndefined(({} as Rec).polluted);
 	});

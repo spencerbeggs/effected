@@ -32,3 +32,11 @@
 - The `effect-v4-schema` skill notes that a check on a `Record` or `Struct` cannot see an excess key inside its values, because the nested struct drops it first.
 - The `effected-packages` references cover `PnpmPackageMap`, `Git.mutatingMembers` and the `splitDocument` fix.
 - Only `effect-v4-source-lookup` names the vendored Effect path. The `upgrade`, `effect-v4-cli`, `effect-v4-mcp` and `pnpm-plugin-effected` texts point at its resolution ladder instead of assuming a `.repos/` layout.
+- The `effected-packages` references cover round 5 of the follow-ups:
+  - `@effected/files`: `AtomicFile.update`, its lock options, `mayCreate`, and its three tagged errors;
+  - `@effected/toml`: `TomlFormat.insertTable` with its placement rule, `TomlInsertTableOptions` and refusal codes, and the `LoneSurrogate` refusal on every write path;
+  - `@effected/config-file`: merges that keep `__proto__`, `constructor` and `prototype` keys, reporting issues through `SchemaIssue.makeFormatterStandardSchemaV1()`, and `TomlCodec`'s lone-surrogate failure;
+  - `@effected/git`: `GitRemote.credentials`, `GitRemote.sameRepository`, `SparseCheckoutState.canonicalCone`, the refusal line chosen from the access reading, `GitFixture`'s file-only transport default with `runOptionsWith`, and `GitSpawn`'s `cwd` and `command`.
+- The `effect-v4-testing` skill lists `GitFixture.layer` as the way to run real git off the network, and its trace2 note names a spawn's `cwd` and `command`.
+- The `effect-api-extractor-bases` link-resolution reference shows the selector for an overloaded static member, `{@link AtomicFile.(update:1)}`, and why the whole-path form fails `tsdoc-reference-missing-colon`.
+- The upgrade ledger adds `AtomicFile.update` (0067), `TomlFormat.insertTable` (0068), the toml lone-surrogate break (0069), the config-file prototype-key break (0070), `GitRemote.credentials`, `sameRepository` and `canonicalCone` (0071), and the refusal, access and `GitFixture` transport refinements (0072). Entries 0055 and 0064 now describe the fixture's transport default and the refusal rule as released.

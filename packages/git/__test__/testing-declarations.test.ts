@@ -47,6 +47,7 @@ describe("the built ./testing declarations", () => {
 			["GitFixtureError", true],
 			// The class factory's base, a module-local `declare const` the `_base` suppression covers.
 			["GitFixtureError_base", false],
+			["GitFixtureOptions", true],
 			["GitRecorder", true],
 			["GitSpawn", true],
 			["GitSpawnConfig", true],

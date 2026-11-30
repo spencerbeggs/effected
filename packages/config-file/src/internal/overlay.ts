@@ -13,9 +13,6 @@ import { MAX_MERGE_DEPTH, canMerge, deepMerge, isPlainObject } from "./deepMerge
  * @internal
  */
 
-/** The keys `deepMerge` drops at a level two or more documents merge; neither traced nor split there. */
-const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
-
 /**
  * Deep-merge raw documents, highest precedence first, folding from the lowest
  * upward exactly as `MergeStrategy.layeredMerge` folds decoded values.
@@ -56,11 +53,10 @@ const MISSING = { index: 0, missing: true } as const;
  * - **Atomic values.** A non-plain value (a scalar, an array, a date) is taken
  *   whole, so the whole subtree under it, array elements included, comes from
  *   that document.
- * - **A level one document holds is taken whole.** The merge copies the
- *   reference and never filters it, so its own keys, a `__proto__` data key
- *   included, are in the merged document and belong to that file. Only a
- *   level two or more documents merge drops `__proto__`, `constructor` and
- *   `prototype`, and reads own enumerable keys only, as `deepMerge` does.
+ * - **Keys.** A level one document holds is taken whole, so any own key
+ *   there belongs to that file. A level two or more documents merge reads own
+ *   enumerable keys only, as `deepMerge` does. Neither drops a key:
+ *   `__proto__`, `constructor` and `prototype` are traced like any other.
  * - **The depth cap.** Below `MAX_MERGE_DEPTH` the merge takes the highest
  *   document's value whole, and so does the trace.
  *
@@ -117,13 +113,11 @@ export const originOf = (
 
 /**
  * Whether the merged level holds `name`: at a level several documents merge,
- * an own enumerable key that `deepMerge` does not drop; at a level one
+ * an own enumerable key, the only kind `deepMerge` reads; at a level one
  * document holds whole, any own key.
  */
 const hasKey = (value: object, name: string, merging: boolean): boolean =>
-	merging
-		? !FORBIDDEN.has(name) && Object.prototype.propertyIsEnumerable.call(value, name)
-		: Object.hasOwn(value, name);
+	merging ? Object.prototype.propertyIsEnumerable.call(value, name) : Object.hasOwn(value, name);
 
 /**
  * Every path a schema issue tree reports, in tree order.
@@ -208,10 +202,9 @@ const copy = (value: Record<string, unknown>): Record<string, unknown> => {
  * - **A leaf that becomes a table** (a plain object where the highest file
  *   had a scalar) is rebuilt in that file key by key, so a lower file's table
  *   at the same key cannot merge back into it.
- * - **`__proto__`, `constructor` and `prototype`** are left untouched at a
- *   level two or more files merge, because the merge drops them there; at a
- *   level one file holds they are split like any key, because the merge takes
- *   that level whole, keys included, as {@link originOf} reports.
+ * - **`__proto__`, `constructor` and `prototype`** are split like any key,
+ *   because the merge keeps them as own data properties at every level; every
+ *   write goes through `define`, so none reaches an inherited setter.
  *
  * Files are returned in input order. A file the split did not touch is the
  * same reference it came in as, which is how the caller knows not to write it.
@@ -265,11 +258,7 @@ const splitLevel = (
 	const keys = new Set<string>(Object.keys(next));
 	for (const level of levels) for (const key of Object.keys(level)) keys.add(key);
 
-	// A level two or more files merge drops `__proto__`, `constructor` and `prototype`, so the split leaves them
-	// where they are; a level one file holds is taken whole by the merge, so they are ordinary keys there.
-	const merging = levels.length > 1;
 	for (const key of keys) {
-		if (merging && FORBIDDEN.has(key)) continue;
 		if (!Object.hasOwn(next, key)) {
 			for (let i = 0; i < levels.length; i++) write(i, key, ABSENT);
 			continue;

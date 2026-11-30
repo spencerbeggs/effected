@@ -44,8 +44,6 @@ export const canMerge = (a: unknown, b: unknown): boolean =>
 	(isPlainObject(a) && isPlainObject(b)) ||
 	(isRecordLike(a) && isRecordLike(b) && Object.getPrototypeOf(a) === Object.getPrototypeOf(b));
 
-const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
-
 /**
  * How many nested levels merge field-wise. At this depth the override's value
  * is taken whole.
@@ -98,6 +96,11 @@ export const deepMerge = (base: unknown, override: unknown): unknown =>
  *
  * Only own enumerable string keys are consulted (`Object.keys`, `Object.hasOwn`),
  * so a prototype getter on `override` never shadows a real key on `base`.
+ * Every own key is kept, `__proto__`, `constructor` and `prototype` among them:
+ * each is written as an own data property, so it stays data and neither input
+ * can reach `Object.prototype` or replace the result's prototype. Dropping them
+ * instead lost a consumer's `[checkouts.constructor]` table silently the moment
+ * a second file merged.
  * Presence decides, not value: an own key on `override` wins even when it holds
  * `undefined`.
  */
@@ -117,14 +120,14 @@ const mergeRecords = (
 		memo.set(base, byOverride);
 	}
 	byOverride.set(override, result);
-	// `override`'s keys must be filtered too, and copied as data properties. A
-	// bare assignment uses [[Set]] semantics, so an own `__proto__` key on the
-	// higher-priority document would reach `Object.prototype`'s inherited
-	// accessor and reassign `result`'s prototype to attacker-controlled data —
-	// defeating FORBIDDEN and the prototype just installed. `Object.assign` and
-	// `result[k] = v` both do this; `defineProperty` does not.
+	// Every key, `__proto__`, `constructor` and `prototype` included, is kept and
+	// written with `define`, as an own data property. A bare assignment uses
+	// [[Set]] semantics, so an own `__proto__` key would reach
+	// `Object.prototype`'s inherited accessor and reassign `result`'s prototype
+	// to attacker-controlled data. `Object.assign` and `result[k] = v` both do
+	// this; `defineProperty` does not. Reads are own-only (`Object.keys`,
+	// `Object.hasOwn`), so no key resolves to an inherited member either.
 	for (const key of Object.keys(override)) {
-		if (FORBIDDEN.has(key)) continue;
 		const overrideValue = override[key];
 		const baseValue = Object.hasOwn(base, key) ? base[key] : undefined;
 		if (depth < MAX_MERGE_DEPTH && isPlainObject(baseValue) && isPlainObject(overrideValue)) {
@@ -134,7 +137,7 @@ const mergeRecords = (
 		}
 	}
 	for (const key of Object.keys(base)) {
-		if (FORBIDDEN.has(key) || Object.hasOwn(result, key)) continue;
+		if (Object.hasOwn(result, key)) continue;
 		define(result, key, base[key]);
 	}
 	return result;

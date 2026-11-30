@@ -8,6 +8,26 @@
 
 `ConfigSaveError` is now `ConfigWriteError | ConfigDefaultPathMissingError | ConfigFileReadError`, so `save` and `update` can fail with a read error. It arises only under `MergeStrategy.overlay` with `saveTarget` `"source"`, where `save` reads every file the chain finds to learn which file each key lives in; a codec parse failure there arrives as the codec's own error. An exhaustive match over the save errors must handle the new member.
 
+### Merges keep `__proto__`, `constructor` and `prototype` keys
+
+`ConfigMerge.deep`, `MergeStrategy.layeredMerge` and `MergeStrategy.overlay` now keep an own key named `__proto__`, `constructor` or `prototype` like any other key. Before, they dropped it wherever two documents merged, so a `[checkouts.constructor]` table loaded from one file vanished as soon as a second file merged over it. Every key is still written as an own data property, so neither input can reach `Object.prototype` or replace the result's prototype. `ConfigMerge.originOf` now answers `Some` for a path through such a key, and an overlay `save` writes it back to its own file.
+
+Migration: code that relied on the drop, for example to strip those keys from untrusted input, must remove them itself. Test for one with `Object.hasOwn`, never `in` or a truthiness check, which find the inherited member. Do not copy a merge result with `Object.assign` or `target[key] = value`: on an ordinary target that runs the `__proto__` setter.
+
+```ts
+import { ConfigMerge } from "@effected/config-file";
+
+const merged = ConfigMerge.deep(
+  { checkouts: { constructor: { repo: "a/b" } } },
+  { checkouts: { other: { repo: "c/d" } } },
+) as { checkouts: Record<string, unknown> };
+Object.hasOwn(merged.checkouts, "constructor"); // true
+```
+
+### `TomlCodec` refuses a lone surrogate
+
+With the `@effected/toml` release that refuses a lone UTF-16 surrogate, `TomlCodec.stringify` fails with a `ConfigCodecError` (`operation: "stringify"`) whose `cause` is a `TomlStringifyError` with code `LoneSurrogate`, where it used to write U+FFFD. Every write or encode through `TomlCodec` surfaces it. Remove lone surrogates from untrusted strings before saving.
+
 ## Features
 
 ### `MergeStrategy.overlay`
@@ -46,3 +66,7 @@ const project = ConfigResolver.upwardWalk({ filename: "app.toml" });
 const resolvers = [ConfigResolver.localOverlay(project), project];
 const strategy = MergeStrategy.overlay<{ readonly port: number }>({ newKeys: "lowest" });
 ```
+
+## Documentation
+
+- `ConfigValidationError.issue` now says how to report each failure as a path and a message. Narrow it with `SchemaIssue.isIssue` and call core's `SchemaIssue.makeFormatterStandardSchemaV1()(error.issue).issues`, which returns `{ message, path? }` entries. Under `MergeStrategy.overlay` those entries line up with `origins` for a plain field failure.

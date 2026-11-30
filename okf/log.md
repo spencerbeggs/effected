@@ -11,6 +11,9 @@
 * Updated config-file
 * Updated git
 * Updated pnpm
+* Updated @effected/files
+* Updated effected.toml: the build config's tables, defaults and discovery
+* Updated toml
 
 ## 2026-11-29
 

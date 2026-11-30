@@ -575,6 +575,109 @@ export interface GitRemoteLocalOptions {
 	readonly base?: string;
 }
 
+/**
+ * What `GitRemote.credentials` found in a remote address held as text: each
+ * position that can carry a credential, read before any of it is dropped.
+ *
+ * @public
+ */
+export interface GitRemoteCredentials {
+	/**
+	 * The user of a URL or scp form, verbatim (before a URL's password `:`).
+	 * Absent when the address names none. A token used as the user
+	 * (`https://ghp_x@github.com/...`) is here as written.
+	 */
+	readonly user?: string;
+	/**
+	 * Whether `user` is present and may be a secret: `true` for every scheme
+	 * but the ssh family, where the user is a login name (`git@github.com:o/n`,
+	 * `ssh://git@host/...`, `git+ssh://` and `ssh+git://`, the scheme compared
+	 * lowercased). On `https`, `http`, `git`, `file` or any other scheme a user
+	 * is how a token is written into a URL, so it counts.
+	 */
+	readonly userIsSecret: boolean;
+	/**
+	 * Whether a URL form's userinfo holds a `:`, so a password field, however
+	 * short (`https://u:@h/r` counts). `GitRemote.parse` never retains the
+	 * password itself; this is the only place its presence is reported.
+	 */
+	readonly hasPassword: boolean;
+	/** A URL form's query, between `?` and `#` (or the end), without the `?`; absent when there is no `?` before any `#`. */
+	readonly query?: string;
+	/** A URL form's fragment, after the first `#`, without it; absent when there is no `#`. */
+	readonly fragment?: string;
+	/**
+	 * Whether the address holds userinfo-shaped text git does not read as
+	 * userinfo, which `GitRemote.redact` masks anyway: git's reading of
+	 * `u:s3cret@host:repo` as host `u`, a mistyped URL (`https:/u:tok@h/r`,
+	 * `//u:tok@h/r`, `https::tok@h`), or text before a late `://` holding an
+	 * `@` (`u:pw@h://x`).
+	 */
+	readonly strayUserinfo: boolean;
+	/**
+	 * Whether any of the above is set: a secret-capable `user`, a password, a
+	 * query, a fragment, or stray userinfo. The question "may this address be
+	 * committed to a file" answers `false` exactly when this is `true`.
+	 */
+	readonly hasCredential: boolean;
+}
+
+/** The URL schemes whose user is a login name rather than a credential. Compared lowercased. */
+const SSH_SCHEMES: ReadonlySet<string> = new Set(["ssh", "git+ssh", "ssh+git"]);
+
+/** The query and fragment of a URL form's path: a `?` after the first `#` is part of the fragment. */
+const queryAndFragment = (path: string): { readonly query?: string; readonly fragment?: string } => {
+	const hash = path.indexOf("#");
+	const question = path.indexOf("?");
+	const hasQuery = question !== -1 && (hash === -1 || question < hash);
+	return {
+		...(hasQuery && { query: path.slice(question + 1, hash === -1 ? undefined : hash) }),
+		...(hash !== -1 && { fragment: path.slice(hash + 1) }),
+	};
+};
+
+/** The credentials of one address that is not a transport form, from its raw text and its parse. */
+const addressCredentials = (
+	raw: string,
+	address: GitRemoteUrl | GitRemoteScp | GitRemotePath,
+	separated: boolean,
+): GitRemoteCredentials => {
+	let user: string | undefined;
+	let userIsSecret = false;
+	let hasPassword = false;
+	let strayUserinfo: boolean;
+	let extra: { readonly query?: string; readonly fragment?: string } = {};
+	switch (address._tag) {
+		case "GitRemoteUrl": {
+			user = address.user;
+			userIsSecret = user !== undefined && !SSH_SCHEMES.has(address.scheme.toLowerCase());
+			// The parse split userinfo at the LAST `@` after `://`; its first `:` starts the dropped password.
+			const rest = raw.slice(raw.indexOf("://") + 3);
+			const at = rest.lastIndexOf("@");
+			hasPassword = at !== -1 && rest.slice(0, at).includes(":");
+			strayUserinfo = address.scheme.includes("@");
+			extra = queryAndFragment(address.path);
+			break;
+		}
+		case "GitRemoteScp":
+		case "GitRemotePath": {
+			user = address._tag === "GitRemoteScp" ? address.user : undefined;
+			// The same form-independent backstop `redact` applies, a transport's `::` standing in for the `:`.
+			strayUserinfo = separated ? maskUserinfoAnywhere(`:${raw}`) !== `:${raw}` : maskUserinfoAnywhere(raw) !== raw;
+			break;
+		}
+	}
+	return {
+		...(user !== undefined && { user }),
+		userIsSecret,
+		hasPassword,
+		...extra,
+		strayUserinfo,
+		hasCredential:
+			userIsSecret || hasPassword || extra.query !== undefined || extra.fragment !== undefined || strayUserinfo,
+	};
+};
+
 /** Whether `char` is one hexadecimal digit. */
 const isHexDigit = (char: string | undefined): boolean =>
 	char !== undefined && ((char >= "0" && char <= "9") || (char >= "a" && char <= "f") || (char >= "A" && char <= "F"));
@@ -1089,6 +1192,98 @@ export class GitRemote {
 			? schemelessIdentity(text, options)
 			: GitRemote.identity(form.value, options);
 	}
+
+	/**
+	 * Every position of a remote address, held as text, that can carry a
+	 * credential, as a {@link GitRemoteCredentials}: the user and whether it
+	 * may be a secret for the scheme, whether a password is present (which
+	 * {@link GitRemote.parse} drops), a URL's query and fragment, and
+	 * userinfo-shaped text git does not read as userinfo. `hasCredential` sums
+	 * them up.
+	 *
+	 * @remarks
+	 * Text, not a parsed form, because the form has already lost the password.
+	 * Pure and total: blank text carries nothing. The input is not trimmed, as
+	 * for `parse`. A transport form answers for its address.
+	 *
+	 * The ssh-family rule exists because `git@github.com:o/n` is how every ssh
+	 * remote is written: refusing it as a credential would refuse every ssh
+	 * address. A password on an ssh URL still counts. An scp or path form has
+	 * no query or fragment: git reads `?` and `#` there literally.
+	 *
+	 * The check a tool needs before committing a remote to a file is
+	 * `hasCredential`; comparing `format(parse(text))` with the text catches a
+	 * password only.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRemote } from "@effected/git";
+	 *
+	 * console.log(GitRemote.credentials("git@github.com:o/n.git").hasCredential);
+	 * // => false
+	 * console.log(GitRemote.credentials("https://x-access-token:ghs_1@github.com/o/n").hasPassword);
+	 * // => true
+	 * console.log(GitRemote.credentials("https://github.com/o/n.git?token=abc").query);
+	 * // => token=abc
+	 * ```
+	 */
+	static credentials(text: string): GitRemoteCredentials {
+		const form = GitRemote.parse(text);
+		if (Option.isNone(form)) {
+			return { userIsSecret: false, hasPassword: false, strayUserinfo: false, hasCredential: false };
+		}
+		const remote = form.value;
+		return remote._tag === "GitRemoteTransport"
+			? addressCredentials(text.slice(remote.transport.length + 2), remote.address, true)
+			: addressCredentials(text, remote, false);
+	}
+
+	/**
+	 * Whether two remote addresses, held as text, name one repository: both
+	 * have a {@link GitRemote.parseIdentity} under `options` and the two keys
+	 * are equal. `https://h/o/n`, `https://h/o/n.git`, `git@h:o/n` and
+	 * `ssh://git@h:2222/o/n/` are one repository; with
+	 * `defaultHost: "github.com"`, so is the shorthand `o/n` of
+	 * `git@github.com:o/n`.
+	 *
+	 * @remarks
+	 * The text counterpart of {@link GitRemote.equals}, for a rule such as
+	 * "origin must be the configured repository", where the configured value is
+	 * text and may be shorthand. Every rule of `parseIdentity` applies to both
+	 * sides under the same `options`: the host lowercased, `www.` dropped
+	 * before a known forge, the path folded on `github.com`, `gitlab.com` and
+	 * `bitbucket.org`, the port and user dropped, and `strict` refusing
+	 * decorated text.
+	 *
+	 * A local remote (a path, a `file://` URL, `../r.git`) has no identity, so
+	 * it is the same as nothing, itself included: whether two local paths name
+	 * one directory needs the filesystem, and is {@link GitRemote.sameLocal}'s
+	 * question. Text that is blank, or shorthand with no `defaultHost`, is the
+	 * same as nothing too.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitRemote } from "@effected/git";
+	 *
+	 * console.log(GitRemote.sameRepository("https://github.com/o/n", "git@github.com:O/N.git"));
+	 * // => true
+	 * console.log(GitRemote.sameRepository("o/n", "https://github.com/o/n.git", { defaultHost: "github.com" }));
+	 * // => true
+	 * console.log(GitRemote.sameRepository("/srv/r.git", "/srv/r.git"));
+	 * // => false
+	 * ```
+	 */
+	static readonly sameRepository: {
+		(that: string, options?: GitRemoteParseIdentityOptions): (self: string) => boolean;
+		(self: string, that: string, options?: GitRemoteParseIdentityOptions): boolean;
+	} = dual(
+		(args) => typeof args[1] === "string",
+		(self: string, that: string, options?: GitRemoteParseIdentityOptions): boolean => {
+			const left = GitRemote.parseIdentity(self, options);
+			const right = GitRemote.parseIdentity(that, options);
+			return Option.isSome(left) && Option.isSome(right) && left.value === right.value;
+		},
+	);
 
 	/**
 	 * Whether two remotes name one repository: both have a

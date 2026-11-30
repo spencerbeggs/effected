@@ -250,6 +250,44 @@ describe("GitFixture.layer (real git)", () => {
 	);
 });
 
+describe("GitFixture's transport allow-list (real git)", () => {
+	// A closed loopback port: nothing answers, nothing leaves the machine either way.
+	const closed = "http://127.0.0.1:9/x.git";
+
+	const work = Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const dir = yield* tempDir;
+		yield* GitFixture.git(dir, ["init", "-q", "work"]);
+		return path.join(dir, "work");
+	});
+
+	it.effect("under GitFixture.layer an http remote is refused before any connection", () =>
+		Effect.gen(function* () {
+			const repo = yield* work;
+			const error = yield* Effect.flip(Effect.flatMap(Git, (git) => git.lsRemote(repo, closed)));
+			assert.strictEqual(error._tag, "GitCommandError");
+			assert.include(error._tag === "GitCommandError" ? error.stderr : "", "transport 'http' not allowed");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect('control: runOptionsWith({ allowProtocol: "any" }) lets git try, and the closed port refuses', () =>
+		Effect.gen(function* () {
+			const repo = yield* Effect.provide(work, FixtureLayer);
+			const error = yield* Effect.flip(Effect.flatMap(Git, (git) => git.lsRemote(repo, closed)));
+			assert.strictEqual(error._tag, "GitCommandError");
+			if (error._tag !== "GitCommandError") return;
+			assert.notInclude(error.stderr, "not allowed");
+			assert.strictEqual(error.access, "unreachable");
+		}).pipe(
+			Effect.provide(
+				Layer.mergeAll(Git.layer, Git.layerRunOptions(GitFixture.runOptionsWith({ allowProtocol: "any" }))).pipe(
+					Layer.provideMerge(NodeServices.layer),
+				),
+			),
+		),
+	);
+});
+
 describe("GitFixture.recordSpawns (real git)", () => {
 	/** A checkout of a seeded remote, its path. */
 	const checkout = Effect.gen(function* () {
@@ -330,6 +368,55 @@ describe("GitFixture.recordSpawns (real git)", () => {
 			const [, spawns] = yield* GitFixture.recordSpawns(Effect.flatMap(Git, (git) => git.lsFiles(repo)));
 			assert.lengthOf(spawns, 1);
 			assert.isFalse(spawns[0]?.child);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+	it.effect("a Git member's own spawn carries the cwd it was given and the command it ran", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const repo = yield* checkout;
+			const sub = path.join(repo, "sub");
+			yield* fs.makeDirectory(sub);
+			const [, spawns] = yield* GitFixture.recordSpawns(
+				Effect.flatMap(Git, (git) => Effect.zip(git.lsFiles(sub), git.lsFiles(repo), { concurrent: true })),
+				{ config: ["core.fsmonitor"] },
+			);
+			const own = spawns.filter((spawn) => !spawn.child);
+			assert.lengthOf(own, 2);
+			// Concurrent spawns, so no order is assumed: each is attributed by its own marker, not by position.
+			assert.sameMembers(
+				own.map((spawn) => spawn.cwd),
+				[sub, repo],
+			);
+			for (const spawn of own) {
+				assert.strictEqual(spawn.command, spawn.argv[0]);
+				// The attribution marker is the recorder's own, never reported as config.
+				assert.isFalse(spawn.config.some((entry) => entry.key.startsWith("EFFECTED_")));
+			}
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("git's own children carry the directory git started them in", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const lib = yield* GitFixture.makeRemote(dir, { "lib.txt": "lib\n" }, { name: "lib" });
+			yield* GitFixture.git(dir, ["init", "-q", "super"]);
+			const root = path.join(dir, "super");
+			const [, spawns] = yield* GitFixture.recordSpawns(
+				Effect.flatMap(Git, (git) => git.submoduleAdd(root, { url: lib.url, path: "vendor/lib" })),
+			);
+			const own = spawns.filter((spawn) => !spawn.child);
+			assert.isTrue(own.every((spawn) => spawn.cwd === root));
+			// The submodule's checkout runs inside it (trace2's `cd` on the child_start), relative to the parent's
+			// worktree, which git reports as a real path.
+			const fs = yield* FileSystem.FileSystem;
+			const real = yield* fs.realPath(root);
+			const checkoutChild = spawns.find((spawn) => spawn.child && spawn.argv.includes("checkout"));
+			assert.isDefined(checkoutChild);
+			assert.strictEqual(checkoutChild?.cwd, path.join(real, "vendor/lib"));
+			// Every child is somewhere: none is reported with an empty directory.
+			for (const spawn of spawns) assert.isAbove(spawn.cwd.length, 0, spawn.argv.join(" "));
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });

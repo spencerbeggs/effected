@@ -9,11 +9,11 @@ tags:
   - architecture
   - security
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-11-30T00:12:25Z
+  by: "okfit/claude-code"
+  at: 2026-11-30T03:44:21Z
 x-okfit-integrity:
   generated:
-    body: d8dbfa33979d2b11
+    body: 6e886a95cde673eb
 ---
 
 # git
@@ -642,10 +642,14 @@ rewrites the boundary. `sparseCheckoutList(cwd)` answers a
 `SparseCheckoutState { enabled, cone, patterns }`, reading git's exit 128
 `this worktree is not sparse` as `enabled: false` through the
 `"sparseList"` kind, and `core.sparseCheckoutCone` (unset is cone) for
-`cone`. In cone mode `patterns` is canonical: each directory with its
-trailing `/` stripped, empty entries dropped, deduplicated and sorted, so two
-checkouts with one selection compare equal whatever order `sparseCheckoutSet`
-was given; a non-cone list stays in file order, where order is meaning. Right after `clone --sparse` it answers `{ enabled: true, cone: true,
+`cone`. In cone mode `patterns` is canonical, by the public
+`SparseCheckoutState.canonicalCone(dirs)`: each directory with its trailing
+`/` stripped, empty entries dropped, deduplicated, every directory inside
+another listed one dropped (`a/b` under `a`, while `ab` is not inside `a`), and
+sorted by UTF-16 code unit. git applies the same reduction (`set --cone a/b a
+c/ d/e ab` lists `a`, `ab`, `c`, `d/e`), so a caller canonicalises the list it
+is about to set with the same static and compares element by element to tell
+a reapply that changes nothing, whatever order `sparseCheckoutSet` was given; a non-cone list stays in file order, where order is meaning. Right after `clone --sparse` it answers `{ enabled: true, cone: true,
 patterns: [] }`: cone mode with no directory, the root files only. `sparseCheckoutSet` answers a `SparseCheckoutSetResult {
 leftBehind, untrackedDirectories }`, read off the exit-0 warnings git
 prints instead of refusing (the `"sparseSet"` kind, the one place a
@@ -787,15 +791,27 @@ configuration fault the caller must see, where a consumer reading
 `"unreachable"` as "unavailable, carry on" would hide it (pinned per phrase
 in the mock-spawner suite).
 
+The rows read **every line of stderr on its own**, not the stream as a whole
+nor its last line: git prints its generic trailers last (`Could not read from
+remote repository` after an ssh failure, `fatal: clone of '<url>' into
+submodule path '<path>' failed` after a submodule clone), which no row matches.
+When lines read differently, the most specific cause wins: authentication,
+then unreachable, then not-found.
+
 **`GitCommandError.refusal`** is a getter, not a field: git's own refusal
 line, read from the stored (already masked) `stderr` at read time, so it adds
-nothing to the encoded error. It is the last line that begins `fatal:`,
-`error:` or `ssh:`, prefix kept, or `undefined` when none does (a timeout, a
-spawn failure, a pre-spawn refusal). The two transport trailers git prints
-after every failed conversation with a remote (`fatal: Could not read from
-remote repository.`, `fatal: the remote end hung up unexpectedly`) are passed
-over when an earlier line qualifies, so the cause is the answer; a `remote:`
-line, the server's own text, is never picked.
+nothing to the encoded error. With `access` set it is the line that drove that
+reading: the first `fatal:`, `error:` or `ssh:` line that reads as it, else the
+first line of any shape that does (OpenSSH's unprefixed `git@host: Permission
+denied (publickey).`, GitHub's `ERROR: Repository not found.`, a `remote:`
+line), so it always names the access cause. Otherwise it is the last line that
+begins `fatal:`, `error:` or `ssh:`, prefix kept, passing over the trailers
+when an earlier line qualifies: the two transport trailers (`fatal: Could not
+read from remote repository.`, `fatal: the remote end hung up unexpectedly`)
+and the submodule clone's `fatal: clone of '<url>' into submodule path
+'<path>' failed`; a trailer alone is still the answer, and under this rule a
+`remote:` line is never picked. It is `undefined` when no line qualifies (a
+timeout, a spawn failure, a pre-spawn refusal).
 
 ### The parsed models
 
@@ -907,6 +923,26 @@ without touching the filesystem; it compares directories, not repositories
 `PlatformError` of a resolution that fails for any reason but `NotFound`.
 `GitRemote.equals` answers `false` for every local remote, and points at
 `sameLocal`; `GitRemoteLocalOptions` is its options type.
+**`GitRemote.sameRepository(self, that, options?)`** (dual) is the text
+counterpart of `equals`: both sides have a `parseIdentity` under the same
+`GitRemoteParseIdentityOptions` and the keys are equal, so `o/n` with
+`defaultHost: "github.com"` matches `git@github.com:o/n`. It serves rules such
+as "origin must be the configured repository", where the configured value is
+text and may be shorthand. A local remote has no identity and matches nothing,
+itself included; that question is `sameLocal`'s.
+**`GitRemote.credentials(text)`** answers a `GitRemoteCredentials { user?,
+userIsSecret, hasPassword, query?, fragment?, strayUserinfo, hasCredential }`
+read from the text before any of it is dropped, since a parsed form has
+already lost the password. `userIsSecret` is false only on the ssh family
+(`ssh`, `git+ssh`, `ssh+git`, and the scp form), where the user is a login
+name; every other scheme writes a token as the user. `hasPassword` is a `:` in
+a URL's userinfo, however short. `query` and `fragment` are a URL form's
+(git reads `?` and `#` literally in scp and path forms). `strayUserinfo` is
+userinfo-shaped text git does not read as userinfo but `redact` masks anyway
+(`u:s3cret@host:repo`, `https:/u:tok@h/r`, text before a late `://`).
+`hasCredential` is any of them, and is the check a tool runs before committing
+a remote to a file: comparing `format(parse(text))` with the text catches a
+password only. Pure and total; a transport form answers for its address.
 **`GitRemote.repositoryPath(remote)`** strips a URL's leading `/`, one
 trailing `/` and one trailing `.git` (`o/n` for both
 `https://github.com/o/n.git/` and `git@host:o/n.git`); it is a display and
@@ -1139,7 +1175,15 @@ proxies cleared, an ssh with `-F /dev/null` in batch mode, and
 `protocol.file.allow=always` with the other fixture config carried as
 `GIT_CONFIG_COUNT` entries, the route that reaches a submodule add's
 internal clone where a superproject's own config does not (the gotcha
-above). `GitFixture.layer` is `Git.layerRunOptions` over that environment,
+above), and `GIT_ALLOW_PROTOCOL=file`, which git reads before any
+`protocol.<name>.allow`: a remote a test derives by mistake (a bare
+`owner/name` the code under test expands to `https://github.com/...`) fails
+`transport 'https' not allowed` instead of reaching a real host.
+`GitFixture.runOptionsWith({ allowProtocol })` (`GitFixtureOptions`) widens it
+for the one suite that speaks to a loopback server: a list of transports
+(`["file", "http"]`), or `"any"`, which sets none and unsets an inherited one,
+so git's own `protocol.<name>.allow` rules apply; an empty entry or one holding
+`:` or whitespace throws a `RangeError`, a wiring mistake. `GitFixture.layer` is `Git.layerRunOptions` over that environment,
 the way a test hands it to `Git.layer`. `GitFixture.makeRemote(dir, files,
 { name })` seeds `<dir>/<name>.git` over `file://` and returns its `url`,
 `path`, `seedHead`, `head(branch)` and a serialized `push(files, message,
@@ -1157,7 +1201,16 @@ fails without the removal.
 effect's `Git` members spawn by setting `GIT_TRACE2_EVENT` to a temporary
 file through `Git.withRunOptions` (so it composes with `GitFixture.layer`
 and any inner run options, `untrusted` included), then parses the trace2
-`start` events into `{ argv, child, config }` in start order. `child` is a
+`start` events into `{ argv, child, config, cwd, command }` in start order.
+`cwd` is exact for a `Git` member's own spawn: under the recorder each spawn
+carries its `cwd` in a private variable (`internal/spawnTrace.ts`, turned on
+only by a `Context.Reference` the recorder sets) that `GIT_TRACE2_ENV_VARS`
+writes into its trace. A child's `cwd` is derived best-effort: the parent's
+worktree from `def_repo` (git moves there and reports a real path, so `/var`
+reads `/private/var` on macOS), else the parent's own directory, joined
+textually with the `cd` of the matching `child_start`; a child started through
+a shell or a non-git program is reported where that program started. `command`
+is `cmd_path`'s executable where the build reports one, else `argv[0]`. `child` is a
 sid holding `/` (git's own children, which get `-c` through
 `GIT_CONFIG_PARAMETERS` and show none in argv); the recorder unsets an
 inherited `GIT_TRACE2_PARENT_SID` so a suite run from a hook does not mark

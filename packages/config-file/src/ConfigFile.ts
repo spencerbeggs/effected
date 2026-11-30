@@ -138,7 +138,19 @@ export class ConfigIssueOrigin extends Schema.Class<ConfigIssueOrigin>("ConfigIs
 export class ConfigValidationError extends Schema.TaggedError<ConfigValidationError>()("ConfigValidationError", {
 	/** The offending file, absent when `validate` was called on an in-memory value. */
 	path: Schema.Option(Schema.String),
-	/** The structured schema issue. Never a string. */
+	/**
+	 * The structured schema issue. Never a string.
+	 *
+	 * @remarks
+	 * Typed `unknown`, because a caller's `validate` may put any value here; a
+	 * decode or encode failure always puts core's `SchemaIssue.Issue`. To report
+	 * each failure as `{ path, message }` (`--branch: not a valid branch name`),
+	 * narrow with `SchemaIssue.isIssue` and run core's Standard Schema
+	 * formatter, never a regex over `message`:
+	 * `SchemaIssue.makeFormatterStandardSchemaV1()(error.issue).issues`. Each
+	 * entry's `path` is the document path, and under `MergeStrategy.overlay` the
+	 * entries line up with `origins` for a plain field failure.
+	 */
 	issue: Schema.Defect(),
 	/**
 	 * Under `MergeStrategy.overlay`, the file each issue's value came from, one

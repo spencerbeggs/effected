@@ -812,3 +812,101 @@ describe("GitRemote.parseIdentity", () => {
 		}
 	});
 });
+
+describe("GitRemote.credentials", () => {
+	const none = {
+		userIsSecret: false,
+		hasPassword: false,
+		strayUserinfo: false,
+		hasCredential: false,
+	};
+
+	it("a clean remote carries none, in every form", () => {
+		for (const text of ["https://github.com/o/n.git", "/srv/r.git", "owner/name", "file:///srv/r", ""]) {
+			assert.deepStrictEqual(GitRemote.credentials(text), none, text);
+		}
+	});
+
+	it("an ssh-family user is a login, not a secret; any other user is", () => {
+		for (const text of ["git@github.com:o/n.git", "ssh://git@h/o/n", "git+ssh://git@h/o/n", "ssh+git://git@h/o/n"]) {
+			assert.deepStrictEqual(GitRemote.credentials(text), { ...none, user: "git" }, text);
+		}
+		assert.deepStrictEqual(GitRemote.credentials("https://ghp_x@github.com/o/n"), {
+			...none,
+			user: "ghp_x",
+			userIsSecret: true,
+			hasCredential: true,
+		});
+		// Compared case-insensitively, as git reads the scheme.
+		assert.isFalse(GitRemote.credentials("SSH://git@h/o/n").userIsSecret);
+		assert.isTrue(GitRemote.credentials("git://u@h/o/n").userIsSecret);
+	});
+
+	it("reports a password the parsed form drops, on any scheme, behind a transport too", () => {
+		assert.deepStrictEqual(GitRemote.credentials("ssh://git:pw@h/o/n"), {
+			...none,
+			user: "git",
+			hasPassword: true,
+			hasCredential: true,
+		});
+		const https = GitRemote.credentials("https://u:t@ken@github.com/o/n");
+		assert.strictEqual(https.user, "u");
+		assert.isTrue(https.hasPassword);
+		assert.isTrue(GitRemote.credentials("persistent::https://u:pw@h/r").hasPassword);
+		// An empty password is still a password field.
+		assert.isTrue(GitRemote.credentials("https://u:@h/r").hasPassword);
+	});
+
+	it("reports a URL's query and fragment, a `?` after `#` belonging to the fragment", () => {
+		assert.deepStrictEqual(GitRemote.credentials("https://h/o/n.git?token=abc#frag"), {
+			...none,
+			query: "token=abc",
+			fragment: "frag",
+			hasCredential: true,
+		});
+		const late = GitRemote.credentials("https://h/o/n#a?b");
+		assert.isUndefined(late.query);
+		assert.strictEqual(late.fragment, "a?b");
+		assert.strictEqual(GitRemote.credentials("https://h/o/n?").query, "");
+		// git reads `?` and `#` literally in an scp or path form: no query there.
+		assert.deepStrictEqual(GitRemote.credentials("git@h:o/n?x#y"), { ...none, user: "git" });
+	});
+
+	it("reports userinfo-shaped text git does not read as userinfo", () => {
+		for (const text of ["u:s3cret@host:repo", "https:/u:tok@h/r", "//u:tok@h/r", "https::tok@h", "u:pw@h://x"]) {
+			const found = GitRemote.credentials(text);
+			assert.isTrue(found.strayUserinfo, text);
+			assert.isTrue(found.hasCredential, text);
+		}
+	});
+});
+
+describe("GitRemote.sameRepository", () => {
+	it("treats the https, .git and scp spellings of one repository as one", () => {
+		const forms = [
+			"https://h.example/o/n",
+			"https://h.example/o/n.git",
+			"git@h.example:o/n",
+			"ssh://git@h.example:2222/o/n/",
+		];
+		for (const a of forms) for (const b of forms) assert.isTrue(GitRemote.sameRepository(a, b), `${a} ~ ${b}`);
+		assert.isFalse(GitRemote.sameRepository("https://h.example/o/n", "https://h.example/o/m"));
+		assert.isFalse(GitRemote.sameRepository("https://h.example/o/n", "https://other.example/o/n"));
+	});
+
+	it("reads shorthand on the defaultHost, and is data-last too", () => {
+		assert.isTrue(
+			GitRemote.sameRepository("Owner/Name", "git@github.com:owner/name.git", { defaultHost: "github.com" }),
+		);
+		assert.isFalse(GitRemote.sameRepository("owner/name", "git@github.com:owner/name.git"));
+		assert.isTrue(GitRemote.sameRepository("https://github.com/o/n")("git@github.com:O/N.git"));
+		assert.isTrue(GitRemote.sameRepository("git@github.com:o/n", { defaultHost: "github.com" })("o/n"));
+	});
+
+	it("a local remote is the same as nothing, not even itself: that is sameLocal's question", () => {
+		for (const local of ["/srv/r.git", "file:///srv/r.git", "../r.git"]) {
+			assert.isFalse(GitRemote.sameRepository(local, local), local);
+		}
+		assert.isFalse(GitRemote.sameRepository("", ""));
+	});
+});

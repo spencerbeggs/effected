@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T00:12:25Z
+  at: 2026-11-30T03:44:21Z
 x-okfit-integrity:
   generated:
-    body: 59654ee5e1068844
+    body: a29b230933af1cd6
   verified:
     by: human:spencer
     at: 2026-10-29T00:43:21Z
@@ -119,6 +119,22 @@ The stderr matching itself is unanchored substring matching against
 name that literally contains one of these phrases could theoretically
 misclassify, and anchoring is deferred until a real collision is
 observed.
+
+The access rows (`GitCommandError.access`) are matched **line by line**,
+never against the stream as a whole or its last line, because git prints
+its generic trailers after the line that says why: `Could not read from
+remote repository` after an ssh failure, `fatal: clone of '<url>' into
+submodule path '<path>' failed` after a submodule clone. When two lines read
+as different refusals, precedence decides: `authentication`, then
+`unreachable`, then `not-found`, the most specific cause first.
+`GitCommandError.refusal` is derived from the same reading at read time, so
+it can never disagree with `access`: with `access` set it is the first
+`fatal:`, `error:` or `ssh:` line that reads as that refusal, else the first
+line of any shape that does; otherwise it is the last such prefixed line that
+is not a transport or submodule-clone trailer, or a trailer when nothing else
+qualifies. `refusal` runs the same per-line matcher (`accessOfLine` in
+`Git.ts`) over the stored, already-masked `stderr`, so it adds no second
+interpretation of git's output and never sees an unmasked credential.
 
 ## Alternatives rejected
 

@@ -31,10 +31,10 @@ sources:
     resource: ../../packages/bundler/lib/configs/schemastore.config.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-11-29T20:18:14Z
+  at: 2026-11-30T03:44:21Z
 x-okfit-integrity:
   generated:
-    body: 4beaf17b73f26ae8
+    body: 75fc268efe5ed156
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -60,7 +60,7 @@ The merge runs on the raw documents before any decoding, so a default can never 
 
 - **Two tables merge per key.**
 - **An array or a scalar replaces whatever the root had, whole.** A package's `externals` does not add to the root's.
-- `__proto__`, `constructor` and `prototype` keys are dropped.
+- `__proto__`, `constructor` and `prototype` keys are kept as inert own data properties, never reaching a prototype. None is a config key, so the strict decode below refuses one as an unknown key.
 
 A table the root writes reaches every package under it, `[action]` included, and that makes each of them an action to `effected action build`.
 

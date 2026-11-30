@@ -103,12 +103,15 @@ describe("ConfigMerge.originOf", () => {
 			}),
 		);
 
-		it.effect("merged with another file's table is dropped by the merge, so it names no file", () =>
+		it.effect("merged with another file's table is kept by the merge, so it names the file that holds it", () =>
 			Effect.gen(function* () {
 				const documents = [yield* parse(proto), yield* parse(committed)];
 				const merged = mergeDocuments(documents) as { checkouts: object };
-				assert.isFalse(Object.hasOwn(merged.checkouts, "__proto__"));
-				assert.deepStrictEqual(ConfigMerge.originOf(documents, ["checkouts", "__proto__", "repo"]), Option.none());
+				assert.isTrue(Object.hasOwn(merged.checkouts, "__proto__"));
+				assert.strictEqual(Object.getPrototypeOf(merged.checkouts), Object.prototype);
+				assert.deepStrictEqual(ConfigMerge.originOf(documents, ["checkouts", "__proto__", "repo"]), Option.some(0));
+				assert.deepStrictEqual(ConfigMerge.originOf(documents, ["checkouts", "shared", "repo"]), Option.some(1));
+				assert.isUndefined(({} as Record<string, unknown>).repo);
 			}),
 		);
 
@@ -126,6 +129,50 @@ describe("ConfigMerge.originOf", () => {
 				);
 			}),
 		);
+	});
+
+	describe("a table named for an Object.prototype member survives a merge of two files", () => {
+		const names = ["constructor", "prototype", "__proto__", "toString", "valueOf", "hasOwnProperty"] as const;
+		const withTable = (name: string) => `[checkouts.${JSON.stringify(name)}]\nrepo = "x/y"\npath = "p"\n`;
+
+		for (const name of names) {
+			it.effect(`[checkouts.${name}] under overlay, beside a second file`, () =>
+				Effect.gen(function* () {
+					const { value, sources } = yield* readAll({
+						[BASE]: withTable(name),
+						[LOCAL]: `[checkouts.other]\nrepo = "c/d"\npath = "q"\n`,
+					});
+					assert.isTrue(Object.hasOwn(value.checkouts, name), name);
+					const entry = Object.getOwnPropertyDescriptor(value.checkouts, name)?.value as Record<string, unknown>;
+					assert.deepStrictEqual({ ...entry }, { repo: "x/y", path: "p" });
+					assert.strictEqual(Object.getPrototypeOf(value.checkouts), Object.prototype);
+					const documents = sources.map((s) => s.document);
+					assert.deepStrictEqual(ConfigMerge.originOf(documents, ["checkouts", name, "repo"]), Option.some(1));
+					assert.isUndefined(({} as Record<string, unknown>).repo);
+				}),
+			);
+
+			it.effect(`[checkouts.${name}] under layeredMerge, narrowed by a second file`, () =>
+				Effect.gen(function* () {
+					const { value } = yield* ConfigFile.readAll([LOCAL, BASE], {
+						schema: Okfit,
+						codec: TomlCodec,
+						strategy: MergeStrategy.layeredMerge<Okfit>(),
+					}).pipe(
+						Effect.provide(
+							platform({
+								[BASE]: withTable(name),
+								[LOCAL]: `${withTable(name).replace('repo = "x/y"', 'repo = "a/b"')}access = "read"\n`,
+							}),
+						),
+					);
+					const entry = Object.getOwnPropertyDescriptor(value.checkouts, name)?.value as Record<string, unknown>;
+					assert.deepStrictEqual({ ...entry }, { repo: "a/b", path: "p", access: "read" });
+					assert.strictEqual(Object.getPrototypeOf(value.checkouts), Object.prototype);
+					assert.isUndefined(({} as Record<string, unknown>).access);
+				}),
+			);
+		}
 	});
 
 	it("a top-level array in a middle file shadows every file below it", () => {

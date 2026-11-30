@@ -25,8 +25,12 @@ export { AtomicDirectory, AtomicDirectoryError, type AtomicDirectoryFiles } from
 export {
 	AtomicFile,
 	type AtomicFileAbsent,
+	AtomicFileChangedError,
 	type AtomicFileConfineOptions,
 	type AtomicFileConfinement,
+	AtomicFileGoneError,
+	type AtomicFileLockOptions,
+	AtomicFileLockedError,
 	type AtomicFileOptions,
 	type AtomicFileParentsOptions,
 	type AtomicFileReadOptions,
@@ -34,4 +38,6 @@ export {
 	type AtomicFileReadableOptions,
 	type AtomicFileRefusalReason,
 	type AtomicFileText,
+	type AtomicFileUpdateError,
+	type AtomicFileUpdateOptions,
 } from "./AtomicFile.js";

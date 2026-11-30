@@ -111,10 +111,10 @@ GitRemote.parseIdentity("https://github.com/owner/name/", { strict: true });
 - `clone(cwd, { url, directory, depth?, branch?, noCheckout?, sparse?, filter? })`.
 - `aheadBehind(cwd, left, right)`, answering an `AheadBehind` with `ahead` and `behind` counts.
 - `infoExcludeList(cwd)` and `infoExcludeAdd(cwd, pattern)` read and extend the checkout's `info/exclude`, resolving the file correctly in a linked worktree or a submodule. The add is idempotent, answers whether it wrote the line, and replaces the file atomically through `@effected/files`.
-- `sparseCheckoutList(cwd)`, answering a `SparseCheckoutState`. Sparse checkout off is `{ enabled: false, cone: false, patterns: [] }`, not a failure. In cone mode `patterns` is canonical: trailing `/` stripped, deduplicated and sorted, so two selections compare directly. Right after a sparse `clone` it is `{ enabled: true, cone: true, patterns: [] }`, which means the files at the root only.
+- `sparseCheckoutList(cwd)`, answering a `SparseCheckoutState`. Sparse checkout off is `{ enabled: false, cone: false, patterns: [] }`, not a failure. In cone mode `patterns` is canonical: trailing `/` stripped, duplicates and directories inside another listed one dropped, and sorted, as git itself reduces the list. `SparseCheckoutState.canonicalCone(dirs)` gives the same form for a list you are about to set, so comparing the two element by element tells whether a reapply would change anything. Right after a sparse `clone` it is `{ enabled: true, cone: true, patterns: [] }`, which means the files at the root only.
 - `submoduleAdd` takes `branch` and `name` options.
 
-The network members (`clone`, `fetch`, `lsRemote`, `submoduleAdd` and the rest) classify an authentication, not-found or unreachable failure as `GitCommandError.access` (`"authentication"`, `"not-found"` or `"unreachable"`), and none of them prompt for credentials. An HTTP 403 counts as `"authentication"`, like a 401. A TLS failure (a broken certificate or an intercepting proxy) carries no `access`, so it stays a visible error rather than reading as an offline remote.
+The network members (`clone`, `fetch`, `lsRemote`, `submoduleAdd` and the rest) classify an authentication, not-found or unreachable failure as `GitCommandError.access` (`"authentication"`, `"not-found"` or `"unreachable"`), and none of them prompt for credentials. An HTTP 403 counts as `"authentication"`, like a 401. A TLS failure (a broken certificate or an intercepting proxy) carries no `access`, so it stays a visible error rather than reading as an offline remote. Every line of stderr is read on its own, so a cause counts wherever git printed it; when lines disagree, `"authentication"` wins over `"unreachable"`, which wins over `"not-found"`.
 
 ```ts
 import { Git } from "@effected/git";
@@ -206,7 +206,21 @@ const Branch = Schema.String.annotate({ title: "Branch", examples: ["main"] }).c
 
 ### A local-remote test fixture
 
-The new `@effected/git/testing` entrypoint exports `GitFixture`, an isolated git environment (no global or system config, no prompts, pinned identity and dates) with a layer that hands it to `Git`, and `GitFixture.makeRemote`, a seeded bare repository reached over `file://`. A push that would commit nothing fails `GitFixtureError` with code `"empty-commit"`, naming the branch in its message and its `branch` field. It keeps test code out of a runtime import graph.
+The new `@effected/git/testing` entrypoint exports `GitFixture`, an isolated git environment (no global or system config, no prompts, pinned identity and dates, and only the `file` transport allowed, so a test never reaches the network) with a layer that hands it to `Git`, and `GitFixture.makeRemote`, a seeded bare repository reached over `file://`. A push that would commit nothing fails `GitFixtureError` with code `"empty-commit"`, naming the branch in its message and its `branch` field. It keeps test code out of a runtime import graph.
+
+A remote the code under test derives by mistake, such as a bare `owner/name` expanded to `https://github.com/owner/name`, fails with `transport 'https' not allowed` instead of cloning from a real host. A suite that talks to a loopback server widens the list with `GitFixture.runOptionsWith({ allowProtocol })` (`GitFixtureOptions`): a list of transports, or `"any"` to leave git's own rules in force.
+
+```ts
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Git } from "@effected/git";
+import { GitFixture } from "@effected/git/testing";
+import { Layer } from "effect";
+
+const HttpLayer = Layer.mergeAll(
+  Git.layer,
+  Git.layerRunOptions(GitFixture.runOptionsWith({ allowProtocol: ["file", "http"] })),
+).pipe(Layer.provideMerge(NodeServices.layer));
+```
 
 `GitFixture.recorder()` records `Git` member calls, for "member X was not called" assertions. `wrap(git)` wraps a service, and `layer` wraps the `Git` it is given. Provide the layer at the outermost composition: a nested `Effect.provide` of a layer that depends on `Git` reuses the already-built instance, and records nothing.
 
@@ -221,7 +235,7 @@ const TestGit = recorder.layer.pipe(Layer.provide(Git.layer));
 recorder.called("sparseCheckoutSet"); // false when the selection was unchanged
 ```
 
-`GitFixture.recordSpawns(effect, { config? })` runs an effect and returns its result beside every git process its `Git` members spawned, read from git's trace2 stream: each spawn's `argv`, whether git started it itself (`child`), and the effective entries of the config keys you name. A test can show untrusted mode is on for a member that never reaches a vector, such as `lsFiles`, by finding `-c core.fsmonitor=false` in each spawn's argv, with an unwrapped call as the control.
+`GitFixture.recordSpawns(effect, { config? })` runs an effect and returns its result beside every git process its `Git` members spawned, read from git's trace2 stream: each spawn's `argv`, the directory it ran in (`cwd`, exact for a `Git` member's own spawn and derived from the trace for git's children), the program that ran (`command`), whether git started it itself (`child`), and the effective entries of the config keys you name. A test can show untrusted mode is on for a member that never reaches a vector, such as `lsFiles`, by finding `-c core.fsmonitor=false` in each spawn's argv, with an unwrapped call as the control.
 
 ```ts
 import { Git } from "@effected/git";
@@ -260,7 +274,7 @@ Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestLayer)));
 
 - `ignoredFiles(cwd, { relative?, directory? })` lists the untracked paths git ignores. `directory: true` lists a wholly ignored directory once, as `<dir>/`.
 - `gitDir(cwd)` answers the absolute repository directory this checkout uses: `.git`, `.git/worktrees/<name>` or `.git/modules/<name>`.
-- `GitCommandError.refusal` is git's own refusal line, the last `fatal:`, `error:` or `ssh:` line of `stderr`, passing over the transport trailers when an earlier line says why.
+- `GitCommandError.refusal` is the line of `stderr` that says why git refused. When `access` is set it is the line that reading came from, whatever its prefix. Otherwise it is the last `fatal:`, `error:` or `ssh:` line, passing over the transport trailers and a submodule clone's closing `fatal: clone of ... failed` line when an earlier line says why.
 - `fetch`, `fetchAny` and `pull` take `recurseSubmodules` (`true`, `"on-demand"` or `false`), typed as `GitRecurseSubmodules`.
 
 ```ts
@@ -294,6 +308,20 @@ const same = GitRemote.sameLocal(
   Option.getOrThrow(GitRemote.parse("../r.git")),
   { base: "/srv/work" },
 ).pipe(Effect.provide(NodeServices.layer));
+```
+
+### Find credentials in a remote and compare remotes as text
+
+`GitRemote.credentials(text)` reports every place a remote address can carry a credential, read before `parse` drops the password: the `user` and whether it may be a secret for the scheme (`userIsSecret`, false only for ssh and the scp form), `hasPassword`, a URL's `query` and `fragment`, and `strayUserinfo` for userinfo-shaped text git does not read as userinfo. `hasCredential` sums them up: check it before committing a remote to a file.
+
+`GitRemote.sameRepository(self, that, options?)` answers whether two addresses held as text name one repository, by their `parseIdentity` keys under the same options, so shorthand `o/n` with `defaultHost: "github.com"` matches `git@github.com:o/n.git`. Local paths match nothing; use `sameLocal` for those.
+
+```ts
+import { GitRemote } from "@effected/git";
+
+GitRemote.credentials("https://x-access-token:ghs_1@github.com/o/n").hasCredential; // true
+GitRemote.credentials("git@github.com:o/n.git").hasCredential; // false
+GitRemote.sameRepository("o/n", "https://github.com/o/n.git", { defaultHost: "github.com" }); // true
 ```
 
 ### Inject faults in tests

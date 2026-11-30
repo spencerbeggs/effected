@@ -46,13 +46,17 @@ export class ConfigMerge {
 	 *   `Set`, `RegExp` and nested class instances.
 	 * - **Presence decides, not value.** An own key on `override` wins even
 	 *   when its value is `undefined`; to inherit `base`'s value, omit the key.
-	 * - **Prototype keys are dropped.** At every level that merges,
-	 *   `__proto__`, `constructor` and `prototype` are skipped on both sides,
-	 *   and every key is written as an own data property, so neither input can
-	 *   reach `Object.prototype` or replace the result's prototype. A config
-	 *   whose real data uses one of those names loses that key at those
-	 *   levels. A value taken whole is shared as it is, so an own `__proto__`
-	 *   data key inside it (as `JSON.parse` writes one) stays, and stays inert.
+	 * - **Prototype keys are kept, as data.** An own key named `__proto__`,
+	 *   `constructor` or `prototype` merges like any other, so a
+	 *   `[checkouts.constructor]` table survives a second file exactly as it
+	 *   loads from one. Every key is written as an own data property, never
+	 *   assigned, so neither input can reach `Object.prototype` or replace the
+	 *   result's prototype: an own `__proto__` key stays a plain, inert data
+	 *   property (as `JSON.parse` writes one). Test for such a key with
+	 *   `Object.hasOwn`, never `in` or a truthiness check, which find the
+	 *   inherited member when the key is absent; a consumer that copies the
+	 *   result with `Object.assign` or `target[key] = value` re-arms the
+	 *   `__proto__` setter on its own target.
 	 * - **Only own enumerable string keys** are read. Symbol keys,
 	 *   non-enumerable properties and getters on the prototype are not copied.
 	 * - **Nothing is cloned.** Merged levels are fresh objects; every value
@@ -86,7 +90,7 @@ export class ConfigMerge {
 	 * It is the same function that attributes overlay decode failures
 	 * (`ConfigValidationError.origins`), and it replays the merge's rules
 	 * rather than looking a key up in each document, which gives different
-	 * answers in three places:
+	 * answers in two places:
 	 *
 	 * - **Shadowing.** A key in a lower file under a value a higher file
 	 *   replaced whole (a scalar or array over a table, at any level including
@@ -95,14 +99,12 @@ export class ConfigMerge {
 	 *   value belongs to the file whose value the merge took whole, whether or
 	 *   not that value has anything at the rest of the path: `["tags", 0]`
 	 *   names the file whose `tags` array won.
-	 * - **Prototype keys.** Where two or more files merge a table, `__proto__`,
-	 *   `constructor` and `prototype` are dropped, so a path through one is
-	 *   `none`. A table only one file holds is taken whole, own `__proto__`
-	 *   data key and all, so a path through it names that file.
 	 *
 	 * Keys are read as own properties only, never with `in` or through the
 	 * prototype chain, so a key from untrusted input cannot resolve to an
-	 * inherited member such as `constructor`. A symbol in `path` is `none`.
+	 * inherited member such as `constructor`. An own key of that name,
+	 * `__proto__` and `prototype` included, is traced like any other, because
+	 * the merge keeps it. A symbol in `path` is `none`.
 	 *
 	 * There is no "which paths did file n contribute" twin: the documents
 	 * themselves answer what each file wrote, and asking this function for

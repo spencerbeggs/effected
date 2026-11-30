@@ -28,7 +28,7 @@ export { TomlDocument } from "./TomlDocument.js";
 export type { TomlPath, TomlSegment } from "./TomlEdit.js";
 export { TomlEdit, TomlRange } from "./TomlEdit.js";
 export type { TomlRangeLike } from "./TomlFormat.js";
-export { TomlFormat, TomlFormattingOptions, TomlModificationError } from "./TomlFormat.js";
+export { TomlFormat, TomlFormattingOptions, TomlInsertTableOptions, TomlModificationError } from "./TomlFormat.js";
 export {
 	TomlArray,
 	TomlArrayTableHeader,

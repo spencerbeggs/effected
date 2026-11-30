@@ -77,6 +77,7 @@ export {
 export { GitRef, type GitRefNameOptions, type GitRefProblem } from "./GitRef.js";
 export {
 	GitRemote,
+	type GitRemoteCredentials,
 	type GitRemoteForm,
 	GitRemoteIdentity,
 	type GitRemoteIdentityOptions,

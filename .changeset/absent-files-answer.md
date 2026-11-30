@@ -47,3 +47,26 @@ The `Confined` and `Refused` answers of `checkConfined` and `checkReadable` carr
 ### Spot a dangling link in the way
 
 When a target does not exist, the `Absent` answer and the `Refused` answers of `checkConfined` and `checkReadable` carry an optional `danglingLink`: the first link the walk followed that `realPath` could not resolve, named by its entry under the real directories above it. It is present exactly when `wouldResolve` is, and the walk followed such a link. A caller that treats any dangling link as an escape, since nothing proves where a later write through it would land, reads this field instead of asking again. A chain of dangling links names its first link only.
+
+### Update a file without losing another writer's edit
+
+`AtomicFile.update(target, transform, options?)` reads a file, hands its text to `transform` and writes the result back, holding a lock so two cooperating writers never lose each other's edits. A plain read, transform and `AtomicFile.write` loses one when two runs overlap. The lock is an exclusive-create sibling, `<target>.lock` by default; `lock: { path?, timeout?, retry? }` changes it, and the wait retries every 25 milliseconds for up to five seconds by default. The lock is removed on success, on failure and on interruption.
+
+- `AtomicFileLockedError` (`path`, `lock`): the lock was held for the whole wait. A lock left by a process that died is never broken, so this names the file to remove.
+- `AtomicFileChangedError` (`path`): a writer that does not take the lock changed or created the file while the transform ran. Nothing was written. The bytes are compared again just before the rename, which narrows this race but cannot close it, since `FileSystem` has no compare-and-swap.
+- `AtomicFileGoneError` (`path`): the file is absent, or was removed before the rename. A deleted file is never recreated.
+
+These three join `PlatformError` as `AtomicFileUpdateError`. The other `AtomicFile` members keep their plain `PlatformError` channel. An absent target fails `AtomicFileGoneError` unless you pass `mayCreate: true`, which hands the transform an `Option<string>`. `confineTo` confines the read, the write and the lock. The result is always written, and the lock is not reentrant.
+
+```ts
+import { AtomicFile } from "@effected/files";
+import { Effect } from "effect";
+
+const addBundle = AtomicFile.update("/home/me/.config/okfit/config.json", (text) =>
+  Effect.sync(() => {
+    const config = JSON.parse(text);
+    config.bundles = [...(config.bundles ?? []), "docs"];
+    return `${JSON.stringify(config, null, 2)}\n`;
+  }),
+).pipe(Effect.catchTag("AtomicFileLockedError", (error) => Effect.logWarning(`locked: ${error.lock}`)));
+```

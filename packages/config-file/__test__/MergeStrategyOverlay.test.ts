@@ -495,10 +495,35 @@ describe("the overlay engine", () => {
 			assert.isUndefined(({} as Record<string, unknown>).polluted);
 		});
 
-		it("control: in a table two files merge, the merge drops it, so the split leaves it alone", () => {
+		it("in a table two files merge, a changed value is written to the file that supplied it", () => {
 			const docs = [{ checkouts: { b: { repo: "b" } } }, JSON.parse('{"checkouts": {"__proto__": {"repo": "x/y"}}}')];
-			const split = splitDocument(docs, { checkouts: { b: { repo: "b" } } });
+			const next = JSON.parse('{"checkouts": {"b": {"repo": "b"}, "__proto__": {"repo": "a/b"}}}');
+			const split = splitDocument(docs, next);
 			assert.strictEqual(split[0], docs[0]);
+			assert.deepStrictEqual(protoOf(split[1], "checkouts"), { repo: "a/b" });
+			assert.deepStrictEqual(protoOf(mergeDocuments(split), "checkouts"), { repo: "a/b" });
+			assert.isUndefined(({} as Record<string, unknown>).repo);
+		});
+
+		it("in a table two files merge, an unchanged one is left alone and a removed one leaves both files", () => {
+			const docs = [
+				JSON.parse('{"checkouts": {"__proto__": {"access": "read"}}}'),
+				JSON.parse('{"checkouts": {"__proto__": {"repo": "x/y"}, "b": {"repo": "b"}}}'),
+			];
+			const same = splitDocument(docs, mergeDocuments(docs));
+			assert.strictEqual(same[0], docs[0]);
+			assert.strictEqual(same[1], docs[1]);
+			const removed = splitDocument(docs, { checkouts: { b: { repo: "b" } } });
+			for (const doc of removed) assert.isFalse(Object.hasOwn((doc as { checkouts: object }).checkouts, "__proto__"));
+		});
+
+		it("a constructor table two files merge splits like any table", () => {
+			const docs = [
+				{ checkouts: { constructor: { access: "read" } } },
+				{ checkouts: { constructor: { repo: "x/y" } } },
+			];
+			const split = splitDocument(docs, { checkouts: { constructor: { access: "write", repo: "x/y" } } });
+			assert.deepStrictEqual(split[0], { checkouts: { constructor: { access: "write" } } });
 			assert.strictEqual(split[1], docs[1]);
 		});
 	});

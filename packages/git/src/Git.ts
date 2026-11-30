@@ -27,6 +27,7 @@ import { maskCredentialsInText } from "./internal/redact.js";
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
 import { runCollected } from "./internal/run.js";
+import { CurrentSpawnTrace, SPAWN_CWD_VAR } from "./internal/spawnTrace.js";
 
 /** git's own ceiling: a run that has not answered in 30s is not going to. */
 const GIT_TIMEOUT = Duration.seconds(30);
@@ -214,6 +215,19 @@ const TRANSPORT_TRAILERS: ReadonlySet<string> = new Set([
 	"fatal: the remote end hung up unexpectedly",
 ]);
 
+/** Whether `line` is one git (or ssh) prefixes as a diagnostic: `fatal:`, `error:` or `ssh:`. */
+const isGitDiagnostic = (line: string): boolean =>
+	line.startsWith("fatal:") || line.startsWith("error:") || line.startsWith("ssh:");
+
+/**
+ * Whether `line` is a generic trailer git prints after the line that says why: a transport trailer, or a submodule
+ * clone's `fatal: clone of '<url>' into submodule path '<path>' failed` (builtin/submodule--helper.c
+ * `clone_submodule`, printed last whatever made the clone fail).
+ */
+const isTrailer = (line: string): boolean =>
+	TRANSPORT_TRAILERS.has(line) ||
+	(line.startsWith("fatal: clone of '") && line.includes("' into submodule path '") && line.endsWith("' failed"));
+
 /**
  * git ran and failed in a way that is not one of the recognized domain cases
  * ({@link NotARepositoryError} / {@link UnknownRefError}), or the spawn itself
@@ -314,31 +328,47 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	}
 
 	/**
-	 * git's own refusal: the last line of `stderr` that begins `fatal:`,
-	 * `error:` or `ssh:`, as git (or ssh) wrote it, prefix included, or
-	 * `undefined` when no line does (a timeout, a spawn failure, a pre-spawn
-	 * refusal, or a failure git explained otherwise).
+	 * The line of `stderr` that says why git refused, as git (or ssh, or the
+	 * server) wrote it, prefix included, or `undefined` when no line does (a
+	 * timeout, a spawn failure, a pre-spawn refusal, or a failure git explained
+	 * otherwise).
 	 *
 	 * @remarks
+	 * Two rules, in order:
+	 *
+	 * 1. **With `access` set**, the line that reads as that refusal: the first
+	 *    line beginning `fatal:`, `error:` or `ssh:` that does, else the first
+	 *    line of any shape that does (OpenSSH's unprefixed
+	 *    `git@host: Permission denied (publickey).`, GitHub's
+	 *    `ERROR: Repository not found.` over ssh, a `remote:` line). So it is the
+	 *    same line the `access` reading was taken from, wherever git printed it.
+	 * 2. **Otherwise**, the last line beginning `fatal:`, `error:` or `ssh:`.
+	 *
+	 * Rule 2 passes over the lines git prints after the one that says why, when
+	 * an earlier line qualifies:
+	 * `fatal: Could not read from remote repository.` and
+	 * `fatal: the remote end hung up unexpectedly` (every failed conversation
+	 * with a remote ends with one), and
+	 * `fatal: clone of '<url>' into submodule path '<path>' failed` (every
+	 * failed `submoduleAdd` or `submoduleUpdate` clone ends with it). A trailer
+	 * alone is still the answer. Under rule 2 a `remote:` line (the server's own
+	 * text) is never picked; it stays in `stderr`.
+	 *
 	 * Derived from the stored `stderr` at read time, so it is already masked
 	 * the way `stderr` is (a remote's `userinfo@` reads `<redacted>@`) and it
 	 * adds nothing to the encoded error. Paths in it are left as git printed
 	 * them, absolute ones included.
-	 *
-	 * One exception to "last": git ends every failed conversation with a
-	 * remote with `fatal: Could not read from remote repository.` or
-	 * `fatal: the remote end hung up unexpectedly`, after the line that says
-	 * why (`ssh: Could not resolve hostname …`, `error: … rejected`). Those
-	 * two trailers are passed over when an earlier line qualifies, so the
-	 * cause is the answer. A `remote:` line (the server's own text) is never
-	 * picked; it stays in `stderr`.
 	 */
 	get refusal(): string | undefined {
-		const lines = this.stderr
-			.split("\n")
-			.map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line))
-			.filter((line) => line.startsWith("fatal:") || line.startsWith("error:") || line.startsWith("ssh:"));
-		return lines.findLast((line) => !TRANSPORT_TRAILERS.has(line)) ?? lines.at(-1);
+		const lines = this.stderr.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+		if (this.access !== undefined) {
+			const access = this.access;
+			const matching = lines.filter((line) => accessOfLine(line) === access);
+			const line = matching.find(isGitDiagnostic) ?? matching[0];
+			if (line !== undefined) return line;
+		}
+		const diagnostics = lines.filter(isGitDiagnostic);
+		return diagnostics.findLast((line) => !isTrailer(line)) ?? diagnostics.at(-1);
 	}
 }
 
@@ -780,8 +810,11 @@ const NOT_MERGEABLE_PATTERN = "not something we can merge";
 
 // The access-refusal rows, read only for a member that asks (`access: true` on
 // the run) and only once every shared row has passed. Unanchored like every
-// other row. Checked in this order, because an ssh failure always ends with
-// git's generic `Could not read from remote repository`, which no row matches.
+// other row, and read line by line: git prints its generic trailers last (an
+// ssh failure ends with `Could not read from remote repository`, a submodule
+// clone with `clone of '<url>' into submodule path '<p>' failed`), which no row
+// matches, so every line of the stream is read, not the last. When two lines
+// read differently, authentication beats unreachable beats not-found.
 //
 // Authentication — credentials were demanded and none were usable:
 //  - `could not read Username for '<url>': terminal prompts disabled` and its
@@ -845,17 +878,34 @@ const ACCESS_UNREACHABLE_PATTERNS = [
 const ACCESS_NOT_FOUND_PATTERNS = ["does not appear to be a git repository", "Repository not found"];
 const ACCESS_NOT_FOUND_QUOTED_SUFFIXES = ["' not found", "' does not exist"];
 
-/** The access refusal git's stderr reports, or `undefined` for any other failure. */
-const accessRefusal = (stderr: string): GitCommandError["access"] => {
-	if (matchesAny(stderr, ACCESS_AUTHENTICATION_PATTERNS)) return "authentication";
-	if (matchesAny(stderr, ACCESS_UNREACHABLE_PATTERNS)) return "unreachable";
+/** The access refusal one line of stderr reads as, or `undefined` for a line that reads as none. */
+const accessOfLine = (line: string): GitCommandError["access"] => {
+	if (matchesAny(line, ACCESS_AUTHENTICATION_PATTERNS)) return "authentication";
+	if (matchesAny(line, ACCESS_UNREACHABLE_PATTERNS)) return "unreachable";
 	if (
-		matchesAny(stderr, ACCESS_NOT_FOUND_PATTERNS) ||
-		(stderr.includes("repository '") && matchesAny(stderr, ACCESS_NOT_FOUND_QUOTED_SUFFIXES))
+		matchesAny(line, ACCESS_NOT_FOUND_PATTERNS) ||
+		(line.includes("repository '") && matchesAny(line, ACCESS_NOT_FOUND_QUOTED_SUFFIXES))
 	) {
 		return "not-found";
 	}
 	return undefined;
+};
+
+/** The precedence of the access readings when several lines read as one: the most specific cause first. */
+const ACCESS_PRECEDENCE: ReadonlyArray<NonNullable<GitCommandError["access"]>> = [
+	"authentication",
+	"unreachable",
+	"not-found",
+];
+
+/**
+ * The access refusal git's stderr reports, or `undefined` for any other failure. Every line is read on its own, so
+ * a refusal anywhere in the stream counts, whatever line git prints last; when lines disagree, `ACCESS_PRECEDENCE`
+ * decides.
+ */
+const accessRefusal = (stderr: string): GitCommandError["access"] => {
+	const found = new Set(stderr.split("\n").map(accessOfLine));
+	return ACCESS_PRECEDENCE.find((access) => found.has(access));
 };
 
 // The two warnings a successful `sparse-checkout set` prints instead of
@@ -1059,38 +1109,43 @@ const runClassified = (
 	env: Record<string, string>,
 	context: SpawnContext,
 ): Effect.Effect<Classified, never, ChildProcessSpawner.ChildProcessSpawner> =>
-	Effect.flatMap(Effect.service(CurrentRunOptions), (runOptions) => {
-		if (runOptions.untrusted !== true) {
-			return spawnClassified(invocation, cwd, kind, env, context, runOptions, NO_OVERRIDES);
-		}
-		const untrustedEnv = { ...env, ...UNTRUSTED_ENV };
-		// A discovery read reads; it never reaches a remote, so no transport pin and no access rows.
-		const discoveryContext: SpawnContext = { ...context, access: false, transports: false };
-		const read: DiscoveryRead = (discovery, discoveryKind) =>
-			spawnClassified(discovery, cwd, discoveryKind, untrustedEnv, discoveryContext, runOptions, DISCOVERY_OVERRIDES);
-		return Effect.flatMap(Effect.service(CurrentDiscovery), (discovery) => {
-			const spawn = Effect.flatMap(
-				discovery.active === undefined ? untrustedOverrides(read, cwd) : reusedOverrides(discovery.active, read, cwd),
-				(sets) =>
-					Result.isFailure(sets)
-						? Effect.succeed<Classified>({ _tag: "failure", error: sets.failure })
-						: spawnClassified(
-								invocation,
-								cwd,
-								kind,
-								untrustedEnv,
-								context,
-								runOptions,
-								// The class of member decides the set: a write keeps what the read-only pins would break.
-								discovery.mutating ? sets.success.write : sets.success.read,
-							),
-			);
-			// A mutating member's own next spawn must not reuse what this one may have changed.
-			return discovery.mutating && discovery.chain.length > 0
-				? Effect.ensuring(spawn, clearDiscovery(discovery.chain))
-				: spawn;
-		});
-	});
+	Effect.flatMap(
+		Effect.all([Effect.service(CurrentRunOptions), Effect.service(CurrentSpawnTrace)]),
+		([runOptions, traced]) => {
+			// Under GitFixture.recordSpawns only: the directory each spawn runs in, as a pin for its trace2 stream to carry.
+			const pinned = traced ? { ...env, [SPAWN_CWD_VAR]: cwd } : env;
+			if (runOptions.untrusted !== true) {
+				return spawnClassified(invocation, cwd, kind, pinned, context, runOptions, NO_OVERRIDES);
+			}
+			const untrustedEnv = { ...pinned, ...UNTRUSTED_ENV };
+			// A discovery read reads; it never reaches a remote, so no transport pin and no access rows.
+			const discoveryContext: SpawnContext = { ...context, access: false, transports: false };
+			const read: DiscoveryRead = (discovery, discoveryKind) =>
+				spawnClassified(discovery, cwd, discoveryKind, untrustedEnv, discoveryContext, runOptions, DISCOVERY_OVERRIDES);
+			return Effect.flatMap(Effect.service(CurrentDiscovery), (discovery) => {
+				const spawn = Effect.flatMap(
+					discovery.active === undefined ? untrustedOverrides(read, cwd) : reusedOverrides(discovery.active, read, cwd),
+					(sets) =>
+						Result.isFailure(sets)
+							? Effect.succeed<Classified>({ _tag: "failure", error: sets.failure })
+							: spawnClassified(
+									invocation,
+									cwd,
+									kind,
+									untrustedEnv,
+									context,
+									runOptions,
+									// The class of member decides the set: a write keeps what the read-only pins would break.
+									discovery.mutating ? sets.success.write : sets.success.read,
+								),
+				);
+				// A mutating member's own next spawn must not reuse what this one may have changed.
+				return discovery.mutating && discovery.chain.length > 0
+					? Effect.ensuring(spawn, clearDiscovery(discovery.chain))
+					: spawn;
+			});
+		},
+	);
 
 /**
  * What a member's spawn carries beside its argv and environment: the
@@ -2901,10 +2956,11 @@ const parseAheadBehind = (output: string): AheadBehind | undefined => {
  * Sparse checkout off is `{ enabled: false, cone: false, patterns: [] }`, an
  * answer rather than a failure. In cone mode (`cone: true`, git's default when
  * `core.sparseCheckoutCone` is unset) `patterns` are the directories in the
- * cone, as `sparse-checkout set --cone` takes them, in canonical form: no
- * trailing `/`, no duplicate, sorted by UTF-16 code unit (`Array.sort`'s
- * order). Canonicalise a desired list the same way and compare with `===`
- * per element to tell a reapply that changes nothing. Otherwise they are the
+ * cone, as `sparse-checkout set --cone` takes them, in canonical form
+ * ({@link SparseCheckoutState.canonicalCone}): no trailing `/`, no duplicate,
+ * no directory inside another listed one, sorted by UTF-16 code unit
+ * (`Array.sort`'s order). Canonicalise a desired list with the same static and
+ * compare element by element to tell a reapply that changes nothing. Otherwise they are the
  * raw patterns `sparse-checkout set --no-cone` took, in file order and
  * unchanged: a later non-cone pattern overrides an earlier one (`!` negation
  * included), so sorting them would change what they select. git prints them
@@ -2919,15 +2975,53 @@ export class SparseCheckoutState extends Schema.Class<SparseCheckoutState>("Spar
 	cone: Schema.Boolean,
 	/** The directories in force, canonical (cone mode), or the patterns in force, in file order. */
 	patterns: Schema.Array(Schema.String),
-}) {}
-
-/**
- * Cone-mode directories in canonical form: trailing `/` removed, duplicates
- * dropped, sorted by UTF-16 code unit. git already prints them sorted and
- * slash-free; this pins the form rather than trusting the printer.
- */
-const canonicalCone = (directories: ReadonlyArray<string>): ReadonlyArray<string> =>
-	[...new Set(directories.map((directory) => directory.replace(/\/+$/, "")).filter((d) => d !== ""))].sort();
+}) {
+	/**
+	 * Cone-mode directories in the canonical form `sparseCheckoutList` answers
+	 * with: every trailing `/` removed, empty entries dropped, duplicates
+	 * dropped, every directory inside another listed one dropped (`a/b` under
+	 * `a`; `ab` is not inside `a`), sorted by UTF-16 code unit.
+	 *
+	 * @remarks
+	 * git applies the same reduction: probed against git 2.56,
+	 * `sparse-checkout set --cone a/b a c/ d/e ab` lists `a`, `ab`, `c`, `d/e`,
+	 * since a listed directory already selects everything below it. So the
+	 * canonical form of the list a caller is about to set, compared element by
+	 * element with a listed state's `patterns`, tells whether the selection
+	 * would change. Pure. Cone mode only: a `--no-cone` pattern list is
+	 * order-sensitive and must not be passed here.
+	 *
+	 * @example
+	 * ```ts
+	 * import { SparseCheckoutState } from "@effected/git";
+	 *
+	 * console.log(SparseCheckoutState.canonicalCone(["src/", "docs", "src/lib", "docs"]));
+	 * // => ["docs", "src"]
+	 * ```
+	 */
+	static canonicalCone(directories: ReadonlyArray<string>): ReadonlyArray<string> {
+		const sorted = [
+			...new Set(directories.map((directory) => directory.replace(/\/+$/, "")).filter((d) => d !== "")),
+		].sort();
+		// Sorted, a directory's descendants follow it, though not always contiguously (`a`, `a-b`, `a/b`), so each
+		// entry is checked against every kept ancestor prefix rather than only the previous entry.
+		const kept = new Set<string>();
+		const result: Array<string> = [];
+		for (const directory of sorted) {
+			let inside = false;
+			for (let slash = directory.indexOf("/"); slash !== -1; slash = directory.indexOf("/", slash + 1)) {
+				if (kept.has(directory.slice(0, slash))) {
+					inside = true;
+					break;
+				}
+			}
+			if (inside) continue;
+			kept.add(directory);
+			result.push(directory);
+		}
+		return result;
+	}
+}
 
 /**
  * What a successful `git sparse-checkout set` left in the working tree outside
@@ -4219,7 +4313,11 @@ const make = (
 			gitBoolean,
 			() => true,
 		);
-		return SparseCheckoutState.make({ enabled: true, cone, patterns: cone ? canonicalCone(listed) : listed });
+		return SparseCheckoutState.make({
+			enabled: true,
+			cone,
+			patterns: cone ? SparseCheckoutState.canonicalCone(listed) : listed,
+		});
 	});
 
 	const clone = Effect.fn("Git.clone")(function* (

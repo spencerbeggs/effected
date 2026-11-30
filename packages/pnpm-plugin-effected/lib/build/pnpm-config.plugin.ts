@@ -227,13 +227,13 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/changesets": {
-					range: "^0.11.1",
-					peer: "^0.11.0",
+					range: "^0.12.0",
+					peer: "^0.12.0",
 					strategy: "lock-minor",
 					source: "workspace",
 				},
 				"@effected/markdown-lint": {
-					range: "^0.3.3",
+					range: "^0.3.4",
 					peer: "^0.3.0",
 					strategy: "lock-minor",
 					source: "workspace",
@@ -377,8 +377,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/markdown": {
-					range: "^0.33.0",
-					peer: "^0.33.0",
+					range: "^0.34.0",
+					peer: "^0.34.0",
 					strategy: "lock-minor",
 					source: "workspace",
 				},
@@ -485,8 +485,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/toml": {
-					range: "^0.20.0",
-					peer: "^0.20.0",
+					range: "^0.21.0",
+					peer: "^0.21.0",
 					strategy: "lock-minor",
 					source: "workspace",
 				},

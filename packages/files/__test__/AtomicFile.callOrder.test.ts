@@ -402,3 +402,57 @@ describe("AtomicFile.readText call order", () => {
 		}).pipe(Effect.provide(layer));
 	});
 });
+
+describe("AtomicFile.update call order", () => {
+	it.effect("unconfined: the lock, readText, the write with readFile before the rename, removal of the lock", () => {
+		const { calls, layer } = recording({ [TARGET]: "old" });
+		return Effect.gen(function* () {
+			yield* AtomicFile.update(TARGET, () => Effect.succeed("new"));
+			assert.deepStrictEqual(calls, [
+				`writeFile ${TARGET}.lock`,
+				`readFile ${TARGET}`,
+				`realPath ${TARGET}`,
+				`stat ${TARGET}`,
+				`access ${TARGET}`,
+				`open ${TEMP}`,
+				"writeAll",
+				"sync",
+				`chmod ${TEMP}`,
+				`readFile ${TARGET}`,
+				`rename ${TEMP} ${TARGET}`,
+				`remove ${TARGET}.lock`,
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("confined: checkConfined of the lock first, and the write's last check after the readFile", () => {
+		const { calls, layer } = recording({ [NESTED]: "old" });
+		return Effect.gen(function* () {
+			yield* AtomicFile.update(NESTED, () => Effect.succeed("new"), { confineTo: ROOT });
+			const lockCheck = ["lstat /root/sub", "realPath /root/sub", `lstat ${NESTED}.lock`];
+			assert.deepStrictEqual(calls, [
+				`realPath ${ROOT}`,
+				...lockCheck,
+				`writeFile ${NESTED}.lock`,
+				`realPath ${ROOT}`,
+				...check,
+				`readFile ${NESTED}`,
+				...check,
+				`realPath ${ROOT}`,
+				...check,
+				`lstat ${NESTED}`,
+				`access ${NESTED}`,
+				...check,
+				"open /root/sub/TEMP",
+				"writeAll",
+				"sync",
+				...check,
+				"chmod /root/sub/TEMP",
+				`readFile ${NESTED}`,
+				...check,
+				`rename /root/sub/TEMP ${NESTED}`,
+				`remove ${NESTED}.lock`,
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+});

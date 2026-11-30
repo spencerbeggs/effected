@@ -5,7 +5,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Schema } from "effect";
 import type { GitShape } from "../src/Git.js";
-import { Git, GitCommandError, NotARepositoryError } from "../src/Git.js";
+import { Git, GitCommandError, NotARepositoryError, SparseCheckoutState } from "../src/Git.js";
 import type { ScriptResult } from "./fixtures.js";
 import { GitOverMemory, scripted } from "./fixtures.js";
 
@@ -116,11 +116,26 @@ describe("sparseCheckoutList", () => {
 
 	it.effect("cone mode is canonical: trailing slashes removed, duplicates dropped, sorted", () =>
 		Effect.gen(function* () {
-			const state = yield* list("src/\ndocs\nsrc\na b/\n");
+			const state = yield* list("src/\ndocs\nsrc\na b/\nsrc/lib\n");
 			assert.isTrue(state.cone);
 			assert.deepStrictEqual(state.patterns, ["a b", "docs", "src"]);
 		}),
 	);
+});
+
+describe("SparseCheckoutState.canonicalCone", () => {
+	it("dedupes, strips trailing slashes, drops a child of a listed parent, and sorts, as git lists them", () => {
+		// Probed against git 2.56: `sparse-checkout set --cone a/b a c/ d/e ab` lists `a`, `ab`, `c`, `d/e`.
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["a/b", "a", "c/", "d/e", "ab"]), ["a", "ab", "c", "d/e"]);
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["x//", "x", "", "/"]), ["x"]);
+		// A deeper descendant goes too; a sibling sharing a name prefix stays.
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["p/q/r", "p", "p-q"]), ["p", "p-q"]);
+	});
+
+	it("a desired list compares equal to the listed state when the selection is unchanged", () => {
+		const listed = ["docs", "src"];
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["src/", "docs", "src/lib"]), listed);
+	});
 });
 
 describe("GitCommandError.refusal", () => {
@@ -147,6 +162,37 @@ describe("GitCommandError.refusal", () => {
 			error("fatal: the remote end hung up unexpectedly\n").refusal,
 			"fatal: the remote end hung up unexpectedly",
 		);
+	});
+
+	it("passes over a submodule add's clone-failed trailer to the line that says why", () => {
+		assert.strictEqual(
+			error("fatal: unable to checkout 'x'\nfatal: clone of 'https://h/o/n' into submodule path '/r/m' failed\n")
+				.refusal,
+			"fatal: unable to checkout 'x'",
+		);
+		// The trailer alone is still the answer.
+		assert.strictEqual(
+			error("fatal: clone of 'https://h/o/n' into submodule path '/r/m' failed\n").refusal,
+			"fatal: clone of 'https://h/o/n' into submodule path '/r/m' failed",
+		);
+	});
+
+	it("with access set, is the first line that reads as that refusal, git's own lines first", () => {
+		const withAccess = (stderr: string, access: NonNullable<GitCommandError["access"]>) =>
+			GitCommandError.make({ kind: "failed", args: ["fetch"], cwd, stderr, exitCode: 128, access }).refusal;
+		assert.strictEqual(
+			withAccess(
+				"remote: Repository not found.\nfatal: repository 'https://h/o/n/' not found\nfatal: later\n",
+				"not-found",
+			),
+			"fatal: repository 'https://h/o/n/' not found",
+		);
+		assert.strictEqual(
+			withAccess("remote: Repository not found.\nfatal: Could not read from remote repository.\n", "not-found"),
+			"remote: Repository not found.",
+		);
+		// An access value no line supports (a hand-built error) falls back to the plain rule.
+		assert.strictEqual(withAccess("fatal: something else\n", "unreachable"), "fatal: something else");
 	});
 
 	it("is undefined with no such line, never picks a remote: line, and is not part of the encoded error", () => {

@@ -282,6 +282,67 @@ describe("access refusal", () => {
 		);
 	}
 
+	// okfit: git ends a failed submodule add with `fatal: clone of '<url>' into submodule path '<p>' failed`, after
+	// the line that says why. The access reading and `refusal` both answer from the line that says why.
+	const SUBMODULE_CLONE_FAILED = "fatal: clone of 'https://github.com/o/n' into submodule path '/repo/m' failed\n";
+	const SUBMODULE_ROWS: ReadonlyArray<{
+		readonly name: string;
+		readonly stderr: string;
+		readonly access: GitCommandError["access"];
+		readonly refusal: string;
+	}> = [
+		{
+			name: "prompt refused",
+			stderr: `Cloning into '/repo/m'...\nfatal: could not read Username for 'https://github.com': terminal prompts disabled\n${SUBMODULE_CLONE_FAILED}`,
+			access: "authentication",
+			refusal: "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+		},
+		{
+			name: "GitHub not found over https: git's own line beats the server's",
+			stderr: `Cloning into '/repo/m'...\nremote: Repository not found.\nfatal: repository 'https://github.com/o/n/' not found\n${SUBMODULE_CLONE_FAILED}`,
+			access: "not-found",
+			refusal: "fatal: repository 'https://github.com/o/n/' not found",
+		},
+		{
+			name: "GitHub not found over ssh: the server's unprefixed line, not git's trailer",
+			stderr: `Cloning into '/repo/m'...\nERROR: Repository not found.\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n${SUBMODULE_CLONE_FAILED}`,
+			access: "not-found",
+			refusal: "ERROR: Repository not found.",
+		},
+		{
+			name: "ssh publickey refusal",
+			stderr: `Cloning into '/repo/m'...\ngit@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.\n${SUBMODULE_CLONE_FAILED}`,
+			access: "authentication",
+			refusal: "git@github.com: Permission denied (publickey).",
+		},
+		{
+			name: "two readings: authentication beats not-found, whichever line is first",
+			stderr: `remote: Repository not found.\nfatal: Authentication failed for 'https://github.com/o/n/'\n${SUBMODULE_CLONE_FAILED}`,
+			access: "authentication",
+			refusal: "fatal: Authentication failed for 'https://github.com/o/n/'",
+		},
+		{
+			name: "no access refusal: the line before the submodule trailer",
+			stderr: `Cloning into '/repo/m'...\nfatal: Remote branch nob not found in upstream origin\n${SUBMODULE_CLONE_FAILED}`,
+			access: undefined,
+			refusal: "fatal: Remote branch nob not found in upstream origin",
+		},
+	];
+
+	for (const row of SUBMODULE_ROWS) {
+		it.effect(`submoduleAdd, ${row.name}: refusal is the line that says why`, () =>
+			Effect.gen(function* () {
+				const error = yield* failWith(
+					(git) => git.submoduleAdd(cwd, { url: "https://github.com/o/n", path: "m" }),
+					row.stderr,
+				);
+				assert.instanceOf(error, GitCommandError);
+				assert.strictEqual(error.access, row.access);
+				assert.strictEqual(error.refusal, row.refusal);
+			}),
+		);
+	}
+
 	it.effect("control: push, pull and a local member fed a refusal carry no access", () =>
 		Effect.gen(function* () {
 			const refusal = "fatal: Authentication failed for 'https://github.com/o/n.git/'\n";

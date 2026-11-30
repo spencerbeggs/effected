@@ -125,9 +125,22 @@ Three orthogonal seams, composed by `ConfigFile.layer`:
   claims about what the merge did. `ConfigMerge.originOf` is the public face
   of the same `originOf` (`Option` where the diagnostic says `missing`), so
   never give it a second engine; it replays the root run (`canMerge` chain),
-  the whole-taken single-holder level (own `__proto__` kept) and the depth
-  cap, and `splitDocument` follows the same single-holder rule, reading keys with `Object.hasOwn`, never `in`. Design → `okf/modules/config-file.md`
+  the whole-taken single-holder level and the depth cap, keeps
+  prototype-named keys exactly as the merge does, and `splitDocument` reads
+  keys with `Object.hasOwn`, never `in`. Design → `okf/modules/config-file.md`
   "Overlay".
+
+**Structured issues are core's formatter, never a package API.**
+`ConfigValidationError.issue` stays `Schema.Defect()` (typed `unknown`,
+because a caller's `validate` may put anything there); a decode or encode
+failure always stores a `SchemaIssue.Issue`. Its TSDoc points callers at
+`SchemaIssue.isIssue` plus
+`SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues` (`{ message,
+path? }[]`), pinned in `__test__/ConfigValidationIssues.test.ts`. The package adds
+no formatter or `{ path, message }` field of its own. `origins` lines up index for
+index with those entries for plain field failures only; a struct-level check
+wrapping a composite issue can break the alignment, so the TSDoc promises no
+more than that.
 
 **`parseOptions` threads `SchemaAST.ParseOptions` into every decode**, on
 `ConfigFileOptions` and `ConfigReadOptions` alike. It exists for
@@ -238,7 +251,12 @@ Read the comments before touching these; each shape is load-bearing.
   assignment and **never** `Object.assign`. A bare `result[k] = v` uses `[[Set]]`
   semantics and fires `Object.prototype`'s inherited `__proto__` accessor — that
   is prototype pollution, and it was a real regression caught in review.
-  `__proto__` / `constructor` / `prototype` are filtered from **both** sides.
+  `__proto__` / `constructor` / `prototype` are **kept** as own data
+  properties like any key (a consumer's `[checkouts.constructor]` table used
+  to vanish silently once a second file merged); `defineProperty` is what
+  keeps them inert, and the tests assert `Object.prototype` and the result's
+  prototype are untouched. Never reintroduce a drop list: a silent drop is
+  the one outcome a consumer cannot see.
   At the top level two values merge if both are plain (either prototype,
   `Object.prototype` or `null`) or both are record-like **and share a
   prototype**, so a decoded `Schema.Class` survives a merge as a real

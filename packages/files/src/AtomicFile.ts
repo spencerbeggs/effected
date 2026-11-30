@@ -11,7 +11,8 @@
 // check the same way. FileSystem and Path arrive through R; this package owns no
 // filesystem backend.
 
-import { Effect, FileSystem, Path, PlatformError, Random, Result } from "effect";
+import type { Duration } from "effect";
+import { Effect, FileSystem, Option, Path, PlatformError, Random, Result, Schedule, Schema } from "effect";
 
 /**
  * Options for {@link AtomicFile.write}.
@@ -421,6 +422,147 @@ export interface AtomicFileText {
 }
 
 /**
+ * Options for the lock {@link AtomicFile.(update:1)} holds while it reads, transforms and writes.
+ *
+ * @public
+ */
+export interface AtomicFileLockOptions {
+	/**
+	 * The lock file. Defaults to the target's path with `.lock` appended, a sibling in the target's own directory.
+	 *
+	 * @remarks
+	 * The lock is an empty file created with the exclusive `wx` flag, so of any number of cooperating writers exactly
+	 * one creates it; it is removed when the update ends. Every writer of the same file must name the same lock, so
+	 * change it only to match a lock another tool already takes. Under `confineTo` it must lie inside the root, by
+	 * {@link AtomicFileOptions.confineTo}'s rule.
+	 *
+	 * The default is named from the target as passed, not from its real path: two writers that reach one file
+	 * through different paths (a symbolic link and its destination) take different locks unless both name this
+	 * path. Unlike the write's temp name it contains the target's basename, so a basename within five bytes of the
+	 * filesystem's name limit fails the lock's `writeFile` with the filesystem's own error; name a shorter lock for such a file.
+	 */
+	readonly path?: string;
+	/**
+	 * The longest the update waits for a lock another writer holds. Defaults to five seconds.
+	 *
+	 * @remarks
+	 * It bounds `retry` by elapsed time (`Schedule.upTo`), so the wait ends even under an unbounded schedule. The
+	 * bound is read on the schedule's next step, so the wait can run one retry interval past it.
+	 */
+	readonly timeout?: Duration.Input;
+	/**
+	 * When to try again for a held lock. Defaults to every 25 milliseconds (`Schedule.spaced`).
+	 *
+	 * @remarks
+	 * Only a lock that exists (`AlreadyExists`) is retried; any other failure to create it fails at once. The wait
+	 * reads `Clock`, so a test drives it with `TestClock`.
+	 */
+	readonly retry?: Schedule.Schedule<unknown>;
+}
+
+/**
+ * Options for {@link AtomicFile.(update:1)}.
+ *
+ * @public
+ */
+export interface AtomicFileUpdateOptions {
+	/**
+	 * A root the read, the write and the lock must stay inside, as {@link AtomicFileOptions.confineTo}. Unset, nothing
+	 * is confined.
+	 *
+	 * @remarks
+	 * The read runs as `AtomicFile.readText(target, { confineTo })` and the write as
+	 * `AtomicFile.write(target, text, { confineTo })`, so a link at the target or below the root is refused. The lock
+	 * path is checked with `AtomicFile.checkConfined` before it is created. Every refusal is the same
+	 * `PermissionDenied` `PlatformError` those entry points fail with.
+	 */
+	readonly confineTo?: string;
+	/**
+	 * Whether a target that does not exist may be created. Defaults to `false`.
+	 *
+	 * @remarks
+	 * Unset or `false`, an absent target fails {@link AtomicFileGoneError} before the transform runs, so a file a
+	 * user deleted is never recreated from nothing, and the transform receives the text as a `string`. `true` hands
+	 * the transform `Option.none()` for an absent target and `Option.some(text)` for an existing one, and writes
+	 * whatever it returns.
+	 */
+	readonly mayCreate?: boolean;
+	/** The lock file and how long to wait for it. */
+	readonly lock?: AtomicFileLockOptions;
+}
+
+/**
+ * {@link AtomicFile.(update:1)} could not take its lock: another writer held it for the whole wait.
+ *
+ * @remarks
+ * Nothing was read, transformed or written. A process that died while holding the lock leaves the file behind, and
+ * no writer removes another's lock: a lock left this way fails every later update until it is removed. `lock` names
+ * the file so a caller can report it, or remove it once it knows the holder is gone.
+ *
+ * @public
+ */
+export class AtomicFileLockedError extends Schema.TaggedError<AtomicFileLockedError>()("AtomicFileLockedError", {
+	/** The file being updated, as passed. */
+	path: Schema.String,
+	/** The lock file that was held. */
+	lock: Schema.String,
+}) {
+	override get message(): string {
+		return `${JSON.stringify(this.path)} is locked: ${JSON.stringify(this.lock)} was held for the whole wait`;
+	}
+}
+
+/**
+ * {@link AtomicFile.(update:1)} found the target's bytes changed between its read and its rename.
+ *
+ * @remarks
+ * A writer that does not take the lock (an editor, another tool) changed the file, or created it when the update
+ * read it as absent, while the transform ran. Nothing was written: the other writer's bytes stay, and the update can
+ * be run again on them.
+ *
+ * @public
+ */
+export class AtomicFileChangedError extends Schema.TaggedError<AtomicFileChangedError>()("AtomicFileChangedError", {
+	/** The file being updated, as passed. */
+	path: Schema.String,
+}) {
+	override get message(): string {
+		return `${JSON.stringify(this.path)} changed while it was being updated; nothing was written`;
+	}
+}
+
+/**
+ * {@link AtomicFile.(update:1)} found no file to update.
+ *
+ * @remarks
+ * Either the target did not exist when it was read and `mayCreate` was not `true`, or it existed when it was read
+ * and was removed before the rename, under any `mayCreate`. Nothing was written, so a removed file is never
+ * recreated.
+ *
+ * @public
+ */
+export class AtomicFileGoneError extends Schema.TaggedError<AtomicFileGoneError>()("AtomicFileGoneError", {
+	/** The file being updated, as passed. */
+	path: Schema.String,
+}) {
+	override get message(): string {
+		return `${JSON.stringify(this.path)} does not exist; nothing was written`;
+	}
+}
+
+/**
+ * Every failure of {@link AtomicFile.(update:1)} apart from the transform's own: a `PlatformError` from the read, the
+ * lock or the write (a confinement refusal included), or one of the three update errors.
+ *
+ * @public
+ */
+export type AtomicFileUpdateError =
+	| PlatformError.PlatformError
+	| AtomicFileLockedError
+	| AtomicFileChangedError
+	| AtomicFileGoneError;
+
+/**
  * Atomic single-file writes over core `FileSystem` and `Path`.
  *
  * @remarks
@@ -511,87 +653,9 @@ export class AtomicFile {
 		options?: AtomicFileOptions,
 	) => Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 		"AtomicFile.write",
-	)(function* (target: string, content: string | Uint8Array, options?: AtomicFileOptions) {
-		const confineTo = options?.confineTo;
-		const given = options?.links;
-		yield* validate("AtomicFile.write", confineTo, given);
-		// Unset under confineTo, a link at the target is refused rather than followed or replaced.
-		const links = given ?? (confineTo === undefined ? "follow" : "refuse");
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-
-		const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
-
-		let final = target;
-		// Under confineTo, the check to repeat before each path call on the temp.
-		let verify: Effect.Effect<void, PlatformError.PlatformError> | undefined;
-		if (confineTo !== undefined) {
-			const plan = yield* planConfined(fs, path, target, confineTo, links === "replace");
-			const { refusal } = yield* plan.check;
-			if (refusal !== undefined) return yield* Effect.fail(refuse(target, refusal.description));
-			final = plan.final;
-			verify = plan.check.pipe(
-				Effect.flatMap(({ refusal: again }) =>
-					again === undefined ? Effect.void : Effect.fail(refuse(target, again.description)),
-				),
-			);
-		} else if (links === "follow") {
-			// The rename must land on the file behind any symlinks, so the link survives. A link realPath cannot follow is
-			// written through, which leaves its resolution to the filesystem: Node's realpath applies link text lexically.
-			const real = yield* Effect.result(fs.realPath(target));
-			if (Result.isFailure(real)) {
-				if (real.failure.reason._tag !== "NotFound") return yield* Effect.fail(real.failure);
-				const link = yield* Effect.result(fs.readLink(target));
-				if (Result.isSuccess(link)) return yield* fs.writeFile(target, bytes);
-			} else {
-				final = real.success;
-			}
-		}
-
-		// The mode comes from the inode the rename replaces: the resolved file under "follow" (stat), the entry at the target
-		// itself otherwise (lstat). A link being replaced is not a file whose mode or writability matters, so it
-		// contributes neither, and the file it points to is never consulted.
-		const mode = yield* (links === "follow" ? fs.stat(final) : fs.lstat(final)).pipe(
-			Effect.map((info): number | undefined => (info.type === "SymbolicLink" ? undefined : info.mode & 0o7777)),
-			Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.succeed(undefined) : Effect.fail(error))),
-		);
-		// A rename needs only the directory's permission, so without this a read-only file would be replaced where a plain
-		// write refuses. Ask the platform, never the mode bits: ACLs and ownership decide too.
-		if (mode !== undefined) yield* fs.access(final, { writable: true });
-		const suffix = yield* Random.nextIntBetween(0, 0x7fffffff);
-		const temp = path.join(path.dirname(final), `.effected-${suffix.toString(36)}.tmp`);
-
-		// The temp is ours to remove only once our open made it: `wx` failing means it is another writer's. Uninterruptible
-		// so an interrupt cannot land between the open and arming the cleanup, which would leak the temp. Under confineTo the
-		// checks run again before every path call that follows planning: the open, the chmod and the rename. A refusal after
-		// the open still removes the temp: its random name was created exclusively, so the path reaches our temp or nothing.
-		const confined = verify ?? Effect.void;
-		let opened = false;
-		yield* Effect.gen(function* () {
-			yield* confined;
-			yield* Effect.scoped(
-				Effect.gen(function* () {
-					const file = yield* fs.open(temp, mode === undefined ? { flag: "wx" } : { flag: "wx", mode }).pipe(
-						Effect.tap(() =>
-							Effect.sync(() => {
-								opened = true;
-							}),
-						),
-						Effect.uninterruptible,
-					);
-					yield* file.writeAll(bytes);
-					yield* file.sync;
-				}),
-			);
-			// open's mode is subject to umask, so it can land narrower than the original.
-			if (mode !== undefined) {
-				yield* confined;
-				yield* fs.chmod(temp, mode);
-			}
-			yield* confined;
-			yield* fs.rename(temp, final);
-		}).pipe(Effect.onError(() => (opened ? fs.remove(temp, { force: true }).pipe(Effect.ignore) : Effect.void)));
-	});
+	)((target: string, content: string | Uint8Array, options?: AtomicFileOptions) =>
+		writeWith(target, content, options, undefined),
+	);
 
 	/**
 	 * Answer, without writing, whether `AtomicFile.write(target, content, options)`
@@ -949,7 +1013,297 @@ export class AtomicFile {
 		});
 		return { text, bom };
 	});
+
+	/**
+	 * Read `target`, hand its text to `transform`, and replace the file with the text it returns, holding a lock so
+	 * cooperating writers never lose each other's edits.
+	 *
+	 * @remarks
+	 * A plain read, transform and `AtomicFile.write` loses an edit when two runs overlap: both read the same bytes, and
+	 * the second rename replaces the first writer's result. This takes an exclusive-create sibling lock first (see
+	 * {@link AtomicFileLockOptions}), so of every writer that calls `update` on the same file one runs at a time, the
+	 * next one reading what the last one wrote. A lock still held after the wait fails
+	 * {@link AtomicFileLockedError} before anything is read.
+	 *
+	 * The text is read as `AtomicFile.readText` reads it, a leading byte order mark kept as `U+FEFF`, and written
+	 * through `AtomicFile.write`'s own temp file and rename, with its permission, link and confinement rules. The
+	 * transform's result is written even when it equals the text read.
+	 *
+	 * A writer that does not take the lock can still change the file while the transform runs. Immediately before the
+	 * rename, after the temp is written and synced, the bytes on disk are read again and compared with the bytes the
+	 * transform was given: different bytes, or a file created where none was read, fail
+	 * {@link AtomicFileChangedError}; a file removed since the read fails {@link AtomicFileGoneError}. Either way the
+	 * temp is removed and nothing is written. The comparison narrows the window to the few calls between it and the
+	 * rename; it cannot close it, since core `FileSystem` has no compare-and-swap.
+	 *
+	 * The lock is removed by a finalizer when the update ends, by success, by any failure (the transform's own
+	 * included) or by interruption, whose wait for the lock is interruptible too. A lock this update did not create
+	 * is never removed. The lock is not reentrant: a transform that updates the same file waits on its own lock and
+	 * fails {@link AtomicFileLockedError}.
+	 *
+	 * The `FileSystem` calls, in order: under `confineTo`, `AtomicFile.checkConfined` of the lock path; `writeFile`
+	 * of the lock with flag `wx`, again on each retry while it fails `AlreadyExists`; `AtomicFile.readText`'s calls;
+	 * the transform; `AtomicFile.write`'s calls, with `readFile` of the path the rename replaces just before the
+	 * write's last check and its `rename` (or before the write-through `writeFile` of a dangling link); then `remove`
+	 * of the lock.
+	 *
+	 * @example
+	 * ```ts
+	 * import { AtomicFile } from "@effected/files";
+	 * import { Effect } from "effect";
+	 *
+	 * const addBundle = AtomicFile.update("/home/me/.config/okfit/config.json", (text) =>
+	 *   Effect.sync(() => {
+	 *     const config = JSON.parse(text);
+	 *     config.bundles = [...(config.bundles ?? []), "docs"];
+	 *     return `${JSON.stringify(config, null, 2)}\n`;
+	 *   }),
+	 * );
+	 * // provide FileSystem and Path at the edge, e.g. NodeServices.layer
+	 * ```
+	 *
+	 * @typeParam E - The transform's error, passed through unchanged.
+	 * @typeParam R - The transform's requirements.
+	 * @param target - The file to update. It must exist: an absent file fails {@link AtomicFileGoneError}.
+	 * @param transform - Computes the new text from the current text. It runs while the lock is held.
+	 * @param options - The root to stay inside and the lock to take. `mayCreate` is unset or `false` here.
+	 * @returns An `Effect` that completes once `target` holds the transform's text, or fails with the transform's
+	 * error or an {@link AtomicFileUpdateError}.
+	 */
+	static update<E, R>(
+		target: string,
+		transform: (text: string) => Effect.Effect<string, E, R>,
+		options?: AtomicFileUpdateOptions & { readonly mayCreate?: false },
+	): Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path>;
+	/**
+	 * Read `target` if it exists, hand its text to `transform` as an `Option`, and write the text it returns,
+	 * creating the file when it was absent, holding the same lock as the form without `mayCreate`.
+	 *
+	 * @remarks
+	 * Everything the form without `mayCreate` does holds here, except an absent target: the transform receives
+	 * `Option.none()` and the update creates the file, as `AtomicFile.write` does (its parent must exist). A file
+	 * created by another writer while the transform runs fails {@link AtomicFileChangedError}, and a file that existed
+	 * when read and was removed fails {@link AtomicFileGoneError}, so a deletion is still never undone.
+	 *
+	 * @example
+	 * ```ts
+	 * import { AtomicFile } from "@effected/files";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * const appendLine = AtomicFile.update(
+	 *   "/work/.gitignore",
+	 *   (text) => Effect.succeed(`${Option.getOrElse(text, () => "")}dist/\n`),
+	 *   { mayCreate: true },
+	 * );
+	 * // provide FileSystem and Path at the edge, e.g. NodeServices.layer
+	 * ```
+	 *
+	 * @typeParam E - The transform's error, passed through unchanged.
+	 * @typeParam R - The transform's requirements.
+	 * @param target - The file to update or create.
+	 * @param transform - Computes the new text from the current text, or from `Option.none()` when there is no file.
+	 * @param options - `mayCreate: true`, and the root to stay inside and the lock to take.
+	 * @returns An `Effect` that completes once `target` holds the transform's text, or fails with the transform's
+	 * error or an {@link AtomicFileUpdateError}.
+	 */
+	static update<E, R>(
+		target: string,
+		transform: (text: Option.Option<string>) => Effect.Effect<string, E, R>,
+		options: AtomicFileUpdateOptions & { readonly mayCreate: true },
+	): Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path>;
+	static update<E, R>(
+		target: string,
+		transform: (text: never) => Effect.Effect<string, E, R>,
+		options?: AtomicFileUpdateOptions,
+	): Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path> {
+		const mayCreate: unknown = options?.mayCreate;
+		// The overloads tie the transform's input to mayCreate: an Option under true, the text itself otherwise. Without
+		// mayCreate an absent file fails Gone before the transform runs, so getOrElse only ever unwraps a some.
+		const call = transform as (text: string | Option.Option<string>) => Effect.Effect<string, E, R>;
+		return updateWith(
+			target,
+			mayCreate === true,
+			(text) => (mayCreate === true ? call(text) : call(Option.getOrElse(text, () => ""))),
+			options,
+		).pipe(Effect.withSpan("AtomicFile.update"));
+	}
 }
+
+/**
+ * The body of {@link AtomicFile.write}, with a hook `update` uses: `beforeRename` runs with the path the rename will
+ * replace immediately before the last confinement check and the `rename` (or before the write-through `writeFile`),
+ * and a failure from it removes the temp as any other failure does. `write` passes none.
+ */
+const writeWith = <E = never>(
+	target: string,
+	content: string | Uint8Array,
+	options: AtomicFileOptions | undefined,
+	beforeRename: ((final: string) => Effect.Effect<void, E | PlatformError.PlatformError>) | undefined,
+): Effect.Effect<void, E | PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const confineTo = options?.confineTo;
+		const given = options?.links;
+		yield* validate("AtomicFile.write", confineTo, given);
+		// Unset under confineTo, a link at the target is refused rather than followed or replaced.
+		const links = given ?? (confineTo === undefined ? "follow" : "refuse");
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+
+		const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+
+		let final = target;
+		// Under confineTo, the check to repeat before each path call on the temp.
+		let verify: Effect.Effect<void, PlatformError.PlatformError> | undefined;
+		if (confineTo !== undefined) {
+			const plan = yield* planConfined(fs, path, target, confineTo, links === "replace");
+			const { refusal } = yield* plan.check;
+			if (refusal !== undefined) return yield* Effect.fail(refuse(target, refusal.description));
+			final = plan.final;
+			verify = plan.check.pipe(
+				Effect.flatMap(({ refusal: again }) =>
+					again === undefined ? Effect.void : Effect.fail(refuse(target, again.description)),
+				),
+			);
+		} else if (links === "follow") {
+			// The rename must land on the file behind any symlinks, so the link survives. A link realPath cannot follow is
+			// written through, which leaves its resolution to the filesystem: Node's realpath applies link text lexically.
+			const real = yield* Effect.result(fs.realPath(target));
+			if (Result.isFailure(real)) {
+				if (real.failure.reason._tag !== "NotFound") return yield* Effect.fail(real.failure);
+				const link = yield* Effect.result(fs.readLink(target));
+				if (Result.isSuccess(link)) {
+					if (beforeRename !== undefined) yield* beforeRename(target);
+					return yield* fs.writeFile(target, bytes);
+				}
+			} else {
+				final = real.success;
+			}
+		}
+
+		// The mode comes from the inode the rename replaces: the resolved file under "follow" (stat), the entry at the target
+		// itself otherwise (lstat). A link being replaced is not a file whose mode or writability matters, so it
+		// contributes neither, and the file it points to is never consulted.
+		const mode = yield* (links === "follow" ? fs.stat(final) : fs.lstat(final)).pipe(
+			Effect.map((info): number | undefined => (info.type === "SymbolicLink" ? undefined : info.mode & 0o7777)),
+			Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.succeed(undefined) : Effect.fail(error))),
+		);
+		// A rename needs only the directory's permission, so without this a read-only file would be replaced where a plain
+		// write refuses. Ask the platform, never the mode bits: ACLs and ownership decide too.
+		if (mode !== undefined) yield* fs.access(final, { writable: true });
+		const suffix = yield* Random.nextIntBetween(0, 0x7fffffff);
+		const temp = path.join(path.dirname(final), `.effected-${suffix.toString(36)}.tmp`);
+
+		// The temp is ours to remove only once our open made it: `wx` failing means it is another writer's. Uninterruptible
+		// so an interrupt cannot land between the open and arming the cleanup, which would leak the temp. Under confineTo the
+		// checks run again before every path call that follows planning: the open, the chmod and the rename. A refusal after
+		// the open still removes the temp: its random name was created exclusively, so the path reaches our temp or nothing.
+		const confined = verify ?? Effect.void;
+		let opened = false;
+		yield* Effect.gen(function* () {
+			yield* confined;
+			yield* Effect.scoped(
+				Effect.gen(function* () {
+					const file = yield* fs.open(temp, mode === undefined ? { flag: "wx" } : { flag: "wx", mode }).pipe(
+						Effect.tap(() =>
+							Effect.sync(() => {
+								opened = true;
+							}),
+						),
+						Effect.uninterruptible,
+					);
+					yield* file.writeAll(bytes);
+					yield* file.sync;
+				}),
+			);
+			// open's mode is subject to umask, so it can land narrower than the original.
+			if (mode !== undefined) {
+				yield* confined;
+				yield* fs.chmod(temp, mode);
+			}
+			if (beforeRename !== undefined) yield* beforeRename(final);
+			yield* confined;
+			yield* fs.rename(temp, final);
+		}).pipe(Effect.onError(() => (opened ? fs.remove(temp, { force: true }).pipe(Effect.ignore) : Effect.void)));
+	});
+
+/** Whether two byte strings are equal. */
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+	return true;
+};
+
+/** A `NotFound` failure as `Option.none()`, every other failure kept. */
+const absentAsNone = <A, R>(
+	effect: Effect.Effect<A, PlatformError.PlatformError, R>,
+): Effect.Effect<Option.Option<A>, PlatformError.PlatformError, R> =>
+	effect.pipe(
+		Effect.map(Option.some),
+		Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.succeed(Option.none()) : Effect.fail(error))),
+	);
+
+/**
+ * The body of {@link AtomicFile.(update:1)}: take the lock, read, transform, write with the changed-underneath check as
+ * the write's `beforeRename`, and release the lock when the scope closes. The caller opened the span.
+ */
+const updateWith = <E, R>(
+	target: string,
+	mayCreate: boolean,
+	transform: (text: Option.Option<string>) => Effect.Effect<string, E, R>,
+	options: AtomicFileUpdateOptions | undefined,
+): Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const confineTo: unknown = options?.confineTo;
+		const given: unknown = options?.mayCreate;
+		if (given !== undefined && typeof given !== "boolean") {
+			return yield* Effect.die(
+				new Error(`AtomicFile.update: mayCreate must be a boolean, received ${JSON.stringify(given)}`),
+			);
+		}
+		yield* validate("AtomicFile.update", confineTo, undefined);
+		const confine = typeof confineTo === "string" ? { confineTo } : undefined;
+		const fs = yield* FileSystem.FileSystem;
+		const lock = options?.lock?.path ?? `${target}.lock`;
+
+		if (confine !== undefined) {
+			const answer = yield* AtomicFile.checkConfined(lock, confine);
+			if (answer._tag === "Refused") return yield* Effect.fail(refuse(lock, answer.description, "update"));
+		}
+		const schedule = (options?.lock?.retry ?? Schedule.spaced("25 millis")).pipe(
+			Schedule.upTo({ duration: options?.lock?.timeout ?? "5 seconds" }),
+		);
+		// acquireRelease arms the removal in the same uninterruptible step as the exclusive create, so a lock we made is
+		// always removed and one another writer made never is. The retry sits outside it, so the wait stays interruptible.
+		yield* Effect.acquireRelease(fs.writeFile(lock, new Uint8Array(0), { flag: "wx" }), () =>
+			fs.remove(lock).pipe(Effect.ignore),
+		).pipe(
+			Effect.retry({ schedule, while: (error) => error.reason._tag === "AlreadyExists" }),
+			Effect.catch(
+				(error): Effect.Effect<never, PlatformError.PlatformError | AtomicFileLockedError> =>
+					error.reason._tag === "AlreadyExists"
+						? Effect.fail(AtomicFileLockedError.make({ path: target, lock }))
+						: Effect.fail(error),
+			),
+		);
+
+		const read = yield* absentAsNone(AtomicFile.readText(target, confine).pipe(Effect.map(({ text }) => text)));
+		if (Option.isNone(read) && !mayCreate) return yield* AtomicFileGoneError.make({ path: target });
+		const next = yield* transform(read);
+		// readText decodes fatally, so encoding its text gives back exactly the bytes it read.
+		const expected = Option.map(read, (text) => new TextEncoder().encode(text));
+		yield* writeWith(target, next, confine, (final) =>
+			absentAsNone(fs.readFile(final)).pipe(
+				Effect.flatMap((now): Effect.Effect<void, AtomicFileChangedError | AtomicFileGoneError> => {
+					if (Option.isNone(now)) {
+						return Option.isSome(expected) ? Effect.fail(AtomicFileGoneError.make({ path: target })) : Effect.void;
+					}
+					return Option.isSome(expected) && sameBytes(expected.value, now.value)
+						? Effect.void
+						: Effect.fail(AtomicFileChangedError.make({ path: target }));
+				}),
+			),
+		);
+	}).pipe(Effect.scoped);
 
 /** The options every entry point rejects as a defect. */
 const validate = (method: string, confineTo: unknown, given: unknown): Effect.Effect<void> => {

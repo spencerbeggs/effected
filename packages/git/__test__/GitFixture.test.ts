@@ -52,10 +52,43 @@ describe("GitFixture.env", () => {
 		assert.deepStrictEqual(Object.keys(GitFixture.runOptions).sort(), ["env", "unset"]);
 	});
 
+	it("allows the file transport alone, so a test can never reach a real host", () => {
+		assert.strictEqual(GitFixture.env.GIT_ALLOW_PROTOCOL, "file");
+		assert.strictEqual(GitFixture.runOptions.env.GIT_ALLOW_PROTOCOL, "file");
+	});
+
 	it("runOptions unsets git's repository variables, except the ones its env sets", () => {
 		assert.include(GitFixture.runOptions.unset, "GIT_DIR");
 		assert.include(GitFixture.runOptions.unset, "GIT_INDEX_FILE");
 		assert.notInclude(GitFixture.runOptions.unset, "GIT_CONFIG_COUNT");
 		for (const name of GitFixture.runOptions.unset) assert.notProperty(GitFixture.env, name);
+	});
+});
+
+describe("GitFixture.runOptionsWith", () => {
+	it("with no options is runOptions", () => {
+		assert.deepStrictEqual(GitFixture.runOptionsWith(), GitFixture.runOptions);
+		assert.deepStrictEqual(GitFixture.runOptionsWith({}), GitFixture.runOptions);
+	});
+
+	it("allowProtocol widens the transport list, colon-joined in order", () => {
+		const options = GitFixture.runOptionsWith({ allowProtocol: ["file", "https", "ssh"] });
+		assert.strictEqual(options.env.GIT_ALLOW_PROTOCOL, "file:https:ssh");
+		assert.deepStrictEqual(options.unset, GitFixture.runOptions.unset);
+		// Every other variable is the fixture's own.
+		assert.deepStrictEqual({ ...options.env, GIT_ALLOW_PROTOCOL: "file" }, GitFixture.env);
+	});
+
+	it('"any" lifts the restriction: no GIT_ALLOW_PROTOCOL set, and an inherited one removed', () => {
+		const options = GitFixture.runOptionsWith({ allowProtocol: "any" });
+		assert.notProperty(options.env, "GIT_ALLOW_PROTOCOL");
+		assert.include(options.unset, "GIT_ALLOW_PROTOCOL");
+		assert.include(options.unset, "GIT_DIR");
+	});
+
+	it("a protocol name that is empty or holds a colon is a wiring mistake and throws", () => {
+		for (const allowProtocol of [[""], ["file:https"], ["file", " "]]) {
+			assert.throws(() => GitFixture.runOptionsWith({ allowProtocol }), RangeError);
+		}
 	});
 });

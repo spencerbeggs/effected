@@ -14,6 +14,7 @@ export {
 	type GitFaults,
 	GitFixture,
 	GitFixtureError,
+	type GitFixtureOptions,
 	type GitRecorder,
 	type GitSpawn,
 	type GitSpawnConfig,

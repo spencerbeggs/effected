@@ -1,0 +1,112 @@
+// Lone surrogates on the write side. A JS string can hold an unpaired UTF-16
+// surrogate; TOML text cannot (it is UTF-8, which encodes scalar values only),
+// and a UTF-8 write would silently turn it into U+FFFD, so the written file no
+// longer round-trips to the value. Every path that writes a string into TOML
+// text refuses it with a typed `LoneSurrogate` diagnostic: value and key, at
+// any depth, through stringify, the schema codec, modify and insertTable.
+
+import { assert, describe, it } from "@effect/vitest";
+import { Effect, Result, Schema } from "effect";
+import { Toml, TomlStringifyError } from "../src/Toml.js";
+import { TomlFormat, TomlModificationError } from "../src/TomlFormat.js";
+
+const HIGH = "\ud83d";
+const LOW = "\ude00";
+
+const stringifyCode = (value: unknown): string | undefined => {
+	const result = Toml.stringifyResult(value);
+	return Result.isFailure(result) ? result.failure.diagnostic.code : undefined;
+};
+
+describe("lone surrogates", () => {
+	describe("Toml.stringifyResult", () => {
+		it("refuses a lone high or low surrogate in a string value", () => {
+			assert.strictEqual(stringifyCode({ s: `a${HIGH}b` }), "LoneSurrogate");
+			assert.strictEqual(stringifyCode({ s: `a${LOW}b` }), "LoneSurrogate");
+			assert.strictEqual(stringifyCode({ s: HIGH }), "LoneSurrogate");
+			assert.strictEqual(stringifyCode({ s: `${LOW}${HIGH}` }), "LoneSurrogate");
+		});
+
+		it("accepts a well-formed surrogate pair", () => {
+			assert.deepStrictEqual(Toml.stringifyResult({ s: `${HIGH}${LOW}` }), Result.succeed(`s = "${HIGH}${LOW}"\n`));
+		});
+
+		it("refuses one in a key, at every place a key is written", () => {
+			assert.strictEqual(stringifyCode({ [`k${HIGH}`]: 1 }), "LoneSurrogate");
+			assert.strictEqual(stringifyCode({ [`t${LOW}`]: { a: 1 } }), "LoneSurrogate");
+			assert.strictEqual(stringifyCode({ [`aot${HIGH}`]: [{ a: 1 }] }), "LoneSurrogate");
+			assert.strictEqual(stringifyCode({ x: { [`inner${HIGH}`]: 1 } }), "LoneSurrogate");
+			assert.strictEqual(stringifyCode({ x: [{ [`inl${HIGH}`]: 1 }, 2] }), "LoneSurrogate");
+		});
+
+		it("refuses one nested in arrays and inline tables", () => {
+			assert.strictEqual(stringifyCode({ a: [1, [`x${HIGH}`]] }), "LoneSurrogate");
+			assert.strictEqual(stringifyCode({ a: [{ b: `x${LOW}` }, 1] }), "LoneSurrogate");
+			assert.strictEqual(stringifyCode({ t: { u: { v: `x${LOW}` } } }), "LoneSurrogate");
+		});
+
+		it("names where the string sits and which code unit is unpaired", () => {
+			const result = Toml.stringifyResult({ server: { name: `ab${HIGH}` } });
+			assert.isTrue(Result.isFailure(result));
+			if (Result.isFailure(result)) {
+				assert.instanceOf(result.failure, TomlStringifyError);
+				assert.include(result.failure.message, "server.name");
+				assert.include(result.failure.message, "U+D83D");
+			}
+		});
+
+		it("a key holding one renders escaped in the message, never raw", () => {
+			const result = Toml.stringifyResult({ [`k${HIGH}`]: 1 });
+			assert.isTrue(Result.isFailure(result));
+			if (Result.isFailure(result)) {
+				assert.isTrue(result.failure.message.isWellFormed(), result.failure.message);
+			}
+		});
+	});
+
+	describe("the Effect and schema forms agree", () => {
+		it.effect("Toml.stringify fails typed", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(Toml.stringify({ s: HIGH }));
+				assert.strictEqual(error.diagnostic.code, "LoneSurrogate");
+			}),
+		);
+
+		it.effect("the TomlFromString encode direction fails with a SchemaError", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(Schema.encodeEffect(Toml.TomlFromString)({ s: HIGH }));
+				assert.strictEqual(error._tag, "SchemaError");
+			}),
+		);
+	});
+
+	describe("modify and insertTable", () => {
+		it.effect("modify refuses a replacement value holding one", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(TomlFormat.modify("a = 1\n", ["a"], `x${HIGH}`));
+				assert.instanceOf(error, TomlModificationError);
+				assert.strictEqual((error as TomlModificationError).diagnostic.code, "LoneSurrogate");
+			}),
+		);
+
+		it.effect("modify refuses an inserted key holding one", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(TomlFormat.modify("a = 1\n", [`k${LOW}`], 1));
+				assert.strictEqual((error as TomlModificationError).diagnostic.code, "LoneSurrogate");
+			}),
+		);
+
+		it.effect("insertTable refuses an entry value, an entry key or a path segment holding one", () =>
+			Effect.gen(function* () {
+				for (const [path, entries] of [
+					[["t"], { v: HIGH }],
+					[["t"], { [`k${HIGH}`]: 1 }],
+					[[`t${LOW}`], {}],
+				] as const) {
+					const error = yield* Effect.flip(TomlFormat.insertTable("", path, entries));
+					assert.strictEqual((error as TomlModificationError).diagnostic.code, "LoneSurrogate");
+				}
+			}),
+		);
+	});
+});
