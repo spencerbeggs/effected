@@ -3010,25 +3010,32 @@ export class WorkTreeState extends Schema.Class<WorkTreeState>("WorkTreeState")(
  */
 export type WorkTreeOperation = NonNullable<WorkTreeState["operation"]>;
 
-/** The `OPERATION_PATHS` marker for the sequencer's todo list, whose first command names the operation. */
-const SEQUENCER_TODO = "sequencer";
+/**
+ * How each `OPERATION_MARKERS` row is found: a file or directory under the git directory, a pseudoref the ref
+ * backend stores (a file under the `files` format, a ref-table entry under `reftable`), or the sequencer's todo
+ * list, whose first command names the operation.
+ */
+type OperationMarker = "path" | "ref" | "sequencer";
 
 /**
- * The state paths each in-progress operation leaves under the git directory,
- * in the order `git status` checks them (wt-status.c `wt_status_get_state`):
- * the first that exists names the operation. `sequencer/todo` names one only
- * through its first command (`SEQUENCER_TODO`), so it sits between the
- * `REVERT_HEAD` and `BISECT_LOG` rows, where git consults it.
+ * The state each in-progress operation leaves, in the order `git status` checks them (wt-status.c
+ * `wt_status_get_state`): the first that exists names the operation. `MERGE_HEAD` stays a file under every ref
+ * format (a special ref, like `FETCH_HEAD`), while `CHERRY_PICK_HEAD` and `REVERT_HEAD` move into the ref table
+ * under `reftable` (probed, git 2.56). The sequencer sits between the `REVERT_HEAD` and `BISECT_LOG` rows, where git
+ * consults it.
  */
-const OPERATION_PATHS: ReadonlyArray<readonly [string, WorkTreeOperation | typeof SEQUENCER_TODO]> = [
-	["MERGE_HEAD", "merge"],
-	["rebase-apply", "rebase"],
-	["rebase-merge", "rebase"],
-	["CHERRY_PICK_HEAD", "cherry-pick"],
-	["REVERT_HEAD", "revert"],
-	["sequencer/todo", "sequencer"],
-	["BISECT_LOG", "bisect"],
+const OPERATION_MARKERS: ReadonlyArray<readonly [string, WorkTreeOperation | undefined, OperationMarker]> = [
+	["MERGE_HEAD", "merge", "path"],
+	["rebase-apply", "rebase", "path"],
+	["rebase-merge", "rebase", "path"],
+	["CHERRY_PICK_HEAD", "cherry-pick", "ref"],
+	["REVERT_HEAD", "revert", "ref"],
+	["sequencer/todo", undefined, "sequencer"],
+	["BISECT_LOG", "bisect", "path"],
 ];
+
+/** The pseudorefs among `OPERATION_MARKERS`, read in one `for-each-ref` when the ref format is not `files`. */
+const OPERATION_REFS = OPERATION_MARKERS.filter(([, , marker]) => marker === "ref").map(([name]) => name);
 
 /**
  * The operation a sequencer todo list belongs to, read as git's
@@ -4698,14 +4705,18 @@ const make = (
 
 	/**
 	 * The operation `cwd`'s checkout is stopped in, if any: one
-	 * `rev-parse --git-path` for every state path at once, then a stat of each
-	 * answer. The existence check goes through `FileSystem` because no git
-	 * command reports it in a form fit to parse (porcelain v2 leaves it out;
-	 * the long `git status` says it in prose), and a stat spawns nothing.
+	 * `rev-parse --git-path ... --show-ref-format` for every marker at once,
+	 * then a stat of each answer. The existence check goes through `FileSystem`
+	 * because no git command reports it in a form fit to parse (porcelain v2
+	 * leaves it out; the long `git status` says it in prose), and a stat spawns
+	 * nothing. A pseudoref is a file only under the `files` format; under any
+	 * other (`reftable`) the `ref` rows come from one
+	 * `for-each-ref --include-root-refs`, spawned only when the walk reaches
+	 * them, so a `files` repository still costs one process.
 	 */
 	const operationOf = (cwd: string) =>
 		Effect.gen(function* () {
-			const invocation = GitCommand.gitPaths(OPERATION_PATHS.map(([path]) => path));
+			const invocation = GitCommand.statePaths(OPERATION_MARKERS.map(([name]) => name));
 			const classified = yield* runFor(invocation, cwd, "generic");
 			switch (classified._tag) {
 				case "success":
@@ -4722,14 +4733,18 @@ const make = (
 			const answers = (classified.output.endsWith("\n") ? classified.output.slice(0, -1) : classified.output).split(
 				"\n",
 			);
-			if (answers.length !== OPERATION_PATHS.length || answers.some((answer) => answer === "")) {
+			if (answers.length !== OPERATION_MARKERS.length + 1 || answers.some((answer) => answer === "")) {
 				return yield* Effect.fail(unparseableOutput(invocation, cwd, "unparseable --git-path answers"));
 			}
+			// A git before 2.45 knows neither the flag nor reftable, and echoes the flag back.
+			const format = answers[OPERATION_MARKERS.length];
+			const refsAreFiles = format === "files" || format === "--show-ref-format";
+			let refs: ReadonlySet<string> | undefined;
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
-			for (const [index, [, operation]] of OPERATION_PATHS.entries()) {
+			for (const [index, [name, operation, marker]] of OPERATION_MARKERS.entries()) {
 				const file = path.resolve(cwd, answers[index] ?? "");
-				if (operation === SEQUENCER_TODO) {
+				if (marker === "sequencer") {
 					// git reads the todo list itself (`sequencer_get_last_command`): absent, or under a non-directory,
 					// is no sequencer; any other read failure is the stat failure below.
 					const todo = yield* fs.readFileString(file).pipe(
@@ -4742,6 +4757,25 @@ const make = (
 					);
 					const found = Option.isSome(todo) ? sequencerOperation(todo.value) : undefined;
 					if (found !== undefined) return found;
+					continue;
+				}
+				if (marker === "ref" && !refsAreFiles) {
+					if (refs === undefined) {
+						const listed = yield* runFor(GitCommand.rootRefs(OPERATION_REFS), cwd, "generic");
+						switch (listed._tag) {
+							case "success":
+								refs = new Set(listed.output.split("\n").filter((line) => line !== ""));
+								break;
+							case "notARepository":
+								return yield* Effect.fail(new NotARepositoryError({ cwd }));
+							case "failure":
+								return yield* Effect.fail(listed.error);
+							default:
+								// A pattern that matches nothing lists nothing: no ref error can honestly arise.
+								return yield* Effect.die(`Git.workTreeState: unexpected classification "${listed._tag}"`);
+						}
+					}
+					if (refs.has(name)) return operation;
 					continue;
 				}
 				const found = yield* fs
@@ -7122,9 +7156,12 @@ export interface GitShape {
 	 * status (`git rev-parse` with a `--git-path` for each state file), and a
 	 * stat of each answer through the `FileSystem` and `Path` `Git.layer` was
 	 * built with (the member's `R` stays `never`); git reports the state in no
-	 * porcelain format. A stat that fails for any reason but absence is a
-	 * `GitCommandError` with `detail`. `operationInProgress` answers the same
-	 * question alone, with no status.
+	 * porcelain format. Under the `reftable` ref format `CHERRY_PICK_HEAD` and
+	 * `REVERT_HEAD` are ref-table entries, not files, so there one more
+	 * `git for-each-ref --include-root-refs` reads them (git 2.46 or newer). A
+	 * stat that fails for any reason but absence is a `GitCommandError` with
+	 * `detail`. `operationInProgress` answers the same question alone, with no
+	 * status.
 	 *
 	 * `options.ignoreSubmodules` passes `--ignore-submodules=<when>`
 	 * ({@link GitIgnoreSubmodules}); left out, no flag is passed and git's
@@ -7169,9 +7206,15 @@ export interface GitShape {
 	 * @remarks
 	 * One `git rev-parse` with a `--git-path` for each state file git keeps
 	 * (`MERGE_HEAD`, `rebase-apply`, `rebase-merge`, `CHERRY_PICK_HEAD`,
-	 * `REVERT_HEAD`, `sequencer/todo`, `BISECT_LOG`), then a stat of each
-	 * answer (and a read of the todo list) through the `FileSystem` and `Path`
-	 * `Git.layer` was built with. `--git-path` puts each file where git keeps
+	 * `REVERT_HEAD`, `sequencer/todo`, `BISECT_LOG`) and `--show-ref-format`,
+	 * then a stat of each answer (and a read of the todo list) through the
+	 * `FileSystem` and `Path` `Git.layer` was built with. Under the `reftable`
+	 * ref format `CHERRY_PICK_HEAD` and `REVERT_HEAD` live in the ref table,
+	 * not as files (probed, git 2.56; `MERGE_HEAD` stays a file), so a second
+	 * process, `git for-each-ref --include-root-refs`, reads both at once, and
+	 * only when no earlier marker answered: a `files` repository costs one
+	 * process, a `reftable` one at most two. Under `reftable` that read needs
+	 * git 2.46 or newer and fails as a `GitCommandError` on 2.45. `--git-path` puts each file where git keeps
 	 * it, so a linked worktree reads its own `.git/worktrees/<name>` and a
 	 * repository that is itself a submodule reads the superproject's
 	 * `.git/modules/<name>`. Nothing here refreshes the index or enters a

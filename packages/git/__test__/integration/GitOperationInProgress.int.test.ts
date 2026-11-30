@@ -3,10 +3,13 @@
 // `<top>/.git`), the sequencer state a resolved multi-commit cherry-pick or
 // revert leaves with no CHERRY_PICK_HEAD or REVERT_HEAD, and agreement with
 // workTreeState's `operation` in every case. git status's own prose is the
-// positive control for the sequencer rows. Unit coverage:
+// positive control for the sequencer rows. Under the reftable ref format
+// CHERRY_PICK_HEAD and REVERT_HEAD are ref-table entries, not files, so those
+// rows run only where the installed git can init a reftable repository and
+// list root refs (git 2.46). Unit coverage:
 // ../GitCheckoutState.test.ts.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +18,7 @@ import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import type { GitShape, WorkTreeOperation } from "../../src/Git.js";
 import { Git } from "../../src/Git.js";
+import { GitFixture } from "../../src/testing/GitFixture.js";
 
 const SUITE_ENV = {
 	GIT_CONFIG_GLOBAL: "/dev/null",
@@ -35,6 +39,25 @@ const withGit = <A, E, R>(f: (git: GitShape) => Effect.Effect<A, E, R>) =>
 
 let root: string;
 let counter = 0;
+
+/** Whether the installed git can init a reftable repository and list its root refs; the reftable rows skip if not. */
+const reftableSupported = ((): boolean => {
+	const probe = mkdtempSync(join(tmpdir(), "effected-git-reftable-probe-"));
+	try {
+		const env = { PATH: process.env.PATH ?? "", HOME: probe, ...SUITE_ENV };
+		const repo = join(probe, "r");
+		const init = spawnSync("git", ["init", "-q", "--ref-format=reftable", repo], { env, encoding: "utf8" });
+		if (init.status !== 0) return false;
+		const list = spawnSync("git", ["for-each-ref", "--include-root-refs", "HEAD"], {
+			cwd: repo,
+			env,
+			encoding: "utf8",
+		});
+		return list.status === 0;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
 
 /** Runs git; a failing command (a conflicted pick) is allowed when `allowFailure`. */
 const raw = (cwd: string, args: ReadonlyArray<string>, allowFailure = false): string => {
@@ -58,10 +81,10 @@ const commit = (repo: string, file: string, text: string) => {
 };
 
 /** A repository with `main` and a `side` branch whose first commit conflicts with main's tip on `f`. */
-const forked = (label: string) => {
+const forked = (label: string, refFormat: "files" | "reftable" = "files") => {
 	const repo = join(root, `${label}-${++counter}`);
 	mkdirSync(repo);
-	raw(repo, ["init", "-q"]);
+	raw(repo, ["init", "-q", `--ref-format=${refFormat}`]);
 	commit(repo, "f", "base\n");
 	raw(repo, ["checkout", "-q", "-b", "side"]);
 	commit(repo, "f", "side\n");
@@ -179,6 +202,61 @@ describe("operationInProgress (real git)", () => {
 			assertBoth(yield* both(sub), "merge", "submodule");
 			// Control: the superproject itself is in no operation.
 			assert.isTrue(Option.isNone(yield* withGit((git) => git.operationInProgress(sup))));
+		}),
+	);
+});
+
+describe.each(["files", "reftable"] as const)("pseudorefs under the %s ref format (real git)", (refFormat) => {
+	const skip = refFormat === "reftable" && !reftableSupported;
+
+	/** The member's answer, and how many processes it started itself. */
+	const recorded = (cwd: string) =>
+		withGit((git) => GitFixture.recordSpawns(git.operationInProgress(cwd))).pipe(
+			Effect.map(([operation, spawns]) => ({ operation, own: spawns.filter((spawn) => !spawn.child).length })),
+		);
+
+	it.effect.skipIf(skip)(
+		"a cherry-pick and a revert stopped on a conflict read as such, in two processes at most",
+		() =>
+			Effect.gen(function* () {
+				const repo = forked("pseudo", refFormat);
+				raw(repo, ["cherry-pick", "side~2"], true);
+				// The format's own storage: a file under files, none under reftable, where a stat alone reads nothing.
+				assert.strictEqual(existsSync(join(repo, ".git", "CHERRY_PICK_HEAD")), refFormat === "files");
+				assert.include(raw(repo, ["status"]), "You are currently cherry-picking");
+				assertBoth(yield* both(repo), "cherry-pick", `${refFormat} cherry-pick`);
+				const picking = yield* recorded(repo);
+				assert.deepStrictEqual(picking.operation, Option.some("cherry-pick"));
+				assert.strictEqual(picking.own, refFormat === "files" ? 1 : 2);
+				raw(repo, ["cherry-pick", "--abort"]);
+
+				raw(repo, ["checkout", "-q", "side"]);
+				commit(repo, "f", "later\n");
+				// HEAD~3 is side's change to `f`, which "later" rewrote: reverting it conflicts.
+				raw(repo, ["revert", "--no-edit", "HEAD~3"], true);
+				assert.strictEqual(existsSync(join(repo, ".git", "REVERT_HEAD")), refFormat === "files");
+				assert.include(raw(repo, ["status"]), "You are currently reverting");
+				assertBoth(yield* both(repo), "revert", `${refFormat} revert`);
+				raw(repo, ["revert", "--abort"]);
+
+				// Control: nothing in progress reads none, still in one process under files.
+				const idle = yield* recorded(repo);
+				assert.deepStrictEqual(idle.operation, Option.none());
+				assert.strictEqual(idle.own, refFormat === "files" ? 1 : 2);
+			}),
+	);
+
+	it.effect.skipIf(skip)("a linked worktree's pseudoref is its own, and a merge stays a file", () =>
+		Effect.gen(function* () {
+			const repo = forked("pseudo-worktree", refFormat);
+			const linked = join(root, `pseudo-linked-${++counter}`);
+			raw(repo, ["worktree", "add", "-q", "--detach", linked, "main"]);
+			raw(linked, ["cherry-pick", "side~2"], true);
+			assertBoth(yield* both(linked), "cherry-pick", "linked");
+			assertBoth(yield* both(repo), undefined, "main beside a picking worktree");
+			raw(repo, ["merge", "side"], true);
+			assert.isTrue(existsSync(join(repo, ".git", "MERGE_HEAD")));
+			assertBoth(yield* both(repo), "merge", "main merging");
 		}),
 	);
 });

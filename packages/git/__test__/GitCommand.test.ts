@@ -363,6 +363,21 @@ describe("GitCommand", () => {
 			"--git-path",
 			"rebase-merge",
 		]);
+		assertGitCommand(GitCommand.statePaths(["MERGE_HEAD", "REVERT_HEAD"]), [
+			"rev-parse",
+			"--git-path",
+			"MERGE_HEAD",
+			"--git-path",
+			"REVERT_HEAD",
+			"--show-ref-format",
+		]);
+		assertGitCommand(GitCommand.rootRefs(["CHERRY_PICK_HEAD", "REVERT_HEAD"]), [
+			"for-each-ref",
+			"--include-root-refs",
+			"--format=%(refname)",
+			"CHERRY_PICK_HEAD",
+			"REVERT_HEAD",
+		]);
 	});
 
 	it("sparseCheckoutDisable, lfsInstall, lfsFetch and lsRemoteSymref emit their argv", () => {

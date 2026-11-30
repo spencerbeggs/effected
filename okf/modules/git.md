@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T21:58:54Z
+  at: 2026-11-30T22:05:53Z
 x-okfit-integrity:
   generated:
-    body: fa7dd7e3e089ba40
+    body: 637cb813b884f533
 ---
 
 # git
@@ -765,7 +765,19 @@ resolved and committed leaves only `sequencer/` (no `CHERRY_PICK_HEAD` or
 progress"), which the bare file list missed (okfit #1490). The todo list's
 first command names it, as git's `sequencer_get_last_command` reads it:
 `pick`/`p` is `"cherry-pick"`, `revert` is `"revert"`, anything else is no
-operation, and a missing or non-directory parent is absence.
+operation, and a missing or non-directory parent is absence. Under the `reftable` ref format git keeps `CHERRY_PICK_HEAD`
+and `REVERT_HEAD` in the ref table, not as files (probed with `git init
+--ref-format=reftable`: a conflicted pick or revert leaves no file, while
+`MERGE_HEAD`, a special ref like `FETCH_HEAD`, stays one), so the stat alone
+read both as absent. The state-path read now ends with `--show-ref-format`
+(`GitCommand.statePaths`; a git before 2.45 echoes the unknown flag, which
+means `files`), and outside `files` the two pseudoref rows come from one
+`for-each-ref --include-root-refs --format=%(refname) CHERRY_PICK_HEAD
+REVERT_HEAD` (`GitCommand.rootRefs`, exact names, per worktree), spawned only
+when the walk reaches them: one process for `files`, two at most for
+`reftable` (pinned with `GitFixture.recordSpawns`). `--include-root-refs` is
+git 2.46, so a 2.45 reftable repository fails typed; the reftable rows skip
+when the installed git cannot init one or list root refs.
 `operationInProgress(cwd)` answers the same question alone as
 `Option<WorkTreeOperation>`, with no `git status`: it refreshes no index and
 enters no submodule, so it runs no fsmonitor, hook or nested repository's

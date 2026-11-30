@@ -930,6 +930,50 @@ export class GitCommand {
 		git(["rev-parse", ...paths.flatMap((path) => ["--git-path", path])]);
 
 	/**
+	 * `git rev-parse --git-path <a> ... --show-ref-format` — {@link GitCommand.gitPaths}
+	 * with the repository's ref storage format (`files` or `reftable`) as the last
+	 * answer line, in the same process.
+	 *
+	 * @remarks
+	 * A git older than 2.45 has no `--show-ref-format` and no reftable: `rev-parse`
+	 * passes an option it does not know through to its output, so the last line
+	 * reads `--show-ref-format` there, which means the `files` format.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.statePaths(["MERGE_HEAD"]).redactedArgs.join(" "));
+	 * // => rev-parse --git-path MERGE_HEAD --show-ref-format
+	 * ```
+	 */
+	static readonly statePaths = (paths: ReadonlyArray<string>): GitInvocation =>
+		git(["rev-parse", ...paths.flatMap((path) => ["--git-path", path]), "--show-ref-format"]);
+
+	/**
+	 * `git for-each-ref --include-root-refs --format=%(refname) <names...>` — which
+	 * of the root refs `names` (`CHERRY_PICK_HEAD`, `REVERT_HEAD`) exist, one per
+	 * line, whatever the ref backend stores them in.
+	 *
+	 * @remarks
+	 * Under the `reftable` format git keeps a pseudoref such as `CHERRY_PICK_HEAD`
+	 * in the ref backend, not as a file under the git directory, so only a ref
+	 * read finds it. A name matches exactly (a pattern matches whole `/`
+	 * segments), and a linked worktree answers for its own pseudorefs. Needs git
+	 * 2.46 or newer (`--include-root-refs`).
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.rootRefs(["CHERRY_PICK_HEAD", "REVERT_HEAD"]).redactedArgs.join(" "));
+	 * // => for-each-ref --include-root-refs --format=%(refname) CHERRY_PICK_HEAD REVERT_HEAD
+	 * ```
+	 */
+	static readonly rootRefs = (names: ReadonlyArray<string>): GitInvocation =>
+		git(["for-each-ref", "--include-root-refs", "--format=%(refname)", ...names]);
+
+	/**
 	 * Mutating: `git lfs install [--local]` — installs the LFS filter and hooks,
 	 * into the repository's own config when `local` is true.
 	 */

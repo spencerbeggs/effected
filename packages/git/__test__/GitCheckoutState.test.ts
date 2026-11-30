@@ -46,12 +46,18 @@ const isStatePaths = (args: ReadonlyArray<string>): boolean => {
 	return own[0] === "rev-parse" && own[1] === "--git-path";
 };
 
-/** git's answer to the state-path read: `.git/<path>` per path, relative to the working directory. */
-const statePaths = (args: ReadonlyArray<string>): string =>
-	ownArgs(args)
-		.filter((_, index) => index % 2 === 0 && index > 0)
+/**
+ * git's answer to the state-path read: `.git/<path>` per path, relative to the working directory, then the ref
+ * format (`files` unless `format` says otherwise) when the read asks for it.
+ */
+const statePaths = (args: ReadonlyArray<string>, format = "files"): string => {
+	const own = ownArgs(args);
+	const paths = own
+		.filter((arg, index) => index % 2 === 0 && index > 0 && arg !== "--show-ref-format")
 		.map((path) => `.git/${path}\n`)
 		.join("");
+	return own.at(-1) === "--show-ref-format" ? `${paths}${format}\n` : paths;
+};
 
 /**
  * Runs `program` over the scripted spawner. The state-path read is answered here, never by `byArgs`, against a
@@ -263,6 +269,51 @@ describe("workTreeState", () => {
 		}),
 	);
 
+	it.effect("under reftable the pseudorefs come from one for-each-ref, and a files repository spawns none", () =>
+		Effect.gen(function* () {
+			const clean = z(`# branch.oid ${SHA}`, "# branch.head main");
+			const operationUnder = (format: string, rootRefs: string, files: MemoryFileSystemSeed = {}) =>
+				Effect.gen(function* () {
+					const seen: Array<ReadonlyArray<string>> = [];
+					const operation = yield* call((git) => git.operationInProgress(cwd)).pipe(
+						Effect.provide(Git.layer),
+						Effect.provide(
+							scripted((args) => {
+								seen.push(ownArgs(args));
+								if (isStatePaths(args)) return { stdout: statePaths(args, format) };
+								if (ownArgs(args)[0] === "for-each-ref") return { stdout: rootRefs };
+								return { stdout: clean };
+							}),
+						),
+						Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
+						Effect.provide(Layer.mergeAll(MemoryFileSystem.layerWith(files), Path.layer)),
+					);
+					return { operation, refReads: seen.filter((args) => args[0] === "for-each-ref") };
+				});
+			const picking = yield* operationUnder("reftable", "CHERRY_PICK_HEAD\n");
+			assert.deepStrictEqual(picking.operation, Option.some("cherry-pick"));
+			assert.deepStrictEqual(picking.refReads, [
+				["for-each-ref", "--include-root-refs", "--format=%(refname)", "CHERRY_PICK_HEAD", "REVERT_HEAD"],
+			]);
+			const reverting = yield* operationUnder("reftable", "REVERT_HEAD\n");
+			assert.deepStrictEqual(reverting.operation, Option.some("revert"));
+			assert.lengthOf(reverting.refReads, 1);
+			// Under reftable a stray CHERRY_PICK_HEAD file is not the ref: git would not read it.
+			const stray = yield* operationUnder("reftable", "", { "/repo/.git/CHERRY_PICK_HEAD": SHA });
+			assert.deepStrictEqual(stray.operation, Option.none());
+			// A marker found before the ref rows spawns no ref read.
+			const merging = yield* operationUnder("reftable", "CHERRY_PICK_HEAD\n", { "/repo/.git/MERGE_HEAD": SHA });
+			assert.deepStrictEqual(merging.operation, Option.some("merge"));
+			assert.lengthOf(merging.refReads, 0);
+			// files, and a git before 2.45 that echoes the unknown flag, stat the file and spawn no ref read.
+			for (const format of ["files", "--show-ref-format"]) {
+				const filed = yield* operationUnder(format, "REVERT_HEAD\n", { "/repo/.git/CHERRY_PICK_HEAD": SHA });
+				assert.deepStrictEqual(filed.operation, Option.some("cherry-pick"), format);
+				assert.lengthOf(filed.refReads, 0, format);
+			}
+		}),
+	);
+
 	it.effect(
 		"passes ignoreSubmodules as --ignore-submodules, and under untrusted mode raises none and untracked to dirty",
 		() =>
@@ -345,6 +396,7 @@ describe("workTreeState", () => {
 					"sequencer/todo",
 					"BISECT_LOG",
 				].flatMap((path) => ["--git-path", path]),
+				"--show-ref-format",
 			]);
 		}),
 	);
