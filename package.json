@@ -64,7 +64,7 @@
 		"@effected/changesets": "link:packages/changesets",
 		"@effected/plugin": "link:packages/plugin",
 		"@effected/workspaces": "link:packages/workspaces",
-		"@okfit/plugin": "^0.6.1",
+		"@okfit/plugin": "^0.6.2",
 		"@savvy-web/silk": "^5.1.12",
 		"@vitest-agent/plugin": "^6.3.1",
 		"effect": "catalog:effected",
