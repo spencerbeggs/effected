@@ -1,5 +1,20 @@
 # @effected/lockfiles
 
+## 0.28.0
+
+### Breaking Changes
+
+- Requires `@effected/pnpm` 0.2.0 (`peerDependencies`: `^0.2.0`), a breaking release from 0.1.4. A consumer still on 0.1.4 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/pnpm` to 0.2.0 in the same install as this release.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.35.1 | 0.35.1 |
+| @effected/pnpm | dependency | updated | 0.1.4 | 0.2.0 |
+
 ## 0.27.0
 
 ### Breaking Changes

@@ -1,5 +1,23 @@
 # @effected/workspaces
 
+## 0.49.6
+
+### Bug Fixes
+
+- A section-form `catalog` (pnpm 12.24's `entries` beside `mode` or `unused`) now resolves its entries, instead of reading as packages named `entries` and `mode`.
+- A malformed catalog section fails `CatalogAssemblyError`, as pnpm refuses it.
+- `PackedInstall` reads the `overrides` rules section instead of dropping its `file:` overrides.
+- A catalog or overrides section option left empty (`mode:` with no value) fails `CatalogAssemblyError`, as pnpm's settings schema refuses it, instead of being skipped. The section rule now comes from `@effected/pnpm`'s `PnpmPackageMap`.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/lockfiles | dependency | updated | 0.27.0 | 0.28.0 |
+| @effected/package-json | dependency | updated | 0.33.1 | 0.33.2 |
+| @effected/pnpm | dependency | updated | 0.1.4 | 0.2.0 |
+
 ## 0.49.5
 
 ### Dependencies
