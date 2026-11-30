@@ -46,6 +46,10 @@ construct-index bats suites.
   `pluginfinity@spencerbeggs`) documents all three and every build finding.
 - **Use relative links** between skill files; `pluginfinity://` links are
   refused for now.
+- **Frontmatter values are YAML.** On a one-line unquoted value, a colon
+  followed by a space ends it (`pluginfinity build` fails) and a space
+  followed by `#` silently truncates it. Put any value containing either in a
+  `>-` block; the `improve` skill has the detail.
 
 ## Tooling
 

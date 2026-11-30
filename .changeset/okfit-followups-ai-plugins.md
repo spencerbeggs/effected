@@ -18,9 +18,16 @@
   - the `DocumentDiff.changes` keyword list.
 - The `effect-v4-schema` skill corrects the custom-filter annotation footgun. A filter given `toJsonSchema: () => [{}, true]` keeps annotations added in either order. Without that callback, an annotation on the filter or added after it is dropped from the output.
 - The upgrade ledger records all three rounds' changes for downstream projects:
-  - Breaks: the `AtomicFile` absent-target answers and required `Confined.root` (0045), the `PnpmSetting` shape and the pnpm 12.24.0 catalog (0046), the `@effected/git` typed breaks (0047), `ConfigSaveError` gaining `ConfigFileReadError` (0050), `ext::` and `fd::` refused by default on the `@effected/git` members that take an address (0061), `Git.layer` requiring `FileSystem` and `Path` (0062), and the `-v` in `GitCommand.lsFiles` (0063).
+  - Breaks: the `AtomicFile` absent-target answers and required `Confined.root` (0045), the `PnpmSetting` shape and the pnpm 12.24.0 catalog (0046), the `@effected/git` typed breaks (0047), `ConfigSaveError` gaining `ConfigFileReadError` (0050), `ext::` and `fd::` refused by default on the `@effected/git` members that take an address (0061), `Git.layer` requiring `FileSystem` and `Path` (0062), the `-v` in `GitCommand.lsFiles` (0063), and `untrackedFiles` no longer declaring `UnknownRefError` (0066).
   - Adoptions: `GitRemote.parseIdentity` (0048), `MemoryFileSystem.spiesWith` (0049), the config overlay with its provenance and `readAll` (0051), checkout mounting, state and `followState` (0052), untrusted-repository reads, writes and scope reuse (0053), `GitRef` and its filters (0054), `GitFixture`, `recordSpawns`, `recorder` and `faults` (0055), the new `@effected/git` reads with `recurseSubmodules` and `GitCommandError.refusal` (0064), and `GitRemote.redactText`, `localPath` and `sameLocal` (0065).
   - The schemastore drift rules: the config migration from `published` (0056), the refused contract change to an unversioned schema (0057), the `DriftPolicy` and `SchemaTarget` API with the renamed pipeline guard, its error and its target (0058), and the reports' `rules` and `action` (0059).
   - The keyword change list (0060).
 - The construct index lists the new constructs.
 - The `effect-v4-services-layers` skill now says near the top that a service tag is yielded directly and has no `.asEffect()`. Calling it reports TS2339 and leaves the yielded value untyped. The `effect-api-extractor-bases` entry-points reference gives two more fixes for `ae-unresolved-link` on a second entry point: skip the re-export, or type the member structurally, as `GitFixture.runOptions` does.
+- The `effect-v4-testing` skill adds three mutation-testing notes and one memfs trap:
+  - prove a `sed` mutant changed the file, since `sed` exits 0 when nothing matches;
+  - zsh does not split `$VAR` in a loop, so use an array;
+  - git trace2 (`GIT_TRACE2_EVENT`) shows git's own child processes, which no spawner double sees;
+  - a layer that resolves `FileSystem` when it is built, such as `Git.layer`, ignores a memfs volume provided around a later call.
+- The `effect-v4-schema` skill notes that a check on a `Record` or `Struct` cannot see an excess key inside its values, because the nested struct drops it first.
+- The `effected-packages` references cover `PnpmPackageMap`, `Git.mutatingMembers` and the `splitDocument` fix.

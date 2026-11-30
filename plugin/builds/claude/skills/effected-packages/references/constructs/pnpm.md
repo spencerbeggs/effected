@@ -17,6 +17,10 @@
 | `PnpmMatcher` | Class | pnpm's package-name pattern lists, compiled to predicates. | match peerDependencyRules ignoreMissing or allowAny lists, compile pnpm name patterns with negation |
 | `PnpmNpmConfig` | Class | pnpm 12's registry, proxy and TLS configuration, as an `@effected/npm` `NpmConfig`: what `pnpm view` connects with. | registry and proxy pnpm view uses, pnpm-workspace.yaml registry, httpsProxy, behind a proxy |
 | `PnpmNpmConfigSources` | Interface | The inputs `PnpmNpmConfig.fromSourcesResult` merges: the three npmrc files pnpm 12 reads, pnpm's settings, and the environment. | |
+| `PnpmPackageMap` | Class | pnpm 12's map-or-section settings, the default `catalog` and `overrides`, as schemas and as the structural rule a `pnpm-workspace.yaml` reader applies. | read pnpm catalog or overrides setting, plain map or section form with entries or rules and options, pnpm-workspace.yaml |
+| `PnpmPackageMapError` | Class | Why pnpm 12 refuses a map-or-section setting's section. | unknown or invalid pnpm catalog or overrides section option |
+| `PnpmPackageMapRead` | Interface | What `PnpmPackageMap.read` finds in a map-or-section value. | |
+| `PnpmPackageMapSetting` | TypeAlias | A pnpm 12 setting that takes a package map or a section holding it: `"catalog"` (the default catalog, the map under `entries`) or `"overrides"` (the map under `rules`). | |
 | `PnpmSetting` | Interface | One pnpm 12 setting: what it accepts and where pnpm reads it, as plain data. | from `@effected/pnpm/settings` |
 | `PnpmSettingEnvFormat` | TypeAlias | How pnpm 12 reads a setting's `PNPM_CONFIG_*` variable. | from `@effected/pnpm/settings` |
 | `PnpmSettingKind` | TypeAlias | The broad shape of a setting's value, for rendering documentation and synthesizing samples: the descriptor kinds `rolldown-pnpm-config` uses, plus `"stringRecordRecord"` for the one shape they had no kind for. | from `@effected/pnpm/settings` |

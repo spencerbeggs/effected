@@ -973,3 +973,26 @@ property away from any logger that walks the object. Walk every string
 reachable through own properties, `Headers` and `UrlParams` included, and
 add a positive control: the same walk over core's own, unscrubbed error must
 find the planted token, or the walk proves nothing.
+
+## A spawner double cannot see the processes git starts itself
+
+A `ChildProcessSpawner` double records only the processes **your code**
+spawns. A scripted one (`ScriptedSpawner`) runs no git at all, and a recording
+wrapper around the real platform spawner still never sees a process git starts
+on its own: a hook, an fsmonitor daemon, a submodule's `git`, a `credential` or
+`remote-https` helper. A test that asserts "no untrusted helper ran" or "every
+git process got `-c core.fsmonitor=false`" over a spawner recording passes
+whatever git does next, because git's children were never in view.
+
+The way to observe them is git's own trace2 event stream: set
+`GIT_TRACE2_EVENT` to a file path, and git appends one JSON event per line for
+every process in the tree: `child_start` for each child, a nested `sid` for
+each child's own events, and `def_param` for the config keys named in
+`GIT_TRACE2_CONFIG_PARAMS`. Real git has to run, so these tests use a real
+repository, never a double. On `@effected/git`, `GitFixture.recordSpawns(effect, { config })` from
+`@effected/git/testing` does this for you. It returns `[result, spawns]`, where
+each spawn's `child` flag marks a process git started itself, and `config`
+lists the effective values of the keys you name. Record
+`Effect.exit(effect)` when the effect may fail, or its spawns are lost with the
+failure. Pair the assertion with an unwrapped control call that shows the
+property is absent there, so a recorder that saw nothing cannot pass.

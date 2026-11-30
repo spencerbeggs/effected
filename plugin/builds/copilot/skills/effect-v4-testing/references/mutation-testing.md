@@ -73,6 +73,47 @@ compared against the captured baseline is the outer check; the per-file read is
 the inner one, and the inner one is what catches a revert that restored the
 wrong bytes.
 
+#### Write each `sed` mutant against the formatted file, and prove it applied
+
+A `sed` substitution that matches nothing still exits `0` and leaves the file
+unchanged, so the "mutant" is the original code and its green run reads as a
+surviving mutant. The usual cause is formatting: a pattern written from
+memory, or from the file before Biome reformatted it, no longer matches the
+text on disk. Biome may wrap a call across lines, add a trailing comma or swap
+quote style, and `sed` matches one line at a time:
+
+```bash
+printf 'foo(a,\n  b)\n' > m.ts
+sed -i '' 's/foo(a, b)/foo(b, a)/' m.ts; echo $?   # 0, and m.ts is unchanged (BSD sed; GNU is sed -i)
+```
+
+Format the file first (or read it after the pre-commit hook has run), copy the
+pattern from the text on disk, and check the substitution landed before the
+run: `cmp -s` against a copy saved before the edit must report a difference,
+or a `grep -c` of the mutated text must count it. This is the per-file read
+above, applied to the apply step as well as the revert.
+
+#### In zsh, a `$VAR` holding several names is ONE word
+
+zsh does not word-split an unquoted parameter expansion, while bash does. A
+sweep written as `for t in $TESTS` runs its body once, with every name joined
+into one argument. Passed to vitest as one filter, that matches no file and
+prints `Tests: 0/0 passed`. An agent's shell tool often runs zsh, the macOS
+default, so a loop copied from a bash script changes meaning there:
+
+```zsh
+TESTS="a.test.ts b.test.ts"
+for t in $TESTS; do echo "[$t]"; done      # [a.test.ts b.test.ts]: one pass
+for t in ${=TESTS}; do echo "[$t]"; done   # [a.test.ts] [b.test.ts]
+tests=(a.test.ts b.test.ts)
+for t in "${tests[@]}"; do echo "[$t]"; done   # an array: right in bash and zsh
+```
+
+Use an array, which is correct in both shells, or `${=VAR}` in zsh only. Read
+each run's `Tests:` line and exit code as well
+([running-the-suite.md](./running-the-suite.md)): `0/0` with exit `1` is a
+sweep that tested nothing.
+
 ### The rule with no input that could falsify it
 
 The commonest defect a sweep finds is **not** a missing test. It is a rule that

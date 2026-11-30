@@ -45,10 +45,32 @@ intent annotation with the static's verbs and objects, then regenerate.
    including the other side of an `implements` link. A bare `generate` reads
    every package's model, so a stale local build of an unrelated package
    would otherwise rewrite its rows (effected#839).
+
+   **A row's Purpose is the construct's TSDoc summary, so a TSDoc edit alone
+   changes a table**, and some tables change through a package you did not
+   name:
+
+   - `@effected/plugin` re-exports the `schemastore.config.ts` authoring
+     surface from the copy of `@effected/schemastore` built into it, so a
+     schemastore export or summary change rewrites `plugin.md` as well as
+     `schemastore.md`. Build and name both: `--only schemastore,plugin`.
+   - A changed error class, or any reworded summary, in a tool package
+     (`cli`, `mcp`, `engine`) changes that package's table even when the
+     change was made for another package's sake. Name every package whose
+     `src/` the branch touched, not only the one the work was about:
+     `git diff --name-only main... -- packages/ | cut -d/ -f2 | sort -u`.
+
+   `--only` checks and rewrites only the packages it names, so a missed one
+   passes it and drifts silently.
 5. `pnpm build --filter @effected/ai-plugins` — copies the regenerated tables
    into both committed builds under `plugin/builds/`. The pre-push gate
    blocks a push whose builds lag the source.
 6. `bats plugin/__test__/construct-index-repo.bats` — must be green before commit.
+   It regenerates and checks **every** package, never an `--only` subset, so
+   it is the check that catches a table you did not name in step 4: a green
+   `check --only <pkg,...>` is not a green repo. Run it, then
+   `node plugin/scripts/generate-constructs.mts check --require-intent` with
+   no `--only`, before every commit that touches exports or TSDoc.
    `construct-index.bats` beside it pins the generator against fixtures.
 
 ## Annotations file shape
