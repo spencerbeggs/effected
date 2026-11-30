@@ -8193,6 +8193,13 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * platform layer at the edge (`NodeServices.layer` from `@effect/platform-node` provides all three) and never
 	 * provide either service to a member call: see {@link Git.withRunOptions} for what re-providing a captured
 	 * context does to a scope's run options.
+	 *
+	 * The layer also reads the environment variables it honours once, at construction, through `Config`:
+	 * `GIT_SSH_COMMAND`, `GIT_SSH`, `GIT_SSH_VARIANT`, `GIT_CONFIG_COUNT`, `GIT_PROXY_COMMAND`, and `GIT_DIR` and
+	 * `GIT_WORK_TREE` (which untrusted mode's work-tree check counts as the caller's). Under Effect's default
+	 * `ConfigProvider` that is the environment as of the first `Config` read anywhere in the process, not as of
+	 * building this layer, so a test or a long-lived host that changes these variables after any `Config` read must
+	 * provide its own provider (`ConfigProvider.fromEnvRecord({ ...process.env })`) when it builds the layer.
 	 */
 	static readonly layer: Layer.Layer<
 		Git,
