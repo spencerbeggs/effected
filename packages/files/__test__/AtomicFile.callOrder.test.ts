@@ -455,4 +455,13 @@ describe("AtomicFile.update call order", () => {
 			]);
 		}).pipe(Effect.provide(layer));
 	});
+
+	it.effect("a taken lock path: the lstat after the failed create, and nothing more for a non-lock entry", () => {
+		const { calls, layer } = recording({ [TARGET]: "old", [`${TARGET}.lock`]: MemoryFileSystem.directory() });
+		return Effect.gen(function* () {
+			const error = yield* AtomicFile.update(TARGET, () => Effect.succeed("new")).pipe(Effect.flip);
+			assert.strictEqual(error._tag, "AtomicFileLockConflictError");
+			assert.deepStrictEqual(calls, [`writeFile ${TARGET}.lock`, `lstat ${TARGET}.lock`]);
+		}).pipe(Effect.provide(layer));
+	});
 });

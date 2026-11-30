@@ -13,6 +13,7 @@
 
 import type { Duration } from "effect";
 import { Effect, FileSystem, Option, Path, PlatformError, Random, Result, Schedule, Schema } from "effect";
+import { causeMessage } from "./internal/causeMessage.js";
 
 /**
  * Options for {@link AtomicFile.write}.
@@ -495,9 +496,10 @@ export interface AtomicFileUpdateOptions {
  * {@link AtomicFile.(update:1)} could not take its lock: another writer held it for the whole wait.
  *
  * @remarks
- * Nothing was read, transformed or written. A process that died while holding the lock leaves the file behind, and
- * no writer removes another's lock: a lock left this way fails every later update until it is removed. `lock` names
- * the file so a caller can report it, or remove it once it knows the holder is gone.
+ * Nothing was read, transformed or written. The lock records no holder, so a process that died while holding it
+ * leaves a file no writer can tell from a live holder's, and no writer removes another's lock: a lock left this way
+ * makes every later update wait out its timeout and fail this until it is removed. There is no stale-lock breaking.
+ * `lock` names the file so a caller can report it, or remove it once it knows the holder is gone.
  *
  * @public
  */
@@ -551,14 +553,98 @@ export class AtomicFileGoneError extends Schema.TaggedError<AtomicFileGoneError>
 }
 
 /**
- * Every failure of {@link AtomicFile.(update:1)} apart from the transform's own: a `PlatformError` from the read, the
- * lock or the write (a confinement refusal included), or one of the three update errors.
+ * The step of {@link AtomicFile.(update:1)} a filesystem failure happened in.
+ *
+ * @remarks
+ * `"lock"` is taking the lock: its confinement check, its exclusive create and the `lstat` that tells a held lock
+ * from another entry. `"read"` is the read of the target, `AtomicFile.readText`'s calls. `"write"` is the write,
+ * `AtomicFile.write`'s calls, and the read of the target just before the rename that compares its bytes. Releasing
+ * the lock never fails an update: a failed `remove` of the lock is ignored.
+ *
+ * @public
+ */
+export type AtomicFileUpdateStep = "lock" | "read" | "write";
+
+/**
+ * A filesystem call inside {@link AtomicFile.(update:1)} failed: `operation` says which step, `cause` is the
+ * `PlatformError` it failed with, unchanged.
+ *
+ * @remarks
+ * `update` reads, locks and writes through `FileSystem`, and a bare `PlatformError` from any of them looks the same:
+ * a `PermissionDenied` could be the lock's directory, the target or a confinement refusal. This names the step and
+ * keeps the original error whole, so a caller can still branch on `cause.reason._tag` (`NotFound`,
+ * `PermissionDenied`, ...) and read its `module`, `method` and `description`. A confinement refusal is a `cause`
+ * with `module: "AtomicFile"`, as `AtomicFile.write` and `AtomicFile.readText` fail with directly.
+ *
+ * Nothing was written: a failure in `"lock"` or `"read"` comes before the transform runs, and one in `"write"`
+ * removes the temp file before the rename, as `AtomicFile.write` does. The transform's own error is never wrapped,
+ * even when it is a `PlatformError` too.
+ *
+ * @public
+ */
+export class AtomicFileStepError extends Schema.TaggedError<AtomicFileStepError>()("AtomicFileStepError", {
+	/** The step that failed. */
+	operation: Schema.Literals(["lock", "read", "write"]),
+	/** The file being updated, as passed. */
+	path: Schema.String,
+	/** The `PlatformError` the step failed with, unchanged. */
+	cause: Schema.instanceOf(PlatformError.PlatformError),
+}) {
+	override get message(): string {
+		const head = `atomic file update ${this.operation} failed for ${JSON.stringify(this.path)}`;
+		const detail = causeMessage(this.cause);
+		return detail === undefined ? head : `${head}: ${detail}`;
+	}
+}
+
+/**
+ * {@link AtomicFile.(update:1)} found an entry at the lock path that is not a lock file: a directory, a symbolic
+ * link, a FIFO or any other kind of entry.
+ *
+ * @remarks
+ * A lock is a regular file, so a writer waiting for one only waits while a regular file holds the path. Any other
+ * entry is not a lock another writer will release, so waiting out the timeout would only report it late as
+ * {@link AtomicFileLockedError}; this fails at once instead, the first time the exclusive create finds the path
+ * taken. Under `confineTo`, a symbolic link at the lock path fails this rather than the confinement refusal, since
+ * the link is the lock path's own entry. Nothing was read, transformed or written, and the entry is left as found.
+ *
+ * @public
+ */
+export class AtomicFileLockConflictError extends Schema.TaggedError<AtomicFileLockConflictError>()(
+	"AtomicFileLockConflictError",
+	{
+		/** The file being updated, as passed. */
+		path: Schema.String,
+		/** The lock path. */
+		lock: Schema.String,
+		/** What the lock path holds instead of a lock file, as `FileSystem.File.Type` names it. */
+		entry: Schema.Literals([
+			"Directory",
+			"SymbolicLink",
+			"BlockDevice",
+			"CharacterDevice",
+			"FIFO",
+			"Socket",
+			"Unknown",
+		]),
+	},
+) {
+	override get message(): string {
+		return `${JSON.stringify(this.lock)}, the lock for ${JSON.stringify(this.path)}, is a ${this.entry} entry, not a lock file`;
+	}
+}
+
+/**
+ * Every failure of {@link AtomicFile.(update:1)} apart from the transform's own: an {@link AtomicFileStepError} for a
+ * filesystem failure in the lock, the read or the write (a confinement refusal included), or one of the four update
+ * errors.
  *
  * @public
  */
 export type AtomicFileUpdateError =
-	| PlatformError.PlatformError
+	| AtomicFileStepError
 	| AtomicFileLockedError
+	| AtomicFileLockConflictError
 	| AtomicFileChangedError
 	| AtomicFileGoneError;
 
@@ -1023,7 +1109,14 @@ export class AtomicFile {
 	 * the second rename replaces the first writer's result. This takes an exclusive-create sibling lock first (see
 	 * {@link AtomicFileLockOptions}), so of every writer that calls `update` on the same file one runs at a time, the
 	 * next one reading what the last one wrote. A lock still held after the wait fails
-	 * {@link AtomicFileLockedError} before anything is read.
+	 * {@link AtomicFileLockedError} before anything is read. Only a regular file at the lock path is a held lock: a
+	 * directory, a symbolic link (dangling or not, under `confineTo` or not), a FIFO or any other entry fails
+	 * {@link AtomicFileLockConflictError} the first time the create finds the path taken, never after the wait.
+	 *
+	 * The lock records no holder: it is an empty file, with no process id, host or time in it. So a holder that
+	 * crashed, or was killed before its finalizer ran, leaves a lock no later update can tell from a live one, and
+	 * every later update waits out its timeout and fails {@link AtomicFileLockedError} until someone removes the
+	 * file. Nothing breaks a stale lock; a caller that knows the holder is gone removes `AtomicFileLockedError.lock`.
 	 *
 	 * The text is read as `AtomicFile.readText` reads it, a leading byte order mark kept as `U+FEFF`, and written
 	 * through `AtomicFile.write`'s own temp file and rename, with its permission, link and confinement rules. The
@@ -1041,8 +1134,12 @@ export class AtomicFile {
 	 * is never removed. The lock is not reentrant: a transform that updates the same file waits on its own lock and
 	 * fails {@link AtomicFileLockedError}.
 	 *
+	 * A filesystem failure fails {@link AtomicFileStepError}, naming the step (`"lock"`, `"read"` or `"write"`) and
+	 * keeping the `PlatformError` as its `cause`; the transform's own error passes through unwrapped.
+	 *
 	 * The `FileSystem` calls, in order: under `confineTo`, `AtomicFile.checkConfined` of the lock path; `writeFile`
-	 * of the lock with flag `wx`, again on each retry while it fails `AlreadyExists`; `AtomicFile.readText`'s calls;
+	 * of the lock with flag `wx`, and after each attempt that fails `AlreadyExists`, `lstat` of the lock, again on
+	 * each retry while that finds a regular file or nothing; `AtomicFile.readText`'s calls;
 	 * the transform; `AtomicFile.write`'s calls, with `readFile` of the path the rename replaces just before the
 	 * write's last check and its `rename` (or before the write-through `writeFile` of a dangling link); then `remove`
 	 * of the lock.
@@ -1265,42 +1362,88 @@ const updateWith = <E, R>(
 		const fs = yield* FileSystem.FileSystem;
 		const lock = options?.lock?.path ?? `${target}.lock`;
 
+		/** Name the step a filesystem failure came from; any other error passes through. */
+		const inStep = <A, E2, R2>(
+			operation: AtomicFileUpdateStep,
+			effect: Effect.Effect<A, E2 | PlatformError.PlatformError, R2>,
+		): Effect.Effect<A, Exclude<E2, PlatformError.PlatformError> | AtomicFileStepError, R2> =>
+			Effect.mapError(effect, (error) =>
+				error instanceof PlatformError.PlatformError
+					? AtomicFileStepError.make({ operation, path: target, cause: error })
+					: (error as Exclude<E2, PlatformError.PlatformError>),
+			);
+		const conflict = (entry: typeof AtomicFileLockConflictError.Type.entry) =>
+			AtomicFileLockConflictError.make({ path: target, lock, entry });
+
 		if (confine !== undefined) {
-			const answer = yield* AtomicFile.checkConfined(lock, confine);
-			if (answer._tag === "Refused") return yield* Effect.fail(refuse(lock, answer.description, "update"));
+			const answer = yield* inStep("lock", AtomicFile.checkConfined(lock, confine));
+			if (answer._tag === "Refused") {
+				// A link at the lock path is the lock path's own entry, not an escape: the same answer as without confineTo.
+				if (answer.reason === "linked-target") return yield* conflict("SymbolicLink");
+				return yield* AtomicFileStepError.make({
+					operation: "lock",
+					path: target,
+					cause: refuse(lock, answer.description, "update"),
+				});
+			}
 		}
 		const schedule = (options?.lock?.retry ?? Schedule.spaced("25 millis")).pipe(
 			Schedule.upTo({ duration: options?.lock?.timeout ?? "5 seconds" }),
 		);
+		// A taken lock path is a held lock only while a regular file holds it; any other entry is no lock another
+		// writer will release, so it fails at once instead of being retried until the timeout.
+		const held = (
+			error: PlatformError.PlatformError,
+		): Effect.Effect<never, PlatformError.PlatformError | AtomicFileLockConflictError> =>
+			Effect.matchEffect(fs.lstat(lock), {
+				// Gone between the create and the lstat: released, so the retry may take it.
+				onFailure: (failure) => Effect.fail(failure.reason._tag === "NotFound" ? error : failure),
+				onSuccess: (info) => Effect.fail(info.type === "File" ? error : conflict(info.type)),
+			});
 		// acquireRelease arms the removal in the same uninterruptible step as the exclusive create, so a lock we made is
 		// always removed and one another writer made never is. The retry sits outside it, so the wait stays interruptible.
 		yield* Effect.acquireRelease(fs.writeFile(lock, new Uint8Array(0), { flag: "wx" }), () =>
 			fs.remove(lock).pipe(Effect.ignore),
 		).pipe(
-			Effect.retry({ schedule, while: (error) => error.reason._tag === "AlreadyExists" }),
+			Effect.catchIf(
+				(error) => error.reason._tag === "AlreadyExists",
+				(error) => held(error),
+			),
+			Effect.retry({
+				schedule,
+				while: (error) => error instanceof PlatformError.PlatformError && error.reason._tag === "AlreadyExists",
+			}),
 			Effect.catch(
-				(error): Effect.Effect<never, PlatformError.PlatformError | AtomicFileLockedError> =>
-					error.reason._tag === "AlreadyExists"
-						? Effect.fail(AtomicFileLockedError.make({ path: target, lock }))
+				(error): Effect.Effect<never, AtomicFileStepError | AtomicFileLockedError | AtomicFileLockConflictError> =>
+					error instanceof PlatformError.PlatformError
+						? error.reason._tag === "AlreadyExists"
+							? Effect.fail(AtomicFileLockedError.make({ path: target, lock }))
+							: Effect.fail(AtomicFileStepError.make({ operation: "lock", path: target, cause: error }))
 						: Effect.fail(error),
 			),
 		);
 
-		const read = yield* absentAsNone(AtomicFile.readText(target, confine).pipe(Effect.map(({ text }) => text)));
+		const read = yield* inStep(
+			"read",
+			absentAsNone(AtomicFile.readText(target, confine).pipe(Effect.map(({ text }) => text))),
+		);
 		if (Option.isNone(read) && !mayCreate) return yield* AtomicFileGoneError.make({ path: target });
 		const next = yield* transform(read);
 		// readText decodes fatally, so encoding its text gives back exactly the bytes it read.
 		const expected = Option.map(read, (text) => new TextEncoder().encode(text));
-		yield* writeWith(target, next, confine, (final) =>
-			absentAsNone(fs.readFile(final)).pipe(
-				Effect.flatMap((now): Effect.Effect<void, AtomicFileChangedError | AtomicFileGoneError> => {
-					if (Option.isNone(now)) {
-						return Option.isSome(expected) ? Effect.fail(AtomicFileGoneError.make({ path: target })) : Effect.void;
-					}
-					return Option.isSome(expected) && sameBytes(expected.value, now.value)
-						? Effect.void
-						: Effect.fail(AtomicFileChangedError.make({ path: target }));
-				}),
+		yield* inStep(
+			"write",
+			writeWith(target, next, confine, (final) =>
+				absentAsNone(fs.readFile(final)).pipe(
+					Effect.flatMap((now): Effect.Effect<void, AtomicFileChangedError | AtomicFileGoneError> => {
+						if (Option.isNone(now)) {
+							return Option.isSome(expected) ? Effect.fail(AtomicFileGoneError.make({ path: target })) : Effect.void;
+						}
+						return Option.isSome(expected) && sameBytes(expected.value, now.value)
+							? Effect.void
+							: Effect.fail(AtomicFileChangedError.make({ path: target }));
+					}),
+				),
 			),
 		);
 	}).pipe(Effect.scoped);

@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T03:44:21Z
+  at: 2026-11-30T21:42:57Z
 x-okfit-integrity:
   generated:
-    body: e833bd0a8e6ffbaa
+    body: 1ab729da2921d642
 ---
 
 # `@effected/files`
@@ -87,8 +87,12 @@ interface AtomicFileUpdateOptions {
   readonly mayCreate?: boolean; // default false: an absent target fails AtomicFileGoneError
   readonly lock?: AtomicFileLockOptions;
 }
-type AtomicFileUpdateError = PlatformError | AtomicFileLockedError | AtomicFileChangedError | AtomicFileGoneError;
-// AtomicFileLockedError { path, lock }, AtomicFileChangedError { path }, AtomicFileGoneError { path }: tagged Schema errors
+type AtomicFileUpdateStep = "lock" | "read" | "write";
+type AtomicFileUpdateError =
+  | AtomicFileStepError | AtomicFileLockedError | AtomicFileLockConflictError | AtomicFileChangedError | AtomicFileGoneError;
+// AtomicFileStepError { operation: AtomicFileUpdateStep, path, cause: PlatformError }, AtomicFileLockedError { path, lock },
+// AtomicFileLockConflictError { path, lock, entry: File.Type other than "File" }, AtomicFileChangedError { path },
+// AtomicFileGoneError { path }: tagged Schema errors
 
 AtomicFile.update<E, R>(target: string, transform: (text: string) => Effect.Effect<string, E, R>,
   options?: AtomicFileUpdateOptions & { readonly mayCreate?: false }):
@@ -100,7 +104,7 @@ AtomicFile.update<E, R>(target: string, transform: (text: Option.Option<string>)
 
 ## Rulings
 
-- **The write, read and check entry points fail with plain `PlatformError`.** Each adopter keeps its existing `mapError`, so adopting one changes no public error type. `AtomicFile.update` is a new member with its own tagged errors (`AtomicFileLockedError`, `AtomicFileChangedError`, `AtomicFileGoneError`) beside `PlatformError`, because a held lock, a file changed underneath and a file that is gone are outcomes a caller recovers from differently, and no existing member's channel widened to carry them.
+- **The write, read and check entry points fail with plain `PlatformError`.** Each adopter keeps its existing `mapError`, so adopting one changes no public error type. `AtomicFile.update` is the one member with tagged errors only (`AtomicFileStepError`, `AtomicFileLockedError`, `AtomicFileLockConflictError`, `AtomicFileChangedError`, `AtomicFileGoneError`), because a held lock, a non-lock entry at the lock path, a file changed underneath and a file that is gone are outcomes a caller recovers from differently, and no existing member's channel widened to carry them. Its filesystem failures are wrapped, not bare (#1492): a bare `PlatformError` from the lock, the read or the write looked the same, so `AtomicFileStepError` names the step in `operation` and keeps the `PlatformError` whole as a typed `cause` (`Schema.instanceOf(PlatformError.PlatformError)`, so `cause.reason._tag` still narrows). The transform's own error, a `PlatformError` included, is never wrapped: `inStep` maps only the package's own steps.
 - **`AtomicFile.write` does not create parent directories.** An absent parent fails `NotFound`, confined or not. The only directory creation in the package is the opt-in, always-confined `AtomicFile.makeParents` (#1456): an adopter that wrote inside a root and ran its own `mkdir -p` created directories outside the root through a linked parent before the confined write refused. It creates one level at a time with a non-recursive `makeDirectory`, `lstat`s and `realPath`s each level after creating it, and refuses with `checkConfined`'s descriptions (`method: "makeParents"`), so a link swapped in mid-way is refused before anything deeper is created. The root must exist. There is no unconfined form and no flag on `write`. Without `mkdirat`, a parent swapped for a link between the check above a level and that level's `makeDirectory` still creates one empty directory at the link's destination.
 - **A failure never falls back to a non-atomic write.** A directory without write permission fails loudly.
 - **`links` defaults to `"follow"`.** Keeping a link is right for a dotfile a user links in on purpose. `"replace"` is opt-in, and any other value is a defect, because it is a wiring mistake, not input.
@@ -117,8 +121,9 @@ AtomicFile.update<E, R>(target: string, transform: (text: Option.Option<string>)
 `AtomicFile.update(target, transform, options?)` is the read, transform and `AtomicFile.write` that okfit hand-rolled, with the lost-update race closed between cooperating writers. Two plain read-transform-write runs that overlap both read the same bytes, and the second rename discards the first writer's edit.
 
 - **The lock is an exclusive-create sibling.** `writeFile` of `<target>.lock` (or `lock.path`) with flag `wx` succeeds for exactly one writer. Only `AlreadyExists` is retried, every 25 milliseconds by default (`lock.retry`), bounded to five seconds by `Schedule.upTo` (`lock.timeout`), and the wait reads `Clock`, so tests drive it with `TestClock`. A lock still held fails `AtomicFileLockedError { path, lock }` before anything is read. Under `confineTo` the lock path runs `checkConfined` first.
+- **Only a regular file is a held lock** (#1492). After each `AlreadyExists` the lock path is `lstat`ed: a regular file is retried, nothing (released in between) is retried, and any other entry (a directory, a symbolic link, dangling or not, a FIFO, a socket, a device) fails `AtomicFileLockConflictError { entry }` at once instead of waiting out the timeout as `AtomicFileLockedError`. Under `confineTo`, `checkConfined`'s `linked-target` refusal of the lock path maps to the same `entry: "SymbolicLink"`, so the answer does not depend on confinement; its other refusals stay `AtomicFileStepError { operation: "lock" }` with the `PermissionDenied` cause.
 - **The lock is released on every exit.** A finalizer removes it on success, on any failure (the transform's own included) and on interruption, and the wait is interruptible. A lock this update did not create is never removed. It is not reentrant: a transform that updates the same file waits on its own lock and fails `AtomicFileLockedError`.
-- **No stale-lock breaking.** A process that died holding the lock leaves the file, and every later update fails `AtomicFileLockedError` naming it until someone removes it. Breaking a lock by age or pid would let two writers in at once, the race the lock exists to close; the caller decides, with `lock` in hand.
+- **No stale-lock breaking.** The lock records no holder (an empty file: no pid, host or time), so a process that died holding it leaves a file no later update can tell from a live holder's, and every later update waits out its timeout and fails `AtomicFileLockedError` naming it until someone removes it. Breaking a lock by age or pid would let two writers in at once, the race the lock exists to close; the caller decides, with `lock` in hand.
 - **The read and write are the existing entry points.** The text is read as `readText` reads it (BOM kept as `U+FEFF`) and written through `write` with its temp, rename, link and confinement rules. The transform's result is always written, even when it equals the text read.
 - **A writer that skips the lock is detected, not excluded.** Immediately before the rename, after the temp is written and synced, the target's bytes are read again and compared with what the transform was given. Different bytes, or a file created where none was read, fail `AtomicFileChangedError`; a file removed since the read fails `AtomicFileGoneError`. The temp is removed and nothing is written. This narrows the window to the calls between that read and the rename; core `FileSystem` has no compare-and-swap, so it cannot close it.
 - **`mayCreate` is opt-in.** Unset or `false`, an absent target fails `AtomicFileGoneError` before the transform runs, so a file a user deleted is never recreated from nothing, and the transform takes a `string`. `mayCreate: true` hands it an `Option<string>` (one overload per form) and creates the file, its parent required to exist as for `write`.
@@ -198,4 +203,4 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## Layout
 
-Two static classes, `AtomicFile` (its writes, `checkConfined`, `checkReadable`, `makeParents`, `readText` and `update`, with the three update errors) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error.
+Two static classes, `AtomicFile` (its writes, `checkConfined`, `checkReadable`, `makeParents`, `readText` and `update`, with the five update errors) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error and `AtomicFileStepError`'s message.
