@@ -18,3 +18,5 @@ Three service shapes gain required members, so a hand-written full shape no long
 * `PullRequest.mergeState` and `PullRequest.listMergeStates` read a pull request's merge readiness as `PullRequestMergeState`, including its `MergeStateStatus`
 * `GitHubRepository.customProperties` and `GitHubRepository.customProperty` read a repository's custom property values
 * `MergeMethodFromGitHub` decodes GitHub's capitalised merge method (`MERGE`, `SQUASH`, `REBASE`) into `MergeMethod`, so a value read from GraphQL or a merge-queue rule goes straight into `PullRequest.setAutoMerge`
+* `paginateConnection` and `paginateConnectionStream` walk a GraphQL connection by its `pageInfo` cursor through the same paging engine and `PageOptions` the REST list reads use, failing with `GitHubGraphQLError`. Select the cursor with `GraphQLPageInfo`
+* `GraphQLDocument.make` takes `headers`, sent with every call of the document, for a preview media type in `accept` for instance. A document that names `authorization`, `content-type`, `content-length` or `host` throws a `RangeError` when it is built
