@@ -35,11 +35,11 @@
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
-		"@types/node": "catalog:effected:build",
+		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"stripe": "^23.0.0",
 		"svix": "^2.9.1",
-		"typescript": "catalog:effected:build"
+		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
 		"effect": "catalog:effected:peers"

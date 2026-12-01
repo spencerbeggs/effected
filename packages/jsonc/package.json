@@ -34,9 +34,9 @@
 	},
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",
-		"@types/node": "catalog:effected:build",
+		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
-		"typescript": "catalog:effected:build"
+		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
 		"effect": "catalog:effected:peers"

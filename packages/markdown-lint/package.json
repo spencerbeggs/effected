@@ -42,10 +42,10 @@
 		"@effect/vitest": "catalog:effected",
 		"@effected/memfs": "workspace:*",
 		"@effected/testing": "workspace:*",
-		"@types/node": "catalog:effected:build",
+		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"markdownlint": "0.42.2",
-		"typescript": "catalog:effected:build"
+		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
 		"effect": "catalog:effected:peers"

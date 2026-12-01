@@ -39,9 +39,9 @@
 		"@effected/semver": "workspace:*",
 		"@effected/testing": "workspace:*",
 		"@effected/yaml": "workspace:*",
-		"@types/node": "catalog:effected:build",
+		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
-		"typescript": "catalog:effected:build"
+		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
 		"@effected/bun": "workspace:^",

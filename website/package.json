@@ -12,11 +12,11 @@
 	"devDependencies": {
 		"@rspress/core": "catalog:docs",
 		"@rspress/plugin-sitemap": "catalog:docs",
-		"@types/node": "catalog:effected:build",
-		"@types/react": "catalog:effected:build",
-		"@types/react-dom": "catalog:effected:build",
-		"react": "catalog:effected:build",
-		"react-dom": "catalog:effected:build",
+		"@types/node": "catalog:effected",
+		"@types/react": "catalog:effected",
+		"@types/react-dom": "catalog:effected",
+		"react": "catalog:effected",
+		"react-dom": "catalog:effected",
 		"rspress-plugin-api-extractor": "^0.21.11",
 		"rspress-plugin-mermaid": "catalog:docs"
 	}

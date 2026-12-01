@@ -52,9 +52,9 @@
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
-		"@types/node": "catalog:effected:build",
+		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"tsx": "^4.23.12",
-		"typescript": "catalog:effected:build"
+		"typescript": "catalog:effected"
 	}
 }

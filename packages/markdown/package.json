@@ -39,10 +39,10 @@
 		"@effected/testing": "workspace:*",
 		"@effected/toml": "workspace:*",
 		"@effected/yaml": "workspace:*",
-		"@types/node": "catalog:effected:build",
+		"@types/node": "catalog:effected",
 		"commonmark": "0.31.2",
 		"effect": "catalog:effected",
-		"typescript": "catalog:effected:build"
+		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
 		"@effected/jsonc": "workspace:^",
