@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T19:10:56Z
+  at: 2026-12-01T19:56:41Z
 x-okfit-integrity:
   generated:
-    body: c3107d153ffa3cd4
+    body: 9880a6c325845c6d
 ---
 
 # @effected/github resource services
@@ -180,6 +180,21 @@ pushes, and say "not checked" cleanly when it cannot ask.
   `required_signatures`, `required_linear_history`, `creation` and
   `deletion` constrain a push without refusing every one. The summary speaks
   for an actor without bypass, since the read does not say who can bypass.
+- **The repository comes from `Repo`, per call.** `branchRules` takes no
+  repository, as no resource method does: a caller holding a
+  `GitHubClient` provides `Ruleset.layer` over it once and
+  `Repo.provide(RepoRef.of(owner, repo))` per repository, and the method's
+  TSDoc example goes from a client to a `BranchRulesSummary` that way.
+  `RepoRef.of(owner, repo)` is `make({ owner, repo })` positionally; `slug`
+  is a derived getter, never a constructor field, so only a plain object
+  literal typed as `RepoRef` ever asks for one.
+- **A summary caches as JSON through `Schema.toCodecJson`.**
+  `BranchRulesSummary.pullRequest` is a `Schema.Option`, whose encoded side
+  is the `Option` itself, so a plain `Schema.fromJsonString` writes
+  `{"_id":"Option",…}` and refuses to decode it back.
+  `Schema.fromJsonString(Schema.toCodecJson(BranchRulesSummary))`
+  round-trips. `PullRequestMergeState` needs nothing: its absent parts are
+  `OptionFromNullOr` and its encoded form is GitHub's own answer.
 - **"Not checked" is a kind, not a new error.** The rules read and the
   custom-property read fail `GitHubError` like every REST call: a 404 (no
   access, and for custom properties a user-owned repository too) is
@@ -187,6 +202,11 @@ pushes, and say "not checked" cleanly when it cannot ask.
   or 5xx is `kind: "transport"`. A caller recovers the first two with
   `GitHubError.hasKind("notFound", "unauthorized")`; the shared classifier
   already draws the line, so no second error class was added.
+  `unauthorized` stays one kind for both 401 and 403;
+  `GitHubError.isBadCredentials` reads `status` to pick out the 401 (no
+  usable token) from the 403 (a valid token without the permission). A
+  token that was never configured is caught before any request:
+  `GitHubClient.layerFromConfig` fails with core's `ConfigError`.
 - **Pull request merge state is a GraphQL read beside the REST `get`.**
   `PullRequest.mergeState(number)` reads `reviewDecision`,
   `autoMergeRequest`, `mergeQueueEntry` and `mergeStateStatus`, fields REST
