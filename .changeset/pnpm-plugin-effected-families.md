@@ -6,7 +6,7 @@
 
 ### The Effect family is locked, and its overrides pin only the kit
 
-The plugin now builds on `rolldown-pnpm-config` 4. The Effect family (`effect` and every `@effect/*` package) is a locked family of exact versions, and the overrides the pnpmfile serves change shape.
+The plugin now builds on `rolldown-pnpm-config` 4.1. The Effect family (`effect` and every `@effect/*` package) is a locked family of exact versions, and the overrides the pnpmfile serves change shape.
 
 * **No more graph-wide Effect pins.** The `effect@^4.0.0` and `@effect/<name>@^4.0.0` overrides are gone. In their place is one `@effected/*><member>` override per family member, which pins only the kit's own dependency edges. If another dependency brings its own copy of `effect`, that copy is no longer forced onto the catalog version, so pnpm may install it beside yours. The `@effect/tsgo` override is gone too.
 * **The served family versions are exact.** `catalog:effected` names `effect`, every satellite and `@effect/tsgo` at one exact version (for example `effect: 4.1.7`). `catalog:effected:peers` still floors them to the minor (`~4.1.0`).
@@ -32,4 +32,4 @@ The `effected:build` and `effected:build:peers` catalogs are gone. The build cha
 
 | Dependency           | Type          | Action  | From  | To    |
 | :------------------- | :------------ | :------ | :---- | :---- |
-| rolldown-pnpm-config | devDependency | updated | 3.2.1 | 4.0.0 |
+| rolldown-pnpm-config | devDependency | updated | 3.2.1 | 4.1.0 |

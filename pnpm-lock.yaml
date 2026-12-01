@@ -200,7 +200,13 @@ catalogs:
     rspress-plugin-mermaid:
       specifier: ^2.0.0
       version: 2.0.0
-  effected:build:
+  effected:
+    '@effect/platform-node':
+      specifier: 4.1.7
+      version: 4.1.7
+    '@effect/vitest':
+      specifier: 4.1.7
+      version: 4.1.7
     '@microsoft/api-extractor':
       specifier: ^7.60.2
       version: 7.60.2
@@ -222,6 +228,9 @@ catalogs:
     '@types/react-dom':
       specifier: ^19.3.0
       version: 19.3.0
+    effect:
+      specifier: 4.1.7
+      version: 4.1.7
     ink:
       specifier: ^8.0.0
       version: 8.0.0
@@ -246,7 +255,7 @@ catalogs:
     typescript:
       specifier: 7.1.0-beta
       version: 7.1.0-beta
-  effected:build:peers:
+  effected:peers:
     ink:
       specifier: ^8.0.0
       version: 8.0.0
@@ -255,41 +264,38 @@ catalogs:
       version: 19.3.1
 
 overrides:
-  '@effect/ai-anthropic@^4.0.0': 4.1.7
-  '@effect/ai-openai-compat@^4.0.0': 4.1.7
-  '@effect/ai-openai@^4.0.0': 4.1.7
-  '@effect/ai-openrouter@^4.0.0': 4.1.7
-  '@effect/atom-react@^4.0.0': 4.1.7
-  '@effect/atom-solid@^4.0.0': 4.1.7
-  '@effect/atom-vue@^4.0.0': 4.1.7
-  '@effect/openapi-generator@^4.0.0': 4.1.7
-  '@effect/opentelemetry@^4.0.0': 4.1.7
-  '@effect/platform-browser@^4.0.0': 4.1.7
-  '@effect/platform-bun@^4.0.0': 4.1.7
-  '@effect/platform-node-shared@^4.0.0': 4.1.7
-  '@effect/platform-node@4.0.0-rc.117>@effect/platform-node-shared': 4.0.0-rc.117
-  '@effect/platform-node@4.0.0-rc.118>@effect/platform-node-shared': 4.0.0-rc.118
-  '@effect/platform-node@^4.0.0': 4.1.7
-  '@effect/sql-clickhouse@^4.0.0': 4.1.7
-  '@effect/sql-d1@^4.0.0': 4.1.7
-  '@effect/sql-libsql@^4.0.0': 4.1.7
-  '@effect/sql-mssql@^4.0.0': 4.1.7
-  '@effect/sql-mysql2@^4.0.0': 4.1.7
-  '@effect/sql-pg@^4.0.0': 4.1.7
-  '@effect/sql-pglite@^4.0.0': 4.1.7
-  '@effect/sql-sqlite-bun@^4.0.0': 4.1.7
-  '@effect/sql-sqlite-do@^4.0.0': 4.1.7
-  '@effect/sql-sqlite-node@^4.0.0': 4.1.7
-  '@effect/sql-sqlite-react-native@^4.0.0': 4.1.7
-  '@effect/sql-sqlite-wasm@^4.0.0': 4.1.7
-  '@effect/vitest@^4.0.0': 4.1.7
-  effect@^4.0.0: 4.1.7
-  '@effect/chat-discord@^4.0.0': 4.1.7
-  '@effect/chat-slack@^4.0.0': 4.1.7
-  '@effect/chat-teams@^4.0.0': 4.1.7
-  '@effect/chat-telegram@^4.0.0': 4.1.7
-  '@effect/chat-whatsapp@^4.0.0': 4.1.7
-  '@effect/tsgo@^0.74.0': 0.74.1
+  '@effected/*>effect': 4.1.7
+  '@effected/*>@effect/ai-anthropic': 4.1.7
+  '@effected/*>@effect/ai-openai': 4.1.7
+  '@effected/*>@effect/ai-openai-compat': 4.1.7
+  '@effected/*>@effect/ai-openrouter': 4.1.7
+  '@effected/*>@effect/atom-react': 4.1.7
+  '@effected/*>@effect/atom-solid': 4.1.7
+  '@effected/*>@effect/atom-vue': 4.1.7
+  '@effected/*>@effect/chat-discord': 4.1.7
+  '@effected/*>@effect/chat-slack': 4.1.7
+  '@effected/*>@effect/chat-teams': 4.1.7
+  '@effected/*>@effect/chat-telegram': 4.1.7
+  '@effected/*>@effect/chat-whatsapp': 4.1.7
+  '@effected/*>@effect/openapi-generator': 4.1.7
+  '@effected/*>@effect/opentelemetry': 4.1.7
+  '@effected/*>@effect/platform-browser': 4.1.7
+  '@effected/*>@effect/platform-bun': 4.1.7
+  '@effected/*>@effect/platform-node': 4.1.7
+  '@effected/*>@effect/platform-node-shared': 4.1.7
+  '@effected/*>@effect/sql-clickhouse': 4.1.7
+  '@effected/*>@effect/sql-d1': 4.1.7
+  '@effected/*>@effect/sql-libsql': 4.1.7
+  '@effected/*>@effect/sql-mssql': 4.1.7
+  '@effected/*>@effect/sql-mysql2': 4.1.7
+  '@effected/*>@effect/sql-pg': 4.1.7
+  '@effected/*>@effect/sql-pglite': 4.1.7
+  '@effected/*>@effect/sql-sqlite-bun': 4.1.7
+  '@effected/*>@effect/sql-sqlite-do': 4.1.7
+  '@effected/*>@effect/sql-sqlite-node': 4.1.7
+  '@effected/*>@effect/sql-sqlite-react-native': 4.1.7
+  '@effected/*>@effect/sql-sqlite-wasm': 4.1.7
+  '@effected/*>@effect/vitest': 4.1.7
 
 pnpmfileChecksum: sha256-/xpcpXNOmgntGl5GX4OdSqn4ONxqvqnXymjJY/cMvXo=
 
@@ -298,7 +304,7 @@ importers:
   .:
     devDependencies:
       '@effect/platform-node':
-        specifier: 4.1.7
+        specifier: catalog:effected
         version: 4.1.7(effect@4.1.7)(redis@6.4.0)
       '@effected/changesets':
         specifier: link:packages/changesets
@@ -319,7 +325,7 @@ importers:
         specifier: ^6.3.1
         version: 6.3.1(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(@types/react@19.3.3)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(redis@6.4.0)(vitest@5.1.2)
       effect:
-        specifier: 4.1.7
+        specifier: catalog:effected
         version: 4.1.7
       tsx:
         specifier: ^4.23.12
@@ -361,13 +367,13 @@ importers:
         specifier: workspace:*
         version: link:../yaml
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/bun:
@@ -386,13 +392,13 @@ importers:
         specifier: workspace:*
         version: link:../semver
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/bundler:
@@ -455,34 +461,34 @@ importers:
         specifier: ^1.6.0
         version: 1.6.0
       '@microsoft/api-extractor':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.60.2(@types/node@26.6.11)
       '@microsoft/tsdoc':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 0.17.1
       '@microsoft/tsdoc-config':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 0.18.3
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2
       '@tsdown/exe':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 0.23.7(tsdown@0.23.7)
       jiti:
         specifier: ~2.7.0
         version: 2.7.0
       rolldown:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 1.3.4
       rolldown-plugin-dts:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 0.30.2(rolldown@1.3.4)(typescript@7.1.0-beta)
       satori:
         specifier: ^0.63.2
         version: 0.63.2
       tsdown:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 0.23.7(@tsdown/exe@0.23.7)(tsx@4.23.15)(typescript@7.1.0-beta)
     devDependencies:
       '@effect/vitest':
@@ -495,13 +501,13 @@ importers:
         specifier: workspace:*
         version: link:../schemastore
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/changesets:
@@ -559,13 +565,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/cli:
@@ -595,10 +601,10 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
       ink:
-        specifier: catalog:effected:build:peers
+        specifier: catalog:effected:peers
         version: 8.0.0(@types/react@19.3.3)(react@19.3.1)
       react:
-        specifier: catalog:effected:build:peers
+        specifier: catalog:effected:peers
         version: 19.3.1
     devDependencies:
       '@effect/vitest':
@@ -614,13 +620,13 @@ importers:
         specifier: workspace:*
         version: link:../schemastore
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       '@types/react':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 19.3.3
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/cli-kit:
@@ -678,25 +684,25 @@ importers:
         specifier: workspace:*
         version: link:../yaml
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       '@types/react':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 19.3.3
       effect:
         specifier: 4.1.7
         version: 4.1.7
       ink:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 8.0.0(@types/react@19.3.3)(react@19.3.1)
       react:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 19.3.1
       string-width:
         specifier: ^9.0.0
         version: 9.0.0
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/commands:
@@ -711,16 +717,16 @@ importers:
         specifier: workspace:*
         version: link:../memfs
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       tsx:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 4.23.15
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/config-file:
@@ -757,13 +763,13 @@ importers:
         specifier: workspace:*
         version: link:../yaml
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/crypto:
@@ -778,13 +784,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/engine:
@@ -836,10 +842,10 @@ importers:
         specifier: workspace:*
         version: link:../memfs
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/env:
@@ -857,13 +863,13 @@ importers:
         specifier: workspace:*
         version: link:../workspaces
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/files:
@@ -875,13 +881,13 @@ importers:
         specifier: workspace:*
         version: link:../memfs
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/git:
@@ -906,13 +912,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/github:
@@ -955,7 +961,7 @@ importers:
         specifier: ^29.0.1
         version: 29.0.1
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       blakejs:
         specifier: 1.2.1
@@ -970,13 +976,13 @@ importers:
         specifier: ^0.160.0
         version: 0.160.0
       tsx:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 4.23.15
       tweetnacl:
         specifier: 1.0.3
         version: 1.0.3
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/github-actions:
@@ -1037,13 +1043,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/github-commands:
@@ -1055,13 +1061,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/github-references:
@@ -1070,13 +1076,13 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/glob:
@@ -1088,7 +1094,7 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
@@ -1097,7 +1103,7 @@ importers:
         specifier: 11.0.9
         version: 11.0.9
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/images:
@@ -1115,13 +1121,13 @@ importers:
         specifier: workspace:*
         version: link:../store
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/jsonc:
@@ -1134,13 +1140,13 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/jsonl:
@@ -1155,13 +1161,13 @@ importers:
         specifier: workspace:*
         version: link:../memfs
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/jwt:
@@ -1177,13 +1183,13 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/kit:
@@ -1204,13 +1210,13 @@ importers:
         specifier: workspace:*
         version: link:../workspaces
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/lockfiles:
@@ -1243,13 +1249,13 @@ importers:
         specifier: workspace:*
         version: link:../yaml
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/lsp:
@@ -1267,13 +1273,13 @@ importers:
         specifier: workspace:*
         version: link:../workspaces
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/manifest:
@@ -1282,13 +1288,13 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/markdown:
@@ -1313,7 +1319,7 @@ importers:
         specifier: workspace:*
         version: link:../yaml
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       commonmark:
         specifier: 0.31.2
@@ -1322,7 +1328,7 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/markdown-lint:
@@ -1347,7 +1353,7 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
@@ -1356,7 +1362,7 @@ importers:
         specifier: 0.42.2
         version: 0.42.2(supports-color@8.1.1)
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/mcp:
@@ -1399,10 +1405,10 @@ importers:
         specifier: workspace:*
         version: link:../workspaces
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/mcp-kit:
@@ -1423,13 +1429,13 @@ importers:
         specifier: workspace:*
         version: link:../workspaces
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/memfs:
@@ -1441,13 +1447,13 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/npm:
@@ -1478,13 +1484,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/oidc:
@@ -1500,13 +1506,13 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/package-json:
@@ -1540,13 +1546,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/plugin:
@@ -1561,43 +1567,43 @@ importers:
         specifier: workspace:*
         version: link:../schemastore
       '@microsoft/api-extractor':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.60.2(@types/node@26.6.11)
       '@microsoft/tsdoc':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 0.17.1
       '@microsoft/tsdoc-config':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 0.18.3
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2
       '@tsdown/exe':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 0.23.7(tsdown@0.23.7)
       effect:
         specifier: 4.1.7
         version: 4.1.7
       ink:
-        specifier: catalog:effected:build:peers
+        specifier: catalog:effected:peers
         version: 8.0.0(@types/react@19.3.3)(react@19.3.1)
       jiti:
         specifier: ~2.7.0
         version: 2.7.0
       react:
-        specifier: catalog:effected:build:peers
+        specifier: catalog:effected:peers
         version: 19.3.1
       rolldown:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 1.3.4
       rolldown-plugin-dts:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 0.30.2(rolldown@1.3.4)(typescript@7.1.0-beta)
       satori:
         specifier: ^0.63.2
         version: 0.63.2
       tsdown:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 0.23.7(@tsdown/exe@0.23.7)(tsx@4.23.15)(typescript@7.1.0-beta)
     devDependencies:
       '@effect/platform-node':
@@ -1619,10 +1625,10 @@ importers:
         specifier: workspace:*
         version: link:../workspaces
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/pnpm:
@@ -1653,25 +1659,25 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/pnpm-plugin-effected:
     devDependencies:
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       rolldown-pnpm-config:
-        specifier: ^4.0.0
-        version: 4.0.0(@effected/markdown-lint@0.3.4(@effected/toml@0.21.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.34.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.21.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@types/react@19.3.3)(redis@6.4.0)(rolldown@1.3.4)
+        specifier: ^4.1.0
+        version: 4.1.0(@effected/markdown-lint@0.3.4(@effected/toml@0.21.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.34.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.21.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@types/react@19.3.3)(redis@6.4.0)(rolldown@1.3.4)
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/runtimes:
@@ -1687,7 +1693,7 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
@@ -1696,7 +1702,7 @@ importers:
         specifier: ^0.160.0
         version: 0.160.0
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/s3:
@@ -1712,13 +1718,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/sbom:
@@ -1746,13 +1752,13 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/schema-org:
@@ -1761,7 +1767,7 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
@@ -1770,7 +1776,7 @@ importers:
         specifier: ^0.160.0
         version: 0.160.0
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/schemastore:
@@ -1792,13 +1798,13 @@ importers:
         specifier: workspace:*
         version: link:../memfs
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/semver:
@@ -1807,7 +1813,7 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
@@ -1816,7 +1822,7 @@ importers:
         specifier: 7.8.6
         version: 7.8.6
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/shell:
@@ -1828,13 +1834,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/source:
@@ -1846,13 +1852,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/spdx:
@@ -1861,7 +1867,7 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
@@ -1879,7 +1885,7 @@ importers:
         specifier: 3.0.24
         version: 3.0.24
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/store:
@@ -1895,13 +1901,13 @@ importers:
         specifier: workspace:*
         version: link:../memfs
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/templates:
@@ -1920,13 +1926,13 @@ importers:
         specifier: workspace:*
         version: link:../memfs
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/testing:
@@ -1935,13 +1941,13 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/toml:
@@ -1957,7 +1963,7 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
@@ -1966,7 +1972,7 @@ importers:
         specifier: 1.9.1
         version: 1.9.1
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/tsconfig-json:
@@ -1987,13 +1993,13 @@ importers:
         specifier: workspace:*
         version: link:../walker
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/walker:
@@ -2008,13 +2014,13 @@ importers:
         specifier: workspace:*
         version: link:../memfs
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/webhooks:
@@ -2030,7 +2036,7 @@ importers:
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
@@ -2042,7 +2048,7 @@ importers:
         specifier: ^2.9.1
         version: 2.11.1
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/workspaces:
@@ -2097,13 +2103,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/xdg:
@@ -2133,13 +2139,13 @@ importers:
         specifier: workspace:*
         version: link:../yaml
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   packages/yaml:
@@ -2155,13 +2161,13 @@ importers:
         specifier: workspace:*
         version: link:../testing
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
         specifier: 4.1.7
         version: 4.1.7
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   plugin:
@@ -2288,22 +2294,22 @@ importers:
         version: link:../packages/yaml
     devDependencies:
       '@effect/platform-node':
-        specifier: 4.1.7
+        specifier: catalog:effected
         version: 4.1.7(effect@4.1.7)(redis@6.4.0)
       '@effect/vitest':
-        specifier: 4.1.7
+        specifier: catalog:effected
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2)
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       effect:
-        specifier: 4.1.7
+        specifier: catalog:effected
         version: 4.1.7
       tsx:
         specifier: ^4.23.12
         version: 4.23.15
       typescript:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 7.1.0-beta
 
   website:
@@ -2315,19 +2321,19 @@ importers:
         specifier: catalog:docs
         version: 2.1.5(@rspress/core@2.1.5(@rspack/core@2.3.4(@swc/helpers@0.5.24))(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@8.1.1))(supports-color@8.1.1))
       '@types/node':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 26.6.11
       '@types/react':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 19.3.3
       '@types/react-dom':
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 19.3.0(@types/react@19.3.3)
       react:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 19.3.1
       react-dom:
-        specifier: catalog:effected:build
+        specifier: catalog:effected
         version: 19.3.1(react@19.3.1)
       rspress-plugin-api-extractor:
         specifier: ^0.21.11
@@ -2550,24 +2556,24 @@ packages:
     resolution: {integrity: sha512-EDnlB5zL6EW0ahVAeQAUtpuMHc/0yruMLKBsX3nC4Zn3PuG4McWv2A6Rvdk2OUSFM/OFTCclt3sKWNCvk3pEUw==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: 4.1.7
+      effect: ^4.1.7
 
   '@effect/platform-node@4.1.7':
     resolution: {integrity: sha512-+hWmfkd5QtfeDKdCnyf+Vs/XK6lnNCfwXWMXWb6YOAyhAQC6qBvHNR5Tx6Lkk8l33eL8xAalHexXF64jL8ABiQ==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: 4.1.7
+      effect: ^4.1.7
       redis: '>=5.1.0 <7.0.0'
 
   '@effect/sql-sqlite-node@4.1.7':
     resolution: {integrity: sha512-xefsa1OXteTe4zJBFt0ze0B0lE7kHq6OYtyqqgACv8CzwEhuGw/0HDLrms3FbEr2ZDJn8t+HGtUQAjO5dvfcpA==}
     peerDependencies:
-      effect: 4.1.7
+      effect: ^4.1.7
 
   '@effect/vitest@4.1.7':
     resolution: {integrity: sha512-4Rj7db3Zol7HtCkuQ2KZ26KrbIWIKAS2rpvH5s3drB1sMZh93nSaK6zXZ6EOtMtWl2CM/flz7tJ8ADaMCRHUWw==}
     peerDependencies:
-      effect: 4.1.7
+      effect: ^4.1.7
       vitest: '>=5.0.0 <6.0.0'
 
   '@effected/app@0.39.0':
@@ -3430,7 +3436,7 @@ packages:
       '@effected/toml': ^0.21.0
       '@effected/walker': ^0.33.0
       '@effected/yaml': ^0.31.0
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@okfit/engine@0.24.0':
     resolution: {integrity: sha512-seXkR2ejR5EptOQuIuiwWlS1ZBzoX1EU5uhOKubWhoku2opXvnAiKdx4RcZB/6L/EfI3+VhayGkaV/k78U5SmQ==}
@@ -3462,7 +3468,7 @@ packages:
       '@effected/source': ^0.5.0
       '@effected/walker': ^0.33.0
       '@okfit/core': ^0.17.0
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@oxc-parser/binding-android-arm-eabi@0.160.0':
     resolution: {integrity: sha512-IGhHufQ5uRhivrpzCcUJ92Mj4kYyFVhghaWk9hgZP/b+7WxdzdhFqBbH+PwEcfssDdIW10YHXcFvWib3kMX4Zg==}
@@ -3722,20 +3728,20 @@ packages:
     resolution: {integrity: sha512-9f5hVTxYq83X3FN4QwhlzY5LjQKPbEFp+MnJFlZjQJacOviU3TeMAhimgaQyrLVW611CLoDTUljJFnj9n0y6Ig==}
     engines: {node: '>=24.11.0'}
     peerDependencies:
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@pluginfinity/engine@0.5.1':
     resolution: {integrity: sha512-oTV2TwIu9ocOBo+7u76rStAgRCyiFLyMqZs85PRqkgSEL3tVXrN385DOiymQ5ru+XNEdc3ATIhGIJxMnSbob5A==}
     engines: {node: '>=24.11.0'}
     peerDependencies:
-      '@effect/platform-node': 4.1.7
-      effect: 4.1.7
+      '@effect/platform-node': ~4.1.0
+      effect: ~4.1.0
 
   '@pluginfinity/targets@0.5.0':
     resolution: {integrity: sha512-y/aUDevufp0vxM0hYuEZVcg5tIFYfff/Wf3E33egEpYLAk4dqG1/O7Uz+kZ0qMSMRK5ohf3F9z/rwvTw/Pc0zQ==}
     engines: {node: '>=24.11.0'}
     peerDependencies:
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@pnpm/deps.graph-sequencer@1100.0.1':
     resolution: {integrity: sha512-pOr5+q1fLYKwFN3LAJuGZEnfXDcQ73zqgDHMtGy+K+uIoUqyY+6MeDCWFwfu+4EFuq76I5EPFofoNAI+Bmmq4A==}
@@ -4147,7 +4153,7 @@ packages:
     peerDependencies:
       '@effected/templates': ^0.20.0
       '@effected/workspaces': ^0.49.0
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@savvy-web/silk-effects@14.0.3':
     resolution: {integrity: sha512-rJCRaJRFHiBRbxZo1uETNMgimVOHaj2j6R/uNZ3yE1a18s8GtnsLQTBOxSrndDB+pLkSvXPrs76WaujV0acURQ==}
@@ -4159,7 +4165,7 @@ packages:
       '@effected/npm': ^0.35.0
       '@effected/templates': ^0.20.0
       '@effected/workspaces': ^0.49.0
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@savvy-web/silk@5.1.12':
     resolution: {integrity: sha512-p6NvzfF1L7yFHICUaR61S6e1RXr7i64i/GBsqaMl4wJyv803yjW9LbThvMWTROLrvcziIdqdLTVTJtcmeXXiAQ==}
@@ -4301,7 +4307,7 @@ packages:
       '@effected/store': ^0.25.0
       '@effected/tsconfig-json': ^0.26.0
       '@effected/xdg': ^0.26.0
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@tsdoctor/model@0.10.13':
     resolution: {integrity: sha512-/ykYeyb19qy0FkD9JD1wGMH9oDHQG7bW1in8ne7fWDEKrRblqH8B5Hzpsylv80+iyQFzPHFaaQko4qOQaKsqtA==}
@@ -4309,7 +4315,7 @@ packages:
     peerDependencies:
       '@effected/markdown': ^0.33.0
       '@effected/tsconfig-json': ^0.26.0
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@tsdoctor/pages@0.5.15':
     resolution: {integrity: sha512-eJDcHLgzg9ZLKFoaFPauEMhPRawph+0m9Zk6NhoxnM7LokPVW7mrHLN/BK7v+J9S702LR9k5Kmse6icEBDCXFg==}
@@ -4319,17 +4325,17 @@ packages:
       '@effected/package-json': ^0.33.0
       '@effected/schema-org': ^0.15.0
       '@effected/tsconfig-json': ^0.26.0
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@tsdoctor/registry@0.7.13':
     resolution: {integrity: sha512-KHrFbSE37btdhqlvLetuejGhsrn3Q+TCGCE98f8/vXYY5bx4ubpguzBDd1KRcLK7BjbOVrwovZQ2jE32P6reSA==}
     engines: {node: '>=24.11.0'}
     peerDependencies:
-      '@effect/platform-node': 4.1.7
+      '@effect/platform-node': ~4.1.0
       '@effected/store': ^0.25.0
       '@effected/tsconfig-json': ^0.26.0
       '@effected/xdg': ^0.26.0
-      effect: 4.1.7
+      effect: ~4.1.0
     peerDependenciesMeta:
       '@effected/xdg':
         optional: true
@@ -4340,14 +4346,14 @@ packages:
     peerDependencies:
       '@effected/package-json': ^0.33.0
       '@effected/schema-org': ^0.15.0
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@tsdoctor/snapshot@0.7.5':
     resolution: {integrity: sha512-eZh9x0eb92/LtZsnLhp3jpulGCU+wZyJoqG++lKdxbxeaQNZl8kwlftpbce10SRXfHi3JEAdtN+3HbLoGKO2TQ==}
     engines: {node: '>=24.11.0'}
     peerDependencies:
       '@effected/store': ^0.25.0
-      effect: 4.1.7
+      effect: ~4.1.0
 
   '@tsdoctor/vfs@0.7.11':
     resolution: {integrity: sha512-HoT/VNwbyvJqbW9nGQOyAtsZGMIGXpdZLm5Saa3E4f3S/LtPCfPmljw82PYK/TTCVe7LIvWOEh+ceV+N/b0Vmg==}
@@ -4356,7 +4362,7 @@ packages:
       '@effected/tsconfig-json': ^0.26.0
       '@shikijs/twoslash': ^4.4.3
       '@typescript/vfs': ^1.6.5
-      effect: 4.1.7
+      effect: ~4.1.0
       typescript: ^6.0.3
     peerDependenciesMeta:
       '@shikijs/twoslash':
@@ -6639,8 +6645,8 @@ packages:
       vue-tsc:
         optional: true
 
-  rolldown-pnpm-config@4.0.0:
-    resolution: {integrity: sha512-VwRlvxUNuDUWlnlpz1dsUt3ihXBt5JgZtZeSIiGT/elPxGIeTO070+CeGD7bS1z/O+kkWpZyHCggAp8WSwe1yA==}
+  rolldown-pnpm-config@4.1.0:
+    resolution: {integrity: sha512-sLAABjRHHDyd7hepCJLqZC5K/+e6QZVv2ELkBSH93e5rq9YRBjP3mc7NsWoT4SlLY6Kfwz6R5zGmvKFwWO6B3g==}
     engines: {node: '>=24.11.0'}
     hasBin: true
     peerDependencies:
@@ -12102,7 +12108,7 @@ snapshots:
       - '@yuku-toolchain/wasm'
       - oxc-resolver
 
-  rolldown-pnpm-config@4.0.0(@effected/markdown-lint@0.3.4(@effected/toml@0.21.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.34.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.21.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@types/react@19.3.3)(redis@6.4.0)(rolldown@1.3.4):
+  rolldown-pnpm-config@4.1.0(@effected/markdown-lint@0.3.4(@effected/toml@0.21.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.34.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.21.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@types/react@19.3.3)(redis@6.4.0)(rolldown@1.3.4):
     dependencies:
       '@effect/platform-node': 4.1.7(effect@4.1.7)(redis@6.4.0)
       '@effected/changesets': 0.12.0(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.4.0))(@effected/markdown-lint@0.3.4(@effected/toml@0.21.0(effect@4.1.7))(effect@4.1.7))(@effected/markdown@0.34.0(@effected/jsonc@0.25.0(effect@4.1.7))(@effected/toml@0.21.0(effect@4.1.7))(@effected/yaml@0.31.0(effect@4.1.7))(effect@4.1.7))(@effected/npm@0.35.1(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.4.0))(@effected/semver@0.24.0(effect@4.1.7))(effect@4.1.7))(effect@4.1.7)
