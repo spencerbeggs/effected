@@ -88,7 +88,7 @@
 | `GitHubCommitShape` | Interface | Read commits, list them, compare two refs and list the files a commit touched. | |
 | `GitHubContent` | Class | Read a text file out of a repository at a ref, with absence as an `Option` when you want it. | read a text file's contents out of a repository at a ref |
 | `GitHubContentShape` | Interface | Read a text file out of a repository at a ref. | |
-| `GitHubError` | Class | Every REST failure this package produces, from every resource. | rest api failure taxonomy, classify notFound alreadyExists rateLimited, classify a raw http response |
+| `GitHubError` | Class | Every REST failure this package produces, from every resource. | rest api failure taxonomy, classify notFound alreadyExists rateLimited, classify a raw http response, tell a bad or missing token 401 apart from a 403 without permission |
 | `GitHubErrorKind` | Variable | Why a GitHub call failed, as a value you can branch on. | notFound alreadyExists rejected unauthorized rateLimited transport decode, structural routing for a github rest failure |
 | `GitHubFixtures` | Class + Interface | Builders for `(GitHubFixtures:interface)` entries. | recorded github responses for a fixture client, record a raw failure status headers body |
 | `GitHubGraphQLError` | Class | A GraphQL call failed. | classify a failed github graphql call, errors array in a 200 response |
@@ -155,7 +155,7 @@
 | `ReleaseAsset` | Class | A file attached to a release. | a file attached to a release, its download url and size |
 | `ReleaseInfo` | Class | A release, projected to the fields callers read. | a release's tag name body draft/prerelease flags and upload url |
 | `Repo` | Class | The repository the surrounding program acts on. | which repository the surrounding program acts on, provide a repo coordinate |
-| `RepoRef` | Class | Which repository an operation acts on. | parse an owner/repo slug into owner and repo, the pure repository coordinate value |
+| `RepoRef` | Class | Which repository an operation acts on. | parse an owner/repo slug into owner and repo, the pure repository coordinate value, build one from owner and repo with of |
 | `ReportedCheckConclusion` | Variable | How a check run finished, as GitHub reports it: every `CheckConclusion` plus `"stale"`. | how a check run finished as github reports it, including stale |
 | `ReportedCheckRunOutput` | Class | The rendered output a check run reports: its title and summary, and how many annotations it carries. | a check run's reported output title summary and annotation count |
 | `RepositoryPatch` | TypeAlias | The fields `PATCH /repos/{owner}/{repo}` accepts, minus the coordinate and the per-request transport options. | |
