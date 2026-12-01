@@ -21,6 +21,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 24e1a7c83bffcf4a
+  verified:
+    by: human:spencer
+    at: 2026-12-01T00:44:32Z
+    content: 1d794de01b09c87a
+verified:
+  - by: human:spencer
+    at: 2026-12-01T00:44:32Z
 ---
 
 # The plugin's skills are six routers over topic pages

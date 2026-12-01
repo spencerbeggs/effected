@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-01
+
+* Updated The plugin's skills are six routers over topic pages
+
 ## 2026-11-30
 
 * Updated A second published entrypoint is a measured cost, not a convenience
