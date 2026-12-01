@@ -192,11 +192,11 @@ describe("effected catalog: the kit", () => {
 		}
 	});
 
-	it("declares nothing but the Effect family and the kit", () => {
+	it("declares nothing but the Effect family, the kit and the build chain", () => {
 		for (const name of effectedEntries().keys()) {
 			assert.isTrue(
-				name === "effect" || name.startsWith(KIT) || name.startsWith(FAMILY),
-				`${name} is neither kit nor Effect family`,
+				name === "effect" || name.startsWith(KIT) || name.startsWith(FAMILY) || BUILD_CHAIN.includes(name),
+				`${name} is neither kit, Effect family nor build chain`,
 			);
 		}
 	});
@@ -270,13 +270,7 @@ describe("effected catalog: the Effect family", () => {
 	});
 });
 
-/**
- * The build catalog's entries, keyed by name. Its bare keys (`react`, `tsdown`, ...)
- * and quoted ones are both read by `entriesOf`.
- */
-const buildEntries = () => entriesOf('"effected:build": {');
-
-/** Every package the kit reads from the build catalog, and the chain the bundler runs. */
+/** Every package the bundler runs, and the toolchain a package builds against. */
 const BUILD_CHAIN = [
 	"@microsoft/api-extractor",
 	"@microsoft/api-extractor-model",
@@ -297,15 +291,24 @@ const BUILD_CHAIN = [
 	"typescript",
 ].sort();
 
-describe("effected:build catalog: the build chain", () => {
-	it("declares exactly the build chain and the toolchain", () => {
-		assert.deepStrictEqual([...buildEntries().keys()].sort(), BUILD_CHAIN);
+/** The `effected` catalog's build-chain entries. */
+const buildEntries = () => new Map([...effectedEntries()].filter(([name]) => BUILD_CHAIN.includes(name)));
+
+describe("effected catalog: the build chain", () => {
+	// One catalog: the build chain was folded into `effected`, so no second catalog is declared.
+	it("declares one catalog, effected", () => {
+		const source = SOURCE();
+		const open = source.indexOf("{", source.indexOf("\tcatalogs: {"));
+		const block = source.slice(open, closing(source, open));
+		assert.deepStrictEqual(
+			[...block.matchAll(/^\t\t(?:"([^"]+)"|([A-Za-z][\w-]*)): \{/gm)].map((m) => m[1] ?? m[2]),
+			["effected"],
+		);
+		assert.notInclude(source, '"effected:build"');
 	});
 
-	it("names no kit or Effect package, which belong to the effected catalog", () => {
-		for (const name of buildEntries().keys()) {
-			assert.isFalse(name.startsWith(KIT) || name.startsWith(FAMILY) || name === "effect", name);
-		}
+	it("carries exactly the build chain and the toolchain", () => {
+		assert.deepStrictEqual([...buildEntries().keys()].sort(), BUILD_CHAIN);
 	});
 
 	it("gives every entry a dependency, a peer and a strategy, and resolves none from the workspace", () => {
@@ -318,15 +321,16 @@ describe("effected:build catalog: the build chain", () => {
 		}
 	});
 
-	it("declares no family, so nothing in the build chain is locked or overridden", () => {
-		const source = SOURCE();
-		const start = source.indexOf('"effected:build": {');
-		const open = source.indexOf("{", start);
-		assert.notInclude(source.slice(open, closing(source, open)), "families:");
+	// A build-chain entry is an ordinary npm entry: `upgrade` moves it through `pnpm:up`, the
+	// sync never does, and no family locks it or generates an override for it.
+	it("puts no build-chain entry in a family", () => {
+		const members = families().flatMap(membersOf);
+		assert.isAbove(members.length, 20, "the families were read");
+		for (const name of BUILD_CHAIN) assert.notInclude(members, name, `${name} is in a family`);
 	});
 
 	// tsdown itself asks for ^0.30.0; an older declaration pass is the split the build
-	// catalog exists to end (effected#1277), so the catalog never names one.
+	// chain's entry exists to end (effected#1277), so the catalog never names one.
 	it("holds rolldown-plugin-dts at the line tsdown asks for", () => {
 		assert.match(dependencyOf(buildEntries().get("rolldown-plugin-dts") ?? ""), /^\^0\.30\./);
 	});
@@ -394,7 +398,8 @@ describe("overrides", () => {
 			assert.strictEqual(exact[name], range.replace(/^[\^~]/, ""), name);
 			assert.match(exact[name] ?? "", /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/, `${name} is a plain version`);
 		}
-		assert.notProperty(catalogs, "effected:build:exact", "only the runtime catalog opts in");
+		// The build chain rides along, operators stripped; nothing in this repository reads it there.
+		assert.strictEqual(exact.tsdown, (served.tsdown ?? "").replace(/^[\^~]/, ""));
 	});
 
 	// The served overrides are the owner-scoped family pins and nothing else: the plugin
@@ -449,19 +454,14 @@ describe("overrides", () => {
 });
 
 describe("the allowed-versions rules", () => {
-	// `allowedVersionsFromCatalogs` derives one `"<satellite>@<pin>>effect"` rule for each
-	// exact `effected` entry but `effect` itself. With the family exact, that is every
-	// `@effect/*` entry, tsgo included; the kit's caret entries are not exact and get none.
-	// Beside them sits the one authored rule, `tsdown>typescript`.
-	it("names one rule per satellite at effect's version, plus tsdown's", async () => {
+	// Only the one authored rule is served. `allowedVersionsFromCatalogs` is gone: the locked
+	// family serves every satellite at `effect`'s own version, so no satellite-to-effect rule is
+	// derived any more, and a rule naming an `@effect/*` satellite coming back fails here.
+	it("serves only the authored tsdown>typescript rule", async () => {
 		const { peerDependencyRules } = await updateConfig({});
 		const allowed = (peerDependencyRules as { allowedVersions?: Record<string, string> }).allowedVersions ?? {};
-		const expected: Record<string, string> = {};
-		for (const [name, spec] of entriesWith(FAMILY)) expected[`${name}@${dependencyOf(spec)}>effect`] = effectVersion();
-		expected["tsdown>typescript"] = "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta";
-		assert.deepStrictEqual(allowed, expected);
-		assert.isAtLeast(Object.keys(expected).length, 21, "the satellites were found");
-		for (const selector of Object.keys(allowed)) assert.isFalse(selector.startsWith(KIT), selector);
+		assert.deepStrictEqual(allowed, { "tsdown>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta" });
+		assert.notInclude(SOURCE(), "allowedVersionsFromCatalogs");
 	});
 });
 
@@ -471,19 +471,12 @@ describe("the consumer's catalog", () => {
 		return out.catalogs as Record<string, Record<string, string>>;
 	}
 
-	// The hook serves all four declared catalogs. The `:peers` twins are the peer spelling:
+	// The hook serves one catalog with its two twins. The `:peers` twin is the peer spelling:
 	// `pnpm pack` writes a `catalog:` peer as the catalog's value, and `effected` pins the
 	// Effect family exactly, so a peer spelled `catalog:effected` would publish `4.<minor>.<patch>`.
-	// The build chain is a second catalog by design (okf/decisions/effected-build-catalog.md).
-	it("exposes effected and effected:build, each with its :peers twin, and effected:exact", async () => {
+	it("exposes effected, its :peers twin and effected:exact, and no build catalog", async () => {
 		const catalogs = await catalogsFor({});
-		assert.deepStrictEqual(Object.keys(catalogs).sort(), [
-			"effected",
-			"effected:build",
-			"effected:build:peers",
-			"effected:exact",
-			"effected:peers",
-		]);
+		assert.deepStrictEqual(Object.keys(catalogs).sort(), ["effected", "effected:exact", "effected:peers"]);
 	});
 
 	it("serves effected:peers floored to the minor beside the exact effected catalog", async () => {
@@ -495,20 +488,21 @@ describe("the consumer's catalog", () => {
 		assert.match(catalogs["effected:peers"]?.["@effect/platform-node"] ?? "", /^~4\.\d+\.0$/);
 		assert.match(catalogs["effected:peers"]?.["@effect/tsgo"] ?? "", /^\^0\.\d+\.0$/);
 		assert.match(catalogs["effected:peers"]?.["@effected/cli-kit"] ?? "", /^\^0\.\d+\.0$/);
-		assert.isString(catalogs["effected:build:peers"]?.typescript);
+		assert.strictEqual(catalogs["effected:peers"]?.tsdown, "^0.23.0");
+		assert.isString(catalogs["effected:peers"]?.typescript);
 	});
 
-	it("carries the build chain in effected:build", async () => {
-		const build = (await catalogsFor({}))["effected:build"];
-		assert.deepStrictEqual(Object.keys(build ?? {}).sort(), BUILD_CHAIN);
-		assert.match(build?.tsdown ?? "", /^\^0\.\d+\.\d+$/);
-		assert.isString(build?.typescript);
+	it("carries the build chain in effected", async () => {
+		const { effected } = await catalogsFor({});
+		for (const name of BUILD_CHAIN) assert.isString(effected?.[name], `${name} is not served`);
+		assert.match(effected?.tsdown ?? "", /^\^0\.\d+\.\d+$/);
+		assert.isString(effected?.typescript);
 	});
 
-	it("lets a consumer's own effected:build entry win", async () => {
-		const catalogs = await catalogsFor({ catalogs: { "effected:build": { typescript: "7.1.1" } } });
-		assert.strictEqual(catalogs["effected:build"]?.typescript, "7.1.1");
-		assert.isString(catalogs["effected:build"]?.tsdown, "the rest of the plugin's entries stay");
+	it("lets a consumer's own build-chain entry win", async () => {
+		const catalogs = await catalogsFor({ catalogs: { effected: { typescript: "7.1.1" } } });
+		assert.strictEqual(catalogs.effected?.typescript, "7.1.1");
+		assert.isString(catalogs.effected?.tsdown, "the rest of the plugin's entries stay");
 	});
 
 	// tsdown's own typescript peer admits no 7.1 prerelease, which the build catalog holds.
@@ -543,6 +537,15 @@ describe("the consumer's catalog", () => {
 			if (override !== undefined) assert.strictEqual(override, literal, `${name}'s override agrees`);
 		}
 		assert.strictEqual(effected.effect, overrides["@effected/*>effect"]);
+	});
+
+	// The package's one export, built: it names the catalog and its peers twin, nothing more.
+	it("exports effected and effected:peers as its catalogs", async () => {
+		const index = join(PACKAGE_ROOT, "dist/prod/npm/pkg/index.js");
+		assert.isTrue(existsSync(index), "build the plugin before testing its export");
+		const { catalogs } = (await import(index)) as { catalogs: ReadonlyMap<string, ReadonlyMap<string, string>> };
+		assert.deepStrictEqual([...catalogs.keys()], ["effected", "effected:peers"]);
+		assert.strictEqual(catalogs.get("effected")?.get("tsdown"), (await catalogsFor({})).effected?.tsdown);
 	});
 
 	it("keeps a consumer's own catalogs, and its effected entry wins", async () => {

@@ -5,22 +5,17 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 	name: "@effected/pnpm-plugin-effected",
 	peerDependencyRules: {
 		// tsdown peers `typescript: ^5.0.0 || ^6.0.0 || ^7.0.0`, which no 7.1 prerelease satisfies,
-		// while the `effected:build` catalog holds TypeScript at 7.1.0-beta. The value is the one
+		// while the `effected` catalog holds TypeScript at 7.1.0-beta. The value is the one
 		// @savvy-web/pnpm-plugin-silk declares for the same key, so a consumer running both
 		// plugins merges two equal rules rather than two divergent ones.
 		allowedVersions: {
 			"tsdown>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
 		},
-		allowedVersionsFromCatalogs: {
-			catalog: "effected", // which catalog supplies the satellites
-			peer: "effect", // the peer each rule targets
-			prefix: null,
-		},
 	},
 	catalogs: {
 		/**
-		 * The runtime catalog: the Effect family (`effect`, `@effect/*`) followed by the kit's own
-		 * version surface, consumed across the ecosystem as `catalog:effected` and
+		 * The one catalog: the Effect family (`effect`, `@effect/*`), the kit's own version surface
+		 * and the kit's build chain, consumed across the ecosystem as `catalog:effected` and
 		 * `catalog:effected:peers`. Only the Effect family is locked: the `effect` family below
 		 * selects it by pattern and pins it exactly, with overrides scoped to the kit's own edges
 		 * (`@effected/*>effect`), so a kit package added here gains no override and an unrelated
@@ -450,21 +445,11 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "^0.31.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
-			},
-		},
-		/**
-		 * The kit's build chain: what `effected package build` runs (tsdown, rolldown, the
-		 * declaration pass, API Extractor and TSDoc) and the toolchain a package builds and
-		 * typechecks against (TypeScript, Node and React types, tsx, React). Consumed as
-		 * `catalog:effected:build`, so a repository that builds with the kit takes its chain
-		 * from the kit that wrote the bundler rather than from a separate catalog plugin.
-		 *
-		 * The catalog sync never touches it: the sync passes `--catalog effected`, so these
-		 * entries move only through the user-run `pnpm:up`. No override is derived from it;
-		 * a build-chain pin is a catalog range, not a graph-wide one.
-		 */
-		"effected:build": {
-			packages: {
+				// The kit's build chain: what `effected package build` runs (tsdown, rolldown, the
+				// declaration pass, API Extractor and TSDoc) and the toolchain a package builds and
+				// typechecks against (TypeScript, Node and React types, tsx, React, ink). They are npm
+				// entries in no family: `upgrade` moves them through the user-run `pnpm:up`, the sync never
+				// does, and no override is generated for them.
 				"@microsoft/api-extractor": {
 					dependency: "^7.60.2",
 					peer: { value: "^7.60.2", strategy: "lock" },
@@ -484,7 +469,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "~0.18.3", strategy: "lock" },
 				},
 				"@rsbuild/core": {
-					dependency: "^2.3.5",
+					dependency: "^2.3.6",
 					peer: { value: "^2.3.0", strategy: "lock-minor" },
 				},
 				"@tsdown/exe": {
@@ -561,11 +546,12 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 		// Raise a release whose published peer floor crosses a dependency's breaking line
 		// (effected#1333), as `.changeset/breaking-floor-<pkg>.md`, before the plan is read.
 		floors: true,
-		// The pre-push `sync --local` gate compares only the build chain with pnpm-workspace.yaml.
-		// The CLI's default already skips `effected` and `effected:peers`, whose exported copy lags
-		// by design (only the user-run `pnpm:export` writes the yaml), but not `effected:exact`,
-		// which `exact: true` derives from the same entries and so lags the same way.
-		local: { catalogs: ["effected:build", "effected:build:peers"] },
+		// No `local` block: the pre-push `sync --local` gate's default compares every served catalog
+		// except the synced one and its `:peers` and `:exact` twins, whose exported copy in
+		// pnpm-workspace.yaml lags by design (only the user-run `pnpm:export` writes the yaml). With
+		// the build chain folded into `effected`, that leaves no catalog to compare, and naming
+		// `effected` here would fail every push between a release and the next export. The gate still
+		// runs its membership section.
 	},
 	local: {
 		minimumReleaseAgeExclude: {
@@ -576,7 +562,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 	// The carrier is a consumer's root devDependency; hoisting it publicly puts it, and so its
 	// `effected` and `effected-mcp` bins, at the workspace root for every package to reach.
 	//
-	// The toolchain the effected:build catalog carries is hoisted to the consumer's root, as silk
+	// The build-chain toolchain the effected catalog carries is hoisted to the consumer's root, as silk
 	// hoists it, so a repository that drops silk keeps `tsc`, `tsx` and the `@types` packages
 	// reachable from every workspace package, including one that declares none of them itself.
 	// The kit's own build does not need the hoist (the bundler resolves typescript from its peer
@@ -590,7 +576,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 	// - `@typescript/*`: TypeScript 7's native platform packages, published with `typescript`.
 	// - `@rspack/*`: `@rspack/core` and its native bindings, which `@rsbuild/core` depends on and
 	//   which publish in lockstep with it, so a fresh rsbuild never resolves onto quarantined rspack.
-	// - every package the effected:build catalog names (tsdown, rolldown, rolldown-plugin-dts,
+	// - every build-chain package the effected catalog names (tsdown, rolldown, rolldown-plugin-dts,
 	//   `@tsdown/*`, `@rsbuild/*`, typescript, tsx, `@types/node`, React, its types and ink): the
 	//   catalog pins them and moves them only through a deliberate `pnpm:up`, and a quarantine on
 	//   that move only blocks the upgrade it was chosen for (rolldown 1.3.1 was held exactly so).
@@ -625,7 +611,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 	],
 	// tsx depends on esbuild, whose postinstall (`node install.js`) checks its platform binary.
 	// Under `strictDepBuilds` an unlisted build script fails the install, so the chain's one
-	// build script is allowed here. It is the only install script in the effected:build closure.
+	// build script is allowed here. It is the only install script in the build chain's closure.
 	// The value is silk's for the same key, so the two plugins never disagree on it.
 	allowBuilds: { esbuild: true },
 });
