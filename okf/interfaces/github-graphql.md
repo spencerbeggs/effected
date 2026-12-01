@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T19:10:56Z
+  at: 2026-12-01T19:35:52Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 93b6a990847728d6
+    body: 40d5fec4270a6d37
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -92,6 +92,48 @@ GitHub answers a GraphQL failure with HTTP 200 and an `errors` array. The
 transport throws that array with the response headers, which
 `GitHubGraphQLError.fromThrowable` reads structurally, so a failure
 classifies the same way it did through `@octokit/graphql`.
+
+## A document owns its headers
+
+`GraphQLDocument.make` takes `headers`, sent with every call of that
+document: what a header unlocks, a preview media type in `accept` for
+instance, is a property of the fields the document selects, so the
+document carries it rather than each call. Because the document is what
+every client receives, the App layers' rotating facade and the shipped
+doubles need no change to carry it. Names are lowercased when the document
+is built. `authorization`, `content-type`, `content-length` and `host` are
+refused there with a `RangeError`, a wiring bug raised where it was
+written, as `repositoryPatch` raises one: the client owns the credential
+and the JSON body. octokit's auth hook would overwrite `authorization`
+anyway when a token is configured, but an unauthenticated client would
+have sent the document's.
+
+## Connections page through the one engine
+
+`paginateConnection` and `paginateConnectionStream` walk a connection by
+its `pageInfo { hasNextPage endCursor }` cursor, decoded with
+`GraphQLPageInfo`. They take the client (anything with its `graphql`
+member), a document that declares `$first` and `$after`, the other
+variables, and a function that picks the connection out of the answer.
+The walk is a page source handed to the same engine every REST list read
+uses (`internal/paginate.ts`, now generic over its failure), so
+`PageOptions` means one thing everywhere: `perPage` is `first`, default
+100, and `maxPages` stops requests rather than trimming afterwards. Every
+page goes through `client.graphql`, so it carries the document's headers,
+the retry policy and the error taxonomy, and a double's `graphql` drives
+it. The cursor advances only on a decoded page. A page claiming
+`hasNextPage` with no `endCursor`, or answering the cursor it was asked
+for, fails `kind: "decode"`, because ending early would return a
+truncated collection as complete and following it would loop.
+
+They are free functions over the client rather than client members, since
+they need nothing from the transport, so no client shape gained a member.
+
+`PullRequest.listMergeStates` stays on the paginated REST list plus
+`nodes(ids:)`. GraphQL's `Repository.pullRequests` filters a head by
+`headRefName` only (its arguments are `states`, `labels`, `headRefName`,
+`baseRefName` and `orderBy`), so it cannot say `owner:ref` and would mix a
+fork's same-named branch into the answer; REST's `head` filter is exact.
 
 ## A response class can be its own wire schema
 
