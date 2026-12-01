@@ -420,3 +420,42 @@ describe("GitFixture.recordSpawns (real git)", () => {
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });
+
+describe("GitFixture.git env (real git)", () => {
+	it.effect("adds a variable to one run: GIT_INDEX_FILE stages into another index, the real one untouched", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const work = path.join(dir, "work");
+			yield* fs.makeDirectory(work);
+			yield* GitFixture.git(work, ["init", "-q"]);
+			yield* fs.writeFileString(path.join(work, "a.txt"), "a\n");
+			const scratch = path.join(dir, "scratch-index");
+
+			yield* GitFixture.git(work, ["add", "--", "a.txt"], { env: { GIT_INDEX_FILE: scratch } });
+			assert.strictEqual(yield* GitFixture.git(work, ["ls-files"], { env: { GIT_INDEX_FILE: scratch } }), "a.txt");
+			// Control: the same listing against the checkout's own index sees nothing staged.
+			assert.strictEqual(yield* GitFixture.git(work, ["ls-files"]), "");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("never lets a variable undo a fixture pin", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const work = path.join(dir, "work");
+			yield* fs.makeDirectory(work);
+			yield* GitFixture.git(work, ["init", "-q"]);
+			yield* GitFixture.git(work, ["commit", "-q", "--allow-empty", "-m", "pinned"], {
+				env: { GIT_AUTHOR_NAME: "Someone Else" },
+			});
+			assert.strictEqual(yield* GitFixture.git(work, ["log", "-1", "--format=%an"]), "Effected Fixture");
+			assert.strictEqual(
+				yield* GitFixture.git(work, ["var", "GIT_AUTHOR_IDENT"], { env: { GIT_AUTHOR_NAME: "Someone Else" } }),
+				"Effected Fixture <fixture@example.com> 978307200 +0000",
+			);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});

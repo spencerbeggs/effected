@@ -619,12 +619,20 @@ const ioFailed =
 	(cause: PlatformError.PlatformError): GitFixtureError =>
 		GitFixtureError.make({ code: "io-failed", cwd, args: [operation, target], cause });
 
+/**
+ * The environment of one fixture spawn: the host variables removed, then `extra`, then the fixture's own pins, so a
+ * caller adds variables (a `GIT_INDEX_FILE`, a `GIT_DIR`) but never undoes a pin.
+ */
+const spawnEnv = (extra: Readonly<Record<string, string>> | undefined): Record<string, string | undefined> =>
+	extra === undefined ? SPAWN_ENV : { ...SPAWN_ENV, ...extra, ...FIXTURE_ENV };
+
 /** One fixture git run, collected; fails only when git cannot be spawned. */
 const spawnGit = (
 	cwd: string,
 	args: ReadonlyArray<string>,
+	env?: Readonly<Record<string, string>>,
 ): Effect.Effect<Collected, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
-	runCollected(ChildProcess.make("git", [...args], { cwd, env: SPAWN_ENV, extendEnv: true })).pipe(
+	runCollected(ChildProcess.make("git", [...args], { cwd, env: spawnEnv(env), extendEnv: true })).pipe(
 		Effect.mapError((cause) => GitFixtureError.make({ code: "io-failed", cwd, args: [...args], cause })),
 	);
 
@@ -632,8 +640,9 @@ const spawnGit = (
 const gitOut = (
 	cwd: string,
 	args: ReadonlyArray<string>,
+	options?: { readonly env?: Readonly<Record<string, string>> },
 ): Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
-	Effect.flatMap(spawnGit(cwd, args), (result) =>
+	Effect.flatMap(spawnGit(cwd, args, options?.env), (result) =>
 		result.exitCode === 0
 			? Effect.succeed(result.stdout.trimEnd())
 			: Effect.fail(
@@ -868,10 +877,26 @@ export class GitFixture {
 	 * Runs `git <args>` in `cwd` under `GitFixture.env` and returns its stdout without the trailing newline, failing
 	 * `GitFixtureError` when git exits non-zero. For fixture setup a test does beside `makeRemote` (a work repository
 	 * to clone into, a commit made by hand), never for the code under test.
+	 *
+	 * @remarks
+	 * `options.env` adds variables to that one run, such as a `GIT_INDEX_FILE` that points a step at another index.
+	 * The fixture's own variables win over it: a test cannot lift `GIT_ALLOW_PROTOCOL`, the identity or the config
+	 * entries this way (`GitFixture.runOptionsWith` widens the transport allow-list for the `Git` members).
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitFixture } from "@effected/git/testing";
+	 *
+	 * // Stage into a scratch index, leaving the checkout's own index alone.
+	 * const staged = GitFixture.git("/work/repo", ["add", "--", "notes.md"], {
+	 *   env: { GIT_INDEX_FILE: "/tmp/scratch-index" },
+	 * });
+	 * ```
 	 */
 	static readonly git: (
 		cwd: string,
 		args: ReadonlyArray<string>,
+		options?: { readonly env?: Readonly<Record<string, string>> },
 	) => Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =
 		Effect.fn("GitFixture.git")(gitOut);
 

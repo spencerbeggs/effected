@@ -22,3 +22,4 @@
 * `Git.apply(cwd, patch, { threeWay, index })` applies such a patch in another checkout
 * `Git.commit(cwd, message, { sign })` takes a `sign` option: `true` signs, `false` does not, and unset leaves `commit.gpgSign` to decide
 * New errors: `PatchDoesNotApplyError` when git applied nothing, `ApplyConflictError` when a three-way apply left conflict markers, and `UnmergedPathsError` when `workTreePatch` meets an index with unresolved conflicts
+* `GitFixture.git(cwd, args, { env })` from `@effected/git/testing` adds variables to one fixture run, such as a `GIT_INDEX_FILE` that points a step at another index. The fixture's own variables still win, so the identity, config entries and transport allow-list cannot be lifted this way
