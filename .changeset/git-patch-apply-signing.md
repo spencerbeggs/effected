@@ -16,6 +16,18 @@
 
 **Migration:** a `catchTag("GitCommandError", ...)` no longer sees a signing failure, so add a `SigningFailedError` arm wherever a commit can be signed. An explicit error-type annotation over a `commit` call must name the new error. (#1505)
 
+### Untrusted mode refuses local include directives
+
+Under `untrusted: true`, every member now fails before it spawns when the repository's own config (local or worktree scope) holds an `include.*` or `includeIf.*` key. The failure is a `GitCommandError` with `kind: "refused"`, `reason: "repository-includes"` and the directives in the new `includes` field, so no member's error union changes. Includes in global or system config are unaffected.
+
+**Migration:** a caller that runs untrusted mode over checkouts with local include directives now gets this refusal. Route on `reason === "repository-includes"` to report the checkout as unsupported, or run a trusted checkout outside the mode.
+
+## Bug Fixes
+
+* Untrusted mode no longer runs a merge driver the repository's config defines: `merge.<name>.driver` is pinned to the user's own value for that driver, else to git's text merge, which writes the same conflict markers. This covers `apply` with `threeWay`, `pull`, `stashPop` and `stashApply`
+* Untrusted mode pins `gpg.ssh.defaultKeyCommand` with the other signing programs
+* Untrusted mode refuses local include directives, whose conditional forms could resolve to config the mode never read
+
 ## Features
 
 * `Git.workTreePatch(cwd, ref, { exclude })` returns a working tree's changes against `ref` as a binary-safe patch, covering tracked edits, deletions and untracked files outside the `exclude` globs. It works on a temporary copy of the index, so the real index is untouched
@@ -31,4 +43,4 @@
 * `commit`'s `sign` and `GitRunOptions.config` say that pinning signing takes `gpg.program`, `gpg.openpgp.program`, `gpg.x509.program` and `gpg.ssh.program` together: git keeps whichever of the first two it reads last, and untrusted mode pins each key the repository sets
 * `SigningFailedError.stderr` may hold no reason from the signing program, only git's own lines
 * `WorkTreeState` and `workTreeState` say they report booleans with no paths, and point at `workingChanges`
-* Untrusted mode lists the members that can still run a program the repository names: `apply` with `threeWay`, `pull`, `stashPop` and `stashApply` through a merge driver, the network members through a credential helper, ssh command or remote helper, and `add` of a gitlink and the recursing writes through a nested repository's programs
+* Untrusted mode lists the program families it overrides and the members that can still run a program the repository names: the network members through a credential helper, ssh command or remote helper, and `add` of a gitlink and the recursing writes through a nested repository's programs

@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T19:57:53Z
+  at: 2026-12-01T20:29:03Z
 x-okfit-integrity:
   generated:
-    body: f9e1484c16af06e9
+    body: 451d40e51f6ea59b
 ---
 
 # git
@@ -387,8 +387,7 @@ Not covered, and said so in the TSDoc: it is not a sandbox; a driver the
 caller's own config defines (git-lfs) still runs on files the repository's
 attributes assign to it; `credential.helper`, `url.<base>.insteadOf` and
 `pushInsteadOf`, `remote.<name>.url`/`pushurl`, `http.*`, `remote.<name>.vcs`,
-merge drivers, `core.editor`/`sequence.editor` and textconv on a write are left
-alone; `core.sshCommand` and `ssh.variant` are read by the service itself to
+and `core.editor`/`sequence.editor` are left alone; `core.sshCommand` and `ssh.variant` are read by the service itself to
 build its `GIT_SSH_COMMAND` pin, so a repository-set ssh command runs (in batch
 mode) on an ssh remote unless the caller sets `GIT_SSH_COMMAND`; the
 configuration of a submodule a write recurses into (`submoduleUpdate`,
@@ -675,13 +674,39 @@ setting, last read wins, and the mode's `-c` pins (read after run-option
 `GIT_CONFIG_COUNT` entries) put each key the repository sets back to the
 caller's value for that same key, else git's default. Passing only
 `gpg.program` against a repository's `gpg.openpgp.program` signs with the
-default `gpg` (probed; pinned in `GitPatch.int.test.ts`). The untrusted
-TSDoc lists the members that can still run a program the repository names:
-`apply` with `threeWay`, `pull`, `stashPop` and `stashApply` through a merge
-driver (no override reaches `merge.<driver>.driver`; pinned against
-`apply --3way`), the network members through `credential.helper`,
-`core.sshCommand` or a `remote.<name>.vcs` helper, and `add` of a gitlink and
-the recursing writes through a nested repository's own programs.
+default `gpg` (probed; pinned in `GitPatch.int.test.ts`).
+
+Untrusted mode refuses a repository whose own config (local or worktree
+scope) holds any `include.*` or `includeIf.*` key, before any spawn:
+`GitCommandError` `kind: "refused"`, `reason: "repository-includes"`, the keys
+in `includes`, routed through the existing union so no member's error type
+changed. The overrides are computed from what git lists for `cwd`, and a
+conditional include can resolve differently in another context (a
+`gitdir:**/worktrees/**` that matches only in the worktree `worktreeAdd`
+creates, an `onbranch:` that matches after a checkout), so overrides
+computed once cannot be trusted to hold. The check is on discovery's scoped
+listing, which names an included directive by its including file's scope;
+the section is matched case-insensitively and the condition, a subsection,
+is not compared. Includes in global or system config and a caller's own
+`-c include.path` stay allowed.
+
+A repository-defined `merge.<name>.driver` is pinned under the mode (both
+sets) to the user's value for that key, else to `MERGE_DRIVER_NEUTRAL`,
+`git merge-file --marker-size=%L -L %X -L %S -L %Y %A %O %B`. A driver name
+the repository defines shadows git's built-in drivers (merge-ll.c
+`find_ll_merge_driver` searches user drivers first) and no config removes
+one, so the command is replaced: git's own text merge, with the built-in
+driver's labels and marker size, exiting non-zero on a conflict as an
+external driver must. `gpg.ssh.defaultKeyCommand` joined the signing pins,
+neutral `false`. Pinned in `GitUntrustedConfig.int.test.ts` with controls:
+the include refusals (unconditional, worktree `gitdir:`, `onbranch:`), the
+merge pin under `apply --3way`, `pull` and `stashPop`, a clean merge staying
+clean, a user-scope driver still running, and the key command. The untrusted
+TSDoc lists the overridden program families and the members that can still
+run a repository-named program: the network members through
+`credential.helper`, `core.sshCommand` or a `remote.<name>.vcs` helper, and
+`add` of a gitlink and the recursing writes through a nested repository's
+own programs.
 
 `commit`'s `sign` option decides signing over the repository's config:
 `true` is `--gpg-sign`, `false` is `--no-gpg-sign`, left out passes

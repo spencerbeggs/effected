@@ -730,29 +730,3 @@ describe("Git.commit sign (real git)", () => {
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });
-
-describe("untrusted mode's documented gaps (real git)", () => {
-	it.effect("under untrusted mode, apply with threeWay still runs a merge driver the repository defines", () =>
-		Effect.gen(function* () {
-			const fs = yield* FileSystem.FileSystem;
-			const path = yield* Path.Path;
-			const git = yield* Git;
-			const { target, patch, dir } = yield* diverged("a\nX\nc\n");
-			const marker = path.join(dir, "merge-driver.marker");
-			const driver = yield* script(dir, "merge-driver", marker, "exit 1");
-			yield* GitFixture.git(target, ["config", "merge.planted.driver", `${driver} %O %A %B`]);
-			// Assigned through info/attributes, which the repository's own directory holds, as a planted config would be.
-			const infoDir = path.join(
-				yield* GitFixture.git(target, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
-				"info",
-			);
-			yield* fs.makeDirectory(infoDir, { recursive: true });
-			yield* fs.writeFileString(path.join(infoDir, "attributes"), "* merge=planted\n");
-			const error = yield* Effect.flip(
-				Git.withRunOptions(git.apply(target, patch, { threeWay: true }), { untrusted: true }),
-			);
-			assert.instanceOf(error, ApplyConflictError);
-			assert.include(yield* fs.readFileString(marker), "merge-driver");
-		}).pipe(Effect.provide(FixtureLayer)),
-	);
-});

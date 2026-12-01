@@ -203,16 +203,37 @@ export interface GitRunOptions {
 	 * while the other diff and log members print no patch, so `diff.external`
 	 * and a diff driver's `textconv` or `command` never run.
 	 *
-	 * **Members that can still run a program the repository names.** Under the
-	 * mode, these members can still start a program the repository's own
-	 * config or files choose. Every other member cannot, because the overrides
-	 * above replace each program key it reaches.
+	 * **Include directives are refused.** The overrides are computed from the
+	 * configuration git lists for the member's directory, and an include in the
+	 * repository's own config can resolve differently elsewhere: a conditional
+	 * include can match in a worktree a member creates, or on a branch a member
+	 * checks out, and the config it pulls in was never seen. So any `include.*`
+	 * or `includeIf.*` key in local or worktree scope (matched case-insensitively
+	 * on the section) fails the member before it spawns: a `GitCommandError` with
+	 * `kind: "refused"`, `reason: "repository-includes"` and the directives in
+	 * `includes`. Includes in your own global or system config, and a
+	 * `-c include.path` you pass, are yours and stay allowed.
 	 *
-	 * - `apply` with `threeWay`, `pull`, `stashPop` and `stashApply`: a merge
-	 *   driver (`merge.<driver>.driver`) that the repository's config defines
-	 *   and its `.gitattributes` assigns runs when a file needs a content merge.
-	 *   No override reaches merge drivers (probed against `apply --3way`, git
-	 *   2.56).
+	 * **The program families it overrides.** Every key here is put back to the
+	 * value your own config gives it, else to a neutral value: `filter.<d>.clean`,
+	 * `smudge` and `process` (emptied, `required` false); `merge.<d>.driver`
+	 * (git's own three-way text merge, `git merge-file`, with the same conflict
+	 * markers, so a merge reads as it would with no driver); `gpg.program`,
+	 * `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` (git's
+	 * defaults) and `gpg.ssh.defaultKeyCommand` (`false`, which finds no key);
+	 * `core.fsmonitor` (off); `core.hooksPath` (`/dev/null`); `core.alternateRefsCommand`
+	 * (`true`); `core.gitProxy` (skipped through an empty `GIT_PROXY_COMMAND`);
+	 * `remote.<name>.uploadpack` and `receivepack` (git's own program, as a flag);
+	 * `submodule.<name>.update` (a mode, never `!command`); and
+	 * `protocol.ext.allow`, `protocol.fd.allow`, `log.showSignature` and
+	 * `submodule.recurse` (off). `diff.external` and diff drivers' `textconv` and
+	 * `command` need no override: the members that print a patch (`diffFile`,
+	 * `workTreePatch`) pass `--no-ext-diff --no-textconv`.
+	 *
+	 * **Members that can still run a program the repository names.** Under the
+	 * mode, only these members can still start a program the repository's own
+	 * config chooses:
+	 *
 	 * - The network members (`clone`, `fetch`, `fetchAny`, `fetchRefspecs`,
 	 *   `fetchUnshallow`, `lsRemote`, `remoteHead`, `push`, `pull`,
 	 *   `submoduleAdd`, `submoduleUpdate`, `lfsFetch` and `commitsThatAdd`
@@ -239,9 +260,7 @@ export interface GitRunOptions {
 	 *   so a repository-set ssh command runs, in batch mode, on an ssh
 	 *   remote; a `GIT_SSH_COMMAND` you set wins over it),
 	 *   `remote.<name>.vcs` (a remote helper the repository names);
-	 * - merge drivers (`merge.<driver>.driver`), `core.editor` and
-	 *   `sequence.editor` (no member opens an editor), `diff.external` and
-	 *   textconv on a write that diffs;
+	 * - `core.editor` and `sequence.editor` (no member opens an editor);
 	 * - the configuration of a submodule a write recurses into because you
 	 *   asked it to (`submoduleUpdate`, `submoduleForeach`, and `fetch` or
 	 *   `pull` passed a recursing `recurseSubmodules`): the mode reads the

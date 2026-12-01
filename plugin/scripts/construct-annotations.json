@@ -488,7 +488,7 @@
 		"FileNotFoundError": "diffFile path found neither at the ref nor in the index, patch text of one file",
 		"Git": "run git commands, read file at ref, clone and mount checkouts, fast-forward merge, which branch a checkout follows, ahead behind origin, untrusted repository reads and writes, binary patch of working tree changes, apply a patch three-way, signed commits",
 		"GitCommand": "pure constructors for git argv/invocations with redacted secrets",
-		"GitCommandError": "git command failed or timed out, redacted argv and stderr, git's fatal refusal line, access refused, authentication, unreachable",
+		"GitCommandError": "git command failed or timed out, redacted argv and stderr, git's fatal refusal line, access refused, authentication, unreachable, untrusted mode refused repository include directives",
 		"GitConfig": "lossless git-config document, parse and surgically edit git config text preserving formatting",
 		"GitConfigDiagnostic": "one structural problem found parsing git-config text, malformed config line",
 		"GitConfigEditError": "a set/append/unset/section edit to a git config document was refused",

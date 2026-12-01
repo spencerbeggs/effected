@@ -331,15 +331,23 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * `"work-tree-moved"` — untrusted mode refused because the repository's own
 	 * configuration (`core.worktree`) moved its work tree away from the
 	 * directory holding its `.git`, outside the working directory or to an
-	 * ancestor of it. Only ever set with `kind: "refused"`, and absent on every
-	 * other refusal and failure.
+	 * ancestor of it. `"repository-includes"` — untrusted mode refused because
+	 * the repository's own configuration (local or worktree scope) holds an
+	 * `include.*` or `includeIf.*` directive, named in `includes`. Only ever set
+	 * with `kind: "refused"`, and absent on every other refusal and failure.
 	 *
 	 * @remarks
 	 * A field rather than a new error class, as with `access`, so a
 	 * `catchTag("GitCommandError")` written before it existed still sees the
 	 * refusal; route on it instead of on `detail` text.
 	 */
-	reason: Schema.optionalKey(Schema.Literals(["work-tree-moved"])),
+	reason: Schema.optionalKey(Schema.Literals(["work-tree-moved", "repository-includes"])),
+	/**
+	 * The include directives that made untrusted mode refuse, as git lists their
+	 * keys (`include.path`, `includeif.gitdir:/x/.path`). Set only with
+	 * `reason: "repository-includes"`.
+	 */
+	includes: Schema.optionalKey(Schema.Array(Schema.String)),
 }) {
 	/** Renders the invocation and its failure into a one-line message. */
 	override get message(): string {
@@ -1693,13 +1701,30 @@ const withoutRecursion = <W>(args: ReadonlyArray<W>): ReadonlyArray<W | string> 
 	return decided ? args : [...args.slice(0, index + 1), "--no-recurse-submodules", ...args.slice(index + 1)];
 };
 
-/** The signature programs (gpg-interface.c) and git's built-in default for each. */
+/**
+ * The signature programs (gpg-interface.c) and the value each takes when no trusted config sets it: git's built-in
+ * default for the four signing programs, and `false` for `gpg.ssh.defaultKeyCommand`, which git runs to find an ssh
+ * key when `user.signingKey` is unset and has no default (`false` runs no repository program and finds no key, so
+ * the signature fails as it would with the key unset).
+ */
 const GPG_DEFAULTS: ReadonlyMap<string, string> = new Map([
 	["gpg.program", "gpg"],
 	["gpg.openpgp.program", "gpg"],
 	["gpg.x509.program", "gpgsm"],
 	["gpg.ssh.program", "ssh-keygen"],
+	["gpg.ssh.defaultkeycommand", "false"],
 ]);
+
+/**
+ * The merge-driver command untrusted mode pins a repository-defined `merge.<name>.driver` to when no trusted config
+ * defines that driver: git's own three-way text merge (`git merge-file`), run as git runs an external driver
+ * (merge-ll.c `ll_ext_merge`), writing the result into `%A`. A driver name a repository defines shadows git's
+ * built-in drivers and cannot be removed by config, so the command is replaced instead. It merges as git's built-in
+ * text driver would, with the same conflict markers (`%L` long, labelled with the revisions git passes as `%X`, `%S`
+ * and `%Y`), and exits non-zero on a conflict, which git reads as one; a binary file `merge-file` cannot merge is a
+ * conflict that keeps ours, as git's binary driver does.
+ */
+const MERGE_DRIVER_NEUTRAL = "git merge-file --marker-size=%L -L %X -L %S -L %Y %A %O %B";
 
 /** The alternate-refs program key as it is written on the command line, and as the config listing reports it. */
 const ALTERNATE_REFS_KEY = "core.alternateRefsCommand";
@@ -1721,6 +1746,16 @@ const parseScopedConfig = (output: string): ReadonlyArray<RawScopedConfigEntry> 
 		if (entry !== undefined) entries.push({ scope: tokens[index] ?? "", key: entry.key, value: entry.value });
 	}
 	return entries;
+};
+
+/**
+ * Whether a listed config key is an include directive: `include.<name>` or `includeIf.<condition>.<name>`. git
+ * lists the section in lower case (`includeif`), and the condition, a subsection, as written; lowering the whole key
+ * matches either spelling, and only the section is compared.
+ */
+const isIncludeKey = (key: string): boolean => {
+	const lowered = key.toLowerCase();
+	return lowered.startsWith("include.") || lowered.startsWith("includeif.");
 };
 
 /** A dotted config key's subsection: the text between its first and last dot, or `undefined`. */
@@ -1766,6 +1801,7 @@ const untrustedOverridesFor = (
 	// reads, and user scopes are read first, so a key the user also sets already runs the user's program.
 	const programs = { uploadpack: false, receivepack: false };
 	const submodules = new Set<string>();
+	const mergeDrivers = new Set<string>();
 	let neutraliseProxy = false;
 	let alternateRefs = false;
 	for (const entry of config) {
@@ -1792,6 +1828,9 @@ const untrustedOverridesFor = (
 		}
 		if (GPG_DEFAULTS.has(entry.key)) gpg.add(entry.key);
 		if (entry.key === ALTERNATE_REFS_LISTED) alternateRefs = true;
+		if (entry.key.startsWith("merge.") && entry.key.endsWith(".driver") && subsection !== undefined) {
+			mergeDrivers.add(subsection);
+		}
 	}
 	for (const entry of gitmodules) {
 		const subsection = subsectionOf(entry.key);
@@ -1804,6 +1843,12 @@ const untrustedOverridesFor = (
 		}
 	}
 	for (const key of gpg) shared.set(key, last(config, key, true) ?? GPG_DEFAULTS.get(key) ?? "");
+	// A merge driver the repository defines runs through the shell on every content merge its attributes route to
+	// it (`apply --3way`, `pull`, `stash pop`): put back the user's command, else git's text merge.
+	for (const name of mergeDrivers) {
+		const key = `merge.${name}.driver`;
+		shared.set(key, last(config, key, true) ?? MERGE_DRIVER_NEUTRAL);
+	}
 	// `core.alternateRefsCommand` runs through the shell whenever a fetch advertises an alternate's tips (the
 	// repository has `objects/info/alternates`). No value spells git's default; `true` lists no tips, so the fetch
 	// only loses the alternate as a source of haves (an empty command fails with `cannot run`; both probed, 2.56).
@@ -2021,7 +2066,26 @@ const discoverOverrides = (
 			modules?._tag === "success"
 				? parseConfigList(modules.output).map(({ key, value }) => ({ scope: "file", key, value }))
 				: [];
-		return Result.succeed(untrustedOverridesFor(parseScopedConfig(listed.output), gitmodules));
+		const config = parseScopedConfig(listed.output);
+		// The overrides below are computed from the config git lists for `cwd`. An include directive in the
+		// repository's own config can resolve differently in another context (a conditional include that matches
+		// in a worktree or on another branch), so no override computed here could be trusted to hold: refuse.
+		const includes = config.filter((entry) => REPOSITORY_SCOPES.has(entry.scope) && isIncludeKey(entry.key));
+		if (includes.length > 0) {
+			const keys = [...new Set(includes.map((entry) => entry.key))];
+			return Result.fail(
+				GitCommandError.make({
+					kind: "refused",
+					reason: "repository-includes",
+					includes: keys,
+					args: listing.redactedArgs,
+					cwd,
+					stderr: "",
+					detail: `untrusted mode refuses a repository whose own config includes other config: ${keys.join(", ")}`,
+				}),
+			);
+		}
+		return Result.succeed(untrustedOverridesFor(config, gitmodules));
 	});
 
 /**
@@ -8705,7 +8769,8 @@ export interface GitShape {
 	 * Run it at the work tree's root: from a subdirectory git skips every path outside it. `apply.whitespace` is
 	 * overridden (`--whitespace=nowarn`), so a patch is never refused or rewritten for its whitespace. The patch rides
 	 * stdin, never argv. It runs under `Git.withRunOptions` like every member, `untrusted: true` included (no
-	 * fsmonitor, no hook, no repository filter).
+	 * fsmonitor, no hook, no repository filter or merge driver: a repository-defined driver merges as git's text
+	 * merge).
 	 */
 	readonly apply: (
 		cwd: string,
