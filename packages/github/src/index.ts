@@ -175,7 +175,16 @@ export {
 	type VersionFromTag,
 	versionFromTag,
 } from "./GitTag.js";
-export { GitHubGraphQLError, GraphQLDocument, GraphQLErrorEntry } from "./GraphQL.js";
+export {
+	GitHubGraphQLError,
+	type GraphQLConnection,
+	type GraphQLConnectionVariables,
+	GraphQLDocument,
+	GraphQLErrorEntry,
+	GraphQLPageInfo,
+	paginateConnection,
+	paginateConnectionStream,
+} from "./GraphQL.js";
 export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
 export { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
 export {
