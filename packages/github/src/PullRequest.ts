@@ -828,14 +828,12 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			if (state == null) {
 				// GitHub normally reports a missing pull request as a NOT_FOUND
 				// error entry; a bare null is the same answer without one.
-				return yield* Effect.fail(
-					new GitHubGraphQLError({
-						kind: "notFound",
-						operation: MergeStateByNumber.name,
-						reason: `pull request #${number} in ${owner}/${repo} not found`,
-						errors: [],
-					}),
-				);
+				return yield* new GitHubGraphQLError({
+					kind: "notFound",
+					operation: MergeStateByNumber.name,
+					reason: `pull request #${number} in ${owner}/${repo} not found`,
+					errors: [],
+				});
 			}
 			return state;
 		}),
@@ -860,11 +858,9 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			for (const [index, pullRequest] of pulls.entries()) {
 				const mergeState = states[index];
 				if (mergeState == null) {
-					return yield* Effect.fail(
-						GitHubGraphQLError.decode(
-							MergeStatesByIds.name,
-							`nodes(ids:) answered null for pull request #${pullRequest.number}`,
-						),
+					return yield* GitHubGraphQLError.decode(
+						MergeStatesByIds.name,
+						`nodes(ids:) answered null for pull request #${pullRequest.number}`,
 					);
 				}
 				joined.push({ pullRequest, mergeState });
