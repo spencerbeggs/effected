@@ -695,4 +695,64 @@ describe("Git.commit sign (real git)", () => {
 			assert.instanceOf(error, GitCommandError);
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
+
+	it.effect("under untrusted mode, pinning every signing program key beats a repository's gpg.openpgp.program", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { checkout, head } = yield* staged();
+			const dir = path.dirname(checkout);
+			const repoMarker = path.join(dir, "repo.marker");
+			const callerMarker = path.join(dir, "caller.marker");
+			const repoProgram = yield* script(dir, "repo-gpg", repoMarker, "exit 1");
+			const callerProgram = yield* script(dir, "caller-gpg", callerMarker, "exit 1");
+			yield* GitFixture.git(checkout, ["config", "gpg.openpgp.program", repoProgram]);
+			const commit = (config: Readonly<Record<string, string>>) =>
+				Effect.flip(Git.withRunOptions(git.commit(checkout, "signed", { sign: true }), { config, untrusted: true }));
+
+			// gpg.program alone: the mode pins the repository's gpg.openpgp.program to git's default, read after it.
+			assert.instanceOf(yield* commit({ "gpg.program": callerProgram }), SigningFailedError);
+			assert.isFalse(yield* fs.exists(callerMarker));
+
+			assert.instanceOf(
+				yield* commit({
+					"gpg.program": callerProgram,
+					"gpg.openpgp.program": callerProgram,
+					"gpg.x509.program": callerProgram,
+					"gpg.ssh.program": callerProgram,
+				}),
+				SigningFailedError,
+			);
+			assert.include(yield* fs.readFileString(callerMarker), "caller-gpg");
+			assert.isFalse(yield* fs.exists(repoMarker));
+			assert.strictEqual(yield* git.revParse(checkout, "HEAD"), head);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
+
+describe("untrusted mode's documented gaps (real git)", () => {
+	it.effect("under untrusted mode, apply with threeWay still runs a merge driver the repository defines", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { target, patch, dir } = yield* diverged("a\nX\nc\n");
+			const marker = path.join(dir, "merge-driver.marker");
+			const driver = yield* script(dir, "merge-driver", marker, "exit 1");
+			yield* GitFixture.git(target, ["config", "merge.planted.driver", `${driver} %O %A %B`]);
+			// Assigned through info/attributes, which the repository's own directory holds, as a planted config would be.
+			const infoDir = path.join(
+				yield* GitFixture.git(target, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+				"info",
+			);
+			yield* fs.makeDirectory(infoDir, { recursive: true });
+			yield* fs.writeFileString(path.join(infoDir, "attributes"), "* merge=planted\n");
+			const error = yield* Effect.flip(
+				Git.withRunOptions(git.apply(target, patch, { threeWay: true }), { untrusted: true }),
+			);
+			assert.instanceOf(error, ApplyConflictError);
+			assert.include(yield* fs.readFileString(marker), "merge-driver");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
 });

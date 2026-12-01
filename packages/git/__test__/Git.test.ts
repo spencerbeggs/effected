@@ -3148,6 +3148,36 @@ describe("Git — remaining tiers (round 2)", () => {
 		);
 	});
 
+	describe("configListWithScope", () => {
+		const list = (stdout: string) =>
+			run(
+				Effect.flatMap(Git, (git) => git.configListWithScope(cwd)),
+				() => ({ stdout, exit: 0 }),
+			);
+
+		it.effect("decodes each scoped record, a value's newline and a bare key kept", () =>
+			Effect.gen(function* () {
+				const entries = yield* list("global\0user.signingkey\nABC\0local\0a.b\nline1\nline2\0command\0flag.on\0");
+				assert.deepStrictEqual(
+					entries.map((entry) => [entry.scope, entry.key, entry.value]),
+					[
+						["global", "user.signingkey", "ABC"],
+						["local", "a.b", "line1\nline2"],
+						["command", "flag.on", ""],
+					],
+				);
+			}),
+		);
+
+		it.effect("fails GitCommandError on a scope it does not model, rather than guessing", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(list("global\0a.b\nc\0submodule\0d.e\nf\0"));
+				assert.instanceOf(error, GitCommandError);
+				if (error instanceof GitCommandError) assert.include(error.detail ?? "", "unknown config scope");
+			}),
+		);
+	});
+
 	describe("config tier", () => {
 		it.effect("configList parses NUL records with first-newline key/value split — multi-line values survive", () =>
 			Effect.gen(function* () {

@@ -1080,7 +1080,7 @@ describe("untrusted-repository mode", () => {
 				}),
 			);
 			assert.instanceOf(error, GitCommandError);
-			assert.include(error.args.join(" "), "config --list --show-scope -z");
+			assert.include(error.args.join(" "), "config --list --includes --show-scope -z");
 			assert.isUndefined(seen.find((args) => args.includes("--verify")));
 		}),
 	);

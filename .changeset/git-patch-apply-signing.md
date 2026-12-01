@@ -4,11 +4,11 @@
 
 ## Breaking Changes
 
-### `GitShape` gains `workTreePatch` and `apply`
+### `GitShape` gains `workTreePatch`, `apply` and `configListWithScope`
 
-`GitShape` requires two new members, so a hand-written full `GitShape` (an object typed `GitShape`, or one passed to `Layer.succeed(Git, ...)`) no longer compiles until it supplies both.
+`GitShape` requires three new members, so a hand-written full `GitShape` (an object typed `GitShape`, or one passed to `Layer.succeed(Git, ...)`) no longer compiles until it supplies them.
 
-**Migration:** replace the hand-written shape with `Git.layerTest({ ...only the members the test uses })` or `Git.makeTest(...)`, or narrow the dependency to a `Pick<GitShape, ...>`. A `Pick` and a `makeTest` double are unaffected. (#1504)
+**Migration:** replace the hand-written shape with `Git.layerTest({ ...only the members the test uses })` or `Git.makeTest(...)`, or narrow the dependency to a `Pick<GitShape, ...>`. A `Pick` and a `makeTest` double are unaffected. (#1504, #1507)
 
 ### `Git.commit` can fail with `SigningFailedError`
 
@@ -23,3 +23,12 @@
 * `Git.commit(cwd, message, { sign })` takes a `sign` option: `true` signs, `false` does not, and unset leaves `commit.gpgSign` to decide
 * New errors: `PatchDoesNotApplyError` when git applied nothing, `ApplyConflictError` when a three-way apply left conflict markers, and `UnmergedPathsError` when `workTreePatch` meets an index with unresolved conflicts
 * `GitFixture.git(cwd, args, { env })` from `@effected/git/testing` adds variables to one fixture run, such as a `GIT_INDEX_FILE` that points a step at another index. The fixture's own variables still win, so the identity, config entries and transport allow-list cannot be lifted this way
+* `Git.configListWithScope(cwd)` reads the merged configuration with includes followed, each entry a `ScopedConfigEntry` carrying its `scope` (`ConfigEntryScope`: `system`, `global`, `local`, `worktree` or `command`). An entry from an `[include]` or `[includeIf]` file carries the including file's scope, so keeping the `global` and `system` entries answers what the user set. A scoped `configGet` or `configList` cannot, because git turns includes off under a scope flag, and both now say so (#1507)
+* `GitFixture.runOptionsWith({ globalConfig })` and `GitFixture.git(cwd, args, { globalConfig })` point the fixture's user-scope config at a file the test writes, in place of `/dev/null`
+
+## Documentation
+
+* `commit`'s `sign` and `GitRunOptions.config` say that pinning signing takes `gpg.program`, `gpg.openpgp.program`, `gpg.x509.program` and `gpg.ssh.program` together: git keeps whichever of the first two it reads last, and untrusted mode pins each key the repository sets
+* `SigningFailedError.stderr` may hold no reason from the signing program, only git's own lines
+* `WorkTreeState` and `workTreeState` say they report booleans with no paths, and point at `workingChanges`
+* Untrusted mode lists the members that can still run a program the repository names: `apply` with `threeWay`, `pull`, `stashPop` and `stashApply` through a merge driver, the network members through a credential helper, ssh command or remote helper, and `add` of a gitlink and the recursing writes through a nested repository's programs

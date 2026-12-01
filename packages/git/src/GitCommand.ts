@@ -635,17 +635,25 @@ export class GitCommand {
 		git(["merge", "--ff-only", "--no-edit", ref, "--"]);
 
 	/**
-	 * `git config --list --show-scope -z` — every entry of the merged
+	 * `git config --list --includes --show-scope -z` — every entry of the merged
 	 * configuration with the scope it came from (`system`, `global`,
 	 * `local`, `worktree`, `command`), as `<scope>\0<key>\n<value>\0` records.
 	 * Included files report the scope of the file that included them.
 	 *
 	 * @remarks
-	 * The read `Git`'s untrusted-repository mode takes before each spawn, to
-	 * tell what the repository's own configuration set from what the caller's
-	 * did. Every value is printed, so its output must never be logged.
+	 * `--includes` is git's default for a merged read and is spelled anyway, so
+	 * the answer never depends on it: a scope flag (`--global`) turns includes
+	 * off, which is why a scoped read misses a key kept in an `[include]` or
+	 * `[includeIf]` file. `command` is a `-c` pair or a `GIT_CONFIG_COUNT`
+	 * entry. No origin (the file each entry came from) is printed.
+	 *
+	 * The read `Git.configListWithScope` answers, and the one `Git`'s
+	 * untrusted-repository mode takes before each spawn, to tell what the
+	 * repository's own configuration set from what the caller's did. Every value
+	 * is printed, so its output must never be logged.
 	 */
-	static readonly configListWithScope = (): GitInvocation => git(["config", "--list", "--show-scope", "-z"]);
+	static readonly configListWithScope = (): GitInvocation =>
+		git(["config", "--list", "--includes", "--show-scope", "-z"]);
 
 	/**
 	 * `git config --file <file> --null --get-regexp ^submodule\.` — the

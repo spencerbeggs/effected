@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T19:07:44Z
+  at: 2026-12-01T19:57:53Z
 x-okfit-integrity:
   generated:
-    body: 8600a8e774fd9f95
+    body: f9e1484c16af06e9
 ---
 
 # git
@@ -651,6 +651,37 @@ attempt, and when both attempts fail the plain fetch's error surfaces.
 `configSet` writes repository-local, always, and offers no scope; its
 guard on `key`, `value` and `file` is [a recorded
 limitation](../limitations/git-config-set-refuses-dash-leading-values.md).
+
+`configListWithScope(cwd)` is the read for the user's own settings: `git
+config --list --includes --show-scope -z` (the `GitCommand` static
+untrusted-mode discovery already ran, `--includes` now pinned), answered as
+`ScopedConfigEntry` values whose `scope` is the `ConfigEntryScope` literal
+union (`system`, `global`, `local`, `worktree`, `command`; any other token
+fails typed rather than being guessed). It carries no origin. A scoped
+`configGet`/`configList` cannot replace it: git turns includes off under a
+scope flag, so a key in a file the global config `[include]`s or
+`[includeIf]`s is missing there, while here an included entry reports the
+including file's scope (probed, git 2.56). `-c` pairs and `GIT_CONFIG_COUNT`
+entries, run-option `config` and untrusted mode's own pins among them, read
+`command`; `includeIf "gitdir:"` is false when `cwd` is in no repository
+(config.c `include_by_path` returns 0 with no gitdir). Tests point the user
+scope at a file with `GitFixture.runOptionsWith({ globalConfig })` and
+`GitFixture.git(cwd, args, { globalConfig })`, the one fixture pin a test may
+replace.
+
+Pinning a signing program under untrusted mode takes every program key:
+gpg-interface.c treats `gpg.program` and `gpg.openpgp.program` as one
+setting, last read wins, and the mode's `-c` pins (read after run-option
+`GIT_CONFIG_COUNT` entries) put each key the repository sets back to the
+caller's value for that same key, else git's default. Passing only
+`gpg.program` against a repository's `gpg.openpgp.program` signs with the
+default `gpg` (probed; pinned in `GitPatch.int.test.ts`). The untrusted
+TSDoc lists the members that can still run a program the repository names:
+`apply` with `threeWay`, `pull`, `stashPop` and `stashApply` through a merge
+driver (no override reaches `merge.<driver>.driver`; pinned against
+`apply --3way`), the network members through `credential.helper`,
+`core.sshCommand` or a `remote.<name>.vcs` helper, and `add` of a gitlink and
+the recursing writes through a nested repository's own programs.
 
 `commit`'s `sign` option decides signing over the repository's config:
 `true` is `--gpg-sign`, `false` is `--no-gpg-sign`, left out passes

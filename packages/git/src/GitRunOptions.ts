@@ -38,7 +38,20 @@ import { Context } from "effect";
 export interface GitRunOptions {
 	/** Extra environment variables for each spawn. */
 	readonly env?: Readonly<Record<string, string>>;
-	/** Extra `-c`-style config entries, passed through the environment. */
+	/**
+	 * Extra `-c`-style config entries, passed through the environment.
+	 *
+	 * @remarks
+	 * **Pinning a signing program takes every key that names one.** git keeps whichever of `gpg.program` and
+	 * `gpg.openpgp.program` it reads last for the openpgp format (gpg-interface.c treats the two as one setting), and
+	 * reads `gpg.x509.program` and `gpg.ssh.program` for the other formats. An entry here is read after every config
+	 * file, so outside untrusted mode it wins over the repository's. Under the mode it does not on its own: the mode
+	 * pins, as `-c` pairs read after these entries, each signing key the repository's config sets to the value your
+	 * config gives it, else git's default, so a repository that sets `gpg.openpgp.program` while you pass only
+	 * `gpg.program` signs with git's default `gpg`, not yours (probed, git 2.56). Pass `gpg.program`,
+	 * `gpg.openpgp.program`, `gpg.x509.program` and `gpg.ssh.program` together to pin signing whatever the
+	 * repository sets.
+	 */
 	readonly config?: Readonly<Record<string, string>>;
 	/** Replaces the per-run timeout. */
 	readonly timeout?: Duration.Input;
@@ -189,6 +202,30 @@ export interface GitRunOptions {
 	 * the patch member `diffFile` already passes `--no-ext-diff --no-textconv`,
 	 * while the other diff and log members print no patch, so `diff.external`
 	 * and a diff driver's `textconv` or `command` never run.
+	 *
+	 * **Members that can still run a program the repository names.** Under the
+	 * mode, these members can still start a program the repository's own
+	 * config or files choose. Every other member cannot, because the overrides
+	 * above replace each program key it reaches.
+	 *
+	 * - `apply` with `threeWay`, `pull`, `stashPop` and `stashApply`: a merge
+	 *   driver (`merge.<driver>.driver`) that the repository's config defines
+	 *   and its `.gitattributes` assigns runs when a file needs a content merge.
+	 *   No override reaches merge drivers (probed against `apply --3way`, git
+	 *   2.56).
+	 * - The network members (`clone`, `fetch`, `fetchAny`, `fetchRefspecs`,
+	 *   `fetchUnshallow`, `lsRemote`, `remoteHead`, `push`, `pull`,
+	 *   `submoduleAdd`, `submoduleUpdate`, `lfsFetch` and `commitsThatAdd`
+	 *   with `deepen`): a `credential.helper` the repository sets, a
+	 *   `core.sshCommand` on an ssh remote (in batch mode; your
+	 *   `GIT_SSH_COMMAND` wins), and the remote helper a `remote.<name>.vcs`
+	 *   names.
+	 * - `add` of a gitlink path, and the writes that recurse into a submodule
+	 *   because you asked them to (`submoduleUpdate`, `submoduleForeach`, a
+	 *   recursing `fetch` or `pull`): the nested repository's own filters and
+	 *   programs.
+	 *
+	 * The list below says why each is left alone.
 	 *
 	 * **What it does not cover.** It is not a sandbox: git still reads the
 	 * repository, and a driver YOUR config defines (git-lfs, typically) still

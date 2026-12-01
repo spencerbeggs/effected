@@ -958,6 +958,10 @@ describe("GitCommand", () => {
 			assertGitCommand(GitCommand.commit("msg", false, false, false, undefined, undefined), ["commit", "-m", "msg"]);
 		});
 
+		it("configListWithScope pins --includes beside --show-scope -z", () => {
+			assertGitCommand(GitCommand.configListWithScope(), ["config", "--list", "--includes", "--show-scope", "-z"]);
+		});
+
 		it("unmergedFiles lists the index's unmerged stages NUL-terminated with root-relative paths", () => {
 			assertGitCommand(GitCommand.unmergedFiles(), ["ls-files", "--unmerged", "-z", "--full-name"]);
 		});

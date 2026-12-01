@@ -721,7 +721,12 @@ export class UnmergedPathsError extends Schema.TaggedError<UnmergedPathsError>()
 export class SigningFailedError extends Schema.TaggedError<SigningFailedError>()("SigningFailedError", {
 	/** The working directory the commit ran in. */
 	cwd: Schema.String,
-	/** git's stderr, which carries the signing program's own reason. */
+	/**
+	 * git's stderr, which carries the signing program's own reason when the program gives one. It may give none: a
+	 * program that exits non-zero silently leaves only `error: gpg failed to sign the data:`, `(no gpg output)` and
+	 * `fatal: failed to write commit object`, and one that is missing or not executable adds only git's
+	 * `fatal: cannot exec '<program>': <reason>` before them (probed, git 2.56). Do not expect a key or agent message.
+	 */
 	stderr: Schema.String,
 }) {
 	/** Renders the failed signature into a one-line message. */
@@ -1700,17 +1705,17 @@ const GPG_DEFAULTS: ReadonlyMap<string, string> = new Map([
 const ALTERNATE_REFS_KEY = "core.alternateRefsCommand";
 const ALTERNATE_REFS_LISTED = "core.alternaterefscommand";
 
-/** One `git config --list --show-scope -z` entry; a bare boolean key's value is `""`, as in `ConfigListEntry`. */
-interface ScopedConfigEntry {
+/** One `git config --list --show-scope -z` record as printed: its scope token is not yet checked. */
+interface RawScopedConfigEntry {
 	readonly scope: string;
 	readonly key: string;
 	readonly value: string;
 }
 
 /** Parses `<scope>\0<key>\n<value>\0` records: a scope token, then a `parseConfigList` record. */
-const parseScopedConfig = (output: string): ReadonlyArray<ScopedConfigEntry> => {
+const parseScopedConfig = (output: string): ReadonlyArray<RawScopedConfigEntry> => {
 	const tokens = output.split("\0");
-	const entries: Array<ScopedConfigEntry> = [];
+	const entries: Array<RawScopedConfigEntry> = [];
 	for (let index = 0; index + 1 < tokens.length; index += 2) {
 		const [entry] = parseConfigList(tokens[index + 1] ?? "");
 		if (entry !== undefined) entries.push({ scope: tokens[index] ?? "", key: entry.key, value: entry.value });
@@ -1749,10 +1754,10 @@ const subsectionOf = (key: string): string | undefined => {
  * holds one.
  */
 const untrustedOverridesFor = (
-	config: ReadonlyArray<ScopedConfigEntry>,
-	gitmodules: ReadonlyArray<ScopedConfigEntry>,
+	config: ReadonlyArray<RawScopedConfigEntry>,
+	gitmodules: ReadonlyArray<RawScopedConfigEntry>,
 ): UntrustedSets => {
-	const last = (entries: ReadonlyArray<ScopedConfigEntry>, key: string, trustedOnly: boolean) =>
+	const last = (entries: ReadonlyArray<RawScopedConfigEntry>, key: string, trustedOnly: boolean) =>
 		entries.findLast((entry) => entry.key === key && !(trustedOnly && REPOSITORY_SCOPES.has(entry.scope)))?.value;
 	const shared = new Map<string, string>();
 	const drivers = new Set<string>();
@@ -2845,6 +2850,34 @@ export class ConfigListEntry extends Schema.Class<ConfigListEntry>("ConfigListEn
 }) {}
 
 /**
+ * The scope a merged config entry came from, as `git config --show-scope` names it: `system`, `global`, `local`,
+ * `worktree`, or `command` for a `-c` pair or a `GIT_CONFIG_COUNT` entry.
+ *
+ * @public
+ */
+export const ConfigEntryScope = Schema.Literals(["system", "global", "local", "worktree", "command"]);
+
+/**
+ * One entry of the merged configuration with the scope it came from, read by `Git.configListWithScope`.
+ *
+ * @remarks
+ * An entry from an included file (`[include]`, or an `[includeIf]` whose condition holds) carries the scope of the
+ * file that included it: a key a user's global config includes reads `global`.
+ *
+ * @public
+ */
+export class ScopedConfigEntry extends Schema.Class<ScopedConfigEntry>("ScopedConfigEntry")({
+	/** Where git read the entry: the including file's scope for an included one. */
+	scope: ConfigEntryScope,
+	/** The canonical dotted key (`section.subsection.key`), lower-cased by git outside the subsection. */
+	key: Schema.String,
+	/** The raw value; a valueless key (git's boolean-true shorthand) is the empty string. */
+	value: Schema.String,
+}) {}
+
+const isConfigEntryScope = Schema.is(ConfigEntryScope);
+
+/**
  * Parses `git config --list -z` output: NUL-terminated records, key separated
  * from value by the FIRST newline (a config value may itself contain
  * newlines — the reason `-z` is load-bearing). A record with no newline is a
@@ -3215,7 +3248,8 @@ export class WorkTreeUpstream extends Schema.Class<WorkTreeUpstream>("WorkTreeUp
 /**
  * Everything `Git.workTreeState` reads from one
  * `git status --porcelain=v2 --branch`: where `HEAD` is, what it tracks, and
- * whether the working tree holds changes.
+ * whether anything is staged, unstaged, unmerged or untracked, as booleans. It
+ * names no path: `Git.workingChanges` lists the changed paths.
  *
  * @remarks
  * - `branch` is absent when `HEAD` is detached; `head` is absent on an unborn
@@ -6521,6 +6555,31 @@ const make = (
 		);
 	});
 
+	const configListWithScope = Effect.fn("Git.configListWithScope")(function* (cwd: string) {
+		yield* Effect.annotateCurrentSpan({ cwd });
+		const invocation = GitCommand.configListWithScope();
+		const classified = yield* runFor(invocation, cwd, "refFree");
+		switch (classified._tag) {
+			case "success":
+				break;
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.configListWithScope: unexpected classification "${classified._tag}"`);
+		}
+		const entries: Array<ScopedConfigEntry> = [];
+		for (const { scope, key, value } of parseScopedConfig(classified.output)) {
+			// A scope this package does not model is a git it was not written against: say so rather than guess.
+			if (!isConfigEntryScope(scope)) {
+				return yield* Effect.fail(unparseableOutput(invocation, cwd, `unknown config scope: ${JSON.stringify(scope)}`));
+			}
+			entries.push(new ScopedConfigEntry({ scope, key, value }, { disableChecks: true }));
+		}
+		return entries;
+	});
+
 	const configGetAll = Effect.fn("Git.configGetAll")(function* (
 		cwd: string,
 		key: string,
@@ -6768,6 +6827,7 @@ const make = (
 		push,
 		pull,
 		configList,
+		configListWithScope,
 		configGetAll,
 		configUnset,
 		configRemoveSection,
@@ -7604,7 +7664,9 @@ export interface GitShape {
 	 * {@link WorkTreeState}: the branch (absent when detached), the `HEAD`
 	 * commit (absent on an unborn branch), the upstream with its ahead and
 	 * behind counts or `gone: true` when its ref was deleted, and whether
-	 * anything is staged, unstaged, unmerged or untracked.
+	 * anything is staged, unstaged, unmerged or untracked. Those are booleans,
+	 * with no paths: read the changed paths with `workingChanges` (or
+	 * `stagedChanges`, `unstagedChanges` and `untrackedFiles` one by one).
 	 *
 	 * It replaces `currentBranch`, `upstream`, `status` and `aheadBehind` at a
 	 * decision point, with one difference worth knowing: the counts walk
@@ -8218,6 +8280,12 @@ export interface GitShape {
 	 * answers here even when this repository declares nothing. Pass
 	 * `{ scope: "local" }` to ask what this checkout itself declares — see
 	 * `Git.configList` for why the distinction matters.
+	 *
+	 * A scoped read skips includes: git turns `--includes` off under a scope
+	 * flag, so `{ scope: "global" }` misses a key the user keeps in a file their
+	 * global config `[include]`s or `[includeIf]`s. Read
+	 * {@link GitShape.configListWithScope} to filter by scope with includes
+	 * followed.
 	 */
 	readonly configGet: (
 		cwd: string,
@@ -8527,10 +8595,14 @@ export interface GitShape {
 	 * could not be made fails typed as {@link SigningFailedError}, with no
 	 * commit written, so a caller can tell "signing is not set up" from any
 	 * other failure. The signing key and program come from config: read them
-	 * from the user's scopes with `configGet` and pass them with
+	 * from the user's scopes with `configListWithScope` (a scoped `configGet`
+	 * skips the user's `[include]` files) and pass them with
 	 * `Git.withRunOptions({ config })` to sign in a checkout whose own config
-	 * is not trusted (untrusted mode keeps only the trusted scopes' signing
-	 * programs).
+	 * is not trusted. Pass every program key, `gpg.program`,
+	 * `gpg.openpgp.program`, `gpg.x509.program` and `gpg.ssh.program`: git
+	 * keeps whichever of the first two it reads last, and untrusted mode pins
+	 * each one the repository sets to your value for that same key or git's
+	 * default (see `GitRunOptions.config`).
 	 *
 	 * @example
 	 * ```ts
@@ -8703,6 +8775,11 @@ export interface GitShape {
 	 * `Git.configRemoveSection` writes, which defaults to the local file.
 	 * Pass `{ scope: "local" }` for the precise read.
 	 *
+	 * **A scoped read skips includes.** git turns `--includes` off under a scope
+	 * flag, so `{ scope: "global" }` misses every key the global file pulls in
+	 * through `[include]` or `[includeIf]`. To know which scope set a key, with
+	 * includes followed, read {@link GitShape.configListWithScope}.
+	 *
 	 * `file` and `scope` both select a source and git accepts only one — passing
 	 * both fails typed as a {@link GitCommandError} rather than silently
 	 * preferring either.
@@ -8718,6 +8795,42 @@ export interface GitShape {
 		cwd: string,
 		options?: { readonly file?: string; readonly scope?: GitConfigScope },
 	) => Effect.Effect<ReadonlyArray<ConfigListEntry>, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * `git config --list --includes --show-scope -z` — every entry of the merged configuration, includes followed,
+	 * each with the scope it came from, as {@link ScopedConfigEntry} values in git's order.
+	 *
+	 * @remarks
+	 * The read for "what does the user's own configuration say", wherever it is kept. A scoped read
+	 * (`configGet(cwd, key, { scope: "global" })`, `configList` with a `scope`) runs git with a scope flag, which turns
+	 * includes off, so a key the user keeps in a file their global config `[include]`s or `[includeIf]`s is missing
+	 * from it. Here an included entry carries the scope of the file that included it, so keeping the `global` and
+	 * `system` entries answers what the user set, and no repository can supply a value. `--includes` is pinned, so
+	 * no run-option config can turn includes off.
+	 *
+	 * A multi-valued key is one entry per value, in git's order, the last one being the value git uses. `-z` keeps a
+	 * value holding a newline whole. `command` is a `-c` pair or a `GIT_CONFIG_COUNT` entry (run-option `config`
+	 * included). An `includeIf "gitdir:…"` follows the repository at `cwd`, and when `cwd` is in no repository its
+	 * condition is false and the file is not read (config.c, probed against git 2.56). Origins (which file set an
+	 * entry) are not reported. Every value is answered, secrets included: never log the result.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // The user's signing key, from global or system scope only, includes followed.
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const entries = yield* git.configListWithScope("/work/notes");
+	 *   return entries
+	 *     .filter((entry) => entry.key === "user.signingkey" && (entry.scope === "global" || entry.scope === "system"))
+	 *     .at(-1)?.value;
+	 * });
+	 * ```
+	 */
+	readonly configListWithScope: (
+		cwd: string,
+	) => Effect.Effect<ReadonlyArray<ScopedConfigEntry>, GitCommandError | NotARepositoryError>;
 	/**
 	 * `git config [-f <file>] --get-all -z <key>` — every value of a
 	 * (possibly multi-valued) key, in order, an empty value (`key =`) kept as
@@ -9297,6 +9410,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		push: notStubbed("push"),
 		pull: notStubbed("pull"),
 		configList: notStubbed("configList"),
+		configListWithScope: notStubbed("configListWithScope"),
 		configGetAll: notStubbed("configGetAll"),
 		configUnset: notStubbed("configUnset"),
 		configRemoveSection: notStubbed("configRemoveSection"),
