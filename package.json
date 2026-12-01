@@ -64,8 +64,8 @@
 		"@effected/changesets": "link:packages/changesets",
 		"@effected/plugin": "link:packages/plugin",
 		"@effected/workspaces": "link:packages/workspaces",
-		"@okfit/plugin": "^0.6.2",
-		"@savvy-web/silk": "^5.1.12",
+		"@okfit/plugin": "^0.6.3",
+		"@savvy-web/silk": "^5.1.13",
 		"@vitest-agent/plugin": "catalog:vitest-agent",
 		"effect": "catalog:effected",
 		"tsx": "catalog:effected"
@@ -76,7 +76,7 @@
 	"devEngines": {
 		"packageManager": {
 			"name": "pnpm",
-			"version": "12.24.0",
+			"version": "12.25.1",
 			"onFail": "download"
 		},
 		"runtime": [
