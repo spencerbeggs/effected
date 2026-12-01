@@ -21,6 +21,7 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
+import { vi } from "vitest";
 import type { GitShape } from "../../src/Git.js";
 import {
 	FollowStateFetched,
@@ -30,7 +31,10 @@ import {
 	OperationInProgressError,
 	UnknownRefError,
 } from "../../src/Git.js";
-import { CurrentAllowList } from "../../src/internal/allowList.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original(), { always: true }),
+);
 
 // No GIT_ALLOW_PROTOCOL: it would override the protocol.<name>.allow config the
 // ext:: tests depend on, so it is removed from every spawn's inherited environment.
@@ -55,7 +59,6 @@ const TestLayer = Layer.mergeAll(
 		unset: ["GIT_ALLOW_PROTOCOL", "GIT_PROXY_COMMAND"],
 		config: { "protocol.file.allow": "always" },
 	}),
-	Layer.succeed(CurrentAllowList, false),
 ).pipe(Layer.provideMerge(NodeServices.layer));
 
 let root: string;

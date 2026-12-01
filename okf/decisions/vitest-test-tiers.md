@@ -34,10 +34,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T00:11:59Z
+  at: 2026-12-01T22:56:26Z
 x-okfit-integrity:
   generated:
-    body: 63b96cee929ae0d9
+    body: 4f9cf20a83e04729
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -108,7 +108,7 @@ The list was measured, not reasoned. With every `dist/prod` removed and the pre-
 A process per test file is vitest's default, and it was 38% of the fast tier's worker time on a runner: about a thousand files each loading the same modules. `isolatesFiles` in `lib/scripts/test-tiers.ts` turns it off per project.[^test-tiers]
 
 - In the fast tier and in a run with no tier, a project's files share a process.
-- `@effected/bundler` and `@effected/cli-kit` keep a process per file. Their tests assert on what a fresh process has or has not loaded, such as Ink not being loaded until a screen needs it. They are the two projects that failed when isolation was off everywhere.
+- `@effected/bundler` and `@effected/cli-kit` keep a process per file. Their tests assert on what a fresh process has or has not loaded, such as Ink not being loaded until a screen needs it. They are the two projects that failed when isolation was off everywhere. `@effected/git` joined them: its untrusted-mode suites mock the allow-list module (`vi.mock`) to show the second layer against real git with no switch in production code, and a module mock applies only in a process that has not loaded the real module for an earlier file.
 - The hostile, slow and full tiers keep a process per file. A growth check reads the CPU time of its own process, and in the other two the time saved is not worth the risk.
 
 A test that passes only because an earlier file left state behind is the cost of sharing. The fast tier passed with its file order shuffled under two seeds when the rule was set; a project whose tests come to depend on a fresh process joins `NEEDS_FRESH_PROCESS`.

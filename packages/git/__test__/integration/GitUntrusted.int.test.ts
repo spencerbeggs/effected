@@ -16,9 +16,13 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
+import { vi } from "vitest";
 import type { GitShape } from "../../src/Git.js";
 import { Git } from "../../src/Git.js";
-import { CurrentAllowList } from "../../src/internal/allowList.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original(), { always: true }),
+);
 
 // No GIT_ALLOW_PROTOCOL: it would override the protocol.<name>.allow config
 // the ext:: vector depends on.
@@ -39,7 +43,6 @@ const SUITE_ENV = {
 const TestLayer = Layer.mergeAll(
 	Git.layer,
 	Git.layerRunOptions({ env: SUITE_ENV, config: { "protocol.file.allow": "always" } }),
-	Layer.succeed(CurrentAllowList, false),
 ).pipe(Layer.provideMerge(NodeServices.layer));
 
 /** Runs `f` once under the mode and once without, reporting whether each run left the marker. */

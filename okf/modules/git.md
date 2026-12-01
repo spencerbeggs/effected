@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T21:51:09Z
+  at: 2026-12-01T22:56:26Z
 x-okfit-integrity:
   generated:
-    body: 916e724799e06aee
+    body: 5b31151555ec7fe3
 ---
 
 # git
@@ -678,46 +678,52 @@ default `gpg` (probed; pinned in `GitPatch.int.test.ts`).
 
 **Untrusted mode is deny-by-default.** Its first layer holds the
 repository's own config (local and worktree scope) to an allow-list,
-`ALLOWED_REPOSITORY_KEYS` in `Git.ts`, before any spawn: what `git init`,
-`clone`, `clone --sparse`, `sparse-checkout`, `submodule add`/`init` and a
-branch's upstream write (`core.repositoryformatversion`, `filemode`, `bare`,
-`logallrefupdates`, `ignorecase`, `precomposeunicode`, `symlinks`;
+`ALLOWED_KEYS` in `src/internal/allowList.ts`, before any spawn: what `git
+init`, `clone`, `clone --sparse`, `sparse-checkout`, `submodule add`/`init`
+and a branch's upstream write (`core.repositoryformatversion`, `filemode`,
+`bare`, `logallrefupdates`, `ignorecase`, `precomposeunicode`, `symlinks`;
 `core.worktree`, vetted by the work-tree check; `core.sparseCheckout` and
 `sparseCheckoutCone`; `extensions.objectFormat`, `refStorage`,
 `worktreeConfig`, never `partialClone`; `remote.<n>.url`/`pushurl`/`fetch`;
 `branch.<b>.remote`/`merge`/`rebase`; `submodule.active` and
-`submodule.<n>.url`/`active`/`update`/`branch`; `user.name`/`email`), with
-`REFUSED_VALUES` refusing an allowed key for a value that names a program
-or helper (a remote or submodule address that is not an `https`/`http`/`ssh`/`git`
-URL, scp-like, a local path or `file://`; an `update = !cmd`; an interactive
-`rebase`). Anything else fails `GitCommandError` `kind: "refused"`,
+`submodule.<n>.url`/`active`/`update`/`branch`; `user.name`/`email`), and
+the keys the owner admitted for ordinary checkouts: `core.autocrlf`;
+`core.hooksPath`, which the mode pins to `/dev/null` on every spawn;
+`remote.<n>.tagOpt` (only `--no-tags`/`--tags`), `prune`, `pruneTags`;
+`pull.rebase` (not interactive); `branch.<b>.vscode-merge-base`;
+`lfs.repositoryformatversion`; and `filter.lfs.clean`/`smudge`/`process`/`required`
+with exactly git-lfs's own values (`git-lfs clean -- %f`,
+`git-lfs smudge -- %f`, `git-lfs filter-process`, `true`). `REFUSED_VALUES`
+refuses an allowed key for a value that names a program, a local repository
+or a helper: a repository remote or submodule address must be a NETWORK one
+(`https`/`http`/`ssh`/`git` or scp-like; a local path or `file://` is
+refused, the owner's ruling, since a push there runs that repository's
+hooks), an `update = !cmd`, an interactive `rebase` or `pull.rebase`, a
+`tagOpt` git does not read, an lfs filter value that is not git-lfs's own.
+Anything else fails `GitCommandError` `kind: "refused"`,
 `reason: "repository-config"`, the keys sorted in `keys`, never a value. It
-subsumes the earlier include refusal (an include directive is off the list)
-and replaced its `repository-includes` reason and `includes` field before
-either shipped. Local remote addresses are allowed, a deliberate deviation
-from a network-only rule: a fetch from a hostile local repository was
-probed to run nothing of it, the push resolver refuses a local push
-destination, and the kit's fixtures and consumers' tests clone from local
-remotes. The list grows only by a key git itself writes whose value can
-name no program (or with a value rule). The second layer, the overrides
-below, stays as defence in depth; the suites that show it against real git
-switch the first layer off through `CurrentAllowList`
-(`src/internal/allowList.ts`), a reference no entry point exports. The
-second layer also gained `GIT_NO_LAZY_FETCH=1` and
-`GIT_PROTOCOL_FROM_USER=0` in the environment (a partial clone's lazy fetch
-ran a promisor's helper; an unknown helper's default policy is `user`, and
-so is `file`'s, so a local remote under the mode needs the user's
-`protocol.file.allow=always` or `GIT_ALLOW_PROTOCOL`), every repository
-`alias.<name>` emptied (`remote-<helper>` and `lfs` lookups ran one), the
-repository's `protocol.allow`/`protocol.<name>.allow` put back to the
-user's or git's built-in defaults, and `credential.helper` /
-`credential.<url>.helper` reset with an empty value and the user's helpers
-put back after it. The push resolver now asks git
-(`GitCommand.remotePushUrls`, `remote get-url --push --all`), which reads
-legacy `remotes/` and `branches/` files and every rewrite, and refuses a
-nickname git knows no remote for (git would push to that path in the work
-tree); a caller's address is refused only when a repository rewrite sends
-it to a local repository.
+subsumes the earlier include refusal (an include directive is off the list).
+A checkout cloned from a local path names a local `remote.origin.url` and is
+refused: the documented migration is a network `remote.origin.url` for a
+fixture, or no untrusted mode for a checkout that is yours. Nothing in
+production code switches the first layer off (an earlier
+`Context.Reference` switch was removed: a string key is forgeable). The
+suites that show the second layer against real git replace
+`src/internal/allowList.ts` through `vi.mock`
+(`__test__/allowListSeam.ts`); a module mock applies only in a fresh
+process, so `@effected/git` joined `NEEDS_FRESH_PROCESS` in
+`lib/scripts/test-tiers.ts`. The second layer gained
+`GIT_NO_LAZY_FETCH=1` and `GIT_PROTOCOL_FROM_USER=0` (a local remote under
+the mode needs the user's `protocol.file.allow=always` or
+`GIT_ALLOW_PROTOCOL`), every repository `alias.<name>` emptied, protocol
+policies put back to the user's or git's defaults, the credential helper
+list reset to the user's own helpers, and `core.alternateRefsCommand`
+pinned on every spawn. Each of those is shown against real git with the
+first layer mocked out and a positive control. The push check always asks
+git first (`GitCommand.remotePushUrls`, `remote get-url --push --all`), so a
+remote named `host:repo.git` resolves as that remote; only when git knows
+no such remote is a bare name (no `/`, no `:`) refused and anything else
+treated as the caller's address.
 
 Why includes in particular are refused: the overrides are computed from
 what git lists for `cwd`, and a conditional include can resolve differently

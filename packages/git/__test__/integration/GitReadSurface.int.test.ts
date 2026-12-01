@@ -14,9 +14,13 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
+import { vi } from "vitest";
 import type { WorkTreeState } from "../../src/Git.js";
 import { Git, GitCommandError, NotARepositoryError } from "../../src/Git.js";
-import { CurrentAllowList } from "../../src/internal/allowList.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original(), { always: true }),
+);
 
 const SUITE_ENV = {
 	GIT_CONFIG_GLOBAL: "/dev/null",
@@ -36,7 +40,6 @@ const SUITE_ENV = {
 const TestLayer = Layer.mergeAll(
 	Git.layer,
 	Git.layerRunOptions({ env: SUITE_ENV, unset: ["GIT_ALLOW_PROTOCOL"], config: { "protocol.file.allow": "always" } }),
-	Layer.succeed(CurrentAllowList, false),
 ).pipe(Layer.provideMerge(NodeServices.layer));
 
 let root: string;

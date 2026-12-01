@@ -6,6 +6,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
+import { vi } from "vitest";
 import {
 	ApplyConflictError,
 	Git,
@@ -15,8 +16,12 @@ import {
 	UnknownRefError,
 	UnmergedPathsError,
 } from "../../src/Git.js";
-import { CurrentAllowList } from "../../src/internal/allowList.js";
 import { GitFixture } from "../../src/testing.js";
+import { withoutAllowList } from "../allowListSeam.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original()),
+);
 
 const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
 
@@ -305,7 +310,7 @@ describe("Git.workTreePatch (real git)", () => {
 
 			// The second layer alone (a hook and fsmonitor are outside the allow-list, which refuses them outright).
 			const underMode = yield* Git.withRunOptions(git.workTreePatch(checkout, "HEAD"), { untrusted: true }).pipe(
-				Effect.provideService(CurrentAllowList, false),
+				withoutAllowList,
 			);
 			assert.include(latin1(underMode), "diff --git a/new.txt b/new.txt\n");
 			assert.isFalse(yield* fs.exists(marker));
@@ -593,7 +598,7 @@ describe("Git.apply (real git)", () => {
 			yield* git.worktreeAdd(checkout, underMode, { ref: "HEAD", detach: true });
 			yield* fs.remove(marker, { force: true });
 			yield* Git.withRunOptions(git.apply(underMode, patch, { threeWay: true }), { untrusted: true }).pipe(
-				Effect.provideService(CurrentAllowList, false),
+				withoutAllowList,
 			);
 			assert.deepStrictEqual(yield* git.stagedChanges(underMode), ["f.txt"]);
 			assert.isFalse(yield* fs.exists(marker));
@@ -717,7 +722,7 @@ describe("Git.commit sign (real git)", () => {
 			const commit = (config: Readonly<Record<string, string>>) =>
 				Effect.flip(
 					Git.withRunOptions(git.commit(checkout, "signed", { sign: true }), { config, untrusted: true }).pipe(
-						Effect.provideService(CurrentAllowList, false),
+						withoutAllowList,
 					),
 				);
 

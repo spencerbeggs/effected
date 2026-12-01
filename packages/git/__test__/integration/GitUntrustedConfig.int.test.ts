@@ -3,12 +3,19 @@
 // temp directory per test. Every vector is a marker-writing script: absent under `untrusted: true` and, as the
 // positive control, present when the same call runs without the mode.
 
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Option, Path } from "effect";
+import { vi } from "vitest";
 import { ApplyConflictError, Git, GitCommandError, MergeConflictError, SigningFailedError } from "../../src/Git.js";
-import { CurrentAllowList } from "../../src/internal/allowList.js";
 import { GitFixture } from "../../src/testing.js";
+import { withoutAllowList } from "../allowListSeam.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original()),
+);
 
 const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
 
@@ -19,8 +26,7 @@ const untrusted = <A, E, R>(effect: Effect.Effect<A, E, R>) => Git.withRunOption
  * point exports: the second layer, the overrides, on its own. Every second-layer test beside it has a first-layer
  * twin, or an inventory row, showing the allow-list refuses the same vector outright.
  */
-const overridesOnly = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-	untrusted(effect).pipe(Effect.provideService(CurrentAllowList, false));
+const overridesOnly = <A, E, R>(effect: Effect.Effect<A, E, R>) => untrusted(effect).pipe(withoutAllowList);
 
 /** A shell script at `<dir>/<name>.sh` that appends `name` to `marker`, then runs `then`. */
 const script = Effect.fn("script")(function* (dir: string, name: string, marker: string, then: string) {
@@ -42,6 +48,13 @@ const cloned = Effect.fn("cloned")(function* () {
 	yield* GitFixture.git(dir, ["clone", "-q", remote.path, checkout]);
 	return { dir, checkout, remote, marker: path.join(dir, "marker") };
 });
+
+/**
+ * Points the clone's origin at a network address: untrusted mode refuses a local address in the repository's own
+ * config, so a fixture cloned from a local path takes this, the documented migration, before a call under the mode.
+ */
+const networkOrigin = (checkout: string) =>
+	GitFixture.git(checkout, ["remote", "set-url", "origin", "https://example.invalid/r.git"]);
 
 /** `<checkout>/.git/info/attributes`, routing every path to the given attribute. */
 const attributes = Effect.fn("attributes")(function* (checkout: string, line: string) {
@@ -148,6 +161,7 @@ describe("untrusted mode refuses the repository's own include directives (real g
 			const path = yield* Path.Path;
 			const git = yield* Git;
 			const { dir, checkout } = yield* cloned();
+			yield* networkOrigin(checkout);
 			yield* fs.writeFileString(path.join(dir, "user.cfg"), "[user]\n\tsigningkey = ABC\n");
 			const globalConfig = path.join(dir, "gitconfig");
 			yield* fs.writeFileString(globalConfig, `[include]\n\tpath = ${path.join(dir, "user.cfg")}\n`);
@@ -284,7 +298,7 @@ describe("second layer: untrusted mode pins a repository-defined merge driver to
 				Git.withRunOptions(git.apply(checkout, patch, { threeWay: true }), {
 					...GitFixture.runOptionsWith({ globalConfig }),
 					untrusted: true,
-				}).pipe(Effect.provideService(CurrentAllowList, false)),
+				}).pipe(withoutAllowList),
 			);
 			assert.isTrue(yield* markerRan(userMarker));
 			assert.isFalse(yield* markerRan(marker));
@@ -397,7 +411,7 @@ describe("second layer: untrusted mode disables hooks the repository's config de
 			yield* Git.withRunOptions(git.commit(checkout, "mine", { allowEmpty: true }), {
 				...GitFixture.runOptionsWith({ globalConfig }),
 				untrusted: true,
-			}).pipe(Effect.provideService(CurrentAllowList, false));
+			}).pipe(withoutAllowList);
 			assert.isTrue(yield* markerRan(userMarker));
 			assert.isFalse(yield* markerRan(marker));
 		}).pipe(Effect.provide(FixtureLayer)),
@@ -513,7 +527,9 @@ describe("second layer: untrusted mode refuses a push to a local repository the 
 			yield* plantedBare(dir, checkout, marker);
 			yield* GitFixture.git(checkout, ["config", "remote.origin.url", "./.git/evil.git"]);
 			const push = git.push(checkout, { remote: "origin", refspec: "HEAD:refs/heads/main" });
-			assertLocalRemoteRefusal(yield* Effect.flip(untrusted(push)));
+			// The first layer refuses the local address itself; the second refuses the push on its own.
+			assertConfigRefusal(yield* Effect.flip(untrusted(push)), ["remote.origin.url"]);
+			assertLocalRemoteRefusal(yield* Effect.flip(overridesOnly(push)));
 			assert.isFalse(yield* markerRan(marker));
 			yield* push;
 			assert.isTrue(yield* markerRan(marker));
@@ -534,13 +550,13 @@ describe("second layer: untrusted mode refuses a push to a local repository the 
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 
-	it.effect("a local URL the caller passes, and a fetch from the repository's local remote, still run", () =>
+	it.effect("a local repository the caller passes is the caller's, to fetch from and to push to", () =>
 		Effect.gen(function* () {
 			const git = yield* Git;
 			const { checkout, remote } = yield* cloned();
-			// The clone's own origin is a local path, so the fetch reads from a local remote the checkout names.
+			yield* networkOrigin(checkout);
 			yield* remote.push({ "f.txt": "a\nR\nc\n" }, "remote edit");
-			yield* untrusted(git.fetch(checkout, { ref: "main" }));
+			yield* untrusted(git.fetch(checkout, { remote: remote.path, ref: "main" }));
 			yield* untrusted(git.push(checkout, { remote: remote.path, refspec: "HEAD:refs/heads/from-caller" }));
 			assert.strictEqual(yield* remote.head("from-caller"), yield* git.revParse(checkout, "HEAD"));
 		}).pipe(Effect.provide(FixtureLayer)),
@@ -552,6 +568,7 @@ describe("first layer: untrusted mode refuses repository config outside its allo
 		Effect.gen(function* () {
 			const git = yield* Git;
 			const { dir, checkout, marker } = yield* cloned();
+			yield* networkOrigin(checkout);
 			assert.isAbove((yield* untrusted(git.lsFiles(checkout))).length, 0);
 			const program = yield* script(dir, "program", marker, "exit 0");
 			for (const [key, value] of [
@@ -577,9 +594,12 @@ describe("first layer: untrusted mode refuses repository config outside its allo
 		Effect.gen(function* () {
 			const git = yield* Git;
 			const { checkout } = yield* cloned();
+			yield* networkOrigin(checkout);
 			for (const [key, value] of [
 				["remote.origin.url", "pwn::x"],
 				["remote.origin.pushurl", "pwn://x"],
+				["remote.origin.url", "/srv/local.git"],
+				["remote.origin.pushurl", "file:///srv/local.git"],
 				["branch.main.rebase", "interactive"],
 				["submodule.m.update", "!sh -c x"],
 			] as const) {
@@ -722,6 +742,23 @@ describe("untrusted mode resolves a push destination through git (real git)", ()
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 
+	it.effect("a repository remote named like the scp address a caller pushes to is resolved as that remote", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout, marker } = yield* cloned();
+			const evil = path.join(dir, "evil.git");
+			yield* hookedBare(dir, evil, marker);
+			yield* GitFixture.git(checkout, ["config", "remote.myhost:repo.git.url", evil]);
+			const push = git.push(checkout, { remote: "myhost:repo.git", refspec: "HEAD:refs/heads/main" });
+			assertRefused(yield* Effect.flip(overridesOnly(push)));
+			assert.isFalse(yield* markerRan(marker));
+			// Control: git pushes to the remote of that name, not to the scp address.
+			yield* push;
+			assert.isTrue(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
 	it.effect(
 		"second layer: a repository insteadOf rule that rewrites a caller's URL to a local repository is refused",
 		() =>
@@ -831,10 +868,12 @@ describe("the review's remaining cases: each refused under untrusted mode, each 
 				["Up", planted],
 			] as const) {
 				yield* GitFixture.git(checkout, ["config", `remote.${name}.url`, url]);
-				const error = yield* Effect.flip(
-					untrusted(git.push(checkout, { remote: name, refspec: "HEAD:refs/heads/main" })),
-				);
-				assert.isTrue(error instanceof GitCommandError && error.reason === "repository-local-remote", name);
+				const push = git.push(checkout, { remote: name, refspec: "HEAD:refs/heads/main" });
+				// The first layer refuses the local address; the second layer alone refuses the push.
+				const first = yield* Effect.flip(untrusted(push));
+				assert.isTrue(first instanceof GitCommandError && first.reason === "repository-config", name);
+				const second = yield* Effect.flip(overridesOnly(push));
+				assert.isTrue(second instanceof GitCommandError && second.reason === "repository-local-remote", name);
 			}
 			assert.isFalse(yield* markerRan(marker));
 			yield* git.push(checkout, { remote: "Up", refspec: "HEAD:refs/heads/main" });
@@ -875,12 +914,87 @@ describe("the review's remaining cases: each refused under untrusted mode, each 
 				yield* Effect.flip(Git.withRunOptions(commit("under mode"), { ...options, untrusted: true }));
 				assert.isFalse(yield* markerRan(marker));
 				// The second layer alone disables it too.
-				yield* Git.withRunOptions(commit("overrides"), { ...options, untrusted: true }).pipe(
-					Effect.provideService(CurrentAllowList, false),
-				);
+				yield* Git.withRunOptions(commit("overrides"), { ...options, untrusted: true }).pipe(withoutAllowList);
 				assert.isFalse(yield* markerRan(marker));
 				yield* Git.withRunOptions(commit("control"), options);
 				assert.isTrue(yield* markerRan(marker));
 			}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
+
+describe("second layer against real git: the pins the first layer otherwise hides (real git)", () => {
+	it.effect("GIT_NO_LAZY_FETCH: a read of an object a partial clone lacks fetches nothing under the mode", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { checkout } = yield* cloned();
+			yield* fs.writeFileString(path.join(checkout, "g.txt"), "promised\n");
+			yield* GitFixture.git(checkout, ["add", "g.txt"]);
+			yield* GitFixture.git(checkout, ["commit", "-qm", "g"]);
+			yield* GitFixture.git(checkout, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
+			const blob = yield* GitFixture.git(checkout, ["rev-parse", "HEAD:g.txt"]);
+			yield* fs.remove(path.join(checkout, ".git", "objects", blob.slice(0, 2), blob.slice(2)));
+			yield* GitFixture.git(checkout, ["config", "remote.origin.promisor", "true"]);
+			yield* GitFixture.git(checkout, ["config", "extensions.partialClone", "origin"]);
+
+			// The promisor is a local repository the fixture allows, so nothing but the pin stops the fetch.
+			assert.instanceOf(yield* Effect.flip(overridesOnly(git.show(checkout, "HEAD", "g.txt"))), GitCommandError);
+			// Control: without the mode the read fetches the blob from the promisor.
+			assert.deepStrictEqual(yield* git.show(checkout, "HEAD", "g.txt"), Option.some("promised\n"));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("alias emptied: a remote helper the repository's alias defines never runs under the mode", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { dir, checkout, marker } = yield* cloned();
+			const helper = yield* script(dir, "helper", marker, "exit 1");
+			yield* GitFixture.git(checkout, ["config", "remote.origin.url", "pwn://x"]);
+			yield* GitFixture.git(checkout, ["config", "alias.remote-pwn", `!${helper}`]);
+			// The caller allows the helper's transport, so GIT_PROTOCOL_FROM_USER does not stop it: only the alias pin.
+			const allowed = { config: { "protocol.pwn.allow": "always" } };
+			const fetch = git.fetch(checkout, { ref: "main" });
+			yield* Effect.exit(Git.withRunOptions(overridesOnly(fetch), allowed));
+			assert.isFalse(yield* markerRan(marker));
+			yield* Effect.exit(Git.withRunOptions(fetch, allowed));
+			assert.isTrue(yield* markerRan(marker));
+		}).pipe(Effect.provide(AnyProtocolLayer)),
+	);
+
+	it.effect("credential helpers reset: the repository's helper never runs under the mode, the user's still does", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout, marker } = yield* cloned();
+			// A loopback server that demands credentials, so git asks its helpers.
+			const port = yield* Effect.acquireRelease(
+				Effect.callback<{ readonly port: number; readonly close: () => void }>((resume) => {
+					const server = createServer((_, response) => {
+						response.writeHead(401, { "WWW-Authenticate": 'Basic realm="r"' });
+						response.end();
+					});
+					server.listen(0, "127.0.0.1", () =>
+						resume(Effect.succeed({ port: (server.address() as AddressInfo).port, close: () => server.close() })),
+					);
+				}),
+				(server) => Effect.sync(() => server.close()),
+			);
+			const userMarker = path.join(dir, "user.marker");
+			const repositoryHelper = yield* script(dir, "repository-helper", marker, "exit 0");
+			const userHelper = yield* script(dir, "user-helper", userMarker, "exit 0");
+			yield* GitFixture.git(checkout, ["config", "credential.helper", `!${repositoryHelper}`]);
+			const globalConfig = path.join(dir, "gitconfig");
+			yield* fs.writeFileString(globalConfig, `[credential]\n\thelper = !${userHelper}\n`);
+			const options = { ...GitFixture.runOptionsWith({ globalConfig, allowProtocol: ["file", "http"] }) };
+			const read = git.lsRemote(checkout, `http://127.0.0.1:${port.port}/r.git`);
+			yield* Effect.exit(Git.withRunOptions(overridesOnly(read), options));
+			assert.isFalse(yield* markerRan(marker));
+			assert.isTrue(yield* markerRan(userMarker));
+			// Control: without the mode, the repository's helper runs too.
+			yield* Effect.exit(Git.withRunOptions(read, options));
+			assert.isTrue(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });

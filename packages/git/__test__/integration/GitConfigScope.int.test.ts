@@ -5,9 +5,14 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
+import { vi } from "vitest";
 import { Git, ScopedConfigEntry } from "../../src/Git.js";
-import { CurrentAllowList } from "../../src/internal/allowList.js";
 import { GitFixture } from "../../src/testing.js";
+import { withoutAllowList } from "../allowListSeam.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original()),
+);
 
 const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
 
@@ -94,7 +99,7 @@ describe("Git.configListWithScope (real git)", () => {
 			const entries = yield* Git.withRunOptions(git.configListWithScope(checkout), {
 				...GitFixture.runOptionsWith({ globalConfig }),
 				untrusted: true,
-			}).pipe(Effect.provideService(CurrentAllowList, false));
+			}).pipe(withoutAllowList);
 			assert.deepStrictEqual(pick(entries, "user.signingkey"), ["global=INCLUDED", "local=LOCAL"]);
 			assert.deepStrictEqual(pick(entries, "gpg.format"), ["global=ssh"]);
 			assert.include(pick(entries, "core.fsmonitor"), "command=false");

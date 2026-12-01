@@ -166,6 +166,11 @@ describe("untrusted mode's program-key inventory", () => {
 			Effect.gen(function* () {
 				for (const entry of UNTRUSTED_PROGRAM_KEYS) {
 					const key = concrete(entry.key);
+					if (entry.allowed !== undefined && entry.allowed.refusedValue === undefined) {
+						// Allowed with any value: it passes.
+						yield* underMode([...ORDINARY, { scope: "local", key, value: "hostile" }]);
+						continue;
+					}
 					const value = entry.allowed?.refusedValue ?? "hostile";
 					const error = yield* Effect.flip(underMode([...ORDINARY, { scope: "local", key, value }]));
 					assert.instanceOf(error, GitCommandError, entry.key);
@@ -191,6 +196,47 @@ describe("untrusted mode's program-key inventory", () => {
 			// The user's own config is never refused.
 			yield* underMode([...ORDINARY, { scope: "global", key: "core.fsmonitor", value: "x" }]);
 		}),
+	);
+
+	it.effect(
+		"first layer: the keys admitted for ordinary checkouts pass, and each value-ruled one refuses a hostile value",
+		() =>
+			Effect.gen(function* () {
+				const admitted: ReadonlyArray<readonly [string, string]> = [
+					["pull.rebase", "true"],
+					["pull.rebase", "merges"],
+					["remote.origin.tagopt", "--no-tags"],
+					["remote.origin.prune", "true"],
+					["remote.origin.prunetags", "true"],
+					["core.autocrlf", "input"],
+					["lfs.repositoryformatversion", "0"],
+					["branch.main.vscode-merge-base", "origin/main"],
+					["core.hookspath", ".husky"],
+					["filter.lfs.clean", "git-lfs clean -- %f"],
+					["filter.lfs.smudge", "git-lfs smudge -- %f"],
+					["filter.lfs.process", "git-lfs filter-process"],
+					["filter.lfs.required", "true"],
+				];
+				yield* underMode([...ORDINARY, ...admitted.map(([key, value]) => ({ scope: "local", key, value }))]);
+				const hostile: ReadonlyArray<readonly [string, string]> = [
+					["pull.rebase", "interactive"],
+					["pull.rebase", "i"],
+					["remote.origin.tagopt", "--upload-pack=evil"],
+					["filter.lfs.clean", "evil -- %f"],
+					["filter.lfs.smudge", "git-lfs smudge -- %f; evil"],
+					["filter.lfs.process", "evil"],
+					["filter.lfs.required", "false"],
+					["remote.origin.url", "/srv/local.git"],
+					["remote.origin.url", "file:///srv/local.git"],
+					["remote.origin.pushurl", "../sibling.git"],
+					["submodule.m.url", "./vendor/m.git"],
+				];
+				for (const [key, value] of hostile) {
+					const error = yield* Effect.flip(underMode([...ORDINARY, { scope: "local", key, value }]));
+					assert.instanceOf(error, GitCommandError, `${key}=${value}`);
+					if (error instanceof GitCommandError) assert.deepStrictEqual(error.keys, [key], `${key}=${value}`);
+				}
+			}),
 	);
 
 	it("second layer: writes a pin for every key the inventory says is pinned on the argv or fixed", () => {

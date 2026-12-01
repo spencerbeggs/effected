@@ -127,8 +127,8 @@ export interface GitRunOptions {
 	 *   `--receive-pack` (`push`) flag, because git keeps the first value it
 	 *   reads and no `-c` can replace it. A local remote runs `uploadpack`
 	 *   through the shell, on this machine;
-	 * - a `core.alternateRefsCommand` the repository sets: your value, or
-	 *   `true`. git runs it through the shell on a fetch whenever the
+	 * - `core.alternateRefsCommand`, on every spawn whether or not the
+	 *   repository sets it: your value, or `true`. git runs it through the shell on a fetch whenever the
 	 *   repository has an alternates file (`objects/info/alternates`, also
 	 *   the repository's to write), to list the alternate's tips; `true` lists
 	 *   none, so the fetch only stops using the alternate's objects as a
@@ -222,26 +222,48 @@ export interface GitRunOptions {
 	 *   work-tree check above vets where it points.
 	 * - `core.sparseCheckout`, `core.sparseCheckoutCone`: `clone --sparse` and
 	 *   `sparse-checkout` write them.
+	 * - `core.autocrlf`: line-ending conversion, a value git interprets, never
+	 *   a program.
+	 * - `core.hooksPath`: the mode pins it to `/dev/null` on every spawn, so the
+	 *   repository's value never applies (a hooks manager often sets one).
 	 * - `extensions.objectFormat`, `extensions.refStorage`,
 	 *   `extensions.worktreeConfig`: `init --object-format`,
 	 *   `init --ref-format` and `sparse-checkout` write them. Never
 	 *   `extensions.partialClone`, so a partial clone is refused.
 	 * - `remote.<name>.url`, `pushurl` and `fetch`: `clone` and `remote add`
-	 *   write them. An address must be an `https`, `http`, `ssh` or `git` URL,
-	 *   an scp-like address, a local path or a `file://` URL; a `<helper>::`
-	 *   address or any other scheme (which git runs a remote helper for) is
-	 *   refused.
+	 *   write them. An address must be a network one, an `https`, `http`,
+	 *   `ssh` or `git` URL or an scp-like address: a local path, a `file://`
+	 *   URL, a `<helper>::` address or any other scheme is refused (a push to a
+	 *   local repository runs its hooks under its own config; a helper scheme
+	 *   runs a program). An address you pass to a member is yours and is never
+	 *   held to this.
+	 * - `remote.<name>.tagOpt` (only `--no-tags` or `--tags`, the two values git
+	 *   reads), `remote.<name>.prune` and `pruneTags`: `clone --no-tags` writes
+	 *   the first, the others are booleans a fetch reads.
 	 * - `branch.<name>.remote`, `merge` and `rebase`: `clone` and
 	 *   `push --set-upstream` write the first two; `rebase` is refused when
-	 *   interactive.
+	 *   interactive (`interactive` or `i`), which opens an editor.
+	 * - `branch.<name>.vscode-merge-base`: VS Code records the branch a feature
+	 *   branch started from, a ref name.
+	 * - `pull.rebase`: a person's choice of how a pull integrates, refused when
+	 *   interactive; `Git.pull` spells its own flag anyway.
 	 * - `submodule.active`, `submodule.<name>.url`, `active`, `update` and
 	 *   `branch`: `clone --recurse-submodules`, `submodule add` and `init`
 	 *   write them; an address follows the remote rule, and `update` is
 	 *   refused when it is `!command`.
+	 * - `lfs.repositoryformatversion`, and `filter.lfs.clean`, `smudge`,
+	 *   `process` and `required` with exactly git-lfs's own values
+	 *   (`git-lfs clean -- %f`, `git-lfs smudge -- %f`, `git-lfs filter-process`,
+	 *   `true`, as `git lfs install --local` writes them): any other value is
+	 *   refused, and the second layer empties a filter only the repository
+	 *   defines anyway (define git-lfs in your own config to keep it working
+	 *   under the mode).
 	 * - `user.name`, `user.email`.
 	 *
-	 * A checkout with anything else (a `pull.rebase`, a signing key, an lfs
-	 * filter, a partial clone) is refused. Read the refused keys from the
+	 * A checkout with anything else (a signing key, a hook, a driver, a
+	 * partial clone, a local remote) is refused. A checkout cloned from a
+	 * local path names a local `remote.origin.url` and is refused too: point
+	 * it at a network address, or run without the mode where it is yours. Read the refused keys from the
 	 * error's `keys`; if the checkout is yours and trusted, run the member
 	 * without untrusted mode. The list grows only by a key git itself writes
 	 * for a checkout a caller may meet, whose value can name no program, path
@@ -252,19 +274,23 @@ export interface GitRunOptions {
 	 * **Second layer: the overrides.** Everything below still applies, for
 	 * what reaches git outside the listed config (a legacy `remotes/` file, a
 	 * bare repository in the work tree, your own settings) and as defence in
-	 * depth.
+	 * depth. Nothing switches the first layer off: the package's own tests
+	 * show the second layer on its own by replacing the allow-list module
+	 * with a test-runner module mock, which ships nothing.
 	 *
 	 * **Pushing to a local repository the checkout names is refused.** A push
 	 * runs the receiving repository's hooks, and over a local path git starts
-	 * that repository's `receive-pack` with none of the mode's pins. So a
-	 * `push` to a remote NAME asks git where it pushes
+	 * that repository's `receive-pack` with none of the mode's pins. So `push`
+	 * first asks git whether its `remote` argument names a remote
 	 * (`git remote get-url --push --all`, which reads the remote's config,
-	 * legacy `remotes/` and `branches/` files and every rewrite) and fails before
-	 * it spawns, `kind: "refused"`, `reason: "repository-local-remote"`, when
-	 * any destination is a local path or a `file://` URL, or when git knows no
-	 * remote by that name (git would push to a path of that name in the work
-	 * tree). An address you pass as `remote` yourself still pushes, unless a
-	 * rewrite the repository defines redirects it to a local repository. A
+	 * legacy `remotes/` and `branches/` files and every rewrite, whatever the
+	 * name holds, `host:repo.git` included), and fails before it spawns,
+	 * `kind: "refused"`, `reason: "repository-local-remote"`, when any
+	 * destination is a local path or a `file://` URL. When git knows no such
+	 * remote, a bare name (no `/`, no `:`) is refused, since git would push to
+	 * a path of that name in the work tree; anything else is an address you
+	 * passed, and still pushes unless a rewrite the repository defines
+	 * redirects it to a local repository. A
 	 * fetch from a local remote runs nothing of the other repository's
 	 * (probed: no hook or program of a hostile bare repository runs on
 	 * `fetch`, `lsRemote` or `clone`).
@@ -286,8 +312,8 @@ export interface GitRunOptions {
 	 *   (`/dev/null`), `core.editor` and `sequence.editor` (`:`, the shell's
 	 *   no-op), `maintenance.auto` (false) and `gc.auto` (0), `log.showSignature`
 	 *   (false), `protocol.ext.allow` and `protocol.fd.allow` (never),
-	 *   `submodule.recurse` (false); `GIT_ASKPASS` is empty, which also disables
-	 *   `core.askPass`.
+	 *   `submodule.recurse` (false), `core.alternateRefsCommand` (yours, else
+	 *   `true`); `GIT_ASKPASS` is empty, which also disables `core.askPass`.
 	 * - Pinned when the repository sets them: `hook.<name>.enabled=false` for
 	 *   each hook the repository's config defines a `command` or `event` for (a
 	 *   configured hook runs whatever `core.hooksPath` says, hook.c), and a
@@ -297,7 +323,7 @@ export interface GitRunOptions {
 	 *   `git merge-file`, with the same conflict markers); `gpg.program`,
 	 *   `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` (git's
 	 *   defaults) and `gpg.ssh.defaultKeyCommand` (`false`, which finds no key);
-	 *   `core.alternateRefsCommand` (`true`); `submodule.<name>.update` (a mode,
+	 *   `submodule.<name>.update` (a mode,
 	 *   never `!command`); `core.gitProxy` (skipped through an empty
 	 *   `GIT_PROXY_COMMAND`); `remote.<name>.uploadpack` and `receivepack`
 	 *   (git's own program, as a flag); `alias.<name>` (emptied, so a

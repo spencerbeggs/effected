@@ -31,7 +31,7 @@ import { GitRemote } from "./GitRemote.js";
 import type { GitRunOptions } from "./GitRunOptions.js";
 import { CurrentRunOptions, configCount, configEnv, isUntrusted, mergeRunOptions } from "./GitRunOptions.js";
 import { GitVersion } from "./GitVersion.js";
-import { CurrentAllowList } from "./internal/allowList.js";
+import { refusedRepositoryKeys } from "./internal/allowList.js";
 import { maskCredentialsInText } from "./internal/redact.js";
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
@@ -1779,74 +1779,6 @@ const parseScopedConfig = (output: string): ReadonlyArray<RawScopedConfigEntry> 
 	return entries;
 };
 
-/**
- * The keys untrusted mode lets a repository's own config (local and worktree scope) hold: what `git init`, `clone`,
- * `clone --sparse`, `sparse-checkout`, `submodule add` / `init` / `update` and a branch's upstream write for an
- * ordinary checkout, plus a user's name and email. Matched on git's listed key, case-insensitively, with any
- * subsection (`.+` under the `s` flag crosses a newline). Every other key fails the member before it spawns, so a key nobody has
- * thought of fails closed. To extend it, add a key here only when git itself writes it for a checkout a caller may
- * reasonably meet, and only when its value can name no program, path git executes, or helper transport (or add a
- * `REFUSED_VALUES` row that refuses the values that can).
- */
-const ALLOWED_REPOSITORY_KEYS: ReadonlyArray<RegExp> = [
-	// git init writes these on every platform (symlinks where the filesystem lacks them).
-	/^core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)$/is,
-	// git writes core.worktree into a submodule's gitdir; untrusted mode's work-tree check vets where it points.
-	/^core\.worktree$/is,
-	// clone --sparse and sparse-checkout write these (the last into config.worktree).
-	/^core\.(sparsecheckout|sparsecheckoutcone)$/is,
-	// init --object-format, init --ref-format and sparse-checkout write these. Never partialclone: lazy fetches.
-	/^extensions\.(objectformat|refstorage|worktreeconfig)$/is,
-	// clone and remote add write url and fetch; pushurl is the same address for pushes. Values vetted below.
-	/^remote\..+\.(url|pushurl|fetch)$/is,
-	// clone and push --set-upstream write remote and merge; rebase is a person's choice. Values vetted below.
-	/^branch\..+\.(remote|merge|rebase)$/is,
-	// clone --recurse-submodules, submodule add and init write these. Values vetted below.
-	/^submodule\.active$/is,
-	/^submodule\..+\.(url|active|update|branch)$/is,
-	// Data only.
-	/^user\.(name|email)$/is,
-];
-
-/**
- * Allowed keys whose value can still name a program or a refused transport: the key is refused for those values
- * (named, never printed). A remote or submodule address must be a network URL (`https`, `http`, `ssh`, `git`), an
- * scp-like address, a local path or a `file://` URL: never a `<helper>::` address or a scheme git would run a remote
- * helper for. A submodule's `update` must not be `!command`, and an upstream `rebase` must not be interactive, which
- * opens an editor.
- */
-const REFUSED_VALUES: ReadonlyArray<readonly [RegExp, (value: string) => boolean]> = [
-	[/^(remote\..+\.(url|pushurl)|submodule\..+\.url)$/is, (value) => !isPlainRemoteAddress(value)],
-	[/^submodule\..+\.update$/is, (value) => value.trimStart().startsWith("!")],
-	[/^branch\..+\.rebase$/is, (value) => /^\s*(i|interactive)\s*$/is.test(value)],
-];
-
-/** The transports a remote address may name under untrusted mode: no remote helper git would run for it. */
-const PLAIN_SCHEMES: ReadonlySet<string> = new Set(["https", "http", "ssh", "git", "git+ssh", "ssh+git", "file"]);
-
-/** Whether a remote address is a network URL, an scp-like address, a local path or a `file://` URL. */
-const isPlainRemoteAddress = (value: string): boolean =>
-	Option.match(GitRemote.parse(value), {
-		onNone: () => false,
-		onSome: (form) =>
-			form._tag === "GitRemotePath" ||
-			form._tag === "GitRemoteScp" ||
-			(form._tag === "GitRemoteUrl" && PLAIN_SCHEMES.has(form.scheme.toLowerCase())),
-	});
-
-/** The repository-scope keys outside the allow-list, or with a refused value: each once, sorted. */
-const refusedRepositoryKeys = (config: ReadonlyArray<RawScopedConfigEntry>): ReadonlyArray<string> => {
-	const refused = new Set<string>();
-	for (const entry of config) {
-		if (!REPOSITORY_SCOPES.has(entry.scope)) continue;
-		const allowed =
-			ALLOWED_REPOSITORY_KEYS.some((pattern) => pattern.test(entry.key)) &&
-			!REFUSED_VALUES.some(([pattern, refuses]) => pattern.test(entry.key) && refuses(entry.value));
-		if (!allowed) refused.add(entry.key);
-	}
-	return [...refused].sort();
-};
-
 /** One URL rewrite rule (`url.<base>.insteadOf` / `pushInsteadOf`): a URL starting `prefix` becomes `base` + rest. */
 interface UrlRewrite {
 	readonly base: string;
@@ -1880,8 +1812,10 @@ const isLocalAddress = (address: string): boolean =>
 	Option.isSome(Option.flatMap(GitRemote.parse(address), GitRemote.localPath));
 
 /**
- * Whether git would read `remote` as a remote's name rather than an address (remote.c `valid_remote_nick`: not
- * empty, not `.` or `..`, no `/`), and it is not an scp-like `host:path` either.
+ * Whether a push argument git found no remote for is a bare name, which git would push to as a path in the work tree:
+ * not empty, not `.` or `..`, no `/` (remote.c `valid_remote_nick`), and no `:`, since an scp-like `host:path` with
+ * no remote of that name is an address. Asked only after git reports no such remote: a configured remote is
+ * resolved by git whatever its name holds.
  */
 const isRemoteNickname = (remote: string): boolean =>
 	remote !== "" && remote !== "." && remote !== ".." && !remote.includes("/") && !remote.includes(":");
@@ -1902,7 +1836,7 @@ const subsectionOf = (key: string): string | undefined => {
  * gpg programs put back to the user's values (or neutral), git's default
  * `uploadpack`/`receivepack` when the repository sets one the user's config
  * does not (as a flag, see `PROGRAM_FLAGS`), and a repository `core.gitProxy`
- * neutralised, a repository `core.alternateRefsCommand` put back to the user's or to `true`, and
+ * neutralised, `core.alternateRefsCommand` pinned on every spawn to the user's value or to `true`, and
  * `submodule.<name>.update` for every submodule named, pinned to a mode (never a `!` command). Reads
  * also get `diff.ignoreSubmodules=dirty` and `submodule.<name>.ignore=dirty`.
  *
@@ -1938,7 +1872,6 @@ export const untrustedOverridesFor = (
 	let credentialHelpers = false;
 	const hookSwitches = new Set<string>();
 	let neutraliseProxy = false;
-	let alternateRefs = false;
 	for (const entry of config) {
 		const subsection = subsectionOf(entry.key);
 		if (entry.key.startsWith("submodule.") && subsection !== undefined) submodules.add(subsection);
@@ -1962,7 +1895,6 @@ export const untrustedOverridesFor = (
 			}
 		}
 		if (GPG_DEFAULTS.has(entry.key)) gpg.add(entry.key);
-		if (entry.key === ALTERNATE_REFS_LISTED) alternateRefs = true;
 		if (entry.key.startsWith("merge.") && entry.key.endsWith(".driver") && subsection !== undefined) {
 			mergeDrivers.add(subsection);
 		}
@@ -2032,7 +1964,8 @@ export const untrustedOverridesFor = (
 	// `core.alternateRefsCommand` runs through the shell whenever a fetch advertises an alternate's tips (the
 	// repository has `objects/info/alternates`). No value spells git's default; `true` lists no tips, so the fetch
 	// only loses the alternate as a source of haves (an empty command fails with `cannot run`; both probed, 2.56).
-	if (alternateRefs) shared.set(ALTERNATE_REFS_KEY, last(config, ALTERNATE_REFS_LISTED, true) ?? "true");
+	// Pinned on every spawn, set or not: an alternate's own config, or one git reads later, can name it too.
+	shared.set(ALTERNATE_REFS_KEY, last(config, ALTERNATE_REFS_LISTED, true) ?? "true");
 	// `submodule.<name>.update = !cmd` runs `cmd` through the shell on `submodule update`; git refuses the `!` form
 	// only from `.gitmodules`, never from the repository's own config. Keep the value git would use when it names a
 	// mode (`checkout`, `rebase`, `merge`, `none`), then the user's, then `.gitmodules`', else `checkout`.
@@ -2268,7 +2201,7 @@ const discoverOverrides = (
 		// Deny by default: the repository's own config may hold only the keys git writes for an ordinary checkout.
 		// Anything else (a program, an include whose condition resolves elsewhere, a helper transport) is refused
 		// here, before any spawn, rather than trusted to the overrides below.
-		const refused = (yield* Effect.service(CurrentAllowList)) ? refusedRepositoryKeys(config) : [];
+		const refused = refusedRepositoryKeys(config);
 		if (refused.length > 0) {
 			return Result.fail(
 				GitCommandError.make({
@@ -6728,17 +6661,19 @@ const make = (
 						detail: `untrusted mode refuses a push to ${why}: ${targets.map((target) => GitRemote.redactText(target)).join(", ")}`,
 					}),
 				);
-			if (isRemoteNickname(remote)) {
-				// git resolves a name itself, its remote config, legacy `remotes/` and `branches/` files and every
-				// rewrite included; a name it knows no remote for it would push to as a path in the work tree.
-				const urls = yield* runFor(GitCommand.remotePushUrls(remote), cwd, "noSuchRemote");
-				if (urls._tag === "failure") return yield* Effect.fail(urls.error);
-				if (urls._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
-				if (urls._tag === "absent")
-					return yield* refuse([remote], "a name that is no remote, which git reads as a path");
-				if (urls._tag !== "success") return yield* Effect.die(`Git.push: unexpected classification "${urls._tag}"`);
+			// git resolves the argument first, as push does: a remote by that name (its config, a legacy `remotes/` or
+			// `branches/` file, every rewrite), whatever the name looks like, `host:repo.git` included.
+			const urls = yield* runFor(GitCommand.remotePushUrls(remote), cwd, "noSuchRemote");
+			if (urls._tag === "failure") return yield* Effect.fail(urls.error);
+			if (urls._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			if (urls._tag === "success") {
 				const local = urls.output.split("\n").filter((url) => url !== "" && isLocalAddress(url));
 				if (local.length > 0) return yield* refuse(local, "a local repository the checkout's own config names");
+			} else if (urls._tag !== "absent") {
+				return yield* Effect.die(`Git.push: unexpected classification "${urls._tag}"`);
+			} else if (isRemoteNickname(remote)) {
+				// No remote by a name git would read as one: git pushes to a path of that name in the work tree.
+				return yield* refuse([remote], "a name that is no remote, which git reads as a path");
 			} else {
 				// An address the caller passed is the caller's, unless a rewrite the repository defines redirects it.
 				const listed = yield* runFor(GitCommand.configListWithScope(), cwd, "refFree");

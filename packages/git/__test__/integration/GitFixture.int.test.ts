@@ -8,8 +8,12 @@ import { afterEach, assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, FileSystem, Layer, Path } from "effect";
 import { vi } from "vitest";
 import { Git } from "../../src/Git.js";
-import { CurrentAllowList } from "../../src/internal/allowList.js";
 import { GitFixture } from "../../src/testing.js";
+import { withoutAllowList } from "../allowListSeam.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original()),
+);
 
 const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
 
@@ -302,6 +306,9 @@ describe("GitFixture.recordSpawns (real git)", () => {
 	it.effect("records untrusted mode's -c pair on every spawn of a wrapped lsFiles, and none on an unwrapped one", () =>
 		Effect.gen(function* () {
 			const repo = yield* checkout;
+			// A clone of a local remote: untrusted mode refuses a local address in the repository's own config, so the
+			// checkout gets a network one, the documented migration for a trusted fixture.
+			yield* GitFixture.git(repo, ["remote", "set-url", "origin", "https://example.invalid/r.git"]);
 			const git = yield* Git;
 			const [files, wrapped] = yield* GitFixture.recordSpawns(
 				Git.withRunOptions(git.lsFiles(repo), { untrusted: true }),
@@ -336,7 +343,7 @@ describe("GitFixture.recordSpawns (real git)", () => {
 			const git = yield* Git;
 			// The second layer alone: the first, the allow-list, would refuse the planted filter outright.
 			const [, spawns] = yield* GitFixture.recordSpawns(
-				Git.withRunOptions(git.lsFiles(repo), { untrusted: true }).pipe(Effect.provideService(CurrentAllowList, false)),
+				Git.withRunOptions(git.lsFiles(repo), { untrusted: true }).pipe(withoutAllowList),
 				{ config: ["filter.*.clean", "core.fsmonitor"] },
 			);
 			const member = spawns.find((spawn) => spawn.argv.includes("ls-files"));

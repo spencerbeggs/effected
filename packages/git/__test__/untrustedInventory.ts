@@ -20,13 +20,19 @@ export interface UntrustedProgramKey {
 	readonly disposition: "pinned" | "refused" | "unreachable" | "left";
 	readonly via?: "argv" | "flag" | "env" | "fixed";
 	readonly why: string;
-	/** On the allow-list, with the value that the first layer refuses for it. */
-	readonly allowed?: { readonly refusedValue: string };
+	/** On the allow-list, with the value that the first layer refuses for it (none: any value passes). */
+	readonly allowed?: { readonly refusedValue?: string };
 }
 
 export const UNTRUSTED_PROGRAM_KEYS: ReadonlyArray<UntrustedProgramKey> = [
 	{ key: "core.fsmonitor", disposition: "pinned", via: "fixed", why: "always false" },
-	{ key: "core.hooksPath", disposition: "pinned", via: "fixed", why: "always /dev/null, so no hook directory runs" },
+	{
+		key: "core.hooksPath",
+		disposition: "pinned",
+		via: "fixed",
+		why: "always /dev/null, so no hook directory runs; allowed in the repository's config for that reason",
+		allowed: {},
+	},
 	{
 		key: "hook.<name>.command",
 		disposition: "pinned",
@@ -49,7 +55,12 @@ export const UNTRUSTED_PROGRAM_KEYS: ReadonlyArray<UntrustedProgramKey> = [
 	{ key: "gpg.x509.program", disposition: "pinned", via: "argv", why: "the user's value, else git's default" },
 	{ key: "gpg.ssh.program", disposition: "pinned", via: "argv", why: "the user's value, else git's default" },
 	{ key: "gpg.ssh.defaultKeyCommand", disposition: "pinned", via: "argv", why: "the user's value, else false" },
-	{ key: "core.alternateRefsCommand", disposition: "pinned", via: "argv", why: "the user's value, else true" },
+	{
+		key: "core.alternateRefsCommand",
+		disposition: "pinned",
+		via: "argv",
+		why: "on every spawn: the user's value, else true",
+	},
 	{
 		key: "submodule.<name>.update",
 		disposition: "pinned",

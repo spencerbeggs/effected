@@ -32,6 +32,7 @@
 * Updated @effected/github GraphQL
 * Updated @effected/github resource services
 * Updated The config companion is named @effected/plugin, not built yet
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
 
 ## 2026-11-30
 
