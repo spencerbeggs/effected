@@ -10,6 +10,7 @@
 | `BranchEntry` | Class | One local (or remote-tracking) branch, from `git branch --list`. | one local or remote-tracking branch, name sha and whether it is checked out |
 | `CommitInfo` | Class | The metadata of a single commit, read via `git log -1` with NUL-separated `%H` / `%G?` / `%B` placeholders. | one commit's sha, GPG signature verdict, and raw message from git log |
 | `CommitLogEntry` | Class | One commit of a `git log` listing, with the paths that commit touched. | one commit from git log with sha, author identity, both dates as DateTime.Utc, and touched paths |
+| `ConfigEntryScope` | Variable | The scope a merged config entry came from, as `git config --show-scope` names it: `system`, `global`, `local`, `worktree`, or `command` for a `-c` pair or a `GIT_CONFIG_COUNT` entry. | git config scope names system global local worktree command, show-scope |
 | `ConfigListEntry` | Class | One configuration entry, from `git config --list`. | one git config key/value pair from git config --list |
 | `DirtyWorktreeError` | Class | A merge-shaped operation refused to start because local modifications would be overwritten — git's refusal reads `Your local changes ... would be overwritten by merge`. | merge-shaped op refused because local changes would be overwritten, commit or stash first |
 | `FastForwardRefusedError` | Class | `merge --ff-only` refused: the current branch cannot be fast-forwarded to the ref, so nothing moved. | fast-forward merge refused, diverged or unrelated histories, shallow boundary |
@@ -82,6 +83,7 @@
 | `PatchDoesNotApplyError` | Class | `Git.apply` refused the patch: some part of it does not apply to the working tree, and git wrote nothing. | git apply refused the patch, nothing written, paths that do not apply |
 | `RecordSpawnsOptions` | Interface | Options for `GitFixture.recordSpawns`. | from `@effected/git/testing` |
 | `RefEntry` | Class | One ref, from `git for-each-ref`. | one ref from git for-each-ref, refname sha and pointed-at object type |
+| `ScopedConfigEntry` | Class | One entry of the merged configuration with the scope it came from, read by `Git.configListWithScope`. | one merged git config entry with the scope it came from, includes followed, global or system or local, which scope set a key |
 | `ShallowHistoryError` | Class | `Git.commitsThatAdd` hit a shallow clone's boundary for `paths` and was not allowed to deepen any further. | commit that added a file is behind a shallow clone boundary, deepen or unshallow to find it |
 | `SigningFailedError` | Class | `Git.commit` could not sign the commit: the signing program failed or is not set up, so no commit was written. | commit signing failed or is not set up, gpg or ssh signing key missing, agent refused |
 | `SparseCheckoutSetResult` | Class | What a successful `git sparse-checkout set` left in the working tree outside the new patterns, read off git's warnings. | paths sparse checkout left behind, local changes or untracked directories kept |
@@ -97,6 +99,6 @@
 | `UnmergedPathsError` | Class | `Git.workTreePatch` refused a checkout whose index holds unmerged entries: a merge, rebase, cherry-pick, stash pop or three-way apply stopped with conflicts there, and `paths` are still unresolved. | working tree patch refused, unresolved merge conflict, unmerged paths in the index, resolve or abort first |
 | `UpstreamBranch` | Class | The current branch's upstream, from `Git.upstream`. | the current branch's upstream remote and branch, gone when deleted |
 | `WorkTreeOperation` | TypeAlias | An operation a checkout can be stopped in, as `WorkTreeState`'s `operation` and `Git.operationInProgress` report it. | |
-| `WorkTreeState` | Class | Everything `Git.workTreeState` reads from one `git status --porcelain=v2 --branch`: where `HEAD` is, what it tracks, and whether the working tree holds changes. | is checkout safe to move, branch, head, upstream counts, dirty or untracked, merge or rebase in progress |
+| `WorkTreeState` | Class | Everything `Git.workTreeState` reads from one `git status --porcelain=v2 --branch`: where `HEAD` is, what it tracks, and whether anything is staged, unstaged, unmerged or untracked, as booleans. It names no path: `Git.workingChanges` lists the changed paths. | is checkout safe to move, branch, head, upstream counts, dirty or untracked, merge or rebase in progress |
 | `WorkTreeUpstream` | Class | The upstream a working tree's branch tracks, from `Git.workTreeState`. | branch upstream short name with ahead behind counts, gone when deleted |
 | `WorktreeEntry` | Class | One working tree, from `git worktree list --porcelain`. | one working tree from git worktree list, path head branch detached bare locked prunable |
