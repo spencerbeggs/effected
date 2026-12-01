@@ -136,6 +136,7 @@ export { GitHubRelease, type GitHubReleaseShape, ReleaseAsset, ReleaseInfo } fro
 export {
 	type AppliedSettings,
 	type ApplySettingsOptions,
+	CustomPropertyValue,
 	GRAPHQL_ONLY_SETTINGS,
 	GitHubRepository,
 	type GitHubRepositoryShape,
