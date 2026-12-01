@@ -7,7 +7,7 @@ import { LaunchContext } from "../src/index.js";
 const keys = ["OKFIT_PROJECT_DIR", "CLAUDE_PROJECT_DIR"] as const;
 
 // A mix of hostile literals (empty, whitespace-only, unsubstituted placeholders)
-// and arbitrary strings — per effect-v4-testing, a Schema.Literals union rather
+// and arbitrary strings — per the effect-testing skill, a Schema.Literals union rather
 // than a filter, so the hostile shapes are sampled directly instead of hoped for.
 const EdgeString = Schema.Union([
 	Schema.Literals(["", " ", "\t", "${CLAUDE_PROJECT_DIR}", "  ${CLAUDE_PROJECT_DIR}  ", "${}"]),

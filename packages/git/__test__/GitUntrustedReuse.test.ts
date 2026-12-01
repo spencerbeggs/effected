@@ -54,7 +54,7 @@ describe("untrusted reuse wiring", () => {
 	it("classifies exactly the members whose TSDoc opens Mutating:, and publishes that set", () => {
 		const members = shapeMembers();
 		// A walk that found nothing would pass the comparisons below.
-		assert.strictEqual(members.size, 97);
+		assert.strictEqual(members.size, 99);
 		const documented = [...members]
 			.filter(([, mutating]) => mutating)
 			.map(([name]) => name)

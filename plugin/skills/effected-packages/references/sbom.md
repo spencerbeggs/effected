@@ -38,7 +38,7 @@ declaring `@effected/package-json` itself.
 | `SigstoreSigner`, `SigstoreBundle` | signing a statement into a DSSE bundle; the OIDC token it needs comes from `@effected/oidc`'s `IdentityToken` |
 | the constants (`CYCLONEDX_BOM_PREDICATE`, `IN_TOTO_STATEMENT_V1`, `IN_TOTO_PAYLOAD_TYPE`, `SLSA_PROVENANCE_V1`, `GITHUB_BUILD_TYPE`, `SIGSTORE_BUNDLE_V0_3_MEDIA_TYPE`, `SIGSTORE_OIDC_AUDIENCE`) | naming a predicate, payload or media type on the wire |
 
-`supply-chain-attestation` teaches the pipeline task-by-task — generate, sign,
+[supply-chain attestation](../../actions/references/supply-chain-attestation.md) teaches the pipeline task-by-task — generate, sign,
 upload; this file is the surface map. Uploading a bundle is
 `@effected/github`'s `Attestation`, and the Actions-side adapters
 (`ActionsProvenance`, `ActionsIdentityToken`) are `@effected/github-actions`'s.

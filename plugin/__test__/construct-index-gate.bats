@@ -61,7 +61,7 @@ _paths() {
 		"website/docs/en/schemastore/index.mdx" \
 		".changeset/floppy-balloons-lick.md" \
 		"packages/semver/__test__/version.test.ts" \
-		"plugin/skills/effect-v4-testing/SKILL.md" \
+		"plugin/skills/effect-testing/SKILL.md" \
 		".github/workflows/release.yml"
 	[ "$status" -eq 0 ]
 	[ "$(grep -c '^no ' <<<"$output")" -eq 6 ] || {

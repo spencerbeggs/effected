@@ -94,6 +94,55 @@ describe("TomlFormat.insertTable", () => {
 			}),
 		);
 
+		it.effect('comments: "anchor" keeps a comment run touching the next header with the table above', () =>
+			Effect.gen(function* () {
+				const options = TomlInsertTableOptions.make({ comments: "anchor" });
+				assert.strictEqual(
+					yield* inserted("[a]\nx = 1\n# about x\n# more\n[z]\n", ["a", "b"], K, options),
+					"[a]\nx = 1\n# about x\n# more\n\n[a.b]\nk = 1\n\n[z]\n",
+				);
+			}),
+		);
+
+		it.effect('comments: "next" is the default spelled out', () =>
+			Effect.gen(function* () {
+				const text = "[a]\nx = 1\n# about z\n[z]\n";
+				const spelled = yield* inserted(text, ["a", "b"], K, TomlInsertTableOptions.make({ comments: "next" }));
+				assert.strictEqual(spelled, yield* inserted(text, ["a", "b"], K));
+			}),
+		);
+
+		it.effect('comments: "anchor" changes nothing where the run is not touching a header', () =>
+			Effect.gen(function* () {
+				const options = TomlInsertTableOptions.make({ comments: "anchor" });
+				// Ended by a blank line: the anchor's under either value.
+				assert.strictEqual(
+					yield* inserted("[a]\nx = 1\n# about x\n\n[z]\n", ["a", "b"], K, options),
+					"[a]\nx = 1\n# about x\n\n[a.b]\nk = 1\n\n[z]\n",
+				);
+				// After a blank line: belongs to what follows under either value.
+				assert.strictEqual(
+					yield* inserted("[a]\nx = 1\n\n# z notes\n[z]\n", ["a", "b"], K, options),
+					"[a]\nx = 1\n\n[a.b]\nk = 1\n\n# z notes\n[z]\n",
+				);
+				// End of document.
+				assert.strictEqual(
+					yield* inserted("[a]\nx = 1\n# end\n", ["a", "b"], K, options),
+					"[a]\nx = 1\n# end\n\n[a.b]\nk = 1\n",
+				);
+			}),
+		);
+
+		it.effect('comments: "anchor" composes with after and CRLF', () =>
+			Effect.gen(function* () {
+				const options = TomlInsertTableOptions.make({ comments: "anchor", after: ["a"] });
+				assert.strictEqual(
+					yield* inserted("[a]\r\nx = 1\r\n# about x\r\n[z]\r\n", ["n"], K, options),
+					"[a]\r\nx = 1\r\n# about x\r\n\r\n[n]\r\nk = 1\r\n\r\n[z]\r\n",
+				);
+			}),
+		);
+
 		it.effect("comments after a blank line stay with what follows them", () =>
 			Effect.gen(function* () {
 				assert.strictEqual(

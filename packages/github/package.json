@@ -44,14 +44,14 @@
 		"@effect/vitest": "catalog:effected",
 		"@effected/testing": "workspace:*",
 		"@octokit/openapi-types": "^29.0.1",
-		"@types/node": "catalog:effected:build",
+		"@types/node": "catalog:effected",
 		"blakejs": "1.2.1",
 		"effect": "catalog:effected",
 		"libsodium-wrappers": "0.8.4",
 		"oxc-parser": "^0.160.0",
-		"tsx": "catalog:effected:build",
+		"tsx": "catalog:effected",
 		"tweetnacl": "1.0.3",
-		"typescript": "catalog:effected:build"
+		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
 		"effect": "catalog:effected:peers"

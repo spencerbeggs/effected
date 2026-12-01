@@ -12,7 +12,7 @@
 // directory (final phase). The resolution is a recursive walk over untrusted
 // files, so it carries a cycle guard and a depth guard (MAX_EXTENDS_DEPTH), both
 // failing through the typed `TsconfigExtendsError` channel — never as a defect
-// (hardening-a-parser-port invariant).
+// (input-hardening-standards invariant).
 //
 // FILE-EXISTENCE CONTRACT (a deliberate divergence from tsc). Target resolution
 // probes candidates with core `FileSystem.exists`, which on a real filesystem is

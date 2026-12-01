@@ -1,0 +1,5 @@
+build a GitHub Action bundle
+design a Schema class for my config
+write JSDoc for a JavaScript function in a plain node project
+write tests for my Effect service
+which @effected package validates JSON against a schema at runtime

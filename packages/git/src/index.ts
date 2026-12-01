@@ -47,6 +47,7 @@ export {
 	type TreeRelation,
 	UnknownRefError,
 	UpstreamBranch,
+	type WorkTreeOperation,
 	WorkTreeState,
 	WorkTreeUpstream,
 	WorktreeEntry,
@@ -54,6 +55,7 @@ export {
 export {
 	GitCommand,
 	type GitConfigScope,
+	type GitIgnoreSubmodules,
 	type GitInvocation,
 	type GitRecurseSubmodules,
 	type GitUntrackedFilesMode,
@@ -84,6 +86,7 @@ export {
 	type GitRemoteLocalOptions,
 	type GitRemoteParseIdentityOptions,
 	GitRemotePath,
+	type GitRemoteResolveOptions,
 	GitRemoteScp,
 	GitRemoteTransport,
 	GitRemoteUrl,

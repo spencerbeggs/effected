@@ -1,0 +1,4 @@
+return a structured error to the agent from an MCP tool call
+our tool ships a CLI and an MCP server, how should the packages be split so one install gives both bins
+--version should say which package it was installed through
+test that the built bin exits 64 on a bad flag

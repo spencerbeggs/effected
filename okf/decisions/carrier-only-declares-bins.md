@@ -18,7 +18,7 @@ sources:
   - id: packed-install-ts
     resource: ../../packages/workspaces/src/PackedInstall.ts
   - id: carrier-entry-contract
-    resource: ../../plugin/skills/design-patterns/references/carrier-entry-contract.md
+    resource: ../../plugin/skills/effect-cli-and-mcp/references/design-patterns/carrier-entry-contract.md
   - id: okfit-consumer
     resource: ../consumers/okfit.md
   - id: systems-consumer
@@ -35,7 +35,7 @@ sources:
     resource: ../../packages/workspaces/__test__/e2e/PackedInstall.e2e.test.ts
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-10-03T04:19:44Z
+  at: 2026-11-30T23:32:47Z
 verified:
   - by: human:spencer
     at: 2026-09-25T20:39:50Z
@@ -49,7 +49,7 @@ verified:
     at: 2026-10-13T21:42:59Z
 x-okfit-integrity:
   generated:
-    body: d3e754274b901505
+    body: d7daa7d52774aad3
   verified:
     by: human:spencer
     at: 2026-10-13T21:42:59Z
@@ -87,7 +87,7 @@ Carrier-only bins are **recommended**: front ends declare no bin with a name
 the carrier declares, keeping `src/bin.ts` as a workspace-local development
 entry. They are **required** only when provenance (the `--version` suffix,
 the distribution identity) must hold under flat installs.[^reframe-ruling]
-The design-patterns skill teaches both shapes.[^carrier-entry-contract]
+The `effect-cli-and-mcp` skill's design-patterns pages teach both shapes.[^carrier-entry-contract]
 
 Shared bins are a **supported, permanent alternative** for a carrier whose
 front ends also stand alone. Its cost, stated plainly: under npm and bun
@@ -149,7 +149,7 @@ installs. vitest-agent keeps shared bins.
 [^packed-install-ts]: `packages/workspaces/src/PackedInstall.ts` — the
     `BinConflict` check in `run`, `allowSharedBins`, and
     `InstalledConsumer.runCarrierBin`.
-[^carrier-entry-contract]: `plugin/skills/design-patterns/references/carrier-entry-contract.md`
+[^carrier-entry-contract]: `plugin/skills/effect-cli-and-mcp/references/design-patterns/carrier-entry-contract.md`
     — "Who declares a bin".
 [^okfit-consumer]: [okfit consumer](../consumers/okfit.md) — surveyed
     2026-09-25 from its `packages/*/package.json` and

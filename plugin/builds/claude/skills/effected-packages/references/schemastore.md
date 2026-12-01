@@ -2,7 +2,7 @@
 
 Effect Schemas published as SchemaStore-shaped Draft-07 JSON Schema documents: document assembly over core's generation + lowering, the gate holding a document's non-standard surface to the declared keyword families, both catalog modes over full-SemVer version labels, structural and hygiene lints, real-engine validation, deterministic JSON text, content-comparing file IO, and the emit pipeline over all of it. **Boundary tier** — the validation engines (and `ajv`) live in `@effected/engine/schema`, behind the `effected schema` command (see [validation](#validation-the-contracts-here-the-engines-in-the-engine)); the only runtime dependency is `@effected/semver`. All IO lives in one module; everything else is pure.
 
-For the command and the MCP tools that drive this package, see [cli.md](./cli.md), [mcp.md](./mcp.md) and [engine.md](./engine.md); for the end-to-end procedure, load the `building-schemastore-schemas` skill.
+For the command and the MCP tools that drive this package, see [cli.md](./cli.md), [mcp.md](./mcp.md) and [engine.md](./engine.md); for the end-to-end procedure, load the [SchemaStore schemas](../../effected-tool/references/schemastore.md) page.
 
 ## Import
 

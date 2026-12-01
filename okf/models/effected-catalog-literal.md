@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-10T04:40:05Z
+  at: 2026-12-01T02:02:17Z
 x-okfit-integrity:
   generated:
-    body: 308540c247c89bfa
+    body: 5333d7e206fe8288
 ---
 
 # The effected catalog literal
@@ -24,34 +24,34 @@ with a `catalogs` object carrying one declared catalog, `effected`, which
 generates an `effected:peers` twin from its `peer` fields; see [the one
 declared effected catalog](../decisions/one-declared-effected-catalog.md).
 Its `packages` map holds one entry per package name: the Effect family
-first, then the kit. Every entry is an object of the same three fields:
-`range` (the version the catalog installs, or for a kit package its
-next-release version), `peer` (the input the peer-floor computation
-reads, which becomes the `:peers` twin's value) and `strategy`. Every
-entry uses `"lock-minor"`. Each `effect` and `@effect/*` entry's `range`
-is a tilde on the current Effect minor
-(`~4.<minor>.<patch>`) and its `peer` is that tilde floored to the minor
-(`~4.<minor>.0`), so no upgrade can cross a minor; see
-[the effect catalog holds one minor](../decisions/effect-catalog-minor-lock.md).
-`@effect/tsgo`, which versions on its own 0.x line, takes a caret on that
-line under the same strategy, which on 0.x already holds the minor. On a kit
-entry `"lock-minor"` floors each peer's patch.
-Kit entries additionally carry `source: "workspace"`, telling the
-upgrade CLI to resolve the version from this workspace rather than
-treating `range` as an already-final value.
+first, then the kit, then the build chain (npm entries in no family, which
+`pnpm:up` moves and the sync never does; see [the build chain is folded
+into the effected catalog](../decisions/build-chain-catalog-fold.md)). Every entry is an object of the `rolldown-pnpm-config`
+4.x shape: `dependency` (the version the catalog installs, or for a kit
+package its next-release version) and `peer: { value, strategy }` (the
+input the peer-floor computation reads, which becomes the `:peers` twin's
+value, and the strategy that recomputes it). Every Effect-family and kit
+peer uses `"lock-minor"`; a build-chain peer uses `"lock"` or
+`"lock-minor"`. Each `effect` and `@effect/*` entry's `dependency` is the
+one exact version `effect` names (`4.<minor>.<patch>`) and its peer is
+`~4.<minor>.0`; `@effect/tsgo` is exact on its own 0.x line with a
+`^0.<minor>.0` peer. On a kit entry `"lock-minor"` floors each peer's
+patch. Kit entries additionally carry `source: "workspace"`, which puts
+them in the sync's hands and resolves the version from this workspace.
 
-The literal also carries an `overridesFromCatalogs` directive, whose
-`include` patterns (`effect`, `@effect/*`) select the family inside the
-one catalog and match no `@effected/*` name, from which the build derives
-the family pins (`"<name>@^4.0.0": "<catalog version>"`
-for `effect` and every satellite, and `@effect/tsgo` pinned on its own 0.x line), and an
-authored `overrides` block holding only the scoped release-candidate
-`platform-node-shared` pins; see [the derived pins and scoped overrides](../modules/pnpm-plugin-effected.md#the-derived-family-pins-and-the-scoped-platform-node-shared-overrides).
+The catalog's `families` block locks the Effect entries: an `effect`
+family (`members: ["effect", "@effect/*"]`, `exclude: ["@effect/tsgo"]`,
+`owners: ["@effected/*"]`) and a one-member `tsgo` family. Members must be
+exact and are skipped by `upgrade --yes` and by `sync`; see [the Effect
+family is a locked family](../decisions/effect-family-lock.md).
 
-A `peerDependencyRules.allowedVersionsFromCatalogs` block sits alongside
-`catalogs`, naming the source catalog (`effected`) and the peer each rule
-targets (`effect`) for [the generated allowed-versions
-rules](../modules/pnpm-plugin-effected.md#the-allowed-versions-rules). No entry is exact, so it derives no rule.
+The `effect` family's owners generate the only overrides, one
+`"@effected/*><member>": "<version>"` per member, scoped to the kit's own
+edges and never graph-wide; the literal authors no `overrides` block. See
+[the family overrides](../modules/pnpm-plugin-effected.md#the-family-overrides).
+
+Beside `catalogs`, `peerDependencyRules.allowedVersions` holds one
+authored rule, `tsdown>typescript`; no rule is derived from the catalog.
 
 ## What derives from it
 
@@ -61,14 +61,13 @@ rules](../modules/pnpm-plugin-effected.md#the-allowed-versions-rules). No entry 
 upgrade` (the CLI behind [`catalog:sync` /
 `catalog:check`](../interfaces/catalog-sync-cli.md)) reads and rewrites
 the kit's entries in place, resolving each `source:
-"workspace"` package's next-release version. Run over the Effect-family
-entries (`pnpm pnpm:up`, or the sync's `upgrade --yes`), it moves each entry
-to its newest release inside the range, keeping the operator, so a tilde
-entry takes a new patch and never a new minor. It never rewrites
-`overrides`. The published package's `catalogs` export and `hooks` are
+"workspace"` package's next-release version. It skips the Effect-family entries,
+which are locked: only `upgrade --family effect` (or `--family tsgo`), the
+user's `pnpm pnpm:up`, moves them, each to its newest version within its
+breaking line (the major on 4.x). It never rewrites `overrides`. The published package's `catalogs` export and `hooks` are
 built from this same literal, and a consumer sees the `:peers` twin
 too: the plugin's `updateConfig` serves `effected` (the Effect family
-at its exact pins) and `effected:peers` (the floored ranges the `peer`
+at its exact versions) and `effected:peers` (the floored ranges the `peer`
 fields produce), and `catalogs` exports both; see
 [one declared effected catalog](../decisions/one-declared-effected-catalog.md).
 

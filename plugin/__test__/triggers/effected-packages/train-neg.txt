@@ -1,0 +1,5 @@
+how do Effect Layers memoize
+design the error types for my new module
+build my package with effected package build and read issues.json
+write an MCP tool handler
+write tests with memfs for my parser

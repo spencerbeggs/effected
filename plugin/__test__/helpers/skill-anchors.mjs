@@ -38,7 +38,7 @@
 //   Add an object to "anchors" in skill-anchors.json:
 //
 //     {
-//       "file": "effect-v4-cli/references/gotchas.md",   // relative to skills/
+//       "file": "effect-cli-and-mcp/references/cli/gotchas.md",   // relative to skills/
 //       "anchor": "cli/Command.ts:1448",                   // the token as written
 //       "source": "effect:cli/Command.ts",                 // root:path, roots below
 //       "symbols": { "1448": "export const provide: {" }  // line -> text on it

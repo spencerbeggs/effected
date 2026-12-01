@@ -1,0 +1,4 @@
+fault-inject just the writeFile method of the real FileSystem layer in my test
+how do I prove this test can actually fail? mutation testing
+convert our plain vitest repo to @effect/vitest
+Effect.log output disappears in my test, I'm spying on console.log

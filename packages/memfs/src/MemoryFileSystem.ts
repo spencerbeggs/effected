@@ -619,7 +619,8 @@ export interface MemoryFileSystemSeedSymlink {
  * @remarks
  * Stat-only: `stat`/`lstat` report its type with size `0`, listings include
  * it, and links resolve to it, but every content operation on it fails with
- * errno `ENXIO` — nothing is ever read from or written to it.
+ * errno `ENXIO` — nothing is ever read from or written to it. An exclusive
+ * create (`wx`) onto it fails `EEXIST` first, as on the host.
  *
  * This is a deliberate divergence from a real host for every type but a
  * socket: a host's `/dev/null` opens, reads empty and accepts writes, and
@@ -1697,8 +1698,11 @@ export class MemoryFileSystem {
 	 * `stat` and `realPath`, and it can be renamed, removed or hard-linked like
 	 * a file. Every content operation on it fails typed with errno `ENXIO`
 	 * (reason `Unknown`, the code on `cause.code`, as the node adapter maps
-	 * it): `open` with any flag, `readFile`, `writeFile`, `truncate`,
-	 * `copyFile` from or onto it, and `copy` of it. The ports report it through
+	 * it): `open` with any flag but an exclusive create, `readFile`,
+	 * `writeFile`, `truncate`, `copyFile` from or onto it, and `copy` of it.
+	 * An exclusive create (`open` or `writeFile` with flag `wx`) checks
+	 * existence first and fails `EEXIST` (reason `AlreadyExists`), as the host
+	 * does for any entry, so an exclusive-create lock sees it as taken. The ports report it through
 	 * `isCharacterDevice`/`isBlockDevice`/`isFIFO`/`isSocket`, with `isFile`,
 	 * `isDirectory` and `isSymbolicLink` all `false`, and their `readFile`
 	 * throws `ENXIO` with `syscall: "open"`. The volume view's `lstat` reports

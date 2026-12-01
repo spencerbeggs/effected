@@ -91,13 +91,13 @@ Run against open skill tickets.
 
 1. List them: `gh issue list --repo spencerbeggs/effected --state open`. Skill tickets are titled `<skill-name>: …`.
 2. For each ticket, classify the claim — rename, existence, or semantics — and climb to exactly that rung. No further, no less.
-3. Amend the skill in `plugin/skills/<name>/SKILL.md`. State the corrected fact **and the trap it replaces**, so a future reader recognises the error rather than re-deriving it.
+3. Amend the page that holds the claim: a router's `plugin/skills/<router>/SKILL.md`, or one of its pages under `references/`. Grep the router's `references/index.md` to find it, and regenerate the index with `node plugin/scripts/generate-reference-index.mjs <router>` if you change a Load-when line. State the corrected fact **and the trap it replaces**, so a future reader recognises the error rather than re-deriving it.
 4. Close the ticket citing the evidence. Rung 2 cites a file and line under `.repos/effect`. Rung 3 pastes the probe and its output, including the resolved version line.
 5. Reload plugins so the edit takes effect in-session.
 
 ## Editing a skill's frontmatter
 
-Tune often widens a skill's `description` or `when_to_use` with the words a reader searched for. Those values are YAML, and pluginfinity parses them with `@effected/yaml`'s `Yaml.parse`. On a single-line **plain** value (no quotes, no `>-`), two sequences are not text:
+Keep every model-invocable `description` under 300 characters and give no skill a `when_to_use` catalog: the plugin's listing budget is 3,000 characters across all of them (`okf/conventions/skill-shape.md`). Put the words a reader searched for into the router's body or a page, where a grep finds them. Frontmatter values are YAML, and pluginfinity parses them with `@effected/yaml`'s `Yaml.parse`. On a single-line **plain** value (no quotes, no `>-`), two sequences are not text:
 
 - **A colon followed by a space ends the plain scalar.** `when_to_use: drift rules, drift: "open", ...` fails to parse (`Implicit mapping key on same line as previous value indicator`), and `pluginfinity build` stops on it. A colon with no space after it (`TERM=dumb`, `effect/cli`) is safe.
 - **A space followed by `#` starts a comment, silently.** `when_to_use: a, b #c, d` parses as `"a, b"`. Nothing fails, and every word after the `#` drops out of the skill's trigger text.
@@ -136,7 +136,7 @@ Stop if you catch yourself doing any of these. Each has happened.
 - **"Fixing" something already correct.** During the `config-file` cycle two agents nearly re-exported a deliberately-deleted internal symbol onto the public API because they trusted a stale reference over the current tree. Read the current code before you believe a ticket.
 - **Widening a suppression to make a gate green.** The `_base` suppression in the bundler's defaults is narrow and four packages depend on it staying narrow.
 - **Spreading `.repos/effect` across the plugin.** While the plugin is dogfooded from this repo alone, its agents and skills *may* assume the vendored tree — but only **two** files may name the path, for two different reasons, and everything else consults the skill:
-  - `plugin/skills/effect-v4-source-lookup/SKILL.md` — resolves the ladder, so it owns the path for *reading*.
+  - `plugin/skills/effect/references/source-lookup.md` — resolves the ladder, so it owns the path for *reading*.
   - `plugin/hooks/session-start/orientation.sh`, the one SessionStart script both hosts run — reports the vendored-source posture and tells a repo that has no vendored tree where to put one, so it owns the path for *bootstrapping*. A hook that could not name the destination could not do its job.
 
   Any **third** hardcoded reference is the drift this red flag is about; collapse it into one of those two. See [pre-publish debt](#pre-publish-debt).
@@ -149,7 +149,7 @@ Stop if you catch yourself doing any of these. Each has happened.
 
 The plugin is currently loaded only from this repo (`claude --plugin-dir plugin`), so `${CLAUDE_PROJECT_DIR}/.repos/effect` resolves. That substitution points at the **consuming project's** root — today the same directory, but not once the plugin is published elsewhere.
 
-`effect-v4-source-lookup` now resolves an ordered ladder: `$EFFECT_SMOL_SRC` override → the vendored tree → `node_modules/effect/src` → hard failure. Two facts settled it, and the second corrects what this section used to claim:
+The `effect` skill's source-lookup page now resolves an ordered ladder: `$EFFECT_SMOL_SRC` override → the vendored tree → `node_modules/effect/src` → hard failure. Two facts settled it, and the second corrects what this section used to claim:
 
 - **`effect` publishes its source.** Its `files` array is `["src/**/*.ts", "dist/**/*.js", …]`, so every consumer has the complete v4 TypeScript source, `internal/` implementations included — not merely `.d.ts`. Rung 2 survives publication at full fidelity **for existence and signature**. **Line numbers do not**: npm's publish step adds TSDoc the vendored tag does not carry, so most modules diverge in total line count between the two trees, and a declaration further into a file lands at a different line in each. `node_modules/effect/src/Context.ts:65` happens to still match the vendored tree at that early line, but that is a property of *this* declaration's position, not a guarantee — settle any other anchor by symbol name in `node_modules`, never by assuming the line survived.
 - **Rung 1 does not survive.** No `migration/`, `ai-docs/`, or `LLMS.md` ships in the package. The ladder announces this and sends the reader to rung 2, rather than papering over it.
@@ -158,12 +158,12 @@ The plugin is currently loaded only from this repo (`claude --plugin-dir plugin`
 
 Two invariants remain this skill's to keep:
 
-1. Keep the path in the two files that own it — the source-lookup skill (reading) and the session-start hook (bootstrapping). Every **agent** (`${CLAUDE_PROJECT_DIR}/plugin/agents/*.md`) must name the ladder and never the directory, and no skill but `effect-v4-source-lookup` may name it:
+1. Keep the path in the two files that own it — the `effect` skill's source-lookup page (reading) and the session-start hook (bootstrapping). Every **agent** (`${CLAUDE_PROJECT_DIR}/plugin/agents/*.md`) must name the ladder and never the directory, and no skill file but that page may name it:
 
    ```bash
    # Agents never name the path.
    test -z "$(grep -rl '\.repos/effect' plugin/agents/ 2>/dev/null)"
-   # Exactly one skill names it.
+   # Exactly one skill file names it.
    test "$(grep -rl '\.repos/effect' plugin/skills/ | wc -l)" -eq 1
    ```
 
@@ -173,7 +173,7 @@ Two invariants remain this skill's to keep:
 
 ## Where things are
 
-- Skills under maintenance: `plugin/skills/*/SKILL.md`
+- Skills under maintenance: the routers `plugin/skills/*/SKILL.md` and their pages under `plugin/skills/*/references/`
 - Migration ledger and retractions: `.superpowers/sdd/progress.md`
 - Vendored v4 source, pinned to the tag of the catalog's `effect` entry: `.repos/effect`, a git submodule managed by the silk repos tooling (see `.claude/design/effected/architecture.md`)
 - Migration notes (rung 1): `.repos/effect/migration/*.md`

@@ -1,0 +1,7 @@
+build this package with effected package build
+what does buildOk false mean in dist/prod/issues.json
+fix ae-forgotten-export on SemVer_base
+which release tag should this export get, @public or @internal
+tsdoc-undefined-tag for @since, how do I register it
+ae-unresolved-link on a link to an overloaded function
+copy the schemas folder into the published package via effected.toml

@@ -1,0 +1,5 @@
+generate a CycloneDX SBOM and attest it
+where does this code go in my action repo, steps or services?
+port our old @actions/core action onto @effected/github-actions
+my action test hits the real GitHub API, how do I stub it
+effected action build --check fails in CI

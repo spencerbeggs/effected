@@ -1,6 +1,7 @@
 // ErrorText: any value as error text, never throwing. The cause-chain walk itself is pinned by
 // causeMessage.test.ts (the kit-wide suite every copy carries); this file pins the public surface.
 import { assert, describe, it } from "@effect/vitest";
+import { Cause, Data, Effect, Exit, Schema } from "effect";
 import { ErrorText } from "../src/index.js";
 
 describe("ErrorText.describe", () => {
@@ -44,6 +45,108 @@ describe("ErrorText.describe", () => {
 		});
 		assert.strictEqual(ErrorText.describe(hostile), "[unprintable value]");
 	});
+});
+
+// A defect needs no caller-side `instanceof Error` handling: these pin how each shape a caller holds reads.
+describe("ErrorText.describe on a defect", () => {
+	class Tagged extends Data.TaggedError("Tagged")<{ readonly n: number }> {}
+	class Declared extends Schema.TaggedError<Declared>()("Declared", { n: Schema.Number }) {}
+	class Spoken extends Schema.TaggedError<Spoken>()("Spoken", {}) {
+		override get message(): string {
+			return "spoken message";
+		}
+	}
+
+	it("an Error defect is its message, never its name or stack", () => {
+		assert.strictEqual(ErrorText.describe(new TypeError("x is not a function")), "x is not a function");
+		assert.strictEqual(ErrorText.describe(new RangeError("too deep")), "too deep");
+	});
+
+	it("a non-Error defect is described as any value", () => {
+		assert.strictEqual(ErrorText.describe("thrown string"), "thrown string");
+		assert.strictEqual(ErrorText.describe(42), "42");
+		assert.strictEqual(ErrorText.describe({ code: "E1" }), '{"code":"E1"}');
+	});
+
+	it("a tagged error with no message is its tag; one with a message is the message", () => {
+		assert.strictEqual(ErrorText.describe(new Tagged({ n: 1 })), "Tagged");
+		assert.strictEqual(ErrorText.describe(Declared.make({ n: 1 })), "Declared");
+		assert.strictEqual(ErrorText.describe(Spoken.make({})), "spoken message");
+		// A plain Error with an empty message has no tag to fall back on.
+		assert.strictEqual(ErrorText.describe(new Error("")), "");
+	});
+
+	it("a Cause is its reasons in order: failure, defect and interruption", () => {
+		assert.strictEqual(ErrorText.describe(Cause.die(new Error("boom"))), "boom");
+		assert.strictEqual(ErrorText.describe(Cause.die("str")), "str");
+		assert.strictEqual(ErrorText.describe(Cause.fail(new Tagged({ n: 1 }))), "Tagged");
+		assert.strictEqual(ErrorText.describe(Cause.fail("bad")), "bad");
+		assert.strictEqual(ErrorText.describe(Cause.interrupt()), "interrupted");
+		assert.strictEqual(ErrorText.describe(Cause.empty), "[empty cause]");
+		const mixed = Cause.combine(Cause.fail(Spoken.make({})), Cause.die(new Error("then a defect")));
+		assert.strictEqual(ErrorText.describe(mixed), "spoken message; then a defect");
+	});
+
+	it("a defect inside a Cause keeps its cause chain", () => {
+		const defect = new Error("load failed", { cause: new Error("ENOENT: no such file") });
+		assert.strictEqual(ErrorText.describe(Cause.die(defect)), "load failed: ENOENT: no such file");
+		assert.strictEqual(ErrorText.of(Cause.die(defect)), "load failed: ENOENT: no such file");
+	});
+
+	it.effect("what catchDefect and catchCause hand a caller reads the same way", () =>
+		Effect.gen(function* () {
+			const fromDefect = yield* Effect.die(new TypeError("bad wiring")).pipe(
+				Effect.catchDefect((defect) => Effect.succeed(ErrorText.describe(defect))),
+			);
+			assert.strictEqual(fromDefect, "bad wiring");
+			const fromCause = yield* Effect.die(new TypeError("bad wiring")).pipe(
+				Effect.catchCause((cause) => Effect.succeed(ErrorText.describe(cause))),
+			);
+			assert.strictEqual(fromCause, "bad wiring");
+		}),
+	);
+});
+
+describe("ErrorText.describe on an Exit", () => {
+	class Tagged extends Data.TaggedError("Tagged")<{ readonly n: number }> {}
+
+	it("a failure reads exactly as its Cause, so a defect's message survives", () => {
+		const cases: ReadonlyArray<Exit.Exit<never, unknown>> = [
+			Exit.die(new Error("boom")),
+			Exit.die("str"),
+			Exit.fail(new Tagged({ n: 1 })),
+			Exit.fail(new Error("load failed", { cause: new Error("ENOENT") })),
+			Exit.failCause(Cause.interrupt()),
+			Exit.failCause(Cause.combine(Cause.fail("bad"), Cause.die(new Error("then a defect")))),
+		];
+		for (const exit of cases) {
+			if (!Exit.isFailure(exit)) return assert.fail("a failure");
+			assert.strictEqual(ErrorText.describe(exit), ErrorText.describe(exit.cause));
+			assert.strictEqual(ErrorText.of(exit), ErrorText.describe(exit.cause));
+		}
+		assert.strictEqual(ErrorText.describe(Exit.die(new Error("boom"))), "boom");
+		assert.strictEqual(
+			ErrorText.describe(Exit.fail(new Error("load failed", { cause: new Error("ENOENT") }))),
+			"load failed: ENOENT",
+		);
+	});
+
+	it("a success is succeeded, with the value's text when there is one", () => {
+		assert.strictEqual(ErrorText.describe(Exit.void), "succeeded");
+		assert.strictEqual(ErrorText.describe(Exit.succeed(undefined)), "succeeded");
+		assert.strictEqual(ErrorText.describe(Exit.succeed(3)), "succeeded: 3");
+		assert.strictEqual(ErrorText.describe(Exit.succeed("boom")), "succeeded: boom");
+		assert.strictEqual(ErrorText.describe(Exit.succeed({ a: 1 })), 'succeeded: {"a":1}');
+		assert.strictEqual(ErrorText.describe(Exit.succeed(null)), "succeeded: null");
+		assert.strictEqual(ErrorText.of(Exit.succeed(3)), "succeeded: 3");
+	});
+
+	it.effect("what Effect.exit hands a caller reads the same way", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(Effect.die(new TypeError("bad wiring")));
+			assert.strictEqual(ErrorText.describe(exit), "bad wiring");
+		}),
+	);
 });
 
 describe("ErrorText.causeMessage", () => {

@@ -174,12 +174,12 @@ export interface GitRunOptions {
 	 * a gitdir (`.git/modules/<name>`) rather than its checkout is refused.
 	 *
 	 * **What it covers.** Every member. The read set reaches the local read
-	 * members (`status`, `workTreeState`, `unstagedChanges`, `stagedChanges`,
-	 * `untrackedFiles`, `ignoredFiles`, `workingChanges`, `diffFile`, `changedFiles`,
+	 * members (`status`, `workTreeState`, `operationInProgress`,
+	 * `unstagedChanges`, `stagedChanges`, `untrackedFiles`, `ignoredFiles`, `workingChanges`, `diffFile`, `changedFiles`,
 	 * `nameStatus`, `show`, `lsTree`, `lsFiles`, `log`, `commitInfo`,
 	 * `revParse`, `refExists`, `mergeBase`, `mergeBaseOption`, `aheadBehind`,
 	 * `followState`, `currentBranch`, `upstream`, `repoRoot`, `commonDir`,
-	 * `gitDir`, `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`,
+	 * `gitDir`, `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`, `submoduleUrlBase`,
 	 * `configGet`, `configList`, `branchList`, `tagList`, `forEachRef`,
 	 * `revList`, `stashList`, `worktreeList`, `checkIgnore`,
 	 * `sparseCheckoutList`, `defaultBranch`, `remoteUrl`, `version`) and the
@@ -213,6 +213,19 @@ export interface GitRunOptions {
 	 *   child git). No member recurses on the repository's say-so: the
 	 *   `submodule.recurse` pin and `--no-recurse-submodules` on a fetch close
 	 *   that;
+	 * - the programs of a submodule or nested repository a member descends
+	 *   into: in a repository that holds submodules or nested repositories,
+	 *   `workTreeState`, `unstagedChanges` and `add` run their programs (their
+	 *   `core.fsmonitor`, clean filters and `post-index-change` hook, under
+	 *   their own configuration); the mode on the superproject does not read
+	 *   that configuration. On the two reads the read-set pin
+	 *   `diff.ignoreSubmodules=dirty` keeps git out of the checkout (and their
+	 *   `ignoreSubmodules` option is raised to `"dirty"` under the mode, so a
+	 *   weaker choice cannot reopen it); on `add` of a gitlink path the fixed
+	 *   pins travel to the nested git, but its own filters still run. Outside
+	 *   the mode, `ignoreSubmodules: "all"` stops the descent on the reads, and
+	 *   `operationInProgress` answers "is an operation in progress" with no
+	 *   status at all;
 	 * - the address `submoduleUpdate` with `init` clones a submodule from: git
 	 *   reads `submodule.<name>.url` from the superproject's config, which
 	 *   `submoduleInit` copies from `.gitmodules` and the repository can

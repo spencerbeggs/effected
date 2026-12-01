@@ -18,10 +18,10 @@ Then establish the repository shape and how much of it you look at:
 
 Before reading source, load:
 
-- **`effect-v4-module-index`** — what core actually contains. Most hand-rolling happens because the author did not know the module existed; you will make the same mistake if you survey from memory.
+- **The `effect` skill's module-index page** — what core actually contains. Most hand-rolling happens because the author did not know the module existed; you will make the same mistake if you survey from memory.
 - **`effected-packages`** — what the kit ships. Reach for this before flagging anything as "should be shared": the shared thing may already exist under a name you did not think of.
-- **`effect-v4-idioms`** — the misuse half of this sweep.
-- **`effect-v4-source-lookup`** — the evidence ladder for settling whether an API exists and what it does, before you propose it.
+- **The `effect` skill's idioms page** — the misuse half of this sweep.
+- **The `effect` skill's source-lookup page** — the evidence ladder for settling whether an API exists and what it does, before you propose it.
 
 **Do not survey from memory.** A large fraction of false findings on this job come from asserting that a v4 API exists, or behaves a certain way, on the strength of recall of an older Effect. Verify every API you intend to reach for against the installed `effect` package before you propose it:
 
@@ -67,7 +67,7 @@ The kit already owns it — check `effected-packages` before flagging *or* befor
 - **An error channel typed as `Error` or `unknown`** rather than a domain union.
 - **Observability applied everywhere or nowhere** — a span on every internal helper is noise; a public fallible boundary with none is a gap.
 
-Load `effect-v4-observability` or `effect-v4-services-layers` if a finding turns on one of those, rather than reasoning about them from the summary above.
+Read the `effect` skill's observability or services-and-layers page if a finding turns on one of those, rather than reasoning about them from the summary above.
 
 ## Phase 3 — delegate the survey
 

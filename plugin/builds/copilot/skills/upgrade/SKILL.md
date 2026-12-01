@@ -1,6 +1,9 @@
 ---
 name: upgrade
-description: "Use when the user runs /effected:upgrade, or asks to move a repository onto a new @effected kit release or a new Effect version, even if they only say \"upgrade effected\" or \"renovate the kit\". Runs unattended end to end and adopts what the release offers. Also use when: upgrade the effected kit, adopt a new @effected release, bump pnpm-plugin-effected, move to a new Effect patch or minor, repin the vendored Effect submodule after an upgrade, silk-update-action stuck on a breaking kit release, regenerate the lockfile after a catalog bump, what changed in this effected release"
+description: >-
+  Use when the user runs /effected:upgrade, or asks to move a repository onto a new @effected kit
+  release or a new Effect version, even if they only say "upgrade effected" or "renovate the kit".
+  Runs unattended end to end and adopts what the release offers.
 disable-model-invocation: true
 argument-hint: "[--no-upgrade] [--stop-after <step>] [--base <git-ref>]"
 ---
@@ -9,7 +12,7 @@ argument-hint: "[--no-upgrade] [--stop-after <step>] [--base <git-ref>]"
 
 Move this repository onto the newest `@effected` kit release and adopt what it offers: `$ARGUMENTS`
 
-The kit reaches a repository through its catalog plugin, a pnpm config dependency that carries every `@effected/*` version, the Effect family's versions and graph-wide Effect pins. Bumping that one dependency is most of the upgrade. Everything else is finding where the release changed something this repository uses, and the release's **upgrade ledger** says exactly that: one entry per breaking change, behaviour change, security fix, tooling change or new surface worth adopting, each with the search that finds it in your code.
+The kit reaches a repository through its catalog plugin, a pnpm config dependency that carries every `@effected/*` version, the Effect family's exact versions and the overrides that pin them on the kit's own edges. Bumping that one dependency is most of the upgrade. Everything else is finding where the release changed something this repository uses, and the release's **upgrade ledger** says exactly that: one entry per breaking change, behaviour change, security fix, tooling change or new surface worth adopting, each with the search that finds it in your code.
 
 ## This run is unattended
 
@@ -178,7 +181,7 @@ It lists outdated dependencies pinned directly in a manifest, not through `catal
 
 **Apply every `adopt` entry step 5 listed**, and every other place where a kit capability replaces a pattern this repository rolled by hand. Each entry names the pattern and what replaces it. Do not offer them and wait: make the change, build and test it, and move on. Hold one back only under the serious-issue rule.
 
-When this repository publishes a tool built on the kit (a package with a `bin`, a CLI or MCP server, a bundler or test plugin), check how its packages take the kit. A tool package that writes `catalog:effected` or a caret on an `@effected/*` dependency floats kit patches under its own version, and is the cause of the step-3 bridge in every repository that installs it. Pin those dependencies exactly; the `design-patterns` skill's carrier-closure reference has the rule, what it seals and the test that holds it. Libraries keep their carets and peers. When the repository uses `@savvy-web/silk`, run `pnpm savvy init --yes` after the last install and keep what it rewrites.
+When this repository publishes a tool built on the kit (a package with a `bin`, a CLI or MCP server, a bundler or test plugin), check how its packages take the kit. A tool package that writes `catalog:effected` or a caret on an `@effected/*` dependency floats kit patches under its own version, and is the cause of the step-3 bridge in every repository that installs it. Pin those dependencies exactly; the [design patterns](../effect-cli-and-mcp/references/design-patterns.md) page's carrier-closure reference has the rule, what it seals and the test that holds it. Libraries keep their carets and peers. When the repository uses `@savvy-web/silk`, run `pnpm savvy init --yes` after the last install and keep what it rewrites.
 
 ## Step 9: changesets
 

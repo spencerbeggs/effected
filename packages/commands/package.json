@@ -35,10 +35,10 @@
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/memfs": "workspace:*",
-		"@types/node": "catalog:effected:build",
+		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
-		"tsx": "catalog:effected:build",
-		"typescript": "catalog:effected:build"
+		"tsx": "catalog:effected",
+		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
 		"effect": "catalog:effected:peers"

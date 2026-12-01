@@ -14,13 +14,13 @@ Establish the shape and the slice size:
 
 - **A single-package library** — narrowed to a handful of modules in Phase 1.
 - **A monorepo** — **one package, three to six modules**. Cross-package extraction is a finding to file, not to land; see Phase 4.
-- **A GitHub Action on `@effected/*`** — the steps, the shared services, the layer wiring. Load `structuring-an-action`; misplaced logic is the dominant finding here, and the canonical shape tells you where it belongs.
+- **A GitHub Action on `@effected/*`** — the steps, the shared services, the layer wiring. Load the `actions` skill and read its structuring page; misplaced logic is the dominant finding here, and the canonical shape tells you where it belongs.
 
 ## Phase 1 — load the standards, then choose the slice
 
-Before reading source, load **`effect-v4-house-style`** (it settles where things belong and what the sanctioned shapes are) and **`effected-packages`** (before you propose extracting anything shared, check whether the kit already ships it — if it does, that is a different sweep's finding and belongs in a ticket).
+Before reading source, load the **`effect`** skill and read its house-style page (it settles where things belong and what the sanctioned shapes are) and **`effected-packages`** (before you propose extracting anything shared, check whether the kit already ships it — if it does, that is a different sweep's finding and belongs in a ticket).
 
-Load **`effect-v4-module-index`** if the simplification you have in mind is "core already does this", and **`effect-v4-services-layers`** if it turns on service or layer structure.
+Read the `effect` skill's **module-index** page if the simplification you have in mind is "core already does this", and its **services-and-layers** page if it turns on service or layer structure.
 
 Choose the slice by where complexity accretes:
 

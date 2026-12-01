@@ -60,7 +60,7 @@ One row per enabling surface not confirmed in the installed tree, plus any check
 | # | Claim to verify | Against | Status |
 | --- | --- | --- | --- |
 
-## Build order (hand off to designing-an-action from Phase 0)
+## Build order (the action-engineer agent runs the designing page from Phase 0)
 1. Freeze the contract in schema/inputs.ts and schema/outputs.ts; let the sync tests fail and fix them.
 2. Walking skeleton: domain schema, inputs, outputs, state, step contracts as succeeding stubs, program and entries, layers proof.
 3. Fill each step red/green/refactor in the order above.

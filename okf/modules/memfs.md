@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T16:06:36Z
+  at: 2026-11-30T21:59:30Z
 x-okfit-integrity:
   generated:
-    body: e83c7b0b2bc5e92a
+    body: 8380fde8b15a9b7b
 ---
 
 # @effected/memfs
@@ -895,10 +895,17 @@ authoritative list.
       utimes treat it as any non-directory.
     - Every content operation fails `errnoError(method, path, "ENXIO")`,
       tag `Unknown` by the node adapter's own mapping (ENXIO has no case
-      there): `open` with any flag (so `writeFile`), `readFile`,
+      there): `open` with any flag but an exclusive create (so
+      `writeFile`), `readFile`,
       `truncate`, `copyFile` from or onto it, and `copy` of it, alone or
       inside a copied directory (the transition is atomic, nothing
       commits). Nothing is read or written, so nothing is fabricated.
+    - An exclusive create (`wx`, through `open` or `writeFile`) onto it,
+      or onto a link to it, fails `EEXIST` (`AlreadyExists`) before any
+      `ENXIO`, as the host does: existence is checked first, so a FIFO is
+      never opened. Host-diffed in `integration/special.int.test.ts`; an
+      exclusive-create lock (`@effected/files`' `AtomicFile.update`) relies
+      on it to see the entry as taken.
     - The view's `lstat` answers kind `"special"` with `special` naming
       the type; `snapshot`/`paths` stay regular-files-only. The ports'
       stats and dirents gain `isCharacterDevice`/`isBlockDevice`/

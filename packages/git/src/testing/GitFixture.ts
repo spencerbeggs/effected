@@ -448,6 +448,15 @@ export interface GitSpawn {
 	 * (Linux and Windows builds with a runtime prefix), else `argv[0]` as it was run. So a `Git` member's own spawn
 	 * reads `git` on a host whose git reports no path (it was found on `PATH`), and a builtin git re-ran itself reads
 	 * as the absolute `.../git-core/git` it re-ran.
+	 *
+	 * @remarks
+	 * A bare name is recorded as it was run and never looked up on `PATH` here. The spawn itself did find it there:
+	 * the `Git` service runs `git` through core's `ChildProcessSpawner`, whose Node implementation calls
+	 * `child_process.spawn` without a shell, which searches the spawn environment's `PATH`. That lookup happens inside
+	 * the platform and is not reported back, and redoing it after the fact could name a different binary than the one
+	 * that ran (a `PATH` changed since, or a different `PATH` in the spawn's environment), so the recorder does not
+	 * try. To compare against a path, resolve the program yourself (`ToolDiscovery` in `@effected/commands`), or
+	 * compare `argv[0]`.
 	 */
 	readonly command: string;
 }

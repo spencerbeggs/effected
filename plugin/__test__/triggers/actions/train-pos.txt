@@ -1,0 +1,7 @@
+build a new GitHub Action on the effected kit
+read an action input with a default and validate it
+write a job summary table and a check run from my action
+cache the pnpm store across workflow runs in my action
+mint a GitHub App installation token in pre and revoke it in post
+paginate through all open PRs with the GitHub API in Effect
+publish the package to npm from CI with provenance

@@ -33,10 +33,10 @@
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",
 		"@effected/testing": "workspace:*",
-		"@types/node": "catalog:effected:build",
+		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"minimatch": "11.0.9",
-		"typescript": "catalog:effected:build"
+		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
 		"effect": "catalog:effected:peers"

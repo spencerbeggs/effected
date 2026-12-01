@@ -3,15 +3,17 @@
 // both land, and the lock is released on success, failure and interruption.
 
 import { assert, describe, it } from "@effect/vitest";
+import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Deferred, Effect, Fiber, FileSystem, Option } from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Option, PlatformError } from "effect";
 import { TestClock } from "effect/testing";
+import type { AtomicFileUpdateCreateOptions, AtomicFileUpdateExistingOptions } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/work/config.json";
 const LOCK = `${TARGET}.lock`;
 
-const seeded = (seed: Record<string, string>) => MemoryFileSystem.layerWithPath(seed);
+const seeded = (seed: MemoryFileSystemSeed) => MemoryFileSystem.layerWithPath(seed);
 
 /** A transform that yields to the scheduler and the real clock before answering, so two runs interleave. */
 const increment = (text: string) => Effect.sleep("5 millis").pipe(Effect.as(String(Number(text) + 1)));
@@ -211,6 +213,24 @@ describe("AtomicFile.update", () => {
 		}).pipe(Effect.provide(seeded({ "/work/other": "" }))),
 	);
 
+	it.effect("options built apart from the call select their overload through the named types", () =>
+		Effect.gen(function* () {
+			// Options bound to an unannotated const widen mayCreate to boolean, as does a value typed as the shared
+			// AtomicFileUpdateOptions, and match neither overload: the named types keep the literal.
+			const existing: AtomicFileUpdateExistingOptions = { lock: { timeout: "1 second" } };
+			const create: AtomicFileUpdateCreateOptions = { mayCreate: true };
+			yield* AtomicFile.update(TARGET, (text: string) => Effect.succeed(`${text}+`), existing);
+			yield* AtomicFile.update(
+				"/work/new.json",
+				(text: Option.Option<string>) => Effect.succeed(Option.getOrElse(text, () => "fresh")),
+				create,
+			);
+			const fs = yield* FileSystem.FileSystem;
+			assert.strictEqual(yield* fs.readFileString(TARGET), "0+");
+			assert.strictEqual(yield* fs.readFileString("/work/new.json"), "fresh");
+		}).pipe(Effect.provide(seeded({ [TARGET]: "0" }))),
+	);
+
 	it.effect("keeps a leading BOM through the transform", () =>
 		Effect.gen(function* () {
 			yield* AtomicFile.update(TARGET, (text) => Effect.succeed(text.replace("a", "b")));
@@ -228,10 +248,191 @@ describe("AtomicFile.update", () => {
 				confineTo: "/work",
 				lock: { path: "/elsewhere/config.lock" },
 			}).pipe(Effect.flip);
-			assert.strictEqual(error._tag, "PlatformError");
-			if (error._tag !== "PlatformError") return;
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
+			assert.strictEqual(error._tag, "AtomicFileStepError");
+			if (error._tag !== "AtomicFileStepError") return;
+			assert.strictEqual(error.operation, "lock");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason.module, "AtomicFile");
 			assert.isFalse(yield* fs.exists("/elsewhere/config.lock"));
 		}).pipe(Effect.provide(seeded({ [TARGET]: "0", "/elsewhere/keep": "" }))),
+	);
+});
+
+const denied = (method: string, path: string) =>
+	PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method, pathOrDescriptor: path });
+
+/** Run an update that is expected to fail, returning its error. */
+const failed = (options?: AtomicFileUpdateExistingOptions) =>
+	AtomicFile.update(TARGET, (text) => Effect.succeed(`${text}!`), options).pipe(Effect.flip);
+
+// A filesystem failure says which step it came from, and keeps the PlatformError whole as its cause.
+describe("AtomicFile.update failure steps", () => {
+	it.effect("a failure creating the lock is the lock step", () =>
+		Effect.gen(function* () {
+			const error = yield* failed();
+			assert.strictEqual(error._tag, "AtomicFileStepError");
+			if (error._tag !== "AtomicFileStepError") return;
+			assert.strictEqual(error.operation, "lock");
+			assert.strictEqual(error.path, TARGET);
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason.method, "writeFile");
+			assert.include(error.message, "lock failed");
+			const fs = yield* FileSystem.FileSystem;
+			assert.strictEqual(yield* fs.readFileString(TARGET), "0");
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(
+					{ [TARGET]: "0" },
+					{ faults: { writeFile: (path) => (path === LOCK ? Effect.fail(denied("writeFile", path)) : undefined) } },
+				),
+			),
+		),
+	);
+
+	it.effect("a failure reading the target is the read step, and the lock is released", () =>
+		Effect.gen(function* () {
+			const error = yield* failed();
+			assert.strictEqual(error._tag, "AtomicFileStepError");
+			if (error._tag !== "AtomicFileStepError") return;
+			assert.strictEqual(error.operation, "read");
+			assert.strictEqual(error.cause.reason.method, "readFile");
+			const fs = yield* FileSystem.FileSystem;
+			assert.isFalse(yield* fs.exists(LOCK));
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(
+					{ [TARGET]: "0" },
+					{ faults: { readFile: (path) => (path === TARGET ? Effect.fail(denied("readFile", path)) : undefined) } },
+				),
+			),
+		),
+	);
+
+	it.effect("a failure writing is the write step, leaves the file and removes the temp", () =>
+		Effect.gen(function* () {
+			const error = yield* failed();
+			assert.strictEqual(error._tag, "AtomicFileStepError");
+			if (error._tag !== "AtomicFileStepError") return;
+			assert.strictEqual(error.operation, "write");
+			assert.strictEqual(error.cause.reason.method, "rename");
+			const fs = yield* FileSystem.FileSystem;
+			assert.strictEqual(yield* fs.readFileString(TARGET), "0");
+			assert.isFalse(yield* fs.exists(LOCK));
+			assert.deepStrictEqual(
+				(yield* fs.readDirectory("/work")).filter((name) => name.endsWith(".tmp")),
+				[],
+			);
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(
+					{ [TARGET]: "0" },
+					{ faults: { rename: (_from, to) => (to === TARGET ? Effect.fail(denied("rename", to)) : undefined) } },
+				),
+			),
+		),
+	);
+
+	it.effect("the transform's own PlatformError is never wrapped", () =>
+		Effect.gen(function* () {
+			const own = denied("custom", "/elsewhere");
+			const error = yield* AtomicFile.update(TARGET, () => Effect.fail(own)).pipe(Effect.flip);
+			assert.strictEqual(error, own);
+		}).pipe(Effect.provide(seeded({ [TARGET]: "0" }))),
+	);
+});
+
+// A lock is a regular file. Any other entry at the lock path is no lock a writer will release, so it fails at once
+// with one answer instead of waiting out the timeout. These run under it.effect's TestClock, which never advances on
+// its own: an update that waited would hang here, not pass.
+describe("AtomicFile.update: an entry at the lock path that is not a lock file", () => {
+	const conflictEntry = (options?: AtomicFileUpdateExistingOptions) =>
+		Effect.gen(function* () {
+			const error = yield* failed(options);
+			assert.strictEqual(error._tag, "AtomicFileLockConflictError");
+			if (error._tag !== "AtomicFileLockConflictError") return undefined;
+			assert.strictEqual(error.path, TARGET);
+			assert.strictEqual(error.lock, LOCK);
+			const fs = yield* FileSystem.FileSystem;
+			assert.strictEqual(yield* fs.readFileString(TARGET), "0");
+			return error.entry;
+		});
+
+	it.effect("a directory fails at once and is left in place", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* conflictEntry(), "Directory");
+			const fs = yield* FileSystem.FileSystem;
+			assert.strictEqual((yield* fs.stat(LOCK)).type, "Directory");
+		}).pipe(Effect.provide(seeded({ [TARGET]: "0", [LOCK]: MemoryFileSystem.directory() }))),
+	);
+
+	it.effect("a directory gets the same answer under confineTo", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* conflictEntry({ confineTo: "/work" }), "Directory");
+		}).pipe(Effect.provide(seeded({ [TARGET]: "0", [LOCK]: MemoryFileSystem.directory() }))),
+	);
+
+	it.effect("a symbolic link fails at once, its destination untouched", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* conflictEntry(), "SymbolicLink");
+			const fs = yield* FileSystem.FileSystem;
+			assert.strictEqual(yield* fs.readFileString("/work/elsewhere"), "keep");
+		}).pipe(
+			Effect.provide(
+				seeded({ [TARGET]: "0", "/work/elsewhere": "keep", [LOCK]: MemoryFileSystem.symlink("/work/elsewhere") }),
+			),
+		),
+	);
+
+	it.effect("a dangling symbolic link fails at once and creates nothing at its destination", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* conflictEntry(), "SymbolicLink");
+			const fs = yield* FileSystem.FileSystem;
+			assert.isFalse(yield* fs.exists("/work/missing"));
+		}).pipe(Effect.provide(seeded({ [TARGET]: "0", [LOCK]: MemoryFileSystem.symlink("/work/missing") }))),
+	);
+
+	it.effect("a symbolic link gets the same answer under confineTo, not a confinement refusal", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* conflictEntry({ confineTo: "/work" }), "SymbolicLink");
+		}).pipe(
+			Effect.provide(
+				seeded({ [TARGET]: "0", "/work/elsewhere": "keep", [LOCK]: MemoryFileSystem.symlink("/work/elsewhere") }),
+			),
+		),
+	);
+
+	it.effect("any other kind of entry (a FIFO, a socket, a device) fails at once, named by its type", () =>
+		Effect.gen(function* () {
+			for (const entry of ["FIFO", "Socket", "CharacterDevice", "BlockDevice"] as const) {
+				const found = yield* conflictEntry().pipe(
+					Effect.provide(seeded({ [TARGET]: "0", [LOCK]: MemoryFileSystem.special(entry) })),
+				);
+				assert.strictEqual(found, entry);
+			}
+		}),
+	);
+
+	it.effect("a lock released between the create and the lstat is retried and taken", () =>
+		Effect.gen(function* () {
+			// The retry waits one interval on the TestClock.
+			const fiber = yield* AtomicFile.update(TARGET, (text) => Effect.succeed(`${text}!`)).pipe(Effect.forkChild);
+			yield* TestClock.adjust("100 millis");
+			yield* Fiber.join(fiber);
+			const fs = yield* FileSystem.FileSystem;
+			assert.strictEqual(yield* fs.readFileString(TARGET), "0!");
+			assert.isFalse(yield* fs.exists(LOCK));
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(
+					{ [TARGET]: "0", [LOCK]: "" },
+					{
+						// The holder releases just as the waiter looks: the lstat finds nothing.
+						faults: (base) => ({
+							lstat: (path) => (path === LOCK ? Effect.andThen(base.remove(path), base.lstat(path)) : undefined),
+						}),
+					},
+				),
+			),
+		),
 	);
 });

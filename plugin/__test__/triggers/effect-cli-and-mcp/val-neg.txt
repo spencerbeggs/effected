@@ -1,0 +1,3 @@
+design the Schema for my CLI's config file
+which @effected package reads tsconfig.json
+use the effected MCP server's schema_check tool to check my schemas

@@ -64,7 +64,8 @@ export class TomlFormattingOptions extends Schema.Class<TomlFormattingOptions>("
 
 /**
  * Options for `TomlFormat.insertTable`: where the new table goes when the
- * default placement is not wanted, and the newline its lines use.
+ * default placement is not wanted, which table a touching comment run
+ * belongs to, and the newline its lines use.
  *
  * @remarks
  * `after` names an existing table by its key path (`["a", "b"]` for
@@ -73,10 +74,20 @@ export class TomlFormattingOptions extends Schema.Class<TomlFormattingOptions>("
  * placement. `newline` overrides the document's dominant newline for the
  * inserted lines, as {@link TomlFormattingOptions}' does for `modify`.
  *
+ * `comments` decides one ambiguous case: a run of comment lines directly
+ * under the anchor table's last line that runs straight into the next
+ * header, with no blank line on either side. `"next"` (the default) reads
+ * it as the next table's leading comment, so it stays above that table and
+ * the new table goes before it. `"anchor"` reads it as the anchor table's
+ * trailing comment, so the new table goes after it. A run ended by a blank
+ * line or the end of the document belongs to the anchor table under
+ * either value, and a run after a blank line belongs to what follows it.
+ *
  * @public
  */
 export class TomlInsertTableOptions extends Schema.Class<TomlInsertTableOptions>("TomlInsertTableOptions")({
 	after: Schema.optionalKey(Schema.Array(Schema.String)),
+	comments: Schema.optionalKey(Schema.Literals(["next", "anchor"])),
 	newline: Schema.optionalKey(Schema.Literals(["\n", "\r\n"])),
 }) {}
 
@@ -809,10 +820,11 @@ const groupEnd = (
  * Extend `anchor` (a line start, or the end of text) over the comment lines
  * attached to the content before it. A run of comment-only lines directly
  * after the content is attached when a blank line or the end of the document
- * ends it; a run that runs straight into the next header belongs to that
- * header, so the anchor stays put.
+ * ends it. A run that runs straight into the next header belongs to that
+ * header under `"next"`, so the anchor stays put, and to the content before
+ * it under `"anchor"`.
  */
-const attachedCommentsEnd = (source: string, anchor: number): number => {
+const attachedCommentsEnd = (source: string, anchor: number, comments: "next" | "anchor"): number => {
 	let pos = anchor;
 	while (pos < source.length) {
 		const first = scanWs(source, pos, source.length);
@@ -824,7 +836,7 @@ const attachedCommentsEnd = (source: string, anchor: number): number => {
 			return pos;
 		}
 		if (code !== HASH) {
-			return anchor;
+			return comments === "anchor" ? pos : anchor;
 		}
 		const lf = source.indexOf("\n", first);
 		pos = lf === -1 ? source.length : lf + 1;
@@ -955,6 +967,7 @@ const insertTableEdit = (
 	path: ReadonlyArray<string>,
 	entries: Readonly<Record<string, unknown>>,
 	after: ReadonlyArray<string> | undefined,
+	comments: "next" | "anchor",
 	nl: "\n" | "\r\n",
 	root: ResTable,
 	sections: ReadonlyArray<Section>,
@@ -988,7 +1001,9 @@ const insertTableEdit = (
 		}
 	}
 	const pos =
-		anchorSection === undefined ? source.length : attachedCommentsEnd(source, sections[anchorSection].insertAfter ?? 0);
+		anchorSection === undefined
+			? source.length
+			: attachedCommentsEnd(source, sections[anchorSection].insertAfter ?? 0, comments);
 	const lead = pos === 0 ? "" : source.charCodeAt(pos - 1) !== LF ? nl + nl : blankLineBefore(source, pos) ? "" : nl;
 	const next = scanWs(source, pos, source.length);
 	const trail = next >= source.length || source.charCodeAt(next) === LF || source.charCodeAt(next) === CR ? "" : nl;
@@ -1280,8 +1295,10 @@ export class TomlFormat {
 	 * section's attached trailing comments — a run of comment lines right
 	 * after its last line, ended by a blank line or the end of the document;
 	 * a run that runs straight into the next header belongs to that header and
-	 * stays below the new table — with one blank line each side, adding none
-	 * where one is already there and none at the start of an empty document.
+	 * stays below the new table, unless `options.comments` is `"anchor"`,
+	 * which attaches it to the anchor section so the new table goes after it
+	 * — with one blank line each side, adding none where one is already there
+	 * and none at the start of an empty document.
 	 *
 	 * Missing parents are fine: a header creates them. An implicitly created
 	 * table (one only a longer header mentions) may be defined, as long as
@@ -1291,7 +1308,9 @@ export class TomlFormat {
 	 * @param path - The new table's key path: `["a", "b"]` writes `[a.b]`.
 	 * @param entries - The table's contents, as a plain object.
 	 * @param options - Optional {@link TomlInsertTableOptions}: `after` to name
-	 *   the table to follow, `newline` to override the inherited newline.
+	 *   the table to follow, `comments` to attach a comment run that touches
+	 *   the next header to the table above it, `newline` to override the
+	 *   inherited newline.
 	 * @returns A `Result` succeeding with the one edit to apply (via
 	 *   `TomlEdit.applyAll`), or failing with {@link TomlParseError} when the
 	 *   source does not parse, or {@link TomlModificationError} when the table
@@ -1351,7 +1370,7 @@ export class TomlFormat {
 		const nl = options?.newline ?? dominantNewline(text);
 		let raw: RawEdit;
 		try {
-			raw = insertTableEdit(text, path, entries, after, nl, root, sections);
+			raw = insertTableEdit(text, path, entries, after, options?.comments ?? "next", nl, root, sections);
 		} catch (defect) {
 			return Result.fail(toModificationError(text, defect));
 		}

@@ -12,6 +12,10 @@ export const TOML_LEX_ERROR_CODES = [
 	"ControlCharacterInComment",
 	"InvalidCharacter",
 	"BareCarriageReturn",
+	// A raw unpaired UTF-16 surrogate in the source string. Shared with
+	// TOML_STRINGIFY_ERROR_CODES: TOML text holds Unicode scalar values only,
+	// so the read side refuses the code unit the write side refuses.
+	"LoneSurrogate",
 ] as const;
 
 export const TOML_PARSE_ERROR_CODES = [

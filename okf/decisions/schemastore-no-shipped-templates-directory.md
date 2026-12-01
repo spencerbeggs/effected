@@ -8,10 +8,10 @@ sources:
     resource: ../../packages/schemastore/package.json
 generated:
   by: "claude-code/opus-5"
-  at: 2026-11-05T06:55:47Z
+  at: 2026-11-30T23:32:47Z
 x-okfit-integrity:
   generated:
-    body: 9c6831557305973e
+    body: edcebc6ef8970417
   verified:
     by: human:spencer
     at: 2026-11-05T14:25:52Z
@@ -36,7 +36,7 @@ carrying a canonical version of that script was considered.
 The package ships no `templates/` directory. The bundler publishes
 emitted `src`, `LICENSE` and `README` only. The canonical
 schema-generator script a consumer repository copies lives in the
-`actions-inputs-outputs` skill reference and in the `github-action-template`
+`actions` skill's inputs-and-outputs reference and in the `github-action-template`
 repository, not as a package artifact.
 
 ## Alternatives rejected

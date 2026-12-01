@@ -6,9 +6,11 @@
 // any depth, through stringify, the schema codec, modify and insertTable.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Result, Schema } from "effect";
-import { Toml, TomlStringifyError } from "../src/Toml.js";
+import { Effect, Result, Schema, Stream } from "effect";
+import { Toml, TomlParseError, TomlStringifyError } from "../src/Toml.js";
+import { TomlDocument } from "../src/TomlDocument.js";
 import { TomlFormat, TomlModificationError } from "../src/TomlFormat.js";
+import { TomlVisitor } from "../src/TomlVisitor.js";
 
 const HIGH = "\ud83d";
 const LOW = "\ude00";
@@ -108,5 +110,71 @@ describe("lone surrogates", () => {
 				}
 			}),
 		);
+	});
+
+	// The read side: TOML text holds scalar values only, so a source string
+	// with an unpaired surrogate is refused with the same code the write side
+	// uses, at the code unit's offset. No UTF-8 decode produces one, so it
+	// only reaches the parser from a string built in memory.
+	describe("parse", () => {
+		const parseCode = (text: string): string | undefined => {
+			const result = Toml.parseResult(text);
+			return Result.isFailure(result) ? result.failure.diagnostics[0]?.code : undefined;
+		};
+
+		it("refuses a lone high or low surrogate in a string, a comment and a quoted key", () => {
+			assert.strictEqual(parseCode(`s = "a${HIGH}b"\n`), "LoneSurrogate");
+			assert.strictEqual(parseCode(`s = 'a${LOW}b'\n`), "LoneSurrogate");
+			assert.strictEqual(parseCode(`s = """\n${HIGH}"""\n`), "LoneSurrogate");
+			assert.strictEqual(parseCode(`# note ${LOW}\ns = 1\n`), "LoneSurrogate");
+			assert.strictEqual(parseCode(`"k${HIGH}" = 1\n`), "LoneSurrogate");
+			assert.strictEqual(parseCode(`s = "${LOW}${HIGH}"\n`), "LoneSurrogate");
+		});
+
+		it("accepts a well-formed surrogate pair, and it round-trips", () => {
+			const text = `s = "${HIGH}${LOW}"\n`;
+			assert.deepStrictEqual(Toml.parseResult(text), Result.succeed({ s: `${HIGH}${LOW}` }));
+			assert.deepStrictEqual(Toml.stringifyResult({ s: `${HIGH}${LOW}` }), Result.succeed(text));
+		});
+
+		it("positions the diagnostic on the unpaired code unit, after a valid pair", () => {
+			const result = Toml.parseResult(`a = "${HIGH}${LOW}"\nb = "x${HIGH}"\n`);
+			assert.isTrue(Result.isFailure(result));
+			if (Result.isFailure(result)) {
+				const diagnostic = result.failure.diagnostics[0];
+				assert.strictEqual(diagnostic?.code, "LoneSurrogate");
+				assert.strictEqual(diagnostic?.offset, 15);
+				assert.strictEqual(diagnostic?.length, 1);
+				assert.strictEqual(diagnostic?.line, 1);
+				assert.include(result.failure.message, "U+D83D");
+			}
+		});
+
+		it("reports whichever of a lone surrogate and U+FFFD comes first", () => {
+			assert.strictEqual(parseCode(`a = "${HIGH}"\nb = "\uFFFD"\n`), "LoneSurrogate");
+			assert.strictEqual(parseCode(`a = "\uFFFD"\nb = "${HIGH}"\n`), "InvalidUtf8");
+		});
+
+		it.effect("every read entry point refuses it as a TomlParseError", () =>
+			Effect.gen(function* () {
+				const text = `s = "${HIGH}"\n`;
+				const parsed = yield* Effect.flip(Toml.parse(text));
+				assert.instanceOf(parsed, TomlParseError);
+				const document = yield* Effect.flip(TomlDocument.parse(text));
+				assert.strictEqual(document.diagnostics[0]?.code, "LoneSurrogate");
+				const visited = yield* Effect.flip(Stream.runDrain(TomlVisitor.visit(text)));
+				assert.strictEqual(visited.diagnostics[0]?.code, "LoneSurrogate");
+				const decoded = yield* Effect.flip(Schema.decodeUnknownEffect(Toml.TomlFromString)(text));
+				assert.strictEqual(decoded._tag, "SchemaError");
+				const modified = yield* Effect.flip(TomlFormat.modify(text, ["s"], "ok"));
+				assert.instanceOf(modified, TomlParseError);
+				const insertion = yield* Effect.flip(TomlFormat.insertTable(text, ["t"], { k: 1 }));
+				assert.instanceOf(insertion, TomlParseError);
+			}),
+		);
+
+		it("format stays total: it returns no edits for a refused document", () => {
+			assert.deepStrictEqual(TomlFormat.format(`s  =  "${HIGH}"\n`), []);
+		});
 	});
 });

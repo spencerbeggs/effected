@@ -1,6 +1,6 @@
 # @effected/kit
 
-Pattern: `design-patterns`.
+Pattern: [design patterns](../../effect-cli-and-mcp/references/design-patterns.md).
 
 Platform-free primitives shared by every front end of an Effect v4 tool: carrier
 distribution identity, a remediation shape, never-throwing error text, launch-context resolution, a
@@ -210,7 +210,7 @@ Where the positionals exist decides where `projectDir` is called:
 
 - **An MCP server** has no command parser, so it resolves once in `main.ts`,
   from `process.argv.slice(2)` with every flag filtered out, or from an env
-  var alone with `argv: []` — `effect-v4-mcp`'s `server-wiring.md`, "Project
+  var alone with `argv: []` — [MCP servers](../../effect-cli-and-mcp/references/mcp.md)'s `server-wiring.md`, "Project
   directory", has the runnable shape.
 - **A CLI on `effect/cli`** has no parsed positionals in `main.ts`:
   `Command.run` reads the raw arguments from the platform `Stdio` and parses

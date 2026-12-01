@@ -1,0 +1,5 @@
+Is Either still a thing in effect 4? I want a success-or-failure value
+check whether Stream.groupByKey exists in the version we have installed before I use it
+harden our TOML lexer against deeply nested input that blows the stack
+read a JSON-string env var with Config into a typed object
+which core module handles subprocesses in effect v4?

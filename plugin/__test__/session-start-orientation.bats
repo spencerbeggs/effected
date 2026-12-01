@@ -12,7 +12,7 @@
 #   - each host's response shape (nested hookSpecificOutput on Claude Code, a
 #     flat additionalContext on Copilot), exactly one JSON object per run;
 #   - the briefing itself, byte-identical on both hosts but for each build's
-#     root, naming every skill and agent on disk, with the do-not-guess block,
+#     root, naming every agent on disk and the user-only skills, with the do-not-guess block,
 #     no v3 migration framing, and a lookup ritual whose map paths resolve in
 #     the build that ran it;
 #   - the vendored-source posture for every branch, against the SESSION's
@@ -169,23 +169,32 @@ _project() {
 
 # --- the briefing's content -------------------------------------------------
 
-@test "the briefing names every skill on disk, on both hosts" {
-	local host skill_dir skill found on_disk
-	on_disk="$(find "$PLUGIN_DIR/skills" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+@test "the briefing lists no router skill and names both user-only skills, on both hosts" {
+	# Every model-invocable description fits the listing budget, so the briefing
+	# no longer lists skills to make up for dropped descriptions. A user-only
+	# skill is not in the listing, so the briefing names it by its command.
+	local host skill_dir skill routers=0 user_only=0
 	for host in $HOSTS; do
 		_brief "$host" "$REPO_ROOT"
-		found=0
 		for skill_dir in "$PLUGIN_DIR"/skills/*/; do
 			skill="$(basename "$skill_dir")"
-			grep -qF -- "- $skill" <<<"$ctx" || {
-				echo "$host: missing skill bullet: $skill" >&2
-				return 1
-			}
-			found=$((found + 1))
+			if grep -qx "disable-model-invocation: true" "$skill_dir/SKILL.md"; then
+				grep -qF -- "/effected:$skill" <<<"$ctx" || {
+					echo "$host: user-only skill not named: $skill" >&2
+					return 1
+				}
+				user_only=$((user_only + 1))
+			else
+				! grep -qE -- "^- $skill( |$)" <<<"$ctx" || {
+					echo "$host: router skill listed as a bullet: $skill" >&2
+					return 1
+				}
+				routers=$((routers + 1))
+			fi
 		done
-		# Derived from the tree, never a hand-kept floor, and never vacuous.
-		[ "$found" -eq "$on_disk" ] && [ "$on_disk" -gt 0 ]
 	done
+	# Never vacuous: both kinds exist on disk.
+	[ "$routers" -gt 0 ] && [ "$user_only" -gt 0 ]
 }
 
 @test "the briefing names every agent on disk, on both hosts" {
@@ -243,8 +252,8 @@ _project() {
 		}
 		[ -f "$constructs/glob.md" ]
 		grep -qF -- "$root/skills/effected-packages/references/<package>.md" <<<"$ctx"
-		grep -qF -- "$root/skills/effect-v4-module-index/SKILL.md" <<<"$ctx"
-		grep -qF "## Routing by task" "$root/skills/effect-v4-module-index/SKILL.md"
+		grep -qF -- "$root/skills/effect/references/module-index.md" <<<"$ctx"
+		grep -qF "## Routing by task" "$root/skills/effect/references/module-index.md"
 		# The stop condition and the checkable output: name the construct.
 		grep -qF "Say which construct you will use" <<<"$ctx"
 	done

@@ -1,0 +1,4 @@
+verify a Stripe webhook signature in an Effect worker
+choosing dependencies for a new Effect v4 library that reads config files
+where does @effected/commands' ScriptedSpawner come from and what does it need
+XDG config directory for my app

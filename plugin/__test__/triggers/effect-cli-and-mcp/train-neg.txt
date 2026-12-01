@@ -1,0 +1,5 @@
+parse command-line arguments in a bash script
+run git status from my Effect program and parse the output
+build the package with effected package build
+write tests for my Effect service
+set up a GitHub Action entry point with Action.run

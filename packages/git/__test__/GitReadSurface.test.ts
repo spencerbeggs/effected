@@ -132,15 +132,33 @@ describe("SparseCheckoutState.canonicalCone", () => {
 		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["p/q/r", "p", "p-q"]), ["p", "p-q"]);
 	});
 
-	it("trims only the trailing run of slashes, keeping inner ones, however long the runs", () => {
+	it("collapses every run of slashes, inner and trailing, however long the runs", () => {
 		// The shape a `/\/+$/` replacement retries quadratically on: a long run of slashes a non-slash ends.
 		const run = "/".repeat(50_000);
 		assert.deepStrictEqual(SparseCheckoutState.canonicalCone([`a${run}b${run}`, `c${run}`, "d", run]), [
-			`a${run}b`,
+			"a/b",
 			"c",
 			"d",
 		]);
-		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["a//b///"]), ["a//b"]);
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["a//b///"]), ["a/b"]);
+	});
+
+	it("normalizes each entry as git normalizes a cone directory, so two spellings of one cone compare equal", () => {
+		// Probed against git 2.56: `set --cone b//c`, `./b/c`, `b/./c`, ` b/x/../c ` and (under --skip-checks) `/b/c`
+		// all list `b/c`; `b/../x` lists `x`.
+		for (const spelling of ["b//c", "/b/c", "//b/c", "./b/c/", "b/./c", "b/x/../c", " b/c \t", "b/c\r\n"]) {
+			assert.deepStrictEqual(SparseCheckoutState.canonicalCone([spelling]), ["b/c"], spelling);
+		}
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["b/../x"]), ["x"]);
+		// git's isspace leaves \v and \f alone, so they stay part of the name.
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["\vb"]), ["\vb"]);
+		// Collapsing happens before the inside-another check: `/a//b` is inside `a`.
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["a", "/a//b", "a/./c"]), ["a"]);
+	});
+
+	it("drops an entry whose `..` climbs above the root, which git refuses outright", () => {
+		// Probed: `sparse-checkout set --cone ../x` dies "could not normalize path ../x".
+		assert.deepStrictEqual(SparseCheckoutState.canonicalCone(["../x", "a/../..", "a/..", "ok"]), ["ok"]);
 	});
 
 	it("a desired list compares equal to the listed state when the selection is unchanged", () => {

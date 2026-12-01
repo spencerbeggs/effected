@@ -44,8 +44,14 @@ construct-index bats suites.
   `<!-- pluginfinity:only <host> -->` blocks, or a per-target override in
   `pluginfinity.config.ts`. The `pluginfinity` skill (companion plugin
   `pluginfinity@spencerbeggs`) documents all three and every build finding.
-- **Use relative links** between skill files; `pluginfinity://` links are
-  refused for now.
+- **Use relative links** between skill files. An agent body links a skill's
+  page with a `pluginfinity://skill/<skill>/<path>` link, which each build
+  spells for its host. `scripts/check-skill-links.mjs` checks every relative
+  link and anchor, which the build does not.
+- **A router names every page.** After you add, move or reword the Load-when
+  line of a page in `effect` or `actions`, regenerate its index with
+  `node scripts/generate-reference-index.mjs <skill>`; `skill-structure.bats`
+  fails until you do.
 - **Frontmatter values are YAML.** On a one-line unquoted value, a colon
   followed by a space ends it (`pluginfinity build` fails) and a space
   followed by `#` silently truncates it. Put any value containing either in a

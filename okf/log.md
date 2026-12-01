@@ -1,5 +1,32 @@
 # Log
 
+## 2026-12-01
+
+* Updated The plugin's skills are six routers over topic pages
+* Updated Advance the effect pin
+* Updated Companion package
+* Updated Keep the tree resolved to one effect copy
+* Added The Effect family is a locked family of exact versions with overrides scoped to the kit
+* Updated The catalog:sync / catalog:check CLI
+* Updated The effect catalog holds the Effect family to one minor with tilde ranges
+* Updated The effect family is pinned graph-wide by overrides derived from the catalog
+* Updated The effected catalog literal
+* Updated The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain
+* Updated The plugin declares one catalog, effected, and locks only the Effect family by member pattern
+* Updated effected
+* Updated pnpm peers check is expected to report exactly one occupant
+* Updated pnpm-plugin-effected
+* Updated workspace
+* Updated @effected/plugin
+* Updated Consumers see one catalog, effected, folded by the plugin's hook from split declarations
+* Updated Every package carries the same manifest shape and file set
+* Updated Only @effected/bundler imports typescript, and only it and the tool's packages peer it
+* Updated Peer-dependency discipline
+* Added The build chain is folded into the effected catalog, so a consumer sees one catalog
+* Updated The typechecker: tsc, not tsgo
+* Updated catalog:build is missing from pnpm-workspace.yaml because it is injected
+* Updated scratchpad
+
 ## 2026-11-30
 
 * Updated A second published entrypoint is a measured cost, not a convenience
@@ -14,6 +41,21 @@
 * Updated @effected/files
 * Updated effected.toml: the build config's tables, defaults and discovery
 * Updated toml
+* Updated @effected/kit
+* Updated @effected/memfs
+* Updated Build a GitHub Action repository to the kit's canonical shape
+* Updated Input-hardening standards
+* Updated @effected/schemastore
+* Updated @effected/workspaces/testing: the repo-shape checks
+* Updated A plugin skill is a router over topic pages
+* Updated Carrier-only bins are recommended; shared bins are a supported choice
+* Updated D6: CLI and MCP knowledge stays in separate skills, linked from design-patterns
+* Updated No shipped templates/ directory
+* Updated The effected schema commands: build, check and validate
+* Added The plugin's skills are six routers over topic pages
+* Updated The schemastore commands live in the effected tool, and the companion package is removed
+* Updated ai-plugin
+* Updated github-actions
 
 ## 2026-11-29
 

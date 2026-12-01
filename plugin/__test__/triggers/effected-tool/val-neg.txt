@@ -1,0 +1,3 @@
+set up tsdown for a new library outside this kit
+upgrade this repository to the new kit release
+my CLI's --version output is wrong

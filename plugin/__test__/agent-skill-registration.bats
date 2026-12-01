@@ -5,7 +5,7 @@
 # This exists because a presence check cannot catch a key in the wrong array.
 # The sibling roster test asserts the SessionStart briefing mentions every
 # skill; a skill listed under `tools:` instead of `skills:` would satisfy that
-# test while never being preloaded by the agent. `grep -q effect-v4-cli` is
+# test while never being preloaded by the agent. `grep -q effect-testing` is
 # true in both worlds. The assertion has to discriminate the KEY, so these
 # tests extract the `skills:` block specifically and search only inside it.
 
@@ -49,82 +49,67 @@ _tools_block() {
 	done
 }
 
-@test "effect-v4-cli is registered under skills, in both Effect agents" {
+@test "both Effect agents send a front-end task to the effect-cli-and-mcp skill" {
+	# The CLI, MCP and carrier pages sit behind one router that neither agent
+	# preloads: the body must name it, so a CLI or MCP dispatch loads it first.
 	for agent in effect-developer effect-reviewer; do
-		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effect-v4-cli" || {
-			echo "agent $agent does not list effect-v4-cli under skills:" >&2
+		grep -qF '`effect-cli-and-mcp` skill' "$AGENTS/$agent.md" || {
+			echo "agent $agent never names the effect-cli-and-mcp skill" >&2
 			return 1
 		}
 	done
 }
 
-@test "design-patterns is registered under skills, in both Effect agents" {
-	for agent in effect-developer effect-reviewer; do
-		_skills_block "$AGENTS/$agent.md" | grep -qx -- "design-patterns" || {
-			echo "agent $agent does not list design-patterns under skills:" >&2
-			return 1
-		}
-	done
-}
-
-@test "effect-v4-mcp is registered under skills, in both Effect agents" {
-	# An agent dispatched to build or review an MCP server must arrive with the
-	# MCP skill preloaded; a mention anywhere else in the file does not preload it.
-	for agent in effect-developer effect-reviewer; do
-		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effect-v4-mcp" || {
-			echo "agent $agent does not list effect-v4-mcp under skills:" >&2
-			return 1
-		}
-	done
-}
-
-@test "effect-v4-testing is registered under skills, in both Effect agents" {
+@test "effect-testing is registered under skills, in both Effect agents" {
 	# The developer is told to prefer writing the test first, and a consumer may
 	# adopt with that agent alone; the testing skill's false-green catalogue has
 	# to arrive preloaded, not one Skill call away.
 	for agent in effect-developer effect-reviewer; do
-		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effect-v4-testing" || {
-			echo "agent $agent does not list effect-v4-testing under skills:" >&2
+		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effect-testing" || {
+			echo "agent $agent does not list effect-testing under skills:" >&2
 			return 1
 		}
 	done
 }
 
-@test "designing-an-action is registered under skills, in action-engineer" {
-	# Pins the fix for the round-2 audit finding: action-engineer had no path,
-	# preloaded or on-demand, to the one skill that sequences a whole action
-	# build. A future edit that silently drops it from frontmatter must fail
-	# here instead of round-tripping that audit.
-	_skills_block "$AGENTS/action-engineer.md" | grep -qx -- "designing-an-action" || {
-		echo "agent action-engineer does not list designing-an-action under skills:" >&2
+@test "action-engineer preloads the actions router and names its three starting pages" {
+	# The whole actions territory sits behind one router, so the preload is the
+	# router and the body names the pages most tasks start from.
+	_skills_block "$AGENTS/action-engineer.md" | grep -qx -- "actions" || {
+		echo "agent action-engineer does not list actions under skills:" >&2
 		return 1
 	}
-}
-
-@test "all fifteen Actions skills are registered under skills, in action-engineer" {
-	# Pins the forward decision in the skills-rewrite spec: the whole Actions
-	# suite is preloaded, not a core plus an on-demand tail. A future edit that
-	# drops one of the four skills the split used to defer on demand
-	# (actions-cache-and-artifacts, supply-chain-attestation,
-	# running-commands-and-tools, release-and-publish), or drops the net-new
-	# structuring-an-action, must fail here. bootstrapping-an-action joined so
-	# the agent can be dispatched by it with the interview's plan in hand.
-	local expected="building-a-github-action designing-an-action structuring-an-action bootstrapping-an-action actions-runtime actions-inputs-outputs actions-reporting actions-state-and-secrets actions-cache-and-artifacts github-api github-app-tokens running-commands-and-tools release-and-publish supply-chain-attestation testing-actions"
-	for skill in $expected; do
-		_skills_block "$AGENTS/action-engineer.md" | grep -qx -- "$skill" || {
-			echo "agent action-engineer does not list $skill under skills:" >&2
+	for page in capabilities.md designing.md structuring.md; do
+		grep -qF "skill/actions/references/$page" "$AGENTS/action-engineer.md" || {
+			echo "agent action-engineer does not send the reader to $page" >&2
 			return 1
 		}
 	done
 }
 
-@test "the build and TSDoc skills are registered under skills, in tsdoc-fixer" {
-	# The fixer's contract is "follow the skills exactly": the release-tag policy,
-	# the _base and {@link} rules, and the issues.json read order must all arrive
-	# preloaded, not one Skill call away.
-	for skill in authoring-tsdoc effect-api-extractor-bases building-a-package; do
-		_skills_block "$AGENTS/tsdoc-fixer.md" | grep -qx -- "$skill" || {
-			echo "agent tsdoc-fixer does not list $skill under skills:" >&2
+@test "bootstrapping-an-action is user-only and preloaded by no agent" {
+	# A user-only skill cannot be preloaded on Claude Code, and the interview has
+	# side effects, so it is the user's to start.
+	grep -qx "disable-model-invocation: true" "$PLUGIN_ROOT/skills/bootstrapping-an-action/SKILL.md"
+	for agent in effect-developer effect-reviewer action-engineer tsdoc-fixer; do
+		! _skills_block "$AGENTS/$agent.md" | grep -qx -- "bootstrapping-an-action" || {
+			echo "agent $agent preloads the user-only bootstrapping-an-action" >&2
+			return 1
+		}
+	done
+}
+
+@test "tsdoc-fixer preloads the effected-tool router" {
+	# The fixer's contract is "follow the pages exactly": the release-tag policy,
+	# the _base and {@link} rules, and the issues.json read order live behind the
+	# effected-tool router, which must arrive preloaded, not one Skill call away.
+	_skills_block "$AGENTS/tsdoc-fixer.md" | grep -qx -- "effected-tool" || {
+		echo "agent tsdoc-fixer does not list effected-tool under skills:" >&2
+		return 1
+	}
+	for page in tsdoc.md api-extractor-bases.md building-a-package/reading-issues.md; do
+		grep -qF "skill/effected-tool/references/$page" "$AGENTS/tsdoc-fixer.md" || {
+			echo "agent tsdoc-fixer does not send the reader to $page" >&2
 			return 1
 		}
 	done
@@ -167,15 +152,21 @@ _tools_block() {
 	}
 }
 
-@test "the three code-writing agents preload both maps and the source ladder" {
+@test "the three code-writing agents reach both maps and the source ladder" {
 	# The maps are what stop a hand-rolled helper: core's module index, the
 	# kit's package index with its construct index, and the evidence ladder.
-	# Every other preload is territory; these three are the lookup itself.
-	local agent skill
+	# The kit's index is preloaded by all three. Core's map and the ladder are
+	# pages of the effect router: preloaded with it, or linked from the body.
+	local agent page
 	for agent in effect-developer effect-reviewer action-engineer; do
-		for skill in effect-v4-module-index effected-packages effect-v4-source-lookup; do
-			_skills_block "$AGENTS/$agent.md" | grep -qx -- "$skill" || {
-				echo "agent $agent does not list $skill under skills:" >&2
+		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effected-packages" || {
+			echo "agent $agent does not list effected-packages under skills:" >&2
+			return 1
+		}
+		_skills_block "$AGENTS/$agent.md" | grep -qx -- "effect" && continue
+		for page in module-index.md source-lookup.md; do
+			grep -qF "skill/effect/references/$page" "$AGENTS/$agent.md" || {
+				echo "agent $agent neither preloads effect nor links its $page" >&2
 				return 1
 			}
 		done
@@ -199,18 +190,20 @@ _tools_block() {
 	done
 }
 
-@test "every Copilot agent build tells the agent to read its skills first" {
-	# Copilot preloads nothing; the source's copilot host block is the only
-	# thing that makes the agent read the maps before it acts.
+@test "every agent build, on both hosts, tells the agent to read its skills when they are missing" {
+	# A preload happens only for a subagent: on Claude Code an agent started as a
+	# session's main agent gets none. One unconditional line covers both hosts.
 	local agent built
 	for agent in effect-developer effect-reviewer action-engineer tsdoc-fixer; do
-		built="$PLUGIN_ROOT/builds/copilot/com.github.copilot/agents/$agent.agent.md"
-		grep -qF "This host does not preload skills" "$built" || {
-			echo "copilot $agent has no read-first instruction" >&2
-			return 1
-		}
-		! grep -qF "This host does not preload skills" "$PLUGIN_ROOT/builds/claude/agents/$agent.md" || {
-			echo "claude $agent carries the copilot-only read-first block" >&2
+		for built in "$PLUGIN_ROOT/builds/copilot/com.github.copilot/agents/$agent.agent.md" \
+			"$PLUGIN_ROOT/builds/claude/agents/$agent.md"; do
+			grep -qE "If (your skills are|the \`[a-z-]+\` skill is) not loaded, read" "$built" || {
+				echo "$built has no read-first instruction" >&2
+				return 1
+			}
+		done
+		! grep -qF "This host does not preload skills" "$PLUGIN_ROOT/agents/$agent.md" || {
+			echo "$agent still claims a host preloads nothing" >&2
 			return 1
 		}
 	done

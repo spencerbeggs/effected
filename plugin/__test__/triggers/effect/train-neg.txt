@@ -1,0 +1,5 @@
+write vitest tests for my Effect service with a fake FileSystem
+build a CLI with effect/cli that has --json output and exit codes
+add an MCP tool to our effect/ai server
+is there an @effected package that parses YAML with comments preserved?
+my GitHub Action needs to cache node_modules between runs

@@ -1,0 +1,60 @@
+# Building and scaffolding an action
+
+`effected action init` starts an action and `effected action build` bundles it. Both come from the `effected` CLI in
+`@effected/plugin`. An agent can run them as the `action_init` and `action_build` MCP tools. The other pages teach the
+code an action is made of.
+
+## `effected action init`
+
+`effected action init` (or `action_init`) writes the files a new action needs into a directory that holds a
+`package.json`:
+
+- the `[action]` tables of `effected.toml`
+- an `action.yml` with branding
+- the guarded `main` entry and its program
+- a `tsconfig.json` that extends `@effected/plugin/tsconfig/action.json`
+
+What it refuses and what it leaves to you:
+
+- **It refuses to overwrite an existing file** unless given `--force` (`force: true`).
+- **It never follows or replaces a symbolic link** at a path it writes, even with `--force`. So it never writes outside
+  the directory it runs in.
+- **It edits no `package.json`.** It names the packages to add and says whether `"type": "module"` is set. The
+  dependencies are `@effected/github-actions`, `effect` and `@effect/platform-node`. The devDependencies are
+  `@effected/plugin`, without which the build cannot read the tsconfig, and its peers `typescript` and `@types/node`.
+- **`--local` (`local: true`) writes a local-only action**, as the persist section below describes.
+
+The rest of the repository, such as tests, workflows, `schema/` and `state.ts`, grows from
+[structuring an action](structuring.md).
+
+## `effected action build`
+
+The `[action]` tables of `effected.toml` configure the build: `entries`, `build`, `validation` and `persistLocal`.
+
+- **It writes one self-contained ESM file per entry** to `dist/<entry>.js`.
+- **It then imports each bundle** in an isolated directory with no `PATH`, to prove it loads.
+  `[action.build] importCheck = false` turns that off. `importCheck = false` in a worker's own
+  `[action.entries.workers.<name>]` table exempts that worker alone.
+- **A validation error, a failed entry or `--check` drift exits 1.**
+
+## Persisting the build
+
+The CLI copies the build to the `persistLocal` directory when `persistLocal` is enabled. `--no-persist` skips the copy.
+
+- **The default directory is `.github/actions/local`.** Under `base = "workspace"` it is
+  `.github/actions/<package directory>` at the workspace root.
+- **Two packages that share a directory basename default to the same `.github/actions/<name>`.** Give each an
+  explicit `path`.
+- **The MCP tool writes only `dist`** unless it is called with `persist: true`.
+- **Under `dist = false` a call without `persist: true` fails `NoOutput`.** So a local-only build must pass
+  `persist: true`.
+- **The act boilerplate is written only when `[action.persistLocal] actTemplate` is on.** That is `.actrc` and
+  `.github/workflows/act-test.yml`. It is on by default under `base = "package"` and off under `base = "workspace"`.
+
+An action committed only as a local action has one workspace package per `actions/<name>` and no package `dist/`. It
+sets `base = "workspace"` and `dist = false`, which `effected action init --local` writes.
+
+## `--check`
+
+`effected action build --check` (MCP `check: true`) persists nothing. It fails when the committed build differs from a
+fresh one. It still builds into the package's `.action-staging/`, so it needs write access to the package.

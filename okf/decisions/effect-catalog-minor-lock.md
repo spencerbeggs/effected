@@ -2,7 +2,8 @@
 type: Decision
 title: The effect catalog holds the Effect family to one minor with tilde ranges
 description: "Every effect and @effect/* catalog entry is a tilde range on the current Effect minor with a peer floored to that minor (~4.<minor>.0) under lock-minor, so no unattended upgrade can cross an Effect minor and the kit's published peer admits only the minor it was built on; @effect/tsgo keeps a 0.x caret, and the derived graph-wide pins are unchanged."
-status: stable
+status: deprecated
+superseded_by: effect-family-lock.md
 x-okfit-supersedes: effect-catalog-tracks-stable-minor.md
 tags:
   - deps

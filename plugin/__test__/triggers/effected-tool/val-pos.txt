@@ -1,0 +1,4 @@
+Cannot merge zero API models on my bin-only package
+set up schemastore.config.ts and schema:check in CI
+effected schema check prints DRIFT needs a version bump
+the build log looks clean but did it actually run? turbo cache

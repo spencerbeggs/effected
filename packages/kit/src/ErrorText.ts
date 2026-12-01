@@ -1,12 +1,46 @@
-import { Predicate } from "effect";
+import { Cause, Exit, Predicate } from "effect";
 import { causeMessage } from "./internal/causeMessage.js";
+
+/** One value as error text: its cause chain's messages, else `describe`. */
+const text = (value: unknown): string => causeMessage(value) ?? describe(value);
+
+/**
+ * A `Cause` by its reasons, in order: a failure as its error's text, a defect as the defect's text, an interruption
+ * as `interrupted`, joined with `; `. A `Cause` has no message of its own and its JSON drops an `Error` defect's
+ * message (an `Error` has no enumerable fields), so the generic branches below would lose exactly what matters.
+ */
+const describeCause = (cause: Cause.Cause<unknown>): string => {
+	if (cause.reasons.length === 0) return "[empty cause]";
+	return cause.reasons
+		.map((reason) =>
+			Cause.isFailReason(reason) ? text(reason.error) : Cause.isDieReason(reason) ? text(reason.defect) : "interrupted",
+		)
+		.join("; ");
+};
+
+/**
+ * An `Exit`: a failure exactly as its `Cause`, so a defect's message survives where the `Exit`'s JSON drops it; a
+ * success as `succeeded`, or `succeeded: ` and the value's text, so it never reads as a failure's message.
+ */
+const describeExit = (exit: Exit.Exit<unknown, unknown>): string => {
+	if (Exit.isFailure(exit)) return describeCause(exit.cause);
+	return exit.value === undefined ? "succeeded" : `succeeded: ${text(exit.value)}`;
+};
 
 const describe = (value: unknown): string => {
 	if (Predicate.isString(value)) return value;
 	if (value === undefined || value === null) return String(value);
 	if (typeof value !== "object" && typeof value !== "function") return String(value);
+	if (Cause.isCause(value)) return describeCause(value);
+	if (Exit.isExit(value)) return describeExit(value);
 	try {
-		if (Predicate.hasProperty(value, "message") && Predicate.isString(value.message)) return value.message;
+		if (Predicate.hasProperty(value, "message") && Predicate.isString(value.message)) {
+			// A tagged error declared with no message (`Data.TaggedError`, `Schema.TaggedError`) has `""`: its tag says more.
+			if (value.message === "" && Predicate.hasProperty(value, "_tag") && Predicate.isString(value._tag)) {
+				return value._tag;
+			}
+			return value.message;
+		}
 	} catch {
 		// A throwing `message` getter: describe the value some other way.
 	}
@@ -58,9 +92,27 @@ export class ErrorText {
 	 * @remarks
 	 * A string is itself; a number, boolean, bigint or symbol is `String(value)`; `undefined` and `null` are
 	 * `"undefined"` and `"null"`. A value with a string `message` (an `Error`, one from another realm, a plain
-	 * `{ message }`) is that message, even an empty one. Anything else is its JSON, or `String(value)` when it has none
+	 * `{ message }`) is that message, even an empty one, except that an empty message beside a string `_tag` (a
+	 * `Data.TaggedError` or `Schema.TaggedError` declared with no message) is the tag. Anything else is its JSON, or `String(value)` when it has none
 	 * (a cycle, a function), or `"[unprintable value]"` when that throws too. A getter that throws is a value with no
 	 * message.
+	 *
+	 * A defect needs no handling of its own, so drop any `defect instanceof Error ? defect.message : …` at the call
+	 * site. Whatever `Effect.catchDefect` hands you is described by the rules above: an `Error` defect (a `TypeError`, a
+	 * cross-realm one) is its message, never its stack or its `name`; a thrown string is itself; any other value is its
+	 * JSON or string form. Its `cause` chain is not read; {@link ErrorText.of} reads it.
+	 *
+	 * An Effect `Cause` (from `Effect.catchCause`, `Exit.Failure`'s `cause`, or `Cause.die`) is described by its
+	 * reasons in order, joined with `; `: a failure as its error's text, a defect as the defect's text, both read with
+	 * {@link ErrorText.of} so a wrapped error keeps its cause chain, and an interruption as `interrupted`. A cause with
+	 * no reasons is `"[empty cause]"`. So `Cause.die(new Error("boom"))` is `boom`, where its JSON would be
+	 * `{"_id":"Cause","reasons":[{"_tag":"Die","defect":{}}]}` and lose the message.
+	 *
+	 * An Effect `Exit` (from `Effect.exit`, `Fiber.await` or `Effect.runSyncExit`) is described by what it holds. A
+	 * failure reads exactly as its `Cause` does, so `Exit.die(new Error("boom"))` is `boom`. A success reads
+	 * `succeeded`, or `succeeded: ` followed by the value's text (read as {@link ErrorText.of} reads it) when the value
+	 * is not `undefined`: `Exit.succeed(3)` is `succeeded: 3`, `Exit.void` is `succeeded`. The prefix is there so a
+	 * success holding a string is never mistaken for a failure's message.
 	 *
 	 * For the messages along an error's `cause` chain, use {@link ErrorText.causeMessage}; for the two combined, use
 	 * {@link ErrorText.of}.
@@ -94,10 +146,11 @@ export class ErrorText {
 	 *
 	 * @remarks
 	 * Exactly `ErrorText.causeMessage(value) ?? ErrorText.describe(value)`, the fallback every I/O site would otherwise
-	 * spell out by hand. An error whose message is empty and whose chain carries none is `""`, as `describe` reads it.
+	 * spell out by hand. An error whose message is empty and whose chain carries none is `""`, or its `_tag` when it
+	 * has one, as `describe` reads it. A `Cause` or an `Exit` has no chain of its own, so it is `describe`'s reading of it.
 	 * Never throws.
 	 *
 	 * @param value - the error, or whatever was thrown
 	 */
-	static readonly of = (value: unknown): string => causeMessage(value) ?? describe(value);
+	static readonly of: (value: unknown) => string = text;
 }

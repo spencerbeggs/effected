@@ -34,9 +34,9 @@
 		"types:check": "tsc --noEmit"
 	},
 	"devDependencies": {
-		"@types/node": "catalog:effected:build",
-		"rolldown-pnpm-config": "^3.2.1",
-		"typescript": "catalog:effected:build"
+		"@types/node": "catalog:effected",
+		"rolldown-pnpm-config": "^4.1.0",
+		"typescript": "catalog:effected"
 	},
 	"engines": {
 		"node": ">=24.11.0"

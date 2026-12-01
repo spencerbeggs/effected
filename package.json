@@ -64,11 +64,11 @@
 		"@effected/changesets": "link:packages/changesets",
 		"@effected/plugin": "link:packages/plugin",
 		"@effected/workspaces": "link:packages/workspaces",
-		"@okfit/plugin": "^0.6.1",
+		"@okfit/plugin": "^0.6.2",
 		"@savvy-web/silk": "^5.1.12",
-		"@vitest-agent/plugin": "^6.3.1",
+		"@vitest-agent/plugin": "catalog:vitest-agent",
 		"effect": "catalog:effected",
-		"tsx": "^4.23.12"
+		"tsx": "catalog:effected"
 	},
 	"engines": {
 		"node": ">=24.11.0"

@@ -43,10 +43,10 @@ _start() {
 				return 1
 			}
 			grep -qF -- "grep -ri \"walk\" \"$root/skills/effected-packages/references/constructs\"" <<<"$ctx"
-			grep -qF -- "$root/skills/effect-v4-module-index/SKILL.md" <<<"$ctx"
+			grep -qF -- "$root/skills/effect/references/module-index.md" <<<"$ctx"
 		done
 		[ -f "$root/skills/effected-packages/references/constructs/glob.md" ]
-		[ -f "$root/skills/effect-v4-module-index/SKILL.md" ]
+		[ -f "$root/skills/effect/references/module-index.md" ]
 	done
 }
 

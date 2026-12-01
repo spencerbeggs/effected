@@ -21,7 +21,7 @@ sources:
     resource: ../../packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T05:57:46Z
+  at: 2026-12-01T02:02:17Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:14.366Z
@@ -41,7 +41,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: a6a35130fd7084a7
+    body: e0ce4d485becfb51
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -67,17 +67,17 @@ x-okfit-integrity:
 - The `effected` catalog literal must stay inline at that call site.
   Hoisting it into an exported `const` makes it invisible to the CLI,
   which walks the call argument statically.
-- The sync is scoped to `effected`, but within it the upgrade step walks
-  the whole catalog, so it also moves the Effect-family entries to the
-  newest in-range registry release. Under a caret that took the catalog
-  across an Effect minor unattended
-  ([the catalog crossed an Effect minor](../incidents/catalog-crossed-effect-minor.md));
-  under the tilde ranges those entries now use, it can move a patch and
-  never a minor.
-- The same config also declares `effected:build`, the build chain, and
-  the sync never moves it. Build-chain entries move only through the
+- The sync moves only `source: "workspace"` entries, the kit. The
+  Effect-family entries are a locked family of exact versions, so the
+  release PR's sync never moves them, patch or minor: an earlier sync
+  that walked the whole catalog took it across an Effect minor unattended
+  ([the catalog crossed an Effect minor](../incidents/catalog-crossed-effect-minor.md)).
+  They move only through the user's `pnpm:up --family effect`; see
+  [the Effect family is a locked family](../decisions/effect-family-lock.md).
+- The `effected` catalog also holds the build chain as npm entries, and
+  the sync never moves them. Build-chain entries move only through the
   user-run `pnpm:up`; see
-  [the effected build catalog](../decisions/effected-build-catalog.md).
+  [the build chain is folded into the effected catalog](../decisions/build-chain-catalog-fold.md).
 - `.github/workflows/catalog-sync.yml` runs the gate and the sync on the
   changesets release PR; see
   [the catalog-sync-check-goes-red-when-it-repairs gotcha](../gotchas/catalog-sync-check-goes-red-when-it-repairs.md).[^catalog-sync-workflow]
@@ -113,11 +113,12 @@ diff against.
 `sync --local` is the offline pre-push gate. It checks membership and
 that `pnpm-workspace.yaml` matches what the built pnpmfile serves. Call
 it directly: `catalog:check --local` reaches `sync --check --local`, a
-usage error (exit 64). `local.catalogs` limits the comparison to
-`effected:build` and `effected:build:peers`. The `effected`,
-`effected:peers` and `effected:exact` copies in the yaml lag by design,
-because only the user-run `pnpm:export` writes the yaml, and the CLI's
-default skips only the first two.
+usage error (exit 64). The `sync` block sets no `local.catalogs`: the
+CLI's default compares every served catalog except `effected` and its
+`effected:peers` and `effected:exact` twins, whose copies in the yaml lag
+by design because only the user-run `pnpm:export` writes the yaml. With
+the build chain in `effected`, no catalog is left to compare, so the gate
+checks membership and the rest of the served settings.
 
 ## What the gate checks
 

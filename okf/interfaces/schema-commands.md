@@ -26,10 +26,10 @@ sources:
     resource: ../../packages/schemastore/src/SchemaPipeline.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T21:50:16Z
+  at: 2026-11-30T23:32:47Z
 x-okfit-integrity:
   generated:
-    body: 5b4dd58bdc241854
+    body: a2bdb83f7e47c1bb
 ---
 
 # The effected schema commands: build, check and validate
@@ -282,8 +282,8 @@ file is in the canonical layout and a CI job that lints after `schema build` can
 fail. The wiring that closes it, and what a space-indented repository does
 instead, is
 [the indentation limitation](../limitations/schema-output-indentation.md); the
-consumer-facing wiring lives in the `building-schemastore-schemas` skill's
-`ci-gate.md`.
+consumer-facing wiring lives in the `effected-tool` skill's
+`schemastore/ci-gate.md` page.
 
 ## The catalog: slices and the merged file
 

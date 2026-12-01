@@ -2,7 +2,8 @@
 type: Decision
 title: "D6: CLI and MCP knowledge stays in separate skills, linked from design-patterns"
 description: effect-v4-cli and the new effect-v4-mcp stay independent skills rather than folding into design-patterns, which points at both instead of teaching either surface itself.
-status: stable
+status: deprecated
+superseded_by: plugin-skills-are-routers.md
 tags: [architecture, docs]
 generated:
   by: "okfit/claude-code"

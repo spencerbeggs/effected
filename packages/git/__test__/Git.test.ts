@@ -3101,6 +3101,9 @@ describe("Git — remaining tiers (round 2)", () => {
 				});
 				const values = yield* run(listing, () => ({ stdout: "one\0two\0", exit: 0 }));
 				assert.deepStrictEqual(values, ["one", "two"]);
+				// An empty value is a value (an empty remote.<name>.url resets the list), not a gap to drop.
+				const withEmpty = yield* run(listing, () => ({ stdout: "one\0\0two\0", exit: 0 }));
+				assert.deepStrictEqual(withEmpty, ["one", "", "two"]);
 				const unset = yield* run(listing, () => ({ exit: 1 }));
 				assert.deepStrictEqual(unset, []);
 			}),

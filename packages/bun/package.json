@@ -36,9 +36,9 @@
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",
 		"@effected/semver": "workspace:*",
-		"@types/node": "catalog:effected:build",
+		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
-		"typescript": "catalog:effected:build"
+		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
 		"@effected/semver": "workspace:^",

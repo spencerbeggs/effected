@@ -137,10 +137,12 @@ failure always stores a `SchemaIssue.Issue`. Its TSDoc points callers at
 `SchemaIssue.isIssue` plus
 `SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues` (`{ message,
 path? }[]`), pinned in `__test__/ConfigValidationIssues.test.ts`. The package adds
-no formatter or `{ path, message }` field of its own. `origins` lines up index for
-index with those entries for plain field failures only; a struct-level check
-wrapping a composite issue can break the alignment, so the TSDoc promises no
-more than that.
+no formatter or `{ path, message }` field of its own. `origins` pairs index for
+index with those entries (and with `makeFormatterDefault`'s lines) for every
+issue shape: `internal/overlay.ts`'s `issuePaths` walks the tree exactly as
+core's `toDefaultIssues` does, descending into `Filter` so a struct-level
+check reporting several paths yields one origin per path. Keep the two walks in
+step; the zip test in `ConfigValidationIssues.test.ts` pins it.
 
 **`parseOptions` threads `SchemaAST.ParseOptions` into every decode**, on
 `ConfigFileOptions` and `ConfigReadOptions` alike. It exists for

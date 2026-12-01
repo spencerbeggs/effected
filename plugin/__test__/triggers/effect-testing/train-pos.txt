@@ -1,0 +1,7 @@
+write tests for this Effect service with @effect/vitest
+my it.effect test hangs for exactly 5 seconds, something with sleep?
+I need an in-memory filesystem for a test instead of touching disk
+how do I assert that this Effect fails with a JsoncParseError tag
+vitest says Tests: 0/0 passed but exit code 1, what's going on
+property test over a Schema with it.effect.prop, the generated strings are always short
+mock HttpClient in an effect test

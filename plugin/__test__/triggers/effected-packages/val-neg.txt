@@ -1,0 +1,3 @@
+publish my package to npm from a GitHub Action
+install lodash and use debounce
+what does Effect core's Stream module offer

@@ -53,22 +53,22 @@
 		"@effected/walker": "workspace:*",
 		"@effected/workspaces": "workspace:*",
 		"@effected/yaml": "workspace:*",
-		"@types/node": "catalog:effected:build",
-		"@types/react": "catalog:effected:build",
+		"@types/node": "catalog:effected",
+		"@types/react": "catalog:effected",
 		"effect": "catalog:effected",
-		"ink": "catalog:effected:build",
-		"react": "catalog:effected:build",
+		"ink": "catalog:effected",
+		"react": "catalog:effected",
 		"string-width": "^9.0.0",
-		"typescript": "catalog:effected:build"
+		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
 		"@effected/env": "workspace:^",
 		"@effected/glob": "workspace:^",
 		"@effected/walker": "workspace:^",
-		"@types/react": "catalog:effected:build:peers",
+		"@types/react": "catalog:effected:peers",
 		"effect": "catalog:effected:peers",
-		"ink": "catalog:effected:build:peers",
-		"react": "catalog:effected:build:peers"
+		"ink": "catalog:effected:peers",
+		"react": "catalog:effected:peers"
 	},
 	"peerDependenciesMeta": {
 		"@types/react": {

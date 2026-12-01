@@ -12,10 +12,10 @@ sources:
     resource: ../../pnpm-workspace.yaml
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-16T17:04:15Z
+  at: 2026-12-01T02:02:17Z
 x-okfit-integrity:
   generated:
-    body: 8c17709dc4c17e97
+    body: 679c0d53a6371264
 ---
 
 # Peer-dependency discipline
@@ -67,7 +67,7 @@ with each catalog advance.
   `dedupePeerDependents` — pnpm's defaults apply — and there is no
   `.npmrc`.
 - Every package typechecks with `tsc --noEmit` against
-  `typescript: catalog:effected:build`; `@effect/tsgo` is not a package
+  `typescript: catalog:effected`; `@effect/tsgo` is not a package
   dependency.
 - The root `package.json` carries the toolchain devDependencies: silk, the
   vitest-agent plugin, `tsx` and `@effected/plugin`. `@effected/plugin` carries

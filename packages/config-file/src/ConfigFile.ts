@@ -149,15 +149,23 @@ export class ConfigValidationError extends Schema.TaggedError<ConfigValidationEr
 	 * formatter, never a regex over `message`:
 	 * `SchemaIssue.makeFormatterStandardSchemaV1()(error.issue).issues`. Each
 	 * entry's `path` is the document path, and under `MergeStrategy.overlay` the
-	 * entries line up with `origins` for a plain field failure.
+	 * entries pair index for index with `origins`.
 	 */
 	issue: Schema.Defect(),
 	/**
 	 * Under `MergeStrategy.overlay`, the file each issue's value came from, one
-	 * entry per issue in the issue tree's order. `path` is then the first
-	 * entry's file.
+	 * entry per issue. `path` is then the first entry's file.
 	 *
 	 * @remarks
+	 * The entries follow the order of core's issue formatters, so `origins[i]`
+	 * is the origin of the i-th entry of
+	 * `SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues` and of the
+	 * i-th issue `SchemaIssue.makeFormatterDefault()` (an issue's own
+	 * `toString`) prints, and its `path` equals that entry's `path`. That holds
+	 * for every issue shape, a struct-level check reporting several paths
+	 * included: each path it reports is its own entry. Zip the two lists to pair
+	 * an issue's message with its file.
+	 *
 	 * Absent wherever one file was decoded alone, since `path` already names
 	 * it, and on a failure raised by the caller's `validate`, which reports
 	 * no document path.
