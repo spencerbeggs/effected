@@ -4,25 +4,13 @@
 // gets the write set is GitCheckoutState.test.ts's "a mutating member gets the write set".
 // Behaviour against real git: integration/GitUntrustedReuse.int.test.ts.
 
-import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit } from "effect";
 import { Git } from "../src/Git.js";
 import { CurrentRunOptions } from "../src/GitRunOptions.js";
+import { SHAPE_FLOOR, gitSource, shapeMembers } from "./shapeMembers.js";
 
-const source = readFileSync(new URL("../src/Git.ts", import.meta.url), "utf8");
-
-/** Each `GitShape` member, and whether its TSDoc opens `Mutating:`. */
-const shapeMembers = (): ReadonlyMap<string, boolean> => {
-	const start = source.indexOf("export interface GitShape {");
-	const body = source.slice(start, source.indexOf("\n}\n", start));
-	const members = new Map<string, boolean>();
-	for (const match of body.matchAll(/\/\*\*([\s\S]*?)\*\/\s*readonly (\w+):/g)) {
-		const doc = (match[1] ?? "").replace(/^\s*\* ?/gm, "").trim();
-		members.set(match[2] ?? "", doc.startsWith("Mutating:"));
-	}
-	return members;
-};
+const source = gitSource;
 
 /** Each entry of the shape `make` returns, held to name its own member (`withPlatform(x)` provides services only). */
 const builtEntries = (): ReadonlyArray<string> => {
@@ -54,7 +42,7 @@ describe("untrusted reuse wiring", () => {
 	it("classifies exactly the members whose TSDoc opens Mutating:, and publishes that set", () => {
 		const members = shapeMembers();
 		// A walk that found nothing would pass the comparisons below.
-		assert.strictEqual(members.size, 101);
+		assert.isAbove(members.size, SHAPE_FLOOR);
 		const documented = [...members]
 			.filter(([, mutating]) => mutating)
 			.map(([name]) => name)

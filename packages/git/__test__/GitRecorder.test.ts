@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option, Result, Schema } from "effect";
 import { Git } from "../src/Git.js";
 import { GitFixture, GitFixtureError } from "../src/testing.js";
+import { SHAPE_FLOOR, shapeMembers } from "./shapeMembers.js";
 
 const double = Git.makeTest({
 	sparseCheckoutList: () => Effect.succeed({ enabled: true, cone: true, patterns: ["docs"] } as never),
@@ -48,8 +49,9 @@ describe("GitFixture.recorder", () => {
 	it("wraps every member of the shape, so a member added to GitShape is recorded without an edit", () => {
 		const wrapped = GitFixture.recorder().wrap(double);
 		const members = Object.keys(double);
-		// makeTest lists every GitShape member; a walk that found nothing would pass the comparison.
-		assert.strictEqual(members.length, 101);
+		// makeTest lists every GitShape member, held to the interface's own text; a walk that found nothing would pass.
+		assert.isAbove(members.length, SHAPE_FLOOR);
+		assert.sameMembers(members, [...shapeMembers().keys()]);
 		assert.sameMembers(Object.keys(wrapped), members);
 		for (const member of members) assert.notStrictEqual(Reflect.get(wrapped, member), Reflect.get(double, member));
 	});
