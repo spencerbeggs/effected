@@ -10,14 +10,14 @@
 		"types:check": "tsc --noEmit"
 	},
 	"devDependencies": {
-		"@rspress/core": "catalog:docs",
-		"@rspress/plugin-sitemap": "catalog:docs",
-		"@types/node": "catalog:effected",
-		"@types/react": "catalog:effected",
-		"@types/react-dom": "catalog:effected",
-		"react": "catalog:effected",
-		"react-dom": "catalog:effected",
-		"rspress-plugin-api-extractor": "^0.21.11",
-		"rspress-plugin-mermaid": "catalog:docs"
+		"@rspress/core": "catalog:rspress",
+		"@rspress/plugin-sitemap": "catalog:rspress",
+		"@types/node": "catalog:rspress",
+		"@types/react": "catalog:rspress",
+		"@types/react-dom": "catalog:rspress",
+		"react": "catalog:rspress",
+		"react-dom": "catalog:rspress",
+		"rspress-plugin-api-extractor": "catalog:rspress",
+		"rspress-plugin-mermaid": "catalog:rspress"
 	}
 }

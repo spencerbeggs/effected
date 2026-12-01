@@ -555,7 +555,11 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 	},
 	local: {
 		minimumReleaseAgeExclude: {
-			value: ["@savvy-web/pnpm-plugin-silk"],
+			value: [
+				"@savvy-web/pnpm-plugin-silk",
+				"@tsdoctor/pnpm-plugin-tsdoctor",
+				"@vitest-agent/pnpm-plugin-vitest-agent",
+			],
 			strategy: "union",
 		},
 	},

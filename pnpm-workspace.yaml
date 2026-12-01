@@ -319,11 +319,15 @@ catalogs:
     typescript: 7.1.0-beta
 configDependencies:
   "@savvy-web/pnpm-plugin-silk": 0.56.0
+  "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.0
+  "@vitest-agent/pnpm-plugin-vitest-agent": 0.1.4
 loglevel: info
 minimumReleaseAgeExclude:
   - "@effect/*"
   - "@effect/tsgo-*"
   - "@savvy-web/pnpm-plugin-silk"
+  - "@vitest-agent/pnpm-plugin-vitest-agent"
+  - "@tsdoctor/pnpm-plugin-tsdoctor"
   - effect
   - "@effected/*"
   - "@oxc-project/*"

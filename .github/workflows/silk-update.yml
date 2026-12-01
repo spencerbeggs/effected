@@ -52,12 +52,12 @@ jobs:
           upgrade-runtime-node: "^26.0.0"
           config-dependencies: |
             @savvy-web/pnpm-plugin-silk
+            @vitest-agent/pnpm-plugin-vitest-agent
+            @tsdoctor/pnpm-plugin-tsdoctor
           dependencies: |
             @okfit/*
             @savvy-web/*
-            @vitest-agent/*
             rolldown-pnpm-config
-            rspress-plugin-api-extractor
             pluginfinity
           run: |
             pnpm savvy init
