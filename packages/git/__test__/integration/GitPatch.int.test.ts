@@ -185,6 +185,31 @@ describe("Git.workTreePatch (real git)", () => {
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 
+	it.effect("sees a same-size edit the index records as racily clean, as git diff does", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { checkout } = yield* cloned();
+			// An edit git can only see by content: same size, the recorded mtime, ctime not trusted. The index's own
+			// mtime equals the entry's, which is what makes git compare the content (racy-git, read-cache.c).
+			const past = new Date("2020-01-01T00:00:00Z");
+			const file = path.join(checkout, "f.txt");
+			yield* GitFixture.git(checkout, ["config", "core.trustctime", "false"]);
+			yield* fs.utimes(file, past, past);
+			yield* GitFixture.git(checkout, ["update-index", "--refresh"]);
+			yield* fs.writeFileString(file, "a\nX\nc\n");
+			yield* fs.utimes(file, past, past);
+			yield* fs.utimes(path.join(checkout, ".git", "index"), past, past);
+
+			const text = latin1(yield* git.workTreePatch(checkout, "HEAD"));
+			assert.include(text, "diff --git a/f.txt b/f.txt\n");
+			assert.include(text, "+X\n");
+			// Control: git's own read of the real index sees the edit too, so the setup is a real racy entry.
+			assert.deepStrictEqual(yield* git.unstagedChanges(checkout), ["f.txt"]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
 	it.effect("writes no shared index file beside a split index", () =>
 		Effect.gen(function* () {
 			const git = yield* Git;

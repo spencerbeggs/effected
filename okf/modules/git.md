@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T18:40:24Z
+  at: 2026-12-01T19:07:20Z
 x-okfit-integrity:
   generated:
-    body: f1fa19feff7ff454
+    body: ed099acfb22e9d0a
 ---
 
 # git
@@ -671,7 +671,11 @@ copies the index (`--git-path index`) into a scoped temporary directory
 and points `GIT_INDEX_FILE` at the copy for its `add --intent-to-add`
 and `diff` spawns: the real index is only read and stays byte-identical
 (an integration test compares its bytes, with a control that runs the
-intent-to-add step on the real index and sees them change). Two writes
+intent-to-add step on the real index and sees them change). The copy
+keeps the real index's mtime: git compares the content of a "racily
+clean" entry (one as new as the index file) instead of trusting its stat
+data, and a copy stamped at copy time would hide a same-size edit made in
+the second the index was written. Two writes
 were probed and closed or accepted: a split index makes git write a new
 `sharedindex.<oid>` into the repository directory, closed by `-c
 core.splitIndex=false` on both spawns; and git writes the empty blob

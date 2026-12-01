@@ -6260,12 +6260,33 @@ const make = (
 			Effect.gen(function* () {
 				// The copy is the only index git writes: the real one is read once, by the copy, and never opened for
 				// writing, so it stays byte-identical. No index yet (nothing ever staged) is git's empty index.
+				//
+				// The copy keeps the real index's mtime. git trusts an entry's stat data only when the entry is older
+				// than the index file; one as new as it ("racily clean") has its content compared instead (read-cache.c
+				// `is_racy_timestamp`). A copy stamped now would make every such entry look trusted, and a same-size
+				// edit made in the second the index was written would vanish from the patch. Date keeps milliseconds,
+				// which only rounds the stamp down: an entry racy against the real index stays racy against the copy.
 				const copy = yield* fs.makeTempDirectoryScoped({ prefix: "effected-git-index-" }).pipe(
 					Effect.map((directory) => path.join(directory, "index")),
 					Effect.tap((copy) =>
-						fs
-							.copyFile(index, copy)
-							.pipe(Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.void : Effect.fail(error)))),
+						fs.stat(index).pipe(
+							Effect.flatMap((info) =>
+								fs.copyFile(index, copy).pipe(
+									Effect.andThen(
+										Option.match(info.mtime, {
+											onNone: () => Effect.void,
+											onSome: (mtime) =>
+												fs.utimes(
+													copy,
+													Option.getOrElse(info.atime, () => mtime),
+													mtime,
+												),
+										}),
+									),
+								),
+							),
+							Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.void : Effect.fail(error))),
+						),
 					),
 					Effect.mapError((error) =>
 						unparseableOutput(patch, cwd, `could not copy the index ${index}: ${error.message}`),
