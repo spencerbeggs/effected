@@ -28,6 +28,9 @@
 * Updated scratchpad
 * Updated Git failure classification happens once, in one private function
 * Updated git
+* Updated @effected/github
+* Updated @effected/github GraphQL
+* Updated @effected/github resource services
 
 ## 2026-11-30
 

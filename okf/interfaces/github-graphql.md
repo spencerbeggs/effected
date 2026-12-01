@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-28T18:38:13Z
+  at: 2026-12-01T19:10:56Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: faa2a9ae1f1a497c
+    body: 93b6a990847728d6
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -93,6 +93,24 @@ transport throws that array with the response headers, which
 `GitHubGraphQLError.fromThrowable` reads structurally, so a failure
 classifies the same way it did through `@octokit/graphql`.
 
+## A response class can be its own wire schema
+
+`PullRequestMergeState` is decoded straight from GraphQL's answer: its
+nullable fields are `Schema.OptionFromNullOr` and its timestamps
+`Schema.DateTimeUtcFromString`, so the class is the document's response
+schema and no projection sits between them. GitHub's enums are literal
+unions spelled as GitHub spells them, and a value outside them fails
+`kind: "decode"`; the one exception is the merge method, which
+`MergeMethodFromGitHub` decodes from GitHub's capitals into the kit's
+lowercase `MergeMethod` so it round-trips into `setAutoMerge`.
+
+A read over many pull requests uses `nodes(ids:)`, which answers
+positionally, one entry per id and `null` for an id that resolves to
+nothing. `PullRequest` batches it at 100 ids per call through one helper
+shared by the merge-commit fill and `listMergeStates`; an answer of the
+wrong length, or a `null` for an id the REST list just returned, fails as a
+decode error rather than pairing answers with the wrong pull requests.
+
 ## Ownership: the mechanism is ours, the schema may not be
 
 The rule that sorts documents between the kit and its consumers:
@@ -100,9 +118,12 @@ The rule that sorts documents between the kit and its consumers:
 - **A document whose subject is a GitHub primitive this package already
   models is owned here** — linked issues, cross-reference timeline probes,
   creating a branch linked to an issue (which has no REST equivalent, and is
-  the clearest case for owning a document at all), and enabling or disabling
+  the clearest case for owning a document at all), enabling or disabling
   auto-merge behind
-  [the resource method](github-resources.md#shapes-corrected-against-the-domain-rather-than-against-fixtures).
+  [the resource method](github-resources.md#shapes-corrected-against-the-domain-rather-than-against-fixtures),
+  and a pull request's merge state (`reviewDecision`, `autoMergeRequest`,
+  `mergeQueueEntry`, `mergeStateStatus`), which only GraphQL carries — see
+  [the reads that say how a change will land](github-resources.md#reads-that-say-how-a-change-will-land).
 - **A document that merely happens to be spelled in GraphQL has no place
   here.** A consumer that does over GraphQL what a REST resource method
   already does reached for it only because it happened to hold a node id;
