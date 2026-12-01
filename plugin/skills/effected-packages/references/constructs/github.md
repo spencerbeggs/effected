@@ -24,10 +24,13 @@
 | `AttestationShape` | Interface | The attestation REST surface. | |
 | `AuthenticatedApp` | Class | The app-level REST surface: the app's own record, its webhook delivery log and redelivery, and uninstalling. | app jwt surface: read the app, webhook deliveries, redeliver, uninstall an installation |
 | `AuthenticatedAppShape` | Interface | The app-level REST surface: the app's own record, its webhook deliveries and removing an installation. | |
+| `AutoMergeRequest` | Class | Auto-merge, as enabled on a pull request. | a pull request's enabled auto-merge, merge method and when it was enabled |
 | `BotIdentity` | Class | Who a bot commits as. | committer name and email for a bot commit, dco signoff trailer, github-actions bot identity |
 | `BotUser` | Class | An app's bot user: the account its installation tokens act as. | a github app bot user's id and login, matched against event actor ids |
 | `BotUserRequest` | Interface | What `GitHubAppShape.botUser` looks up. | |
 | `BranchOutcome` | TypeAlias | What `GitBranchShape.upsert` did. | |
+| `BranchRule` | TypeAlias | One rule in force on a branch. Narrow on `_tag`. | |
+| `BranchRulesSummary` | Class | What a branch's rules mean for someone about to push or open a pull request. | summarize a branch's rules, merge queue required, signed commits required, pull request approvals, required status checks, direct push blocked |
 | `CachedToken` | Interface | An installation token from `GitHubApp.cachedToken`, and where it came from. | |
 | `CachedTokenRequest` | Interface | What to fetch a cached installation token for. | |
 | `ChangelogInfo` | Class | The commit and pull request facts a changelog line credits, batched into one GraphQL query. | changelog line credit for a commit or pull request, batched graphql, replaces get-github-info |
@@ -53,6 +56,9 @@
 | `ConcludeCheckRun` | TypeAlias | Conclude the surrounding `CheckRunShape.withCheckRun` explicitly. | |
 | `CreateCheckRunOptions` | Interface | Options for `CheckRunShape.create`. | |
 | `CreatedCommit` | Class | A commit just created through the Git Database API: its sha and the URL GitHub reports for viewing it. | a just-created commit's sha and its html_url, including on github enterprise server |
+| `CreationRule` | Class | `creation`: only actors with bypass permission may create a matching ref. | branch ruleset creation rule, only bypass actors may create a matching ref |
+| `CustomPropertyValue` | Class | One custom property's value on a repository. | one repository custom property value, string, multi select string array or null |
+| `DeletionRule` | Class | `deletion`: only actors with bypass permission may delete a matching ref. | branch ruleset deletion rule, only bypass actors may delete a matching ref |
 | `DeliveriesOptions` | Interface | Options for `AuthenticatedAppShape.deliveries`. | |
 | `DeliveryAttempt` | Class | One delivery of the app's webhook, as `GET /app/hook/deliveries` lists it. | one webhook delivery attempt: id guid status code event action installation |
 | `DeploymentEnvironment` | Class | Create or update, list and delete a repository's deployment environments. | create update list and delete a deployment environment, environment protection rules |
@@ -90,7 +96,7 @@
 | `GitHubIssueShape` | Interface | Read, list, close and comment on issues, and resolve the issues a pull request closes. | |
 | `GitHubRelease` | Class | Create, read, list and update GitHub releases, and upload and list their assets. | create update and list releases, upload a release asset, get a release by tag |
 | `GitHubReleaseShape` | Interface | Create, read, list and update releases, and upload and list their assets. | |
-| `GitHubRepository` | Class | Read and update a repository's settings, including settings only GraphQL can write, read and replace its topics, and look up its default branch, node id and owner type. | read patch repository settings, apply settings blob across rest graphql |
+| `GitHubRepository` | Class | Read and update a repository's settings, including settings only GraphQL can write, read and replace its topics, and look up its default branch, node id and owner type. | read patch repository settings, apply settings blob across rest graphql, read repository custom property values |
 | `GitHubRepositoryShape` | Interface | Read and update a repository's settings and topics, and look up its default branch, node id and owner type. | |
 | `GitHubUserAuth` | Class | The OAuth web flow a GitHub App (or an OAuth App) uses to act as a user: PKCE code exchange, refresh, and grant revoke. | oauth web flow, exchange a code for user tokens, refresh, revoke a grant, pkce |
 | `GitHubUserAuthError` | TypeAlias | Every failure of a `GitHubUserAuth` operation: final (reconnect or reconfigure) or temporary (retry later). | |
@@ -116,20 +122,30 @@
 | `LatestSemverOptions` | Interface | How to pick the newest version-shaped tag. | |
 | `LinkedIssue` | Class | An issue a pull request closes. | an issue a pull request closes, whether linked manually or github-inferred |
 | `ListCheckRunsOptions` | Interface | Options for `CheckRunShape.list`. | |
-| `MergeMethod` | Variable | How a pull request is merged. | merge squash rebase, how a pull request is merged |
+| `MergeMethod` | Variable | How a pull request is merged, in the kit's lowercase spelling. | merge squash rebase, how a pull request is merged |
+| `MergeMethodFromGitHub` | Variable | GitHub's capitalized merge method (`MERGE`, `SQUASH`, `REBASE`) decoded into `MergeMethod`. | decode github's capitalized merge method MERGE SQUASH REBASE into the kit's lowercase merge method, for setAutoMerge |
+| `MergeQueueEntry` | Class | A pull request's place in its base branch's merge queue. | a pull request's merge queue entry, state position and enqueued time |
+| `MergeQueueEntryState` | Variable | GitHub's `MergeQueueEntryState`: where a queued pull request stands. | github's merge queue entry state enum, queued awaiting checks mergeable unmergeable locked |
+| `MergeQueueRule` | Class | `merge_queue`: changes merge through a merge queue. | branch ruleset merge queue rule, merge method grouping strategy and queue sizes |
+| `MergeStateStatus` | Variable | GitHub's `MergeStateStatus`: whether the pull request can merge now, and if not, why. | github's pull request merge state status enum, blocked behind clean dirty unstable |
 | `NonExpiringUserTokens` | Class | A user access token that does not expire: what GitHub issues to an OAuth App, or to a GitHub App with "Expire user authorization tokens" turned off. It carries no refresh token and no expiry. | user access token with no expiry and no refresh token |
+| `NonFastForwardRule` | Class | `non_fast_forward`: force pushes to a matching ref are refused. | branch ruleset non fast forward rule, force pushes refused |
+| `OtherBranchRule` | Class | A rule type this package does not model, kept as GitHub sent it. | a branch rule type not modelled, kept with its raw parameters instead of failing the decode |
 | `OwnerType` | TypeAlias | Whether an account is a user or an organization. | |
 | `PageOptions` | Class | How far a paginated read should go. | how many items per page and how many pages to walk |
 | `PermissionGap` | Class | A permission the token does not have enough of. | a permission a token is missing or holds too weak a level of |
 | `PermissionLevel` | Variable + TypeAlias | How much access a permission grants. | read write admin, how much access a permission grants |
 | `PermissionResult` | Class | What comparing a token's permissions against a requirement found. | what comparing a token's permissions against a requirement found, missing and extra permissions |
 | `PollOptions` | Interface | How often to poll for a dispatched run, and how long to keep polling. | |
-| `PullRequest` | Class | Read, list, create, update, merge and label pull requests, and control auto-merge. | get list create update and merge a pull request, request reviewers |
+| `PullRequest` | Class | Read, list, create, update, merge and label pull requests, and control auto-merge. | get list create update and merge a pull request, request reviewers, read review decision auto-merge and merge queue state |
 | `PullRequestChangelogInfo` | Class | What a changelog line says about one pull request. | pull request author, merge commit and markdown links for a changeset pr override |
 | `PullRequestComment` | Class | Post, update, find and delete comments on a pull request or issue, including a "sticky" comment kept current through a `CommentMarker`. | post or update a sticky marked comment on a pull request |
 | `PullRequestCommentShape` | Interface | Post, update, find and delete comments on a pull request or issue, including a "sticky" comment kept current through a marker. | |
 | `PullRequestInfo` | Class | A pull request, projected to what callers read. | a pull request's number head base sha state and merge status, projected for callers |
+| `PullRequestMergeState` | Class | Where a pull request stands on its way to merging: the review decision, auto-merge, the merge queue and GitHub's merge state. | where a pull request stands on merging, review decision, auto-merge, merge queue entry, merge state status |
+| `PullRequestRule` | Class | `pull_request`: changes reach a matching ref only through a pull request. | branch ruleset pull request rule, required approving review count, code owner review, allowed merge methods |
 | `PullRequestShape` | Interface | Read, list, create, update, merge and label pull requests, and control auto-merge. | |
+| `PullRequestWithMergeState` | Interface | One open pull request and where it stands, as `PullRequestShape.listMergeStates` answers. | |
 | `RateLimitSnapshot` | Class | What GitHub's rate-limit headers said on the most recent REST response. | what github's rate-limit headers said on the last response, remaining requests and reset time |
 | `RawFailure` | Class | A raw HTTP failure recorded for `GitHubClient.layerFixture`, made by `(GitHubFixtures:class).failure`. | a raw github error response recorded in a fixture, classified at call time |
 | `RecordedCall` | Interface | One call served by `GitHubClient.layerFixture`, as recorded in `(GitHubFixtures:interface).requested`. | |
@@ -151,6 +167,11 @@
 | `RepositorySettings` | TypeAlias | Everything GitHub reports about a repository. | |
 | `RepositoryVariable` | Class | Create or update, list and delete Actions variables on a repository and on its environments. | create update list and delete a repository or environment variable, github actions variables |
 | `RepositoryVariableShape` | Interface | Create or update, list and delete Actions variables on a repository and on its environments. | |
+| `RequiredDeploymentsRule` | Class | `required_deployments`: the named environments must be deployed to before a matching ref is updated. | branch ruleset rule requiring deployments to named environments |
+| `RequiredLinearHistoryRule` | Class | `required_linear_history`: merge commits may not be pushed to a matching ref. | branch ruleset rule refusing merge commits, linear history required |
+| `RequiredSignaturesRule` | Class | `required_signatures`: commits pushed to a matching ref must carry verified signatures. | branch ruleset rule requiring signed commits, verified signatures |
+| `RequiredStatusCheck` | Class | One status check a `required_status_checks` rule requires. | one required status check context and the app it must come from |
+| `RequiredStatusChecksRule` | Class | `required_status_checks`: the named checks must pass before a matching ref is updated. | branch ruleset required status checks rule, check contexts and strict policy |
 | `RestData` | TypeAlias | The `data` payload `Route` returns. | |
 | `RestExtras` | Interface | Transport knobs octokit accepts on any route, narrowed to the two this package allows. | |
 | `RestItem` | TypeAlias | One element of a paginating route's collection. | |
@@ -160,7 +181,9 @@
 | `RestRoute` | TypeAlias | Every REST route GitHub documents, as a `"<METHOD> <path>"` literal — for example `"GET /repos/{owner}/{repo}"`. | |
 | `RetryPolicy` | Class | How the client retries a failed request. | how the client retries a failed request: backoff, jitter, retry-after delay |
 | `RetryableFailure` | Interface | The shape `RetryPolicy` needs from a failure to decide anything. | |
-| `Ruleset` | Class | Create or update, list and delete repository rulesets, and look up the team and role ids their bypass actors need. | create update list delete a repository ruleset, bypass actor lookup |
+| `ReviewDecision` | Variable | GitHub's `PullRequestReviewDecision`: what the required reviews say. | github's pull request review decision enum, approved changes requested review required |
+| `RuleOrigin` | Class | Which ruleset a branch rule came from. | which ruleset a branch rule came from, id source and repository or organization |
+| `Ruleset` | Class | Create or update, list and delete repository rulesets, and look up the team and role ids their bypass actors need. | create update list delete a repository ruleset, bypass actor lookup, read a branch's effective rules |
 | `RulesetInfo` | Interface | A ruleset, as listing returns it. | |
 | `RulesetPayload` | Interface | What a ruleset write sends. | |
 | `RulesetShape` | Interface | Create or update, list and delete repository rulesets, and look up the team and role ids their bypass actors need. | |
@@ -174,6 +197,7 @@
 | `TokenPermissions` | Class | The permissions a token was granted, and what they satisfy. | compare a token's granted permissions against a requirement, assert sufficient scopes |
 | `TokenRequest` | Interface | What to mint an installation token for. | |
 | `UpdateCheckRunOptions` | Interface | Options for `CheckRunShape.update`. | |
+| `UpdateRule` | Class | `update`: only actors with bypass permission may update a matching ref. | branch ruleset update rule, only bypass actors may push to a matching ref |
 | `UpsertedPullRequest` | Interface | What `PullRequestShape.upsert` did. | |
 | `UserAuthExchangeRequest` | Interface | The code a user brought back from GitHub's authorize page. | |
 | `UserAuthRefreshRequest` | Interface | A refresh token to renew. | |
