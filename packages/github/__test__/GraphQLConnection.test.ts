@@ -135,12 +135,16 @@ describe("paginateConnection", () => {
 		}),
 	);
 
-	it.effect("fails decode when a page answers the cursor it was asked for, instead of looping", () =>
-		Effect.gen(function* () {
-			const error = yield* walkFailure([page(["a"], "c1", true), page(["b"], "c1", true)]);
-			assert.strictEqual(error.kind, "decode");
-			assert.include(error.reason, "loop");
-		}),
+	it.effect(
+		"fails decode when a page answers the cursor it was asked for, instead of looping",
+		() =>
+			Effect.gen(function* () {
+				const error = yield* walkFailure([page(["a"], "c1", true), page(["b"], "c1", true)]);
+				assert.strictEqual(error.kind, "decode");
+				assert.include(error.reason, "loop");
+			}),
+		// A broken loop guard would walk forever; the timeout turns that into a failure.
+		5_000,
 	);
 
 	it.effect("fails with GitHub's GraphQL error, classified, on a failed page", () =>
