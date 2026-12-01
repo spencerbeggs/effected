@@ -204,7 +204,27 @@ export type {
 	Route as RestRoute,
 } from "./Rest.js";
 export { PageOptions } from "./Rest.js";
-export { Ruleset, type RulesetInfo, type RulesetPayload, type RulesetShape } from "./Ruleset.js";
+export {
+	type BranchRule,
+	BranchRulesSummary,
+	CreationRule,
+	DeletionRule,
+	MergeQueueRule,
+	NonFastForwardRule,
+	OtherBranchRule,
+	PullRequestRule,
+	RequiredDeploymentsRule,
+	RequiredLinearHistoryRule,
+	RequiredSignaturesRule,
+	RequiredStatusCheck,
+	RequiredStatusChecksRule,
+	RuleOrigin,
+	Ruleset,
+	type RulesetInfo,
+	type RulesetPayload,
+	type RulesetShape,
+	UpdateRule,
+} from "./Ruleset.js";
 export {
 	ExtraPermission,
 	PermissionGap,
