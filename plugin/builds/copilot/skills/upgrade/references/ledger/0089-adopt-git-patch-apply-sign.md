@@ -7,6 +7,7 @@ applies:
   "@effected/git": ">=0.38.0"
 detect: ["diff.*--binary", "intent-to-add|add -N", "apply.*--3way", "--gpg-sign|--no-gpg-sign|commit.*-S"]
 closes: ["#1504", "#1505"]
+changesets: ["git-patch-apply-signing"]
 ---
 
 Find code that does this work by hand and replace it.

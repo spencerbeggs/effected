@@ -7,6 +7,7 @@ applies:
   "@effected/git": ">=0.38.0"
 detect: ["GitShape", "Layer\\.succeed[(]Git,"]
 closes: ["#1504"]
+changesets: ["git-patch-apply-signing"]
 ---
 
 `GitShape` requires two new members, `workTreePatch` and `apply`, so it now has 101. A hand-written full `GitShape` (a double built with `Layer.succeed(Git, { ... })`, or an object typed `GitShape`) fails to compile until it supplies both.

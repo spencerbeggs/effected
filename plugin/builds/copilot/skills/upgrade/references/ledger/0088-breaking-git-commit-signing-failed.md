@@ -7,6 +7,7 @@ applies:
   "@effected/git": ">=0.38.0"
 detect: ["git\\.commit[(]", "gpg failed to sign"]
 closes: ["#1505"]
+changesets: ["git-patch-apply-signing"]
 ---
 
 `Git.commit`'s error union gains `SigningFailedError`. A commit git could not sign (a missing or failing `gpg.program`, no signing key, a refusing agent, an ssh signing setup that is missing or failing) used to fail as `GitCommandError` and now fails as `SigningFailedError` (`cwd`, and `stderr` with the signer's own reason). No commit is written in either case.

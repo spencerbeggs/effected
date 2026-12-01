@@ -7,6 +7,7 @@ applies:
   "@effected/github": ">=0.35.0"
 detect: ["rules/branches", "reviewDecision|autoMergeRequest|mergeQueueEntry|mergeStateStatus", "properties/values", "SQUASH"]
 closes: ["#1502", "#1503", "#1506"]
+changesets: ["github-rules-merge-state-properties"]
 ---
 
 Find code that does this work by hand and replace it.

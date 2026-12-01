@@ -1,0 +1,24 @@
+---
+"@effected/git": minor
+---
+
+## Breaking Changes
+
+### `GitShape` gains `workTreePatch` and `apply`
+
+`GitShape` requires two new members, so a hand-written full `GitShape` (an object typed `GitShape`, or one passed to `Layer.succeed(Git, ...)`) no longer compiles until it supplies both.
+
+**Migration:** replace the hand-written shape with `Git.layerTest({ ...only the members the test uses })` or `Git.makeTest(...)`, or narrow the dependency to a `Pick<GitShape, ...>`. A `Pick` and a `makeTest` double are unaffected. (#1504)
+
+### `Git.commit` can fail with `SigningFailedError`
+
+`Git.commit`'s error union gains `SigningFailedError`. A commit git could not sign (a missing or failing signer, no signing key, a refusing agent) used to fail as `GitCommandError` and now fails as `SigningFailedError`, carrying `cwd` and the signer's own `stderr`. No commit is written in either case.
+
+**Migration:** a `catchTag("GitCommandError", ...)` no longer sees a signing failure, so add a `SigningFailedError` arm wherever a commit can be signed. An explicit error-type annotation over a `commit` call must name the new error. (#1505)
+
+## Features
+
+* `Git.workTreePatch(cwd, ref, { exclude })` returns a working tree's changes against `ref` as a binary-safe patch, covering tracked edits, deletions and untracked files outside the `exclude` globs. It works on a temporary copy of the index, so the real index is untouched
+* `Git.apply(cwd, patch, { threeWay, index })` applies such a patch in another checkout
+* `Git.commit(cwd, message, { sign })` takes a `sign` option: `true` signs, `false` does not, and unset leaves `commit.gpgSign` to decide
+* New errors: `PatchDoesNotApplyError` when git applied nothing, `ApplyConflictError` when a three-way apply left conflict markers, and `UnmergedPathsError` when `workTreePatch` meets an index with unresolved conflicts
