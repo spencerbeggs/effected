@@ -12,7 +12,7 @@ sources:
     resource: ../../packages/pnpm-plugin-effected/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-01T19:24:32Z
 verified:
   - by: human:spencer
     at: 2026-10-09T17:01:48Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-10-31T19:39:48Z
 x-okfit-integrity:
   generated:
-    body: f96390bfa6f119f6
+    body: f7a0432a696c7c1d
   verified:
     by: human:spencer
     at: 2026-10-31T19:39:48Z
@@ -85,8 +85,8 @@ permitted) already settled. Nothing else about its contents — which
 config files, which peers, whether the tsgo LSP tsconfig ships in the
 first version — is decided by this record.
 
-[^root-package-json]: `package.json:53-54` — `"@savvy-web/silk": "^4.0.1"`
-    and `"@vitest-agent/plugin": "^3.0.3"`, the two companion packages
+[^root-package-json]: `package.json:53-54` — `"@savvy-web/silk": "catalog:silk"`
+    and `"@vitest-agent/plugin": "catalog:vitest-agent"`, the two companion packages
     this repo already consumes in the shape the config companion would
     follow.
 [^pnpm-plugin-effect-claude]: `packages/pnpm-plugin-effect/CLAUDE.md` —

@@ -54,9 +54,8 @@ jobs:
             @savvy-web/pnpm-plugin-silk
             @vitest-agent/pnpm-plugin-vitest-agent
             @tsdoctor/pnpm-plugin-tsdoctor
+            @okfit/pnpm-plugin-okfit
           dependencies: |
-            @okfit/*
-            @savvy-web/*
             rolldown-pnpm-config
             pluginfinity
           run: |

@@ -31,6 +31,7 @@
 * Updated @effected/github
 * Updated @effected/github GraphQL
 * Updated @effected/github resource services
+* Updated The config companion is named @effected/plugin, not built yet
 
 ## 2026-11-30
 

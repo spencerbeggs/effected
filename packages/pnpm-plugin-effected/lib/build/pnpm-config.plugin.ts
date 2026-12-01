@@ -559,6 +559,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 				"@savvy-web/pnpm-plugin-silk",
 				"@tsdoctor/pnpm-plugin-tsdoctor",
 				"@vitest-agent/pnpm-plugin-vitest-agent",
+				"@okfit/pnpm-plugin-okfit",
 			],
 			strategy: "union",
 		},
