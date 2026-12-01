@@ -1026,8 +1026,8 @@ describe("GitCommand", () => {
 			assertGitCommand(GitCommand.push("origin", "main", true), ["push", "--force", "origin", "main"]);
 		});
 
-		it("pull composes --rebase and --ff-only before remote and ref", () => {
-			assertGitCommand(GitCommand.pull("origin"), ["pull", "origin"]);
+		it("pull always spells --rebase or --no-rebase, then --ff-only, before remote and ref", () => {
+			assertGitCommand(GitCommand.pull("origin"), ["pull", "--no-rebase", "origin"]);
 			assertGitCommand(GitCommand.pull("origin", "main", true, true), [
 				"pull",
 				"--rebase",
@@ -1216,12 +1216,13 @@ describe("GitCommand", () => {
 			]);
 			assertGitCommand(GitCommand.pull("origin", "main", false, true, false), [
 				"pull",
+				"--no-rebase",
 				"--ff-only",
 				"--no-recurse-submodules",
 				"origin",
 				"main",
 			]);
-			assertGitCommand(GitCommand.pull("origin"), ["pull", "origin"]);
+			assertGitCommand(GitCommand.pull("origin"), ["pull", "--no-rebase", "origin"]);
 		});
 	});
 
@@ -1255,8 +1256,8 @@ describe("GitCommand", () => {
 			);
 			assertGitCommand(
 				GitCommand.pull("https://x-access-token:ghp_secret@github.com/a/r.git", "main"),
-				["pull", "https://x-access-token:ghp_secret@github.com/a/r.git", "main"],
-				["pull", "https://<redacted>@github.com/a/r.git", "main"],
+				["pull", "--no-rebase", "https://x-access-token:ghp_secret@github.com/a/r.git", "main"],
+				["pull", "--no-rebase", "https://<redacted>@github.com/a/r.git", "main"],
 			);
 		});
 		it("fetch masks an embedded userinfo credential in the remote, and only then", () => {

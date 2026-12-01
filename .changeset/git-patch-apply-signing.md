@@ -22,11 +22,26 @@ Under `untrusted: true`, every member now fails before it spawns when the reposi
 
 **Migration:** a caller that runs untrusted mode over checkouts with local include directives now gets this refusal. Route on `reason === "repository-includes"` to report the checkout as unsupported, or run a trusted checkout outside the mode.
 
+### `pull` always spells how it integrates
+
+`Git.pull` now passes `--no-rebase` when `rebase` is false or left out, where it passed nothing before, so the repository's `pull.rebase` no longer decides. A pull over divergent histories merges instead of failing git's "need to specify how to reconcile" refusal, and a repository set to `pull.rebase=true` merges unless the call passes `rebase: true`.
+
+**Migration:** pass `rebase: true` where a pull relied on `pull.rebase` to rebase.
+
+### Untrusted mode refuses a push to a local repository the checkout's config chose
+
+Under `untrusted: true`, `Git.push` fails before it spawns, as a `GitCommandError` with `kind: "refused"` and `reason: "repository-local-remote"`, when a destination the repository's own config chose (a remote's `url` or `pushurl`, or an `insteadOf` or `pushInsteadOf` rewrite) is a local path or `file://` URL. A local path passed as `remote` still pushes, and fetches are unaffected.
+
+**Migration:** pass the destination as `remote` yourself, or run the push outside the mode, where the checkout is trusted.
+
 ## Bug Fixes
 
 * Untrusted mode no longer runs a merge driver the repository's config defines: `merge.<name>.driver` is pinned to the user's own value for that driver, else to git's text merge, which writes the same conflict markers. This covers `apply` with `threeWay`, `pull`, `stashPop` and `stashApply`
 * Untrusted mode pins `gpg.ssh.defaultKeyCommand` with the other signing programs
 * Untrusted mode refuses local include directives, whose conditional forms could resolve to config the mode never read
+* Untrusted mode disables hooks the repository's config defines (`hook.<name>.command` and `hook.<name>.event`), which `core.hooksPath` does not reach, and keeps the user's hook switches. Hooks in the user's own config still run
+* Untrusted mode runs no automatic maintenance (`maintenance.auto=false`, `gc.auto=0`) and pins `core.editor` and `sequence.editor` to a no-op
+* Untrusted mode's include refusal is covered for worktree scope as well as local
 
 ## Features
 
@@ -43,4 +58,4 @@ Under `untrusted: true`, every member now fails before it spawns when the reposi
 * `commit`'s `sign` and `GitRunOptions.config` say that pinning signing takes `gpg.program`, `gpg.openpgp.program`, `gpg.x509.program` and `gpg.ssh.program` together: git keeps whichever of the first two it reads last, and untrusted mode pins each key the repository sets
 * `SigningFailedError.stderr` may hold no reason from the signing program, only git's own lines
 * `WorkTreeState` and `workTreeState` say they report booleans with no paths, and point at `workingChanges`
-* Untrusted mode lists the program families it overrides and the members that can still run a program the repository names: the network members through a credential helper, ssh command or remote helper, and `add` of a gitlink and the recursing writes through a nested repository's programs
+* Untrusted mode lists every config key git runs as a program with what the mode does with it (pinned, refused, unreachable or left), and the members that can still run a program the repository names: the network members through a credential helper, ssh command or remote helper, and `add` of a gitlink and the recursing writes through a nested repository's programs

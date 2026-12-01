@@ -1619,9 +1619,10 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git pull [--rebase] [--ff-only] [--[no-]recurse-submodules[=<mode>]] <remote> [<ref>]` —
+	 * Mutating: `git pull (--rebase | --no-rebase) [--ff-only] [--[no-]recurse-submodules[=<mode>]] <remote> [<ref>]` —
 	 * fetches and integrates, with an optional submodule recursion choice
-	 * ({@link GitRecurseSubmodules}).
+	 * ({@link GitRecurseSubmodules}). The integration is always spelled, so
+	 * `pull.rebase` (`interactive` included) never chooses it.
 	 *
 	 * @remarks
 	 * `remote` may be a URL as well as a remote name; an embedded `userinfo@`
@@ -1636,7 +1637,7 @@ export class GitCommand {
 	): GitInvocation =>
 		git([
 			"pull",
-			...(rebase ? ["--rebase"] : []),
+			rebase ? "--rebase" : "--no-rebase",
 			...(ffOnly ? ["--ff-only"] : []),
 			...recurseSubmodulesArgs(recurseSubmodules),
 			secretUrl(remote),

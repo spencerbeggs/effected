@@ -214,21 +214,56 @@ export interface GitRunOptions {
 	 * `includes`. Includes in your own global or system config, and a
 	 * `-c include.path` you pass, are yours and stay allowed.
 	 *
-	 * **The program families it overrides.** Every key here is put back to the
-	 * value your own config gives it, else to a neutral value: `filter.<d>.clean`,
-	 * `smudge` and `process` (emptied, `required` false); `merge.<d>.driver`
-	 * (git's own three-way text merge, `git merge-file`, with the same conflict
-	 * markers, so a merge reads as it would with no driver); `gpg.program`,
-	 * `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` (git's
-	 * defaults) and `gpg.ssh.defaultKeyCommand` (`false`, which finds no key);
-	 * `core.fsmonitor` (off); `core.hooksPath` (`/dev/null`); `core.alternateRefsCommand`
-	 * (`true`); `core.gitProxy` (skipped through an empty `GIT_PROXY_COMMAND`);
-	 * `remote.<name>.uploadpack` and `receivepack` (git's own program, as a flag);
-	 * `submodule.<name>.update` (a mode, never `!command`); and
-	 * `protocol.ext.allow`, `protocol.fd.allow`, `log.showSignature` and
-	 * `submodule.recurse` (off). `diff.external` and diff drivers' `textconv` and
-	 * `command` need no override: the members that print a patch (`diffFile`,
-	 * `workTreePatch`) pass `--no-ext-diff --no-textconv`.
+	 * **Pushing to a local repository the checkout chose is refused.** A push
+	 * runs the receiving repository's hooks, and over a local path git starts
+	 * that repository's `receive-pack` with none of the mode's pins. So `push`
+	 * fails before it spawns, `kind: "refused"`,
+	 * `reason: "repository-local-remote"`, when a destination the repository's own
+	 * config chose (the remote's `url` or `pushurl`, or an `insteadOf` /
+	 * `pushInsteadOf` rewrite in local or worktree scope) is a local path or a
+	 * `file://` URL. A local path you pass as `remote` yourself still pushes,
+	 * and fetching from a local remote runs nothing of the other repository's
+	 * (probed: no hook or program of a hostile bare repository runs on
+	 * `fetch`, `lsRemote` or `clone`).
+	 *
+	 * **Every key git runs as a program, and what the mode does with it.**
+	 * From git-config(1), git 2.56 (the inventory a structural test holds to the
+	 * overrides). Pinned keys go back to the value your own config gives the
+	 * same key, else to the neutral value shown:
+	 *
+	 * - Pinned on every spawn: `core.fsmonitor` (false), `core.hooksPath`
+	 *   (`/dev/null`), `core.editor` and `sequence.editor` (`:`, the shell's
+	 *   no-op), `maintenance.auto` (false) and `gc.auto` (0), `log.showSignature`
+	 *   (false), `protocol.ext.allow` and `protocol.fd.allow` (never),
+	 *   `submodule.recurse` (false); `GIT_ASKPASS` is empty, which also disables
+	 *   `core.askPass`.
+	 * - Pinned when the repository sets them: `hook.<name>.enabled=false` for
+	 *   each hook the repository's config defines a `command` or `event` for (a
+	 *   configured hook runs whatever `core.hooksPath` says, hook.c), and a
+	 *   repository's `hook.<name>.enabled` or event-wide `hook.<event>.enabled`
+	 *   back to yours; `filter.<d>.clean`, `smudge` and `process` (emptied,
+	 *   `required` false); `merge.<d>.driver` (git's own text merge,
+	 *   `git merge-file`, with the same conflict markers); `gpg.program`,
+	 *   `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` (git's
+	 *   defaults) and `gpg.ssh.defaultKeyCommand` (`false`, which finds no key);
+	 *   `core.alternateRefsCommand` (`true`); `submodule.<name>.update` (a mode,
+	 *   never `!command`); `core.gitProxy` (skipped through an empty
+	 *   `GIT_PROXY_COMMAND`); `remote.<name>.uploadpack` and `receivepack`
+	 *   (git's own program, as a flag).
+	 * - Refused: `include.path` and `includeIf.<condition>.path` in local or
+	 *   worktree scope; and, for `push`, a repository-chosen `remote.<name>.url`,
+	 *   `pushurl`, `url.<base>.insteadOf` or `pushInsteadOf` that lands on a
+	 *   local repository.
+	 * - Unreachable, because no member makes git read them: `gc.recentObjectsHook`
+	 *   and `maintenance.*` (no maintenance runs under the pins), `core.pager`
+	 *   and `pager.<cmd>` (stdout is a pipe), `diff.external` and a diff driver's
+	 *   `command` and `textconv` (the patch members, `diffFile` and
+	 *   `workTreePatch`, pass `--no-ext-diff --no-textconv`; the rest print no
+	 *   patch), `alias.*`, `interactive.diffFilter`, `trailer.<key>.cmd`,
+	 *   `difftool.*`, `mergetool.*`, `man.*`, `browser.*`, `guitool.*`, and
+	 *   `uploadpack.packObjectsHook` (git honours it from protected config only).
+	 * - Left, listed next with the members that reach them: `credential.helper`,
+	 *   `core.sshCommand`, `remote.<name>.vcs`.
 	 *
 	 * **Members that can still run a program the repository names.** Under the
 	 * mode, only these members can still start a program the repository's own
@@ -260,7 +295,6 @@ export interface GitRunOptions {
 	 *   so a repository-set ssh command runs, in batch mode, on an ssh
 	 *   remote; a `GIT_SSH_COMMAND` you set wins over it),
 	 *   `remote.<name>.vcs` (a remote helper the repository names);
-	 * - `core.editor` and `sequence.editor` (no member opens an editor);
 	 * - the configuration of a submodule a write recurses into because you
 	 *   asked it to (`submoduleUpdate`, `submoduleForeach`, and `fetch` or
 	 *   `pull` passed a recursing `recurseSubmodules`): the mode reads the

@@ -727,6 +727,10 @@ describe("untrusted-repository mode", () => {
 		"protocol.fd.allow=never",
 		"log.showSignature=false",
 		"submodule.recurse=false",
+		"maintenance.auto=false",
+		"gc.auto=0",
+		"core.editor=:",
+		"sequence.editor=:",
 	];
 
 	it.effect("off by default: the member's argv is spawned as built, with no discovery read", () =>
@@ -1225,7 +1229,7 @@ describe("untrusted-repository mode", () => {
 			assert.deepStrictEqual(argvOf(fetches, "fetch"), ["fetch", "--no-recurse-submodules", "origin", "main"]);
 			const pulls: Seen = [];
 			yield* run(untrusted(call((git) => git.pull(cwd))), discoverWithEnv(pulls, ""));
-			assert.deepStrictEqual(argvOf(pulls, "pull"), ["pull", "--no-recurse-submodules", "origin"]);
+			assert.deepStrictEqual(argvOf(pulls, "pull"), ["pull", "--no-recurse-submodules", "--no-rebase", "origin"]);
 			// The other fetch members reach the same default through the spawn, not their own options.
 			const unshallow: Seen = [];
 			yield* run(untrusted(call((git) => git.fetchUnshallow(cwd))), discoverWithEnv(unshallow, ""));

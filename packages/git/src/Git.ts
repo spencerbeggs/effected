@@ -27,6 +27,7 @@ import type {
 import { GitCommand } from "./GitCommand.js";
 import { GitFile } from "./GitFile.js";
 import { Gitmodules, GitmodulesEntry } from "./Gitmodules.js";
+import { GitRemote } from "./GitRemote.js";
 import type { GitRunOptions } from "./GitRunOptions.js";
 import { CurrentRunOptions, configCount, configEnv, isUntrusted, mergeRunOptions } from "./GitRunOptions.js";
 import { GitVersion } from "./GitVersion.js";
@@ -333,7 +334,12 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * directory holding its `.git`, outside the working directory or to an
 	 * ancestor of it. `"repository-includes"` — untrusted mode refused because
 	 * the repository's own configuration (local or worktree scope) holds an
-	 * `include.*` or `includeIf.*` directive, named in `includes`. Only ever set
+	 * `include.*` or `includeIf.*` directive, named in `includes`.
+	 * `"repository-local-remote"` — untrusted mode refused a `push` whose
+	 * destination the repository's own configuration chose (a remote's `url`
+	 * or `pushurl`, or an `insteadOf` / `pushInsteadOf` rewrite) and which is a
+	 * local path or `file://` URL: git runs the receiving repository's hooks
+	 * there, under its own config. Only ever set
 	 * with `kind: "refused"`, and absent on every other refusal and failure.
 	 *
 	 * @remarks
@@ -341,7 +347,7 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * `catchTag("GitCommandError")` written before it existed still sees the
 	 * refusal; route on it instead of on `detail` text.
 	 */
-	reason: Schema.optionalKey(Schema.Literals(["work-tree-moved", "repository-includes"])),
+	reason: Schema.optionalKey(Schema.Literals(["work-tree-moved", "repository-includes", "repository-local-remote"])),
 	/**
 	 * The include directives that made untrusted mode refuse, as git lists their
 	 * keys (`include.path`, `includeif.gitdir:/x/.path`). Set only with
@@ -1573,6 +1579,15 @@ const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0" } as const;
  *   submodule's own config (`.git/modules/<name>/config`, its filters
  *   included), which the mode never reads; `false` leaves recursion to an
  *   explicit `--recurse-submodules` flag, which still wins.
+ * - `maintenance.auto` and `gc.auto` make `commit`, `fetch`, `pull` and
+ *   their kind run `git maintenance run --auto` afterwards, whose `gc --auto`
+ *   runs the repository's `gc.recentObjectsHook` (gc.c, repack.c);
+ *   `maintenance.auto=false` and `gc.auto=0` run no maintenance at all.
+ * - `core.editor` and `sequence.editor` name the program git opens to edit a
+ *   message or a rebase todo list. No member asks for an editor, but a
+ *   repository's own settings can (`pull.rebase=interactive` makes a pull's
+ *   rebase interactive); `:` is the shell's no-op, so git sees the file
+ *   unedited.
  *
  * Every member gets these, read or write: none of them is something a write
  * needs (a hook a caller wants run is the caller's to run).
@@ -1584,6 +1599,10 @@ const UNTRUSTED_FIXED: ReadonlyArray<readonly [string, string]> = [
 	["protocol.fd.allow", "never"],
 	["log.showSignature", "false"],
 	["submodule.recurse", "false"],
+	["maintenance.auto", "false"],
+	["gc.auto", "0"],
+	["core.editor", ":"],
+	["sequence.editor", ":"],
 ];
 
 const UNTRUSTED_FIXED_ARGS: ReadonlyArray<string> = UNTRUSTED_FIXED.flatMap(([key, value]) => [
@@ -1758,6 +1777,72 @@ const isIncludeKey = (key: string): boolean => {
 	return lowered.startsWith("include.") || lowered.startsWith("includeif.");
 };
 
+/** One URL rewrite rule (`url.<base>.insteadOf` / `pushInsteadOf`): a URL starting `prefix` becomes `base` + rest. */
+interface UrlRewrite {
+	readonly base: string;
+	readonly prefix: string;
+	readonly scope: string;
+}
+
+/** The rule git applies to `url`: the longest matching prefix (remote.c `alias_url`), or `undefined`. */
+const rewriteFor = (url: string, rules: ReadonlyArray<UrlRewrite>): UrlRewrite | undefined => {
+	let best: UrlRewrite | undefined;
+	for (const rule of rules) {
+		if (url.startsWith(rule.prefix) && (best === undefined || rule.prefix.length > best.prefix.length)) best = rule;
+	}
+	return best;
+};
+
+/**
+ * The push destinations of `remote` that the repository's own configuration chose and that are local (a path or a
+ * `file://` URL), worked out from the scoped listing as git's remote.c does: a remote NAME pushes to its `pushurl`
+ * values, each rewritten by `insteadOf`, or else to its `url` values, each rewritten by `pushInsteadOf` when one
+ * matches and by `insteadOf` otherwise; anything else is a URL the caller passed, rewritten the same way. A
+ * destination is the repository's when its `url`/`pushurl` entry or the rewrite applied to it is in local or
+ * worktree scope.
+ */
+const repositoryLocalPushTargets = (
+	config: ReadonlyArray<RawScopedConfigEntry>,
+	remote: string,
+): ReadonlyArray<string> => {
+	const rules = (variable: string): ReadonlyArray<UrlRewrite> =>
+		config.flatMap((entry) => {
+			const base = subsectionOf(entry.key);
+			return entry.key.startsWith("url.") && base !== undefined && entry.key === `url.${base}.${variable}`
+				? [{ base, prefix: entry.value, scope: entry.scope }]
+				: [];
+		});
+	const insteadOf = rules("insteadof");
+	const pushInsteadOf = rules("pushinsteadof");
+	// git's lists: an empty value clears the list built so far (remote.c `add_url`, `add_pushurl`).
+	const values = (key: string) => {
+		let list: Array<{ readonly value: string; readonly scope: string }> = [];
+		for (const entry of config) {
+			if (entry.key !== key) continue;
+			if (entry.value === "") list = [];
+			else list.push(entry);
+		}
+		return list;
+	};
+	const pushurls = values(`remote.${remote}.pushurl`);
+	const urls = values(`remote.${remote}.url`);
+	const named = config.some(
+		(entry) => entry.key === `remote.${remote}.url` || entry.key === `remote.${remote}.pushurl`,
+	);
+	const sources = named ? (pushurls.length > 0 ? pushurls : urls) : [{ value: remote, scope: "caller" }];
+	const usePushRules = !named || pushurls.length === 0;
+	const targets: Array<string> = [];
+	for (const source of sources) {
+		const rule =
+			(usePushRules ? rewriteFor(source.value, pushInsteadOf) : undefined) ?? rewriteFor(source.value, insteadOf);
+		const target = rule === undefined ? source.value : `${rule.base}${source.value.slice(rule.prefix.length)}`;
+		const chosen = REPOSITORY_SCOPES.has(source.scope) || (rule !== undefined && REPOSITORY_SCOPES.has(rule.scope));
+		const local = Option.isSome(Option.flatMap(GitRemote.parse(target), GitRemote.localPath));
+		if (chosen && local) targets.push(target);
+	}
+	return targets;
+};
+
 /** A dotted config key's subsection: the text between its first and last dot, or `undefined`. */
 const subsectionOf = (key: string): string | undefined => {
 	const first = key.indexOf(".");
@@ -1802,6 +1887,8 @@ const untrustedOverridesFor = (
 	const programs = { uploadpack: false, receivepack: false };
 	const submodules = new Set<string>();
 	const mergeDrivers = new Set<string>();
+	const configuredHooks = new Set<string>();
+	const hookSwitches = new Set<string>();
 	let neutraliseProxy = false;
 	let alternateRefs = false;
 	for (const entry of config) {
@@ -1831,6 +1918,10 @@ const untrustedOverridesFor = (
 		if (entry.key.startsWith("merge.") && entry.key.endsWith(".driver") && subsection !== undefined) {
 			mergeDrivers.add(subsection);
 		}
+		if (entry.key.startsWith("hook.") && subsection !== undefined) {
+			if (entry.key.endsWith(".command") || entry.key.endsWith(".event")) configuredHooks.add(subsection);
+			if (entry.key.endsWith(".enabled")) hookSwitches.add(subsection);
+		}
 	}
 	for (const entry of gitmodules) {
 		const subsection = subsectionOf(entry.key);
@@ -1848,6 +1939,16 @@ const untrustedOverridesFor = (
 	for (const name of mergeDrivers) {
 		const key = `merge.${name}.driver`;
 		shared.set(key, last(config, key, true) ?? MERGE_DRIVER_NEUTRAL);
+	}
+	// A hook the repository's config defines (`hook.<name>.command` with `hook.<name>.event`) runs whatever
+	// `core.hooksPath` says (hook.c). Disable each name the repository sets a command or an event for; a switch it
+	// flips (`hook.<name>.enabled`, or the event-wide `hook.<event>.enabled`) goes back to the user's value, so a hook
+	// the user disabled stays off. A user hook the repository does not touch still runs.
+	for (const name of configuredHooks) shared.set(`hook.${name}.enabled`, "false");
+	for (const name of hookSwitches) {
+		if (configuredHooks.has(name)) continue;
+		const trusted = last(config, `hook.${name}.enabled`, true);
+		if (trusted !== undefined) shared.set(`hook.${name}.enabled`, trusted);
 	}
 	// `core.alternateRefsCommand` runs through the shell whenever a fetch advertises an alternate's tips (the
 	// repository has `objects/info/alternates`). No value spells git's default; `true` lists no tips, so the fetch
@@ -6517,6 +6618,30 @@ const make = (
 			forceWithLease: options?.forceWithLease ?? false,
 		});
 		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.refspec !== undefined ? [options.refspec] : [])]);
+		// Under untrusted mode, a local destination the repository chose would run that repository's hooks under its
+		// own config, which git does not let `-c` reach (a local transport's child gets no GIT_CONFIG_PARAMETERS).
+		if (isUntrusted((yield* Effect.service(CurrentRunOptions)).untrusted)) {
+			const listing = GitCommand.configListWithScope();
+			const listed = yield* runFor(listing, cwd, "refFree");
+			if (listed._tag === "failure") return yield* Effect.fail(listed.error);
+			if (listed._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			if (listed._tag !== "success") {
+				return yield* Effect.die(`Git.push: unexpected classification "${listed._tag}"`);
+			}
+			const targets = repositoryLocalPushTargets(parseScopedConfig(listed.output), remote);
+			if (targets.length > 0) {
+				return yield* Effect.fail(
+					GitCommandError.make({
+						kind: "refused",
+						reason: "repository-local-remote",
+						args: GitCommand.push(remote, options?.refspec).redactedArgs,
+						cwd,
+						stderr: "",
+						detail: `untrusted mode refuses a push to a local repository the checkout's own config chose: ${targets.map((target) => GitRemote.redactText(target)).join(", ")}`,
+					}),
+				);
+			}
+		}
 		const classified = yield* runForNetwork(
 			GitCommand.push(
 				remote,
@@ -8787,6 +8912,14 @@ export interface GitShape {
 	 * a fetch-then-retry fallback branches on. Every other failure stays
 	 * {@link GitCommandError}. `remote` may be a URL; an embedded credential
 	 * never surfaces in an error value.
+	 *
+	 * Under untrusted mode, a push whose destination the repository's own
+	 * config chose (the remote's `url` or `pushurl`, or an `insteadOf` /
+	 * `pushInsteadOf` rewrite in local or worktree scope) and which is a local
+	 * path or `file://` URL is refused before it spawns, as a `GitCommandError`
+	 * with `reason: "repository-local-remote"`: the receiving repository would
+	 * run its own hooks under its own config. A local path passed as `remote`
+	 * still pushes. It costs one more config read under the mode.
 	 */
 	readonly push: (
 		cwd: string,
@@ -8800,8 +8933,14 @@ export interface GitShape {
 		},
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError | NonFastForwardError>;
 	/**
-	 * Mutating: `git pull [--rebase] [--ff-only] <remote> [<ref>]` — fetches
+	 * Mutating: `git pull (--rebase | --no-rebase) [--ff-only] <remote> [<ref>]` — fetches
 	 * and integrates.
+	 *
+	 * `options.rebase` decides how, always: `true` passes `--rebase`, and
+	 * `false` or left out passes `--no-rebase` (a merge), so the repository's
+	 * `pull.rebase` never chooses, `interactive` included. Divergent histories
+	 * therefore merge rather than failing git's "need to specify how to
+	 * reconcile" refusal.
 	 *
 	 * The two branchable failures are typed: {@link DirtyWorktreeError} when
 	 * local modifications block the merge before it starts (the tree is

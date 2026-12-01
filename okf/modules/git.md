@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T20:29:03Z
+  at: 2026-12-01T20:58:22Z
 x-okfit-integrity:
   generated:
-    body: 451d40e51f6ea59b
+    body: 858ed9f20ad5d167
 ---
 
 # git
@@ -690,6 +690,50 @@ the section is matched case-insensitively and the condition, a subsection,
 is not compared. Includes in global or system config and a caller's own
 `-c include.path` stay allowed.
 
+Config-defined hooks (`hook.<name>.command` + `hook.<name>.event`) run
+whatever `core.hooksPath` says (hook.c), so the mode pins
+`hook.<name>.enabled=false` for every friendly name the repository's config
+gives a command or an event, and puts a repository's `hook.<name>.enabled`
+or event-wide `hook.<event>.enabled` back to the user's value when the user
+set one. A user hook the repository does not touch still runs; one it
+extends (a command or event added to the user's name) is disabled. The
+fixed pins gained `maintenance.auto=false` and `gc.auto=0` (auto maintenance
+after `commit`, `fetch` or `pull` ran `gc --auto`, whose cruft repack runs
+`gc.recentObjectsHook`), and `core.editor=:` and `sequence.editor=:`.
+`GitCommand.pull` now always passes `--rebase` or `--no-rebase`, so
+`pull.rebase` (`interactive` included) never decides how a pull
+integrates, mode or not. Under the mode, `push` reads the scoped listing
+and refuses (`reason: "repository-local-remote"`) a destination the
+repository chose that is a local path or `file://` URL, worked out as
+remote.c does (`pushurl` else `url`, `pushInsteadOf` then `insteadOf`,
+longest prefix): git clears the command-line config for a local
+transport's child, so no pin reaches the receiving repository's hooks. A
+caller-passed local path still pushes, and fetch, ls-remote and clone from
+a hostile local repository were probed to run nothing of it, so they are
+not refused (the kit's own fixtures clone from local remotes). Chosen over
+pinning `protocol.file.allow=never` because an inherited
+`GIT_ALLOW_PROTOCOL` beats every `protocol.<name>.allow`, and because that
+pin would also break the safe local fetches.
+
+The inventory of every key git runs as a program (from git-config(1),
+`Documentation/config/*.adoc` at git 2.56) lives in
+`packages/git/__test__/untrustedInventory.ts` with a disposition each:
+pinned (fixed: `core.fsmonitor`, `core.hooksPath`, `core.editor`,
+`sequence.editor`, `maintenance.auto`, `gc.auto`, `log.showSignature`,
+`protocol.ext/fd.allow`, `submodule.recurse`; when set: `hook.<name>.*`,
+`filter.<d>.clean/smudge/process`, `merge.<d>.driver`, the five gpg keys,
+`core.alternateRefsCommand`, `submodule.<n>.update`; by environment:
+`core.gitProxy`, `core.askPass`; by flag: `remote.<n>.uploadpack` and
+`receivepack`), refused (`include.*`, `includeIf.*`; the push-target keys),
+unreachable (`gc.recentObjectsHook`, `maintenance.*`, `core.pager`,
+`pager.*`, `diff.external`, diff drivers' `command`/`textconv`, `alias.*`,
+`interactive.diffFilter`, `trailer.*.cmd`, `difftool.*`, `mergetool.*`,
+`man.*`, `browser.*`, `guitool.*`, `uploadpack.packObjectsHook`) or left
+(`credential.helper`, `core.sshCommand`, `remote.<n>.vcs`).
+`__test__/GitUntrustedInventory.test.ts` fails when a documented program key
+has no disposition, or when an inventoried argv or fixed pin is missing from
+a member's spawn over a hostile listing.
+
 A repository-defined `merge.<name>.driver` is pinned under the mode (both
 sets) to the user's value for that key, else to `MERGE_DRIVER_NEUTRAL`,
 `git merge-file --marker-size=%L -L %X -L %S -L %Y %A %O %B`. A driver name
@@ -699,7 +743,9 @@ one, so the command is replaced: git's own text merge, with the built-in
 driver's labels and marker size, exiting non-zero on a conflict as an
 external driver must. `gpg.ssh.defaultKeyCommand` joined the signing pins,
 neutral `false`. Pinned in `GitUntrustedConfig.int.test.ts` with controls:
-the include refusals (unconditional, worktree `gitdir:`, `onbranch:`), the
+the include refusals (unconditional, worktree `gitdir:`, `onbranch:`, a
+worktree-scope `includeIf`), configured hooks, maintenance, the editor and
+the pull flag, the push refusal, the
 merge pin under `apply --3way`, `pull` and `stashPop`, a clean merge staying
 clean, a user-scope driver still running, and the key command. The untrusted
 TSDoc lists the overridden program families and the members that can still

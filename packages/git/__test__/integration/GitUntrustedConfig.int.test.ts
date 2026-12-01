@@ -305,3 +305,234 @@ describe("untrusted mode pins gpg.ssh.defaultKeyCommand (real git)", () => {
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });
+
+describe("untrusted mode and a worktree-scope include (real git)", () => {
+	it.effect("an includeIf in config.worktree is refused like a local one", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout } = yield* cloned();
+			yield* fs.writeFileString(path.join(dir, "wt.cfg"), "[core]\n\tfoo = bar\n");
+			yield* GitFixture.git(checkout, ["config", "extensions.worktreeConfig", "true"]);
+			yield* GitFixture.git(checkout, [
+				"config",
+				"--worktree",
+				"includeIf.onbranch:main.path",
+				path.join(dir, "wt.cfg"),
+			]);
+			// The directive lives in worktree scope only.
+			const scoped = yield* git.configListWithScope(checkout);
+			assert.deepStrictEqual(
+				scoped.filter((entry) => entry.key.startsWith("includeif.")).map((entry) => entry.scope),
+				["worktree"],
+			);
+			assertIncludesRefusal(yield* Effect.flip(untrusted(git.lsFiles(checkout))), ["includeif.onbranch:main.path"]);
+			assert.isAbove((yield* git.lsFiles(checkout)).length, 0);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
+
+/** Plants `hook.planted` in the checkout's config for `events`, running a marker script. */
+const plantHook = Effect.fn("plantHook")(function* (
+	dir: string,
+	checkout: string,
+	marker: string,
+	events: ReadonlyArray<string>,
+) {
+	const hook = yield* script(dir, "hook", marker, "exit 0");
+	yield* GitFixture.git(checkout, ["config", "hook.planted.command", hook]);
+	for (const event of events) yield* GitFixture.git(checkout, ["config", "--add", "hook.planted.event", event]);
+});
+
+describe("untrusted mode disables hooks the repository's config defines (real git)", () => {
+	it.effect("commit: a configured pre-commit and post-commit hook never runs under the mode", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { dir, checkout, marker } = yield* cloned();
+			yield* plantHook(dir, checkout, marker, ["pre-commit", "post-commit"]);
+			yield* untrusted(git.commit(checkout, "under mode", { allowEmpty: true }));
+			assert.isFalse(yield* markerRan(marker));
+			yield* git.commit(checkout, "control", { allowEmpty: true });
+			assert.isTrue(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("worktreeAdd and fetch: a configured reference-transaction hook never runs under the mode", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout, marker, remote } = yield* cloned();
+			yield* plantHook(dir, checkout, marker, ["reference-transaction", "post-checkout"]);
+			yield* untrusted(git.worktreeAdd(checkout, path.join(dir, "under-mode"), { ref: "HEAD", detach: true }));
+			yield* remote.push({ "f.txt": "a\nR\nc\n" }, "remote edit");
+			yield* untrusted(git.fetch(checkout, { ref: "main" }));
+			assert.isFalse(yield* markerRan(marker));
+			yield* git.worktreeAdd(checkout, path.join(dir, "control"), { ref: "HEAD", detach: true });
+			assert.isTrue(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a hook the user's own config defines still runs under the mode", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout, marker } = yield* cloned();
+			yield* plantHook(dir, checkout, marker, ["pre-commit"]);
+			const userMarker = path.join(dir, "user.marker");
+			const userHook = yield* script(dir, "user-hook", userMarker, "exit 0");
+			const globalConfig = path.join(dir, "gitconfig");
+			yield* fs.writeFileString(globalConfig, `[hook "mine"]\n\tcommand = ${userHook}\n\tevent = pre-commit\n`);
+			yield* Git.withRunOptions(git.commit(checkout, "mine", { allowEmpty: true }), {
+				...GitFixture.runOptionsWith({ globalConfig }),
+				untrusted: true,
+			});
+			assert.isTrue(yield* markerRan(userMarker));
+			assert.isFalse(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
+
+describe("untrusted mode runs no maintenance (real git)", () => {
+	it.effect("commit: auto maintenance, and the repository's gc.recentObjectsHook, never run under the mode", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout, marker } = yield* cloned();
+			const hook = yield* script(dir, "hook", marker, "exit 0");
+			for (const [key, value] of [
+				["gc.auto", "1"],
+				["gc.autoPackLimit", "1"],
+				["gc.autoDetach", "false"],
+				["maintenance.autoDetach", "false"],
+				["gc.recentObjectsHook", hook],
+			] as const) {
+				yield* GitFixture.git(checkout, ["config", key, value]);
+			}
+			// Unreachable objects in several packs, with an old mtime, so gc --auto has work and a cruft pack to write.
+			const plant = path.join(dir, "plant.sh");
+			yield* fs.writeFileString(
+				plant,
+				`cd '${checkout}' && for i in 1 2 3 4 5 6; do echo "z$i" | git hash-object -w --stdin | git pack-objects -q .git/objects/pack/pack >/dev/null; done && echo old | git hash-object -w --stdin >/dev/null && find .git/objects -type f -exec touch -t 202001010000 {} +\n`,
+			);
+			yield* GitFixture.git(dir, ["-c", `alias.plant=!sh '${plant}'`, "plant"]);
+			yield* untrusted(git.commit(checkout, "under mode", { allowEmpty: true }));
+			assert.isFalse(yield* markerRan(marker));
+			yield* git.commit(checkout, "control", { allowEmpty: true });
+			assert.isTrue(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
+
+describe("untrusted mode opens no editor (real git)", () => {
+	it.effect("pull under pull.rebase=interactive never runs the repository's sequence.editor under the mode", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout, marker, remote } = yield* cloned();
+			const editor = yield* script(dir, "editor", marker, "exit 0");
+			yield* GitFixture.git(checkout, ["config", "pull.rebase", "interactive"]);
+			yield* GitFixture.git(checkout, ["config", "sequence.editor", editor]);
+			yield* GitFixture.git(checkout, ["config", "core.editor", editor]);
+			yield* remote.push({ "g.txt": "remote\n" }, "remote edit");
+			yield* fs.writeFileString(path.join(checkout, "h.txt"), "local\n");
+			yield* GitFixture.git(checkout, ["add", "h.txt"]);
+			yield* GitFixture.git(checkout, ["commit", "-qm", "local"]);
+			const before = yield* git.revParse(checkout, "HEAD");
+
+			yield* untrusted(git.pull(checkout, { ref: "main" }));
+			assert.isFalse(yield* markerRan(marker));
+			// Control: the same pull spelled the way the repository asks for runs its editor.
+			yield* GitFixture.git(checkout, ["reset", "-q", "--hard", before]);
+			yield* GitFixture.git(checkout, ["pull", "-q", "origin", "main"]);
+			assert.isTrue(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("pull with rebase left out merges, whatever pull.rebase says, mode or not", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout, marker, remote } = yield* cloned();
+			const editor = yield* script(dir, "editor", marker, "exit 0");
+			yield* GitFixture.git(checkout, ["config", "pull.rebase", "interactive"]);
+			yield* GitFixture.git(checkout, ["config", "sequence.editor", editor]);
+			yield* remote.push({ "g.txt": "remote\n" }, "remote edit");
+			yield* fs.writeFileString(path.join(checkout, "h.txt"), "local\n");
+			yield* GitFixture.git(checkout, ["add", "h.txt"]);
+			yield* GitFixture.git(checkout, ["commit", "-qm", "local"]);
+			yield* git.pull(checkout, { ref: "main" });
+			assert.isFalse(yield* markerRan(marker));
+			// A merge commit: two parents.
+			assert.strictEqual(
+				(yield* GitFixture.git(checkout, ["rev-list", "--parents", "-n", "1", "HEAD"])).split(" ").length,
+				3,
+			);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
+
+describe("untrusted mode refuses a push to a local repository the checkout's config chose (real git)", () => {
+	/** A bare repository inside the checkout's .git with a pre-receive hook that writes the marker. */
+	const plantedBare = Effect.fn("plantedBare")(function* (dir: string, checkout: string, marker: string) {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const evil = path.join(checkout, ".git", "evil.git");
+		yield* GitFixture.git(dir, ["init", "-q", "--bare", evil]);
+		const hook = path.join(evil, "hooks", "pre-receive");
+		yield* fs.writeFileString(hook, `#!/bin/sh\necho pre-receive >> '${marker}'\n`);
+		yield* fs.chmod(hook, 0o755);
+		return evil;
+	});
+
+	const assertLocalRemoteRefusal = (error: unknown) => {
+		assert.instanceOf(error, GitCommandError);
+		if (!(error instanceof GitCommandError)) return;
+		assert.strictEqual(error.kind, "refused");
+		assert.strictEqual(error.reason, "repository-local-remote");
+	};
+
+	it.effect("a remote url naming a local path: refused under the mode, the hook runs without it", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { dir, checkout, marker } = yield* cloned();
+			yield* plantedBare(dir, checkout, marker);
+			yield* GitFixture.git(checkout, ["config", "remote.origin.url", "./.git/evil.git"]);
+			const push = git.push(checkout, { remote: "origin", refspec: "HEAD:refs/heads/main" });
+			assertLocalRemoteRefusal(yield* Effect.flip(untrusted(push)));
+			assert.isFalse(yield* markerRan(marker));
+			yield* push;
+			assert.isTrue(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a pushInsteadOf rewrite to a local path: refused under the mode", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { dir, checkout, marker } = yield* cloned();
+			const evil = yield* plantedBare(dir, checkout, marker);
+			yield* GitFixture.git(checkout, ["config", "remote.mirror.url", "https://example.invalid/r.git"]);
+			yield* GitFixture.git(checkout, ["config", `url.${evil}.pushInsteadOf`, "https://example.invalid/"]);
+			assertLocalRemoteRefusal(
+				yield* Effect.flip(untrusted(git.push(checkout, { remote: "mirror", refspec: "HEAD:refs/heads/main" }))),
+			);
+			assert.isFalse(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a local URL the caller passes, and a fetch from the repository's local remote, still run", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout, remote } = yield* cloned();
+			// The clone's own origin is a local path, so the fetch reads from a local remote the checkout names.
+			yield* remote.push({ "f.txt": "a\nR\nc\n" }, "remote edit");
+			yield* untrusted(git.fetch(checkout, { ref: "main" }));
+			yield* untrusted(git.push(checkout, { remote: remote.path, refspec: "HEAD:refs/heads/from-caller" }));
+			assert.strictEqual(yield* remote.head("from-caller"), yield* git.revParse(checkout, "HEAD"));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
