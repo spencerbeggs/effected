@@ -177,10 +177,17 @@ export {
 export { GitHubGraphQLError, GraphQLDocument, GraphQLErrorEntry } from "./GraphQL.js";
 export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
 export {
+	AutoMergeRequest,
 	MergeMethod,
+	MergeQueueEntry,
+	MergeQueueEntryState,
+	MergeStateStatus,
 	PullRequest,
 	PullRequestInfo,
+	PullRequestMergeState,
 	type PullRequestShape,
+	type PullRequestWithMergeState,
+	ReviewDecision,
 	type UpsertedPullRequest,
 } from "./PullRequest.js";
 export {

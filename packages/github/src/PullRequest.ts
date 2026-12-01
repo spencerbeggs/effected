@@ -77,6 +77,120 @@ export class PullRequestInfo extends Schema.Class<PullRequestInfo>("PullRequestI
 }) {}
 
 /**
+ * GitHub's `PullRequestReviewDecision`: what the required reviews say.
+ *
+ * @public
+ */
+export const ReviewDecision = Schema.Literals(["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"]);
+
+/**
+ * GitHub's `MergeStateStatus`: whether the pull request can merge now, and if
+ * not, why.
+ *
+ * @remarks
+ * `BLOCKED` means a requirement is unmet (a review, a check, a rule);
+ * `BEHIND` means the head is out of date with the base; `DIRTY` means the
+ * merge has conflicts; `UNSTABLE` means it can merge with non-passing checks;
+ * `HAS_HOOKS` means it can merge once pre-receive hooks pass; `CLEAN` means
+ * it can merge; `UNKNOWN` means GitHub has not computed it yet, which is also
+ * what a merged or closed pull request reports. `DRAFT` is deprecated by
+ * GitHub but still in its enum.
+ *
+ * @public
+ */
+export const MergeStateStatus = Schema.Literals([
+	"BEHIND",
+	"BLOCKED",
+	"CLEAN",
+	"DIRTY",
+	"DRAFT",
+	"HAS_HOOKS",
+	"UNKNOWN",
+	"UNSTABLE",
+]);
+
+/**
+ * GitHub's `MergeQueueEntryState`: where a queued pull request stands.
+ *
+ * @public
+ */
+export const MergeQueueEntryState = Schema.Literals([
+	"AWAITING_CHECKS",
+	"LOCKED",
+	"MERGEABLE",
+	"QUEUED",
+	"UNMERGEABLE",
+]);
+
+/**
+ * Auto-merge, as enabled on a pull request.
+ *
+ * @public
+ */
+export class AutoMergeRequest extends Schema.Class<AutoMergeRequest>("AutoMergeRequest")({
+	/** How the pull request will merge, in GitHub's `PullRequestMergeMethod` capitals. */
+	mergeMethod: Schema.Literals(["MERGE", "SQUASH", "REBASE"]),
+	/** When auto-merge was enabled, when GitHub reports it. */
+	enabledAt: Schema.OptionFromNullOr(Schema.DateTimeUtcFromString),
+}) {}
+
+/**
+ * A pull request's place in its base branch's merge queue.
+ *
+ * @public
+ */
+export class MergeQueueEntry extends Schema.Class<MergeQueueEntry>("MergeQueueEntry")({
+	/** Where the entry stands. */
+	state: MergeQueueEntryState,
+	/** The entry's position in the queue, `0` at the head. */
+	position: Schema.Int,
+	/** When the pull request joined the queue. */
+	enqueuedAt: Schema.DateTimeUtcFromString,
+}) {}
+
+/**
+ * Where a pull request stands on its way to merging: the review decision,
+ * auto-merge, the merge queue and GitHub's merge state.
+ *
+ * @remarks
+ * These are GraphQL-only fields, so this is read beside {@link PullRequestInfo}
+ * rather than on it: {@link PullRequestShape.mergeState} for one pull request,
+ * {@link PullRequestShape.listMergeStates} for the open ones from a head.
+ * The class is its own wire schema, decoded straight from GitHub's answer.
+ *
+ * - `reviewDecision` is none when the base branch requires no review.
+ * - `autoMergeRequest` is some exactly when auto-merge is enabled; turn it on
+ *   or off with {@link PullRequestShape.setAutoMerge}.
+ * - `mergeQueueEntry` is some exactly when the pull request is in a merge
+ *   queue.
+ *
+ * @public
+ */
+export class PullRequestMergeState extends Schema.Class<PullRequestMergeState>("PullRequestMergeState")({
+	/** The number in `#123`. */
+	number: Schema.Int,
+	/** What the required reviews say; none when no review is required. */
+	reviewDecision: Schema.OptionFromNullOr(ReviewDecision),
+	/** Whether the pull request can merge now, and if not, why. */
+	mergeStateStatus: MergeStateStatus,
+	/** Auto-merge, when enabled. */
+	autoMergeRequest: Schema.OptionFromNullOr(AutoMergeRequest),
+	/** The merge queue entry, when the pull request is queued. */
+	mergeQueueEntry: Schema.OptionFromNullOr(MergeQueueEntry),
+}) {}
+
+/**
+ * One open pull request and where it stands, as
+ * {@link PullRequestShape.listMergeStates} answers.
+ *
+ * @public
+ */
+export interface PullRequestWithMergeState {
+	readonly pullRequest: PullRequestInfo;
+	readonly mergeState: PullRequestMergeState;
+}
+
+/**
  * What {@link PullRequestShape.upsert} did.
  *
  * @public
@@ -132,11 +246,45 @@ const MergeCommits = GraphQLDocument.make({
 	response: MergeCommitsResponse,
 })<{ readonly ids: ReadonlyArray<string> }>();
 
+/** The fields {@link PullRequestMergeState} decodes, shared by both documents. */
+const MERGE_STATE_FIELDS = `number
+    reviewDecision
+    mergeStateStatus
+    autoMergeRequest { mergeMethod enabledAt }
+    mergeQueueEntry { state position enqueuedAt }`;
+
+const MergeStateByNumber = GraphQLDocument.make({
+	name: "PullRequestMergeState",
+	document: `query PullRequestMergeState($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+    ${MERGE_STATE_FIELDS}
+    }
+  }
+}`,
+	response: Schema.Struct({
+		repository: Schema.NullOr(Schema.Struct({ pullRequest: Schema.NullOr(PullRequestMergeState) })),
+	}),
+})<{ readonly owner: string; readonly repo: string; readonly number: number }>();
+
+/** One answer per requested pull request id, in request order. */
+const MergeStatesByIds = GraphQLDocument.make({
+	name: "PullRequestMergeStates",
+	document: `query PullRequestMergeStates($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequest {
+    ${MERGE_STATE_FIELDS}
+    }
+  }
+}`,
+	response: Schema.Struct({ nodes: Schema.Array(Schema.NullOr(PullRequestMergeState)) }),
+})<{ readonly ids: ReadonlyArray<string> }>();
+
 /** GraphQL's `nodes(ids:)` accepts at most this many ids per call. */
 const NODES_PER_QUERY = 100;
 
-/** How many `nodes(ids:)` calls a list's merge-commit read keeps in flight. */
-const MERGE_COMMIT_CONCURRENCY = 4;
+/** How many `nodes(ids:)` calls a list read keeps in flight. */
+const NODES_CONCURRENCY = 4;
 
 /** GraphQL spells the merge methods in capitals. */
 const GRAPHQL_MERGE_METHOD = { merge: "MERGE", squash: "SQUASH", rebase: "REBASE" } as const;
@@ -264,6 +412,32 @@ export interface PullRequestShape {
 		},
 	) => Effect.Effect<void, GitHubError, Repo>;
 	/**
+	 * Where one pull request stands on its way to merging.
+	 *
+	 * @remarks
+	 * One GraphQL read of `reviewDecision`, `autoMergeRequest`,
+	 * `mergeQueueEntry` and `mergeStateStatus`, which the REST
+	 * {@link PullRequestShape.get} does not carry. A number the repository does
+	 * not have fails `GitHubGraphQLError` with `kind: "notFound"`.
+	 */
+	readonly mergeState: (number: number) => Effect.Effect<PullRequestMergeState, GitHubGraphQLError, Repo>;
+	/**
+	 * The open pull requests from `head`, each with where it stands.
+	 *
+	 * @remarks
+	 * The REST {@link PullRequestShape.list} filtered to open pull requests
+	 * from `head` (and `base`, when given), then one GraphQL `nodes(ids:)` read
+	 * per 100 of them for their {@link PullRequestMergeState}; no open pull
+	 * request costs no GraphQL read. `head` takes a bare ref or `owner:ref`,
+	 * qualified as `list` qualifies it, so a fork's head needs `owner:ref`.
+	 * `page` bounds the REST walk.
+	 */
+	readonly listMergeStates: (options: {
+		readonly head: string;
+		readonly base?: string | undefined;
+		readonly page?: PageOptions | undefined;
+	}) => Effect.Effect<ReadonlyArray<PullRequestWithMergeState>, GitHubError | GitHubGraphQLError, Repo>;
+	/**
 	 * Turn auto-merge on or off.
 	 *
 	 * @remarks
@@ -323,6 +497,8 @@ export class PullRequest extends Context.Service<PullRequest, PullRequestShape>(
 		merge: overrides.merge ?? (() => dies("merge")),
 		addLabels: overrides.addLabels ?? (() => dies("addLabels")),
 		requestReviewers: overrides.requestReviewers ?? (() => dies("requestReviewers")),
+		mergeState: overrides.mergeState ?? (() => dies("mergeState")),
+		listMergeStates: overrides.listMergeStates ?? (() => dies("listMergeStates")),
 		setAutoMerge: overrides.setAutoMerge ?? (() => dies("setAutoMerge")),
 	});
 
@@ -390,51 +566,64 @@ const qualifyHead = (owner: string, head: string): string => (head.includes(":")
 
 const make = (client: GitHubClient["Service"]): PullRequestShape => {
 	/**
+	 * Answer a `nodes(ids:)` document for every id, in as few calls as the
+	 * batch limit allows, in id order.
+	 *
+	 * @remarks
+	 * `nodes(ids:)` answers positionally — one entry per id, in order, `null`
+	 * for an id that resolves to nothing — so each answer is joined to the id
+	 * at its index. An answer of the wrong length cannot be joined that way and
+	 * fails as a decode error rather than pairing answers with the wrong pulls.
+	 */
+	const nodesFor = <N>(
+		document: GraphQLDocument<{ readonly nodes: ReadonlyArray<N> }, { readonly ids: ReadonlyArray<string> }>,
+		ids: ReadonlyArray<string>,
+	): Effect.Effect<ReadonlyArray<N>, GitHubGraphQLError> => {
+		const batches: Array<ReadonlyArray<string>> = [];
+		for (let i = 0; i < ids.length; i += NODES_PER_QUERY) batches.push(ids.slice(i, i + NODES_PER_QUERY));
+		return Effect.forEach(
+			batches,
+			(batch) =>
+				Effect.flatMap(client.graphql(document, { ids: batch }), (answer) =>
+					answer.nodes.length === batch.length
+						? Effect.succeed(answer.nodes)
+						: Effect.fail(
+								GitHubGraphQLError.decode(
+									document.name,
+									`nodes(ids:) answered ${answer.nodes.length} entries for ${batch.length} ids`,
+								),
+							),
+				),
+			{ concurrency: NODES_CONCURRENCY },
+		).pipe(Effect.map((answers) => answers.flat()));
+	};
+
+	/**
 	 * Fill `mergeCommitSha` for every merged pull request that lacks it, from
-	 * GraphQL, in as few `nodes(ids:)` calls as the batch limit allows.
+	 * GraphQL.
 	 *
 	 * @remarks
 	 * The REST object stopped carrying `merge_commit_sha`, and the field is an
 	 * `optionalKey`, so without this it would decode clean as always-absent —
 	 * a silent break for anything matching a commit against it. Nothing is
 	 * requested when no pull request in the batch needs it.
-	 *
-	 * `nodes(ids:)` answers positionally — one entry per id, in order, `null`
-	 * for an id that resolves to nothing — so each answer is joined to the id
-	 * at its index. An answer of the wrong length cannot be joined that way and
-	 * fails as a decode error rather than pairing shas with the wrong pulls.
 	 */
 	const withMergeCommits = (
 		pulls: ReadonlyArray<PullRequestInfo>,
 	): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubGraphQLError> => {
 		const ids = pulls.filter((pull) => pull.merged && pull.mergeCommitSha === undefined).map((pull) => pull.nodeId);
 		if (ids.length === 0) return Effect.succeed(pulls);
-		const batches: Array<ReadonlyArray<string>> = [];
-		for (let i = 0; i < ids.length; i += NODES_PER_QUERY) batches.push(ids.slice(i, i + NODES_PER_QUERY));
-		return Effect.forEach(
-			batches,
-			(batch) =>
-				Effect.flatMap(client.graphql(MergeCommits, { ids: batch }), (answer) =>
-					answer.nodes.length === batch.length
-						? Effect.succeed(batch.map((id, index) => [id, answer.nodes[index]?.mergeCommit?.oid] as const))
-						: Effect.fail(
-								GitHubGraphQLError.decode(
-									MergeCommits.name,
-									`nodes(ids:) answered ${answer.nodes.length} entries for ${batch.length} ids`,
-								),
-							),
-				),
-			{ concurrency: MERGE_COMMIT_CONCURRENCY },
-		).pipe(
-			Effect.map((answers) => {
-				const oids = new Map<string, string>();
-				for (const [id, oid] of answers.flat()) if (oid !== undefined) oids.set(id, oid);
-				return pulls.map((pull) => {
-					const oid = pull.mergeCommitSha === undefined ? oids.get(pull.nodeId) : undefined;
-					return oid === undefined ? pull : PullRequestInfo.make({ ...pull, mergeCommitSha: oid });
-				});
-			}),
-		);
+		return Effect.map(nodesFor(MergeCommits, ids), (nodes) => {
+			const oids = new Map<string, string>();
+			ids.forEach((id, index) => {
+				const oid = nodes[index]?.mergeCommit?.oid;
+				if (oid !== undefined) oids.set(id, oid);
+			});
+			return pulls.map((pull) => {
+				const oid = pull.mergeCommitSha === undefined ? oids.get(pull.nodeId) : undefined;
+				return oid === undefined ? pull : PullRequestInfo.make({ ...pull, mergeCommitSha: oid });
+			});
+		});
 	};
 
 	const withMergeCommit = (pull: PullRequestInfo): Effect.Effect<PullRequestInfo, GitHubGraphQLError> =>
@@ -629,6 +818,58 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 				...(reviewers.users !== undefined ? { reviewers: [...reviewers.users] } : {}),
 				...(reviewers.teams !== undefined ? { team_reviewers: [...reviewers.teams] } : {}),
 			});
+		}),
+
+		mergeState: Effect.fn("PullRequest.mergeState")(function* (number: number) {
+			const { owner, repo } = yield* Repo;
+			yield* Effect.annotateCurrentSpan({ owner, repo, number });
+			const answer = yield* client.graphql(MergeStateByNumber, { owner, repo, number });
+			const state = answer.repository?.pullRequest;
+			if (state == null) {
+				// GitHub normally reports a missing pull request as a NOT_FOUND
+				// error entry; a bare null is the same answer without one.
+				return yield* Effect.fail(
+					new GitHubGraphQLError({
+						kind: "notFound",
+						operation: MergeStateByNumber.name,
+						reason: `pull request #${number} in ${owner}/${repo} not found`,
+						errors: [],
+					}),
+				);
+			}
+			return state;
+		}),
+
+		listMergeStates: Effect.fn("PullRequest.listMergeStates")(function* (options: {
+			readonly head: string;
+			readonly base?: string | undefined;
+			readonly page?: PageOptions | undefined;
+		}) {
+			const pulls = yield* list({
+				head: options.head,
+				state: "open",
+				...(options.base !== undefined ? { base: options.base } : {}),
+				...(options.page !== undefined ? { page: options.page } : {}),
+			});
+			if (pulls.length === 0) return [];
+			const states = yield* nodesFor(
+				MergeStatesByIds,
+				pulls.map((pull) => pull.nodeId),
+			);
+			const joined: Array<PullRequestWithMergeState> = [];
+			for (const [index, pullRequest] of pulls.entries()) {
+				const mergeState = states[index];
+				if (mergeState == null) {
+					return yield* Effect.fail(
+						GitHubGraphQLError.decode(
+							MergeStatesByIds.name,
+							`nodes(ids:) answered null for pull request #${pullRequest.number}`,
+						),
+					);
+				}
+				joined.push({ pullRequest, mergeState });
+			}
+			return joined;
 		}),
 
 		setAutoMerge: Effect.fn("PullRequest.setAutoMerge")(function* (
