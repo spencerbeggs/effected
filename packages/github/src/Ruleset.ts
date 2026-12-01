@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
 import { Repo } from "./Repo.js";
 import type * as Rest from "./Rest.js";
 import type { PageOptions } from "./Rest.js";
@@ -119,15 +120,16 @@ export class RequiredLinearHistoryRule extends Schema.TaggedClass<RequiredLinear
  *
  * @remarks
  * Every setting is optional because GitHub's description makes the rule's
- * `parameters` optional; the method and strategy keep GitHub's capitals.
+ * `parameters` optional. The merge method is the kit's lowercase
+ * {@link MergeMethod}; the grouping strategy keeps GitHub's capitals.
  *
  * @public
  */
 export class MergeQueueRule extends Schema.TaggedClass<MergeQueueRule>()("MergeQueueRule", {
 	type: Schema.Literal("merge_queue"),
 	origin: RuleOrigin,
-	/** How the queue merges each group. */
-	mergeMethod: Schema.optionalKey(Schema.Literals(["MERGE", "SQUASH", "REBASE"])),
+	/** How the queue merges each group, decoded from GitHub's capitals into the kit's lowercase {@link MergeMethod}. */
+	mergeMethod: Schema.optionalKey(MergeMethod),
 	/** `ALLGREEN`: every entry's merge commit must pass; `HEADGREEN`: only the group's head. */
 	groupingStrategy: Schema.optionalKey(Schema.Literals(["ALLGREEN", "HEADGREEN"])),
 	/** Minutes a required check may take before it counts as failed. */
@@ -189,7 +191,7 @@ export class PullRequestRule extends Schema.TaggedClass<PullRequestRule>()("Pull
 	/** Every review thread must be resolved before the pull request can merge. */
 	requiredReviewThreadResolution: Schema.Boolean,
 	/** The merge methods allowed, when the rule restricts them. */
-	allowedMergeMethods: Schema.optionalKey(Schema.Array(Schema.Literals(["merge", "squash", "rebase"]))),
+	allowedMergeMethods: Schema.optionalKey(Schema.Array(MergeMethod)),
 }) {}
 
 /**
@@ -503,7 +505,7 @@ const WireBranchRule = Schema.Struct({
 const UpdateParameters = Schema.Struct({ update_allows_fetch_and_merge: Schema.Boolean });
 
 const MergeQueueParameters = Schema.Struct({
-	merge_method: Schema.optionalKey(Schema.Literals(["MERGE", "SQUASH", "REBASE"])),
+	merge_method: Schema.optionalKey(MergeMethodFromGitHub),
 	grouping_strategy: Schema.optionalKey(Schema.Literals(["ALLGREEN", "HEADGREEN"])),
 	check_response_timeout_minutes: Schema.optionalKey(Schema.Int),
 	max_entries_to_build: Schema.optionalKey(Schema.Int),
@@ -522,7 +524,7 @@ const PullRequestParameters = Schema.Struct({
 	require_code_owner_review: Schema.Boolean,
 	require_last_push_approval: Schema.Boolean,
 	required_review_thread_resolution: Schema.Boolean,
-	allowed_merge_methods: Schema.optionalKey(Schema.Array(Schema.Literals(["merge", "squash", "rebase"]))),
+	allowed_merge_methods: Schema.optionalKey(Schema.Array(MergeMethod)),
 });
 
 const RequiredStatusChecksParameters = Schema.Struct({

@@ -733,6 +733,7 @@
 		"IssueInfo": "an issue's number title state labels and node id, projected for callers",
 		"LinkedIssue": "an issue a pull request closes, whether linked manually or github-inferred",
 		"MergeMethod": "merge squash rebase, how a pull request is merged",
+		"MergeMethodFromGitHub": "decode github's capitalized merge method MERGE SQUASH REBASE into the kit's lowercase merge method, for setAutoMerge",
 		"MergeQueueEntry": "a pull request's merge queue entry, state position and enqueued time",
 		"MergeQueueEntryState": "github's merge queue entry state enum, queued awaiting checks mergeable unmergeable locked",
 		"MergeQueueRule": "branch ruleset merge queue rule, merge method grouping strategy and queue sizes",

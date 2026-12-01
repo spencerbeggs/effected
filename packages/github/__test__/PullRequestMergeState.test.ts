@@ -81,7 +81,8 @@ describe("PullRequest.mergeState", () => {
 			assert.deepStrictEqual(value.reviewDecision, Option.some("APPROVED"));
 			assert.strictEqual(value.mergeStateStatus, "BLOCKED");
 			const auto = Option.getOrUndefined(value.autoMergeRequest);
-			assert.strictEqual(auto?.mergeMethod, "SQUASH");
+			// GitHub's capitals decode into the kit's lowercase MergeMethod.
+			assert.strictEqual(auto?.mergeMethod, "squash");
 			assert.deepStrictEqual(
 				Option.map(auto?.enabledAt ?? Option.none(), DateTime.formatIso),
 				Option.some("2026-12-01T10:00:00.000Z"),
@@ -154,6 +155,62 @@ describe("PullRequest.mergeState", () => {
 					{
 						status: 200,
 						body: { data: { repository: { pullRequest: { ...waiting(3), mergeStateStatus: "MAYBE" } } } },
+					},
+				],
+				(pulls) => pulls.mergeState(3),
+			);
+			assert.strictEqual(error.kind, "decode");
+		}),
+	);
+});
+
+describe("MergeMethod round trip", () => {
+	it.effect("an enabled auto-merge's method goes straight back into setAutoMerge", () =>
+		Effect.gen(function* () {
+			const { script } = yield* drive(
+				[
+					{ status: 200, body: [restPull(5)] },
+					{
+						status: 200,
+						body: {
+							data: {
+								nodes: [{ ...waiting(5), autoMergeRequest: { mergeMethod: "REBASE", enabledAt: null } }],
+							},
+						},
+					},
+					{ status: 200, body: { data: { enablePullRequestAutoMerge: { clientMutationId: null } } } },
+				],
+				(pulls) =>
+					Effect.gen(function* () {
+						const [entry] = yield* pulls.listMergeStates({ head: "okf/submit" });
+						if (entry === undefined) return yield* Effect.die("expected one pull request");
+						const auto = Option.getOrUndefined(entry.mergeState.autoMergeRequest);
+						if (auto === undefined) return yield* Effect.die("expected auto-merge");
+						assert.strictEqual(auto.mergeMethod, "rebase");
+						assert.isTrue(Option.isNone(auto.enabledAt));
+						yield* pulls.setAutoMerge(entry.pullRequest, auto.mergeMethod);
+					}),
+			);
+			assert.deepStrictEqual(JSON.parse(script.calls[2]?.body ?? "{}").variables, {
+				pullRequestId: "PR_5",
+				mergeMethod: "REBASE",
+			});
+		}),
+	);
+
+	it.effect("fails decode on a merge method outside GitHub's enum", () =>
+		Effect.gen(function* () {
+			const error = yield* driveFailure(
+				[
+					{
+						status: 200,
+						body: {
+							data: {
+								repository: {
+									pullRequest: { ...waiting(3), autoMergeRequest: { mergeMethod: "squash", enabledAt: null } },
+								},
+							},
+						},
 					},
 				],
 				(pulls) => pulls.mergeState(3),

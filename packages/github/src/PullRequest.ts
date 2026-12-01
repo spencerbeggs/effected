@@ -5,11 +5,9 @@ import { fileOf } from "./GitHubCommit.js";
 import { GitHubError } from "./GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "./GraphQL.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { MergeMethodFromGitHub } from "./MergeMethod.js";
 import { Repo } from "./Repo.js";
 import { PageOptions } from "./Rest.js";
-
-/** How a pull request is merged. @public */
-export const MergeMethod = Schema.Literals(["merge", "squash", "rebase"]);
 
 /**
  * A pull request, projected to what callers read.
@@ -128,8 +126,12 @@ export const MergeQueueEntryState = Schema.Literals([
  * @public
  */
 export class AutoMergeRequest extends Schema.Class<AutoMergeRequest>("AutoMergeRequest")({
-	/** How the pull request will merge, in GitHub's `PullRequestMergeMethod` capitals. */
-	mergeMethod: Schema.Literals(["MERGE", "SQUASH", "REBASE"]),
+	/**
+	 * How the pull request will merge, decoded from GitHub's capitals into the
+	 * kit's lowercase {@link MergeMethod}, so it goes straight into
+	 * {@link PullRequestShape.setAutoMerge}.
+	 */
+	mergeMethod: MergeMethodFromGitHub,
 	/** When auto-merge was enabled, when GitHub reports it. */
 	enabledAt: Schema.OptionFromNullOr(Schema.DateTimeUtcFromString),
 }) {}
@@ -286,8 +288,8 @@ const NODES_PER_QUERY = 100;
 /** How many `nodes(ids:)` calls a list read keeps in flight. */
 const NODES_CONCURRENCY = 4;
 
-/** GraphQL spells the merge methods in capitals. */
-const GRAPHQL_MERGE_METHOD = { merge: "MERGE", squash: "SQUASH", rebase: "REBASE" } as const;
+/** GraphQL spells the merge methods in capitals: the encode side of {@link MergeMethodFromGitHub}. */
+const toGitHubMergeMethod = Schema.encodeSync(MergeMethodFromGitHub);
 
 /**
  * Read, list, create, update, merge and label pull requests, and control
@@ -879,7 +881,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			}
 			yield* client.graphql(EnableAutoMerge, {
 				pullRequestId: pullRequest.nodeId,
-				mergeMethod: GRAPHQL_MERGE_METHOD[method],
+				mergeMethod: toGitHubMergeMethod(method),
 			});
 		}),
 	};

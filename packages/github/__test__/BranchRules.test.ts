@@ -144,7 +144,8 @@ describe("Ruleset.branchRules", () => {
 			assert.deepStrictEqual(tags(value), ["MergeQueueRule", "UpdateRule", "CreationRule", "RequiredDeploymentsRule"]);
 			const [queue, update, , deployments] = value;
 			if (queue?._tag !== "MergeQueueRule") return assert.fail("expected a merge-queue rule");
-			assert.strictEqual(queue.mergeMethod, "SQUASH");
+			// GitHub's capitals decode into the kit's lowercase MergeMethod.
+			assert.strictEqual(queue.mergeMethod, "squash");
 			assert.strictEqual(queue.groupingStrategy, "ALLGREEN");
 			assert.strictEqual(queue.checkResponseTimeoutMinutes, 60);
 			if (update?._tag !== "UpdateRule") return assert.fail("expected an update rule");
@@ -265,6 +266,16 @@ describe("Ruleset.branchRules", () => {
 			});
 			assert.strictEqual(error.kind, "decode");
 			assert.strictEqual(error.operation, "Ruleset.branchRules");
+		}),
+	);
+
+	it.effect("fails kind decode on a merge queue method outside GitHub's capitals", () =>
+		Effect.gen(function* () {
+			const error = yield* driveFailure({
+				status: 200,
+				body: [{ type: "merge_queue", parameters: { merge_method: "squash" } }],
+			});
+			assert.strictEqual(error.kind, "decode");
 		}),
 	);
 
