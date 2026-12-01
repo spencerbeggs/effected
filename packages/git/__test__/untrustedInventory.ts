@@ -4,6 +4,11 @@
  * `Git.ts` actually writes, and to a list of the doc keys, so a new key or a dropped pin fails it. `<name>` stands for
  * a subsection (a driver, a remote, a hook's friendly name).
  *
+ * Two layers. The first is the allow-list: a key in the repository's own config (local or worktree scope) that is not
+ * on it refuses every member before it spawns; `allowed` marks the few program keys that are on it, each with a value
+ * rule. The second, `disposition`, is what the mode does with the key where it still reaches git anyway (the user's
+ * own config, a legacy remotes file, a hole in the first layer).
+ *
  * - `"pinned"`: overridden on every spawn under the mode. `via` says how: a `-c` pair (`"argv"`, the only kind the
  *   test can see from a repository entry alone), a flag after the subcommand, or the spawn's environment.
  * - `"refused"`: the member fails before it spawns.
@@ -15,6 +20,8 @@ export interface UntrustedProgramKey {
 	readonly disposition: "pinned" | "refused" | "unreachable" | "left";
 	readonly via?: "argv" | "flag" | "env" | "fixed";
 	readonly why: string;
+	/** On the allow-list, with the value that the first layer refuses for it. */
+	readonly allowed?: { readonly refusedValue: string };
 }
 
 export const UNTRUSTED_PROGRAM_KEYS: ReadonlyArray<UntrustedProgramKey> = [
@@ -48,6 +55,7 @@ export const UNTRUSTED_PROGRAM_KEYS: ReadonlyArray<UntrustedProgramKey> = [
 		disposition: "pinned",
 		via: "argv",
 		why: "a merge mode, never a !command",
+		allowed: { refusedValue: "!sh -c x" },
 	},
 	{ key: "core.gitProxy", disposition: "pinned", via: "env", why: "an empty GIT_PROXY_COMMAND makes git skip it" },
 	{ key: "core.askPass", disposition: "pinned", via: "env", why: "GIT_ASKPASS is empty on every spawn" },
@@ -69,9 +77,66 @@ export const UNTRUSTED_PROGRAM_KEYS: ReadonlyArray<UntrustedProgramKey> = [
 	{
 		key: "remote.<name>.url",
 		disposition: "refused",
-		why: "push to a local path or file:// URL the repository chose; network use otherwise left",
+		why: "push to a local path or file:// URL the repository names, resolved by git; network use otherwise left",
+		allowed: { refusedValue: "pwn::x" },
 	},
-	{ key: "remote.<name>.pushurl", disposition: "refused", why: "as remote.<name>.url" },
+	{
+		key: "remote.<name>.pushurl",
+		disposition: "refused",
+		why: "as remote.<name>.url",
+		allowed: { refusedValue: "pwn://x" },
+	},
+	{
+		key: "submodule.<name>.url",
+		disposition: "left",
+		why: "cloned from, which runs nothing of it",
+		allowed: { refusedValue: "ext::sh" },
+	},
+	{
+		key: "branch.<name>.rebase",
+		disposition: "unreachable",
+		why: "pull always spells --rebase or --no-rebase",
+		allowed: { refusedValue: "interactive" },
+	},
+	{
+		key: "alias.<name>",
+		disposition: "pinned",
+		via: "argv",
+		why: "emptied: remote-<helper> and lfs lookups find none",
+	},
+	{
+		key: "protocol.allow",
+		disposition: "pinned",
+		via: "argv",
+		why: "the user's value, else user with the safe four pinned",
+	},
+	{
+		key: "protocol.<name>.allow",
+		disposition: "pinned",
+		via: "argv",
+		why: "the user's value, else git's built-in default",
+	},
+	{
+		key: "credential.helper",
+		disposition: "pinned",
+		via: "argv",
+		why: "reset with an empty value, then the user's helpers put back",
+	},
+	{ key: "credential.<name>.helper", disposition: "pinned", via: "argv", why: "as credential.helper" },
+	{
+		key: "remote.<name>.vcs",
+		disposition: "pinned",
+		via: "env",
+		why: "GIT_PROTOCOL_FROM_USER=0 refuses a helper whose policy is user; repository aliases emptied",
+	},
+	{ key: "extensions.partialClone", disposition: "pinned", via: "env", why: "GIT_NO_LAZY_FETCH=1: no lazy fetch runs" },
+	{ key: "remote.<name>.promisor", disposition: "pinned", via: "env", why: "as extensions.partialClone" },
+	{
+		key: "fetch.bundleURI",
+		disposition: "unreachable",
+		why: "probed: a fetch with a helper bundle URI from config runs nothing",
+	},
+	{ key: "bundle.<name>.uri", disposition: "unreachable", why: "as fetch.bundleURI" },
 	{
 		key: "url.<name>.insteadOf",
 		disposition: "refused",
@@ -87,7 +152,6 @@ export const UNTRUSTED_PROGRAM_KEYS: ReadonlyArray<UntrustedProgramKey> = [
 	},
 	{ key: "diff.<name>.command", disposition: "unreachable", why: "as diff.external" },
 	{ key: "diff.<name>.textconv", disposition: "unreachable", why: "patch members pass --no-textconv" },
-	{ key: "alias.<name>", disposition: "unreachable", why: "members run built-in commands, never an alias" },
 	{ key: "interactive.diffFilter", disposition: "unreachable", why: "no member runs add --patch" },
 	{ key: "trailer.<name>.cmd", disposition: "unreachable", why: "no member passes --trailer" },
 	{ key: "difftool.<name>.cmd", disposition: "unreachable", why: "no member runs difftool" },
@@ -96,7 +160,5 @@ export const UNTRUSTED_PROGRAM_KEYS: ReadonlyArray<UntrustedProgramKey> = [
 	{ key: "browser.<name>.cmd", disposition: "unreachable", why: "no member opens a browser" },
 	{ key: "guitool.<name>.cmd", disposition: "unreachable", why: "no member runs git gui" },
 	{ key: "uploadpack.packObjectsHook", disposition: "unreachable", why: "git honours it from protected config only" },
-	{ key: "credential.helper", disposition: "left", why: "network members need the user's credentials" },
 	{ key: "core.sshCommand", disposition: "left", why: "read to build the batch-mode ssh pin; GIT_SSH_COMMAND wins" },
-	{ key: "remote.<name>.vcs", disposition: "left", why: "a remote helper the network members run" },
 ];

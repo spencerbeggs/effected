@@ -8,6 +8,7 @@ import { afterEach, assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, FileSystem, Layer, Path } from "effect";
 import { vi } from "vitest";
 import { Git } from "../../src/Git.js";
+import { CurrentAllowList } from "../../src/internal/allowList.js";
 import { GitFixture } from "../../src/testing.js";
 
 const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
@@ -333,9 +334,11 @@ describe("GitFixture.recordSpawns (real git)", () => {
 			const repo = yield* checkout;
 			yield* GitFixture.git(repo, ["config", "filter.a=b.clean", "cat"]);
 			const git = yield* Git;
-			const [, spawns] = yield* GitFixture.recordSpawns(Git.withRunOptions(git.lsFiles(repo), { untrusted: true }), {
-				config: ["filter.*.clean", "core.fsmonitor"],
-			});
+			// The second layer alone: the first, the allow-list, would refuse the planted filter outright.
+			const [, spawns] = yield* GitFixture.recordSpawns(
+				Git.withRunOptions(git.lsFiles(repo), { untrusted: true }).pipe(Effect.provideService(CurrentAllowList, false)),
+				{ config: ["filter.*.clean", "core.fsmonitor"] },
+			);
 			const member = spawns.find((spawn) => spawn.argv.includes("ls-files"));
 			assert.isDefined(member);
 			const clean = (member?.config ?? []).filter((entry) => entry.key === "filter.a=b.clean");

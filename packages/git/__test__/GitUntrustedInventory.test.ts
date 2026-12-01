@@ -6,7 +6,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Path } from "effect";
-import { Git } from "../src/Git.js";
+import type { RawScopedConfigEntry } from "../src/Git.js";
+import { Git, GitCommandError, untrustedOverridesFor } from "../src/Git.js";
 import type { ScriptResult } from "./fixtures.js";
 import { scripted } from "./fixtures.js";
 import { UNTRUSTED_PROGRAM_KEYS } from "./untrustedInventory.js";
@@ -18,6 +19,15 @@ const cwd = "/repo";
  * run, or as gating one. Taken from the docs once; a key git adds later belongs here and then in the inventory.
  */
 const DOCUMENTED_PROGRAM_KEYS = [
+	"branch.<name>.rebase",
+	"submodule.<name>.url",
+	"remote.<name>.promisor",
+	"protocol.<name>.allow",
+	"protocol.allow",
+	"bundle.<name>.uri",
+	"fetch.bundleURI",
+	"extensions.partialClone",
+	"credential.<name>.helper",
 	"alias.<name>",
 	"browser.<name>.cmd",
 	"core.alternateRefsCommand",
@@ -70,67 +80,123 @@ const DOCUMENTED_PROGRAM_KEYS = [
 	"url.<name>.pushInsteadOf",
 ];
 
-/** A concrete key for an inventory pattern: every placeholder becomes `x`. */
-const concrete = (key: string) => key.replace(/<[a-z]+>/g, "x");
+/** A concrete key for an inventory pattern, as git lists it: every placeholder becomes `x`, all lower case. */
+const concrete = (key: string) => key.replace(/<[a-z]+>/g, "x").toLowerCase();
 
-/** The `-c` pair untrusted mode must write when the repository sets `key` (and, for a switch, the user sets it too). */
+/** The `-c` pair the second layer must write when the repository sets `key`. */
 const expectedPin = (key: string): string => {
-	if (key === "hook.<name>.command" || key === "hook.<name>.event" || key === "hook.<name>.enabled") {
-		return "hook.x.enabled=false";
-	}
+	if (key.startsWith("hook.<name>.")) return "hook.x.enabled=false";
+	if (key === "credential.<name>.helper") return "credential.helper=";
+	if (key === "protocol.<name>.allow") return "protocol.x.allow=user";
 	return `${concrete(key)}=`;
 };
 
-/** The scoped listing a hostile checkout answers: every argv-pinned key set in local scope, a user-disabled hook. */
-const HOSTILE = [
-	"global\0hook.y.enabled\nfalse\0",
-	...UNTRUSTED_PROGRAM_KEYS.filter((entry) => entry.via === "argv").map(
-		(entry) => `local\0${concrete(entry.key).toLowerCase()}\nhostile\0`,
-	),
-	"local\0hook.y.enabled\ntrue\0",
-].join("");
+/** A hostile listing: every argv-pinned key set in local scope, beside a user-scope helper and a user-disabled hook. */
+const HOSTILE: ReadonlyArray<RawScopedConfigEntry> = [
+	{ scope: "global", key: "hook.y.enabled", value: "false" },
+	{ scope: "global", key: "credential.helper", value: "user-helper" },
+	...UNTRUSTED_PROGRAM_KEYS.filter((entry) => entry.via === "argv").map((entry) => ({
+		scope: "local",
+		key: concrete(entry.key),
+		value: "hostile",
+	})),
+	{ scope: "local", key: "hook.y.enabled", value: "true" },
+];
 
-/** The `-c` pairs in front of an argv. */
-const overrides = (args: ReadonlyArray<string>) => {
-	const out: Array<string> = [];
-	for (let index = 0; args[index] === "-c"; index += 2) out.push(args[index + 1] ?? "");
-	return out;
-};
+/** The `-c` pairs in an argv. */
+const pairs = (args: ReadonlyArray<string>) =>
+	args.filter((_, index) => args[index - 1] === "-c").map((pair) => pair.toLowerCase());
 
-const commitSpawn = Effect.gen(function* () {
-	const seen: Array<ReadonlyArray<string>> = [];
-	const byArgs = (args: ReadonlyArray<string>): ScriptResult => {
-		seen.push(args);
-		const rest = args.slice(overrides(args).length * 2);
-		if (rest[0] === "config" && rest[1] === "--list") return { stdout: HOSTILE };
-		if (rest[0] === "rev-parse" && rest[1] === "--show-toplevel") {
-			return { stdout: rest.includes("--is-inside-work-tree") ? `${cwd}\n${cwd}/.git\ntrue\n` : `${cwd}\n` };
-		}
-		if (rest[0] === "config" && rest[1] === "--file") return { exit: 1 };
-		return { stdout: "" };
-	};
-	yield* Effect.flatMap(Git, (git) => Git.withRunOptions(git.commit(cwd, "msg"), { untrusted: true })).pipe(
+/** The listing a scripted checkout answers, as `git config --list --show-scope -z` prints it. */
+const listing = (entries: ReadonlyArray<RawScopedConfigEntry>) =>
+	entries.map((entry) => `${entry.scope}\0${entry.key}\n${entry.value}\0`).join("");
+
+/** The environment of each `ls-files` spawn `underMode` made. */
+const memberEnvs: Array<Readonly<Record<string, string | undefined>>> = [];
+
+/** `lsFiles` under untrusted mode over a scripted checkout whose config lists `entries`. */
+const underMode = (entries: ReadonlyArray<RawScopedConfigEntry>) =>
+	Effect.flatMap(Git, (git) => Git.withRunOptions(git.lsFiles(cwd), { untrusted: true })).pipe(
 		Effect.provide(Git.layer),
-		Effect.provide(scripted(byArgs)),
+		Effect.provide(
+			scripted((args, env): ScriptResult => {
+				if (args.includes("ls-files")) memberEnvs.push(env);
+				const rest = args.slice(args.findIndex((arg, index) => arg !== "-c" && args[index - 1] !== "-c"));
+				if (rest[0] === "config" && rest[1] === "--list") return { stdout: listing(entries) };
+				if (rest[0] === "rev-parse" && rest[1] === "--show-toplevel") {
+					return { stdout: `${cwd}\n${cwd}/.git\ntrue\n` };
+				}
+				if (rest[0] === "config" && rest[1] === "--file") return { exit: 1 };
+				return { stdout: "" };
+			}),
+		),
 		Effect.provide(
 			Layer.mergeAll(MemoryFileSystem.layerWith({ [`${cwd}/.git`]: MemoryFileSystem.directory() }), Path.layer),
 		),
 	);
-	const commit = seen.findLast((args) => args[overrides(args).length * 2] === "commit");
-	assert.isDefined(commit, "the commit spawned");
-	return overrides(commit ?? []).map((pair) => pair.toLowerCase());
+
+/** What `git clone` writes for an ordinary checkout, which the allow-list must pass. */
+const ORDINARY: ReadonlyArray<RawScopedConfigEntry> = [
+	"core.repositoryformatversion=0",
+	"core.filemode=true",
+	"core.bare=false",
+	"core.logallrefupdates=true",
+	"core.ignorecase=true",
+	"core.precomposeunicode=true",
+	"remote.origin.url=https://github.com/a/r.git",
+	"remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*",
+	"branch.main.remote=origin",
+	"branch.main.merge=refs/heads/main",
+	"user.email=a@example.com",
+].map((pair) => {
+	const [key = "", value = ""] = pair.split("=");
+	return { scope: "local", key, value };
 });
 
 describe("untrusted mode's program-key inventory", () => {
 	it("gives every documented program key a disposition", () => {
 		const inventoried = new Set(UNTRUSTED_PROGRAM_KEYS.map((entry) => entry.key));
 		for (const key of DOCUMENTED_PROGRAM_KEYS) assert.isTrue(inventoried.has(key), `${key} has no disposition`);
-		assert.isAbove(UNTRUSTED_PROGRAM_KEYS.length, 40);
+		assert.isAbove(UNTRUSTED_PROGRAM_KEYS.length, 50);
 	});
 
-	it.effect("writes a pin for every key the inventory says is pinned on the argv or fixed", () =>
+	it.effect(
+		"first layer: every inventoried key in repository scope is refused, an allowed one for its refused value",
+		() =>
+			Effect.gen(function* () {
+				for (const entry of UNTRUSTED_PROGRAM_KEYS) {
+					const key = concrete(entry.key);
+					const value = entry.allowed?.refusedValue ?? "hostile";
+					const error = yield* Effect.flip(underMode([...ORDINARY, { scope: "local", key, value }]));
+					assert.instanceOf(error, GitCommandError, entry.key);
+					if (!(error instanceof GitCommandError)) continue;
+					assert.strictEqual(error.reason, "repository-config", entry.key);
+					assert.deepStrictEqual(error.keys, [key], entry.key);
+				}
+			}),
+	);
+
+	it.effect("first layer: what git writes for an ordinary checkout passes, worktree scope is held to it too", () =>
 		Effect.gen(function* () {
-			const pins = yield* commitSpawn;
+			memberEnvs.length = 0;
+			yield* underMode(ORDINARY);
+			// The environment pins ride every spawn: no lazy fetch, no transport whose policy is user.
+			assert.strictEqual(memberEnvs.at(-1)?.GIT_NO_LAZY_FETCH, "1");
+			assert.strictEqual(memberEnvs.at(-1)?.GIT_PROTOCOL_FROM_USER, "0");
+			const error = yield* Effect.flip(
+				underMode([...ORDINARY, { scope: "worktree", key: "core.fsmonitor", value: "x" }]),
+			);
+			assert.instanceOf(error, GitCommandError);
+			if (error instanceof GitCommandError) assert.deepStrictEqual(error.keys, ["core.fsmonitor"]);
+			// The user's own config is never refused.
+			yield* underMode([...ORDINARY, { scope: "global", key: "core.fsmonitor", value: "x" }]);
+		}),
+	);
+
+	it("second layer: writes a pin for every key the inventory says is pinned on the argv or fixed", () => {
+		const { read, write } = untrustedOverridesFor(HOSTILE, []);
+		for (const set of [read, write]) {
+			const pins = pairs(set.args);
 			for (const entry of UNTRUSTED_PROGRAM_KEYS) {
 				if (entry.via !== "argv" && entry.via !== "fixed") continue;
 				const pin = entry.via === "fixed" ? `${entry.key.toLowerCase()}=` : expectedPin(entry.key).toLowerCase();
@@ -141,6 +207,8 @@ describe("untrusted mode's program-key inventory", () => {
 			}
 			// A switch the user set goes back to the user's value; the repository's re-enable does not stick.
 			assert.include(pins, "hook.y.enabled=false");
-		}),
-	);
+			// The credential reset comes after every other pin, the user's helper put back after it.
+			assert.deepStrictEqual(pins.slice(-2), ["credential.helper=", "credential.helper=user-helper"]);
+		}
+	});
 });

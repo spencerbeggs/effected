@@ -16,11 +16,11 @@
 
 **Migration:** a `catchTag("GitCommandError", ...)` no longer sees a signing failure, so add a `SigningFailedError` arm wherever a commit can be signed. An explicit error-type annotation over a `commit` call must name the new error. (#1505)
 
-### Untrusted mode refuses local include directives
+### Untrusted mode holds the repository's own config to an allow-list
 
-Under `untrusted: true`, every member now fails before it spawns when the repository's own config (local or worktree scope) holds an `include.*` or `includeIf.*` key. The failure is a `GitCommandError` with `kind: "refused"`, `reason: "repository-includes"` and the directives in the new `includes` field, so no member's error union changes. Includes in global or system config are unaffected.
+Under `untrusted: true`, every member now fails before it spawns when the repository's own config (local or worktree scope) holds a key outside a short allow-list of what git writes for an ordinary checkout, or an allowed key with a refused value. The failure is a `GitCommandError` with `kind: "refused"`, `reason: "repository-config"` and the offending keys in the new `keys` field, never a value. Include directives, hooks, drivers, aliases, credential helpers, partial clones and every other program-naming key are outside it, as are ordinary settings such as `pull.rebase` or a signing key. Global and system config are unaffected.
 
-**Migration:** a caller that runs untrusted mode over checkouts with local include directives now gets this refusal. Route on `reason === "repository-includes"` to report the checkout as unsupported, or run a trusted checkout outside the mode.
+**Migration:** a caller that runs untrusted mode over checkouts with other local settings now gets this refusal. Read the refused keys from `error.keys` to report them, and run the member without untrusted mode where the checkout is yours and trusted. A local remote under the mode also needs `protocol.file.allow=always` in your own config or run-option `config`, or `GIT_ALLOW_PROTOCOL`, because the mode now sets `GIT_PROTOCOL_FROM_USER=0`.
 
 ### `pull` always spells how it integrates
 
@@ -30,7 +30,7 @@ Under `untrusted: true`, every member now fails before it spawns when the reposi
 
 ### Untrusted mode refuses a push to a local repository the checkout's config chose
 
-Under `untrusted: true`, `Git.push` fails before it spawns, as a `GitCommandError` with `kind: "refused"` and `reason: "repository-local-remote"`, when a destination the repository's own config chose (a remote's `url` or `pushurl`, or an `insteadOf` or `pushInsteadOf` rewrite) is a local path or `file://` URL. A local path passed as `remote` still pushes, and fetches are unaffected.
+Under `untrusted: true`, `Git.push` to a remote name asks git where it pushes and fails before it spawns, as a `GitCommandError` with `kind: "refused"` and `reason: "repository-local-remote"`, when a destination is a local path or `file://` URL, or when git knows no remote by that name. An address passed as `remote` still pushes unless a repository rewrite redirects it to a local repository, and fetches are unaffected.
 
 **Migration:** pass the destination as `remote` yourself, or run the push outside the mode, where the checkout is trusted.
 
@@ -38,7 +38,9 @@ Under `untrusted: true`, `Git.push` fails before it spawns, as a `GitCommandErro
 
 * Untrusted mode no longer runs a merge driver the repository's config defines: `merge.<name>.driver` is pinned to the user's own value for that driver, else to git's text merge, which writes the same conflict markers. This covers `apply` with `threeWay`, `pull`, `stashPop` and `stashApply`
 * Untrusted mode pins `gpg.ssh.defaultKeyCommand` with the other signing programs
-* Untrusted mode refuses local include directives, whose conditional forms could resolve to config the mode never read
+* Untrusted mode's include refusal is now part of the allow-list, so a conditional include that would resolve to config the mode never read is refused while it is still inert
+* Untrusted mode sets `GIT_NO_LAZY_FETCH=1` and `GIT_PROTOCOL_FROM_USER=0`, empties every repository alias, puts a repository's protocol policies back to the user's or git's defaults, and resets the credential helper list to the user's own helpers
+* Untrusted mode's push check reads destinations from git itself, legacy remote files and a work-tree path that shadows a missing remote included
 * Untrusted mode disables hooks the repository's config defines (`hook.<name>.command` and `hook.<name>.event`), which `core.hooksPath` does not reach, and keeps the user's hook switches. Hooks in the user's own config still run
 * Untrusted mode runs no automatic maintenance (`maintenance.auto=false`, `gc.auto=0`) and pins `core.editor` and `sequence.editor` to a no-op
 * Untrusted mode's include refusal is covered for worktree scope as well as local

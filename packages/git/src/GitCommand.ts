@@ -1281,6 +1281,15 @@ export class GitCommand {
 	static readonly remoteUrl = (remote = "origin"): GitInvocation => git(["remote", "get-url", remote]);
 
 	/**
+	 * `git remote get-url --push --all <remote>` — every address a push to the named remote goes to, one per line,
+	 * as git resolves them: its `pushurl` values, else its `url` values, each with `pushInsteadOf` and `insteadOf`
+	 * applied, read from the remote's config or from a legacy `remotes/` or `branches/` file. A name git knows no
+	 * remote for exits 2 with `No such remote`.
+	 */
+	static readonly remotePushUrls = (remote: string): GitInvocation =>
+		git(["remote", "get-url", "--push", "--all", remote]);
+
+	/**
 	 * `git status --porcelain -z --untracked-files=<mode>` — the porcelain
 	 * (stable, machine-readable) short status of every modified file in the
 	 * working tree, NUL-terminated. `untrackedFiles` defaults to `"all"`.

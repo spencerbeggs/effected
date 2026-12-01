@@ -31,6 +31,7 @@ import { GitRemote } from "./GitRemote.js";
 import type { GitRunOptions } from "./GitRunOptions.js";
 import { CurrentRunOptions, configCount, configEnv, isUntrusted, mergeRunOptions } from "./GitRunOptions.js";
 import { GitVersion } from "./GitVersion.js";
+import { CurrentAllowList } from "./internal/allowList.js";
 import { maskCredentialsInText } from "./internal/redact.js";
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
@@ -332,9 +333,10 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * `"work-tree-moved"` — untrusted mode refused because the repository's own
 	 * configuration (`core.worktree`) moved its work tree away from the
 	 * directory holding its `.git`, outside the working directory or to an
-	 * ancestor of it. `"repository-includes"` — untrusted mode refused because
-	 * the repository's own configuration (local or worktree scope) holds an
-	 * `include.*` or `includeIf.*` directive, named in `includes`.
+	 * ancestor of it. `"repository-config"` — untrusted mode refused because
+	 * the repository's own configuration (local or worktree scope) holds a key
+	 * outside the mode's allow-list, or an allowed key with a refused value
+	 * (an include directive among them), named in `keys`.
 	 * `"repository-local-remote"` — untrusted mode refused a `push` whose
 	 * destination the repository's own configuration chose (a remote's `url`
 	 * or `pushurl`, or an `insteadOf` / `pushInsteadOf` rewrite) and which is a
@@ -347,13 +349,13 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * `catchTag("GitCommandError")` written before it existed still sees the
 	 * refusal; route on it instead of on `detail` text.
 	 */
-	reason: Schema.optionalKey(Schema.Literals(["work-tree-moved", "repository-includes", "repository-local-remote"])),
+	reason: Schema.optionalKey(Schema.Literals(["work-tree-moved", "repository-config", "repository-local-remote"])),
 	/**
-	 * The include directives that made untrusted mode refuse, as git lists their
-	 * keys (`include.path`, `includeif.gitdir:/x/.path`). Set only with
-	 * `reason: "repository-includes"`.
+	 * The repository config keys that made untrusted mode refuse, as git lists
+	 * them (`core.fsmonitor`, `include.path`, `includeif.gitdir:/x/.path`), each
+	 * once, sorted; never a value. Set only with `reason: "repository-config"`.
 	 */
-	includes: Schema.optionalKey(Schema.Array(Schema.String)),
+	keys: Schema.optionalKey(Schema.Array(Schema.String)),
 }) {
 	/** Renders the invocation and its failure into a one-line message. */
 	override get message(): string {
@@ -1557,9 +1559,16 @@ const spawnClassified = (
 /**
  * The environment untrusted-repository mode adds to every spawn, as a pin:
  * `GIT_OPTIONAL_LOCKS=0` keeps `git status` from writing a refreshed index
- * into a repository the caller only meant to read (git.txt).
+ * into a repository the caller only meant to read (git.txt);
+ * `GIT_NO_LAZY_FETCH=1` keeps a read of a missing object in a partial clone
+ * from fetching it (a lazy fetch runs the promisor remote's transport, a
+ * remote helper or ssh command included); `GIT_PROTOCOL_FROM_USER=0` makes
+ * every transport whose policy is `user` refuse (transport.c
+ * `is_transport_allowed`): an unknown remote helper, and `file` unless your
+ * config allows it (`protocol.file.allow=always`) or `GIT_ALLOW_PROTOCOL`
+ * names it.
  */
-const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0" } as const;
+const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_PROTOCOL_FROM_USER: "0" } as const;
 
 /**
  * The overrides untrusted-repository mode always applies, each closing one
@@ -1616,7 +1625,8 @@ const UNTRUSTED_FIXED_ARGS: ReadonlyArray<string> = UNTRUSTED_FIXED.flatMap(([ke
  * entries instead, and whether the repository's config names a
  * `core.gitProxy` the spawn must neutralise (see `spawnClassified`).
  */
-interface UntrustedOverrides {
+/** @internal */
+export interface UntrustedOverrides {
 	readonly args: ReadonlyArray<string>;
 	readonly config: Readonly<Record<string, string>>;
 	readonly neutraliseProxy: boolean;
@@ -1632,7 +1642,8 @@ interface UntrustedOverrides {
  * wrapper marks them). `write` is `read` without the submodule `ignore`
  * pins, which would hide a submodule's changes from a commit or a stash.
  */
-interface UntrustedSets {
+/** @internal */
+export interface UntrustedSets {
 	readonly read: UntrustedOverrides;
 	readonly write: UntrustedOverrides;
 }
@@ -1750,7 +1761,8 @@ const ALTERNATE_REFS_KEY = "core.alternateRefsCommand";
 const ALTERNATE_REFS_LISTED = "core.alternaterefscommand";
 
 /** One `git config --list --show-scope -z` record as printed: its scope token is not yet checked. */
-interface RawScopedConfigEntry {
+/** @internal */
+export interface RawScopedConfigEntry {
 	readonly scope: string;
 	readonly key: string;
 	readonly value: string;
@@ -1768,13 +1780,71 @@ const parseScopedConfig = (output: string): ReadonlyArray<RawScopedConfigEntry> 
 };
 
 /**
- * Whether a listed config key is an include directive: `include.<name>` or `includeIf.<condition>.<name>`. git
- * lists the section in lower case (`includeif`), and the condition, a subsection, as written; lowering the whole key
- * matches either spelling, and only the section is compared.
+ * The keys untrusted mode lets a repository's own config (local and worktree scope) hold: what `git init`, `clone`,
+ * `clone --sparse`, `sparse-checkout`, `submodule add` / `init` / `update` and a branch's upstream write for an
+ * ordinary checkout, plus a user's name and email. Matched on git's listed key, case-insensitively, with any
+ * subsection (`.+` under the `s` flag crosses a newline). Every other key fails the member before it spawns, so a key nobody has
+ * thought of fails closed. To extend it, add a key here only when git itself writes it for a checkout a caller may
+ * reasonably meet, and only when its value can name no program, path git executes, or helper transport (or add a
+ * `REFUSED_VALUES` row that refuses the values that can).
  */
-const isIncludeKey = (key: string): boolean => {
-	const lowered = key.toLowerCase();
-	return lowered.startsWith("include.") || lowered.startsWith("includeif.");
+const ALLOWED_REPOSITORY_KEYS: ReadonlyArray<RegExp> = [
+	// git init writes these on every platform (symlinks where the filesystem lacks them).
+	/^core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)$/is,
+	// git writes core.worktree into a submodule's gitdir; untrusted mode's work-tree check vets where it points.
+	/^core\.worktree$/is,
+	// clone --sparse and sparse-checkout write these (the last into config.worktree).
+	/^core\.(sparsecheckout|sparsecheckoutcone)$/is,
+	// init --object-format, init --ref-format and sparse-checkout write these. Never partialclone: lazy fetches.
+	/^extensions\.(objectformat|refstorage|worktreeconfig)$/is,
+	// clone and remote add write url and fetch; pushurl is the same address for pushes. Values vetted below.
+	/^remote\..+\.(url|pushurl|fetch)$/is,
+	// clone and push --set-upstream write remote and merge; rebase is a person's choice. Values vetted below.
+	/^branch\..+\.(remote|merge|rebase)$/is,
+	// clone --recurse-submodules, submodule add and init write these. Values vetted below.
+	/^submodule\.active$/is,
+	/^submodule\..+\.(url|active|update|branch)$/is,
+	// Data only.
+	/^user\.(name|email)$/is,
+];
+
+/**
+ * Allowed keys whose value can still name a program or a refused transport: the key is refused for those values
+ * (named, never printed). A remote or submodule address must be a network URL (`https`, `http`, `ssh`, `git`), an
+ * scp-like address, a local path or a `file://` URL: never a `<helper>::` address or a scheme git would run a remote
+ * helper for. A submodule's `update` must not be `!command`, and an upstream `rebase` must not be interactive, which
+ * opens an editor.
+ */
+const REFUSED_VALUES: ReadonlyArray<readonly [RegExp, (value: string) => boolean]> = [
+	[/^(remote\..+\.(url|pushurl)|submodule\..+\.url)$/is, (value) => !isPlainRemoteAddress(value)],
+	[/^submodule\..+\.update$/is, (value) => value.trimStart().startsWith("!")],
+	[/^branch\..+\.rebase$/is, (value) => /^\s*(i|interactive)\s*$/is.test(value)],
+];
+
+/** The transports a remote address may name under untrusted mode: no remote helper git would run for it. */
+const PLAIN_SCHEMES: ReadonlySet<string> = new Set(["https", "http", "ssh", "git", "git+ssh", "ssh+git", "file"]);
+
+/** Whether a remote address is a network URL, an scp-like address, a local path or a `file://` URL. */
+const isPlainRemoteAddress = (value: string): boolean =>
+	Option.match(GitRemote.parse(value), {
+		onNone: () => false,
+		onSome: (form) =>
+			form._tag === "GitRemotePath" ||
+			form._tag === "GitRemoteScp" ||
+			(form._tag === "GitRemoteUrl" && PLAIN_SCHEMES.has(form.scheme.toLowerCase())),
+	});
+
+/** The repository-scope keys outside the allow-list, or with a refused value: each once, sorted. */
+const refusedRepositoryKeys = (config: ReadonlyArray<RawScopedConfigEntry>): ReadonlyArray<string> => {
+	const refused = new Set<string>();
+	for (const entry of config) {
+		if (!REPOSITORY_SCOPES.has(entry.scope)) continue;
+		const allowed =
+			ALLOWED_REPOSITORY_KEYS.some((pattern) => pattern.test(entry.key)) &&
+			!REFUSED_VALUES.some(([pattern, refuses]) => pattern.test(entry.key) && refuses(entry.value));
+		if (!allowed) refused.add(entry.key);
+	}
+	return [...refused].sort();
 };
 
 /** One URL rewrite rule (`url.<base>.insteadOf` / `pushInsteadOf`): a URL starting `prefix` becomes `base` + rest. */
@@ -1793,55 +1863,28 @@ const rewriteFor = (url: string, rules: ReadonlyArray<UrlRewrite>): UrlRewrite |
 	return best;
 };
 
+/** The repository-scope URL rewrite rules (`url.<base>.<variable>`) in a scoped listing. */
+const repositoryRewrites = (config: ReadonlyArray<RawScopedConfigEntry>, variable: string): ReadonlyArray<UrlRewrite> =>
+	config.flatMap((entry) => {
+		const base = subsectionOf(entry.key);
+		return REPOSITORY_SCOPES.has(entry.scope) &&
+			entry.key.startsWith("url.") &&
+			base !== undefined &&
+			entry.key === `url.${base}.${variable}`
+			? [{ base, prefix: entry.value, scope: entry.scope }]
+			: [];
+	});
+
+/** Whether a push destination is a local repository: a path or a `file://` URL. */
+const isLocalAddress = (address: string): boolean =>
+	Option.isSome(Option.flatMap(GitRemote.parse(address), GitRemote.localPath));
+
 /**
- * The push destinations of `remote` that the repository's own configuration chose and that are local (a path or a
- * `file://` URL), worked out from the scoped listing as git's remote.c does: a remote NAME pushes to its `pushurl`
- * values, each rewritten by `insteadOf`, or else to its `url` values, each rewritten by `pushInsteadOf` when one
- * matches and by `insteadOf` otherwise; anything else is a URL the caller passed, rewritten the same way. A
- * destination is the repository's when its `url`/`pushurl` entry or the rewrite applied to it is in local or
- * worktree scope.
+ * Whether git would read `remote` as a remote's name rather than an address (remote.c `valid_remote_nick`: not
+ * empty, not `.` or `..`, no `/`), and it is not an scp-like `host:path` either.
  */
-const repositoryLocalPushTargets = (
-	config: ReadonlyArray<RawScopedConfigEntry>,
-	remote: string,
-): ReadonlyArray<string> => {
-	const rules = (variable: string): ReadonlyArray<UrlRewrite> =>
-		config.flatMap((entry) => {
-			const base = subsectionOf(entry.key);
-			return entry.key.startsWith("url.") && base !== undefined && entry.key === `url.${base}.${variable}`
-				? [{ base, prefix: entry.value, scope: entry.scope }]
-				: [];
-		});
-	const insteadOf = rules("insteadof");
-	const pushInsteadOf = rules("pushinsteadof");
-	// git's lists: an empty value clears the list built so far (remote.c `add_url`, `add_pushurl`).
-	const values = (key: string) => {
-		let list: Array<{ readonly value: string; readonly scope: string }> = [];
-		for (const entry of config) {
-			if (entry.key !== key) continue;
-			if (entry.value === "") list = [];
-			else list.push(entry);
-		}
-		return list;
-	};
-	const pushurls = values(`remote.${remote}.pushurl`);
-	const urls = values(`remote.${remote}.url`);
-	const named = config.some(
-		(entry) => entry.key === `remote.${remote}.url` || entry.key === `remote.${remote}.pushurl`,
-	);
-	const sources = named ? (pushurls.length > 0 ? pushurls : urls) : [{ value: remote, scope: "caller" }];
-	const usePushRules = !named || pushurls.length === 0;
-	const targets: Array<string> = [];
-	for (const source of sources) {
-		const rule =
-			(usePushRules ? rewriteFor(source.value, pushInsteadOf) : undefined) ?? rewriteFor(source.value, insteadOf);
-		const target = rule === undefined ? source.value : `${rule.base}${source.value.slice(rule.prefix.length)}`;
-		const chosen = REPOSITORY_SCOPES.has(source.scope) || (rule !== undefined && REPOSITORY_SCOPES.has(rule.scope));
-		const local = Option.isSome(Option.flatMap(GitRemote.parse(target), GitRemote.localPath));
-		if (chosen && local) targets.push(target);
-	}
-	return targets;
-};
+const isRemoteNickname = (remote: string): boolean =>
+	remote !== "" && remote !== "." && remote !== ".." && !remote.includes("/") && !remote.includes(":");
 
 /** A dotted config key's subsection: the text between its first and last dot, or `undefined`. */
 const subsectionOf = (key: string): string | undefined => {
@@ -1872,8 +1915,10 @@ const subsectionOf = (key: string): string | undefined => {
  * route: a config file cannot hold a newline in a name (`\n` reads as `n`),
  * and the `-z` listing splits a record at its first newline, so no key here
  * holds one.
+ *
+ * @internal Exported for the structural inventory test; not on the package's surface.
  */
-const untrustedOverridesFor = (
+export const untrustedOverridesFor = (
 	config: ReadonlyArray<RawScopedConfigEntry>,
 	gitmodules: ReadonlyArray<RawScopedConfigEntry>,
 ): UntrustedSets => {
@@ -1888,6 +1933,9 @@ const untrustedOverridesFor = (
 	const submodules = new Set<string>();
 	const mergeDrivers = new Set<string>();
 	const configuredHooks = new Set<string>();
+	const aliases = new Set<string>();
+	const protocols = new Set<string>();
+	let credentialHelpers = false;
 	const hookSwitches = new Set<string>();
 	let neutraliseProxy = false;
 	let alternateRefs = false;
@@ -1918,6 +1966,13 @@ const untrustedOverridesFor = (
 		if (entry.key.startsWith("merge.") && entry.key.endsWith(".driver") && subsection !== undefined) {
 			mergeDrivers.add(subsection);
 		}
+		if (entry.key.startsWith("alias.")) aliases.add(entry.key.slice("alias.".length));
+		if (entry.key === "protocol.allow" || (entry.key.startsWith("protocol.") && entry.key.endsWith(".allow"))) {
+			protocols.add(entry.key);
+		}
+		if (entry.key === "credential.helper" || (entry.key.startsWith("credential.") && entry.key.endsWith(".helper"))) {
+			credentialHelpers = true;
+		}
 		if (entry.key.startsWith("hook.") && subsection !== undefined) {
 			if (entry.key.endsWith(".command") || entry.key.endsWith(".event")) configuredHooks.add(subsection);
 			if (entry.key.endsWith(".enabled")) hookSwitches.add(subsection);
@@ -1945,6 +2000,30 @@ const untrustedOverridesFor = (
 	// flips (`hook.<name>.enabled`, or the event-wide `hook.<event>.enabled`) goes back to the user's value, so a hook
 	// the user disabled stays off. A user hook the repository does not touch still runs.
 	for (const name of configuredHooks) shared.set(`hook.${name}.enabled`, "false");
+	// An alias the repository defines runs when git looks a command up by name, `remote-<helper>` for a remote helper
+	// and `lfs` when git-lfs is not installed among them: emptied (an empty alias is no alias, so the lookup fails).
+	for (const name of aliases) shared.set(`alias.${name}`, "");
+	// A transport policy the repository sets goes back to the user's, else to git's built-in default (transport.c
+	// `get_protocol_config`); `protocol.allow` also governs every protocol with no policy of its own, so when the
+	// repository sets it the known-safe ones are pinned to their defaults beside it.
+	for (const key of protocols) {
+		const trusted = last(config, key, true);
+		if (key === "protocol.allow") {
+			shared.set(key, trusted ?? "user");
+			if (trusted === undefined) {
+				for (const safe of ["http", "https", "git", "ssh"]) {
+					const own = `protocol.${safe}.allow`;
+					if (!shared.has(own)) shared.set(own, last(config, own, true) ?? "always");
+				}
+			}
+		} else {
+			const name = key.slice("protocol.".length, -".allow".length);
+			shared.set(
+				key,
+				trusted ?? (["http", "https", "git", "ssh"].includes(name) ? "always" : name === "ext" ? "never" : "user"),
+			);
+		}
+	}
 	for (const name of hookSwitches) {
 		if (configuredHooks.has(name)) continue;
 		const trusted = last(config, `hook.${name}.enabled`, true);
@@ -1972,6 +2051,22 @@ const untrustedOverridesFor = (
 		const effective = last(config, key, false) ?? last(gitmodules, key, false);
 		readOnly.set(key, effective === "all" ? "all" : "dirty");
 	}
+	// A credential helper the repository names runs on any authenticated transport. git keeps every helper it reads
+	// and an empty value resets that list (credential.c), so the reset goes last and the user's own helpers, plain
+	// and URL-scoped, are put back after it in the order git read them.
+	const credentialPins: ReadonlyArray<readonly [string, string]> = credentialHelpers
+		? [
+				["credential.helper", ""],
+				...config
+					.filter(
+						(entry) =>
+							!REPOSITORY_SCOPES.has(entry.scope) &&
+							(entry.key === "credential.helper" ||
+								(entry.key.startsWith("credential.") && entry.key.endsWith(".helper"))),
+					)
+					.map((entry) => [entry.key, entry.value] as const),
+			]
+		: [];
 	const spell = (overrides: ReadonlyMap<string, string>): UntrustedOverrides => {
 		const args = [...UNTRUSTED_FIXED_ARGS];
 		const env: Record<string, string> = {};
@@ -1980,6 +2075,8 @@ const untrustedOverridesFor = (
 			if (key.includes("=")) env[key] = value;
 			else args.push("-c", `${key}=${value}`);
 		}
+		// Multi-valued pins, in order, last: read after every other entry, so a reset among them holds.
+		for (const [key, value] of credentialPins) if (!key.includes("=")) args.push("-c", `${key}=${value}`);
 		return {
 			args,
 			config: env,
@@ -2168,21 +2265,20 @@ const discoverOverrides = (
 				? parseConfigList(modules.output).map(({ key, value }) => ({ scope: "file", key, value }))
 				: [];
 		const config = parseScopedConfig(listed.output);
-		// The overrides below are computed from the config git lists for `cwd`. An include directive in the
-		// repository's own config can resolve differently in another context (a conditional include that matches
-		// in a worktree or on another branch), so no override computed here could be trusted to hold: refuse.
-		const includes = config.filter((entry) => REPOSITORY_SCOPES.has(entry.scope) && isIncludeKey(entry.key));
-		if (includes.length > 0) {
-			const keys = [...new Set(includes.map((entry) => entry.key))];
+		// Deny by default: the repository's own config may hold only the keys git writes for an ordinary checkout.
+		// Anything else (a program, an include whose condition resolves elsewhere, a helper transport) is refused
+		// here, before any spawn, rather than trusted to the overrides below.
+		const refused = (yield* Effect.service(CurrentAllowList)) ? refusedRepositoryKeys(config) : [];
+		if (refused.length > 0) {
 			return Result.fail(
 				GitCommandError.make({
 					kind: "refused",
-					reason: "repository-includes",
-					includes: keys,
+					reason: "repository-config",
+					keys: refused,
 					args: listing.redactedArgs,
 					cwd,
 					stderr: "",
-					detail: `untrusted mode refuses a repository whose own config includes other config: ${keys.join(", ")}`,
+					detail: `untrusted mode refuses repository config outside its allow-list: ${refused.join(", ")}`,
 				}),
 			);
 		}
@@ -6621,25 +6717,42 @@ const make = (
 		// Under untrusted mode, a local destination the repository chose would run that repository's hooks under its
 		// own config, which git does not let `-c` reach (a local transport's child gets no GIT_CONFIG_PARAMETERS).
 		if (isUntrusted((yield* Effect.service(CurrentRunOptions)).untrusted)) {
-			const listing = GitCommand.configListWithScope();
-			const listed = yield* runFor(listing, cwd, "refFree");
-			if (listed._tag === "failure") return yield* Effect.fail(listed.error);
-			if (listed._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			if (listed._tag !== "success") {
-				return yield* Effect.die(`Git.push: unexpected classification "${listed._tag}"`);
-			}
-			const targets = repositoryLocalPushTargets(parseScopedConfig(listed.output), remote);
-			if (targets.length > 0) {
-				return yield* Effect.fail(
+			const refuse = (targets: ReadonlyArray<string>, why: string) =>
+				Effect.fail(
 					GitCommandError.make({
 						kind: "refused",
 						reason: "repository-local-remote",
 						args: GitCommand.push(remote, options?.refspec).redactedArgs,
 						cwd,
 						stderr: "",
-						detail: `untrusted mode refuses a push to a local repository the checkout's own config chose: ${targets.map((target) => GitRemote.redactText(target)).join(", ")}`,
+						detail: `untrusted mode refuses a push to ${why}: ${targets.map((target) => GitRemote.redactText(target)).join(", ")}`,
 					}),
 				);
+			if (isRemoteNickname(remote)) {
+				// git resolves a name itself, its remote config, legacy `remotes/` and `branches/` files and every
+				// rewrite included; a name it knows no remote for it would push to as a path in the work tree.
+				const urls = yield* runFor(GitCommand.remotePushUrls(remote), cwd, "noSuchRemote");
+				if (urls._tag === "failure") return yield* Effect.fail(urls.error);
+				if (urls._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				if (urls._tag === "absent")
+					return yield* refuse([remote], "a name that is no remote, which git reads as a path");
+				if (urls._tag !== "success") return yield* Effect.die(`Git.push: unexpected classification "${urls._tag}"`);
+				const local = urls.output.split("\n").filter((url) => url !== "" && isLocalAddress(url));
+				if (local.length > 0) return yield* refuse(local, "a local repository the checkout's own config names");
+			} else {
+				// An address the caller passed is the caller's, unless a rewrite the repository defines redirects it.
+				const listed = yield* runFor(GitCommand.configListWithScope(), cwd, "refFree");
+				if (listed._tag === "failure") return yield* Effect.fail(listed.error);
+				if (listed._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				if (listed._tag !== "success") return yield* Effect.die(`Git.push: unexpected classification "${listed._tag}"`);
+				const config = parseScopedConfig(listed.output);
+				const rule =
+					rewriteFor(remote, repositoryRewrites(config, "pushinsteadof")) ??
+					rewriteFor(remote, repositoryRewrites(config, "insteadof"));
+				const target = rule === undefined ? remote : `${rule.base}${remote.slice(rule.prefix.length)}`;
+				if (rule !== undefined && isLocalAddress(target)) {
+					return yield* refuse([target], "a local repository the checkout's own config rewrites the address to");
+				}
 			}
 		}
 		const classified = yield* runForNetwork(
@@ -8913,13 +9026,14 @@ export interface GitShape {
 	 * {@link GitCommandError}. `remote` may be a URL; an embedded credential
 	 * never surfaces in an error value.
 	 *
-	 * Under untrusted mode, a push whose destination the repository's own
-	 * config chose (the remote's `url` or `pushurl`, or an `insteadOf` /
-	 * `pushInsteadOf` rewrite in local or worktree scope) and which is a local
-	 * path or `file://` URL is refused before it spawns, as a `GitCommandError`
-	 * with `reason: "repository-local-remote"`: the receiving repository would
-	 * run its own hooks under its own config. A local path passed as `remote`
-	 * still pushes. It costs one more config read under the mode.
+	 * Under untrusted mode, a push to a remote NAME first asks git where it
+	 * pushes (`git remote get-url --push --all`), and is refused before it
+	 * spawns, as a `GitCommandError` with `reason: "repository-local-remote"`,
+	 * when a destination is a local path or a `file://` URL, or when git knows
+	 * no remote by that name: the receiving repository would run its own hooks
+	 * under its own config. An address passed as `remote` still pushes unless
+	 * a rewrite the repository defines redirects it to a local repository. It
+	 * costs one more git process under the mode.
 	 */
 	readonly push: (
 		cwd: string,

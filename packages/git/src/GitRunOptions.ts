@@ -203,28 +203,79 @@ export interface GitRunOptions {
 	 * while the other diff and log members print no patch, so `diff.external`
 	 * and a diff driver's `textconv` or `command` never run.
 	 *
-	 * **Include directives are refused.** The overrides are computed from the
-	 * configuration git lists for the member's directory, and an include in the
-	 * repository's own config can resolve differently elsewhere: a conditional
-	 * include can match in a worktree a member creates, or on a branch a member
-	 * checks out, and the config it pulls in was never seen. So any `include.*`
-	 * or `includeIf.*` key in local or worktree scope (matched case-insensitively
-	 * on the section) fails the member before it spawns: a `GitCommandError` with
-	 * `kind: "refused"`, `reason: "repository-includes"` and the directives in
-	 * `includes`. Includes in your own global or system config, and a
-	 * `-c include.path` you pass, are yours and stay allowed.
+	 * **First layer: the repository's own config is held to an allow-list.**
+	 * Before any spawn, the mode reads the configuration with scopes, and if
+	 * the repository's own config (local or worktree scope) holds any key
+	 * outside the list below, or an allowed key with a refused value, the
+	 * member fails: a `GitCommandError` with `kind: "refused"`,
+	 * `reason: "repository-config"` and the offending keys, sorted, in `keys`
+	 * (never a value). An include directive is outside the list, so an
+	 * `[include]` or a conditional `[includeIf]` that would only match in a
+	 * worktree or on another branch is refused while it is still inert. The
+	 * list is what git writes for an ordinary checkout, matched case-insensitively
+	 * on section and name, with any subsection:
 	 *
-	 * **Pushing to a local repository the checkout chose is refused.** A push
+	 * - `core.repositoryformatversion`, `core.filemode`, `core.bare`,
+	 *   `core.logallrefupdates`, `core.ignorecase`, `core.precomposeunicode`,
+	 *   `core.symlinks`: `git init` writes them.
+	 * - `core.worktree`: git writes it into a submodule's gitdir; the
+	 *   work-tree check above vets where it points.
+	 * - `core.sparseCheckout`, `core.sparseCheckoutCone`: `clone --sparse` and
+	 *   `sparse-checkout` write them.
+	 * - `extensions.objectFormat`, `extensions.refStorage`,
+	 *   `extensions.worktreeConfig`: `init --object-format`,
+	 *   `init --ref-format` and `sparse-checkout` write them. Never
+	 *   `extensions.partialClone`, so a partial clone is refused.
+	 * - `remote.<name>.url`, `pushurl` and `fetch`: `clone` and `remote add`
+	 *   write them. An address must be an `https`, `http`, `ssh` or `git` URL,
+	 *   an scp-like address, a local path or a `file://` URL; a `<helper>::`
+	 *   address or any other scheme (which git runs a remote helper for) is
+	 *   refused.
+	 * - `branch.<name>.remote`, `merge` and `rebase`: `clone` and
+	 *   `push --set-upstream` write the first two; `rebase` is refused when
+	 *   interactive.
+	 * - `submodule.active`, `submodule.<name>.url`, `active`, `update` and
+	 *   `branch`: `clone --recurse-submodules`, `submodule add` and `init`
+	 *   write them; an address follows the remote rule, and `update` is
+	 *   refused when it is `!command`.
+	 * - `user.name`, `user.email`.
+	 *
+	 * A checkout with anything else (a `pull.rebase`, a signing key, an lfs
+	 * filter, a partial clone) is refused. Read the refused keys from the
+	 * error's `keys`; if the checkout is yours and trusted, run the member
+	 * without untrusted mode. The list grows only by a key git itself writes
+	 * for a checkout a caller may meet, whose value can name no program, path
+	 * git executes or helper transport (or with a value rule that refuses the
+	 * values that can). Your own global and system config, and run-option
+	 * `config`, are never held to it.
+	 *
+	 * **Second layer: the overrides.** Everything below still applies, for
+	 * what reaches git outside the listed config (a legacy `remotes/` file, a
+	 * bare repository in the work tree, your own settings) and as defence in
+	 * depth.
+	 *
+	 * **Pushing to a local repository the checkout names is refused.** A push
 	 * runs the receiving repository's hooks, and over a local path git starts
-	 * that repository's `receive-pack` with none of the mode's pins. So `push`
-	 * fails before it spawns, `kind: "refused"`,
-	 * `reason: "repository-local-remote"`, when a destination the repository's own
-	 * config chose (the remote's `url` or `pushurl`, or an `insteadOf` /
-	 * `pushInsteadOf` rewrite in local or worktree scope) is a local path or a
-	 * `file://` URL. A local path you pass as `remote` yourself still pushes,
-	 * and fetching from a local remote runs nothing of the other repository's
+	 * that repository's `receive-pack` with none of the mode's pins. So a
+	 * `push` to a remote NAME asks git where it pushes
+	 * (`git remote get-url --push --all`, which reads the remote's config,
+	 * legacy `remotes/` and `branches/` files and every rewrite) and fails before
+	 * it spawns, `kind: "refused"`, `reason: "repository-local-remote"`, when
+	 * any destination is a local path or a `file://` URL, or when git knows no
+	 * remote by that name (git would push to a path of that name in the work
+	 * tree). An address you pass as `remote` yourself still pushes, unless a
+	 * rewrite the repository defines redirects it to a local repository. A
+	 * fetch from a local remote runs nothing of the other repository's
 	 * (probed: no hook or program of a hostile bare repository runs on
 	 * `fetch`, `lsRemote` or `clone`).
+	 *
+	 * **The environment.** Every spawn carries `GIT_NO_LAZY_FETCH=1`, so a
+	 * read of an object a partial clone lacks never fetches it, and
+	 * `GIT_PROTOCOL_FROM_USER=0`, so every transport whose policy is `user`
+	 * is refused: an unknown remote helper and, by git's default, `file`. To
+	 * use a local remote under the mode, allow it in your own config
+	 * (`protocol.file.allow=always`) or in run-option `config`, or name it in
+	 * `GIT_ALLOW_PROTOCOL`.
 	 *
 	 * **Every key git runs as a program, and what the mode does with it.**
 	 * From git-config(1), git 2.56 (the inventory a structural test holds to the
@@ -249,37 +300,39 @@ export interface GitRunOptions {
 	 *   `core.alternateRefsCommand` (`true`); `submodule.<name>.update` (a mode,
 	 *   never `!command`); `core.gitProxy` (skipped through an empty
 	 *   `GIT_PROXY_COMMAND`); `remote.<name>.uploadpack` and `receivepack`
-	 *   (git's own program, as a flag).
+	 *   (git's own program, as a flag); `alias.<name>` (emptied, so a
+	 *   `remote-<helper>` or `lfs` lookup finds no alias); `protocol.allow` and
+	 *   `protocol.<name>.allow` (yours, else git's built-in defaults); and
+	 *   `credential.helper` and `credential.<url>.helper` (reset with an empty
+	 *   value, then your own helpers put back in order).
+	 * - Pinned by the environment: `remote.<name>.vcs` and any unknown helper
+	 *   scheme (`GIT_PROTOCOL_FROM_USER=0`), `extensions.partialClone` and
+	 *   `remote.<name>.promisor` (`GIT_NO_LAZY_FETCH=1`).
 	 * - Refused: `include.path` and `includeIf.<condition>.path` in local or
 	 *   worktree scope; and, for `push`, a repository-chosen `remote.<name>.url`,
 	 *   `pushurl`, `url.<base>.insteadOf` or `pushInsteadOf` that lands on a
 	 *   local repository.
 	 * - Unreachable, because no member makes git read them: `gc.recentObjectsHook`
-	 *   and `maintenance.*` (no maintenance runs under the pins), `core.pager`
+	 *   and `maintenance.*` (no maintenance runs under the pins),
+	 *   `fetch.bundleURI` and `bundle.<id>.uri` (probed: a fetch with a helper
+	 *   bundle URI in the repository's config runs nothing), `core.pager`
 	 *   and `pager.<cmd>` (stdout is a pipe), `diff.external` and a diff driver's
 	 *   `command` and `textconv` (the patch members, `diffFile` and
 	 *   `workTreePatch`, pass `--no-ext-diff --no-textconv`; the rest print no
 	 *   patch), `alias.*`, `interactive.diffFilter`, `trailer.<key>.cmd`,
 	 *   `difftool.*`, `mergetool.*`, `man.*`, `browser.*`, `guitool.*`, and
 	 *   `uploadpack.packObjectsHook` (git honours it from protected config only).
-	 * - Left, listed next with the members that reach them: `credential.helper`,
-	 *   `core.sshCommand`, `remote.<name>.vcs`.
+	 * - Left, listed next with the members that reach them: `core.sshCommand`.
 	 *
-	 * **Members that can still run a program the repository names.** Under the
-	 * mode, only these members can still start a program the repository's own
-	 * config chooses:
-	 *
-	 * - The network members (`clone`, `fetch`, `fetchAny`, `fetchRefspecs`,
-	 *   `fetchUnshallow`, `lsRemote`, `remoteHead`, `push`, `pull`,
-	 *   `submoduleAdd`, `submoduleUpdate`, `lfsFetch` and `commitsThatAdd`
-	 *   with `deepen`): a `credential.helper` the repository sets, a
-	 *   `core.sshCommand` on an ssh remote (in batch mode; your
-	 *   `GIT_SSH_COMMAND` wins), and the remote helper a `remote.<name>.vcs`
-	 *   names.
-	 * - `add` of a gitlink path, and the writes that recurse into a submodule
-	 *   because you asked them to (`submoduleUpdate`, `submoduleForeach`, a
-	 *   recursing `fetch` or `pull`): the nested repository's own filters and
-	 *   programs.
+	 * **Members that can still run a program the repository names.** With the
+	 * first layer in place, none from the repository's config: every program
+	 * key is off the allow-list. Through the second layer alone, the network
+	 * members can still run a `core.sshCommand` the repository sets (in batch
+	 * mode; your `GIT_SSH_COMMAND` wins), and `add` of a gitlink path and the
+	 * writes that recurse into a submodule because you asked them to
+	 * (`submoduleUpdate`, `submoduleForeach`, a recursing `fetch` or `pull`)
+	 * run the nested repository's own filters and programs, whose config the
+	 * mode never reads.
 	 *
 	 * The list below says why each is left alone.
 	 *
@@ -288,13 +341,13 @@ export interface GitRunOptions {
 	 * runs on the files the repository's attributes assign to it. Left alone,
 	 * because a write or a fetch needs them or no override reaches them:
 	 *
-	 * - `credential.helper`, `url.<base>.insteadOf` and `pushInsteadOf`,
-	 *   `remote.<name>.url` and `pushurl`, `http.*` (a proxy, a cookie file,
+	 * - by the second layer alone (the first refuses every one of them in the
+	 *   repository's config): `url.<base>.insteadOf` and `pushInsteadOf` on a
+	 *   fetch, `remote.<name>.url` on a fetch, `http.*` (a proxy, a cookie file,
 	 *   an extra header), `core.sshCommand` and `ssh.variant` (the service reads
-	 *   both from the repository's config to build its `GIT_SSH_COMMAND` pin,
-	 *   so a repository-set ssh command runs, in batch mode, on an ssh
-	 *   remote; a `GIT_SSH_COMMAND` you set wins over it),
-	 *   `remote.<name>.vcs` (a remote helper the repository names);
+	 *   both to build its `GIT_SSH_COMMAND` pin, so a repository-set ssh command
+	 *   runs, in batch mode, on an ssh remote; a `GIT_SSH_COMMAND` you set wins
+	 *   over it);
 	 * - the configuration of a submodule a write recurses into because you
 	 *   asked it to (`submoduleUpdate`, `submoduleForeach`, and `fetch` or
 	 *   `pull` passed a recursing `recurseSubmodules`): the mode reads the

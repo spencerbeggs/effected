@@ -13,10 +13,18 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import type { GitShape } from "../../src/Git.js";
 import { Git } from "../../src/Git.js";
+import { CurrentAllowList } from "../../src/internal/allowList.js";
 import type { GitSpawn } from "../../src/testing.js";
 import { GitFixture } from "../../src/testing.js";
 
-const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
+// The second layer on its own: these suites plant one hostile key per vector, which the first layer (the allow-list)
+// refuses outright; the internal reference switches that layer off so each override is shown against real git. The
+// first layer's own coverage is GitUntrustedInventory.test.ts and integration/GitUntrustedConfig.int.test.ts.
+// protocol.file.allow=always is the user's own allowance of the local transport, which untrusted mode's
+// GIT_PROTOCOL_FROM_USER=0 otherwise refuses.
+const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer, Layer.succeed(CurrentAllowList, false)).pipe(
+	Layer.provideMerge(NodeServices.layer),
+);
 
 const REUSE = { untrusted: { reuse: "scope" } } as const;
 const EVERY_SPAWN = { untrusted: true } as const;

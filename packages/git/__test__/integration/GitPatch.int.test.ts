@@ -15,6 +15,7 @@ import {
 	UnknownRefError,
 	UnmergedPathsError,
 } from "../../src/Git.js";
+import { CurrentAllowList } from "../../src/internal/allowList.js";
 import { GitFixture } from "../../src/testing.js";
 
 const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
@@ -302,7 +303,10 @@ describe("Git.workTreePatch (real git)", () => {
 			yield* fs.chmod(hook, 0o755);
 			const indexBefore = yield* readIndex(checkout);
 
-			const underMode = yield* Git.withRunOptions(git.workTreePatch(checkout, "HEAD"), { untrusted: true });
+			// The second layer alone (a hook and fsmonitor are outside the allow-list, which refuses them outright).
+			const underMode = yield* Git.withRunOptions(git.workTreePatch(checkout, "HEAD"), { untrusted: true }).pipe(
+				Effect.provideService(CurrentAllowList, false),
+			);
 			assert.include(latin1(underMode), "diff --git a/new.txt b/new.txt\n");
 			assert.isFalse(yield* fs.exists(marker));
 
@@ -588,7 +592,9 @@ describe("Git.apply (real git)", () => {
 			const underMode = path.join(dir, "under-mode");
 			yield* git.worktreeAdd(checkout, underMode, { ref: "HEAD", detach: true });
 			yield* fs.remove(marker, { force: true });
-			yield* Git.withRunOptions(git.apply(underMode, patch, { threeWay: true }), { untrusted: true });
+			yield* Git.withRunOptions(git.apply(underMode, patch, { threeWay: true }), { untrusted: true }).pipe(
+				Effect.provideService(CurrentAllowList, false),
+			);
 			assert.deepStrictEqual(yield* git.stagedChanges(underMode), ["f.txt"]);
 			assert.isFalse(yield* fs.exists(marker));
 
@@ -709,7 +715,11 @@ describe("Git.commit sign (real git)", () => {
 			const callerProgram = yield* script(dir, "caller-gpg", callerMarker, "exit 1");
 			yield* GitFixture.git(checkout, ["config", "gpg.openpgp.program", repoProgram]);
 			const commit = (config: Readonly<Record<string, string>>) =>
-				Effect.flip(Git.withRunOptions(git.commit(checkout, "signed", { sign: true }), { config, untrusted: true }));
+				Effect.flip(
+					Git.withRunOptions(git.commit(checkout, "signed", { sign: true }), { config, untrusted: true }).pipe(
+						Effect.provideService(CurrentAllowList, false),
+					),
+				);
 
 			// gpg.program alone: the mode pins the repository's gpg.openpgp.program to git's default, read after it.
 			assert.instanceOf(yield* commit({ "gpg.program": callerProgram }), SigningFailedError);

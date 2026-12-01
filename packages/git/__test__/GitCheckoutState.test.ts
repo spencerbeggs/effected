@@ -15,6 +15,7 @@ import {
 	WorkTreeUpstream,
 } from "../src/Git.js";
 import { mergeRunOptions } from "../src/GitRunOptions.js";
+import { CurrentAllowList } from "../src/internal/allowList.js";
 import type { ScriptResult } from "./fixtures.js";
 import { scripted } from "./fixtures.js";
 
@@ -71,6 +72,8 @@ const run = <A, E, R>(
 	ambient: Readonly<Record<string, string>> = {},
 ) =>
 	program.pipe(
+		// The first layer, the allow-list, is off for this whole file: see the untrusted helper below.
+		Effect.provideService(CurrentAllowList, false),
 		Effect.provide(Git.layer),
 		Effect.provide(
 			scripted((args, env) =>
@@ -696,7 +699,10 @@ describe("untrusted-repository mode", () => {
 		.map(([scope, record]) => `${scope}\0${record}\0`)
 		.join("");
 
-	const untrusted = <A, E, R>(effect: Effect.Effect<A, E, R>) => Git.withRunOptions(effect, { untrusted: true });
+	// The second layer and the work-tree check on their own: the first layer, the allow-list, is switched off through the
+	// package-internal reference (its own coverage is GitUntrustedInventory.test.ts).
+	const untrusted = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+		Git.withRunOptions(effect, { untrusted: true }).pipe(Effect.provideService(CurrentAllowList, false));
 
 	/** The spawns, with the discovery reads answered from `config` and `gitmodules`. */
 	const discover =
@@ -710,6 +716,8 @@ describe("untrusted-repository mode", () => {
 				return { stdout: rest.includes("--is-inside-work-tree") ? `${cwd}\n${cwd}/.git\ntrue\n` : `${cwd}\n` };
 			}
 			if (rest[0] === "config" && rest[1] === "--file") return gitmodules === "" ? { exit: 1 } : { stdout: gitmodules };
+			// A push under the mode first asks git where the remote pushes to: a network address here.
+			if (rest[0] === "remote" && rest[1] === "get-url") return { stdout: "https://example.invalid/r.git\n" };
 			return { stdout: SHA };
 		};
 

@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T20:58:22Z
+  at: 2026-12-01T21:51:09Z
 x-okfit-integrity:
   generated:
-    body: 858ed9f20ad5d167
+    body: 916e724799e06aee
 ---
 
 # git
@@ -676,19 +676,55 @@ caller's value for that same key, else git's default. Passing only
 `gpg.program` against a repository's `gpg.openpgp.program` signs with the
 default `gpg` (probed; pinned in `GitPatch.int.test.ts`).
 
-Untrusted mode refuses a repository whose own config (local or worktree
-scope) holds any `include.*` or `includeIf.*` key, before any spawn:
-`GitCommandError` `kind: "refused"`, `reason: "repository-includes"`, the keys
-in `includes`, routed through the existing union so no member's error type
-changed. The overrides are computed from what git lists for `cwd`, and a
-conditional include can resolve differently in another context (a
-`gitdir:**/worktrees/**` that matches only in the worktree `worktreeAdd`
-creates, an `onbranch:` that matches after a checkout), so overrides
-computed once cannot be trusted to hold. The check is on discovery's scoped
-listing, which names an included directive by its including file's scope;
-the section is matched case-insensitively and the condition, a subsection,
-is not compared. Includes in global or system config and a caller's own
-`-c include.path` stay allowed.
+**Untrusted mode is deny-by-default.** Its first layer holds the
+repository's own config (local and worktree scope) to an allow-list,
+`ALLOWED_REPOSITORY_KEYS` in `Git.ts`, before any spawn: what `git init`,
+`clone`, `clone --sparse`, `sparse-checkout`, `submodule add`/`init` and a
+branch's upstream write (`core.repositoryformatversion`, `filemode`, `bare`,
+`logallrefupdates`, `ignorecase`, `precomposeunicode`, `symlinks`;
+`core.worktree`, vetted by the work-tree check; `core.sparseCheckout` and
+`sparseCheckoutCone`; `extensions.objectFormat`, `refStorage`,
+`worktreeConfig`, never `partialClone`; `remote.<n>.url`/`pushurl`/`fetch`;
+`branch.<b>.remote`/`merge`/`rebase`; `submodule.active` and
+`submodule.<n>.url`/`active`/`update`/`branch`; `user.name`/`email`), with
+`REFUSED_VALUES` refusing an allowed key for a value that names a program
+or helper (a remote or submodule address that is not an `https`/`http`/`ssh`/`git`
+URL, scp-like, a local path or `file://`; an `update = !cmd`; an interactive
+`rebase`). Anything else fails `GitCommandError` `kind: "refused"`,
+`reason: "repository-config"`, the keys sorted in `keys`, never a value. It
+subsumes the earlier include refusal (an include directive is off the list)
+and replaced its `repository-includes` reason and `includes` field before
+either shipped. Local remote addresses are allowed, a deliberate deviation
+from a network-only rule: a fetch from a hostile local repository was
+probed to run nothing of it, the push resolver refuses a local push
+destination, and the kit's fixtures and consumers' tests clone from local
+remotes. The list grows only by a key git itself writes whose value can
+name no program (or with a value rule). The second layer, the overrides
+below, stays as defence in depth; the suites that show it against real git
+switch the first layer off through `CurrentAllowList`
+(`src/internal/allowList.ts`), a reference no entry point exports. The
+second layer also gained `GIT_NO_LAZY_FETCH=1` and
+`GIT_PROTOCOL_FROM_USER=0` in the environment (a partial clone's lazy fetch
+ran a promisor's helper; an unknown helper's default policy is `user`, and
+so is `file`'s, so a local remote under the mode needs the user's
+`protocol.file.allow=always` or `GIT_ALLOW_PROTOCOL`), every repository
+`alias.<name>` emptied (`remote-<helper>` and `lfs` lookups ran one), the
+repository's `protocol.allow`/`protocol.<name>.allow` put back to the
+user's or git's built-in defaults, and `credential.helper` /
+`credential.<url>.helper` reset with an empty value and the user's helpers
+put back after it. The push resolver now asks git
+(`GitCommand.remotePushUrls`, `remote get-url --push --all`), which reads
+legacy `remotes/` and `branches/` files and every rewrite, and refuses a
+nickname git knows no remote for (git would push to that path in the work
+tree); a caller's address is refused only when a repository rewrite sends
+it to a local repository.
+
+Why includes in particular are refused: the overrides are computed from
+what git lists for `cwd`, and a conditional include can resolve differently
+in another context (a `gitdir:**/worktrees/**` that matches only in the
+worktree `worktreeAdd` creates, an `onbranch:` that matches after a
+checkout), so overrides computed once cannot be trusted to hold. Includes in
+global or system config and a caller's own `-c include.path` stay allowed.
 
 Config-defined hooks (`hook.<name>.command` + `hook.<name>.event`) run
 whatever `core.hooksPath` says (hook.c), so the mode pins
