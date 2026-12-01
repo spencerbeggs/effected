@@ -11,6 +11,11 @@ export interface Collected {
 	readonly stdout: string;
 	readonly stderr: string;
 	readonly exitCode: number;
+	/**
+	 * stdout as the bytes git wrote, set only by a `bytes` run, whose `stdout` is then `""`: a patch can carry text
+	 * that is not UTF-8 (a Latin-1 file), which decoding would replace.
+	 */
+	readonly bytes?: Uint8Array;
 }
 
 /**
@@ -27,6 +32,7 @@ export interface Collected {
  */
 export const runCollected = (
 	command: ChildProcess.Command,
+	bytes = false,
 ): Effect.Effect<Collected, PlatformError.PlatformError, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.scoped(
 		Effect.gen(function* () {
@@ -44,13 +50,15 @@ export const runCollected = (
 			// option; a large-output-on-one-stream case does not.
 			const [stdout, stderr, exitCode] = yield* Effect.all(
 				[
-					Stream.mkString(Stream.decodeText(handle.stdout)),
+					bytes ? Stream.mkUint8Array(handle.stdout) : Stream.mkString(Stream.decodeText(handle.stdout)),
 					Stream.mkString(Stream.decodeText(handle.stderr)),
 					handle.exitCode,
 				],
 				{ concurrency: "unbounded" },
 			);
-			return { stdout, stderr, exitCode: Number(exitCode) };
+			return typeof stdout === "string"
+				? { stdout, stderr, exitCode: Number(exitCode) }
+				: { stdout: "", bytes: stdout, stderr, exitCode: Number(exitCode) };
 		}),
 	);
 

@@ -474,13 +474,16 @@
 		"ShellQuoteError": "shell value cannot be quoted, NUL or lone surrogate"
 	},
 	"git": {
+		"ApplyConflictError": "patch applied with three-way merge conflicts, conflicted paths, markers written, replay edits onto another worktree",
+		"PatchDoesNotApplyError": "git apply refused the patch, nothing written, paths that do not apply",
+		"SigningFailedError": "commit signing failed or is not set up, gpg or ssh signing key missing, agent refused",
 		"BranchEntry": "one local or remote-tracking branch, name sha and whether it is checked out",
 		"CommitInfo": "one commit's sha, GPG signature verdict, and raw message from git log",
 		"CommitLogEntry": "one commit from git log with sha, author identity, both dates as DateTime.Utc, and touched paths",
 		"ConfigListEntry": "one git config key/value pair from git config --list",
 		"DirtyWorktreeError": "merge-shaped op refused because local changes would be overwritten, commit or stash first",
 		"FileNotFoundError": "diffFile path found neither at the ref nor in the index, patch text of one file",
-		"Git": "run git commands, read file at ref, clone and mount checkouts, fast-forward merge, which branch a checkout follows, ahead behind origin, untrusted repository reads and writes",
+		"Git": "run git commands, read file at ref, clone and mount checkouts, fast-forward merge, which branch a checkout follows, ahead behind origin, untrusted repository reads and writes, binary patch of working tree changes, apply a patch three-way, signed commits",
 		"GitCommand": "pure constructors for git argv/invocations with redacted secrets",
 		"GitCommandError": "git command failed or timed out, redacted argv and stderr, git's fatal refusal line, access refused, authentication, unreachable",
 		"GitConfig": "lossless git-config document, parse and surgically edit git config text preserving formatting",

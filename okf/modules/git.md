@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T22:38:32Z
+  at: 2026-12-01T18:40:24Z
 x-okfit-integrity:
   generated:
-    body: fdb279b8a9ae439f
+    body: f1fa19feff7ff454
 ---
 
 # git
@@ -651,6 +651,38 @@ attempt, and when both attempts fail the plain fetch's error surfaces.
 `configSet` writes repository-local, always, and offers no scope; its
 guard on `key`, `value` and `file` is [a recorded
 limitation](../limitations/git-config-set-refuses-dash-leading-values.md).
+
+`commit`'s `sign` option decides signing over the repository's config:
+`true` is `--gpg-sign`, `false` is `--no-gpg-sign`, left out passes
+neither. A signature git could not make fails `SigningFailedError` (no
+commit written), apart from every other commit failure; see the
+`"commit"` and `"commitSigned"` rows of [the classification
+decision](../decisions/git-classification-happens-once.md) for why an
+ssh-keygen failure is only read as one under `sign: true`.
+
+Replaying working-tree edits into another checkout is two members. The
+read-tier `workTreePatch(cwd, ref, { exclude })` answers `git diff
+--binary --full-index` of the whole work tree against `ref` as a
+`Uint8Array`, untracked non-ignored files included, every format flag
+pinned against `diff.*` config, excludes rendered as
+`:(exclude,top,glob)<pattern>`. An untracked file enters a diff only
+through an intent-to-add entry, which writes the index, so the member
+copies the index (`--git-path index`) into a scoped temporary directory
+and points `GIT_INDEX_FILE` at the copy for its `add --intent-to-add`
+and `diff` spawns: the real index is only read and stays byte-identical
+(an integration test compares its bytes, with a control that runs the
+intent-to-add step on the real index and sees them change). Two writes
+were probed and closed or accepted: a split index makes git write a new
+`sharedindex.<oid>` into the repository directory, closed by `-c
+core.splitIndex=false` on both spawns; and git writes the empty blob
+(`e69de29b…`) that every intent-to-add entry names, once, when it is
+missing, which is accepted and documented. Collecting a patch as text
+would replace a non-UTF-8 file's bytes, so `runCollected` has a bytes
+mode (`Collected.bytes`) the member alone uses. The mutating `apply(cwd,
+patch, { threeWay, index })` feeds the patch on stdin with
+`--whitespace=nowarn` pinned, and fails `PatchDoesNotApplyError`
+(nothing written) or, under `threeWay`, `ApplyConflictError` with the
+conflicted paths (everything written, markers included).
 
 `commitsThatAdd(cwd, paths, options?)` is the option-gated member: a read
 by default, mutating only with `deepen`. It answers, per path and aligned

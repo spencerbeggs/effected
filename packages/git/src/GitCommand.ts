@@ -79,7 +79,7 @@ const secretUrl = (value: string): GitArg => ({ redact: "url", value });
  * running a custom command, and `Git`'s classification guarantees do not
  * travel with the argv.
  */
-const git = (args: ReadonlyArray<GitArg>, stdin?: string): GitInvocation => {
+const git = (args: ReadonlyArray<GitArg>, stdin?: string | Uint8Array): GitInvocation => {
 	const raw = args.map((arg) => (typeof arg === "string" ? arg : arg.value));
 	const redactedArgs = args.map((arg) =>
 		typeof arg === "string" ? arg : arg.redact === "value" ? REDACTED : redactRemoteText(arg.value),
@@ -91,9 +91,12 @@ const git = (args: ReadonlyArray<GitArg>, stdin?: string): GitInvocation => {
 		command: ChildProcess.make("git", raw, {
 			extendEnv: true,
 			// stdin is baked into the pure command value (check-ignore's --stdin
-			// form): a single UTF-8 chunk, closed when done. Constructors without
+			// form, apply's patch): a single chunk, closed when done, UTF-8 for
+			// text and passed through unchanged for bytes. Constructors without
 			// stdin leave the option unset entirely.
-			...(stdin !== undefined ? { stdin: Stream.make(new TextEncoder().encode(stdin)) } : {}),
+			...(stdin !== undefined
+				? { stdin: Stream.make(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin) }
+				: {}),
 		}),
 		redactedArgs,
 		scrub: (text) => maskSecrets(text, secrets),
@@ -1553,12 +1556,14 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git commit [--all] [--allow-empty] [--amend] [--author=<author>] -m <message>`
+	 * Mutating: `git commit [--all] [--allow-empty] [--amend] [--author=<author>] [--gpg-sign | --no-gpg-sign] -m <message>`
 	 * — records a commit. The message always rides argv behind `-m` (git
 	 * consumes it as a value even when it begins with `-`); committer identity
 	 * comes from the caller's environment — this constructor sets no
 	 * `GIT_AUTHOR_*`/`GIT_COMMITTER_*` variables, and the optional `author`
-	 * override is the fused `--author=` form.
+	 * override is the fused `--author=` form. `sign` `true` is `--gpg-sign`
+	 * (`-S`, the configured `user.signingKey`), `false` is `--no-gpg-sign`,
+	 * and `undefined` passes neither, so `commit.gpgSign` decides.
 	 */
 	static readonly commit = (
 		message: string,
@@ -1566,6 +1571,7 @@ export class GitCommand {
 		allowEmpty = false,
 		amend = false,
 		author?: string,
+		sign?: boolean,
 	): GitInvocation =>
 		git([
 			"commit",
@@ -1573,6 +1579,7 @@ export class GitCommand {
 			...(allowEmpty ? ["--allow-empty"] : []),
 			...(amend ? ["--amend"] : []),
 			...(author !== undefined ? [`--author=${author}`] : []),
+			...(sign === true ? ["--gpg-sign"] : sign === false ? ["--no-gpg-sign"] : []),
 			"-m",
 			message,
 		]);
@@ -1775,4 +1782,76 @@ export class GitCommand {
 	 */
 	static readonly lsFiles = (pathspec: ReadonlyArray<string> = []): GitInvocation =>
 		git(["ls-files", "--stage", "-v", "-z", ...(pathspec.length > 0 ? ["--", ...pathspec] : [])]);
+
+	/**
+	 * `git -c core.splitIndex=false add --intent-to-add -- :/ [:(exclude,top,glob)<pattern>...]` — records
+	 * every untracked, non-ignored file of the whole work tree as an intent-to-add entry, outside the excluded
+	 * patterns.
+	 *
+	 * @remarks
+	 * The first step of `Git.workTreePatch`, which runs it with `GIT_INDEX_FILE` naming a temporary copy of the
+	 * index, so the index it writes is that copy. `core.splitIndex=false` keeps the write whole: with a split index,
+	 * git would otherwise write a new `sharedindex.<oid>` file into the repository's own directory (probed, git
+	 * 2.56). An intent-to-add entry names the empty blob, which git writes into the object database once if it is
+	 * not there (`e69de29b…`, the same object in every repository); no file's content is written. Each
+	 * `exclude` pattern is a root-relative glob ({@link GitCommand.workTreePatch}).
+	 */
+	static readonly intentToAdd = (exclude: ReadonlyArray<string> = []): GitInvocation =>
+		git(["-c", "core.splitIndex=false", "add", "--intent-to-add", "--", ...workTreePathspec(exclude)]);
+
+	/**
+	 * `git -c core.splitIndex=false diff --binary --full-index <fixed format flags> <ref> -- :/ [:(exclude,top,glob)<pattern>...]`
+	 * — the working tree's changes against `ref`, as a patch `git apply` takes back, binary files included.
+	 *
+	 * @remarks
+	 * Every flag that pins the patch format is spelled, so no configuration changes it: `--no-color`,
+	 * `--no-ext-diff` and `--no-textconv` (an external diff, a textconv or colour would make the output unappliable),
+	 * `--src-prefix=a/ --dst-prefix=b/` (`diff.noprefix` and `diff.mnemonicPrefix` would move the paths `apply -p1`
+	 * strips), `--no-relative` (`diff.relative` would drop paths outside the working directory), `--find-renames`
+	 * (`diff.renames` decides otherwise; a rename lets a three-way apply carry an edit across one), and
+	 * `--submodule=short` (`diff.submodule=log` writes a log no apply reads). `--full-index` names each blob
+	 * by its full object id, which `apply --3way` needs to find the preimage.
+	 *
+	 * Each `exclude` pattern becomes `:(exclude,top,glob)<pattern>`: relative to the work tree's root whatever the
+	 * working directory, and matched as a glob, where `*` stops at `/` and `**` crosses it (`**\/index.md` is every
+	 * `index.md`, `docs` is the directory and everything under it).
+	 */
+	static readonly workTreePatch = (ref: string, exclude: ReadonlyArray<string> = []): GitInvocation =>
+		git([
+			"-c",
+			"core.splitIndex=false",
+			"diff",
+			"--binary",
+			"--full-index",
+			"--no-color",
+			"--no-ext-diff",
+			"--no-textconv",
+			"--src-prefix=a/",
+			"--dst-prefix=b/",
+			"--no-relative",
+			"--find-renames",
+			"--submodule=short",
+			ref,
+			"--",
+			...workTreePathspec(exclude),
+		]);
+
+	/**
+	 * Mutating: `git apply --whitespace=nowarn [--3way] [--index]` — applies the patch fed on stdin to the working
+	 * tree, and with `index` to the index as well. `threeWay` falls back to a three-way merge where the patch does
+	 * not apply as it stands, which implies `--index` (git's rule).
+	 *
+	 * @remarks
+	 * `--whitespace=nowarn` is pinned so `apply.whitespace` (`error`, `fix`) neither refuses nor rewrites a patch:
+	 * the patch is replayed exactly. The patch rides stdin as bytes, never argv, so its text cannot become an
+	 * option.
+	 */
+	static readonly apply = (patch: string | Uint8Array, threeWay = false, index = false): GitInvocation =>
+		git(["apply", "--whitespace=nowarn", ...(threeWay ? ["--3way"] : []), ...(index ? ["--index"] : [])], patch);
 }
+
+/** The whole work tree as a pathspec, less each exclude pattern, root-relative and matched as a glob. */
+const workTreePathspec = (exclude: ReadonlyArray<string>): ReadonlyArray<string> => [
+	":/",
+	...exclude.map((pattern) => `:(exclude,top,glob)${pattern}`),
+];

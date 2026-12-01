@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T03:44:21Z
+  at: 2026-12-01T18:40:24Z
 x-okfit-integrity:
   generated:
-    body: a29b230933af1cd6
+    body: 9d844ac3e4e1c8f6
   verified:
     by: human:spencer
     at: 2026-10-29T00:43:21Z
@@ -85,6 +85,9 @@ it:
 | `"tree"` | `treeIdentity` | `must be run in a work tree` (a bare repository, or a directory inside `.git`) degrades to `Option.none()`, as `NotARepositoryError` does for this member — scoped to `treeIdentity` because "no working tree" is its answer, while for any other member it is a real failure |
 | `"worktreeConfig"` | `configList` on the worktree scope | `unable to read config file` together with `config.worktree': No such file or directory` (worktree config enabled, file not yet written) is the empty listing; every other failure stays a failure |
 | `"refFree"` | `untrackedFiles`, `ignoredFiles` | the unknown-ref row is skipped: these listings name no ref, so an unknown-ref phrase in stderr (a path in a message) stays a `GitCommandError` instead of an accidental `UnknownRefError` |
+| `"apply"` | `apply` | an `error: <path>: <why>` line (`patch does not apply`, `already exists in working directory`, `already exists in index`, `does not exist in index`, `does not match index`) is `PatchDoesNotApplyError` with those paths, read FIRST because git refuses the whole patch even when another file printed `with conflicts`; otherwise exit 1 with `' with conflicts.` is `ApplyConflictError`, its paths from the `U <path>` lines; the unknown-ref row is skipped, since a refused path may read like a bad ref |
+| `"commit"` | `commit` without `sign: true` | a signing phrase (`gpg failed to sign the data`, the ssh `user.signingKey` and `defaultKeyCommand` refusals, `failed to get the ssh fingerprint`, `ssh-keygen -Y sign is needed`) is `SigningFailedError` |
+| `"commitSigned"` | `commit` with `sign: true` | the `"commit"` row, plus a bare `failed to write commit object` (an `ssh-keygen` failure prints only its own text before it) unless an object-store write phrase says the store failed |
 | `"generic"` | everything else | none |
 
 `upstream` makes two spawns on two kinds: `headRef` runs `"quiet"`, so a

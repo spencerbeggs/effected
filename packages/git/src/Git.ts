@@ -623,6 +623,86 @@ export class OperationInProgressError extends Schema.TaggedError<OperationInProg
 }
 
 /**
+ * `Git.apply` with `threeWay` fell back to a three-way merge and stopped with conflicts: the patch was applied,
+ * and conflict markers were written into `paths`.
+ *
+ * @remarks
+ * The conflicted state is REAL, as for {@link MergeConflictError}: every file the patch touched has been written,
+ * the cleanly applied ones staged and each of `paths` left with conflict markers in the working tree and its three
+ * stages in the index. The caller owns resolving it, or discarding the working tree. A distinct class from
+ * {@link PatchDoesNotApplyError}, where nothing was written at all.
+ *
+ * `paths` are root-relative, in git's sorted order, read from its `U <path>` report. git prints them one per line, unquoted, so a
+ * path holding a newline cannot be told apart there; `Git.lsFiles` reads the index's unmerged entries exactly.
+ *
+ * @public
+ */
+export class ApplyConflictError extends Schema.TaggedError<ApplyConflictError>()("ApplyConflictError", {
+	/** The working directory the patch was applied in. */
+	cwd: Schema.String,
+	/** The paths left with conflict markers, root-relative. */
+	paths: Schema.Array(Schema.String),
+}) {
+	/** Renders the conflicted paths into a one-line message. */
+	override get message(): string {
+		return `patch applied with conflicts in ${this.cwd}: ${this.paths.join(", ")}`;
+	}
+}
+
+/**
+ * `Git.apply` refused the patch: some part of it does not apply to the working tree, and git wrote nothing.
+ *
+ * @remarks
+ * git applies a patch all or nothing, so the working tree and the index are UNTOUCHED, even when another part of
+ * the same patch would have merged with conflicts. `paths` are the files git named: a hunk whose context is not
+ * there (`patch does not apply`, also under `threeWay` when the repository lacks the preimage blob a three-way merge
+ * needs), a new file already present (`already exists in working directory`, `already exists in index`), a file
+ * the index does not hold or whose working copy differs from it (`does not exist in index`, `does not match index`),
+ * each named once in git's order. Read from git's text, one line per path, so a path holding a newline cannot be
+ * told apart. A patch git cannot parse at all is a {@link GitCommandError}.
+ *
+ * @public
+ */
+export class PatchDoesNotApplyError extends Schema.TaggedError<PatchDoesNotApplyError>()("PatchDoesNotApplyError", {
+	/** The working directory the patch was applied in. */
+	cwd: Schema.String,
+	/** The files git named as not applying, in its order. */
+	paths: Schema.Array(Schema.String),
+}) {
+	/** Renders the refused paths into a one-line message. */
+	override get message(): string {
+		return `patch does not apply in ${this.cwd}: ${this.paths.join(", ")}`;
+	}
+}
+
+/**
+ * `Git.commit` could not sign the commit: the signing program failed or is not set up, so no commit was written.
+ *
+ * @remarks
+ * The typed "signing is required and is not set up" signal: a missing or failing `gpg.program` (git's
+ * `gpg failed to sign the data`, which covers a missing key and an agent that refused), an ssh signing format with
+ * no `user.signingKey`, or `ssh-keygen` failing to sign. Every other commit failure stays a {@link GitCommandError}.
+ *
+ * An ssh signing failure is reported by `ssh-keygen`'s own text, which git follows only with its generic
+ * `failed to write commit object`; that shape is read as a signing failure only when the call asked for signing
+ * (`sign: true`). A commit signed because `commit.gpgSign` is set, with `sign` left out, reads it as a
+ * {@link GitCommandError}. `stderr` is git's text, credentials masked as on {@link GitCommandError}.
+ *
+ * @public
+ */
+export class SigningFailedError extends Schema.TaggedError<SigningFailedError>()("SigningFailedError", {
+	/** The working directory the commit ran in. */
+	cwd: Schema.String,
+	/** git's stderr, which carries the signing program's own reason. */
+	stderr: Schema.String,
+}) {
+	/** Renders the failed signature into a one-line message. */
+	override get message(): string {
+		return `could not sign the commit in ${this.cwd}: ${this.stderr.trim()}`;
+	}
+}
+
+/**
  * The opt-in policy that lets `Git.commitsThatAdd` deepen a shallow clone.
  *
  * @public
@@ -692,7 +772,7 @@ export class NameStatusEntry extends Schema.Class<NameStatusEntry>("NameStatusEn
  * method maps it to its own public return type.
  */
 type Classified =
-	| { readonly _tag: "success"; readonly output: string }
+	| { readonly _tag: "success"; readonly output: string; readonly bytes?: Uint8Array }
 	| { readonly _tag: "absent" }
 	| { readonly _tag: "refMissing" }
 	| { readonly _tag: "notARepository" }
@@ -701,6 +781,9 @@ type Classified =
 	| { readonly _tag: "mergeConflict" }
 	| { readonly _tag: "dirtyWorktree" }
 	| { readonly _tag: "notFastForward"; readonly histories: FastForwardRefusedError["histories"] }
+	| { readonly _tag: "applyConflict"; readonly paths: ReadonlyArray<string> }
+	| { readonly _tag: "patchDoesNotApply"; readonly paths: ReadonlyArray<string> }
+	| { readonly _tag: "signingFailed"; readonly stderr: string }
 	| {
 			readonly _tag: "sparseSet";
 			readonly leftBehind: ReadonlyArray<string>;
@@ -725,7 +808,10 @@ type Classified =
  * `"sparseSet"` reads the paths a successful `sparse-checkout set` left behind
  * off its warnings, `"ffOnly"` enables the dirty-worktree row and reads
  * `Not possible to fast-forward`, `refusing to merge unrelated histories` and
- * `not something we can merge` as their own outcomes, `"refFree"` skips the
+ * `not something we can merge` as their own outcomes, `"apply"` skips the
+ * unknown-ref row and reads `git apply`'s refusals and three-way conflicts,
+ * `"commit"` reads a signing failure and `"commitSigned"` (a commit that asked
+ * to sign) also reads a bare `failed to write commit object`, `"refFree"` skips the
  * unknown-ref row (an invocation that names no ref cannot fail on one, so a
  * stderr carrying that text, a path in a message say, stays a generic
  * failure), `"generic"` enables none of them.
@@ -747,6 +833,9 @@ type ClassifyKind =
 	| "log"
 	| "tree"
 	| "refFree"
+	| "apply"
+	| "commit"
+	| "commitSigned"
 	| "generic";
 
 const NOT_A_REPOSITORY = "not a git repository";
@@ -797,6 +886,71 @@ const NO_WORK_TREE_PATTERN = "must be run in a work tree";
 
 const matchesAny = (stderr: string, patterns: ReadonlyArray<string>): boolean =>
 	patterns.some((pattern) => stderr.includes(pattern));
+
+// `git apply` refusing (apply.c, probed against git 2.56 under LC_ALL=C): one
+// `error: <path>: <why>` line per file that stops the patch, after which git
+// writes nothing. Read before the conflict row: a patch that conflicts in one
+// file and does not apply in another still prints `with conflicts` for the
+// first, and is refused whole.
+const APPLY_REFUSAL_SUFFIXES = [
+	": patch does not apply",
+	": already exists in working directory",
+	": already exists in index",
+	": does not exist in index",
+	": does not match index",
+];
+// A three-way apply that merged with conflicts: `Applied patch to '<path>' with
+// conflicts.` per file, then `U <path>` per conflicted file (apply.c
+// `write_out_results`), exit 1.
+const APPLY_CONFLICT_PATTERN = "' with conflicts.";
+const APPLY_UNMERGED_PREFIX = "U ";
+
+/** The paths `git apply` refused, from its `error: <path>: <why>` lines, each once in git's order. */
+const applyRefusedPaths = (stderr: string): ReadonlyArray<string> => {
+	const paths = new Set<string>();
+	for (const line of stderr.split("\n")) {
+		if (!line.startsWith("error: ")) continue;
+		const suffix = APPLY_REFUSAL_SUFFIXES.find((candidate) => line.endsWith(candidate));
+		if (suffix !== undefined) paths.add(line.slice("error: ".length, line.length - suffix.length));
+	}
+	return [...paths];
+};
+
+/** The paths a conflicted three-way `git apply` reported as unmerged, from its `U <path>` lines. */
+const applyConflictedPaths = (stderr: string): ReadonlyArray<string> =>
+	stderr
+		.split("\n")
+		.filter((line) => line.startsWith(APPLY_UNMERGED_PREFIX))
+		.map((line) => line.slice(APPLY_UNMERGED_PREFIX.length));
+
+// A signing failure (gpg-interface.c, probed against git 2.56 under LC_ALL=C):
+// the openpgp and x509 formats report `gpg failed to sign the data` whatever
+// the program said (a missing key, a refusing agent, a program that is not
+// there); the ssh format names its missing key setting, a key it cannot read
+// the fingerprint of, or an ssh-keygen too old to sign.
+const SIGNING_FAILURE_PATTERNS = [
+	"gpg failed to sign the data",
+	"user.signingKey needs to be set for ssh signing",
+	"either user.signingkey or gpg.ssh.defaultKeyCommand needs to be configured",
+	"failed to get the ssh fingerprint for key",
+	"ssh-keygen -Y sign is needed",
+];
+// Any other ssh-keygen failure is printed as ssh-keygen wrote it, followed only
+// by commit's generic trailer. Read as a signing failure only for a commit that
+// asked to sign, and never when the object store reports its own write failure
+// (object-file.c), which ends with the same trailer.
+const COMMIT_OBJECT_WRITE_FAILED = "failed to write commit object";
+const OBJECT_STORE_FAILURE_PATTERNS = [
+	"insufficient permission for adding an object",
+	"unable to create temporary file",
+	"unable to write loose object",
+	"unable to write file",
+];
+
+/** Whether a failed commit's stderr says the signature could not be made; `signed` is a commit that asked to sign. */
+const isSigningFailure = (stderr: string, signed: boolean): boolean =>
+	matchesAny(stderr, SIGNING_FAILURE_PATTERNS) ||
+	(signed && stderr.includes(COMMIT_OBJECT_WRITE_FAILED) && !matchesAny(stderr, OBJECT_STORE_FAILURE_PATTERNS));
 
 // A clone whose `--branch` the remote lacks: `fatal: Remote branch <b> not found
 // in upstream origin` (builtin/clone.c, probed against git 2.56). Scoped to the
@@ -995,13 +1149,25 @@ const classify = (
 	if (exitCode === 0) {
 		return kind === "sparseSet"
 			? { _tag: "sparseSet", ...parseSparseSetWarnings(stderr) }
-			: { _tag: "success", output: stdout };
+			: { _tag: "success", output: stdout, ...(outcome.bytes !== undefined ? { bytes: outcome.bytes } : {}) };
 	}
 	if (kind !== "clone" && stderr.includes(NOT_A_REPOSITORY)) {
 		return { _tag: "notARepository" };
 	}
-	if (kind !== "refFree" && matchesAny(stderr, UNKNOWN_REF_PATTERNS)) {
+	if (kind === "apply") {
+		const refused = applyRefusedPaths(stderr);
+		if (refused.length > 0) {
+			return { _tag: "patchDoesNotApply", paths: refused };
+		}
+		if (exitCode === 1 && stderr.includes(APPLY_CONFLICT_PATTERN)) {
+			return { _tag: "applyConflict", paths: applyConflictedPaths(stderr) };
+		}
+	}
+	if (kind !== "refFree" && kind !== "apply" && matchesAny(stderr, UNKNOWN_REF_PATTERNS)) {
 		return { _tag: "unknownRef" };
+	}
+	if ((kind === "commit" || kind === "commitSigned") && isSigningFailure(stderr, kind === "commitSigned")) {
+		return { _tag: "signingFailed", stderr: scrub(stderr) };
 	}
 	if (kind === "clone" && stderr.includes(CLONE_MISSING_BRANCH_PATTERN)) {
 		return { _tag: "unknownRef" };
@@ -1139,8 +1305,9 @@ const runClassified = (
 				return spawnClassified(invocation, cwd, kind, pinned, context, runOptions, NO_OVERRIDES);
 			}
 			const untrustedEnv = { ...pinned, ...UNTRUSTED_ENV };
-			// A discovery read reads; it never reaches a remote, so no transport pin and no access rows.
-			const discoveryContext: SpawnContext = { ...context, access: false, transports: false };
+			// A discovery read reads; it never reaches a remote, so no transport pin and no access rows, and its
+			// answer is text whatever the member's own output is.
+			const discoveryContext: SpawnContext = { ...context, access: false, transports: false, bytes: false };
 			const read: DiscoveryRead = (discovery, discoveryKind) =>
 				spawnClassified(discovery, cwd, discoveryKind, untrustedEnv, discoveryContext, runOptions, DISCOVERY_OVERRIDES);
 			const check = workTreeCheck(context, runOptions);
@@ -1187,6 +1354,8 @@ interface SpawnContext {
 	readonly inheritedConfigCount: number;
 	readonly access?: boolean;
 	readonly transports?: boolean;
+	/** Whether stdout is collected as bytes (`Collected.bytes`) rather than decoded text. */
+	readonly bytes?: boolean;
 	readonly ambientProxy: boolean;
 	/** The repository variables the process environment sets, which a spawn inherits unless it unsets them. */
 	readonly ambientRepository: AmbientRepository;
@@ -1280,7 +1449,7 @@ const spawnClassified = (
 	const entry = (started: number, outcome: Collected | PlatformError.PlatformError | "timeout") =>
 		transcript(invocation, cwd, configRead, started, outcome);
 	return Effect.flatMap(Clock.currentTimeMillis, (started) =>
-		runCollected(command).pipe(
+		runCollected(command, context.bytes === true).pipe(
 			Effect.tap((collected) => entry(started, collected)),
 			Effect.map((collected) => classify(cwd, args, collected, kind, maskExact, access)),
 			Effect.catch((platformError) =>
@@ -1947,6 +2116,7 @@ const MUTATING_MEMBERS = [
 	"tagCreate",
 	"tagDelete",
 	"commit",
+	"apply",
 	"push",
 	"pull",
 	"configUnset",
@@ -2008,6 +2178,10 @@ const transcript = (
 			lines.push(`stderr:\n${scrubText(`spawn failed: ${outcome.reason._tag}: ${outcome.message}`)}`);
 		} else {
 			exitCode = outcome.exitCode;
+			// A bytes run (a patch) logs its size only: its text may not decode, and it carries the work tree's content.
+			if (outcome.bytes !== undefined && outcome.bytes.length > 0) {
+				lines.push(`stdout: <${outcome.bytes.length} bytes>`);
+			}
 			if (outcome.stdout !== "") {
 				lines.push(
 					configRead
@@ -3602,6 +3776,22 @@ const make = (
 			context({ ...(unset !== undefined ? { unset } : {}), transports }),
 		).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
+	/**
+	 * `runFor` with `env` added beneath the pins (a pin always wins) and, with `bytes`, stdout collected as bytes
+	 * (`Classified` success `bytes`). Only `workTreePatch` needs either: its temporary `GIT_INDEX_FILE`, and a
+	 * patch that may not decode as UTF-8.
+	 */
+	const runWith = (
+		invocation: GitInvocation,
+		cwd: string,
+		kind: ClassifyKind,
+		env: Readonly<Record<string, string>>,
+		bytes = false,
+	) =>
+		runClassified(invocation, cwd, kind, { ...env, ...BASE_ENV }, context({ bytes })).pipe(
+			Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+		);
+
 	/** One `git config --get <key>` at `cwd`; unset and failure both read as `""`. */
 	const readConfig = (cwd: string, key: string) =>
 		Effect.map(runFor(GitCommand.configGet(key), cwd, "quiet"), (classified) =>
@@ -4980,14 +5170,15 @@ const make = (
 	});
 
 	/**
-	 * Where this checkout's `info/exclude` lives, absolute: git's
-	 * `--git-path` answer resolved against `cwd`. It differs from
-	 * `<cwd>/.git/info/exclude` in a linked worktree (the common directory)
-	 * and a submodule (`.git/modules/<name>` of the superproject).
+	 * Where this checkout's `$GIT_DIR/<name>` lives, absolute: git's
+	 * `--git-path` answer resolved against `cwd`. For `info/exclude` it differs
+	 * from `<cwd>/.git/info/exclude` in a linked worktree (the common directory)
+	 * and a submodule (`.git/modules/<name>` of the superproject); for `index`
+	 * it is the worktree's own index, or `GIT_INDEX_FILE` when that is set.
 	 */
-	const infoExcludeFile = (cwd: string) =>
+	const gitPathFile = (cwd: string, name: string) =>
 		Effect.gen(function* () {
-			const invocation = GitCommand.gitPath("info/exclude");
+			const invocation = GitCommand.gitPath(name);
 			const classified = yield* runFor(invocation, cwd, "generic");
 			switch (classified._tag) {
 				case "success":
@@ -4998,7 +5189,7 @@ const make = (
 					return yield* Effect.fail(classified.error);
 				default:
 					// `--git-path` resolves no ref, so `unknownRef` cannot honestly arise.
-					return yield* Effect.die(`Git.infoExclude: unexpected classification "${classified._tag}"`);
+					return yield* Effect.die(`Git --git-path ${name}: unexpected classification "${classified._tag}"`);
 			}
 			// Only git's terminating newline goes: a directory may end in whitespace.
 			const answer = classified.output.endsWith("\n") ? classified.output.slice(0, -1) : classified.output;
@@ -5022,7 +5213,7 @@ const make = (
 
 	const infoExcludeList = Effect.fn("Git.infoExcludeList")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
-		const { invocation, file } = yield* infoExcludeFile(cwd);
+		const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
 		return excludePatterns(yield* readExclude(invocation, cwd, file));
 	});
 
@@ -5039,7 +5230,7 @@ const make = (
 				}),
 			);
 		}
-		const { invocation, file } = yield* infoExcludeFile(cwd);
+		const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
 		const next = appendExcludePattern(yield* readExclude(invocation, cwd, file), pattern);
 		if (next === undefined) return false;
 		const fs = yield* FileSystem.FileSystem;
@@ -5986,21 +6177,132 @@ const make = (
 			readonly allowEmpty?: boolean;
 			readonly amend?: boolean;
 			readonly author?: string;
+			readonly sign?: boolean;
 		},
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, amend: options?.amend ?? false });
-		return yield* runVoid(
-			"Git.commit",
+		const sign = options?.sign;
+		yield* Effect.annotateCurrentSpan({ cwd, amend: options?.amend ?? false, sign: sign ?? "config" });
+		const classified = yield* runFor(
 			GitCommand.commit(
 				message,
 				options?.all ?? false,
 				options?.allowEmpty ?? false,
 				options?.amend ?? false,
 				options?.author,
+				sign,
 			),
 			cwd,
-			"HEAD",
+			sign === true ? "commitSigned" : "commit",
 		);
+		switch (classified._tag) {
+			case "success":
+				return undefined;
+			case "signingFailed":
+				return yield* Effect.fail(new SigningFailedError({ cwd, stderr: classified.stderr }));
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "unknownRef":
+				return yield* Effect.fail(new UnknownRefError({ ref: "HEAD", cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.commit: unexpected classification "${classified._tag}"`);
+		}
+	});
+
+	const workTreePatch = Effect.fn("Git.workTreePatch")(function* (
+		cwd: string,
+		ref: string,
+		options?: { readonly exclude?: ReadonlyArray<string> },
+	) {
+		const exclude = options?.exclude ?? [];
+		yield* Effect.annotateCurrentSpan({ cwd, ref, exclude: exclude.length });
+		yield* rejectOptionLikeRefs(cwd, [ref]);
+		const offending = exclude.find((pattern) => pattern === "" || pattern.includes("\n") || pattern.includes("\0"));
+		if (offending !== undefined) {
+			return yield* Effect.fail(
+				new GitCommandError({
+					kind: "refused",
+					args: [offending],
+					cwd,
+					stderr: "",
+					detail: `refused an exclude pattern that is empty or holds a newline or NUL: ${JSON.stringify(offending)}`,
+				}),
+			);
+		}
+		const patch = GitCommand.workTreePatch(ref, exclude);
+		const { file: index } = yield* gitPathFile(cwd, "index");
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		return yield* Effect.scoped(
+			Effect.gen(function* () {
+				// The copy is the only index git writes: the real one is read once, by the copy, and never opened for
+				// writing, so it stays byte-identical. No index yet (nothing ever staged) is git's empty index.
+				const copy = yield* fs.makeTempDirectoryScoped({ prefix: "effected-git-index-" }).pipe(
+					Effect.map((directory) => path.join(directory, "index")),
+					Effect.tap((copy) =>
+						fs
+							.copyFile(index, copy)
+							.pipe(Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.void : Effect.fail(error)))),
+					),
+					Effect.mapError((error) =>
+						unparseableOutput(patch, cwd, `could not copy the index ${index}: ${error.message}`),
+					),
+				);
+				const env = { GIT_INDEX_FILE: copy };
+				const added = yield* runWith(GitCommand.intentToAdd(exclude), cwd, "refFree", env);
+				switch (added._tag) {
+					case "success":
+						break;
+					case "notARepository":
+						return yield* Effect.fail(new NotARepositoryError({ cwd }));
+					case "failure":
+						return yield* Effect.fail(added.error);
+					default:
+						return yield* Effect.die(`Git.workTreePatch: unexpected classification "${added._tag}"`);
+				}
+				const classified = yield* runWith(patch, cwd, "generic", env, true);
+				switch (classified._tag) {
+					case "success":
+						return classified.bytes ?? new Uint8Array(0);
+					case "notARepository":
+						return yield* Effect.fail(new NotARepositoryError({ cwd }));
+					case "unknownRef":
+						return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+					case "failure":
+						return yield* Effect.fail(classified.error);
+					default:
+						return yield* Effect.die(`Git.workTreePatch: unexpected classification "${classified._tag}"`);
+				}
+			}),
+		);
+	});
+
+	const apply = Effect.fn("Git.apply")(function* (
+		cwd: string,
+		patch: Uint8Array | string,
+		options?: { readonly threeWay?: boolean; readonly index?: boolean },
+	) {
+		const threeWay = options?.threeWay ?? false;
+		const index = options?.index ?? false;
+		yield* Effect.annotateCurrentSpan({ cwd, threeWay, index });
+		// git refuses an empty patch (`No valid patches in input`); there is nothing to apply.
+		if (patch.length === 0) return undefined;
+		const classified = yield* runFor(GitCommand.apply(patch, threeWay, index), cwd, "apply");
+		switch (classified._tag) {
+			case "success":
+				return undefined;
+			case "applyConflict":
+				return yield* Effect.fail(new ApplyConflictError({ cwd, paths: classified.paths }));
+			case "patchDoesNotApply":
+				return yield* Effect.fail(new PatchDoesNotApplyError({ cwd, paths: classified.paths }));
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.apply: unexpected classification "${classified._tag}"`);
+		}
 	});
 
 	const push = Effect.fn("Git.push")(function* (
@@ -6366,6 +6668,8 @@ const make = (
 		forEachRef,
 		revList,
 		commit,
+		workTreePatch: withPlatform(workTreePatch),
+		apply,
 		push,
 		pull,
 		configList,
@@ -8113,12 +8417,40 @@ export interface GitShape {
 		options?: { readonly limit?: number; readonly firstParent?: boolean },
 	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
-	 * Mutating: `git commit [--all] [--allow-empty] [--amend] [--author=<author>] -m <message>`
+	 * Mutating: `git commit [--all] [--allow-empty] [--amend] [--author=<author>] [--gpg-sign | --no-gpg-sign] -m <message>`
 	 * — records a commit. The message rides argv; committer identity comes
 	 * from the caller's ENVIRONMENT (the pins this service applies are the
 	 * locale and the non-interactive set — never an identity), and
 	 * `options.author` is the explicit `--author=`
 	 * override. "Nothing to commit" fails loudly as {@link GitCommandError}.
+	 *
+	 * @remarks
+	 * `options.sign` decides signing whatever the repository's config says:
+	 * `true` signs (`--gpg-sign`, with the configured `user.signingKey` and
+	 * `gpg.format`), `false` never signs (`--no-gpg-sign`, over a
+	 * `commit.gpgSign`), and left out, git's config decides. A signature that
+	 * could not be made fails typed as {@link SigningFailedError}, with no
+	 * commit written, so a caller can tell "signing is not set up" from any
+	 * other failure. The signing key and program come from config: read them
+	 * from the user's scopes with `configGet` and pass them with
+	 * `Git.withRunOptions({ config })` to sign in a checkout whose own config
+	 * is not trusted (untrusted mode keeps only the trusted scopes' signing
+	 * programs).
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git, SigningFailedError } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   yield* git.commit("/work/notes", "docs: record the decision", { sign: true });
+	 * }).pipe(
+	 *   Effect.catchTag("SigningFailedError", (error: SigningFailedError) =>
+	 *     Effect.logError(`signing is required and is not set up: ${error.stderr}`),
+	 *   ),
+	 * );
+	 * ```
 	 */
 	readonly commit: (
 		cwd: string,
@@ -8128,8 +8460,81 @@ export interface GitShape {
 			readonly allowEmpty?: boolean;
 			readonly amend?: boolean;
 			readonly author?: string;
+			readonly sign?: boolean;
 		},
-	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
+	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError | SigningFailedError>;
+	/**
+	 * `git diff --binary <ref>` over the whole working tree, untracked files included — the working tree's changes
+	 * against `ref` as a patch {@link GitShape.apply} replays in another checkout, read without touching this one.
+	 *
+	 * @remarks
+	 * The patch holds every tracked change (staged or not, deletions included) and every untracked file git does not
+	 * ignore, as a new file, outside the `options.exclude` patterns. Binary files travel as git binary patches and
+	 * text as its raw bytes, which is why the answer is a `Uint8Array`: a file that is not UTF-8 would not survive a
+	 * string. No change at all is an empty array. Paths are relative to the work tree's root wherever `cwd` is in it.
+	 *
+	 * **The checkout is not touched.** An untracked file only enters a diff through an intent-to-add index entry,
+	 * and `git add --intent-to-add` writes the index. This member copies the index to a temporary file, points
+	 * `GIT_INDEX_FILE` at the copy for its two spawns (`add --intent-to-add`, then `diff`) and removes the copy when
+	 * it ends. The real index is only ever read, so it stays byte-identical. The one write in the repository's
+	 * directory is git's empty blob (`e69de29b…`, the object every intent-to-add entry names, the same in every
+	 * repository), added to the object database once if it is missing; no file's content is stored, and
+	 * `core.splitIndex=false` keeps git from writing a shared index file beside the copy. The patch reflects the
+	 * index as it was at the copy.
+	 *
+	 * Each `exclude` entry is a glob relative to the work tree's root, where `*` stops at `/` and `**` crosses it:
+	 * `**\/index.md` leaves out every `index.md`, `docs` the directory and everything under it. An exclude pattern
+	 * that is empty or holds a newline or NUL is refused typed before any spawn.
+	 *
+	 * The patch format is pinned against configuration (no colour, external diff or textconv, `a/` and `b/`
+	 * prefixes, root-relative paths, rename detection on, full blob ids), so `apply` reads it whatever the user's
+	 * `diff.*` settings. Under `Git.withRunOptions` both spawns carry the run options, `untrusted: true` included:
+	 * under the mode no fsmonitor, hook or repository filter runs, so a file a repository's clean filter would
+	 * rewrite is diffed as it is on disk.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // Carry an agent's edits onto origin/main in a fresh worktree, leaving the checkout as it was.
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const patch = yield* git.workTreePatch("/work/notes", "HEAD", { exclude: ["**\/index.md", "**\/log.md"] });
+	 *   yield* git.worktreeAdd("/work/notes", "/tmp/submit", { ref: "origin/main", detach: true });
+	 *   yield* git.apply("/tmp/submit", patch, { threeWay: true });
+	 * });
+	 * ```
+	 */
+	readonly workTreePatch: (
+		cwd: string,
+		ref: string,
+		options?: { readonly exclude?: ReadonlyArray<string> },
+	) => Effect.Effect<Uint8Array, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * Mutating: `git apply [--3way] [--index]` — applies `patch` (a {@link GitShape.workTreePatch} answer, or any
+	 * `git diff` output) to the working tree at `cwd`, and with `options.index` to the index as well.
+	 *
+	 * @remarks
+	 * git applies a patch all or nothing. A patch some part of which does not apply fails typed as
+	 * {@link PatchDoesNotApplyError}, the paths git named, with nothing written. `options.threeWay` (`--3way`) falls
+	 * back, file by file, to a three-way merge against the preimage blobs the patch names, which must be in this
+	 * repository (a worktree of the repository the patch was read in has them); a merge that conflicts fails typed as
+	 * {@link ApplyConflictError} with the conflicted paths, after git has written every file, conflict markers
+	 * included. `threeWay` implies `index`, as git's rule: the applied files are staged, the conflicted ones at
+	 * stages 1 to 3. A patch git cannot parse is a {@link GitCommandError}; an empty patch applies nothing and
+	 * spawns nothing.
+	 *
+	 * Run it at the work tree's root: from a subdirectory git skips every path outside it. `apply.whitespace` is
+	 * overridden (`--whitespace=nowarn`), so a patch is never refused or rewritten for its whitespace. The patch rides
+	 * stdin, never argv. It runs under `Git.withRunOptions` like every member, `untrusted: true` included (no
+	 * fsmonitor, no hook, no repository filter).
+	 */
+	readonly apply: (
+		cwd: string,
+		patch: Uint8Array | string,
+		options?: { readonly threeWay?: boolean; readonly index?: boolean },
+	) => Effect.Effect<void, GitCommandError | NotARepositoryError | ApplyConflictError | PatchDoesNotApplyError>;
 	/**
 	 * Mutating: `git push [--force | --force-with-lease] [--tags] [--set-upstream] <remote> [<refspec>]`
 	 * — updates remote refs.
@@ -8782,6 +9187,8 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		forEachRef: notStubbed("forEachRef"),
 		revList: notStubbed("revList"),
 		commit: notStubbed("commit"),
+		workTreePatch: notStubbed("workTreePatch"),
+		apply: notStubbed("apply"),
 		push: notStubbed("push"),
 		pull: notStubbed("pull"),
 		configList: notStubbed("configList"),

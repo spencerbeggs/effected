@@ -26,6 +26,8 @@
 * Updated The typechecker: tsc, not tsgo
 * Updated catalog:build is missing from pnpm-workspace.yaml because it is injected
 * Updated scratchpad
+* Updated Git failure classification happens once, in one private function
+* Updated git
 
 ## 2026-11-30
 

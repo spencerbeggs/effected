@@ -3,6 +3,7 @@ import { Cause, ConfigProvider, Effect, Exit, Fiber, Layer, Option, PlatformErro
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import {
+	ApplyConflictError,
 	BranchEntry,
 	ConfigListEntry,
 	DirtyWorktreeError,
@@ -16,7 +17,9 @@ import {
 	NameStatusEntry,
 	NonFastForwardError,
 	NotARepositoryError,
+	PatchDoesNotApplyError,
 	RefEntry,
+	SigningFailedError,
 	StashEntry,
 	StatusEntry,
 	SubmoduleStatusEntry,
@@ -3070,6 +3073,71 @@ describe("Git — remaining tiers (round 2)", () => {
 					run(program, () => ({ stdout: "nothing to commit, working tree clean\n", exit: 1 })),
 				);
 				assert.instanceOf(failure, GitCommandError);
+			}),
+		);
+	});
+
+	describe("signing and apply rows", () => {
+		const commitWith = (sign: boolean | undefined, stderr: string) =>
+			run(
+				Effect.flatMap(Git, (git) => git.commit(cwd, "msg", sign === undefined ? {} : { sign })),
+				() => ({ stderr, exit: 128 }),
+			);
+
+		it.effect("a bare 'failed to write commit object' is a signing failure only under sign: true", () =>
+			Effect.gen(function* () {
+				const stderr = "error: Couldn't get agent socket?\n\nfatal: failed to write commit object\n";
+				assert.instanceOf(yield* Effect.flip(commitWith(true, stderr)), SigningFailedError);
+				assert.instanceOf(yield* Effect.flip(commitWith(undefined, stderr)), GitCommandError);
+				assert.instanceOf(yield* Effect.flip(commitWith(false, stderr)), GitCommandError);
+			}),
+		);
+
+		it.effect("an object-store write failure under sign: true stays a GitCommandError", () =>
+			Effect.gen(function* () {
+				const stderr =
+					"error: insufficient permission for adding an object to repository database .git/objects\nfatal: failed to write commit object\n";
+				assert.instanceOf(yield* Effect.flip(commitWith(true, stderr)), GitCommandError);
+			}),
+		);
+
+		it.effect("gpg's own failure is a signing failure whoever asked for the signature", () =>
+			Effect.gen(function* () {
+				const stderr = "error: gpg failed to sign the data:\n(no gpg output)\nfatal: failed to write commit object\n";
+				const error = yield* Effect.flip(commitWith(undefined, stderr));
+				assert.instanceOf(error, SigningFailedError);
+				if (error instanceof SigningFailedError) assert.include(error.stderr, "gpg failed to sign the data");
+			}),
+		);
+
+		const applyWith = (stderr: string, exit: number) =>
+			run(
+				Effect.flatMap(Git, (git) => git.apply(cwd, "patch", { threeWay: true })),
+				() => ({ stderr, exit }),
+			);
+
+		it.effect("apply reads U lines as the conflicted paths and refusal lines as the refused ones, refusal first", () =>
+			Effect.gen(function* () {
+				const conflict = yield* Effect.flip(
+					applyWith(
+						"Applied patch to 'b.txt' with conflicts.\nApplied patch to 'a b.txt' with conflicts.\nU a b.txt\nU b.txt\n",
+						1,
+					),
+				);
+				assert.instanceOf(conflict, ApplyConflictError);
+				if (conflict instanceof ApplyConflictError) assert.deepStrictEqual(conflict.paths, ["a b.txt", "b.txt"]);
+				// A refused path that reads like a bad ref is still a refusal: the unknown-ref row is skipped for apply.
+				const refused = yield* Effect.flip(
+					applyWith(
+						"Applied patch to 'f.txt' with conflicts.\nerror: n.txt: does not exist in index\nerror: n.txt: patch does not apply\nerror: unknown revision: x: already exists in working directory\n",
+						1,
+					),
+				);
+				assert.instanceOf(refused, PatchDoesNotApplyError);
+				if (refused instanceof PatchDoesNotApplyError) {
+					assert.deepStrictEqual(refused.paths, ["n.txt", "unknown revision: x"]);
+				}
+				assert.instanceOf(yield* Effect.flip(applyWith("error: corrupt patch at <stdin>:5\n", 128)), GitCommandError);
 			}),
 		);
 	});

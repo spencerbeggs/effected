@@ -10,6 +10,7 @@
 
 export {
 	AheadBehind,
+	ApplyConflictError,
 	BranchEntry,
 	CommitInfo,
 	CommitLogEntry,
@@ -34,8 +35,10 @@ export {
 	NonFastForwardError,
 	NotARepositoryError,
 	OperationInProgressError,
+	PatchDoesNotApplyError,
 	RefEntry,
 	ShallowHistoryError,
+	SigningFailedError,
 	SparseCheckoutSetResult,
 	SparseCheckoutState,
 	StashEntry,
