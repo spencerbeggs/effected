@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T01:21:51Z
+  at: 2026-12-01T02:02:17Z
 x-okfit-integrity:
   generated:
-    body: ca6542fa7dc2faea
+    body: 5333d7e206fe8288
 ---
 
 # The effected catalog literal
@@ -24,11 +24,14 @@ with a `catalogs` object carrying one declared catalog, `effected`, which
 generates an `effected:peers` twin from its `peer` fields; see [the one
 declared effected catalog](../decisions/one-declared-effected-catalog.md).
 Its `packages` map holds one entry per package name: the Effect family
-first, then the kit. Every entry is an object of the `rolldown-pnpm-config`
+first, then the kit, then the build chain (npm entries in no family, which
+`pnpm:up` moves and the sync never does; see [the build chain is folded
+into the effected catalog](../decisions/build-chain-catalog-fold.md)). Every entry is an object of the `rolldown-pnpm-config`
 4.x shape: `dependency` (the version the catalog installs, or for a kit
 package its next-release version) and `peer: { value, strategy }` (the
 input the peer-floor computation reads, which becomes the `:peers` twin's
-value, and the strategy that recomputes it). Every peer uses
+value, and the strategy that recomputes it). Every Effect-family and kit
+peer uses `"lock-minor"`; a build-chain peer uses `"lock"` or
 `"lock-minor"`. Each `effect` and `@effect/*` entry's `dependency` is the
 one exact version `effect` names (`4.<minor>.<patch>`) and its peer is
 `~4.<minor>.0`; `@effect/tsgo` is exact on its own 0.x line with a
@@ -47,10 +50,8 @@ The `effect` family's owners generate the only overrides, one
 edges and never graph-wide; the literal authors no `overrides` block. See
 [the family overrides](../modules/pnpm-plugin-effected.md#the-family-overrides).
 
-A `peerDependencyRules.allowedVersionsFromCatalogs` block sits alongside
-`catalogs`, naming the source catalog (`effected`) and the peer each rule
-targets (`effect`) for [the generated allowed-versions
-rules](../modules/pnpm-plugin-effected.md#the-allowed-versions-rules). Every `@effect/*` entry is exact, so it derives one rule per satellite.
+Beside `catalogs`, `peerDependencyRules.allowedVersions` holds one
+authored rule, `tsdown>typescript`; no rule is derived from the catalog.
 
 ## What derives from it
 

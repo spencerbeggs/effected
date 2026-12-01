@@ -15,6 +15,6 @@ The catalog plugin no longer pins the Effect family across your whole graph. The
 - After the plugin bump and install, count the resolved `effect` copies in the lockfile's `packages:` section. A dependency that brings its own `effect` now keeps it. If that copy meets the kit at runtime (a shared `Context.Service`, a Schema passed across), collapse it with your own `overrides` entry in `pnpm-workspace.yaml`; if it stays private to that dependency, leave it.
 - If `pnpm-workspace.yaml` carries an `overrides` block an earlier `rolldown-pnpm-config export` wrote (an `effect@^4.0.0` key, or the two rc pairings), those entries still apply until you delete them or re-export. Delete the ones you no longer need; keep an `effect@^4.0.0` pin only when you want the graph-wide hold back.
 - If you still run a tool built on an Effect release candidate, add its pairing yourself (`"@effect/platform-node@4.0.0-rc.<n>>@effect/platform-node-shared": "4.0.0-rc.<n>"`), or the tool can pair with a newer shared package and crash at startup.
-- A peer warning naming an `@effect/*` satellite and `effect` should now be accepted by the plugin's `allowedVersions` rules; check `pnpm peers check` after the install.
+- The plugin serves no per-satellite `allowedVersions` rules, only `tsdown>typescript`. Run `pnpm peers check` after the install; a warning pairing an `@effect/*` satellite with another `effect` release names a second copy to collapse.
 
 Check the served overrides and rules against the installed plugin's `pnpmfile.mjs`.

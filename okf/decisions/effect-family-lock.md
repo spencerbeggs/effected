@@ -27,13 +27,13 @@ sources:
     title: "The effected catalog's families block and the exact Effect-family entries"
   - id: catalog-test
     resource: ../../packages/pnpm-plugin-effected/__test__/catalog.test.ts
-    title: "The Effect family describe, the overrides describe and the allowed-versions rules"
+    title: "The Effect family describe, the overrides describe and the one served allowed-versions rule"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T01:21:51Z
+  at: 2026-12-01T02:02:17Z
 x-okfit-integrity:
   generated:
-    body: 846ce733b1d4a233
+    body: 6b3e7081c9dff002
 ---
 
 # The Effect family is a locked family of exact versions with overrides scoped to the kit
@@ -57,11 +57,11 @@ Every member keeps its peer `{ value: "~4.<minor>.0", strategy: "lock-minor" }` 
 
 **The served catalog is exact by construction.** The literal now names the version the plugin serves, so there is no freeze step between the two. `effected:exact` still derives from `exact: true`, and agrees with the family by construction.
 
-**`allowedVersionsFromCatalogs` now emits its rules.** It derives a rule only for an exact entry, and every `@effect/*` entry is now exact, so the built pnpmfile carries one `"@effect/<satellite>@<version>>effect": "<version>"` rule per satellite, tsgo included, beside the authored `tsdown>typescript`.
+**`allowedVersionsFromCatalogs` is removed.** The family serves every satellite at `effect`'s own version, which is what the directive's per-satellite rules existed to accept, so the plugin serves only the authored `tsdown>typescript` rule ([the build chain is folded into the effected catalog](build-chain-catalog-fold.md)).
 
 **The family moves only on request.** `sync` moves only `source: "workspace"` entries, and `upgrade --yes` and `--check` skip family members. A member moves through `rolldown-pnpm-config upgrade --family effect` (or `--family tsgo`), or a version picked in the interactive table. That is the user's `pnpm:up`, run through [advance the effect pin](../runbooks/advance-the-effect-pin.md).
 
-`__test__/catalog.test.ts` reads the families off the literal and asserts each member exact at `effect`'s version with its floored peer, tsgo exact on its own line, the built pnpmfile's `overrides` equal to the owner-scoped pins and nothing else, and the `allowedVersions` rules equal to one per satellite.[^catalog-test]
+`__test__/catalog.test.ts` reads the families off the literal and asserts each member exact at `effect`'s version with its floored peer, tsgo exact on its own line, the built pnpmfile's `overrides` equal to the owner-scoped pins and nothing else, and `allowedVersions` equal to the one authored rule.[^catalog-test]
 
 ## Alternatives rejected
 

@@ -17,6 +17,15 @@
 * Updated pnpm peers check is expected to report exactly one occupant
 * Updated pnpm-plugin-effected
 * Updated workspace
+* Updated @effected/plugin
+* Updated Consumers see one catalog, effected, folded by the plugin's hook from split declarations
+* Updated Every package carries the same manifest shape and file set
+* Updated Only @effected/bundler imports typescript, and only it and the tool's packages peer it
+* Updated Peer-dependency discipline
+* Added The build chain is folded into the effected catalog, so a consumer sees one catalog
+* Updated The typechecker: tsc, not tsgo
+* Updated catalog:build is missing from pnpm-workspace.yaml because it is injected
+* Updated scratchpad
 
 ## 2026-11-30
 

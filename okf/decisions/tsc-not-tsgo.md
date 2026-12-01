@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: "The typechecker: tsc, not tsgo"
-description: Every package's types:check runs tsc --noEmit against catalog:effected:build; @effect/tsgo is never added to a package even though the catalog entry still exists.
+description: Every package's types:check runs tsc --noEmit against catalog:effected; @effect/tsgo is never added to a package even though the catalog entry still exists.
 status: stable
 tags:
   - dx
@@ -10,10 +10,10 @@ sources:
     resource: ../../pnpm-workspace.yaml
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-09T00:05:23Z
+  at: 2026-12-01T02:02:17Z
 x-okfit-integrity:
   generated:
-    body: cece39e0876cefd0
+    body: 4eba39f07f39b770
   verified:
     by: human:spencer
     at: 2026-11-10T00:32:33Z
@@ -30,7 +30,7 @@ verified:
 ## Context
 
 Every package's `types:check` script is `tsc --noEmit`, backed by
-`typescript: catalog:effected:build`. `@effect/tsgo` survives only as a
+`typescript: catalog:effected`. `@effect/tsgo` survives only as a
 `pnpm-workspace.yaml` catalog entry with no consumer — a leftover from an
 earlier direction rather than a live option.
 

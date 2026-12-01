@@ -31,7 +31,7 @@ sources:
     title: "The root workspace's effected and effected:peers catalogs"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T01:21:51Z
+  at: 2026-12-01T02:02:17Z
 verified:
   - by: human:spencer
     at: 2026-11-01T21:41:54Z
@@ -43,7 +43,7 @@ verified:
     at: 2026-11-10T04:41:33Z
 x-okfit-integrity:
   generated:
-    body: 864a32cba0e0b6ef
+    body: 476a314b5ff041e8
   verified:
     by: human:spencer
     at: 2026-11-10T04:41:33Z
@@ -52,7 +52,7 @@ x-okfit-integrity:
 
 # The plugin declares one catalog, effected, and pins only the Effect family by include pattern
 
-**Amended.** The plugin now also declares a second catalog, `effected:build`, for the kit's build chain, and it is visible to consumers: see [the effected build catalog](effected-build-catalog.md). Everything below still holds for `effected`. "One catalog" now reads "one runtime catalog": the Effect family and the kit are never split, and the build chain is never folded into them.
+**Amended.** The plugin briefly declared a second catalog, `effected:build`, for the kit's build chain. [The build chain is folded into the effected catalog](build-chain-catalog-fold.md) put the chain back: `effected` is again the only declared catalog, holding the Effect family, the kit and the build chain, and the Effect family and the kit are still never split.
 
 ## Context
 
@@ -66,7 +66,7 @@ The family is selected inside the one catalog by its `families` block: an `effec
 
 The hook no longer folds. `src/pnpmfile.ts` first deleted only `effected:peers` from what pnpm saw, so a consumer saw one runtime catalog, `effected`. It now re-exports the generated `updateConfig` unchanged and serves `effected:peers` too: once the served catalog named the Effect family exactly ([the locked effect family](effect-family-lock.md)), a consumer peer spelled `catalog:effected` packed an exact version, so consumers spell peers `catalog:effected:peers`, as this repository does.[^pnpmfile]
 
-This repository uses the same names a consumer does, in the same fields. `pnpm pnpm:export` writes `effected` and `effected:peers` (and `effected:build` with its twin) into the root `pnpm-workspace.yaml`,[^workspace-yaml] and every workspace manifest writes `catalog:effected` for a dev or runtime dependency and `catalog:effected:peers` for a peer. The kit's published `effect` peer stays floored to the minor.
+This repository uses the same names a consumer does, in the same fields. `pnpm pnpm:export` writes `effected`, `effected:peers` and `effected:exact` into the root `pnpm-workspace.yaml`,[^workspace-yaml] and every workspace manifest writes `catalog:effected` for a dev or runtime dependency and `catalog:effected:peers` for a peer. The kit's published `effect` peer stays floored to the minor.
 
 ## The guarantee
 

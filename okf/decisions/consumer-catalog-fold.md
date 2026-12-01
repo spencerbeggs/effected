@@ -27,10 +27,10 @@ sources:
     title: "The @effect/tsgo auto-patch, split out of 1146"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-10T04:40:05Z
+  at: 2026-12-01T02:02:17Z
 x-okfit-integrity:
   generated:
-    body: 43c980fa6979f585
+    body: 64b897299752a10e
   verified:
     by: human:spencer
     at: 2026-11-10T04:41:33Z
@@ -50,7 +50,7 @@ verified:
 
 # Consumers see one catalog, effected, folded by the plugin's hook from split declarations
 
-**Amended.** A consumer now sees a second catalog, `effected:build`, holding the kit's build chain; see [the effected build catalog](effected-build-catalog.md). The rule below, one catalog for the Effect family and the kit, holds for everything a consumer's code runs on.
+**Amended.** A consumer briefly saw a second catalog, `effected:build`, for the kit's build chain; [the build chain is folded into the effected catalog](build-chain-catalog-fold.md) has since put the chain back in `effected`. The rule below, one catalog, now holds for everything a consumer writes, the build chain included.
 
 **Superseded in part.** The consumer-facing half stands: one runtime catalog, `effected`, and the rename. The split declaration, the fold, and this repository's use of `catalog:effect` are superseded by [the one declared effected catalog](one-declared-effected-catalog.md), which `rolldown-pnpm-config` 2.3.0's `include` patterns made possible.
 

@@ -11,15 +11,15 @@ tags:
   - compat
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-09T00:05:23Z
+  at: 2026-12-01T02:02:17Z
 x-okfit-integrity:
   generated:
-    body: f20bc938bd7310d9
+    body: e65e5489f13eb8cd
 ---
 
 # catalog:build is missing from pnpm-workspace.yaml because it is injected
 
-**Deprecated.** The kit no longer reads silk's `catalog:build`: its manifests write `catalog:effected:build`, which `pnpm:export` writes into `pnpm-workspace.yaml` like `effected`, so a grep finds it. See [the effected build catalog](../decisions/effected-build-catalog.md). The trap below still applies to silk's other injected catalogs (`catalog:silk`, `catalog:docs`, `catalog:lint`, `catalog:test`).
+**Deprecated.** The kit no longer reads silk's `catalog:build`: its manifests write `catalog:effected` for the build chain too, which `pnpm:export` writes into `pnpm-workspace.yaml`, so a grep finds it. See [the build chain is folded into the effected catalog](../decisions/build-chain-catalog-fold.md). The trap below still applies to silk's other injected catalogs (`catalog:silk`, `catalog:docs`, `catalog:lint`, `catalog:test`).
 
 ## What a reader sees
 
