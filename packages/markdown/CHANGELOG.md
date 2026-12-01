@@ -1,5 +1,19 @@
 # @effected/markdown
 
+## 0.35.0
+
+### Breaking Changes
+
+- Requires `@effected/toml` 0.22.0 (`peerDependencies`: `^0.22.0`), a breaking release from 0.21.0. A consumer still on 0.21.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/toml` to 0.22.0 in the same install as this release.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/toml | dependency | updated | 0.21.0 | 0.22.0 |
+
 ## 0.34.0
 
 ### Breaking Changes
