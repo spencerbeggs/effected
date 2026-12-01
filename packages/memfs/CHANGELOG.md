@@ -1,5 +1,11 @@
 # @effected/memfs
 
+## 0.30.1
+
+### Documentation
+
+- Corrected the TSDoc: an exclusive create onto a special entry fails with `EEXIST`, and a host-parity test now pins that behaviour
+
 ## 0.30.0
 
 ### Features

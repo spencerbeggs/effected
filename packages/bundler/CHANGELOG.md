@@ -1,5 +1,24 @@
 # @effected/bundler
 
+## 0.7.10
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.12.0 | 0.13.0 |
+| @effected/config-file | dependency | updated | 0.34.0 | 0.35.0 |
+| @effected/env | dependency | updated | 0.12.0 | 0.12.0 |
+| @effected/files | dependency | updated | 0.7.0 | 0.8.0 |
+| @effected/images | dependency | updated | 0.10.0 | 0.10.0 |
+| @effected/jsonl | dependency | updated | 0.20.0 | 0.20.0 |
+| @effected/npm | dependency | updated | 0.35.1 | 0.35.1 |
+| @effected/package-json | dependency | updated | 0.33.2 | 0.33.3 |
+| @effected/toml | dependency | updated | 0.21.0 | 0.22.0 |
+| @effected/tsconfig-json | dependency | updated | 0.26.0 | 0.26.0 |
+| @effected/walker | dependency | updated | 0.33.0 | 0.33.0 |
+| @effected/workspaces | dependency | updated | 0.49.6 | 0.49.7 |
+
 ## 0.7.9
 
 ### Dependencies

@@ -1,5 +1,24 @@
 # @effected/app
 
+## 0.40.0
+
+### Breaking Changes
+
+- Requires `@effected/toml` 0.22.0 (`peerDependencies`: `^0.22.0`), a breaking release from 0.21.0. A consumer still on 0.21.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/toml` to 0.22.0 in the same install as this release.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.34.0 | 0.35.0 |
+| @effected/memfs | dependency | updated | 0.30.0 | 0.30.1 |
+| @effected/store | dependency | updated | 0.25.1 | 0.25.1 |
+| @effected/toml | dependency | updated | 0.21.0 | 0.22.0 |
+| @effected/walker | dependency | updated | 0.33.0 | 0.33.0 |
+| @effected/xdg | dependency | updated | 0.27.0 | 0.28.0 |
+
 ## 0.39.0
 
 ### Breaking Changes

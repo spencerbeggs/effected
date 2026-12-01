@@ -1,5 +1,25 @@
 # @effected/config-file
 
+## 0.35.0
+
+### Breaking Changes
+
+- Requires `@effected/toml` 0.22.0 (`peerDependencies`: `^0.22.0`), a breaking release from 0.21.0. A consumer still on 0.21.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/toml` to 0.22.0 in the same install as this release.
+
+### Bug Fixes
+
+- `ConfigValidationError.origins` now pairs index-for-index with the formatted issues; a struct-level check reporting several paths used to yield a single origin
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.7.0 | 0.8.0 |
+| @effected/toml | dependency | updated | 0.21.0 | 0.22.0 |
+| @effected/walker | dependency | updated | 0.33.0 | 0.33.0 |
+
 ## 0.34.0
 
 ### Breaking Changes
