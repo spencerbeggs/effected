@@ -27,10 +27,10 @@ sources:
     resource: "@savvy-web/pnpm-plugin-silk 0.52.0 pnpmfile.mjs, the build catalog and the tsdown>rolldown-plugin-dts override"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T05:57:46Z
+  at: 2026-12-01T01:21:51Z
 x-okfit-integrity:
   generated:
-    body: 7e118498ef17a4c9
+    body: acd715471d208311
 ---
 
 # The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain
@@ -50,7 +50,7 @@ Each range, peer and strategy was copied from silk's `build` catalog as installe
 
 **It is visible to consumers, with its peers twin.** The hook serves `effected:build` and `effected:build:peers` beside `effected` and `effected:peers`, and a consumer's own entries in any of them win.[^pnpmfile] A repository that builds with the kit writes `catalog:effected:build` for those packages in `devDependencies`, and `catalog:effected:build:peers` for a peer such as `typescript`. `src/index.ts` exports all four catalogs. The hook hid both twins until the Effect family was served exactly; [the module](../modules/pnpm-plugin-effected.md) records why that changed.
 
-**It derives no override.** `overridesFromCatalogs` still names only `effected`, with the family `include` patterns. A build-chain range is a catalog range, not a graph-wide pin, and the test asserts that no derived override targets a build-chain package.[^catalog-test] The kit adds no `tsdown>rolldown-plugin-dts` override of its own: tsdown's own range already holds the declaration pass on `^0.30.0`, and an override is what split it.
+**It derives no override.** It declares no family; only the `effected` catalog's Effect family generates overrides. A build-chain range is a catalog range, not a pin, and the test asserts that no override targets a build-chain package.[^catalog-test] The kit adds no `tsdown>rolldown-plugin-dts` override of its own: tsdown's own range already holds the declaration pass on `^0.30.0`, and an override is what split it.
 
 **It carries one peer rule.** `peerDependencyRules.allowedVersions` admits a TypeScript 7.1 prerelease under `tsdown`, whose `typescript` peer (`^5.0.0 || ^6.0.0 || ^7.0.0`) admits none. The value is silk's for the same key, so a consumer running both plugins merges two equal rules.
 

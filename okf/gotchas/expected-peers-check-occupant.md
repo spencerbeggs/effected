@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-01T21:43:51Z
+  at: 2026-12-01T01:21:51Z
 x-okfit-integrity:
   generated:
-    body: 95fa9f1d6fefdcdb
+    body: ea51016c939bc37b
 ---
 
 # pnpm peers check is expected to report exactly one occupant
@@ -46,13 +46,16 @@ concept was last checked, not as a permanent fact.
 
 The satellite-drift class this warning used to also produce — an
 `@effect/*` package one release ahead or behind the pin, from the
-toolchain's own dependency graph — is retired separately: the derived
-family pins `pnpm-plugin-effected` publishes hold `effect` and every
-satellite in the graph to one version, so that class no longer warns. See
-[the derived family pins](../modules/pnpm-plugin-effected.md#the-derived-family-pins-and-the-scoped-platform-node-shared-overrides).
-The version-qualified `allowedVersions` table that once suppressed it is
-empty now that no Effect-family catalog entry is exact ([the allowed-versions
-rules](../modules/pnpm-plugin-effected.md#the-allowed-versions-rules)).
+toolchain's own dependency graph — was retired by graph-wide family
+pins that `pnpm-plugin-effected` no longer publishes. Its overrides now
+hold only the kit's own `@effected/*` edges to the exact family version,
+and its version-qualified `allowedVersions` rules accept each satellite
+at that version, so a toolchain package that brings its own satellite on
+another release can warn again; treat that as this class, not a new
+defect, unless the two copies meet at runtime. See
+[the family overrides](../modules/pnpm-plugin-effected.md#the-family-overrides)
+and [the allowed-versions
+rules](../modules/pnpm-plugin-effected.md#the-allowed-versions-rules).
 
 ## The check
 

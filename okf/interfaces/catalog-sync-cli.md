@@ -21,7 +21,7 @@ sources:
     resource: ../../packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T05:57:46Z
+  at: 2026-12-01T01:21:51Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:14.366Z
@@ -41,7 +41,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: a6a35130fd7084a7
+    body: 12e242cfb0e16621
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -67,13 +67,13 @@ x-okfit-integrity:
 - The `effected` catalog literal must stay inline at that call site.
   Hoisting it into an exported `const` makes it invisible to the CLI,
   which walks the call argument statically.
-- The sync is scoped to `effected`, but within it the upgrade step walks
-  the whole catalog, so it also moves the Effect-family entries to the
-  newest in-range registry release. Under a caret that took the catalog
-  across an Effect minor unattended
-  ([the catalog crossed an Effect minor](../incidents/catalog-crossed-effect-minor.md));
-  under the tilde ranges those entries now use, it can move a patch and
-  never a minor.
+- The sync moves only `source: "workspace"` entries, the kit. The
+  Effect-family entries are a locked family of exact versions, so the
+  release PR's sync never moves them, patch or minor: an earlier sync
+  that walked the whole catalog took it across an Effect minor unattended
+  ([the catalog crossed an Effect minor](../incidents/catalog-crossed-effect-minor.md)).
+  They move only through the user's `pnpm:up --family effect`; see
+  [the Effect family is a locked family](../decisions/effect-family-lock.md).
 - The same config also declares `effected:build`, the build chain, and
   the sync never moves it. Build-chain entries move only through the
   user-run `pnpm:up`; see

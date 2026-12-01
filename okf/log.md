@@ -3,6 +3,20 @@
 ## 2026-12-01
 
 * Updated The plugin's skills are six routers over topic pages
+* Updated Advance the effect pin
+* Updated Companion package
+* Updated Keep the tree resolved to one effect copy
+* Added The Effect family is a locked family of exact versions with overrides scoped to the kit
+* Updated The catalog:sync / catalog:check CLI
+* Updated The effect catalog holds the Effect family to one minor with tilde ranges
+* Updated The effect family is pinned graph-wide by overrides derived from the catalog
+* Updated The effected catalog literal
+* Updated The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain
+* Updated The plugin declares one catalog, effected, and locks only the Effect family by member pattern
+* Updated effected
+* Updated pnpm peers check is expected to report exactly one occupant
+* Updated pnpm-plugin-effected
+* Updated workspace
 
 ## 2026-11-30
 

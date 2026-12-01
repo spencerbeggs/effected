@@ -7,17 +7,17 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-24T04:25:23Z
+  at: 2026-12-01T01:21:51Z
 x-okfit-integrity:
   generated:
-    body: 73fc0cb8a64eda03
+    body: 7807e5048493fdba
 ---
 
 # effected
 
 ## Purpose
 
-effected (GitHub `spencerbeggs/effected`, npm org `@effected`) is a pnpm monorepo building an **Effect v4 app kit**: a coherent set of libraries designed v4-first rather than a grab-bag of utilities that happen to share a repo. It replaces per-repo development of a family of predecessor `*-effect` libraries that suffered cross-repo release loops and dependency-interaction bugs surfacing only after publishing. The unit of design is the kit, not the package — packages are carved along the seams real applications press on, and a capability with no named consumer is not built. Scope is closed by five consuming applications (below), not by how much surface an ecosystem could have. All `@effected/*` packages target Effect v4, now stable: the `effected` pnpm catalog holds it and every satellite to one minor with tilde ranges, and plugin overrides derived from it pin the whole graph to that version (see [the effect catalog holds one minor](decisions/effect-catalog-minor-lock.md)). Everything published is `0.x` and unstable; Effect v4 being stable makes a kit `1.0.0` possible, not automatic, and the kit takes it when it chooses to. Releases are changeset-driven: CI builds the changesets present on a branch and releases the packages they name, whether that is the whole kit behind a catalog advance or a single package on a patch — both are ordinary outcomes of the same mechanism, not different processes.
+effected (GitHub `spencerbeggs/effected`, npm org `@effected`) is a pnpm monorepo building an **Effect v4 app kit**: a coherent set of libraries designed v4-first rather than a grab-bag of utilities that happen to share a repo. It replaces per-repo development of a family of predecessor `*-effect` libraries that suffered cross-repo release loops and dependency-interaction bugs surfacing only after publishing. The unit of design is the kit, not the package — packages are carved along the seams real applications press on, and a capability with no named consumer is not built. Scope is closed by five consuming applications (below), not by how much surface an ecosystem could have. All `@effected/*` packages target Effect v4, now stable: the `effected` pnpm catalog locks it and every satellite as one family at an exact version, moved only by a deliberate `upgrade --family effect`, and the plugin pins that version on the kit's own edges (see [the Effect family is a locked family](decisions/effect-family-lock.md)). Everything published is `0.x` and unstable; Effect v4 being stable makes a kit `1.0.0` possible, not automatic, and the kit takes it when it chooses to. Releases are changeset-driven: CI builds the changesets present on a branch and releases the packages they name, whether that is the whole kit behind a catalog advance or a single package on a patch — both are ordinary outcomes of the same mechanism, not different processes.
 
 ## Design posture
 
@@ -79,7 +79,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `changesets` | boundary | invention; a parser for changeset files and `.changeset/config.json` and a release planner, with `@changesets/get-release-plan` kept as a test oracle only |
 | `manifest` | pure | extraction from `bundler`, which took it from `@tsdoctor/manifest`; the `bundle.json` spec-1 schema, its encode and decode boundaries and the `ManifestSource` authoring shape, with `effect` its only peer so a doc-site reader never installs the build toolchain; a regular dependency of `bundler`, which re-exports every name |
 | `bundler` | integrated | port of `@savvy-web/tsdown-plugins` and `@savvy-web/bundler`, the `bundle.json` schema from `@tsdoctor/manifest`, and a rolldown rewrite of `@savvy-web/github-action-builder`; a `typescript` peer shared only with the tool's `cli`, `mcp` and `plugin` |
-| `pnpm-plugin-effected` | companion — no tier | invention; the one `effected` catalog (the Effect family on one minor, and the kit) plus the graph-wide Effect pins, and the public hoist of `@effected/plugin`; renamed from `pnpm-plugin-effect` |
+| `pnpm-plugin-effected` | companion — no tier | invention; the one `effected` catalog (the Effect family locked at exact versions, and the kit) plus the Effect pins scoped to the kit's own edges, and the public hoist of `@effected/plugin`; renamed from `pnpm-plugin-effect` |
 | `plugin` | tool — no tier | invention; the `effected` tool's carrier, the one package a consumer installs (a root devDependency through `catalog:effected`): declares the `effected` and `effected-mcp` bins as shims passing its own distribution identity, re-exports `defineSchemastore`, ships the tsconfig presets as `./tsconfig/*`, and pins the chain below it exactly |
 | `cli` | tool — no tier | invention; the `effected` command (`package build`, `action build`, `action init`, `schema build`, `check` and `validate`, `--version`, `--help`) over `effect/cli`, `cli-kit` and `engine`; the name was `cli-kit`'s before [the rename](decisions/carrier-libraries-take-kit-names.md) |
 | `mcp` | tool — no tier | invention; the `effected-mcp` stdio server with the `identity` tool and the `package_build`, `action_build`, `action_init`, `schema_build`, `schema_check` and `schema_validate` tools over `effect/ai`, `mcp-kit` and `engine` |

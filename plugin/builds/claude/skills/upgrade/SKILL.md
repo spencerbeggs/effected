@@ -12,7 +12,7 @@ argument-hint: "[--no-upgrade] [--stop-after <step>] [--base <git-ref>]"
 
 Move this repository onto the newest `@effected` kit release and adopt what it offers: `$ARGUMENTS`
 
-The kit reaches a repository through its catalog plugin, a pnpm config dependency that carries every `@effected/*` version, the Effect family's versions and graph-wide Effect pins. Bumping that one dependency is most of the upgrade. Everything else is finding where the release changed something this repository uses, and the release's **upgrade ledger** says exactly that: one entry per breaking change, behaviour change, security fix, tooling change or new surface worth adopting, each with the search that finds it in your code.
+The kit reaches a repository through its catalog plugin, a pnpm config dependency that carries every `@effected/*` version, the Effect family's exact versions and the overrides that pin them on the kit's own edges. Bumping that one dependency is most of the upgrade. Everything else is finding where the release changed something this repository uses, and the release's **upgrade ledger** says exactly that: one entry per breaking change, behaviour change, security fix, tooling change or new surface worth adopting, each with the search that finds it in your code.
 
 ## This run is unattended
 

@@ -1,7 +1,7 @@
 ---
 type: Decision
-title: The plugin declares one catalog, effected, and pins only the Effect family by include pattern
-description: "lib/build/pnpm-config.plugin.ts declares a single effected catalog (plus its effected:peers twin) holding the Effect family and the kit; overridesFromCatalogs selects the family with include patterns, so no @effected/* package is ever pinned graph-wide, and this repository's own manifests write catalog:effected like a consumer's."
+title: The plugin declares one catalog, effected, and locks only the Effect family by member pattern
+description: "lib/build/pnpm-config.plugin.ts declares a single effected catalog (plus its effected:peers twin) holding the Effect family and the kit; the catalog's families select the Effect family with member globs, so no @effected/* package is ever locked or an override's target, and this repository's own manifests write catalog:effected like a consumer's."
 status: stable
 tags:
   - deps
@@ -10,7 +10,7 @@ tags:
 sources:
   - id: savvy-build
     resource: ../../packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts
-    title: "The one effected catalog and the overridesFromCatalogs include patterns"
+    title: "The one effected catalog and its families block"
   - id: pnpmfile
     resource: ../../packages/pnpm-plugin-effected/src/pnpmfile.ts
     title: "The generated updateConfig, re-exported; it serves every catalog, the :peers twins included"
@@ -23,12 +23,15 @@ sources:
   - id: upstream-include
     resource: https://github.com/spencerbeggs/rolldown-pnpm-config/issues/277
     title: "overridesFromCatalogs include patterns, released in rolldown-pnpm-config 2.3.0"
+  - id: families
+    resource: https://github.com/spencerbeggs/effected/issues/1497
+    title: "rolldown-pnpm-config 4.0.0 replaces overridesFromCatalogs with catalog families"
   - id: workspace-yaml
     resource: ../../pnpm-workspace.yaml
     title: "The root workspace's effected and effected:peers catalogs"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T05:57:46Z
+  at: 2026-12-01T01:21:51Z
 verified:
   - by: human:spencer
     at: 2026-11-01T21:41:54Z
@@ -40,7 +43,7 @@ verified:
     at: 2026-11-10T04:41:33Z
 x-okfit-integrity:
   generated:
-    body: aec159f007e9e62d
+    body: 864a32cba0e0b6ef
   verified:
     by: human:spencer
     at: 2026-11-10T04:41:33Z
@@ -59,15 +62,15 @@ x-okfit-integrity:
 
 `lib/build/pnpm-config.plugin.ts` declares **one** catalog, `effected`: the Effect family (`effect`, every `@effect/*` package, `@effect/tsgo` included) followed by every publishable `@effected/*` package except the plugin itself. Its `peer` fields emit the `effected:peers` twin.[^savvy-build]
 
-The derived family pins come from `overridesFromCatalogs: { catalog: "effected", include: ["effect", "@effect/*"] }`. The patterns use core `effect/Glob` semantics, so `*` does not cross the scope `/` and no `@effected/*` name matches either one. A member matched by both `include` and `exclude` is excluded, and an `include` entry that matches no member throws at build time rather than silently pinning nothing.[^upstream-include] `peerDependencyRules.allowedVersionsFromCatalogs.catalog` names `effected` too.
+The family is selected inside the one catalog by its `families` block: an `effect` family with `members: ["effect", "@effect/*"]`, `exclude: ["@effect/tsgo"]` and `owners: ["@effected/*"]`, and a one-member `tsgo` family. `rolldown-pnpm-config` 4.0.0 replaced the `overridesFromCatalogs` directive that once drew this line with these families.[^families] A glob's `*` does not cross the scope `/`, so no `@effected/*` name joins a family; `exclude` wins over `members`, and a member glob that matches no entry fails the build rather than silently locking nothing. What the families lock and pin: [the Effect family is a locked family](effect-family-lock.md). `peerDependencyRules.allowedVersionsFromCatalogs.catalog` names `effected` too.
 
-The hook no longer folds. `src/pnpmfile.ts` first deleted only `effected:peers` from what pnpm saw, so a consumer saw one runtime catalog, `effected`. It now re-exports the generated `updateConfig` unchanged and serves `effected:peers` too: once the served catalog pinned the Effect family exactly ([the derived-overrides decision](effect-overrides-derived-from-catalog.md)), a consumer peer spelled `catalog:effected` packed an exact version, so consumers spell peers `catalog:effected:peers`, as this repository does.[^pnpmfile]
+The hook no longer folds. `src/pnpmfile.ts` first deleted only `effected:peers` from what pnpm saw, so a consumer saw one runtime catalog, `effected`. It now re-exports the generated `updateConfig` unchanged and serves `effected:peers` too: once the served catalog named the Effect family exactly ([the locked effect family](effect-family-lock.md)), a consumer peer spelled `catalog:effected` packed an exact version, so consumers spell peers `catalog:effected:peers`, as this repository does.[^pnpmfile]
 
 This repository uses the same names a consumer does, in the same fields. `pnpm pnpm:export` writes `effected` and `effected:peers` (and `effected:build` with its twin) into the root `pnpm-workspace.yaml`,[^workspace-yaml] and every workspace manifest writes `catalog:effected` for a dev or runtime dependency and `catalog:effected:peers` for a peer. The kit's published `effect` peer stays floored to the minor.
 
 ## The guarantee
 
-The kit is never pinned graph-wide. A kit package added to the catalog gains no override, because it matches no `include` pattern. `__test__/catalog.test.ts` asserts that no derived override selector names an `@effected/*` package, and that the catalog holds nothing but the Effect family and the kit, so a widened filter or a stray entry fails the suite.[^catalog-test] The sync script's membership check counts only `@effected/*` names, because the family entries in the same catalog are not workspace membership.[^sync-script]
+The kit is never locked or pinned. A kit package added to the catalog joins no family, because it matches no member glob, and `@effected/*` appears in an override only as the owner, the selector's parent. `__test__/catalog.test.ts` asserts that no override targets an `@effected/*` package, that no kit package is in a family, and that the catalog holds nothing but the Effect family and the kit, so a widened family or a stray entry fails the suite.[^catalog-test] The sync script's membership check counts only `@effected/*` names, because the family entries in the same catalog are not workspace membership.[^sync-script]
 
 ## Alternatives rejected
 
@@ -81,6 +84,7 @@ The kit is never pinned graph-wide. A kit package added to the catalog gains no 
 
 The module: [pnpm-plugin-effected](../modules/pnpm-plugin-effected.md).
 
+[^families]: <https://github.com/spencerbeggs/effected/issues/1497>
 [^upstream-include]: <https://github.com/spencerbeggs/rolldown-pnpm-config/issues/277>
 [^savvy-build]: `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts`
 [^pnpmfile]: `packages/pnpm-plugin-effected/src/pnpmfile.ts`

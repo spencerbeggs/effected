@@ -70,9 +70,11 @@ so every kit peer under the tool resolves to the version the tool pinned.
 - **A library's own regular kit dependencies.** A library under the tool
   resolves its regular `dependencies` by their own carets, whatever the tool
   pins. Only its peers come from the tool.
-- **`effect` itself, when the host pins it graph-wide.** The kit's catalog
-  plugin derives overrides that hold every `effect` in a repository to one
-  version, a tool's included.
+- **`effect` itself.** The kit peers on `effect`, and pnpm never applies an
+  override to a peer edge, so a tool's kit closure binds whatever `effect`
+  the host provides: the host's own `catalog:effected` version. The catalog
+  plugin's overrides pin only the kit's own regular edges on the Effect
+  family, never a repository's whole graph.
 
 The full seal is bundling the closure into the tool's published `dist`, so
 nothing resolves at install time. Until a tool bundles, these two gaps are

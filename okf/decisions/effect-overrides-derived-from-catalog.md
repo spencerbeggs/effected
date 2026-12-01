@@ -2,7 +2,8 @@
 type: Decision
 title: The effect family is pinned graph-wide by overrides derived from the catalog
 description: "A permanent overridesFromCatalogs directive derives one line-scoped override per Effect family member from the plugin's effect catalog, pinning effect and every satellite to the catalog's exact version across the whole consumer graph; the catalog's own range is ruled separately."
-status: stable
+status: deprecated
+superseded_by: effect-family-lock.md
 x-okfit-supersedes: effect-catalog-locked-exact.md
 tags:
   - deps

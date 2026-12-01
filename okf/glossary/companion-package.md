@@ -11,10 +11,10 @@ sources:
     resource: ../project.md
 generated:
   by: "claude-code/opus-5"
-  at: 2026-11-05T06:55:47Z
+  at: 2026-12-01T01:21:51Z
 x-okfit-integrity:
   generated:
-    body: dbc22cc89ae2d6d1
+    body: 50f765d1811c2179
 ---
 
 # Companion package
@@ -58,5 +58,5 @@ anything — which makes that wrong reading harder to fall into.
 
 [^project]: `project.md` — the packages table's `pnpm-plugin-effected` row:
     "companion — no tier | invention; the one `effected` catalog (the
-    Effect family on one minor, and the kit) plus the graph-wide Effect
-    pins; renamed from `pnpm-plugin-effect`."
+    Effect family locked at exact versions, and the kit) plus the Effect
+    pins scoped to the kit's own edges; renamed from `pnpm-plugin-effect`."
