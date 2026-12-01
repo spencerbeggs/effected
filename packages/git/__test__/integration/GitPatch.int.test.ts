@@ -231,16 +231,61 @@ describe("Git.workTreePatch (real git)", () => {
 
 	it.effect("pins the patch format against diff configuration passed as run-option config", () =>
 		Effect.gen(function* () {
+			const path = yield* Path.Path;
 			const git = yield* Git;
 			const { checkout } = yield* cloned();
 			yield* edit(checkout);
-			const patch = yield* Git.withRunOptions(git.workTreePatch(checkout, "HEAD"), {
+			// From a subdirectory, where diff.relative would drop f.txt and strip docs/ from the rest.
+			const patch = yield* Git.withRunOptions(git.workTreePatch(path.join(checkout, "docs"), "HEAD"), {
 				config: { "diff.noprefix": "true", "color.diff": "always", "diff.relative": "true" },
 			});
 			const text = latin1(patch);
 			assert.include(text, "diff --git a/f.txt b/f.txt\n");
+			assert.include(text, "diff --git a/docs/page.md b/docs/page.md\n");
 			assert.notInclude(text, "\u001b[");
 		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("runs no configured external diff or textconv driver", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout } = yield* cloned();
+			yield* edit(checkout);
+			const marker = path.join(dir, "marker");
+			const external = yield* script(dir, "external", marker, "echo EXTERNAL-DIFF");
+			const textconv = yield* script(dir, "textconv", marker, 'tr a-z A-Z < "$1"');
+			yield* fs.writeFileString(path.join(checkout, ".git", "info", "attributes"), "*.txt diff=upper\n");
+			const patch = yield* Git.withRunOptions(git.workTreePatch(checkout, "HEAD"), {
+				config: { "diff.external": external, "diff.upper.textconv": textconv },
+			});
+			const text = latin1(patch);
+			assert.notInclude(text, "EXTERNAL-DIFF");
+			assert.include(text, " a\n-b\n+B\n c\n");
+			assert.isFalse(yield* fs.exists(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect(
+		"reports a failed index copy as the copy step",
+		() =>
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const git = yield* Git;
+				const { checkout } = yield* cloned();
+				const index = path.join(checkout, ".git", "index");
+				yield* fs.chmod(index, 0o000);
+				const error = yield* Effect.flip(git.workTreePatch(checkout, "HEAD")).pipe(
+					Effect.ensuring(Effect.orDie(fs.chmod(index, 0o644))),
+				);
+				assert.instanceOf(error, GitCommandError);
+				if (!(error instanceof GitCommandError)) return;
+				assert.deepStrictEqual(error.args, ["rev-parse", "--git-path", "index"]);
+				assert.include(error.detail ?? "", "could not copy the index");
+			}).pipe(Effect.provide(FixtureLayer)),
+		{ skip: process.getuid?.() === 0 },
 	);
 
 	it.effect("runs no fsmonitor and no hook under untrusted mode; the same checkout runs both without it", () =>
@@ -255,10 +300,13 @@ describe("Git.workTreePatch (real git)", () => {
 			const hook = path.join(checkout, ".git", "hooks", "post-index-change");
 			yield* fs.copyFile(yield* script(dir, "post-index-change", marker), hook);
 			yield* fs.chmod(hook, 0o755);
+			const indexBefore = yield* readIndex(checkout);
 
 			const underMode = yield* Git.withRunOptions(git.workTreePatch(checkout, "HEAD"), { untrusted: true });
 			assert.include(latin1(underMode), "diff --git a/new.txt b/new.txt\n");
 			assert.isFalse(yield* fs.exists(marker));
+
+			assert.deepStrictEqual(yield* readIndex(checkout), indexBefore);
 
 			const control = yield* git.workTreePatch(checkout, "HEAD");
 			assert.deepStrictEqual(control, underMode);

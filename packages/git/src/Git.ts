@@ -6289,7 +6289,7 @@ const make = (
 			);
 		}
 		const patch = GitCommand.workTreePatch(ref, exclude);
-		const { file: index } = yield* gitPathFile(cwd, "index");
+		const { invocation: located, file: index } = yield* gitPathFile(cwd, "index");
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		return yield* Effect.scoped(
@@ -6325,7 +6325,8 @@ const make = (
 						),
 					),
 					Effect.mapError((error) =>
-						unparseableOutput(patch, cwd, `could not copy the index ${index}: ${error.message}`),
+						// Named by the read that located the index: the copy is this member's own step, not git's diff.
+						unparseableOutput(located, cwd, `could not copy the index ${index}: ${error.message}`),
 					),
 				);
 				const env = { GIT_INDEX_FILE: copy };
