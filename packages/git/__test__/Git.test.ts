@@ -3095,9 +3095,15 @@ describe("Git — remaining tiers (round 2)", () => {
 
 		it.effect("an object-store write failure under sign: true stays a GitCommandError", () =>
 			Effect.gen(function* () {
-				const stderr =
-					"error: insufficient permission for adding an object to repository database .git/objects\nfatal: failed to write commit object\n";
-				assert.instanceOf(yield* Effect.flip(commitWith(true, stderr)), GitCommandError);
+				for (const cause of [
+					"error: insufficient permission for adding an object to repository database .git/objects",
+					"fatal: error when closing loose object file: Input/output error",
+					"fatal: fsync error on '.git/objects/ab/tmp_obj_X': Input/output error",
+					"fatal: unable to deflate new object abc (-2)",
+				]) {
+					const stderr = `${cause}\nfatal: failed to write commit object\n`;
+					assert.instanceOf(yield* Effect.flip(commitWith(true, stderr)), GitCommandError, cause);
+				}
 			}),
 		);
 

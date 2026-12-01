@@ -964,6 +964,9 @@ const OBJECT_STORE_FAILURE_PATTERNS = [
 	"unable to create temporary file",
 	"unable to write loose object",
 	"unable to write file",
+	"error when closing loose object file",
+	"fsync error on",
+	"unable to deflate new object",
 ];
 
 /** Whether a failed commit's stderr says the signature could not be made; `signed` is a commit that asked to sign. */
