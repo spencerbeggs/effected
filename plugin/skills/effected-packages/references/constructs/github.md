@@ -110,8 +110,11 @@
 | `GitHubValidationEntry` | Class | One entry from a failed response's `data.errors` array, as GitHub sent it. | one entry from a failed rest response's errors array, resource field code and message |
 | `GitTag` | Class | Create, move, resolve, list and delete tag refs through GitHub's Git Database API, and find the newest version-shaped tag. | create reset resolve and delete a tag ref, find newest semver-shaped tag |
 | `GitTagShape` | Interface | Tag refs in GitHub's Git Database API. | |
-| `GraphQLDocument` | Class | A named GraphQL document, its variables, and how to read its answer. | a named graphql query or mutation, its variables and response codec, typed graphql call |
+| `GraphQLConnection` | Interface | One page of a GraphQL connection: its nodes and its cursor. | |
+| `GraphQLConnectionVariables` | Interface | The paging variables a connection document declares, as `$first: Int!, $after: String`, and passes to the connection field. | |
+| `GraphQLDocument` | Class | A named GraphQL document, its variables, and how to read its answer. | a named graphql query or mutation, its variables and response codec, typed graphql call, send extra request headers such as a preview media type |
 | `GraphQLErrorEntry` | Class | One entry from a GraphQL response's `errors` array. | one entry from a graphql response's errors array, message and github's error type |
+| `GraphQLPageInfo` | Variable | A GraphQL connection's paging cursor, as GitHub answers it. | graphql connection page info schema, hasNextPage endCursor cursor |
 | `Installation` | Class | One installation of the app. | one installation of a github app, installation id and account |
 | `InstallationToken` | Class | An installation access token and what GitHub said about it. | a minted app installation token, expiry and permissions, re-mint before it expires |
 | `InstallationTokenStore` | Class | Where `GitHubApp.cachedToken` keeps installation tokens between request scopes. | cache installation tokens across requests or worker isolates, kv-backed token store seam |
@@ -208,6 +211,8 @@
 | `WorkflowDispatchShape` | Interface | Dispatch workflows, wait for the run they start, and list the repository's workflows. | |
 | `WorkflowInfo` | Interface | One workflow defined in the repository. | |
 | `WorkflowRunStatus` | Class | Where a workflow run has got to. | a workflow run's id status and conclusion, whether a dispatched run has finished |
+| `paginateConnection` | Function | Collect every node of a GraphQL connection. | page through a graphql connection by cursor, collect every node, pageInfo endCursor, graphql pagination |
+| `paginateConnectionStream` | Function | Walk a GraphQL connection page by page, as a stream of its nodes. | stream a graphql connection page by page by cursor, graphql pagination with maxPages |
 | `repositoryPatch` | Function | A `RepositoryPatch` from a draft, dropping every explicitly-`undefined` field, plus any settings octokit's types do not know yet. | build a repository settings patch from a draft, drop unset fields |
 | `transformSecurityAndAnalysis` | Function | Translate a user-facing `security_and_analysis` block into the shape `PATCH /repos/{owner}/{repo}` expects. | translate a security_and_analysis block into the shape the repository patch endpoint expects |
 | `versionFromTag` | Variable | The default `VersionFromTag`. | extract a version string out of a tag name, the default tag-to-semver convention |
