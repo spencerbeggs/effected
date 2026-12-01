@@ -26,6 +26,13 @@ export class InvalidRepoRefError extends Schema.TaggedError<InvalidRepoRefError>
  * {@link InvalidRepoRefError} instead (or {@link RepoRef.parseResult}
  * outside an `Effect`).
  *
+ * `slug` is a getter derived from `owner` and `repo`, never a field, so
+ * `RepoRef.make({ owner, repo })` is complete and {@link RepoRef.of} is the
+ * same call positionally. What does not compile is a plain object literal
+ * typed as `RepoRef`: the class type carries the getter, so a literal would
+ * need a `slug` too, and it would skip validation besides. Build one with
+ * `make` or `of`.
+ *
  * @public
  */
 export class RepoRef extends Schema.Class<RepoRef>("RepoRef")({
@@ -60,7 +67,26 @@ export class RepoRef extends Schema.Class<RepoRef>("RepoRef")({
 	 */
 	static readonly parse = Effect.fn("RepoRef.parse")((slug: string) => Effect.fromResult(RepoRef.parseResult(slug)));
 
-	/** `"owner/repo"`. */
+	/**
+	 * Build a coordinate from its two parts.
+	 *
+	 * @remarks
+	 * `RepoRef.make({ owner, repo })`, positionally, and validated the same
+	 * way: an empty `owner` or `repo` throws. `slug` is derived, so there is
+	 * nothing else to pass.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Repo, RepoRef } from "@effected/github";
+	 *
+	 * const layer = Repo.layer(RepoRef.of("effect-ts", "effect"));
+	 * ```
+	 */
+	static of(owner: string, repo: string): RepoRef {
+		return RepoRef.make({ owner, repo });
+	}
+
+	/** `"owner/repo"`, derived from `owner` and `repo`. */
 	get slug(): string {
 		return `${this.owner}/${this.repo}`;
 	}

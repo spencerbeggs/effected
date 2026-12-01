@@ -314,7 +314,31 @@ export class BranchRulesSummary extends Schema.Class<BranchRulesSummary>("Branch
 	 */
 	directPushBlocked: Schema.Boolean,
 }) {
-	/** Summarize a branch's rules. */
+	/**
+	 * Summarize a branch's rules.
+	 *
+	 * @remarks
+	 * **To cache a summary as JSON, encode it through `Schema.toCodecJson`.**
+	 * `pullRequest` is a `Schema.Option`, whose encoded side is the `Option`
+	 * value itself, so a plain `Schema.fromJsonString(BranchRulesSummary)`
+	 * writes it as `{"_id":"Option",…}` and then refuses to decode what it
+	 * wrote. `Schema.toCodecJson(BranchRulesSummary)` derives the canonical
+	 * JSON form, `{"_tag":"Some","value":{…}}` or `{"_tag":"None"}`, which
+	 * round-trips back to an equal `BranchRulesSummary`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { BranchRulesSummary } from "@effected/github";
+	 * import { Effect, Schema } from "effect";
+	 *
+	 * const SummaryJson = Schema.fromJsonString(Schema.toCodecJson(BranchRulesSummary));
+	 *
+	 * const roundTrip = Effect.gen(function* () {
+	 *   const text = yield* Schema.encodeEffect(SummaryJson)(BranchRulesSummary.fromRules([]));
+	 *   return yield* Schema.decodeEffect(SummaryJson)(text); // a BranchRulesSummary again
+	 * });
+	 * ```
+	 */
 	static fromRules(rules: ReadonlyArray<BranchRule>): BranchRulesSummary {
 		let approvals: number | undefined;
 		const checks = new Set<string>();
@@ -408,6 +432,32 @@ export interface RulesetShape {
 	 * `Effect.catchIf(GitHubError.hasKind("notFound", "unauthorized"), …)`.
 	 * A known rule type whose parameters do not match GitHub's description fails
 	 * `kind: "decode"`.
+	 *
+	 * Like every resource method, it reads its repository from `Repo` in `R`
+	 * rather than taking one: provide {@link Ruleset.layer} over your client
+	 * once, and `Repo.provide(ref)` per repository.
+	 *
+	 * @example
+	 * ```ts
+	 * import { BranchRulesSummary, GitHubClient, GitHubError, Repo, RepoRef, Ruleset } from "@effected/github";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * // From a GitHubClient to a summary, or none when the rules could not be read.
+	 * const summaryOf = (ref: RepoRef, branch: string) =>
+	 *   Effect.gen(function* () {
+	 *     const rulesets = yield* Ruleset;
+	 *     const rules = yield* rulesets.branchRules(branch);
+	 *     return Option.some(BranchRulesSummary.fromRules(rules));
+	 *   }).pipe(
+	 *     Repo.provide(ref),
+	 *     Effect.catchIf(GitHubError.hasKind("notFound", "unauthorized"), () => Effect.succeed(Option.none())),
+	 *     Effect.provide(Ruleset.layer),
+	 *   );
+	 *
+	 * const program = summaryOf(RepoRef.of("effect-ts", "effect"), "main").pipe(
+	 *   Effect.provide(GitHubClient.layerFromConfig()),
+	 * );
+	 * ```
 	 */
 	readonly branchRules: (
 		branch: string,

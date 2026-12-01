@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option } from "effect";
-import { PullRequest } from "../src/PullRequest.js";
+import { DateTime, Effect, Layer, Option, Schema } from "effect";
+import { PullRequest, PullRequestMergeState } from "../src/PullRequest.js";
 import { Repo } from "../src/Repo.js";
 import { PageOptions } from "../src/Rest.js";
 import type { Reply } from "./fixtures.js";
@@ -312,6 +312,24 @@ describe("PullRequest.makeTest", () => {
 			const many = yield* Effect.exit(double.listMergeStates({ head: "x" }).pipe(Effect.provide(Repo.layer(REPO))));
 			assert.include(defectMessage(one) ?? "", "mergeState()");
 			assert.include(defectMessage(many) ?? "", "listMergeStates()");
+		}),
+	);
+});
+
+describe("PullRequestMergeState JSON caching", () => {
+	it.effect("round-trips through a plain fromJsonString, its encoded form GitHub's own answer", () =>
+		Effect.gen(function* () {
+			const state = yield* Schema.decodeUnknownEffect(PullRequestMergeState)(queued(4));
+			const Json = Schema.fromJsonString(PullRequestMergeState);
+			const text = yield* Schema.encodeEffect(Json)(state);
+			assert.deepStrictEqual(JSON.parse(text), {
+				...queued(4),
+				autoMergeRequest: { mergeMethod: "SQUASH", enabledAt: "2026-12-01T10:00:00.000Z" },
+				mergeQueueEntry: { state: "AWAITING_CHECKS", position: 2, enqueuedAt: "2026-12-01T10:05:00.000Z" },
+			});
+			const back = yield* Schema.decodeEffect(Json)(text);
+			assert.instanceOf(back, PullRequestMergeState);
+			assert.deepStrictEqual(back, state);
 		}),
 	);
 });

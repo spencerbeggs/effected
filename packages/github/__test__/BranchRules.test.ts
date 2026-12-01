@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { GitHubError } from "../src/GitHubError.js";
 import { Repo } from "../src/Repo.js";
 import { PageOptions } from "../src/Rest.js";
@@ -381,3 +381,35 @@ const pullParameters = {
 	require_last_push_approval: false,
 	required_review_thread_resolution: false,
 };
+
+describe("BranchRulesSummary JSON caching", () => {
+	const summary = BranchRulesSummary.make({
+		mergeQueue: true,
+		signedCommits: true,
+		pullRequest: Option.some({ approvals: 2 }),
+		requiredChecks: ["Tests"],
+		directPushBlocked: true,
+	});
+
+	it.effect("round-trips through Schema.toCodecJson, Some and None alike", () =>
+		Effect.gen(function* () {
+			const SummaryJson = Schema.fromJsonString(Schema.toCodecJson(BranchRulesSummary));
+			for (const value of [summary, BranchRulesSummary.fromRules([])]) {
+				const text = yield* Schema.encodeEffect(SummaryJson)(value);
+				assert.notInclude(text, '"_id"');
+				const back = yield* Schema.decodeEffect(SummaryJson)(text);
+				assert.instanceOf(back, BranchRulesSummary);
+				assert.deepStrictEqual(back, value);
+			}
+		}),
+	);
+
+	it.effect("does not round-trip through a plain fromJsonString, as the TSDoc warns", () =>
+		Effect.gen(function* () {
+			const Plain = Schema.fromJsonString(BranchRulesSummary);
+			const text = yield* Schema.encodeEffect(Plain)(summary);
+			const result = yield* Effect.result(Schema.decodeEffect(Plain)(text));
+			assert.strictEqual(result._tag, "Failure");
+		}),
+	);
+});

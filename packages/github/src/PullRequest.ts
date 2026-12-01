@@ -160,6 +160,12 @@ export class MergeQueueEntry extends Schema.Class<MergeQueueEntry>("MergeQueueEn
  * {@link PullRequestShape.listMergeStates} for the open ones from a head.
  * The class is its own wire schema, decoded straight from GitHub's answer.
  *
+ * It caches as JSON through a plain `Schema.fromJsonString(PullRequestMergeState)`:
+ * its absent parts are `Schema.OptionFromNullOr`, which encode as `null`, and
+ * its timestamps as ISO strings, so the encoded form is GitHub's own answer and
+ * decodes back unchanged. That is not true of {@link BranchRulesSummary},
+ * which needs `Schema.toCodecJson`.
+ *
  * - `reviewDecision` is none when the base branch requires no review.
  * - `autoMergeRequest` is some exactly when auto-merge is enabled; turn it on
  *   or off with {@link PullRequestShape.setAutoMerge}.

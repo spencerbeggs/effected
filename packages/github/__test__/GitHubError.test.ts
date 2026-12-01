@@ -444,3 +444,35 @@ describe("GitHubError.fromResponse", () => {
 		assert.strictEqual(GitHubError.fromResponse("op", { status: 404 }).kind, "notFound");
 	});
 });
+
+describe("GitHubError.isBadCredentials", () => {
+	const now = 1_700_000_000_000;
+
+	it("answers true for a 401, the missing or invalid token", () => {
+		const error = GitHubError.fromResponse("read", { status: 401, body: { message: "Bad credentials" } }, now);
+		assert.strictEqual(error.kind, "unauthorized");
+		assert.isTrue(GitHubError.isBadCredentials(error));
+	});
+
+	it("answers false for a 403 without permission, which shares the kind", () => {
+		const error = GitHubError.fromResponse(
+			"read",
+			{ status: 403, body: { message: "Resource not accessible by integration" } },
+			now,
+		);
+		assert.strictEqual(error.kind, "unauthorized");
+		assert.isFalse(GitHubError.isBadCredentials(error));
+	});
+
+	it("answers false for a rate-limited 403, a 404 and an error with no status", () => {
+		const limited = GitHubError.fromResponse(
+			"read",
+			{ status: 403, headers: { "retry-after": "30" }, body: { message: "secondary rate limit" } },
+			now,
+		);
+		assert.strictEqual(limited.kind, "rateLimited");
+		assert.isFalse(GitHubError.isBadCredentials(limited));
+		assert.isFalse(GitHubError.isBadCredentials(GitHubError.notFound("read", "repo")));
+		assert.isFalse(GitHubError.isBadCredentials(GitHubError.decode("read", "bad")));
+	});
+});
