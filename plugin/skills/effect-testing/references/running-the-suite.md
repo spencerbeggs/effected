@@ -56,6 +56,19 @@ test ignores an edit to the output it reads, is `dist/prod/issues.json`'s
 `generatedAt` sitting before the edit: a build that did not run, not a turbo
 input gap.
 
+**A setup build that fails reads as a zero-collection run.** When the
+`globalSetup` build cannot start or fails (a broken root package-manager
+config, such as pnpm's `ERR_PNPM_BAD_CONFIG_DEP`, is the common case), vitest
+collects nothing: `Tests: 0/0 passed`, exit 1, no test file named, and the
+cause only in the setup's own stderr above that line. Read that stderr before
+anything else, and fix the config rather than the tests. The kit's root setup
+skips its build when `EFFECTED_TEST_NO_BUILD=1` is set. Use it only when the
+build fails on a package your tests do not read: build the package they do
+read with `pnpm build --filter <pkg>` first, then run with the variable set and
+say so in your report. It skips every rebuild, so a test that reads built
+output reads whatever `dist/prod` is on disk; never set it to make a passing
+run faster.
+
 ## A type error under a type-checking test run collects no tests
 
 Vitest does not type-check. Some repos run the compiler ahead of it, in the test

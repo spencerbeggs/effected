@@ -5,7 +5,7 @@ kind: breaking
 shows: typed
 applies:
   "@effected/github": ">=0.35.0"
-detect: ["RulesetShape|PullRequestShape|GitHubRepositoryShape", "Layer\\.succeed[(](Ruleset|PullRequest|GitHubRepository),"]
+detect: ["RulesetShape|PullRequestShape|GitHubRepositoryShape", "Layer\\.succeed\\((Ruleset|PullRequest|GitHubRepository),"]
 closes: ["#1502", "#1503", "#1506"]
 changesets: ["github-rules-merge-state-properties"]
 ---
