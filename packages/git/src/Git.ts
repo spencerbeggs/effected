@@ -678,6 +678,32 @@ export class PatchDoesNotApplyError extends Schema.TaggedError<PatchDoesNotApply
 }
 
 /**
+ * `Git.workTreePatch` refused a checkout whose index holds unmerged entries: a merge, rebase, cherry-pick, stash
+ * pop or three-way apply stopped with conflicts there, and `paths` are still unresolved.
+ *
+ * @remarks
+ * A conflicted file's working copy holds conflict markers, and a patch would carry them as ordinary lines into the
+ * checkout it is applied in. The refusal comes before any spawn that writes, and it is read from the index's
+ * unmerged stages rather than from an operation's marker files, so a conflict left by a command that records no
+ * operation (`stash pop`, `apply --3way`) is refused too. Resolve the paths (stage a resolution) or abort the
+ * operation first. Distinct from {@link OperationInProgressError}, which carries no paths and is raised for an
+ * operation with or without conflicts.
+ *
+ * @public
+ */
+export class UnmergedPathsError extends Schema.TaggedError<UnmergedPathsError>()("UnmergedPathsError", {
+	/** The working directory whose index holds the unmerged entries. */
+	cwd: Schema.String,
+	/** The unmerged paths, root-relative, each once in index order. */
+	paths: Schema.Array(Schema.String),
+}) {
+	/** Renders the unresolved paths into a one-line message. */
+	override get message(): string {
+		return `unmerged paths in ${this.cwd}: ${this.paths.join(", ")}; resolve or abort before reading a patch`;
+	}
+}
+
+/**
  * `Git.commit` could not sign the commit: the signing program failed or is not set up, so no commit was written.
  *
  * @remarks
@@ -931,6 +957,16 @@ const applyRefusedPaths = (stderr: string): ReadonlyArray<string> => {
 		}
 		const suffix = APPLY_REFUSAL_SUFFIXES.find((candidate) => line.endsWith(candidate));
 		if (suffix !== undefined) paths.add(line.slice("error: ".length, line.length - suffix.length));
+	}
+	return [...paths];
+};
+
+/** The paths of `ls-files --unmerged -z` records (`<mode> <oid> <stage>\t<path>`), each once in index order. */
+const parseUnmergedPaths = (output: string): ReadonlyArray<string> => {
+	const paths = new Set<string>();
+	for (const record of output.split("\0")) {
+		const tab = record.indexOf("\t");
+		if (tab !== -1) paths.add(record.slice(tab + 1));
 	}
 	return [...paths];
 };
@@ -6293,6 +6329,21 @@ const make = (
 					),
 				);
 				const env = { GIT_INDEX_FILE: copy };
+				// Unmerged stages first: a conflicted file's markers would otherwise travel as ordinary hunks.
+				const unmerged = yield* runWith(GitCommand.unmergedFiles(), cwd, "refFree", env);
+				switch (unmerged._tag) {
+					case "success": {
+						const paths = parseUnmergedPaths(unmerged.output);
+						if (paths.length > 0) return yield* Effect.fail(new UnmergedPathsError({ cwd, paths }));
+						break;
+					}
+					case "notARepository":
+						return yield* Effect.fail(new NotARepositoryError({ cwd }));
+					case "failure":
+						return yield* Effect.fail(unmerged.error);
+					default:
+						return yield* Effect.die(`Git.workTreePatch: unexpected classification "${unmerged._tag}"`);
+				}
 				const added = yield* runWith(GitCommand.intentToAdd(exclude), cwd, "refFree", env);
 				switch (added._tag) {
 					case "success":
@@ -8529,6 +8580,16 @@ export interface GitShape {
 	 * `**\/index.md` leaves out every `index.md`, `docs` the directory and everything under it. An exclude pattern
 	 * that is empty or holds a newline or NUL is refused typed before any spawn.
 	 *
+	 * An index holding unmerged entries (a conflict not yet resolved, whatever stopped there) fails typed as
+	 * {@link UnmergedPathsError} with the paths, before anything is written: their working copies hold conflict
+	 * markers, which would otherwise ship as ordinary lines.
+	 *
+	 * **Nested repositories.** An untracked directory that is itself a git repository (a clone made inside the work
+	 * tree, not a submodule) is recorded by the intent-to-add step as a gitlink, so the patch carries it as
+	 * `new file mode 160000` with that repository's `HEAD` commit, never its files; applying it adds a gitlink to
+	 * the other checkout's index (with `index` or `threeWay`), not the content. Exclude such a directory when its
+	 * files are not part of the change.
+	 *
 	 * The patch format is pinned against configuration (no colour, external diff or textconv, `a/` and `b/`
 	 * prefixes, root-relative paths, rename detection on, full blob ids), so `apply` reads it whatever the user's
 	 * `diff.*` settings. Under `Git.withRunOptions` both spawns carry the run options, `untrusted: true` included:
@@ -8553,7 +8614,7 @@ export interface GitShape {
 		cwd: string,
 		ref: string,
 		options?: { readonly exclude?: ReadonlyArray<string> },
-	) => Effect.Effect<Uint8Array, GitCommandError | NotARepositoryError | UnknownRefError>;
+	) => Effect.Effect<Uint8Array, GitCommandError | NotARepositoryError | UnknownRefError | UnmergedPathsError>;
 	/**
 	 * Mutating: `git apply [--3way] [--index]` — applies `patch` (a {@link GitShape.workTreePatch} answer, or any
 	 * `git diff` output) to the working tree at `cwd`, and with `options.index` to the index as well.

@@ -1784,6 +1784,12 @@ export class GitCommand {
 		git(["ls-files", "--stage", "-v", "-z", ...(pathspec.length > 0 ? ["--", ...pathspec] : [])]);
 
 	/**
+	 * `git ls-files --unmerged -z --full-name` — every unmerged index entry (mode, oid, stage, then a tab and the
+	 * root-relative path), NUL-terminated: up to three entries per conflicted path, one per stage.
+	 */
+	static readonly unmergedFiles = (): GitInvocation => git(["ls-files", "--unmerged", "-z", "--full-name"]);
+
+	/**
 	 * `git -c core.splitIndex=false add --intent-to-add -- :/ [:(exclude,top,glob)<pattern>...]` — records
 	 * every untracked, non-ignored file of the whole work tree as an intent-to-add entry, outside the excluded
 	 * patterns.

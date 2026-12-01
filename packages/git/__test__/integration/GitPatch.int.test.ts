@@ -13,6 +13,7 @@ import {
 	PatchDoesNotApplyError,
 	SigningFailedError,
 	UnknownRefError,
+	UnmergedPathsError,
 } from "../../src/Git.js";
 import { GitFixture } from "../../src/testing.js";
 
@@ -264,6 +265,68 @@ describe("Git.workTreePatch (real git)", () => {
 			const ran = yield* fs.readFileString(marker);
 			assert.include(ran, "fsmonitor");
 			assert.include(ran, "post-index-change");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("refuses a checkout stopped in a conflicted merge, naming the unmerged paths", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { checkout } = yield* cloned();
+			yield* GitFixture.git(checkout, ["checkout", "-q", "-b", "theirs"]);
+			yield* write(checkout, { "f.txt": "a\nTHEIRS\nc\n", "keep.txt": "theirs\n" });
+			yield* GitFixture.git(checkout, ["add", "-A"]);
+			yield* GitFixture.git(checkout, ["commit", "-qm", "theirs"]);
+			yield* GitFixture.git(checkout, ["checkout", "-q", "main"]);
+			yield* write(checkout, { "f.txt": "a\nOURS\nc\n" });
+			yield* GitFixture.git(checkout, ["commit", "-qam", "ours"]);
+			const merge = yield* Effect.exit(GitFixture.git(checkout, ["merge", "-q", "theirs"]));
+			assert.isTrue(merge._tag === "Failure");
+			assert.include(yield* fs.readFileString(path.join(checkout, "f.txt")), "<<<<<<<");
+			const indexBefore = yield* readIndex(checkout);
+
+			const error = yield* Effect.flip(git.workTreePatch(checkout, "HEAD"));
+			assert.instanceOf(error, UnmergedPathsError);
+			if (!(error instanceof UnmergedPathsError)) return;
+			assert.deepStrictEqual(error.paths, ["f.txt"]);
+			assert.strictEqual(error.cwd, checkout);
+			assert.deepStrictEqual(yield* readIndex(checkout), indexBefore);
+
+			// Resolved and staged, the same checkout reads again.
+			yield* write(checkout, { "f.txt": "a\nBOTH\nc\n" });
+			yield* git.add(checkout, ["f.txt"]);
+			assert.include(latin1(yield* git.workTreePatch(checkout, "HEAD")), "+BOTH\n");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("carries an untracked nested repository as a gitlink, never its files", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout } = yield* cloned();
+			const nested = path.join(checkout, "nested");
+			yield* git.init(checkout, "nested");
+			yield* write(nested, { "inner.txt": "inner\n" });
+			yield* GitFixture.git(nested, ["add", "inner.txt"]);
+			yield* GitFixture.git(nested, ["commit", "-qm", "inner"]);
+			const inner = yield* git.revParse(nested, "HEAD");
+
+			const text = latin1(yield* git.workTreePatch(checkout, "HEAD"));
+			assert.include(text, "diff --git a/nested b/nested\nnew file mode 160000\n");
+			assert.include(text, `+Subproject commit ${inner}\n`);
+			assert.notInclude(text, "inner.txt");
+			assert.notInclude(latin1(yield* git.workTreePatch(checkout, "HEAD", { exclude: ["nested"] })), "nested");
+
+			// Replayed, it is a gitlink in the other checkout's index, with no files behind it.
+			const target = path.join(dir, "target");
+			yield* git.worktreeAdd(checkout, target, { ref: "HEAD", detach: true });
+			yield* git.apply(target, yield* git.workTreePatch(checkout, "HEAD"), { threeWay: true });
+			const entries = yield* git.lsFiles(target, { pathspec: ["nested"] });
+			assert.deepStrictEqual(
+				entries.map((entry) => [entry.mode, entry.oid]),
+				[["160000", inner]],
+			);
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 

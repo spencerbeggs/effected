@@ -958,6 +958,10 @@ describe("GitCommand", () => {
 			assertGitCommand(GitCommand.commit("msg", false, false, false, undefined, undefined), ["commit", "-m", "msg"]);
 		});
 
+		it("unmergedFiles lists the index's unmerged stages NUL-terminated with root-relative paths", () => {
+			assertGitCommand(GitCommand.unmergedFiles(), ["ls-files", "--unmerged", "-z", "--full-name"]);
+		});
+
 		it("intentToAdd and workTreePatch keep the index whole and render excludes as root-relative globs", () => {
 			const excludes = [":(exclude,top,glob)**/index.md", ":(exclude,top,glob)docs"];
 			assertGitCommand(GitCommand.intentToAdd(), ["-c", "core.splitIndex=false", "add", "--intent-to-add", "--", ":/"]);

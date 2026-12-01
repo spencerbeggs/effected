@@ -476,6 +476,7 @@
 	"git": {
 		"ApplyConflictError": "patch applied with three-way merge conflicts, conflicted paths, markers written, replay edits onto another worktree",
 		"PatchDoesNotApplyError": "git apply refused the patch, nothing written, paths that do not apply",
+		"UnmergedPathsError": "working tree patch refused, unresolved merge conflict, unmerged paths in the index, resolve or abort first",
 		"SigningFailedError": "commit signing failed or is not set up, gpg or ssh signing key missing, agent refused",
 		"BranchEntry": "one local or remote-tracking branch, name sha and whether it is checked out",
 		"CommitInfo": "one commit's sha, GPG signature verdict, and raw message from git log",

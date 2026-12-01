@@ -49,6 +49,7 @@ export {
 	TreeIdentity,
 	type TreeRelation,
 	UnknownRefError,
+	UnmergedPathsError,
 	UpstreamBranch,
 	type WorkTreeOperation,
 	WorkTreeState,

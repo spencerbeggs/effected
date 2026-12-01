@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T19:07:20Z
+  at: 2026-12-01T19:07:44Z
 x-okfit-integrity:
   generated:
-    body: ed099acfb22e9d0a
+    body: 8600a8e774fd9f95
 ---
 
 # git
@@ -682,7 +682,12 @@ core.splitIndex=false` on both spawns; and git writes the empty blob
 (`e69de29b…`) that every intent-to-add entry names, once, when it is
 missing, which is accepted and documented. Collecting a patch as text
 would replace a non-UTF-8 file's bytes, so `runCollected` has a bytes
-mode (`Collected.bytes`) the member alone uses. The mutating `apply(cwd,
+mode (`Collected.bytes`) the member alone uses. An index with unmerged
+stages (read from the copy with `ls-files --unmerged -z`, so a conflict
+from `stash pop` or `apply --3way` counts, not only an operation's
+markers) fails `UnmergedPathsError` with the paths, since the conflict
+markers would ship as hunks; an untracked nested repository travels as a
+gitlink, a documented caveat a test pins. The mutating `apply(cwd,
 patch, { threeWay, index })` feeds the patch on stdin with
 `--whitespace=nowarn` pinned, and fails `PatchDoesNotApplyError`
 (nothing written) or, under `threeWay`, `ApplyConflictError` with the
