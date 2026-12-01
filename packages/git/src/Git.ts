@@ -658,7 +658,9 @@ export class ApplyConflictError extends Schema.TaggedError<ApplyConflictError>()
  * there (`patch does not apply`, also under `threeWay` when the repository lacks the preimage blob a three-way merge
  * needs), a new file already present (`already exists in working directory`, `already exists in index`), a file
  * the index does not hold or whose working copy differs from it (`does not exist in index`, `does not match index`),
- * each named once in git's order. Read from git's text, one line per path, so a path holding a newline cannot be
+ * a file missing from the working tree or of another type there (`No such file or directory`, `wrong type`), a path
+ * beyond a symbolic link, or a path git will not write (`invalid path`, under `.git` or outside the work tree), each
+ * named once in git's order. Read from git's text, one line per path, so a path holding a newline cannot be
  * told apart. A patch git cannot parse at all is a {@link GitCommandError}.
  *
  * @public
@@ -898,6 +900,18 @@ const APPLY_REFUSAL_SUFFIXES = [
 	": already exists in index",
 	": does not exist in index",
 	": does not match index",
+	// Without --index: a file the patch modifies is missing from the working tree (`error_errno` on lstat), or
+	// has another type there (a symbolic link where the patch has a regular file).
+	": No such file or directory",
+	": wrong type",
+];
+// The two refusals git words with the path quoted inside the message instead: a
+// path under a symbolic link (`affected file '<path>' is beyond a symbolic
+// link`), and a path git will not write at all, under `.git` or climbing out of
+// the work tree (`invalid path '<path>'`, exit 128).
+const APPLY_QUOTED_REFUSALS: ReadonlyArray<readonly [string, string]> = [
+	["error: affected file '", "' is beyond a symbolic link"],
+	["error: invalid path '", "'"],
 ];
 // A three-way apply that merged with conflicts: `Applied patch to '<path>' with
 // conflicts.` per file, then `U <path>` per conflicted file (apply.c
@@ -910,6 +924,11 @@ const applyRefusedPaths = (stderr: string): ReadonlyArray<string> => {
 	const paths = new Set<string>();
 	for (const line of stderr.split("\n")) {
 		if (!line.startsWith("error: ")) continue;
+		const quoted = APPLY_QUOTED_REFUSALS.find(([prefix, suffix]) => line.startsWith(prefix) && line.endsWith(suffix));
+		if (quoted !== undefined) {
+			paths.add(line.slice(quoted[0].length, line.length - quoted[1].length));
+			continue;
+		}
 		const suffix = APPLY_REFUSAL_SUFFIXES.find((candidate) => line.endsWith(candidate));
 		if (suffix !== undefined) paths.add(line.slice("error: ".length, line.length - suffix.length));
 	}

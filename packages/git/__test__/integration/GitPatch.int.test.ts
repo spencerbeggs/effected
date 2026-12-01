@@ -335,6 +335,74 @@ describe("Git.apply (real git)", () => {
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 
+	/** A patch editing `f.txt` and adding `d/new.txt`, and a fresh worktree at `HEAD` to apply it in. */
+	const fresh = Effect.fn("fresh")(function* () {
+		const path = yield* Path.Path;
+		const git = yield* Git;
+		const { dir, checkout } = yield* cloned();
+		yield* write(checkout, { "f.txt": "a\nB\nc\n" });
+		const patch = yield* git.workTreePatch(checkout, "HEAD");
+		const target = path.join(dir, "target");
+		yield* git.worktreeAdd(checkout, target, { ref: "HEAD", detach: true });
+		return { dir, target, patch };
+	});
+
+	const refusedPaths = (cwd: string, patch: Uint8Array | string, options?: { readonly index?: boolean }) =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const error = yield* Effect.flip(git.apply(cwd, patch, options));
+			assert.instanceOf(error, PatchDoesNotApplyError);
+			return error instanceof PatchDoesNotApplyError ? error.paths : [];
+		});
+
+	it.effect("refuses a file missing from the working tree when applying without index", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const { target, patch } = yield* fresh();
+			yield* fs.remove(path.join(target, "f.txt"));
+			assert.deepStrictEqual(yield* refusedPaths(target, patch), ["f.txt"]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("refuses a file replaced by a symbolic link when applying without index", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const { target, patch } = yield* fresh();
+			yield* fs.remove(path.join(target, "f.txt"));
+			yield* fs.symlink("gone.txt", path.join(target, "f.txt"));
+			assert.deepStrictEqual(yield* refusedPaths(target, patch), ["f.txt"]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("refuses a new file beyond a symbolic link", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout } = yield* cloned();
+			yield* write(checkout, { "d/new.txt": "new\n" });
+			const patch = yield* git.workTreePatch(checkout, "HEAD");
+			const target = path.join(dir, "target");
+			yield* git.worktreeAdd(checkout, target, { ref: "HEAD", detach: true });
+			yield* fs.makeDirectory(path.join(dir, "elsewhere"));
+			yield* fs.symlink(path.join(dir, "elsewhere"), path.join(target, "d"));
+			assert.deepStrictEqual(yield* refusedPaths(target, patch), ["d/new.txt"]);
+			assert.isFalse(yield* fs.exists(path.join(dir, "elsewhere", "new.txt")));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("refuses a path git will not write, under .git or outside the work tree", () =>
+		Effect.gen(function* () {
+			const { target } = yield* fresh();
+			for (const file of [".git/hooks/pre-commit", "../outside.txt"]) {
+				const patch = `diff --git a/${file} b/${file}\nnew file mode 100644\n--- /dev/null\n+++ b/${file}\n@@ -0,0 +1 @@\n+x\n`;
+				assert.deepStrictEqual(yield* refusedPaths(target, patch), [file], file);
+			}
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
 	it.effect("applies to the index too with index, and leaves it alone without", () =>
 		Effect.gen(function* () {
 			const path = yield* Path.Path;
