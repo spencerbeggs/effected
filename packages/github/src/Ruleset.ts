@@ -296,17 +296,23 @@ export class BranchRulesSummary extends Schema.Class<BranchRulesSummary>("Branch
 	/** Every required status check's context, de-duplicated, in the order GitHub listed them. */
 	requiredChecks: Schema.Array(Schema.String),
 	/**
-	 * A direct push to the branch is refused.
+	 * A direct push of a new commit to the branch is refused.
 	 *
 	 * @remarks
 	 * `true` when any of these rule types applies, since each makes a plain
-	 * `git push` to the branch fail for an actor without bypass:
+	 * `git push` of a commit made locally fail for an actor without bypass:
 	 *
 	 * - `pull_request`: changes must arrive through a pull request.
 	 * - `merge_queue`: changes must merge through the queue.
 	 * - `required_status_checks`: the checks must pass on another ref first.
 	 * - `required_deployments`: the environments must be deployed to first.
 	 * - `update`: only bypass actors may update the branch at all.
+	 *
+	 * The summary is conservative for the two conditional rules: GitHub does
+	 * accept a push of a commit whose required checks already passed, or whose
+	 * required environments already have a successful deployment of it,
+	 * elsewhere. Read `requiredChecks`, or the `RequiredDeploymentsRule` in the
+	 * rules themselves, to tell that case apart.
 	 *
 	 * `non_fast_forward`, `required_signatures`, `required_linear_history`,
 	 * `creation` and `deletion` constrain a push without refusing every one, and

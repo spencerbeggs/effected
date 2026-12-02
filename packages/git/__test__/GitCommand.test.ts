@@ -1030,6 +1030,22 @@ describe("GitCommand", () => {
 		it("pull always spells --rebase or a pull.rebase=false config pair, then --ff-only, before remote and ref", () => {
 			// A merge rides command-line config, not --no-rebase, which would downgrade a configured pull.ff=only.
 			assertGitCommand(GitCommand.pull("origin"), ["-c", "pull.rebase=false", "pull", "origin"]);
+			// The current branch's own setting is read first, so a merge pins it too.
+			assertGitCommand(GitCommand.pull("origin", undefined, false, false, undefined, "feat/x"), [
+				"-c",
+				"pull.rebase=false",
+				"-c",
+				"branch.feat/x.rebase=false",
+				"pull",
+				"origin",
+			]);
+			// A branch name holding `=` cannot be spelled as -c; it is left out.
+			assertGitCommand(GitCommand.pull("origin", undefined, false, false, undefined, "a=b"), [
+				"-c",
+				"pull.rebase=false",
+				"pull",
+				"origin",
+			]);
 			assertGitCommand(GitCommand.pull("origin", "main", true, true), [
 				"pull",
 				"--rebase",

@@ -3000,12 +3000,16 @@ describe("Git — remaining tiers (round 2)", () => {
 					return yield* git.pull(cwd, { ref: "main" });
 				});
 				const failure = yield* Effect.flip(
-					run(program, () => ({
-						stdout:
-							"Auto-merging f.txt\nCONFLICT (content): Merge conflict in f.txt\nAutomatic merge failed; fix conflicts and then commit the result.\n",
-						stderr: "From /up\n * branch            main       -> FETCH_HEAD\n",
-						exit: 1,
-					})),
+					run(program, (args) =>
+						args[0] === "rev-parse"
+							? { stdout: "main\n", stderr: "", exit: 0 }
+							: {
+									stdout:
+										"Auto-merging f.txt\nCONFLICT (content): Merge conflict in f.txt\nAutomatic merge failed; fix conflicts and then commit the result.\n",
+									stderr: "From /up\n * branch            main       -> FETCH_HEAD\n",
+									exit: 1,
+								},
+					),
 				);
 				assert.instanceOf(failure, MergeConflictError);
 			}),
@@ -3034,12 +3038,16 @@ describe("Git — remaining tiers (round 2)", () => {
 					return yield* git.pull(cwd, { ref: "main" });
 				});
 				const failure = yield* Effect.flip(
-					run(program, () => ({
-						stdout: "Updating 9d41fb9..733772c\n",
-						stderr:
-							"error: Your local changes to the following files would be overwritten by merge:\n\tf.txt\nPlease commit your changes or stash them before you merge.\nAborting\n",
-						exit: 1,
-					})),
+					run(program, (args) =>
+						args[0] === "rev-parse"
+							? { stdout: "main\n", stderr: "", exit: 0 }
+							: {
+									stdout: "Updating 9d41fb9..733772c\n",
+									stderr:
+										"error: Your local changes to the following files would be overwritten by merge:\n\tf.txt\nPlease commit your changes or stash them before you merge.\nAborting\n",
+									exit: 1,
+								},
+					),
 				);
 				assert.instanceOf(failure, DirtyWorktreeError);
 			}),
@@ -3803,7 +3811,8 @@ describe("Git — remaining tiers (round 2)", () => {
 						Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
 						Effect.catchCause(() => Effect.void),
 					);
-					const invocation = seen.find((spawn) => !isSshProbe(spawn.args));
+					// pull reads the current branch (`rev-parse`) before it reaches the remote; that local read is not it.
+					const invocation = seen.find((spawn) => !isSshProbe(spawn.args) && spawn.args[0] !== "rev-parse");
 					assert.isDefined(invocation);
 					assert.strictEqual(invocation.options.env?.GIT_SSH_COMMAND, "ssh -o BatchMode=yes");
 				}),

@@ -6729,12 +6729,10 @@ const make = (
 				// (`.`, or any spelling of its own path): its receive-pack would run the very hooks the mode distrusts.
 				const localTarget = Option.flatMap(GitRemote.parse(target), GitRemote.localPath);
 				if (Option.isSome(localTarget)) {
-					// The worktree's own gitdir and the repository's common one: a linked worktree pushing to its main
-					// checkout pushes to itself too.
-					const own = yield* Effect.all([
-						physical(platform, yield* gitDir(cwd)),
-						physical(platform, yield* commonDir(cwd)),
-					]);
+					// The repository's common directory is its identity across worktrees: a push to any worktree of the
+					// checkout's own repository (through a gitfile or not) runs its receive hooks.
+					const ownCommon = yield* physical(platform, yield* commonDir(cwd));
+					const own = [yield* physical(platform, yield* gitDir(cwd)), ownCommon];
 					// git resolves a relative path from where it set the repository up: the work tree's top, or the
 					// git dir of a bare repository, never the caller's subdirectory.
 					const base = yield* repoRoot(cwd).pipe(Effect.catchTag("GitCommandError", () => gitDir(cwd)));
@@ -6743,7 +6741,16 @@ const make = (
 						physical(platform, dir),
 						physical(platform, platform.paths.join(dir, ".git")),
 					]);
-					if (named.some((path) => path !== undefined && own.includes(path))) {
+					// git follows a `.git` gitfile into its gitdir (setup.c `enter_repo`); asking git for the target's
+					// common directory resolves that, and a target that is no repository answers nothing.
+					const targetCommon = yield* commonDir(dir).pipe(
+						Effect.flatMap((common) => physical(platform, common)),
+						Effect.orElseSucceed(() => undefined),
+					);
+					if (
+						named.some((path) => path !== undefined && own.includes(path)) ||
+						(targetCommon !== undefined && targetCommon === ownCommon)
+					) {
 						return yield* refuse([target], "the checkout itself");
 					}
 				}
@@ -6800,14 +6807,11 @@ const make = (
 			rebase: options?.rebase ?? false,
 		});
 		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.ref !== undefined ? [options.ref] : [])]);
+		const rebase = options?.rebase ?? false;
+		// git reads the current branch's `branch.<name>.rebase` before `pull.rebase`, so a merge pins that key too.
+		const branch = rebase ? undefined : Option.getOrUndefined(yield* currentBranch(cwd));
 		const classified = yield* runForNetwork(
-			GitCommand.pull(
-				remote,
-				options?.ref,
-				options?.rebase ?? false,
-				options?.ffOnly ?? false,
-				options?.recurseSubmodules,
-			),
+			GitCommand.pull(remote, options?.ref, rebase, options?.ffOnly ?? false, options?.recurseSubmodules, branch),
 			cwd,
 			"merge",
 		);

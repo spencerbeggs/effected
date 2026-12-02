@@ -1022,9 +1022,10 @@ export class AtomicFile {
 	 *
 	 * @remarks
 	 * **Every failure is a `PlatformError`**, core's error for a filesystem
-	 * call: an absent target is `NotFound` (but under `links: "resolve"`, a
-	 * dangling link whose destination is outside `confineTo` is
-	 * `PermissionDenied`), bytes that are not UTF-8 are
+	 * call: an absent target is `NotFound` unless a confinement check refuses
+	 * the path first, which is `PermissionDenied` (a link on the way to it, or
+	 * under `links: "resolve"` a dangling link whose destination is outside
+	 * `confineTo`), bytes that are not UTF-8 are
 	 * `InvalidData`, and a confined read's refusal is `PermissionDenied`.
 	 * Branch on its `reason._tag`; there is no read-specific error class.
 	 *

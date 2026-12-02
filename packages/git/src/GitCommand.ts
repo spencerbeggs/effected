@@ -1634,7 +1634,10 @@ export class GitCommand {
 	 * `pull.rebase` (`interactive` included) never chooses it. A merge is
 	 * spelled as command-line config rather than `--no-rebase`: git downgrades a
 	 * configured `pull.ff=only` to `--ff` when either flag is on the command
-	 * line (builtin/pull.c), and the config form keeps it.
+	 * line (builtin/pull.c), and the config form keeps it. git reads
+	 * `branch.<branch>.rebase` before `pull.rebase`, so given the current
+	 * `branch` the merge pins that key too (`-c` splits at the first `=`, so a
+	 * branch name holding one cannot be spelled and is left out).
 	 *
 	 * @remarks
 	 * `remote` may be a URL as well as a remote name; an embedded `userinfo@`
@@ -1646,9 +1649,11 @@ export class GitCommand {
 		rebase = false,
 		ffOnly = false,
 		recurseSubmodules?: GitRecurseSubmodules,
+		branch?: string,
 	): GitInvocation =>
 		git([
 			...(rebase ? [] : ["-c", "pull.rebase=false"]),
+			...(!rebase && branch !== undefined && !branch.includes("=") ? ["-c", `branch.${branch}.rebase=false`] : []),
 			"pull",
 			...(rebase ? ["--rebase"] : []),
 			...(ffOnly ? ["--ff-only"] : []),

@@ -512,6 +512,34 @@ describe("second layer: untrusted mode opens no editor (real git)", () => {
 			}).pipe(Effect.provide(FixtureLayer)),
 	);
 
+	it.effect("pull with rebase left out merges even when the branch's own branch.<b>.rebase says rebase", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { checkout, remote } = yield* cloned();
+			yield* GitFixture.git(checkout, ["config", "branch.main.rebase", "true"]);
+			yield* remote.push({ "g.txt": "remote\n" }, "remote edit");
+			yield* fs.writeFileString(path.join(checkout, "h.txt"), "local\n");
+			yield* GitFixture.git(checkout, ["add", "h.txt"]);
+			yield* GitFixture.git(checkout, ["commit", "-qm", "local"]);
+			const before = yield* git.revParse(checkout, "HEAD");
+			yield* git.pull(checkout, { ref: "main" });
+			// A merge commit: two parents. A rebase would leave one.
+			assert.strictEqual(
+				(yield* GitFixture.git(checkout, ["rev-list", "--parents", "-n", "1", "HEAD"])).split(" ").length,
+				3,
+			);
+			// Control: a plain pull follows branch.main.rebase and rebases.
+			yield* GitFixture.git(checkout, ["reset", "-q", "--hard", before]);
+			yield* GitFixture.git(checkout, ["pull", "-q", "origin", "main"]);
+			assert.strictEqual(
+				(yield* GitFixture.git(checkout, ["rev-list", "--parents", "-n", "1", "HEAD"])).split(" ").length,
+				2,
+			);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
 	it.effect("pull with rebase left out merges, whatever pull.rebase says, mode or not", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
@@ -608,6 +636,34 @@ describe("second layer: untrusted mode refuses a push to a local repository the 
 			assert.isFalse(yield* markerRan(marker));
 			// Control: outside the mode, the same push runs the checkout's own receive hook.
 			yield* git.push(checkout, { remote: ".", refspec: "HEAD:refs/heads/to-self" });
+			assert.isTrue(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a push between worktrees of the checkout's own repository is refused, through the gitfile", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout, marker } = yield* cloned();
+			yield* networkOrigin(checkout);
+			const hook = path.join(checkout, ".git", "hooks", "pre-receive");
+			yield* fs.writeFileString(hook, `#!/bin/sh\necho pre-receive >> '${marker}'\n`);
+			yield* fs.chmod(hook, 0o755);
+			const linked = path.join(dir, "linked");
+			yield* git.worktreeAdd(checkout, linked, { ref: "HEAD", detach: true });
+			const allowFile = { untrusted: true, config: { "protocol.file.allow": "always" } } as const;
+			for (const [from, remote] of [
+				[linked, "."],
+				[linked, checkout],
+				[checkout, linked],
+			] as const) {
+				const push = git.push(from, { remote, refspec: "HEAD:refs/heads/to-self" });
+				assertLocalRemoteRefusal(yield* Effect.flip(Git.withRunOptions(push, allowFile).pipe(withoutAllowList)));
+			}
+			assert.isFalse(yield* markerRan(marker));
+			// Control: outside the mode, a push from the linked worktree to itself runs the repository's hook.
+			yield* git.push(linked, { remote: ".", refspec: "HEAD:refs/heads/to-self" });
 			assert.isTrue(yield* markerRan(marker));
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
