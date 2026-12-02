@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-10T22:41:04Z
+  at: 2026-12-01T19:56:41Z
 x-okfit-integrity:
   generated:
-    body: 241e4c1e25ebc19a
+    body: 9880a6c325845c6d
 ---
 
 # @effected/github resource services
@@ -138,10 +138,93 @@ members' documentation carries it.
 - **Auto-merge is an explicit method**, not an option that fired a mutation
   from a tap after create or update, which is how a failure could surface
   from a call that had already succeeded.
+- **A merge method read from GitHub decodes into the kit's spelling.**
+  GitHub writes `MERGE`, `SQUASH` and `REBASE` in GraphQL and in a
+  merge-queue rule; `MergeMethodFromGitHub` decodes them into the lowercase
+  `MergeMethod` that `setAutoMerge` takes, so `AutoMergeRequest.mergeMethod`
+  and `MergeQueueRule.mergeMethod` go straight back into a write.
+  `setAutoMerge` encodes through the same codec, so the mapping is written
+  once.
 - **A poll-to-completion loop has no sentinel error.** The loop repeats with
   a predicate over the success value and a genuine timeout fails as an
   ordinary rejected error, rather than encoding "not done yet" as an error
   value.
+
+## Reads that say how a change will land
+
+Three reads exist so a caller can decide how to submit a change before it
+pushes, and say "not checked" cleanly when it cannot ask.
+
+- **A branch's effective rules are a typed read, rulesets only.**
+  `Ruleset.branchRules(branch, { page })` pages through
+  `GET /repos/{owner}/{repo}/rules/branches/{branch}` and decodes each entry
+  into one class per rule type: `CreationRule`, `UpdateRule`, `DeletionRule`,
+  `RequiredLinearHistoryRule`, `MergeQueueRule`, `RequiredDeploymentsRule`,
+  `RequiredSignaturesRule`, `PullRequestRule`, `RequiredStatusChecksRule`
+  and `NonFastForwardRule`, each with an `origin` naming its ruleset. A type
+  this package does not model decodes to `OtherBranchRule` with its raw
+  parameters instead of failing the read, because GitHub's rule vocabulary
+  keeps growing. A known type that arrives without `parameters` reads as
+  GitHub's own defaults (no approvals, every flag off, no checks); a known
+  type whose parameters break GitHub's description fails `kind: "decode"`.
+  The route answers active rulesets only. **Branch rules never include
+  classic branch protection**, which is a separate API this read does not
+  call, and a summary built from them says nothing about it.
+- **The summary decides, and names what it counts.**
+  `BranchRulesSummary.fromRules(rules)` answers `mergeQueue`,
+  `signedCommits`, `pullRequest` (an `Option` of the largest approval count),
+  `requiredChecks` (de-duplicated, in GitHub's order) and
+  `directPushBlocked`. A direct push counts as blocked under `pull_request`,
+  `merge_queue`, `required_status_checks`, `required_deployments` and
+  `update`, and under no other type: `non_fast_forward`,
+  `required_signatures`, `required_linear_history`, `creation` and
+  `deletion` constrain a push without refusing every one. The summary speaks
+  for an actor without bypass, since the read does not say who can bypass.
+- **The repository comes from `Repo`, per call.** `branchRules` takes no
+  repository, as no resource method does: a caller holding a
+  `GitHubClient` provides `Ruleset.layer` over it once and
+  `Repo.provide(RepoRef.of(owner, repo))` per repository, and the method's
+  TSDoc example goes from a client to a `BranchRulesSummary` that way.
+  `RepoRef.of(owner, repo)` is `make({ owner, repo })` positionally; `slug`
+  is a derived getter, never a constructor field, so only a plain object
+  literal typed as `RepoRef` ever asks for one.
+- **A summary caches as JSON through `Schema.toCodecJson`.**
+  `BranchRulesSummary.pullRequest` is a `Schema.Option`, whose encoded side
+  is the `Option` itself, so a plain `Schema.fromJsonString` writes
+  `{"_id":"Option",…}` and refuses to decode it back.
+  `Schema.fromJsonString(Schema.toCodecJson(BranchRulesSummary))`
+  round-trips. `PullRequestMergeState` needs nothing: its absent parts are
+  `OptionFromNullOr` and its encoded form is GitHub's own answer.
+- **"Not checked" is a kind, not a new error.** The rules read and the
+  custom-property read fail `GitHubError` like every REST call: a 404 (no
+  access, and for custom properties a user-owned repository too) is
+  `kind: "notFound"`, a 403 is `kind: "unauthorized"`, and a network failure
+  or 5xx is `kind: "transport"`. A caller recovers the first two with
+  `GitHubError.hasKind("notFound", "unauthorized")`; the shared classifier
+  already draws the line, so no second error class was added.
+  `unauthorized` stays one kind for both 401 and 403;
+  `GitHubError.isBadCredentials` reads `status` to pick out the 401 (no
+  usable token) from the 403 (a valid token without the permission). A
+  token that was never configured is caught before any request:
+  `GitHubClient.layerFromConfig` fails with core's `ConfigError`.
+- **Pull request merge state is a GraphQL read beside the REST `get`.**
+  `PullRequest.mergeState(number)` reads `reviewDecision`,
+  `autoMergeRequest`, `mergeQueueEntry` and `mergeStateStatus`, fields REST
+  does not carry, into `PullRequestMergeState`, whose literal unions match
+  GitHub's enums and whose absent parts are `Option`s.
+  `PullRequest.listMergeStates({ head, base, page })` is the paginated REST
+  `list` of open pull requests from `head` joined to one `nodes(ids:)` read
+  per 100 of them, so a fork's `owner:ref` head works and there is still one
+  pagination engine. An unknown enum value fails decode rather than passing
+  through.
+- **Custom property values keep their three shapes.**
+  `GitHubRepository.customProperties` reads
+  `GET /repos/{owner}/{repo}/properties/values`, which GitHub does not
+  paginate, into `CustomPropertyValue { propertyName, value }`, where
+  `value` is a string, a `multi_select` property's string array, or `null`
+  when unset, never flattened. `customProperty(name)` is the lookup by exact
+  name and returns an `Option`, per
+  [lookups return Option](../conventions/lookups-return-option.md).
 
 ## The configuration-write half
 

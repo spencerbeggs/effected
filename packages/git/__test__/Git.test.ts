@@ -3,6 +3,7 @@ import { Cause, ConfigProvider, Effect, Exit, Fiber, Layer, Option, PlatformErro
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import {
+	ApplyConflictError,
 	BranchEntry,
 	ConfigListEntry,
 	DirtyWorktreeError,
@@ -16,7 +17,9 @@ import {
 	NameStatusEntry,
 	NonFastForwardError,
 	NotARepositoryError,
+	PatchDoesNotApplyError,
 	RefEntry,
+	SigningFailedError,
 	StashEntry,
 	StatusEntry,
 	SubmoduleStatusEntry,
@@ -2997,12 +3000,16 @@ describe("Git — remaining tiers (round 2)", () => {
 					return yield* git.pull(cwd, { ref: "main" });
 				});
 				const failure = yield* Effect.flip(
-					run(program, () => ({
-						stdout:
-							"Auto-merging f.txt\nCONFLICT (content): Merge conflict in f.txt\nAutomatic merge failed; fix conflicts and then commit the result.\n",
-						stderr: "From /up\n * branch            main       -> FETCH_HEAD\n",
-						exit: 1,
-					})),
+					run(program, (args) =>
+						args[0] === "rev-parse"
+							? { stdout: "main\n", stderr: "", exit: 0 }
+							: {
+									stdout:
+										"Auto-merging f.txt\nCONFLICT (content): Merge conflict in f.txt\nAutomatic merge failed; fix conflicts and then commit the result.\n",
+									stderr: "From /up\n * branch            main       -> FETCH_HEAD\n",
+									exit: 1,
+								},
+					),
 				);
 				assert.instanceOf(failure, MergeConflictError);
 			}),
@@ -3031,12 +3038,16 @@ describe("Git — remaining tiers (round 2)", () => {
 					return yield* git.pull(cwd, { ref: "main" });
 				});
 				const failure = yield* Effect.flip(
-					run(program, () => ({
-						stdout: "Updating 9d41fb9..733772c\n",
-						stderr:
-							"error: Your local changes to the following files would be overwritten by merge:\n\tf.txt\nPlease commit your changes or stash them before you merge.\nAborting\n",
-						exit: 1,
-					})),
+					run(program, (args) =>
+						args[0] === "rev-parse"
+							? { stdout: "main\n", stderr: "", exit: 0 }
+							: {
+									stdout: "Updating 9d41fb9..733772c\n",
+									stderr:
+										"error: Your local changes to the following files would be overwritten by merge:\n\tf.txt\nPlease commit your changes or stash them before you merge.\nAborting\n",
+									exit: 1,
+								},
+					),
 				);
 				assert.instanceOf(failure, DirtyWorktreeError);
 			}),
@@ -3070,6 +3081,107 @@ describe("Git — remaining tiers (round 2)", () => {
 					run(program, () => ({ stdout: "nothing to commit, working tree clean\n", exit: 1 })),
 				);
 				assert.instanceOf(failure, GitCommandError);
+			}),
+		);
+	});
+
+	describe("signing and apply rows", () => {
+		const commitWith = (sign: boolean | undefined, stderr: string) =>
+			run(
+				Effect.flatMap(Git, (git) => git.commit(cwd, "msg", sign === undefined ? {} : { sign })),
+				() => ({ stderr, exit: 128 }),
+			);
+
+		it.effect("a bare 'failed to write commit object' is a signing failure only under sign: true", () =>
+			Effect.gen(function* () {
+				const stderr = "error: Couldn't get agent socket?\n\nfatal: failed to write commit object\n";
+				assert.instanceOf(yield* Effect.flip(commitWith(true, stderr)), SigningFailedError);
+				assert.instanceOf(yield* Effect.flip(commitWith(undefined, stderr)), GitCommandError);
+				assert.instanceOf(yield* Effect.flip(commitWith(false, stderr)), GitCommandError);
+			}),
+		);
+
+		it.effect("an object-store write failure under sign: true stays a GitCommandError", () =>
+			Effect.gen(function* () {
+				for (const cause of [
+					"error: insufficient permission for adding an object to repository database .git/objects",
+					"fatal: error when closing loose object file: Input/output error",
+					"fatal: fsync error on '.git/objects/ab/tmp_obj_X': Input/output error",
+					"fatal: unable to deflate new object abc (-2)",
+				]) {
+					const stderr = `${cause}\nfatal: failed to write commit object\n`;
+					assert.instanceOf(yield* Effect.flip(commitWith(true, stderr)), GitCommandError, cause);
+				}
+			}),
+		);
+
+		it.effect("gpg's own failure is a signing failure whoever asked for the signature", () =>
+			Effect.gen(function* () {
+				const stderr = "error: gpg failed to sign the data:\n(no gpg output)\nfatal: failed to write commit object\n";
+				const error = yield* Effect.flip(commitWith(undefined, stderr));
+				assert.instanceOf(error, SigningFailedError);
+				if (error instanceof SigningFailedError) assert.include(error.stderr, "gpg failed to sign the data");
+			}),
+		);
+
+		const applyWith = (stderr: string, exit: number) =>
+			run(
+				Effect.flatMap(Git, (git) => git.apply(cwd, "patch", { threeWay: true })),
+				() => ({ stderr, exit }),
+			);
+
+		it.effect("apply reads U lines as the conflicted paths and refusal lines as the refused ones, refusal first", () =>
+			Effect.gen(function* () {
+				const conflict = yield* Effect.flip(
+					applyWith(
+						"Applied patch to 'b.txt' with conflicts.\nApplied patch to 'a b.txt' with conflicts.\nU a b.txt\nU b.txt\n",
+						1,
+					),
+				);
+				assert.instanceOf(conflict, ApplyConflictError);
+				if (conflict instanceof ApplyConflictError) assert.deepStrictEqual(conflict.paths, ["a b.txt", "b.txt"]);
+				// A refused path that reads like a bad ref is still a refusal: the unknown-ref row is skipped for apply.
+				const refused = yield* Effect.flip(
+					applyWith(
+						"Applied patch to 'f.txt' with conflicts.\nerror: n.txt: does not exist in index\nerror: n.txt: patch does not apply\nerror: unknown revision: x: already exists in working directory\n",
+						1,
+					),
+				);
+				assert.instanceOf(refused, PatchDoesNotApplyError);
+				if (refused instanceof PatchDoesNotApplyError) {
+					assert.deepStrictEqual(refused.paths, ["n.txt", "unknown revision: x"]);
+				}
+				assert.instanceOf(yield* Effect.flip(applyWith("error: corrupt patch at <stdin>:5\n", 128)), GitCommandError);
+			}),
+		);
+	});
+
+	describe("configListWithScope", () => {
+		const list = (stdout: string) =>
+			run(
+				Effect.flatMap(Git, (git) => git.configListWithScope(cwd)),
+				() => ({ stdout, exit: 0 }),
+			);
+
+		it.effect("decodes each scoped record, a value's newline and a bare key kept", () =>
+			Effect.gen(function* () {
+				const entries = yield* list("global\0user.signingkey\nABC\0local\0a.b\nline1\nline2\0command\0flag.on\0");
+				assert.deepStrictEqual(
+					entries.map((entry) => [entry.scope, entry.key, entry.value]),
+					[
+						["global", "user.signingkey", "ABC"],
+						["local", "a.b", "line1\nline2"],
+						["command", "flag.on", ""],
+					],
+				);
+			}),
+		);
+
+		it.effect("fails GitCommandError on a scope it does not model, rather than guessing", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(list("global\0a.b\nc\0submodule\0d.e\nf\0"));
+				assert.instanceOf(error, GitCommandError);
+				if (error instanceof GitCommandError) assert.include(error.detail ?? "", "unknown config scope");
 			}),
 		);
 	});
@@ -3699,7 +3811,8 @@ describe("Git — remaining tiers (round 2)", () => {
 						Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
 						Effect.catchCause(() => Effect.void),
 					);
-					const invocation = seen.find((spawn) => !isSshProbe(spawn.args));
+					// pull reads the current branch (`rev-parse`) before it reaches the remote; that local read is not it.
+					const invocation = seen.find((spawn) => !isSshProbe(spawn.args) && spawn.args[0] !== "rev-parse");
 					assert.isDefined(invocation);
 					assert.strictEqual(invocation.options.env?.GIT_SSH_COMMAND, "ssh -o BatchMode=yes");
 				}),

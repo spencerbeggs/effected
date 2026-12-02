@@ -1,7 +1,10 @@
-import type { Effect } from "effect";
-import { Schema } from "effect";
+import { Effect, Option, Schema, Stream } from "effect";
+import type { GitHubClientShape } from "./GitHubClient.js";
 import { retryAfterMillisFrom } from "./internal/headers.js";
+import type { PageSource } from "./internal/paginate.js";
+import { paginate } from "./internal/paginate.js";
 import { scrubThrowable } from "./internal/scrub.js";
+import type { PageOptions } from "./Rest.js";
 
 /**
  * One entry from a GraphQL response's `errors` array.
@@ -223,6 +226,15 @@ export class GraphQLDocument<A, V extends Record<string, unknown>> {
 		 * call-site checking would be decorative.
 		 */
 		readonly encodeVariables: (variables: V) => Record<string, unknown>,
+		/**
+		 * Extra request headers the document is sent with, keys lowercased.
+		 *
+		 * @remarks
+		 * Empty unless {@link GraphQLDocument.make} was given `headers`. A
+		 * document owns its headers because what they unlock, a preview media
+		 * type in `accept` for instance, is a property of the fields it selects.
+		 */
+		readonly headers: Readonly<Record<string, string>>,
 	) {}
 
 	/**
@@ -237,16 +249,203 @@ export class GraphQLDocument<A, V extends Record<string, unknown>> {
 		readonly name: string;
 		readonly document: string;
 		readonly response: Schema.Codec<A, I>;
+		/**
+		 * Extra request headers, sent with every call of this document.
+		 *
+		 * @remarks
+		 * For what GitHub negotiates through a header, such as a preview media
+		 * type in `accept`. Names are matched in any case and sent lowercased.
+		 * `authorization`, `content-type`, `content-length` and `host` are
+		 * refused with a `RangeError` when the document is built: the client
+		 * owns the credential and the JSON body, and a document that could
+		 * replace either would send the token, or the query, somewhere other
+		 * than intended. The refusal is a wiring bug raised where it was
+		 * written, as `repositoryPatch` raises one.
+		 */
+		readonly headers?: Readonly<Record<string, string>> | undefined;
 	}): <V extends Record<string, unknown>>(
 		encodeVariables?: (variables: V) => Record<string, unknown>,
 	) => GraphQLDocument<A, V> {
 		const decode = Schema.decodeUnknownEffect(options.response);
+		const headers = documentHeaders(options.name, options.headers);
 		return <V extends Record<string, unknown>>(encodeVariables?: (variables: V) => Record<string, unknown>) =>
 			new GraphQLDocument<A, V>(
 				options.name,
 				options.document,
 				(raw) => decode(raw),
 				encodeVariables ?? ((variables) => variables),
+				headers,
 			);
 	}
 }
+
+/**
+ * Headers a GraphQL document may not set: the client owns the credential and
+ * the JSON body.
+ */
+const RESERVED_GRAPHQL_HEADERS: ReadonlySet<string> = new Set([
+	"authorization",
+	"content-type",
+	"content-length",
+	"host",
+]);
+
+/** A document's headers, lowercased, or a `RangeError` naming a reserved one. */
+const documentHeaders = (
+	name: string,
+	headers: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> => {
+	const lowered: Record<string, string> = {};
+	for (const [key, value] of Object.entries(headers ?? {})) {
+		const header = key.toLowerCase();
+		if (RESERVED_GRAPHQL_HEADERS.has(header)) {
+			throw new RangeError(
+				`GraphQLDocument "${name}" may not set the "${header}" header: the client owns the credential and the request body`,
+			);
+		}
+		lowered[header] = value;
+	}
+	return lowered;
+};
+
+/**
+ * A GraphQL connection's paging cursor, as GitHub answers it.
+ *
+ * @remarks
+ * Select it in a document as `pageInfo { hasNextPage endCursor }` and decode
+ * it with this schema.
+ *
+ * @public
+ */
+export const GraphQLPageInfo = Schema.Struct({
+	hasNextPage: Schema.Boolean,
+	endCursor: Schema.NullOr(Schema.String),
+});
+
+/**
+ * One page of a GraphQL connection: its nodes and its cursor.
+ *
+ * @public
+ */
+export interface GraphQLConnection<N> {
+	readonly nodes: ReadonlyArray<N>;
+	readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null };
+}
+
+/**
+ * The paging variables a connection document declares, as
+ * `$first: Int!, $after: String`, and passes to the connection field.
+ *
+ * @public
+ */
+export interface GraphQLConnectionVariables {
+	readonly first: number;
+	readonly after: string | null;
+}
+
+/**
+ * Walk a GraphQL connection page by page, as a stream of its nodes.
+ *
+ * @remarks
+ * The cursor walk feeds the package's one pagination engine, the one every
+ * REST list read runs through, so {@link PageOptions} means the same thing:
+ * `perPage` is the connection's `first` (default 100, GitHub's ceiling) and
+ * `maxPages` stops issuing requests rather than trimming afterwards.
+ *
+ * `document` declares `$first` and `$after` and passes them to the
+ * connection, and `connection` picks that connection out of the decoded
+ * answer. The cursor advances only on a decoded page, so a retried call
+ * re-requests the same page. A page claiming `hasNextPage` with no
+ * `endCursor`, or one answering the cursor it was asked for, fails
+ * `kind: "decode"` rather than ending early or looping.
+ *
+ * Every call goes through `client.graphql`, so it carries the document's
+ * headers, the client's retry policy and its error taxonomy, and a test
+ * double's `graphql` drives it.
+ *
+ * @example
+ * ```ts
+ * import { GitHubClient, GraphQLDocument, GraphQLPageInfo, paginateConnection } from "@effected/github";
+ * import { Effect, Schema } from "effect";
+ *
+ * const Labels = GraphQLDocument.make({
+ *   name: "repositoryLabels",
+ *   document: `query ($owner: String!, $repo: String!, $first: Int!, $after: String) {
+ *     repository(owner: $owner, name: $repo) {
+ *       labels(first: $first, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } }
+ *     }
+ *   }`,
+ *   response: Schema.Struct({
+ *     repository: Schema.Struct({
+ *       labels: Schema.Struct({ nodes: Schema.Array(Schema.Struct({ name: Schema.String })), pageInfo: GraphQLPageInfo }),
+ *     }),
+ *   }),
+ * })<{ readonly owner: string; readonly repo: string; readonly first: number; readonly after: string | null }>();
+ *
+ * const names = Effect.gen(function* () {
+ *   const client = yield* GitHubClient;
+ *   const labels = yield* paginateConnection(client, Labels, { owner: "effect-ts", repo: "effect" }, (data) => data.repository.labels);
+ *   return labels.map((label) => label.name);
+ * });
+ * ```
+ *
+ * @public
+ */
+export const paginateConnectionStream = <A, W extends Record<string, unknown>, N>(
+	client: Pick<GitHubClientShape, "graphql">,
+	document: GraphQLDocument<A, W & GraphQLConnectionVariables>,
+	variables: W,
+	connection: (data: A) => GraphQLConnection<N>,
+	options?: PageOptions,
+): Stream.Stream<N, GitHubGraphQLError> => {
+	const first = options?.perPage ?? CONNECTION_PAGE_SIZE;
+	const source = (): PageSource<N, GitHubGraphQLError> => {
+		let after: string | null = null;
+		let finished = false;
+		return {
+			next: Effect.suspend(() => {
+				if (finished) return Effect.succeed(Option.none());
+				const asked = after;
+				return Effect.flatMap(client.graphql(document, { ...variables, first, after: asked }), (data) => {
+					const page = connection(data);
+					const { hasNextPage, endCursor } = page.pageInfo;
+					if (hasNextPage && (endCursor === null || endCursor === asked)) {
+						return Effect.fail(
+							GitHubGraphQLError.decode(
+								document.name,
+								endCursor === null
+									? "a page reported hasNextPage with no endCursor"
+									: "a page answered the cursor it was asked for, which would loop",
+							),
+						);
+					}
+					finished = !hasNextPage;
+					after = endCursor;
+					return Effect.succeed(Option.some(page.nodes));
+				});
+			}),
+		};
+	};
+	return paginate(source, options?.maxPages);
+};
+
+/**
+ * Collect every node of a GraphQL connection.
+ *
+ * @remarks
+ * {@link paginateConnectionStream} run to completion; read it for the
+ * variables, the paging and the failures.
+ *
+ * @public
+ */
+export const paginateConnection = <A, W extends Record<string, unknown>, N>(
+	client: Pick<GitHubClientShape, "graphql">,
+	document: GraphQLDocument<A, W & GraphQLConnectionVariables>,
+	variables: W,
+	connection: (data: A) => GraphQLConnection<N>,
+	options?: PageOptions,
+): Effect.Effect<ReadonlyArray<N>, GitHubGraphQLError> =>
+	Stream.runCollect(paginateConnectionStream(client, document, variables, connection, options));
+
+/** GitHub's ceiling for a connection's `first`, and the default page size. */
+const CONNECTION_PAGE_SIZE = 100;

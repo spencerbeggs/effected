@@ -30,13 +30,15 @@ x-okfit-integrity:
     body: 1bbabec4ee48d51c
   verified:
     by: human:spencer
-    at: 2026-11-06T01:54:11Z
-    content: 705e1b99ae60eac6
+    at: 2026-12-02T00:23:24Z
+    content: 388266ba7a3dda1a
 verified:
   - by: human:spencer
     at: 2026-11-05T14:25:52Z
   - by: human:spencer
     at: 2026-11-06T01:54:11Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 ---
 
 # The schemastore commands live in the effected tool, and the companion package is removed

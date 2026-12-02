@@ -21,8 +21,15 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
+import { vi } from "vitest";
 import type { GitShape } from "../../src/Git.js";
 import { Git } from "../../src/Git.js";
+
+// The second layer on its own: a superproject cloned from local paths names local submodule addresses, which the
+// first layer (the allow-list) refuses outright, so this file mocks that layer out (allowListSeam.ts).
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original(), { always: true }),
+);
 
 const SUITE_ENV = {
 	GIT_CONFIG_GLOBAL: "/dev/null",

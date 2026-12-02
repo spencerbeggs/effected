@@ -131,7 +131,12 @@ def alias: {file_path: "path", content: "file_text", old_string: "old_str", new_
    elif $p[0] == "tool_input" and ($p | length) == 2 and (alias[$p[1]] != null)
         and (try ($in | getpath([$p[0], alias[$p[1]]])) catch null) != null
      then ($in | getpath([$p[0], alias[$p[1]]]))
-   elif $p[0] == "tool_input" then (try (($in.toolArgs | args) | getpath($p[1:])) catch null)
+   elif $p[0] == "tool_input" then
+     (($in.toolArgs | args) as $t
+      | (try ($t | getpath($p[1:])) catch null) as $w
+      | if $w != null then $w
+        elif ($p | length) == 2 and (alias[$p[1]] != null) then (try ($t | getpath([alias[$p[1]]])) catch null)
+        else null end)
    elif $p[0] == "tool_name" then $in.toolName
    else (try ($in | getpath([$p[0] | camel] + $p[1:])) catch null) end)
 | if . == null then empty elif type == "string" then . else tojson end'

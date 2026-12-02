@@ -19,13 +19,15 @@ verified:
     at: 2026-11-08T18:25:54Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
     body: a8ef7d3bc0f94a74
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 3aa9383a3c8f7082
+    at: 2026-12-02T00:23:24Z
+    content: 296d4ba103185341
 ---
 
 # `@effected/markdown` frontmatter

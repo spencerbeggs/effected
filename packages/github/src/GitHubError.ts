@@ -259,6 +259,47 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	}
 
 	/**
+	 * Whether the failure means the credential itself is bad: no token, or one
+	 * that is invalid, expired or revoked.
+	 *
+	 * @remarks
+	 * `kind: "unauthorized"` covers two different answers on purpose, since a
+	 * caller usually recovers from both the same way. GitHub's **401** means
+	 * the request carried no usable credential; its **403** means the token is
+	 * fine but may not do this (a missing scope, a fine-grained token without
+	 * the permission, an App installation without access). This reads `status`
+	 * to tell them apart, and answers `true` for a 401 only. A 403 that is a
+	 * rate limit is `kind: "rateLimited"` and answers `false`.
+	 *
+	 * A client built with no token at all (`GitHubClient.layerFromToken` with
+	 * `token` unset) sends unauthenticated requests: a route that needs a
+	 * credential answers 401, which this reports, but a private repository
+	 * answers 404, `kind: "notFound"`, since GitHub does not confirm it exists.
+	 * To learn that no token is configured before any request, read the
+	 * layer's own failure: `GitHubClient.layerFromConfig` fails with core's
+	 * `ConfigError` (`_tag: "ConfigError"`) when `GITHUB_TOKEN`, or the name
+	 * it was given, is unset.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitHubClient, GitHubError } from "@effected/github";
+	 * import { Effect } from "effect";
+	 *
+	 * declare const read: Effect.Effect<string, GitHubError, GitHubClient>;
+	 *
+	 * const outcome = read.pipe(
+	 *   Effect.catchIf(GitHubError.isBadCredentials, () => Effect.succeed("the token is missing or invalid")),
+	 *   Effect.catchIf(GitHubError.hasKind("unauthorized"), () => Effect.succeed("the token may not do this")),
+	 *   Effect.provide(GitHubClient.layerFromConfig()),
+	 *   Effect.catchTag("ConfigError", () => Effect.succeed("no GITHUB_TOKEN is configured")),
+	 * );
+	 * ```
+	 */
+	static isBadCredentials(error: GitHubError): boolean {
+		return error.status === 401;
+	}
+
+	/**
 	 * A predicate over GitHub's validation codes, for `Effect.catchIf`.
 	 *
 	 * @remarks

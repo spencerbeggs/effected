@@ -9,6 +9,11 @@ import { Cause, Effect, Exit, FileSystem, Layer, Path } from "effect";
 import { vi } from "vitest";
 import { Git } from "../../src/Git.js";
 import { GitFixture } from "../../src/testing.js";
+import { withoutAllowList } from "../allowListSeam.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original()),
+);
 
 const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
 
@@ -301,6 +306,9 @@ describe("GitFixture.recordSpawns (real git)", () => {
 	it.effect("records untrusted mode's -c pair on every spawn of a wrapped lsFiles, and none on an unwrapped one", () =>
 		Effect.gen(function* () {
 			const repo = yield* checkout;
+			// A clone of a local remote: untrusted mode refuses a local address in the repository's own config, so the
+			// checkout gets a network one, the documented migration for a trusted fixture.
+			yield* GitFixture.git(repo, ["remote", "set-url", "origin", "https://example.invalid/r.git"]);
 			const git = yield* Git;
 			const [files, wrapped] = yield* GitFixture.recordSpawns(
 				Git.withRunOptions(git.lsFiles(repo), { untrusted: true }),
@@ -333,9 +341,11 @@ describe("GitFixture.recordSpawns (real git)", () => {
 			const repo = yield* checkout;
 			yield* GitFixture.git(repo, ["config", "filter.a=b.clean", "cat"]);
 			const git = yield* Git;
-			const [, spawns] = yield* GitFixture.recordSpawns(Git.withRunOptions(git.lsFiles(repo), { untrusted: true }), {
-				config: ["filter.*.clean", "core.fsmonitor"],
-			});
+			// The second layer alone: the first, the allow-list, would refuse the planted filter outright.
+			const [, spawns] = yield* GitFixture.recordSpawns(
+				Git.withRunOptions(git.lsFiles(repo), { untrusted: true }).pipe(withoutAllowList),
+				{ config: ["filter.*.clean", "core.fsmonitor"] },
+			);
 			const member = spawns.find((spawn) => spawn.argv.includes("ls-files"));
 			assert.isDefined(member);
 			const clean = (member?.config ?? []).filter((entry) => entry.key === "filter.a=b.clean");
@@ -417,6 +427,45 @@ describe("GitFixture.recordSpawns (real git)", () => {
 			assert.strictEqual(checkoutChild?.cwd, path.join(real, "vendor/lib"));
 			// Every child is somewhere: none is reported with an empty directory.
 			for (const spawn of spawns) assert.isAbove(spawn.cwd.length, 0, spawn.argv.join(" "));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
+
+describe("GitFixture.git env (real git)", () => {
+	it.effect("adds a variable to one run: GIT_INDEX_FILE stages into another index, the real one untouched", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const work = path.join(dir, "work");
+			yield* fs.makeDirectory(work);
+			yield* GitFixture.git(work, ["init", "-q"]);
+			yield* fs.writeFileString(path.join(work, "a.txt"), "a\n");
+			const scratch = path.join(dir, "scratch-index");
+
+			yield* GitFixture.git(work, ["add", "--", "a.txt"], { env: { GIT_INDEX_FILE: scratch } });
+			assert.strictEqual(yield* GitFixture.git(work, ["ls-files"], { env: { GIT_INDEX_FILE: scratch } }), "a.txt");
+			// Control: the same listing against the checkout's own index sees nothing staged.
+			assert.strictEqual(yield* GitFixture.git(work, ["ls-files"]), "");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("never lets a variable undo a fixture pin", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const work = path.join(dir, "work");
+			yield* fs.makeDirectory(work);
+			yield* GitFixture.git(work, ["init", "-q"]);
+			yield* GitFixture.git(work, ["commit", "-q", "--allow-empty", "-m", "pinned"], {
+				env: { GIT_AUTHOR_NAME: "Someone Else" },
+			});
+			assert.strictEqual(yield* GitFixture.git(work, ["log", "-1", "--format=%an"]), "Effected Fixture");
+			assert.strictEqual(
+				yield* GitFixture.git(work, ["var", "GIT_AUTHOR_IDENT"], { env: { GIT_AUTHOR_NAME: "Someone Else" } }),
+				"Effected Fixture <fixture@example.com> 978307200 +0000",
+			);
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });

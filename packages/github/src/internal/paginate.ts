@@ -10,14 +10,18 @@ import type { GitHubError } from "../GitHubError.js";
  * is finished; it is called at most once per page and never again after it
  * reports completion.
  *
+ * `E` is the source's failure: `GitHubError` for a REST walk, and
+ * `GitHubGraphQLError` for a GraphQL connection walk, which feeds the same
+ * engine through a cursor-driven source.
+ *
  * A source is **single-use** — it holds the cursor. {@link paginate} therefore
  * takes a factory, so running the same `Stream` twice runs two traversals
  * rather than resuming an exhausted one.
  *
  * @internal
  */
-export interface PageSource<A> {
-	readonly next: Effect.Effect<Option.Option<ReadonlyArray<A>>, GitHubError>;
+export interface PageSource<A, E = GitHubError> {
+	readonly next: Effect.Effect<Option.Option<ReadonlyArray<A>>, E>;
 }
 
 /**
@@ -34,10 +38,10 @@ export interface PageSource<A> {
  *
  * @internal
  */
-export const paginate = <A>(
-	openSource: () => PageSource<A>,
+export const paginate = <A, E = GitHubError>(
+	openSource: () => PageSource<A, E>,
 	maxPages: number | undefined,
-): Stream.Stream<A, GitHubError> =>
+): Stream.Stream<A, E> =>
 	Stream.suspend(() => {
 		const source = openSource();
 		return Stream.paginate(0, (pagesTaken: number) =>

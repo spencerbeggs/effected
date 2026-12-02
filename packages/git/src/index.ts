@@ -10,9 +10,11 @@
 
 export {
 	AheadBehind,
+	ApplyConflictError,
 	BranchEntry,
 	CommitInfo,
 	CommitLogEntry,
+	ConfigEntryScope,
 	ConfigListEntry,
 	DirtyWorktreeError,
 	FastForwardRefusedError,
@@ -34,8 +36,11 @@ export {
 	NonFastForwardError,
 	NotARepositoryError,
 	OperationInProgressError,
+	PatchDoesNotApplyError,
 	RefEntry,
+	ScopedConfigEntry,
 	ShallowHistoryError,
+	SigningFailedError,
 	SparseCheckoutSetResult,
 	SparseCheckoutState,
 	StashEntry,
@@ -46,6 +51,7 @@ export {
 	TreeIdentity,
 	type TreeRelation,
 	UnknownRefError,
+	UnmergedPathsError,
 	UpstreamBranch,
 	type WorkTreeOperation,
 	WorkTreeState,
@@ -91,5 +97,5 @@ export {
 	GitRemoteTransport,
 	GitRemoteUrl,
 } from "./GitRemote.js";
-export type { GitRunOptions } from "./GitRunOptions.js";
+export type { GitRunOptions, GitUntrustedOptions } from "./GitRunOptions.js";
 export { GitVersion } from "./GitVersion.js";

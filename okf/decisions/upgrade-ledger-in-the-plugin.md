@@ -26,13 +26,15 @@ verified:
     at: 2026-11-02T14:54:01Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
     body: b4f8496378c2d385
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: ccbc42c5f8a801cb
+    at: 2026-12-02T00:23:24Z
+    content: 7c2db4d12f4d813a
 ---
 
 # Consumer upgrades run one fixed plugin process over an append-only ledger of per-change entries

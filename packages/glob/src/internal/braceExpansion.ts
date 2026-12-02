@@ -1,4 +1,4 @@
-// Ported from brace-expansion@5.1.0 (https://github.com/juliangruber/brace-expansion)
+// Ported from brace-expansion@5.1.2 (https://github.com/juliangruber/brace-expansion)
 // Copyright (c) 2013 Julian Gruber <julian@juliangruber.com>
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy of
@@ -20,7 +20,10 @@
 // SOFTWARE.
 //
 // Port notes. 5.1.0 differs from 5.0.13 only by a default export of expand, which this module has no use for, so
-// the notes below name 5.0.13, the release each part was taken from. expand_ follows 5.0.13's iterative scan: one loop consumes a
+// the notes below name 5.0.13, the release each part was taken from. 5.1.2 adds two things, both taken: a sequence's
+// zero-padding is set by its endpoints alone, as in Bash, so a padded increment (`{1..10..02}`) pads nothing; and
+// escapeBraces / unescapeBraces return a string with no backslash (no NUL) unchanged, a fast path with no change in
+// what they answer. expand_ follows 5.0.13's iterative scan: one loop consumes a
 // string's top-level groups left to right, so the {a},b} rewrite count
 // (EXPANSION_MAX_REWRITES, past which the rest stays literal exactly as upstream
 // leaves it) and the choice to drop empty results are held once per scan, and
@@ -116,20 +119,24 @@ const periodPattern = /\\\./g;
 const numeric = (str: string): number => (Number.isNaN(Number(str)) ? str.charCodeAt(0) : Number.parseInt(str, 10));
 
 const escapeBraces = (str: string): string =>
-	str
-		.replace(slashPattern, escSlash)
-		.replace(openPattern, escOpen)
-		.replace(closePattern, escClose)
-		.replace(commaPattern, escComma)
-		.replace(periodPattern, escPeriod);
+	!str.includes("\\")
+		? str
+		: str
+				.replace(slashPattern, escSlash)
+				.replace(openPattern, escOpen)
+				.replace(closePattern, escClose)
+				.replace(commaPattern, escComma)
+				.replace(periodPattern, escPeriod);
 
 const unescapeBraces = (str: string): string =>
-	str
-		.replace(escSlashPattern, "\\")
-		.replace(escOpenPattern, "{")
-		.replace(escClosePattern, "}")
-		.replace(escCommaPattern, ",")
-		.replace(escPeriodPattern, ".");
+	!str.includes("\0")
+		? str
+		: str
+				.replace(escSlashPattern, "\\")
+				.replace(escOpenPattern, "{")
+				.replace(escClosePattern, "}")
+				.replace(escCommaPattern, ",")
+				.replace(escPeriodPattern, ".");
 
 interface BudgetedMatch {
 	readonly end: number;
@@ -367,7 +374,8 @@ const expandSequence = (
 		incr *= -1;
 		test = gte;
 	}
-	const pad = n.some(isPadded);
+	// Like Bash, only the endpoints set the width: `{1..10..02}` is `1 3 5 7 9` (brace-expansion 5.1.2).
+	const pad = isPadded(n0) || isPadded(n1);
 
 	// Budget check up front: the member count is exactly computable, so an
 	// over-budget sequence trips before any work is done (upstream truncates the

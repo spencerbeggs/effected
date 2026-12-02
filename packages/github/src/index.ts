@@ -136,6 +136,7 @@ export { GitHubRelease, type GitHubReleaseShape, ReleaseAsset, ReleaseInfo } fro
 export {
 	type AppliedSettings,
 	type ApplySettingsOptions,
+	CustomPropertyValue,
 	GRAPHQL_ONLY_SETTINGS,
 	GitHubRepository,
 	type GitHubRepositoryShape,
@@ -174,13 +175,29 @@ export {
 	type VersionFromTag,
 	versionFromTag,
 } from "./GitTag.js";
-export { GitHubGraphQLError, GraphQLDocument, GraphQLErrorEntry } from "./GraphQL.js";
-export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
 export {
-	MergeMethod,
+	GitHubGraphQLError,
+	type GraphQLConnection,
+	type GraphQLConnectionVariables,
+	GraphQLDocument,
+	GraphQLErrorEntry,
+	GraphQLPageInfo,
+	paginateConnection,
+	paginateConnectionStream,
+} from "./GraphQL.js";
+export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
+export { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
+export {
+	AutoMergeRequest,
+	MergeQueueEntry,
+	MergeQueueEntryState,
+	MergeStateStatus,
 	PullRequest,
 	PullRequestInfo,
+	PullRequestMergeState,
 	type PullRequestShape,
+	type PullRequestWithMergeState,
+	ReviewDecision,
 	type UpsertedPullRequest,
 } from "./PullRequest.js";
 export {
@@ -204,7 +221,27 @@ export type {
 	Route as RestRoute,
 } from "./Rest.js";
 export { PageOptions } from "./Rest.js";
-export { Ruleset, type RulesetInfo, type RulesetPayload, type RulesetShape } from "./Ruleset.js";
+export {
+	type BranchRule,
+	BranchRulesSummary,
+	CreationRule,
+	DeletionRule,
+	MergeQueueRule,
+	NonFastForwardRule,
+	OtherBranchRule,
+	PullRequestRule,
+	RequiredDeploymentsRule,
+	RequiredLinearHistoryRule,
+	RequiredSignaturesRule,
+	RequiredStatusCheck,
+	RequiredStatusChecksRule,
+	RuleOrigin,
+	Ruleset,
+	type RulesetInfo,
+	type RulesetPayload,
+	type RulesetShape,
+	UpdateRule,
+} from "./Ruleset.js";
 export {
 	ExtraPermission,
 	PermissionGap,

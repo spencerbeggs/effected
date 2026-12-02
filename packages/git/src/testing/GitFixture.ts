@@ -106,24 +106,45 @@ export interface GitFixtureOptions {
 	 * entry that is empty, or holds a `:` or whitespace, throws a `RangeError`: a wiring mistake, not input.
 	 */
 	readonly allowProtocol?: ReadonlyArray<string> | "any";
+	/**
+	 * A user-scope config file for the run, in place of the fixture's `GIT_CONFIG_GLOBAL=/dev/null`: the path git
+	 * reads as `--global`. Write the file in the test's own temporary directory first; an `[include]` or
+	 * `[includeIf]` in it is followed like a real user's. System config stays off. An empty path throws a
+	 * `RangeError`.
+	 */
+	readonly globalConfig?: string;
 }
+
+/** The fixture's environment with a user-scope config file, or the fixture's own. Throws on an empty path. */
+const withGlobalConfig = (
+	env: Readonly<Record<string, string>>,
+	globalConfig: string | undefined,
+	caller: string,
+): Readonly<Record<string, string>> => {
+	if (globalConfig === undefined) return env;
+	if (globalConfig === "") throw new RangeError(`${caller}: globalConfig must name a file`);
+	return { ...env, GIT_CONFIG_GLOBAL: globalConfig };
+};
 
 /** The fixture's run options with `options` applied. Throws on a malformed `allowProtocol` entry. */
 const fixtureRunOptions = (
 	options: GitFixtureOptions = {},
 ): { readonly env: Readonly<Record<string, string>>; readonly unset: ReadonlyArray<string> } => {
 	const allow = options.allowProtocol;
-	if (allow === undefined) return FIXTURE_RUN_OPTIONS;
+	if (allow === undefined && options.globalConfig === undefined) return FIXTURE_RUN_OPTIONS;
+	const global = (env: Readonly<Record<string, string>>) =>
+		withGlobalConfig(env, options.globalConfig, "GitFixture.runOptionsWith");
+	if (allow === undefined) return { env: global(FIXTURE_ENV), unset: FIXTURE_RUN_OPTIONS.unset };
 	if (allow === "any") {
 		const { GIT_ALLOW_PROTOCOL: _dropped, ...env } = FIXTURE_ENV;
-		return { env, unset: [...FIXTURE_RUN_OPTIONS.unset, "GIT_ALLOW_PROTOCOL"] };
+		return { env: global(env), unset: [...FIXTURE_RUN_OPTIONS.unset, "GIT_ALLOW_PROTOCOL"] };
 	}
 	for (const name of allow) {
 		if (name === "" || name.includes(":") || /\s/.test(name)) {
 			throw new RangeError(`GitFixture.runOptionsWith: ${JSON.stringify(name)} is not a protocol name`);
 		}
 	}
-	return { env: { ...FIXTURE_ENV, GIT_ALLOW_PROTOCOL: allow.join(":") }, unset: FIXTURE_RUN_OPTIONS.unset };
+	return { env: global({ ...FIXTURE_ENV, GIT_ALLOW_PROTOCOL: allow.join(":") }), unset: FIXTURE_RUN_OPTIONS.unset };
 };
 
 /**
@@ -619,12 +640,32 @@ const ioFailed =
 	(cause: PlatformError.PlatformError): GitFixtureError =>
 		GitFixtureError.make({ code: "io-failed", cwd, args: [operation, target], cause });
 
+/**
+ * The environment of one fixture spawn: the host variables removed, then `extra`, then the fixture's own pins, so a
+ * caller adds variables (a `GIT_INDEX_FILE`, a `GIT_DIR`) but never undoes a pin. `GIT_CONFIG_PARAMETERS` is
+ * dropped from `extra`: git reads it after `GIT_CONFIG_COUNT`, so it would override the fixture's config entries.
+ */
+const spawnEnv = (
+	extra: Readonly<Record<string, string>> | undefined,
+	globalConfig?: string,
+): Record<string, string | undefined> =>
+	extra === undefined && globalConfig === undefined
+		? SPAWN_ENV
+		: {
+				...SPAWN_ENV,
+				...extra,
+				GIT_CONFIG_PARAMETERS: undefined,
+				...withGlobalConfig(FIXTURE_ENV, globalConfig, "GitFixture.git"),
+			};
+
 /** One fixture git run, collected; fails only when git cannot be spawned. */
 const spawnGit = (
 	cwd: string,
 	args: ReadonlyArray<string>,
+	env?: Readonly<Record<string, string>>,
+	globalConfig?: string,
 ): Effect.Effect<Collected, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
-	runCollected(ChildProcess.make("git", [...args], { cwd, env: SPAWN_ENV, extendEnv: true })).pipe(
+	runCollected(ChildProcess.make("git", [...args], { cwd, env: spawnEnv(env, globalConfig), extendEnv: true })).pipe(
 		Effect.mapError((cause) => GitFixtureError.make({ code: "io-failed", cwd, args: [...args], cause })),
 	);
 
@@ -632,8 +673,9 @@ const spawnGit = (
 const gitOut = (
 	cwd: string,
 	args: ReadonlyArray<string>,
+	options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
 ): Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
-	Effect.flatMap(spawnGit(cwd, args), (result) =>
+	Effect.flatMap(spawnGit(cwd, args, options?.env, options?.globalConfig), (result) =>
 		result.exitCode === 0
 			? Effect.succeed(result.stdout.trimEnd())
 			: Effect.fail(
@@ -729,9 +771,9 @@ export class GitFixture {
 	} = FIXTURE_RUN_OPTIONS;
 
 	/**
-	 * `GitFixture.runOptions` with `options` applied: today, a wider or lifted transport allow-list
-	 * (`allowProtocol`) for a test that must speak `https` or `ssh` to a loopback server. With no options it is
-	 * `runOptions` itself.
+	 * `GitFixture.runOptions` with `options` applied: a wider or lifted transport allow-list (`allowProtocol`) for a
+	 * test that must speak `https` or `ssh` to a loopback server, and a user-scope config file (`globalConfig`) for a
+	 * test of a read that keeps only the user's own settings. With no options it is `runOptions` itself.
 	 *
 	 * @remarks
 	 * The fixture allows the `file` transport alone (`GIT_ALLOW_PROTOCOL=file`), so a remote a test derives by mistake
@@ -739,7 +781,31 @@ export class GitFixture {
 	 * `https://github.com/owner/name` fails with `transport 'https' not allowed` instead of cloning from GitHub. Widen
 	 * it deliberately, for the one suite that needs it, and bind the layer to a `const` once, as in the example.
 	 *
-	 * Throws a `RangeError` for an `allowProtocol` entry that is empty or holds a `:` or whitespace.
+	 * `globalConfig` names the file git reads as the global scope, which the fixture otherwise points at `/dev/null`.
+	 * Write it into the test's own temporary directory; the system scope stays off.
+	 *
+	 * Throws a `RangeError` for an `allowProtocol` entry that is empty or holds a `:` or whitespace, and for an empty
+	 * `globalConfig`.
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Effect, FileSystem, Layer, Path } from "effect";
+	 *
+	 * // A user-scope config the code under test should see as `global`, written before the read.
+	 * const program = Effect.gen(function* () {
+	 *   const fs = yield* FileSystem.FileSystem;
+	 *   const path = yield* Path.Path;
+	 *   const dir = yield* fs.makeTempDirectoryScoped();
+	 *   const globalConfig = path.join(dir, "gitconfig");
+	 *   yield* fs.writeFileString(globalConfig, "[user]\n\tsigningkey = ABC\n");
+	 *   const git = yield* Git;
+	 *   return yield* Git.withRunOptions(git.configListWithScope(dir), GitFixture.runOptionsWith({ globalConfig }));
+	 * });
+	 * Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(Layer.provideMerge(Git.layer, NodeServices.layer))));
+	 * ```
 	 *
 	 * @example
 	 * ```ts
@@ -868,10 +934,29 @@ export class GitFixture {
 	 * Runs `git <args>` in `cwd` under `GitFixture.env` and returns its stdout without the trailing newline, failing
 	 * `GitFixtureError` when git exits non-zero. For fixture setup a test does beside `makeRemote` (a work repository
 	 * to clone into, a commit made by hand), never for the code under test.
+	 *
+	 * @remarks
+	 * `options.env` adds variables to that one run, such as a `GIT_INDEX_FILE` that points a step at another index.
+	 * The fixture's own variables win over it: a test cannot lift `GIT_ALLOW_PROTOCOL`, the identity or the config
+	 * entries this way (`GitFixture.runOptionsWith` widens the transport allow-list for the `Git` members).
+	 * `options.globalConfig` is the one pin a step may replace: the user-scope config file it reads and writes
+	 * (`git config --global`) in place of `/dev/null`, as `GitFixture.runOptionsWith({ globalConfig })` does for the
+	 * `Git` members.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitFixture } from "@effected/git/testing";
+	 *
+	 * // Stage into a scratch index, leaving the checkout's own index alone.
+	 * const staged = GitFixture.git("/work/repo", ["add", "--", "notes.md"], {
+	 *   env: { GIT_INDEX_FILE: "/tmp/scratch-index" },
+	 * });
+	 * ```
 	 */
 	static readonly git: (
 		cwd: string,
 		args: ReadonlyArray<string>,
+		options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
 	) => Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =
 		Effect.fn("GitFixture.git")(gitOut);
 

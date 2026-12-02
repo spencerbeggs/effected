@@ -39,13 +39,15 @@ verified:
     at: 2026-11-21T22:48:18Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
     body: e0ce4d485becfb51
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 5f651dc28c77b906
+    at: 2026-12-02T00:23:24Z
+    content: f923933717f68765
 ---
 
 # The catalog:sync / catalog:check CLI

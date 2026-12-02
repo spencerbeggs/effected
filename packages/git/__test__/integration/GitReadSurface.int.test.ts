@@ -14,8 +14,13 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
+import { vi } from "vitest";
 import type { WorkTreeState } from "../../src/Git.js";
 import { Git, GitCommandError, NotARepositoryError } from "../../src/Git.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original(), { always: true }),
+);
 
 const SUITE_ENV = {
 	GIT_CONFIG_GLOBAL: "/dev/null",
@@ -27,9 +32,14 @@ const SUITE_ENV = {
 } as const;
 
 // The shape okfit runs: one app layer at the edge, the run options installed program-wide.
+// The second layer on its own: these suites plant one hostile key per vector, which the first layer (the allow-list)
+// refuses outright; the internal reference switches that layer off so each override is shown against real git. The
+// first layer's own coverage is GitUntrustedInventory.test.ts and integration/GitUntrustedConfig.int.test.ts.
+// protocol.file.allow=always is the user's own allowance of the local transport, which untrusted mode's
+// GIT_PROTOCOL_FROM_USER=0 otherwise refuses.
 const TestLayer = Layer.mergeAll(
 	Git.layer,
-	Git.layerRunOptions({ env: SUITE_ENV, unset: ["GIT_ALLOW_PROTOCOL"] }),
+	Git.layerRunOptions({ env: SUITE_ENV, unset: ["GIT_ALLOW_PROTOCOL"], config: { "protocol.file.allow": "always" } }),
 ).pipe(Layer.provideMerge(NodeServices.layer));
 
 let root: string;

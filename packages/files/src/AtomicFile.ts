@@ -697,6 +697,17 @@ export class AtomicFile {
 	 * directly.
 	 *
 	 * @remarks
+	 * **Parent directories are not created.** An absent parent fails with a
+	 * `PlatformError` whose reason is `NotFound`, unless a confinement check
+	 * refuses the path first (a link above the missing directory), which fails
+	 * `PermissionDenied`. Create them first with
+	 * `FileSystem.makeDirectory(dir, { recursive: true })`, or, for a confined
+	 * write, with {@link AtomicFile.makeParents}.
+	 *
+	 * **Every failure is a `PlatformError`**, core's error for a filesystem
+	 * call: branch on its `reason._tag` (`NotFound`, `PermissionDenied`,
+	 * `AlreadyExists`, …). There is no write-specific error class.
+	 *
 	 * The content goes to a temp file named `.effected-<random>.tmp` in the
 	 * target's directory, is synced, and is renamed over the target. A failure or
 	 * an interruption before the rename removes the temp and leaves the target
@@ -1010,6 +1021,14 @@ export class AtomicFile {
 	 * bookkeeping.
 	 *
 	 * @remarks
+	 * **Every failure is a `PlatformError`**, core's error for a filesystem
+	 * call: an absent target is `NotFound` unless a confinement check refuses
+	 * the path first, which is `PermissionDenied` (a link on the way to it, or
+	 * under `links: "resolve"` a dangling link whose destination is outside
+	 * `confineTo`), bytes that are not UTF-8 are
+	 * `InvalidData`, and a confined read's refusal is `PermissionDenied`.
+	 * Branch on its `reason._tag`; there is no read-specific error class.
+	 *
 	 * Core `FileSystem.readFileString` decodes with a default `TextDecoder`,
 	 * which removes a leading UTF-8 byte order mark (`EF BB BF`), so a
 	 * read, edit and write round trip through it drops the mark. This read keeps

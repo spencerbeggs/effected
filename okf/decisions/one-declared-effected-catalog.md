@@ -41,13 +41,15 @@ verified:
     at: 2026-11-10T00:32:33Z
   - by: human:spencer
     at: 2026-11-10T04:41:33Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
     body: 476a314b5ff041e8
   verified:
     by: human:spencer
-    at: 2026-11-10T04:41:33Z
-    content: 07c4118d9e92b833
+    at: 2026-12-02T00:23:24Z
+    content: 3fe58b1c3cfa7d98
 ---
 
 # The plugin declares one catalog, effected, and pins only the Effect family by include pattern

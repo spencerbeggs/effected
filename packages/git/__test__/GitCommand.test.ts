@@ -942,6 +942,78 @@ describe("GitCommand", () => {
 			]);
 		});
 
+		it("commit spells sign as --gpg-sign or --no-gpg-sign before -m, and passes neither when left out", () => {
+			assertGitCommand(GitCommand.commit("msg", false, false, false, undefined, true), [
+				"commit",
+				"--gpg-sign",
+				"-m",
+				"msg",
+			]);
+			assertGitCommand(GitCommand.commit("msg", false, false, false, undefined, false), [
+				"commit",
+				"--no-gpg-sign",
+				"-m",
+				"msg",
+			]);
+			assertGitCommand(GitCommand.commit("msg", false, false, false, undefined, undefined), ["commit", "-m", "msg"]);
+		});
+
+		it("configListWithScope pins --includes beside --show-scope -z", () => {
+			assertGitCommand(GitCommand.configListWithScope(), ["config", "--list", "--includes", "--show-scope", "-z"]);
+		});
+
+		it("unmergedFiles lists the index's unmerged stages NUL-terminated with root-relative paths", () => {
+			assertGitCommand(GitCommand.unmergedFiles(), ["ls-files", "--unmerged", "-z", "--full-name", "--", ":/"]);
+		});
+
+		it("intentToAdd and workTreePatch keep the index whole and render excludes as root-relative globs", () => {
+			const excludes = [":(exclude,top,glob)**/index.md", ":(exclude,top,glob)docs"];
+			assertGitCommand(GitCommand.intentToAdd(), ["-c", "core.splitIndex=false", "add", "--intent-to-add", "--", ":/"]);
+			assertGitCommand(GitCommand.intentToAdd(["**/index.md", "docs"]), [
+				"-c",
+				"core.splitIndex=false",
+				"add",
+				"--intent-to-add",
+				"--",
+				":/",
+				...excludes,
+			]);
+			assertGitCommand(GitCommand.workTreePatch("HEAD", ["**/index.md", "docs"]), [
+				"-c",
+				"core.splitIndex=false",
+				"diff",
+				"--binary",
+				"--full-index",
+				"-U3",
+				"--no-color",
+				"--no-ext-diff",
+				"--no-textconv",
+				"--src-prefix=a/",
+				"--dst-prefix=b/",
+				"--no-relative",
+				"--find-renames",
+				"--submodule=short",
+				"HEAD",
+				"--",
+				":/",
+				...excludes,
+			]);
+		});
+
+		it.effect("apply pins --whitespace=nowarn, adds --3way and --index on request, and feeds the patch as bytes", () =>
+			Effect.gen(function* () {
+				const patch = Uint8Array.from([0x64, 0xe9, 0x0a]);
+				const invocation = GitCommand.apply(patch, true, true);
+				assert.deepStrictEqual(invocation.command.args, ["apply", "--whitespace=nowarn", "--3way", "--index"]);
+				assert.deepStrictEqual(GitCommand.apply("x").command.args, ["apply", "--whitespace=nowarn"]);
+				const stdin = invocation.command.options.stdin;
+				assert.isTrue(Stream.isStream(stdin));
+				if (!Stream.isStream(stdin)) return;
+				const chunks = yield* Stream.runCollect(stdin as Stream.Stream<Uint8Array>);
+				assert.deepStrictEqual(chunks, [patch]);
+			}),
+		);
+
 		it("push composes force/lease/tags/upstream flags before remote and refspec", () => {
 			assertGitCommand(GitCommand.push("origin"), ["push", "origin"]);
 			assertGitCommand(GitCommand.push("origin", "main:main", false, true, true, true), [
@@ -955,8 +1027,25 @@ describe("GitCommand", () => {
 			assertGitCommand(GitCommand.push("origin", "main", true), ["push", "--force", "origin", "main"]);
 		});
 
-		it("pull composes --rebase and --ff-only before remote and ref", () => {
-			assertGitCommand(GitCommand.pull("origin"), ["pull", "origin"]);
+		it("pull always spells --rebase or a pull.rebase=false config pair, then --ff-only, before remote and ref", () => {
+			// A merge rides command-line config, not --no-rebase, which would downgrade a configured pull.ff=only.
+			assertGitCommand(GitCommand.pull("origin"), ["-c", "pull.rebase=false", "pull", "origin"]);
+			// The current branch's own setting is read first, so a merge pins it too.
+			assertGitCommand(GitCommand.pull("origin", undefined, false, false, undefined, "feat/x"), [
+				"-c",
+				"pull.rebase=false",
+				"-c",
+				"branch.feat/x.rebase=false",
+				"pull",
+				"origin",
+			]);
+			// A branch name holding `=` cannot be spelled as -c; it is left out.
+			assertGitCommand(GitCommand.pull("origin", undefined, false, false, undefined, "a=b"), [
+				"-c",
+				"pull.rebase=false",
+				"pull",
+				"origin",
+			]);
 			assertGitCommand(GitCommand.pull("origin", "main", true, true), [
 				"pull",
 				"--rebase",
@@ -1144,13 +1233,15 @@ describe("GitCommand", () => {
 				"main",
 			]);
 			assertGitCommand(GitCommand.pull("origin", "main", false, true, false), [
+				"-c",
+				"pull.rebase=false",
 				"pull",
 				"--ff-only",
 				"--no-recurse-submodules",
 				"origin",
 				"main",
 			]);
-			assertGitCommand(GitCommand.pull("origin"), ["pull", "origin"]);
+			assertGitCommand(GitCommand.pull("origin"), ["-c", "pull.rebase=false", "pull", "origin"]);
 		});
 	});
 
@@ -1184,8 +1275,8 @@ describe("GitCommand", () => {
 			);
 			assertGitCommand(
 				GitCommand.pull("https://x-access-token:ghp_secret@github.com/a/r.git", "main"),
-				["pull", "https://x-access-token:ghp_secret@github.com/a/r.git", "main"],
-				["pull", "https://<redacted>@github.com/a/r.git", "main"],
+				["-c", "pull.rebase=false", "pull", "https://x-access-token:ghp_secret@github.com/a/r.git", "main"],
+				["-c", "pull.rebase=false", "pull", "https://<redacted>@github.com/a/r.git", "main"],
 			);
 		});
 		it("fetch masks an embedded userinfo credential in the remote, and only then", () => {

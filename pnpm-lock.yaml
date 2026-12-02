@@ -5,6 +5,9 @@ importers:
 
   .:
     configDependencies:
+      '@okfit/pnpm-plugin-okfit':
+        specifier: 0.1.0
+        version: 0.1.0
       '@savvy-web/pnpm-plugin-silk':
         specifier: 0.57.0
         version: 0.57.0
@@ -20,6 +23,9 @@ importers:
         version: 12.25.1
 
 packages:
+
+  '@okfit/pnpm-plugin-okfit@0.1.0':
+    resolution: {integrity: sha512-fqdqadb4VQNJfbB0DLZRiS3KlXPQh9v5hLbRCZGLnouHQtyx4N9UP7XhVsedHaWiD8CWAm7waCOCEyHRG2FkgA==}
 
   '@pnpm/exe.android-arm64@12.25.1':
     resolution: {integrity: sha512-QHXIyWMsuntq05xq9twYS6upQZS2TYeJIfmBWDFw1Xyi8XQxiaD06DSTWwZYjR38GwOP/dveeMC2jk2Y68IAAg==}
@@ -124,6 +130,8 @@ packages:
     hasBin: true
 
 snapshots:
+
+  '@okfit/pnpm-plugin-okfit@0.1.0': {}
 
   '@pnpm/exe.android-arm64@12.25.1':
     optional: true
@@ -262,6 +270,10 @@ catalogs:
     react:
       specifier: ^19.3.0
       version: 19.3.1
+  okfit:
+    '@okfit/plugin':
+      specifier: ^0.6.3
+      version: 0.6.3
   rspress:
     '@rspress/core':
       specifier: ^2.1.5
@@ -290,6 +302,10 @@ catalogs:
     rspress-plugin-mermaid:
       specifier: ^2.0.0
       version: 2.0.0
+  silk:
+    '@savvy-web/silk':
+      specifier: ^5.1.13
+      version: 5.1.13
   vitest-agent:
     '@vitest-agent/plugin':
       specifier: ^6.3.2
@@ -329,7 +345,7 @@ overrides:
   '@effected/*>@effect/sql-sqlite-wasm': 4.1.7
   '@effected/*>@effect/vitest': 4.1.7
 
-pnpmfileChecksum: sha256-jR9P8KiaPNgJdF0orXnDBFj6KuZ5m63alR3pYjwRVdY=
+pnpmfileChecksum: sha256-y4NT9I2Pb5Jxhwoo2ZM2p/gxdN+Go4bKukEGpRdnrJ0=
 
 importers:
 
@@ -348,10 +364,10 @@ importers:
         specifier: link:packages/workspaces
         version: link:packages/workspaces
       '@okfit/plugin':
-        specifier: ^0.6.3
+        specifier: catalog:okfit
         version: 0.6.3(@effected/memfs@0.30.1(effect@4.1.7))(@types/react@19.3.3)(redis@6.4.0)
       '@savvy-web/silk':
-        specifier: ^5.1.13
+        specifier: catalog:silk
         version: 5.1.13(@changesets/cli@3.1.0)(@commitlint/cli@21.3.0(conventional-commits-parser@7.1.4)(typescript@7.1.0-beta))(@commitlint/config-conventional@21.3.0)(@types/bun@1.4.5)(@types/node@26.6.11)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/expect@5.1.2)(husky@9.1.7)(lint-staged@17.6.3)(markdownlint-cli2-formatter-codequality@0.0.8(markdownlint-cli2@0.24.2(supports-color@8.1.1)))(markdownlint-cli2@0.24.2(supports-color@8.1.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(redis@6.4.0)(tsx@4.23.15)(turbo@2.11.13)(typescript@7.1.0-beta)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.2)
       '@vitest-agent/plugin':
         specifier: catalog:vitest-agent

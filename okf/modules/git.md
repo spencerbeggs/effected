@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T22:38:32Z
+  at: 2026-12-02T01:44:59Z
 x-okfit-integrity:
   generated:
-    body: fdb279b8a9ae439f
+    body: 4e7761ff3ff71e81
 ---
 
 # git
@@ -387,8 +387,7 @@ Not covered, and said so in the TSDoc: it is not a sandbox; a driver the
 caller's own config defines (git-lfs) still runs on files the repository's
 attributes assign to it; `credential.helper`, `url.<base>.insteadOf` and
 `pushInsteadOf`, `remote.<name>.url`/`pushurl`, `http.*`, `remote.<name>.vcs`,
-merge drivers, `core.editor`/`sequence.editor` and textconv on a write are left
-alone; `core.sshCommand` and `ssh.variant` are read by the service itself to
+and `core.editor`/`sequence.editor` are left alone; `core.sshCommand` and `ssh.variant` are read by the service itself to
 build its `GIT_SSH_COMMAND` pin, so a repository-set ssh command runs (in batch
 mode) on an ssh remote unless the caller sets `GIT_SSH_COMMAND`; the
 configuration of a submodule a write recurses into (`submoduleUpdate`,
@@ -651,6 +650,213 @@ attempt, and when both attempts fail the plain fetch's error surfaces.
 `configSet` writes repository-local, always, and offers no scope; its
 guard on `key`, `value` and `file` is [a recorded
 limitation](../limitations/git-config-set-refuses-dash-leading-values.md).
+
+`configListWithScope(cwd)` is the read for the user's own settings: `git
+config --list --includes --show-scope -z` (the `GitCommand` static
+untrusted-mode discovery already ran, `--includes` now pinned), answered as
+`ScopedConfigEntry` values whose `scope` is the `ConfigEntryScope` literal
+union (`system`, `global`, `local`, `worktree`, `command`; any other token
+fails typed rather than being guessed). It carries no origin. A scoped
+`configGet`/`configList` cannot replace it: git turns includes off under a
+scope flag, so a key in a file the global config `[include]`s or
+`[includeIf]`s is missing there, while here an included entry reports the
+including file's scope (probed, git 2.56). `-c` pairs and `GIT_CONFIG_COUNT`
+entries, run-option `config` and untrusted mode's own pins among them, read
+`command`; `includeIf "gitdir:"` is false when `cwd` is in no repository
+(config.c `include_by_path` returns 0 with no gitdir). Tests point the user
+scope at a file with `GitFixture.runOptionsWith({ globalConfig })` and
+`GitFixture.git(cwd, args, { globalConfig })`, the one fixture pin a test may
+replace.
+
+Pinning a signing program under untrusted mode takes every program key:
+gpg-interface.c treats `gpg.program` and `gpg.openpgp.program` as one
+setting, last read wins, and the mode's `-c` pins (read after run-option
+`GIT_CONFIG_COUNT` entries) put each key the repository sets back to the
+caller's value for that same key, else git's default. Passing only
+`gpg.program` against a repository's `gpg.openpgp.program` signs with the
+default `gpg` (probed; pinned in `GitPatch.int.test.ts`).
+
+**Untrusted mode is deny-by-default.** Its first layer holds the
+repository's own config (local and worktree scope) to an allow-list,
+`ALLOWED_KEYS` in `src/internal/allowList.ts`, before any spawn: what `git
+init`, `clone`, `clone --sparse`, `sparse-checkout`, `submodule add`/`init`
+and a branch's upstream write (`core.repositoryformatversion`, `filemode`,
+`bare`, `logallrefupdates`, `ignorecase`, `precomposeunicode`, `symlinks`;
+`core.worktree`, vetted by the work-tree check; `core.sparseCheckout` and
+`sparseCheckoutCone`; `extensions.objectFormat`, `refStorage`,
+`worktreeConfig`, never `partialClone`; `remote.<n>.url`/`pushurl`/`fetch`;
+`branch.<b>.remote`/`merge`/`rebase`; `submodule.active` and
+`submodule.<n>.url`/`active`/`update`/`branch`; `user.name`/`email`), and
+the keys the owner admitted for ordinary checkouts: `core.autocrlf`, `core.eol`, `core.safecrlf`;
+`index.sparse` (written by `sparse-checkout disable` into `config.worktree`, so without it an
+un-sparsed checkout was refused for good) and `index.version`; `init.defaultBranch`, `pull.ff`,
+`commit.gpgSign`, `tag.gpgSign` (okfit round 4); `branch.<b>.github-pr-owner-number`;
+`core.hooksPath`, which the mode pins to `/dev/null` on every spawn;
+`remote.<n>.tagOpt` (only `--no-tags`/`--tags`), `prune`, `pruneTags`;
+`pull.rebase` (not interactive); `branch.<b>.vscode-merge-base`;
+`lfs.repositoryformatversion`; and `filter.lfs.clean`/`smudge`/`process`/`required`
+with exactly git-lfs's own values (`git-lfs clean -- %f`,
+`git-lfs smudge -- %f`, `git-lfs filter-process`, `true`). `REFUSED_VALUES`
+refuses an allowed key for a value that names a program, a local repository
+or a helper: a repository remote or submodule address must be a NETWORK one
+(`https`/`http`/`ssh`/`git` or scp-like; a local path or `file://` is
+refused, the owner's ruling, since a push there runs that repository's
+hooks), an `update = !cmd`, an interactive `rebase` or `pull.rebase`, a
+`tagOpt` git does not read, an lfs filter value that is not git-lfs's own.
+Anything else fails `GitCommandError` `kind: "refused"`,
+`reason: "repository-config"`, the keys sorted in `keys`, never a value. It
+subsumes the earlier include refusal (an include directive is off the list).
+A checkout cloned from a local path names a local `remote.origin.url` and is
+refused: the documented migration is a network `remote.origin.url` for a
+fixture, pins alone (below) for a repository that is the caller's to read,
+or no untrusted mode for a checkout that is yours. No hidden switch turns the
+first layer off (an earlier
+`Context.Reference` switch was removed: a string key is forgeable). The
+suites that show the second layer against real git replace
+`src/internal/allowList.ts` through `vi.mock`
+(`__test__/allowListSeam.ts`); a module mock applies only in a fresh
+process, so `@effected/git` joined `NEEDS_FRESH_PROCESS` in
+`lib/scripts/test-tiers.ts`. The second layer gained
+`GIT_NO_LAZY_FETCH=1` and `GIT_PROTOCOL_FROM_USER=0` (a local remote under
+the mode needs the user's `protocol.file.allow=always` or
+`GIT_ALLOW_PROTOCOL`), every repository `alias.<name>` emptied, protocol
+policies put back to the user's or git's defaults, the credential helper
+list reset to the user's own helpers, and `core.alternateRefsCommand`
+pinned on every spawn. Each of those is shown against real git with the
+first layer mocked out and a positive control. The push check always asks
+git first (`GitCommand.remotePushUrls`, `remote get-url --push --all`), so a
+remote named `host:repo.git` resolves as that remote; only when git knows
+no such remote is a bare name (no `/`, no `:`) refused and anything else
+treated as the caller's address.
+
+**`repositoryConfig: "pin"` relaxes only the first layer.** okfit reads its
+consumer's own repository under the mode, and ordinary checkouts fail the
+allow-list (`commit.template`, a VS Code `branch.<b>.github-pr-owner-number`,
+a tool's own section), so `untrusted: { repositoryConfig: "pin" }`
+(`GitUntrustedOptions`, combinable with `reuse: "scope"`, accepted by
+`layerRunOptions`) swaps `refusedRepositoryKeys` for
+`pinRefusedRepositoryKeys`: it refuses only `include.*`, `includeif.*` and
+`core.sshCommand` in local or worktree scope, the keys no pin can reach, with
+the same `repository-config` error. Everything else of the mode stays. Unknown
+keys pass, so a program key git adds later is uncovered until the inventory
+names it: that is why `"refuse"` stays the default and okfit keeps it for
+mounted checkouts. `mergeRunOptions` keeps `pin` only while every scope that
+turns the mode on asks for it, so a nested scope never relaxes the first layer
+(`GitUntrustedPin.int.test.ts` carries okfit's fixture and the controls).
+
+Why includes in particular are refused: the overrides are computed from
+what git lists for `cwd`, and a conditional include can resolve differently
+in another context (a `gitdir:**/worktrees/**` that matches only in the
+worktree `worktreeAdd` creates, an `onbranch:` that matches after a
+checkout), so overrides computed once cannot be trusted to hold. Includes in
+global or system config and a caller's own `-c include.path` stay allowed.
+
+Config-defined hooks (`hook.<name>.command` + `hook.<name>.event`) run
+whatever `core.hooksPath` says (hook.c), so the mode pins
+`hook.<name>.enabled=false` for every friendly name the repository's config
+gives a command or an event, and puts a repository's `hook.<name>.enabled`
+or event-wide `hook.<event>.enabled` back to the user's value when the user
+set one. A user hook the repository does not touch still runs; one it
+extends (a command or event added to the user's name) is disabled. The
+fixed pins gained `maintenance.auto=false` and `gc.auto=0` (auto maintenance
+after `commit`, `fetch` or `pull` ran `gc --auto`, whose cruft repack runs
+`gc.recentObjectsHook`), and `core.editor=:` and `sequence.editor=:`.
+`GitCommand.pull` now always spells how a pull integrates, `--rebase` or
+`-c pull.rebase=false`, so `pull.rebase` (`interactive` included) never
+decides, mode or not. The merge is command-line config, not `--no-rebase`,
+because git downgrades a configured `pull.ff=only` to `--ff` whenever
+`--rebase` or `--no-rebase` is on the command line (builtin/pull.c). Under the mode, `push` reads the scoped listing
+and refuses (`reason: "repository-local-remote"`) a destination the
+repository chose that is a local path or `file://` URL, worked out as
+remote.c does (`pushurl` else `url`, `pushInsteadOf` then `insteadOf`,
+longest prefix): git clears the command-line config for a local
+transport's child, so no pin reaches the receiving repository's hooks. A
+caller-passed local path still pushes, and fetch, ls-remote and clone from
+a hostile local repository were probed to run nothing of it, so they are
+not refused (the kit's own fixtures clone from local remotes). Chosen over
+pinning `protocol.file.allow=never` because an inherited
+`GIT_ALLOW_PROTOCOL` beats every `protocol.<name>.allow`, and because that
+pin would also break the safe local fetches.
+
+The inventory of every key git runs as a program (from git-config(1),
+`Documentation/config/*.adoc` at git 2.56) lives in
+`packages/git/__test__/untrustedInventory.ts` with a disposition each:
+pinned (fixed: `core.fsmonitor`, `core.hooksPath`, `core.editor`,
+`sequence.editor`, `maintenance.auto`, `gc.auto`, `log.showSignature`,
+`protocol.ext/fd.allow`, `submodule.recurse`; when set: `hook.<name>.*`,
+`filter.<d>.clean/smudge/process`, `merge.<d>.driver`, the five gpg keys,
+`core.alternateRefsCommand`, `submodule.<n>.update`; by environment:
+`core.gitProxy`, `core.askPass`; by flag: `remote.<n>.uploadpack` and
+`receivepack`), refused (`include.*`, `includeIf.*`; the push-target keys),
+unreachable (`gc.recentObjectsHook`, `maintenance.*`, `core.pager`,
+`pager.*`, `diff.external`, diff drivers' `command`/`textconv`, `alias.*`,
+`interactive.diffFilter`, `trailer.*.cmd`, `difftool.*`, `mergetool.*`,
+`man.*`, `browser.*`, `guitool.*`, `uploadpack.packObjectsHook`) or left
+(`credential.helper`, `core.sshCommand`, `remote.<n>.vcs`).
+`__test__/GitUntrustedInventory.test.ts` fails when a documented program key
+has no disposition, or when an inventoried argv or fixed pin is missing from
+a member's spawn over a hostile listing.
+
+A repository-defined `merge.<name>.driver` is pinned under the mode (both
+sets) to the user's value for that key, else to `MERGE_DRIVER_NEUTRAL`,
+`git merge-file --marker-size=%L -L %X -L %S -L %Y %A %O %B`. A driver name
+the repository defines shadows git's built-in drivers (merge-ll.c
+`find_ll_merge_driver` searches user drivers first) and no config removes
+one, so the command is replaced: git's own text merge, with the built-in
+driver's labels and marker size, exiting non-zero on a conflict as an
+external driver must. `gpg.ssh.defaultKeyCommand` joined the signing pins,
+neutral `false`. Pinned in `GitUntrustedConfig.int.test.ts` with controls:
+the include refusals (unconditional, worktree `gitdir:`, `onbranch:`, a
+worktree-scope `includeIf`), configured hooks, maintenance, the editor and
+the pull flag, the push refusal, the
+merge pin under `apply --3way`, `pull` and `stashPop`, a clean merge staying
+clean, a user-scope driver still running, and the key command. The untrusted
+TSDoc lists the overridden program families and the members that can still
+run a repository-named program: the network members through
+`credential.helper`, `core.sshCommand` or a `remote.<name>.vcs` helper, and
+`add` of a gitlink and the recursing writes through a nested repository's
+own programs.
+
+`commit`'s `sign` option decides signing over the repository's config:
+`true` is `--gpg-sign`, `false` is `--no-gpg-sign`, left out passes
+neither. A signature git could not make fails `SigningFailedError` (no
+commit written), apart from every other commit failure; see the
+`"commit"` and `"commitSigned"` rows of [the classification
+decision](../decisions/git-classification-happens-once.md) for why an
+ssh-keygen failure is only read as one under `sign: true`.
+
+Replaying working-tree edits into another checkout is two members. The
+read-tier `workTreePatch(cwd, ref, { exclude })` answers `git diff
+--binary --full-index` of the whole work tree against `ref` as a
+`Uint8Array`, untracked non-ignored files included, every format flag
+pinned against `diff.*` config, excludes rendered as
+`:(exclude,top,glob)<pattern>`. An untracked file enters a diff only
+through an intent-to-add entry, which writes the index, so the member
+copies the index (`--git-path index`) into a scoped temporary directory
+and points `GIT_INDEX_FILE` at the copy for its `add --intent-to-add`
+and `diff` spawns: the real index is only read and stays byte-identical
+(an integration test compares its bytes, with a control that runs the
+intent-to-add step on the real index and sees them change). The copy
+keeps the real index's mtime: git compares the content of a "racily
+clean" entry (one as new as the index file) instead of trusting its stat
+data, and a copy stamped at copy time would hide a same-size edit made in
+the second the index was written. Two writes
+were probed and closed or accepted: a split index makes git write a new
+`sharedindex.<oid>` into the repository directory, closed by `-c
+core.splitIndex=false` on both spawns; and git writes the empty blob
+(`e69de29b…`) that every intent-to-add entry names, once, when it is
+missing, which is accepted and documented. Collecting a patch as text
+would replace a non-UTF-8 file's bytes, so `runCollected` has a bytes
+mode (`Collected.bytes`) the member alone uses. An index with unmerged
+stages (read from the copy with `ls-files --unmerged -z`, so a conflict
+from `stash pop` or `apply --3way` counts, not only an operation's
+markers) fails `UnmergedPathsError` with the paths, since the conflict
+markers would ship as hunks; an untracked nested repository travels as a
+gitlink, a documented caveat a test pins. The mutating `apply(cwd,
+patch, { threeWay, index })` feeds the patch on stdin with
+`--whitespace=nowarn` pinned, and fails `PatchDoesNotApplyError`
+(nothing written) or, under `threeWay`, `ApplyConflictError` with the
+conflicted paths (everything written, markers included).
 
 `commitsThatAdd(cwd, paths, options?)` is the option-gated member: a read
 by default, mutating only with `deepen`. It answers, per path and aligned

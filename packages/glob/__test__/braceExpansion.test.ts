@@ -104,6 +104,11 @@ describe("braceExpansion", () => {
 		assert.deepStrictEqual(expand("{01..03}"), ["01", "02", "03"]);
 	});
 
+	it("pads from the endpoints alone, as Bash does: a padded increment pads nothing", () => {
+		assert.deepStrictEqual(expand("{1..10..02}"), ["1", "3", "5", "7", "9"]);
+		assert.deepStrictEqual(expand("{01..05..2}"), ["01", "03", "05"]);
+	});
+
 	it("expands stepped sequences", () => {
 		assert.deepStrictEqual(expand("{1..10..3}"), ["1", "4", "7", "10"]);
 	});

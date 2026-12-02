@@ -83,10 +83,16 @@ export const validateLists = (input: {
  * @remarks
  * Measured, as the build list is: with file isolation off, the fast tier failed in exactly these two. cli-kit's UI
  * tests assert that Ink is not loaded until a screen needs it, which is only true of a process that has not loaded
- * it for an earlier file; the bundler's tests hold module state the same way. To measure it again, run the fast
- * tier with `--no-isolate` and read what fails.
+ * it for an earlier file; the bundler's tests hold module state the same way. git's untrusted-mode suites replace
+ * the allow-list module with `vi.mock` (`packages/git/__test__/allowListSeam.ts`) so the second layer can be shown
+ * against real git with no switch in production code, and a module mock applies only in a process that has not loaded
+ * the real module for an earlier file. To measure it again, run the fast tier with `--no-isolate` and read what fails.
  */
-export const NEEDS_FRESH_PROCESS: ReadonlySet<string> = new Set(["@effected/bundler", "@effected/cli-kit"]);
+export const NEEDS_FRESH_PROCESS: ReadonlySet<string> = new Set([
+	"@effected/bundler",
+	"@effected/cli-kit",
+	"@effected/git",
+]);
 
 /**
  * Whether each of `project`'s test files gets a process of its own under `tier`.

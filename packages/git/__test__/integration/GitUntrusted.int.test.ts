@@ -16,8 +16,13 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
+import { vi } from "vitest";
 import type { GitShape } from "../../src/Git.js";
 import { Git } from "../../src/Git.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original(), { always: true }),
+);
 
 // No GIT_ALLOW_PROTOCOL: it would override the protocol.<name>.allow config
 // the ext:: vector depends on.
@@ -30,9 +35,15 @@ const SUITE_ENV = {
 	GIT_COMMITTER_EMAIL: "untrusted@example.com",
 } as const;
 
-const TestLayer = Layer.mergeAll(Git.layer, Git.layerRunOptions({ env: SUITE_ENV })).pipe(
-	Layer.provideMerge(NodeServices.layer),
-);
+// The second layer on its own: these suites plant one hostile key per vector, which the first layer (the allow-list)
+// refuses outright; the internal reference switches that layer off so each override is shown against real git. The
+// first layer's own coverage is GitUntrustedInventory.test.ts and integration/GitUntrustedConfig.int.test.ts.
+// protocol.file.allow=always is the user's own allowance of the local transport, which untrusted mode's
+// GIT_PROTOCOL_FROM_USER=0 otherwise refuses.
+const TestLayer = Layer.mergeAll(
+	Git.layer,
+	Git.layerRunOptions({ env: SUITE_ENV, config: { "protocol.file.allow": "always" } }),
+).pipe(Layer.provideMerge(NodeServices.layer));
 
 /** Runs `f` once under the mode and once without, reporting whether each run left the marker. */
 const twice = <A, E>(marker: string, f: (git: GitShape) => Effect.Effect<A, E>, before: () => void = () => {}) =>

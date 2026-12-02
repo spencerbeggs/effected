@@ -38,7 +38,20 @@ import { Context } from "effect";
 export interface GitRunOptions {
 	/** Extra environment variables for each spawn. */
 	readonly env?: Readonly<Record<string, string>>;
-	/** Extra `-c`-style config entries, passed through the environment. */
+	/**
+	 * Extra `-c`-style config entries, passed through the environment.
+	 *
+	 * @remarks
+	 * **Pinning a signing program takes every key that names one.** git keeps whichever of `gpg.program` and
+	 * `gpg.openpgp.program` it reads last for the openpgp format (gpg-interface.c treats the two as one setting), and
+	 * reads `gpg.x509.program` and `gpg.ssh.program` for the other formats. An entry here is read after every config
+	 * file, so outside untrusted mode it wins over the repository's. Under the mode it does not on its own: the mode
+	 * pins, as `-c` pairs read after these entries, each signing key the repository's config sets to the value your
+	 * config gives it, else git's default, so a repository that sets `gpg.openpgp.program` while you pass only
+	 * `gpg.program` signs with git's default `gpg`, not yours (probed, git 2.56). Pass `gpg.program`,
+	 * `gpg.openpgp.program`, `gpg.x509.program` and `gpg.ssh.program` together to pin signing whatever the
+	 * repository sets.
+	 */
 	readonly config?: Readonly<Record<string, string>>;
 	/** Replaces the per-run timeout. */
 	readonly timeout?: Duration.Input;
@@ -114,8 +127,8 @@ export interface GitRunOptions {
 	 *   `--receive-pack` (`push`) flag, because git keeps the first value it
 	 *   reads and no `-c` can replace it. A local remote runs `uploadpack`
 	 *   through the shell, on this machine;
-	 * - a `core.alternateRefsCommand` the repository sets: your value, or
-	 *   `true`. git runs it through the shell on a fetch whenever the
+	 * - `core.alternateRefsCommand`, on every spawn whether or not the
+	 *   repository sets it: your value, or `true`. git runs it through the shell on a fetch whenever the
 	 *   repository has an alternates file (`objects/info/alternates`, also
 	 *   the repository's to write), to list the alternate's tips; `true` lists
 	 *   none, so the fetch only stops using the alternate's objects as a
@@ -190,21 +203,204 @@ export interface GitRunOptions {
 	 * while the other diff and log members print no patch, so `diff.external`
 	 * and a diff driver's `textconv` or `command` never run.
 	 *
+	 * **First layer: the repository's own config is held to an allow-list.**
+	 * Before any spawn, the mode reads the configuration with scopes, and if
+	 * the repository's own config (local or worktree scope) holds any key
+	 * outside the list below, or an allowed key with a refused value, the
+	 * member fails: a `GitCommandError` with `kind: "refused"`,
+	 * `reason: "repository-config"` and the offending keys, sorted, in `keys`
+	 * (never a value; a credential in a key's subsection, as in
+	 * `url.https://user:token@host/.insteadOf`, is masked there and in the
+	 * message). An include directive is outside the list, so an
+	 * `[include]` or a conditional `[includeIf]` that would only match in a
+	 * worktree or on another branch is refused while it is still inert. The
+	 * list is what git writes for an ordinary checkout, matched case-insensitively
+	 * on section and name, with any subsection:
+	 *
+	 * - `core.repositoryformatversion`, `core.filemode`, `core.bare`,
+	 *   `core.logallrefupdates`, `core.ignorecase`, `core.precomposeunicode`,
+	 *   `core.symlinks`: `git init` writes them.
+	 * - `core.worktree`: git writes it into a submodule's gitdir; the
+	 *   work-tree check above vets where it points.
+	 * - `core.sparseCheckout`, `core.sparseCheckoutCone`: `clone --sparse` and
+	 *   `sparse-checkout` write them.
+	 * - `core.autocrlf`, `core.eol`, `core.safecrlf`: line-ending conversion and
+	 *   its checks, values git interprets, never a program.
+	 * - `index.sparse`, `index.version`: `sparse-checkout disable` writes the
+	 *   first into `config.worktree`; the second is a format number.
+	 * - `init.defaultBranch`, `pull.ff`, `commit.gpgSign`, `tag.gpgSign`: data
+	 *   and switches (the signing program itself is pinned to yours).
+	 * - `core.hooksPath`: the mode pins it to `/dev/null` on every spawn, so the
+	 *   repository's value never applies (a hooks manager often sets one).
+	 * - `extensions.objectFormat`, `extensions.refStorage`,
+	 *   `extensions.worktreeConfig`: `init --object-format`,
+	 *   `init --ref-format` and `sparse-checkout` write them. Never
+	 *   `extensions.partialClone`, so a partial clone is refused.
+	 * - `remote.<name>.url`, `pushurl` and `fetch`: `clone` and `remote add`
+	 *   write them. An address must be a network one, an `https`, `http`,
+	 *   `ssh` or `git` URL or an scp-like address: a local path, a `file://`
+	 *   URL, a `<helper>::` address or any other scheme is refused (a push to a
+	 *   local repository runs its hooks under its own config; a helper scheme
+	 *   runs a program). An address you pass to a member is yours and is never
+	 *   held to this.
+	 * - `remote.<name>.tagOpt` (only `--no-tags` or `--tags`, the two values git
+	 *   reads), `remote.<name>.prune` and `pruneTags`: `clone --no-tags` writes
+	 *   the first, the others are booleans a fetch reads.
+	 * - `branch.<name>.remote`, `merge` and `rebase`: `clone` and
+	 *   `push --set-upstream` write the first two; `rebase` is refused when
+	 *   interactive (`interactive` or `i`), which opens an editor.
+	 * - `branch.<name>.vscode-merge-base` and `github-pr-owner-number`: VS Code
+	 *   and its GitHub Pull Requests extension record the branch a feature
+	 *   branch started from and the pull request it tracks, data only.
+	 * - `pull.rebase`: a person's choice of how a pull integrates, refused when
+	 *   interactive; `Git.pull` spells its own flag anyway.
+	 * - `submodule.active`, `submodule.<name>.url`, `active`, `update` and
+	 *   `branch`: `clone --recurse-submodules`, `submodule add` and `init`
+	 *   write them; an address follows the remote rule, and `update` is
+	 *   refused when it is `!command`.
+	 * - `lfs.repositoryformatversion`, and `filter.lfs.clean`, `smudge`,
+	 *   `process` and `required` with exactly git-lfs's own values
+	 *   (`git-lfs clean -- %f`, `git-lfs smudge -- %f`, `git-lfs filter-process`,
+	 *   `true`, as `git lfs install --local` writes them): any other value is
+	 *   refused, and the second layer empties a filter only the repository
+	 *   defines anyway (define git-lfs in your own config to keep it working
+	 *   under the mode).
+	 * - `user.name`, `user.email`.
+	 *
+	 * A checkout with anything else (a signing key, a hook, a driver, a
+	 * partial clone, a local remote) is refused. A checkout cloned from a
+	 * local path names a local `remote.origin.url` and is refused too: point
+	 * it at a network address, or run without the mode where it is yours. Read the refused keys from the
+	 * error's `keys`; if the checkout is yours and trusted, run the member
+	 * without untrusted mode. The list grows only by a key git itself writes
+	 * for a checkout a caller may meet, whose value can name no program, path
+	 * git executes or helper transport (or with a value rule that refuses the
+	 * values that can). Your own global and system config, and run-option
+	 * `config`, are never held to it.
+	 *
+	 * **Pins alone, for a repository that is yours to read.** The allow-list
+	 * refuses most real checkouts: a commit template, an editor extension's
+	 * branch notes, a tool's own section. For the repository a tool runs in,
+	 * `untrusted: { repositoryConfig: "pin" }` (with or without
+	 * `reuse: "scope"`) drops the allow-list and keeps everything else: the
+	 * work-tree check, the environment, every pin below, and the push
+	 * refusal. It refuses, with the same `GitCommandError` (`kind: "refused"`,
+	 * `reason: "repository-config"`, `keys`), only what no pin reaches: an
+	 * include directive in local or worktree scope (`include.path`,
+	 * `includeIf.<condition>.path`, refused because the listing is read in one
+	 * context and git may resolve the condition in another, a new worktree or
+	 * another branch, where its programs were never pinned) and
+	 * `core.sshCommand`. A key the inventory below does not name is left
+	 * alone rather than refused, so a program key git adds later is not
+	 * covered until the inventory is: keep `"refuse"`, the default, for a
+	 * checkout a tool fetched or mounted. A nested scope never relaxes the
+	 * first layer: `"pin"` holds only while every scope that turns the mode
+	 * on asks for it, and a nested `true` restores the allow-list.
+	 *
+	 * **Second layer: the overrides.** Everything below still applies, for
+	 * what reaches git outside the listed config (a legacy `remotes/` file, a
+	 * bare repository in the work tree, your own settings) and as defence in
+	 * depth. Only `repositoryConfig: "pin"` relaxes the first layer: the package's own tests
+	 * show the second layer on its own by replacing the allow-list module
+	 * with a test-runner module mock, which ships nothing.
+	 *
+	 * **Pushing to a local repository the checkout names is refused.** A push
+	 * runs the receiving repository's hooks, and over a local path git starts
+	 * that repository's `receive-pack` with none of the mode's pins. So `push`
+	 * first asks git whether its `remote` argument names a remote
+	 * (`git remote get-url --push --all`, which reads the remote's config,
+	 * legacy `remotes/` and `branches/` files and every rewrite, whatever the
+	 * name holds, `host:repo.git` included), and fails before it spawns,
+	 * `kind: "refused"`, `reason: "repository-local-remote"`, when any
+	 * destination is a local path or a `file://` URL. When git knows no such
+	 * remote, a bare name (no `/`, no `:`) is refused, since git would push to
+	 * a path of that name in the work tree; anything else is an address you
+	 * passed, and still pushes unless a rewrite the repository defines
+	 * redirects it to a local repository. A
+	 * fetch from a local remote runs nothing of the other repository's
+	 * (probed: no hook or program of a hostile bare repository runs on
+	 * `fetch`, `lsRemote` or `clone`).
+	 *
+	 * **The environment.** Every spawn carries `GIT_NO_LAZY_FETCH=1`, so a
+	 * read of an object a partial clone lacks never fetches it, and
+	 * `GIT_PROTOCOL_FROM_USER=0`, so every transport whose policy is `user`
+	 * is refused: an unknown remote helper and, by git's default, `file`. To
+	 * use a local remote under the mode, allow it in your own config
+	 * (`protocol.file.allow=always`) or in run-option `config`, or name it in
+	 * `GIT_ALLOW_PROTOCOL`.
+	 *
+	 * **Every key git runs as a program, and what the mode does with it.**
+	 * From git-config(1), git 2.56 (the inventory a structural test holds to the
+	 * overrides). Pinned keys go back to the value your own config gives the
+	 * same key, else to the neutral value shown:
+	 *
+	 * - Pinned on every spawn: `core.fsmonitor` (false), `core.hooksPath`
+	 *   (`/dev/null`), `core.editor` and `sequence.editor` (`:`, the shell's
+	 *   no-op), `maintenance.auto` (false) and `gc.auto` (0), `log.showSignature`
+	 *   (false), `protocol.ext.allow` and `protocol.fd.allow` (never),
+	 *   `submodule.recurse` (false), `core.alternateRefsCommand` (yours, else
+	 *   `true`); `GIT_ASKPASS` is empty, which also disables `core.askPass`.
+	 * - Pinned when the repository sets them: `hook.<name>.enabled=false` for
+	 *   each hook the repository's config defines a `command` or `event` for (a
+	 *   configured hook runs whatever `core.hooksPath` says, hook.c), and a
+	 *   repository's `hook.<name>.enabled` or event-wide `hook.<event>.enabled`
+	 *   back to yours; `filter.<d>.clean`, `smudge` and `process` (emptied,
+	 *   `required` false); `merge.<d>.driver` (git's own text merge,
+	 *   `git merge-file`, with the same conflict markers); `gpg.program`,
+	 *   `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` (git's
+	 *   defaults) and `gpg.ssh.defaultKeyCommand` (`false`, which finds no key);
+	 *   `submodule.<name>.update` (a mode,
+	 *   never `!command`); `core.gitProxy` (skipped through an empty
+	 *   `GIT_PROXY_COMMAND`); `remote.<name>.uploadpack` and `receivepack`
+	 *   (git's own program, as a flag); `alias.<name>` (emptied, so a
+	 *   `remote-<helper>` or `lfs` lookup finds no alias); `protocol.allow` and
+	 *   `protocol.<name>.allow` (yours, else git's built-in defaults); and
+	 *   `credential.helper` and `credential.<url>.helper` (reset with an empty
+	 *   value, then your own helpers put back in order).
+	 * - Pinned by the environment: `remote.<name>.vcs` and any unknown helper
+	 *   scheme (`GIT_PROTOCOL_FROM_USER=0`), `extensions.partialClone` and
+	 *   `remote.<name>.promisor` (`GIT_NO_LAZY_FETCH=1`).
+	 * - Refused: `include.path` and `includeIf.<condition>.path` in local or
+	 *   worktree scope; and, for `push`, a repository-chosen `remote.<name>.url`,
+	 *   `pushurl`, `url.<base>.insteadOf` or `pushInsteadOf` that lands on a
+	 *   local repository.
+	 * - Unreachable, because no member makes git read them: `gc.recentObjectsHook`
+	 *   and `maintenance.*` (no maintenance runs under the pins),
+	 *   `fetch.bundleURI` and `bundle.<id>.uri` (probed: a fetch with a helper
+	 *   bundle URI in the repository's config runs nothing), `core.pager`
+	 *   and `pager.<cmd>` (stdout is a pipe), `diff.external` and a diff driver's
+	 *   `command` and `textconv` (the patch members, `diffFile` and
+	 *   `workTreePatch`, pass `--no-ext-diff --no-textconv`; the rest print no
+	 *   patch), `alias.*`, `interactive.diffFilter`, `trailer.<key>.cmd`,
+	 *   `difftool.*`, `mergetool.*`, `man.*`, `browser.*`, `guitool.*`, and
+	 *   `uploadpack.packObjectsHook` (git honours it from protected config only).
+	 * - Left, listed next with the members that reach them: `core.sshCommand`.
+	 *
+	 * **Members that can still run a program the repository names.** With the
+	 * first layer in place, none from the repository's config: every program
+	 * key is off the allow-list. Through the second layer alone, the network
+	 * members can still run a `core.sshCommand` the repository sets (in batch
+	 * mode; your `GIT_SSH_COMMAND` wins), and `add` of a gitlink path and the
+	 * writes that recurse into a submodule because you asked them to
+	 * (`submoduleUpdate`, `submoduleForeach`, a recursing `fetch` or `pull`)
+	 * run the nested repository's own filters and programs, whose config the
+	 * mode never reads.
+	 *
+	 * The list below says why each is left alone.
+	 *
 	 * **What it does not cover.** It is not a sandbox: git still reads the
 	 * repository, and a driver YOUR config defines (git-lfs, typically) still
 	 * runs on the files the repository's attributes assign to it. Left alone,
 	 * because a write or a fetch needs them or no override reaches them:
 	 *
-	 * - `credential.helper`, `url.<base>.insteadOf` and `pushInsteadOf`,
-	 *   `remote.<name>.url` and `pushurl`, `http.*` (a proxy, a cookie file,
+	 * - by the second layer alone (the first refuses each of them in the
+	 *   repository's config, except a network `remote.<name>.url`, which it
+	 *   allows): `url.<base>.insteadOf` and `pushInsteadOf` on a
+	 *   fetch, `remote.<name>.url` on a fetch, `http.*` (a proxy, a cookie file,
 	 *   an extra header), `core.sshCommand` and `ssh.variant` (the service reads
-	 *   both from the repository's config to build its `GIT_SSH_COMMAND` pin,
-	 *   so a repository-set ssh command runs, in batch mode, on an ssh
-	 *   remote; a `GIT_SSH_COMMAND` you set wins over it),
-	 *   `remote.<name>.vcs` (a remote helper the repository names);
-	 * - merge drivers (`merge.<driver>.driver`), `core.editor` and
-	 *   `sequence.editor` (no member opens an editor), `diff.external` and
-	 *   textconv on a write that diffs;
+	 *   both to build its `GIT_SSH_COMMAND` pin, so a repository-set ssh command
+	 *   runs, in batch mode, on an ssh remote; a `GIT_SSH_COMMAND` you set wins
+	 *   over it);
 	 * - the configuration of a submodule a write recurses into because you
 	 *   asked it to (`submoduleUpdate`, `submoduleForeach`, and `fetch` or
 	 *   `pull` passed a recursing `recurseSubmodules`): the mode reads the
@@ -322,21 +518,48 @@ export interface GitRunOptions {
 	 *   }).pipe(Git.withRunOptions({ untrusted: { reuse: "scope" } }));
 	 * ```
 	 */
-	readonly untrusted?: boolean | { readonly reuse: "scope" };
+	readonly untrusted?: boolean | GitUntrustedOptions;
 }
+
+/**
+ * The object form of {@link GitRunOptions.untrusted}: the mode on, with reuse, a relaxed first layer, or both.
+ *
+ * @public
+ */
+export interface GitUntrustedOptions {
+	/** `"scope"`: read the discovery results once per `Git.withRunOptions` scope (see `GitRunOptions.untrusted`). */
+	readonly reuse?: "scope";
+	/**
+	 * What the first layer does with the repository's own config (local and worktree scope). `"refuse"`, the
+	 * default, holds it to the allow-list. `"pin"` drops the allow-list and refuses only the keys the second layer
+	 * cannot neutralise: an include directive (`include.path`, `includeIf.<condition>.path`), whose condition can
+	 * resolve differently in the worktree or on the branch a later command runs on, and `core.sshCommand`, which the
+	 * service reads to build its own ssh pin. Every other key is left to the second layer's pins. For a repository
+	 * that is yours to read but not yours to trust, such as the one a tool runs in; a checkout a tool fetched or
+	 * mounted keeps `"refuse"`.
+	 */
+	readonly repositoryConfig?: "refuse" | "pin";
+}
+
+/** The mode an `untrusted` value selects: off, the allow-list (`refuse`), or pins alone (`pin`). */
+export const untrustedMode = (value: GitRunOptions["untrusted"]): "off" | "refuse" | "pin" => {
+	if (value === true) return "refuse";
+	if (typeof value !== "object" || value === null) return "off";
+	return value.repositoryConfig === "pin" ? "pin" : "refuse";
+};
 
 /** The ambient run options. Internal: read inside the spawn choke point. */
 export const CurrentRunOptions = Context.Reference<GitRunOptions>("@effected/git/GitRunOptions", {
 	defaultValue: () => ({}),
 });
 
-/** Whether an `untrusted` value turns the mode on: `true` or a reuse object. */
-export const isUntrusted = (value: GitRunOptions["untrusted"]): boolean =>
-	value === true || (typeof value === "object" && value !== null);
+/** Whether an `untrusted` value turns the mode on: `true` or an options object. */
+export const isUntrusted = (value: GitRunOptions["untrusted"]): boolean => untrustedMode(value) !== "off";
 
 /**
  * Merges `inner` over `outer`: `env` and `config` key by key, `timeout` inner wins, `unset` the union, `untrusted`
- * sticky and normalised to `true` (the reuse object's cache lives beside the run options, not in them).
+ * sticky and normalised to `true`, or to `{ repositoryConfig: "pin" }` when every scope that turns it on asks for pins
+ * alone (the reuse object's cache lives beside the run options, not in them).
  */
 export const mergeRunOptions = (outer: GitRunOptions, inner: GitRunOptions): GitRunOptions => {
 	const env = outer.env === undefined && inner.env === undefined ? undefined : { ...outer.env, ...inner.env };
@@ -348,14 +571,20 @@ export const mergeRunOptions = (outer: GitRunOptions, inner: GitRunOptions): Git
 			? undefined
 			: [...new Set([...(outer.unset ?? []), ...(inner.unset ?? [])])];
 	// Sticky: a nested `untrusted: false` cannot undo an outer `true`. Reuse is
-	// not merged here: `Git.withRunOptions` carries it as a per-scope cache.
-	const untrusted = isUntrusted(outer.untrusted) || isUntrusted(inner.untrusted);
+	// not merged here: `Git.withRunOptions` carries it as a per-scope cache. A nested scope never relaxes the first
+	// layer either: `pin` holds only when every scope that turns the mode on asks for it.
+	const modes = [untrustedMode(outer.untrusted), untrustedMode(inner.untrusted)];
+	const untrusted: GitRunOptions["untrusted"] = modes.includes("refuse")
+		? true
+		: modes.includes("pin")
+			? { repositoryConfig: "pin" }
+			: undefined;
 	return {
 		...(env === undefined ? {} : { env }),
 		...(config === undefined ? {} : { config }),
 		...(timeout === undefined ? {} : { timeout }),
 		...(unset === undefined ? {} : { unset }),
-		...(untrusted ? { untrusted } : {}),
+		...(untrusted === undefined ? {} : { untrusted }),
 	};
 };
 

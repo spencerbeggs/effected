@@ -79,7 +79,7 @@ const secretUrl = (value: string): GitArg => ({ redact: "url", value });
  * running a custom command, and `Git`'s classification guarantees do not
  * travel with the argv.
  */
-const git = (args: ReadonlyArray<GitArg>, stdin?: string): GitInvocation => {
+const git = (args: ReadonlyArray<GitArg>, stdin?: string | Uint8Array): GitInvocation => {
 	const raw = args.map((arg) => (typeof arg === "string" ? arg : arg.value));
 	const redactedArgs = args.map((arg) =>
 		typeof arg === "string" ? arg : arg.redact === "value" ? REDACTED : redactRemoteText(arg.value),
@@ -91,9 +91,12 @@ const git = (args: ReadonlyArray<GitArg>, stdin?: string): GitInvocation => {
 		command: ChildProcess.make("git", raw, {
 			extendEnv: true,
 			// stdin is baked into the pure command value (check-ignore's --stdin
-			// form): a single UTF-8 chunk, closed when done. Constructors without
+			// form, apply's patch): a single chunk, closed when done, UTF-8 for
+			// text and passed through unchanged for bytes. Constructors without
 			// stdin leave the option unset entirely.
-			...(stdin !== undefined ? { stdin: Stream.make(new TextEncoder().encode(stdin)) } : {}),
+			...(stdin !== undefined
+				? { stdin: Stream.make(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin) }
+				: {}),
 		}),
 		redactedArgs,
 		scrub: (text) => maskSecrets(text, secrets),
@@ -632,17 +635,25 @@ export class GitCommand {
 		git(["merge", "--ff-only", "--no-edit", ref, "--"]);
 
 	/**
-	 * `git config --list --show-scope -z` — every entry of the merged
+	 * `git config --list --includes --show-scope -z` — every entry of the merged
 	 * configuration with the scope it came from (`system`, `global`,
 	 * `local`, `worktree`, `command`), as `<scope>\0<key>\n<value>\0` records.
 	 * Included files report the scope of the file that included them.
 	 *
 	 * @remarks
-	 * The read `Git`'s untrusted-repository mode takes before each spawn, to
-	 * tell what the repository's own configuration set from what the caller's
-	 * did. Every value is printed, so its output must never be logged.
+	 * `--includes` is git's default for a merged read and is spelled anyway, so
+	 * the answer never depends on it: a scope flag (`--global`) turns includes
+	 * off, which is why a scoped read misses a key kept in an `[include]` or
+	 * `[includeIf]` file. `command` is a `-c` pair or a `GIT_CONFIG_COUNT`
+	 * entry. No origin (the file each entry came from) is printed.
+	 *
+	 * The read `Git.configListWithScope` answers, and the one `Git`'s
+	 * untrusted-repository mode takes before each spawn, to tell what the
+	 * repository's own configuration set from what the caller's did. Every value
+	 * is printed, so its output must never be logged.
 	 */
-	static readonly configListWithScope = (): GitInvocation => git(["config", "--list", "--show-scope", "-z"]);
+	static readonly configListWithScope = (): GitInvocation =>
+		git(["config", "--list", "--includes", "--show-scope", "-z"]);
 
 	/**
 	 * `git config --file <file> --null --get-regexp ^submodule\.` — the
@@ -1270,6 +1281,15 @@ export class GitCommand {
 	static readonly remoteUrl = (remote = "origin"): GitInvocation => git(["remote", "get-url", remote]);
 
 	/**
+	 * `git remote get-url --push --all <remote>` — every address a push to the named remote goes to, one per line,
+	 * as git resolves them: its `pushurl` values, else its `url` values, each with `pushInsteadOf` and `insteadOf`
+	 * applied, read from the remote's config or from a legacy `remotes/` or `branches/` file. A name git knows no
+	 * remote for exits 2 with `No such remote`.
+	 */
+	static readonly remotePushUrls = (remote: string): GitInvocation =>
+		git(["remote", "get-url", "--push", "--all", secretUrl(remote)]);
+
+	/**
 	 * `git status --porcelain -z --untracked-files=<mode>` — the porcelain
 	 * (stable, machine-readable) short status of every modified file in the
 	 * working tree, NUL-terminated. `untrackedFiles` defaults to `"all"`.
@@ -1553,12 +1573,14 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git commit [--all] [--allow-empty] [--amend] [--author=<author>] -m <message>`
+	 * Mutating: `git commit [--all] [--allow-empty] [--amend] [--author=<author>] [--gpg-sign | --no-gpg-sign] -m <message>`
 	 * — records a commit. The message always rides argv behind `-m` (git
 	 * consumes it as a value even when it begins with `-`); committer identity
 	 * comes from the caller's environment — this constructor sets no
 	 * `GIT_AUTHOR_*`/`GIT_COMMITTER_*` variables, and the optional `author`
-	 * override is the fused `--author=` form.
+	 * override is the fused `--author=` form. `sign` `true` is `--gpg-sign`
+	 * (`-S`, the configured `user.signingKey`), `false` is `--no-gpg-sign`,
+	 * and `undefined` passes neither, so `commit.gpgSign` decides.
 	 */
 	static readonly commit = (
 		message: string,
@@ -1566,6 +1588,7 @@ export class GitCommand {
 		allowEmpty = false,
 		amend = false,
 		author?: string,
+		sign?: boolean,
 	): GitInvocation =>
 		git([
 			"commit",
@@ -1573,6 +1596,7 @@ export class GitCommand {
 			...(allowEmpty ? ["--allow-empty"] : []),
 			...(amend ? ["--amend"] : []),
 			...(author !== undefined ? [`--author=${author}`] : []),
+			...(sign === true ? ["--gpg-sign"] : sign === false ? ["--no-gpg-sign"] : []),
 			"-m",
 			message,
 		]);
@@ -1604,9 +1628,16 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git pull [--rebase] [--ff-only] [--[no-]recurse-submodules[=<mode>]] <remote> [<ref>]` —
+	 * Mutating: `git [-c pull.rebase=false] pull [--rebase] [--ff-only] [--[no-]recurse-submodules[=<mode>]] <remote> [<ref>]` —
 	 * fetches and integrates, with an optional submodule recursion choice
-	 * ({@link GitRecurseSubmodules}).
+	 * ({@link GitRecurseSubmodules}). The integration is always spelled, so
+	 * `pull.rebase` (`interactive` included) never chooses it. A merge is
+	 * spelled as command-line config rather than `--no-rebase`: git downgrades a
+	 * configured `pull.ff=only` to `--ff` when either flag is on the command
+	 * line (builtin/pull.c), and the config form keeps it. git reads
+	 * `branch.<branch>.rebase` before `pull.rebase`, so given the current
+	 * `branch` the merge pins that key too (`-c` splits at the first `=`, so a
+	 * branch name holding one cannot be spelled and is left out).
 	 *
 	 * @remarks
 	 * `remote` may be a URL as well as a remote name; an embedded `userinfo@`
@@ -1618,8 +1649,11 @@ export class GitCommand {
 		rebase = false,
 		ffOnly = false,
 		recurseSubmodules?: GitRecurseSubmodules,
+		branch?: string,
 	): GitInvocation =>
 		git([
+			...(rebase ? [] : ["-c", "pull.rebase=false"]),
+			...(!rebase && branch !== undefined && !branch.includes("=") ? ["-c", `branch.${branch}.rebase=false`] : []),
 			"pull",
 			...(rebase ? ["--rebase"] : []),
 			...(ffOnly ? ["--ff-only"] : []),
@@ -1775,4 +1809,85 @@ export class GitCommand {
 	 */
 	static readonly lsFiles = (pathspec: ReadonlyArray<string> = []): GitInvocation =>
 		git(["ls-files", "--stage", "-v", "-z", ...(pathspec.length > 0 ? ["--", ...pathspec] : [])]);
+
+	/**
+	 * `git ls-files --unmerged -z --full-name -- :/` — every unmerged index entry of the whole work tree, whatever the
+	 * working directory (mode, oid, stage, then a tab and the
+	 * root-relative path), NUL-terminated: up to three entries per conflicted path, one per stage.
+	 */
+	static readonly unmergedFiles = (): GitInvocation => git(["ls-files", "--unmerged", "-z", "--full-name", "--", ":/"]);
+
+	/**
+	 * Mutating: writes the index git selects. `git -c core.splitIndex=false add --intent-to-add -- :/ [:(exclude,top,glob)<pattern>...]` — records
+	 * every untracked, non-ignored file of the whole work tree as an intent-to-add entry, outside the excluded
+	 * patterns.
+	 *
+	 * @remarks
+	 * The first step of `Git.workTreePatch`, which runs it with `GIT_INDEX_FILE` naming a temporary copy of the
+	 * index, so the index it writes is that copy. `core.splitIndex=false` keeps the write whole: with a split index,
+	 * git would otherwise write a new `sharedindex.<oid>` file into the repository's own directory (probed, git
+	 * 2.56). An intent-to-add entry names the empty blob, which git writes into the object database once if it is
+	 * not there (`e69de29b…`, the same object in every repository); no file's content is written. Each
+	 * `exclude` pattern is a root-relative glob ({@link GitCommand.workTreePatch}).
+	 */
+	static readonly intentToAdd = (exclude: ReadonlyArray<string> = []): GitInvocation =>
+		git(["-c", "core.splitIndex=false", "add", "--intent-to-add", "--", ...workTreePathspec(exclude)]);
+
+	/**
+	 * `git -c core.splitIndex=false diff --binary --full-index <fixed format flags> <ref> -- :/ [:(exclude,top,glob)<pattern>...]`
+	 * — the working tree's changes against `ref`, as a patch `git apply` takes back, binary files included.
+	 *
+	 * @remarks
+	 * Every flag that pins the patch format is spelled, so no configuration changes it: `-U3` (`diff.context=0`
+	 * would write hunks plain `git apply` refuses away from the end of a file), `--no-color`,
+	 * `--no-ext-diff` and `--no-textconv` (an external diff, a textconv or colour would make the output unappliable),
+	 * `--src-prefix=a/ --dst-prefix=b/` (`diff.noprefix` and `diff.mnemonicPrefix` would move the paths `apply -p1`
+	 * strips), `--no-relative` (`diff.relative` would drop paths outside the working directory), `--find-renames`
+	 * (`diff.renames` decides otherwise; a rename lets a three-way apply carry an edit across one), and
+	 * `--submodule=short` (`diff.submodule=log` writes a log no apply reads). `--full-index` names each blob
+	 * by its full object id, which `apply --3way` needs to find the preimage.
+	 *
+	 * Each `exclude` pattern becomes `:(exclude,top,glob)<pattern>`: relative to the work tree's root whatever the
+	 * working directory, and matched as a glob, where `*` stops at `/` and `**` crosses it (`**\/index.md` is every
+	 * `index.md`, `docs` is the directory and everything under it).
+	 */
+	static readonly workTreePatch = (ref: string, exclude: ReadonlyArray<string> = []): GitInvocation =>
+		git([
+			"-c",
+			"core.splitIndex=false",
+			"diff",
+			"--binary",
+			"--full-index",
+			"-U3",
+			"--no-color",
+			"--no-ext-diff",
+			"--no-textconv",
+			"--src-prefix=a/",
+			"--dst-prefix=b/",
+			"--no-relative",
+			"--find-renames",
+			"--submodule=short",
+			ref,
+			"--",
+			...workTreePathspec(exclude),
+		]);
+
+	/**
+	 * Mutating: `git apply --whitespace=nowarn [--3way] [--index]` — applies the patch fed on stdin to the working
+	 * tree, and with `index` to the index as well. `threeWay` falls back to a three-way merge where the patch does
+	 * not apply as it stands, which implies `--index` (git's rule).
+	 *
+	 * @remarks
+	 * `--whitespace=nowarn` is pinned so `apply.whitespace` (`error`, `fix`) neither refuses nor rewrites a patch:
+	 * the patch is replayed exactly. The patch rides stdin as bytes, never argv, so its text cannot become an
+	 * option.
+	 */
+	static readonly apply = (patch: string | Uint8Array, threeWay = false, index = false): GitInvocation =>
+		git(["apply", "--whitespace=nowarn", ...(threeWay ? ["--3way"] : []), ...(index ? ["--index"] : [])], patch);
 }
+
+/** The whole work tree as a pathspec, less each exclude pattern, root-relative and matched as a glob. */
+const workTreePathspec = (exclude: ReadonlyArray<string>): ReadonlyArray<string> => [
+	":/",
+	...exclude.map((pattern) => `:(exclude,top,glob)${pattern}`),
+];

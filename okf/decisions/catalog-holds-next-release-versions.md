@@ -23,13 +23,15 @@ verified:
     at: 2026-10-31T19:39:48Z
   - by: human:spencer
     at: 2026-11-08T18:25:54Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
     body: 18493c46cc2ecae1
   verified:
     by: human:spencer
-    at: 2026-11-08T18:25:54Z
-    content: 71e52b688cd95c46
+    at: 2026-12-02T00:23:24Z
+    content: f34deebff15eb470
 ---
 
 # The effected catalog holds next-release versions, and the publish order follows

@@ -27,9 +27,18 @@ import type {
 import { GitCommand } from "./GitCommand.js";
 import { GitFile } from "./GitFile.js";
 import { Gitmodules, GitmodulesEntry } from "./Gitmodules.js";
-import type { GitRunOptions } from "./GitRunOptions.js";
-import { CurrentRunOptions, configCount, configEnv, isUntrusted, mergeRunOptions } from "./GitRunOptions.js";
+import { GitRemote } from "./GitRemote.js";
+import type { GitRunOptions, GitUntrustedOptions } from "./GitRunOptions.js";
+import {
+	CurrentRunOptions,
+	configCount,
+	configEnv,
+	isUntrusted,
+	mergeRunOptions,
+	untrustedMode,
+} from "./GitRunOptions.js";
 import { GitVersion } from "./GitVersion.js";
+import { hasDosDrivePrefix, pinRefusedRepositoryKeys, refusedRepositoryKeys } from "./internal/allowList.js";
 import { maskCredentialsInText } from "./internal/redact.js";
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
@@ -331,18 +340,36 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * `"work-tree-moved"` — untrusted mode refused because the repository's own
 	 * configuration (`core.worktree`) moved its work tree away from the
 	 * directory holding its `.git`, outside the working directory or to an
-	 * ancestor of it. Only ever set with `kind: "refused"`, and absent on every
-	 * other refusal and failure.
+	 * ancestor of it. `"repository-config"` — untrusted mode refused because
+	 * the repository's own configuration (local or worktree scope) holds a key
+	 * outside the mode's allow-list, or an allowed key with a refused value
+	 * (an include directive among them), named in `keys`.
+	 * `"repository-local-remote"` — untrusted mode refused a `push` whose
+	 * destination the repository's own configuration chose (a remote's `url`
+	 * or `pushurl`, or an `insteadOf` / `pushInsteadOf` rewrite) and which is a
+	 * local path or `file://` URL: git runs the receiving repository's hooks
+	 * there, under its own config. Only ever set
+	 * with `kind: "refused"`, and absent on every other refusal and failure.
 	 *
 	 * @remarks
 	 * A field rather than a new error class, as with `access`, so a
 	 * `catchTag("GitCommandError")` written before it existed still sees the
 	 * refusal; route on it instead of on `detail` text.
 	 */
-	reason: Schema.optionalKey(Schema.Literals(["work-tree-moved"])),
+	reason: Schema.optionalKey(Schema.Literals(["work-tree-moved", "repository-config", "repository-local-remote"])),
+	/**
+	 * The repository config keys that made untrusted mode refuse, as git lists
+	 * them (`core.fsmonitor`, `include.path`, `includeif.gitdir:/x/.path`), each
+	 * once, sorted; never a value, and a credential git kept in a key's
+	 * subsection (`url.https://user:token@host/.insteadof`) is masked as
+	 * `GitRemote.redactText` masks it. Set only with `reason: "repository-config"`.
+	 */
+	keys: Schema.optionalKey(Schema.Array(Schema.String)),
 }) {
 	/** Renders the invocation and its failure into a one-line message. */
 	override get message(): string {
+		// The repository-config refusal comes from a discovery read the caller never ran: name the directory, not it.
+		if (this.reason === "repository-config" && this.detail !== undefined) return `${this.detail} (in ${this.cwd})`;
 		return this.detail !== undefined
 			? `git ${this.args.join(" ")} in ${this.cwd}: ${this.detail}`
 			: `git ${this.args.join(" ")} in ${this.cwd} failed (exit ${this.exitCode ?? "?"}): ${this.stderr}`;
@@ -623,6 +650,119 @@ export class OperationInProgressError extends Schema.TaggedError<OperationInProg
 }
 
 /**
+ * `Git.apply` with `threeWay` fell back to a three-way merge and stopped with conflicts: the patch was applied,
+ * and conflict markers were written into `paths`.
+ *
+ * @remarks
+ * The conflicted state is REAL, as for {@link MergeConflictError}: every file the patch touched has been written,
+ * the cleanly applied ones staged and each of `paths` left with conflict markers in the working tree and its three
+ * stages in the index. The caller owns resolving it, or discarding the working tree. A distinct class from
+ * {@link PatchDoesNotApplyError}, where nothing was written at all.
+ *
+ * `paths` are root-relative, in git's sorted order, read from its `U <path>` report. git prints them one per line, unquoted, so a
+ * path holding a newline cannot be told apart there; `Git.lsFiles` reads the index's unmerged entries exactly.
+ *
+ * @public
+ */
+export class ApplyConflictError extends Schema.TaggedError<ApplyConflictError>()("ApplyConflictError", {
+	/** The working directory the patch was applied in. */
+	cwd: Schema.String,
+	/** The paths left with conflict markers, root-relative. */
+	paths: Schema.Array(Schema.String),
+}) {
+	/** Renders the conflicted paths into a one-line message. */
+	override get message(): string {
+		return `patch applied with conflicts in ${this.cwd}: ${this.paths.join(", ")}`;
+	}
+}
+
+/**
+ * `Git.apply` refused the patch: some part of it does not apply to the working tree, and git wrote nothing.
+ *
+ * @remarks
+ * git applies a patch all or nothing, so the working tree and the index are UNTOUCHED, even when another part of
+ * the same patch would have merged with conflicts. `paths` are the files git named: a hunk whose context is not
+ * there (`patch does not apply`, also under `threeWay` when the repository lacks the preimage blob a three-way merge
+ * needs), a new file already present (`already exists in working directory`, `already exists in index`), a file
+ * the index does not hold or whose working copy differs from it (`does not exist in index`, `does not match index`),
+ * a file missing from the working tree or of another type there (`No such file or directory`, `wrong type`), a path
+ * beyond a symbolic link, or a path git will not write (`invalid path`, under `.git` or outside the work tree), each
+ * named once in git's order. Read from git's text, one line per path, so a path holding a newline cannot be
+ * told apart. A patch git cannot parse at all is a {@link GitCommandError}.
+ *
+ * @public
+ */
+export class PatchDoesNotApplyError extends Schema.TaggedError<PatchDoesNotApplyError>()("PatchDoesNotApplyError", {
+	/** The working directory the patch was applied in. */
+	cwd: Schema.String,
+	/** The files git named as not applying, in its order. */
+	paths: Schema.Array(Schema.String),
+}) {
+	/** Renders the refused paths into a one-line message. */
+	override get message(): string {
+		return `patch does not apply in ${this.cwd}: ${this.paths.join(", ")}`;
+	}
+}
+
+/**
+ * `Git.workTreePatch` refused a checkout whose index holds unmerged entries: a merge, rebase, cherry-pick, stash
+ * pop or three-way apply stopped with conflicts there, and `paths` are still unresolved.
+ *
+ * @remarks
+ * A conflicted file's working copy holds conflict markers, and a patch would carry them as ordinary lines into the
+ * checkout it is applied in. The refusal comes before any spawn that writes, and it is read from the index's
+ * unmerged stages rather than from an operation's marker files, so a conflict left by a command that records no
+ * operation (`stash pop`, `apply --3way`) is refused too. Resolve the paths (stage a resolution) or abort the
+ * operation first. Distinct from {@link OperationInProgressError}, which carries no paths and is raised for an
+ * operation with or without conflicts.
+ *
+ * @public
+ */
+export class UnmergedPathsError extends Schema.TaggedError<UnmergedPathsError>()("UnmergedPathsError", {
+	/** The working directory whose index holds the unmerged entries. */
+	cwd: Schema.String,
+	/** The unmerged paths, root-relative, each once in index order. */
+	paths: Schema.Array(Schema.String),
+}) {
+	/** Renders the unresolved paths into a one-line message. */
+	override get message(): string {
+		return `unmerged paths in ${this.cwd}: ${this.paths.join(", ")}; resolve or abort before reading a patch`;
+	}
+}
+
+/**
+ * `Git.commit` could not sign the commit: the signing program failed or is not set up, so no commit was written.
+ *
+ * @remarks
+ * The typed "signing is required and is not set up" signal: a missing or failing `gpg.program` (git's
+ * `gpg failed to sign the data`, which covers a missing key and an agent that refused), an ssh signing format with
+ * no `user.signingKey`, or `ssh-keygen` failing to sign. Every other commit failure stays a {@link GitCommandError}.
+ *
+ * An ssh signing failure is reported by `ssh-keygen`'s own text, which git follows only with its generic
+ * `failed to write commit object`; that shape is read as a signing failure only when the call asked for signing
+ * (`sign: true`). A commit signed because `commit.gpgSign` is set, with `sign` left out, reads it as a
+ * {@link GitCommandError}. `stderr` is git's text, credentials masked as on {@link GitCommandError}.
+ *
+ * @public
+ */
+export class SigningFailedError extends Schema.TaggedError<SigningFailedError>()("SigningFailedError", {
+	/** The working directory the commit ran in. */
+	cwd: Schema.String,
+	/**
+	 * git's stderr, which carries the signing program's own reason when the program gives one. It may give none: a
+	 * program that exits non-zero silently leaves only `error: gpg failed to sign the data:`, `(no gpg output)` and
+	 * `fatal: failed to write commit object`, and one that is missing or not executable adds only git's
+	 * `fatal: cannot exec '<program>': <reason>` before them (probed, git 2.56). Do not expect a key or agent message.
+	 */
+	stderr: Schema.String,
+}) {
+	/** Renders the failed signature into a one-line message. */
+	override get message(): string {
+		return `could not sign the commit in ${this.cwd}: ${this.stderr.trim()}`;
+	}
+}
+
+/**
  * The opt-in policy that lets `Git.commitsThatAdd` deepen a shallow clone.
  *
  * @public
@@ -692,7 +832,7 @@ export class NameStatusEntry extends Schema.Class<NameStatusEntry>("NameStatusEn
  * method maps it to its own public return type.
  */
 type Classified =
-	| { readonly _tag: "success"; readonly output: string }
+	| { readonly _tag: "success"; readonly output: string; readonly bytes?: Uint8Array }
 	| { readonly _tag: "absent" }
 	| { readonly _tag: "refMissing" }
 	| { readonly _tag: "notARepository" }
@@ -701,6 +841,9 @@ type Classified =
 	| { readonly _tag: "mergeConflict" }
 	| { readonly _tag: "dirtyWorktree" }
 	| { readonly _tag: "notFastForward"; readonly histories: FastForwardRefusedError["histories"] }
+	| { readonly _tag: "applyConflict"; readonly paths: ReadonlyArray<string> }
+	| { readonly _tag: "patchDoesNotApply"; readonly paths: ReadonlyArray<string> }
+	| { readonly _tag: "signingFailed"; readonly stderr: string }
 	| {
 			readonly _tag: "sparseSet";
 			readonly leftBehind: ReadonlyArray<string>;
@@ -725,7 +868,10 @@ type Classified =
  * `"sparseSet"` reads the paths a successful `sparse-checkout set` left behind
  * off its warnings, `"ffOnly"` enables the dirty-worktree row and reads
  * `Not possible to fast-forward`, `refusing to merge unrelated histories` and
- * `not something we can merge` as their own outcomes, `"refFree"` skips the
+ * `not something we can merge` as their own outcomes, `"apply"` skips the
+ * unknown-ref row and reads `git apply`'s refusals and three-way conflicts,
+ * `"commit"` reads a signing failure and `"commitSigned"` (a commit that asked
+ * to sign) also reads a bare `failed to write commit object`, `"refFree"` skips the
  * unknown-ref row (an invocation that names no ref cannot fail on one, so a
  * stderr carrying that text, a path in a message say, stays a generic
  * failure), `"generic"` enables none of them.
@@ -747,6 +893,9 @@ type ClassifyKind =
 	| "log"
 	| "tree"
 	| "refFree"
+	| "apply"
+	| "commit"
+	| "commitSigned"
 	| "generic";
 
 const NOT_A_REPOSITORY = "not a git repository";
@@ -797,6 +946,101 @@ const NO_WORK_TREE_PATTERN = "must be run in a work tree";
 
 const matchesAny = (stderr: string, patterns: ReadonlyArray<string>): boolean =>
 	patterns.some((pattern) => stderr.includes(pattern));
+
+// `git apply` refusing (apply.c, probed against git 2.56 under LC_ALL=C): one
+// `error: <path>: <why>` line per file that stops the patch, after which git
+// writes nothing. Read before the conflict row: a patch that conflicts in one
+// file and does not apply in another still prints `with conflicts` for the
+// first, and is refused whole.
+const APPLY_REFUSAL_SUFFIXES = [
+	": patch does not apply",
+	": already exists in working directory",
+	": already exists in index",
+	": does not exist in index",
+	": does not match index",
+	// Without --index: a file the patch modifies is missing from the working tree (`error_errno` on lstat), or
+	// has another type there (a symbolic link where the patch has a regular file).
+	": No such file or directory",
+	": wrong type",
+];
+// The two refusals git words with the path quoted inside the message instead: a
+// path under a symbolic link (`affected file '<path>' is beyond a symbolic
+// link`), and a path git will not write at all, under `.git` or climbing out of
+// the work tree (`invalid path '<path>'`, exit 128).
+const APPLY_QUOTED_REFUSALS: ReadonlyArray<readonly [string, string]> = [
+	["error: affected file '", "' is beyond a symbolic link"],
+	["error: invalid path '", "'"],
+];
+// A three-way apply that merged with conflicts: `Applied patch to '<path>' with
+// conflicts.` per file, then `U <path>` per conflicted file (apply.c
+// `write_out_results`), exit 1.
+const APPLY_CONFLICT_PATTERN = "' with conflicts.";
+const APPLY_UNMERGED_PREFIX = "U ";
+
+/** The paths `git apply` refused, from its `error: <path>: <why>` lines, each once in git's order. */
+const applyRefusedPaths = (stderr: string): ReadonlyArray<string> => {
+	const paths = new Set<string>();
+	for (const line of stderr.split("\n")) {
+		if (!line.startsWith("error: ")) continue;
+		const quoted = APPLY_QUOTED_REFUSALS.find(([prefix, suffix]) => line.startsWith(prefix) && line.endsWith(suffix));
+		if (quoted !== undefined) {
+			paths.add(line.slice(quoted[0].length, line.length - quoted[1].length));
+			continue;
+		}
+		const suffix = APPLY_REFUSAL_SUFFIXES.find((candidate) => line.endsWith(candidate));
+		if (suffix !== undefined) paths.add(line.slice("error: ".length, line.length - suffix.length));
+	}
+	return [...paths];
+};
+
+/** The paths of `ls-files --unmerged -z` records (`<mode> <oid> <stage>\t<path>`), each once in index order. */
+const parseUnmergedPaths = (output: string): ReadonlyArray<string> => {
+	const paths = new Set<string>();
+	for (const record of output.split("\0")) {
+		const tab = record.indexOf("\t");
+		if (tab !== -1) paths.add(record.slice(tab + 1));
+	}
+	return [...paths];
+};
+
+/** The paths a conflicted three-way `git apply` reported as unmerged, from its `U <path>` lines. */
+const applyConflictedPaths = (stderr: string): ReadonlyArray<string> =>
+	stderr
+		.split("\n")
+		.filter((line) => line.startsWith(APPLY_UNMERGED_PREFIX))
+		.map((line) => line.slice(APPLY_UNMERGED_PREFIX.length));
+
+// A signing failure (gpg-interface.c, probed against git 2.56 under LC_ALL=C):
+// the openpgp and x509 formats report `gpg failed to sign the data` whatever
+// the program said (a missing key, a refusing agent, a program that is not
+// there); the ssh format names its missing key setting, a key it cannot read
+// the fingerprint of, or an ssh-keygen too old to sign.
+const SIGNING_FAILURE_PATTERNS = [
+	"gpg failed to sign the data",
+	"user.signingKey needs to be set for ssh signing",
+	"either user.signingkey or gpg.ssh.defaultKeyCommand needs to be configured",
+	"failed to get the ssh fingerprint for key",
+	"ssh-keygen -Y sign is needed",
+];
+// Any other ssh-keygen failure is printed as ssh-keygen wrote it, followed only
+// by commit's generic trailer. Read as a signing failure only for a commit that
+// asked to sign, and never when the object store reports its own write failure
+// (object-file.c), which ends with the same trailer.
+const COMMIT_OBJECT_WRITE_FAILED = "failed to write commit object";
+const OBJECT_STORE_FAILURE_PATTERNS = [
+	"insufficient permission for adding an object",
+	"unable to create temporary file",
+	"unable to write loose object",
+	"unable to write file",
+	"error when closing loose object file",
+	"fsync error on",
+	"unable to deflate new object",
+];
+
+/** Whether a failed commit's stderr says the signature could not be made; `signed` is a commit that asked to sign. */
+const isSigningFailure = (stderr: string, signed: boolean): boolean =>
+	matchesAny(stderr, SIGNING_FAILURE_PATTERNS) ||
+	(signed && stderr.includes(COMMIT_OBJECT_WRITE_FAILED) && !matchesAny(stderr, OBJECT_STORE_FAILURE_PATTERNS));
 
 // A clone whose `--branch` the remote lacks: `fatal: Remote branch <b> not found
 // in upstream origin` (builtin/clone.c, probed against git 2.56). Scoped to the
@@ -995,13 +1239,25 @@ const classify = (
 	if (exitCode === 0) {
 		return kind === "sparseSet"
 			? { _tag: "sparseSet", ...parseSparseSetWarnings(stderr) }
-			: { _tag: "success", output: stdout };
+			: { _tag: "success", output: stdout, ...(outcome.bytes !== undefined ? { bytes: outcome.bytes } : {}) };
 	}
 	if (kind !== "clone" && stderr.includes(NOT_A_REPOSITORY)) {
 		return { _tag: "notARepository" };
 	}
-	if (kind !== "refFree" && matchesAny(stderr, UNKNOWN_REF_PATTERNS)) {
+	if (kind === "apply") {
+		const refused = applyRefusedPaths(stderr);
+		if (refused.length > 0) {
+			return { _tag: "patchDoesNotApply", paths: refused };
+		}
+		if (exitCode === 1 && stderr.includes(APPLY_CONFLICT_PATTERN)) {
+			return { _tag: "applyConflict", paths: applyConflictedPaths(stderr) };
+		}
+	}
+	if (kind !== "refFree" && kind !== "apply" && matchesAny(stderr, UNKNOWN_REF_PATTERNS)) {
 		return { _tag: "unknownRef" };
+	}
+	if ((kind === "commit" || kind === "commitSigned") && isSigningFailure(stderr, kind === "commitSigned")) {
+		return { _tag: "signingFailed", stderr: scrub(stderr) };
 	}
 	if (kind === "clone" && stderr.includes(CLONE_MISSING_BRANCH_PATTERN)) {
 		return { _tag: "unknownRef" };
@@ -1135,20 +1391,22 @@ const runClassified = (
 		([runOptions, traced]) => {
 			// Under GitFixture.recordSpawns only: the directory each spawn runs in, as a pin for its trace2 stream to carry.
 			const pinned = traced ? { ...env, [SPAWN_CWD_VAR]: cwd } : env;
-			if (runOptions.untrusted !== true) {
+			const mode = untrustedMode(runOptions.untrusted);
+			if (mode === "off") {
 				return spawnClassified(invocation, cwd, kind, pinned, context, runOptions, NO_OVERRIDES);
 			}
 			const untrustedEnv = { ...pinned, ...UNTRUSTED_ENV };
-			// A discovery read reads; it never reaches a remote, so no transport pin and no access rows.
-			const discoveryContext: SpawnContext = { ...context, access: false, transports: false };
+			// A discovery read reads; it never reaches a remote, so no transport pin and no access rows, and its
+			// answer is text whatever the member's own output is.
+			const discoveryContext: SpawnContext = { ...context, access: false, transports: false, bytes: false };
 			const read: DiscoveryRead = (discovery, discoveryKind) =>
 				spawnClassified(discovery, cwd, discoveryKind, untrustedEnv, discoveryContext, runOptions, DISCOVERY_OVERRIDES);
 			const check = workTreeCheck(context, runOptions);
 			return Effect.flatMap(Effect.service(CurrentDiscovery), (discovery) => {
 				const spawn = Effect.flatMap(
 					discovery.active === undefined
-						? untrustedOverrides(read, cwd, check)
-						: reusedOverrides(discovery.active, read, cwd, check),
+						? untrustedOverrides(read, cwd, check, mode)
+						: reusedOverrides(discovery.active, read, cwd, check, mode),
 					(sets) =>
 						Result.isFailure(sets)
 							? Effect.succeed<Classified>({ _tag: "failure", error: sets.failure })
@@ -1187,6 +1445,8 @@ interface SpawnContext {
 	readonly inheritedConfigCount: number;
 	readonly access?: boolean;
 	readonly transports?: boolean;
+	/** Whether stdout is collected as bytes (`Collected.bytes`) rather than decoded text. */
+	readonly bytes?: boolean;
 	readonly ambientProxy: boolean;
 	/** The repository variables the process environment sets, which a spawn inherits unless it unsets them. */
 	readonly ambientRepository: AmbientRepository;
@@ -1266,7 +1526,7 @@ const spawnClassified = (
 		...unset.filter((key) => !(key in modeEnv)),
 		...(runOptions.unset ?? []).filter((key) => !(key in spawnEnv)),
 	];
-	const argv = runOptions.untrusted === true ? withoutRecursion(invocation.command.args) : invocation.command.args;
+	const argv = isUntrusted(runOptions.untrusted) ? withoutRecursion(invocation.command.args) : invocation.command.args;
 	const own = withProgramFlag(argv, overrides);
 	const base =
 		overrides.args.length === 0 && own === invocation.command.args
@@ -1280,7 +1540,7 @@ const spawnClassified = (
 	const entry = (started: number, outcome: Collected | PlatformError.PlatformError | "timeout") =>
 		transcript(invocation, cwd, configRead, started, outcome);
 	return Effect.flatMap(Clock.currentTimeMillis, (started) =>
-		runCollected(command).pipe(
+		runCollected(command, context.bytes === true).pipe(
 			Effect.tap((collected) => entry(started, collected)),
 			Effect.map((collected) => classify(cwd, args, collected, kind, maskExact, access)),
 			Effect.catch((platformError) =>
@@ -1311,9 +1571,16 @@ const spawnClassified = (
 /**
  * The environment untrusted-repository mode adds to every spawn, as a pin:
  * `GIT_OPTIONAL_LOCKS=0` keeps `git status` from writing a refreshed index
- * into a repository the caller only meant to read (git.txt).
+ * into a repository the caller only meant to read (git.txt);
+ * `GIT_NO_LAZY_FETCH=1` keeps a read of a missing object in a partial clone
+ * from fetching it (a lazy fetch runs the promisor remote's transport, a
+ * remote helper or ssh command included); `GIT_PROTOCOL_FROM_USER=0` makes
+ * every transport whose policy is `user` refuse (transport.c
+ * `is_transport_allowed`): an unknown remote helper, and `file` unless your
+ * config allows it (`protocol.file.allow=always`) or `GIT_ALLOW_PROTOCOL`
+ * names it.
  */
-const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0" } as const;
+const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_PROTOCOL_FROM_USER: "0" } as const;
 
 /**
  * The overrides untrusted-repository mode always applies, each closing one
@@ -1333,6 +1600,15 @@ const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0" } as const;
  *   submodule's own config (`.git/modules/<name>/config`, its filters
  *   included), which the mode never reads; `false` leaves recursion to an
  *   explicit `--recurse-submodules` flag, which still wins.
+ * - `maintenance.auto` and `gc.auto` make `commit`, `fetch`, `pull` and
+ *   their kind run `git maintenance run --auto` afterwards, whose `gc --auto`
+ *   runs the repository's `gc.recentObjectsHook` (gc.c, repack.c);
+ *   `maintenance.auto=false` and `gc.auto=0` run no maintenance at all.
+ * - `core.editor` and `sequence.editor` name the program git opens to edit a
+ *   message or a rebase todo list. No member asks for an editor, but a
+ *   repository's own settings can (`pull.rebase=interactive` makes a pull's
+ *   rebase interactive); `:` is the shell's no-op, so git sees the file
+ *   unedited.
  *
  * Every member gets these, read or write: none of them is something a write
  * needs (a hook a caller wants run is the caller's to run).
@@ -1344,6 +1620,10 @@ const UNTRUSTED_FIXED: ReadonlyArray<readonly [string, string]> = [
 	["protocol.fd.allow", "never"],
 	["log.showSignature", "false"],
 	["submodule.recurse", "false"],
+	["maintenance.auto", "false"],
+	["gc.auto", "0"],
+	["core.editor", ":"],
+	["sequence.editor", ":"],
 ];
 
 const UNTRUSTED_FIXED_ARGS: ReadonlyArray<string> = UNTRUSTED_FIXED.flatMap(([key, value]) => [
@@ -1357,7 +1637,8 @@ const UNTRUSTED_FIXED_ARGS: ReadonlyArray<string> = UNTRUSTED_FIXED.flatMap(([ke
  * entries instead, and whether the repository's config names a
  * `core.gitProxy` the spawn must neutralise (see `spawnClassified`).
  */
-interface UntrustedOverrides {
+/** @internal */
+export interface UntrustedOverrides {
 	readonly args: ReadonlyArray<string>;
 	readonly config: Readonly<Record<string, string>>;
 	readonly neutraliseProxy: boolean;
@@ -1373,7 +1654,8 @@ interface UntrustedOverrides {
  * wrapper marks them). `write` is `read` without the submodule `ignore`
  * pins, which would hide a submodule's changes from a commit or a stash.
  */
-interface UntrustedSets {
+/** @internal */
+export interface UntrustedSets {
 	readonly read: UntrustedOverrides;
 	readonly write: UntrustedOverrides;
 }
@@ -1461,35 +1743,98 @@ const withoutRecursion = <W>(args: ReadonlyArray<W>): ReadonlyArray<W | string> 
 	return decided ? args : [...args.slice(0, index + 1), "--no-recurse-submodules", ...args.slice(index + 1)];
 };
 
-/** The signature programs (gpg-interface.c) and git's built-in default for each. */
+/**
+ * The signature programs (gpg-interface.c) and the value each takes when no trusted config sets it: git's built-in
+ * default for the four signing programs, and `false` for `gpg.ssh.defaultKeyCommand`, which git runs to find an ssh
+ * key when `user.signingKey` is unset and has no default (`false` runs no repository program and finds no key, so
+ * the signature fails as it would with the key unset).
+ */
 const GPG_DEFAULTS: ReadonlyMap<string, string> = new Map([
 	["gpg.program", "gpg"],
 	["gpg.openpgp.program", "gpg"],
 	["gpg.x509.program", "gpgsm"],
 	["gpg.ssh.program", "ssh-keygen"],
+	["gpg.ssh.defaultkeycommand", "false"],
 ]);
+
+/**
+ * The merge-driver command untrusted mode pins a repository-defined `merge.<name>.driver` to when no trusted config
+ * defines that driver: git's own three-way text merge (`git merge-file`), run as git runs an external driver
+ * (merge-ll.c `ll_ext_merge`), writing the result into `%A`. A driver name a repository defines shadows git's
+ * built-in drivers and cannot be removed by config, so the command is replaced instead. It merges as git's built-in
+ * text driver would, with the same conflict markers (`%L` long, labelled with the revisions git passes as `%X`, `%S`
+ * and `%Y`), and exits non-zero on a conflict, which git reads as one; a binary file `merge-file` cannot merge is a
+ * conflict that keeps ours, as git's binary driver does.
+ */
+const MERGE_DRIVER_NEUTRAL = "git merge-file --marker-size=%L -L %X -L %S -L %Y %A %O %B";
 
 /** The alternate-refs program key as it is written on the command line, and as the config listing reports it. */
 const ALTERNATE_REFS_KEY = "core.alternateRefsCommand";
 const ALTERNATE_REFS_LISTED = "core.alternaterefscommand";
 
-/** One `git config --list --show-scope -z` entry; a bare boolean key's value is `""`, as in `ConfigListEntry`. */
-interface ScopedConfigEntry {
+/** One `git config --list --show-scope -z` record as printed: its scope token is not yet checked. */
+/** @internal */
+export interface RawScopedConfigEntry {
 	readonly scope: string;
 	readonly key: string;
 	readonly value: string;
 }
 
 /** Parses `<scope>\0<key>\n<value>\0` records: a scope token, then a `parseConfigList` record. */
-const parseScopedConfig = (output: string): ReadonlyArray<ScopedConfigEntry> => {
+const parseScopedConfig = (output: string): ReadonlyArray<RawScopedConfigEntry> => {
 	const tokens = output.split("\0");
-	const entries: Array<ScopedConfigEntry> = [];
+	const entries: Array<RawScopedConfigEntry> = [];
 	for (let index = 0; index + 1 < tokens.length; index += 2) {
 		const [entry] = parseConfigList(tokens[index + 1] ?? "");
 		if (entry !== undefined) entries.push({ scope: tokens[index] ?? "", key: entry.key, value: entry.value });
 	}
 	return entries;
 };
+
+/** One URL rewrite rule (`url.<base>.insteadOf` / `pushInsteadOf`): a URL starting `prefix` becomes `base` + rest. */
+interface UrlRewrite {
+	readonly base: string;
+	readonly prefix: string;
+	readonly scope: string;
+}
+
+/** The rule git applies to `url`: the longest matching prefix (remote.c `alias_url`), or `undefined`. */
+const rewriteFor = (url: string, rules: ReadonlyArray<UrlRewrite>): UrlRewrite | undefined => {
+	let best: UrlRewrite | undefined;
+	for (const rule of rules) {
+		if (url.startsWith(rule.prefix) && (best === undefined || rule.prefix.length > best.prefix.length)) best = rule;
+	}
+	return best;
+};
+
+/** The repository-scope URL rewrite rules (`url.<base>.<variable>`) in a scoped listing. */
+const repositoryRewrites = (config: ReadonlyArray<RawScopedConfigEntry>, variable: string): ReadonlyArray<UrlRewrite> =>
+	config.flatMap((entry) => {
+		const base = subsectionOf(entry.key);
+		return REPOSITORY_SCOPES.has(entry.scope) &&
+			entry.key.startsWith("url.") &&
+			base !== undefined &&
+			entry.key === `url.${base}.${variable}`
+			? [{ base, prefix: entry.value, scope: entry.scope }]
+			: [];
+	});
+
+/**
+ * Whether a push destination is a local repository: a path, a `file://` URL, or an address with a DOS drive prefix
+ * (`C:/r.git`, `C:r.git`), which Git for Windows reads as a path (`url_is_local_not_ssh`) although it parses as
+ * scp-like.
+ */
+const isLocalAddress = (address: string): boolean =>
+	hasDosDrivePrefix(address) || Option.isSome(Option.flatMap(GitRemote.parse(address), GitRemote.localPath));
+
+/**
+ * Whether a push argument git found no remote for is a bare name, which git would push to as a path in the work tree:
+ * not empty, not `.` or `..`, no `/` (remote.c `valid_remote_nick`), and no `:`, since an scp-like `host:path` with
+ * no remote of that name is an address. Asked only after git reports no such remote: a configured remote is
+ * resolved by git whatever its name holds.
+ */
+const isRemoteNickname = (remote: string): boolean =>
+	remote !== "" && remote !== "." && remote !== ".." && !remote.includes("/") && !remote.includes(":");
 
 /** A dotted config key's subsection: the text between its first and last dot, or `undefined`. */
 const subsectionOf = (key: string): string | undefined => {
@@ -1507,7 +1852,7 @@ const subsectionOf = (key: string): string | undefined => {
  * gpg programs put back to the user's values (or neutral), git's default
  * `uploadpack`/`receivepack` when the repository sets one the user's config
  * does not (as a flag, see `PROGRAM_FLAGS`), and a repository `core.gitProxy`
- * neutralised, a repository `core.alternateRefsCommand` put back to the user's or to `true`, and
+ * neutralised, `core.alternateRefsCommand` pinned on every spawn to the user's value or to `true`, and
  * `submodule.<name>.update` for every submodule named, pinned to a mode (never a `!` command). Reads
  * also get `diff.ignoreSubmodules=dirty` and `submodule.<name>.ignore=dirty`.
  *
@@ -1520,12 +1865,14 @@ const subsectionOf = (key: string): string | undefined => {
  * route: a config file cannot hold a newline in a name (`\n` reads as `n`),
  * and the `-z` listing splits a record at its first newline, so no key here
  * holds one.
+ *
+ * @internal Exported for the structural inventory test; not on the package's surface.
  */
-const untrustedOverridesFor = (
-	config: ReadonlyArray<ScopedConfigEntry>,
-	gitmodules: ReadonlyArray<ScopedConfigEntry>,
+export const untrustedOverridesFor = (
+	config: ReadonlyArray<RawScopedConfigEntry>,
+	gitmodules: ReadonlyArray<RawScopedConfigEntry>,
 ): UntrustedSets => {
-	const last = (entries: ReadonlyArray<ScopedConfigEntry>, key: string, trustedOnly: boolean) =>
+	const last = (entries: ReadonlyArray<RawScopedConfigEntry>, key: string, trustedOnly: boolean) =>
 		entries.findLast((entry) => entry.key === key && !(trustedOnly && REPOSITORY_SCOPES.has(entry.scope)))?.value;
 	const shared = new Map<string, string>();
 	const drivers = new Set<string>();
@@ -1534,8 +1881,13 @@ const untrustedOverridesFor = (
 	// reads, and user scopes are read first, so a key the user also sets already runs the user's program.
 	const programs = { uploadpack: false, receivepack: false };
 	const submodules = new Set<string>();
+	const mergeDrivers = new Set<string>();
+	const configuredHooks = new Set<string>();
+	const aliases = new Set<string>();
+	const protocols = new Set<string>();
+	let credentialHelpers = false;
+	const hookSwitches = new Set<string>();
 	let neutraliseProxy = false;
-	let alternateRefs = false;
 	for (const entry of config) {
 		const subsection = subsectionOf(entry.key);
 		if (entry.key.startsWith("submodule.") && subsection !== undefined) submodules.add(subsection);
@@ -1559,7 +1911,20 @@ const untrustedOverridesFor = (
 			}
 		}
 		if (GPG_DEFAULTS.has(entry.key)) gpg.add(entry.key);
-		if (entry.key === ALTERNATE_REFS_LISTED) alternateRefs = true;
+		if (entry.key.startsWith("merge.") && entry.key.endsWith(".driver") && subsection !== undefined) {
+			mergeDrivers.add(subsection);
+		}
+		if (entry.key.startsWith("alias.")) aliases.add(entry.key.slice("alias.".length));
+		if (entry.key === "protocol.allow" || (entry.key.startsWith("protocol.") && entry.key.endsWith(".allow"))) {
+			protocols.add(entry.key);
+		}
+		if (entry.key === "credential.helper" || (entry.key.startsWith("credential.") && entry.key.endsWith(".helper"))) {
+			credentialHelpers = true;
+		}
+		if (entry.key.startsWith("hook.") && subsection !== undefined) {
+			if (entry.key.endsWith(".command") || entry.key.endsWith(".event")) configuredHooks.add(subsection);
+			if (entry.key.endsWith(".enabled")) hookSwitches.add(subsection);
+		}
 	}
 	for (const entry of gitmodules) {
 		const subsection = subsectionOf(entry.key);
@@ -1572,10 +1937,51 @@ const untrustedOverridesFor = (
 		}
 	}
 	for (const key of gpg) shared.set(key, last(config, key, true) ?? GPG_DEFAULTS.get(key) ?? "");
+	// A merge driver the repository defines runs through the shell on every content merge its attributes route to
+	// it (`apply --3way`, `pull`, `stash pop`): put back the user's command, else git's text merge.
+	for (const name of mergeDrivers) {
+		const key = `merge.${name}.driver`;
+		shared.set(key, last(config, key, true) ?? MERGE_DRIVER_NEUTRAL);
+	}
+	// A hook the repository's config defines (`hook.<name>.command` with `hook.<name>.event`) runs whatever
+	// `core.hooksPath` says (hook.c). Disable each name the repository sets a command or an event for; a switch it
+	// flips (`hook.<name>.enabled`, or the event-wide `hook.<event>.enabled`) goes back to the user's value, so a hook
+	// the user disabled stays off. A user hook the repository does not touch still runs.
+	for (const name of configuredHooks) shared.set(`hook.${name}.enabled`, "false");
+	// An alias the repository defines runs when git looks a command up by name, `remote-<helper>` for a remote helper
+	// and `lfs` when git-lfs is not installed among them: emptied (an empty alias is no alias, so the lookup fails).
+	for (const name of aliases) shared.set(`alias.${name}`, "");
+	// A transport policy the repository sets goes back to the user's, else to git's built-in default (transport.c
+	// `get_protocol_config`); `protocol.allow` also governs every protocol with no policy of its own, so when the
+	// repository sets it the known-safe ones are pinned to their defaults beside it.
+	for (const key of protocols) {
+		const trusted = last(config, key, true);
+		if (key === "protocol.allow") {
+			shared.set(key, trusted ?? "user");
+			if (trusted === undefined) {
+				for (const safe of ["http", "https", "git", "ssh"]) {
+					const own = `protocol.${safe}.allow`;
+					if (!shared.has(own)) shared.set(own, last(config, own, true) ?? "always");
+				}
+			}
+		} else {
+			const name = key.slice("protocol.".length, -".allow".length);
+			shared.set(
+				key,
+				trusted ?? (["http", "https", "git", "ssh"].includes(name) ? "always" : name === "ext" ? "never" : "user"),
+			);
+		}
+	}
+	for (const name of hookSwitches) {
+		if (configuredHooks.has(name)) continue;
+		const trusted = last(config, `hook.${name}.enabled`, true);
+		if (trusted !== undefined) shared.set(`hook.${name}.enabled`, trusted);
+	}
 	// `core.alternateRefsCommand` runs through the shell whenever a fetch advertises an alternate's tips (the
 	// repository has `objects/info/alternates`). No value spells git's default; `true` lists no tips, so the fetch
 	// only loses the alternate as a source of haves (an empty command fails with `cannot run`; both probed, 2.56).
-	if (alternateRefs) shared.set(ALTERNATE_REFS_KEY, last(config, ALTERNATE_REFS_LISTED, true) ?? "true");
+	// Pinned on every spawn, set or not: an alternate's own config, or one git reads later, can name it too.
+	shared.set(ALTERNATE_REFS_KEY, last(config, ALTERNATE_REFS_LISTED, true) ?? "true");
 	// `submodule.<name>.update = !cmd` runs `cmd` through the shell on `submodule update`; git refuses the `!` form
 	// only from `.gitmodules`, never from the repository's own config. Keep the value git would use when it names a
 	// mode (`checkout`, `rebase`, `merge`, `none`), then the user's, then `.gitmodules`', else `checkout`.
@@ -1594,6 +2000,22 @@ const untrustedOverridesFor = (
 		const effective = last(config, key, false) ?? last(gitmodules, key, false);
 		readOnly.set(key, effective === "all" ? "all" : "dirty");
 	}
+	// A credential helper the repository names runs on any authenticated transport. git keeps every helper it reads
+	// and an empty value resets that list (credential.c), so the reset goes last and the user's own helpers, plain
+	// and URL-scoped, are put back after it in the order git read them.
+	const credentialPins: ReadonlyArray<readonly [string, string]> = credentialHelpers
+		? [
+				["credential.helper", ""],
+				...config
+					.filter(
+						(entry) =>
+							!REPOSITORY_SCOPES.has(entry.scope) &&
+							(entry.key === "credential.helper" ||
+								(entry.key.startsWith("credential.") && entry.key.endsWith(".helper"))),
+					)
+					.map((entry) => [entry.key, entry.value] as const),
+			]
+		: [];
 	const spell = (overrides: ReadonlyMap<string, string>): UntrustedOverrides => {
 		const args = [...UNTRUSTED_FIXED_ARGS];
 		const env: Record<string, string> = {};
@@ -1602,6 +2024,8 @@ const untrustedOverridesFor = (
 			if (key.includes("=")) env[key] = value;
 			else args.push("-c", `${key}=${value}`);
 		}
+		// Multi-valued pins, in order, last: read after every other entry, so a reset among them holds.
+		for (const [key, value] of credentialPins) if (!key.includes("=")) args.push("-c", `${key}=${value}`);
 		return {
 			args,
 			config: env,
@@ -1612,6 +2036,9 @@ const untrustedOverridesFor = (
 	};
 	return { read: spell(new Map([...shared, ...readOnly])), write: spell(shared) };
 };
+
+/** What untrusted mode's first layer does with the repository's own config (`GitUntrustedOptions.repositoryConfig`). */
+type FirstLayer = "refuse" | "pin";
 
 /** One discovery read at the guarded spawn's `cwd`, under the fixed overrides. */
 type DiscoveryRead = (
@@ -1762,11 +2189,16 @@ const discoverRoot = (
 	});
 };
 
-/** The merged configuration with scopes and `root`'s `.gitmodules`, read concurrently, as the overrides. */
+/**
+ * The merged configuration with scopes and `root`'s `.gitmodules`, read concurrently, as the overrides. `mode` is the
+ * first layer's: `refuse` holds the repository's own config to the allow-list, `pin` refuses only what the overrides
+ * cannot neutralise.
+ */
 const discoverOverrides = (
 	read: DiscoveryRead,
 	cwd: string,
 	root: string | undefined,
+	mode: FirstLayer,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.gen(function* () {
 		const listing = GitCommand.configListWithScope();
@@ -1789,7 +2221,34 @@ const discoverOverrides = (
 			modules?._tag === "success"
 				? parseConfigList(modules.output).map(({ key, value }) => ({ scope: "file", key, value }))
 				: [];
-		return Result.succeed(untrustedOverridesFor(parseScopedConfig(listed.output), gitmodules));
+		const config = parseScopedConfig(listed.output);
+		// Deny by default: the repository's own config may hold only the keys git writes for an ordinary checkout.
+		// Anything else (a program, an include whose condition resolves elsewhere, a helper transport) is refused
+		// here, before any spawn, rather than trusted to the overrides below.
+		// Under `pin` the repository is the caller's to read, so only what no override can reach is refused.
+		// git keeps a key's subsection whole, and a `url.<base>` or `credential.<url>` base can carry a credential.
+		const refused = [
+			...new Set(
+				(mode === "pin" ? pinRefusedRepositoryKeys(config) : refusedRepositoryKeys(config)).map(GitRemote.redactText),
+			),
+		];
+		if (refused.length > 0) {
+			return Result.fail(
+				GitCommandError.make({
+					kind: "refused",
+					reason: "repository-config",
+					keys: refused,
+					args: listing.redactedArgs,
+					cwd,
+					stderr: "",
+					detail:
+						mode === "pin"
+							? `untrusted mode refuses repository config its pins cannot neutralise: ${refused.join(", ")}`
+							: `untrusted mode refuses repository config outside its allow-list: ${refused.join(", ")}`,
+				}),
+			);
+		}
+		return Result.succeed(untrustedOverridesFor(config, gitmodules));
 	});
 
 /**
@@ -1803,9 +2262,12 @@ const untrustedOverrides = (
 	read: DiscoveryRead,
 	cwd: string,
 	check: WorkTreeCheck,
+	mode: FirstLayer,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(discoverRoot(read, cwd, check), (root) =>
-		Result.isFailure(root) ? Effect.succeed(Result.fail(root.failure)) : discoverOverrides(read, cwd, root.success),
+		Result.isFailure(root)
+			? Effect.succeed(Result.fail(root.failure))
+			: discoverOverrides(read, cwd, root.success, mode),
 	);
 
 /**
@@ -1856,6 +2318,7 @@ const reusedOverrides = (
 	read: DiscoveryRead,
 	cwd: string,
 	check: WorkTreeCheck,
+	mode: FirstLayer,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(SynchronizedRef.get(cache), (seen) => {
 		const hit = cachedOverrides(seen, cwd);
@@ -1874,7 +2337,7 @@ const reusedOverrides = (
 				const key = discoveryKey(cwd, root);
 				const known = state.overrides.get(key);
 				if (known !== undefined) return filled(Result.succeed(known), { roots, overrides: state.overrides });
-				const overrides = yield* discoverOverrides(read, cwd, root);
+				const overrides = yield* discoverOverrides(read, cwd, root, mode);
 				if (Result.isFailure(overrides)) return filled(overrides, state);
 				return filled(overrides, { roots, overrides: new Map(state.overrides).set(key, overrides.success) });
 			}),
@@ -1947,6 +2410,7 @@ const MUTATING_MEMBERS = [
 	"tagCreate",
 	"tagDelete",
 	"commit",
+	"apply",
 	"push",
 	"pull",
 	"configUnset",
@@ -2008,6 +2472,10 @@ const transcript = (
 			lines.push(`stderr:\n${scrubText(`spawn failed: ${outcome.reason._tag}: ${outcome.message}`)}`);
 		} else {
 			exitCode = outcome.exitCode;
+			// A bytes run (a patch) logs its size only: its text may not decode, and it carries the work tree's content.
+			if (outcome.bytes !== undefined && outcome.bytes.length > 0) {
+				lines.push(`stdout: <${outcome.bytes.length} bytes>`);
+			}
 			if (outcome.stdout !== "") {
 				lines.push(
 					configRead
@@ -2613,6 +3081,34 @@ export class ConfigListEntry extends Schema.Class<ConfigListEntry>("ConfigListEn
 }) {}
 
 /**
+ * The scope a merged config entry came from, as `git config --show-scope` names it: `system`, `global`, `local`,
+ * `worktree`, or `command` for a `-c` pair or a `GIT_CONFIG_COUNT` entry.
+ *
+ * @public
+ */
+export const ConfigEntryScope = Schema.Literals(["system", "global", "local", "worktree", "command"]);
+
+/**
+ * One entry of the merged configuration with the scope it came from, read by `Git.configListWithScope`.
+ *
+ * @remarks
+ * An entry from an included file (`[include]`, or an `[includeIf]` whose condition holds) carries the scope of the
+ * file that included it: a key a user's global config includes reads `global`.
+ *
+ * @public
+ */
+export class ScopedConfigEntry extends Schema.Class<ScopedConfigEntry>("ScopedConfigEntry")({
+	/** Where git read the entry: the including file's scope for an included one. */
+	scope: ConfigEntryScope,
+	/** The canonical dotted key (`section.subsection.key`), lower-cased by git outside the subsection. */
+	key: Schema.String,
+	/** The raw value; a valueless key (git's boolean-true shorthand) is the empty string. */
+	value: Schema.String,
+}) {}
+
+const isConfigEntryScope = Schema.is(ConfigEntryScope);
+
+/**
  * Parses `git config --list -z` output: NUL-terminated records, key separated
  * from value by the FIRST newline (a config value may itself contain
  * newlines — the reason `-z` is load-bearing). A record with no newline is a
@@ -2983,7 +3479,8 @@ export class WorkTreeUpstream extends Schema.Class<WorkTreeUpstream>("WorkTreeUp
 /**
  * Everything `Git.workTreeState` reads from one
  * `git status --porcelain=v2 --branch`: where `HEAD` is, what it tracks, and
- * whether the working tree holds changes.
+ * whether anything is staged, unstaged, unmerged or untracked, as booleans. It
+ * names no path: `Git.workingChanges` lists the changed paths.
  *
  * @remarks
  * - `branch` is absent when `HEAD` is detached; `head` is absent on an unborn
@@ -3601,6 +4098,22 @@ const make = (
 			BASE_ENV,
 			context({ ...(unset !== undefined ? { unset } : {}), transports }),
 		).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+
+	/**
+	 * `runFor` with `env` added beneath the pins (a pin always wins) and, with `bytes`, stdout collected as bytes
+	 * (`Classified` success `bytes`). Only `workTreePatch` needs either: its temporary `GIT_INDEX_FILE`, and a
+	 * patch that may not decode as UTF-8.
+	 */
+	const runWith = (
+		invocation: GitInvocation,
+		cwd: string,
+		kind: ClassifyKind,
+		env: Readonly<Record<string, string>>,
+		bytes = false,
+	) =>
+		runClassified(invocation, cwd, kind, { ...env, ...BASE_ENV }, context({ bytes })).pipe(
+			Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+		);
 
 	/** One `git config --get <key>` at `cwd`; unset and failure both read as `""`. */
 	const readConfig = (cwd: string, key: string) =>
@@ -4980,14 +5493,15 @@ const make = (
 	});
 
 	/**
-	 * Where this checkout's `info/exclude` lives, absolute: git's
-	 * `--git-path` answer resolved against `cwd`. It differs from
-	 * `<cwd>/.git/info/exclude` in a linked worktree (the common directory)
-	 * and a submodule (`.git/modules/<name>` of the superproject).
+	 * Where this checkout's `$GIT_DIR/<name>` lives, absolute: git's
+	 * `--git-path` answer resolved against `cwd`. For `info/exclude` it differs
+	 * from `<cwd>/.git/info/exclude` in a linked worktree (the common directory)
+	 * and a submodule (`.git/modules/<name>` of the superproject); for `index`
+	 * it is the worktree's own index, or `GIT_INDEX_FILE` when that is set.
 	 */
-	const infoExcludeFile = (cwd: string) =>
+	const gitPathFile = (cwd: string, name: string) =>
 		Effect.gen(function* () {
-			const invocation = GitCommand.gitPath("info/exclude");
+			const invocation = GitCommand.gitPath(name);
 			const classified = yield* runFor(invocation, cwd, "generic");
 			switch (classified._tag) {
 				case "success":
@@ -4998,7 +5512,7 @@ const make = (
 					return yield* Effect.fail(classified.error);
 				default:
 					// `--git-path` resolves no ref, so `unknownRef` cannot honestly arise.
-					return yield* Effect.die(`Git.infoExclude: unexpected classification "${classified._tag}"`);
+					return yield* Effect.die(`Git --git-path ${name}: unexpected classification "${classified._tag}"`);
 			}
 			// Only git's terminating newline goes: a directory may end in whitespace.
 			const answer = classified.output.endsWith("\n") ? classified.output.slice(0, -1) : classified.output;
@@ -5022,7 +5536,7 @@ const make = (
 
 	const infoExcludeList = Effect.fn("Git.infoExcludeList")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
-		const { invocation, file } = yield* infoExcludeFile(cwd);
+		const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
 		return excludePatterns(yield* readExclude(invocation, cwd, file));
 	});
 
@@ -5039,7 +5553,7 @@ const make = (
 				}),
 			);
 		}
-		const { invocation, file } = yield* infoExcludeFile(cwd);
+		const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
 		const next = appendExcludePattern(yield* readExclude(invocation, cwd, file), pattern);
 		if (next === undefined) return false;
 		const fs = yield* FileSystem.FileSystem;
@@ -5986,21 +6500,169 @@ const make = (
 			readonly allowEmpty?: boolean;
 			readonly amend?: boolean;
 			readonly author?: string;
+			readonly sign?: boolean;
 		},
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, amend: options?.amend ?? false });
-		return yield* runVoid(
-			"Git.commit",
+		const sign = options?.sign;
+		yield* Effect.annotateCurrentSpan({ cwd, amend: options?.amend ?? false, sign: sign ?? "config" });
+		const classified = yield* runFor(
 			GitCommand.commit(
 				message,
 				options?.all ?? false,
 				options?.allowEmpty ?? false,
 				options?.amend ?? false,
 				options?.author,
+				sign,
 			),
 			cwd,
-			"HEAD",
+			sign === true ? "commitSigned" : "commit",
 		);
+		switch (classified._tag) {
+			case "success":
+				return undefined;
+			case "signingFailed":
+				return yield* Effect.fail(new SigningFailedError({ cwd, stderr: classified.stderr }));
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "unknownRef":
+				return yield* Effect.fail(new UnknownRefError({ ref: "HEAD", cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.commit: unexpected classification "${classified._tag}"`);
+		}
+	});
+
+	const workTreePatch = Effect.fn("Git.workTreePatch")(function* (
+		cwd: string,
+		ref: string,
+		options?: { readonly exclude?: ReadonlyArray<string> },
+	) {
+		const exclude = options?.exclude ?? [];
+		yield* Effect.annotateCurrentSpan({ cwd, ref, exclude: exclude.length });
+		yield* rejectOptionLikeRefs(cwd, [ref]);
+		const offending = exclude.find((pattern) => pattern === "" || pattern.includes("\n") || pattern.includes("\0"));
+		if (offending !== undefined) {
+			return yield* Effect.fail(
+				new GitCommandError({
+					kind: "refused",
+					args: [offending],
+					cwd,
+					stderr: "",
+					detail: `refused an exclude pattern that is empty or holds a newline or NUL: ${JSON.stringify(offending)}`,
+				}),
+			);
+		}
+		const patch = GitCommand.workTreePatch(ref, exclude);
+		const { invocation: located, file: index } = yield* gitPathFile(cwd, "index");
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		return yield* Effect.scoped(
+			Effect.gen(function* () {
+				// The copy is the only index git writes: the real one is read once, by the copy, and never opened for
+				// writing, so it stays byte-identical. No index yet (nothing ever staged) is git's empty index.
+				//
+				// The copy keeps the real index's mtime. git trusts an entry's stat data only when the entry is older
+				// than the index file; one as new as it ("racily clean") has its content compared instead (read-cache.c
+				// `is_racy_timestamp`). A copy stamped now would make every such entry look trusted, and a same-size
+				// edit made in the second the index was written would vanish from the patch. Date keeps milliseconds,
+				// which only rounds the stamp down: an entry racy against the real index stays racy against the copy.
+				const copy = yield* fs.makeTempDirectoryScoped({ prefix: "effected-git-index-" }).pipe(
+					Effect.map((directory) => path.join(directory, "index")),
+					Effect.tap((copy) =>
+						fs.stat(index).pipe(
+							Effect.flatMap((info) =>
+								fs.copyFile(index, copy).pipe(
+									Effect.andThen(
+										Option.match(info.mtime, {
+											onNone: () => Effect.void,
+											onSome: (mtime) =>
+												fs.utimes(
+													copy,
+													Option.getOrElse(info.atime, () => mtime),
+													mtime,
+												),
+										}),
+									),
+								),
+							),
+							Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.void : Effect.fail(error))),
+						),
+					),
+					Effect.mapError((error) =>
+						// Named by the read that located the index: the copy is this member's own step, not git's diff.
+						unparseableOutput(located, cwd, `could not copy the index ${index}: ${error.message}`),
+					),
+				);
+				const env = { GIT_INDEX_FILE: copy };
+				// Unmerged stages first: a conflicted file's markers would otherwise travel as ordinary hunks.
+				const unmerged = yield* runWith(GitCommand.unmergedFiles(), cwd, "refFree", env);
+				switch (unmerged._tag) {
+					case "success": {
+						const paths = parseUnmergedPaths(unmerged.output);
+						if (paths.length > 0) return yield* Effect.fail(new UnmergedPathsError({ cwd, paths }));
+						break;
+					}
+					case "notARepository":
+						return yield* Effect.fail(new NotARepositoryError({ cwd }));
+					case "failure":
+						return yield* Effect.fail(unmerged.error);
+					default:
+						return yield* Effect.die(`Git.workTreePatch: unexpected classification "${unmerged._tag}"`);
+				}
+				const added = yield* runWith(GitCommand.intentToAdd(exclude), cwd, "refFree", env);
+				switch (added._tag) {
+					case "success":
+						break;
+					case "notARepository":
+						return yield* Effect.fail(new NotARepositoryError({ cwd }));
+					case "failure":
+						return yield* Effect.fail(added.error);
+					default:
+						return yield* Effect.die(`Git.workTreePatch: unexpected classification "${added._tag}"`);
+				}
+				const classified = yield* runWith(patch, cwd, "generic", env, true);
+				switch (classified._tag) {
+					case "success":
+						return classified.bytes ?? new Uint8Array(0);
+					case "notARepository":
+						return yield* Effect.fail(new NotARepositoryError({ cwd }));
+					case "unknownRef":
+						return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+					case "failure":
+						return yield* Effect.fail(classified.error);
+					default:
+						return yield* Effect.die(`Git.workTreePatch: unexpected classification "${classified._tag}"`);
+				}
+			}),
+		);
+	});
+
+	const apply = Effect.fn("Git.apply")(function* (
+		cwd: string,
+		patch: Uint8Array | string,
+		options?: { readonly threeWay?: boolean; readonly index?: boolean },
+	) {
+		const threeWay = options?.threeWay ?? false;
+		const index = options?.index ?? false;
+		yield* Effect.annotateCurrentSpan({ cwd, threeWay, index });
+		// git refuses an empty patch (`No valid patches in input`); there is nothing to apply.
+		if (patch.length === 0) return undefined;
+		const classified = yield* runFor(GitCommand.apply(patch, threeWay, index), cwd, "apply");
+		switch (classified._tag) {
+			case "success":
+				return undefined;
+			case "applyConflict":
+				return yield* Effect.fail(new ApplyConflictError({ cwd, paths: classified.paths }));
+			case "patchDoesNotApply":
+				return yield* Effect.fail(new PatchDoesNotApplyError({ cwd, paths: classified.paths }));
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.apply: unexpected classification "${classified._tag}"`);
+		}
 	});
 
 	const push = Effect.fn("Git.push")(function* (
@@ -6022,6 +6684,78 @@ const make = (
 			forceWithLease: options?.forceWithLease ?? false,
 		});
 		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.refspec !== undefined ? [options.refspec] : [])]);
+		// Under untrusted mode, a local destination the repository chose would run that repository's hooks under its
+		// own config, which git does not let `-c` reach (a local transport's child gets no GIT_CONFIG_PARAMETERS).
+		if (isUntrusted((yield* Effect.service(CurrentRunOptions)).untrusted)) {
+			const refuse = (targets: ReadonlyArray<string>, why: string) =>
+				Effect.fail(
+					GitCommandError.make({
+						kind: "refused",
+						reason: "repository-local-remote",
+						args: GitCommand.push(remote, options?.refspec).redactedArgs,
+						cwd,
+						stderr: "",
+						detail: `untrusted mode refuses a push to ${why}: ${targets.map((target) => GitRemote.redactText(target)).join(", ")}`,
+					}),
+				);
+			// git resolves the argument first, as push does: a remote by that name (its config, a legacy `remotes/` or
+			// `branches/` file, every rewrite), whatever the name looks like, `host:repo.git` included.
+			const urls = yield* runFor(GitCommand.remotePushUrls(remote), cwd, "noSuchRemote");
+			if (urls._tag === "failure") return yield* Effect.fail(urls.error);
+			if (urls._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			if (urls._tag === "success") {
+				const local = urls.output.split("\n").filter((url) => url !== "" && isLocalAddress(url));
+				if (local.length > 0) return yield* refuse(local, "a local repository the checkout's own config names");
+			} else if (urls._tag !== "absent") {
+				return yield* Effect.die(`Git.push: unexpected classification "${urls._tag}"`);
+			} else if (isRemoteNickname(remote)) {
+				// No remote by a name git would read as one: git pushes to a path of that name in the work tree.
+				return yield* refuse([remote], "a name that is no remote, which git reads as a path");
+			} else {
+				// An address the caller passed is the caller's, unless a rewrite the repository defines redirects it.
+				const listed = yield* runFor(GitCommand.configListWithScope(), cwd, "refFree");
+				if (listed._tag === "failure") return yield* Effect.fail(listed.error);
+				if (listed._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				if (listed._tag !== "success") return yield* Effect.die(`Git.push: unexpected classification "${listed._tag}"`);
+				const config = parseScopedConfig(listed.output);
+				const rule =
+					rewriteFor(remote, repositoryRewrites(config, "pushinsteadof")) ??
+					rewriteFor(remote, repositoryRewrites(config, "insteadof"));
+				const target = rule === undefined ? remote : `${rule.base}${remote.slice(rule.prefix.length)}`;
+				if (rule !== undefined && isLocalAddress(target)) {
+					return yield* refuse([target], "a local repository the checkout's own config rewrites the address to");
+				}
+				// A local address the caller passed is the caller's choice of repository, except the checkout itself
+				// (`.`, or any spelling of its own path): its receive-pack would run the very hooks the mode distrusts.
+				const localTarget = Option.flatMap(GitRemote.parse(target), GitRemote.localPath);
+				if (Option.isSome(localTarget)) {
+					// The repository's common directory is its identity across worktrees: a push to any worktree of the
+					// checkout's own repository (through a gitfile or not) runs its receive hooks.
+					const ownCommon = yield* physical(platform, yield* commonDir(cwd));
+					const own = [yield* physical(platform, yield* gitDir(cwd)), ownCommon];
+					// git resolves a relative path from where it set the repository up: the work tree's top, or the
+					// git dir of a bare repository, never the caller's subdirectory.
+					const base = yield* repoRoot(cwd).pipe(Effect.catchTag("GitCommandError", () => gitDir(cwd)));
+					const dir = platform.paths.resolve(base, localTarget.value);
+					const named = yield* Effect.all([
+						physical(platform, dir),
+						physical(platform, platform.paths.join(dir, ".git")),
+					]);
+					// git follows a `.git` gitfile into its gitdir (setup.c `enter_repo`); asking git for the target's
+					// common directory resolves that, and a target that is no repository answers nothing.
+					const targetCommon = yield* commonDir(dir).pipe(
+						Effect.flatMap((common) => physical(platform, common)),
+						Effect.orElseSucceed(() => undefined),
+					);
+					if (
+						named.some((path) => path !== undefined && own.includes(path)) ||
+						(targetCommon !== undefined && targetCommon === ownCommon)
+					) {
+						return yield* refuse([target], "the checkout itself");
+					}
+				}
+			}
+		}
 		const classified = yield* runForNetwork(
 			GitCommand.push(
 				remote,
@@ -6073,14 +6807,11 @@ const make = (
 			rebase: options?.rebase ?? false,
 		});
 		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.ref !== undefined ? [options.ref] : [])]);
+		const rebase = options?.rebase ?? false;
+		// git reads the current branch's `branch.<name>.rebase` before `pull.rebase`, so a merge pins that key too.
+		const branch = rebase ? undefined : Option.getOrUndefined(yield* currentBranch(cwd));
 		const classified = yield* runForNetwork(
-			GitCommand.pull(
-				remote,
-				options?.ref,
-				options?.rebase ?? false,
-				options?.ffOnly ?? false,
-				options?.recurseSubmodules,
-			),
+			GitCommand.pull(remote, options?.ref, rebase, options?.ffOnly ?? false, options?.recurseSubmodules, branch),
 			cwd,
 			"merge",
 		);
@@ -6122,6 +6853,31 @@ const make = (
 			// Reached only through the `"worktreeConfig"` kind: no `config.worktree` yet is the empty scope.
 			() => [],
 		);
+	});
+
+	const configListWithScope = Effect.fn("Git.configListWithScope")(function* (cwd: string) {
+		yield* Effect.annotateCurrentSpan({ cwd });
+		const invocation = GitCommand.configListWithScope();
+		const classified = yield* runFor(invocation, cwd, "refFree");
+		switch (classified._tag) {
+			case "success":
+				break;
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.configListWithScope: unexpected classification "${classified._tag}"`);
+		}
+		const entries: Array<ScopedConfigEntry> = [];
+		for (const { scope, key, value } of parseScopedConfig(classified.output)) {
+			// A scope this package does not model is a git it was not written against: say so rather than guess.
+			if (!isConfigEntryScope(scope)) {
+				return yield* Effect.fail(unparseableOutput(invocation, cwd, `unknown config scope: ${JSON.stringify(scope)}`));
+			}
+			entries.push(new ScopedConfigEntry({ scope, key, value }, { disableChecks: true }));
+		}
+		return entries;
 	});
 
 	const configGetAll = Effect.fn("Git.configGetAll")(function* (
@@ -6366,9 +7122,12 @@ const make = (
 		forEachRef,
 		revList,
 		commit,
+		workTreePatch: withPlatform(workTreePatch),
+		apply,
 		push,
 		pull,
 		configList,
+		configListWithScope,
 		configGetAll,
 		configUnset,
 		configRemoveSection,
@@ -7205,7 +7964,9 @@ export interface GitShape {
 	 * {@link WorkTreeState}: the branch (absent when detached), the `HEAD`
 	 * commit (absent on an unborn branch), the upstream with its ahead and
 	 * behind counts or `gone: true` when its ref was deleted, and whether
-	 * anything is staged, unstaged, unmerged or untracked.
+	 * anything is staged, unstaged, unmerged or untracked. Those are booleans,
+	 * with no paths: read the changed paths with `workingChanges` (or
+	 * `stagedChanges`, `unstagedChanges` and `untrackedFiles` one by one).
 	 *
 	 * It replaces `currentBranch`, `upstream`, `status` and `aheadBehind` at a
 	 * decision point, with one difference worth knowing: the counts walk
@@ -7819,6 +8580,12 @@ export interface GitShape {
 	 * answers here even when this repository declares nothing. Pass
 	 * `{ scope: "local" }` to ask what this checkout itself declares — see
 	 * `Git.configList` for why the distinction matters.
+	 *
+	 * A scoped read skips includes: git turns `--includes` off under a scope
+	 * flag, so `{ scope: "global" }` misses a key the user keeps in a file their
+	 * global config `[include]`s or `[includeIf]`s. Read
+	 * {@link GitShape.configListWithScope} to filter by scope with includes
+	 * followed.
 	 */
 	readonly configGet: (
 		cwd: string,
@@ -8113,12 +8880,44 @@ export interface GitShape {
 		options?: { readonly limit?: number; readonly firstParent?: boolean },
 	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
-	 * Mutating: `git commit [--all] [--allow-empty] [--amend] [--author=<author>] -m <message>`
+	 * Mutating: `git commit [--all] [--allow-empty] [--amend] [--author=<author>] [--gpg-sign | --no-gpg-sign] -m <message>`
 	 * — records a commit. The message rides argv; committer identity comes
 	 * from the caller's ENVIRONMENT (the pins this service applies are the
 	 * locale and the non-interactive set — never an identity), and
 	 * `options.author` is the explicit `--author=`
 	 * override. "Nothing to commit" fails loudly as {@link GitCommandError}.
+	 *
+	 * @remarks
+	 * `options.sign` decides signing whatever the repository's config says:
+	 * `true` signs (`--gpg-sign`, with the configured `user.signingKey` and
+	 * `gpg.format`), `false` never signs (`--no-gpg-sign`, over a
+	 * `commit.gpgSign`), and left out, git's config decides. A signature that
+	 * could not be made fails typed as {@link SigningFailedError}, with no
+	 * commit written, so a caller can tell "signing is not set up" from any
+	 * other failure. The signing key and program come from config: read them
+	 * from the user's scopes with `configListWithScope` (a scoped `configGet`
+	 * skips the user's `[include]` files) and pass them with
+	 * `Git.withRunOptions({ config })` to sign in a checkout whose own config
+	 * is not trusted. Pass every program key, `gpg.program`,
+	 * `gpg.openpgp.program`, `gpg.x509.program` and `gpg.ssh.program`: git
+	 * keeps whichever of the first two it reads last, and untrusted mode pins
+	 * each one the repository sets to your value for that same key or git's
+	 * default (see `GitRunOptions.config`).
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git, SigningFailedError } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   yield* git.commit("/work/notes", "docs: record the decision", { sign: true });
+	 * }).pipe(
+	 *   Effect.catchTag("SigningFailedError", (error: SigningFailedError) =>
+	 *     Effect.logError(`signing is required and is not set up: ${error.stderr}`),
+	 *   ),
+	 * );
+	 * ```
 	 */
 	readonly commit: (
 		cwd: string,
@@ -8128,8 +8927,92 @@ export interface GitShape {
 			readonly allowEmpty?: boolean;
 			readonly amend?: boolean;
 			readonly author?: string;
+			readonly sign?: boolean;
 		},
-	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
+	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError | SigningFailedError>;
+	/**
+	 * `git diff --binary <ref>` over the whole working tree, untracked files included — the working tree's changes
+	 * against `ref` as a patch {@link GitShape.apply} replays in another checkout, read without touching this one.
+	 *
+	 * @remarks
+	 * The patch holds every tracked change (staged or not, deletions included) and every untracked file git does not
+	 * ignore, as a new file, outside the `options.exclude` patterns. Binary files travel as git binary patches and
+	 * text as its raw bytes, which is why the answer is a `Uint8Array`: a file that is not UTF-8 would not survive a
+	 * string. No change at all is an empty array. Paths are relative to the work tree's root wherever `cwd` is in it.
+	 *
+	 * **The checkout is not touched.** An untracked file only enters a diff through an intent-to-add index entry,
+	 * and `git add --intent-to-add` writes the index. This member copies the index to a temporary file, points
+	 * `GIT_INDEX_FILE` at the copy for its two spawns (`add --intent-to-add`, then `diff`) and removes the copy when
+	 * it ends. The real index is only ever read, so it stays byte-identical. The one write in the repository's
+	 * directory is git's empty blob (`e69de29b…`, the object every intent-to-add entry names, the same in every
+	 * repository), added to the object database once if it is missing; no file's content is stored, and
+	 * `core.splitIndex=false` keeps git from writing a shared index file beside the copy. The patch reflects the
+	 * index as it was at the copy.
+	 *
+	 * Each `exclude` entry is a glob relative to the work tree's root, where `*` stops at `/` and `**` crosses it:
+	 * `**\/index.md` leaves out every `index.md`, `docs` the directory and everything under it. An exclude pattern
+	 * that is empty or holds a newline or NUL is refused typed before any spawn.
+	 *
+	 * An index holding unmerged entries (a conflict not yet resolved, whatever stopped there) fails typed as
+	 * {@link UnmergedPathsError} with the paths, before anything is written: their working copies hold conflict
+	 * markers, which would otherwise ship as ordinary lines.
+	 *
+	 * **Nested repositories.** An untracked directory that is itself a git repository (a clone made inside the work
+	 * tree, not a submodule) is recorded by the intent-to-add step as a gitlink, so the patch carries it as
+	 * `new file mode 160000` with that repository's `HEAD` commit, never its files; applying it adds a gitlink to
+	 * the other checkout's index (with `index` or `threeWay`), not the content. Exclude such a directory when its
+	 * files are not part of the change.
+	 *
+	 * The patch format is pinned against configuration (no colour, external diff or textconv, `a/` and `b/`
+	 * prefixes, root-relative paths, rename detection on, full blob ids), so `apply` reads it whatever the user's
+	 * `diff.*` settings. Under `Git.withRunOptions` both spawns carry the run options, `untrusted: true` included:
+	 * under the mode no fsmonitor, hook or repository filter runs, so a file a repository's clean filter would
+	 * rewrite is diffed as it is on disk.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // Carry an agent's edits onto origin/main in a fresh worktree, leaving the checkout as it was.
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const patch = yield* git.workTreePatch("/work/notes", "HEAD", { exclude: ["**\/index.md", "**\/log.md"] });
+	 *   yield* git.worktreeAdd("/work/notes", "/tmp/submit", { ref: "origin/main", detach: true });
+	 *   yield* git.apply("/tmp/submit", patch, { threeWay: true });
+	 * });
+	 * ```
+	 */
+	readonly workTreePatch: (
+		cwd: string,
+		ref: string,
+		options?: { readonly exclude?: ReadonlyArray<string> },
+	) => Effect.Effect<Uint8Array, GitCommandError | NotARepositoryError | UnknownRefError | UnmergedPathsError>;
+	/**
+	 * Mutating: `git apply [--3way] [--index]` — applies `patch` (a {@link GitShape.workTreePatch} answer, or any
+	 * `git diff` output) to the working tree at `cwd`, and with `options.index` to the index as well.
+	 *
+	 * @remarks
+	 * git applies a patch all or nothing. A patch some part of which does not apply fails typed as
+	 * {@link PatchDoesNotApplyError}, the paths git named, with nothing written. `options.threeWay` (`--3way`) falls
+	 * back, file by file, to a three-way merge against the preimage blobs the patch names, which must be in this
+	 * repository (a worktree of the repository the patch was read in has them); a merge that conflicts fails typed as
+	 * {@link ApplyConflictError} with the conflicted paths, after git has written every file, conflict markers
+	 * included. `threeWay` implies `index`, as git's rule: the applied files are staged, the conflicted ones at
+	 * stages 1 to 3. A patch git cannot parse is a {@link GitCommandError}; an empty patch applies nothing and
+	 * spawns nothing.
+	 *
+	 * Run it at the work tree's root: from a subdirectory git skips every path outside it. `apply.whitespace` is
+	 * overridden (`--whitespace=nowarn`), so a patch is never refused or rewritten for its whitespace. The patch rides
+	 * stdin, never argv. It runs under `Git.withRunOptions` like every member, `untrusted: true` included (no
+	 * fsmonitor, no hook, no repository filter or merge driver: a repository-defined driver merges as git's text
+	 * merge).
+	 */
+	readonly apply: (
+		cwd: string,
+		patch: Uint8Array | string,
+		options?: { readonly threeWay?: boolean; readonly index?: boolean },
+	) => Effect.Effect<void, GitCommandError | NotARepositoryError | ApplyConflictError | PatchDoesNotApplyError>;
 	/**
 	 * Mutating: `git push [--force | --force-with-lease] [--tags] [--set-upstream] <remote> [<refspec>]`
 	 * — updates remote refs.
@@ -8140,6 +9023,15 @@ export interface GitShape {
 	 * a fetch-then-retry fallback branches on. Every other failure stays
 	 * {@link GitCommandError}. `remote` may be a URL; an embedded credential
 	 * never surfaces in an error value.
+	 *
+	 * Under untrusted mode, a push to a remote NAME first asks git where it
+	 * pushes (`git remote get-url --push --all`), and is refused before it
+	 * spawns, as a `GitCommandError` with `reason: "repository-local-remote"`,
+	 * when a destination is a local path or a `file://` URL, or when git knows
+	 * no remote by that name: the receiving repository would run its own hooks
+	 * under its own config. An address passed as `remote` still pushes unless
+	 * a rewrite the repository defines redirects it to a local repository. It
+	 * costs one more git process under the mode.
 	 */
 	readonly push: (
 		cwd: string,
@@ -8153,8 +9045,16 @@ export interface GitShape {
 		},
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError | NonFastForwardError>;
 	/**
-	 * Mutating: `git pull [--rebase] [--ff-only] <remote> [<ref>]` — fetches
+	 * Mutating: `git [-c pull.rebase=false] pull [--rebase] [--ff-only] <remote> [<ref>]` — fetches
 	 * and integrates.
+	 *
+	 * `options.rebase` decides how, always: `true` passes `--rebase`, and
+	 * `false` or left out sets `pull.rebase=false` on the command line (a
+	 * merge), so the repository's `pull.rebase` never chooses, `interactive`
+	 * included. Divergent histories therefore merge rather than failing git's
+	 * "need to specify how to reconcile" refusal, unless the config sets
+	 * `pull.ff=only`, which still holds: git would downgrade it to `--ff` for a
+	 * `--no-rebase` flag, never for the config form.
 	 *
 	 * The two branchable failures are typed: {@link DirtyWorktreeError} when
 	 * local modifications block the merge before it starts (the tree is
@@ -8193,6 +9093,11 @@ export interface GitShape {
 	 * `Git.configRemoveSection` writes, which defaults to the local file.
 	 * Pass `{ scope: "local" }` for the precise read.
 	 *
+	 * **A scoped read skips includes.** git turns `--includes` off under a scope
+	 * flag, so `{ scope: "global" }` misses every key the global file pulls in
+	 * through `[include]` or `[includeIf]`. To know which scope set a key, with
+	 * includes followed, read {@link GitShape.configListWithScope}.
+	 *
 	 * `file` and `scope` both select a source and git accepts only one — passing
 	 * both fails typed as a {@link GitCommandError} rather than silently
 	 * preferring either.
@@ -8208,6 +9113,44 @@ export interface GitShape {
 		cwd: string,
 		options?: { readonly file?: string; readonly scope?: GitConfigScope },
 	) => Effect.Effect<ReadonlyArray<ConfigListEntry>, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * `git config --list --includes --show-scope -z` — every entry of the merged configuration, includes followed,
+	 * each with the scope it came from, as {@link ScopedConfigEntry} values in git's order.
+	 *
+	 * @remarks
+	 * The read for "what does the user's own configuration say", wherever it is kept. A scoped read
+	 * (`configGet(cwd, key, { scope: "global" })`, `configList` with a `scope`) runs git with a scope flag, which turns
+	 * includes off, so a key the user keeps in a file their global config `[include]`s or `[includeIf]`s is missing
+	 * from it. Here an included entry carries the scope of the file that included it, so keeping the `global` and
+	 * `system` entries answers what the user set, and no repository can supply a value. `--includes` is pinned, so
+	 * no run-option config can turn includes off.
+	 *
+	 * A repeated key is one entry per value, in git's order. What repeats mean depends on the key: a single-valued key
+	 * such as `user.signingKey` takes the last, while `credential.helper` accumulates every value until an empty one
+	 * resets the list, so keep them all. `-z` keeps a
+	 * value holding a newline whole. `command` is a `-c` pair or a `GIT_CONFIG_COUNT` entry (run-option `config`
+	 * included). An `includeIf "gitdir:…"` follows the repository at `cwd`, and when `cwd` is in no repository its
+	 * condition is false and the file is not read (config.c, probed against git 2.56). Origins (which file set an
+	 * entry) are not reported. Every value is answered, secrets included: never log the result.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // The user's signing key, from global or system scope only, includes followed.
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const entries = yield* git.configListWithScope("/work/notes");
+	 *   return entries
+	 *     .filter((entry) => entry.key === "user.signingkey" && (entry.scope === "global" || entry.scope === "system"))
+	 *     .at(-1)?.value;
+	 * });
+	 * ```
+	 */
+	readonly configListWithScope: (
+		cwd: string,
+	) => Effect.Effect<ReadonlyArray<ScopedConfigEntry>, GitCommandError | NotARepositoryError>;
 	/**
 	 * `git config [-f <file>] --get-all -z <key>` — every value of a
 	 * (possibly multi-valued) key, in order, an empty value (`key =`) kept as
@@ -8540,8 +9483,8 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * spawn runs with the defaults. The service's pins (locale, prompt,
 	 * askpass, the batch-mode ssh pin) still win over anything installed here.
 	 *
-	 * `untrusted` takes a boolean only: reuse (`{ reuse: "scope" }`) is
-	 * refused by the type, and a cast one dies when the layer is built,
+	 * `untrusted` takes a boolean or `{ repositoryConfig }`: reuse
+	 * (`{ reuse: "scope" }`) is refused by the type, and a cast one dies when the layer is built,
 	 * because a program-wide cache would trust a configuration read at
 	 * startup for the whole life of a long-lived process. Install
 	 * `untrusted: true` here and pass reuse to {@link Git.withRunOptions}
@@ -8574,10 +9517,16 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * Effect.runPromise(program.pipe(Effect.provide(AppLayer)));
 	 * ```
 	 */
-	static readonly layerRunOptions = (options: GitRunOptions & { readonly untrusted?: boolean }): Layer.Layer<never> =>
+	static readonly layerRunOptions = (
+		options: Omit<GitRunOptions, "untrusted"> & {
+			readonly untrusted?: boolean | Omit<GitUntrustedOptions, "reuse">;
+		},
+	): Layer.Layer<never> =>
 		Layer.effect(
 			CurrentRunOptions,
-			typeof options.untrusted === "object"
+			typeof options.untrusted === "object" &&
+				options.untrusted !== null &&
+				(options.untrusted as GitUntrustedOptions).reuse !== undefined
 				? Effect.die(
 						new Error(
 							'Git.layerRunOptions: untrusted reuse is per scope only; install `untrusted: true` here and pass `{ reuse: "scope" }` to Git.withRunOptions',
@@ -8782,9 +9731,12 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		forEachRef: notStubbed("forEachRef"),
 		revList: notStubbed("revList"),
 		commit: notStubbed("commit"),
+		workTreePatch: notStubbed("workTreePatch"),
+		apply: notStubbed("apply"),
 		push: notStubbed("push"),
 		pull: notStubbed("pull"),
 		configList: notStubbed("configList"),
+		configListWithScope: notStubbed("configListWithScope"),
 		configGetAll: notStubbed("configGetAll"),
 		configUnset: notStubbed("configUnset"),
 		configRemoveSection: notStubbed("configRemoveSection"),

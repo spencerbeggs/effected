@@ -1,5 +1,26 @@
 # Log
 
+## 2026-12-02
+
+* Updated git
+* Updated @effected/github GraphQL
+* Updated @effected/markdown frontmatter
+* Updated A second published entrypoint is a measured cost, not a convenience
+* Updated Carrier-only bins are recommended; shared bins are a supported choice
+* Updated Consumer upgrades run one fixed plugin process over an append-only ledger of per-change entries
+* Updated Consumers see one catalog, effected, folded by the plugin's hook from split declarations
+* Updated Git failure classification happens once, in one private function
+* Updated No shipped templates/ directory
+* Updated The carrier libraries take -kit names, with no shim
+* Updated The catalog:sync / catalog:check CLI
+* Updated The config companion is named @effected/plugin, not built yet
+* Updated The effected catalog holds next-release versions, and the publish order follows
+* Updated The plugin declares one catalog, effected, and locks only the Effect family by member pattern
+* Updated The schemastore commands live in the effected tool, and the companion package is removed
+* Updated The typechecker: tsc, not tsgo
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
+* Updated glob
+
 ## 2026-12-01
 
 * Updated The plugin's skills are six routers over topic pages
@@ -26,6 +47,13 @@
 * Updated The typechecker: tsc, not tsgo
 * Updated catalog:build is missing from pnpm-workspace.yaml because it is injected
 * Updated scratchpad
+* Updated Git failure classification happens once, in one private function
+* Updated git
+* Updated @effected/github
+* Updated @effected/github GraphQL
+* Updated @effected/github resource services
+* Updated The config companion is named @effected/plugin, not built yet
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
 
 ## 2026-11-30
 

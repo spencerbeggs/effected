@@ -1,6 +1,6 @@
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
-import type { GitHubError } from "./GitHubError.js";
+import { GitHubError } from "./GitHubError.js";
 import type { GitHubGraphQLError } from "./GraphQL.js";
 import { GraphQLDocument } from "./GraphQL.js";
 import { REMOVED_BY_PINNED_VERSION, REPOSITORY_REST_SETTING_KEYS } from "./internal/repositoryRestSettingKeys.js";
@@ -490,6 +490,34 @@ export interface ApplySettingsOptions {
 }
 
 /**
+ * One custom property's value on a repository.
+ *
+ * @remarks
+ * `value` keeps GitHub's three shapes apart rather than flattening them: a
+ * string for a `string`, `single_select`, `true_false` or `url` property, an
+ * array of strings for a `multi_select` property, and `null` for a property
+ * with no value set.
+ *
+ * @public
+ */
+export class CustomPropertyValue extends Schema.Class<CustomPropertyValue>("CustomPropertyValue")({
+	/** The property's name, as the organization defined it. */
+	propertyName: Schema.String,
+	/** The value: a string, a `multi_select` property's strings, or `null` when unset. */
+	value: Schema.NullOr(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+}) {}
+
+/** The custom-property-values answer, as GitHub sends it. */
+const WireCustomPropertyValues = Schema.Array(
+	Schema.Struct({
+		property_name: Schema.String,
+		value: Schema.NullOr(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+	}),
+);
+
+const decodeCustomPropertyValues = Schema.decodeUnknownEffect(WireCustomPropertyValues);
+
+/**
  * Read and update a repository's settings and topics, and look up its default
  * branch, node id and owner type.
  *
@@ -589,6 +617,36 @@ export interface GitHubRepositoryShape {
 	 * is GitHub's own answer to the write, as the applied state.
 	 */
 	readonly setTopics: (names: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, GitHubError, Repo>;
+
+	/**
+	 * Every custom property value set on the repository.
+	 *
+	 * @remarks
+	 * Reads `GET /repos/{owner}/{repo}/properties/values`, which answers the
+	 * whole set in one array: GitHub does not paginate it. Custom properties are
+	 * an organization feature.
+	 *
+	 * **"Properties not read" is a typed failure, not a transport one.** A
+	 * repository the token cannot see, and a repository owned by a user rather
+	 * than an organization, answer 404 and fail `GitHubError` with
+	 * `kind: "notFound"`; a token that may not read the properties answers 403
+	 * and fails `kind: "unauthorized"`. A network failure or 5xx is
+	 * `kind: "transport"`. Recover the first two with
+	 * `Effect.catchIf(GitHubError.hasKind("notFound", "unauthorized"), …)`. An
+	 * answer outside GitHub's described shape fails `kind: "decode"`.
+	 */
+	readonly customProperties: Effect.Effect<ReadonlyArray<CustomPropertyValue>, GitHubError, Repo>;
+
+	/**
+	 * One custom property's value, by property name.
+	 *
+	 * @remarks
+	 * {@link GitHubRepositoryShape.customProperties} narrowed to `name`, matched
+	 * exactly: none when the repository answers no entry for it, and some
+	 * (with `value: null`) when GitHub lists the property with no value set.
+	 * It fails exactly as `customProperties` does.
+	 */
+	readonly customProperty: (name: string) => Effect.Effect<Option.Option<CustomPropertyValue>, GitHubError, Repo>;
 }
 
 /**
@@ -635,6 +693,8 @@ export class GitHubRepository extends Context.Service<GitHubRepository, GitHubRe
 		applySettings: overrides.applySettings ?? (() => dies("applySettings")),
 		topics: overrides.topics ?? unread("topics"),
 		setTopics: overrides.setTopics ?? (() => dies("setTopics")),
+		customProperties: overrides.customProperties ?? unread("customProperties"),
+		customProperty: overrides.customProperty ?? (() => dies("customProperty")),
 	});
 
 	/** {@link GitHubRepository.makeTest} behind a `Layer`. */
@@ -666,9 +726,30 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 		return topic.names;
 	})();
 
+	const customProperties = Effect.fn("GitHubRepository.customProperties")(function* () {
+		const { owner, repo } = yield* Repo;
+		yield* Effect.annotateCurrentSpan({ owner, repo });
+		const raw: unknown = yield* client.request("GET /repos/{owner}/{repo}/properties/values", { owner, repo });
+		const values = yield* decodeCustomPropertyValues(raw).pipe(
+			Effect.mapError((error) =>
+				GitHubError.decode(
+					"GitHubRepository.customProperties",
+					"GitHub returned unexpected custom property values",
+					error,
+				),
+			),
+		);
+		return values.map((entry) => CustomPropertyValue.make({ propertyName: entry.property_name, value: entry.value }));
+	})();
+
 	return {
 		settings,
 		topics,
+		customProperties,
+		customProperty: (name: string) =>
+			Effect.map(customProperties, (values) =>
+				Option.fromUndefinedOr(values.find((entry) => entry.propertyName === name)),
+			),
 		setTopics: Effect.fn("GitHubRepository.setTopics")(function* (names: ReadonlyArray<string>) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo, topics: names.length });

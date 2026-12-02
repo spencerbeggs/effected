@@ -703,7 +703,12 @@ export const makeClientShape = (
 			variables: V,
 		) {
 			yield* Effect.annotateCurrentSpan({ document: document.name });
-			const raw = yield* transport.graphql(document.name, document.document, document.encodeVariables(variables));
+			const raw = yield* transport.graphql(
+				document.name,
+				document.document,
+				document.encodeVariables(variables),
+				document.headers,
+			);
 			return yield* document.decode(raw).pipe(
 				// Normalized at the boundary: a SchemaError never escapes into
 				// application logic.

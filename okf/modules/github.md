@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-16T17:04:15Z
+  at: 2026-12-01T19:10:56Z
 x-okfit-integrity:
   generated:
-    body: 297374c232527845
+    body: 363606e21eb7f6a2
 ---
 
 # @effected/github
@@ -168,6 +168,11 @@ a valid export by that name already exists.
 `src/` is re-exported from the entry point, which is the only check that
 could have caught it, since nearly every per-module test file imports its
 module path directly rather than through the entry point.
+
+`MergeMethod` and `MergeMethodFromGitHub` live in a module of their own,
+`src/MergeMethod.ts`, importing only `effect`, so `Ruleset` (whose
+merge-queue and pull-request rules carry a merge method) reaches them
+without importing the `PullRequest` service.
 
 `GitHubRepository.setTopics` returns the topic set GitHub stored rather than
 the names it was given, because GitHub lowercases every topic: a caller that

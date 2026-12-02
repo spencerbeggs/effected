@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Cause, ConfigProvider, Effect, Exit, Layer, Option, Path } from "effect";
+import { vi } from "vitest";
 import type { GitShape } from "../src/Git.js";
 import {
 	DirtyWorktreeError,
@@ -17,6 +18,10 @@ import {
 import { mergeRunOptions } from "../src/GitRunOptions.js";
 import type { ScriptResult } from "./fixtures.js";
 import { scripted } from "./fixtures.js";
+
+vi.mock("../src/internal/allowList.js", async (original) =>
+	(await import("./allowListSeam.js")).mockAllowList(await original(), { always: true }),
+);
 
 // workTreeState, submoduleState, mergeFastForward and the untrusted-repository
 // mode over a scripted spawner. Real-git counterparts:
@@ -696,6 +701,8 @@ describe("untrusted-repository mode", () => {
 		.map(([scope, record]) => `${scope}\0${record}\0`)
 		.join("");
 
+	// The second layer and the work-tree check on their own: this file mocks the first layer, the allow-list, out
+	// (allowListSeam.ts); its own coverage is GitUntrustedInventory.test.ts.
 	const untrusted = <A, E, R>(effect: Effect.Effect<A, E, R>) => Git.withRunOptions(effect, { untrusted: true });
 
 	/** The spawns, with the discovery reads answered from `config` and `gitmodules`. */
@@ -710,6 +717,8 @@ describe("untrusted-repository mode", () => {
 				return { stdout: rest.includes("--is-inside-work-tree") ? `${cwd}\n${cwd}/.git\ntrue\n` : `${cwd}\n` };
 			}
 			if (rest[0] === "config" && rest[1] === "--file") return gitmodules === "" ? { exit: 1 } : { stdout: gitmodules };
+			// A push under the mode first asks git where the remote pushes to: a network address here.
+			if (rest[0] === "remote" && rest[1] === "get-url") return { stdout: "https://example.invalid/r.git\n" };
 			return { stdout: SHA };
 		};
 
@@ -727,6 +736,10 @@ describe("untrusted-repository mode", () => {
 		"protocol.fd.allow=never",
 		"log.showSignature=false",
 		"submodule.recurse=false",
+		"maintenance.auto=false",
+		"gc.auto=0",
+		"core.editor=:",
+		"sequence.editor=:",
 	];
 
 	it.effect("off by default: the member's argv is spawned as built, with no discovery read", () =>
@@ -775,6 +788,8 @@ describe("untrusted-repository mode", () => {
 				// gpg programs: the global value, or git's default
 				"gpg.program=/usr/local/bin/gpg",
 				"gpg.ssh.program=ssh-keygen",
+				// pinned on every spawn, set or not: nothing sets one here, so true
+				"core.alternateRefsCommand=true",
 				// every submodule's update pinned to a mode: nothing sets one, so git's default
 				"submodule.Docs.update=checkout",
 				"submodule.docs.update=checkout",
@@ -1080,7 +1095,7 @@ describe("untrusted-repository mode", () => {
 				}),
 			);
 			assert.instanceOf(error, GitCommandError);
-			assert.include(error.args.join(" "), "config --list --show-scope -z");
+			assert.include(error.args.join(" "), "config --list --includes --show-scope -z");
 			assert.isUndefined(seen.find((args) => args.includes("--verify")));
 		}),
 	);
@@ -1246,7 +1261,7 @@ describe("untrusted-repository mode", () => {
 		}),
 	);
 
-	it.effect("a repository-set core.alternateRefsCommand goes back to the user's, or to true", () =>
+	it.effect("core.alternateRefsCommand is pinned on every spawn: the user's value, or true", () =>
 		Effect.gen(function* () {
 			const repository = `local\0core.alternaterefscommand\n/evil.sh\0`;
 			const seen: Seen = [];
@@ -1258,12 +1273,10 @@ describe("untrusted-repository mode", () => {
 				discoverWithEnv(user, `global\0core.alternaterefscommand\nmine\0${repository}`),
 			);
 			assert.include(overrides(memberSpawn(user, "fetch")?.args ?? []), "core.alternateRefsCommand=mine");
-			// Control: the repository sets none, so git's default (`for-each-ref`) is left alone.
+			// Set or not, it is pinned: an alternate's own config, or one git reads later, could name it too.
 			const none: Seen = [];
 			yield* run(untrusted(call((git) => git.fetch(cwd, { ref: "main" }))), discoverWithEnv(none, ""));
-			assert.isUndefined(
-				overrides(memberSpawn(none, "fetch")?.args ?? []).find((pair) => pair.startsWith("core.alternateRefs")),
-			);
+			assert.include(overrides(memberSpawn(none, "fetch")?.args ?? []), "core.alternateRefsCommand=true");
 		}),
 	);
 

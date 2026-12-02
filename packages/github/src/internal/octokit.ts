@@ -70,11 +70,19 @@ export interface Transport {
 	 * origin fails the walk `rejected` before it is requested.
 	 */
 	readonly pageSource: <A>(operation: string, route: string, params: Record<string, unknown>) => PageSource<A>;
-	/** One GraphQL call: retried and classified. */
+	/**
+	 * One GraphQL call: retried and classified.
+	 *
+	 * @remarks
+	 * `headers` are the document's own, already checked by
+	 * `GraphQLDocument.make` to name neither the credential nor the body's
+	 * content type; the auth hook sets `authorization` after them regardless.
+	 */
 	readonly graphql: (
 		operation: string,
 		document: string,
 		variables: Record<string, unknown>,
+		headers: Readonly<Record<string, string>>,
 	) => Effect.Effect<unknown, GitHubGraphQLError>;
 	/** The most recent rate-limit headers seen, if any. */
 	readonly rateLimit: Effect.Effect<Option.Option<RateLimitSnapshot>>;
@@ -288,7 +296,12 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		};
 
 		const graphqlUrl = graphqlEndpoint(options.baseUrl);
-		const graphql = (operation: string, document: string, variables: Record<string, unknown>) =>
+		const graphql = (
+			operation: string,
+			document: string,
+			variables: Record<string, unknown>,
+			headers: Readonly<Record<string, string>>,
+		) =>
 			withRetry(
 				operation,
 				attempt(
@@ -296,6 +309,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 						octokit
 							.request("POST /graphql", {
 								...(graphqlUrl !== undefined ? { url: graphqlUrl } : {}),
+								...(Object.keys(headers).length > 0 ? { headers: { ...headers } } : {}),
 								// The document and its variables ride as `data`, the whole body,
 								// and nowhere else. octokit's own `graphql` merges the variables
 								// into its request options and lifts `baseUrl`, `headers`,
