@@ -198,6 +198,24 @@ describe("untrusted mode's program-key inventory", () => {
 		}),
 	);
 
+	it.effect("first layer: a credential in a refused key's subsection is masked in keys and the message", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				underMode([
+					...ORDINARY,
+					{ scope: "local", key: "url.https://alice:TOKEN@github.com/.insteadof", value: "https://github.com/" },
+				]),
+			);
+			assert.instanceOf(error, GitCommandError);
+			if (!(error instanceof GitCommandError)) return;
+			assert.deepStrictEqual(error.keys, ["url.https://<redacted>@github.com/.insteadof"]);
+			assert.notInclude(error.message, "TOKEN");
+			// The message names the refusal and the directory, not the discovery read the caller never ran.
+			assert.match(error.message, /^untrusted mode refuses repository config outside its allow-list: .* \(in .+\)$/);
+			assert.notInclude(error.message, "--show-scope");
+		}),
+	);
+
 	it.effect(
 		"first layer: the keys admitted for ordinary checkouts pass, and each value-ruled one refuses a hostile value",
 		() =>
@@ -211,6 +229,15 @@ describe("untrusted mode's program-key inventory", () => {
 					["core.autocrlf", "input"],
 					["lfs.repositoryformatversion", "0"],
 					["branch.main.vscode-merge-base", "origin/main"],
+					["branch.main.github-pr-owner-number", "acme#widget#12"],
+					["core.eol", "lf"],
+					["core.safecrlf", "warn"],
+					["index.sparse", "false"],
+					["index.version", "4"],
+					["init.defaultbranch", "main"],
+					["pull.ff", "only"],
+					["commit.gpgsign", "true"],
+					["tag.gpgsign", "true"],
 					["core.hookspath", ".husky"],
 					["filter.lfs.clean", "git-lfs clean -- %f"],
 					["filter.lfs.smudge", "git-lfs smudge -- %f"],

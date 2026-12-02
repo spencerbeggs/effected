@@ -26,8 +26,15 @@ const ALLOWED_KEYS: ReadonlyArray<RegExp> = [
 	/^core\.worktree$/i,
 	// clone --sparse and sparse-checkout write these (the last into config.worktree).
 	/^core\.(sparsecheckout|sparsecheckoutcone)$/i,
-	// Line-ending conversion: a value git interprets (true, false, input), never a program.
-	/^core\.autocrlf$/i,
+	// Line-ending conversion and its checks: values git interprets (true, false, input, lf, crlf, warn), never a program.
+	/^core\.(autocrlf|eol|safecrlf)$/i,
+	// sparse-checkout disable writes index.sparse=false into config.worktree; index.version is a format number.
+	/^index\.(sparse|version)$/i,
+	// A branch name for the next init, a fast-forward policy and signing switches: data only. The signing program
+	// itself is pinned to the user's.
+	/^init\.defaultbranch$/i,
+	/^pull\.ff$/i,
+	/^(commit|tag)\.gpgsign$/i,
 	// Untrusted mode pins core.hooksPath to /dev/null on every spawn, so the repository's value never applies.
 	/^core\.hookspath$/i,
 	// init --object-format, init --ref-format and sparse-checkout write these. Never partialclone: lazy fetches.
@@ -38,8 +45,9 @@ const ALLOWED_KEYS: ReadonlyArray<RegExp> = [
 	/^remote\..+\.(tagopt|prune|prunetags)$/is,
 	// clone and push --set-upstream write remote and merge; rebase is a person's choice. Values vetted below.
 	/^branch\..+\.(remote|merge|rebase)$/is,
-	// VS Code records the branch a feature branch started from: a ref name, data only.
-	/^branch\..+\.vscode-merge-base$/is,
+	// VS Code records the branch a feature branch started from, and its GitHub Pull Requests extension the pull
+	// request a branch tracks: a ref name and an owner#repo#number, data only.
+	/^branch\..+\.(vscode-merge-base|github-pr-owner-number)$/is,
 	// A person's choice of how a pull integrates; the kit's pull spells its own flag anyway. Vetted below.
 	/^pull\.rebase$/i,
 	// clone --recurse-submodules, submodule add and init write these. Values vetted below.

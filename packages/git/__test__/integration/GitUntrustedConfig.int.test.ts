@@ -450,6 +450,20 @@ describe("second layer: untrusted mode runs no maintenance (real git)", () => {
 	);
 });
 
+describe("first layer: keys git itself writes stay admitted (real git)", () => {
+	it.effect("sparse-checkout set then disable finishes under the mode, and the checkout still reads after", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout } = yield* cloned();
+			yield* networkOrigin(checkout);
+			yield* untrusted(git.sparseCheckoutSet(checkout, ["docs"], { cone: true }));
+			// disable writes index.sparse=false into config.worktree, then unsets extensions.worktreeConfig.
+			yield* untrusted(git.sparseCheckoutDisable(checkout));
+			assert.isAbove((yield* untrusted(git.lsFiles(checkout))).length, 0);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});
+
 describe("second layer: untrusted mode opens no editor (real git)", () => {
 	it.effect("pull under pull.rebase=interactive never runs the repository's sequence.editor under the mode", () =>
 		Effect.gen(function* () {

@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-02T00:54:55Z
+  at: 2026-12-02T01:44:59Z
 x-okfit-integrity:
   generated:
-    body: ab173e45016d83e8
+    body: 4e7761ff3ff71e81
 ---
 
 # git
@@ -687,7 +687,10 @@ and a branch's upstream write (`core.repositoryformatversion`, `filemode`,
 `worktreeConfig`, never `partialClone`; `remote.<n>.url`/`pushurl`/`fetch`;
 `branch.<b>.remote`/`merge`/`rebase`; `submodule.active` and
 `submodule.<n>.url`/`active`/`update`/`branch`; `user.name`/`email`), and
-the keys the owner admitted for ordinary checkouts: `core.autocrlf`;
+the keys the owner admitted for ordinary checkouts: `core.autocrlf`, `core.eol`, `core.safecrlf`;
+`index.sparse` (written by `sparse-checkout disable` into `config.worktree`, so without it an
+un-sparsed checkout was refused for good) and `index.version`; `init.defaultBranch`, `pull.ff`,
+`commit.gpgSign`, `tag.gpgSign` (okfit round 4); `branch.<b>.github-pr-owner-number`;
 `core.hooksPath`, which the mode pins to `/dev/null` on every spawn;
 `remote.<n>.tagOpt` (only `--no-tags`/`--tags`), `prune`, `pruneTags`;
 `pull.rebase` (not interactive); `branch.<b>.vscode-merge-base`;

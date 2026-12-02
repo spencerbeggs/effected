@@ -360,12 +360,16 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	/**
 	 * The repository config keys that made untrusted mode refuse, as git lists
 	 * them (`core.fsmonitor`, `include.path`, `includeif.gitdir:/x/.path`), each
-	 * once, sorted; never a value. Set only with `reason: "repository-config"`.
+	 * once, sorted; never a value, and a credential git kept in a key's
+	 * subsection (`url.https://user:token@host/.insteadof`) is masked as
+	 * `GitRemote.redactText` masks it. Set only with `reason: "repository-config"`.
 	 */
 	keys: Schema.optionalKey(Schema.Array(Schema.String)),
 }) {
 	/** Renders the invocation and its failure into a one-line message. */
 	override get message(): string {
+		// The repository-config refusal comes from a discovery read the caller never ran: name the directory, not it.
+		if (this.reason === "repository-config" && this.detail !== undefined) return `${this.detail} (in ${this.cwd})`;
 		return this.detail !== undefined
 			? `git ${this.args.join(" ")} in ${this.cwd}: ${this.detail}`
 			: `git ${this.args.join(" ")} in ${this.cwd} failed (exit ${this.exitCode ?? "?"}): ${this.stderr}`;
@@ -2222,7 +2226,12 @@ const discoverOverrides = (
 		// Anything else (a program, an include whose condition resolves elsewhere, a helper transport) is refused
 		// here, before any spawn, rather than trusted to the overrides below.
 		// Under `pin` the repository is the caller's to read, so only what no override can reach is refused.
-		const refused = mode === "pin" ? pinRefusedRepositoryKeys(config) : refusedRepositoryKeys(config);
+		// git keeps a key's subsection whole, and a `url.<base>` or `credential.<url>` base can carry a credential.
+		const refused = [
+			...new Set(
+				(mode === "pin" ? pinRefusedRepositoryKeys(config) : refusedRepositoryKeys(config)).map(GitRemote.redactText),
+			),
+		];
 		if (refused.length > 0) {
 			return Result.fail(
 				GitCommandError.make({

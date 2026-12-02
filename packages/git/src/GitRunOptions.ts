@@ -209,7 +209,9 @@ export interface GitRunOptions {
 	 * outside the list below, or an allowed key with a refused value, the
 	 * member fails: a `GitCommandError` with `kind: "refused"`,
 	 * `reason: "repository-config"` and the offending keys, sorted, in `keys`
-	 * (never a value). An include directive is outside the list, so an
+	 * (never a value; a credential in a key's subsection, as in
+	 * `url.https://user:token@host/.insteadOf`, is masked there and in the
+	 * message). An include directive is outside the list, so an
 	 * `[include]` or a conditional `[includeIf]` that would only match in a
 	 * worktree or on another branch is refused while it is still inert. The
 	 * list is what git writes for an ordinary checkout, matched case-insensitively
@@ -222,8 +224,12 @@ export interface GitRunOptions {
 	 *   work-tree check above vets where it points.
 	 * - `core.sparseCheckout`, `core.sparseCheckoutCone`: `clone --sparse` and
 	 *   `sparse-checkout` write them.
-	 * - `core.autocrlf`: line-ending conversion, a value git interprets, never
-	 *   a program.
+	 * - `core.autocrlf`, `core.eol`, `core.safecrlf`: line-ending conversion and
+	 *   its checks, values git interprets, never a program.
+	 * - `index.sparse`, `index.version`: `sparse-checkout disable` writes the
+	 *   first into `config.worktree`; the second is a format number.
+	 * - `init.defaultBranch`, `pull.ff`, `commit.gpgSign`, `tag.gpgSign`: data
+	 *   and switches (the signing program itself is pinned to yours).
 	 * - `core.hooksPath`: the mode pins it to `/dev/null` on every spawn, so the
 	 *   repository's value never applies (a hooks manager often sets one).
 	 * - `extensions.objectFormat`, `extensions.refStorage`,
@@ -243,8 +249,9 @@ export interface GitRunOptions {
 	 * - `branch.<name>.remote`, `merge` and `rebase`: `clone` and
 	 *   `push --set-upstream` write the first two; `rebase` is refused when
 	 *   interactive (`interactive` or `i`), which opens an editor.
-	 * - `branch.<name>.vscode-merge-base`: VS Code records the branch a feature
-	 *   branch started from, a ref name.
+	 * - `branch.<name>.vscode-merge-base` and `github-pr-owner-number`: VS Code
+	 *   and its GitHub Pull Requests extension record the branch a feature
+	 *   branch started from and the pull request it tracks, data only.
 	 * - `pull.rebase`: a person's choice of how a pull integrates, refused when
 	 *   interactive; `Git.pull` spells its own flag anyway.
 	 * - `submodule.active`, `submodule.<name>.url`, `active`, `update` and
