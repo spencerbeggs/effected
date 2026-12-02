@@ -716,7 +716,16 @@ describe("untrusted-repository mode", () => {
 			if (rest[0] === "rev-parse" && rest[1] === "--show-toplevel") {
 				return { stdout: rest.includes("--is-inside-work-tree") ? `${cwd}\n${cwd}/.git\ntrue\n` : `${cwd}\n` };
 			}
-			if (rest[0] === "config" && rest[1] === "--file") return gitmodules === "" ? { exit: 1 } : { stdout: gitmodules };
+			if (rest[0] === "config" && (rest[1] === "--file" || rest[1] === "--blob")) {
+				return gitmodules === "" ? { exit: 1 } : { stdout: gitmodules };
+			}
+			// With no .gitmodules file on the volume, git's fallback: the index entry (answered as a blob when the
+			// scripted .gitmodules has entries), else HEAD's.
+			if (rest[0] === "cat-file" && rest[1] === "--batch-check") {
+				return {
+					stdout: `${gitmodules === "" ? ":.gitmodules missing" : `${SHA} blob 1`}\nHEAD:.gitmodules missing\n`,
+				};
+			}
 			// A push under the mode first asks git where the remote pushes to: a network address here.
 			if (rest[0] === "remote" && rest[1] === "get-url") return { stdout: "https://example.invalid/r.git\n" };
 			return { stdout: SHA };
@@ -759,6 +768,8 @@ describe("untrusted-repository mode", () => {
 			yield* run(
 				untrusted(call((git) => git.revParse(cwd, "HEAD"))),
 				discover(seen, CONFIG, `submodule.docs.path\nvendor/docs\0submodule.docs.ignore\nnone\0`),
+				// A .gitmodules file on the volume: git reads it, never the index.
+				{ [`${cwd}/.git`]: MemoryFileSystem.directory(), [`${cwd}/.gitmodules`]: "" },
 			);
 			const member = seen.find((args) => args.includes("--verify"));
 			assert.isDefined(member);

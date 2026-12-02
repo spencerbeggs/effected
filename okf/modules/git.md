@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-02T16:12:43Z
+  at: 2026-12-02T16:25:23Z
 x-okfit-integrity:
   generated:
-    body: 31cea28bd6c5125e
+    body: 7b0c336f5645d6fa
 ---
 
 # git
@@ -437,7 +437,19 @@ rewrites it mid-scope, and its submodule names feed the `submodule.<name>.ignore
 pins, so a stale entry let a read descend into a submodule a later branch
 added and run that repository's own programs, under both first layers.
 Content, not a stat: a checkout can rewrite it with the same size within the
-clock's resolution. The fingerprint is taken before the reads, so a change
+clock's resolution; a file over 1 MiB is not compared and is read again each
+spawn. The settings themselves come from where git takes them
+(submodule-config.c `config_from_gitmodules`): the work-tree file when it
+exists (git tests it with `lstat`; a dangling symlink here falls back, which
+only adds pins), else the index entry, else `HEAD`'s, found with one
+`GitCommand.gitmodulesObjects` (`cat-file --batch-check` of `:.gitmodules`
+and `HEAD:.gitmodules`; the first name that resolves wins, a non-blob holds
+nothing) and read with `GitCommand.submoduleEntriesInBlob` by object id.
+Reading only the file missed every submodule of a work tree whose
+`.gitmodules` was deleted but still indexed, under both first layers and
+without reuse. An entry whose settings came from a blob is never reused
+(no file stat can vouch for the index); with no `.gitmodules` anywhere the
+fingerprint is `absent`. The fingerprint is taken before the reads, so a change
 during them shows as a mismatch, never a match
 (`GitUntrustedReuseGitmodules.int.test.ts`). Invalidation reuses the
 `Mutating:` TSDoc classification through one private tuple,

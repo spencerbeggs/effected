@@ -665,6 +665,41 @@ export class GitCommand {
 		git(["config", "--file", file, "--null", "--get-regexp", "^submodule\\."]);
 
 	/**
+	 * `git config --blob <blob> --null --get-regexp ^submodule\.` — the
+	 * `submodule.*` entries of one blob (a `.gitmodules` in the index or a
+	 * commit), as `<key>\n<value>\0` records. A blob with no match is a silent
+	 * exit 1.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.submoduleEntriesInBlob(":.gitmodules").redactedArgs.join(" "));
+	 * // => config --blob :.gitmodules --null --get-regexp ^submodule\.
+	 * ```
+	 */
+	static readonly submoduleEntriesInBlob = (blob: string): GitInvocation =>
+		git(["config", "--blob", blob, "--null", "--get-regexp", "^submodule\\."]);
+
+	/**
+	 * `git cat-file --batch-check` fed `:.gitmodules` then `HEAD:.gitmodules`
+	 * on stdin — one line for each, `<oid> <type> <size>` or
+	 * `<name> missing`: where git reads submodule settings when the work tree
+	 * has no `.gitmodules` file (submodule-config.c `config_from_gitmodules`
+	 * takes the index entry, else the one in `HEAD`).
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.gitmodulesObjects().redactedArgs.join(" "));
+	 * // => cat-file --batch-check
+	 * ```
+	 */
+	static readonly gitmodulesObjects = (): GitInvocation =>
+		git(["cat-file", "--batch-check"], ":.gitmodules\nHEAD:.gitmodules\n");
+
+	/**
 	 * `git config --file <file> --no-includes --list -z` — every entry of one
 	 * config file as `<key>\n<value>\0` records, its include directives listed
 	 * but not followed.

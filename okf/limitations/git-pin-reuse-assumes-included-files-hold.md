@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-02T16:12:43Z
+  at: 2026-12-02T16:25:23Z
 x-okfit-integrity:
   generated:
-    body: 1d0b806c8d756e5c
+    body: e3cf5bbc6c36f719
 ---
 
 # A pin-mode reuse scope assumes the files the repository includes do not change mid-scope
@@ -31,8 +31,12 @@ A program key added to an included file while a scope is open, by a process
 outside the kit, is not pinned for the rest of that scope. The mode refuses
 the cases a checkout drives: a target in any of the repository's own work
 trees, existing or not, is refused rather than followed, and placement is
-compared by file identity, not by spelling; and the work tree's `.gitmodules`,
-which a checkout rewrites, is re-checked on every cached spawn. What stays open is a file
+compared by file identity, not by spelling; the work tree's `.gitmodules`,
+which a checkout rewrites, is re-checked on every cached spawn; and
+submodule settings git takes from the index or `HEAD` are never reused. What
+an index-only change outside the kit (one that writes no `.gitmodules` into
+the work tree) adds to a repository that had no `.gitmodules` anywhere when
+the scope read it is not seen until the next scope. What stays open is a file
 outside those work trees that something else edits mid-scope, including a
 file in another repository's work tree, which a checkout there can change.
 

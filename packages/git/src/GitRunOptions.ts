@@ -73,7 +73,9 @@ export interface GitRunOptions {
 	 * **What it does.** Before each spawn, `Git` reads the work tree's root
 	 * (`git rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`), the merged
 	 * configuration with its scopes (`git config --list --show-scope`) and the
-	 * working tree's `.gitmodules`, then runs the command with overrides, plus
+	 * working tree's submodule settings from where git takes them (its
+	 * `.gitmodules` file, else that file's entry in the index, else in `HEAD`),
+	 * then runs the command with overrides, plus
 	 * `GIT_OPTIONAL_LOCKS=0` (no index refresh written into the repository).
 	 * Each config override is a `-c` pair placed in front of the command's
 	 * argv, except a key whose name holds `=` (a filter driver or submodule
@@ -473,7 +475,8 @@ export interface GitRunOptions {
 	 * **Cost.** By default each spawn is preceded by up to three local
 	 * discovery reads: the configuration with its scopes,
 	 * `rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`, and the work tree
-	 * root's `.gitmodules`.
+	 * root's `.gitmodules` (with no such file, a lookup of the index and
+	 * `HEAD` entries, and a read of the one found).
 	 * They are re-read for every spawn, with no cache, so a configuration that
 	 * changed since the last call is never trusted; a discovery read that
 	 * fails fails the spawn it guards, closed. Measured on okfit's
@@ -492,8 +495,9 @@ export interface GitRunOptions {
 	 * during the scope, through anything other than a `Git` member, is not
 	 * covered. The work tree's `.gitmodules`, which a checkout rewrites, is the
 	 * exception: every reused spawn checks it still holds what it held when the
-	 * results were read, and reads them again when it does not. Keep the scope
-	 * as short as one command.
+	 * results were read, and reads them again when it does not; settings git
+	 * took from the index or `HEAD`, with no file to check, are read again on
+	 * every spawn. Keep the scope as short as one command.
 	 *
 	 * - Invalidation: every mutating member (the ones whose TSDoc opens
 	 *   `Mutating:`, such as `submoduleAdd`, `checkout`, `clone`, `configSet`)

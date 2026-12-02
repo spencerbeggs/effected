@@ -1,5 +1,6 @@
 import { AtomicFile } from "@effected/files";
 import {
+	ByteSize,
 	Clock,
 	Config,
 	Context,
@@ -2194,6 +2195,47 @@ const discoverRoot = (
 	});
 };
 
+/** What discovery read of a work tree's submodule settings, and whether they came from a blob rather than its file. */
+interface GitmodulesRead {
+	readonly entries: ReadonlyArray<RawScopedConfigEntry>;
+	readonly fromBlob: boolean;
+}
+
+/**
+ * The work tree's submodule settings from where git takes them (submodule-config.c `config_from_gitmodules`): the
+ * `.gitmodules` file when it exists, else the `.gitmodules` entry of the index, else the one in `HEAD`. A missing
+ * source, or one with no `submodule.*` entry, is silent; with no work tree there is none.
+ */
+const readGitmodules = (
+	read: DiscoveryRead,
+	platform: DiscoveryPlatform,
+	root: string | undefined,
+): Effect.Effect<Result.Result<GitmodulesRead, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+	Effect.gen(function* () {
+		const none = Result.succeed<GitmodulesRead>({ entries: [], fromBlob: false });
+		if (root === undefined) return none;
+		const entriesOf = (classified: Classified, fromBlob: boolean): Result.Result<GitmodulesRead, GitCommandError> => {
+			if (classified._tag === "failure") return Result.fail(classified.error);
+			if (classified._tag !== "success") return Result.succeed({ entries: [], fromBlob });
+			const entries = parseConfigList(classified.output).map(({ key, value }) => ({ scope: "file", key, value }));
+			return Result.succeed({ entries, fromBlob });
+		};
+		const file = `${root}/.gitmodules`;
+		const info = yield* Effect.result(platform.fileSystem.stat(file));
+		// git tests the file with lstat; a path the platform cannot stat for another reason is read as a file too.
+		if (Result.isSuccess(info) || info.failure.reason._tag !== "NotFound") {
+			return entriesOf(yield* read(GitCommand.submoduleEntriesIn(file), "quiet"), false);
+		}
+		const objects = yield* read(GitCommand.gitmodulesObjects(), "generic");
+		if (objects._tag === "failure") return Result.fail(objects.error);
+		if (objects._tag !== "success") return none;
+		// The first name that resolves is the one git uses; anything but a blob holds no settings.
+		const found = objects.output.split("\n").find((line) => line !== "" && !/ (missing|ambiguous)$/.test(line));
+		const [oid, type] = found?.split(" ") ?? [];
+		if (oid === undefined || type !== "blob") return none;
+		return entriesOf(yield* read(GitCommand.submoduleEntriesInBlob(oid), "quiet"), true);
+	});
+
 /** git's include depth limit (config.c `MAX_INCLUDE_DEPTH`): an included file deeper than this fails git's read. */
 const MAX_INCLUDE_DEPTH = 10;
 
@@ -2479,6 +2521,12 @@ const followIncludes = (
 		return Result.succeed<FollowedIncludes>({ entries, unfollowable: [...unfollowable] });
 	});
 
+/** One discovery's overrides, and whether its submodule settings came from a blob, which no file stat can vouch for. */
+interface Discovered {
+	readonly sets: UntrustedSets;
+	readonly fromBlob: boolean;
+}
+
 /**
  * The merged configuration with scopes and `root`'s `.gitmodules`, read concurrently, as the overrides. `mode` is the
  * first layer's: `refuse` holds the repository's own config to the allow-list, `pin` refuses only what the overrides
@@ -2490,28 +2538,19 @@ const discoverOverrides = (
 	cwd: string,
 	root: string | undefined,
 	mode: FirstLayer,
-): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<Result.Result<Discovered, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.gen(function* () {
 		const listing = GitCommand.configListWithScope();
-		const [listed, modules] = yield* Effect.all(
-			[
-				read(listing, "generic"),
-				root === undefined
-					? Effect.succeed(undefined)
-					: read(GitCommand.submoduleEntriesIn(`${root}/.gitmodules`), "quiet"),
-			],
-			{ concurrency: "unbounded" },
-		);
+		const [listed, modules] = yield* Effect.all([read(listing, "generic"), readGitmodules(read, platform, root)], {
+			concurrency: "unbounded",
+		});
 		if (listed._tag === "failure") return Result.fail(listed.error);
 		if (listed._tag !== "success") {
 			const detail = "untrusted mode: could not read the configuration";
 			return Result.fail(GitCommandError.make({ kind: "failed", args: listing.redactedArgs, cwd, stderr: "", detail }));
 		}
-		if (modules?._tag === "failure") return Result.fail(modules.error);
-		const gitmodules =
-			modules?._tag === "success"
-				? parseConfigList(modules.output).map(({ key, value }) => ({ scope: "file", key, value }))
-				: [];
+		if (Result.isFailure(modules)) return Result.fail(modules.failure);
+		const gitmodules = modules.success.entries;
 		const listedConfig = parseScopedConfig(listed.output);
 		// Under `pin`, every file the repository's config includes is read whatever its condition says, and its keys
 		// join the listing as the repository's own: a `-c` pin outranks every file in every context, so a condition
@@ -2549,7 +2588,10 @@ const discoverOverrides = (
 				}),
 			);
 		}
-		return Result.succeed(untrustedOverridesFor(config, gitmodules));
+		return Result.succeed<Discovered>({
+			sets: untrustedOverridesFor(config, gitmodules),
+			fromBlob: modules.success.fromBlob,
+		});
 	});
 
 /**
@@ -2568,7 +2610,10 @@ const untrustedOverrides = (
 	Effect.flatMap(discoverRoot(read, cwd, check), (root) =>
 		Result.isFailure(root)
 			? Effect.succeed(Result.fail(root.failure))
-			: discoverOverrides(read, check.platform, cwd, root.success, mode),
+			: Effect.map(
+					discoverOverrides(read, check.platform, cwd, root.success, mode),
+					Result.map((found) => found.sets),
+				),
 	);
 
 /**
@@ -2596,6 +2641,9 @@ interface CachedOverrides {
  * every spawn then reads it again through git. Content rather than a stat: a checkout can rewrite the file with the
  * same size within the clock's resolution, and the file is small.
  */
+/** The largest `.gitmodules` a reuse-scope hit compares by content (1 MiB); a larger one is read again each spawn. */
+const GITMODULES_FINGERPRINT_LIMIT = ByteSize.mebibytes(1);
+
 const gitmodulesFingerprint = (
 	platform: DiscoveryPlatform,
 	root: string | undefined,
@@ -2605,7 +2653,9 @@ const gitmodulesFingerprint = (
 	return Effect.gen(function* () {
 		const info = yield* Effect.result(platform.fileSystem.stat(file));
 		if (Result.isFailure(info)) return info.failure.reason._tag === "NotFound" ? "absent" : undefined;
-		if (info.success.type !== "File") return undefined;
+		// Not a regular file, or too large to compare cheaply on every spawn: read again through git each time.
+		if (info.success.type !== "File" || ByteSize.isGreaterThan(info.success.size, GITMODULES_FINGERPRINT_LIMIT))
+			return undefined;
 		return `file:${yield* platform.fileSystem.readFileString(file)}`;
 	}).pipe(Effect.orElseSucceed(() => undefined));
 };
@@ -2682,10 +2732,12 @@ const reusedOverrides = (
 				if (known !== undefined && stillHolds(known, gitmodules)) {
 					return filled(Result.succeed(known.sets), { roots, overrides: state.overrides });
 				}
-				const overrides = yield* discoverOverrides(read, check.platform, cwd, root, mode);
-				if (Result.isFailure(overrides)) return filled(overrides, state);
-				const entry: CachedOverrides = { sets: overrides.success, gitmodules };
-				return filled(overrides, { roots, overrides: new Map(state.overrides).set(key, entry) });
+				const discovered = yield* discoverOverrides(read, check.platform, cwd, root, mode);
+				if (Result.isFailure(discovered)) return filled(Result.fail(discovered.failure), state);
+				const { sets, fromBlob } = discovered.success;
+				// Settings read from the index or `HEAD` change with no file to fingerprint: such an entry never matches.
+				const entry: CachedOverrides = { sets, gitmodules: fromBlob ? undefined : gitmodules };
+				return filled(Result.succeed(sets), { roots, overrides: new Map(state.overrides).set(key, entry) });
 			}),
 		);
 		const hit = cachedOverrides(seen, cwd);

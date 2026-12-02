@@ -9,7 +9,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { Git } from "../../src/Git.js";
-import type { GitRunOptions } from "../../src/GitRunOptions.js";
+import type { GitRunOptions, GitUntrustedOptions } from "../../src/GitRunOptions.js";
+import type { GitSpawn } from "../../src/testing.js";
 import { GitFixture } from "../../src/testing.js";
 
 const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
@@ -70,9 +71,10 @@ const ran = (marker: string) => Effect.flatMap(FileSystem.FileSystem, (fs) => fs
 
 const clear = (marker: string) => Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(marker, { force: true }));
 
-const modes: ReadonlyArray<readonly [string, NonNullable<GitRunOptions["untrusted"]>]> = [
-	["the allow-list", { reuse: "scope" }],
-	["pins alone", { reuse: "scope", repositoryConfig: "pin" }],
+/** Each first layer: its name, its reuse-scope options and its options without reuse. */
+const modes: ReadonlyArray<readonly [string, GitUntrustedOptions, NonNullable<GitRunOptions["untrusted"]>]> = [
+	["the allow-list", { reuse: "scope" }, true],
+	["pins alone", { reuse: "scope", repositoryConfig: "pin" }, { repositoryConfig: "pin" }],
 ];
 
 describe("untrusted mode's reuse scope follows a .gitmodules a checkout changes (real git)", () => {
@@ -105,6 +107,56 @@ describe("untrusted mode's reuse scope follows a .gitmodules a checkout changes 
 					{ untrusted },
 				);
 				assert.isFalse(yield* ran(marker), "a read reusing the scope's overrides");
+			}).pipe(Effect.provide(FixtureLayer)),
+		);
+	}
+	for (const [name, scoped, fresh] of modes) {
+		it.effect(`${name}: with no .gitmodules file, the index entry's submodules are pinned, then HEAD's`, () =>
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const git = yield* Git;
+				const { checkout, marker, dirty } = yield* fixture();
+				yield* GitFixture.git(checkout, ["checkout", "-q", "with-sub"]);
+				yield* fs.remove(path.join(checkout, ".gitmodules"));
+
+				// The index still holds .gitmodules. Control: without the mode git reads it there and descends.
+				for (const step of ["index", "HEAD"] as const) {
+					if (step === "HEAD") yield* GitFixture.git(checkout, ["rm", "-q", "--cached", ".gitmodules"]);
+					yield* clear(marker);
+					yield* dirty;
+					yield* git.status(checkout);
+					assert.isTrue(yield* ran(marker), `${step}: the control descends`);
+					yield* clear(marker);
+					yield* dirty;
+					yield* Git.withRunOptions(git.status(checkout), { untrusted: fresh });
+					assert.isFalse(yield* ran(marker), `${step}: a read under the mode`);
+				}
+			}).pipe(Effect.provide(FixtureLayer)),
+		);
+
+		it.effect(`${name}: a reuse scope never reuses settings read from the index`, () =>
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const git = yield* Git;
+				const { checkout } = yield* fixture();
+				yield* GitFixture.git(checkout, ["checkout", "-q", "with-sub"]);
+				yield* fs.remove(path.join(checkout, ".gitmodules"));
+				const lookups = (spawns: ReadonlyArray<GitSpawn>) =>
+					spawns.filter((spawn) => !spawn.child && spawn.argv.includes("cat-file")).length;
+
+				const [, fromIndex] = yield* GitFixture.recordSpawns(
+					Git.withRunOptions(Effect.all([git.lsFiles(checkout), git.lsFiles(checkout)]), { untrusted: scoped }),
+				);
+				assert.strictEqual(lookups(fromIndex), 2);
+				// Control: with no .gitmodules anywhere, the same scope looks once.
+				yield* GitFixture.git(checkout, ["rm", "-q", "--cached", ".gitmodules"]);
+				yield* GitFixture.git(checkout, ["commit", "-qm", "drop .gitmodules"]);
+				const [, nowhere] = yield* GitFixture.recordSpawns(
+					Git.withRunOptions(Effect.all([git.lsFiles(checkout), git.lsFiles(checkout)]), { untrusted: scoped }),
+				);
+				assert.strictEqual(lookups(nowhere), 1);
 			}).pipe(Effect.provide(FixtureLayer)),
 		);
 	}

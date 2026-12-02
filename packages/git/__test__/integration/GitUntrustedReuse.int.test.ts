@@ -1,6 +1,7 @@
 // Untrusted mode's opt-in discovery reuse (`untrusted: { reuse: "scope" }`) against a REAL git, counted with
 // GitFixture.recordSpawns. A discovery read is one of the three spawns the mode runs before a member: the config
-// listing (`--show-scope`), the work-tree root (`--show-toplevel`) and the root's `.gitmodules` (`--get-regexp`).
+// listing (`--show-scope`), the work-tree root (`--show-toplevel`) and the root's `.gitmodules` (`--get-regexp`, or
+// with no such file the `cat-file --batch-check` that finds git's fallback in the index or HEAD).
 // Every count is set beside its control: the same calls under `untrusted: true` pay the reads once per call.
 //
 // The marker tests prove a cached spawn still carries the overrides: a repository filter whose clean command
@@ -50,7 +51,9 @@ const discoveryReads = (spawns: ReadonlyArray<GitSpawn>) =>
 			!spawn.child &&
 			(spawn.argv.includes("--show-scope") ||
 				spawn.argv.includes("--show-toplevel") ||
-				spawn.argv.some((arg) => arg.endsWith("/.gitmodules"))),
+				spawn.argv.some((arg) => arg.endsWith("/.gitmodules")) ||
+				// With no .gitmodules file in the work tree, git's fallback: the index entry, else HEAD's.
+				(spawn.argv.includes("cat-file") && spawn.argv.includes("--batch-check"))),
 	);
 
 /** A clean-filter script that appends to `marker` and passes stdin through. */
