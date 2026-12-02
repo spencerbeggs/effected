@@ -154,6 +154,23 @@ describe("Git.workTreePatch (real git)", () => {
 			}).pipe(Effect.provide(FixtureLayer)),
 	);
 
+	it.effect("pins its own context, so diff.context=0 still writes a patch plain apply takes", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout } = yield* cloned();
+			yield* GitFixture.git(checkout, ["config", "diff.context", "0"]);
+			yield* write(checkout, { "f.txt": "a\nMIDDLE\nc\n" });
+			const patch = yield* git.workTreePatch(checkout, "HEAD");
+
+			const target = path.join(dir, "target");
+			yield* git.worktreeAdd(checkout, target, { ref: "HEAD", detach: true });
+			yield* git.apply(target, patch);
+			assert.strictEqual(yield* fs.readFileString(path.join(target, "f.txt")), "a\nMIDDLE\nc\n");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
 	it.effect("replays byte for byte into a worktree at the same commit", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
@@ -349,6 +366,13 @@ describe("Git.workTreePatch (real git)", () => {
 			assert.deepStrictEqual(error.paths, ["f.txt"]);
 			assert.strictEqual(error.cwd, checkout);
 			assert.deepStrictEqual(yield* readIndex(checkout), indexBefore);
+
+			// From a subdirectory the conflicted path lies outside, the whole index is still searched.
+			const sub = path.join(checkout, "sub");
+			yield* fs.makeDirectory(sub);
+			const fromSub = yield* Effect.flip(git.workTreePatch(sub, "HEAD"));
+			assert.instanceOf(fromSub, UnmergedPathsError);
+			if (fromSub instanceof UnmergedPathsError) assert.deepStrictEqual(fromSub.paths, ["f.txt"]);
 
 			// Resolved and staged, the same checkout reads again.
 			yield* write(checkout, { "f.txt": "a\nBOTH\nc\n" });

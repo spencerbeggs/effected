@@ -386,8 +386,9 @@ export interface GitRunOptions {
 	 * runs on the files the repository's attributes assign to it. Left alone,
 	 * because a write or a fetch needs them or no override reaches them:
 	 *
-	 * - by the second layer alone (the first refuses every one of them in the
-	 *   repository's config): `url.<base>.insteadOf` and `pushInsteadOf` on a
+	 * - by the second layer alone (the first refuses each of them in the
+	 *   repository's config, except a network `remote.<name>.url`, which it
+	 *   allows): `url.<base>.insteadOf` and `pushInsteadOf` on a
 	 *   fetch, `remote.<name>.url` on a fetch, `http.*` (a proxy, a cookie file,
 	 *   an extra header), `core.sshCommand` and `ssh.variant` (the service reads
 	 *   both to build its `GIT_SSH_COMMAND` pin, so a repository-set ssh command

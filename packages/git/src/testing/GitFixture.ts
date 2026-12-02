@@ -642,7 +642,8 @@ const ioFailed =
 
 /**
  * The environment of one fixture spawn: the host variables removed, then `extra`, then the fixture's own pins, so a
- * caller adds variables (a `GIT_INDEX_FILE`, a `GIT_DIR`) but never undoes a pin.
+ * caller adds variables (a `GIT_INDEX_FILE`, a `GIT_DIR`) but never undoes a pin. `GIT_CONFIG_PARAMETERS` is
+ * dropped from `extra`: git reads it after `GIT_CONFIG_COUNT`, so it would override the fixture's config entries.
  */
 const spawnEnv = (
 	extra: Readonly<Record<string, string>> | undefined,
@@ -650,7 +651,12 @@ const spawnEnv = (
 ): Record<string, string | undefined> =>
 	extra === undefined && globalConfig === undefined
 		? SPAWN_ENV
-		: { ...SPAWN_ENV, ...extra, ...withGlobalConfig(FIXTURE_ENV, globalConfig, "GitFixture.git") };
+		: {
+				...SPAWN_ENV,
+				...extra,
+				GIT_CONFIG_PARAMETERS: undefined,
+				...withGlobalConfig(FIXTURE_ENV, globalConfig, "GitFixture.git"),
+			};
 
 /** One fixture git run, collected; fails only when git cannot be spawned. */
 const spawnGit = (

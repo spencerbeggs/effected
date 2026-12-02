@@ -10,7 +10,7 @@ closes: ["#1505"]
 changesets: ["git-patch-apply-signing"]
 ---
 
-`Git.commit`'s error union gains `SigningFailedError`. A commit git could not sign (a missing or failing `gpg.program`, no signing key, a refusing agent, an ssh signing setup that is missing or failing) used to fail as `GitCommandError` and now fails as `SigningFailedError` (`cwd`, and `stderr` with the signer's own reason). No commit is written in either case.
+`Git.commit`'s error union gains `SigningFailedError`. A commit git could not sign (a missing or failing `gpg.program`, no signing key, a refusing agent, an ssh signing setup that is missing or failing) used to fail as `GitCommandError` and now fails as `SigningFailedError` (one exception: an ssh-keygen failure left to `commit.gpgSign` stays a `GitCommandError`, last bullet) (`cwd`, and `stderr` with the signer's own reason). No commit is written in either case.
 
 - Find each `commit` call whose failure is handled. A `catchTag("GitCommandError", ...)` or a `catchTags` without a `SigningFailedError` arm no longer sees a signing failure: it passes through to the caller. Add the arm where signing can happen, which is any repository with `commit.gpgSign` set or any call passing `sign: true`.
 - Delete code that read `GitCommandError.stderr` for `gpg failed to sign` to tell signing apart; route on the tag instead.

@@ -66,15 +66,27 @@ const NETWORK_SCHEMES: ReadonlySet<string> = new Set(["https", "http", "ssh", "g
 
 /**
  * Whether a repository's own remote address is a network URL or an scp-like address. A local path and a `file://`
- * URL are refused: a push to one runs that repository's hooks under its own config. An address a caller passes to a
+ * URL are refused, and so is an address with a DOS drive prefix: a push to one runs that repository's hooks under
+ * its own config. An address a caller passes to a
  * member is the caller's and is never held to this.
  */
 const isNetworkRemoteAddress = (value: string): boolean =>
+	!hasDosDrivePrefix(value) &&
 	Option.match(GitRemote.parse(value), {
 		onNone: () => false,
+		// git dispatches a scheme case-sensitively: `SSH://` names a remote helper, not ssh.
 		onSome: (form) =>
-			form._tag === "GitRemoteScp" || (form._tag === "GitRemoteUrl" && NETWORK_SCHEMES.has(form.scheme.toLowerCase())),
+			form._tag === "GitRemoteScp" || (form._tag === "GitRemoteUrl" && NETWORK_SCHEMES.has(form.scheme)),
 	});
+
+/**
+ * Whether an address starts with a DOS drive prefix (`C:`), which Git for Windows reads as a local path
+ * (`has_dos_drive_prefix` in `url_is_local_not_ssh`) although it parses as an scp-like address with a one-letter
+ * host. Refused on every platform: the same config can be read on Windows.
+ *
+ * @internal
+ */
+export const hasDosDrivePrefix = (value: string): boolean => /^[A-Za-z]:/.test(value);
 
 /** Allowed keys whose value can still name a program, a local repository or a refused transport. */
 const REFUSED_VALUES: ReadonlyArray<readonly [RegExp, (key: string, value: string) => boolean]> = [

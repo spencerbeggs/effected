@@ -698,7 +698,9 @@ export class AtomicFile {
 	 *
 	 * @remarks
 	 * **Parent directories are not created.** An absent parent fails with a
-	 * `PlatformError` whose reason is `NotFound`. Create them first with
+	 * `PlatformError` whose reason is `NotFound`, unless a confinement check
+	 * refuses the path first (a link above the missing directory), which fails
+	 * `PermissionDenied`. Create them first with
 	 * `FileSystem.makeDirectory(dir, { recursive: true })`, or, for a confined
 	 * write, with {@link AtomicFile.makeParents}.
 	 *
@@ -1020,7 +1022,9 @@ export class AtomicFile {
 	 *
 	 * @remarks
 	 * **Every failure is a `PlatformError`**, core's error for a filesystem
-	 * call: an absent target is `NotFound`, bytes that are not UTF-8 are
+	 * call: an absent target is `NotFound` (but under `links: "resolve"`, a
+	 * dangling link whose destination is outside `confineTo` is
+	 * `PermissionDenied`), bytes that are not UTF-8 are
 	 * `InvalidData`, and a confined read's refusal is `PermissionDenied`.
 	 * Branch on its `reason._tag`; there is no read-specific error class.
 	 *

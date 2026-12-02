@@ -1240,7 +1240,7 @@ describe("untrusted-repository mode", () => {
 			assert.deepStrictEqual(argvOf(fetches, "fetch"), ["fetch", "--no-recurse-submodules", "origin", "main"]);
 			const pulls: Seen = [];
 			yield* run(untrusted(call((git) => git.pull(cwd))), discoverWithEnv(pulls, ""));
-			assert.deepStrictEqual(argvOf(pulls, "pull"), ["pull", "--no-recurse-submodules", "--no-rebase", "origin"]);
+			assert.deepStrictEqual(argvOf(pulls, "pull"), ["pull", "--no-recurse-submodules", "origin"]);
 			// The other fetch members reach the same default through the spawn, not their own options.
 			const unshallow: Seen = [];
 			yield* run(untrusted(call((git) => git.fetchUnshallow(cwd))), discoverWithEnv(unshallow, ""));

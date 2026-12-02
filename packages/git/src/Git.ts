@@ -38,7 +38,7 @@ import {
 	untrustedMode,
 } from "./GitRunOptions.js";
 import { GitVersion } from "./GitVersion.js";
-import { pinRefusedRepositoryKeys, refusedRepositoryKeys } from "./internal/allowList.js";
+import { hasDosDrivePrefix, pinRefusedRepositoryKeys, refusedRepositoryKeys } from "./internal/allowList.js";
 import { maskCredentialsInText } from "./internal/redact.js";
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
@@ -1815,9 +1815,13 @@ const repositoryRewrites = (config: ReadonlyArray<RawScopedConfigEntry>, variabl
 			: [];
 	});
 
-/** Whether a push destination is a local repository: a path or a `file://` URL. */
+/**
+ * Whether a push destination is a local repository: a path, a `file://` URL, or an address with a DOS drive prefix
+ * (`C:/r.git`, `C:r.git`), which Git for Windows reads as a path (`url_is_local_not_ssh`) although it parses as
+ * scp-like.
+ */
 const isLocalAddress = (address: string): boolean =>
-	Option.isSome(Option.flatMap(GitRemote.parse(address), GitRemote.localPath));
+	hasDosDrivePrefix(address) || Option.isSome(Option.flatMap(GitRemote.parse(address), GitRemote.localPath));
 
 /**
  * Whether a push argument git found no remote for is a bare name, which git would push to as a path in the work tree:
@@ -6712,6 +6716,25 @@ const make = (
 				if (rule !== undefined && isLocalAddress(target)) {
 					return yield* refuse([target], "a local repository the checkout's own config rewrites the address to");
 				}
+				// A local address the caller passed is the caller's choice of repository, except the checkout itself
+				// (`.`, or any spelling of its own path): its receive-pack would run the very hooks the mode distrusts.
+				const localTarget = Option.flatMap(GitRemote.parse(target), GitRemote.localPath);
+				if (Option.isSome(localTarget)) {
+					// The worktree's own gitdir and the repository's common one: a linked worktree pushing to its main
+					// checkout pushes to itself too.
+					const own = yield* Effect.all([
+						physical(platform, yield* gitDir(cwd)),
+						physical(platform, yield* commonDir(cwd)),
+					]);
+					const dir = platform.paths.resolve(cwd, localTarget.value);
+					const named = yield* Effect.all([
+						physical(platform, dir),
+						physical(platform, platform.paths.join(dir, ".git")),
+					]);
+					if (named.some((path) => path !== undefined && own.includes(path))) {
+						return yield* refuse([target], "the checkout itself");
+					}
+				}
 			}
 		}
 		const classified = yield* runForNetwork(
@@ -9006,14 +9029,16 @@ export interface GitShape {
 		},
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError | NonFastForwardError>;
 	/**
-	 * Mutating: `git pull (--rebase | --no-rebase) [--ff-only] <remote> [<ref>]` — fetches
+	 * Mutating: `git [-c pull.rebase=false] pull [--rebase] [--ff-only] <remote> [<ref>]` — fetches
 	 * and integrates.
 	 *
 	 * `options.rebase` decides how, always: `true` passes `--rebase`, and
-	 * `false` or left out passes `--no-rebase` (a merge), so the repository's
-	 * `pull.rebase` never chooses, `interactive` included. Divergent histories
-	 * therefore merge rather than failing git's "need to specify how to
-	 * reconcile" refusal.
+	 * `false` or left out sets `pull.rebase=false` on the command line (a
+	 * merge), so the repository's `pull.rebase` never chooses, `interactive`
+	 * included. Divergent histories therefore merge rather than failing git's
+	 * "need to specify how to reconcile" refusal, unless the config sets
+	 * `pull.ff=only`, which still holds: git would downgrade it to `--ff` for a
+	 * `--no-rebase` flag, never for the config form.
 	 *
 	 * The two branchable failures are typed: {@link DirtyWorktreeError} when
 	 * local modifications block the merge before it starts (the tree is
@@ -9084,7 +9109,9 @@ export interface GitShape {
 	 * `system` entries answers what the user set, and no repository can supply a value. `--includes` is pinned, so
 	 * no run-option config can turn includes off.
 	 *
-	 * A multi-valued key is one entry per value, in git's order, the last one being the value git uses. `-z` keeps a
+	 * A repeated key is one entry per value, in git's order. What repeats mean depends on the key: a single-valued key
+	 * such as `user.signingKey` takes the last, while `credential.helper` accumulates every value until an empty one
+	 * resets the list, so keep them all. `-z` keeps a
 	 * value holding a newline whole. `command` is a `-c` pair or a `GIT_CONFIG_COUNT` entry (run-option `config`
 	 * included). An `includeIf "gitdir:…"` follows the repository at `cwd`, and when `cwd` is in no repository its
 	 * condition is false and the file is not read (config.c, probed against git 2.56). Origins (which file set an

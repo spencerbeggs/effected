@@ -476,6 +476,28 @@ describe("second layer: untrusted mode opens no editor (real git)", () => {
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 
+	it.effect(
+		"pull with rebase left out keeps a configured pull.ff=only: divergent histories are refused, not merged",
+		() =>
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const git = yield* Git;
+				const { checkout, remote } = yield* cloned();
+				yield* GitFixture.git(checkout, ["config", "pull.ff", "only"]);
+				yield* remote.push({ "g.txt": "remote\n" }, "remote edit");
+				yield* fs.writeFileString(path.join(checkout, "h.txt"), "local\n");
+				yield* GitFixture.git(checkout, ["add", "h.txt"]);
+				yield* GitFixture.git(checkout, ["commit", "-qm", "local"]);
+				const before = yield* git.revParse(checkout, "HEAD");
+				yield* Effect.flip(git.pull(checkout, { ref: "main" }));
+				assert.strictEqual(yield* git.revParse(checkout, "HEAD"), before);
+				// Control: --no-rebase on the command line downgrades pull.ff=only and merges.
+				yield* GitFixture.git(checkout, ["pull", "-q", "--no-rebase", "origin", "main"]);
+				assert.notStrictEqual(yield* git.revParse(checkout, "HEAD"), before);
+			}).pipe(Effect.provide(FixtureLayer)),
+	);
+
 	it.effect("pull with rebase left out merges, whatever pull.rebase says, mode or not", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
@@ -532,6 +554,28 @@ describe("second layer: untrusted mode refuses a push to a local repository the 
 			assertLocalRemoteRefusal(yield* Effect.flip(overridesOnly(push)));
 			assert.isFalse(yield* markerRan(marker));
 			yield* push;
+			assert.isTrue(yield* markerRan(marker));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a push to the checkout itself, by . or by its path, is refused and its receive hook never runs", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { checkout, marker } = yield* cloned();
+			yield* networkOrigin(checkout);
+			const hook = path.join(checkout, ".git", "hooks", "pre-receive");
+			yield* fs.writeFileString(hook, `#!/bin/sh\necho pre-receive >> '${marker}'\n`);
+			yield* fs.chmod(hook, 0o755);
+			const allowFile = { untrusted: true, config: { "protocol.file.allow": "always" } } as const;
+			for (const remote of [".", checkout, `${checkout}/.git`]) {
+				const push = git.push(checkout, { remote, refspec: "HEAD:refs/heads/to-self" });
+				assertLocalRemoteRefusal(yield* Effect.flip(Git.withRunOptions(push, allowFile).pipe(withoutAllowList)));
+			}
+			assert.isFalse(yield* markerRan(marker));
+			// Control: outside the mode, the same push runs the checkout's own receive hook.
+			yield* git.push(checkout, { remote: ".", refspec: "HEAD:refs/heads/to-self" });
 			assert.isTrue(yield* markerRan(marker));
 		}).pipe(Effect.provide(FixtureLayer)),
 	);

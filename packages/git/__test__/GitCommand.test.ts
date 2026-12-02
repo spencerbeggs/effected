@@ -963,7 +963,7 @@ describe("GitCommand", () => {
 		});
 
 		it("unmergedFiles lists the index's unmerged stages NUL-terminated with root-relative paths", () => {
-			assertGitCommand(GitCommand.unmergedFiles(), ["ls-files", "--unmerged", "-z", "--full-name"]);
+			assertGitCommand(GitCommand.unmergedFiles(), ["ls-files", "--unmerged", "-z", "--full-name", "--", ":/"]);
 		});
 
 		it("intentToAdd and workTreePatch keep the index whole and render excludes as root-relative globs", () => {
@@ -984,6 +984,7 @@ describe("GitCommand", () => {
 				"diff",
 				"--binary",
 				"--full-index",
+				"-U3",
 				"--no-color",
 				"--no-ext-diff",
 				"--no-textconv",
@@ -1026,8 +1027,9 @@ describe("GitCommand", () => {
 			assertGitCommand(GitCommand.push("origin", "main", true), ["push", "--force", "origin", "main"]);
 		});
 
-		it("pull always spells --rebase or --no-rebase, then --ff-only, before remote and ref", () => {
-			assertGitCommand(GitCommand.pull("origin"), ["pull", "--no-rebase", "origin"]);
+		it("pull always spells --rebase or a pull.rebase=false config pair, then --ff-only, before remote and ref", () => {
+			// A merge rides command-line config, not --no-rebase, which would downgrade a configured pull.ff=only.
+			assertGitCommand(GitCommand.pull("origin"), ["-c", "pull.rebase=false", "pull", "origin"]);
 			assertGitCommand(GitCommand.pull("origin", "main", true, true), [
 				"pull",
 				"--rebase",
@@ -1215,14 +1217,15 @@ describe("GitCommand", () => {
 				"main",
 			]);
 			assertGitCommand(GitCommand.pull("origin", "main", false, true, false), [
+				"-c",
+				"pull.rebase=false",
 				"pull",
-				"--no-rebase",
 				"--ff-only",
 				"--no-recurse-submodules",
 				"origin",
 				"main",
 			]);
-			assertGitCommand(GitCommand.pull("origin"), ["pull", "--no-rebase", "origin"]);
+			assertGitCommand(GitCommand.pull("origin"), ["-c", "pull.rebase=false", "pull", "origin"]);
 		});
 	});
 
@@ -1256,8 +1259,8 @@ describe("GitCommand", () => {
 			);
 			assertGitCommand(
 				GitCommand.pull("https://x-access-token:ghp_secret@github.com/a/r.git", "main"),
-				["pull", "--no-rebase", "https://x-access-token:ghp_secret@github.com/a/r.git", "main"],
-				["pull", "--no-rebase", "https://<redacted>@github.com/a/r.git", "main"],
+				["-c", "pull.rebase=false", "pull", "https://x-access-token:ghp_secret@github.com/a/r.git", "main"],
+				["-c", "pull.rebase=false", "pull", "https://<redacted>@github.com/a/r.git", "main"],
 			);
 		});
 		it("fetch masks an embedded userinfo credential in the remote, and only then", () => {

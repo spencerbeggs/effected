@@ -1,6 +1,6 @@
 ---
 id: "0092"
-title: "@effected/git: untrusted mode holds the repository's own config to an allow-list, refuses local push targets the checkout names, and pull always spells --rebase or --no-rebase"
+title: "@effected/git: untrusted mode holds the repository's own config to an allow-list, refuses local push targets the checkout names, and pull always spells how it integrates"
 kind: breaking
 shows: behavioural
 applies:
@@ -16,8 +16,8 @@ Under `untrusted: true`, every `Git` member now fails before it spawns when the 
 - Where the checkout is yours and trusted, run the member without untrusted mode instead of widening anything. In a test fixture cloned from a local path, set `remote.origin.url` to a network address before a call under the mode.
 - Keys in the user's global or system config, and run-option `config`, are never refused.
 - The mode now sets `GIT_PROTOCOL_FROM_USER=0`, which refuses the `file` transport by git's default policy: a local remote under the mode needs `protocol.file.allow=always` in the user's config or run-option `config`, or `GIT_ALLOW_PROTOCOL`. An unknown remote helper is refused the same way. A read in a partial clone never lazy-fetches (`GIT_NO_LAZY_FETCH=1`).
-- Under the mode, a `push` also fails before it spawns, with `reason: "repository-local-remote"`, when git resolves its `remote` to a local path or `file://` URL (a remote whose name looks like an scp address included), or knows no remote by a bare name. Pass the destination as `remote` yourself, or push outside the mode. Fetches are unaffected.
+- Under the mode, a `push` also fails before it spawns, with `reason: "repository-local-remote"`, when git resolves its `remote` to a local path or `file://` URL (a remote whose name looks like an scp address included), or knows no remote by a bare name. A local address the caller passes is refused when it names the checkout itself (`.`, its own path or its `.git`), and an address with a drive-letter prefix (`C:/r.git`) counts as local everywhere. Pass the destination as `remote` yourself, or push outside the mode. Fetches are unaffected.
 - Under the mode, hooks the repository's config defines (`hook.<name>.command` with `hook.<name>.event`) no longer run, automatic maintenance no longer runs, and `core.editor` / `sequence.editor` are a no-op. Hooks in the user's own config still run. A test that expected a repository hook or a post-commit `gc --auto` under the mode now sees neither.
-- Mode or not, `Git.pull` now passes `--no-rebase` when `rebase` is false or left out, so `pull.rebase` no longer decides: divergent histories merge instead of failing, and a repository set to rebase merges. Pass `rebase: true` where a pull relied on `pull.rebase`. The compiler finds nothing: only a pull over a repository with `pull.rebase` set shows it.
+- Mode or not, `Git.pull` now sets `pull.rebase=false` on the command line when `rebase` is false or left out, so `pull.rebase` no longer decides (a `pull.ff=only` still refuses a divergent pull): divergent histories merge instead of failing, and a repository set to rebase merges. Pass `rebase: true` where a pull relied on `pull.rebase`. The compiler finds nothing: only a pull over a repository with `pull.rebase` set shows it.
 
 Check `GitCommandError.reason` and `keys` against the installed `.d.ts`.

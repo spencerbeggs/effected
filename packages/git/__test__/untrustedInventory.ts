@@ -106,7 +106,7 @@ export const UNTRUSTED_PROGRAM_KEYS: ReadonlyArray<UntrustedProgramKey> = [
 	{
 		key: "branch.<name>.rebase",
 		disposition: "unreachable",
-		why: "pull always spells --rebase or --no-rebase",
+		why: "pull always spells --rebase or pull.rebase=false",
 		allowed: { refusedValue: "interactive" },
 	},
 	{

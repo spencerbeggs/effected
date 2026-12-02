@@ -24,7 +24,7 @@ Under `untrusted: true`, every member now fails before it spawns when the reposi
 
 ### `pull` always spells how it integrates
 
-`Git.pull` now passes `--no-rebase` when `rebase` is false or left out, where it passed nothing before, so the repository's `pull.rebase` no longer decides. A pull over divergent histories merges instead of failing git's "need to specify how to reconcile" refusal, and a repository set to `pull.rebase=true` merges unless the call passes `rebase: true`.
+`Git.pull` now sets `pull.rebase=false` on the command line when `rebase` is false or left out, where it passed nothing before, so the repository's `pull.rebase` no longer decides. A pull over divergent histories merges instead of failing git's "need to specify how to reconcile" refusal, and a repository set to `pull.rebase=true` merges unless the call passes `rebase: true`. A configured `pull.ff=only` still refuses a divergent pull.
 
 **Migration:** pass `rebase: true` where a pull relied on `pull.rebase` to rebase.
 
@@ -45,6 +45,10 @@ Under `untrusted: true`, `Git.push` first asks git whether its `remote` names a 
 * Untrusted mode disables hooks the repository's config defines (`hook.<name>.command` and `hook.<name>.event`), which `core.hooksPath` does not reach, and keeps the user's hook switches. Hooks in the user's own config still run
 * Untrusted mode runs no automatic maintenance (`maintenance.auto=false`, `gc.auto=0`) and pins `core.editor` and `sequence.editor` to a no-op
 * Untrusted mode's include refusal is covered for worktree scope as well as local
+* Untrusted mode refuses a push to the checkout itself (`.`, its own path or its `.git`), treats a drive-letter address (`C:/r.git`) as local, and matches a remote URL's scheme case-sensitively, as git does
+* The push check's `remote get-url` probe masks a credential in a URL remote, like the push itself
+* `workTreePatch` finds unmerged paths anywhere in the index from a subdirectory, and pins three lines of context so `diff.context=0` cannot make an unappliable patch
+* `GitFixture.git`'s `env` option can no longer pass `GIT_CONFIG_PARAMETERS`, which would override the fixture's own config
 
 ## Features
 

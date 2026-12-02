@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-02T00:21:29Z
+  at: 2026-12-02T00:54:55Z
 x-okfit-integrity:
   generated:
-    body: c63c7d5db2690792
+    body: ab173e45016d83e8
 ---
 
 # git
@@ -758,9 +758,11 @@ extends (a command or event added to the user's name) is disabled. The
 fixed pins gained `maintenance.auto=false` and `gc.auto=0` (auto maintenance
 after `commit`, `fetch` or `pull` ran `gc --auto`, whose cruft repack runs
 `gc.recentObjectsHook`), and `core.editor=:` and `sequence.editor=:`.
-`GitCommand.pull` now always passes `--rebase` or `--no-rebase`, so
-`pull.rebase` (`interactive` included) never decides how a pull
-integrates, mode or not. Under the mode, `push` reads the scoped listing
+`GitCommand.pull` now always spells how a pull integrates, `--rebase` or
+`-c pull.rebase=false`, so `pull.rebase` (`interactive` included) never
+decides, mode or not. The merge is command-line config, not `--no-rebase`,
+because git downgrades a configured `pull.ff=only` to `--ff` whenever
+`--rebase` or `--no-rebase` is on the command line (builtin/pull.c). Under the mode, `push` reads the scoped listing
 and refuses (`reason: "repository-local-remote"`) a destination the
 repository chose that is a local path or `file://` URL, worked out as
 remote.c does (`pushurl` else `url`, `pushInsteadOf` then `insteadOf`,

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { isUntrusted, mergeRunOptions, untrustedMode } from "../src/GitRunOptions.js";
-import { pinRefusedRepositoryKeys } from "../src/internal/allowList.js";
+import { hasDosDrivePrefix, pinRefusedRepositoryKeys, refusedRepositoryKeys } from "../src/internal/allowList.js";
 
 describe("untrustedMode", () => {
 	it("reads off, the allow-list and pins alone from every untrusted value", () => {
@@ -47,5 +47,22 @@ describe("pinRefusedRepositoryKeys", () => {
 			{ scope: "local", key: "include.path", value: "again" },
 		]);
 		assert.deepStrictEqual(refused, ["core.sshcommand", "include.path", "includeif.onbranch:main.path"]);
+	});
+});
+
+describe("refusedRepositoryKeys: remote addresses", () => {
+	const origin = (value: string) => refusedRepositoryKeys([{ scope: "local", key: "remote.origin.url", value }]);
+	it("refuses a drive-letter address, which Git for Windows reads as a path, though it parses as scp-like", () => {
+		for (const value of ["C:/evil.git", "c:\\evil.git", "C:evil.git"]) {
+			assert.isTrue(hasDosDrivePrefix(value), value);
+			assert.deepStrictEqual(origin(value), ["remote.origin.url"], value);
+		}
+		assert.deepStrictEqual(origin("git@github.com:o/r.git"), []);
+		assert.isFalse(hasDosDrivePrefix("git@github.com:o/r.git"));
+	});
+	it("matches a scheme case-sensitively, as git dispatches it: SSH:// names a remote helper", () => {
+		assert.deepStrictEqual(origin("ssh://host/r.git"), []);
+		assert.deepStrictEqual(origin("SSH://host/r.git"), ["remote.origin.url"]);
+		assert.deepStrictEqual(origin("HTTPS://host/r.git"), ["remote.origin.url"]);
 	});
 });

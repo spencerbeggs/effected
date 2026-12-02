@@ -420,8 +420,9 @@ export interface RulesetShape {
 	 * decodes each entry into its rule class; a type this package does not
 	 * model is kept as an {@link OtherBranchRule}. Rulesets in `evaluate` or
 	 * `disabled` enforcement are not included, nor is classic branch
-	 * protection. A branch with no rules, including one that does not exist
-	 * yet, answers an empty array. Summarize the answer with
+	 * protection. An empty array means no active rule applies. A branch that
+	 * does not exist yet answers the rules whose conditions match its name, as
+	 * GitHub reports them, so it is not always empty. Summarize the answer with
 	 * {@link BranchRulesSummary.fromRules}.
 	 *
 	 * **"Rules not checked" is a typed failure, not a transport one.** GitHub

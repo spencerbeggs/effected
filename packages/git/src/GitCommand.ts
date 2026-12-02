@@ -1287,7 +1287,7 @@ export class GitCommand {
 	 * remote for exits 2 with `No such remote`.
 	 */
 	static readonly remotePushUrls = (remote: string): GitInvocation =>
-		git(["remote", "get-url", "--push", "--all", remote]);
+		git(["remote", "get-url", "--push", "--all", secretUrl(remote)]);
 
 	/**
 	 * `git status --porcelain -z --untracked-files=<mode>` — the porcelain
@@ -1628,10 +1628,13 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git pull (--rebase | --no-rebase) [--ff-only] [--[no-]recurse-submodules[=<mode>]] <remote> [<ref>]` —
+	 * Mutating: `git [-c pull.rebase=false] pull [--rebase] [--ff-only] [--[no-]recurse-submodules[=<mode>]] <remote> [<ref>]` —
 	 * fetches and integrates, with an optional submodule recursion choice
 	 * ({@link GitRecurseSubmodules}). The integration is always spelled, so
-	 * `pull.rebase` (`interactive` included) never chooses it.
+	 * `pull.rebase` (`interactive` included) never chooses it. A merge is
+	 * spelled as command-line config rather than `--no-rebase`: git downgrades a
+	 * configured `pull.ff=only` to `--ff` when either flag is on the command
+	 * line (builtin/pull.c), and the config form keeps it.
 	 *
 	 * @remarks
 	 * `remote` may be a URL as well as a remote name; an embedded `userinfo@`
@@ -1645,8 +1648,9 @@ export class GitCommand {
 		recurseSubmodules?: GitRecurseSubmodules,
 	): GitInvocation =>
 		git([
+			...(rebase ? [] : ["-c", "pull.rebase=false"]),
 			"pull",
-			rebase ? "--rebase" : "--no-rebase",
+			...(rebase ? ["--rebase"] : []),
 			...(ffOnly ? ["--ff-only"] : []),
 			...recurseSubmodulesArgs(recurseSubmodules),
 			secretUrl(remote),
@@ -1802,13 +1806,14 @@ export class GitCommand {
 		git(["ls-files", "--stage", "-v", "-z", ...(pathspec.length > 0 ? ["--", ...pathspec] : [])]);
 
 	/**
-	 * `git ls-files --unmerged -z --full-name` — every unmerged index entry (mode, oid, stage, then a tab and the
+	 * `git ls-files --unmerged -z --full-name -- :/` — every unmerged index entry of the whole work tree, whatever the
+	 * working directory (mode, oid, stage, then a tab and the
 	 * root-relative path), NUL-terminated: up to three entries per conflicted path, one per stage.
 	 */
-	static readonly unmergedFiles = (): GitInvocation => git(["ls-files", "--unmerged", "-z", "--full-name"]);
+	static readonly unmergedFiles = (): GitInvocation => git(["ls-files", "--unmerged", "-z", "--full-name", "--", ":/"]);
 
 	/**
-	 * `git -c core.splitIndex=false add --intent-to-add -- :/ [:(exclude,top,glob)<pattern>...]` — records
+	 * Mutating: writes the index git selects. `git -c core.splitIndex=false add --intent-to-add -- :/ [:(exclude,top,glob)<pattern>...]` — records
 	 * every untracked, non-ignored file of the whole work tree as an intent-to-add entry, outside the excluded
 	 * patterns.
 	 *
@@ -1828,7 +1833,8 @@ export class GitCommand {
 	 * — the working tree's changes against `ref`, as a patch `git apply` takes back, binary files included.
 	 *
 	 * @remarks
-	 * Every flag that pins the patch format is spelled, so no configuration changes it: `--no-color`,
+	 * Every flag that pins the patch format is spelled, so no configuration changes it: `-U3` (`diff.context=0`
+	 * would write hunks plain `git apply` refuses away from the end of a file), `--no-color`,
 	 * `--no-ext-diff` and `--no-textconv` (an external diff, a textconv or colour would make the output unappliable),
 	 * `--src-prefix=a/ --dst-prefix=b/` (`diff.noprefix` and `diff.mnemonicPrefix` would move the paths `apply -p1`
 	 * strips), `--no-relative` (`diff.relative` would drop paths outside the working directory), `--find-renames`
@@ -1847,6 +1853,7 @@ export class GitCommand {
 			"diff",
 			"--binary",
 			"--full-index",
+			"-U3",
 			"--no-color",
 			"--no-ext-diff",
 			"--no-textconv",
