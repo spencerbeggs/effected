@@ -23,10 +23,10 @@ sources:
     title: "Membership, the exact Effect-family entries and families, the owner-scoped pins, the build chain, the one authored peer rule and the one consumer catalog"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T02:02:17Z
+  at: 2026-12-02T21:00:17Z
 x-okfit-integrity:
   generated:
-    body: b0cf3ffc3cd39825
+    body: 6f6114d20d1daf74
 ---
 
 # pnpm-plugin-effected
@@ -76,7 +76,7 @@ The build-chain entries follow the kit inside `effected`, in the same entry shap
 
 The chain's install settings came with it from silk, each at silk's value for the same key:
 
-- **`minimumReleaseAgeExclude`** adds `@effected/*`, `@rolldown/*`, `@oxc-project/*`, `@typescript/*`, `@rspack/*` and every build-chain package the catalog names, beside the Effect family's three patterns.
+- **`minimumReleaseAgeExclude`** exempts `@effected/*`, the entries the catalog serves exactly (the Effect family's three patterns and `typescript`) and the satellites a parent publishes with itself: `@rolldown/*`, `@oxc-project/*`, `@typescript/*`, `@rspack/*`, and `@microsoft/api-extractor-model` with three `@rushstack/*` packages. The build chain the catalog serves as a caret range (`tsdown`, `rolldown`, `rolldown-plugin-dts`, `@rsbuild/*`, `@microsoft/api-extractor`, `tsx`, `@types/node`, React, its types and `ink`) is not exempt. Exempt, a consumer's fresh resolve took a release hours old and then refused its new transitive dependency, which no exemption covered: `rolldown-plugin-dts` 0.30.4 pulled `yuku` 0.30.0 that way (#1525). Quarantined, the resolve falls back to the newest release past the window, and a `pnpm:up` of the chain waits out the window too.
 - **`publicHoistPattern`** hoists `typescript`, `tsx`, `@types/node`, `@types/react` and `@types/react-dom` beside the carrier. The plugin installs them, and makes them reachable from every workspace package.
 - **`allowBuilds: { esbuild: true }`** covers tsx's esbuild postinstall, the closure's only install script.
 

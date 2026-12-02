@@ -21,6 +21,7 @@
 * Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
 * Updated glob
 * Added A pin-mode reuse scope assumes the files the repository includes do not change mid-scope
+* Updated pnpm-plugin-effected
 
 ## 2026-12-01
 
