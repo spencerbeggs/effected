@@ -569,10 +569,28 @@ describe("second layer: untrusted mode refuses a push to a local repository the 
 			yield* fs.writeFileString(hook, `#!/bin/sh\necho pre-receive >> '${marker}'\n`);
 			yield* fs.chmod(hook, 0o755);
 			const allowFile = { untrusted: true, config: { "protocol.file.allow": "always" } } as const;
-			for (const remote of [".", checkout, `${checkout}/.git`]) {
-				const push = git.push(checkout, { remote, refspec: "HEAD:refs/heads/to-self" });
+			const sub = path.join(checkout, "sub");
+			yield* fs.makeDirectory(sub);
+			// From the top, and from a subdirectory, where git still resolves a relative path from the top.
+			for (const [from, remote] of [
+				[checkout, "."],
+				[checkout, checkout],
+				[checkout, `${checkout}/.git`],
+				[sub, "."],
+				[sub, "./.git"],
+			] as const) {
+				const push = git.push(from, { remote, refspec: "HEAD:refs/heads/to-self" });
 				assertLocalRemoteRefusal(yield* Effect.flip(Git.withRunOptions(push, allowFile).pipe(withoutAllowList)));
 			}
+			assert.isFalse(yield* markerRan(marker));
+			// `..` from a subdirectory names the checkout's parent to git, not the checkout: not refused as itself (it
+			// fails, since the parent is no repository, but not as the self-push refusal).
+			const parent = yield* Effect.flip(
+				Git.withRunOptions(git.push(sub, { remote: "..", refspec: "HEAD:refs/heads/to-self" }), allowFile).pipe(
+					withoutAllowList,
+				),
+			);
+			assert.isFalse(parent instanceof GitCommandError && parent.reason === "repository-local-remote");
 			assert.isFalse(yield* markerRan(marker));
 			// Control: outside the mode, the same push runs the checkout's own receive hook.
 			yield* git.push(checkout, { remote: ".", refspec: "HEAD:refs/heads/to-self" });

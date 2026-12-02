@@ -6726,7 +6726,10 @@ const make = (
 						physical(platform, yield* gitDir(cwd)),
 						physical(platform, yield* commonDir(cwd)),
 					]);
-					const dir = platform.paths.resolve(cwd, localTarget.value);
+					// git resolves a relative path from where it set the repository up: the work tree's top, or the
+					// git dir of a bare repository, never the caller's subdirectory.
+					const base = yield* repoRoot(cwd).pipe(Effect.catchTag("GitCommandError", () => gitDir(cwd)));
+					const dir = platform.paths.resolve(base, localTarget.value);
 					const named = yield* Effect.all([
 						physical(platform, dir),
 						physical(platform, platform.paths.join(dir, ".git")),
