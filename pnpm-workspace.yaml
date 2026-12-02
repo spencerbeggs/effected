@@ -318,8 +318,8 @@ catalogs:
     tsx: 4.23.15
     typescript: 7.1.0-beta
 configDependencies:
-  "@savvy-web/pnpm-plugin-silk": 0.57.0
-  "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.1
+  "@savvy-web/pnpm-plugin-silk": 0.57.1
+  "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.2
   "@vitest-agent/pnpm-plugin-vitest-agent": 0.1.5
   "@okfit/pnpm-plugin-okfit": 0.1.0
 loglevel: info
@@ -329,31 +329,18 @@ minimumReleaseAgeExclude:
   - "@savvy-web/pnpm-plugin-silk"
   - "@vitest-agent/pnpm-plugin-vitest-agent"
   - "@tsdoctor/pnpm-plugin-tsdoctor"
-  - "@okfit/pnpm-plugin-okfit"
-  - effect
   - "@effected/*"
+  - "@microsoft/api-extractor-model"
+  - "@okfit/pnpm-plugin-okfit"
   - "@oxc-project/*"
   - "@rolldown/*"
-  - "@typescript/*"
-  - rolldown
-  - "@rsbuild/*"
-  - "@tsdown/*"
-  - "@types/node"
-  - "@types/react"
-  - "@types/react-dom"
-  - react
-  - react-dom
-  - rolldown-plugin-dts
-  - tsdown
-  - tsx
-  - typescript
   - "@rspack/*"
-  - ink
-  - "@microsoft/api-extractor"
-  - "@microsoft/api-extractor-model"
   - "@rushstack/node-core-library"
   - "@rushstack/terminal"
   - "@rushstack/ts-command-line"
+  - "@typescript/*"
+  - effect
+  - typescript
 nodeOptions: --import=tsx
 overrides:
   "@effected/*>effect": 4.1.7
