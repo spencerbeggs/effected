@@ -10,6 +10,6 @@
 		"validate": "pluginfinity validate"
 	},
 	"devDependencies": {
-		"pluginfinity": "^0.7.0"
+		"pluginfinity": "^0.7.1"
 	}
 }
