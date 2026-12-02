@@ -1,5 +1,19 @@
 # @effected/bundler
 
+## 0.7.11
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.35.0 | 0.35.0 |
+| @effected/env | dependency | updated | 0.12.0 | 0.12.0 |
+| @effected/files | dependency | updated | 0.8.0 | 0.8.1 |
+| @effected/glob | dependency | updated | 0.23.1 | 0.23.2 |
+| @effected/tsconfig-json | dependency | updated | 0.26.0 | 0.26.0 |
+| @effected/walker | dependency | updated | 0.33.0 | 0.33.0 |
+| @effected/workspaces | dependency | updated | 0.49.7 | 0.49.8 |
+
 ## 0.7.10
 
 ### Dependencies
