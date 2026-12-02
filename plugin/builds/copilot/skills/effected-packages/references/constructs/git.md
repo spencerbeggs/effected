@@ -64,6 +64,7 @@
 | `GitSpawn` | Interface | One git process recorded by `GitFixture.recordSpawns`. | from `@effected/git/testing` |
 | `GitSpawnConfig` | Interface | One config entry a recorded spawn ran with, as git reports it in a trace2 `def_param` event. | from `@effected/git/testing` |
 | `GitUntrackedFilesMode` | TypeAlias | The untracked-files mode of `git status` — git's `--untracked-files` flag. | |
+| `GitUntrustedOptions` | Interface | The object form of `GitRunOptions.untrusted`: the mode on, with reuse, a relaxed first layer, or both. | |
 | `GitVersion` | Class | A git release as `major.minor.patch`, parsed from `git version` output. | parse git version output, compare git versions, check git is at least a floor |
 | `Gitmodules` | Class | The typed view over a `.gitmodules` document: the decoded submodule entries, in first-appearance order. | typed view over a .gitmodules document, parse .gitmodules, decoded submodule entries |
 | `GitmodulesDecodeError` | Class | A `[submodule]` section could not be decoded into a `GitmodulesEntry`. | a [submodule] section in .gitmodules failed to decode, missing path or url |

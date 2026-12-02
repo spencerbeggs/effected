@@ -104,3 +104,27 @@ export const refusedRepositoryKeys = (config: ReadonlyArray<ScopedEntry>): Reado
 	}
 	return [...refused].sort();
 };
+
+/**
+ * The repository-scope keys `repositoryConfig: "pin"` still refuses, the ones the second layer cannot neutralise: an
+ * include directive, which the listing reads in one context and git may resolve in another (an `includeIf` on
+ * `gitdir:` or `onbranch:` that matches only in a new worktree or after a branch switch, its programs never seen by
+ * the overrides computed here), and `core.sshCommand`, which the service itself reads to build its ssh pin.
+ */
+const PIN_REFUSED_KEYS: ReadonlyArray<RegExp> = [/^include\./i, /^includeif\./i, /^core\.sshcommand$/i];
+
+/**
+ * The repository-scope keys of a scoped listing that untrusted mode refuses under `repositoryConfig: "pin"`: each
+ * once, sorted, never a value.
+ *
+ * @internal
+ */
+export const pinRefusedRepositoryKeys = (config: ReadonlyArray<ScopedEntry>): ReadonlyArray<string> => {
+	const refused = new Set<string>();
+	for (const entry of config) {
+		if (REPOSITORY_SCOPES.has(entry.scope) && PIN_REFUSED_KEYS.some((pattern) => pattern.test(entry.key))) {
+			refused.add(entry.key);
+		}
+	}
+	return [...refused].sort();
+};

@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-02
+
+* Updated git
+
 ## 2026-12-01
 
 * Updated The plugin's skills are six routers over topic pages

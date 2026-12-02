@@ -5,13 +5,14 @@ kind: breaking
 shows: behavioural
 applies:
   "@effected/git": ">=0.38.0"
-detect: ["untrusted: true", "untrusted: \\{", "repository-config", "GIT_PROTOCOL_FROM_USER", "repository-local-remote", "\\.pull[(]"]
+detect: ["untrusted: true", "untrusted: \\{", "repositoryConfig", "repository-config", "GIT_PROTOCOL_FROM_USER", "repository-local-remote", "\\.pull[(]"]
 changesets: ["git-patch-apply-signing"]
 ---
 
 Under `untrusted: true`, every `Git` member now fails before it spawns when the repository's own config (local or worktree scope) holds a key outside a short allow-list: the keys `git init`, `clone`, sparse checkout, submodules and a branch's upstream write, `user.name` and `user.email`, and a few common settings (`core.autocrlf`, `core.hooksPath`, `pull.rebase`, `remote.<name>.tagOpt`, `prune`, `pruneTags`, `branch.<name>.vscode-merge-base`, git-lfs's own format version and its standard filter commands). An allowed key is refused too for a value that names a program, a helper or a local repository: a repository remote or submodule address must be a network URL or scp-like address, so a clone of a local path is refused, and `submodule.<name>.update = !cmd`, an interactive `pull.rebase` or `branch.<name>.rebase`, an unknown `tagOpt` and any non-standard lfs filter value are refused. The failure is a `GitCommandError` with `kind: "refused"`, `reason: "repository-config"` and the keys in `keys`, never a value. No error union changes, so the compiler finds nothing: only a run against such a checkout shows it.
 
 - Find each call under untrusted run options (`Git.withRunOptions(..., { untrusted: true })`, `Git.layerRunOptions({ untrusted: true })`, `{ untrusted: { reuse: "scope" } }`). Handle the refusal by routing on `error.reason === "repository-config"` and reporting `error.keys`, so the user sees which settings stopped it. Do not route on `detail` text.
+- For a repository that is the program's own to read but not to trust (the checkout a tool runs in), pass `untrusted: { repositoryConfig: "pin" }` (or `{ reuse: "scope", repositoryConfig: "pin" }`): it keeps every pin and refuses only `include.path`, `includeIf.<condition>.path` and `core.sshCommand`. Keep the default for a checkout the program fetched or mounted.
 - Where the checkout is yours and trusted, run the member without untrusted mode instead of widening anything. In a test fixture cloned from a local path, set `remote.origin.url` to a network address before a call under the mode.
 - Keys in the user's global or system config, and run-option `config`, are never refused.
 - The mode now sets `GIT_PROTOCOL_FROM_USER=0`, which refuses the `file` transport by git's default policy: a local remote under the mode needs `protocol.file.allow=always` in the user's config or run-option `config`, or `GIT_ALLOW_PROTOCOL`. An unknown remote helper is refused the same way. A read in a partial clone never lazy-fetches (`GIT_NO_LAZY_FETCH=1`).

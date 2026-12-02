@@ -271,10 +271,29 @@ export interface GitRunOptions {
 	 * values that can). Your own global and system config, and run-option
 	 * `config`, are never held to it.
 	 *
+	 * **Pins alone, for a repository that is yours to read.** The allow-list
+	 * refuses most real checkouts: a commit template, an editor extension's
+	 * branch notes, a tool's own section. For the repository a tool runs in,
+	 * `untrusted: { repositoryConfig: "pin" }` (with or without
+	 * `reuse: "scope"`) drops the allow-list and keeps everything else: the
+	 * work-tree check, the environment, every pin below, and the push
+	 * refusal. It refuses, with the same `GitCommandError` (`kind: "refused"`,
+	 * `reason: "repository-config"`, `keys`), only what no pin reaches: an
+	 * include directive in local or worktree scope (`include.path`,
+	 * `includeIf.<condition>.path`, refused because the listing is read in one
+	 * context and git may resolve the condition in another, a new worktree or
+	 * another branch, where its programs were never pinned) and
+	 * `core.sshCommand`. A key the inventory below does not name is left
+	 * alone rather than refused, so a program key git adds later is not
+	 * covered until the inventory is: keep `"refuse"`, the default, for a
+	 * checkout a tool fetched or mounted. A nested scope never relaxes the
+	 * first layer: `"pin"` holds only while every scope that turns the mode
+	 * on asks for it, and a nested `true` restores the allow-list.
+	 *
 	 * **Second layer: the overrides.** Everything below still applies, for
 	 * what reaches git outside the listed config (a legacy `remotes/` file, a
 	 * bare repository in the work tree, your own settings) and as defence in
-	 * depth. Nothing switches the first layer off: the package's own tests
+	 * depth. Only `repositoryConfig: "pin"` relaxes the first layer: the package's own tests
 	 * show the second layer on its own by replacing the allow-list module
 	 * with a test-runner module mock, which ships nothing.
 	 *
@@ -491,21 +510,48 @@ export interface GitRunOptions {
 	 *   }).pipe(Git.withRunOptions({ untrusted: { reuse: "scope" } }));
 	 * ```
 	 */
-	readonly untrusted?: boolean | { readonly reuse: "scope" };
+	readonly untrusted?: boolean | GitUntrustedOptions;
 }
+
+/**
+ * The object form of {@link GitRunOptions.untrusted}: the mode on, with reuse, a relaxed first layer, or both.
+ *
+ * @public
+ */
+export interface GitUntrustedOptions {
+	/** `"scope"`: read the discovery results once per `Git.withRunOptions` scope (see `GitRunOptions.untrusted`). */
+	readonly reuse?: "scope";
+	/**
+	 * What the first layer does with the repository's own config (local and worktree scope). `"refuse"`, the
+	 * default, holds it to the allow-list. `"pin"` drops the allow-list and refuses only the keys the second layer
+	 * cannot neutralise: an include directive (`include.path`, `includeIf.<condition>.path`), whose condition can
+	 * resolve differently in the worktree or on the branch a later command runs on, and `core.sshCommand`, which the
+	 * service reads to build its own ssh pin. Every other key is left to the second layer's pins. For a repository
+	 * that is yours to read but not yours to trust, such as the one a tool runs in; a checkout a tool fetched or
+	 * mounted keeps `"refuse"`.
+	 */
+	readonly repositoryConfig?: "refuse" | "pin";
+}
+
+/** The mode an `untrusted` value selects: off, the allow-list (`refuse`), or pins alone (`pin`). */
+export const untrustedMode = (value: GitRunOptions["untrusted"]): "off" | "refuse" | "pin" => {
+	if (value === true) return "refuse";
+	if (typeof value !== "object" || value === null) return "off";
+	return value.repositoryConfig === "pin" ? "pin" : "refuse";
+};
 
 /** The ambient run options. Internal: read inside the spawn choke point. */
 export const CurrentRunOptions = Context.Reference<GitRunOptions>("@effected/git/GitRunOptions", {
 	defaultValue: () => ({}),
 });
 
-/** Whether an `untrusted` value turns the mode on: `true` or a reuse object. */
-export const isUntrusted = (value: GitRunOptions["untrusted"]): boolean =>
-	value === true || (typeof value === "object" && value !== null);
+/** Whether an `untrusted` value turns the mode on: `true` or an options object. */
+export const isUntrusted = (value: GitRunOptions["untrusted"]): boolean => untrustedMode(value) !== "off";
 
 /**
  * Merges `inner` over `outer`: `env` and `config` key by key, `timeout` inner wins, `unset` the union, `untrusted`
- * sticky and normalised to `true` (the reuse object's cache lives beside the run options, not in them).
+ * sticky and normalised to `true`, or to `{ repositoryConfig: "pin" }` when every scope that turns it on asks for pins
+ * alone (the reuse object's cache lives beside the run options, not in them).
  */
 export const mergeRunOptions = (outer: GitRunOptions, inner: GitRunOptions): GitRunOptions => {
 	const env = outer.env === undefined && inner.env === undefined ? undefined : { ...outer.env, ...inner.env };
@@ -517,14 +563,20 @@ export const mergeRunOptions = (outer: GitRunOptions, inner: GitRunOptions): Git
 			? undefined
 			: [...new Set([...(outer.unset ?? []), ...(inner.unset ?? [])])];
 	// Sticky: a nested `untrusted: false` cannot undo an outer `true`. Reuse is
-	// not merged here: `Git.withRunOptions` carries it as a per-scope cache.
-	const untrusted = isUntrusted(outer.untrusted) || isUntrusted(inner.untrusted);
+	// not merged here: `Git.withRunOptions` carries it as a per-scope cache. A nested scope never relaxes the first
+	// layer either: `pin` holds only when every scope that turns the mode on asks for it.
+	const modes = [untrustedMode(outer.untrusted), untrustedMode(inner.untrusted)];
+	const untrusted: GitRunOptions["untrusted"] = modes.includes("refuse")
+		? true
+		: modes.includes("pin")
+			? { repositoryConfig: "pin" }
+			: undefined;
 	return {
 		...(env === undefined ? {} : { env }),
 		...(config === undefined ? {} : { config }),
 		...(timeout === undefined ? {} : { timeout }),
 		...(unset === undefined ? {} : { unset }),
-		...(untrusted ? { untrusted } : {}),
+		...(untrusted === undefined ? {} : { untrusted }),
 	};
 };
 

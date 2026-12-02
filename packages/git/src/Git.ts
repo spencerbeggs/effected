@@ -28,10 +28,17 @@ import { GitCommand } from "./GitCommand.js";
 import { GitFile } from "./GitFile.js";
 import { Gitmodules, GitmodulesEntry } from "./Gitmodules.js";
 import { GitRemote } from "./GitRemote.js";
-import type { GitRunOptions } from "./GitRunOptions.js";
-import { CurrentRunOptions, configCount, configEnv, isUntrusted, mergeRunOptions } from "./GitRunOptions.js";
+import type { GitRunOptions, GitUntrustedOptions } from "./GitRunOptions.js";
+import {
+	CurrentRunOptions,
+	configCount,
+	configEnv,
+	isUntrusted,
+	mergeRunOptions,
+	untrustedMode,
+} from "./GitRunOptions.js";
 import { GitVersion } from "./GitVersion.js";
-import { refusedRepositoryKeys } from "./internal/allowList.js";
+import { pinRefusedRepositoryKeys, refusedRepositoryKeys } from "./internal/allowList.js";
 import { maskCredentialsInText } from "./internal/redact.js";
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
@@ -1380,7 +1387,8 @@ const runClassified = (
 		([runOptions, traced]) => {
 			// Under GitFixture.recordSpawns only: the directory each spawn runs in, as a pin for its trace2 stream to carry.
 			const pinned = traced ? { ...env, [SPAWN_CWD_VAR]: cwd } : env;
-			if (runOptions.untrusted !== true) {
+			const mode = untrustedMode(runOptions.untrusted);
+			if (mode === "off") {
 				return spawnClassified(invocation, cwd, kind, pinned, context, runOptions, NO_OVERRIDES);
 			}
 			const untrustedEnv = { ...pinned, ...UNTRUSTED_ENV };
@@ -1393,8 +1401,8 @@ const runClassified = (
 			return Effect.flatMap(Effect.service(CurrentDiscovery), (discovery) => {
 				const spawn = Effect.flatMap(
 					discovery.active === undefined
-						? untrustedOverrides(read, cwd, check)
-						: reusedOverrides(discovery.active, read, cwd, check),
+						? untrustedOverrides(read, cwd, check, mode)
+						: reusedOverrides(discovery.active, read, cwd, check, mode),
 					(sets) =>
 						Result.isFailure(sets)
 							? Effect.succeed<Classified>({ _tag: "failure", error: sets.failure })
@@ -1514,7 +1522,7 @@ const spawnClassified = (
 		...unset.filter((key) => !(key in modeEnv)),
 		...(runOptions.unset ?? []).filter((key) => !(key in spawnEnv)),
 	];
-	const argv = runOptions.untrusted === true ? withoutRecursion(invocation.command.args) : invocation.command.args;
+	const argv = isUntrusted(runOptions.untrusted) ? withoutRecursion(invocation.command.args) : invocation.command.args;
 	const own = withProgramFlag(argv, overrides);
 	const base =
 		overrides.args.length === 0 && own === invocation.command.args
@@ -2021,6 +2029,9 @@ export const untrustedOverridesFor = (
 	return { read: spell(new Map([...shared, ...readOnly])), write: spell(shared) };
 };
 
+/** What untrusted mode's first layer does with the repository's own config (`GitUntrustedOptions.repositoryConfig`). */
+type FirstLayer = "refuse" | "pin";
+
 /** One discovery read at the guarded spawn's `cwd`, under the fixed overrides. */
 type DiscoveryRead = (
 	invocation: GitInvocation,
@@ -2170,11 +2181,16 @@ const discoverRoot = (
 	});
 };
 
-/** The merged configuration with scopes and `root`'s `.gitmodules`, read concurrently, as the overrides. */
+/**
+ * The merged configuration with scopes and `root`'s `.gitmodules`, read concurrently, as the overrides. `mode` is the
+ * first layer's: `refuse` holds the repository's own config to the allow-list, `pin` refuses only what the overrides
+ * cannot neutralise.
+ */
 const discoverOverrides = (
 	read: DiscoveryRead,
 	cwd: string,
 	root: string | undefined,
+	mode: FirstLayer,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.gen(function* () {
 		const listing = GitCommand.configListWithScope();
@@ -2201,7 +2217,8 @@ const discoverOverrides = (
 		// Deny by default: the repository's own config may hold only the keys git writes for an ordinary checkout.
 		// Anything else (a program, an include whose condition resolves elsewhere, a helper transport) is refused
 		// here, before any spawn, rather than trusted to the overrides below.
-		const refused = refusedRepositoryKeys(config);
+		// Under `pin` the repository is the caller's to read, so only what no override can reach is refused.
+		const refused = mode === "pin" ? pinRefusedRepositoryKeys(config) : refusedRepositoryKeys(config);
 		if (refused.length > 0) {
 			return Result.fail(
 				GitCommandError.make({
@@ -2211,7 +2228,10 @@ const discoverOverrides = (
 					args: listing.redactedArgs,
 					cwd,
 					stderr: "",
-					detail: `untrusted mode refuses repository config outside its allow-list: ${refused.join(", ")}`,
+					detail:
+						mode === "pin"
+							? `untrusted mode refuses repository config its pins cannot neutralise: ${refused.join(", ")}`
+							: `untrusted mode refuses repository config outside its allow-list: ${refused.join(", ")}`,
 				}),
 			);
 		}
@@ -2229,9 +2249,12 @@ const untrustedOverrides = (
 	read: DiscoveryRead,
 	cwd: string,
 	check: WorkTreeCheck,
+	mode: FirstLayer,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(discoverRoot(read, cwd, check), (root) =>
-		Result.isFailure(root) ? Effect.succeed(Result.fail(root.failure)) : discoverOverrides(read, cwd, root.success),
+		Result.isFailure(root)
+			? Effect.succeed(Result.fail(root.failure))
+			: discoverOverrides(read, cwd, root.success, mode),
 	);
 
 /**
@@ -2282,6 +2305,7 @@ const reusedOverrides = (
 	read: DiscoveryRead,
 	cwd: string,
 	check: WorkTreeCheck,
+	mode: FirstLayer,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(SynchronizedRef.get(cache), (seen) => {
 		const hit = cachedOverrides(seen, cwd);
@@ -2300,7 +2324,7 @@ const reusedOverrides = (
 				const key = discoveryKey(cwd, root);
 				const known = state.overrides.get(key);
 				if (known !== undefined) return filled(Result.succeed(known), { roots, overrides: state.overrides });
-				const overrides = yield* discoverOverrides(read, cwd, root);
+				const overrides = yield* discoverOverrides(read, cwd, root, mode);
 				if (Result.isFailure(overrides)) return filled(overrides, state);
 				return filled(overrides, { roots, overrides: new Map(state.overrides).set(key, overrides.success) });
 			}),
@@ -9416,8 +9440,8 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * spawn runs with the defaults. The service's pins (locale, prompt,
 	 * askpass, the batch-mode ssh pin) still win over anything installed here.
 	 *
-	 * `untrusted` takes a boolean only: reuse (`{ reuse: "scope" }`) is
-	 * refused by the type, and a cast one dies when the layer is built,
+	 * `untrusted` takes a boolean or `{ repositoryConfig }`: reuse
+	 * (`{ reuse: "scope" }`) is refused by the type, and a cast one dies when the layer is built,
 	 * because a program-wide cache would trust a configuration read at
 	 * startup for the whole life of a long-lived process. Install
 	 * `untrusted: true` here and pass reuse to {@link Git.withRunOptions}
@@ -9450,10 +9474,16 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * Effect.runPromise(program.pipe(Effect.provide(AppLayer)));
 	 * ```
 	 */
-	static readonly layerRunOptions = (options: GitRunOptions & { readonly untrusted?: boolean }): Layer.Layer<never> =>
+	static readonly layerRunOptions = (
+		options: Omit<GitRunOptions, "untrusted"> & {
+			readonly untrusted?: boolean | Omit<GitUntrustedOptions, "reuse">;
+		},
+	): Layer.Layer<never> =>
 		Layer.effect(
 			CurrentRunOptions,
-			typeof options.untrusted === "object"
+			typeof options.untrusted === "object" &&
+				options.untrusted !== null &&
+				(options.untrusted as GitUntrustedOptions).reuse !== undefined
 				? Effect.die(
 						new Error(
 							'Git.layerRunOptions: untrusted reuse is per scope only; install `untrusted: true` here and pass `{ reuse: "scope" }` to Git.withRunOptions',

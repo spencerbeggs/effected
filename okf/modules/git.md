@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T22:56:26Z
+  at: 2026-12-02T00:21:29Z
 x-okfit-integrity:
   generated:
-    body: 5b31151555ec7fe3
+    body: c63c7d5db2690792
 ---
 
 # git
@@ -705,8 +705,9 @@ Anything else fails `GitCommandError` `kind: "refused"`,
 subsumes the earlier include refusal (an include directive is off the list).
 A checkout cloned from a local path names a local `remote.origin.url` and is
 refused: the documented migration is a network `remote.origin.url` for a
-fixture, or no untrusted mode for a checkout that is yours. Nothing in
-production code switches the first layer off (an earlier
+fixture, pins alone (below) for a repository that is the caller's to read,
+or no untrusted mode for a checkout that is yours. No hidden switch turns the
+first layer off (an earlier
 `Context.Reference` switch was removed: a string key is forgeable). The
 suites that show the second layer against real git replace
 `src/internal/allowList.ts` through `vi.mock`
@@ -724,6 +725,21 @@ git first (`GitCommand.remotePushUrls`, `remote get-url --push --all`), so a
 remote named `host:repo.git` resolves as that remote; only when git knows
 no such remote is a bare name (no `/`, no `:`) refused and anything else
 treated as the caller's address.
+
+**`repositoryConfig: "pin"` relaxes only the first layer.** okfit reads its
+consumer's own repository under the mode, and ordinary checkouts fail the
+allow-list (`commit.template`, a VS Code `branch.<b>.github-pr-owner-number`,
+a tool's own section), so `untrusted: { repositoryConfig: "pin" }`
+(`GitUntrustedOptions`, combinable with `reuse: "scope"`, accepted by
+`layerRunOptions`) swaps `refusedRepositoryKeys` for
+`pinRefusedRepositoryKeys`: it refuses only `include.*`, `includeif.*` and
+`core.sshCommand` in local or worktree scope, the keys no pin can reach, with
+the same `repository-config` error. Everything else of the mode stays. Unknown
+keys pass, so a program key git adds later is uncovered until the inventory
+names it: that is why `"refuse"` stays the default and okfit keeps it for
+mounted checkouts. `mergeRunOptions` keeps `pin` only while every scope that
+turns the mode on asks for it, so a nested scope never relaxes the first layer
+(`GitUntrustedPin.int.test.ts` carries okfit's fixture and the controls).
 
 Why includes in particular are refused: the overrides are computed from
 what git lists for `cwd`, and a conditional include can resolve differently

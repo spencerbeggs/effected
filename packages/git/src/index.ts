@@ -97,5 +97,5 @@ export {
 	GitRemoteTransport,
 	GitRemoteUrl,
 } from "./GitRemote.js";
-export type { GitRunOptions } from "./GitRunOptions.js";
+export type { GitRunOptions, GitUntrustedOptions } from "./GitRunOptions.js";
 export { GitVersion } from "./GitVersion.js";
