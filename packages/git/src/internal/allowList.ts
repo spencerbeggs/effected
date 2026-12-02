@@ -126,25 +126,48 @@ export const refusedRepositoryKeys = (config: ReadonlyArray<ScopedEntry>): Reado
 };
 
 /**
- * The repository-scope keys `repositoryConfig: "pin"` still refuses, the ones the second layer cannot neutralise: an
- * include directive, which the listing reads in one context and git may resolve in another (an `includeIf` on
- * `gitdir:` or `onbranch:` that matches only in a new worktree or after a branch switch, its programs never seen by
- * the overrides computed here), and `core.sshCommand`, which the service itself reads to build its ssh pin.
- */
-const PIN_REFUSED_KEYS: ReadonlyArray<RegExp> = [/^include\./i, /^includeif\./i, /^core\.sshcommand$/i];
-
-/**
- * The repository-scope keys of a scoped listing that untrusted mode refuses under `repositoryConfig: "pin"`: each
- * once, sorted, never a value.
+ * Whether a listed key is an include directive git follows: `include.path`, or `includeif.<condition>.path` with a
+ * condition (config.c `git_config_include`; an `includeIf.path` with none matches nothing). Listed keys are
+ * lower-cased outside the subsection; matched case-insensitively anyway.
  *
  * @internal
  */
-export const pinRefusedRepositoryKeys = (config: ReadonlyArray<ScopedEntry>): ReadonlyArray<string> => {
+export const isIncludeKey = (key: string): boolean => /^include(if\..+)?\.path$/is.test(key);
+
+/**
+ * The repository-scope keys `repositoryConfig: "pin"` refuses wherever they are set: `core.sshCommand`, which the
+ * service itself reads to build its ssh pin. Include directives are followed instead (see `followIncludes` in
+ * `Git.ts`), and what the files they name set is held to this list and to `PIN_REFUSED_INCLUDED_KEYS`.
+ */
+const PIN_REFUSED_KEYS: ReadonlyArray<RegExp> = [/^core\.sshcommand$/i];
+
+/**
+ * The keys `repositoryConfig: "pin"` refuses in a file the repository's config includes: those of `PIN_REFUSED_KEYS`,
+ * and `core.worktree`, which git reads while it sets the repository up, before any `-c` pin applies. The work-tree
+ * check vets the value git uses where the listing is read; an include whose condition matches only in another worktree or on another branch could
+ * move the work tree where that check never ran. git never writes the key into an included file.
+ */
+const PIN_REFUSED_INCLUDED_KEYS: ReadonlyArray<RegExp> = [...PIN_REFUSED_KEYS, /^core\.worktree$/i];
+
+/**
+ * The keys untrusted mode refuses under `repositoryConfig: "pin"`: those of a scoped listing's repository scopes that
+ * `PIN_REFUSED_KEYS` names, and those of every file the repository's config includes (`included`, read whatever their
+ * conditions say) that `PIN_REFUSED_INCLUDED_KEYS` names. Each once, sorted, never a value.
+ *
+ * @internal
+ */
+export const pinRefusedRepositoryKeys = (
+	config: ReadonlyArray<ScopedEntry>,
+	included: ReadonlyArray<ScopedEntry> = [],
+): ReadonlyArray<string> => {
 	const refused = new Set<string>();
 	for (const entry of config) {
 		if (REPOSITORY_SCOPES.has(entry.scope) && PIN_REFUSED_KEYS.some((pattern) => pattern.test(entry.key))) {
 			refused.add(entry.key);
 		}
+	}
+	for (const entry of included) {
+		if (PIN_REFUSED_INCLUDED_KEYS.some((pattern) => pattern.test(entry.key))) refused.add(entry.key);
 	}
 	return [...refused].sort();
 };

@@ -1,6 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { isUntrusted, mergeRunOptions, untrustedMode } from "../src/GitRunOptions.js";
-import { hasDosDrivePrefix, pinRefusedRepositoryKeys, refusedRepositoryKeys } from "../src/internal/allowList.js";
+import {
+	hasDosDrivePrefix,
+	isIncludeKey,
+	pinRefusedRepositoryKeys,
+	refusedRepositoryKeys,
+} from "../src/internal/allowList.js";
 
 describe("untrustedMode", () => {
 	it("reads off, the allow-list and pins alone from every untrusted value", () => {
@@ -35,18 +40,45 @@ describe("mergeRunOptions: a nested scope never relaxes the first layer", () => 
 });
 
 describe("pinRefusedRepositoryKeys", () => {
-	it("refuses include directives and core.sshCommand in the repository's own scopes alone", () => {
+	it("refuses core.sshCommand in the repository's own scopes alone, and follows include directives instead", () => {
 		const refused = pinRefusedRepositoryKeys([
 			{ scope: "local", key: "include.path", value: "x" },
 			{ scope: "worktree", key: "includeif.onbranch:main.path", value: "y" },
 			{ scope: "local", key: "core.sshcommand", value: "ssh" },
+			{ scope: "local", key: "core.worktree", value: "../.." },
 			{ scope: "local", key: "commit.template", value: "t" },
 			{ scope: "local", key: "core.fsmonitor", value: "hook" },
-			{ scope: "global", key: "include.path", value: "z" },
 			{ scope: "global", key: "core.sshcommand", value: "ssh" },
-			{ scope: "local", key: "include.path", value: "again" },
 		]);
-		assert.deepStrictEqual(refused, ["core.sshcommand", "include.path", "includeif.onbranch:main.path"]);
+		assert.deepStrictEqual(refused, ["core.sshcommand"]);
+	});
+	it("holds an included file's keys to the same refusal, and refuses core.worktree there too", () => {
+		const refused = pinRefusedRepositoryKeys(
+			[{ scope: "local", key: "core.worktree", value: "../.." }],
+			[
+				{ scope: "local", key: "core.sshcommand", value: "ssh" },
+				{ scope: "worktree", key: "core.worktree", value: "/elsewhere" },
+				{ scope: "local", key: "filter.x.clean", value: "planted" },
+				{ scope: "local", key: "include.path", value: "nested" },
+			],
+		);
+		assert.deepStrictEqual(refused, ["core.sshcommand", "core.worktree"]);
+	});
+});
+
+describe("isIncludeKey", () => {
+	it("matches the directives git follows: include.path and includeif.<condition>.path", () => {
+		for (const key of [
+			"include.path",
+			"includeif.gitdir:/a/.git.path",
+			"includeif.onbranch:x.y.path",
+			"Include.Path",
+		]) {
+			assert.isTrue(isIncludeKey(key), key);
+		}
+		for (const key of ["include.x.path", "includeif.path", "include.paths", "core.include.path"]) {
+			assert.isFalse(isIncludeKey(key), key);
+		}
 	});
 });
 

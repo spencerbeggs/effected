@@ -73,7 +73,9 @@ export interface GitRunOptions {
 	 * **What it does.** Before each spawn, `Git` reads the work tree's root
 	 * (`git rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`), the merged
 	 * configuration with its scopes (`git config --list --show-scope`) and the
-	 * working tree's `.gitmodules`, then runs the command with overrides, plus
+	 * working tree's submodule settings from where git takes them (its
+	 * `.gitmodules` file, else that file's entry in the index, else in `HEAD`),
+	 * then runs the command with overrides, plus
 	 * `GIT_OPTIONAL_LOCKS=0` (no index refresh written into the repository).
 	 * Each config override is a `-c` pair placed in front of the command's
 	 * argv, except a key whose name holds `=` (a filter driver or submodule
@@ -284,13 +286,23 @@ export interface GitRunOptions {
 	 * `untrusted: { repositoryConfig: "pin" }` (with or without
 	 * `reuse: "scope"`) drops the allow-list and keeps everything else: the
 	 * work-tree check, the environment, every pin below, and the push
-	 * refusal. It refuses, with the same `GitCommandError` (`kind: "refused"`,
-	 * `reason: "repository-config"`, `keys`), only what no pin reaches: an
-	 * include directive in local or worktree scope (`include.path`,
-	 * `includeIf.<condition>.path`, refused because the listing is read in one
-	 * context and git may resolve the condition in another, a new worktree or
-	 * another branch, where its programs were never pinned) and
-	 * `core.sshCommand`. A key the inventory below does not name is left
+	 * refusal. An include directive in local or worktree scope
+	 * (`include.path`, `includeIf.<condition>.path`) is followed rather than
+	 * refused: every file it names is read whatever its condition says
+	 * (`gitdir:`, `gitdir/i:`, `onbranch:`, `hasconfig:`), nested includes
+	 * too, by git's path rules (relative to the including file's directory,
+	 * `~/` expanded, a missing file ignored), and its keys are pinned exactly
+	 * as if the repository's own config listed them. A `-c` pin outranks every
+	 * file in every context, so a condition that matches only in a new
+	 * worktree or after a branch switch cannot bring back a program the pins
+	 * already blank. It refuses, with the same `GitCommandError`
+	 * (`kind: "refused"`, `reason: "repository-config"`, `keys`), only what no
+	 * pin reaches: `core.sshCommand`, in the repository's config or a file it
+	 * includes; `core.worktree` in an included file; and an include it cannot
+	 * follow (a cycle, a chain deeper than git's limit of ten files, a
+	 * target that exists but is not a readable regular file, or a target in
+	 * the repository's work tree, existing or not, whose content a checkout
+	 * can change), naming the directive's key. A key the inventory below does not name is left
 	 * alone rather than refused, so a program key git adds later is not
 	 * covered until the inventory is: keep `"refuse"`, the default, for a
 	 * checkout a tool fetched or mounted. A nested scope never relaxes the
@@ -361,7 +373,8 @@ export interface GitRunOptions {
 	 *   scheme (`GIT_PROTOCOL_FROM_USER=0`), `extensions.partialClone` and
 	 *   `remote.<name>.promisor` (`GIT_NO_LAZY_FETCH=1`).
 	 * - Refused: `include.path` and `includeIf.<condition>.path` in local or
-	 *   worktree scope; and, for `push`, a repository-chosen `remote.<name>.url`,
+	 *   worktree scope under the allow-list (followed and pinned under
+	 *   `repositoryConfig: "pin"`); and, for `push`, a repository-chosen `remote.<name>.url`,
 	 *   `pushurl`, `url.<base>.insteadOf` or `pushInsteadOf` that lands on a
 	 *   local repository.
 	 * - Unreachable, because no member makes git read them: `gc.recentObjectsHook`
@@ -462,7 +475,8 @@ export interface GitRunOptions {
 	 * **Cost.** By default each spawn is preceded by up to three local
 	 * discovery reads: the configuration with its scopes,
 	 * `rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`, and the work tree
-	 * root's `.gitmodules`.
+	 * root's `.gitmodules` (with no such file, a lookup of the index and
+	 * `HEAD` entries, and a read of the one found).
 	 * They are re-read for every spawn, with no cache, so a configuration that
 	 * changed since the last call is never trusted; a discovery read that
 	 * fails fails the spawn it guards, closed. Measured on okfit's
@@ -477,9 +491,13 @@ export interface GitRunOptions {
 	 * `rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`, which finds its root;
 	 * directories in one repository share an entry, and two repositories never
 	 * do. It is opt-in because the cache trusts the configuration read at its
-	 * first spawn for the rest of the scope: a repository whose config or `.gitmodules`
-	 * changes during the scope, through anything other than a `Git` member, is
-	 * not covered. Keep the scope as short as one command.
+	 * first spawn for the rest of the scope: a repository whose config changes
+	 * during the scope, through anything other than a `Git` member, is not
+	 * covered. The work tree's `.gitmodules`, which a checkout rewrites, is the
+	 * exception: every reused spawn checks it still holds what it held when the
+	 * results were read, and reads them again when it does not; settings git
+	 * took from the index or `HEAD`, with no file to check, are read again on
+	 * every spawn. Keep the scope as short as one command.
 	 *
 	 * - Invalidation: every mutating member (the ones whose TSDoc opens
 	 *   `Mutating:`, such as `submoduleAdd`, `checkout`, `clone`, `configSet`)
@@ -531,10 +549,14 @@ export interface GitUntrustedOptions {
 	readonly reuse?: "scope";
 	/**
 	 * What the first layer does with the repository's own config (local and worktree scope). `"refuse"`, the
-	 * default, holds it to the allow-list. `"pin"` drops the allow-list and refuses only the keys the second layer
-	 * cannot neutralise: an include directive (`include.path`, `includeIf.<condition>.path`), whose condition can
-	 * resolve differently in the worktree or on the branch a later command runs on, and `core.sshCommand`, which the
-	 * service reads to build its own ssh pin. Every other key is left to the second layer's pins. For a repository
+	 * default, holds it to the allow-list. `"pin"` drops the allow-list and follows every include directive
+	 * (`include.path`, `includeIf.<condition>.path`) whatever its condition says, so the keys of every file the
+	 * repository's config can include are pinned as if it listed them, wherever a later command runs. It refuses only
+	 * what the second layer cannot neutralise: `core.sshCommand`, which the service reads to build its own ssh pin,
+	 * in that config or a file it includes; `core.worktree` in an included file; and an include it cannot follow (a
+	 * cycle, a chain deeper than git's limit of ten, a target that exists but cannot be read, or a target in the work
+	 * tree, which a checkout can change), named by its key.
+	 * Every other key is left to the second layer's pins. For a repository
 	 * that is yours to read but not yours to trust, such as the one a tool runs in; a checkout a tool fetched or
 	 * mounted keeps `"refuse"`.
 	 */

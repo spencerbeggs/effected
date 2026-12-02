@@ -1,5 +1,6 @@
 import { AtomicFile } from "@effected/files";
 import {
+	ByteSize,
 	Clock,
 	Config,
 	Context,
@@ -38,7 +39,12 @@ import {
 	untrustedMode,
 } from "./GitRunOptions.js";
 import { GitVersion } from "./GitVersion.js";
-import { hasDosDrivePrefix, pinRefusedRepositoryKeys, refusedRepositoryKeys } from "./internal/allowList.js";
+import {
+	hasDosDrivePrefix,
+	isIncludeKey,
+	pinRefusedRepositoryKeys,
+	refusedRepositoryKeys,
+} from "./internal/allowList.js";
 import { maskCredentialsInText } from "./internal/redact.js";
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
@@ -2189,6 +2195,338 @@ const discoverRoot = (
 	});
 };
 
+/** What discovery read of a work tree's submodule settings, and whether they came from a blob rather than its file. */
+interface GitmodulesRead {
+	readonly entries: ReadonlyArray<RawScopedConfigEntry>;
+	readonly fromBlob: boolean;
+}
+
+/**
+ * The work tree's submodule settings from where git takes them (submodule-config.c `config_from_gitmodules`): the
+ * `.gitmodules` file when it exists, else the `.gitmodules` entry of the index, else the one in `HEAD`. A missing
+ * source, or one with no `submodule.*` entry, is silent; with no work tree there is none.
+ */
+const readGitmodules = (
+	read: DiscoveryRead,
+	platform: DiscoveryPlatform,
+	root: string | undefined,
+): Effect.Effect<Result.Result<GitmodulesRead, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+	Effect.gen(function* () {
+		const none = Result.succeed<GitmodulesRead>({ entries: [], fromBlob: false });
+		if (root === undefined) return none;
+		const entriesOf = (classified: Classified, fromBlob: boolean): Result.Result<GitmodulesRead, GitCommandError> => {
+			if (classified._tag === "failure") return Result.fail(classified.error);
+			if (classified._tag !== "success") return Result.succeed({ entries: [], fromBlob });
+			const entries = parseConfigList(classified.output).map(({ key, value }) => ({ scope: "file", key, value }));
+			return Result.succeed({ entries, fromBlob });
+		};
+		const file = `${root}/.gitmodules`;
+		const info = yield* Effect.result(platform.fileSystem.stat(file));
+		// git tests the file with lstat; a path the platform cannot stat for another reason is read as a file too.
+		if (Result.isSuccess(info) || info.failure.reason._tag !== "NotFound") {
+			return entriesOf(yield* read(GitCommand.submoduleEntriesIn(file), "quiet"), false);
+		}
+		const objects = yield* read(GitCommand.gitmodulesObjects(), "generic");
+		if (objects._tag === "failure") return Result.fail(objects.error);
+		if (objects._tag !== "success") return none;
+		// The first name that resolves is the one git uses; anything but a blob holds no settings.
+		const found = objects.output.split("\n").find((line) => line !== "" && !/ (missing|ambiguous)$/.test(line));
+		const [oid, type] = found?.split(" ") ?? [];
+		if (oid === undefined || type !== "blob") return none;
+		return entriesOf(yield* read(GitCommand.submoduleEntriesInBlob(oid), "quiet"), true);
+	});
+
+/** git's include depth limit (config.c `MAX_INCLUDE_DEPTH`): an included file deeper than this fails git's read. */
+const MAX_INCLUDE_DEPTH = 10;
+
+/**
+ * What following the repository's include directives found: every entry of every file they reach, in the scope of
+ * the repository file the chain starts from, and the directives that cannot be followed.
+ */
+interface FollowedIncludes {
+	readonly entries: ReadonlyArray<RawScopedConfigEntry>;
+	readonly unfollowable: ReadonlyArray<string>;
+}
+
+/** A path value git expands before it uses it (`~/`, `~<user>/`, `%(prefix)/`), which only git itself can expand. */
+const expandsAsPath = (value: string): boolean => value.startsWith("~") || value.startsWith("%(");
+
+/** The repository scopes whose own files can hold an include directive. */
+type IncludeScope = "local" | "worktree";
+
+/**
+ * Follows every include directive in the repository's own config files, whatever its condition says, for
+ * `repositoryConfig: "pin"`: the listing lists only what is active where it is read, and a condition can match in
+ * another context (a new worktree, another branch), so every file a directive names is read as if it were active.
+ *
+ * The chains start at `<common dir>/config` for local scope and `<git dir>/config.worktree` for worktree scope, each
+ * read only when the listing holds a directive in that scope. Every file is read through git as `--file <path>
+ * --no-includes`, which parses and evaluates nothing, under the discovery overrides like every discovery read. A
+ * directive's path follows git's rules (config.c `handle_path_include`): git expands `~/`, `~<user>/` and
+ * `%(prefix)/` itself (`GitCommand.includePathsIn`), and a relative path is joined, unnormalised, to the directory of
+ * the path the including file was opened by. A missing target is ignored, as git ignores it.
+ *
+ * A directive is unfollowable, named in `unfollowable`, when its path is empty or git cannot expand it; when its
+ * target, existing or not, lies in the work tree ({@link inWorkTree}), whose content a checkout changes under a
+ * reused result; when its target exists but is no regular file or cannot be read or parsed; when it closes a cycle;
+ * or when its target lies deeper than `MAX_INCLUDE_DEPTH`. The target is stat'ed before git opens it, so a FIFO or a
+ * device is refused rather than read.
+ *
+ * git resolves a nested relative path against the directory of the path it opened, so one file reached through two
+ * paths (a symbolic link beside it) can include two different files: each file is followed once per physical base
+ * directory, keyed by both real paths, and read through git once. A pair reached again is held to the depth limit by
+ * the height of the chain below it.
+ */
+const followIncludes = (
+	read: DiscoveryRead,
+	platform: DiscoveryPlatform,
+	config: ReadonlyArray<RawScopedConfigEntry>,
+	cwd: string,
+	workTree: string | undefined,
+): Effect.Effect<Result.Result<FollowedIncludes, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+	Effect.gen(function* () {
+		const { fileSystem, paths } = platform;
+		const scopes = new Set(
+			config.filter((entry) => REPOSITORY_SCOPES.has(entry.scope) && isIncludeKey(entry.key)).map((e) => e.scope),
+		);
+		const entries: Array<RawScopedConfigEntry> = [];
+		const unfollowable = new Set<string>();
+		if (scopes.size === 0) return Result.succeed<FollowedIncludes>({ entries, unfollowable: [] });
+		/** Each (file, base directory) pair followed, by both real paths, with the height of the chain below it. */
+		const heights = new Map<string, number>();
+		/** Each file read, by real path, with its entries. */
+		const contents = new Map<string, ReadonlyArray<ConfigListEntry>>();
+
+		/** The repository directory git printed for `invocation`, without its trailing newline. */
+		const locate = Effect.fnUntraced(function* (invocation: GitInvocation) {
+			const located = yield* read(invocation, "generic");
+			if (located._tag === "failure") return Result.fail(located.error);
+			if (located._tag !== "success") {
+				const detail = "untrusted mode: could not locate the repository's configuration files";
+				return Result.fail(
+					GitCommandError.make({ kind: "failed", args: invocation.redactedArgs, cwd, stderr: "", detail }),
+				);
+			}
+			return Result.succeed(located.output.replace(/\r?\n$/, ""));
+		});
+		const commonDir = yield* locate(GitCommand.commonDir());
+		if (Result.isFailure(commonDir)) return Result.fail(commonDir.failure);
+		const gitDir = yield* locate(GitCommand.gitDir());
+		if (Result.isFailure(gitDir)) return Result.fail(gitDir.failure);
+		const physicalOrSelf = (path: string) => Effect.map(physical(platform, path), (real) => real ?? path);
+		// Every work tree of the repository, the main one included when the read runs in a linked worktree: a checkout
+		// in any of them changes what a target there holds.
+		const worktrees = yield* read(GitCommand.worktreeList(), "generic");
+		if (worktrees._tag === "failure") return Result.fail(worktrees.error);
+		const treePaths = [
+			...(workTree === undefined ? [] : [workTree]),
+			...(worktrees._tag === "success"
+				? parseWorktreeList(worktrees.output)
+						.filter((entry) => !entry.bare)
+						.map((entry) => entry.path)
+				: []),
+		];
+
+		/**
+		 * A directory entry's identity: its device and inode, which a case-folding or normalising filesystem gives every
+		 * spelling of one entry alike, else (a platform reporting no inode) its real path. `undefined` when it does not
+		 * exist.
+		 */
+		const identityOf = Effect.fnUntraced(function* (path: string): Effect.fn.Return<string | undefined> {
+			const info = yield* Effect.result(fileSystem.stat(path));
+			if (Result.isFailure(info)) return undefined;
+			if (Option.isSome(info.success.ino)) return `${info.success.dev}:${info.success.ino.value}`;
+			const real = yield* physical(platform, path);
+			return real === undefined ? undefined : `path:${real}`;
+		});
+		const roots = new Set<string>();
+		const exempt = new Set<string>();
+		for (const tree of treePaths) {
+			const id = yield* identityOf(tree);
+			if (id !== undefined) roots.add(id);
+			// git never tracks a work tree's own `.git`, so a repository directory there is not the tree's content.
+			const dotGit = paths.join(tree, ".git");
+			const info = yield* Effect.result(fileSystem.stat(dotGit));
+			const dotGitId =
+				Result.isSuccess(info) && info.success.type === "Directory" ? yield* identityOf(dotGit) : undefined;
+			if (dotGitId !== undefined) exempt.add(dotGitId);
+		}
+
+		/**
+		 * Where a directory lies, by identity, from it up to the filesystem root (a missing one by its nearest existing
+		 * ancestor): in a repository directory that no checkout writes, in a work tree, or outside both.
+		 */
+		const placements = new Map<string, "repository" | "tree" | "outside">();
+		const placementOf = Effect.fnUntraced(function* (dir: string): Effect.fn.Return<"repository" | "tree" | "outside"> {
+			const known = placements.get(dir);
+			if (known !== undefined) return known;
+			let placement: "repository" | "tree" | "outside" = "outside";
+			for (let at = dir; ; at = paths.dirname(at)) {
+				const id = yield* identityOf(at);
+				if (id !== undefined && exempt.has(id)) {
+					placement = "repository";
+					break;
+				}
+				if (id !== undefined && roots.has(id)) {
+					placement = "tree";
+					break;
+				}
+				if (paths.dirname(at) === at) break;
+			}
+			placements.set(dir, placement);
+			return placement;
+		});
+		// The git and common directories no checkout writes, unless a work tree holds them anywhere but at its `.git`.
+		for (const dir of [commonDir.success, gitDir.success]) {
+			const id = yield* identityOf(dir);
+			if (id !== undefined && (yield* placementOf(dir)) === "outside") exempt.add(id);
+		}
+		placements.clear();
+
+		/** Whether the entry `entry` of the physical directory `parent` is a work tree's content. */
+		const entryInTree = Effect.fnUntraced(function* (parent: string, entry: string): Effect.fn.Return<boolean> {
+			if ((yield* placementOf(parent)) !== "tree") return false;
+			const id = yield* identityOf(entry);
+			return id === undefined || !exempt.has(id);
+		});
+
+		/**
+		 * Whether `target`, or any entry along it, lies in a work tree of the repository, walked one component at a
+		 * time as the operating system resolves it: each entry is placed by its physical parent (a tracked symbolic
+		 * link is in the tree wherever it points), and where it resolves, its real path is placed too. A component that
+		 * does not exist yet is placed by its nearest existing ancestor, so a target a later checkout would create is
+		 * caught. Placement compares identities, never spellings.
+		 */
+		const inWorkTree = Effect.fnUntraced(function* (target: string): Effect.fn.Return<boolean> {
+			if (roots.size === 0) return false;
+			const parts = target.split(paths.sep === "/" ? "/" : /[\\/]/);
+			let current = yield* physicalOrSelf(parts[0] === "" ? paths.sep : `${parts[0]}${paths.sep}`);
+			let resolving = true;
+			for (const part of parts.slice(1)) {
+				if (part === "" || part === ".") continue;
+				if (part === "..") {
+					current = paths.dirname(current);
+					continue;
+				}
+				const entry = paths.join(current, part);
+				if (yield* entryInTree(current, entry)) return true;
+				const real: string | undefined = resolving ? yield* physical(platform, entry) : undefined;
+				if (real !== undefined && (yield* entryInTree(paths.dirname(real), real))) return true;
+				resolving = real !== undefined;
+				current = real ?? entry;
+			}
+			return false;
+		});
+
+		/** A file's entries, `undefined` when git could not read or parse it. */
+		const entriesOf = Effect.fnUntraced(function* (file: string) {
+			const listed = yield* read(GitCommand.configEntriesIn(file), "generic");
+			return listed._tag === "success" ? parseConfigList(listed.output) : undefined;
+		});
+
+		/** A file's directives, each with the path it names (`undefined`: unfollowable), in file order. */
+		const directivesOf = Effect.fnUntraced(function* (file: string, listed: ReadonlyArray<ConfigListEntry>) {
+			const own = listed.filter((entry) => isIncludeKey(entry.key));
+			let expanded: ReadonlyArray<ConfigListEntry> | undefined = [];
+			if (own.some((entry) => expandsAsPath(entry.value))) {
+				const answer = yield* read(GitCommand.includePathsIn(file), "quiet");
+				const printed = answer._tag === "success" ? parseConfigList(answer.output) : undefined;
+				// git drops an entry it reads as missing (`:(optional)`): matched by position only when nothing moved.
+				expanded =
+					printed !== undefined &&
+					printed.length === own.length &&
+					printed.every((entry, index) => entry.key === own[index]?.key)
+						? printed
+						: undefined;
+			}
+			return own.map((entry, index) => {
+				const value = expandsAsPath(entry.value) ? expanded?.[index]?.value : entry.value;
+				if (value === undefined || value === "") return { key: entry.key, target: undefined };
+				return {
+					key: entry.key,
+					target: paths.isAbsolute(value) ? value : `${paths.dirname(file)}/${value}`,
+				};
+			});
+		});
+
+		/** The height of the chain below `file` (0 with no followed include), recording what cannot be followed. */
+		const below = Effect.fnUntraced(function* (
+			file: string,
+			listed: ReadonlyArray<ConfigListEntry>,
+			depth: number,
+			stack: ReadonlySet<string>,
+			scope: IncludeScope,
+		): Effect.fn.Return<number, never, ChildProcessSpawner.ChildProcessSpawner> {
+			let height = 0;
+			for (const { key, target } of yield* directivesOf(file, listed)) {
+				if (target === undefined) {
+					unfollowable.add(key);
+					continue;
+				}
+				const reached = yield* visit(key, target, depth + 1, stack, scope);
+				if (reached !== undefined) height = Math.max(height, reached + 1);
+			}
+			return height;
+		});
+
+		/** Follows one directive to `target` at `depth`: its chain's height, or `undefined` for a missing target. */
+		const visit = Effect.fnUntraced(function* (
+			key: string,
+			target: string,
+			depth: number,
+			stack: ReadonlySet<string>,
+			scope: IncludeScope,
+		): Effect.fn.Return<number | undefined, never, ChildProcessSpawner.ChildProcessSpawner> {
+			// A refused directive counts as followed with nothing below it: any refusal fails the whole read anyway.
+			const refuse = () => {
+				unfollowable.add(key);
+				return 0;
+			};
+			if (yield* inWorkTree(target)) return refuse();
+			const info = yield* Effect.result(fileSystem.stat(target));
+			if (Result.isFailure(info)) return info.failure.reason._tag === "NotFound" ? undefined : refuse();
+			if (info.success.type !== "File" || depth > MAX_INCLUDE_DEPTH) return refuse();
+			const [real, base] = yield* Effect.all([physical(platform, target), physical(platform, paths.dirname(target))]);
+			if (real === undefined || base === undefined) return refuse();
+			// A path holds no NUL, so the pair's key is unambiguous.
+			const pair = `${real}\0${base}`;
+			if (stack.has(pair)) return refuse();
+			const known = heights.get(pair);
+			if (known !== undefined) return depth + known > MAX_INCLUDE_DEPTH ? refuse() : known;
+			let listed = contents.get(real);
+			if (listed === undefined) {
+				listed = yield* entriesOf(target);
+				if (listed === undefined) return refuse();
+				contents.set(real, listed);
+				for (const { key: listedKey, value } of listed) entries.push({ scope, key: listedKey, value });
+			}
+			const height = yield* below(target, listed, depth, new Set(stack).add(pair), scope);
+			heights.set(pair, height);
+			return height;
+		});
+
+		for (const scope of ["local", "worktree"] as const) {
+			if (!scopes.has(scope)) continue;
+			const root =
+				scope === "local" ? paths.join(commonDir.success, "config") : paths.join(gitDir.success, "config.worktree");
+			const listed = yield* entriesOf(root);
+			const [real, base] = yield* Effect.all([physical(platform, root), physical(platform, paths.dirname(root))]);
+			if (listed === undefined || real === undefined || base === undefined) {
+				const detail = `untrusted mode: could not read the repository's ${scope} configuration file`;
+				const args = GitCommand.configListWithScope().redactedArgs;
+				return Result.fail(GitCommandError.make({ kind: "failed", args, cwd, stderr: "", detail }));
+			}
+			yield* below(root, listed, 0, new Set([`${real}\0${base}`]), scope);
+		}
+		return Result.succeed<FollowedIncludes>({ entries, unfollowable: [...unfollowable] });
+	});
+
+/** One discovery's overrides, and whether its submodule settings came from a blob, which no file stat can vouch for. */
+interface Discovered {
+	readonly sets: UntrustedSets;
+	readonly fromBlob: boolean;
+}
+
 /**
  * The merged configuration with scopes and `root`'s `.gitmodules`, read concurrently, as the overrides. `mode` is the
  * first layer's: `refuse` holds the repository's own config to the allow-list, `pin` refuses only what the overrides
@@ -2196,42 +2534,44 @@ const discoverRoot = (
  */
 const discoverOverrides = (
 	read: DiscoveryRead,
+	platform: DiscoveryPlatform,
 	cwd: string,
 	root: string | undefined,
 	mode: FirstLayer,
-): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<Result.Result<Discovered, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.gen(function* () {
 		const listing = GitCommand.configListWithScope();
-		const [listed, modules] = yield* Effect.all(
-			[
-				read(listing, "generic"),
-				root === undefined
-					? Effect.succeed(undefined)
-					: read(GitCommand.submoduleEntriesIn(`${root}/.gitmodules`), "quiet"),
-			],
-			{ concurrency: "unbounded" },
-		);
+		const [listed, modules] = yield* Effect.all([read(listing, "generic"), readGitmodules(read, platform, root)], {
+			concurrency: "unbounded",
+		});
 		if (listed._tag === "failure") return Result.fail(listed.error);
 		if (listed._tag !== "success") {
 			const detail = "untrusted mode: could not read the configuration";
 			return Result.fail(GitCommandError.make({ kind: "failed", args: listing.redactedArgs, cwd, stderr: "", detail }));
 		}
-		if (modules?._tag === "failure") return Result.fail(modules.error);
-		const gitmodules =
-			modules?._tag === "success"
-				? parseConfigList(modules.output).map(({ key, value }) => ({ scope: "file", key, value }))
-				: [];
-		const config = parseScopedConfig(listed.output);
+		if (Result.isFailure(modules)) return Result.fail(modules.failure);
+		const gitmodules = modules.success.entries;
+		const listedConfig = parseScopedConfig(listed.output);
+		// Under `pin`, every file the repository's config includes is read whatever its condition says, and its keys
+		// join the listing as the repository's own: a `-c` pin outranks every file in every context, so a condition
+		// that matches later cannot bring back a program the pins already blank.
+		const followed =
+			mode === "pin"
+				? yield* followIncludes(read, platform, listedConfig, cwd, root)
+				: Result.succeed<FollowedIncludes>({ entries: [], unfollowable: [] });
+		if (Result.isFailure(followed)) return Result.fail(followed.failure);
+		const included = followed.success.entries;
+		const config = included.length === 0 ? listedConfig : [...listedConfig, ...included];
 		// Deny by default: the repository's own config may hold only the keys git writes for an ordinary checkout.
 		// Anything else (a program, an include whose condition resolves elsewhere, a helper transport) is refused
 		// here, before any spawn, rather than trusted to the overrides below.
 		// Under `pin` the repository is the caller's to read, so only what no override can reach is refused.
 		// git keeps a key's subsection whole, and a `url.<base>` or `credential.<url>` base can carry a credential.
-		const refused = [
-			...new Set(
-				(mode === "pin" ? pinRefusedRepositoryKeys(config) : refusedRepositoryKeys(config)).map(GitRemote.redactText),
-			),
-		];
+		const keys =
+			mode === "pin"
+				? [...new Set([...pinRefusedRepositoryKeys(listedConfig, included), ...followed.success.unfollowable])].sort()
+				: refusedRepositoryKeys(config);
+		const refused = [...new Set(keys.map(GitRemote.redactText))];
 		if (refused.length > 0) {
 			return Result.fail(
 				GitCommandError.make({
@@ -2243,12 +2583,15 @@ const discoverOverrides = (
 					stderr: "",
 					detail:
 						mode === "pin"
-							? `untrusted mode refuses repository config its pins cannot neutralise: ${refused.join(", ")}`
+							? `untrusted mode refuses repository config its pins cannot neutralise or include directives it cannot follow: ${refused.join(", ")}`
 							: `untrusted mode refuses repository config outside its allow-list: ${refused.join(", ")}`,
 				}),
 			);
 		}
-		return Result.succeed(untrustedOverridesFor(config, gitmodules));
+		return Result.succeed<Discovered>({
+			sets: untrustedOverridesFor(config, gitmodules),
+			fromBlob: modules.success.fromBlob,
+		});
 	});
 
 /**
@@ -2267,7 +2610,10 @@ const untrustedOverrides = (
 	Effect.flatMap(discoverRoot(read, cwd, check), (root) =>
 		Result.isFailure(root)
 			? Effect.succeed(Result.fail(root.failure))
-			: discoverOverrides(read, cwd, root.success, mode),
+			: Effect.map(
+					discoverOverrides(read, check.platform, cwd, root.success, mode),
+					Result.map((found) => found.sets),
+				),
 	);
 
 /**
@@ -2276,8 +2622,43 @@ const untrustedOverrides = (
  */
 interface DiscoveryState {
 	readonly roots: ReadonlyMap<string, string | undefined>;
-	readonly overrides: ReadonlyMap<string, UntrustedSets>;
+	readonly overrides: ReadonlyMap<string, CachedOverrides>;
 }
+
+/**
+ * One cached entry: the overrides, and what the root's `.gitmodules` held when they were read
+ * ({@link gitmodulesFingerprint}). A tracked `.gitmodules` changes with a checkout the kit never sees, and its
+ * submodule names feed the overrides, so a hit is reused only while the file still holds the same.
+ */
+interface CachedOverrides {
+	readonly sets: UntrustedSets;
+	readonly gitmodules: string | undefined;
+}
+
+/**
+ * What `root`'s `.gitmodules` holds now, read through the platform the layer resolved: its content, `absent`, or
+ * `none` with no work tree. `undefined`, which matches nothing, when it is no regular file or cannot be read, so
+ * every spawn then reads it again through git. Content rather than a stat: a checkout can rewrite the file with the
+ * same size within the clock's resolution, and the file is small.
+ */
+/** The largest `.gitmodules` a reuse-scope hit compares by content (1 MiB); a larger one is read again each spawn. */
+const GITMODULES_FINGERPRINT_LIMIT = ByteSize.mebibytes(1);
+
+const gitmodulesFingerprint = (
+	platform: DiscoveryPlatform,
+	root: string | undefined,
+): Effect.Effect<string | undefined> => {
+	if (root === undefined) return Effect.succeed("none");
+	const file = platform.paths.join(root, ".gitmodules");
+	return Effect.gen(function* () {
+		const info = yield* Effect.result(platform.fileSystem.stat(file));
+		if (Result.isFailure(info)) return info.failure.reason._tag === "NotFound" ? "absent" : undefined;
+		// Not a regular file, or too large to compare cheaply on every spawn: read again through git each time.
+		if (info.success.type !== "File" || ByteSize.isGreaterThan(info.success.size, GITMODULES_FINGERPRINT_LIMIT))
+			return undefined;
+		return `file:${yield* platform.fileSystem.readFileString(file)}`;
+	}).pipe(Effect.orElseSucceed(() => undefined));
+};
 
 const EMPTY_DISCOVERY: DiscoveryState = { roots: new Map(), overrides: new Map() };
 
@@ -2299,8 +2680,20 @@ const CurrentDiscovery = Context.Reference<DiscoveryScope>("@effected/git/Discov
 /** The entry key for a root, or for a directory with no work tree, which keys by itself (a path holds no NUL). */
 const discoveryKey = (cwd: string, root: string | undefined): string => (root === undefined ? `\0${cwd}` : root);
 
-const cachedOverrides = (state: DiscoveryState, cwd: string): UntrustedSets | undefined =>
-	state.roots.has(cwd) ? state.overrides.get(discoveryKey(cwd, state.roots.get(cwd))) : undefined;
+/** The cached entry for `cwd` with the root it was read for, or `undefined` on a miss. */
+const cachedOverrides = (
+	state: DiscoveryState,
+	cwd: string,
+): { readonly entry: CachedOverrides; readonly root: string | undefined } | undefined => {
+	if (!state.roots.has(cwd)) return undefined;
+	const root = state.roots.get(cwd);
+	const entry = state.overrides.get(discoveryKey(cwd, root));
+	return entry === undefined ? undefined : { entry, root };
+};
+
+/** Whether a cached entry still holds: the root's `.gitmodules` holds what it held when the entry was read. */
+const stillHolds = (entry: CachedOverrides, now: string | undefined): boolean =>
+	entry.gitmodules !== undefined && entry.gitmodules === now;
 
 /** A fill's answer beside the state to store, typed so every branch of the fill agrees. */
 const filled = (
@@ -2309,9 +2702,11 @@ const filled = (
 ): readonly [Result.Result<UntrustedSets, GitCommandError>, DiscoveryState] => [result, next];
 
 /**
- * The overrides for a spawn at `cwd` from the scope's cache, filling it on a miss. The fill runs under the cache's
- * own lock and checks again inside it, so concurrent fibers never fill one entry twice, and a clear (which takes the
- * same lock) never interleaves with a fill. A failed read stores nothing, not even the root.
+ * The overrides for a spawn at `cwd` from the scope's cache, filling it on a miss. A hit holds only while the root's
+ * `.gitmodules` still holds what it did when the entry was read ({@link gitmodulesFingerprint}); otherwise the entry
+ * is read again. The fill runs under the cache's own lock and checks again inside it, so concurrent fibers never fill
+ * one entry twice, and a clear (which takes the same lock) never interleaves with a fill. A failed read stores
+ * nothing, not even the root.
  */
 const reusedOverrides = (
 	cache: SynchronizedRef.SynchronizedRef<DiscoveryState>,
@@ -2321,12 +2716,8 @@ const reusedOverrides = (
 	mode: FirstLayer,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(SynchronizedRef.get(cache), (seen) => {
-		const hit = cachedOverrides(seen, cwd);
-		if (hit !== undefined) return Effect.succeed(Result.succeed(hit));
-		return SynchronizedRef.modifyEffect(cache, (state) =>
+		const fill = SynchronizedRef.modifyEffect(cache, (state) =>
 			Effect.gen(function* () {
-				const again = cachedOverrides(state, cwd);
-				if (again !== undefined) return filled(Result.succeed(again), state);
 				let root = state.roots.get(cwd);
 				if (!state.roots.has(cwd)) {
 					const found = yield* discoverRoot(read, cwd, check);
@@ -2335,12 +2726,24 @@ const reusedOverrides = (
 				}
 				const roots = new Map(state.roots).set(cwd, root);
 				const key = discoveryKey(cwd, root);
+				// Taken before the reads, so a change during them shows as a mismatch next time, never as a match.
+				const gitmodules = yield* gitmodulesFingerprint(check.platform, root);
 				const known = state.overrides.get(key);
-				if (known !== undefined) return filled(Result.succeed(known), { roots, overrides: state.overrides });
-				const overrides = yield* discoverOverrides(read, cwd, root, mode);
-				if (Result.isFailure(overrides)) return filled(overrides, state);
-				return filled(overrides, { roots, overrides: new Map(state.overrides).set(key, overrides.success) });
+				if (known !== undefined && stillHolds(known, gitmodules)) {
+					return filled(Result.succeed(known.sets), { roots, overrides: state.overrides });
+				}
+				const discovered = yield* discoverOverrides(read, check.platform, cwd, root, mode);
+				if (Result.isFailure(discovered)) return filled(Result.fail(discovered.failure), state);
+				const { sets, fromBlob } = discovered.success;
+				// Settings read from the index or `HEAD` change with no file to fingerprint: such an entry never matches.
+				const entry: CachedOverrides = { sets, gitmodules: fromBlob ? undefined : gitmodules };
+				return filled(Result.succeed(sets), { roots, overrides: new Map(state.overrides).set(key, entry) });
 			}),
+		);
+		const hit = cachedOverrides(seen, cwd);
+		if (hit === undefined) return fill;
+		return Effect.flatMap(gitmodulesFingerprint(check.platform, hit.root), (now) =>
+			stillHolds(hit.entry, now) ? Effect.succeed(Result.succeed(hit.entry.sets)) : fill,
 		);
 	});
 

@@ -1,6 +1,7 @@
 // Untrusted mode with `repositoryConfig: "pin"`: the allow-list dropped for a repository that is the caller's to
 // read, every pin kept. Real git, one scoped temp directory per test. An ordinary checkout's config reads under the
 // mode; program keys are pinned and their marker-writing scripts never run; what no pin reaches is still refused.
+// Include directives are followed rather than refused: GitUntrustedPinIncludes.int.test.ts.
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -147,7 +148,7 @@ describe('untrusted mode with repositoryConfig: "pin" (real git)', () => {
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 
-	it.effect("still refuses what no pin reaches: an include directive and core.sshCommand", () =>
+	it.effect("still refuses what no pin reaches, core.sshCommand, and follows an include directive instead", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
@@ -158,7 +159,8 @@ describe('untrusted mode with repositoryConfig: "pin" (real git)', () => {
 			yield* GitFixture.git(checkout, ["config", "core.sshCommand", "ssh -o ProxyCommand=planted"]);
 
 			const error = yield* Effect.flip(pinned(git.lsFiles(checkout)));
-			assertRefused(error, ["core.sshcommand", "includeif.onbranch:release/*.path"]);
+			// The include is followed (GitUntrustedPinIncludes.int.test.ts), so only the ssh command is named.
+			assertRefused(error, ["core.sshcommand"]);
 			if (error instanceof GitCommandError) assert.include(error.detail, "cannot neutralise");
 		}).pipe(Effect.provide(FixtureLayer)),
 	);

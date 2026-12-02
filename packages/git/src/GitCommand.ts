@@ -665,6 +665,86 @@ export class GitCommand {
 		git(["config", "--file", file, "--null", "--get-regexp", "^submodule\\."]);
 
 	/**
+	 * `git config --blob <blob> --null --get-regexp ^submodule\.` — the
+	 * `submodule.*` entries of one blob (a `.gitmodules` in the index or a
+	 * commit), as `<key>\n<value>\0` records. A blob with no match is a silent
+	 * exit 1.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.submoduleEntriesInBlob(":.gitmodules").redactedArgs.join(" "));
+	 * // => config --blob :.gitmodules --null --get-regexp ^submodule\.
+	 * ```
+	 */
+	static readonly submoduleEntriesInBlob = (blob: string): GitInvocation =>
+		git(["config", "--blob", blob, "--null", "--get-regexp", "^submodule\\."]);
+
+	/**
+	 * `git cat-file --batch-check` fed `:.gitmodules` then `HEAD:.gitmodules`
+	 * on stdin — one line for each, `<oid> <type> <size>` or
+	 * `<name> missing`: where git reads submodule settings when the work tree
+	 * has no `.gitmodules` file (submodule-config.c `config_from_gitmodules`
+	 * takes the index entry, else the one in `HEAD`).
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.gitmodulesObjects().redactedArgs.join(" "));
+	 * // => cat-file --batch-check
+	 * ```
+	 */
+	static readonly gitmodulesObjects = (): GitInvocation =>
+		git(["cat-file", "--batch-check"], ":.gitmodules\nHEAD:.gitmodules\n");
+
+	/**
+	 * `git config --file <file> --no-includes --list -z` — every entry of one
+	 * config file as `<key>\n<value>\0` records, its include directives listed
+	 * but not followed.
+	 *
+	 * @remarks
+	 * git only parses the file: no condition is evaluated and no include is
+	 * read. Untrusted mode's `repositoryConfig: "pin"` reads each file the
+	 * repository's config includes through it, whatever the include's
+	 * condition. Every value is printed, so its output must never be logged.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.configEntriesIn("/work/.git/extra.cfg").redactedArgs.join(" "));
+	 * // => config --file /work/.git/extra.cfg --no-includes --list -z
+	 * ```
+	 */
+	static readonly configEntriesIn = (file: string): GitInvocation =>
+		git(["config", "--file", file, "--no-includes", "--list", "-z"]);
+
+	/**
+	 * `git config --file <file> --no-includes --type=path -z --get-regexp ^include(if\..+)?\.path$`
+	 * — the include directives of one config file, each path expanded as git
+	 * expands a path value (`~/`, `~<user>/`, `%(prefix)/`), as
+	 * `<key>\n<value>\0` records. A file with no include directive is a silent
+	 * exit 1; a `~<user>/` git cannot expand fails.
+	 *
+	 * @remarks
+	 * The expansion is git's own, against the environment the spawn's git sees.
+	 * A relative path is printed as written: git resolves it against the
+	 * directory of the file that holds it.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.includePathsIn("/work/.git/config").redactedArgs.slice(-2).join(" "));
+	 * // => --get-regexp ^include(if\..+)?\.path$
+	 * ```
+	 */
+	static readonly includePathsIn = (file: string): GitInvocation =>
+		git(["config", "--file", file, "--no-includes", "--type=path", "-z", "--get-regexp", "^include(if\\..+)?\\.path$"]);
+
+	/**
 	 * `git rev-parse --is-shallow-repository` — prints `true` when the
 	 * repository is a shallow clone, `false` otherwise.
 	 *
