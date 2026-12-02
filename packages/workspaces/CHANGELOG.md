@@ -1,5 +1,13 @@
 # @effected/workspaces
 
+## 0.49.9
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.38.0 | 0.39.0 |
+
 ## 0.49.8
 
 ### Dependencies
