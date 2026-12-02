@@ -19,6 +19,7 @@
 * Updated The schemastore commands live in the effected tool, and the companion package is removed
 * Updated The typechecker: tsc, not tsgo
 * Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
+* Updated glob
 
 ## 2026-12-01
 
