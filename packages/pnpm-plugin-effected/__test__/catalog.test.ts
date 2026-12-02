@@ -586,18 +586,29 @@ describe("the effected tool", () => {
 
 /**
  * The pnpm settings that came with the build chain from silk's plugin: the release-age
- * exclusions for the kit and the whole build chain, the toolchain hoists, esbuild's build script and
+ * exclusions for the kit, its exact pins and the chain's lockstep satellites, the toolchain hoists, esbuild's build script and
  * the tsdown TypeScript rule. Read off the built hook, where the merge with a consumer's
  * own settings, and with silk's when both plugins run, can be observed.
  */
 describe("settings that came with the build chain", () => {
 	const EXCLUDED = [
 		"@effected/*",
+		"@microsoft/api-extractor-model",
 		"@oxc-project/*",
 		"@rolldown/*",
-		"@typescript/*",
-		"@rsbuild/*",
+		"@rushstack/node-core-library",
+		"@rushstack/terminal",
+		"@rushstack/ts-command-line",
 		"@rspack/*",
+		"@typescript/*",
+		"typescript",
+	];
+	// The build chain the catalog serves as a caret range. Exempt, a fresh resolve takes a release
+	// hours old and the install refuses its new transitive dependency (effected#1525), so none may be
+	// served.
+	const QUARANTINED = [
+		"@microsoft/api-extractor",
+		"@rsbuild/*",
 		"@tsdown/*",
 		"@types/node",
 		"@types/react",
@@ -609,7 +620,6 @@ describe("settings that came with the build chain", () => {
 		"rolldown-plugin-dts",
 		"tsdown",
 		"tsx",
-		"typescript",
 	];
 	// The value both plugins declare for `tsdown>typescript`; one changed alone makes them diverge.
 	const TSDOWN_TYPESCRIPT = "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta";
@@ -631,10 +641,13 @@ describe("settings that came with the build chain", () => {
 		}
 	}
 
-	it("excludes the kit and the chain's lockstep satellites from the release-age quarantine", async () => {
+	it("excludes the kit, the exact pins and the lockstep satellites from the release-age quarantine, and no caret-served build-chain package", async () => {
 		const { minimumReleaseAgeExclude } = await updateConfig({});
-		for (const pattern of [...EXCLUDED, "effect", "@effect/*"]) {
+		for (const pattern of [...EXCLUDED, "effect", "@effect/*", "@effect/tsgo-*"]) {
 			assert.include(minimumReleaseAgeExclude as string[], pattern);
+		}
+		for (const pattern of QUARANTINED) {
+			assert.notInclude(minimumReleaseAgeExclude as string[], pattern);
 		}
 		// The quarantine itself is repository policy and stays with silk.
 		assert.notProperty(await updateConfig({}), "minimumReleaseAge");

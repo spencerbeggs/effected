@@ -294,6 +294,45 @@ _project() {
 	done
 }
 
+# --- an inherited tsx import ------------------------------------------------
+
+@test "inherited NODE_OPTIONS importing tsx: the briefing warns and names both fixes, on both hosts" {
+	# A session a \`pnpm run\` script started carries the workspace's nodeOptions,
+	# and a cold install from it dies before tsx is installed (#1524).
+	local host value
+	for host in $HOSTS; do
+		for value in "--import=tsx" "--max-old-space-size=4096 --import tsx/esm"; do
+			_brief "$host" "$REPO_ROOT" startup "NODE_OPTIONS=$value"
+			assert_hook_exit 0
+			grep -qF "<inherited_node_options>" <<<"$ctx" || {
+				echo "$host [$value]: no warning" >&2
+				return 1
+			}
+			grep -qF -- "NODE_OPTIONS=\"$value\"" <<<"$ctx"
+			grep -qF -- '`NODE_OPTIONS= pnpm install`' <<<"$ctx"
+			grep -qF -- '"claude": "NODE_OPTIONS= claude' <<<"$ctx"
+			[ -z "$stderr" ]
+		done
+	done
+}
+
+@test "no inherited tsx import: no warning, on both hosts" {
+	# The positive case above proves the block can appear, so its absence here
+	# is the hook staying quiet, not a briefing that never carries it.
+	local host value
+	for host in $HOSTS; do
+		for value in "" "--conditions=effected-built" "--import=tsx-other" "--import=./tsx.mjs"; do
+			_brief "$host" "$REPO_ROOT" startup "NODE_OPTIONS=$value"
+			assert_hook_exit 0
+			grep -qF "<effect_plugin>" <<<"$ctx"
+			! grep -qF "<inherited_node_options>" <<<"$ctx" || {
+				echo "$host [$value]: warned" >&2
+				return 1
+			}
+		done
+	done
+}
+
 # --- vendored-source posture ------------------------------------------------
 
 @test "vendored source: this repo's matching pin is reported as authoritative" {

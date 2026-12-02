@@ -573,18 +573,26 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 	// The kit's own build does not need the hoist (the bundler resolves typescript from its peer
 	// link); the owner ruled the consumer-side reach worth carrying here.
 	publicHoistPattern: ["@effected/plugin", "typescript", "@types/node", "@types/react", "@types/react-dom", "tsx"],
-	// The kit's own releases and the build chain's lockstep satellites install the day they ship.
-	// The quarantine itself (`minimumReleaseAge`) is repository policy, and stays with silk.
+	// The kit's own releases, the exactly pinned entries and the build chain's lockstep satellites
+	// install the day they ship. The quarantine itself (`minimumReleaseAge`) is repository policy,
+	// and stays with silk.
 	// - `@effected/*`: a kit release; its changesets and the catalog sync assume it installs at once.
-	// - `@rolldown/*`: rolldown's platform bindings, published with rolldown and pinned exactly by it.
-	// - `@oxc-project/*`: `@oxc-project/types`, which rolldown pins exactly and which ships with it.
-	// - `@typescript/*`: TypeScript 7's native platform packages, published with `typescript`.
-	// - `@rspack/*`: `@rspack/core` and its native bindings, which `@rsbuild/core` depends on and
-	//   which publish in lockstep with it, so a fresh rsbuild never resolves onto quarantined rspack.
-	// - every build-chain package the effected catalog names (tsdown, rolldown, rolldown-plugin-dts,
-	//   `@tsdown/*`, `@rsbuild/*`, typescript, tsx, `@types/node`, React, its types and ink): the
-	//   catalog pins them and moves them only through a deliberate `pnpm:up`, and a quarantine on
-	//   that move only blocks the upgrade it was chosen for (rolldown 1.3.1 was held exactly so).
+	// - `effect`, `@effect/*`, `@effect/tsgo-*` and `typescript`: served exactly, so a consumer
+	//   resolves the one version this catalog chose and never an unannounced newer one.
+	// - Satellites a parent publishes with itself and pins exactly (`@rspack/core` holds to
+	//   `@rsbuild/core`'s patch line instead), whose own dependencies stay inside these same scopes,
+	//   so a parent past the quarantine never resolves onto a quarantined satellite: `@rolldown/*`
+	//   (rolldown's platform bindings), `@oxc-project/*` (`@oxc-project/types`), `@typescript/*`
+	//   (TypeScript 7's native platform packages), `@rspack/*` (`@rspack/core` and its bindings,
+	//   under `@rsbuild/core`), and `@microsoft/api-extractor-model` with the three `@rushstack/*`
+	//   packages (under `@microsoft/api-extractor`).
+	// The build chain the catalog serves as a caret range (tsdown, `@tsdown/*`, rolldown,
+	// rolldown-plugin-dts, `@rsbuild/*`, `@microsoft/api-extractor`, tsx, `@types/node`, React, its
+	// types and ink) is deliberately NOT exempt (effected#1525). Exempt, a consumer's fresh resolve
+	// took a release hours old, and the install then refused that release's new transitive
+	// dependency, which no exemption covers: rolldown-plugin-dts 0.30.4 pulled yuku 0.30.0 that way.
+	// Quarantined, the resolve falls back to the newest release past the window, as it does for every
+	// other dependency. The cost is that a `pnpm:up` of the build chain waits out the window too.
 	// Lists union across plugins, so an entry silk also declares collapses to one.
 	minimumReleaseAgeExclude: [
 		"effect",
@@ -592,26 +600,13 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 		"@effect/tsgo-*",
 		"@effected/*",
 		"@microsoft/api-extractor-model",
-		"@microsoft/api-extractor",
 		"@oxc-project/*",
 		"@rolldown/*",
 		"@rushstack/node-core-library",
 		"@rushstack/terminal",
 		"@rushstack/ts-command-line",
-		"@rsbuild/*",
 		"@rspack/*",
-		"@tsdown/*",
-		"@types/node",
-		"@types/react",
-		"@types/react-dom",
 		"@typescript/*",
-		"ink",
-		"react",
-		"react-dom",
-		"rolldown",
-		"rolldown-plugin-dts",
-		"tsdown",
-		"tsx",
 		"typescript",
 	],
 	// tsx depends on esbuild, whose postinstall (`node install.js`) checks its platform binary.
