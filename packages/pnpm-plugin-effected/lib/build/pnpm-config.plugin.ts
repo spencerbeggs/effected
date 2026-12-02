@@ -366,7 +366,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/runtimes": {
-					dependency: "^0.19.4",
+					dependency: "^0.19.5",
 					peer: { value: "^0.19.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
