@@ -72,6 +72,26 @@ effect and the vendored source ever disagree, node_modules wins."
 	fi
 fi
 
+# --- an inherited tsx import ------------------------------------------------
+# A session started by a `pnpm run` script (a root `claude` script, say)
+# inherits the workspace's `nodeOptions` as NODE_OPTIONS, and every command the
+# session runs inherits it in turn. With `--import=tsx` in it, an install with
+# no node_modules dies in the Node process that loads pnpmfiles, before tsx is
+# installed (#1524). Warn only when the session carries it.
+TSX_NOTE=""
+if [[ " ${NODE_OPTIONS:-} " =~ [[:space:]]--(import|require|loader)(=|[[:space:]]+)[\"\']?tsx([/\"\'[:space:]]) ]]; then
+	TSX_NOTE="
+<inherited_node_options>
+This session inherited NODE_OPTIONS=\"${NODE_OPTIONS}\", which imports tsx in every
+Node process it starts. A pnpm install with no node_modules, or after the
+lockfile is dropped, dies with \`Cannot find package 'tsx'\` and
+\`pnpmfile worker exited\`. Start any install you run with \`NODE_OPTIONS=\`, as in
+\`NODE_OPTIONS= pnpm install\`. The usual source is a root \`claude\` or \`copilot\`
+script; suggest to the user that it begin with \`NODE_OPTIONS=\`, as in
+\`\"claude\": \"NODE_OPTIONS= claude …\"\`.
+</inherited_node_options>"
+fi
+
 # --- the maps ----------------------------------------------------------------
 # Absolute paths into this build, so the ritual below is a command the agent
 # can run as written rather than a skill name it has to resolve.
@@ -133,6 +153,7 @@ familiar is the signal to look it up, not to write it.
 <vendored_source>
 ${VENDOR_NOTE}
 </vendored_source>
+${TSX_NOTE}
 
 <user_invoked_skills>
 Two skills run only when the user invokes them, so the skill listing does not
