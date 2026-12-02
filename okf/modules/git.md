@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-02T01:44:59Z
+  at: 2026-12-02T15:35:54Z
 x-okfit-integrity:
   generated:
-    body: 4e7761ff3ff71e81
+    body: d6182558aaf939ce
 ---
 
 # git
@@ -735,21 +735,56 @@ allow-list (`commit.template`, a VS Code `branch.<b>.github-pr-owner-number`,
 a tool's own section), so `untrusted: { repositoryConfig: "pin" }`
 (`GitUntrustedOptions`, combinable with `reuse: "scope"`, accepted by
 `layerRunOptions`) swaps `refusedRepositoryKeys` for
-`pinRefusedRepositoryKeys`: it refuses only `include.*`, `includeif.*` and
-`core.sshCommand` in local or worktree scope, the keys no pin can reach, with
-the same `repository-config` error. Everything else of the mode stays. Unknown
+`pinRefusedRepositoryKeys`: it refuses only `core.sshCommand` in local or
+worktree scope, and in any file that scope includes, plus `core.worktree` in
+an included file, with the same `repository-config` error. Everything else of
+the mode stays. Unknown
 keys pass, so a program key git adds later is uncovered until the inventory
 names it: that is why `"refuse"` stays the default and okfit keeps it for
 mounted checkouts. `mergeRunOptions` keeps `pin` only while every scope that
 turns the mode on asks for it, so a nested scope never relaxes the first layer
 (`GitUntrustedPin.int.test.ts` carries okfit's fixture and the controls).
 
-Why includes in particular are refused: the overrides are computed from
-what git lists for `cwd`, and a conditional include can resolve differently
-in another context (a `gitdir:**/worktrees/**` that matches only in the
-worktree `worktreeAdd` creates, an `onbranch:` that matches after a
-checkout), so overrides computed once cannot be trusted to hold. Includes in
-global or system config and a caller's own `-c include.path` stay allowed.
+**Pin mode follows includes rather than refusing them (#1518).** The
+overrides are computed from what git lists for `cwd`, and a conditional
+include can resolve differently in another context (a `gitdir:` that matches
+only in the worktree `worktreeAdd` creates, an `onbranch:` that matches after
+a checkout, which a `reuse: "scope"` cache then outlives), so a listing alone
+cannot be trusted to hold. Under `"refuse"` any local or worktree
+`include.*`/`includeif.*` stays refused outright. Under `"pin"`,
+`followIncludes` (`Git.ts`) reads every file a directive in the repository's
+own files names, whatever the condition, nested includes too, and appends
+their entries to the listing in the root file's scope, so
+`untrustedOverridesFor` pins their programs exactly as if the repository had
+listed them: a `-c` pin outranks every file in every context. It runs only
+when the listing holds a repository-scope directive, so a checkout without
+one costs no extra spawn. The chains start at `<GitCommand.commonDir>/config`
+(local) and `<GitCommand.gitDir>/config.worktree` (worktree), never at the
+listing's `--show-origin` paths, which git prints relative to the directory
+it moved to (the work tree's top), not `cwd`. Every file is read through git
+as a discovery read, `GitCommand.configEntriesIn` (`--file <path>
+--no-includes --list -z`, parse only); a directive whose value git would
+expand (`~/`, `~<user>/`, `%(prefix)/`) takes its path from
+`GitCommand.includePathsIn` (`--type=path`), matched by position and refused
+when git drops one (a `:(optional)` value, which an include itself reads
+literally). git's path rules (config.c `handle_path_include`): a relative
+path is joined, unnormalised, to the directory of the path the including file
+was opened by, not its real path; a missing target is ignored. The target is
+stat'ed through the layer's `FileSystem` before git opens it, so a FIFO, a
+device or a directory is refused rather than read; `ENOTDIR`, which git
+ignores as missing, maps to `BadResource` there and is refused too. Each
+file is read once, keyed by real path, with the height of its chain kept so a
+file reached again is still held to the depth limit. Refused, naming the
+directive's key: an empty or unexpandable path, a cycle (a real path already
+on the chain), a target deeper than git's `MAX_INCLUDE_DEPTH` (10: a chain of
+ten included files reads, an eleventh fails, as git's own read does), or a
+target that exists but git cannot read or parse. An ACTIVE cycle or
+over-deep chain fails git's own listing first, as a `kind: "failed"` error
+rather than a refusal. `core.worktree` in an included file is refused
+because git reads it during setup, before any `-c` pin, and the work-tree
+check vets only the context it runs in. Includes in global or system config
+and a caller's own `-c include.path` stay allowed and are not followed by
+this step. Fixtures: `GitUntrustedPinIncludes.int.test.ts`.
 
 Config-defined hooks (`hook.<name>.command` + `hook.<name>.event`) run
 whatever `core.hooksPath` says (hook.c), so the mode pins

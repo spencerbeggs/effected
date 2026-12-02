@@ -83,7 +83,11 @@ export const UNTRUSTED_PROGRAM_KEYS: ReadonlyArray<UntrustedProgramKey> = [
 		why: "maintenance.auto=false and gc.auto=0 are fixed pins, so no gc runs",
 	},
 	{ key: "maintenance.strategy", disposition: "unreachable", why: "no maintenance runs under the fixed pins" },
-	{ key: "include.path", disposition: "refused", why: "any include directive in local or worktree scope" },
+	{
+		key: "include.path",
+		disposition: "refused",
+		why: "any include directive in local or worktree scope under the allow-list; followed under pin, its keys pinned",
+	},
 	{ key: "includeIf.<condition>.path", disposition: "refused", why: "as include.path" },
 	{
 		key: "remote.<name>.url",

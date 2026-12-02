@@ -38,7 +38,12 @@ import {
 	untrustedMode,
 } from "./GitRunOptions.js";
 import { GitVersion } from "./GitVersion.js";
-import { hasDosDrivePrefix, pinRefusedRepositoryKeys, refusedRepositoryKeys } from "./internal/allowList.js";
+import {
+	hasDosDrivePrefix,
+	isIncludeKey,
+	pinRefusedRepositoryKeys,
+	refusedRepositoryKeys,
+} from "./internal/allowList.js";
 import { maskCredentialsInText } from "./internal/redact.js";
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
@@ -2189,6 +2194,157 @@ const discoverRoot = (
 	});
 };
 
+/** git's include depth limit (config.c `MAX_INCLUDE_DEPTH`): an included file deeper than this fails git's read. */
+const MAX_INCLUDE_DEPTH = 10;
+
+/**
+ * What following the repository's include directives found: every entry of every file they reach, in the scope of
+ * the repository file the chain starts from, and the directives that cannot be followed.
+ */
+interface FollowedIncludes {
+	readonly entries: ReadonlyArray<RawScopedConfigEntry>;
+	readonly unfollowable: ReadonlyArray<string>;
+}
+
+/** A path value git expands before it uses it (`~/`, `~<user>/`, `%(prefix)/`), which only git itself can expand. */
+const expandsAsPath = (value: string): boolean => value.startsWith("~") || value.startsWith("%(");
+
+/**
+ * Follows every include directive in the repository's own config files, whatever its condition says, for
+ * `repositoryConfig: "pin"`: the listing lists only what is active where it is read, and a condition can match in
+ * another context (a new worktree, another branch), so every file a directive names is read as if it were active.
+ *
+ * The chains start at `<common dir>/config` for local scope and `<git dir>/config.worktree` for worktree scope, each
+ * read only when the listing holds a directive in that scope. Every file is read through git as `--file <path>
+ * --no-includes`, which parses and evaluates nothing, under the discovery overrides like every discovery read. A
+ * directive's path follows git's rules (config.c `handle_path_include`): git expands `~/`, `~<user>/` and
+ * `%(prefix)/` itself (`GitCommand.includePathsIn`), and a relative path is joined, unnormalised, to the directory of
+ * the path the including file was opened by. A missing target is ignored, as git ignores it. A directive is
+ * unfollowable, named in `unfollowable`, when its path is empty or git cannot expand it, when its target exists but
+ * is no regular file or cannot be read or parsed, when it closes a cycle, or when its target lies deeper than
+ * `MAX_INCLUDE_DEPTH`. The target is stat'ed before git opens it, so a FIFO or a device is refused rather than read.
+ *
+ * Each file is read once (keyed by its real path); a file reached again is checked against the depth limit by the
+ * height of the chain below it.
+ */
+const followIncludes = (
+	read: DiscoveryRead,
+	platform: DiscoveryPlatform,
+	config: ReadonlyArray<RawScopedConfigEntry>,
+	cwd: string,
+): Effect.Effect<Result.Result<FollowedIncludes, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
+	Effect.gen(function* () {
+		const { fileSystem, paths } = platform;
+		const scopes = new Set(
+			config.filter((entry) => REPOSITORY_SCOPES.has(entry.scope) && isIncludeKey(entry.key)).map((e) => e.scope),
+		);
+		const entries: Array<RawScopedConfigEntry> = [];
+		const unfollowable = new Set<string>();
+		if (scopes.size === 0) return Result.succeed<FollowedIncludes>({ entries, unfollowable: [] });
+		/** Each file read, by real path, with the height of the chain of includes below it. */
+		const heights = new Map<string, number>();
+
+		/** A file's entries, `undefined` when git could not read or parse it. */
+		const entriesOf = (file: string) =>
+			Effect.map(read(GitCommand.configEntriesIn(file), "generic"), (listed) =>
+				listed._tag === "success" ? parseConfigList(listed.output) : undefined,
+			);
+
+		/** A file's directives, each with the path it names (`undefined`: unfollowable), in file order. */
+		const directivesOf = Effect.fnUntraced(function* (file: string, listed: ReadonlyArray<ConfigListEntry>) {
+			const own = listed.filter((entry) => isIncludeKey(entry.key));
+			let expanded: ReadonlyArray<ConfigListEntry> | undefined = [];
+			if (own.some((entry) => expandsAsPath(entry.value))) {
+				const answer = yield* read(GitCommand.includePathsIn(file), "quiet");
+				const printed = answer._tag === "success" ? parseConfigList(answer.output) : undefined;
+				// git drops an entry it reads as missing (`:(optional)`): matched by position only when nothing moved.
+				expanded =
+					printed !== undefined &&
+					printed.length === own.length &&
+					printed.every((entry, index) => entry.key === own[index]?.key)
+						? printed
+						: undefined;
+			}
+			return own.map((entry, index) => {
+				const value = expandsAsPath(entry.value) ? expanded?.[index]?.value : entry.value;
+				if (value === undefined || value === "") return { key: entry.key, target: undefined };
+				return {
+					key: entry.key,
+					target: paths.isAbsolute(value) ? value : `${paths.dirname(file)}/${value}`,
+				};
+			});
+		});
+
+		/** The height of the chain below `file` (0 with no followed include), recording what cannot be followed. */
+		const below = (
+			file: string,
+			listed: ReadonlyArray<ConfigListEntry>,
+			depth: number,
+			stack: ReadonlySet<string>,
+			scope: string,
+		): Effect.Effect<number, never, ChildProcessSpawner.ChildProcessSpawner> =>
+			Effect.gen(function* () {
+				let height = 0;
+				for (const { key, target } of yield* directivesOf(file, listed)) {
+					if (target === undefined) {
+						unfollowable.add(key);
+						continue;
+					}
+					const reached = yield* visit(key, target, depth + 1, stack, scope);
+					if (reached !== undefined) height = Math.max(height, reached + 1);
+				}
+				return height;
+			});
+
+		/** Follows one directive to `target` at `depth`: its chain's height, or `undefined` for a missing target. */
+		const visit = (
+			key: string,
+			target: string,
+			depth: number,
+			stack: ReadonlySet<string>,
+			scope: string,
+		): Effect.Effect<number | undefined, never, ChildProcessSpawner.ChildProcessSpawner> =>
+			Effect.gen(function* () {
+				// A refused directive counts as followed with nothing below it: any refusal fails the whole read anyway.
+				const refuse = () => {
+					unfollowable.add(key);
+					return 0;
+				};
+				const info = yield* Effect.result(fileSystem.stat(target));
+				if (Result.isFailure(info)) return info.failure.reason._tag === "NotFound" ? undefined : refuse();
+				if (info.success.type !== "File" || depth > MAX_INCLUDE_DEPTH) return refuse();
+				const real = yield* physical(platform, target);
+				if (real === undefined || stack.has(real)) return refuse();
+				const known = heights.get(real);
+				if (known !== undefined) return depth + known > MAX_INCLUDE_DEPTH ? refuse() : known;
+				const listed = yield* entriesOf(target);
+				if (listed === undefined) return refuse();
+				for (const { key: listedKey, value } of listed) entries.push({ scope, key: listedKey, value });
+				const height = yield* below(target, listed, depth, new Set(stack).add(real), scope);
+				heights.set(real, height);
+				return height;
+			});
+
+		for (const scope of ["local", "worktree"] as const) {
+			if (!scopes.has(scope)) continue;
+			const located = yield* read(scope === "local" ? GitCommand.commonDir() : GitCommand.gitDir(), "generic");
+			if (located._tag === "failure") return Result.fail(located.error);
+			const root =
+				located._tag === "success"
+					? paths.join(located.output.replace(/\r?\n$/, ""), scope === "local" ? "config" : "config.worktree")
+					: undefined;
+			const listed = root === undefined ? undefined : yield* entriesOf(root);
+			const real = root === undefined || listed === undefined ? undefined : yield* physical(platform, root);
+			if (root === undefined || listed === undefined || real === undefined) {
+				const detail = `untrusted mode: could not read the repository's ${scope} configuration file`;
+				const args = GitCommand.configListWithScope().redactedArgs;
+				return Result.fail(GitCommandError.make({ kind: "failed", args, cwd, stderr: "", detail }));
+			}
+			yield* below(root, listed, 0, new Set([real]), scope);
+		}
+		return Result.succeed<FollowedIncludes>({ entries, unfollowable: [...unfollowable] });
+	});
+
 /**
  * The merged configuration with scopes and `root`'s `.gitmodules`, read concurrently, as the overrides. `mode` is the
  * first layer's: `refuse` holds the repository's own config to the allow-list, `pin` refuses only what the overrides
@@ -2196,6 +2352,7 @@ const discoverRoot = (
  */
 const discoverOverrides = (
 	read: DiscoveryRead,
+	platform: DiscoveryPlatform,
 	cwd: string,
 	root: string | undefined,
 	mode: FirstLayer,
@@ -2221,7 +2378,17 @@ const discoverOverrides = (
 			modules?._tag === "success"
 				? parseConfigList(modules.output).map(({ key, value }) => ({ scope: "file", key, value }))
 				: [];
-		const config = parseScopedConfig(listed.output);
+		const listedConfig = parseScopedConfig(listed.output);
+		// Under `pin`, every file the repository's config includes is read whatever its condition says, and its keys
+		// join the listing as the repository's own: a `-c` pin outranks every file in every context, so a condition
+		// that matches later cannot bring back a program the pins already blank.
+		const followed =
+			mode === "pin"
+				? yield* followIncludes(read, platform, listedConfig, cwd)
+				: Result.succeed<FollowedIncludes>({ entries: [], unfollowable: [] });
+		if (Result.isFailure(followed)) return Result.fail(followed.failure);
+		const included = followed.success.entries;
+		const config = included.length === 0 ? listedConfig : [...listedConfig, ...included];
 		// Deny by default: the repository's own config may hold only the keys git writes for an ordinary checkout.
 		// Anything else (a program, an include whose condition resolves elsewhere, a helper transport) is refused
 		// here, before any spawn, rather than trusted to the overrides below.
@@ -2229,9 +2396,12 @@ const discoverOverrides = (
 		// git keeps a key's subsection whole, and a `url.<base>` or `credential.<url>` base can carry a credential.
 		const refused = [
 			...new Set(
-				(mode === "pin" ? pinRefusedRepositoryKeys(config) : refusedRepositoryKeys(config)).map(GitRemote.redactText),
+				(mode === "pin"
+					? [...pinRefusedRepositoryKeys(listedConfig, included), ...followed.success.unfollowable]
+					: refusedRepositoryKeys(config)
+				).map(GitRemote.redactText),
 			),
-		];
+		].sort();
 		if (refused.length > 0) {
 			return Result.fail(
 				GitCommandError.make({
@@ -2243,7 +2413,7 @@ const discoverOverrides = (
 					stderr: "",
 					detail:
 						mode === "pin"
-							? `untrusted mode refuses repository config its pins cannot neutralise: ${refused.join(", ")}`
+							? `untrusted mode refuses repository config its pins cannot neutralise or include directives it cannot follow: ${refused.join(", ")}`
 							: `untrusted mode refuses repository config outside its allow-list: ${refused.join(", ")}`,
 				}),
 			);
@@ -2267,7 +2437,7 @@ const untrustedOverrides = (
 	Effect.flatMap(discoverRoot(read, cwd, check), (root) =>
 		Result.isFailure(root)
 			? Effect.succeed(Result.fail(root.failure))
-			: discoverOverrides(read, cwd, root.success, mode),
+			: discoverOverrides(read, check.platform, cwd, root.success, mode),
 	);
 
 /**
@@ -2337,7 +2507,7 @@ const reusedOverrides = (
 				const key = discoveryKey(cwd, root);
 				const known = state.overrides.get(key);
 				if (known !== undefined) return filled(Result.succeed(known), { roots, overrides: state.overrides });
-				const overrides = yield* discoverOverrides(read, cwd, root, mode);
+				const overrides = yield* discoverOverrides(read, check.platform, cwd, root, mode);
 				if (Result.isFailure(overrides)) return filled(overrides, state);
 				return filled(overrides, { roots, overrides: new Map(state.overrides).set(key, overrides.success) });
 			}),
