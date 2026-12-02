@@ -22,6 +22,7 @@
 * Updated glob
 * Added A pin-mode reuse scope assumes the files the repository includes do not change mid-scope
 * Updated pnpm-plugin-effected
+* Updated workspace
 
 ## 2026-12-01
 

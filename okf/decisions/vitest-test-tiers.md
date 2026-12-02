@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
-description: "EFFECTED_TEST_TIER takes fast, slow, hostile and full. fast (ci:test, coverage and thresholds) excludes SLOW_TESTS and every .hostile.test.ts file at discovery; slow (ci:test:slow) and hostile (ci:test:hostile), coverage off, each run in a job of its own on every pull request beside the Silk workflow; full (ci:test:full) runs the .parity, .corpus and .property files at full depth on the release pull request. A file's kind is its suffix, and an unset tier runs everything but the hostile files. A tier builds only the packages its tests read built output from, and in the fast tier a project's files share a process."
+description: "EFFECTED_TEST_TIER takes fast, slow, hostile and full. fast (ci:test, coverage and thresholds) excludes SLOW_TESTS and every .hostile.test.ts file at discovery; slow (ci:test:slow) and hostile (ci:test:hostile), coverage off, each run in a job of its own beside the Silk workflow, hostile on every pull request and slow only on the release pull request; full (ci:test:full) runs the .parity, .corpus and .property files at full depth on the release pull request. A file's kind is its suffix, and an unset tier runs everything but the hostile files. A tier builds only the packages its tests read built output from, and in the fast tier a project's files share a process."
 status: stable
 tags:
   - testing
@@ -34,10 +34,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T22:56:26Z
+  at: 2026-12-02T21:23:16Z
 x-okfit-integrity:
   generated:
-    body: 4f9cf20a83e04729
+    body: a1a2566890d62194
   verified:
     by: human:spencer
     at: 2026-12-02T00:23:24Z
@@ -91,7 +91,7 @@ The tag reaches a file only because the config passes `discoverStrategy: strateg
 
 ### Where each tier runs
 
-`.github/workflows/slow-tests.yml` runs two jobs on every pull request to `main`, on pushes to `main` and on dispatch: `Slow Tests` runs `pnpm ci:test:slow` and `Hostile Tests` runs `pnpm ci:test:hostile`. Both run beside the Silk workflow rather than after it, so a pull request waits for the slowest of the three rather than their sum. The hostile tier has a job of its own so that it neither waits for the slow tier's larger build nor goes unreported when a slow test fails. That job also prints the growth checks nearest their bounds, from the report [the test kit](../modules/testing.md#growth) writes, since a check's margin differs by machine and a pass does not show it.[^slow-tests-yml]
+`.github/workflows/slow-tests.yml` runs two jobs: `Slow Tests` runs `pnpm ci:test:slow` and `Hostile Tests` runs `pnpm ci:test:hostile`. `Hostile Tests` runs on every pull request to `main`, since its security regression suites must not merge red. `Slow Tests` runs, as `Full Tests` does, only on the release pull request and on dispatch, and its job's `if:` skips it elsewhere so the required check reports skipped. Neither runs on a push to `main`, where the pull request has already run it. Both run beside the Silk workflow rather than after it, so a pull request waits for the slowest of the three rather than their sum. The hostile tier has a job of its own so that it neither waits for the slow tier's larger build nor goes unreported when a slow test fails. That job also prints the growth checks nearest their bounds, from the report [the test kit](../modules/testing.md#growth) writes, since a check's margin differs by machine and a pass does not show it.[^slow-tests-yml]
 
 `.github/workflows/full-tests.yml` runs the full tier. On a pull request to `main` its one job runs only when the head branch is `changeset-release/main` and the pull request comes from this repository. `lib/scripts/full-test-projects.ts` selects the packages: those the pull request changes, plus every package that depends on one through `dependencies`, `peerDependencies` or `optionalDependencies`, kept when they own a depth-aware test file.[^full-test-projects] The release pull request's diff is version bumps and changelogs, so a changed path under a package means the package is in the release, and a dependent is included because a release of a parser can break the parity of the linter built on it. On dispatch it runs the packages named, or every package with depth-aware tests when none is named; a name that is unknown or has no depth-aware tests fails the run. It is one job, so a required check named `Full Tests` reports skipped on an ordinary pull request.[^full-tests-yml] The workflow blocks a release only once `Full Tests` is a required check in the repository ruleset, which is a repository setting and not something the workflow sets.
 

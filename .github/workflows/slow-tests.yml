@@ -17,22 +17,27 @@ name: Slow Tests
 #   and, with any package's source changed, took about 4.5 of the step's 4.6 minutes. The Silk
 #   step skips the file under CI, and this job runs it after its own build.
 #
-# All three run on every pull request, not on a schedule: the hostile tier holds security regression
-# suites (shell, glob and lockfile hostility) that must not merge red. Coverage is off because
+# Hostile Tests runs on every pull request: the hostile tier holds security regression suites
+# (shell, glob and lockfile hostility) that must not merge red. Slow Tests and Construct Index run
+# only on the release PR (changeset-release/main) and on dispatch, as Full Tests does: what they
+# check gates a release, not an ordinary merge, and on every pull request they cost each one a
+# full build. The head-branch check lives on each job's `if:` because `pull_request` has no
+# head-branch filter, and the same-repository check keeps a fork branch of that name out. A job its
+# `if:` skips still reports its check, as skipped, so all three can be required checks. Nothing runs
+# on a push to main: the pull request already ran every job on that code. Coverage is off because
 # these files exercise code the fast tier already covers, and v8 instrumentation made them two to
 # three times slower.
 #
 # Cache trust comes from the job's GitHub token, not from a shared secret. The job signs in to the
 # hosted turbo cache at cache.savvyweb.systems, which reads the token's claims and gives a pull
-# request its own lane: it reads what main wrote and writes only where later pull request runs on
-# the same ref can see. A push to main writes the lane every run reads. A fork's pull_request run
+# request its own lane: it writes only where later runs on the same ref can see, so a pull
+# request's later runs read its earlier ones. With no push to main, nothing here writes main's
+# lane, and each pull request's first run starts cold. A fork's pull_request run
 # cannot mint the token, so its sign-in fails and the action falls back to the embedded cache
 # server on the GitHub Actions cache.
 
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main]
   workflow_dispatch:
 
@@ -46,6 +51,9 @@ permissions:
 jobs:
   slow:
     name: Slow Tests
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.head_ref == 'changeset-release/main' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -91,6 +99,9 @@ jobs:
 
   construct-index:
     name: Construct Index
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.head_ref == 'changeset-release/main' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
