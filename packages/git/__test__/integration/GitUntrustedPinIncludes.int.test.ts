@@ -6,6 +6,9 @@
 // limit, a target that exists but cannot be read) is refused.
 
 import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
@@ -20,6 +23,17 @@ const pinned = <A, E, R>(effect: Effect.Effect<A, E, R>, env?: Record<string, st
 		untrusted: { reuse: "scope", repositoryConfig: "pin" },
 		...(env !== undefined ? { env } : {}),
 	});
+
+/** Whether the temp volume folds case, probed once: the case-fold regression runs only where it does. */
+const tempFoldsCase = (() => {
+	const probe = mkdtempSync(join(tmpdir(), "git-case-probe-"));
+	try {
+		writeFileSync(join(probe, "probe"), "");
+		return existsSync(join(probe, "PROBE"));
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
 
 /** A condition that matches in no context these tests create, so git itself never reads what it includes. */
 const NEVER = "includeIf.onbranch:never-a-branch/**.path";
@@ -394,6 +408,52 @@ describe('untrusted mode with repositoryConfig: "pin" follows include directives
 			execFileSync("mkfifo", [fifo]);
 			yield* config(checkout, NEVER, fifo);
 			assertRefused(yield* Effect.flip(pinned(git.lsFiles(checkout))), ["includeif.onbranch:never-a-branch/**.path"]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+	it.effect.skipIf(!tempFoldsCase)("a work-tree target spelled in another case is still refused", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout } = yield* cloned();
+			yield* write(path.join(checkout, "tracked.cfg"), "[x]\n\ty = 1\n");
+			const respelled = path.join(dir, path.basename(checkout).toUpperCase(), "tracked.cfg");
+			yield* config(checkout, NEVER, respelled);
+			assertRefused(yield* Effect.flip(pinned(git.lsFiles(checkout))), ["includeif.onbranch:never-a-branch/**.path"]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a repository directory inside the work tree, not at its .git, gets no exemption", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { checkout } = yield* cloned();
+			yield* fs.rename(path.join(checkout, ".git"), path.join(checkout, "meta"));
+			yield* write(path.join(checkout, ".git"), "gitdir: meta\n");
+			yield* write(path.join(checkout, "meta", "inner.cfg"), "[x]\n\ty = 1\n");
+			// Control: the layout reads under the mode.
+			assert.isAbove((yield* pinned(git.lsFiles(checkout))).length, 0);
+			yield* config(checkout, NEVER, "inner.cfg");
+			assertRefused(yield* Effect.flip(pinned(git.lsFiles(checkout))), ["includeif.onbranch:never-a-branch/**.path"]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a target in any of the repository's work trees is refused, the main one from a linked worktree too", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout } = yield* cloned();
+			const linked = path.join(dir, "linked");
+			yield* GitFixture.git(checkout, ["worktree", "add", "-q", "--detach", linked]);
+			yield* write(path.join(linked, "linked.cfg"), "[x]\n\ty = 1\n");
+			yield* write(path.join(checkout, "main.cfg"), "[x]\n\ty = 1\n");
+
+			yield* config(checkout, "includeIf.onbranch:in-linked/**.path", path.join(linked, "linked.cfg"));
+			assertRefused(yield* Effect.flip(pinned(git.lsFiles(checkout))), ["includeif.onbranch:in-linked/**.path"]);
+			yield* GitFixture.git(checkout, ["config", "--unset", "includeIf.onbranch:in-linked/**.path"]);
+
+			yield* config(checkout, "includeIf.onbranch:in-main/**.path", path.join(checkout, "main.cfg"));
+			assertRefused(yield* Effect.flip(pinned(git.lsFiles(linked))), ["includeif.onbranch:in-main/**.path"]);
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });

@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-02T15:49:10Z
+  at: 2026-12-02T16:00:10Z
 x-okfit-integrity:
   generated:
-    body: b584171d464b18d8
+    body: 58197399279d3c9e
 ---
 
 # git
@@ -778,15 +778,23 @@ in): git resolves a nested relative include against the opened path's
 directory, so one file reached through a symbolic link and directly can
 include two different files, and both must be read. Its content is read
 through git once by real path; each pair keeps the height of its chain, so a
-pair reached again is still held to the depth limit. A target in the work
-tree is refused, existing or not: a checkout (even one outside the kit, inside
-a `reuse: "scope"` block) changes its content under the cached overrides. The
-path is walked one component at a time as the OS resolves it, each entry's
-location being its physical parent plus its name (a tracked symbolic link
-counts as in the tree wherever it points) and each resolved real path checked
-too; the root itself, its `.git` entry and anything under the git and common
-dirs are exempt (mutating members clear the cache, and an outside checkout
-does not rewrite config there). `.gitmodules` is the other branch-dependent
+pair reached again is still held to the depth limit. A target in any work
+tree of the repository (the current root and every non-bare entry of
+`GitCommand.worktreeList`, so the main tree is covered from a linked
+worktree) is refused, existing or not: a checkout, even one outside the kit
+inside a `reuse: "scope"` block, changes its content under the cached
+overrides. The path is walked one component at a time as the OS resolves it:
+each entry is placed by its physical parent (a tracked symbolic link counts
+as in the tree wherever it points), each resolved real path is placed too,
+and a missing component by its nearest existing ancestor. Placement compares
+identity (`stat` device and inode, the real path where a platform reports no
+inode), never spelling, so a case-folding or normalising filesystem cannot
+respell a path out of the tree. Exempt: a tree's own `.git` directory, and a
+git or common dir that lies in no work tree; a repository directory anywhere
+else inside a tree is not exempt. Mutating members clear the cache, and an
+outside checkout does not rewrite config in an exempt directory; what stays
+open is the [reuse-scope
+limitation](../limitations/git-pin-reuse-assumes-included-files-hold.md). `.gitmodules` is the other branch-dependent
 input the cache holds; that predates this step. Refused, naming the
 directive's key: an empty or unexpandable path, a work-tree target, a cycle
 (a pair already on the chain), a target deeper than git's `MAX_INCLUDE_DEPTH` (10: a chain of

@@ -2272,26 +2272,91 @@ const followIncludes = (
 		const gitDir = yield* locate(GitCommand.gitDir());
 		if (Result.isFailure(gitDir)) return Result.fail(gitDir.failure);
 		const physicalOrSelf = (path: string) => Effect.map(physical(platform, path), (real) => real ?? path);
-		const within = (path: string, dir: string) => path === dir || path.startsWith(`${dir}${paths.sep}`);
-		const [treeRoot, ...repositoryDirs] = yield* Effect.forEach([workTree, commonDir.success, gitDir.success], (dir) =>
-			dir === undefined ? Effect.succeed(undefined) : physicalOrSelf(dir),
-		);
-		/** Whether a physical location lies in the work tree: under its root, outside the repository's directories. */
-		const inTree = (location: string): boolean =>
-			treeRoot !== undefined &&
-			location !== treeRoot &&
-			within(location, treeRoot) &&
-			location !== paths.join(treeRoot, ".git") &&
-			!repositoryDirs.some((dir) => dir !== undefined && within(location, dir));
+		// Every work tree of the repository, the main one included when the read runs in a linked worktree: a checkout
+		// in any of them changes what a target there holds.
+		const worktrees = yield* read(GitCommand.worktreeList(), "generic");
+		if (worktrees._tag === "failure") return Result.fail(worktrees.error);
+		const treePaths = [
+			...(workTree === undefined ? [] : [workTree]),
+			...(worktrees._tag === "success"
+				? parseWorktreeList(worktrees.output)
+						.filter((entry) => !entry.bare)
+						.map((entry) => entry.path)
+				: []),
+		];
 
 		/**
-		 * Whether `target`, or any entry along it, lies in the work tree, walked one component at a time as the
-		 * operating system resolves it: each entry's location is its physical parent joined with its name (a tracked
-		 * symbolic link is in the tree wherever it points), and where it resolves, its real path is checked too. A
-		 * component that does not exist yet is joined as written, so a target a later checkout would create is caught.
+		 * A directory entry's identity: its device and inode, which a case-folding or normalising filesystem gives every
+		 * spelling of one entry alike, else (a platform reporting no inode) its real path. `undefined` when it does not
+		 * exist.
+		 */
+		const identityOf = Effect.fnUntraced(function* (path: string): Effect.fn.Return<string | undefined> {
+			const info = yield* Effect.result(fileSystem.stat(path));
+			if (Result.isFailure(info)) return undefined;
+			if (Option.isSome(info.success.ino)) return `${info.success.dev}:${info.success.ino.value}`;
+			const real = yield* physical(platform, path);
+			return real === undefined ? undefined : `path:${real}`;
+		});
+		const roots = new Set<string>();
+		const exempt = new Set<string>();
+		for (const tree of treePaths) {
+			const id = yield* identityOf(tree);
+			if (id !== undefined) roots.add(id);
+			// git never tracks a work tree's own `.git`, so a repository directory there is not the tree's content.
+			const dotGit = paths.join(tree, ".git");
+			const info = yield* Effect.result(fileSystem.stat(dotGit));
+			const dotGitId =
+				Result.isSuccess(info) && info.success.type === "Directory" ? yield* identityOf(dotGit) : undefined;
+			if (dotGitId !== undefined) exempt.add(dotGitId);
+		}
+
+		/**
+		 * Where a directory lies, by identity, from it up to the filesystem root (a missing one by its nearest existing
+		 * ancestor): in a repository directory that no checkout writes, in a work tree, or outside both.
+		 */
+		const placements = new Map<string, "repository" | "tree" | "outside">();
+		const placementOf = Effect.fnUntraced(function* (dir: string): Effect.fn.Return<"repository" | "tree" | "outside"> {
+			const known = placements.get(dir);
+			if (known !== undefined) return known;
+			let placement: "repository" | "tree" | "outside" = "outside";
+			for (let at = dir; ; at = paths.dirname(at)) {
+				const id = yield* identityOf(at);
+				if (id !== undefined && exempt.has(id)) {
+					placement = "repository";
+					break;
+				}
+				if (id !== undefined && roots.has(id)) {
+					placement = "tree";
+					break;
+				}
+				if (paths.dirname(at) === at) break;
+			}
+			placements.set(dir, placement);
+			return placement;
+		});
+		// The git and common directories no checkout writes, unless a work tree holds them anywhere but at its `.git`.
+		for (const dir of [commonDir.success, gitDir.success]) {
+			const id = yield* identityOf(dir);
+			if (id !== undefined && (yield* placementOf(dir)) === "outside") exempt.add(id);
+		}
+		placements.clear();
+
+		/** Whether the entry `entry` of the physical directory `parent` is a work tree's content. */
+		const entryInTree = Effect.fnUntraced(function* (parent: string, entry: string): Effect.fn.Return<boolean> {
+			if ((yield* placementOf(parent)) !== "tree") return false;
+			const id = yield* identityOf(entry);
+			return id === undefined || !exempt.has(id);
+		});
+
+		/**
+		 * Whether `target`, or any entry along it, lies in a work tree of the repository, walked one component at a
+		 * time as the operating system resolves it: each entry is placed by its physical parent (a tracked symbolic
+		 * link is in the tree wherever it points), and where it resolves, its real path is placed too. A component that
+		 * does not exist yet is placed by its nearest existing ancestor, so a target a later checkout would create is
+		 * caught. Placement compares identities, never spellings.
 		 */
 		const inWorkTree = Effect.fnUntraced(function* (target: string): Effect.fn.Return<boolean> {
-			if (treeRoot === undefined) return false;
+			if (roots.size === 0) return false;
 			const parts = target.split(paths.sep === "/" ? "/" : /[\\/]/);
 			let current = yield* physicalOrSelf(parts[0] === "" ? paths.sep : `${parts[0]}${paths.sep}`);
 			let resolving = true;
@@ -2302,9 +2367,9 @@ const followIncludes = (
 					continue;
 				}
 				const entry = paths.join(current, part);
-				if (inTree(entry)) return true;
+				if (yield* entryInTree(current, entry)) return true;
 				const real: string | undefined = resolving ? yield* physical(platform, entry) : undefined;
-				if (real !== undefined && inTree(real)) return true;
+				if (real !== undefined && (yield* entryInTree(paths.dirname(real), real))) return true;
 				resolving = real !== undefined;
 				current = real ?? entry;
 			}
