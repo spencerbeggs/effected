@@ -36,6 +36,12 @@ tools:
   - mcp__plugin_silk_savvy-mcp__biome_check
   - mcp__plugin_silk_savvy-mcp__turbo_inspect
   - mcp__plugin_silk_savvy-mcp__workspace_info
+  - mcp__plugin_okfit_mcp__describe_vocabulary
+  - mcp__plugin_okfit_mcp__list_concepts
+  - mcp__plugin_okfit_mcp__get_concept
+  - mcp__plugin_okfit_mcp__concept_neighbors
+  - mcp__plugin_okfit_mcp__stale_report
+  - mcp__plugin_okfit_mcp__validate_bundle
 skills:
   - actions
   - effected-packages
