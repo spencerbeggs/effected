@@ -92,6 +92,11 @@ const nearlyValid = Arbitrary.all([safe, Arbitrary.schema(Schema.Literals(["", .
 	Arbitrary.map(([head, hazard, tail]) => `${head}${hazard}${tail}`),
 );
 
+// Every draw spawns git once or twice, so a run's cost is its spawn count:
+// up to 4 000 at full depth, about 35s a property locally, and 300 at sample
+// depth, near the 5s default on a slow runner. The timeout scales with depth.
+const timeout = Depth.pick({ sample: 30_000, full: 300_000 });
+
 describe("GitRef against git check-ref-format", () => {
 	it("the control: git is installed and disagrees on a refused name", () => {
 		assert.isTrue(gitAccepts(["--branch", "main"]));
@@ -113,14 +118,14 @@ describe("GitRef against git check-ref-format", () => {
 			`isBranchName agrees with \`git check-ref-format --branch\` over ${label} names`,
 			[generator],
 			([candidate]) => branchAgrees(candidate),
-			{ arbitrary: { runs: Depth.pick({ sample: 200, full: 3_000 }) } },
+			{ arbitrary: { runs: Depth.pick({ sample: 200, full: 3_000 }) }, timeout },
 		);
 
 		it.prop(
 			`isRefName agrees with \`git check-ref-format [--allow-onelevel]\` over ${label} names`,
 			[generator],
 			([candidate]) => refAgrees(candidate),
-			{ arbitrary: { runs: Depth.pick({ sample: 150, full: 2_000 }) } },
+			{ arbitrary: { runs: Depth.pick({ sample: 150, full: 2_000 }) }, timeout },
 		);
 	}
 });
