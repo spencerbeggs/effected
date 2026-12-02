@@ -2577,8 +2577,38 @@ const untrustedOverrides = (
  */
 interface DiscoveryState {
 	readonly roots: ReadonlyMap<string, string | undefined>;
-	readonly overrides: ReadonlyMap<string, UntrustedSets>;
+	readonly overrides: ReadonlyMap<string, CachedOverrides>;
 }
+
+/**
+ * One cached entry: the overrides, and what the root's `.gitmodules` held when they were read
+ * ({@link gitmodulesFingerprint}). A tracked `.gitmodules` changes with a checkout the kit never sees, and its
+ * submodule names feed the overrides, so a hit is reused only while the file still holds the same.
+ */
+interface CachedOverrides {
+	readonly sets: UntrustedSets;
+	readonly gitmodules: string | undefined;
+}
+
+/**
+ * What `root`'s `.gitmodules` holds now, read through the platform the layer resolved: its content, `absent`, or
+ * `none` with no work tree. `undefined`, which matches nothing, when it is no regular file or cannot be read, so
+ * every spawn then reads it again through git. Content rather than a stat: a checkout can rewrite the file with the
+ * same size within the clock's resolution, and the file is small.
+ */
+const gitmodulesFingerprint = (
+	platform: DiscoveryPlatform,
+	root: string | undefined,
+): Effect.Effect<string | undefined> => {
+	if (root === undefined) return Effect.succeed("none");
+	const file = platform.paths.join(root, ".gitmodules");
+	return Effect.gen(function* () {
+		const info = yield* Effect.result(platform.fileSystem.stat(file));
+		if (Result.isFailure(info)) return info.failure.reason._tag === "NotFound" ? "absent" : undefined;
+		if (info.success.type !== "File") return undefined;
+		return `file:${yield* platform.fileSystem.readFileString(file)}`;
+	}).pipe(Effect.orElseSucceed(() => undefined));
+};
 
 const EMPTY_DISCOVERY: DiscoveryState = { roots: new Map(), overrides: new Map() };
 
@@ -2600,8 +2630,20 @@ const CurrentDiscovery = Context.Reference<DiscoveryScope>("@effected/git/Discov
 /** The entry key for a root, or for a directory with no work tree, which keys by itself (a path holds no NUL). */
 const discoveryKey = (cwd: string, root: string | undefined): string => (root === undefined ? `\0${cwd}` : root);
 
-const cachedOverrides = (state: DiscoveryState, cwd: string): UntrustedSets | undefined =>
-	state.roots.has(cwd) ? state.overrides.get(discoveryKey(cwd, state.roots.get(cwd))) : undefined;
+/** The cached entry for `cwd` with the root it was read for, or `undefined` on a miss. */
+const cachedOverrides = (
+	state: DiscoveryState,
+	cwd: string,
+): { readonly entry: CachedOverrides; readonly root: string | undefined } | undefined => {
+	if (!state.roots.has(cwd)) return undefined;
+	const root = state.roots.get(cwd);
+	const entry = state.overrides.get(discoveryKey(cwd, root));
+	return entry === undefined ? undefined : { entry, root };
+};
+
+/** Whether a cached entry still holds: the root's `.gitmodules` holds what it held when the entry was read. */
+const stillHolds = (entry: CachedOverrides, now: string | undefined): boolean =>
+	entry.gitmodules !== undefined && entry.gitmodules === now;
 
 /** A fill's answer beside the state to store, typed so every branch of the fill agrees. */
 const filled = (
@@ -2610,9 +2652,11 @@ const filled = (
 ): readonly [Result.Result<UntrustedSets, GitCommandError>, DiscoveryState] => [result, next];
 
 /**
- * The overrides for a spawn at `cwd` from the scope's cache, filling it on a miss. The fill runs under the cache's
- * own lock and checks again inside it, so concurrent fibers never fill one entry twice, and a clear (which takes the
- * same lock) never interleaves with a fill. A failed read stores nothing, not even the root.
+ * The overrides for a spawn at `cwd` from the scope's cache, filling it on a miss. A hit holds only while the root's
+ * `.gitmodules` still holds what it did when the entry was read ({@link gitmodulesFingerprint}); otherwise the entry
+ * is read again. The fill runs under the cache's own lock and checks again inside it, so concurrent fibers never fill
+ * one entry twice, and a clear (which takes the same lock) never interleaves with a fill. A failed read stores
+ * nothing, not even the root.
  */
 const reusedOverrides = (
 	cache: SynchronizedRef.SynchronizedRef<DiscoveryState>,
@@ -2622,12 +2666,8 @@ const reusedOverrides = (
 	mode: FirstLayer,
 ): Effect.Effect<Result.Result<UntrustedSets, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.flatMap(SynchronizedRef.get(cache), (seen) => {
-		const hit = cachedOverrides(seen, cwd);
-		if (hit !== undefined) return Effect.succeed(Result.succeed(hit));
-		return SynchronizedRef.modifyEffect(cache, (state) =>
+		const fill = SynchronizedRef.modifyEffect(cache, (state) =>
 			Effect.gen(function* () {
-				const again = cachedOverrides(state, cwd);
-				if (again !== undefined) return filled(Result.succeed(again), state);
 				let root = state.roots.get(cwd);
 				if (!state.roots.has(cwd)) {
 					const found = yield* discoverRoot(read, cwd, check);
@@ -2636,12 +2676,22 @@ const reusedOverrides = (
 				}
 				const roots = new Map(state.roots).set(cwd, root);
 				const key = discoveryKey(cwd, root);
+				// Taken before the reads, so a change during them shows as a mismatch next time, never as a match.
+				const gitmodules = yield* gitmodulesFingerprint(check.platform, root);
 				const known = state.overrides.get(key);
-				if (known !== undefined) return filled(Result.succeed(known), { roots, overrides: state.overrides });
+				if (known !== undefined && stillHolds(known, gitmodules)) {
+					return filled(Result.succeed(known.sets), { roots, overrides: state.overrides });
+				}
 				const overrides = yield* discoverOverrides(read, check.platform, cwd, root, mode);
 				if (Result.isFailure(overrides)) return filled(overrides, state);
-				return filled(overrides, { roots, overrides: new Map(state.overrides).set(key, overrides.success) });
+				const entry: CachedOverrides = { sets: overrides.success, gitmodules };
+				return filled(overrides, { roots, overrides: new Map(state.overrides).set(key, entry) });
 			}),
+		);
+		const hit = cachedOverrides(seen, cwd);
+		if (hit === undefined) return fill;
+		return Effect.flatMap(gitmodulesFingerprint(check.platform, hit.root), (now) =>
+			stillHolds(hit.entry, now) ? Effect.succeed(Result.succeed(hit.entry.sets)) : fill,
 		);
 	});
 

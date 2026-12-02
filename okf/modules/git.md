@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-02T16:00:10Z
+  at: 2026-12-02T16:12:43Z
 x-okfit-integrity:
   generated:
-    body: 58197399279d3c9e
+    body: 31cea28bd6c5125e
 ---
 
 # git
@@ -427,7 +427,19 @@ no-work-tree cwd keyed by itself, to its overrides, so directories in one
 repository share an entry and two repositories never do. A fill runs under
 the ref's lock with a second lookup inside it, so concurrent fibers fill
 once; a clear takes the same lock, so it never interleaves with a fill. A
-failed read stores nothing, not even the root. Invalidation reuses the
+failed read stores nothing, not even the root. A hit holds only while the
+root's `.gitmodules` still holds what it held when the entry was read
+(`gitmodulesFingerprint`, the file's content read through the layer's
+`FileSystem` on every hit, no spawn; absent and no work tree are their own
+values; a file that is not regular or cannot be read matches nothing, so it
+is read again through git): the file is tracked, a checkout outside the kit
+rewrites it mid-scope, and its submodule names feed the `submodule.<name>.ignore`
+pins, so a stale entry let a read descend into a submodule a later branch
+added and run that repository's own programs, under both first layers.
+Content, not a stat: a checkout can rewrite it with the same size within the
+clock's resolution. The fingerprint is taken before the reads, so a change
+during them shows as a mismatch, never a match
+(`GitUntrustedReuseGitmodules.int.test.ts`). Invalidation reuses the
 `Mutating:` TSDoc classification through one private tuple,
 `MUTATING_MEMBERS`: `make` builds the shape unwrapped and `wrapMutating`
 wraps each member the tuple names in `mutating(...)`, and `Git.mutatingMembers`
@@ -794,8 +806,8 @@ git or common dir that lies in no work tree; a repository directory anywhere
 else inside a tree is not exempt. Mutating members clear the cache, and an
 outside checkout does not rewrite config in an exempt directory; what stays
 open is the [reuse-scope
-limitation](../limitations/git-pin-reuse-assumes-included-files-hold.md). `.gitmodules` is the other branch-dependent
-input the cache holds; that predates this step. Refused, naming the
+limitation](../limitations/git-pin-reuse-assumes-included-files-hold.md). The cached `.gitmodules`, the other
+branch-dependent input, is re-checked on every hit (see discovery reuse). Refused, naming the
 directive's key: an empty or unexpandable path, a work-tree target, a cycle
 (a pair already on the chain), a target deeper than git's `MAX_INCLUDE_DEPTH` (10: a chain of
 ten included files reads, an eleventh fails, as git's own read does), or a

@@ -488,9 +488,12 @@ export interface GitRunOptions {
 	 * `rev-parse --show-toplevel --absolute-git-dir --is-inside-work-tree`, which finds its root;
 	 * directories in one repository share an entry, and two repositories never
 	 * do. It is opt-in because the cache trusts the configuration read at its
-	 * first spawn for the rest of the scope: a repository whose config or `.gitmodules`
-	 * changes during the scope, through anything other than a `Git` member, is
-	 * not covered. Keep the scope as short as one command.
+	 * first spawn for the rest of the scope: a repository whose config changes
+	 * during the scope, through anything other than a `Git` member, is not
+	 * covered. The work tree's `.gitmodules`, which a checkout rewrites, is the
+	 * exception: every reused spawn checks it still holds what it held when the
+	 * results were read, and reads them again when it does not. Keep the scope
+	 * as short as one command.
 	 *
 	 * - Invalidation: every mutating member (the ones whose TSDoc opens
 	 *   `Mutating:`, such as `submoduleAdd`, `checkout`, `clone`, `configSet`)
