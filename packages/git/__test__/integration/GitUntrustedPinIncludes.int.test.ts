@@ -5,6 +5,7 @@
 // also asserted on the command line the service builds. What cannot be followed (a cycle, a chain deeper than git's
 // limit, a target that exists but cannot be read) is refused.
 
+import { execFileSync } from "node:child_process";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
@@ -326,6 +327,73 @@ describe('untrusted mode with repositoryConfig: "pin" follows include directives
 			assert.isTrue(
 				pairsOf(spawns, "ls-files").some((pair) => pair.startsWith("merge.fromworktree.driver=git merge-file")),
 			);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+	it.effect("one file reached through a symbolic link and directly: each path's relative include is followed", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout } = yield* cloned();
+			for (const sub of ["d1", "d2"]) yield* fs.makeDirectory(path.join(dir, sub));
+			yield* write(path.join(dir, "d2", "x.cfg"), "[include]\n\tpath = n.cfg\n");
+			yield* fs.symlink("../d2/x.cfg", path.join(dir, "d1", "x.cfg"));
+			yield* write(path.join(dir, "d1", "n.cfg"), '[merge "one"]\n\tdriver = planted\n');
+			yield* write(path.join(dir, "d2", "n.cfg"), '[merge "two"]\n\tdriver = planted\n');
+			yield* config(checkout, NEVER, path.join(dir, "d1", "x.cfg"));
+			yield* config(checkout, "includeIf.onbranch:also-never/**.path", path.join(dir, "d2", "x.cfg"));
+
+			const [, spawns] = yield* GitFixture.recordSpawns(pinned(git.lsFiles(checkout)));
+			const pairs = pairsOf(spawns, "ls-files");
+			for (const name of ["one", "two"]) {
+				assert.isTrue(
+					pairs.some((pair) => pair.startsWith(`merge.${name}.driver=git merge-file`)),
+					name,
+				);
+			}
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect(
+		"a target in the work tree is refused: a tracked file, a missing one, and one through a linked directory",
+		() =>
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const git = yield* Git;
+				const { dir, checkout } = yield* cloned();
+				yield* write(path.join(checkout, "tracked.cfg"), "[x]\n\ty = 1\n");
+				yield* fs.makeDirectory(path.join(dir, "outside"));
+				yield* write(path.join(dir, "outside", "x.cfg"), "[x]\n\ty = 1\n");
+				yield* fs.symlink(path.join(dir, "outside"), path.join(checkout, "linked"));
+				yield* GitFixture.git(checkout, ["add", "tracked.cfg", "linked"]);
+				yield* GitFixture.git(checkout, ["commit", "-qm", "config in the tree"]);
+
+				// Control: the same file reached outside the tree is followed.
+				yield* config(checkout, NEVER, path.join(dir, "outside", "x.cfg"));
+				assert.isAbove((yield* pinned(git.lsFiles(checkout))).length, 0);
+
+				for (const [key, target] of [
+					["includeIf.onbranch:tracked/**.path", "../tracked.cfg"],
+					["includeIf.onbranch:missing/**.path", "../created-by-a-later-branch.cfg"],
+					["includeIf.onbranch:linked/**.path", "../linked/x.cfg"],
+				] as const) {
+					yield* config(checkout, key, target);
+					assertRefused(yield* Effect.flip(pinned(git.lsFiles(checkout))), [key.toLowerCase()]);
+					yield* GitFixture.git(checkout, ["config", "--unset", key]);
+				}
+			}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect.skipIf(process.platform === "win32")("a target that is a FIFO is refused without reading it", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const git = yield* Git;
+			const { dir, checkout } = yield* cloned();
+			const fifo = path.join(dir, "fifo.cfg");
+			execFileSync("mkfifo", [fifo]);
+			yield* config(checkout, NEVER, fifo);
+			assertRefused(yield* Effect.flip(pinned(git.lsFiles(checkout))), ["includeif.onbranch:never-a-branch/**.path"]);
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });

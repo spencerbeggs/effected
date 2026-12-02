@@ -297,9 +297,10 @@ export interface GitRunOptions {
 	 * (`kind: "refused"`, `reason: "repository-config"`, `keys`), only what no
 	 * pin reaches: `core.sshCommand`, in the repository's config or a file it
 	 * includes; `core.worktree` in an included file; and an include it cannot
-	 * follow (a cycle, a chain deeper than git's limit of ten files, or a
-	 * target that exists but is not a readable regular file), naming the
-	 * directive's key. A key the inventory below does not name is left
+	 * follow (a cycle, a chain deeper than git's limit of ten files, a
+	 * target that exists but is not a readable regular file, or a target in
+	 * the repository's work tree, existing or not, whose content a checkout
+	 * can change), naming the directive's key. A key the inventory below does not name is left
 	 * alone rather than refused, so a program key git adds later is not
 	 * covered until the inventory is: keep `"refuse"`, the default, for a
 	 * checkout a tool fetched or mounted. A nested scope never relaxes the
@@ -546,7 +547,8 @@ export interface GitUntrustedOptions {
 	 * repository's config can include are pinned as if it listed them, wherever a later command runs. It refuses only
 	 * what the second layer cannot neutralise: `core.sshCommand`, which the service reads to build its own ssh pin,
 	 * in that config or a file it includes; `core.worktree` in an included file; and an include it cannot follow (a
-	 * cycle, a chain deeper than git's limit of ten, or a target that exists but cannot be read), named by its key.
+	 * cycle, a chain deeper than git's limit of ten, a target that exists but cannot be read, or a target in the work
+	 * tree, which a checkout can change), named by its key.
 	 * Every other key is left to the second layer's pins. For a repository
 	 * that is yours to read but not yours to trust, such as the one a tool runs in; a checkout a tool fetched or
 	 * mounted keeps `"refuse"`.

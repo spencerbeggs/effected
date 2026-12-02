@@ -2209,6 +2209,9 @@ interface FollowedIncludes {
 /** A path value git expands before it uses it (`~/`, `~<user>/`, `%(prefix)/`), which only git itself can expand. */
 const expandsAsPath = (value: string): boolean => value.startsWith("~") || value.startsWith("%(");
 
+/** The repository scopes whose own files can hold an include directive. */
+type IncludeScope = "local" | "worktree";
+
 /**
  * Follows every include directive in the repository's own config files, whatever its condition says, for
  * `repositoryConfig: "pin"`: the listing lists only what is active where it is read, and a condition can match in
@@ -2219,19 +2222,25 @@ const expandsAsPath = (value: string): boolean => value.startsWith("~") || value
  * --no-includes`, which parses and evaluates nothing, under the discovery overrides like every discovery read. A
  * directive's path follows git's rules (config.c `handle_path_include`): git expands `~/`, `~<user>/` and
  * `%(prefix)/` itself (`GitCommand.includePathsIn`), and a relative path is joined, unnormalised, to the directory of
- * the path the including file was opened by. A missing target is ignored, as git ignores it. A directive is
- * unfollowable, named in `unfollowable`, when its path is empty or git cannot expand it, when its target exists but
- * is no regular file or cannot be read or parsed, when it closes a cycle, or when its target lies deeper than
- * `MAX_INCLUDE_DEPTH`. The target is stat'ed before git opens it, so a FIFO or a device is refused rather than read.
+ * the path the including file was opened by. A missing target is ignored, as git ignores it.
  *
- * Each file is read once (keyed by its real path); a file reached again is checked against the depth limit by the
- * height of the chain below it.
+ * A directive is unfollowable, named in `unfollowable`, when its path is empty or git cannot expand it; when its
+ * target, existing or not, lies in the work tree ({@link inWorkTree}), whose content a checkout changes under a
+ * reused result; when its target exists but is no regular file or cannot be read or parsed; when it closes a cycle;
+ * or when its target lies deeper than `MAX_INCLUDE_DEPTH`. The target is stat'ed before git opens it, so a FIFO or a
+ * device is refused rather than read.
+ *
+ * git resolves a nested relative path against the directory of the path it opened, so one file reached through two
+ * paths (a symbolic link beside it) can include two different files: each file is followed once per physical base
+ * directory, keyed by both real paths, and read through git once. A pair reached again is held to the depth limit by
+ * the height of the chain below it.
  */
 const followIncludes = (
 	read: DiscoveryRead,
 	platform: DiscoveryPlatform,
 	config: ReadonlyArray<RawScopedConfigEntry>,
 	cwd: string,
+	workTree: string | undefined,
 ): Effect.Effect<Result.Result<FollowedIncludes, GitCommandError>, never, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.gen(function* () {
 		const { fileSystem, paths } = platform;
@@ -2241,14 +2250,72 @@ const followIncludes = (
 		const entries: Array<RawScopedConfigEntry> = [];
 		const unfollowable = new Set<string>();
 		if (scopes.size === 0) return Result.succeed<FollowedIncludes>({ entries, unfollowable: [] });
-		/** Each file read, by real path, with the height of the chain of includes below it. */
+		/** Each (file, base directory) pair followed, by both real paths, with the height of the chain below it. */
 		const heights = new Map<string, number>();
+		/** Each file read, by real path, with its entries. */
+		const contents = new Map<string, ReadonlyArray<ConfigListEntry>>();
+
+		/** The repository directory git printed for `invocation`, without its trailing newline. */
+		const locate = Effect.fnUntraced(function* (invocation: GitInvocation) {
+			const located = yield* read(invocation, "generic");
+			if (located._tag === "failure") return Result.fail(located.error);
+			if (located._tag !== "success") {
+				const detail = "untrusted mode: could not locate the repository's configuration files";
+				return Result.fail(
+					GitCommandError.make({ kind: "failed", args: invocation.redactedArgs, cwd, stderr: "", detail }),
+				);
+			}
+			return Result.succeed(located.output.replace(/\r?\n$/, ""));
+		});
+		const commonDir = yield* locate(GitCommand.commonDir());
+		if (Result.isFailure(commonDir)) return Result.fail(commonDir.failure);
+		const gitDir = yield* locate(GitCommand.gitDir());
+		if (Result.isFailure(gitDir)) return Result.fail(gitDir.failure);
+		const physicalOrSelf = (path: string) => Effect.map(physical(platform, path), (real) => real ?? path);
+		const within = (path: string, dir: string) => path === dir || path.startsWith(`${dir}${paths.sep}`);
+		const [treeRoot, ...repositoryDirs] = yield* Effect.forEach([workTree, commonDir.success, gitDir.success], (dir) =>
+			dir === undefined ? Effect.succeed(undefined) : physicalOrSelf(dir),
+		);
+		/** Whether a physical location lies in the work tree: under its root, outside the repository's directories. */
+		const inTree = (location: string): boolean =>
+			treeRoot !== undefined &&
+			location !== treeRoot &&
+			within(location, treeRoot) &&
+			location !== paths.join(treeRoot, ".git") &&
+			!repositoryDirs.some((dir) => dir !== undefined && within(location, dir));
+
+		/**
+		 * Whether `target`, or any entry along it, lies in the work tree, walked one component at a time as the
+		 * operating system resolves it: each entry's location is its physical parent joined with its name (a tracked
+		 * symbolic link is in the tree wherever it points), and where it resolves, its real path is checked too. A
+		 * component that does not exist yet is joined as written, so a target a later checkout would create is caught.
+		 */
+		const inWorkTree = Effect.fnUntraced(function* (target: string): Effect.fn.Return<boolean> {
+			if (treeRoot === undefined) return false;
+			const parts = target.split(paths.sep === "/" ? "/" : /[\\/]/);
+			let current = yield* physicalOrSelf(parts[0] === "" ? paths.sep : `${parts[0]}${paths.sep}`);
+			let resolving = true;
+			for (const part of parts.slice(1)) {
+				if (part === "" || part === ".") continue;
+				if (part === "..") {
+					current = paths.dirname(current);
+					continue;
+				}
+				const entry = paths.join(current, part);
+				if (inTree(entry)) return true;
+				const real: string | undefined = resolving ? yield* physical(platform, entry) : undefined;
+				if (real !== undefined && inTree(real)) return true;
+				resolving = real !== undefined;
+				current = real ?? entry;
+			}
+			return false;
+		});
 
 		/** A file's entries, `undefined` when git could not read or parse it. */
-		const entriesOf = (file: string) =>
-			Effect.map(read(GitCommand.configEntriesIn(file), "generic"), (listed) =>
-				listed._tag === "success" ? parseConfigList(listed.output) : undefined,
-			);
+		const entriesOf = Effect.fnUntraced(function* (file: string) {
+			const listed = yield* read(GitCommand.configEntriesIn(file), "generic");
+			return listed._tag === "success" ? parseConfigList(listed.output) : undefined;
+		});
 
 		/** A file's directives, each with the path it names (`undefined`: unfollowable), in file order. */
 		const directivesOf = Effect.fnUntraced(function* (file: string, listed: ReadonlyArray<ConfigListEntry>) {
@@ -2276,71 +2343,73 @@ const followIncludes = (
 		});
 
 		/** The height of the chain below `file` (0 with no followed include), recording what cannot be followed. */
-		const below = (
+		const below = Effect.fnUntraced(function* (
 			file: string,
 			listed: ReadonlyArray<ConfigListEntry>,
 			depth: number,
 			stack: ReadonlySet<string>,
-			scope: string,
-		): Effect.Effect<number, never, ChildProcessSpawner.ChildProcessSpawner> =>
-			Effect.gen(function* () {
-				let height = 0;
-				for (const { key, target } of yield* directivesOf(file, listed)) {
-					if (target === undefined) {
-						unfollowable.add(key);
-						continue;
-					}
-					const reached = yield* visit(key, target, depth + 1, stack, scope);
-					if (reached !== undefined) height = Math.max(height, reached + 1);
+			scope: IncludeScope,
+		): Effect.fn.Return<number, never, ChildProcessSpawner.ChildProcessSpawner> {
+			let height = 0;
+			for (const { key, target } of yield* directivesOf(file, listed)) {
+				if (target === undefined) {
+					unfollowable.add(key);
+					continue;
 				}
-				return height;
-			});
+				const reached = yield* visit(key, target, depth + 1, stack, scope);
+				if (reached !== undefined) height = Math.max(height, reached + 1);
+			}
+			return height;
+		});
 
 		/** Follows one directive to `target` at `depth`: its chain's height, or `undefined` for a missing target. */
-		const visit = (
+		const visit = Effect.fnUntraced(function* (
 			key: string,
 			target: string,
 			depth: number,
 			stack: ReadonlySet<string>,
-			scope: string,
-		): Effect.Effect<number | undefined, never, ChildProcessSpawner.ChildProcessSpawner> =>
-			Effect.gen(function* () {
-				// A refused directive counts as followed with nothing below it: any refusal fails the whole read anyway.
-				const refuse = () => {
-					unfollowable.add(key);
-					return 0;
-				};
-				const info = yield* Effect.result(fileSystem.stat(target));
-				if (Result.isFailure(info)) return info.failure.reason._tag === "NotFound" ? undefined : refuse();
-				if (info.success.type !== "File" || depth > MAX_INCLUDE_DEPTH) return refuse();
-				const real = yield* physical(platform, target);
-				if (real === undefined || stack.has(real)) return refuse();
-				const known = heights.get(real);
-				if (known !== undefined) return depth + known > MAX_INCLUDE_DEPTH ? refuse() : known;
-				const listed = yield* entriesOf(target);
+			scope: IncludeScope,
+		): Effect.fn.Return<number | undefined, never, ChildProcessSpawner.ChildProcessSpawner> {
+			// A refused directive counts as followed with nothing below it: any refusal fails the whole read anyway.
+			const refuse = () => {
+				unfollowable.add(key);
+				return 0;
+			};
+			if (yield* inWorkTree(target)) return refuse();
+			const info = yield* Effect.result(fileSystem.stat(target));
+			if (Result.isFailure(info)) return info.failure.reason._tag === "NotFound" ? undefined : refuse();
+			if (info.success.type !== "File" || depth > MAX_INCLUDE_DEPTH) return refuse();
+			const [real, base] = yield* Effect.all([physical(platform, target), physical(platform, paths.dirname(target))]);
+			if (real === undefined || base === undefined) return refuse();
+			// A path holds no NUL, so the pair's key is unambiguous.
+			const pair = `${real}\0${base}`;
+			if (stack.has(pair)) return refuse();
+			const known = heights.get(pair);
+			if (known !== undefined) return depth + known > MAX_INCLUDE_DEPTH ? refuse() : known;
+			let listed = contents.get(real);
+			if (listed === undefined) {
+				listed = yield* entriesOf(target);
 				if (listed === undefined) return refuse();
+				contents.set(real, listed);
 				for (const { key: listedKey, value } of listed) entries.push({ scope, key: listedKey, value });
-				const height = yield* below(target, listed, depth, new Set(stack).add(real), scope);
-				heights.set(real, height);
-				return height;
-			});
+			}
+			const height = yield* below(target, listed, depth, new Set(stack).add(pair), scope);
+			heights.set(pair, height);
+			return height;
+		});
 
 		for (const scope of ["local", "worktree"] as const) {
 			if (!scopes.has(scope)) continue;
-			const located = yield* read(scope === "local" ? GitCommand.commonDir() : GitCommand.gitDir(), "generic");
-			if (located._tag === "failure") return Result.fail(located.error);
 			const root =
-				located._tag === "success"
-					? paths.join(located.output.replace(/\r?\n$/, ""), scope === "local" ? "config" : "config.worktree")
-					: undefined;
-			const listed = root === undefined ? undefined : yield* entriesOf(root);
-			const real = root === undefined || listed === undefined ? undefined : yield* physical(platform, root);
-			if (root === undefined || listed === undefined || real === undefined) {
+				scope === "local" ? paths.join(commonDir.success, "config") : paths.join(gitDir.success, "config.worktree");
+			const listed = yield* entriesOf(root);
+			const [real, base] = yield* Effect.all([physical(platform, root), physical(platform, paths.dirname(root))]);
+			if (listed === undefined || real === undefined || base === undefined) {
 				const detail = `untrusted mode: could not read the repository's ${scope} configuration file`;
 				const args = GitCommand.configListWithScope().redactedArgs;
 				return Result.fail(GitCommandError.make({ kind: "failed", args, cwd, stderr: "", detail }));
 			}
-			yield* below(root, listed, 0, new Set([real]), scope);
+			yield* below(root, listed, 0, new Set([`${real}\0${base}`]), scope);
 		}
 		return Result.succeed<FollowedIncludes>({ entries, unfollowable: [...unfollowable] });
 	});
@@ -2384,7 +2453,7 @@ const discoverOverrides = (
 		// that matches later cannot bring back a program the pins already blank.
 		const followed =
 			mode === "pin"
-				? yield* followIncludes(read, platform, listedConfig, cwd)
+				? yield* followIncludes(read, platform, listedConfig, cwd, root)
 				: Result.succeed<FollowedIncludes>({ entries: [], unfollowable: [] });
 		if (Result.isFailure(followed)) return Result.fail(followed.failure);
 		const included = followed.success.entries;
@@ -2394,14 +2463,11 @@ const discoverOverrides = (
 		// here, before any spawn, rather than trusted to the overrides below.
 		// Under `pin` the repository is the caller's to read, so only what no override can reach is refused.
 		// git keeps a key's subsection whole, and a `url.<base>` or `credential.<url>` base can carry a credential.
-		const refused = [
-			...new Set(
-				(mode === "pin"
-					? [...pinRefusedRepositoryKeys(listedConfig, included), ...followed.success.unfollowable]
-					: refusedRepositoryKeys(config)
-				).map(GitRemote.redactText),
-			),
-		].sort();
+		const keys =
+			mode === "pin"
+				? [...new Set([...pinRefusedRepositoryKeys(listedConfig, included), ...followed.success.unfollowable])].sort()
+				: refusedRepositoryKeys(config);
+		const refused = [...new Set(keys.map(GitRemote.redactText))];
 		if (refused.length > 0) {
 			return Result.fail(
 				GitCommandError.make({

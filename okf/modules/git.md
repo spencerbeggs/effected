@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-02T15:35:54Z
+  at: 2026-12-02T15:49:10Z
 x-okfit-integrity:
   generated:
-    body: d6182558aaf939ce
+    body: b584171d464b18d8
 ---
 
 # git
@@ -772,11 +772,24 @@ path is joined, unnormalised, to the directory of the path the including file
 was opened by, not its real path; a missing target is ignored. The target is
 stat'ed through the layer's `FileSystem` before git opens it, so a FIFO, a
 device or a directory is refused rather than read; `ENOTDIR`, which git
-ignores as missing, maps to `BadResource` there and is refused too. Each
-file is read once, keyed by real path, with the height of its chain kept so a
-file reached again is still held to the depth limit. Refused, naming the
-directive's key: an empty or unexpandable path, a cycle (a real path already
-on the chain), a target deeper than git's `MAX_INCLUDE_DEPTH` (10: a chain of
+ignores as missing, maps to `BadResource` there and is refused too. A file
+is followed once per (real path, real path of the directory it was opened
+in): git resolves a nested relative include against the opened path's
+directory, so one file reached through a symbolic link and directly can
+include two different files, and both must be read. Its content is read
+through git once by real path; each pair keeps the height of its chain, so a
+pair reached again is still held to the depth limit. A target in the work
+tree is refused, existing or not: a checkout (even one outside the kit, inside
+a `reuse: "scope"` block) changes its content under the cached overrides. The
+path is walked one component at a time as the OS resolves it, each entry's
+location being its physical parent plus its name (a tracked symbolic link
+counts as in the tree wherever it points) and each resolved real path checked
+too; the root itself, its `.git` entry and anything under the git and common
+dirs are exempt (mutating members clear the cache, and an outside checkout
+does not rewrite config there). `.gitmodules` is the other branch-dependent
+input the cache holds; that predates this step. Refused, naming the
+directive's key: an empty or unexpandable path, a work-tree target, a cycle
+(a pair already on the chain), a target deeper than git's `MAX_INCLUDE_DEPTH` (10: a chain of
 ten included files reads, an eleventh fails, as git's own read does), or a
 target that exists but git cannot read or parse. An ACTIVE cycle or
 over-deep chain fails git's own listing first, as a `kind: "failed"` error
