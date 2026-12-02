@@ -16,13 +16,15 @@ x-okfit-integrity:
     body: 4eba39f07f39b770
   verified:
     by: human:spencer
-    at: 2026-11-10T00:32:33Z
-    content: 0a54d7a44a8a52d9
+    at: 2026-12-02T00:23:24Z
+    content: 2b321b45b271836d
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
   - by: human:spencer
     at: 2026-11-10T00:32:33Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 ---
 
 # The typechecker: tsc, not tsgo

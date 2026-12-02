@@ -20,13 +20,15 @@ verified:
     at: 2026-10-13T21:42:59Z
   - by: human:spencer
     at: 2026-10-31T19:39:48Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
     body: f7a0432a696c7c1d
   verified:
     by: human:spencer
-    at: 2026-10-31T19:39:48Z
-    content: ec56681e3b71a95e
+    at: 2026-12-02T00:23:24Z
+    content: a96d3d0d6d57f84e
 ---
 
 # The config companion is named @effected/plugin, not built yet

@@ -47,13 +47,15 @@ verified:
     at: 2026-09-25T21:26:12Z
   - by: human:spencer
     at: 2026-10-13T21:42:59Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
     body: d7daa7d52774aad3
   verified:
     by: human:spencer
-    at: 2026-10-13T21:42:59Z
-    content: 0614d184b58d3e5b
+    at: 2026-12-02T00:23:24Z
+    content: d87f78e678f4d8f9
 ---
 
 # Carrier-only bins are recommended; shared bins are a supported choice

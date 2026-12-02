@@ -33,8 +33,8 @@ x-okfit-integrity:
     body: 64b897299752a10e
   verified:
     by: human:spencer
-    at: 2026-11-10T04:41:33Z
-    content: 1a3454a808cea91f
+    at: 2026-12-02T00:23:24Z
+    content: 6be71e2ae7415a73
 verified:
   - by: human:spencer
     at: 2026-10-31T19:39:48Z
@@ -46,6 +46,8 @@ verified:
     at: 2026-11-10T00:32:33Z
   - by: human:spencer
     at: 2026-11-10T04:41:33Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 ---
 
 # Consumers see one catalog, effected, folded by the plugin's hook from split declarations

@@ -14,13 +14,15 @@ x-okfit-integrity:
     body: 9f13da2048e181d7
   verified:
     by: human:spencer
-    at: 2026-10-29T00:43:21Z
-    content: cd79995c39b6e4e9
+    at: 2026-12-02T00:23:24Z
+    content: 52d41191d8ff9759
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
   - by: human:spencer
     at: 2026-10-29T00:43:21Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 ---
 
 # Git failure classification happens once, in one private function

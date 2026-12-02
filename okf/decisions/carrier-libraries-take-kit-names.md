@@ -29,13 +29,15 @@ x-okfit-integrity:
     body: a2ff22bdf2517c9c
   verified:
     by: human:spencer
-    at: 2026-11-02T17:22:06Z
-    content: 4d2c6cfbb30d24ed
+    at: 2026-12-02T00:23:24Z
+    content: 5e1b76fe51471be4
 verified:
   - by: human:spencer
     at: 2026-11-02T17:04:46Z
   - by: human:spencer
     at: 2026-11-02T17:22:06Z
+  - by: human:spencer
+    at: 2026-12-02T00:23:24Z
 ---
 
 # The carrier libraries take -kit names, with no shim
