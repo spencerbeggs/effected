@@ -64,6 +64,28 @@ export const detectAgent = (env: Env): Option.Option<string> => {
 };
 
 /**
+ * Every agent family whose markers are present, without duplicates: {@link detectAgent}'s answer first, then each
+ * further table row that matches, in table order.
+ *
+ * @remarks
+ * More than one entry means one agent host started another, and the environment does not record which is inner:
+ * each host overwrites its own variables and leaves every other host's in place. The order after the first entry is
+ * the table's, not the nesting's.
+ *
+ * @internal
+ */
+export const detectAgents = (env: Env): ReadonlyArray<string> => {
+	const found: Array<string> = [];
+	const first = detectAgent(env);
+	if (Option.isSome(first)) found.push(first.value);
+	for (const [name, rule] of AGENT_RULES) {
+		if (found.includes(name)) continue;
+		if (typeof rule === "function" ? rule(env) : rule.some((key) => !!env[key])) found.push(name);
+	}
+	return found;
+};
+
+/**
  * Every environment variable name the agent detector reads.
  *
  * @internal

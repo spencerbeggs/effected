@@ -1,4 +1,5 @@
 import { agentKeys } from "./agentCi.js";
+import { agentSessionKeys } from "./agentSession.js";
 import { ciDetectKeys } from "./ci.js";
 import { colorKeys } from "./colorDepth.js";
 import { terminalKeys } from "./osc8/detect.js";
@@ -11,7 +12,7 @@ import { sessionKeys } from "./session.js";
  * @internal
  */
 export const runtimeKeys: ReadonlyArray<string> = [
-	...new Set([...agentKeys, ...ciDetectKeys, ...sessionKeys, ...terminalKeys]),
+	...new Set([...agentKeys, ...agentSessionKeys, ...ciDetectKeys, ...sessionKeys, ...terminalKeys]),
 ];
 
 /**

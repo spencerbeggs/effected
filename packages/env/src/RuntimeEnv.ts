@@ -1,6 +1,7 @@
 import { ConfigProvider, Context, Effect, Layer, Option, Schema } from "effect";
 import type { CiName } from "./CiName.js";
-import { detectAgent } from "./internal/agentCi.js";
+import { detectAgent, detectAgents } from "./internal/agentCi.js";
+import { AGENT_SESSION_RULES, detectAgentSession, sessionOf } from "./internal/agentSession.js";
 import { ciCoordinateKeys, ciNames, detectCiState, providerOf } from "./internal/ci.js";
 import { isProvider, normalizeEnv, readEnv } from "./internal/envRecord.js";
 import { runtimeKeys } from "./internal/keys.js";
@@ -27,6 +28,17 @@ const TerminalSessionSchema = Schema.Struct({
 	variable: Schema.String,
 	id: Schema.String,
 	multiplexer: optionField(Schema.Struct({ name: Schema.Literals(["tmux", "screen"]), value: Schema.String })),
+});
+
+const AgentSessionSchema = Schema.Struct({
+	source: Schema.Literals(AGENT_SESSION_RULES.map(([source]) => source)),
+	variable: Schema.String,
+	id: Schema.String,
+});
+
+const AgentHostSchema = Schema.Struct({
+	name: Schema.String,
+	session: optionField(Schema.Struct({ variable: Schema.String, id: Schema.String })),
 });
 
 const CiRunSchema = Schema.Struct({
@@ -70,6 +82,49 @@ export interface TerminalSession {
 }
 
 /**
+ * Which agent host an {@link AgentSession} came from: `claude` (`CLAUDE_CODE_SESSION_ID`, Claude Code) or `copilot`
+ * (`COPILOT_AGENT_SESSION_ID`, GitHub Copilot CLI). Each is the agent family `RuntimeEnv.agent` reports for that host.
+ *
+ * @public
+ */
+export type AgentSessionSource = "claude" | "copilot";
+
+/**
+ * The agent session the process runs in: the id of the conversation whose agent started it, as the host exported it.
+ *
+ * @remarks
+ * Read only from the detected agent's own host variable, so `source` always equals `RuntimeEnv.agent`: a host
+ * started from another host's shell inherits that host's variable, and pairing the two would misattribute the run.
+ * It identifies the conversation, not the agent within it: Claude Code gives a subagent's shell the same environment
+ * as the main agent's.
+ *
+ * @public
+ */
+export interface AgentSession {
+	/** The host that exported the id: see {@link AgentSessionSource}. */
+	readonly source: AgentSessionSource;
+	/** The name of the environment variable that carried it, verbatim, e.g. `CLAUDE_CODE_SESSION_ID`. */
+	readonly variable: string;
+	/** That variable's raw value. */
+	readonly id: string;
+}
+
+/**
+ * One agent host whose markers are present in the environment, with the session id its own variable carries.
+ *
+ * @public
+ */
+export interface AgentHost {
+	/** The agent family, as `RuntimeEnv.agent` names it: `claude`, `copilot`, `codex`. */
+	readonly name: string;
+	/**
+	 * The session id this family's own host exported, with the variable's name, or `None` when the family exports
+	 * none (only `claude` and `copilot` do: see {@link AgentSessionSource}).
+	 */
+	readonly session: Option.Option<{ readonly variable: string; readonly id: string }>;
+}
+
+/**
  * The coordinates of the CI run the process is part of, each read raw from the provider's documented variable.
  *
  * @remarks
@@ -109,7 +164,8 @@ export interface TermProgram {
 }
 
 /**
- * A snapshot of who is running the program: the agent, the CI and its run, the terminal, and the session.
+ * A snapshot of who is running the program: the agent and its session, the CI and its run, the terminal, and the
+ * terminal session.
  *
  * @remarks
  * Each field is an `Option` in memory and `null` when absent on the wire, so the snapshot persists as plain JSON
@@ -147,6 +203,24 @@ export class RuntimeEnv extends Schema.Class<RuntimeEnv>("@effected/env/RuntimeE
 		Schema.withDecodingDefaultTypeKey(Effect.succeed(noTermProgram)),
 		Schema.withConstructorDefault(Effect.succeed(noTermProgram)),
 	),
+	/**
+	 * The agent session: see {@link AgentSession}. `None` when no agent is detected, or its host exported no session
+	 * id. Defaults to `None` in `make`.
+	 */
+	agentSession: addedOptionField(AgentSessionSchema),
+	/**
+	 * Every agent host whose markers are present: see {@link AgentHost}. The first entry is `agent`; the rest follow
+	 * the detection table's order. Empty when no agent is detected, when the key is absent on decode, and in `make`.
+	 *
+	 * @remarks
+	 * More than one entry means one agent host started another, and the environment does not record which one is
+	 * inner: each host overwrites its own variables and leaves every other host's in place, so `agent` is a guess
+	 * there (`AI_AGENT` wins, and only Claude Code sets it). `InnermostAgent` settles it from the process tree.
+	 */
+	agents: Schema.Array(AgentHostSchema).pipe(
+		Schema.withDecodingDefaultTypeKey(Effect.succeed([])),
+		Schema.withConstructorDefault(Effect.succeed([])),
+	),
 }) {
 	/**
 	 * The snapshot of an environment record, as a pure function: no `Config`, no `process`, no service.
@@ -160,8 +234,11 @@ export class RuntimeEnv extends Schema.Class<RuntimeEnv>("@effected/env/RuntimeE
 	 */
 	static fromRecord(env: Readonly<Record<string, string | undefined>>): RuntimeEnv {
 		const clean = normalizeEnv(env);
+		const agent = detectAgent(clean);
 		return RuntimeEnv.make({
-			agent: detectAgent(clean),
+			agent,
+			agentSession: detectAgentSession(clean, agent),
+			agents: detectAgents(clean).map((name) => ({ name, session: sessionOf(clean, name) })),
 			...detectCiState(clean),
 			terminal: detectOsc8(clean, false, false).terminal,
 			session: detectSession(clean),
@@ -198,6 +275,10 @@ export interface RuntimeEnvOverrides {
 	readonly ciRun?: Option.Option<CiRun>;
 	/** Replaces the raw `TERM_PROGRAM` pair. */
 	readonly termProgram?: TermProgram;
+	/** Replaces the detected agent session. Independent of `agent`: set both for a consistent snapshot. */
+	readonly agentSession?: Option.Option<AgentSession>;
+	/** Replaces the detected agent hosts. Independent of `agent`: set both for a consistent snapshot. */
+	readonly agents?: ReadonlyArray<AgentHost>;
 }
 
 /**

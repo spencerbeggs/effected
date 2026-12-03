@@ -13,7 +13,8 @@ versus in `@effected/cli-kit` or `@effected/kit`.
 
 `effect` is the only peer. **Never add an `@effected/*` or runtime
 dependency.** `@effected/workspaces` is a devDependency for the `SourceBoundary`
-purity test only.
+purity test only, and `@effected/memfs` one for the `InnermostAgent` `/proc`
+tests.
 
 - `src/` has no `process` reads, no `node:`, `@effect/platform*` or
   `@effected/*` imports, and no `console.*` or stdout writes.
@@ -27,7 +28,7 @@ purity test only.
 - One module per concept; `src/index.ts` is the only re-exporting module.
   Detectors live under `src/internal/` and are not exported.
 
-## The four oracles
+## The five oracles
 
 Never pin this package's own output as the oracle in a test.
 
@@ -40,6 +41,10 @@ Never pin this package's own output as the oracle in a test.
   (any case) on `CI`, `CONTINUOUS_INTEGRATION` or a provider marker means NOT CI,
   where std-env reads any non-empty value as set. `JENKINS_URL` detection matches
   std-env.
+- `InnermostAgent`'s process-table readers: Node's own `process.ppid`. The
+  reader the machine uses (`/proc` on Linux, `ps` elsewhere) must start the
+  walk there; the nesting fixtures are the measured Claude Code and Copilot CLI
+  environments, which carry both hosts' variables either way round.
 - `ShellExports`: real bash. Generated maps go through bash's own `printf %q` and
   through `format`, and bash **sources** the result (`quote`'s words are read back by
   bash 5 and bash 3.2 as `set --` arguments; the `posix` and `always` options are also read back by `/bin/sh` and dash); the exported values must equal
