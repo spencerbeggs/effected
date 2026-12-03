@@ -65,7 +65,14 @@ describe("effected action init", () => {
 			const { code, outText, errText, present, yml } = yield* cli(["--human"]);
 			assert.strictEqual(code, 0, errText);
 			assert.deepStrictEqual(present, PLANNED);
-			for (const file of PLANNED) assert.include(outText, `wrote ${file}`);
+			const out = outText.split("\n");
+			assert.strictEqual(out[0], "effected action init greet");
+			for (const file of PLANNED)
+				assert.isTrue(
+					out.some((line) => line.endsWith(` wrote  ${file}`)),
+					outText,
+				);
+			assert.isTrue(out.at(-1)?.endsWith(`wrote ${PLANNED.length} files`), outText);
 			assert.include(outText, "add dependencies: @effected/github-actions effect @effect/platform-node");
 			assert.include(outText, "add devDependencies: @effected/plugin");
 			assert.include(outText, "then run: effected action build");
@@ -110,7 +117,7 @@ describe("effected action init", () => {
 				"action.yml": "keep\n",
 			});
 			assert.strictEqual(code, 0, errText);
-			assert.include(outText, "replaced action.yml");
+			assert.match(outText, /^\S+ replaced {2}action\.yml$/m);
 			assert.include(yml, "runs:");
 		}),
 	);

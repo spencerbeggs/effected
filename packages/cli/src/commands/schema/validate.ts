@@ -2,14 +2,15 @@
 // reports it with where each finding sits, and maps the answer to an exit code. It never draws: `Started` here carries
 // the config's schema names, none of which is what is being validated.
 
-import { CliRuntime, Doc } from "@effected/cli-kit";
-import type { LocatedFinding } from "@effected/engine/schema";
+import { CliRuntime } from "@effected/cli-kit";
 import { SchemaValidate, ValidateReport } from "@effected/engine/schema";
-import { Console, Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { fromValidate } from "../../render/from/validate.js";
+import { emit, quietFlag, resolveOutput, verboseFlag } from "../output.js";
 import { ValidationFailedError } from "./errors.js";
 import type { SchemaCommandDeps } from "./execute.js";
-import { configFailures, resolveFormat, warnVersionMismatch } from "./execute.js";
+import { configFailures, warnVersionMismatch } from "./execute.js";
 import { configArgument, formatFlag, ignoreVersionMismatchFlag } from "./flags.js";
 
 /** The parsed flags and arguments of `validate`. */
@@ -18,30 +19,17 @@ export interface ValidateInput {
 	readonly schema: Option.Option<string>;
 	readonly config: Option.Option<string>;
 	readonly format: Option.Option<"human" | "json">;
+	readonly quiet: boolean;
+	readonly verbose: boolean;
 	readonly ignoreVersionMismatch: boolean;
 }
-
-const findingLine = (finding: LocatedFinding): string => {
-	const at = finding.location;
-	const where = at !== undefined ? `${at.file}:${at.line}:${at.column}: ` : "  ";
-	const keyword = finding.keyword !== undefined ? ` [${finding.keyword}]` : "";
-	return `${where}${finding.path === "" ? "(root)" : finding.path}: ${finding.message}${keyword}`;
-};
-
-const humanLines = (report: ValidateReport): ReadonlyArray<string> =>
-	report.valid
-		? [`valid ${report.payload} against ${report.source}`]
-		: [
-				...report.findings.map(findingLine),
-				`${report.findings.length} finding(s): ${report.payload} does not conform to ${report.$ref}`,
-			];
 
 /** Run one `validate`. */
 export const runValidate = Effect.fn("effected.schema.validate")(function* (
 	input: ValidateInput,
 	deps: SchemaCommandDeps,
 ) {
-	const format = yield* resolveFormat(input.format);
+	const output = yield* resolveOutput(input);
 	const report = yield* SchemaValidate.run(
 		{
 			payload: input.payload,
@@ -65,20 +53,11 @@ export const runValidate = Effect.fn("effected.schema.validate")(function* (
 			MissingSchemaRefError: (error) => Effect.fail(CliRuntime.reported(error, 64)),
 		}),
 	);
-	const lines = humanLines(report);
-	if (format === "json") {
-		yield* Console.log(JSON.stringify(Schema.encodeSync(ValidateReport.Json)(report)));
-		for (const line of lines) yield* Effect.logInfo(line);
-	} else {
-		yield* Doc.print([
-			Doc.lines(
-				lines.map((line, index) =>
-					Doc.text(line, report.valid ? "success" : index === lines.length - 1 ? "emphasis" : "error"),
-				),
-				{ wrap: false },
-			),
-		]);
-	}
+	// A validation is not a build: it writes no step summary.
+	yield* emit(fromValidate(report, { cwd: deps.cwd }), output, {
+		...(output.format === "json" ? { json: JSON.stringify(Schema.encodeSync(ValidateReport.Json)(report)) } : {}),
+		summary: false,
+	});
 	if (!report.valid) {
 		return yield* Effect.fail(
 			CliRuntime.reported(
@@ -106,6 +85,8 @@ export const makeValidateCommand = (deps: SchemaCommandDeps) =>
 			),
 			config: configArgument,
 			format: formatFlag,
+			quiet: quietFlag,
+			verbose: verboseFlag,
 			ignoreVersionMismatch: ignoreVersionMismatchFlag,
 		},
 		(input) => runValidate(input, deps),

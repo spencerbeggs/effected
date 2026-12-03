@@ -1,4 +1,4 @@
-import { ActionBuildResult } from "@effected/bundler";
+import { ActionBuildResult, GroupSize } from "@effected/bundler";
 import { Schema } from "effect";
 
 /**
@@ -16,4 +16,12 @@ export class ActionRunResult extends Schema.Class<ActionRunResult>("ActionRunRes
 	 * When validation stops the build before bundling, `build` has no entries and `success: false`.
 	 */
 	result: ActionBuildResult,
+	/** The package's name. */
+	package: Schema.optionalKey(Schema.String),
+	/** When the build started, as an ISO timestamp. */
+	at: Schema.optionalKey(Schema.String),
+	/** How long the run took, in milliseconds. */
+	wallMs: Schema.optionalKey(Schema.Number),
+	/** Each entry's bundle size in the package's last successful action build. Absent when there was none. */
+	previous: Schema.optionalKey(Schema.Array(GroupSize)),
 }) {}

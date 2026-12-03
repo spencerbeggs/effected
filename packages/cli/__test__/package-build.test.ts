@@ -14,6 +14,12 @@ import { environment } from "./schema/harness.js";
 const CWD = "/repo/packages/a";
 const CONFIG = `${CWD}/effected.toml`;
 const SUMMARY = "/summary.md";
+// The verdict, less its mark. The test clock does not move, so every build takes 0ms.
+const SUMMARY_LINE = "built in 0ms: 0 errors, 0 warnings, 0 suppressed";
+const FAILED_LINE = "failed in 0ms: 1 error, 1 warning, 1 suppressed";
+/** The verdict lines of a run's stdout, less their marks. */
+const verdicts = (lines: ReadonlyArray<string>) =>
+	lines.flatMap((line) => line.match(/(?:built|failed) in \d+ms: .*$/)?.[0] ?? []);
 
 const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 
@@ -120,7 +126,8 @@ describe("effected package build", () => {
 		Effect.gen(function* () {
 			const { code, out, errText, volume } = yield* cli([]);
 			assert.strictEqual(code, 0, errText);
-			assert.strictEqual(out.at(-1), "built @scope/a: 0 errors, 0 warnings, 0 suppressed");
+			assert.strictEqual(out[0], "effected package build @scope/a  2026-11-06T12:00:00.000Z");
+			assert.isTrue(out.at(-1)?.endsWith(SUMMARY_LINE), out.at(-1));
 			assert.isDefined(volume.text("/repo/.cache/effected/build.jsonl"));
 		}),
 	);
@@ -129,11 +136,11 @@ describe("effected package build", () => {
 		Effect.gen(function* () {
 			const { code, outText, errText } = yield* cli([], { diagnose: failing });
 			assert.strictEqual(code, 1);
-			const error = outText.indexOf("src/a.ts:3:7 ae-missing-release-tag no tag");
+			const error = outText.indexOf("error  src/a.ts:3:7  ae-missing-release-tag  no tag");
 			const warning = outText.indexOf("a warning");
 			assert.isAtLeast(error, 0, outText);
 			assert.isAbove(warning, error);
-			assert.include(outText, "built @scope/a: 1 errors, 1 warnings, 1 suppressed");
+			assert.isTrue(outText.endsWith(FAILED_LINE), outText);
 			assert.notInclude(outText, "hidden");
 			assert.include(errText, "1 error");
 		}),
@@ -297,7 +304,7 @@ describe("effected package build", () => {
 			assert.strictEqual(document.verdict, "failed");
 			assert.lengthOf(document.issues.errors, 1);
 			assert.strictEqual(document.report.package, "@scope/a");
-			assert.include(errText, "built @scope/a");
+			assert.include(errText, FAILED_LINE);
 		}),
 	);
 
@@ -306,7 +313,7 @@ describe("effected package build", () => {
 			const agent = yield* cli(["--agent"]);
 			assert.doesNotThrow(() => JSON.parse(agent.out.at(-1) as string));
 			const human = yield* cli(["--agent", "--format", "human"]);
-			assert.include(human.outText, "built @scope/a");
+			assert.isTrue(human.outText.endsWith(`[ok] ${SUMMARY_LINE}  dist/prod/issues.json`), human.outText);
 		}),
 	);
 
@@ -335,18 +342,6 @@ describe("effected package build", () => {
 		}),
 	);
 
-	it.effect("--verbose reaches the passes, and is off by default", () =>
-		Effect.gen(function* () {
-			const seen: Array<boolean | undefined> = [];
-			const buildTargetGroups: BuildTargetGroups = async ({ verbose }) => {
-				seen.push(verbose);
-			};
-			yield* cli([], { seams: { buildTargetGroups } });
-			yield* cli(["--verbose"], { seams: { buildTargetGroups } });
-			assert.deepStrictEqual(seen, [false, true]);
-		}),
-	);
-
 	it.effect("deps.ci reaches the build: it resolves an optimistic auto", () =>
 		Effect.gen(function* () {
 			const seen: Array<boolean> = [];
@@ -358,14 +353,12 @@ describe("effected package build", () => {
 		}),
 	);
 
-	it.effect("under CI the annotations follow the document on stdout", () =>
+	it.effect("under CI each diagnostic is an annotation on stdout, above the verdict", () =>
 		Effect.gen(function* () {
 			const { out } = yield* cli(["--ci"], { diagnose: failing });
-			const summary = out.findIndex((line) => line.includes("built @scope/a"));
-			const annotation = out.findIndex((line) => line.startsWith("::error "));
-			assert.isAtLeast(summary, 0);
-			assert.isAbove(annotation, summary);
-			assert.isTrue(out.some((line) => line.startsWith("::warning ")));
+			assert.include(out, `::error title=ae-missing-release-tag,file=${CWD}/src/a.ts,line=3,col=7::no tag`);
+			assert.include(out, "::warning::a warning");
+			assert.isTrue(out.at(-1)?.endsWith(FAILED_LINE), out.at(-1));
 		}),
 	);
 
@@ -392,7 +385,7 @@ describe("effected package build", () => {
 				diagnose: (collector) =>
 					collector.recordWarning("npm", { source: "tsdown", level: "warn", text: "bad\u001b[2Jtext" }),
 			});
-			assert.include(outText, "::warning title=@scope/a (npm)::bad[2Jtext");
+			assert.include(outText, "::warning::badtext");
 			assert.notInclude(outText, "\u001b");
 			assert.notInclude(errText, "\u001b");
 		}),
@@ -402,9 +395,9 @@ describe("effected package build", () => {
 		Effect.gen(function* () {
 			const { volume } = yield* cli([], { diagnose: failing, env: { GITHUB_STEP_SUMMARY: SUMMARY } });
 			const summary = volume.text(SUMMARY) ?? "";
-			assert.include(summary, "### effected package build");
-			assert.include(summary, "built @scope/a: 1 errors, 1 warnings, 1 suppressed");
-			assert.include(summary, "src/a.ts:3:7 ae-missing-release-tag no tag");
+			assert.include(summary, "### effected package build: @scope/a");
+			assert.include(summary, FAILED_LINE);
+			assert.include(summary, "error  src/a.ts:3:7  ae-missing-release-tag  no tag");
 		}),
 	);
 
@@ -414,13 +407,99 @@ describe("effected package build", () => {
 				diagnose: (collector) =>
 					collector.recordWarning("npm", { source: "tsdown", level: "warn", text: "bad\u001b[2Jtext" }),
 			});
-			assert.notInclude(outText, "\u001b[2J");
-			assert.include(outText, "built @scope/a");
+			assert.notInclude(outText, "\u001b");
+			assert.include(outText, "warn  badtext");
+		}),
+	);
+
+	it.effect("--quiet prints issues and the verdict only", () =>
+		Effect.gen(function* () {
+			const { out } = yield* cli(["--quiet"], { diagnose: failing });
+			assert.lengthOf(out, 4);
+			assert.deepStrictEqual(out.slice(0, 3), [
+				"error  src/a.ts:3:7  ae-missing-release-tag  no tag",
+				"1 other warning",
+				"first error: src/a.ts:3:7  ae-missing-release-tag  no tag",
+			]);
+			assert.isTrue(out[3]?.endsWith(FAILED_LINE));
+		}),
+	);
+
+	it.effect("--verbose prints the config and files blocks and lists suppressed", () =>
+		Effect.gen(function* () {
+			const { out } = yield* cli(["--verbose"], {
+				seed: { ...workspace, [CONFIG]: "[package.build]\n" },
+				diagnose: (collector) => {
+					// The CLI has no dependency on the bundler, so its `EmittedFile` class is out of reach here.
+					// @effect-diagnostics-next-line schemaClassObjectLiteral:off
+					collector.recordEmitted("npm", "js", { path: "index.js", bytes: 2048, gzip: 512 });
+					failing(collector);
+				},
+			});
+			const at = (line: string) => out.indexOf(line);
+			assert.isAtLeast(at("config"), 0, out.join("\n"));
+			assert.strictEqual(out[at("config") + 1], "  package  effected.toml");
+			assert.strictEqual(out[at("npm files") + 1], "  js  index.js  2.0 kB  gzip 512 B");
+			assert.strictEqual(out[at("suppressed (1)") + 1], "  api-extractor  hidden");
+		}),
+	);
+
+	it.effect("--quiet --verbose exits 64 before the build runs", () =>
+		Effect.gen(function* () {
+			let builds = 0;
+			const { code, out, errText } = yield* cli(["--quiet", "--verbose"], {
+				seams: {
+					buildTargetGroups: async () => {
+						builds++;
+					},
+				},
+			});
+			assert.strictEqual(code, 64);
+			assert.strictEqual(builds, 0);
+			assert.deepStrictEqual(out, []);
+			assert.include(errText, "--quiet and --verbose cannot be used together");
+		}),
+	);
+
+	it.effect("--format json --verbose leaves stdout one parseable document", () =>
+		Effect.gen(function* () {
+			const { out, errText } = yield* cli(["--format", "json", "--verbose"], { diagnose: failing });
+			assert.lengthOf(out, 1);
+			assert.doesNotThrow(() => JSON.parse(out[0] as string));
+			assert.include(errText, "suppressed (1)");
+		}),
+	);
+
+	it.effect("--format json --quiet leaves stdout one parseable document, with the quiet report on stderr", () =>
+		Effect.gen(function* () {
+			const { out, errText } = yield* cli(["--format", "json", "--quiet"], { diagnose: failing });
+			assert.lengthOf(out, 1);
+			assert.doesNotThrow(() => JSON.parse(out[0] as string));
+			assert.include(errText, "no tag");
+			assert.notInclude(errText, "suppressed (1)");
+		}),
+	);
+
+	it.effect("a crash before any pass prints the header, the failure and the verdict, and exits 1", () =>
+		Effect.gen(function* () {
+			const { code, out } = yield* cli([], {
+				seams: {
+					buildTargetGroups: async () => {
+						throw new Error("tsdown exploded");
+					},
+				},
+			});
+			assert.strictEqual(code, 1);
+			assert.strictEqual(out[0], "effected package build @scope/a  2026-11-06T12:00:00.000Z");
+			assert.deepStrictEqual(
+				out.slice(-2).map((line) => line.replace(/^\S+ /, "")),
+				["tsdown exploded", "failed in 0ms: 0 errors, 0 warnings, 0 suppressed"],
+			);
+			assert.isTrue(out.at(-2)?.startsWith("Failed: "));
 		}),
 	);
 });
 
-const SUMMARY_LINE = "built @scope/a: 0 errors, 0 warnings, 0 suppressed";
 const LOCKS = "/repo/.cache/effected/locks";
 
 /** Polls `done` across scheduler turns, which also lets a seam's promise settle; fails if it never holds. */
@@ -472,7 +551,7 @@ const watching = (
 		const err = lines(TestConsole.errorLines);
 		let outCount = 0;
 		const countOut = Effect.map(out, (all) => {
-			outCount = all.filter((line) => line.startsWith("built @scope/a:")).length;
+			outCount = verdicts(all).length;
 			return outCount;
 		});
 		/** Waits until stdout carries `n` build summaries. */
@@ -499,10 +578,7 @@ describe("effected package build --watch", () => {
 			yield* builds(1);
 			yield* change("src/index.ts");
 			yield* builds(2);
-			assert.deepStrictEqual(
-				(yield* out).filter((line) => line.startsWith("built ")),
-				[SUMMARY_LINE, SUMMARY_LINE],
-			);
+			assert.deepStrictEqual(verdicts(yield* out), [SUMMARY_LINE, SUMMARY_LINE]);
 			assert.include(yield* err, "rebuilding: src/index.ts");
 			yield* Fiber.interrupt(fiber);
 		}),
@@ -521,8 +597,7 @@ describe("effected package build --watch", () => {
 			assert.include((yield* err).join("\n"), "1 error");
 			yield* change("src/index.ts");
 			yield* builds(2);
-			const summaries = (yield* out).filter((line) => line.startsWith("built "));
-			assert.deepStrictEqual(summaries, ["built @scope/a: 1 errors, 1 warnings, 1 suppressed", SUMMARY_LINE]);
+			assert.deepStrictEqual(verdicts(yield* out), [FAILED_LINE, SUMMARY_LINE]);
 			assert.isUndefined(fiber.pollUnsafe(), "the watch is still running");
 			yield* Fiber.interrupt(fiber);
 		}),

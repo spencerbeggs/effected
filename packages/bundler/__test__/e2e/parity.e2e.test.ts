@@ -71,7 +71,6 @@ describe.skipIf(process.env.EFFECTED_PARITY !== "1")("parity with the previous b
 							config: config.package.build,
 							bundle: config.package.bundle,
 							noExe: true,
-							verbose: false,
 							plugins: [],
 							ci: false,
 						});

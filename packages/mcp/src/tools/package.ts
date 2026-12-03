@@ -125,7 +125,7 @@ export const makePackageHandlers = (options: PackageToolOptions, lane: Exclusive
 					if (params.cwd !== undefined) yield* inside(root, "cwd", params.cwd);
 					return yield* lane.run(
 						BuildRun.run(
-							{ noExe: params.noExe ?? false, verbose: false },
+							{ noExe: params.noExe ?? false },
 							{
 								cwd: params.cwd !== undefined ? path.resolve(root, params.cwd) : cwd,
 								ci: options.ci ?? false,

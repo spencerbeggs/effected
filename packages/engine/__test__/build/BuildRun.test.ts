@@ -1,7 +1,14 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import type { BundlerSeams } from "@effected/bundler";
-import { BuildReport, EffectedConfigError, TargetGroupReport, flattenIssues, serializeIssues } from "@effected/bundler";
+import {
+	BuildReport,
+	EffectedConfigError,
+	EmittedFile,
+	TargetGroupReport,
+	flattenIssues,
+	serializeIssues,
+} from "@effected/bundler";
 import { JournalWatcher } from "@effected/jsonl";
 import type { MemoryFileSystemHandle, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
@@ -48,7 +55,7 @@ const seamsFor = (handle: MemoryFileSystemHandle, overrides: Partial<BundlerSeam
 
 const run = (handle: MemoryFileSystemHandle, deps: Partial<BuildRunDeps> = {}) =>
 	BuildRun.run(
-		{ noExe: false, verbose: false },
+		{ noExe: false },
 		{ cwd: CWD, ci: false, journalWatcher: idleWatcher, seams: seamsFor(handle), ...deps },
 	).pipe(Effect.provide(handle.layer));
 
@@ -372,26 +379,126 @@ describe("BuildRun.run", () => {
 		}),
 	);
 
-	it.effect("reports Started, each pass with its group, then Done", () =>
+	/** One js pass of two files and one dts pass for the `npm` group, played through the tracker as the real passes do. */
+	const playPasses: NonNullable<BundlerSeams["buildTargetGroups"]> = async ({ collector, tracker }) => {
+		if (collector === undefined || tracker === undefined) throw new Error("no collector or tracker was passed");
+		await Effect.runPromise(tracker.start("npm", "js"));
+		collector.recordEmitted("npm", "js", EmittedFile.make({ path: "index.js", bytes: 61_000, gzip: 18_400 }));
+		collector.recordPassTiming("npm", "js", 412);
+		await Effect.runPromise(tracker.start("npm", "dts"));
+		collector.recordEmitted("npm", "dts", EmittedFile.make({ path: "index.d.ts", bytes: 23_200, gzip: 6_100 }));
+		collector.recordPassTiming("npm", "dts", 1900);
+		await Effect.runPromise(tracker.done("npm"));
+	};
+	const SIZES = [{ group: "npm", bytes: 84_200, gzip: 24_500 }];
+	const tagOf = (event: BuildProgress) => ("pass" in event ? `${event._tag} ${event.group} ${event.pass}` : event._tag);
+
+	it.effect("forwards Planned, PassStarted and PassDone before Done, in the bundler's order", () =>
 		Effect.gen(function* () {
 			const handle = yield* volume();
 			const events: BuildProgress[] = [];
 			yield* run(handle, {
 				onProgress: (event) => Effect.sync(() => events.push(event)),
+				seams: seamsFor(handle, { buildTargetGroups: playPasses }),
+			});
+
+			assert.deepStrictEqual(events.map(tagOf), [
+				"Started",
+				"Planned",
+				"PassStarted npm js",
+				"PassStarted npm dts",
+				"PassDone npm js",
+				"PassDone npm dts",
+				// The default config runs the meta pass, whose group is the empty string.
+				"PassStarted  meta",
+				"PassDone  meta",
+				"Done",
+			]);
+			const [started] = events;
+			assert.isTrue(started?._tag === "Started" && started.package === "@scope/a");
+		}),
+	);
+
+	it.effect("a crashed build still forwards the passes that finished and returns verdict failed", () =>
+		Effect.gen(function* () {
+			const handle = yield* volume();
+			const events: BuildProgress[] = [];
+			const result = yield* run(handle, {
+				onProgress: (event) => Effect.sync(() => events.push(event)),
 				seams: seamsFor(handle, {
-					buildTargetGroups: async ({ collector }) => {
-						collector?.recordPassTiming("npm", "js", 1);
-						collector?.recordPassTiming("npm", "dts", 1);
+					buildTargetGroups: async (options) => {
+						await Effect.runPromise(options.tracker?.start("npm", "js") ?? Effect.void);
+						options.tracker?.fail("npm", "js");
+						throw new Error("tsdown exploded");
 					},
 				}),
 			});
 
-			assert.deepStrictEqual(
-				events.map((event) => (event._tag === "PassDone" ? `PassDone ${event.group} ${event.pass}` : event._tag)),
-				["Started", "PassDone npm js", "PassDone npm dts", "Done"],
-			);
-			const [started] = events;
-			assert.isTrue(started?._tag === "Started" && started.package === "@scope/a");
+			assert.strictEqual(result.verdict, "failed");
+			const done = events.find((event) => event._tag === "PassDone");
+			assert.isTrue(done?._tag === "PassDone" && done.ok === false);
+			assert.strictEqual(events.at(-1)?._tag, "Done");
+		}),
+	);
+
+	it.effect("an onProgress that fails does not fail the run", () =>
+		Effect.gen(function* () {
+			const handle = yield* volume();
+			const result = yield* run(handle, {
+				onProgress: () => Effect.die("boom"),
+				seams: seamsFor(handle, { buildTargetGroups: playPasses }),
+			});
+			assert.strictEqual(result.verdict, "ok");
+		}),
+	);
+
+	it.effect("the journal line carries this build's sizes per group, the meta pass left out", () =>
+		Effect.gen(function* () {
+			const handle = yield* volume();
+			yield* run(handle, { seams: seamsFor(handle, { buildTargetGroups: playPasses }) });
+			assert.deepStrictEqual(linesOf(handle, BUILD_JOURNAL)[0].data.sizes, SIZES);
+		}),
+	);
+
+	it.effect("the first build of a package has no previous, and the next one carries the first one's sizes", () =>
+		Effect.gen(function* () {
+			const handle = yield* volume();
+			const first = yield* run(handle, { seams: seamsFor(handle, { buildTargetGroups: playPasses }) });
+			assert.isUndefined(first.previous);
+			// A second build that emits nothing: its previous is still what the first one recorded.
+			const second = yield* run(handle);
+			assert.deepStrictEqual(second.previous, SIZES);
+		}),
+	);
+
+	it.effect("a failed build is not the next build's previous", () =>
+		Effect.gen(function* () {
+			const handle = yield* volume();
+			yield* run(handle, { seams: seamsFor(handle, { buildTargetGroups: playPasses }) });
+			yield* run(handle, {
+				seams: seamsFor(handle, {
+					buildTargetGroups: async () => {
+						throw new Error("tsdown exploded");
+					},
+				}),
+			});
+			const third = yield* run(handle);
+			assert.deepStrictEqual(third.previous, SIZES);
+		}),
+	);
+
+	it.effect("the result carries the wall time and the configured formats, bundled and external lists", () =>
+		Effect.gen(function* () {
+			const handle = yield* volume({
+				...workspace,
+				[`${CWD}/effected.toml`]:
+					'[package.build]\nformat = ["esm", "cjs"]\nexternals = ["effect"]\nbundle = ["yaml-engine"]\n',
+			});
+			const result = yield* run(handle);
+			assert.strictEqual(result.wallMs, 0);
+			assert.deepStrictEqual(result.config.formats, ["esm", "cjs"]);
+			assert.deepStrictEqual(result.config.external, ["effect"]);
+			assert.deepStrictEqual(result.config.bundled, ["yaml-engine"]);
 		}),
 	);
 
@@ -446,7 +553,7 @@ describe("BuildRun.run", () => {
 			yield* fs.writeFileString(path.join(dir, "package.json"), JSON.stringify({ name: "real" }));
 
 			const result = yield* BuildRun.run(
-				{ noExe: false, verbose: false },
+				{ noExe: false },
 				{
 					cwd: dir,
 					ci: false,

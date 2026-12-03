@@ -6,7 +6,7 @@ The authority for every key is `PackageBuildConfig` (the `[package.build]` table
 
 | Construct | Where it lives | Reach for it when |
 | --- | --- | --- |
-| `effected package build [--format=human\|json] [--no-exe] [--verbose]` | `@effected/plugin` bin | building one package from its own directory |
+| `effected package build [--format=human\|json] [--no-exe] [--quiet\|--verbose]` | `@effected/plugin` bin | building one package from its own directory |
 | `package_build` MCP tool (`cwd?`, `noExe?`) | `effected-mcp` | an agent building without a shell; same result as data, builds serialized |
 | `"build": "effected package build"` + turbo `build` with `dependsOn: ["types:check"]` | the package's `package.json` and `turbo.json` | the normal route: turbo holds the typecheck gate and the cache |
 | `[package.build]` | `effected.toml` | formats, externals and bundling, `copy`, `plugins`, `overrides`, `looseFiles`, `exe`, `manifest` |

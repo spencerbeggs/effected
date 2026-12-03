@@ -26,13 +26,25 @@ cpSync(JSONC, cwd, {
 });
 symlinkSync(join(JSONC, "node_modules"), join(cwd, "node_modules"));
 
-const effected = (args: ReadonlyArray<string>, directory = cwd) =>
-	spawnSync(process.execPath, ["--import", TSX, BIN, "package", "build", ...args], {
-		cwd: directory,
-		encoding: "utf8",
-		env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" },
-		timeout: 170_000,
-	});
+const HOOK = resolve(import.meta.dirname, "../fixtures/record-resolved.mjs");
+const INK_OR_REACT = /\/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?(?:ink|react|react-reconciler)\//;
+/** The Ink and React modules a run resolved, from the log the recorder preload wrote. */
+const inkLoaded = (log: string) =>
+	readFileSync(log, "utf8")
+		.split("\n")
+		.filter((url) => INK_OR_REACT.test(url));
+
+const effected = (args: ReadonlyArray<string>, directory = cwd, env: Record<string, string> = {}) =>
+	spawnSync(
+		process.execPath,
+		["--import", TSX, ...(env.RESOLVED_LOG !== undefined ? ["--import", HOOK] : []), BIN, "package", "build", ...args],
+		{
+			cwd: directory,
+			encoding: "utf8",
+			env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env },
+			timeout: 170_000,
+		},
+	);
 
 /** What a watched run has written so far, and how to end it. */
 interface Watched {
@@ -89,9 +101,13 @@ const until = async (done: () => boolean, ms: number, context: () => string) => 
 const SETTLE_MS = 3_000;
 
 describe("the built effected bin", () => {
-	it("builds a real package: exit 0, issues.json present, one document on stdout", { timeout: 180_000 }, () => {
-		const { status, stdout, stderr } = effected(["--agent", "--no-exe"]);
+	it("builds a real package: exit 0, issues.json present, one document on stdout, no Ink", { timeout: 180_000 }, () => {
+		const log = join(scratch, "build-resolved.log");
+		writeFileSync(log, "");
+		const { status, stdout, stderr } = effected(["--agent", "--no-exe"], cwd, { RESOLVED_LOG: log });
 		assert.strictEqual(status, 0, stderr);
+		assert.include(readFileSync(log, "utf8"), "/bundler/", "the recorder saw the build");
+		assert.deepStrictEqual(inkLoaded(log), [], "a run nobody watches loads neither Ink nor React");
 		const issues = JSON.parse(readFileSync(join(cwd, "dist/prod/issues.json"), "utf8")) as {
 			readonly buildOk: boolean;
 			readonly package: string;

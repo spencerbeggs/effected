@@ -122,14 +122,17 @@ paths above make them location-independent:
 
 ## What each run reports
 
-A clean `check` from `packages/tool` prints the tool's own documents, its
-slice, and the merged file with where its entries came from:
+A clean `check` from `packages/tool` counts the tool's own documents and its
+two catalog documents, then gives the verdict:
 
 ```text
-unchanged …/public/schemas/1.0/tool.json [rules semantic]
-unchanged catalog slice …/public/schemas/catalogs/tool.json (1 entries)
-unchanged catalog …/public/schemas/catalog.json (2 entries from 2 slice(s))
+schemas  (1 unchanged)
+catalog  (2 unchanged)
+✓ current in 12ms: 1 unchanged
 ```
+
+A `slice` or `merged` row that is not unchanged shows its entries (`1 entry`,
+`2 entries from 2 slices`), its outcome and its path.
 
 `--format=json` carries the same as `catalog: { slice, merged }`, where
 `merged.slices` names every slice file that contributed.
@@ -155,8 +158,9 @@ unchanged catalog …/public/schemas/catalog.json (2 entries from 2 slice(s))
 
 ## When the merge is blocked
 
-`CATALOG BLOCKED <path>` (exit `1`, in both `build` and `check`) lists
-each problem under it:
+A blocked merge (exit `1`, in both `build` and `check`) shows the `merged`
+row of the `catalog` group as `blocked`, lists each problem as an `error`
+line and ends `✗ catalog blocked in …`:
 
 - **A url advertised by two slices.** Usually a rename leftover or a
   schema moved between packages without deleting the old slice entry.

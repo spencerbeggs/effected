@@ -5,10 +5,11 @@
 import type {
 	BuildIssues,
 	BuildReport,
+	BundlerProgress,
 	BundlerSeams,
 	ConfigValidationError,
 	EffectedConfigError,
-	PassReport,
+	GroupSize,
 	PluginLoadError,
 	ResolvedEffectedConfig,
 } from "@effected/bundler";
@@ -65,18 +66,18 @@ export class NotAPackageError extends Schema.TaggedError<NotAPackageError>()("No
 export interface BuildRunInput {
 	/** Skips the SEA compile. */
 	readonly noExe: boolean;
-	/** Measures gzip sizes for the report. */
-	readonly verbose: boolean;
+	/** Turns on rolldown's plugin-timings check, for a profiling session. Off when omitted. */
+	readonly pluginTimings?: boolean;
 }
 
 /**
- * Progress through one build.
+ * Progress through one build, as it happens.
  *
  * @remarks
- * `PassDone` is read from the report once the bundler returns, so a front end gets them together rather than as
- * each pass ends. A crashed build reports the passes it recorded before the crash. `Waiting` comes at most once, before
- * the build starts, when another build of the same package holds its lock; `holder` is absent when the lock file
- * could not be read.
+ * `Waiting` comes at most once, before the build starts, when another build of the same package holds its lock;
+ * `holder` is absent when the lock file could not be read. `Started` follows, then the bundler's own events as each
+ * happens: `Planned` once, naming the passes of each group, and one `PassStarted` and `PassDone` per group and pass.
+ * A crashed build reports the passes it reached. `Done` is last. A failure or a defect in the callback is dropped.
  *
  * @public
  */
@@ -87,7 +88,7 @@ export type BuildProgress =
 			readonly lockPath: string;
 			readonly holder: Option.Option<BuildLockHolder>;
 	  }
-	| { readonly _tag: "PassDone"; readonly pass: PassReport["id"]; readonly group: string }
+	| BundlerProgress
 	| { readonly _tag: "Done"; readonly issues: BuildIssues };
 
 /**
@@ -226,7 +227,11 @@ export class BuildRun {
 	> = Effect.fn("BuildRun.run")(function* (input: BuildRunInput, deps: BuildRunDeps) {
 		const pathService = yield* Path.Path;
 		const cwd = pathService.resolve(deps.cwd);
-		const { onProgress } = deps;
+		// A front end's drawing must never end a build.
+		const emit = (event: BuildProgress): Effect.Effect<void> =>
+			deps.onProgress === undefined
+				? Effect.void
+				: Effect.asVoid(Effect.exit(Effect.suspend(() => deps.onProgress?.(event) ?? Effect.void)));
 
 		const packageName = yield* readPackageName(cwd);
 		const discovery = WorkspaceDiscovery.layer({ cwd }).pipe(Layer.provide(WorkspaceRoot.layer));
@@ -239,19 +244,18 @@ export class BuildRun {
 			...(deps.importModule !== undefined ? { importModule: deps.importModule } : {}),
 		});
 		const lockPath = buildLockPath(pathService, root, packageName);
-		const { outcome, issues } = yield* Effect.scoped(
+		const { outcome, issues, previous, wallMs } = yield* Effect.scoped(
 			Effect.gen(function* () {
-				yield* acquireBuildLock(lockPath, cwd, deps.lock, (holder) =>
-					onProgress !== undefined ? onProgress({ _tag: "Waiting", lockPath, holder }) : Effect.void,
-				);
-				yield* onProgress?.({ _tag: "Started", package: packageName, config: resolved }) ?? Effect.void;
+				yield* acquireBuildLock(lockPath, cwd, deps.lock, (holder) => emit({ _tag: "Waiting", lockPath, holder }));
+				yield* emit({ _tag: "Started", package: packageName, config: resolved });
 				const startedAt = DateTime.toEpochMillis(yield* DateTime.now);
 				const outcome: BuildOutcome = yield* Bundler.build({
 					cwd,
 					config: build,
 					bundle,
 					noExe: input.noExe,
-					verbose: input.verbose,
+					...(input.pluginTimings === true ? { pluginTimings: true } : {}),
+					onProgress: emit,
 					plugins,
 					ci: deps.ci,
 					...(deps.seams !== undefined ? { seams: deps.seams } : {}),
@@ -272,21 +276,25 @@ export class BuildRun {
 					),
 				);
 
-				if (onProgress !== undefined) {
-					for (const group of outcome.report.targetGroups) {
-						for (const pass of group.passes) {
-							yield* onProgress({ _tag: "PassDone", pass: pass.id, group: group.id });
-						}
-					}
-				}
-
 				const issues = yield* readIssues(outcome, packageName, startedAt);
 				const journals = Layer.mergeAll(BuildJournal.layerAt(root), IssueJournal.layerAt(root)).pipe(
 					Layer.provide(deps.journalWatcher ?? NodeJournalWatcher.layer),
 				);
-				yield* BuildJournal.record(issues, cwd).pipe(Effect.provide(journals));
-				yield* onProgress?.({ _tag: "Done", issues }) ?? Effect.void;
-				return { outcome, issues };
+				// Each group's output, the meta pass left out: what the next build compares its own against.
+				const sizes: ReadonlyArray<GroupSize> = outcome.report.targetGroups.map((group) => {
+					const files = group.passes.flatMap((pass) => pass.files);
+					return {
+						group: group.id,
+						bytes: files.reduce((sum, file) => sum + file.bytes, 0),
+						gzip: files.reduce((sum, file) => sum + (file.gzip ?? 0), 0),
+					};
+				});
+				// Read before this build's own line is appended.
+				const previous = yield* BuildJournal.previous(packageName, "build").pipe(Effect.provide(journals));
+				yield* BuildJournal.record(issues, cwd, sizes).pipe(Effect.provide(journals));
+				const wallMs = DateTime.toEpochMillis(yield* DateTime.now) - startedAt;
+				yield* emit({ _tag: "Done", issues });
+				return { outcome, issues, previous, wallMs };
 			}),
 		);
 
@@ -295,7 +303,14 @@ export class BuildRun {
 			verdict: !issues.buildOk || issues.errors.length > 0 ? "failed" : "ok",
 			issues,
 			report: outcome.report,
-			config: { sources: resolved.sources },
+			config: {
+				sources: resolved.sources,
+				formats: build.format,
+				bundled: build.bundle,
+				external: build.externals,
+			},
+			wallMs,
+			...(Option.isSome(previous) ? { previous: previous.value } : {}),
 		});
 	});
 }

@@ -276,6 +276,7 @@ describe("SchemaRun.run", () => {
 			);
 			const [started, checked, , first, second] = events;
 			assert.deepStrictEqual(started?._tag === "Started" ? started.names : [], ["app", "other"]);
+			assert.match(started?._tag === "Started" ? (started.configPath ?? "") : "", /schemastore\.config\.[a-z]+$/);
 			assert.isFalse(started !== undefined && "versionMismatch" in started);
 			assert.deepStrictEqual(checked, {
 				_tag: "SchemaChecked",
@@ -480,11 +481,10 @@ describe("SchemaRun.run", () => {
 			const fs = yield* FileSystem.FileSystem;
 			const result = yield* SchemaRun.run(input(), deps(configOf(Changed)));
 			assert.isFalse(yield* fs.exists("/summary.md"));
-			// The control: the sink is live, and the report renders the fenced diff.
-			assert.isTrue(yield* StepSummary.append(Report.markdown(result.report)));
-			const summary = yield* fs.readFileString("/summary.md");
-			assert.include(summary, "### effected schema check");
-			assert.include(summary, "```diff");
+			assert.isDefined(result.report.schemas[0]?.diff, "the run found a change to report");
+			// The control: the sink is live.
+			assert.isTrue(yield* StepSummary.append("### a summary\n"));
+			assert.strictEqual(yield* fs.readFileString("/summary.md"), "### a summary\n");
 		}).pipe(
 			Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { GITHUB_STEP_SUMMARY: "/summary.md" } }))),
 			Effect.provide(volume({ ...seedConfig, [DOC_PATH]: emitted(Fixture) })),

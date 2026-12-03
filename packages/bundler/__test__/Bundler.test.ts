@@ -94,7 +94,6 @@ const harness = (input: {
 		config: decodeConfig({ meta: false, ...input.config }),
 		bundle: undefined,
 		noExe: false,
-		verbose: false,
 		plugins: [],
 		ci: false,
 		...input.options,

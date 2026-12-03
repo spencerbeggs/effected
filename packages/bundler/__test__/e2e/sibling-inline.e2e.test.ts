@@ -45,7 +45,6 @@ const build = (cwd: string) =>
 			config: config.package.build,
 			bundle: config.package.bundle,
 			noExe: true,
-			verbose: false,
 			plugins: [],
 			ci: false,
 		});

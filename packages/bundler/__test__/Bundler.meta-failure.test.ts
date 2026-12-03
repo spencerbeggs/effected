@@ -24,7 +24,6 @@ describe("a crash inside the meta pass", () => {
 					config: Schema.decodeUnknownSync(PackageBuildConfig)({}),
 					bundle: undefined,
 					noExe: true,
-					verbose: false,
 					plugins: [],
 					ci: false,
 					// The real meta pass and the real issues writer, over an API Extractor that crashes.

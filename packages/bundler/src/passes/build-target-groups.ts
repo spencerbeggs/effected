@@ -15,6 +15,7 @@ import { emitManifest } from "../manifest/emit-manifest.js";
 import type { DualExports, ExeRewrite } from "../manifest/transform.js";
 import type { BuildCollector, PassKind } from "../report/collector.js";
 import { buildMetricsPlugin } from "../report/metrics-plugin.js";
+import type { PassTracking } from "../report/progress.js";
 import { EmittedFile } from "../report/schema.js";
 import { createTimer } from "../report/timer.js";
 import { createTsdownLogger } from "../report/tsdown-logger.js";
@@ -195,8 +196,10 @@ export interface BuildTargetGroupsOptions {
 	readonly onPass?: ((pass: PassKind) => void) | undefined;
 	/** When set, muzzle tsdown (silent + customLogger) and capture metrics/timing into this collector. */
 	readonly collector?: BuildCollector | undefined;
-	/** Compute gzip sizes for emitted files (verbose render). Forwarded to the metrics plugin. */
-	readonly verbose?: boolean | undefined;
+	/** Turns on rolldown's plugin-timings check, for a profiling session. */
+	readonly pluginTimings?: boolean | undefined;
+	/** Told when a pass starts for a group, when it fails, and when a group's passes are all done. */
+	readonly tracker?: PassTracking | undefined;
 	/**
 	 * Emit a per-module (`unbundle: true`) declaration tree into `dist/prod/<id>/declarations/` per
 	 * group, in addition to the bundled dts in `pkg/`. API Extractor's diagnostics-run input for the
@@ -318,7 +321,8 @@ export const buildTargetGroups: (
 	};
 
 	const collector = options.collector;
-	const verbose = options.verbose ?? false;
+	const pluginTimings = options.pluginTimings ?? false;
+	const tracker = options.tracker;
 
 	// Build a partial config that muzzles tsdown and records into the collector for one pass.
 	// Returns {} when there is no collector, preserving the raw-tsdown path.
@@ -326,20 +330,21 @@ export const buildTargetGroups: (
 		collector === undefined ? {} : { logLevel: "silent", customLogger: createTsdownLogger(collector, groupId) };
 
 	const metricsPlugins = (groupId: string, pass: PassKind, suppressMixedExports = false): Plugin[] =>
-		collector === undefined ? [] : [buildMetricsPlugin(collector, groupId, pass, verbose, suppressMixedExports)];
+		collector === undefined ? [] : [buildMetricsPlugin(collector, groupId, pass, suppressMixedExports)];
 
 	// PLUGIN_TIMINGS is rolldown's plugin-performance diagnostic. The builder's own always-on
 	// plugins (savvy:emit-manifest, metrics) trip it on virtually every build, so in normal runs
-	// it is unactionable noise; verbose keeps it available for profiling sessions.
-	const timingChecks = { checks: { pluginTimings: verbose } };
+	// it is unactionable noise; `pluginTimings` keeps it available for profiling sessions.
+	const timingChecks = { checks: { pluginTimings } };
 
 	// Run a build pass under a timer, recording elapsed into the collector.
 	const timed = <E, R>(groupId: string, pass: PassKind, run: Effect.Effect<unknown, E, R>): Effect.Effect<void, E, R> =>
 		Effect.suspend(() => {
 			options.onPass?.(pass);
 			const timer = createTimer();
-			return run.pipe(
+			return Effect.andThen(tracker?.start(groupId, pass) ?? Effect.void, run).pipe(
 				Effect.asVoid,
+				Effect.onError(() => Effect.sync(() => tracker?.fail(groupId, pass))),
 				Effect.ensuring(
 					Effect.sync(() => {
 						if (collector !== undefined) collector.recordPassTiming(groupId, pass, timer.elapsed());
@@ -793,5 +798,6 @@ export const buildTargetGroups: (
 		// "./<outName>" (transformExports) — this is what makes that path resolve on disk. Runs for
 		// every group, every build path (dev/prod, front door AND self-hosting escape hatches).
 		if (ambient.length > 0) yield* copyAmbientDts({ ambient, srcCwd: options.cwd, outDir: groupOutDir });
+		yield* tracker?.done(group.id) ?? Effect.void;
 	}
 });

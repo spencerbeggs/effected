@@ -43,7 +43,6 @@ const program = Effect.gen(function* () {
     config: config.package.build,
     bundle: config.package.bundle,
     noExe: false,
-    verbose: false,
     plugins: [],
     ci: Boolean(process.env.CI),
   });

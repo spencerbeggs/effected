@@ -1,12 +1,9 @@
-// The live progress view: its frames through `CliUiTest.live`, then the whole command on the production path, where
-// `CliEnv` decides from the terminal facts and the environment whether anything draws.
+// The schema commands under the live view, on the production path, where `CliEnv` decides from the terminal facts and
+// the environment whether anything draws. The frame itself is `__test__/render/LiveView.test.ts`'s.
 import { assert, describe, it } from "@effect/vitest";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
-import { SchemaReport } from "@effected/engine/schema";
 import { MemoryFileSystem } from "@effected/memfs";
-import { DriftPolicy } from "@effected/schemastore";
 import { Cause, ConfigProvider, Console, Effect, Exit, Runtime } from "effect";
-import { liveProgress } from "../../src/commands/schema/LiveProgress.js";
 import { run } from "../../src/main.js";
 import type { Ttys } from "./harness.js";
 import {
@@ -20,20 +17,6 @@ import {
 	emitted,
 	environment,
 } from "./harness.js";
-
-const report = (name: string, outcome: SchemaReport["outcome"]) =>
-	SchemaReport.make({
-		$id: `https://example.com/${name}.json`,
-		path: `/repo/${name}.json`,
-		name,
-		change: outcome === "unchanged" ? "none" : "annotations",
-		rules: DriftPolicy.presets.semantic,
-		action: outcome === "drift" ? "bump" : "write",
-		verdict: outcome === "drift" ? "drift" : "write",
-		outcome,
-		frozen: [],
-		findings: [],
-	});
 
 const deps = depsFor(basicConfig());
 const staleSeed = { [CONFIG_PATH]: "", [BASIC_PATH]: emitted(Wider, BASIC_ID) };
@@ -67,71 +50,22 @@ const session = (
 	}).pipe(Effect.scoped);
 
 describe("the live progress view", () => {
-	it.effect("a human on a terminal gets one row per schema, each turning into its verdict", () =>
-		Effect.gen(function* () {
-			const view = yield* CliUiTest.live({ ...liveProgress, columns: 80 });
-			yield* view.publish({ _tag: "Started", names: ["alpha", "beta", "gamma"] });
-			yield* view.advance("80 millis");
-			const started = yield* view.transcript;
-			for (const name of ["alpha", "beta", "gamma"]) assert.include(started, name);
-			assert.include(started, "checking");
-			assert.notInclude(started, "drift");
-
-			yield* view.publish({
-				_tag: "SchemaChecked",
-				name: "alpha",
-				change: "none",
-				action: "write",
-				verdict: "write",
-				blocked: false,
-			});
-			yield* view.publish({
-				_tag: "SchemaChecked",
-				name: "beta",
-				change: "contract",
-				action: "bump",
-				verdict: "drift",
-				blocked: false,
-			});
-			yield* view.advance("80 millis");
-			const checked = yield* view.transcript;
-			assert.match(checked, /alpha.*clean/);
-			assert.match(checked, /beta.*drift/);
-			assert.match(checked, /gamma.*checking/);
-
-			yield* view.publish({
-				_tag: "SchemaChecked",
-				name: "gamma",
-				change: "created",
-				action: "write",
-				verdict: "write",
-				blocked: true,
-			});
-			yield* view.publish({ _tag: "SchemaDone", report: report("alpha", "held") });
-			yield* view.publish({ _tag: "SchemaDone", report: report("beta", "drift") });
-			yield* view.publish({ _tag: "SchemaDone", report: report("gamma", "gate-failed") });
-			yield* view.publish({ _tag: "Ended" });
-			yield* view.end;
-			const settled = yield* view.transcript;
-			assert.match(settled, /alpha.*held/);
-			assert.match(settled, /beta.*drift/);
-			assert.match(settled, /gamma.*gate failed/);
-			assert.notMatch(
-				settled
-					.split("\n")
-					.filter((line) => line.includes("alpha"))
-					.at(-1) ?? "",
-				/clean/,
-			);
-		}).pipe(Effect.scoped),
-	);
-
 	it.effect("the whole command draws one row and exits as it would without the view", () =>
 		Effect.gen(function* () {
 			const result = yield* session(["schema", "check"], { TERM: "xterm-256color" }, TERMINAL, deps, freshSeed);
 			assert.strictEqual(result.code, 1);
 			assert.strictEqual(result.mounts, 1);
 			assert.match(result.transcript, /basic.*would write/);
+		}),
+	);
+
+	it.effect("the settled frame is the report's rows, which the report below it does not repeat", () =>
+		Effect.gen(function* () {
+			const result = yield* session(["schema", "check"], { TERM: "xterm-256color" }, TERMINAL, deps, freshSeed);
+			const rows = result.transcript.split("\n").filter((line) => /basic.*would write/.test(line));
+			assert.match(rows.at(-1) ?? "", /^ {2}✗ basic {2}1\.0 {2}created {2}would write {2}schemas\/basic-1\.0\.json$/);
+			assert.notMatch(result.stdout, /basic.*would write/, "the report below the frame has no rows");
+			assert.match(result.stdout, /stale in \d+ms: 1 would write/);
 		}),
 	);
 
@@ -158,7 +92,7 @@ describe("the live progress view", () => {
 				),
 			);
 			assert.isNotEmpty(logged);
-			assert.include(logged.join("\n"), `@@ ${BASIC_PATH} @@`);
+			assert.include(logged.join("\n"), "schemas/basic-1.0.json");
 			assert.match(atFirstLog[0] ?? "", /basic.*would write/, "the view had settled before the report began");
 		}).pipe(Effect.scoped),
 	);
@@ -191,7 +125,7 @@ describe("the live progress view", () => {
 			);
 			assert.strictEqual(result.code, 1);
 			assert.strictEqual(result.mounts, 0);
-			assert.include(result.stdout, `@@ ${BASIC_PATH} @@`);
+			assert.include(result.stdout, "schemas/basic-1.0.json");
 			assert.notInclude(result.stdout, ANSI);
 		}),
 	);
@@ -209,7 +143,7 @@ describe("the live progress view", () => {
 				TERM: "xterm-256color",
 				NO_COLOR: "1",
 			});
-			assert.include(result.stdout, `@@ ${BASIC_PATH} @@`);
+			assert.include(result.stdout, "schemas/basic-1.0.json");
 			assert.notInclude(result.stdout, ANSI);
 			assert.notInclude(result.stderr, ANSI);
 		}),
@@ -219,7 +153,7 @@ describe("the live progress view", () => {
 		Effect.gen(function* () {
 			const result = yield* session(["schema", "check", "--on-drift=warn"], { TERM: "dumb" });
 			assert.strictEqual(result.mounts, 0);
-			assert.include(result.stdout, `@@ ${BASIC_PATH} @@`);
+			assert.include(result.stdout, "schemas/basic-1.0.json");
 			assert.notInclude(result.stdout, ANSI);
 		}),
 	);

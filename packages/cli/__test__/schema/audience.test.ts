@@ -72,7 +72,8 @@ describe("effected schema by audience", () => {
 			assert.strictEqual(result.code, 1);
 			assert.strictEqual(result.mounts, 0);
 			assert.deepStrictEqual(result.reads, noReads);
-			assert.include(result.stdout, `@@ ${BASIC_PATH} @@`);
+			assert.include(result.stdout, "::group::diff schemas/basic-1.0.json");
+			assert.include(result.stdout, "@@ schemas/basic-1.0.json @@");
 			assert.throws(() => JSON.parse(result.stdout));
 			const summary = result.volume.text("/summary.md") ?? "";
 			assert.include(summary, "### effected schema check");
@@ -87,7 +88,8 @@ describe("effected schema by audience", () => {
 				FORCE_COLOR: "3",
 			});
 			assert.strictEqual(result.mounts, 0);
-			assert.include(result.stdout, `@@ ${BASIC_PATH} @@`);
+			assert.match(result.stdout, /basic .*drift .*schemas\/basic-1\.0\.json/);
+			assert.notInclude(result.stdout, "✗", "an agent reads ASCII");
 			assert.notInclude(result.stdout, ANSI);
 		}),
 	);
@@ -124,7 +126,7 @@ describe("effected schema by audience", () => {
 			);
 			assert.isTrue(Exit.isSuccess(exit), String(exit));
 			assert.strictEqual(yield* ui.mounts, 0);
-			assert.include(yield* ui.stdout, "valid /repo/payload.json");
+			assert.include(yield* ui.stdout, "valid: conforms to schemas/basic-1.0.json");
 		}).pipe(Effect.scoped),
 	);
 });

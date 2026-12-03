@@ -642,6 +642,9 @@ importers:
       '@effected/env':
         specifier: workspace:*
         version: link:../env
+      '@effected/github-commands':
+        specifier: workspace:*
+        version: link:../github-commands
       '@effected/glob':
         specifier: workspace:*
         version: link:../glob

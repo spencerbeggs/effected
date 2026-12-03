@@ -29,13 +29,25 @@ const unvalidated = join(scratch, "no-action-yml");
 cpSync(cwd, unvalidated, { recursive: true });
 rmSync(join(unvalidated, "action.yml"));
 
+const HOOK = resolve(import.meta.dirname, "../fixtures/record-resolved.mjs");
+const INK_OR_REACT = /\/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?(?:ink|react|react-reconciler)\//;
+/** The Ink and React modules a run resolved, from the log the recorder preload wrote. */
+const inkLoaded = (log: string) =>
+	readFileSync(log, "utf8")
+		.split("\n")
+		.filter((url) => INK_OR_REACT.test(url));
+
 const effected = (args: ReadonlyArray<string>, directory = cwd, env: Record<string, string> = {}) =>
-	spawnSync(process.execPath, ["--import", TSX, BIN, "action", "build", ...args], {
-		cwd: directory,
-		encoding: "utf8",
-		env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env },
-		timeout: 110_000,
-	});
+	spawnSync(
+		process.execPath,
+		["--import", TSX, ...(env.RESOLVED_LOG !== undefined ? ["--import", HOOK] : []), BIN, "action", "build", ...args],
+		{
+			cwd: directory,
+			encoding: "utf8",
+			env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env },
+			timeout: 110_000,
+		},
+	);
 
 /** What a watched run has written so far, and how to end it. */
 interface Watched {
@@ -93,10 +105,15 @@ const SETTLE_MS = 3_000;
 
 describe("the built effected bin", () => {
 	it("action build --no-persist builds a real action into dist/main.js", { timeout: 120_000 }, () => {
-		const { status, stdout, stderr } = effected(["--human", "--no-persist"]);
+		const log = join(scratch, "build-resolved.log");
+		writeFileSync(log, "");
+		const { status, stdout, stderr } = effected(["--human", "--no-persist"], cwd, { RESOLVED_LOG: log });
 		assert.strictEqual(status, 0, stderr);
-		assert.match(stdout, /✓ main: \d+ B \(\d+ms\) → dist\/main\.js/);
-		assert.match(stdout, /built 1 entries in \d+ms/);
+		assert.include(readFileSync(log, "utf8"), "/bundler/", "the recorder saw the build");
+		assert.deepStrictEqual(inkLoaded(log), [], "a person in a pipe loads neither Ink nor React");
+		assert.match(stdout, /action {2}main \d+ms {2}\d+ B {2}gzip \d+ B/);
+		assert.match(stdout, /^warn {2}action\.yml {2}ACTION_YML_NO_BRANDING {2}/m);
+		assert.match(stdout, /built 1 entry in \d+ms: 0 errors, 1 warning/);
 		assert.isTrue(existsSync(join(cwd, "dist/main.js")));
 		assert.strictEqual(readFileSync(join(cwd, "dist/package.json"), "utf8"), '{ "type": "module" }');
 		assert.isFalse(existsSync(join(cwd, ".github")), "--no-persist copied nothing");

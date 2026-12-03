@@ -38,6 +38,7 @@
 		"@effected/cli-kit": "workspace:*",
 		"@effected/engine": "workspace:*",
 		"@effected/env": "workspace:*",
+		"@effected/github-commands": "workspace:*",
 		"@effected/glob": "workspace:*",
 		"@effected/kit": "workspace:*",
 		"@effected/walker": "workspace:*",

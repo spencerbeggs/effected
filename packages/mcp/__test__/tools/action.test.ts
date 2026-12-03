@@ -220,7 +220,8 @@ describe("action_build", () => {
 				assert.strictEqual(result.structuredContent?.verdict, "ok");
 				assert.isFalse(result.structuredContent?.result?.persisted);
 				assert.include(readdirSync(join(cwd, "dist")), "main.js");
-				assert.sameMembers(readdirSync(cwd), ["action.yml", "dist", "effected.toml", "package.json", "src"]);
+				// `.cache` holds the build journal's line for this build.
+				assert.sameMembers(readdirSync(cwd), [".cache", "action.yml", "dist", "effected.toml", "package.json", "src"]);
 			}),
 		),
 	);

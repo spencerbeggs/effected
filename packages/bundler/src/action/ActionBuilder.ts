@@ -1,6 +1,7 @@
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import type { ActionConfig } from "../config/ActionConfig.js";
+import { safely } from "../report/progress.js";
 import { ActionBundle, BuildResult } from "./ActionBundle.js";
 import { ActionCheck, DriftEntry } from "./ActionCheck.js";
 import type {
@@ -15,6 +16,7 @@ import { CheckUnavailable, NoOutput } from "./ActionErrors.js";
 import { ActionValidation, ValidationResult } from "./ActionValidation.js";
 import { PersistLocal } from "./PersistLocal.js";
 import { PersistTarget } from "./PersistTarget.js";
+import type { ActionProgress } from "./progress.js";
 
 /**
  * Validation stopped an action build, before bundling or on a bundle's size afterwards.
@@ -101,6 +103,8 @@ export interface ActionBuilderOptions {
 	readonly validate: boolean;
 	/** Whether to copy the build locally. `persistLocal.enabled = false` turns that off too. */
 	readonly persist: boolean;
+	/** Told what will run, and of each step and entry as it starts and ends. A failure or a defect in it is dropped. */
+	readonly onProgress?: ((event: ActionProgress) => Effect.Effect<void>) | undefined;
 	/** Whether this run is under CI, which is what an unset `validation.strict` follows. */
 	readonly ci: boolean;
 	/** Whether to compare a fresh build against the committed one and write nothing. Needs persisting to be available. */
@@ -119,6 +123,8 @@ export class ActionBuildResult extends Schema.Class<ActionBuildResult>("ActionBu
 	build: BuildResult,
 	/** Whether the build was copied to the local action directory. */
 	persisted: Schema.Boolean,
+	/** Where it was copied, relative to the package directory. Present only when `persisted`. */
+	persistedTo: Schema.optionalKey(Schema.String),
 	/** What differs from the committed build. Present only under check, and empty when nothing does. */
 	drift: Schema.optionalKey(Schema.Array(DriftEntry)),
 }) {}
@@ -178,15 +184,26 @@ export class ActionBuilder {
 		}
 		if (!target.keepDist && !options.persist && !check) return yield* new NoOutput({ reason: "persist-off" });
 
+		const emit = safely(options.onProgress);
+		const persists = !check && options.persist && config.persistLocal.enabled;
+		yield* emit({
+			_tag: "Planned",
+			steps: [
+				...(options.validate ? (["validate"] as const) : []),
+				...(check ? (["check"] as const) : persists ? (["persist"] as const) : []),
+			],
+		});
+		if (options.validate) yield* emit({ _tag: "StepStarted", step: "validate" });
 		const before = options.validate
 			? yield* ActionValidation.validate(config, cwd, { ci: options.ci, base: target.base })
 			: ActionValidation.resultOf([], [], false);
+		if (options.validate) yield* emit({ _tag: "StepDone", step: "validate", ok: before.valid });
 		if (!before.valid) return yield* failValidation(before);
 
 		const stage = !target.keepDist || check;
 		const outDir = stage ? target.stagingDir : path.join(yield* realCwd(cwd), "dist");
 		const bundleAndPersist = Effect.gen(function* () {
-			const build = yield* ActionBundle.build(config, { cwd, clean: true, outDir });
+			const build = yield* ActionBundle.build(config, { cwd, clean: true, outDir, onProgress: options.onProgress });
 			if (!build.success) {
 				return yield* new BuildFailed({
 					message: build.error ?? "One or more entries failed to build",
@@ -210,6 +227,7 @@ export class ActionBuilder {
 			if (!validation.valid) return yield* failValidation(validation, build);
 
 			if (check) {
+				yield* emit({ _tag: "StepStarted", step: "check" });
 				const actionYml = path.join(cwd, "action.yml");
 				const stagedActionYml = (yield* fs.exists(actionYml)) ? Option.some(actionYml) : Option.none<string>();
 				const drift = [
@@ -230,6 +248,7 @@ export class ActionBuilder {
 							})
 						: []),
 				];
+				yield* emit({ _tag: "StepDone", step: "check", ok: drift.length === 0 });
 				if (drift.length > 0) {
 					return yield* new CheckFailed({
 						message: `${drift.length} file${drift.length === 1 ? "" : "s"} differ from the committed build`,
@@ -242,7 +261,15 @@ export class ActionBuilder {
 			}
 
 			const persisted = options.persist && config.persistLocal.enabled;
-			if (persisted) yield* PersistLocal.persist(target, { cwd, distDir: outDir });
+			if (persisted) {
+				yield* emit({ _tag: "StepStarted", step: "persist" });
+				yield* PersistLocal.persist(target, { cwd, distDir: outDir }).pipe(
+					Effect.tapError(() => emit({ _tag: "StepDone", step: "persist", ok: false })),
+				);
+				const persistedTo = path.relative(yield* realCwd(cwd), target.outputPath);
+				yield* emit({ _tag: "StepDone", step: "persist", ok: true, detail: persistedTo });
+				return ActionBuildResult.make({ validation, build, persisted, persistedTo });
+			}
 
 			return ActionBuildResult.make({ validation, build, persisted });
 		});

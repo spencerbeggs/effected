@@ -113,27 +113,54 @@ exists on disk but never regenerates:
   (`needs a version bump → suggest 1.3`, or `is refused by its rules`), then
   the ways out: bump the marked versions in the config, change the schema's
   drift rules, or re-run with `--allow=<kind>` or `--force`.
-- `warn` — write anyway, exit `0`, one warning per drifting schema on
-  stderr. This is the posture for an automated dependency-bump workflow,
+- `warn` — write anyway, exit `0`, one `warn` line per drifting schema in
+  the report. This is the posture for an automated dependency-bump workflow,
   where the bump should land and the summary should shout.
 
 ## Reading the report
 
-One line per schema, each ending `[rules <label>]` — the preset's name
-(`[rules semantic]`) or the rules spelled out (`[rules annotations added
-write, changed write, removed refuse; contract bump]`). The suffix is left off
-when a flag replaced every schema's rules, since the summary names the
-override once.
+The report is a `schemas` group with one row per schema, a `catalog` group,
+the issue lines, a `first error:` line, the hints and one verdict line:
 
-- `written (contract) <path>` / `unchanged <path>` — a build that wrote.
-- `would write (annotations) <path>` — `check`: a build would touch the file.
-- `DRIFT contract at 1.2, needs a version bump → suggest 1.3 — <path>` — the
-  rules call for a bump.
-- `DRIFT contract, refused by its rules — <path>` — the rules refuse it, or
-  ask for a bump the schema has no pinned label to take.
-- `held (drift elsewhere) <path>` / `held (gate failed elsewhere) <path>` —
-  this schema was clean, but a sibling refused the run, so nothing was (or,
-  under `check`, would be) written. Fix the sibling.
+```text
+schemas
+  ✗ basic  1.0  contract  drift  schemas/basic-1.0.json  needs a version bump, suggest 1.1
+error  schemas/basic-1.0.json  basic: contract change at 1.0, needs a version bump, suggest 1.1
+first error: schemas/basic-1.0.json  basic: contract change at 1.0, needs a version bump, suggest 1.1
+bump the version, or pass --allow=contract
+✗ drift in 12ms: 1 drift
+```
+
+A row is the schema's name, its version, the change, the outcome, the
+document's path relative to the working directory and, for a `drift` or a
+`gate failed` row, the reason. Unchanged rows are counted in the group's
+title, `schemas  (3 unchanged)`. The outcomes:
+
+- `written` / `unchanged` — a build that wrote.
+- `would write` — `check`: a build would touch the file.
+- `drift`, with `needs a version bump, suggest 1.3` — the rules call for a
+  bump.
+- `drift`, with `refused by its rules` — the rules refuse it, or ask for a
+  bump the schema has no pinned label to take.
+- `held` — this schema was clean, but a sibling refused the run, so nothing
+  was (or, under `check`, would be) written. Fix the sibling.
+- `gate failed`, with the count of blocking findings — each finding is an
+  issue line below.
+
+The `catalog` group has a `slice` row, a `merged` row and one `orphaned` row
+per document nothing claims. A hint names the way out: `bump the version, or
+pass --allow=contract`, `run: effected schema build`, `delete each orphaned
+output by hand` or `fix the catalog slices named above`. The verdict is
+`✓ built 2 schemas in …`, `✓ current in …`, `✗ drift in …`, `✗ stale in …`,
+`✗ gate failed in …` or `✗ catalog blocked in …`, followed by the count of
+each outcome.
+
+`--quiet` prints the issue lines, the `first error:` line, the hints and the
+verdict. `--verbose` adds a `config` block (the drift override and
+`on-drift`), a `rules` block with each schema's rules as a preset's name
+(`semantic`) or spelled out (`annotations added write, changed write, removed
+refuse; contract bump`) beside its frozen versions, and each changed
+document's whole diff.
 
 `check` reports exactly what `build` would do under the same flags and exits
 under the same conditions — including `held`. It is one predicate over one
@@ -141,12 +168,13 @@ walk, not a second code path, which is why it can stand in for a drift test.
 
 ### Which keywords changed
 
-Under each `written`, `would write` and `DRIFT` line the report lists up to
-ten keyword-level changes, then `… N more keyword change(s)`:
+A `<name> changes` block lists up to ten keyword-level changes of a changed
+document, then `… N more keyword changes`. It prints under `--verbose`, and a
+CI log shows it at every level:
 
 ```text
-DRIFT annotations at 1.0, refused by its rules — schemas/tool-1.0.json [rules annotations added write, changed write, removed refuse; contract bump]
-  removed description (annotation) at /properties/name/description
+tool changes
+  removed  description  annotation  /properties/name/description
 ```
 
 The list is `DocumentDiff.changes(existing, next)` from the library, run by

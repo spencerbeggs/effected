@@ -36,6 +36,9 @@ The `[action]` tables of `effected.toml` configure the build: `entries`, `build`
   `[action.build] importCheck = false` turns that off. `importCheck = false` in a worker's own
   `[action.entries.workers.<name>]` table exempts that worker alone.
 - **A validation error, a failed entry or `--check` drift exits 1.**
+- **`--quiet` prints the errors and the verdict line; `--verbose` adds the files, the resolved config and every
+  warning.** Passing both exits 64. `action init` takes the same two flags. Gate on the exit code or the
+  `--format json` document, never on the report's text.
 
 ## Persisting the build
 

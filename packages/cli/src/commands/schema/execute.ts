@@ -2,20 +2,19 @@
 // verdict into the exit-code contract. What the engine deliberately leaves to a front end lives here: the warnings, the
 // step summary and every exit code. Process globals arrive through `SchemaCommandDeps`, so nothing here reads them.
 
-import type { InlineInput } from "@effected/cli-kit";
-import { CliInteractive, CliRuntime, Doc } from "@effected/cli-kit";
+import { CliRuntime } from "@effected/cli-kit";
 import type {
 	ConfigNotFoundError,
-	RunReport,
 	SchemaProgress,
 	SchemaRunDeps,
 	SchemaRunResult,
 	VersionMismatch,
 } from "@effected/engine/schema";
-import { ConfigLoadError, ConfigLoader, Report, SchemaRun, StepSummary } from "@effected/engine/schema";
-import { Audience } from "@effected/env";
-import { Console, Effect, Option } from "effect";
-import { DiffDoc } from "../../render/DiffDoc.js";
+import { ConfigLoadError, ConfigLoader, Report, SchemaRun } from "@effected/engine/schema";
+import { DateTime, Effect, Option } from "effect";
+import { fromSchemaRun, initialSchema, reduceSchema } from "../../render/from/schema.js";
+import { runLive } from "../live.js";
+import { emit, resolveOutput } from "../output.js";
 import { CatalogMergeError, DriftError, GateError, NoConfigError, StaleError } from "./errors.js";
 
 /**
@@ -34,12 +33,10 @@ export interface ExecuteInput {
 	readonly onDrift: Option.Option<"error" | "warn">;
 	readonly force: boolean;
 	readonly format: Option.Option<"human" | "json">;
+	readonly quiet: boolean;
+	readonly verbose: boolean;
 	readonly ignoreVersionMismatch: boolean;
 }
-
-/** `--format` as given, else what the audience reads: JSON for an agent, human text for a person and for CI. */
-export const resolveFormat = (format: Option.Option<"human" | "json">) =>
-	Effect.map(Audience, (audience) => Option.getOrElse(format, () => (audience.kind === "agent" ? "json" : "human")));
 
 /** Warned before the walk, because an error from the walk does not carry the mismatch. */
 export const warnVersionMismatch = (mismatch: VersionMismatch): Effect.Effect<void> =>
@@ -66,53 +63,6 @@ export const configFailures = (usage: string, config: Option.Option<string>) => 
 			return yield* Effect.fail(CliRuntime.reported(new ConfigLoadError({ path: error.path, reason: first }), 2));
 		}),
 });
-
-// The report's lines come from the engine as text, so the paint reads their leading words.
-const LINE_TOKENS: ReadonlyArray<readonly [string, "error" | "warning" | "success" | "muted"]> = [
-	["DRIFT", "error"],
-	["GATE FAILED", "error"],
-	["CATALOG BLOCKED", "error"],
-	["would write", "warning"],
-	["orphaned", "warning"],
-	["written", "success"],
-	["unchanged", "muted"],
-	["held", "muted"],
-];
-
-const paintedLine = (line: string): InlineInput => {
-	const token = LINE_TOKENS.find(([prefix]) => line.startsWith(prefix))?.[1];
-	return token === undefined ? Doc.text(line) : Doc.text(line, token);
-};
-
-/**
- * The human report: the outcome lines, each changed document's diff, then the summary, which `Report.human` writes
- * last and which stays at the bottom where a person's eye lands. `Doc.text` is data to every renderer, so a path or a
- * diff line cannot repaint the terminal.
- */
-const humanDocument = (report: RunReport) => {
-	const lines = Report.human(report);
-	const outcomes = lines.slice(0, -1);
-	const summary = lines.slice(-1);
-	return Doc.section(undefined, [
-		...(outcomes.length > 0 ? [Doc.lines(outcomes.map(paintedLine), { wrap: false })] : []),
-		...report.schemas.flatMap((schema) =>
-			schema.diff !== undefined ? [DiffDoc.render(schema.path, schema.diff)] : [],
-		),
-		Doc.lines(summary.map(paintedLine), { wrap: false }),
-	]);
-};
-
-// stdout is the report and nothing else; every line meant for a person watching stderr goes through the logger.
-const emit = (report: RunReport, format: "human" | "json", versionMismatch: VersionMismatch | undefined) =>
-	Effect.gen(function* () {
-		if (format === "json") {
-			yield* Console.log(Report.json(report, versionMismatch));
-			for (const line of Report.human(report)) yield* Effect.logInfo(line);
-		} else {
-			yield* Doc.print([humanDocument(report)]);
-		}
-		for (const line of Report.warnings(report)) yield* Effect.logWarning(line);
-	});
 
 const failOnVerdict = (result: SchemaRunResult) => {
 	const { report, verdict } = result;
@@ -163,9 +113,9 @@ const failOnVerdict = (result: SchemaRunResult) => {
  * Run one `build` or `check`.
  *
  * @remarks
- * The live view is for a person watching, so it needs human output and an interactive run, which `CliInteractive` only
- * ever answers `true` for a human audience with terminals. That module, and Ink and React with it, is imported only
- * then: an agent, CI or piped run never loads them. The report is emitted first and the failure follows, so a run that
+ * The live view is for a person watching a terminal, at any level but quiet, which is what the resolved output's
+ * `live` says. That module, and Ink and React with it, is imported only then: an agent, CI or piped run never loads
+ * them. The report is emitted first and the failure follows, so a run that
  * fails has still said why.
  */
 export const execute = Effect.fn("effected.schema.execute")(function* (
@@ -173,8 +123,8 @@ export const execute = Effect.fn("effected.schema.execute")(function* (
 	input: ExecuteInput,
 	deps: SchemaCommandDeps,
 ) {
-	const format = yield* resolveFormat(input.format);
-	const interactive = yield* CliInteractive;
+	const output = yield* resolveOutput(input);
+	const started = yield* DateTime.now;
 
 	const announce = (event: SchemaProgress): Effect.Effect<void> =>
 		Effect.gen(function* () {
@@ -201,14 +151,18 @@ export const execute = Effect.fn("effected.schema.execute")(function* (
 			{ ...deps, onProgress: (event) => Effect.andThen(announce(event), onProgress(event)) },
 		);
 
-	const result = yield* (
-		format === "human" && interactive
-			? Effect.flatMap(
-					Effect.promise(() => import("./LiveProgress.js")),
-					({ withLiveProgress }) => withLiveProgress(walk),
-				)
-			: walk(() => Effect.void)
-	).pipe(
+	const startedAt = DateTime.formatIso(started);
+	const result = yield* runLive(output.live, {
+		// The config's path is known only once it has loaded, so the header names what was asked for until `Started`.
+		initial: initialSchema(
+			mode,
+			Option.getOrElse(input.config, () => ""),
+			deps.cwd,
+		),
+		reduce: (view, event: SchemaProgress) => reduceSchema(view, event, deps.cwd),
+		walk,
+		settle: (answer) => fromSchemaRun(answer, { cwd: deps.cwd, startedAt }),
+	}).pipe(
 		Effect.catchTags({
 			...configFailures(`${mode} lib/schemastore.config.ts`, input.config),
 			ConflictingFlagsError: (error) => Effect.fail(CliRuntime.reported(error, 64)),
@@ -220,8 +174,12 @@ export const execute = Effect.fn("effected.schema.execute")(function* (
 		}),
 	);
 
-	yield* emit(result.report, format, result.versionMismatch);
-	// Here and not in the engine: a read-only `schema_check` over MCP inside an Actions step must not write the summary.
-	yield* StepSummary.append(Report.markdown(result.report));
+	const wallMs = DateTime.toEpochMillis(yield* DateTime.now) - DateTime.toEpochMillis(started);
+	// The summary is written by `emit`, here and not in the engine: a read-only `schema_check` over MCP inside an
+	// Actions step must not write it.
+	yield* emit(fromSchemaRun({ ...result, wallMs }, { cwd: deps.cwd, startedAt }), output, {
+		...(output.format === "json" ? { json: Report.json(result.report, result.versionMismatch) } : {}),
+		rows: !output.live,
+	});
 	yield* failOnVerdict(result);
 });

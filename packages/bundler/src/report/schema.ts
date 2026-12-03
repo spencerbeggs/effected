@@ -30,7 +30,7 @@ export class DiagnosticEntry extends Schema.Class<DiagnosticEntry>("DiagnosticEn
 }) {}
 
 /**
- * One emitted output file with its in-memory byte size (gzip only when --verbose).
+ * One emitted output file with its in-memory byte size and its gzip size.
  *
  * @public
  */
@@ -49,6 +49,8 @@ export class PassReport extends Schema.Class<PassReport>("PassReport")({
 	id: Schema.Literals(["js", "dts", "loose", "exe", "meta"]),
 	files: Schema.Array(EmittedFile),
 	ms: Schema.Number,
+	/** `false` when the pass did not finish; absent when it did. */
+	ok: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 /** @public */
@@ -67,4 +69,6 @@ export class TargetGroupReport extends Schema.Class<TargetGroupReport>("TargetGr
 export class BuildReport extends Schema.Class<BuildReport>("BuildReport")({
 	package: Schema.String,
 	targetGroups: Schema.Array(TargetGroupReport),
+	/** The meta pass, which runs once for every group. Absent when the build ran none. */
+	meta: Schema.optionalKey(PassReport),
 }) {}

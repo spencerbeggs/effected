@@ -22,7 +22,7 @@ function callOnLog(plugin: { onLog?: unknown }, level: string, log: unknown): un
 describe("buildMetricsPlugin", () => {
 	it("onLog records and returns false to suppress the leak", () => {
 		const c = new BuildCollector();
-		const plugin = buildMetricsPlugin(c, "npm", "js", false);
+		const plugin = buildMetricsPlugin(c, "npm", "js");
 		const result = callOnLog(plugin, "warn", { message: "boom", code: "X" });
 		assert.strictEqual(result, false);
 		const [report] = c.snapshot("@x/p");
@@ -33,7 +33,7 @@ describe("buildMetricsPlugin", () => {
 	it("onLog drops @tsdown/css SOURCEMAP_BROKEN noise without recording it", () => {
 		const c = new BuildCollector();
 		c.registerGroup("npm", ["index"]);
-		const plugin = buildMetricsPlugin(c, "npm", "js", false);
+		const plugin = buildMetricsPlugin(c, "npm", "js");
 		// Both @tsdown/css and its :collect sibling emit this benign, unfixable warning.
 		for (const cssPlugin of ["@tsdown/css", "@tsdown/css:collect"]) {
 			const result = callOnLog(plugin, "warn", {
@@ -51,7 +51,7 @@ describe("buildMetricsPlugin", () => {
 
 	it("onLog still records SOURCEMAP_BROKEN from non-css plugins", () => {
 		const c = new BuildCollector();
-		const plugin = buildMetricsPlugin(c, "npm", "js", false);
+		const plugin = buildMetricsPlugin(c, "npm", "js");
 		const result = callOnLog(plugin, "warn", { message: "real map issue", code: "SOURCEMAP_BROKEN", plugin: "other" });
 		assert.strictEqual(result, false);
 		const [report] = c.snapshot("@x/p");
@@ -60,7 +60,7 @@ describe("buildMetricsPlugin", () => {
 
 	it("routes MIXED_EXPORTS to the suppressed bucket when the pass carries cjsDefaultInterop", () => {
 		const c = new BuildCollector();
-		const plugin = buildMetricsPlugin(c, "npm", "js", false, true);
+		const plugin = buildMetricsPlugin(c, "npm", "js", true);
 		const result = callOnLog(plugin, "warn", { message: "mixed", code: "MIXED_EXPORTS", id: "/src/a.ts" });
 		assert.strictEqual(result, false);
 		const group = c.snapshot("@x/p")[0]?.targetGroups[0];
@@ -74,7 +74,7 @@ describe("buildMetricsPlugin", () => {
 	it("keeps MIXED_EXPORTS a real warning on a pass without cjsDefaultInterop", () => {
 		const c = new BuildCollector();
 		// The flag defaults to false: an esm-only pass has no interop footer, so the warning stands.
-		const plugin = buildMetricsPlugin(c, "npm", "js", false);
+		const plugin = buildMetricsPlugin(c, "npm", "js");
 		assert.strictEqual(callOnLog(plugin, "warn", { message: "mixed", code: "MIXED_EXPORTS" }), false);
 		const group = c.snapshot("@x/p")[0]?.targetGroups[0];
 		assert.strictEqual(group?.warnings.length, 1);
@@ -83,7 +83,7 @@ describe("buildMetricsPlugin", () => {
 
 	it("onLog records an error and does not suppress it (returns undefined)", () => {
 		const c = new BuildCollector();
-		const plugin = buildMetricsPlugin(c, "npm", "js", false);
+		const plugin = buildMetricsPlugin(c, "npm", "js");
 		const result = callOnLog(plugin, "error", { message: "hard-fail", code: "E" });
 		// Errors must not be swallowed: rolldown's default error reporting still fires.
 		assert.isUndefined(result);
@@ -95,24 +95,16 @@ describe("buildMetricsPlugin", () => {
 		assert.strictEqual(callOnLog(plugin, "warn", { message: "soft", code: "W" }), false);
 	});
 
-	it("records emitted files with byte sizes (no gzip when not verbose)", () => {
+	it("every emitted file has a byte size and a gzip size without any flag", () => {
 		const c = new BuildCollector();
-		const plugin = buildMetricsPlugin(c, "npm", "js", false);
+		const plugin = buildMetricsPlugin(c, "npm", "js");
 		callWriteBundle(plugin, bundle);
 		const [report] = c.snapshot("@x/p");
 		const js = report?.targetGroups[0]?.passes.find((p) => p.id === "js");
 		assert.deepStrictEqual(js?.files.map((f) => f.path).sort(), ["index.js", "styles.css"]);
 		const idx = js?.files.find((f) => f.path === "index.js");
 		assert.strictEqual(idx?.bytes, Buffer.byteLength("export const a = 1;\n"));
-		assert.isUndefined(idx?.gzip);
-	});
-
-	it("computes gzip when verbose", () => {
-		const c = new BuildCollector();
-		const plugin = buildMetricsPlugin(c, "npm", "js", true);
-		callWriteBundle(plugin, bundle);
-		const [report] = c.snapshot("@x/p");
-		const js = report?.targetGroups[0]?.passes.find((p) => p.id === "js");
-		assert.isAbove(js?.files.find((f) => f.path === "index.js")?.gzip ?? 0, 0);
+		assert.isAbove(idx?.gzip ?? 0, 0);
+		assert.isAbove(js?.files.find((f) => f.path === "styles.css")?.gzip ?? 0, 0);
 	});
 });

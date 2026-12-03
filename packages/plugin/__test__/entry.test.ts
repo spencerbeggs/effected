@@ -82,7 +82,7 @@ describe("@effected/plugin's root entry", () => {
 		"the bundler": "effected:stamp-versions",
 		ajv: "ajv/dist/runtime",
 		jiti: 'from "jiti"',
-		Ink: 'from "ink"',
+		Ink: 'from "@effected/cli-kit/ui"',
 		tsdown: 'import("tsdown")',
 	} as const;
 	const builtFiles = (dir: string): ReadonlyArray<string> =>

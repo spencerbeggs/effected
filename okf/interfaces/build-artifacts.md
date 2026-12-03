@@ -1,7 +1,7 @@
 ---
 type: Interface
 title: "The build artifacts: dist/prod, targets.json, issues.json and the journals"
-description: "The on-disk contract of an effected build and who reads each part: dist/prod/<group>/{pkg,meta} for the release action, tsdoctor and the construct generator; targets.json; issues.json, whose buildOk a reader checks first; the append-only .cache/effected journals keyed by package; the __PACKAGE_VERSION__ define; and an action's dist bundles."
+description: "The on-disk contract of an effected build and who reads each part: dist/prod/<group>/{pkg,meta} for the release action, tsdoctor and the construct generator; targets.json; issues.json, whose buildOk a reader checks first; the append-only .cache/effected journals keyed by package, whose build lines carry the sizes a later build's report compares against; the __PACKAGE_VERSION__ define; and an action's dist bundles."
 status: draft
 x-okfit-kind: wire
 resource: ../../packages/bundler/src/Bundler.ts
@@ -28,12 +28,14 @@ sources:
     resource: ../../packages/engine/src/build/BuildRun.ts
   - id: build-lock
     resource: ../../packages/engine/src/build/BuildLock.ts
+  - id: action-run
+    resource: ../../packages/engine/src/build/ActionRun.ts
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-11-10T21:32:36Z
+  by: "okfit/claude-code"
+  at: 2026-12-03T18:34:21Z
 x-okfit-integrity:
   generated:
-    body: 33178887b7fbbf76
+    body: 8926f36a8064f0b4
 ---
 
 # The build artifacts: dist/prod, targets.json, issues.json and the journals
@@ -57,7 +59,7 @@ An [`effected package build`](build-commands.md) leaves these on disk. Tools out
 | `<group>/meta` | `silk-release-action`; [tsdoctor](../consumers/tsdoctor.md), for `bundle.json` and the API model; `plugin/scripts/generate-constructs.mts`, for the API model |
 | `targets.json` | `silk-release-action` |
 | `issues.json` | every gate, the silk `tsdoc-diagnostics` monitor and the `tsdoctor` agent |
-| the journals | agent watchers |
+| the journals | agent watchers; the next build of the same package, for the size change its report prints |
 
 ## `<group>/pkg` and `<group>/meta`
 
@@ -90,14 +92,18 @@ A group is one distinct published name, from `publishConfig.targets`; with none 
 | Journal | Event | One line per | Data |
 | --- | --- | --- | --- |
 | `issues.jsonl` | `issue` | error and warning, in that order | `package`, `generatedAt`, and the diagnostic's fields |
-| `build.jsonl` | `build` | finished build | `package`, `cwd`, `generatedAt`, `buildOk`, `failure?`, `errors`, `warnings`, `suppressed`, `issuesPath` |
+| `build.jsonl` | `build` | finished package build | `package`, `cwd`, `generatedAt`, `buildOk`, `failure?`, `errors`, `warnings`, `suppressed`, `issuesPath`, `sizes?` |
+| `build.jsonl` | `action` | finished action build that is not a check | `package`, `cwd`, `at` (when it started), `verdict` (`ok` or `failed`), `sizes` |
 
 - **The build's line goes last,** so a watcher that sees it finds that build's issues already written.
 - Suppressed diagnostics stay in `issues.json` and are only counted on the build's line.
 - Parallel builds may record at once: each line is one `O_APPEND` write.
-- **A cache hit adds no line,** since no build ran. A run refused before the build finishes, such as a config failing `ConfigValidationError`, adds none either, and neither does an action build.
+- **A cache hit adds no line,** since no build ran. A run refused before the build finishes, such as a config failing `ConfigValidationError`, adds none either, and neither does an `action build --check`.
+- **`sizes` is one `{ group, bytes, gzip }` per target group** on a `build` line, summed over the group's `js`, `dts`, `loose` and `exe` files with the meta pass left out. On an `action` line it is one per built entry, with `group` holding the entry's name. A `build` line written before sizes were recorded has none and still decodes.
+- **The reader of `sizes` is the next build's report.** Before appending its own line, a build reads the package's last successful line of its own kind (`BuildJournal.previous`: the last `build` line with `buildOk` and sizes, or the last `action` line whose verdict is `ok`) and answers it as the result's `previous`, which [the command](build-commands.md#what-a-run-prints) prints as a size change. With no such line there is no `previous` and no change is printed. The read never fails: a journal that cannot be read, or holds a line that does not decode, answers none.
+- An action build writes no `issues.jsonl` lines.
 
-The engine records these after the bundler returns, not the bundler itself, and a journal that cannot be appended to fails the run.[^build-run]
+The engine records these after the bundler returns, not the bundler itself. **A journal that cannot be appended to fails a package build's run, and never an action build's:** an action's line only feeds a size comparison, so a read or append that fails is dropped with a debug log.[^build-run][^action-run]
 
 ## The build lock
 
@@ -117,7 +123,7 @@ Every JS pass replaces this exact expression with the package's version through 
 
 ## An action's `dist`
 
-An [`effected action build`](build-commands.md#effected-action-build) writes a different tree: one self-contained `dist/<entry>.js` per entry (`main`, `pre`, `post` and each worker), a `.js.map` beside it under `sourceMap`, and `dist/package.json` holding `{ "type": "module" }`. It has no `prod`, no `targets.json`, no `issues.json` and no journal lines; its verdict is the result the command returns.[^action-bundle]
+An [`effected action build`](build-commands.md#effected-action-build) writes a different tree: one self-contained `dist/<entry>.js` per entry (`main`, `pre`, `post` and each worker), a `.js.map` beside it under `sourceMap`, and `dist/package.json` holding `{ "type": "module" }`. It has no `prod`, no `targets.json` and no `issues.json`; its verdict is the result the command returns. Outside `dist` it appends one `action` line to [the build journal](#the-journals) at the workspace root, and takes no lock.[^action-bundle]
 
 [^bundler]: `packages/bundler/src/Bundler.ts`: the groups, the pass order, and writing `issues.json` on each terminal path.
 [^issues]: `packages/bundler/src/report/issues-artifact.ts`: `BuildIssues`, `BuildIssuesSchema` and the atomic write.
@@ -128,3 +134,4 @@ An [`effected action build`](build-commands.md#effected-action-build) writes a d
 [^action-bundle]: `packages/bundler/src/action/ActionBundle.ts`: the entries and `dist/package.json`.
 [^build-run]: `packages/engine/src/build/BuildRun.ts`: the freshness rule and the journal record.
 [^build-lock]: `packages/engine/src/build/BuildLock.ts`: the lock file, the wait, the takeover and the release.
+[^action-run]: `packages/engine/src/build/ActionRun.ts`: the `action` line, the read of the previous sizes, and the dropped journal failure.

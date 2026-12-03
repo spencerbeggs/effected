@@ -1,5 +1,5 @@
 import type { FileSystem, Path } from "effect";
-import { Cause, Effect, Exit, Schema } from "effect";
+import { Cause, Effect, Exit, Option, Schema } from "effect";
 import * as Fs from "effect/FileSystem";
 import * as PathService from "effect/Path";
 import type { Plugin } from "rolldown";
@@ -38,9 +38,13 @@ import { buildTargetGroups as realBuildTargetGroups } from "./passes/build-targe
 import { normalizeLooseFiles } from "./passes/loose-files.js";
 import { removeDeclarationMaps } from "./passes/strip-maps.js";
 import type { BuildGroupSpec } from "./passes/target-groups.js";
-import { BuildCollector } from "./report/collector.js";
+import type { PassKind } from "./report/collector.js";
+import { BuildCollector, META_GROUP } from "./report/collector.js";
 import { writeIssuesArtifact } from "./report/issues-artifact.js";
-import { BuildReport } from "./report/schema.js";
+import type { BundlerProgress } from "./report/progress.js";
+import { PassTracker } from "./report/progress.js";
+import { BuildReport, EmittedFile } from "./report/schema.js";
+import { createTimer } from "./report/timer.js";
 import { writeTargetsBinding as realWriteTargetsBinding } from "./targets/binding.js";
 import type { PublishTargets, TargetResolution } from "./targets/config.js";
 import { releaseWarnings, resolveTargets } from "./targets/resolve-targets.js";
@@ -112,8 +116,13 @@ export interface BundlerBuildOptions {
 	readonly bundle: BundleConfig | undefined;
 	/** Skips the SEA compile. The manifest still points at the binary. */
 	readonly noExe: boolean;
-	/** Measures gzip sizes for the report. */
-	readonly verbose: boolean;
+	/** Turns on rolldown's plugin-timings check, for a profiling session. Off when omitted. */
+	readonly pluginTimings?: boolean;
+	/**
+	 * Told what will run, and of each pass as it starts and ends. A failure or a defect in it is dropped: it cannot end
+	 * the build.
+	 */
+	readonly onProgress?: (event: BundlerProgress) => Effect.Effect<void>;
 	/** Rolldown plugins added to the JS and declaration passes, already loaded. */
 	readonly plugins: ReadonlyArray<Plugin>;
 	/** Whether this build runs under CI. Resolves an `"auto"` optimistic meta setting, and read from nothing else. */
@@ -390,12 +399,14 @@ const runBuild = Effect.fnUntraced(function* (
 	options: BundlerBuildOptions,
 	collector: BuildCollector,
 	progress: BuildProgress,
+	tracker: PassTracker,
 ): Effect.fn.Return<
 	{ readonly issuesPath: string; readonly targetsPath: string | undefined },
 	unknown,
 	FileSystem.FileSystem | Path.Path
 > {
-	const { cwd, config, noExe, verbose, seams = {} } = options;
+	const { cwd, config, noExe, seams = {} } = options;
+	const pluginTimings = options.pluginTimings ?? false;
 	const fs = yield* Fs.FileSystem;
 	const path = yield* PathService.Path;
 	const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
@@ -543,6 +554,19 @@ const runBuild = Effect.fnUntraced(function* (
 
 			// A pure-binary (exe-only) package has no JS entries, and tsdown would throw "No input files". Its manifest is
 			// emitted standalone in the exe step below.
+			const runsMeta = meta !== undefined && config.emitDts && (config.exe === undefined || hasJsEntries);
+			const runsPasses = hasJsEntries || config.exe === undefined;
+			const plannedPasses: ReadonlyArray<PassKind> = [
+				...(runsPasses ? (["js"] as const) : []),
+				...(runsPasses && config.emitDts ? (["dts"] as const) : []),
+				...(runsPasses && looseFiles !== undefined ? (["loose"] as const) : []),
+				...(exeSpec !== undefined && !noExe ? (["exe"] as const) : []),
+			];
+			yield* tracker.planned({
+				_tag: "Planned",
+				groups: groups.map((g) => ({ id: g.id, passes: plannedPasses })),
+				meta: runsMeta,
+			});
 			if (hasJsEntries || config.exe === undefined) {
 				progress.phase = "js";
 				const buildOptions: BuildTargetGroupsOptions = {
@@ -560,7 +584,8 @@ const runBuild = Effect.fnUntraced(function* (
 					emitDts: config.emitDts,
 					emitDeclarations: true,
 					collector,
-					verbose,
+					pluginTimings,
+					tracker,
 					onPass: (pass) => {
 						progress.phase = pass === "dts" ? "dts" : "js";
 					},
@@ -592,7 +617,7 @@ const runBuild = Effect.fnUntraced(function* (
 
 			// The meta bundle, for every group. An exe-only package has no declarations for API Extractor to read, and
 			// `emitDts: false` skipped writing them.
-			if (meta !== undefined && config.emitDts && (config.exe === undefined || hasJsEntries)) {
+			if (meta !== undefined && runsMeta) {
 				progress.phase = "meta";
 				const generate = yield* resolveConfiguredGenerator(options, packageName, groups, collector, seams);
 				const bundleMeta = options.bundle !== undefined ? bundleMetaOptionsOf(options.bundle, generate) : undefined;
@@ -623,8 +648,28 @@ const runBuild = Effect.fnUntraced(function* (
 							: {}),
 				};
 				const runMetaPass = seams.runMetaPass;
-				if (runMetaPass !== undefined) yield* Effect.promise(() => runMetaPass(metaPassOptions));
-				else yield* defaultRunMetaPass(metaPassOptions);
+				const metaTimer = createTimer();
+				yield* tracker.start(META_GROUP, "meta");
+				yield* (
+					runMetaPass !== undefined
+						? Effect.promise(() => runMetaPass(metaPassOptions))
+						: defaultRunMetaPass(metaPassOptions)
+				).pipe(
+					Effect.onError(() => Effect.sync(() => tracker.fail(META_GROUP, "meta"))),
+					Effect.ensuring(Effect.sync(() => collector.recordMetaTiming(metaTimer.elapsed()))),
+				);
+				// What the pass wrote, per group. A replaced pass writes nothing, and the directory is then absent.
+				for (const g of groups) {
+					const metaDir = join(cwd, "dist", "prod", g.id, "meta");
+					const names = yield* fs.readDirectory(metaDir, { recursive: true }).pipe(Effect.orElseSucceed(() => []));
+					for (const name of [...names].sort()) {
+						const info = yield* fs.stat(join(metaDir, name)).pipe(Effect.option);
+						if (Option.isSome(info) && info.value.type === "File") {
+							collector.recordMeta(EmittedFile.make({ path: `${g.id}/meta/${name}`, bytes: Number(info.value.size) }));
+						}
+					}
+				}
+				yield* tracker.done(META_GROUP);
 			}
 
 			// Strip declaration source maps from the published dirs. The meta pass reads them for original-source
@@ -657,6 +702,7 @@ const runBuild = Effect.fnUntraced(function* (
 					}
 					if (!noExe) {
 						progress.phase = "exe";
+						yield* tracker.start(g.id, "exe");
 						const binDir = join(outDir, "bin");
 						const runExeBuild = seams.runExeBuild ?? defaultRunExeBuild;
 						yield* Effect.promise(() =>
@@ -666,9 +712,9 @@ const runBuild = Effect.fnUntraced(function* (
 								specs: exeSpecs,
 								collector,
 								groupId: g.id,
-								verbose,
 							}),
-						);
+						).pipe(Effect.onError(() => Effect.sync(() => tracker.fail(g.id, "exe"))));
+						yield* tracker.done(g.id);
 						// Drift guard: the manifest points at the computed name, so assert the compiler emitted it. An injected
 						// compile writes nothing, so it is skipped then.
 						if (
@@ -727,6 +773,8 @@ const runBuild = Effect.fnUntraced(function* (
 			return targetsPath;
 		}),
 	);
+	// Whatever is still open ended with the build, finished or not.
+	yield* tracker.doneAll();
 	if (Exit.isSuccess(exit)) {
 		yield* writeIssuesBestEffort();
 		return { issuesPath, targetsPath: exit.value };
@@ -764,7 +812,8 @@ export class Bundler {
 			const snapshot = (): BuildReport =>
 				collector.snapshot(progress.packageName)[0] ??
 				BuildReport.make({ package: progress.packageName, targetGroups: [] });
-			const { issuesPath, targetsPath } = yield* runBuild(options, collector, progress).pipe(
+			const tracker = new PassTracker(collector, options.onProgress);
+			const { issuesPath, targetsPath } = yield* runBuild(options, collector, progress, tracker).pipe(
 				// A typed failure and a thrown value alike end the build: the ported modules throw, the effectful ones fail.
 				Effect.catchCause((cause) => {
 					// An interrupt-only cause carries no failure, so it is re-raised as is.

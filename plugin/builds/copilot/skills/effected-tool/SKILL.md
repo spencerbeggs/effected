@@ -41,7 +41,7 @@ The installed declarations decide every shape. Read `@effected/bundler`'s `index
 - **`{@link}` resolves only to a name the entry point exports.** Everything else is a backtick span.
   `issues.json`'s `line` indexes the generated `.d.ts`, so find a TSDoc defect by its text.
 - **Run `schema:check` in CI and read its exit code.** `0` is clean, `1` is drift or a stale document, `2` is a
-  config problem and `64` is a usage error. Answer a `DRIFT … needs a version bump` line by bumping the version in
+  config problem and `64` is a usage error. Answer a `drift` row that says `needs a version bump` by bumping the version in
   the config, never with `--force`.
 - **An agent uses the MCP tools when the session has them:** `package_build`, `schema_check`, `schema_build` and
   `schema_validate`. A failed build or a drift arrives as a verdict, not as a tool error.
@@ -83,9 +83,9 @@ Read the topic page first. It sends you to a deeper page when the task needs one
 
 | Page | Load when |
 | :-- | :-- |
-| [schemastore.md](references/schemastore.md) | Publishing JSON Schema from Effect Schemas: `schemastore.config.ts`, drift rules, `DRIFT` or `held` lines, version labels, editor annotations, the CI gate |
+| [schemastore.md](references/schemastore.md) | Publishing JSON Schema from Effect Schemas: `schemastore.config.ts`, drift rules, `drift` or `held` rows, version labels, editor annotations, the CI gate |
 | [config.md](references/schemastore/config.md) | Writing or debugging a `schemastore.config.ts`, a `HostedSchema`, or a catalog entry that looks wrong |
-| [drift-and-versioning.md](references/schemastore/drift-and-versioning.md) | A run prints `DRIFT` or `held`, choosing a label, or deciding whether to bump |
+| [drift-and-versioning.md](references/schemastore/drift-and-versioning.md) | A run reports `drift` or `held`, choosing a label, or deciding whether to bump |
 | [document-authoring.md](references/schemastore/document-authoring.md) | Annotating a schema for an editor, an `UndeclaredAnnotationKeyError`, or whether an edit costs a version |
 | [ci-gate.md](references/schemastore/ci-gate.md) | Wiring `schema:check` into a workflow, parsing its output, the `schema_*` tools, or a version-mismatch failure |
 | [multi-config.md](references/schemastore/multi-config.md) | A monorepo with more than one config, or configs that share an `outputDir` |

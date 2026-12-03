@@ -11,11 +11,14 @@
 | `ActionBuilderError` | TypeAlias | What `ActionBuilder.build` can fail with. | |
 | `ActionBuilderOptions` | Interface | What `ActionBuilder.build` takes. | |
 | `ActionBundle` | Class | Bundles a GitHub Action with rolldown. | bundle a github action with rolldown, one self-contained file per entry |
+| `ActionBundleOptions` | Interface | What `ActionBundle.build` takes beside the config. | |
 | `ActionCheck` | Class | Compares a fresh build against a committed copy of it. | compare fresh action build against committed copy, detect build drift, check mode |
 | `ActionCheckCompareOptions` | Interface | What `ActionCheck.compare` takes. | |
 | `ActionConfig` | Class | A GitHub Action's build settings, the `[action]` table of `effected.toml`. | configure a github action build, the action table of effected.toml |
 | `ActionEntries` | Class | The bundles a GitHub Action ships, the `[action.entries]` table. | declare lifecycle entry points and worker bundles for an action |
 | `ActionPersistLocalOptions` | Class | The local copy of an action's build for testing with nektos/act, the `[action.persistLocal]` table. | copy an action build locally for nektos act testing |
+| `ActionProgress` | TypeAlias | Progress through one action build, as it happens. | |
+| `ActionStep` | TypeAlias | A step of an action build that is not an entry's bundle. | |
 | `ActionValidation` | Class | Checks an action's config, entry points and `action.yml`, and the size of what it built. | check action config, entry points, action.yml and bundle sizes before shipping |
 | `ActionValidationOptions` | Class | What an action build checks before it builds, the `[action.validation]` table. | require action.yml, cap bundle size, treat warnings as errors |
 | `ActionValidationRunOptions` | Interface | How `ActionValidation.validate` decides strict mode. | |
@@ -38,7 +41,7 @@
 | `BuildGroupSpec` | Interface | A prod/dev group to build: its folder id and the resolved package name its manifest carries. | |
 | `BuildIssues` | Interface | The aggregated build-issues artifact written to `dist/<target>/issues.json`. | |
 | `BuildIssuesSchema` | Variable | The schema of a `BuildIssues` artifact, for reading `dist/<target>/issues.json` back. | read issues.json back, decode a build's aggregated diagnostics |
-| `BuildJournal` | Class | The per-build journal: one line per finished build, scoped by package name. | append one jsonl line per finished build, per-package build history |
+| `BuildJournal` | Class | The per-build journal: one line per finished package build or action build, scoped by package name. | append one jsonl line per finished package or action build, per-package build history, read the last successful build's sizes |
 | `BuildPlatform` | Variable + TypeAlias | The platform a JS pass targets. | target runtime choices, node, browser or neutral |
 | `BuildPlatformOption` | TypeAlias | Bundling platform for the JS pass. Defaults to "node". Use "browser" for web runtime partitions. | |
 | `BuildReport` | Class | | per-package report of every target group, pass and emitted file |
@@ -61,6 +64,7 @@
 | `BundlerError` | Class | A build ended before it finished. | build stopped early, names the failed phase and carries the collected report |
 | `BundlerPackageJson` | Interface | The `package.json` fields the build reads. Any other field reaches the emitted manifest untouched. | |
 | `BundlerPhase` | Variable + TypeAlias | The part of a build a `BundlerError` failed in. | which stage a build failed in, for reporting a failure |
+| `BundlerProgress` | TypeAlias | Progress through one build's passes, as it happens. | |
 | `BundlerSeams` | Interface | The orchestrator's side effects, each replaceable so a test can run it without tsdown, API Extractor or a compiler. Every member defaults to the real implementation. | |
 | `CheckFailed` | Class | Check mode found the committed build differs from a fresh one. | action check found committed build differs, drift list, ci check failure |
 | `CheckUnavailable` | Class | Check mode needs somewhere persisted to compare against, and there is none. | action check refused, nothing persisted to compare against |
@@ -88,7 +92,7 @@
 | `EffectedConfigFile` | Class | Finds, merges and decodes `effected.toml`. | discover, merge by precedence and decode effected.toml for a package |
 | `EffectedConfigSchema` | Variable | Where the `effected.toml` JSON Schema is published, as data. | effected.toml json schema url, `#:schema` directive for tombi taplo, hosted schema identity |
 | `EmitManifestOptions` | Interface | | |
-| `EmittedFile` | Class | One emitted output file with its in-memory byte size (gzip only when --verbose). | one output file and its byte size, optional gzip size |
+| `EmittedFile` | Class | One emitted output file with its in-memory byte size and its gzip size. | one output file and its byte size, optional gzip size |
 | `EntryOverride` | Class | Format and bundling settings pinned to some of a package's export paths, layered onto the base build. | pin format and bundling to some export paths, per-entry build settings |
 | `EntryOverrideOptions` | Interface | One entry partition built with its own format + bundling posture, layered into the SAME outDir as the base build (clean:false). Each partition is built from ITS OWN values only — an option this override omits is simply absent for this partition, not inherited from the base build (partition 0 in `buildTargetGroups`). Callers that want a base-build value to also apply to an override must pass it again explicitly. An override can therefore depend on NOT inheriting the base build's externals. `entry` is a subset of the package's entries (`entryName -> source path`). | |
 | `ExeBuild` | TypeAlias | A minimal structural type for tsdown's build, looser than `TsdownBuild` because this path passes an object literal. | |
@@ -104,12 +108,14 @@
 | `ExtractOptions` | Interface | | |
 | `ExtractResult` | Interface | | |
 | `GenerateMetaOptions` | Interface | | |
+| `GroupSize` | Variable + TypeAlias | How big one target group's output was, or under an `action` event one entry's bundle. | bytes and gzip size of one target group or action entry, compare a build's size with the last |
 | `IssueJournal` | Class | The per-diagnostic journal: one line per error and warning of a build, in that order, scoped by package name. Suppressed diagnostics stay in `issues.json` and are counted on the build's line. | append one jsonl line per error and warning, per-package diagnostic history |
 | `Json` | TypeAlias | | |
 | `JsxConfig` | Class | JSX transform settings. | jsx transform settings, automatic or classic runtime and import source |
 | `LooseFileOptions` | Interface | One standalone bundled output file, declared by its literal output filename. | |
 | `LooseFileSpec` | Class | One standalone output file's source and format. | standalone output file's source and format, self-contained extra file |
 | `LooseFiles` | TypeAlias | Map of literal output filename to its source (bare string) or a `{ source, format }` spec. | |
+| `META_GROUP` | Variable | The group the meta pass reports under: it runs once for every group and belongs to none. | group id the meta pass reports progress under |
 | `ManifestConfig` | Class | What the build changes in the emitted `package.json`. | change the emitted package.json, drop fields from a published manifest |
 | `ManifestLike` | Interface | Minimal shape of a `package.json` manifest needed to resolve catalog and workspace specifiers. | |
 | `ManifestRepository` | Interface | The `repository` field of the emitted `package.json`, as far as the manifest composer reads it. | |
@@ -136,6 +142,7 @@
 | `PackageJsonLike` | Interface | | |
 | `PassKind` | TypeAlias | | |
 | `PassReport` | Class | One build pass within a target group (js / dts / loose / exe / meta). | one pass's timing and files, js, dts, loose, exe or meta |
+| `PassTracking` | Interface | What the passes tell the build as they run, which the orchestrator turns into progress. | |
 | `PersistLocal` | Class | Copies an action's build to a local action directory, for testing with nektos/act. | copy an action build for local nektos act testing, generate the act template |
 | `PersistLocalError` | Class | A file could not be copied to the local action directory. | copying an action build to its local directory failed |
 | `PersistLocalResult` | Class | What a persist did. | files copied and skipped by a local action persist |
@@ -189,7 +196,7 @@
 | `analyzeReexportBarrel` | Function | Analyze an entry source as a candidate pure re-export barrel: classify its re-exported names into value vs type-only and report whether it is expressible as a thin stub. Pure parsing — no I/O. | classify a barrel's re-exports as value or type, can it become a stub |
 | `assertNoEntryCollisions` | Function | Throw `ConfigValidationError` if any ambient output name collides with a JS build-entry name. The JS entry names carry no extension, so each ambient `outName` is compared with its declaration extension stripped. | fail when a types-only output name clashes with a js entry |
 | `buildEmittedManifest` | Function | Compute the final manifest bytes for a TargetGroup (catalog resolution + standard transforms). | compute final package.json bytes for a publish group |
-| `buildMetricsPlugin` | Function | Rolldown plugin that records emitted-file metrics into the BuildCollector via writeBundle (which fires for the JS pass AND the emitDtsOnly dts pass — verified against tsdown 0.22.3), plus a defensive onLog for rolldown-level diagnostics that bypass tsdown's logger. Append it to each build pass's `plugins` array. `bytes` is taken from the in-memory chunk/asset content (no fs); `gzip` is computed only when `verbose`. | rolldown plugin recording emitted file sizes and rolldown diagnostics |
+| `buildMetricsPlugin` | Function | Rolldown plugin that records emitted-file metrics into the BuildCollector via writeBundle (which fires for the JS pass AND the emitDtsOnly dts pass — verified against tsdown 0.22.3), plus a defensive onLog for rolldown-level diagnostics that bypass tsdown's logger. Append it to each build pass's `plugins` array. `bytes` is taken from the in-memory chunk/asset content (no fs); and so is `gzip`. | rolldown plugin recording emitted file sizes and rolldown diagnostics |
 | `buildResolvedTsconfig` | Function | Build the portable absolute-path tsconfig object for the dts pass. | portable absolute-path tsconfig object for the declaration pass |
 | `buildTargetGroups` | Function | Run tsdown.build() per TargetGroup. Composable so the escape hatch gets multi-group too. | run tsdown js and declaration passes for every publish group |
 | `cjsDefaultInterop` | Function | Rolldown plugin: append the CJS default-interop footer to ENTRY chunks of the `cjs` format that export a default alongside named exports. | rolldown plugin, fix cjs default export alongside named exports with a footer |
@@ -233,7 +240,6 @@
 | `registriesFromTargets` | Function | Derive the registries block from the build's targets. Only for a public package: a private one is published nowhere. | derive published registries from build targets, public packages only |
 | `releaseWarnings` | Function | Advisory warnings for a resolved target set that is valid but probably not what was meant. | advisory warnings for valid but suspicious publish targets |
 | `removeDeclarationMaps` | Function | Remove declaration source-map files (`.d.ts.map` / `.d.cts.map`) from a built `pkg` directory, returning the removed paths. | delete .d.ts.map files from a built package before publishing |
-| `renderCiAnnotations` | Function | Render a build report as GitHub Actions workflow-command annotations, one `::error` or `::warning` line per diagnostic. Suppressed diagnostics are never annotated. Pure. | github actions error and warning workflow commands from a build report |
 | `renderReexportStub` | Function | Render a thin re-export-stub `.d.ts`/`.d.cts` body: named re-exports of `valueNames` and `typeNames` from `baseSpecifier` (the published file of the base entry, e.g. `./index.js` for the ESM `.d.ts` or `./index.cjs` for the CJS `.d.cts`). Names are sorted so the output is deterministic. Returns the empty string when there is nothing to re-export. | write a thin declaration stub re-exporting from a base entry |
 | `resolveJsxConfig` | Function | Resolve the effective JSX config: an explicit override wins; otherwise infer from the tsconfig values via `@effected/tsconfig-json`'s `JsxConfig.fromCompilerOptions`. Returns undefined when no JSX transform is needed (preserve/none). | effective jsx settings, explicit override or inferred from tsconfig |
 | `resolveManifest` | Function | Resolve every `catalog:`/`workspace:` specifier in a manifest to a concrete spec, delegating to `@effected/workspaces`' one-shot `Workspaces.resolveManifest`. The resolver re-discovers the workspace root from `cwd` on every call, never from the process directory, and assembles catalogs durably (inline + config-dependency hook-replay + lockfile), so no transient `.pnpm-workspace-state-v1.json` is required. | replace catalog and workspace specifiers with concrete versions in a manifest |

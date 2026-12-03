@@ -86,6 +86,8 @@ export type SchemaProgress =
 	| {
 			readonly _tag: "Started";
 			readonly names: ReadonlyArray<string>;
+			/** The config the run loaded, which a caller that asked for discovery does not know. */
+			readonly configPath?: string;
 			readonly versionMismatch?: VersionMismatch;
 	  }
 	| ({ readonly _tag: "SchemaChecked" } & SchemaChecked)
@@ -207,6 +209,7 @@ export class SchemaRun {
 		yield* onProgress?.({
 			_tag: "Started",
 			names: loaded.config.schemas.map((schema) => schema.name),
+			configPath: loaded.path,
 			...(Option.isSome(mismatch) ? { versionMismatch: mismatch.value } : {}),
 		}) ?? Effect.void;
 		const drift = input.force ? "open" : input.drift;

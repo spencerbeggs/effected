@@ -12,8 +12,9 @@
 | `ActionMetadataInvalidError` | Class | The action's name or description holds a control character or a lone surrogate, which `action.yml` cannot carry. | from `@effected/engine/build` — action init refused a name or description holding control characters |
 | `ActionMetadataMissingError` | Class | The action's name or description was neither given nor found in `package.json`, or was blank. | from `@effected/engine/build` — action init has no name or description, given or in package.json |
 | `ActionRun` | Class | Runs one GitHub Action build. | from `@effected/engine/build` — run one github action build for a front end, verdict and partial result |
-| `ActionRunDeps` | TypeAlias | What the process boundary supplies for an action build: the parts of `BuildRunDeps` it uses. | from `@effected/engine/build` |
+| `ActionRunDeps` | Interface | What the process boundary supplies for an action build: the parts of `BuildRunDeps` it uses. | from `@effected/engine/build` |
 | `ActionRunInput` | Interface | What one action build was asked to do, as the flags or tool parameters said it. | from `@effected/engine/build` |
+| `ActionRunProgress` | TypeAlias | Progress through one action build: the builder's own events as each happens, then `Done` with the verdict. | from `@effected/engine/build` |
 | `ActionRunResult` | Class | One action build's answer: the verdict a front end maps to an exit code or returns as data, and what the build did. | from `@effected/engine/build` — an action build's verdict and what validation and bundling did |
 | `ActionScaffold` | Class | Everything a new action needs that `action init` writes, as data: the files, and the packages its source imports. | from `@effected/engine/build` — a new action scaffold as data, its files and the packages it imports |
 | `ActionScaffoldFile` | Class | One file of a scaffold: where it goes, relative to the action's directory, and its whole content. | from `@effected/engine/build` — one scaffold file, relative path and whole content |
@@ -23,7 +24,7 @@
 | `BuildLockHolder` | Class | Who holds a package's build lock, as its lock file records it. | from `@effected/engine/build` — who holds a package's build lock, pid, start time and package directory |
 | `BuildLockOptions` | Interface | How a build waits for its package's lock, and the test seams. | from `@effected/engine/build` |
 | `BuildLockTimeoutError` | Class | Another build of the same package held the lock for the whole wait. | from `@effected/engine/build` — another build of the same package held its build lock for the whole wait, naming the holder |
-| `BuildProgress` | TypeAlias | Progress through one build. | from `@effected/engine/build` |
+| `BuildProgress` | TypeAlias | Progress through one build, as it happens. | from `@effected/engine/build` |
 | `BuildRun` | Class | Runs one package build. | from `@effected/engine/build` — run one package build for a front end, verdict and journal lines |
 | `BuildRunDeps` | Interface | What the process boundary supplies, and the test seams. | from `@effected/engine/build` |
 | `BuildRunInput` | Interface | What one build was asked to do, as the flags or tool parameters said it. | from `@effected/engine/build` |
@@ -55,7 +56,7 @@
 | `NotAPackageError` | Class | The directory asked to build has no readable `package.json`. | from `@effected/engine/build` — build requested in a directory without a readable package.json |
 | `NotAnActionError` | Class | The directory asked to build as an action has no `[action]` table in its config, so it is a library. | from `@effected/engine/build` — action build requested where effected.toml has no action table |
 | `PayloadError` | Class | The payload file could not be read or parsed: it does not exist, the filesystem refused it, or its contents are not JSON. Nothing was validated. | from `@effected/engine/schema` — payload file unreadable or not JSON, nothing validated |
-| `Report` | Class | Renders a `RunReport` for a terminal, a JSON consumer or a GitHub step summary. | from `@effected/engine/schema` — render a schemastore run report for a terminal, as JSON or as GitHub step summary markdown |
+| `Report` | Class | What a front end needs of a `RunReport` beyond its fields: the JSON document, and a schema's rules as one label. | from `@effected/engine/schema` — render a schemastore run report for a terminal, as JSON or as GitHub step summary markdown |
 | `RunOptions` | Interface | What `Runner.run` is asked to do. | from `@effected/engine/schema` |
 | `RunOverride` | Class | A flag's override of every schema's own rules for one run: `drift` replaces them with a preset, then `allow` sets every action of each named kind to `write`. `--force` is `drift: "open"`. | from `@effected/engine/schema` — flag override of drift rules for one run, --drift preset, --allow kinds, --force |
 | `RunReport` | Class | The whole run, as a value: the renderers and the exit-code mapping read this and nothing else. | from `@effected/engine/schema` — whole schemastore build or check run as a value, drives renderers and exit codes |
@@ -76,7 +77,7 @@
 | `SchemaValidate` | Class | Validates one payload against a published schema document. | from `@effected/engine/schema` — validate a payload file against a published schema, resolve by file then derived identity, effected schema validate |
 | `SchemaValidateInput` | Interface | What one `validate` was asked to do. | from `@effected/engine/schema` |
 | `SourcePoint` | Class | A place in a file. `line` and `column` are one-based, and `column` counts UTF-16 code units, as an editor does. | from `@effected/engine/schema` — one-based line and column of a place in a file, UTF-16 columns |
-| `StepSummary` | Class | Appends a rendered `Report.markdown` document to `GITHUB_STEP_SUMMARY`. | from `@effected/engine/schema` — append a rendered report to GITHUB_STEP_SUMMARY in a GitHub Action |
+| `StepSummary` | Class | Appends a rendered markdown document to `GITHUB_STEP_SUMMARY`. | from `@effected/engine/schema` — append a rendered report to GITHUB_STEP_SUMMARY in a GitHub Action |
 | `ValidateReport` | Class | The answer to one `validate`. A payload that does not conform is `valid: false`, an ordinary result. | from `@effected/engine/schema` — answer of one validate, valid flag and located findings, non-conforming payload is a result |
 | `VersionCheck` | Class | Compares the `@effected/schemastore` versions stamped on a config's values with the version this tool was built against. | from `@effected/engine/schema` — compare schemastore versions stamped on a config with the version the tool was built against |
 | `VersionMismatch` | Class | A config whose values came from a different `@effected/schemastore` than the one this tool was built against. | from `@effected/engine/schema` — config built from a different schemastore copy than the tool, mismatch report |

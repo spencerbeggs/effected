@@ -198,7 +198,7 @@ const buildCliKit = (cwd: string, extra: Record<string, unknown> = {}, ci = fals
 	});
 	return Effect.suspend(() => {
 		rmSync(join(cwd, "dist"), { recursive: true, force: true });
-		return Bundler.build({ cwd, config, bundle: undefined, noExe: true, verbose: false, plugins: [], ci }).pipe(
+		return Bundler.build({ cwd, config, bundle: undefined, noExe: true, plugins: [], ci }).pipe(
 			Effect.provide(NodeServices.layer),
 		);
 	});
@@ -303,7 +303,6 @@ describe.skipIf(!SPIKE_ENABLED)("cli-kit from source siblings", () => {
 					config: Schema.decodeUnknownSync(PackageBuildConfig)({ meta: false }),
 					bundle: undefined,
 					noExe: true,
-					verbose: false,
 					plugins: [],
 					ci: false,
 				}).pipe(Effect.provide(NodeServices.layer));

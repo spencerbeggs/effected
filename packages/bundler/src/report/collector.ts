@@ -26,7 +26,15 @@ interface MutableFile {
 interface MutablePass {
 	files: MutableFile[];
 	ms: number;
+	failed?: boolean;
 }
+
+/**
+ * The group the meta pass reports under: it runs once for every group and belongs to none.
+ *
+ * @public
+ */
+export const META_GROUP = "";
 
 interface MutableGroup {
 	id: string;
@@ -51,6 +59,12 @@ interface MutableGroup {
  */
 export class BuildCollector {
 	private readonly groups = new Map<string, MutableGroup>();
+	private meta: MutablePass | undefined;
+
+	private metaPass(): MutablePass {
+		this.meta ??= { files: [], ms: 0 };
+		return this.meta;
+	}
 
 	private group(groupId: string): MutableGroup {
 		let g = this.groups.get(groupId);
@@ -102,6 +116,40 @@ export class BuildCollector {
 		this.pass(groupId, pass).ms += ms;
 	}
 
+	/** Marks a pass as not having finished. */
+	markPassFailed(groupId: string, pass: PassKind): void {
+		if (groupId === META_GROUP) this.metaPass().failed = true;
+		else this.pass(groupId, pass).failed = true;
+	}
+
+	/** One file the meta pass wrote. The meta pass belongs to no group. */
+	recordMeta(file: EmittedFile): void {
+		this.metaPass().files.push({
+			path: file.path,
+			bytes: file.bytes,
+			...(file.gzip !== undefined ? { gzip: file.gzip } : {}),
+		});
+	}
+
+	recordMetaTiming(ms: number): void {
+		this.metaPass().ms += ms;
+	}
+
+	/** What a pass has recorded so far. The meta pass is read under the empty group. */
+	passTotals(
+		groupId: string,
+		pass: PassKind,
+	): { readonly ms: number; readonly files: number; readonly bytes: number; readonly gzip: number } {
+		const recorded = groupId === META_GROUP ? this.meta : this.groups.get(groupId)?.passes.get(pass);
+		const files = recorded?.files ?? [];
+		return {
+			ms: recorded?.ms ?? 0,
+			files: files.length,
+			bytes: files.reduce((sum, file) => sum + file.bytes, 0),
+			gzip: files.reduce((sum, file) => sum + (file.gzip ?? 0), 0),
+		};
+	}
+
 	recordWarning(groupId: string, entry: DiagnosticInput): void {
 		const g = this.group(groupId);
 		const key = diagnosticKey(entry);
@@ -137,7 +185,7 @@ export class BuildCollector {
 				const files = p.files.map(
 					(f) => new EmittedFile({ path: f.path, bytes: f.bytes, ...(f.gzip !== undefined ? { gzip: f.gzip } : {}) }),
 				);
-				passes.push(new PassReport({ id, files, ms: p.ms }));
+				passes.push(new PassReport({ id, files, ms: p.ms, ...(p.failed === true ? { ok: false } : {}) }));
 				totalMs += p.ms;
 			}
 			targetGroups.push(
@@ -152,7 +200,23 @@ export class BuildCollector {
 				}),
 			);
 		}
-		return [new BuildReport({ package: packageName, targetGroups })];
+		const meta = this.meta;
+		return [
+			new BuildReport({
+				package: packageName,
+				targetGroups,
+				...(meta !== undefined
+					? {
+							meta: new PassReport({
+								id: "meta",
+								files: meta.files.map((f) => new EmittedFile(f)),
+								ms: meta.ms,
+								...(meta.failed === true ? { ok: false } : {}),
+							}),
+						}
+					: {}),
+			}),
+		];
 	}
 }
 

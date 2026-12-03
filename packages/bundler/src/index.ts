@@ -24,6 +24,7 @@ export {
 	CheckFailed,
 	ValidationFailed,
 } from "./action/ActionBuilder.js";
+export type { ActionBundleOptions } from "./action/ActionBundle.js";
 export { ActionBundle, BuildResult, BundleResult, BundleStats } from "./action/ActionBundle.js";
 export type { ActionCheckCompareOptions } from "./action/ActionCheck.js";
 export { ActionCheck, DriftEntry } from "./action/ActionCheck.js";
@@ -50,6 +51,7 @@ export {
 } from "./action/ActionYml.js";
 export { PersistLocal, PersistLocalResult } from "./action/PersistLocal.js";
 export { PersistTarget, ResolvedPersist } from "./action/PersistTarget.js";
+export type { ActionProgress, ActionStep } from "./action/progress.js";
 export type {
 	BundlerBuildOptions,
 	BundlerPackageJson,
@@ -135,7 +137,7 @@ export type {
 } from "./exe/config.js";
 export { DEFAULT_EXE_NODE_VERSION, normalizeExeOptions } from "./exe/config.js";
 export { computeExeFileName } from "./exe/filename.js";
-export { BuildJournal, IssueJournal } from "./journal/BuildJournal.js";
+export { BuildJournal, GroupSize, IssueJournal } from "./journal/BuildJournal.js";
 export type { JsxConfig as ResolvedJsxConfig, TsconfigJsx } from "./jsx/config.js";
 export { readTsconfigJsx, resolveJsxConfig } from "./jsx/config.js";
 export type { BuildEmittedManifestOptions, EmitManifestOptions, TargetGroupRef } from "./manifest/emit-manifest.js";
@@ -206,9 +208,8 @@ export {
 	dtsPassDtsOptions,
 	outDirFor,
 } from "./passes/target-groups.js";
-export { renderCiAnnotations } from "./report/ci-annotations.js";
 export type { DiagnosticInput, PassKind } from "./report/collector.js";
-export { BuildCollector, BuildCollectorTag } from "./report/collector.js";
+export { BuildCollector, BuildCollectorTag, META_GROUP } from "./report/collector.js";
 export type { BuildIssues, PlainDiagnostic } from "./report/issues-artifact.js";
 export {
 	BuildIssuesSchema,
@@ -218,6 +219,7 @@ export {
 	writeIssuesArtifact,
 } from "./report/issues-artifact.js";
 export { buildMetricsPlugin } from "./report/metrics-plugin.js";
+export type { BundlerProgress, PassTracking } from "./report/progress.js";
 export {
 	BuildReport,
 	DiagnosticEntry,
