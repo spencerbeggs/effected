@@ -7,11 +7,11 @@ x-okfit-kind: api
 resource: ../../packages/github/src
 tags: [bundle]
 generated:
-  by: "okfit/claude-code"
-  at: 2026-12-01T19:56:41Z
+  by: "claude-code/opus-5.5"
+  at: 2026-12-03T01:17:20Z
 x-okfit-integrity:
   generated:
-    body: 9880a6c325845c6d
+    body: 6198e5952f0d3233
 ---
 
 # @effected/github resource services
@@ -225,6 +225,13 @@ pushes, and say "not checked" cleanly when it cannot ask.
   when unset, never flattened. `customProperty(name)` is the lookup by exact
   name and returns an `Option`, per
   [lookups return Option](../conventions/lookups-return-option.md).
+- **Visibility is read fail-closed.** `GitHubRepository.visibility` decodes
+  the repository payload's `visibility` and `private` together, so only an
+  answer saying public in both is `"public"`; a 200 it cannot read (a null
+  body, a missing field, an unknown value) fails `kind: "decode"` rather
+  than guessing, and a missing or unseen repository fails `kind: "notFound"`.
+  Not an `Option`: a repository always has a visibility, so a miss is a
+  failure, not an absent value.
 
 ## The configuration-write half
 

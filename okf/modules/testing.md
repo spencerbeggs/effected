@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/testing"
-description: The workspace's private, never-published test kit — Depth, Corpus and Growth, the three primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime.
+description: The workspace's private, never-published test kit — Depth, Corpus, Growth and SourceProcess, the four primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/testing
@@ -35,19 +35,20 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T03:06:37Z
+  at: 2026-12-03T02:24:02Z
 x-okfit-integrity:
   generated:
-    body: 7bc1e6b2949d868f
+    body: 12996237a415320a
 ---
 
 # @effected/testing
 
 `@effected/testing` is the workspace's private test kit, at
-`packages/testing`. It holds three primitives the kit's own test files
-share — `Depth`, `Corpus` and `Growth` — so that how much input a test
-reads, which part of a corpus it runs, and how a scaling claim is
-measured are each decided in one place instead of once per
+`packages/testing`. It holds four primitives the kit's own test files
+share — `Depth`, `Corpus`, `Growth` and `SourceProcess` — so that how much
+input a test reads, which part of a corpus it runs, how a scaling claim is
+measured, and how a real child process runs a fixture over the sources are
+each decided in one place instead of once per
 package.[^owner-design]
 
 Which run a test file lands in is
@@ -120,6 +121,26 @@ tracking package.[^layers-json] Two things follow from that placement:
 The package has no assertion library. `Corpus.pin` and
 `Growth.assertOrder` throw through `node:assert/strict`, and callers keep
 `assert.*` from `@effect/vitest` for everything else.[^package-claude-md]
+
+### SourceProcess
+
+`SourceProcess.run(script, { args?, env?, stdin? })` runs a TypeScript
+fixture to its exit in a real child process and answers `{ exitCode,
+stdout, stderr }`; a non-zero exit is data. The child is `node --import
+<register> <script>`, where the register module (`src/register-ts.mjs`)
+imports the workspace root's `tsx`, so a fixture imports any package's
+`src/` with `.js` specifiers and nothing needs building. The child's
+environment is `PATH` plus `env`, never the test process's, and stdin is
+the given bytes then closed, or closed at once, so a child that reads it to
+its end never waits on the test. `SourceProcess.command` is the same
+command for a caller that needs the live handle, and
+`SourceProcess.register` is the register module's path.
+
+It requires `ChildProcessSpawner` in `R`, so the test provides
+`NodeServices.layer` and this package imports no platform package;
+`@effect/platform-node` is a devDependency for its own test only. It
+replaced two copies of `register-ts.mjs` and their spawn helpers, in
+`@effected/kit` and `@effected/cli-kit` (#1509 follow-up).
 
 ### Depth
 

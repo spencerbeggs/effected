@@ -959,10 +959,12 @@ describe("bash's evaluators of quoted text are reported, not hidden", () => {
 // executable that touches a marker file), and every control runs nothing, or
 // is marked as an over-report.
 
-describe("[[ … ]] is split on &&, || and (, so its arithmetic tests are tracked across segments", () => {
-	it("the split puts an operand in command position, named as if it ran", () => {
-		// What the guard has to cope with: the operand after `||` is a fake command name.
-		assert.deepStrictEqual(names("[[ 0 == 1 || 'a[$(c1)]' -eq 0 ]]"), ["[[", "a[$(c1)]"]);
+describe("[[ … ]] is split on && and ||, so its arithmetic tests are tracked across segments", () => {
+	it("the split marks the operands after it as the test's, which name no command", () => {
+		// What the guard has to cope with: the operand after `||` sits in a later
+		// segment, a "conditional" one that names nothing and lists its words in
+		// `evaluated`.
+		assert.deepStrictEqual(names("[[ 0 == 1 || 'a[$(c1)]' -eq 0 ]]"), ["[[", null]);
 		assert.deepStrictEqual(codes("[[ 0 == 1 || 'a[$(c1)]' -eq 0 ]]"), []);
 	});
 

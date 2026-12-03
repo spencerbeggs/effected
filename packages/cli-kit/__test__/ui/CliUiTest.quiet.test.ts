@@ -2,36 +2,21 @@
 // stdout or stderr, through to the process's exit. Ink's frame writer hides the cursor on the harness's fake TTY, which
 // arms restore-cursor's exit hook; that hook writes the cursor-show escape to the REAL stderr after the program is
 // done, so only a real process read to its end can see it. Runs the package sources through Node's type stripping
-// (fixtures/register-ts.mjs); see CliStdin.test.ts for the preconditions.
+// through @effected/testing's SourceProcess; see CliStdin.test.ts for the preconditions.
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { SourceProcess } from "@effected/testing";
+import { Effect } from "effect";
 
-const FIXTURES = join(import.meta.dirname, "..", "fixtures");
+const QUIET = join(import.meta.dirname, "..", "fixtures", "cliuitest-quiet.mts");
 
 /** Run the fixture to its exit and return its exit code and every byte of its real stdout and stderr. */
 const runFixture = (args: ReadonlyArray<string>) =>
-	Effect.scoped(
-		Effect.gen(function* () {
-			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-			const command = ChildProcess.make(
-				process.execPath,
-				["--import", join(FIXTURES, "register-ts.mjs"), join(FIXTURES, "cliuitest-quiet.mts"), ...args],
-				{ env: { PATH: process.env.PATH ?? "", NODE_ENV: "production" } },
-			);
-			const handle = yield* spawner.spawn(command);
-			const text = (stream: Stream.Stream<Uint8Array, unknown>) => Stream.mkString(Stream.decodeText(stream));
-			const [stdout, stderr, exitCode] = yield* Effect.all(
-				[text(handle.stdout), text(handle.stderr), handle.exitCode],
-				{
-					concurrency: "unbounded",
-				},
-			);
-			return { exitCode: Number(exitCode), stdout, stderr };
-		}),
-	).pipe(Effect.timeout("20 seconds"), Effect.provide(NodeServices.layer));
+	SourceProcess.run(QUIET, { args, env: { NODE_ENV: "production" } }).pipe(
+		Effect.timeout("20 seconds"),
+		Effect.provide(NodeServices.layer),
+	);
 
 describe("CliUiTest: no byte reaches the real streams (#983)", () => {
 	it.live(

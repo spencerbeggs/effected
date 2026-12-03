@@ -2,7 +2,7 @@
 // operators, with its words, assignments, redirections and source span.
 
 import { Schema } from "effect";
-import { SHELL_OPERATORS } from "./internal/raw.js";
+import { SHELL_OPERATORS, SHELL_SEGMENT_ROLES } from "./internal/raw.js";
 import { ShellAssignment } from "./ShellAssignment.js";
 import type { ShellHeredoc } from "./ShellHeredoc.js";
 import { ShellRedirection } from "./ShellRedirection.js";
@@ -28,6 +28,29 @@ export const ShellOperator = Schema.Literals(SHELL_OPERATORS);
 export type ShellOperator = typeof ShellOperator.Type;
 
 /**
+ * What a segment is.
+ *
+ * @remarks
+ * `"command"` for a simple command. `"conditional"` for the operands of a
+ * `[[ … ]]` after a `&&` or `||` inside it split the test into segments:
+ * `[[ -f a && a > b ]]` is a `"command"` segment `[[ -f a` and a
+ * `"conditional"` one `a > b ]]`. `"casePattern"` for the patterns of a
+ * `case` clause, the `a b` of `a|b)`, which bash matches and never runs.
+ * `ShellCommand.fromSegment` names no command for the last two, up to a
+ * test's `]]`.
+ *
+ * @public
+ */
+export const ShellSegmentRole = Schema.Literals(SHELL_SEGMENT_ROLES);
+
+/**
+ * The union of {@link (ShellSegmentRole:variable)} string literals.
+ *
+ * @public
+ */
+export type ShellSegmentRole = typeof ShellSegmentRole.Type;
+
+/**
  * One simple command of a script.
  *
  * @remarks
@@ -39,8 +62,25 @@ export type ShellOperator = typeof ShellOperator.Type;
  * Parentheses end a segment without being operators: the operator a segment
  * reports is the next control operator after it, so in
  * `(cd dir; make) && git commit` the `make` segment reports `&&`.
- * `groupDepth` is the number of `(` open where the segment starts. A segment
- * with no word, assignment or redirection is never produced.
+ * `groupDepth` is the number of `(` open where the segment starts, and
+ * `group` the index in `ShellScript.groups` of the innermost one, `None`
+ * outside every group, so `(cd a); (rm x)` and `(cd a; rm x)` tell apart.
+ * A `case` pattern's `)` and the parentheses inside `[[ … ]]` open and close
+ * no group. A segment with no word, assignment or redirection is never
+ * produced.
+ *
+ * `role` says whether the segment is a command, a `[[ … ]]`'s later
+ * operands or a `case` clause's patterns (see
+ * {@link (ShellSegmentRole:variable)}).
+ *
+ * `inPipeline` is `true` when the segment runs as part of a pipeline, its
+ * own `|` or `|&` or the one before it, or inside a compound command that
+ * does (`{ cd a; } | b`, `a | while …; done`, a piped `( … )`, `if`,
+ * `case` or `[[ … ]]`). `background` is `true` when it ends in `&` or sits
+ * inside a compound command that does. Either way bash runs it in a
+ * subshell, so a `cd` in it changes nothing for the segments after it. A
+ * function body is not marked by how the function is later called, and a
+ * `coproc` is not marked as background.
  *
  * `start` and `end` span the segment's tokens in the source, excluding its
  * operator and any heredoc body.
@@ -53,6 +93,10 @@ export class ShellSegment extends Schema.Class<ShellSegment>("ShellSegment")({
 	redirections: Schema.Array(ShellRedirection),
 	operator: Schema.Option(ShellOperator),
 	groupDepth: Schema.Number,
+	group: Schema.Option(Schema.Number),
+	role: ShellSegmentRole,
+	inPipeline: Schema.Boolean,
+	background: Schema.Boolean,
 	start: Schema.Number,
 	end: Schema.Number,
 }) {

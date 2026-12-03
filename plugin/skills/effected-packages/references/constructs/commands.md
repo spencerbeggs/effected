@@ -10,20 +10,20 @@
 | `CommandOutputError` | Class | A command ran, but its output could not be used. | handle a command whose output was not usable json, exceeded byte cap |
 | `DEFAULT_MAX_OUTPUT_BYTES` | Variable | Default ceiling on captured bytes per stream (16 MiB). | the default 16 MiB per-stream captured output ceiling |
 | `ExecContext` | Class | How to run a project-local binary here. | how to run a project-local binary: launcher argv prefix, dlx prefix, script prefix, directory |
-| `ExecKind` | Variable + TypeAlias | The decoded type of `(ExecKind:variable)`. | classify a launcher argv as npx, pnpm dlx, bunx or a local exec |
-| `Launcher` | Variable + TypeAlias | The decoded type of `(Launcher:variable)`. | package managers with a local exec argv: npm, pnpm, bun |
+| `ExecKind` | Variable + TypeAlias | Which of a launcher's three prefixes an invocation used: `prefix` (`"exec"`), `dlxPrefix` (`"dlx"`) or `scriptPrefix` (`"script"`). | classify a launcher argv as npx, pnpm dlx, bunx or a local exec |
+| `Launcher` | Variable + TypeAlias | The package managers whose project-local exec argv this package knows. | package managers with a local exec argv: npm, pnpm, bun |
 | `LauncherPrefixes` | Interface | The per-launcher argv prefix record: exec, dlx and script-runner. | |
 | `LocalExec` | Class | Contract: how to run a project-local binary in this project. | contract for the project-local way to run a binary here — implemented by `Workspaces` in `@effected/workspaces` |
 | `LocalExecError` | Class | The project-local execution context could not be determined. | handle failure determining the project-local execution context |
 | `LocalExecShape` | Interface | The `LocalExec` service shape. | |
-| `MismatchPolicy` | Variable + TypeAlias | The decoded type of `(MismatchPolicy:variable)`. | what to do when global and project-local tool versions disagree: preferLocal, preferGlobal, fail |
+| `MismatchPolicy` | Variable + TypeAlias | What to do when the global and project-local copies report different versions. | what to do when global and project-local tool versions disagree: preferLocal, preferGlobal, fail |
 | `ModuleLoadOptions` | Interface | Options for `ModuleResolution.load`. | from `@effected/commands/node-sync` |
 | `ModuleResolution` | Class | Anchored module resolution, stale-install detection and an injectable loader, for a long-lived Node process that loads a project's own copy of a package. | from `@effected/commands/node-sync` — resolve a package from the project's own install, detect a stale install, load it lazily |
 | `ModuleResolveOptions` | Interface | Options for `ModuleResolution.resolve`. | from `@effected/commands/node-sync` |
 | `ParsedInvocation` | Interface | An argv split back into its launcher prefix, the binary (or script name) it runs, and the arguments after it — what `LocalExec.parse` answers. | |
 | `PrebuiltBinary` | Class | Resolution of the platform-specific binary an `optionalDependencies` fan-out ships. | find the platform-specific binary an optionalDependencies fan-out installed |
 | `PrebuiltBinaryError` | Class | No usable prebuilt binary for this host. | no usable prebuilt binary for this platform, missing package or deleted binary |
-| `PrebuiltBinaryReason` | Variable + TypeAlias | The decoded type of `(PrebuiltBinaryReason:variable)`. | why prebuilt binary resolution failed, branch on the reason |
+| `PrebuiltBinaryReason` | Variable + TypeAlias | Why a prebuilt binary could not be resolved. | why prebuilt binary resolution failed, branch on the reason |
 | `PrebuiltBinarySpec` | Interface | Which package carries the binary for each target, and where in it the binary sits. | |
 | `PrebuiltHost` | Interface | The platform facts and module resolution `PrebuiltBinary.resolveSync` runs against — `nodePrebuiltHost` from `@effected/commands/node-sync` on Node. | |
 | `PrebuiltTarget` | Interface | The host a prebuilt binary must match. | |
@@ -32,7 +32,7 @@
 | `REDACTED` | Variable | The placeholder every redaction writes in place of a secret. | the placeholder string written in place of a redacted secret |
 | `Redaction` | Class | Secret scrubbing for command arguments and captured output. | scrub secret values and known secret-bearing flags out of command args and captured output |
 | `ResolvedPrebuilt` | Class | A resolved prebuilt binary. | the resolved binary path, package and version for this platform |
-| `ResolvedSource` | Variable + TypeAlias | The decoded type of `(ResolvedSource:variable)`. | which copy of a tool was resolved from: global or local |
+| `ResolvedSource` | Variable + TypeAlias | Where a tool was resolved from. | which copy of a tool was resolved from: global or local |
 | `ResolvedTool` | Class | A tool that was found, with everything discovery learned about it. | a tool discovery found, with its resolved source, version and a runnable command builder |
 | `Retry` | Class | Transience classification for command failures, and the retry policy built on it. | classify a command failure as a transient transport hiccup, ready-made retry policy with backoff |
 | `Run` | Class | Structured running of core `ChildProcess.Command` values. | run a subprocess and collect output, text, lines, json, or a streaming line-by-line result |
@@ -60,16 +60,16 @@
 | `ToolDiscoverySync` | Interface | Synchronous tool discovery: `ToolDiscovery`'s contract for a caller with no Effect runtime. | |
 | `ToolDiscoverySyncOptions` | Interface | Options for `makeToolDiscoverySync`. | |
 | `ToolNotFoundError` | Class | A tool could not be found where it was required. | handle a tool that could not be found where its source requirement demanded it |
-| `ToolPreference` | Variable + TypeAlias | The decoded type of `(ToolPreference:variable)`. | choose global or local copy when both installed, prefer global tool |
+| `ToolPreference` | Variable + TypeAlias | Which copy wins when a tool is found in both locations and the versions do not force a choice. | choose global or local copy when both installed, prefer global tool |
 | `ToolRefusedError` | Class | A tool name that cannot safely be spawned was refused before any process started. | handle a tool name refused: looks like a flag, or empty |
 | `ToolResolutionFailure` | TypeAlias | Every way `ToolDiscovery.resolve` can fail. | |
-| `ToolSource` | Variable + TypeAlias | The decoded type of `(ToolSource:variable)`. | where a tool must be found for resolution to succeed: any, local, global, both |
+| `ToolSource` | Variable + TypeAlias | Where a tool must be found for a resolution to succeed. | where a tool must be found for resolution to succeed: any, local, global, both |
 | `ToolSyncResolutionFailure` | TypeAlias | Every way `ToolDiscoverySync.resolve` can fail. | |
 | `ToolVersionMismatchError` | Class | The global and project-local copies disagree, and the tool's policy is `"fail"`. | handle global and local copies of a tool reporting different versions |
 | `VersionFlag` | Class | Ask the tool for its version with a flag and read the answer out of stdout. | learn a tool's version by passing a flag and matching output pattern |
 | `VersionJson` | Class | Ask the tool for JSON and read the version from a dotted path within it. | learn a tool's version via json, reading a dotted path within it |
 | `VersionNone` | Class | Do not ask for a version; presence is the only question. | skip asking a tool for its version; only check that it is present |
-| `VersionProbe` | Variable + TypeAlias | The decoded type of `(VersionProbe:variable)`. | ways to learn a tool's version: flag output, json path, or none |
+| `VersionProbe` | Variable + TypeAlias | How to learn a tool's version. | ways to learn a tool's version: flag output, json path, or none |
 | `makeToolDiscoverySync` | Function | Builds synchronous tool discovery over a caller-supplied spawn. | find a cli tool without an Effect runtime, synchronous probe for lint-staged handlers |
 | `nodePrebuiltHost` | Function | `PrebuiltHost` for the running Node process, resolving from `anchor`. | from `@effected/commands/node-sync` — node binding for prebuilt binary resolution from an anchor path |
 | `nodeProcessLiveness` | Variable | `ProcessLivenessShape` for the running Node process: `process.pid`, `os.hostname()`, and a signal-0 probe. | from `@effected/commands/node-sync` — node binding for pid, hostname and a signal-0 liveness probe |

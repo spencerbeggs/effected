@@ -36,6 +36,11 @@ tools:
   - mcp__plugin_silk_savvy-mcp__biome_check
   - mcp__plugin_silk_savvy-mcp__turbo_inspect
   - mcp__plugin_silk_savvy-mcp__workspace_info
+  - mcp__plugin_silk_savvy-mcp__changeset_inspect
+  - mcp__plugin_silk_savvy-mcp__changeset_validate
+  - mcp__plugin_silk_savvy-mcp__changeset_preview
+  - mcp__plugin_silk_savvy-mcp__changeset_deps_detect
+  - mcp__plugin_silk_savvy-mcp__repos_inspect
   - mcp__plugin_okfit_mcp__describe_vocabulary
   - mcp__plugin_okfit_mcp__list_concepts
   - mcp__plugin_okfit_mcp__get_concept

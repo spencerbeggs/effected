@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T01:13:59Z
+  at: 2026-12-03T02:24:02Z
 x-okfit-integrity:
   generated:
-    body: a500aa6782058c32
+    body: ebcdcb743bc62788
 ---
 
 # @effected/memfs
@@ -386,9 +386,14 @@ Shared contract:
 entry 11 holds the engine rules; the limits are stated here so a test
 does not over-trust it. Folding is `toLowerCase` **per UTF-16 unit**, so
 characters whose case mapping changes length or is locale-specific (`İ`
-U+0130, `ß`/`ẞ`) do not fold as a regex `i` flag would, and there is
-**no NFC/NFD normalization** — APFS treats them as one name, memfs does
-not. Listings, `paths()` and `snapshot()` keep stored spellings.
+U+0130, `ß`/`ẞ`) do not fold as a regex `i` flag would. APFS's case fold
+is fuller than that (measured: `ß`/`ss`, `ﬁ`/`fi` and `σ`/`ς` fold on
+default APFS); memfs does not model it. Listings, `paths()` and
+`snapshot()` keep stored spellings.
+
+`normalizationSensitive: false` (ledger entry 20) folds canonically
+equivalent Unicode spellings the way APFS does, on either of its variants;
+set it beside `caseSensitive: false` to model default APFS.
 
 ### node-sync: the boundary subpath
 
@@ -735,7 +740,8 @@ authoritative list.
       event keeps its own spelling. No host oracle exists, because
       `fs.watch` on macOS is nondeterministic — memfs tests pin it.
     - **Limits**: `toLowerCase` only, per UTF-16 unit (`İ`, `ß`/`ẞ` do not
-      fold as a regex `i` flag would), and no NFC/NFD normalization.
+      fold as a regex `i` flag would). Unicode normalization is entry 20's
+      separate option.
     - **Proof**: `CaseInsensitiveContract.ts` (21 cases) runs against the
       host via `integration/case-insensitive.int.test.ts` (skipped on a
       case-sensitive tmpdir, so Linux CI runs only the memfs side) and
@@ -935,6 +941,47 @@ authoritative list.
       entry from the walk's `lstat`, never opening it (it threw
       `ERR_SEED_UNSUPPORTED_TYPE` before).
 
+20. **Normalization folding** (#1509 follow-up) — a fenced `KIT EXTENSION
+    (normalization folding)` in `volume.ts` beside entry 11's, plus one
+    port-notes header line. `normalizationSensitive` (default `true`) is
+    fixed at build in `State` and `EngineOptions`. Entry 11's `lookupEntry`
+    now compares through one `foldKey(caseSensitive, normalizationSensitive)`:
+    `toLowerCase` for case, `normalize("NFD")` for normalization, case first
+    when both; watch matching folds paths with the same key. Nothing else
+    changed: every entry-11 rule (stored-name mutation, queried-spelling
+    `realPath`, rename and `copyFile` keeping the stored spelling, `copy`
+    taking the requested one, `glob` wildcards byte for byte and literal
+    segments folded) holds for normalization unchanged. Rules, measured on
+    default APFS and on a "Case-sensitive APFS" disk image (`hdiutil
+    create -fs "Case-sensitive APFS"`, attached under a scratch directory):
+    - **Canonical, not compatibility.** `é` composed and decomposed, the
+      Angstrom sign U+212B and `Å` U+00C5, the Ohm sign and `Ω`, a Hangul
+      syllable and its jamo, and two combining marks in either order are one
+      name; a circled digit `①` and `1`, a fullwidth `ａ` and `a`, are not.
+      NFD is the key; NFC would give the same equivalence classes (a mutant
+      swapping them survives because it is equivalent).
+    - **The one variant-dependent rule: a spelling-only rename.** On
+      case-insensitive APFS a rename between two normalization forms of
+      one entry respells it, children kept (the case-only rename rule); on
+      case-sensitive APFS it is a no-op and the stored spelling stays. The
+      engine's `caseOnly` rekey therefore also requires
+      `!state.caseSensitive`; on a case-sensitive, normalization-insensitive
+      volume such a rename is a no-op.
+    - **Composition.** On case-insensitive APFS `CAFÉ` decomposed finds
+      `café` composed; on case-sensitive APFS a differently-cased equivalent
+      is a different name.
+    - **Watch** has no host oracle (entry 11's reason); memfs tests pin
+      that a watch in one form sees a write in the other.
+    - **Proof**: `NormalizationInsensitiveContract.ts` (14 cases) runs
+      against the host via `integration/normalization-insensitive.int.test.ts`
+      (default tmpdir; skipped where the host does not fold normalization,
+      so Linux CI runs only the memfs side) and, when
+      `EFFECTED_MEMFS_CS_NORMALIZATION_DIR` names a mounted case-sensitive
+      APFS directory, a second time in its case-sensitive form; against
+      memfs, both forms, via `NormalizationInsensitive.test.ts`.
+      `@effected/git`'s `GitWouldOverwrite.test.ts` uses the option for its
+      `core.precomposeunicode` case in place of an `lstat` fault.
+
 ## Superseded: opt-in `Volume`, no type widening
 
 An earlier design published `Volume` only from a doubled family of
@@ -1074,7 +1121,9 @@ Eight layers of proof, largest first:
    and kept divergences carry `{ memory, node }` so a change on either
    side fails. Every fix was mutation-checked against it.
 6. **Case-folding contract** (`CaseInsensitiveContract.ts`, 21 cases) run
-   against the host and memfs, as ledger entry 11 records.
+   against the host and memfs, as ledger entry 11 records, and the
+   normalization-folding contract (`NormalizationInsensitiveContract.ts`,
+   14 cases per variant), as ledger entry 20 records.
 7. **node-sync differential**: 67 cases against `@effect/platform-node`
    (`integration/node-sync.int.test.ts`); it is **not** proved by
    `ErrnoParityContract`, whose write cases would die against a read-only

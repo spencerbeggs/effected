@@ -96,16 +96,16 @@
 | `GitHubIssueShape` | Interface | Read, list, close and comment on issues, and resolve the issues a pull request closes. | |
 | `GitHubRelease` | Class | Create, read, list and update GitHub releases, and upload and list their assets. | create update and list releases, upload a release asset, get a release by tag |
 | `GitHubReleaseShape` | Interface | Create, read, list and update releases, and upload and list their assets. | |
-| `GitHubRepository` | Class | Read and update a repository's settings, including settings only GraphQL can write, read and replace its topics, and look up its default branch, node id and owner type. | read patch repository settings, apply settings blob across rest graphql, read repository custom property values |
-| `GitHubRepositoryShape` | Interface | Read and update a repository's settings and topics, and look up its default branch, node id and owner type. | |
+| `GitHubRepository` | Class | Read and update a repository's settings, including settings only GraphQL can write, read and replace its topics, and look up its default branch, node id, owner type and visibility. | read patch repository settings, apply settings blob across rest graphql, read repository custom property values, read repository visibility public private internal fail closed |
+| `GitHubRepositoryShape` | Interface | Read and update a repository's settings and topics, and look up its default branch, node id, owner type and visibility. | |
 | `GitHubUserAuth` | Class | The OAuth web flow a GitHub App (or an OAuth App) uses to act as a user: PKCE code exchange, refresh, and grant revoke. | oauth web flow, exchange a code for user tokens, refresh, revoke a grant, pkce |
 | `GitHubUserAuthError` | TypeAlias | Every failure of a `GitHubUserAuth` operation: final (reconnect or reconfigure) or temporary (retry later). | |
 | `GitHubUserAuthFinal` | Class | GitHub refused the call, and repeating it will not change the answer. | oauth refused, reconnect or reconfigure remedy, bad refresh token, sign in again |
-| `GitHubUserAuthOperation` | Variable + TypeAlias | The decoded type of `(GitHubUserAuthOperation:variable)`. | which oauth step failed: exchange, refresh or revoke |
+| `GitHubUserAuthOperation` | Variable + TypeAlias | Which `GitHubUserAuth` operation a failure came from. | which oauth step failed: exchange, refresh or revoke |
 | `GitHubUserAuthOptions` | Interface | How a `GitHubUserAuth` layer is built. | configure the oauth client id and secret, enterprise server token url, timeout |
 | `GitHubUserAuthShape` | Interface | The operations of `GitHubUserAuth`. | |
 | `GitHubUserAuthTemporary` | Class | The call did not get an answer GitHub meant: try it again later. | oauth network, timeout, 5xx or malformed reply, retry later, keep tokens |
-| `GitHubUserTokens` | Variable + TypeAlias | The decoded type of `(GitHubUserTokens:variable)`: `ExpiringUserTokens` `\|` `NonExpiringUserTokens`. | decode or persist a user's oauth tokens, expiring or non-expiring union |
+| `GitHubUserTokens` | Variable + TypeAlias | What a code exchange answers, discriminated by `expiry`: `expiring` carries a refresh token and both expiry instants, `non-expiring` carries neither. | decode or persist a user's oauth tokens, expiring or non-expiring union |
 | `GitHubValidationCode` | Variable | The validation codes GitHub documents for a 422's `errors[].code`. | missing missing_field invalid already_exists unprocessable custom, github 422 validation error codes |
 | `GitHubValidationEntry` | Class | One entry from a failed response's `data.errors` array, as GitHub sent it. | one entry from a failed rest response's errors array, resource field code and message |
 | `GitTag` | Class | Create, move, resolve, list and delete tag refs through GitHub's Git Database API, and find the newest version-shaped tag. | create reset resolve and delete a tag ref, find newest semver-shaped tag |
@@ -170,6 +170,7 @@
 | `RepositorySettings` | TypeAlias | Everything GitHub reports about a repository. | |
 | `RepositoryVariable` | Class | Create or update, list and delete Actions variables on a repository and on its environments. | create update list and delete a repository or environment variable, github actions variables |
 | `RepositoryVariableShape` | Interface | Create or update, list and delete Actions variables on a repository and on its environments. | |
+| `RepositoryVisibility` | Variable + TypeAlias | Who can see a repository: everyone, invited collaborators only, or every member of the owning enterprise. | public private or internal, who can see a repository, is a repository public |
 | `RequiredDeploymentsRule` | Class | `required_deployments`: the named environments must be deployed to before a matching ref is updated. | branch ruleset rule requiring deployments to named environments |
 | `RequiredLinearHistoryRule` | Class | `required_linear_history`: merge commits may not be pushed to a matching ref. | branch ruleset rule refusing merge commits, linear history required |
 | `RequiredSignaturesRule` | Class | `required_signatures`: commits pushed to a matching ref must carry verified signatures. | branch ruleset rule requiring signed commits, verified signatures |

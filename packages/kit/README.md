@@ -90,9 +90,27 @@ distributionSuffix(Option.some({ name: "@okfit/plugin", version: "0.5.1" }));
 // => " via @okfit/plugin 0.5.1"
 ```
 
+## StdoutDivert (`@effected/kit/node`)
+
+A process whose stdout is a protocol channel (a Claude Code or Copilot hook answering with one JSON object, an MCP or LSP server over stdio) must keep every other write off it: a `console.log` in a module's top-level code, a timer that fires after the handler returned, a dependency that prints. `StdoutDivert.install` replaces the stream's `write` for the whole process, so every write is diverted from any module, any async context and at any time, and hands back the original writer for the payload. `console.log`, `info`, `debug`, `dir` and `table` write through `process.stdout.write` and are diverted with it.
+
+```ts
+import { StdoutDivert } from "@effected/kit/node";
+
+const { original } = StdoutDivert.install(process, { to: process.stderr });
+const { run } = await import("./program.js"); // top-level writes are diverted too
+original.write(`${JSON.stringify(await run())}\n`);
+```
+
+Pass `process` (or any `{ stdout }` with a Node-shaped `write`) in from `main`. The sink is anything with a `write`: `process.stderr`, or `StdoutDivert.buffer()`, a `StdoutBuffer` that keeps the bytes a real stream would have written (a string chunk encoded with its encoding, a `Buffer` copied) and `drain`s them to text.
+
+`StdoutDivert.scoped(process, { logLevel })` diverts into a buffer for the life of a `Scope`, then restores and logs what it caught once through the Effect logger. Core's default logger writes through `console.log`, so drain into a logger that writes stderr, or run the scope inside a process-wide `install`, which diverts that line too.
+
+Installing twice stacks on one patch: the newest diversion catches, restoring one (in any order) hands writes back to the next, `restore` is idempotent, and every diversion's `original` is the `write` from before the first. Writes that never call `process.stdout.write` are not diverted: a child process inheriting file descriptor 1, `fs.writeSync(1, …)`, native code. Unlike `StdioCapture` in `@effected/mcp-kit/node`, which diverts one async context only, this is process-wide, and needs no `@effected/mcp-kit`.
+
 ## Tier
 
-Pure tier: `effect` is the only peer, no `process`, no `node:` import, no platform package. Nothing in the kit depends on `@effected/kit` except `@effected/mcp-kit`; `@effected/cli-kit` never does — the two sit at the same layer, both consumed by a front end, never by each other.
+Pure tier: `effect` is the only peer, no `process`, no `node:` import, no platform package. The one exception is the `./node` subpath, whose `StdoutDivert` imports `node:buffer` for chunk encodings and still reads no `process`: the host is passed in. The root and `./guard` never reach it. Within the kit, the two front-end libraries build on it: `@effected/cli-kit` as a regular dependency and `@effected/mcp-kit` as a peer. They never depend on each other — both are consumed by a front end, side by side.
 
 ## License
 

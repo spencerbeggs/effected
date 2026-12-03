@@ -21,6 +21,7 @@ import type {
 import { ShellAssignment } from "./ShellAssignment.js";
 import { ShellComment } from "./ShellComment.js";
 import { ShellDiagnostic } from "./ShellDiagnostic.js";
+import { ShellGroup } from "./ShellGroup.js";
 import { ShellHeredoc } from "./ShellHeredoc.js";
 import { ShellRedirection } from "./ShellRedirection.js";
 import { ShellSegment } from "./ShellSegment.js";
@@ -175,6 +176,10 @@ const segment = (source: string, raw: RawSegment): ShellSegment =>
 		redirections: raw.redirections.map((inner) => redirection(source, inner)),
 		operator: raw.operator === undefined ? Option.none() : Option.some(raw.operator),
 		groupDepth: raw.groupDepth,
+		group: raw.group === -1 ? Option.none() : Option.some(raw.group),
+		role: raw.role,
+		inPipeline: raw.inPipeline,
+		background: raw.background,
 		start: raw.start,
 		end: raw.end,
 	});
@@ -182,6 +187,7 @@ const segment = (source: string, raw: RawSegment): ShellSegment =>
 /** The fields of a `ShellScript` parsed from `input`, everything but `source`. */
 export interface MaterializedScript {
 	readonly segments: ReadonlyArray<ShellSegment>;
+	readonly groups: ReadonlyArray<ShellGroup>;
 	readonly comments: ReadonlyArray<ShellComment>;
 	readonly diagnostics: ReadonlyArray<ShellDiagnostic>;
 }
@@ -191,6 +197,14 @@ export const materialize = (input: string): MaterializedScript => {
 	const raw = lex(input);
 	return {
 		segments: raw.segments.map((inner) => segment(input, inner)),
+		groups: raw.groups.map((inner) =>
+			ShellGroup.make({
+				start: inner.start,
+				end: inner.end,
+				parent: inner.parent === -1 ? Option.none() : Option.some(inner.parent),
+				closed: inner.closed,
+			}),
+		),
 		comments: raw.comments.map((inner) =>
 			ShellComment.make({ text: input.slice(inner.start + 1, inner.end), start: inner.start, end: inner.end }),
 		),

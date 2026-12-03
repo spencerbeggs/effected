@@ -19,7 +19,7 @@
 | `ImageCacheShape` | Interface | The image cache service. | from `@effected/images/cache` |
 | `ImageExtension` | TypeAlias | The conventional file extension for an image format, without the dot: `jpeg` is written `jpg`, the others keep their format name. The type of `ImageFacts#extension`. | file extension union for an image format, png jpg gif webp avif |
 | `ImageFacts` | Class | What an image's header says about it: format, MIME type and stored pixel dimensions. | image width height and format from bytes, mime type of an image, image dimensions without image-size, sync image header read, file extension for an image (jpg for jpeg) |
-| `ImageFormat` | Variable + TypeAlias | One of the image formats `@effected/images` reads. | supported image formats png jpeg gif webp avif |
+| `ImageFormat` | Variable + TypeAlias | The image formats `@effected/images` reads. | supported image formats png jpeg gif webp avif |
 | `ImageGenerateError` | Class | A generator produced bytes the cache will not store. | from `@effected/images/cache` — generator returned empty, unreadable or wrong-format image bytes |
 | `ImageMimeType` | TypeAlias | One of the five media types `ImageFacts.mimeType` holds, one per `ImageFormat`. | image media type union, image/png image/jpeg image/gif image/webp image/avif |
 | `ImageParseError` | Class | Bytes that could not be read as an image header. | typed failure for unreadable image bytes, truncated or malformed header |

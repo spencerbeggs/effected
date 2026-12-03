@@ -2,20 +2,27 @@
 
 Platform-free primitives shared by every front end of an Effect v4 tool:
 distribution identity, remediation, launch context, a one-permit lane for
-process-global work with its scoped restores, and transport-neutral process
-crash guards (`./guard`).
+process-global work with its scoped restores, transport-neutral process
+crash guards (`./guard`), and process-wide stdout diversion (`./node`).
 
 **Design doc:** `@./okf/modules/kit.md` — Load when: changing the public
 surface, adding a new cross-front-end primitive, or deciding whether a
 capability belongs here versus in `@effected/cli-kit` or a consumer's own
 `engine` package.
 
-## Pure tier — no exceptions
+## Pure tier — one licensed exception, behind `./node`
 
 `effect` is the only peer, and the only dependency of any kind. No
 `process`, no `node:` import, no platform package — not even as a
 devDependency edge into `src/`. There is no IO here and nothing to provide
 at the edge.
+
+The one licence: `src/StdoutDivert.ts`, exported only from `./node`
+(`src/node.ts`), imports `node:buffer` (a string chunk's encoding).
+`__test__/purity.test.ts` waives exactly that import in exactly that file,
+and `__test__/entrypoints.test.ts` pins that neither `.` nor `./guard`
+reaches it and that `./node` (source and built) reaches only `effect` and
+`node:buffer`. It still reads no `process`: the host is passed in.
 
 **Kit dependents are `@effected/mcp-kit` (peer) and `@effected/cli-kit` (a regular
 dependency, for `CliRuntime.main`'s `distribution` option).** Why a regular
@@ -83,6 +90,26 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   `ProcessGuardOptions` and `ProcessGuardInjection` types: transport-neutral
   crash guards. Exported **only** from the `./guard` subpath
   (`src/guard.ts`), never from `src/index.ts`.
+- `src/StdoutDivert.ts` — `StdoutDivert` (`install`, `scoped`, `buffer`),
+  `StdoutBuffer`, plus the `StdoutSink`, `StdoutDivertHost`,
+  `StdoutDivertOptions`, `StdoutDivertScopedOptions` and `StdoutDiversion`
+  types. Exported **only** from `./node`. Process-wide, not
+  async-context-scoped (that is `@effected/mcp-kit/node`'s `StdioCapture`):
+  `install` replaces the stream's `write` once per stream, behind a
+  `globalThis` `Symbol.for("@effected/kit/StdoutDivert")` registry keyed by
+  the stream, with a stack of sinks (newest catches, restore in any order,
+  idempotent; every `original` is the pre-first-install `write`). A write
+  made while a sink is serving goes to the sink below it, or is dropped,
+  never to the real stream. The last restore puts the original back only
+  when `write` is still the patch; otherwise the patch stays as a
+  pass-through so a later wrapper keeps working. **Callbacks are called with
+  `null`**: Node's `Console` reads any other first argument, `undefined`
+  included, as a write error and throws reading `_writableState`
+  (`StdoutDivert.test.ts` pins it with a real `Console`). `scoped` restores
+  THEN logs the drained text once, so its log line goes wherever the logger
+  writes (an outer `install` diverts it). `__test__/StdoutDivert.process.test.ts`
+  spawns `fixtures/hook.mts` through `@effected/testing`'s `SourceProcess`
+  (tsx over the sources) with a `--no-divert` control.
 
 ## `./guard` has no runtime import at all
 

@@ -6,17 +6,17 @@
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
 | `BUNDLE_MANIFEST_FILENAME` | Variable | The sidecar manifest's file name inside a bundle folder. | file name of the docs sidecar, bundle.json, inside a meta bundle |
-| `BundleManifest` | Variable + TypeAlias | The decoded type of `(BundleManifest:variable)`. | bundle.json schema, metadata a docs site reads for a package api bundle, decode emitted sidecar |
+| `BundleManifest` | Variable + TypeAlias | The versioned `bundle.json` sidecar manifest — bundle layer 3. | bundle.json schema, metadata a docs site reads for a package api bundle, decode emitted sidecar |
 | `BundleManifestError` | Class | Raised when a present `bundle.json` cannot be parsed or does not satisfy the `(BundleManifest:variable)` schema. | unparseable or invalid bundle.json sidecar failure |
 | `KNOWN_REGISTRY_TYPES` | Variable | The registry protocol families this reader knows how to do more than link to. `"npm"` means an npm-compatible registry — install commands and tarball fetching work against any instance of it — and `"jsr"` the jsr protocol. | registry protocol families supported beyond a link, npm and jsr |
 | `KnownRegistryType` | TypeAlias | A registry protocol family this reader recognizes. | |
 | `MANIFEST_SPEC` | Variable | The manifest spec version this package reads and writes. | spec version of bundle.json this package reads and writes |
-| `ManifestSource` | Variable + TypeAlias | The decoded type of `(ManifestSource:variable)`. | authoring tier of bundle.json, package or project source file schema |
-| `OpenGraphConfig` | Variable + TypeAlias | The decoded type of `(OpenGraphConfig:variable)`. | social card settings in a docs manifest, schema |
-| `OpenGraphImage` | Variable + TypeAlias | The decoded type of `(OpenGraphImage:variable)`. | social card image entry, path, mime type and dimensions, schema |
-| `ProjectIdentity` | Variable + TypeAlias | The decoded type of `(ProjectIdentity:variable)`. | project display name and tagline in a docs manifest, schema |
-| `RegistryRef` | Variable + TypeAlias | The decoded type of `(RegistryRef:variable)`. | one registry a package publishes to, type, label and url, schema |
-| `SbomRef` | Variable + TypeAlias | The decoded type of `(SbomRef:variable)`. | point a docs manifest at an sbom file, path and format, schema |
+| `ManifestSource` | Variable + TypeAlias | The shape an author checks in as a `bundle.json` SOURCE file, at a package root (the leaf tier) or a workspace root (the project tier). | authoring tier of bundle.json, package or project source file schema |
+| `OpenGraphConfig` | Variable + TypeAlias | The manifest's Open Graph block: the asset-ish pieces only — most OG tags are page-level and derive at render time in the consuming platform. | social card settings in a docs manifest, schema |
+| `OpenGraphImage` | Variable + TypeAlias | One Open Graph image declared by the manifest. | social card image entry, path, mime type and dimensions, schema |
+| `ProjectIdentity` | Variable + TypeAlias | The inherited project tier, flattened into the emitted manifest by the bundler (a fetched bundle has no parent directory to walk). Kept nested — structurally distinguishable from the leaf fields — because provenance is load-bearing for override detection. | project display name and tagline in a docs manifest, schema |
+| `RegistryRef` | Variable + TypeAlias | One registry the documented package is published to. | one registry a package publishes to, type, label and url, schema |
+| `SbomRef` | Variable + TypeAlias | A pointer to the bundle's SBOM, computed by the bundler at publish and served as a downloadable static asset. | point a docs manifest at an sbom file, path and format, schema |
 | `decodeBundleManifest` | Function | Decode an unknown value into a `(BundleManifest:type)`. | validate an unknown value as a docs manifest, parse bundle.json |
 | `decodeManifestSource` | Function | Decode an unknown value into a `(ManifestSource:type)`. | validate an unknown value as a bundle.json source tier |
 | `encodeBundleManifest` | Function | Encode a `(BundleManifest:type)` into the JSON-ready value a writer serializes as `bundle.json`. | serialize a docs manifest to json-ready value, write bundle.json |

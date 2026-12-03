@@ -23,6 +23,7 @@ This page owns the general policy. Two neighbours own the rest, and the three ar
 
 - **Give every exported declaration exactly one release tag and a one-line summary.** A bare `@public` with no sentence is half a fix, for `@internal` as much as `@public`.
 - **Apply the binary policy:** consumer-facing API, and every type a `@public` signature names, is `@public`; a test seam or a helper another entry imports is `@internal`. Stop there; `@beta` and `@alpha` are a human's call.
+- **`@internal` is not stripped from the published `.d.ts`** unless the package's tsconfig sets `stripInternal`; load [release-tags.md](tsdoc/release-tags.md#what-the-build-emits-for-internal) before another package imports one, or before you strip.
 - **Tag the declaration, not the export statement.** For `export { X } from "./x.js"`, the tag goes on `X` in `x.ts`.
 - **Fix the cause, then rebuild to prove it.** A fix is done when a fresh build has `buildOk: true` and no `ae-*`/`tsdoc-*` warning or error left.
 - **Write types in TypeScript, never in tags:** `@param name - description`, `@returns description`, no `{Type}`.

@@ -184,7 +184,7 @@
 | `TreeNode` | Interface | A node of a `TreeNode` tree: a label and its children. | |
 | `TruncateOptions` | Interface | Options for `Fmt.truncate`. | |
 | `UiContextValue` | Interface | What the kit's hooks read in a tree the kit did not mount: the theme, the glyph set, and optionally the size. | from `@effected/cli-kit/ui` |
-| `UiKey` | Variable + TypeAlias | A key as a screen sees it: a named key, or typed text. | from `@effected/cli-kit/ui` — normalise ink key input into named keys or characters |
+| `UiKey` | Variable + TypeAlias | Normalising Ink's input into `(UiKey:type)`s. | from `@effected/cli-kit/ui` — normalise ink key input into named keys or characters |
 | `UiProvider` | Function | Provide the kit's context to an Ink tree the kit did not mount, so `useTheme`, `useGlyphs`, `Styled` and `useTerminalSize` work in it. | from `@effected/cli-kit/ui` — give an ink tree the kit did not mount the cli theme and glyphs |
 | `UiProviderProps` | Interface | Props of `UiProvider`. | from `@effected/cli-kit/ui` |
 | `UiStreams` | Class | The streams a screen mounts on, the process's own standard streams by default. | from `@effected/cli-kit/ui` — which stdin, stdout and stderr an ink screen binds to |

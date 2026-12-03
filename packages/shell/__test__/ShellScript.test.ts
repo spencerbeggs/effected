@@ -168,6 +168,35 @@ describe("ShellScript.allCommands", () => {
 	});
 });
 
+describe("ShellNestedScript.segment and ShellTruncation.segment", () => {
+	it("name the parent segment that holds the substitution", () => {
+		const result = walk("cd a; echo $(b $(c)) && x <(d)\ncat <<E\n$(e)\nE");
+		assert.deepStrictEqual(
+			result.scripts.map((entry) => [entry.script.source, Option.getOrNull(entry.segment)]),
+			[
+				["cd a; echo $(b $(c)) && x <(d)\ncat <<E\n$(e)\nE", null],
+				["b $(c)", 1],
+				["d", 2],
+				["e", 3],
+				["c", 0],
+			],
+		);
+	});
+
+	it("name it for a truncation too", () => {
+		const result = walk("a; b $(c $(d))", 1);
+		assert.deepStrictEqual(
+			result.truncations.map((t) => [t.substitution.body, t.parent, t.segment]),
+			[["d", 1, 0]],
+		);
+	});
+
+	it("name the segment of an assignment's substitution", () => {
+		const result = walk("a; X=$(b) c");
+		assert.deepStrictEqual(Option.getOrNull(result.scripts[1]?.segment ?? Option.none()), 1);
+	});
+});
+
 describe("ShellScript.allCommands on hostile input", () => {
 	it("returns a truncation for a megabyte of $( and never throws", { timeout: 60_000 }, () => {
 		const result = walk(chain(1 << 19));

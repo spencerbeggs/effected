@@ -6,7 +6,7 @@
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
 | `CurrentDistribution` | Variable | The carrier this run was installed through, read anywhere without appearing in `R`. | read which carrier package installed this run without it appearing in R, defaults to none |
-| `Distribution` | Variable + TypeAlias | A decoded `(Distribution:variable)`. | the carrier package name and version a tool's bins were installed through |
+| `Distribution` | Variable + TypeAlias | The carrier package a tool's bins were installed through. | the carrier package name and version a tool's bins were installed through |
 | `DistributionField` | Variable | The `distribution` field of a machine-readable envelope: `null` when the front end was installed directly rather than through a carrier. | the nullable distribution field of a machine-readable envelope, null for a direct install |
 | `DurationWords` | Class | A duration in words, for a sentence: `5 minutes`, `1 minute`, `2 hours 30 minutes`, `1 day 4 hours`. Pure and platform-free, so a library with no CLI dependency writes a tolerance or a timeout the way a CLI does. | write a duration in words for a sentence, 5 minutes, 2 hours 30 minutes, 1 day 4 hours, humanize a timeout or tolerance without a cli dependency |
 | `DurationWordsOptions` | Interface | Options for `DurationWords.format`. | |
@@ -28,8 +28,15 @@
 | `ProcessScope` | Class | Scoped changes to process-global state, each restored when the enclosing `Scope` closes, on every exit path. | scoped chdir, env var and stream patches restored when the scope closes |
 | `ProcessScopeError` | Class | A `ProcessScope` change could not be made. | changing the working directory or process state failed |
 | `ProjectDirInput` | Interface | The parameter shape `LaunchContext.projectDir` takes: `ResolveInput` plus the `cwd` fallback. | |
-| `Remediation` | Variable + TypeAlias | A decoded `(Remediation:variable)`. | what a caller, usually an agent, should do after a failure: hint plus optional suggested tool and args |
+| `Remediation` | Variable + TypeAlias | What a caller — usually an agent — should do after a failure. | what a caller, usually an agent, should do after a failure: hint plus optional suggested tool and args |
 | `ResolveInput` | Interface | The parameter shape `LaunchContext.resolve` takes: the process-derived facts a front end resolves once, passed in as values. | |
+| `StdoutBuffer` | Class | Bytes a diverted stdout was sent, kept in memory: a sink for `StdoutDivert.install` that `drain`s to text later, and the sink `StdoutDivert.scoped` drains into the logger. | from `@effected/kit/node` — keep diverted stdout bytes in memory with their encodings and drain them to text, a buffer sink |
+| `StdoutDiversion` | Interface | One installed diversion: the real writer for the protocol payload, and the way to end the diversion. | from `@effected/kit/node` |
+| `StdoutDivert` | Class | Process-wide stdout diversion, for a process whose stdout is a protocol channel: a hook answering with one JSON object, an MCP or LSP server over stdio. Every other write (a `console.log` in a module's top-level code, a timer that fires after the handler returned, a dependency that prints) goes elsewhere, and the payload goes through the original writer. | from `@effected/kit/node` — divert every stdout write for the whole process to stderr or a buffer, keep console.log and stray top-level or late timer output off a hook's JSON answer or an mcp stdio wire, hand back the original writer for the payload, scoped variant drains into the logger |
+| `StdoutDivertHost` | Interface | The stream `StdoutDivert.install` patches. Node's `process` satisfies it; pass it in from `main`, so nothing here reads `process` itself. | from `@effected/kit/node` |
+| `StdoutDivertOptions` | Interface | `StdoutDivert.install`'s options. | from `@effected/kit/node` |
+| `StdoutDivertScopedOptions` | Interface | `StdoutDivert.scoped`'s options. | from `@effected/kit/node` |
+| `StdoutSink` | Interface | Anything with a Node-shaped `write`: a stream (Node's `process.stdout` and `process.stderr`, any `Writable`), a `StdoutBuffer`, or a sink of your own. | from `@effected/kit/node` |
 | `distributionSuffix` | Function | The `via <name> <version>` suffix (prefixed with a space) a `--version` line or a startup log line appends, or `""` for a direct install. | render the via name version suffix for a --version line or startup log, empty for a direct install |
 | `withDistribution` | Function | Provides `CurrentDistribution` to `self`: `Option.some` of a carrier, `Option.none()` for `null` or `undefined` (a direct install). | provide the carrier package name and version a tool was installed through |
 | `withDistributionVersion` | Function | Decorates a `--version` line formatter so its line ends with `distributionSuffix`: `formatVersion(name, version)` followed by a space and `via <carrier> <version>` when installed through a carrier, unchanged for a direct install. | append the via carrier suffix to a --version line formatter |

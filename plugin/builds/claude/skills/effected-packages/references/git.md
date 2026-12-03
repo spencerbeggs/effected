@@ -701,6 +701,15 @@ the service.
 const TestGit = Git.layerTest({ revParse: () => Effect.succeed("abc123") });
 ```
 
+**A scripted `ChildProcessSpawner` under the live `Git.layer` must answer
+with git's real stderr, not a bare exit code.** The package classifies a
+failure once, by matching stderr text, so the exit code alone does not
+pick the typed error. `refExists(cwd, "HEAD")` on an unborn branch answers
+`false` only when the script returns `fatal: Not a valid object name HEAD`
+with exit 128. A bare `{ exit: 128 }` reads as an unclassified
+`GitCommandError` and fails the member. Copy the stderr from a real run of
+the same command (`git -C <repo> <args>; echo $?`) into the script.
+
 **`GitFixture` (from `@effected/git/testing`) is the real-git counterpart** for
 code that clones, fetches, pushes or mounts a checkout. Everything spawns a
 real `git` (2.32 or later) on a POSIX host.
@@ -722,12 +731,45 @@ real `git` (2.32 or later) on a POSIX host.
   one so git's own `protocol.<name>.allow` rules apply. An empty entry, or
   one holding `:` or whitespace, throws a `RangeError`. Bind the resulting
   layer to a `const` once:
-  `Layer.mergeAll(Git.layer, Git.layerRunOptions(GitFixture.runOptionsWith({ allowProtocol: ["file", "http"] })))`.
+  `Layer.mergeAll(Git.layer, GitFixture.layerWith({ allowProtocol: ["file", "http"] }))`.
 - `GitFixture.runOptions` (for `Git.withRunOptions` around one effect) and
   `GitFixture.layer` (`Git.layerRunOptions(GitFixture.runOptions)`, composed
   beside `Git.layer`) hand that environment to `Git`, with git's repository
   variables unset, so a suite run from inside a git hook still answers for
   the fixture's repositories. `Git`'s own pins still win.
+- **Strict untrusted mode refuses every fixture remote.** Under
+  `untrusted: true` (`repositoryConfig: "refuse"`, the default) a
+  repository's own `remote.<name>.url` must be a network address (`https`,
+  `http`, `ssh`, `git` or scp-like), so a clone of a `LocalRemote`, whose
+  origin is a `file://` URL, is refused: `kind: "refused"`,
+  `reason: "repository-config"`, with `remote.origin.url` in `keys`.
+  `repositoryConfig: "pin"` does not apply that rule. The mode also spawns
+  with `GIT_PROTOCOL_FROM_USER=0`, which refuses a `file` fetch unless
+  config allows it outright. Ask the fixture for a network-looking remote
+  instead of writing the rewrite yourself:
+  `GitFixture.makeRemote(dir, files, { network: true })` also answers
+  `networkUrl` (`https://example.invalid/<name>.git`) and `globalConfig`, a
+  fixture-owned user-scope file holding only
+  `url."<remote.url>".insteadOf = <networkUrl>` and
+  `protocol.file.allow = always`. Clone `networkUrl` under
+  `GitFixture.layerWith({ globalConfig })`, which points `GIT_CONFIG_GLOBAL`
+  at the file; `GitFixture.layer` keeps it at `/dev/null`, so the same clone
+  fails there with `transport 'https' not allowed`. The file is removed with
+  the remote's scope, so provide the layer to the test's program after the
+  remote exists:
+
+  ```ts
+  const remote = yield* GitFixture.makeRemote(dir, files, { network: true });
+  yield* Git.withRunOptions(git.clone(dir, { url: remote.networkUrl, directory: "checkout" }), {
+    untrusted: true,
+  }).pipe(Effect.provide(GitFixture.layerWith({ globalConfig: remote.globalConfig })));
+  ```
+
+  A CLI the test spawns needs only `GIT_CONFIG_GLOBAL=<remote.globalConfig>`:
+  the file's own `protocol.file.allow` line carries it past
+  `GIT_PROTOCOL_FROM_USER=0`.
+  In a test of a refusal, route on its `reason` and `keys`, never its
+  message.
 - `GitFixture.makeRemote(dir, files, { name? })` → `LocalRemote` (scoped):
   a bare `<dir>/<name>.git` on `main` seeded with `files`, reached by its
   `file://` `url`; `seedHead`, `head(branch?)`, and `push(files, message,

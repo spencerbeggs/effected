@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { AtomicFileReadError, AtomicFileWriteError } from "@effected/files";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Cause, Effect, Exit, Layer, Option, Path, PlatformError } from "effect";
 import { ManagedSection } from "../src/index.js";
@@ -326,11 +327,12 @@ describe("ManagedSection", () => {
 						return;
 					}
 					assert.strictEqual(error.operation, "read");
-					assert.isTrue(PlatformError.isPlatformError(error.cause));
-					if (!PlatformError.isPlatformError(error.cause)) {
+					assert.instanceOf(error.cause, AtomicFileReadError);
+					if (!(error.cause instanceof AtomicFileReadError)) {
 						return;
 					}
-					assert.strictEqual(error.cause.reason._tag, "InvalidData");
+					assert.strictEqual(error.cause.operation, "decode");
+					assert.strictEqual(error.cause.cause.reason._tag, "InvalidData");
 					assert.strictEqual(fs.writes(), 0);
 					assert.deepStrictEqual(fs.volume.bytes(HOOK), original);
 				}),
@@ -351,6 +353,7 @@ describe("ManagedSection", () => {
 						return;
 					}
 					assert.strictEqual(error.operation, "write");
+					assert.instanceOf(error.cause, AtomicFileWriteError);
 				}),
 			);
 		});

@@ -49,12 +49,23 @@ export class SchemaFileNotFoundError extends Schema.TaggedError<SchemaFileNotFou
  * Narrowed to the filesystem failure only — a serialization failure
  * surfaces as its own `CanonicalJsonError`, never wrapped here.
  *
+ * @remarks
+ * `cause` is the failure, preserved structurally. A failed write of the file
+ * itself is `@effected/files`' `AtomicFileWriteError`, whose `operation` names
+ * the step that failed (`"open"` for a missing parent directory, `"rename"`
+ * for the rename into place, `"confine"` for a `confineTo` refusal, …) and
+ * whose own `cause` is the `PlatformError`. A failed creation of the parent
+ * directory is that `PlatformError` directly.
+ *
  * @public
  */
 export class SchemaFileWriteError extends Schema.TaggedError<SchemaFileWriteError>()("SchemaFileWriteError", {
 	/** The path that could not be written. */
 	path: Schema.String,
-	/** The underlying filesystem failure, preserved structurally. */
+	/**
+	 * The underlying filesystem failure, preserved structurally: an `AtomicFileWriteError` for the file's write, a
+	 * `PlatformError` for its parent directory.
+	 */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
@@ -171,8 +182,9 @@ export interface SchemaWriteOptions extends CanonicalJsonOptions {
 	 *
 	 * @remarks
 	 * A symbolic link at the target, or at any directory between the root and
-	 * the target, refuses the write with the `PermissionDenied` `PlatformError`
-	 * `AtomicFile.write` fails with, carried as the
+	 * the target, refuses the write with the `AtomicFileWriteError`
+	 * `AtomicFile.write` fails with (`operation: "confine"`, its own `cause` a
+	 * `PermissionDenied` `PlatformError`), carried as the
 	 * {@link SchemaFileWriteError}'s `cause`. Under `confineTo`, an unset
 	 * `links` refuses a link at the target, `"replace"` replaces it, and
 	 * `"follow"` is a defect. An absent parent directory is created with

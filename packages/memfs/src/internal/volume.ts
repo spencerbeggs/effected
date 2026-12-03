@@ -40,6 +40,9 @@
 //   which upstream's pinned head predates: the port's own glob is gone, so the
 //   volume answers exactly what the node adapter's derived glob answers.
 // - Case folding: State.caseSensitive, lookupEntry, case-only rename.
+// - Normalization folding: State.normalizationSensitive, the same lookupEntry
+//   key (canonical decomposition, composed with the case fold), and the
+//   spelling-only rename, which respells only on a case-insensitive volume.
 // - Watch injection: `EngineOptions.automaticWatchEvents: false` stops
 //   transitions from publishing watch events, and `emit`/`watcherCount` let a
 //   test deliver events itself through the same path matching.
@@ -211,6 +214,8 @@ interface State {
 	readonly nextTemporary: number;
 	// KIT EXTENSION (case folding): fixed at build, never changed afterwards.
 	readonly caseSensitive: boolean;
+	// KIT EXTENSION (normalization folding): fixed at build, never changed afterwards.
+	readonly normalizationSensitive: boolean;
 }
 
 interface Volume {
@@ -315,13 +320,31 @@ const findInode = (state: State, inode: Inode): InodeEntry | undefined =>
 // comparison, and answers the STORED key alongside the inode. Every mutation of
 // an existing entry keys on that stored name, so removal and rekeying hit the
 // real entry; path spellings a caller sees keep the queried component.
+// KIT EXTENSION (normalization folding): a normalization-insensitive volume
+// compares the canonical decomposition (NFD) of each name, as APFS does:
+// canonical equivalents (composed and decomposed accents, singletons such as
+// the Angstrom sign, Hangul syllables and jamo, combining-mark order) are one
+// name, compatibility equivalents (a circled digit, a fullwidth letter) are
+// not. Composed with the case fold, the case fold runs first.
+const foldCase = (name: string): string => name.toLowerCase();
+const foldNormalization = (name: string): string => name.normalize("NFD");
+const foldBoth = (name: string): string => name.toLowerCase().normalize("NFD");
+
+/** The key a name compares by, or `undefined` when names compare exactly. One of three module constants, never a fresh closure per lookup. */
+const foldKey = (caseSensitive: boolean, normalizationSensitive: boolean): ((name: string) => string) | undefined => {
+	if (caseSensitive && normalizationSensitive) return undefined;
+	if (normalizationSensitive) return foldCase;
+	return caseSensitive ? foldNormalization : foldBoth;
+};
+
 const lookupEntry = (state: State, directory: DirectoryInode, name: string): readonly [string, Inode] | undefined => {
 	const exact = Option.getOrUndefined(HashMap.get(directory.entries, name));
 	if (exact !== undefined) return [name, exact];
-	if (state.caseSensitive) return undefined;
-	const folded = name.toLowerCase();
+	const fold = foldKey(state.caseSensitive, state.normalizationSensitive);
+	if (fold === undefined) return undefined;
+	const folded = fold(name);
 	for (const [key, inode] of directory.entries) {
-		if (key.toLowerCase() === folded) return [key, inode];
+		if (fold(key) === folded) return [key, inode];
 	}
 	return undefined;
 };
@@ -398,9 +421,9 @@ const includesWatchPath = (watchedPath: string, directory: boolean, recursive: b
 const deliverWatchEvents = (
 	watchers: Set<WatchSubscription>,
 	events: ReadonlyArray<FileSystem.WatchEvent>,
-	caseSensitive: boolean,
+	options: EngineOptions,
 ): void => {
-	const fold = caseSensitive ? (path: string) => path : (path: string) => path.toLowerCase();
+	const fold = foldKey(options.caseSensitive, options.normalizationSensitive) ?? ((path: string) => path);
 	for (const watcher of watchers) {
 		for (const event of events) {
 			if (includesWatchPath(fold(watcher.path), watcher.directory, watcher.recursive, fold(event.path))) {
@@ -417,8 +440,8 @@ const deliverWatchEvents = (
 const publishWatchEvents = (
 	watchers: Set<WatchSubscription>,
 	events: ReadonlyArray<FileSystem.WatchEvent>,
-	caseSensitive: boolean,
-) => Effect.sync(() => deliverWatchEvents(watchers, events, caseSensitive));
+	options: EngineOptions,
+) => Effect.sync(() => deliverWatchEvents(watchers, events, options));
 
 // PORT NOTE: iterative worklist where upstream recursed. Callers sort the
 // result, so traversal order is not part of the contract.
@@ -1300,7 +1323,11 @@ const rename = (volume: Volume) =>
 				// detaches nothing. Any other hit is replaced under its STORED spelling
 				// (host-proven on APFS); a miss takes the requested spelling.
 				const found = lookupEntry(state, destinationParent.entry, destinationParent.name);
+				// KIT EXTENSION (normalization folding): a spelling-only rename respells
+				// only on a case-insensitive volume; APFS's case-sensitive variant treats
+				// a normalization-only rename as a no-op (host-proven on both).
 				const caseOnly =
+					!state.caseSensitive &&
 					found !== undefined &&
 					found[1] === source.entry.ino &&
 					found[0] === source.name &&
@@ -2643,11 +2670,17 @@ const makeTempFileScoped =
 /** @internal */
 export interface EngineOptions {
 	readonly caseSensitive: boolean;
+	// KIT EXTENSION (normalization folding)
+	readonly normalizationSensitive: boolean;
 	// KIT EXTENSION (watch injection): `false` stops transitions from
 	// publishing watch events; only `InspectableFileSystem.emit` delivers.
 	readonly automaticWatchEvents: boolean;
 }
-const defaultEngineOptions: EngineOptions = { caseSensitive: true, automaticWatchEvents: true };
+const defaultEngineOptions: EngineOptions = {
+	caseSensitive: true,
+	normalizationSensitive: true,
+	automaticWatchEvents: true,
+};
 
 const makeVolume = (options: EngineOptions) =>
 	Effect.gen(function* () {
@@ -2680,6 +2713,7 @@ const makeVolume = (options: EngineOptions) =>
 			nextDescriptor: FIRST_DESCRIPTOR,
 			nextTemporary: FIRST_TEMP,
 			caseSensitive: options.caseSensitive,
+			normalizationSensitive: options.normalizationSensitive,
 		};
 
 		const commitResult = <A>(result: TransitionResult<A>): Effect.Effect<A> =>
@@ -2687,9 +2721,7 @@ const makeVolume = (options: EngineOptions) =>
 				state = result.state;
 			}).pipe(
 				Effect.andThen(
-					options.automaticWatchEvents
-						? publishWatchEvents(watchers, result.events, options.caseSensitive)
-						: Effect.void,
+					options.automaticWatchEvents ? publishWatchEvents(watchers, result.events, options) : Effect.void,
 				),
 				Effect.as(result.value),
 			);
@@ -2711,7 +2743,7 @@ const makeVolume = (options: EngineOptions) =>
 
 		return {
 			currentState: () => state,
-			emit: (events) => deliverWatchEvents(watchers, events, options.caseSensitive),
+			emit: (events) => deliverWatchEvents(watchers, events, options),
 			mutate,
 			mutateInterruptibly,
 			watchers,

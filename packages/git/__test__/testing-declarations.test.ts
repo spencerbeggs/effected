@@ -54,6 +54,7 @@ describe("the built ./testing declarations", () => {
 			["LocalRemote", true],
 			["LocalRemotePushOptions", true],
 			["MakeRemoteOptions", true],
+			["NetworkRemote", true],
 			["RecordSpawnsOptions", true],
 		]);
 	});

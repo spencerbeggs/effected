@@ -75,12 +75,23 @@ export class PackageJsonParseError extends Schema.TaggedError<PackageJsonParseEr
  * Narrowed to the filesystem-write failure only — never a resolution or encode
  * error.
  *
+ * @remarks
+ * `cause` is the failure, preserved structurally. A failed write of the file
+ * itself is `@effected/files`' `AtomicFileWriteError`, whose `operation` names
+ * the step that failed (`"open"` for a missing parent directory, `"access"`
+ * for a file the caller may not write, `"confine"` for a `confineTo` refusal,
+ * …) and whose own `cause` is the `PlatformError`. A failed creation of the
+ * parent directory is that `PlatformError` directly.
+ *
  * @public
  */
 export class PackageJsonWriteError extends Schema.TaggedError<PackageJsonWriteError>()("PackageJsonWriteError", {
 	/** The path that could not be written. */
 	path: Schema.String,
-	/** The underlying filesystem failure, preserved structurally. Narrowed to the write failure only. */
+	/**
+	 * The underlying filesystem failure, preserved structurally: an `AtomicFileWriteError` for the file's write, a
+	 * `PlatformError` for its parent directory.
+	 */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
@@ -127,8 +138,9 @@ export interface PackageJsonWriteOptions {
 	 *
 	 * @remarks
 	 * A symbolic link at the target, or at any directory between the root and
-	 * the target, refuses the write with the `PermissionDenied` `PlatformError`
-	 * `AtomicFile.write` fails with, carried as the
+	 * the target, refuses the write with the `AtomicFileWriteError`
+	 * `AtomicFile.write` fails with (`operation: "confine"`, its own `cause` a
+	 * `PermissionDenied` `PlatformError`), carried as the
 	 * {@link PackageJsonWriteError}'s `cause`. Under `confineTo`, an unset
 	 * `links` refuses a link at the target, `"replace"` replaces it, and
 	 * `"follow"` is a defect. An absent parent directory is created with

@@ -229,6 +229,46 @@ describe("Git.log", () => {
 		}),
 	);
 
+	it.effect("renames: false passes --no-renames, true --find-renames, and left out neither", () =>
+		Effect.gen(function* () {
+			const argvFor = (options: Parameters<GitShape["log"]>[1]) =>
+				Effect.gen(function* () {
+					let seen: ReadonlyArray<string> = [];
+					yield* run(log(options), (args) => {
+						seen = args;
+						return { stdout: "" };
+					});
+					return seen;
+				});
+			const tail = (args: ReadonlyArray<string>) => args.slice(4);
+			assert.deepStrictEqual(tail(yield* argvFor({ renames: false, limit: 2 })), ["--max-count=2", "--no-renames"]);
+			assert.deepStrictEqual(tail(yield* argvFor({ renames: true, paths: ["a"] })), ["--find-renames", "--", "a"]);
+			assert.deepStrictEqual(tail(yield* argvFor({ paths: ["a"] })), ["--", "a"]);
+			// `true` with `follow` is no conflict: --follow needs rename detection, and this asks for it.
+			assert.deepStrictEqual(tail(yield* argvFor({ paths: ["a"], follow: true, renames: true })), [
+				"--follow",
+				"--find-renames",
+				"--",
+				"a",
+			]);
+		}),
+	);
+
+	it.effect("refuses renames: false with follow: true, WITHOUT spawning", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				run(log({ paths: ["a.txt"], follow: true, renames: false }), (): ScriptResult => {
+					throw new Error("Git.log spawned git despite the renames guard");
+				}),
+			);
+			assert.instanceOf(error, GitCommandError);
+			if (error instanceof GitCommandError) {
+				assert.strictEqual(error.kind, "refused");
+				assert.include(error.detail ?? "", "renames: false with follow");
+			}
+		}),
+	);
+
 	it.effect("absorbs a spawn PlatformError into a GitCommandError", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(

@@ -63,8 +63,12 @@ construct-index bats suites.
 - `pnpm claude` / `pnpm copilot` (repo root) load `builds/claude` /
   `builds/copilot` from this checkout. Disable the marketplace copy first.
 - `scripts/generate-constructs.mts` writes the construct index into
-  `skills/effected-packages/references/constructs/`. Run it with bare `node`,
-  then rebuild.
+  `skills/effected-packages/references/constructs/`. It reads each package's
+  built API model, so build the package first (`pnpm build --filter <pkg>`,
+  and again after any edit, a formatter pass included). Run it with bare
+  `node` and a verb: `generate [--only <pkg>]` rewrites the tables, `check
+  [--only <pkg>] [--require-intent]` verifies them; a bare `--only` is a
+  usage error. Then rebuild the plugin.
 
 **The plugin carries no machinery for grading itself.** `.claude/skills/improve`
 maintains `plugin/skills/` and `.claude/skills/constructs` maintains the

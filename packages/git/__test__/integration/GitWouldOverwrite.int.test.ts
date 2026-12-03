@@ -1,0 +1,231 @@
+// Git.wouldOverwrite against a REAL git and the host's own filesystem: each test commits a target on top of a seeded
+// clone, moves the checkout back, puts something in the target's way, and asks what a forced move would destroy.
+// Where it matters, the test then makes the forced move and shows the loss is real. Nothing reaches the network.
+
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import { Effect, FileSystem, Layer, Path } from "effect";
+import { vi } from "vitest";
+import { Git, OverwriteEntry, UnknownRefError } from "../../src/Git.js";
+import { GitFixture } from "../../src/testing.js";
+
+vi.mock("../../src/internal/allowList.js", async (original) =>
+	(await import("../allowListSeam.js")).mockAllowList(await original()),
+);
+
+const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
+
+/** Whether the volume under the temp directory folds case (default APFS, NTFS); the fold test runs only there. */
+const hostFoldsCase = (() => {
+	const probe = mkdtempSync(join(tmpdir(), "git-case-"));
+	try {
+		writeFileSync(join(probe, "probe"), "");
+		return existsSync(join(probe, "PROBE"));
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
+
+const SEED: Readonly<Record<string, string>> = {
+	"f.txt": "f\n",
+	".gitignore": "build/\ncache/\n",
+	"lib/a.txt": "a\n",
+	"lib/b.txt": "b\n",
+};
+
+const write = Effect.fn("write")(function* (root: string, files: Readonly<Record<string, string>>) {
+	const fs = yield* FileSystem.FileSystem;
+	const path = yield* Path.Path;
+	for (const [relative, content] of Object.entries(files)) {
+		const target = path.join(root, relative);
+		yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+		yield* fs.writeFileString(target, content);
+	}
+});
+
+/**
+ * A clone of the seed whose `target` commit is `change` applied on top of it, with the checkout moved back to the
+ * seed: a clean work tree at `HEAD`, and `target` naming the commit a forced move would go to.
+ */
+const staged = <R>(change: (checkout: string) => Effect.Effect<void, never, R>) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const git = yield* Git;
+		const dir = yield* fs.makeTempDirectoryScoped({ prefix: "git-overwrite-" });
+		const remote = yield* GitFixture.makeRemote(dir, SEED);
+		const checkout = path.join(dir, "checkout");
+		yield* GitFixture.git(dir, ["clone", "-q", remote.path, checkout]);
+		const base = yield* git.revParse(checkout, "HEAD");
+		yield* change(checkout);
+		yield* GitFixture.git(checkout, ["add", "-A"]);
+		yield* GitFixture.git(checkout, ["commit", "-qm", "target"]);
+		const target = yield* git.revParse(checkout, "HEAD");
+		yield* GitFixture.git(checkout, ["reset", "-q", "--hard", base]);
+		return { checkout, target };
+	});
+
+const removeAll = (checkout: string, relative: string) =>
+	Effect.flatMap(Path.Path, (path) =>
+		Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(path.join(checkout, relative), { recursive: true })),
+	);
+
+const entry = (fields: ConstructorParameters<typeof OverwriteEntry>[0]) => OverwriteEntry.make(fields);
+
+describe("Git.wouldOverwrite (real git)", () => {
+	it.effect("a clean checkout loses nothing, however much the target changes", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout, target } = yield* staged((checkout) =>
+				Effect.gen(function* () {
+					yield* write(checkout, { "f.txt": "F\n", "new.txt": "new\n", "lib/c.txt": "c\n" });
+					yield* removeAll(checkout, "lib/a.txt");
+				}).pipe(Effect.orDie),
+			);
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), []);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("every tracked change is modified, a staged new file included, the target's paths or not", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout, target } = yield* staged((checkout) =>
+				write(checkout, { "new.txt": "new\n" }).pipe(Effect.orDie),
+			);
+			yield* write(checkout, { "f.txt": "edited\n", "added.txt": "added\n" });
+			yield* GitFixture.git(checkout, ["add", "added.txt"]);
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "added.txt", reason: "modified" }),
+				entry({ path: "f.txt", reason: "modified" }),
+			]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("an untracked file at a path the target tracks is untracked, and checkout -f really replaces it", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const { checkout, target } = yield* staged((checkout) =>
+				write(checkout, { "new.txt": "theirs\n" }).pipe(Effect.orDie),
+			);
+			yield* write(checkout, { "new.txt": "mine\n", "elsewhere.txt": "kept\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "new.txt", reason: "untracked", found: "file" }),
+			]);
+			yield* GitFixture.git(checkout, ["checkout", "-q", "-f", target]);
+			assert.strictEqual(yield* fs.readFileString(path.join(checkout, "new.txt")), "theirs\n");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("an ignored file the target tracks, inside an ignored directory, is ignored", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout, target } = yield* staged((checkout) =>
+				Effect.gen(function* () {
+					yield* write(checkout, { "build/out.txt": "theirs\n" });
+					yield* GitFixture.git(checkout, ["add", "-f", "build/out.txt"]);
+				}).pipe(Effect.orDie),
+			);
+			yield* write(checkout, { "build/out.txt": "mine\n", "build/other.txt": "kept\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "build/out.txt", reason: "ignored", found: "file" }),
+			]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a file where the target needs a directory is a kind-change at that parent", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout, target } = yield* staged((checkout) =>
+				write(checkout, { "docs/guide/a.md": "a\n" }).pipe(Effect.orDie),
+			);
+			yield* write(checkout, { docs: "a file in the way\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "docs", reason: "kind-change", found: "file" }),
+			]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("an untracked or ignored directory where the target puts a file is a kind-change", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout, target } = yield* staged((checkout) =>
+				Effect.gen(function* () {
+					yield* write(checkout, { tools: "a file\n", cache: "a file\n" });
+					yield* GitFixture.git(checkout, ["add", "-f", "cache"]);
+				}).pipe(Effect.orDie),
+			);
+			yield* write(checkout, { "tools/x.txt": "mine\n", "cache/blob": "ignored\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "cache", reason: "kind-change", found: "directory" }),
+				entry({ path: "tools", reason: "kind-change", found: "directory" }),
+			]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a tracked directory becoming a file loses nothing unless it holds untracked content", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout, target } = yield* staged((checkout) =>
+				Effect.gen(function* () {
+					yield* removeAll(checkout, "lib");
+					yield* write(checkout, { lib: "now a file\n" });
+				}).pipe(Effect.orDie),
+			);
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), []);
+			yield* write(checkout, { "lib/scratch.txt": "mine\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "lib", reason: "kind-change", found: "directory" }),
+			]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a link is never followed: an untracked link where a directory goes is a kind-change", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const { checkout, target } = yield* staged((checkout) =>
+				write(checkout, { "linked/file.txt": "theirs\n" }).pipe(Effect.orDie),
+			);
+			// The link points at a real directory, so following it would have found a directory and passed.
+			yield* fs.symlink(path.join(checkout, "lib"), path.join(checkout, "linked"));
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "linked", reason: "kind-change", found: "symlink" }),
+			]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect.skipIf(!hostFoldsCase)("a name that collides only under the volume's folding is a fold-collision", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout, target } = yield* staged((checkout) =>
+				write(checkout, { "README.md": "theirs\n" }).pipe(Effect.orDie),
+			);
+			yield* write(checkout, { "readme.md": "mine\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "README.md", reason: "fold-collision", found: "file", onDisk: "readme.md" }),
+			]);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("answers root-relative paths from a subdirectory, and fails typed on an unknown ref", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const path = yield* Path.Path;
+			const { checkout, target } = yield* staged((checkout) =>
+				write(checkout, { "new.txt": "theirs\n" }).pipe(Effect.orDie),
+			);
+			yield* write(checkout, { "new.txt": "mine\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(path.join(checkout, "lib"), target), [
+				entry({ path: "new.txt", reason: "untracked", found: "file" }),
+			]);
+			const unknown = yield* Effect.flip(git.wouldOverwrite(checkout, "no-such-ref"));
+			assert.instanceOf(unknown, UnknownRefError);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});

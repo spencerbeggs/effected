@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { AtomicFileWriteError } from "@effected/files";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Path, PlatformError, Schema } from "effect";
@@ -50,8 +51,13 @@ describe("ConfigFile.write", () => {
 			assert.instanceOf(error, ConfigFileWriteError);
 			assert.strictEqual((error as ConfigFileWriteError).path, "/ro/.apprc");
 			// The filesystem failure survives structurally; v3 flattened it to String(e).
-			const cause = (error as ConfigFileWriteError).cause;
-			if (cause instanceof PlatformError.PlatformError && cause.reason._tag !== "BadArgument") {
+			const failure = (error as ConfigFileWriteError).cause;
+			assert.instanceOf(failure, AtomicFileWriteError);
+			if (!(failure instanceof AtomicFileWriteError)) return;
+			// AtomicFile names the step: the temp file it opens beside the target.
+			assert.strictEqual(failure.operation, "open");
+			const cause = failure.cause;
+			if (cause.reason._tag !== "BadArgument") {
 				assert.strictEqual(cause.reason._tag, "Unknown");
 				// The atomic write is refused at the temp file it opens beside the target.
 				assert.isTrue(String(cause.reason.pathOrDescriptor).startsWith("/ro/.effected-"));

@@ -33,7 +33,8 @@ subprocess with a hard timeout); a stray `process.exitCode` failing the vitest
 **both sides** of a comparison; an `Effect.timeout` guard inert under
 `it.effect` until `TestClock.adjust` passes it, and losing to vitest's default
 under a real clock at 5 s or more; a forked fiber's failure never observed
-unless joined; a spawner double that cannot see the processes git starts itself.
+unless joined; a spawner double that cannot see the processes git starts itself;
+a hand-built stream handed to Node's `Console` that writes nothing.
 
 **Test the sync facade over the same fixture as the Effect form.** A `*Sync`
 function or a `parseResult` beside an `Effect` one is a separate code path, and
@@ -110,6 +111,7 @@ that collects nothing exits **1** while printing a summary line that says
 | the same, plus `--coverage` | `143/143 passed`, then `Coverage thresholds skipped: partial run` | 0 | neither — the reporter skips global thresholds on a subset run |
 | any filter matching nothing | `0/0 passed` | 1 | the **Tests line** |
 | a test file that throws at load time | `✗ test suite failed to load`, naming the file and the throw | 1 | neither |
+| a `globalSetup` pre-build that fails (another package's half-made edit fails its typecheck) | `0 tests collected`, with the build error above it | 1 | the **summary**: nothing ran, so nothing about your change is known |
 
 **So read BOTH, and treat disagreement as the alarm.** The Tests line lies on
 every zero-match run; a reporter that enforced global coverage thresholds on a
@@ -1039,3 +1041,18 @@ in (exact for a member's own spawn, derived from the trace for a child), and
 `Effect.exit(effect)` when the effect may fail, or its spawns are lost with the
 failure. Pair the assertion with an unwrapped control call that shows the
 property is absent there, so a recorder that saw nothing cannot pass.
+
+## A stream double handed to `Console` swallows every write
+
+Node's `Console` checks its stream before it writes. A plain object with a
+`write` method is not enough: `Console` also calls `listenerCount`, `once` and
+`removeListener` on it, and when one is missing it catches the `TypeError`
+itself and writes nothing. A test that builds `new Console(double)` and
+asserts "nothing was written" passes because nothing could be. Give the double
+those three members (or use a real `Writable`), and pair the "nothing written"
+assertion with a control that writes through the same `Console` and sees the
+text arrive.
+
+The same `Console` reads its write callback's first argument as an error
+unless it is exactly `null`: a sink that calls `callback()` with no argument
+reports a failed write on every line. Call `callback(null)`.

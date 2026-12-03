@@ -11,7 +11,7 @@
 | `ImporterDependency` | Class | One declared dependency of one workspace importer, as the lockfile records it. | one workspace importer's declared dependency as the lockfile records it |
 | `Lockfile` | Class | The unified lockfile model all three formats normalize into. | parse a pnpm npm or bun lockfile into one unified lockfile model |
 | `LockfileDiff` | Class | What moved between two lockfiles: catalog entries and importer dependencies whose specifier or resolved version changed, or that were added or removed. | compare two lockfiles, what moved after an install or update, catalog and importer changes |
-| `LockfileFormat` | Variable + TypeAlias | The union of supported lockfile format names. | the lockfile format literal: bun, npm or pnpm |
+| `LockfileFormat` | Variable + TypeAlias | The lockfile formats this package parses: bun's `bun.lock` (JSONC), npm's `package-lock.json` (JSON) and pnpm's `pnpm-lock.yaml` (YAML). | the lockfile format literal: bun, npm or pnpm |
 | `LockfileFramingError` | Class | Failure of `Lockfile.parse`: the content parsed as text, but no single lockfile document could be located in it. | handle a lockfile whose yaml stream carries no lockfile document, e.g. a config-dependencies-only pnpm-lock.yaml |
 | `LockfileImporter` | Class | One workspace importer's declared dependencies, as the lockfile records them. | one workspace importer's declared dependencies, keyed by importer path |
 | `LockfileIntegrity` | Class | Result of checking a parsed lockfile against the workspace's declared manifests. | verify lockfile integrity against workspace manifests, unsatisfied constraint and missing workspace check |

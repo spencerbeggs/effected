@@ -305,3 +305,61 @@ describe("ShellCommand.assignmentBuiltin", () => {
 		}
 	});
 });
+
+describe("ShellCommand.commandString", () => {
+	const commandString = (input: string, vars?: ReadonlyMap<string, string>): string | null => {
+		const [command] = ShellSyntax.parse(input).commands();
+		if (command === undefined) throw new Error(`no command in ${JSON.stringify(input)}`);
+		return Option.getOrNull(ShellCommand.commandString(command, vars));
+	};
+
+	// Each was checked against GNU bash 5.3: the script is the first word
+	// after the options once -c is among them.
+	it.each([
+		["bash -c", "bash -c 'git commit'", "git commit"],
+		["sh -c", 'sh -c "rm x"', "rm x"],
+		["dash, zsh and ksh", "zsh -c 'rm x'", "rm x"],
+		["a path to the shell", "/bin/bash -c 'rm x'", "rm x"],
+		["a cluster ending in c", "bash -ec 'rm x'", "rm x"],
+		["a cluster starting with c", "bash -cx 'rm x'", "rm x"],
+		["-lc", "bash -lc 'rm x'", "rm x"],
+		["an option after -c", "bash -c -e 'rm x'", "rm x"],
+		["-- after -c", "bash -c -- 'rm x'", "rm x"],
+		["- after -c", "bash -c - 'rm x'", "rm x"],
+		["-o and its argument", "bash -o pipefail -c 'rm x'", "rm x"],
+		["-o in a cluster with c", "bash -co pipefail 'rm x'", "rm x"],
+		["-O and its argument", "bash -O extglob -c 'rm x'", "rm x"],
+		["a + option", "bash +e -c 'rm x'", "rm x"],
+		["a long option", "bash --norc -c 'rm x'", "rm x"],
+		["--rcfile and its argument", "bash --rcfile /dev/null -c 'rm x'", "rm x"],
+		["arguments after the script", "bash -c 'rm $1' sh x", "rm $1"],
+		["a wrapped shell", "sudo -u root bash -c 'rm x'", "rm x"],
+		["eval", "eval 'rm x'", "rm x"],
+		["eval's words joined", "eval rm 'x y'", "rm x y"],
+		["eval after --", "eval -- 'rm x'", "rm x"],
+		["eval with nothing", "eval", ""],
+	])("reads %s", (_, input, expected) => {
+		assert.strictEqual(commandString(input), expected);
+	});
+
+	it.each([
+		["a shell with no -c", "bash script.sh"],
+		["-c with no script", "bash -c"],
+		["a script that is not literal", 'bash -c "$cmd"'],
+		["an option that is not literal", "bash $opt -c 'rm x'"],
+		["an option argument that is not literal", "bash -o $o -c 'rm x'"],
+		["an eval word that is not literal", "eval rm $x"],
+		["an eval option", "eval -x 'rm x'"],
+		["another command", "git -c x=y commit"],
+		["a command with no name", "$sh -c 'rm x'"],
+	])("is None for %s", (_, input) => {
+		assert.isNull(commandString(input));
+	});
+
+	it("substitutes known variables through literalWith", () => {
+		const vars = new Map([["cmd", "rm x"]]);
+		assert.strictEqual(commandString('bash -c "$cmd"', vars), "rm x");
+		assert.strictEqual(commandString('eval "$cmd" y', vars), "rm x y");
+		assert.isNull(commandString('bash -c "$other"', vars));
+	});
+});

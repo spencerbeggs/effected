@@ -311,6 +311,7 @@ describe("engine snapshot size", () => {
 		Effect.gen(function* () {
 			const { fileSystem, entries } = yield* internal.makeInspectableWith({
 				caseSensitive: true,
+				normalizationSensitive: true,
 				automaticWatchEvents: true,
 			});
 			yield* fileSystem.makeDirectory("/d");

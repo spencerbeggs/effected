@@ -3,6 +3,7 @@
 // a marked part with its source span, and its body is opaque text.
 
 import { Schema } from "effect";
+import { removeDoubleQuoteEscapes } from "./internal/raw.js";
 
 /**
  * Unquoted text with no expansion in it.
@@ -196,8 +197,10 @@ export type ShellExpansionPart = typeof ShellExpansionPart.Type;
  * @remarks
  * `value` has the double-quote escapes removed (`\"`, `\\`, `\$`, a
  * backtick, a line continuation) and keeps each expansion's source text in
- * place. `expansions` lists those expansions; a double-quoted part is
- * literal only when it has none.
+ * place, so an escaped `\$b` and an expansion `$c` read the same in it:
+ * compare `value` only when `expansions` is empty, and read the text and the
+ * expansions apart through `pieces`. `expansions` lists those expansions; a
+ * double-quoted part is literal only when it has none.
  *
  * @public
  */
@@ -209,7 +212,50 @@ export class ShellDoubleQuotedPart extends Schema.Class<ShellDoubleQuotedPart>("
 	value: Schema.String,
 	localized: Schema.Boolean,
 	expansions: Schema.Array(ShellExpansionPart),
-}) {}
+}) {
+	/**
+	 * The part's content in source order: each run of text between
+	 * expansions, its double-quote escapes removed, and each expansion.
+	 *
+	 * @remarks
+	 * A text piece is a `string`, and an expansion is the same
+	 * `ShellExpansionPart` that `expansions` lists, so
+	 * `typeof piece === "string"` tells them apart. A text piece is what bash passes for that
+	 * run: a backslash before `$`, a backtick, `"` or another backslash is
+	 * removed, a backslash-newline is dropped, and any other backslash stays.
+	 * An empty run is left out, so `""` has no pieces and two adjacent
+	 * expansions have no text between them. Joining the text pieces with each
+	 * expansion's `raw` gives `value`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ShellSyntax } from "@effected/shell";
+	 *
+	 * const [part] = ShellSyntax.parse(String.raw`echo "a\$b $c"`).segments[0]?.words[1]?.parts ?? [];
+	 * if (part?.kind === "doubleQuoted") {
+	 *   part.pieces.map((piece) => (typeof piece === "string" ? piece : piece.raw));
+	 *   // => ["a$b ", "$c"]
+	 * }
+	 * ```
+	 */
+	get pieces(): ReadonlyArray<string | ShellExpansionPart> {
+		const raw = this.raw;
+		const pieces: Array<string | ShellExpansionPart> = [];
+		const text = (from: number, to: number): void => {
+			const run = removeDoubleQuoteEscapes(raw.slice(from, to));
+			if (run !== "") pieces.push(run);
+		};
+		// The opening quote: `"`, or `$"` (through any `\⏎`) for a localized part.
+		let cursor = raw.indexOf('"') + 1;
+		for (const expansion of this.expansions) {
+			text(cursor, expansion.start - this.start);
+			pieces.push(expansion);
+			cursor = expansion.end - this.start;
+		}
+		text(cursor, raw.length - 1);
+		return pieces;
+	}
+}
 
 /**
  * Unquoted pathname-expansion syntax: `*`, `?` or a bracket expression
@@ -247,7 +293,14 @@ export class ShellBracePart extends Schema.Class<ShellBracePart>("ShellBracePart
 
 /**
  * A tilde prefix the shell would expand: `~`, `~user`, `~+` or `~-` at the
- * start of a word, or after `=` or `:` in an assignment value.
+ * start of a word, at the start of an assignment's value or after each
+ * unquoted `:` in it, or after the first `=` and each unquoted `:` of any
+ * word written as an assignment, `NAME=…` or `NAME+=…` with an unquoted name
+ * (`export X=~/a`, `make PREFIX=a:~/b`, a redirection target `> X=~/a`):
+ * bash expands those in every command, and in POSIX mode only in a
+ * declaration builtin's argument, which this parse does not tell apart, so
+ * it over-reports there. `"X"=~/a`, `X\=~/a` and `a.b=~/a` are not
+ * assignments as written, and their `~` stays text.
  *
  * @remarks
  * `user` is the text after the tilde (empty for a bare `~`).

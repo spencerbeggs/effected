@@ -1,5 +1,6 @@
 // Ported from @savvy-web/github-action-builder __test__/services/persist-local.test.ts, over memfs.
 import { assert, describe, it } from "@effect/vitest";
+import { AtomicFileWriteError } from "@effected/files";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Yaml } from "@effected/yaml";
 import type { Path } from "effect";
@@ -464,6 +465,34 @@ jobs:
 			);
 			assert.instanceOf(error, PersistLocalError);
 			if (error instanceof PersistLocalError) assert.strictEqual(error.path, `${OUT}/dist`);
+		}),
+	);
+
+	it.effect("a refused action.yml write keeps AtomicFile's error, naming the step, as the cause", () =>
+		Effect.gen(function* () {
+			const denied = (path: string) =>
+				Effect.fail(
+					PlatformError.systemError({
+						_tag: "PermissionDenied",
+						module: "FileSystem",
+						method: "rename",
+						pathOrDescriptor: path,
+					}),
+				);
+			const error = yield* persist().pipe(
+				Effect.provide(
+					MemoryFileSystem.layerWithPath(seed, {
+						faults: { rename: (from, to) => (to === `${OUT}/action.yml` ? denied(from) : undefined) },
+					}),
+				),
+				Effect.flip,
+			);
+			assert.instanceOf(error, PersistLocalError);
+			if (!(error instanceof PersistLocalError)) return;
+			assert.strictEqual(error.path, `${CWD}/action.yml`);
+			assert.instanceOf(error.cause, AtomicFileWriteError);
+			assert.strictEqual((error.cause as AtomicFileWriteError).operation, "rename");
+			assert.include(error.message, "atomic file write failed at rename");
 		}),
 	);
 

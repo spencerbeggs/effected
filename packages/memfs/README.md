@@ -79,6 +79,7 @@ Every seeded constructor — `makeWith`, `layerWith`, `makeHandle`, `makeSync` �
 | --- | --- |
 | `root` | An absolute directory the seed is rooted at: seed keys become relative to it, `""` addresses the root itself, and the root is created even for an empty seed. Normalized lexically (`/ws/`, `/ws/../ws` and `/ws` are one root). It is a **join base, not a jail**: a key joins it as `path.posix.join` would, so `"../extra-dir/a.ts"` under `root: "/ws/repo"` lands at `/ws/extra-dir/a.ts`. A handle's mutators join relative paths to it too, but unnormalized: `.` and `..` resolve after links are followed, as `writeFileSync` does, so `write("link/../x")` lands beside the link's target. A relative root, or an absolute key alongside a root, is a typed `BadArgument` naming the offending value (`makeSync` throws `EINVAL` with it in the path slot). |
 | `caseSensitive` | `true` by default. `false` models a case-insensitive, case-preserving volume — see [Case-insensitive volumes](#case-insensitive-volumes). |
+| `normalizationSensitive` | `true` by default. `false` treats canonically equivalent Unicode spellings (`é` composed and decomposed) as one name, as APFS does — see [Normalization-insensitive volumes](#normalization-insensitive-volumes). |
 | `faults` | Faults injected into the built `FileSystem` — see [Fault injection](#fault-injection). The seed is written beneath the faults, never through them. |
 | `spies` | Observers on the built `FileSystem` that always delegate — see [Spying on calls](#spying-on-calls). |
 | `watchEvents` | `"automatic"` (the default) or `"manual"`, which stops the volume's own mutations from publishing watch events — see [Driving watch events](#driving-watch-events). |
@@ -433,9 +434,27 @@ MemoryFileSystem.syncFileSystem(volume).readFile("/repo/docs.json");
 - A case-only rename (`Dir` → `dir`) rekeys the entry with its children; renaming onto the exact spelling already given (`dir` → `dir` over a stored `Dir`) is a no-op, as on the host.
 - Renaming or `copyFile`-ing onto a differently-cased existing entry keeps the destination's stored spelling; `copy` with `overwrite` unlinks and recreates, so it takes the requested one.
 - `realPath` keeps the **queried** spelling, as the node adapter's does (it never canonicalizes case); only a link's target text supplies its own.
-- `glob` matches case-insensitively and returns stored spellings, and a watch in one spelling sees events in another.
+- `glob` is core's, as on the host: a wildcard segment matches stored spellings exactly (`*.JSON` misses `docs.json`), while a literal segment folds and keeps the queried spelling. A watch in one spelling sees events in another.
 
-Folding is `toLowerCase` per UTF-16 unit, so a character whose case mapping changes length or is locale-specific (`İ`, `ß`) does not fold as a regex `i` flag would, and names are not Unicode-normalized: APFS treats the NFC and NFD spellings of `é` as one name, this volume does not.
+Folding is `toLowerCase` per UTF-16 unit, so a character whose case mapping changes length or is locale-specific (`İ`, `ß`) does not fold as a regex `i` flag would. Names are not Unicode-normalized unless you also set `normalizationSensitive: false`.
+
+## Normalization-insensitive volumes
+
+`normalizationSensitive: false` treats canonically equivalent Unicode spellings as one name, keeping the spelling a name was created with, as APFS does. Set it with `caseSensitive: false` to model default APFS. The semantics are measured on default APFS and on case-sensitive APFS by the same kind of differential suite.
+
+```ts
+const nfc = "caf\u00e9";
+const nfd = "cafe\u0301";
+const { volume } = yield* MemoryFileSystem.makeHandle({ [`/repo/${nfc}`]: "x" }, { normalizationSensitive: false });
+volume.text(`/repo/${nfd}`);
+// "x" — the decomposed spelling finds the composed entry
+volume.readDirectory("/repo");
+// ["café"] — listings keep the stored, composed spelling
+```
+
+- Canonical equivalents fold: composed and decomposed accents, the Angstrom sign and `Å`, Hangul syllables and their jamo, combining marks in either order. Compatibility equivalents do not: `①` is not `1`, a fullwidth `ａ` is not `a`.
+- Every case-insensitive rule above applies the same way: writes, `copyFile` and renames onto an equivalent entry keep its stored spelling, `copy` takes the requested one, `realPath` keeps the queried spelling, glob wildcards match stored spellings exactly while literal segments fold, and watch matching folds.
+- A rename between two spellings of one entry respells it when `caseSensitive` is `false`, and is a no-op when it is `true`, as on APFS's two variants.
 
 ## Permission modes are metadata, never enforced
 

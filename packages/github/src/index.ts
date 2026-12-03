@@ -147,6 +147,7 @@ export {
 	type RepositoryPatchOptions,
 	type RepositoryPatchReservedKey,
 	type RepositorySettings,
+	RepositoryVisibility,
 	SECURITY_ANALYSIS_STATUS_FIELDS,
 	repositoryPatch,
 	transformSecurityAndAnalysis,

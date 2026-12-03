@@ -1,35 +1,17 @@
 // Real-process regression for the Critical finding on the non-interactive prompt path: core runs `Prompt.run` on the
 // answered fallback, and on the real NodeTerminal that attaches a readline to stdin, so piped bytes vanished when a
 // handler did anything before reading them. This spawns a real child with real piped stdin and the real terminal,
-// running the package sources under tsx (fixtures/register-ts.mjs).
+// running the package sources under tsx through @effected/testing's SourceProcess.
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { SourceProcess } from "@effected/testing";
+import { Effect } from "effect";
 
-const FIXTURES = join(import.meta.dirname, "fixtures");
+const STDIN_GATE = join(import.meta.dirname, "fixtures", "stdin-gate.mts");
 
 const run = (args: ReadonlyArray<string>, stdin: string) =>
-	Effect.scoped(
-		Effect.gen(function* () {
-			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-			const command = ChildProcess.make(
-				process.execPath,
-				["--import", join(FIXTURES, "register-ts.mjs"), join(FIXTURES, "stdin-gate.mts"), ...args],
-				{ env: { PATH: process.env.PATH ?? "", NO_COLOR: "1" }, stdin: Stream.make(new TextEncoder().encode(stdin)) },
-			);
-			const handle = yield* spawner.spawn(command);
-			const text = (stream: Stream.Stream<Uint8Array, unknown>) => Stream.mkString(Stream.decodeText(stream));
-			const [stdout, stderr, exitCode] = yield* Effect.all(
-				[text(handle.stdout), text(handle.stderr), handle.exitCode],
-				{
-					concurrency: "unbounded",
-				},
-			);
-			return { stdout, stderr, exitCode: Number(exitCode) };
-		}),
-	);
+	SourceProcess.run(STDIN_GATE, { args, env: { NO_COLOR: "1" }, stdin });
 
 describe("a non-interactive run never consumes piped stdin", () => {
 	it.effect(

@@ -241,11 +241,13 @@ describe("StdioCapture.capture", () => {
 });
 
 describe("sinks", () => {
-	it.effect("discard calls a trailing write callback", () =>
+	it.effect("discard calls a trailing write callback with null, the no-error value Node's Console checks for", () =>
 		Effect.promise(async () => {
-			await new Promise<void>((resolve) => {
-				StdioCapture.discard.write("x", "utf8", () => resolve());
+			const error = await new Promise<unknown>((resolve) => {
+				StdioCapture.discard.write("x", "utf8", (err: unknown) => resolve(err));
 			});
+			// Console's write-error handler reads anything but null, undefined included, as a failed write.
+			assert.strictEqual(error, null);
 		}),
 	);
 

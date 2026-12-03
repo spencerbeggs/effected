@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/kit"
-description: The platform-free primitives a carrier-pattern tool's own engine package shares across its front ends — distribution stamping, remediation shape, never-throwing error text, durations in words, launch-context resolution, a one-permit lane for process-global work with scoped restores, a path-containment check that fails closed, and transport-neutral crash guards.
+description: The platform-free primitives a carrier-pattern tool's own engine package shares across its front ends — distribution stamping, remediation shape, never-throwing error text, durations in words, launch-context resolution, a one-permit lane for process-global work with scoped restores, a path-containment check that fails closed, transport-neutral crash guards, and process-wide stdout diversion on a ./node subpath.
 status: stable
 x-okfit-kind: package
 resource: ../../packages/kit
@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T21:56:56Z
+  at: 2026-12-03T02:24:02Z
 x-okfit-integrity:
   generated:
-    body: 9a75020625a7b734
+    body: bd32bd7c301bedff
 ---
 
 # @effected/kit
@@ -76,6 +76,10 @@ object, which loses TSDoc on its members in the built `.d.ts`.
 | `ProcessCwdHost`, `ProcessScopeError` | interface, tagged error | `ProcessCwdHost` is `{ cwd(), chdir(directory) }`, which Node's `process` satisfies. `ProcessScopeError` is `reason: "ChdirFailed"`, `path`, `message`, `cause`; nothing was changed, so nothing is restored. |
 | `ProcessGuard.parseInjectCrash(value)` (`./guard`) | static function | `(value: string \| undefined) => ProcessGuardInjection \| undefined`: the shared `<at>:<kind>` grammar for a launcher's test-only crash-injection variable; anything else, or no value, is `undefined`. Import-free like the rest of `./guard`. |
 | `ProcessGuard.run(options)` (`./guard`) | static function | `(options: ProcessGuardOptions) => Promise<void>`. Installs `uncaughtException`/`unhandledRejection` listeners on a structural `ProcessGuardHost` (`on`, `emit`, `stderr`, `exit`; Node's `process` satisfies it, pinned by a compile-time test), then awaits `options.load(guard)`. Launches nothing: `load` starts the server on any transport and calls `guard.markConnected()` once serving and `guard.useFormat(fn)` to upgrade the dependency-free formatter. `ProcessGuardPolicy`, a `startup failed` exit 1 on a rejected `load`, and `injectCrash: ProcessGuardInjection` (`at: "load" \| "connected"`, the `"connected"` report raised a tick after `markConnected`) are exactly `McpGuard`'s, which is now this guard plus an MCP launch. |
+| `StdoutDivert.install(host, { to })` (`./node`) | static function | `(host: StdoutDivertHost, options: StdoutDivertOptions) => StdoutDiversion`. Replaces `host.stdout.write` for the whole process, so every write (module top level, a late timer, `console.log`/`info`/`debug`/`dir`/`table`) goes to `to`, until `restore`. The diversion carries `original` (the stream's `write` from before the first install, bound) for the protocol payload, `active`, and an idempotent `restore`. Throws `RangeError` when `to` is the stream itself. |
+| `StdoutDivert.scoped(host, { logLevel? })` (`./node`) | static function | `Effect<StdoutDiversion, never, Scope>`. Diverts into a `StdoutBuffer` for the scope; on close, on every exit path, restores and then logs the caught text once at `logLevel` (default `Info`), annotated `stream: "stdout"`, trailing line breaks removed; nothing caught logs nothing. |
+| `StdoutDivert.buffer()`, `StdoutBuffer` (`./node`) | static function, class | A sink keeping the bytes a real stream would write: a string chunk encoded with its encoding, a `Uint8Array` copied; `text()`, `drain()`, `byteLength`. An unknown encoding or a non-text, non-bytes chunk throws `TypeError`, as a stream does. Callbacks are called on a microtask with `null`. |
+| `StdoutSink`, `StdoutDivertHost`, `StdoutDivertOptions`, `StdoutDivertScopedOptions`, `StdoutDiversion` (`./node`) | interfaces | A Node-shaped `write`; `{ stdout }` (Node's `process` satisfies it); `{ to }`; `{ logLevel? }`; the installed diversion. |
 
 ### `Exclusive`: the ordering contract
 
@@ -147,6 +151,51 @@ from its own listening path, and `McpGuard` passes it to
 stays pure: the host is structural and `setTimeout` is the only global
 touched.
 
+### Why the stdout diverter lives here, on `./node`
+
+A process whose stdout is a protocol channel (a hook's one JSON answer, an
+MCP or LSP server's frames) must keep every other write off it, for the
+life of the process: a `console.log` in a module's top-level code, a timer
+that fires after the handler returned, a dependency that prints (#1509).
+`StdioCapture` in `@effected/mcp-kit/node` diverts only inside one async
+context and brings mcp-kit with it, which a small bundled hook does not
+want. `StdoutDivert` is the standalone, process-wide shape. It is on
+`./node` because it imports `node:buffer` to keep a string chunk's bytes
+under its encoding; the root and `./guard` never reach it (pinned in
+`entrypoints.test.ts`), and it still reads no `process`: the host is
+passed in, as `ProcessScope` and `ProcessGuard` take theirs.
+
+Its contract:
+
+- **One patch per stream, a stack of sinks.** The patch and the stack live
+  behind a `globalThis` `Symbol.for("@effected/kit/StdoutDivert")` registry
+  keyed by the stream, so two hosts over one stream or two installed copies
+  of this package never stack patches. Installing twice pushes a second
+  sink; the newest catches; restoring any diversion, in any order, removes
+  only its own sink. Every diversion's `original` is the `write` from
+  before the first install.
+- **A sink that writes to stdout never loops and never leaks.** A write
+  made while a sink is serving goes to the sink below it; with none below
+  it is dropped, its callback still called.
+- **The last restore never clobbers a later wrapper.** It puts the
+  original back only while `write` is still the patch; otherwise the patch
+  stays and passes every write through.
+- **Callbacks are called with `null`.** Node's `Console` passes an error
+  handler as the write callback and reads any first argument other than
+  `null`, `undefined` included, as a write error; on a stream double with
+  no `_writableState` that throws an unhandled error. The test caught it.
+- **`scoped` restores, then logs.** Its one log line goes wherever the
+  program's logger writes; core's default logger writes through
+  `console.log`, so inside a process-wide `install` that line is diverted
+  too, and without one the program sets `References.LogToStderr`.
+- **Not serialized.** Two concurrent `scoped` scopes share one stack and
+  the newest catches both; run such work under one `Exclusive` lane. The
+  lane is not built in: `install` and `restore` are synchronous, so there
+  is nothing to interleave inside them, and a lane would force a timeout
+  on a process-lifetime diversion.
+- **What it cannot divert:** a child process inheriting file descriptor 1,
+  `fs.writeSync(1, …)`, native code.
+
 ## Not exported, and why
 
 - **Version constants** (an `ENGINE_VERSION` and the like). The bundler
@@ -171,9 +220,11 @@ touched.
 
 [Pure tier](../glossary/library-tier.md): `effect` is the only peer and
 the only dependency of any kind, no `process`, no `node:` import, no
-platform package. `ProcessScope` and `ProcessGuard` take the process state
-they touch as structural hosts or plain records, so the purity holds by
-construction.
+platform package. `ProcessScope`, `ProcessGuard` and `StdoutDivert` take the
+process state they touch as structural hosts or plain records, so the
+purity holds by construction. The one licensed exception is
+`StdoutDivert.ts`'s `node:buffer` import, behind `./node`;
+`purity.test.ts` waives exactly that import in exactly that file.
 
 Two kit packages depend on `@effected/kit`: `@effected/mcp-kit`
 (see [`mcp-kit.md`](mcp-kit.md)) as a peer, and `@effected/cli-kit`
@@ -228,6 +279,18 @@ target directly.
   `causeMessage` through the kit-wide `causeMessage.test.ts` every copy
   carries, and `of` held to exactly `causeMessage ?? describe` across hostile
   values. `@effected/cli-kit`'s `Fmt.test.ts` pins its delegation by identity.
+
+- `StdoutDivert`: against a stream double, diversion and `original`,
+  restore identity and idempotence, a real `Console` over the stream (its
+  per-call `write` lookup, and its error handler with a `StdoutBuffer`
+  sink), a late timer, the sink's exact arguments and callback, refusing
+  `to === stdout`, stacking and out-of-order restore, two hosts over one
+  stream, a re-entrant sink, a foreign wrapper surviving the last restore;
+  `StdoutBuffer`'s encodings, copies, split characters, callbacks and
+  refusals; `scoped` logging after restore, on failure and interruption,
+  and through an outer `install`. `StdoutDivert.process.test.ts` spawns a
+  hook-shaped child under tsx: only the answer reaches stdout, with a
+  `--no-divert` control that shows the strays do.
 
 - `DurationWords`: the behaviour suite moved from `@effected/cli-kit`
   (`DurationWords.test.ts`: units and plurals, balancing, `parts`,

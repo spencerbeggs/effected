@@ -138,6 +138,10 @@ what a probe settled about **this repo's** thirteen migrated property suites:
   );
   ```
 
+  **There is no `Arbitrary.tuple`.** `Arbitrary.all` takes an iterable or a
+  record of arbitraries and generates the matching tuple or struct:
+  with `flag = Arbitrary.schema(Schema.Boolean)`, `Arbitrary.all([word, flag])`
+  is the pair and `Arbitrary.all({ name: word, flag })` the record.
   Bias toward known-interesting fragments with `Arbitrary.all` over a
   `Schema.Literals` of fragments plus the random text, then `Arbitrary.map`
   to pick or concatenate (`packages/git/__test__/GitRemote.test.ts`).

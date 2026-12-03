@@ -23,10 +23,10 @@ sources:
     resource: applicable.mjs fixture probe of floor membership on 2026-11-05
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-27T21:58:19Z
+  at: 2026-12-03T02:24:02Z
 x-okfit-integrity:
   generated:
-    body: 90c6275364e7d5a2
+    body: be1a9666a8a798d8
 ---
 
 # An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
@@ -83,6 +83,7 @@ with it.[^floor-probe]
 | `shows` | yes | One of `typed` (the compiler finds it), `behavioural` (only a test or a run finds it) or `none`. |
 | `applies` | yes | A non-empty map of package name to `>=X.Y.Z`: the first published version that carries the change, for each package that carries it. An Effect-side change is keyed on `effect`. |
 | `detect` | for `security`, `breaking`, `behaviour` | A list of patterns that find the old shape in a consumer's code. |
+| `exclude` | no, and only with `detect` | A list of path patterns (git pathspecs, each joined to `:(exclude)`, no magic of its own) whose hits are dropped: where the patterns are known to match code that is not the old shape, such as `**/__test__/**` or `*.md`. A leading `**/` also excludes the repository root's copy, since a plain pathspec's `**/` needs a directory before it. |
 | `closes` | no | A list of the tracking issues the change closed. |
 | `changesets` | no | A list of `.changeset/` file names, without `.md`, that the entry records. |
 | `renames` | no | A map of old package name to new, for a config dependency that was republished under a new name. |
@@ -165,7 +166,8 @@ of `HEAD` with `origin/HEAD` (or `main`, or `master`). `--base` or
   A new name the repository already resolved keeps its own version.
 - **Hits.** For each selected entry, `detect` runs as one
   `git grep -nIE -e … -e …` over tracked files. It excludes
-  `pnpm-lock.yaml`, every `CHANGELOG.md` and `.changeset/`. Text output
+  `pnpm-lock.yaml`, every `CHANGELOG.md`, `.changeset/` and the entry's
+  own `exclude` paths. Text output
   shows the first 20 hits and a count of the rest, while `--json` carries
   all of them. `hits: none` on an entry with `detect` is a real result:
   the old shape does not occur.

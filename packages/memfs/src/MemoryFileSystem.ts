@@ -713,11 +713,34 @@ export interface MemoryFileSystemOptions {
 	 * while `copy` (unlink-then-create) takes the requested one; a case-only
 	 * rename rekeys the entry. Folding is `toLowerCase` per UTF-16 unit, so a
 	 * character whose case mapping changes length or is locale-specific (`İ`,
-	 * `ß`) does not fold as a regex `i` flag would, and names are not
-	 * Unicode-normalized (APFS treats NFC and NFD spellings as one name; this
-	 * volume does not).
+	 * `ß`) does not fold as a regex `i` flag would. Names are not
+	 * Unicode-normalized unless `normalizationSensitive` is `false`; set both
+	 * to `false` to model default APFS.
 	 */
 	readonly caseSensitive?: boolean | undefined;
+	/**
+	 * Whether path lookups tell canonically equivalent Unicode spellings apart.
+	 * Defaults to `true`; `false` models a normalization-insensitive,
+	 * normalization-PRESERVING volume such as APFS, where `café` composed
+	 * (U+00E9) and decomposed (`e` + U+0301) are one name.
+	 *
+	 * @remarks
+	 * Semantics are taken from real APFS volumes, case-insensitive and
+	 * case-sensitive. Names compare by canonical decomposition (NFD):
+	 * composed and decomposed accents, singletons such as the Angstrom sign,
+	 * Hangul syllables and jamo, and combining-mark order all fold, while
+	 * compatibility equivalents (a circled digit, a fullwidth letter) stay
+	 * distinct. Every other rule is the case fold's: listings and snapshots
+	 * keep the stored spelling, `realPath` keeps the queried one, a write,
+	 * rename or `copyFile` onto an equivalent entry keeps its stored spelling,
+	 * `copy` takes the requested one, a `glob` wildcard segment matches stored
+	 * spellings byte for byte while a literal segment folds, and watch
+	 * matching compares folded paths. A rename between two spellings of one
+	 * entry respells it when `caseSensitive` is `false` and is a no-op when it
+	 * is `true`, as on APFS's two variants. It composes with
+	 * `caseSensitive: false`, case folded first.
+	 */
+	readonly normalizationSensitive?: boolean | undefined;
 	/**
 	 * Faults to inject into the built `FileSystem` — the same registration map
 	 * (or factory) {@link MemoryFileSystem.makeFaulty} takes. The seed is
@@ -889,6 +912,7 @@ export interface MemoryFileSystemRecorder {
 
 const engineOptions = (options: MemoryFileSystemOptions | undefined): internal.EngineOptions => ({
 	caseSensitive: options?.caseSensitive ?? true,
+	normalizationSensitive: options?.normalizationSensitive ?? true,
 	automaticWatchEvents: options?.watchEvents !== "manual",
 });
 

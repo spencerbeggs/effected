@@ -226,6 +226,40 @@ export interface MakeRemoteOptions {
 	 * several remotes can share one directory. Default `"remote"`.
 	 */
 	readonly name?: string;
+	/**
+	 * Also give the remote a network-looking address, for code that runs `Git` in strict untrusted mode, which
+	 * refuses a repository whose `remote.<name>.url` is a local path or a `file://` URL. With `true`, the answer is a
+	 * {@link NetworkRemote}: its `networkUrl` is `https://example.invalid/<name>.git`, and its `globalConfig` is a
+	 * user-scope config file, owned by the fixture, that rewrites that address to the bare repository. Default
+	 * `false`.
+	 */
+	readonly network?: boolean;
+}
+
+/**
+ * A {@link LocalRemote} with a network-looking address, made by `GitFixture.makeRemote` with `network: true`.
+ *
+ * @remarks
+ * Clone or fetch `networkUrl` under a `Git` whose run options point `GIT_CONFIG_GLOBAL` at `globalConfig`
+ * (`GitFixture.layerWith({ globalConfig })`). git rewrites the address to `url` before it connects, so the
+ * transport is still `file` and nothing leaves the host, while the clone's `remote.origin.url` is the `https`
+ * address strict untrusted mode accepts. `example.invalid` is a reserved name that never resolves, so a run without
+ * the rewrite fails instead of reaching a host.
+ *
+ * @public
+ */
+export interface NetworkRemote extends LocalRemote {
+	/** `https://example.invalid/<name>.git`, which `globalConfig` rewrites to `url`. */
+	readonly networkUrl: string;
+	/**
+	 * The absolute path of a user-scope config file at `<dir>/<name>.gitconfig` holding only
+	 * `url."<url>".insteadOf = <networkUrl>` and `protocol.file.allow = always`. Untrusted mode spawns with
+	 * `GIT_PROTOCOL_FROM_USER=0`, which refuses the `file` transport unless config allows it outright. The fixture's
+	 * own per-process config already does for `Git` members, so the second line is for a process that gets only
+	 * this file, such as a CLI a test spawns with `GIT_CONFIG_GLOBAL` pointed at it. Removed with the remote when
+	 * the scope closes.
+	 */
+	readonly globalConfig: string;
 }
 
 /**
@@ -701,6 +735,109 @@ const inside = (path: Path.Path, root: string, relative: string): Effect.Effect<
 		: Effect.succeed(target);
 };
 
+/** `GitFixture.makeRemote`, whose overloads narrow the answer to `NetworkRemote` under `network: true`. */
+const makeRemote = Effect.fn("GitFixture.makeRemote")(function* (
+	dir: string,
+	files: Readonly<Record<string, string | Uint8Array>>,
+	options: MakeRemoteOptions = {},
+) {
+	const fs = yield* FileSystem.FileSystem;
+	const path = yield* Path.Path;
+	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+	const name = options.name ?? "remote";
+	const root = path.resolve(dir);
+	const bare = yield* inside(path, root, `${name}.git`);
+	const seed = yield* inside(path, root, `${name}-seed`);
+	const globalConfig = yield* inside(path, root, `${name}.gitconfig`);
+
+	const run = <A>(effect: Effect.Effect<A, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner>) =>
+		Effect.provideService(effect, ChildProcessSpawner.ChildProcessSpawner, spawner);
+
+	const writeFiles = Effect.fn(function* (entries: Readonly<Record<string, string | Uint8Array>>) {
+		for (const [relative, content] of Object.entries(entries)) {
+			const target = yield* inside(path, seed, relative);
+			yield* fs
+				.makeDirectory(path.dirname(target), { recursive: true })
+				.pipe(Effect.mapError(ioFailed(seed, "makeDirectory", path.dirname(target))));
+			yield* (typeof content === "string" ? fs.writeFileString(target, content) : fs.writeFile(target, content)).pipe(
+				Effect.mapError(ioFailed(seed, "writeFile", target)),
+			);
+		}
+	});
+
+	// Removal is registered before anything is created, so a seed that fails half-way leaves nothing behind.
+	yield* Effect.addFinalizer(() =>
+		Effect.ignore(
+			Effect.all([
+				fs.remove(seed, { recursive: true, force: true }),
+				fs.remove(bare, { recursive: true, force: true }),
+				...(options.network === true ? [fs.remove(globalConfig, { force: true })] : []),
+			]),
+		),
+	);
+	yield* fs.makeDirectory(seed, { recursive: true }).pipe(Effect.mapError(ioFailed(root, "makeDirectory", seed)));
+	yield* run(gitOut(root, ["init", "-q", "--bare", "-b", "main", bare]));
+	yield* run(gitOut(seed, ["init", "-q", "-b", "main"]));
+	const url = `file://${bare}`;
+	yield* run(gitOut(seed, ["remote", "add", "origin", url]));
+	yield* writeFiles(files);
+	yield* run(gitOut(seed, ["add", "-A"]));
+	yield* run(gitOut(seed, ["commit", "-q", "--allow-empty", "-m", "seed"]));
+	yield* run(gitOut(seed, ["push", "-q", "origin", "main"]));
+	const seedHead = yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
+
+	const lane = yield* Semaphore.make(1);
+
+	const head = Effect.fn("LocalRemote.head")(function* (branch = "main") {
+		return yield* run(gitOut(bare, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]));
+	});
+
+	const push = Effect.fn("LocalRemote.push")(function* (
+		more: Readonly<Record<string, string | Uint8Array>>,
+		message: string,
+		pushOptions: LocalRemotePushOptions = {},
+	) {
+		const branch = pushOptions.branch ?? "main";
+		const exists = yield* run(spawnGit(seed, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`]));
+		yield* run(
+			gitOut(seed, exists.exitCode === 0 ? ["checkout", "-q", branch] : ["checkout", "-q", "-b", branch, "main"]),
+		);
+		yield* writeFiles(more);
+		for (const relative of pushOptions.remove ?? []) {
+			const target = yield* inside(path, seed, relative);
+			yield* fs
+				.remove(target, { recursive: true, force: true })
+				.pipe(Effect.mapError(ioFailed(seed, "remove", target)));
+		}
+		yield* run(gitOut(seed, ["add", "-A"]));
+		if ((yield* run(gitOut(seed, ["status", "--porcelain"]))) === "") {
+			return yield* GitFixtureError.make({
+				code: "empty-commit",
+				cwd: seed,
+				args: ["commit", "-m", message],
+				branch,
+			});
+		}
+		yield* run(gitOut(seed, ["commit", "-q", "-m", message]));
+		yield* run(gitOut(seed, ["push", "-q", "origin", branch]));
+		return yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
+	});
+
+	const remote = {
+		url,
+		path: bare,
+		seedHead,
+		head,
+		push: (more, message, pushOptions) => Semaphore.withPermits(lane, 1)(push(more, message, pushOptions)),
+	} satisfies LocalRemote;
+	if (options.network !== true) return remote;
+	// git writes the file, so the subsection is quoted and escaped as git's own parser expects, whatever the path.
+	const networkUrl = `https://example.invalid/${encodeURIComponent(name)}.git`;
+	yield* run(gitOut(root, ["config", "--file", globalConfig, `url.${url}.insteadOf`, networkUrl]));
+	yield* run(gitOut(root, ["config", "--file", globalConfig, "protocol.file.allow", "always"]));
+	return { ...remote, networkUrl, globalConfig } satisfies NetworkRemote;
+});
+
 /**
  * Test tooling for code that drives git against a remote: an isolated git environment, the `GitRunOptions` and layer
  * that hand it to `Git`'s live layer, and `makeRemote`, a seeded bare repository reached over `file://`.
@@ -859,6 +996,45 @@ export class GitFixture {
 	static readonly layer: Layer.Layer<never> = Git.layerRunOptions(FIXTURE_RUN_OPTIONS);
 
 	/**
+	 * `Git.layerRunOptions(GitFixture.runOptionsWith(options))`: the fixture's environment with a user-scope config
+	 * file (`globalConfig`) or a wider transport allow-list (`allowProtocol`), as a layer to compose beside
+	 * `Git.layer` in place of `GitFixture.layer`. Each call builds a new layer, so bind it to a name once per suite or
+	 * per test rather than calling it at every provide. Throws a `RangeError` where `runOptionsWith` does.
+	 *
+	 * @remarks
+	 * `GitFixture.layer` itself keeps `GIT_CONFIG_GLOBAL=/dev/null`; only this layer, with `globalConfig`, points git
+	 * at a user-scope file. The usual file is a {@link NetworkRemote}'s `globalConfig`, which lets strict untrusted
+	 * mode clone the remote by its network-looking address. A run-options layer read by every `Git` member, it can be
+	 * provided to one test's program after the remote exists, over a `Git` built once for the suite.
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Effect, FileSystem, Layer } from "effect";
+	 *
+	 * const TestLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
+	 *
+	 * // Clone under strict untrusted mode, by an https address the fixture rewrites to its bare repository.
+	 * const program = Effect.gen(function* () {
+	 *   const fs = yield* FileSystem.FileSystem;
+	 *   const dir = yield* fs.makeTempDirectoryScoped();
+	 *   const remote = yield* GitFixture.makeRemote(dir, { "README.md": "hello\n" }, { network: true });
+	 *   const git = yield* Git;
+	 *   yield* Git.withRunOptions(git.clone(dir, { url: remote.networkUrl, directory: "checkout" }), {
+	 *     untrusted: true,
+	 *   }).pipe(Effect.provide(GitFixture.layerWith({ globalConfig: remote.globalConfig })));
+	 * });
+	 *
+	 * Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestLayer)));
+	 * ```
+	 */
+	static layerWith(options?: GitFixtureOptions): Layer.Layer<never> {
+		return Git.layerRunOptions(fixtureRunOptions(options));
+	}
+
+	/**
 	 * A recorder of `Git` member calls: wrap a service with `wrap`, or provide `layer` over the live one, then assert
 	 * on `calls`, `callsTo` and `called`, including that a member was NOT called. Each call to `recorder()` is a fresh,
 	 * empty trace with its own layer.
@@ -1002,112 +1178,40 @@ export class GitFixture {
 
 	/**
 	 * Builds `<dir>/<name>.git`, a bare repository on `main` holding `files` in one commit, and returns it as a
-	 * `LocalRemote`. `dir` is created when missing.
+	 * `LocalRemote`, or with `options.network` a `NetworkRemote`. `dir` is created when missing.
 	 *
 	 * @remarks
 	 * Commits are made in a work tree at `<dir>/<name>-seed` and pushed over the `file` transport. Both directories
 	 * are removed when the scope closes, failure or not; `dir` itself is the caller's. A `files` key is a path relative
 	 * to the repository root; one that is absolute or climbs out of it dies as a defect.
 	 */
-	static readonly makeRemote: (
+	static makeRemote(
+		dir: string,
+		files: Readonly<Record<string, string | Uint8Array>>,
+		options: MakeRemoteOptions & { readonly network: true },
+	): Effect.Effect<
+		NetworkRemote,
+		GitFixtureError,
+		ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path | Scope.Scope
+	>;
+	static makeRemote(
 		dir: string,
 		files: Readonly<Record<string, string | Uint8Array>>,
 		options?: MakeRemoteOptions,
-	) => Effect.Effect<
+	): Effect.Effect<
 		LocalRemote,
 		GitFixtureError,
 		ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path | Scope.Scope
-	> = Effect.fn("GitFixture.makeRemote")(function* (
+	>;
+	static makeRemote(
 		dir: string,
 		files: Readonly<Record<string, string | Uint8Array>>,
-		options: MakeRemoteOptions = {},
-	) {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-		const name = options.name ?? "remote";
-		const root = path.resolve(dir);
-		const bare = yield* inside(path, root, `${name}.git`);
-		const seed = yield* inside(path, root, `${name}-seed`);
-
-		const run = <A>(effect: Effect.Effect<A, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner>) =>
-			Effect.provideService(effect, ChildProcessSpawner.ChildProcessSpawner, spawner);
-
-		const writeFiles = Effect.fn(function* (entries: Readonly<Record<string, string | Uint8Array>>) {
-			for (const [relative, content] of Object.entries(entries)) {
-				const target = yield* inside(path, seed, relative);
-				yield* fs
-					.makeDirectory(path.dirname(target), { recursive: true })
-					.pipe(Effect.mapError(ioFailed(seed, "makeDirectory", path.dirname(target))));
-				yield* (typeof content === "string" ? fs.writeFileString(target, content) : fs.writeFile(target, content)).pipe(
-					Effect.mapError(ioFailed(seed, "writeFile", target)),
-				);
-			}
-		});
-
-		// Removal is registered before anything is created, so a seed that fails half-way leaves nothing behind.
-		yield* Effect.addFinalizer(() =>
-			Effect.ignore(
-				Effect.all([
-					fs.remove(seed, { recursive: true, force: true }),
-					fs.remove(bare, { recursive: true, force: true }),
-				]),
-			),
-		);
-		yield* fs.makeDirectory(seed, { recursive: true }).pipe(Effect.mapError(ioFailed(root, "makeDirectory", seed)));
-		yield* run(gitOut(root, ["init", "-q", "--bare", "-b", "main", bare]));
-		yield* run(gitOut(seed, ["init", "-q", "-b", "main"]));
-		const url = `file://${bare}`;
-		yield* run(gitOut(seed, ["remote", "add", "origin", url]));
-		yield* writeFiles(files);
-		yield* run(gitOut(seed, ["add", "-A"]));
-		yield* run(gitOut(seed, ["commit", "-q", "--allow-empty", "-m", "seed"]));
-		yield* run(gitOut(seed, ["push", "-q", "origin", "main"]));
-		const seedHead = yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
-
-		const lane = yield* Semaphore.make(1);
-
-		const head = Effect.fn("LocalRemote.head")(function* (branch = "main") {
-			return yield* run(gitOut(bare, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]));
-		});
-
-		const push = Effect.fn("LocalRemote.push")(function* (
-			more: Readonly<Record<string, string | Uint8Array>>,
-			message: string,
-			pushOptions: LocalRemotePushOptions = {},
-		) {
-			const branch = pushOptions.branch ?? "main";
-			const exists = yield* run(spawnGit(seed, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`]));
-			yield* run(
-				gitOut(seed, exists.exitCode === 0 ? ["checkout", "-q", branch] : ["checkout", "-q", "-b", branch, "main"]),
-			);
-			yield* writeFiles(more);
-			for (const relative of pushOptions.remove ?? []) {
-				const target = yield* inside(path, seed, relative);
-				yield* fs
-					.remove(target, { recursive: true, force: true })
-					.pipe(Effect.mapError(ioFailed(seed, "remove", target)));
-			}
-			yield* run(gitOut(seed, ["add", "-A"]));
-			if ((yield* run(gitOut(seed, ["status", "--porcelain"]))) === "") {
-				return yield* GitFixtureError.make({
-					code: "empty-commit",
-					cwd: seed,
-					args: ["commit", "-m", message],
-					branch,
-				});
-			}
-			yield* run(gitOut(seed, ["commit", "-q", "-m", message]));
-			yield* run(gitOut(seed, ["push", "-q", "origin", branch]));
-			return yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
-		});
-
-		return {
-			url,
-			path: bare,
-			seedHead,
-			head,
-			push: (more, message, pushOptions) => Semaphore.withPermits(lane, 1)(push(more, message, pushOptions)),
-		} satisfies LocalRemote;
-	});
+		options?: MakeRemoteOptions,
+	): Effect.Effect<
+		LocalRemote | NetworkRemote,
+		GitFixtureError,
+		ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path | Scope.Scope
+	> {
+		return makeRemote(dir, files, options);
+	}
 }

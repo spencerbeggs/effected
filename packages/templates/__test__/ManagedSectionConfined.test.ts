@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
+import { AtomicFileWriteError } from "@effected/files";
 import { MemoryFileSystem } from "@effected/memfs";
-import type { PlatformError } from "effect";
 import { Effect, Exit, Layer } from "effect";
 import { ManagedSection, SectionFileError } from "../src/index.js";
 import { lines, section } from "./fixtures.js";
@@ -26,7 +26,11 @@ const env = (links?: "follow" | "replace") =>
 const assertRefused = (error: unknown) => {
 	assert.instanceOf(error, SectionFileError);
 	assert.strictEqual((error as SectionFileError).operation, "write");
-	const cause = (error as SectionFileError).cause as PlatformError.PlatformError;
+	const failure = (error as SectionFileError).cause;
+	assert.instanceOf(failure, AtomicFileWriteError);
+	if (!(failure instanceof AtomicFileWriteError)) return;
+	assert.strictEqual(failure.operation, "confine");
+	const cause = failure.cause;
 	assert.strictEqual(cause.reason._tag, "PermissionDenied");
 	if (cause.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
 	assert.strictEqual(cause.reason.module, "AtomicFile");

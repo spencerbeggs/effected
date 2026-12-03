@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { AtomicFileWriteError } from "@effected/files";
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Path, PlatformError, Result } from "effect";
@@ -172,6 +173,8 @@ describe("SchemaFile", () => {
 				const error = yield* Effect.flip(files.write(TARGET, document));
 				assert.instanceOf(error, SchemaFileWriteError);
 				assert.strictEqual(error.path, TARGET);
+				assert.instanceOf(error.cause, AtomicFileWriteError);
+				assert.strictEqual((error.cause as AtomicFileWriteError).operation, "open");
 				const volume = yield* MemoryFileSystem.Volume;
 				assert.isFalse(volume.has(TARGET));
 			}).pipe(
@@ -211,6 +214,8 @@ describe("SchemaFile", () => {
 				const files = yield* SchemaFile;
 				const error = yield* Effect.flip(files.write(TARGET, document));
 				assert.instanceOf(error, SchemaFileWriteError);
+				// The directory is created before AtomicFile runs, so its own PlatformError is the cause.
+				assert.instanceOf(error.cause, PlatformError.PlatformError);
 				const volume = yield* MemoryFileSystem.Volume;
 				assert.deepStrictEqual(volume.paths(), []);
 			}).pipe(

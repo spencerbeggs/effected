@@ -7,7 +7,7 @@
 | --- | --- | --- | --- |
 | `BasicCredential` | Interface | HTTP basic auth — npm's `_auth`, carried as the **already-encoded** blob. | |
 | `BasicCredentialError` | Class | A username and password could not be encoded as a `BasicCredential`. | handle a username and password that cannot become basic auth, colon in username |
-| `CachingPackageManager` | Variable + TypeAlias | The union of managers the default-cache table covers. | list of package managers with a known cache dir |
+| `CachingPackageManager` | Variable + TypeAlias | The package managers the default-cache table has a row for. | list of package managers with a known cache dir |
 | `CatalogAssemblyError` | Class | Raised when a workspace's catalogs cannot be assembled — a `pnpm-workspace.yaml` that is unreadable or not valid YAML, a root `package.json` `workspaces` field whose shape or catalog blocks are malformed in a way pnpm itself rejects (including the default catalog declared twice), or a config dependency whose `pnpmfile.cjs` cannot be loaded or replayed. | handle unreadable or malformed pnpm-workspace.yaml, bad catalog block, broken pnpmfile config dependency |
 | `CatalogResolver` | Class | Contract for resolving pnpm `catalog:` dependency specifiers to concrete version ranges. | resolve a catalog: specifier to a version range, catalog contract, noop default layer — implemented by `WorkspaceCatalogs` in `@effected/workspaces` |
 | `CatalogSpecifier` | Class | A `catalog:` reference. `name` carries the catalog name, or `Option.none()` for the default catalog (`catalog:`). | represent a parsed catalog: dependency reference and its catalog name |
@@ -17,8 +17,8 @@
 | `DEFAULT_REGISTRY` | Variable | The public npm registry, used when a read names no other. | the public npmjs.org registry url |
 | `Default` | Variable | Composite no-op default layer merging `CatalogResolver.noop` and `WorkspaceResolver.noop`. Provide it once at the application boundary when a consumer only needs the resolver contracts to type-check while resolving nothing (both `rangeOf` and `versionOf` return `Option.none()`). | provide both catalog and workspace resolver noop layers at once |
 | `DefaultCacheDirectoryOptions` | Interface | What `PackageManagerCache.defaultDirectory` derives the answer from. | |
-| `DependencyField` | Variable + TypeAlias | The union of manifest dependency-map field names. | package.json dependency map key name: dependencies, devDependencies, peerDependencies, optionalDependencies |
-| `DependencyKind` | Variable + TypeAlias | The union of short dependency kinds. | short dependency kind label: prod, dev, peer, optional |
+| `DependencyField` | Variable + TypeAlias | The manifest field name a dependency is declared under, matching the `package.json` / `package-lock.json` key exactly. | package.json dependency map key name: dependencies, devDependencies, peerDependencies, optionalDependencies |
+| `DependencyKind` | Variable + TypeAlias | The short dependency kind: which dependency map an entry came from, named the way consumers branch on it. | short dependency kind label: prod, dev, peer, optional |
 | `DependencyProtocol` | TypeAlias | The classification of a dependency specifier's protocol. | |
 | `DependencyResolutionError` | Class | Raised when a `catalog:` or `workspace:` specifier cannot be resolved because the resolution mechanism itself failed — not for an ordinary unmatched specifier, which resolves to `Option.none()` instead. Both `CatalogResolver` and `WorkspaceResolver` fail with it. | handle a catalog or workspace resolver mechanism failure, not an unmatched specifier |
 | `DependencySection` | Class | The dependency-section vocabulary: the two literal schemas (`(DependencyKind:variable)`, `(DependencyField:variable)`) plus the bidirectional mapping between a short kind and its manifest field name. | convert between dependency kind and manifest field name |
@@ -59,7 +59,7 @@
 | `PackageLockDocument` | Class | npm's `package-lock.json` as written on disk, `lockfileVersion` 3 and newer: the top-level `name`, `version`, `lockfileVersion` and `requires`, and the `packages` map keyed by install position (`""` for the root, `node_modules/<name>` and nested `…/node_modules/<name>` for installed packages, a workspace path for a workspace's own entry). | read a package-lock.json as written, decode npm's native lockfile document, lockfileVersion 3 gate |
 | `PackageManagerCache` | Class | Where each package manager caches by default — a facts table, one documented authority per row. | look up a package manager's default cache directory for a platform |
 | `PackageManagerPin` | Class | A corepack package-manager pin: the `<name>@<version>[+<integrity>]` triple (e.g. `pnpm@11.17.0+sha512.abc…`), independent of any `package.json` field. | parse and print a corepack packageManager pin string, name@version+integrity |
-| `PackageManagerPinName` | Variable + TypeAlias | The decoded type of `(PackageManagerPinName:variable)`: `"npm" \| "pnpm" \| "bun"`. | the package managers a pin can name: npm, pnpm, bun |
+| `PackageManagerPinName` | Variable + TypeAlias | The three package managers a pin can name: npm, pnpm and bun. | the package managers a pin can name: npm, pnpm, bun |
 | `PackagePublish` | Class | Packs, dry-runs and publishes npm tarballs, and writes registry auth into an npmrc, by running `npm` through `@effected/commands`. | pack tarball, publish to registry, write npmrc auth token, recording test double |
 | `PackagePublishShape` | Interface | The `PackagePublish` service shape. | |
 | `PackageTarball` | Class | Fetch, verify and extract a published tarball. | download, verify and extract a published tarball by integrity, private registry auth, read a published version's CHANGELOG.md |
@@ -80,7 +80,7 @@
 | `RecordingPackagePublish` | Interface | What `PackagePublish.recording` returns: the layer to provide and the calls it observed. | |
 | `RegistryCredential` | TypeAlias | How to authenticate to a registry. | |
 | `RegistryCredentialLookup` | Interface | Answers the credential to send with a request to one URL — the shape a per-request credential source takes. | credential per request url, keep a token off cdn hosts |
-| `RegistryKind` | Variable + TypeAlias | The decoded type of `(RegistryKind:variable)`. | classify a registry url as npm, github-packages, jsr, or custom |
+| `RegistryKind` | Variable + TypeAlias | Which well-known registry a URL points at. | classify a registry url as npm, github-packages, jsr, or custom |
 | `RegistryReadError` | Class | A registry read failed. | handle failed registry http read: transport error, bad status, undecodable body, refused workload credential |
 | `RegistrySeed` | Interface | A whole fake registry world, keyed the way real reads are. | |
 | `RegistryTarget` | Interface | Which registry to read from, and how to authenticate. | |
