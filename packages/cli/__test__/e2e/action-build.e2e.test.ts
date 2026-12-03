@@ -95,8 +95,9 @@ describe("the built effected bin", () => {
 	it("action build --no-persist builds a real action into dist/main.js", { timeout: 120_000 }, () => {
 		const { status, stdout, stderr } = effected(["--human", "--no-persist"]);
 		assert.strictEqual(status, 0, stderr);
-		assert.match(stdout, /✓ main: \d+ B \(\d+ms\) → dist\/main\.js/);
-		assert.match(stdout, /built 1 entries in \d+ms/);
+		assert.match(stdout, /action {2}main \d+ms {2}\d+ B {2}gzip \d+ B/);
+		assert.match(stdout, /^warn {2}action\.yml {2}ACTION_YML_NO_BRANDING {2}/m);
+		assert.match(stdout, /built 1 entry in \d+ms: 0 errors, 1 warning/);
 		assert.isTrue(existsSync(join(cwd, "dist/main.js")));
 		assert.strictEqual(readFileSync(join(cwd, "dist/package.json"), "utf8"), '{ "type": "module" }');
 		assert.isFalse(existsSync(join(cwd, ".github")), "--no-persist copied nothing");

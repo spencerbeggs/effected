@@ -46,6 +46,7 @@ describe("ActionBuilder.build", () => {
 				assert.isTrue(result.validation.valid);
 				assert.isTrue(result.build.success);
 				assert.isTrue(result.persisted);
+				assert.strictEqual(result.persistedTo, ".github/actions/local");
 				assert.isTrue(existsSync(join(cwd, "dist", "main.js")));
 				assert.strictEqual(
 					readFileSync(join(cwd, ".github/actions/local/dist/main.js"), "utf8"),
@@ -112,6 +113,7 @@ describe("ActionBuilder.build", () => {
 			Effect.gen(function* () {
 				const off = yield* ActionBuilder.build({ ...options, cwd, root: cwd, config: configOf(), persist: false });
 				assert.isFalse(off.persisted);
+				assert.isUndefined(off.persistedTo);
 				assert.isFalse(existsSync(join(cwd, ".github")));
 
 				const disabled = yield* ActionBuilder.build({

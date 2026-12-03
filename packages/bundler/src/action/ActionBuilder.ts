@@ -123,6 +123,8 @@ export class ActionBuildResult extends Schema.Class<ActionBuildResult>("ActionBu
 	build: BuildResult,
 	/** Whether the build was copied to the local action directory. */
 	persisted: Schema.Boolean,
+	/** Where it was copied, relative to the package directory. Present only when `persisted`. */
+	persistedTo: Schema.optionalKey(Schema.String),
 	/** What differs from the committed build. Present only under check, and empty when nothing does. */
 	drift: Schema.optionalKey(Schema.Array(DriftEntry)),
 }) {}
@@ -264,12 +266,9 @@ export class ActionBuilder {
 				yield* PersistLocal.persist(target, { cwd, distDir: outDir }).pipe(
 					Effect.tapError(() => emit({ _tag: "StepDone", step: "persist", ok: false })),
 				);
-				yield* emit({
-					_tag: "StepDone",
-					step: "persist",
-					ok: true,
-					detail: path.relative(yield* realCwd(cwd), target.outputPath),
-				});
+				const persistedTo = path.relative(yield* realCwd(cwd), target.outputPath);
+				yield* emit({ _tag: "StepDone", step: "persist", ok: true, detail: persistedTo });
+				return ActionBuildResult.make({ validation, build, persisted, persistedTo });
 			}
 
 			return ActionBuildResult.make({ validation, build, persisted });

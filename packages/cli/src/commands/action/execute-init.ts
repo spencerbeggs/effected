@@ -1,16 +1,18 @@
 // The body of `action init`: ask the engine, report what it wrote and what to add, and map a refusal onto the exit-code
 // contract. Process globals arrive through `ActionCommandDeps`, so nothing here reads them.
 
-import { CliRuntime, Doc } from "@effected/cli-kit";
-import { Console, Effect, Option, Schema } from "effect";
-import { InitDoc } from "../../render/InitDoc.js";
-import { resolveFormat } from "../schema/execute.js";
+import { CliRuntime } from "@effected/cli-kit";
+import { Effect, Option, Schema } from "effect";
+import { fromInit } from "../../render/from/init.js";
+import { emit, resolveOutput } from "../output.js";
 import { ActionInitError, ActionRunError } from "./errors.js";
 import type { ActionCommandDeps } from "./execute.js";
 
 /** The parsed flags of `action init`. */
 export interface InitInput {
 	readonly format: Option.Option<"human" | "json">;
+	readonly quiet: boolean;
+	readonly verbose: boolean;
 	readonly name: Option.Option<string>;
 	readonly description: Option.Option<string>;
 	readonly force: boolean;
@@ -24,7 +26,7 @@ export interface InitInput {
  * The engine's build entry is imported here, as `action build` imports it, so `effected --version` never loads it.
  */
 export const executeInit = Effect.fn("effected.action.init")(function* (input: InitInput, deps: ActionCommandDeps) {
-	const format = yield* resolveFormat(input.format);
+	const output = yield* resolveOutput(input);
 	const { ActionInit, ActionInitResult } = yield* Effect.promise(() => import("@effected/engine/build"));
 
 	const refused = (error: { readonly message: string }) =>
@@ -55,10 +57,9 @@ export const executeInit = Effect.fn("effected.action.init")(function* (input: I
 		}),
 	);
 
-	if (format === "json") {
-		yield* Console.log(JSON.stringify(Schema.encodeSync(ActionInitResult)(answer)));
-		for (const line of InitDoc.lines(answer)) yield* Effect.logInfo(line);
-	} else {
-		yield* Doc.print([InitDoc.render(answer)]);
-	}
+	// A scaffold is not a build: it writes no step summary.
+	yield* emit(fromInit(answer, { cwd: deps.cwd }), output, {
+		...(output.format === "json" ? { json: JSON.stringify(Schema.encodeSync(ActionInitResult)(answer)) } : {}),
+		summary: false,
+	});
 });

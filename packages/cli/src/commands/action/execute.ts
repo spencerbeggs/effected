@@ -1,13 +1,13 @@
 // The body of `action build`: ask the engine, report, and turn the verdict into the exit-code contract. Process globals
 // arrive through `ActionCommandDeps`, so nothing here reads them.
 
-import { CliRuntime, Doc } from "@effected/cli-kit";
+import { CliRuntime } from "@effected/cli-kit";
 import type { ActionRunDeps } from "@effected/engine/build";
-import { StepSummary } from "@effected/engine/schema";
 import type { Option } from "effect";
 import { Console, Effect, Schema } from "effect";
-import { ActionDoc } from "../../render/ActionDoc.js";
-import { resolveFormat } from "../schema/execute.js";
+import { fromAction } from "../../render/from/action.js";
+import type { Output } from "../output.js";
+import { emit, resolveOutput } from "../output.js";
 import { refuseUnderCi, reportAndContinue, triggerLine } from "../watch.js";
 import { ActionBuildFailedError, ActionConfigError, ActionRunError } from "./errors.js";
 
@@ -22,6 +22,8 @@ export type ActionCommandDeps = ActionRunDeps;
 /** The parsed flags of `action build`. */
 export interface ExecuteInput {
 	readonly format: Option.Option<"human" | "json">;
+	readonly quiet: boolean;
+	readonly verbose: boolean;
 	readonly noValidate: boolean;
 	readonly noPersist: boolean;
 	readonly check: boolean;
@@ -39,13 +41,15 @@ const stopped = (error: { readonly message: string }) =>
  * Run one build and report it.
  *
  * @remarks
- * The report is emitted first and the failure follows, so a run that fails has still said why. Under `--watch` the step
- * summary is not written: CI refuses `--watch`.
+ * The report is emitted first and the failure follows, so a run that fails has still said why. `rebuild` is a watch's
+ * build after its first, which prints one line per group on a terminal too. Under `--watch` the step summary is not
+ * written: CI refuses `--watch`.
  */
 const runOnce = Effect.fn("effected.action.runOnce")(function* (
 	input: ExecuteInput,
 	deps: ActionCommandDeps,
-	format: "human" | "json",
+	output: Output,
+	rebuild = false,
 ) {
 	const { ActionRun, ActionRunResult } = yield* Effect.promise(() => import("@effected/engine/build"));
 	const answer = yield* ActionRun.run(
@@ -69,14 +73,13 @@ const runOnce = Effect.fn("effected.action.runOnce")(function* (
 		}),
 	);
 
-	if (format === "json") {
-		yield* Console.log(JSON.stringify(Schema.encodeSync(ActionRunResult)(answer)));
-		for (const line of ActionDoc.lines(answer.result)) yield* Effect.logInfo(line);
-	} else {
-		yield* Doc.print([ActionDoc.render(answer.result)]);
-	}
-	// Here and not in the engine: an `action_build` over MCP inside an Actions step must not write the summary.
-	if (!input.watch) yield* StepSummary.append(ActionDoc.markdown(answer.result));
+	// The summary is written by `emit`, here and not in the engine: an `action_build` over MCP inside an Actions step
+	// must not write it.
+	yield* emit(fromAction(answer, { cwd: deps.cwd, check: input.check, validate: !input.noValidate }), output, {
+		...(output.format === "json" ? { json: JSON.stringify(Schema.encodeSync(ActionRunResult)(answer)) } : {}),
+		compact: rebuild,
+		summary: !input.watch,
+	});
 
 	if (answer.verdict === "failed") {
 		return yield* Effect.fail(
@@ -104,12 +107,12 @@ const runOnce = Effect.fn("effected.action.runOnce")(function* (
  * the config before each batch; only a watcher failure ends it, with exit `3`.
  */
 export const execute = Effect.fn("effected.action.execute")(function* (input: ExecuteInput, deps: ActionCommandDeps) {
-	const format = yield* resolveFormat(input.format);
+	const output = yield* resolveOutput(input);
 	if (input.check && input.watch) return yield* usage("--check compares one build and cannot be combined with --watch");
 	if (input.check && input.noPersist) {
 		return yield* usage("--check compares against the persisted build and cannot be combined with --no-persist");
 	}
-	if (!input.watch) return yield* runOnce(input, deps, format);
+	if (!input.watch) return yield* runOnce(input, deps, output);
 
 	yield* refuseUnderCi;
 	const { BuildWatch } = yield* Effect.promise(() => import("@effected/engine/build"));
@@ -128,7 +131,7 @@ export const execute = Effect.fn("effected.action.execute")(function* (input: Ex
 			Effect.gen(function* () {
 				const line = triggerLine(trigger);
 				if (line !== undefined) yield* Console.error(line);
-				yield* reportAndContinue(runOnce(input, { ...deps, cwd: target.cwd }, format));
+				yield* reportAndContinue(runOnce(input, { ...deps, cwd: target.cwd }, output, trigger._tag !== "Initial"));
 			}),
 	}).pipe(Effect.catchTag("PlatformError", stopped));
 });
