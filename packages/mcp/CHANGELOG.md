@@ -1,5 +1,18 @@
 # @effected/mcp
 
+## 0.21.1
+
+### Bug Fixes
+
+- The `action_build` tool description now states that a build appends one line to the workspace root's `.cache/effected/build.jsonl`, which its journal change added.
+- Tool results gain only optional fields from the engine; existing fields are unchanged.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/engine | dependency | updated | 0.22.0 | 0.23.0 |
+
 ## 0.21.0
 
 ### Breaking Changes
