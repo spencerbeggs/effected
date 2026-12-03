@@ -1,5 +1,13 @@
 # @effected/engine
 
+## 0.23.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.9.0 | 0.9.1 |
+
 ## 0.23.0
 
 ### Breaking Changes
