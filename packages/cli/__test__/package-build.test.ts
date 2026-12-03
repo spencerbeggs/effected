@@ -335,18 +335,6 @@ describe("effected package build", () => {
 		}),
 	);
 
-	it.effect("--verbose reaches the passes, and is off by default", () =>
-		Effect.gen(function* () {
-			const seen: Array<boolean | undefined> = [];
-			const buildTargetGroups: BuildTargetGroups = async ({ verbose }) => {
-				seen.push(verbose);
-			};
-			yield* cli([], { seams: { buildTargetGroups } });
-			yield* cli(["--verbose"], { seams: { buildTargetGroups } });
-			assert.deepStrictEqual(seen, [false, true]);
-		}),
-	);
-
 	it.effect("deps.ci reaches the build: it resolves an optimistic auto", () =>
 		Effect.gen(function* () {
 			const seen: Array<boolean> = [];

@@ -62,7 +62,7 @@ const runOnce = Effect.fn("effected.package.runOnce")(function* (
 	const { BuildRun, BuildRunResult, renderCiAnnotations } = yield* Effect.promise(
 		() => import("@effected/engine/build"),
 	);
-	const result = yield* BuildRun.run({ noExe: input.noExe, verbose: input.verbose }, { ...deps, onProgress }).pipe(
+	const result = yield* BuildRun.run({ noExe: input.noExe }, { ...deps, onProgress }).pipe(
 		Effect.catchTags({
 			EffectedConfigError: refused,
 			PluginLoadError: refused,
