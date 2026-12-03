@@ -1,5 +1,25 @@
 # @effected/mcp
 
+## 0.18.0
+
+### Breaking Changes
+
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+
+### Bug Fixes
+
+- `StdioCapture.discard` calls a write's callback with `null`, so Node's `Console` no longer reads every discarded line as a failed write.
+
+### Documentation
+
+- `McpToolAudit.check` documents that a tool whose success schema is a top-level string is served as plain text with no `outputSchema` on every revision, so `objectRootedOutput` has nothing to flag for it.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/kit | dependency | updated | 0.16.0 | 0.17.0 |
+
 ## 0.17.0
 
 ### Breaking Changes

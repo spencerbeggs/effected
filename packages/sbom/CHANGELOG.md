@@ -1,5 +1,19 @@
 # @effected/sbom
 
+## 0.22.0
+
+### Breaking Changes
+
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/oidc | dependency | updated | 0.5.1 | 0.6.0 |
+| @effected/package-json | dependency | updated | 0.33.3 | 0.34.0 |
+| @effected/spdx | dependency | updated | 0.20.0 | 0.21.0 |
+
 ## 0.21.1
 
 ### Dependencies

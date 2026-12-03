@@ -1,5 +1,29 @@
 # @effected/github-actions
 
+## 0.39.0
+
+### Breaking Changes
+
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.7.0 | 0.8.0 |
+| @effected/git | dependency | updated | 0.39.0 | 0.40.0 |
+| @effected/github | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/glob | dependency | updated | 0.23.2 | 0.24.0 |
+| @effected/jwt | dependency | updated | 0.11.1 | 0.12.0 |
+| @effected/markdown | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/npm | dependency | updated | 0.35.1 | 0.36.0 |
+| @effected/oidc | dependency | updated | 0.5.1 | 0.6.0 |
+| @effected/sbom | dependency | updated | 0.21.1 | 0.22.0 |
+| @effected/semver | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/templates | dependency | updated | 0.21.3 | 0.22.0 |
+| @effected/walker | dependency | updated | 0.33.0 | 0.34.0 |
+| @effected/yaml | dependency | updated | 0.31.0 | 0.32.0 |
+
 ## 0.38.10
 
 ### Dependencies

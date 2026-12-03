@@ -1,5 +1,22 @@
 # @effected/cli
 
+## 0.35.0
+
+### Breaking Changes
+
+- Runs on Effect 4.2.0: its exact `effect` dependency (and any `@effect/*` one) moves from 4.1.7 to 4.2.0, so a workspace that installs it beside kit libraries needs `effect` 4.2 as well.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.34.1 | 0.35.0 |
+| @effected/engine | dependency | updated | 0.21.3 | 0.22.0 |
+| @effected/env | dependency | updated | 0.12.0 | 0.13.0 |
+| @effected/glob | dependency | updated | 0.23.2 | 0.24.0 |
+| @effected/kit | dependency | updated | 0.16.0 | 0.17.0 |
+| @effected/walker | dependency | updated | 0.33.0 | 0.34.0 |
+
 ## 0.34.3
 
 ### Dependencies

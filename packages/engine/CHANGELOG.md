@@ -1,5 +1,25 @@
 # @effected/engine
 
+## 0.22.0
+
+### Breaking Changes
+
+- A failed atomic read or write now keeps `@effected/files`' typed error as the package's own error `cause`: `ConfigFileWriteError`, `PackageJsonWriteError`, `SchemaFileWriteError`, `SectionFileError`, `PersistLocalError` and `ScaffoldWriteError` carry an `AtomicFileWriteError` (or, for `SectionFileError` on a read, an `AtomicFileReadError`) rather than its unwrapped `PlatformError`. Read the platform reason at `cause.cause.reason` instead of `cause.reason`, and the failed step at `cause.operation`. A parent directory the package creates itself still fails with the bare `PlatformError` as `cause`.
+
+* Runs on Effect 4.2.0: its exact `effect` dependency (and any `@effect/*` one) moves from 4.1.7 to 4.2.0, so a workspace that installs it beside kit libraries needs `effect` 4.2 as well.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.7.12 | 0.8.0 |
+| @effected/files | dependency | updated | 0.8.1 | 0.9.0 |
+| @effected/jsonc | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/jsonl | dependency | updated | 0.20.0 | 0.21.0 |
+| @effected/kit | dependency | updated | 0.16.0 | 0.17.0 |
+| @effected/schemastore | dependency | updated | 0.35.1 | 0.36.0 |
+| @effected/workspaces | dependency | updated | 0.49.9 | 0.50.0 |
+
 ## 0.21.3
 
 ### Dependencies
