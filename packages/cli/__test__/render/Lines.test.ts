@@ -189,7 +189,7 @@ describe("renderLines, ci", () => {
 			"  node/pkg/index.js  61.0 kB",
 			"::endgroup::",
 			"::warning title=MIXED_EXPORTS,file=src/index.ts::Entry module uses named and default exports together",
-			'::warning title=ae-forgotten-export,file=src/Parser.ts,line=88,col=3::The symbol "Tok" needs to be exported [fails CI]',
+			'::warning title=ae-forgotten-export,file=/repo/packages/yaml/src/Parser.ts,line=88,col=3::The symbol "Tok" needs to be exported [fails CI]',
 		]);
 		assert.strictEqual(lines.filter((line) => line.startsWith("::warning ")).length, 15);
 		assert.strictEqual(

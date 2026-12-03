@@ -243,12 +243,17 @@ export const issueText = (issue: Issue): string =>
 		...(issue.ciFatal === true ? ["[fails CI]"] : []),
 	].join(GAP);
 
+// The runner reads a relative `file=` against the repository root, and the shown path is relative to the package: the
+// annotation names the file on disk, which the runner rebases onto its workspace.
+const annotatedFile = (issue: Issue): string | undefined =>
+	issue.link !== undefined && "file" in issue.link ? issue.link.file : undefined;
+
 const annotationOf = (issue: Issue): string =>
 	GithubAnnotation.format(
 		{
 			level: issue.level,
 			...(issue.code !== undefined ? { title: oneLine(issue.code) } : {}),
-			...(issue.file !== undefined ? { file: oneLine(issue.file) } : {}),
+			...(issue.file !== undefined ? { file: oneLine(annotatedFile(issue) ?? issue.file) } : {}),
 			...(issue.line !== undefined ? { line: issue.line } : {}),
 			...(issue.column !== undefined ? { col: issue.column } : {}),
 		},

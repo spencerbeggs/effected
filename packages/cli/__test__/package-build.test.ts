@@ -356,7 +356,7 @@ describe("effected package build", () => {
 	it.effect("under CI each diagnostic is an annotation on stdout, above the verdict", () =>
 		Effect.gen(function* () {
 			const { out } = yield* cli(["--ci"], { diagnose: failing });
-			assert.include(out, "::error title=ae-missing-release-tag,file=src/a.ts,line=3,col=7::no tag");
+			assert.include(out, `::error title=ae-missing-release-tag,file=${CWD}/src/a.ts,line=3,col=7::no tag`);
 			assert.include(out, "::warning::a warning");
 			assert.isTrue(out.at(-1)?.endsWith(FAILED_LINE), out.at(-1));
 		}),
