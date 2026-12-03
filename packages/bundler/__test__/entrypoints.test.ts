@@ -161,7 +161,6 @@ it("the root exports exactly the public surface", () => {
 		"registriesFromTargets",
 		"releaseWarnings",
 		"removeDeclarationMaps",
-		"renderCiAnnotations",
 		"renderReexportStub",
 		"resolveJsxConfig",
 		"resolveManifest",

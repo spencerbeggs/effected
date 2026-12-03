@@ -16,8 +16,13 @@ The after-the-fact `PassDone` event, read from the report once the bundler retur
 
 `@effected/engine/schema` no longer renders a schema report as text. `Report.json` and `rulesLabel` stay. The `effected` CLI draws these reports itself now; code that called the removed functions must format the report's fields instead.
 
+### `renderCiAnnotations` is no longer re-exported
+
+`@effected/engine/build` drops its re-export of the bundler's `renderCiAnnotations`, which the bundler removes.
+
 ## Features
 
 - `ActionRunProgress` reports an action build step by step.
+- `SchemaProgress`'s `Started` carries the optional `configPath` the run loaded.
 - Build and action results carry optional `wallMs`, `previous` (each group's size in the last successful build) and, for actions, `package` and `at`. Build results also name the config's `formats`, `bundled` and `external` lists.
 - An action build appends an `action` line to the build journal, as a package build appends its own.

@@ -404,6 +404,7 @@ export class SchemaValidate {
 			yield* deps.onProgress?.({
 				_tag: "Started",
 				names: loaded.config.schemas.map((schema) => schema.name),
+				configPath: loaded.path,
 				...(Option.isSome(mismatch) ? { versionMismatch: mismatch.value } : {}),
 			}) ?? Effect.void;
 			const match = identityMap(loaded.config).get($ref);

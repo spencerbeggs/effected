@@ -395,6 +395,16 @@ describe("reduceSchema", () => {
 		]);
 	});
 
+	it("Started names the config the engine loaded, which a discovered config's header has not got yet", () => {
+		const started = reduceSchema(
+			initialSchema("check", "", CWD),
+			{ _tag: "Started", names: ["a"], configPath: "/repo/lib/found.config.ts" },
+			CWD,
+		);
+		assert.strictEqual(started.subject, "lib/found.config.ts");
+		assert.deepStrictEqual(started.subjectLink, { file: "/repo/lib/found.config.ts" });
+	});
+
 	it("SchemaChecked says what the check alone found, still running", () => {
 		const checked = fold([
 			{ _tag: "Started", names: ["a", "b", "c", "d"] },

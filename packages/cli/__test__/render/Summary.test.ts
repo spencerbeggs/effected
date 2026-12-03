@@ -35,7 +35,7 @@ describe("renderSummary", () => {
 				"| --- | --- | --- | --- |",
 				"| api-extractor | tsdoc-param-tag-missing-hyphen | 9 | |",
 				"| api-extractor | ae-missing-release-tag | 4 | |",
-				"| rolldown | MIXED_EXPORTS | 1 | |",
+				"| rolldown | MIXED\\_EXPORTS | 1 | |",
 				"| api-extractor | ae-forgotten-export | 1 | yes |",
 			].join("\n"),
 		);
@@ -130,6 +130,50 @@ describe("renderSummary", () => {
 		const summary = renderSummary(hostile);
 		assert.notInclude(summary, "\u001b");
 		assert.include(summary, "### effected package build: @scope/red");
+	});
+
+	it("markdown in a row name, a cell or a hint is literal: no link and no image", () => {
+		const summary = renderSummary({
+			...packageClean,
+			subject: "[s](https://evil.test)",
+			groups: [
+				{
+					id: "g",
+					title: "g ![t](https://evil.test/t.png)",
+					rows: [
+						{
+							id: "g/r",
+							name: "![x](https://evil.test/p.png)",
+							state: "done",
+							cells: [{ text: "[click](https://evil.test)" }],
+						},
+					],
+				},
+			],
+			hints: ["see [this](https://evil.test) **now**"],
+		});
+		assert.notMatch(summary, /(?<!\\)\[[^\]]*\]\(/);
+		assert.include(summary, "evil.test/p.png");
+	});
+
+	it("a diff line with no trailing newline keeps git's marker", () => {
+		const diff = DocumentDiff.make({
+			hunks: [
+				{
+					oldStart: 1,
+					oldLines: 1,
+					newStart: 1,
+					newLines: 1,
+					lines: [
+						{ kind: "remove", text: "x", noNewline: true },
+						{ kind: "add", text: "y" },
+					],
+				},
+			],
+			unified: "",
+		});
+		const summary = renderSummary({ ...packageClean, diffs: [{ path: "a.json", diff }] });
+		assert.include(summary, "-x\n\\ No newline at end of file\n+y");
 	});
 
 	it("the summary ends with exactly one newline", () => {

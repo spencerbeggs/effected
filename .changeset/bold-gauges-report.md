@@ -10,15 +10,19 @@
 
 The build report also gains a meta pass: the files it wrote are listed per pass under the new `META_GROUP` (the empty string), and a pass that did not finish carries `ok: false`.
 
+### `renderCiAnnotations` is removed
+
+The bundler no longer renders workflow annotations from a build report. The `effected` CLI prints them from its own view; code that called it formats the report's diagnostics itself, with `GithubAnnotation` from `@effected/cli-kit`.
+
 ## Features
 
 ### Live build progress
 
-`BundlerBuildOptions.onProgress` receives `BundlerProgress` events as the build runs: `Planned` once, naming each group's passes, then `PassStarted` and `PassDone` per pass. A failure or defect in the callback is dropped, so a front end's drawing cannot end a build. `PassTracker` is exported for code that drives the events itself.
+`BundlerBuildOptions.onProgress` receives `BundlerProgress` events as the build runs: `Planned` once, naming each group's passes, then `PassStarted` and `PassDone` per pass. A failure or defect in the callback is dropped, so a front end's drawing cannot end a build. A `buildTargetGroups` seam is handed a `PassTracking` to report its passes through.
 
 ### Action build progress
 
-`ActionBuilder` reports `ActionProgress` events, one per `ActionStep`, as an action builds. `ActionBuildResult` gains optional fields, among them `persistedTo`.
+`ActionBuilder` reports `ActionProgress` events, one per `ActionStep`, as an action builds. `ActionBuildResult` gains optional fields, among them `persistedTo`, and every `BundleResult` names its `entry`, a failed one included.
 
 ### Sizes in the build journal
 

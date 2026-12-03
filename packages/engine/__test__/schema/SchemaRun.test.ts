@@ -276,6 +276,7 @@ describe("SchemaRun.run", () => {
 			);
 			const [started, checked, , first, second] = events;
 			assert.deepStrictEqual(started?._tag === "Started" ? started.names : [], ["app", "other"]);
+			assert.match(started?._tag === "Started" ? (started.configPath ?? "") : "", /schemastore\.config\.[a-z]+$/);
 			assert.isFalse(started !== undefined && "versionMismatch" in started);
 			assert.deepStrictEqual(checked, {
 				_tag: "SchemaChecked",

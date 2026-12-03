@@ -95,6 +95,9 @@ export interface RowsOptions {
 	readonly spinner?: string;
 }
 
+const noticeLines = (view: RunView): ReadonlyArray<LineOf> =>
+	view.notices.map((notice): LineOf => [Doc.text(oneLine(notice), "warning")]);
+
 const topLines = (view: RunView, options: RowsOptions): ReadonlyArray<LineOf> => [
 	[
 		`${view.command} `,
@@ -102,7 +105,7 @@ const topLines = (view: RunView, options: RowsOptions): ReadonlyArray<LineOf> =>
 			? Doc.link(view.subjectLink, Doc.text(oneLine(view.subject), "emphasis"), { suffix: false })
 			: Doc.text(oneLine(view.subject), "emphasis"),
 	],
-	...view.notices.map((notice): LineOf => [Doc.text(oneLine(notice), "warning")]),
+	...noticeLines(view),
 	...view.groups.flatMap((group) => layoutGroup(group, options.compact).map(groupLine(options.spinner))),
 ];
 
@@ -129,7 +132,7 @@ export const renderRows = (view: RunView, options: RowsOptions): ReadonlyArray<D
  */
 export const renderDoc = (view: RunView, options: DocOptions): ReadonlyArray<DocBlock> => {
 	const { level } = options;
-	const notices = view.notices.map((notice): LineOf => [Doc.text(oneLine(notice), "warning")]);
+	const notices = noticeLines(view);
 	const drawRows = options.rows && level !== "quiet";
 
 	const top = drawRows ? topLines(view, { compact: options.compact }) : [];

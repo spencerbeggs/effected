@@ -336,6 +336,10 @@ describe("ActionBundle.build", () => {
 					);
 					assert.include(result.entries[1]?.error ?? "", "not a function at load");
 					assert.isUndefined(result.entries[1]?.stats);
+					assert.deepStrictEqual(
+						result.entries.map((entry) => entry.entry),
+						["main", "broken", "unparsable"],
+					);
 					assert.isString(result.entries[2]?.error);
 				}),
 		),

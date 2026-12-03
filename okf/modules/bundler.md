@@ -27,10 +27,10 @@ sources:
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T18:34:21Z
+  at: 2026-12-03T19:41:32Z
 x-okfit-integrity:
   generated:
-    body: cb116f33d51d168c
+    body: a60231212ace3bfd
 ---
 
 # @effected/bundler
@@ -62,7 +62,7 @@ Module-per-concept under `src/` groups, with `Bundler.ts` the orchestrator over 
 | `passes/`, `dts/`, `tsconfig/`, `jsx/` | the JS pass and the declaration pass, and the tsconfigs they run on |
 | `meta/` | API Extractor, the API models, composing and emitting `bundle.json` (its schema is [`@effected/manifest`](manifest.md), see [the manifest package](../decisions/manifest-package.md)), the Open Graph image |
 | `exe/` | single-executable (SEA) builds |
-| `report/` | the issue collector, `issues.json`, and `progress.ts`: `BundlerProgress` and the `PassTracker` that emits it |
+| `report/` | the issue collector, `issues.json`, and `progress.ts`: `BundlerProgress`, the internal `PassTracker` that emits it, and `PassTracking`, the part of it a `buildTargetGroups` seam is handed |
 | `journal/` | the two `.cache/effected/*.jsonl` journals, the `build` and `action` events, and `BuildJournal.previous` |
 | `changesets/` | optimistic next versions through `@effected/changesets` |
 | `action/` | GitHub Action builds on rolldown, and `progress.ts`: `ActionProgress` |
@@ -83,7 +83,7 @@ The bundler tells its caller what is happening and measures what a report shows,
 
 ## What it does not own
 
-- **Rendering and exit codes.** The bundler returns typed results, reports progress as events and fails with typed errors. Turning them into a report, JSON, an MCP result or a process exit code belongs to [`@effected/engine`](engine.md) and the [`effected` command](cli.md) and [`effected-mcp` server](mcp.md) in front of it, under [the build commands' contract](../interfaces/build-commands.md). `renderCiAnnotations` is still exported; the command prints its annotations from [its own view](cli.md#the-render-layer) and does not call it.
+- **Rendering and exit codes.** The bundler returns typed results, reports progress as events and fails with typed errors. Turning them into a report, JSON, an MCP result or a process exit code belongs to [`@effected/engine`](engine.md) and the [`effected` command](cli.md) and [`effected-mcp` server](mcp.md) in front of it, under [the build commands' contract](../interfaces/build-commands.md). The bundler renders no annotations: the command prints them from [its own view](cli.md#the-render-layer).
 - **The website.** It writes no docs pages, and it has no `meta.localPaths` copy into `website/lib/models`.
 - **Release.** It emits what the release action packs. Publishing stays with the action.
 

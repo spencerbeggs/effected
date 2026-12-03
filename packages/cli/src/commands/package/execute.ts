@@ -5,8 +5,8 @@
 import { CliRuntime } from "@effected/cli-kit";
 import type { BuildProgress, BuildRunDeps } from "@effected/engine/build";
 import { Console, Effect, Option, Schema } from "effect";
-import { directoryName } from "../../render/from/action.js";
 import { fromPackage, initialPackage, reducePackage } from "../../render/from/package.js";
+import { directoryName } from "../../render/paths.js";
 import { runLive } from "../live.js";
 import type { Output } from "../output.js";
 import { emit, resolveOutput } from "../output.js";

@@ -308,6 +308,8 @@ const header = (mode: "build" | "check", configPath: string, cwd: string) => ({
 	subjectLink: { file: onDisk(cwd, configPath) },
 });
 
+const modeOf = (view: RunView): "build" | "check" => (view.command.endsWith("check") ? "check" : "build");
+
 /** What {@link fromSchemaRun} reads of the engine's result. */
 export type SchemaRunView = Pick<SchemaRunResult, "report" | "verdict"> & { readonly wallMs?: number };
 
@@ -424,6 +426,7 @@ export const reduceSchema = (view: RunView, event: SchemaProgress, cwd: string):
 		case "Started":
 			return {
 				...view,
+				...(event.configPath !== undefined ? header(modeOf(view), event.configPath, cwd) : {}),
 				groups: [
 					schemasGroup(event.names.map((name): Row => ({ id: name, name, state: "pending", cells: [] }))),
 					...view.groups.filter((group) => group.id !== "schemas"),

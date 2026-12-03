@@ -40,15 +40,28 @@ export const safely =
 		onProgress === undefined ? Effect.void : Effect.asVoid(Effect.exit(Effect.suspend(() => onProgress(event))));
 
 /**
- * Turns the passes' per-partition starts into one `PassStarted` and one `PassDone` per group and pass.
+ * What the passes tell the build as they run, which the orchestrator turns into progress.
  *
  * @remarks
- * The orchestrator builds one per build and hands it to the `buildTargetGroups` seam, so a seam's replacement reports
- * its passes through it.
+ * The orchestrator hands one to the `buildTargetGroups` seam, so a seam's replacement reports its passes through it.
  *
  * @public
  */
-export class PassTracker {
+export interface PassTracking {
+	/** A pass started for a group. Starting the same pass again, for another partition, reports nothing new. */
+	start(group: string, pass: PassKind): Effect.Effect<void>;
+	/** A pass failed for a group. */
+	fail(group: string, pass: PassKind): void;
+	/** Every pass of a group is over. */
+	done(group: string): Effect.Effect<void>;
+}
+
+/**
+ * Turns the passes' per-partition starts into one `PassStarted` and one `PassDone` per group and pass.
+ *
+ * @internal
+ */
+export class PassTracker implements PassTracking {
 	// Started and not yet reported done, per group, in start order.
 	private readonly open = new Map<string, Array<PassKind>>();
 	private readonly failed = new Set<string>();

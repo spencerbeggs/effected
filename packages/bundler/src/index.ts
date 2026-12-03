@@ -208,7 +208,6 @@ export {
 	dtsPassDtsOptions,
 	outDirFor,
 } from "./passes/target-groups.js";
-export { renderCiAnnotations } from "./report/ci-annotations.js";
 export type { DiagnosticInput, PassKind } from "./report/collector.js";
 export { BuildCollector, BuildCollectorTag, META_GROUP } from "./report/collector.js";
 export type { BuildIssues, PlainDiagnostic } from "./report/issues-artifact.js";
@@ -220,7 +219,7 @@ export {
 	writeIssuesArtifact,
 } from "./report/issues-artifact.js";
 export { buildMetricsPlugin } from "./report/metrics-plugin.js";
-export type { BundlerProgress, PassTracker } from "./report/progress.js";
+export type { BundlerProgress, PassTracking } from "./report/progress.js";
 export {
 	BuildReport,
 	DiagnosticEntry,

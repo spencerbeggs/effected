@@ -2,6 +2,7 @@
 
 import { Fmt } from "@effected/cli-kit";
 import type { ActionInitResult } from "@effected/engine/build";
+import { directoryName } from "../paths.js";
 import type { RunView } from "../RunView.js";
 
 /**
@@ -18,11 +19,7 @@ export const fromInit = (result: ActionInitResult, options: { readonly cwd: stri
 	const { cwd } = options;
 	return {
 		command: "effected action init",
-		subject:
-			cwd
-				.split(/[\\/]/)
-				.filter((part) => part !== "")
-				.at(-1) ?? cwd,
+		subject: directoryName(cwd),
 		notices: [],
 		groups: [
 			{

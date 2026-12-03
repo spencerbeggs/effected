@@ -15,7 +15,7 @@ import { emitManifest } from "../manifest/emit-manifest.js";
 import type { DualExports, ExeRewrite } from "../manifest/transform.js";
 import type { BuildCollector, PassKind } from "../report/collector.js";
 import { buildMetricsPlugin } from "../report/metrics-plugin.js";
-import type { PassTracker } from "../report/progress.js";
+import type { PassTracking } from "../report/progress.js";
 import { EmittedFile } from "../report/schema.js";
 import { createTimer } from "../report/timer.js";
 import { createTsdownLogger } from "../report/tsdown-logger.js";
@@ -199,7 +199,7 @@ export interface BuildTargetGroupsOptions {
 	/** Turns on rolldown's plugin-timings check, for a profiling session. */
 	readonly pluginTimings?: boolean | undefined;
 	/** Told when a pass starts for a group, when it fails, and when a group's passes are all done. */
-	readonly tracker?: PassTracker | undefined;
+	readonly tracker?: PassTracking | undefined;
 	/**
 	 * Emit a per-module (`unbundle: true`) declaration tree into `dist/prod/<id>/declarations/` per
 	 * group, in addition to the bundled dts in `pkg/`. API Extractor's diagnostics-run input for the

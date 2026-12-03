@@ -3,15 +3,18 @@
 import { Fmt, Status } from "@effected/cli-kit";
 import { DEFAULT_MAX_DIFF_LINES } from "./DiffDoc.js";
 import { formatDelta, formatMs } from "./format.js";
-import { STATUS, TONE, issueText, oneLine, totalCells, verdictText } from "./Lines.js";
+import { STATUS, TONE, diffLines, issueText, oneLine, totalCells, verdictText } from "./Lines.js";
 import type { Group, Issue, RunView } from "./RunView.js";
 
 /** The most issues listed in the open before the list goes in a collapsed block. */
 const OPEN_ISSUES = 10;
 
-// The backslash first, so an escape just written is not escaped again. `<` because a summary renders HTML.
+// Text is data: a backslash before every character markdown reads, the backslash itself among them, so a name cannot
+// open a link, an image, emphasis or a code span. `<` because a summary renders HTML.
 const inlineText = (text: string): string =>
-	oneLine(text).replaceAll("\\", "\\\\").replaceAll("|", "\\|").replaceAll("<", "&lt;");
+	oneLine(text)
+		.replace(/[\\|[\]()*_`~!#]/g, "\\$&")
+		.replaceAll("<", "&lt;");
 
 const tableRow = (cells: ReadonlyArray<string>): string =>
 	`|${cells.map((cell) => (cell === "" ? " " : ` ${cell} `)).join("|")}|`;
@@ -97,11 +100,8 @@ const countTable = (issues: ReadonlyArray<Issue>): string => {
 const issueLine = (issue: Issue): string => `${issue.level === "error" ? "error" : "warn"}  ${issueText(issue)}`;
 
 const diffBlock = (path: string, diff: RunView["diffs"][number]["diff"]): string => {
-	const sign = { add: "+", remove: "-", context: " " } as const;
-	const lines = diff.hunks.flatMap((hunk) => [
-		...(diff.hunks.length > 1 ? [`@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`] : []),
-		...hunk.lines.map((line) => `${sign[line.kind]}${oneLine(line.text.replaceAll("\t", "  "))}`),
-	]);
+	// Without its first line, which names the document: the code span above the fence does that here.
+	const lines = diffLines(path, diff).slice(1);
 	const shown = lines.slice(0, DEFAULT_MAX_DIFF_LINES);
 	return [
 		codeSpan(path),

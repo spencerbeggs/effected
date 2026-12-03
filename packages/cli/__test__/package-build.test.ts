@@ -470,6 +470,16 @@ describe("effected package build", () => {
 		}),
 	);
 
+	it.effect("--format json --quiet leaves stdout one parseable document, with the quiet report on stderr", () =>
+		Effect.gen(function* () {
+			const { out, errText } = yield* cli(["--format", "json", "--quiet"], { diagnose: failing });
+			assert.lengthOf(out, 1);
+			assert.doesNotThrow(() => JSON.parse(out[0] as string));
+			assert.include(errText, "no tag");
+			assert.notInclude(errText, "suppressed (1)");
+		}),
+	);
+
 	it.effect("a crash before any pass prints the header, the failure and the verdict, and exits 1", () =>
 		Effect.gen(function* () {
 			const { code, out } = yield* cli([], {

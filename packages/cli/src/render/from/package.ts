@@ -4,6 +4,7 @@ import { Fmt } from "@effected/cli-kit";
 import type { BuildIssues, BuildProgress, BuildRunResult } from "@effected/engine/build";
 import { Option } from "effect";
 import { formatBytes } from "../format.js";
+import { onDisk, shown } from "../paths.js";
 import type { Block, Cell, Group, Issue, Row, RunView, SizeTotal } from "../RunView.js";
 
 const COMMAND = "effected package build";
@@ -29,13 +30,6 @@ const sizeCells = (files: number, bytes: number, gzip: number): ReadonlyArray<Ce
  */
 export const apiCodeUrl = (code: string): string | undefined =>
 	/^ae-[a-z0-9-]+$/.test(code) ? `https://api-extractor.com/pages/messages/${code}/` : undefined;
-
-/** A path under `cwd` as the report shows it, and any other path as it is. */
-const shown = (cwd: string, file: string): string => (file.startsWith(`${cwd}/`) ? file.slice(cwd.length + 1) : file);
-
-/** Where a path is on disk: itself when absolute, and under `cwd` otherwise. */
-const onDisk = (cwd: string, file: string): string =>
-	file.startsWith("/") || /^[A-Za-z]:[\\/]/.test(file) ? file : `${cwd}/${file}`;
 
 const issueOf = (cwd: string, level: Issue["level"], diagnostic: Diagnostic): Issue => {
 	const url = diagnostic.code !== undefined ? apiCodeUrl(diagnostic.code) : undefined;

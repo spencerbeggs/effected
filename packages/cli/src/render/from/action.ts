@@ -3,6 +3,7 @@
 import { Fmt } from "@effected/cli-kit";
 import type { ActionRunProgress, ActionRunResult } from "@effected/engine/build";
 import { formatBytes } from "../format.js";
+import { directoryName, onDisk, shown } from "../paths.js";
 import type { Cell, Group, Issue, Row, RunView, SizeTotal } from "../RunView.js";
 
 const BUILD = "effected action build";
@@ -12,13 +13,6 @@ const MATCHES = "matches the committed build";
 
 /** The first line of a message, trimmed: a failed load's message can carry a require stack. */
 const firstLine = (text: string): string => text.trim().split(/\r\n|\r|\n/)[0] ?? "";
-
-/** The last segment of a directory path, for a package that has no name to show. */
-export const directoryName = (cwd: string): string =>
-	cwd
-		.split(/[\\/]/)
-		.filter((part) => part !== "")
-		.at(-1) ?? cwd;
 
 const sizeCells = (bytes: number, gzip: number | undefined): ReadonlyArray<Cell> => [
 	{ text: formatBytes(bytes) },
@@ -96,8 +90,8 @@ export const fromAction = (answer: ActionRunResult, options: FromActionOptions):
 							const { stats } = entry;
 							if (!entry.success || stats === undefined) {
 								return {
-									id: stats?.entry ?? `entry ${index + 1}`,
-									name: stats?.entry ?? `entry ${index + 1}`,
+									id: entry.entry ?? stats?.entry ?? `entry ${index + 1}`,
+									name: entry.entry ?? stats?.entry ?? `entry ${index + 1}`,
 									state: "failed",
 									cells: [],
 									reason: firstLine(entry.error ?? "failed"),
@@ -148,8 +142,8 @@ export const fromAction = (answer: ActionRunResult, options: FromActionOptions):
 					text: issue.message,
 					...(issue.file !== undefined
 						? {
-								file: issue.file.startsWith(`${cwd}/`) ? issue.file.slice(cwd.length + 1) : issue.file,
-								link: { file: issue.file.startsWith("/") ? issue.file : `${cwd}/${issue.file}` },
+								file: shown(cwd, issue.file),
+								link: { file: onDisk(cwd, issue.file) },
 							}
 						: {}),
 				}),

@@ -38,6 +38,8 @@ export class BundleStats extends Schema.Class<BundleStats>("BundleStats")({
 export class BundleResult extends Schema.Class<BundleResult>("BundleResult")({
 	/** Whether the entry bundled and its bundle loaded. */
 	success: Schema.Boolean,
+	/** The entry's name. Absent on a result written before entries were named. */
+	entry: Schema.optionalKey(Schema.String),
 	/** The bundle's statistics, on success. */
 	stats: Schema.optionalKey(BundleStats),
 	/** What went wrong, on failure. */
@@ -178,6 +180,7 @@ const bundleEntry = async (
 					_tag: "Failed",
 					result: BundleResult.make({
 						success: false,
+						entry: entry.name,
 						error: `${entry.name} does not load: ${verdict.message}`,
 						...logged(),
 					}),
@@ -198,6 +201,7 @@ const bundleEntry = async (
 const failedToBundle = (entry: EntryToBuild, cause: unknown, warnings: Array<string>): BundleResult =>
 	BundleResult.make({
 		success: false,
+		entry: entry.name,
 		error: `${entry.name} failed to bundle: ${causeMessage(cause) ?? String(cause)}`,
 		...(warnings.length > 0 ? { warnings } : {}),
 	});
@@ -294,6 +298,7 @@ export class ActionBundle {
 								Effect.map((bytes) =>
 									BundleResult.make({
 										success: true,
+										entry: entry.name,
 										stats: BundleStats.make({
 											entry: entry.name,
 											size: bytes.byteLength,

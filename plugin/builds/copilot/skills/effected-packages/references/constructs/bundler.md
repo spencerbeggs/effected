@@ -142,7 +142,7 @@
 | `PackageJsonLike` | Interface | | |
 | `PassKind` | TypeAlias | | |
 | `PassReport` | Class | One build pass within a target group (js / dts / loose / exe / meta). | one pass's timing and files, js, dts, loose, exe or meta |
-| `PassTracker` | Class | Turns the passes' per-partition starts into one `PassStarted` and one `PassDone` per group and pass. | report a pass started, failed or done from a build seam, emit per-pass progress |
+| `PassTracking` | Interface | What the passes tell the build as they run, which the orchestrator turns into progress. | |
 | `PersistLocal` | Class | Copies an action's build to a local action directory, for testing with nektos/act. | copy an action build for local nektos act testing, generate the act template |
 | `PersistLocalError` | Class | A file could not be copied to the local action directory. | copying an action build to its local directory failed |
 | `PersistLocalResult` | Class | What a persist did. | files copied and skipped by a local action persist |
@@ -240,7 +240,6 @@
 | `registriesFromTargets` | Function | Derive the registries block from the build's targets. Only for a public package: a private one is published nowhere. | derive published registries from build targets, public packages only |
 | `releaseWarnings` | Function | Advisory warnings for a resolved target set that is valid but probably not what was meant. | advisory warnings for valid but suspicious publish targets |
 | `removeDeclarationMaps` | Function | Remove declaration source-map files (`.d.ts.map` / `.d.cts.map`) from a built `pkg` directory, returning the removed paths. | delete .d.ts.map files from a built package before publishing |
-| `renderCiAnnotations` | Function | Render a build report as GitHub Actions workflow-command annotations, one `::error` or `::warning` line per diagnostic. Suppressed diagnostics are never annotated. Pure. | github actions error and warning workflow commands from a build report |
 | `renderReexportStub` | Function | Render a thin re-export-stub `.d.ts`/`.d.cts` body: named re-exports of `valueNames` and `typeNames` from `baseSpecifier` (the published file of the base entry, e.g. `./index.js` for the ESM `.d.ts` or `./index.cjs` for the CJS `.d.cts`). Names are sorted so the output is deterministic. Returns the empty string when there is nothing to re-export. | write a thin declaration stub re-exporting from a base entry |
 | `resolveJsxConfig` | Function | Resolve the effective JSX config: an explicit override wins; otherwise infer from the tsconfig values via `@effected/tsconfig-json`'s `JsxConfig.fromCompilerOptions`. Returns undefined when no JSX transform is needed (preserve/none). | effective jsx settings, explicit override or inferred from tsconfig |
 | `resolveManifest` | Function | Resolve every `catalog:`/`workspace:` specifier in a manifest to a concrete spec, delegating to `@effected/workspaces`' one-shot `Workspaces.resolveManifest`. The resolver re-discovers the workspace root from `cwd` on every call, never from the process directory, and assembles catalogs durably (inline + config-dependency hook-replay + lockfile), so no transient `.pnpm-workspace-state-v1.json` is required. | replace catalog and workspace specifiers with concrete versions in a manifest |

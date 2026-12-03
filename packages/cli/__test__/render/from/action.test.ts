@@ -97,7 +97,7 @@ describe("fromAction", () => {
 						duration: 10,
 						entries: [
 							ENTRIES[0],
-							{ success: false, error: "post does not load: TypeError: broken\n    at x (y.js:1)" },
+							{ success: false, entry: "post", error: "post does not load: TypeError: broken\n    at x (y.js:1)" },
 						],
 					},
 					persisted: false,
@@ -112,7 +112,7 @@ describe("fromAction", () => {
 			action?.rows.map((row) => [row.name, row.state, row.reason]),
 			[
 				["main", "done", undefined],
-				["entry 2", "failed", "post does not load: TypeError: broken"],
+				["post", "failed", "post does not load: TypeError: broken"],
 			],
 		);
 		assert.isUndefined(action?.total);

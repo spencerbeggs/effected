@@ -153,8 +153,7 @@ export const execute = Effect.fn("effected.schema.execute")(function* (
 
 	const startedAt = DateTime.formatIso(started);
 	const result = yield* runLive(output.live, {
-		// The config's path is known only once it has loaded, so the header names what was asked for until the frame
-		// settles.
+		// The config's path is known only once it has loaded, so the header names what was asked for until `Started`.
 		initial: initialSchema(
 			mode,
 			Option.getOrElse(input.config, () => ""),
