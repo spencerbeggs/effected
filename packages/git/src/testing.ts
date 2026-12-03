@@ -21,5 +21,6 @@ export {
 	type LocalRemote,
 	type LocalRemotePushOptions,
 	type MakeRemoteOptions,
+	type NetworkRemote,
 	type RecordSpawnsOptions,
 } from "./testing/GitFixture.js";

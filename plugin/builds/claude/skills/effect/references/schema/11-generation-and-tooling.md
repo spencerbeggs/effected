@@ -618,7 +618,7 @@ magnitude `size²` (`schema.ts:1229`).
 Generated values are always validated by the schema's checks before they are
 returned. Built-in checks (`isBetween`, `isMinLength`/`isMaxLength`/
 `isBetweenLength`, `isPattern`, `isUnique`, `isInt`, …) carry an
-`arbitraryConstraint` annotation (over twenty `arbitraryConstraint:` sites in `Schema.ts`, e.g. `isBetween` at `:7902`; `isPattern` delegates to `SchemaAST.isPattern`), so the compiler generates
+`arbitraryConstraint` annotation (over twenty `arbitraryConstraint:` sites in `Schema.ts`, e.g. `isBetween` at `:7901`; `isPattern` delegates to `SchemaAST.isPattern`), so the compiler generates
 matching values **constructively**. Any other check is a *residual filter*:
 values are generated without it and rejected when they fail. Rejections are
 budgeted (`maxDiscards`, default `max(100, count * 10)` / `max(100, runs * 10)`),
@@ -684,7 +684,7 @@ the house examples. Named groups (`(?<h>…)`) and non-capturing groups compile 
 it (`regexp.ts:836`: without `u` generation is held to code points up to
 `0xffff`; with it a negated class or `\S` can yield astral characters), and
 JSON Schema export requires it: `isPattern` exports `pattern` only when the
-flags match `/^[dg]*uy?$/` (`Schema.ts:6949`). A flag-free
+flags match `/^[dg]*uy?$/` (`Schema.ts:6948`). A flag-free
 `Schema.String.check(Schema.isPattern(/^[a-z]+$/))` exports as a bare
 `{"type":"string"}` — decoding still enforces the regex, but every published
 JSON Schema (a config schema, an MCP tool's `inputSchema`, schemastore output)

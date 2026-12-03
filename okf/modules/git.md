@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-02T16:25:23Z
+  at: 2026-12-03T03:04:04Z
 x-okfit-integrity:
   generated:
-    body: 7b0c336f5645d6fa
+    body: 99fae4e951e24c61
 ---
 
 # git
@@ -513,7 +513,18 @@ normalizes refs for snapshot cache keys. Working-tree primitives
 methods in their own right, with `workingChanges` composing them as a
 deduplicated union that takes no ref, so `UnknownRefError` cannot arise
 from it. `nameStatus` is the semantically-typed diff, with a typed status
-vocabulary and `oldPath` on renames/copies. `diffFile(cwd, ref, path, options?)` returns one file's patch text (working tree against `ref`) with color, external diff, textconv, prefixes, relative paths, context and algorithm pinned by flag so the diff keys in user config cannot change the bytes; an unchanged file is `""`, a path found neither at the ref nor in the index fails `FileNotFoundError` unless `allowMissing` is set, and `ignoreRepositoryEnv` makes it hook-safe. `lsRemote` reads over the
+vocabulary and `oldPath` on renames/copies. Every one of these diff reads
+(`changedFiles`, `nameStatus`, `unstagedChanges`, `stagedChanges`, and
+`workingChanges`, which passes it to both diffs) takes `renames`: left out
+passes no flag and `diff.renames` decides; `false` is git's own
+`--no-renames`, never `-c diff.renames=false`, so a `git mv` reads as a
+delete plus an add; `true` is `--find-renames`. The flag matters most on the
+`--name-only` reads, where a detected rename names only its new path and
+the deletion is invisible to any path filter. `log` takes it too, for each
+commit's `--name-only` listing, and refuses `renames: false` with
+`follow: true` before it spawns. git 2.56 accepts `--follow --no-renames`,
+exits 0 and keeps detecting renames, so a move still lists only its new
+path. That was probed, and the integration suite pins the raw behaviour. `diffFile(cwd, ref, path, options?)` returns one file's patch text (working tree against `ref`) with color, external diff, textconv, prefixes, relative paths, context and algorithm pinned by flag so the diff keys in user config cannot change the bytes; an unchanged file is `""`, a path found neither at the ref nor in the index fails `FileNotFoundError` unless `allowMissing` is set, and `ignoreRepositoryEnv` makes it hook-safe. `lsRemote` reads over the
 network and `lsFiles` reads the index — the only read that sees a
 staged-but-uncommitted `160000` gitlink — and both are still reads.
 `lsFiles` always runs `ls-files --stage -v -z`: `-v` prefixes each entry with
@@ -905,12 +916,54 @@ commit written), apart from every other commit failure; see the
 decision](../decisions/git-classification-happens-once.md) for why an
 ssh-keygen failure is only read as one under `sign: true`.
 
+`wouldOverwrite(cwd, ref)` is the read-tier guard before a forced move
+(`checkout -f`, `reset --hard`), ported from okfit's `wouldLose` (#1530).
+It answers sorted `OverwriteEntry` values (empty = safe) and composes
+existing members from the repository root: `ls-tree` of `HEAD` (skipped
+on an unborn `HEAD`) and of `ref`, both name-only diffs with
+`renames: false` (unstaged with `ignoreSubmodules: "all"`, since the
+move leaves submodule work trees alone), the untracked listing and the
+ignored listing with `directory`. Every tracked change is `modified`.
+For each path `ref` writes, its parents and then the path itself are
+looked at on the host with `lstat`, never followed, plus the parent's
+directory listing: `lstat` decides whether the volume finds a name, and
+the listing decides whether it holds that exact spelling. A found-but-not-listed
+name is a `fold-collision`, so the volume's real folding decides
+rather than `core.ignorecase`. A repository copied between volumes can
+carry the wrong value, so it is deliberately not consulted.
+`core.precomposeunicode` is read so a decomposed spelling git reads as
+the precomposed one is not reported. It is read through
+`GitCommand.configGetBool` (`config --type=bool --get`), never a plain
+`--get` compared with `"true"`. git canonicalizes `yes`, `on` and `1`, and
+a plain read prints a bare key (true) and `key =` (false) both as an empty
+line (probed, git 2.56; the #1536 review). Unset is false, and a
+non-boolean value fails as git does. A failed lookup other than absence
+is `unreadable`, so the answer fails closed. A tracked directory becoming a file is
+no loss unless the untracked or ignored listings hold something under
+it, and a new submodule over a directory is no loss (git leaves the
+content). The unit suite runs the fold and unreadable cases on memfs
+(`caseSensitive: false`, an `lstat` fault); the integration suite runs
+each reason on the real disk, its fold test skipped where the temp
+volume is case-sensitive, and shows `checkout -f` really replacing an
+untracked file.
+
 Replaying working-tree edits into another checkout is two members. The
 read-tier `workTreePatch(cwd, ref, { exclude })` answers `git diff
 --binary --full-index` of the whole work tree against `ref` as a
 `Uint8Array`, untracked non-ignored files included, every format flag
 pinned against `diff.*` config, excludes rendered as
-`:(exclude,top,glob)<pattern>`. An untracked file enters a diff only
+`:(exclude,top,glob)<pattern>`. `include` roots replace the `:/` positive
+pathspec with one `:(top,literal)<root>` each, so a root is matched
+literally from the work tree's root and a caller can carry only named
+roots and fail closed: include narrows first, exclude subtracts from what
+it kept. An empty `include` is refused typed (exclude-only pathspecs would
+read as the whole tree), and so is a root git would match against nothing
+(absolute, or with an empty, `.` or `..` segment; probed, git 2.56). The
+intent-to-add step keeps `:/` even under `include`, because `git add`
+fails fatally on a root that matches nothing and that step writes only the
+discarded index copy. With `--find-renames` and the narrowed pathspec, a
+move into a root is the new file alone and the deletion outside it stays
+out of the patch (integration-tested). An untracked file enters a diff only
 through an intent-to-add entry, which writes the index, so the member
 copies the index (`--git-path index`) into a scoped temporary directory
 and points `GIT_INDEX_FILE` at the copy for its `add --intent-to-add`
@@ -971,7 +1024,10 @@ rewrites the boundary. `sparseCheckoutList(cwd)` answers a
 `SparseCheckoutState { enabled, cone, patterns }`, reading git's exit 128
 `this worktree is not sparse` as `enabled: false` through the
 `"sparseList"` kind, and `core.sparseCheckoutCone` (unset is cone) for
-`cone`. In cone mode `patterns` is canonical, by the public
+`cone`. The key is read through `configGetBool` as git reads a boolean: a
+bare key is cone mode, and a plain `--get` would print it as an empty line,
+which `gitBoolean` reads as false. Every boolean config read in `src/` goes
+through `configGetBool`. In cone mode `patterns` is canonical, by the public
 `SparseCheckoutState.canonicalCone(dirs)`: each directory normalized as git's
 `strbuf_to_cone_pattern` normalizes it (builtin/sparse-checkout.c: git's
 spaces trimmed, then `strbuf_normalize_path`, so leading, trailing and doubled
@@ -1614,7 +1670,22 @@ the way a test hands it to `Git.layer`. `GitFixture.makeRemote(dir, files,
 { name })` seeds `<dir>/<name>.git` over `file://` and returns its `url`,
 `path`, `seedHead`, `head(branch)` and a serialized `push(files, message,
 { branch, remove })`; both of its directories are removed when the scope
-closes. The fixture's own spawns go through `internal/run.ts` rather than
+closes. With `network: true` (#1515, "opt-in, pin kept") it answers a
+`NetworkRemote`, typed by `makeRemote`'s overloads. That adds `networkUrl`
+(`https://example.invalid/<name>.git`) and `globalConfig`, a fixture-owned
+`<dir>/<name>.gitconfig`, written by `git config --file` so git quotes the
+subsection, holding only `url."<url>".insteadOf = <networkUrl>` and
+`protocol.file.allow = always`. It is removed with the scope.
+`GitFixture.layerWith({ globalConfig?, allowProtocol? })` is
+`Git.layerRunOptions(runOptionsWith(options))`, so a suite no longer builds
+that layer by hand. `GitFixture.layer` keeps `GIT_CONFIG_GLOBAL=/dev/null`.
+Strict untrusted mode then clones `networkUrl`, and the transport is still
+`file`. Without the layer the same clone fails `transport 'https' not
+allowed`. The file's `protocol.file.allow` line is redundant under the
+fixture's own `GIT_CONFIG_COUNT` entries. It is there for a child given only
+`GIT_CONFIG_GLOBAL` under `GIT_PROTOCOL_FROM_USER=0`, such as a consumer's
+spawned CLI. The integration suite proves it with a bare spawn and a
+control file that lacks the line. The fixture's own spawns go through `internal/run.ts` rather than
 `Git`, so a broken `Git` member cannot break the fixtures that test it, and
 they remove git's repository variables from the inherited environment.
 `GitFixture.runOptions` carries the same removal for `Git`'s own spawns as

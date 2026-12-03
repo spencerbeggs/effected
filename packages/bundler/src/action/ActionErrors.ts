@@ -57,7 +57,10 @@ export class WriteError extends Schema.TaggedError<WriteError>()("WriteError", {
 export class PersistLocalError extends Schema.TaggedError<PersistLocalError>()("PersistLocalError", {
 	/** The path involved. */
 	path: Schema.String,
-	/** What went wrong. */
+	/**
+	 * What went wrong: a `PlatformError`, an `AtomicDirectoryError` for the `dist` tree, or `@effected/files`'
+	 * `AtomicFileWriteError` for `action.yml` and the act templates, whose `operation` names the step that failed.
+	 */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {

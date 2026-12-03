@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-29T03:06:37Z
+  at: 2026-12-03T03:04:04Z
 x-okfit-integrity:
   generated:
-    body: c9442eae5f5446b1
+    body: fff3e86f105e557c
 ---
 
 # @effected/shell
@@ -75,6 +75,41 @@ this package takes no edge for it.
   the grammar is missing, the segmenter over-splits. It never reads a heredoc
   that is not there: a spurious heredoc would hide the lines after it, while
   a missed one only reports its body as commands.
+  `ShellWord.literalWith(word, vars)` keeps the rule when a caller knows
+  some variables: it substitutes a plain `$NAME` or `${NAME}` found in
+  `vars` (a `ReadonlyMap`, so no key resolves through a prototype) and is
+  `None` for every other expansion: an operator form, a positional or
+  special parameter, a substitution, arithmetic, a glob, brace or tilde. It
+  is structural: inside a double-quoted part it decodes the source runs
+  between the expansions' spans with the lexer's escape rule
+  (`removeDoubleQuoteEscapes`, pinned to the lexer by the property test),
+  never a find-and-replace on `value`. A substituted value is literal text,
+  never re-read. Unquoted, bash would split and glob it, so the result is
+  `None` when the value holds a blank, `*`, `?`, `[` or an extglob opener,
+  and when the word is only unquoted expansions that are all empty, since
+  bash then passes no word (#1522). With `{ context: "assignment" }` it
+  reads an assignment's value, which bash neither splits nor globs: those
+  refusals lift, an empty value stays `""` and a glob part is its text, and
+  nothing else does. A brace span stays `None` (bash brace-expands a
+  declaration builtin's argument, `export X=a{b,c}`), and so does a tilde
+  part. The lexer marks a tilde after the first `=` and each unquoted `:` of
+  any word written `NAME=…` or `NAME+=…` (subscripted names included), an
+  argument or a redirection target, not only a leading assignment: bash 5.3
+  expands those in every command outside POSIX mode (`echo X=~/a`,
+  `make PREFIX=~/x`, `command export X=~/a`, `> X=~/r`), and not in
+  `"X"=~/a`, `X\=~/a`, `a.b=~/a`, `-X=~/a`, after a second `=`, or in
+  `X=~"/a"`. Before this, `literal` read `export X=~/a` as `X=~/a`, a value
+  bash never passes. POSIX mode expands only a declaration builtin's, so the
+  parse over-reports there.
+  `ShellAssignment.valueWith(assignment, vars)` is that reading of a leading
+  `X=…`. No `ShellAssignmentBuiltin` helper reads its operands so, because
+  `ShellCommand` unwraps `command` and bash splits `command export X=$y`
+  (bash 5.3, probed); the caller passes the context for an operand written
+  as `NAME=` under the builtin as written.
+  `ShellDoubleQuotedPart.pieces` gives a double-quoted part's content as
+  decoded text runs (strings) and its expansion parts in source order, since
+  `value` keeps each expansion's source beside decoded text and an escaped
+  `\$b` reads like `$c` there; `literalWith` reads its parts through it.
 - **Not `CommandLine.Word`.** The result types are deliberately not core's
   `CommandLine` vocabulary, so analyzer output cannot be handed straight to a
   spawner. Anything to execute goes through `CommandLine` after validation.
@@ -84,17 +119,18 @@ this package takes no edge for it.
 | Module | Exports | Concept |
 | --- | --- | --- |
 | `ShellSyntax` | `ShellSyntax` | `parse(input): ShellScript`, total and synchronous; `parseEffect(input)`, the same behind the `ShellSyntax.parseEffect` span with no failure channel. |
-| `ShellScript` | `ShellScript`, `ShellCommandWalk`, `ShellNestedScript`, `ShellTruncation` | `source`, `segments`, `comments`, `diagnostics`; `commands()` resolves each segment to a `ShellCommand`; `substitutions()` lists every command and process substitution at this level in source order; `allCommands({ maxDepth })` parses every distinct substitution body to `maxDepth` (default `ShellScript.defaultMaxDepth`, 16), within an enforced budget (`walkCharacterLimit`, `walkRecordLimit`), into a `ShellCommandWalk`: `scripts` (a `ShellNestedScript` per parsed script, breadth first, with `depth`, `script`, `substitution` and `parent`), `truncations` (a `ShellTruncation` per substitution not parsed, with `reason` `"depth"` or `"budget"`, `depth`, `substitution` and `parent`), `truncated`, and `commands()` across every script. |
-| `ShellSegment` | `ShellSegment`, `ShellOperator` | One simple command: `words`, `assignments` (leading `FOO=1` prefixes), `redirections`, `operator: Option<ShellOperator>` joining it to the next segment, `groupDepth` (parenthesis nesting), `start`, `end`; a `heredocs` getter. |
-| `ShellWord` | `ShellWord` | `start`, `end`, `raw`, `parts`; the derived `joined` (`raw` without the backslash-newlines bash removes, kept only inside a top-level `'…'` or `$'…'` part) and `literal: Option<string>` with ANSI-C escapes decoded. |
-| `ShellWordPart` | twelve part classes, `ShellWordPart`, `ShellExpansionPart`, `ShellSubstitutionPart` | Quoting provenance on a domain `kind` discriminant: `bare`, `singleQuoted`, `doubleQuoted` (with its `expansions`), `ansiC`, `variable`, `commandSubstitution`, `arithmetic` (the `$((…))` expansion, or with `command` `true` the `((…))` command), `processSubstitution`, `glob`, `brace`, `tilde`, `opaque`. `variable`, `arithmetic`, `brace` and `opaque` carry the `substitutions` inside them. |
-| `ShellAssignment` | `ShellAssignment` | `name`, `append` (`+=`), `value: ShellWord`, `subscript`, `start`, `end`, `raw`, and the derived `joined`. |
-| `ShellRedirection` | `ShellRedirection`, `ShellRedirectionOperator` | `fd: Option<number>`, `operator`, `target: ShellWord \| ShellHeredoc`, `start`, `end`. |
+| `ShellScript` | `ShellScript`, `ShellCommandWalk`, `ShellNestedScript`, `ShellTruncation` | `source`, `segments`, `groups`, `comments`, `diagnostics`; `commands()` resolves each segment to a `ShellCommand`; `substitutions()` lists every command and process substitution at this level in source order; `allCommands({ maxDepth })` parses every distinct substitution body to `maxDepth` (default `ShellScript.defaultMaxDepth`, 16), within an enforced budget (`walkCharacterLimit`, `walkRecordLimit`), into a `ShellCommandWalk`: `scripts` (a `ShellNestedScript` per parsed script, breadth first, with `depth`, `script`, `substitution`, `parent` and `segment`, the index of the parent segment holding the substitution), `truncations` (a `ShellTruncation` per substitution not parsed, with `reason` `"depth"` or `"budget"`, `depth`, `substitution`, `parent` and `segment`), `truncated`, and `commands()` across every script. |
+| `ShellSegment` | `ShellSegment`, `ShellOperator`, `ShellSegmentRole` | One simple command: `words`, `assignments` (leading `FOO=1` prefixes), `redirections`, `operator: Option<ShellOperator>` joining it to the next segment, `groupDepth` (parenthesis nesting), `group: Option<number>` (the innermost `( … )`, an index into `ShellScript.groups`), `role` (`"command"`, `"conditional"` for a `[[ … ]]`'s operands after a split, `"casePattern"`), `inPipeline`, `background`, `start`, `end`; a `heredocs` getter. |
+| `ShellGroup` | `ShellGroup` | One `( … )` subshell: `start`, `end`, `parent: Option<number>`, `closed`. Groups are numbered in opening order, so a parent precedes its children. |
+| `ShellWord` | `ShellWord` | `start`, `end`, `raw`, `parts`; the derived `joined` (`raw` without the backslash-newlines bash removes, kept only inside a top-level `'…'` or `$'…'` part) and `literal: Option<string>` with ANSI-C escapes decoded; the static `literalWith(word, vars, { context? })` substitutes known plain variables, `context` `"assignment"` (type `ShellWordContext`) reading an assignment's value, which bash neither splits nor globs. |
+| `ShellWordPart` | twelve part classes, `ShellWordPart`, `ShellExpansionPart`, `ShellSubstitutionPart` | Quoting provenance on a domain `kind` discriminant: `bare`, `singleQuoted`, `doubleQuoted` (with its `expansions`, and `pieces`: decoded text runs and expansions apart), `ansiC`, `variable`, `commandSubstitution`, `arithmetic` (the `$((…))` expansion, or with `command` `true` the `((…))` command), `processSubstitution`, `glob`, `brace`, `tilde`, `opaque`. `variable`, `arithmetic`, `brace` and `opaque` carry the `substitutions` inside them. |
+| `ShellAssignment` | `ShellAssignment` | `name`, `append` (`+=`), `value: ShellWord`, `subscript`, `start`, `end`, `raw`, and the derived `joined`; the static `valueWith(assignment, vars?)`, `literalWith` over `value` in the assignment context. |
+| `ShellRedirection` | `ShellRedirection`, `ShellRedirectionOperator`, `ShellRedirectionMode` | `fd: Option<number>`, `operator`, `target: ShellWord \| ShellHeredoc`, `start`, `end`; the `mode` getter (`output`, `append`, `input`, `readWrite`, `duplicate`, `heredoc`, `hereString`) and `writes` (output, append, readWrite). `>&` is a duplicate when its fd is not 1 (bash: `2>&f` is an ambiguous redirect and writes nothing) or its literal target is a descriptor (`2`, `2-`, `-`, quoted or escaped); otherwise it writes the file, `>&$x` included (bash 5.3, probed). |
 | `ShellHeredoc` | `ShellHeredoc` | `delimiter`, `quoted`, `stripTabs` (`<<-`), `body` with `start`/`end` offsets, `terminated`, and `expansions` for an unquoted body; a `text` getter strips `<<-` tabs, and `joined` is the body as bash reads it (backslash-newlines removed from an unquoted body before `<<-` strips each joined line's tabs, kept in a quoted one). |
 | `ShellAssignmentBuiltin` | `ShellAssignmentBuiltin` | `ShellCommand.assignmentBuiltin` for `declare`, `typeset`, `local`, `export`, `readonly`: `builtin`, `options` and `operands` as `internal_getopt` splits them (`+` options for the first three only, `--` in neither list), `resolved` (`false` from a word in option position with no literal), and `associativeFrom: Option<number>`, the first operand whose array keys bash reads as strings, from `fix_assignment_words`' scan of the words as written. |
 | `ShellComment` | `ShellComment` | A `#` comment's `text`, `start`, `end`. |
 | `ShellDiagnostic` | `ShellDiagnostic`, `ShellDiagnosticCode` | `code`, `offset`, `length`, a derived `message`; the `offset`/`length` pair satisfies `@effected/source`'s `SourceRange`. |
-| `ShellCommand` | `ShellCommand` | `segment`, `name: Option<string>`, `args`, `wrappers`, `evaluated` (the words of every `[[ … ]]` and `((…))` the segment evaluates, skipped or named), `assignmentBuiltin`; `ShellCommand.fromSegment(segment)` unwraps `sudo`, `env`, `command`, `exec`, `nohup` and `time` (matched by last path segment), and skips the words that name no command: reserved words (`!`, `{`, `}`, `if`, `then`, `elif`, `else`, `fi`, `do`, `done`, `while`, `until`, `esac`, `coproc`), `[[ … ]]`, `((…))`, `for`/`select NAME` before `do` or `{`, `function NAME`, and assignments. |
+| `ShellCommand` | `ShellCommand` | `segment`, `name: Option<string>`, `args`, `wrappers`, `evaluated` (the words of every `[[ … ]]` and `((…))` the segment evaluates, skipped or named), `assignmentBuiltin`; `ShellCommand.fromSegment(segment)` unwraps `sudo`, `env`, `command`, `exec`, `nohup` and `time` (matched by last path segment), and skips the words that name no command: reserved words (`!`, `{`, `}`, `if`, `then`, `elif`, `else`, `fi`, `do`, `done`, `while`, `until`, `esac`, `coproc`), `[[ … ]]`, `((…))`, `for`/`select NAME` before `do` or `{`, `function NAME`, and assignments; a `"conditional"` segment names nothing up to its `]]` and a `"casePattern"` segment nothing at all. `ShellCommand.commandString(command, vars?)` returns the script of a shell's `-c` (`bash`, `sh`, `dash`, `zsh`, `ksh`: option clusters, `-o`/`-O` arguments, `--rcfile`, `--` and a lone `-` read) or the space-joined words of `eval`, through `literalWith`, `None` on any non-literal word on the way. |
 
 ### Operators and segments
 
@@ -102,7 +138,52 @@ Segments split on the control operators `&&`, `||`, `;`, `;;`, `;&`, `;;&`,
 `|`, `|&`, `&` and an unquoted newline (reported as `"newline"`). `(` and `)`
 end a segment and move `groupDepth` without being operators: the operator a
 segment reports is the next control operator after it, so in
-`(cd dir; make) && git commit` the `make` segment reports `&&`. A segment with
+`(cd dir; make) && git commit` the `make` segment reports `&&`. Each `(`
+opens a numbered `ShellGroup`, so `(cd a); (rm x)` and `(cd a; rm x)` differ
+by `group`. A function definition's `NAME()` opens none.
+
+Inside `[[ … ]]` a lone `<`, `>`, `(` or `)` is a word of the test (bash
+compares strings; `[[ a>b ]]` creates no file), never a redirection or a
+group. The test still splits on `&&` and `||`, which bash allows a newline
+after; its later segments carry `role` `"conditional"`, and the lexer's
+`conditional` flag ends at `]]`, at any other control operator, or at a
+newline anywhere else, which bash rejects, so the flag never outlives a test
+bash would accept.
+
+A `case` is a state stack (subject, `in`, patterns, body), each entry at the
+group depth it opened in, so a group that closes drops a case left open
+inside it. A pattern's `(`, `|` and `)` are pattern syntax and move no group;
+the patterns form a `"casePattern"` segment ending at the `)`, and `;;`,
+`;&` and `;;&` go back to the patterns. The nested scanner keeps a `CASE`
+frame for a `case` word at a command start, so `$(case x in a) b;; esac)`
+ends at its own `)`. A `case` the nested scanner does not recognise (one
+preceded by a word longer than a reserved word, for example) ends the
+substitution at the pattern's `)`, which over-reports.
+
+`inPipeline` and `background` hold when the segment's own operator or the
+one before it is `|`/`|&` (or its own is `&`), and for every segment inside
+a compound command (`{ }`, `if`, `while`, `until`, `for`, `select`, `case`,
+a group, `[[ ]]`) that is piped or backgrounded as a whole. Both are summed
+over difference arrays, linear in the segments. `coproc` is a reserved word,
+not a wrapper: `ShellCommand` skips it (and `coproc NAME` before a compound),
+so `coproc cd d` names `cd`. A `coproc` runs asynchronously in a subshell, so its
+segment and every segment of the compound it runs (`coproc NAME { … }`,
+`coproc ( … )`) are `background`: the lexer's `asyncRanges` feed the same difference array
+as a trailing `&`. A reserved word is recognised only as a command's first
+word: an assignment or redirection sets `RawSegment.prefixed`, after which
+`[[`, `case`, `{`, `coproc` and the rest are command names, as in bash
+(`FOO=1 [[ a || rm x ]]` runs `[[`, which fails, then `rm`); `ShellCommand`
+checks the same by the prefix offsets between words, and the nested scanner's
+`commandStart` never treats a `>&`, `<&` or `>|` target as a command start.
+Function definitions are tracked in the lexer: a `()` after a command word, or a
+first-word `function`, opens a `RawFunction` whose body is the next compound
+command (closed with the compound stack), or which is abandoned, unclosed, at
+whatever comes instead: a word, an assignment, a redirection or a control
+operator other than a newline, all of which bash rejects, or a `[[ … ]]` or
+`(( … ))` body, which bash accepts and the lexer leaves unmarked
+(over-reporting). Segments carry the innermost one in
+`ShellSegment.function`, and `commands()` still reports body commands, which
+fails closed. A segment with
 no word, assignment or redirection is dropped. An operator with no command
 before it (`&& b`) records an `EmptyCommand` diagnostic.
 
@@ -462,11 +543,11 @@ them through the README's guard.
 
 ## Limitations
 
-There is no full grammar for compound commands. `[[ … ]]` is lexed as words,
-so an `&&` inside it splits a segment and a `<` inside it reads as a
-redirection; an arithmetic `&&` or `<` inside a `((` that the lexer had to
-treat as groups does the same; `case` patterns end at their `)`; function
-bodies are segmented as if they ran. Each of these over-reports commands
+There is no full grammar for compound commands. An `&&` inside `[[ … ]]`
+splits a segment (marked `"conditional"`); an arithmetic `&&` or `<` inside
+a `((` that the lexer had to treat as groups splits and redirects; a `case`
+inside a substitution that the nested scanner does not recognise ends at its
+pattern's `)`. Each of these over-reports commands
 rather than hiding one. A heredoc delimiter written as `EOF)` inside `$(…)`,
 which bash accepts, is not recognized: the substitution comes out
 unterminated with diagnostics, so it fails closed. Commands that take a

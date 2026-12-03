@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T01:09:21Z
+  at: 2026-12-03T02:24:02Z
 x-okfit-integrity:
   generated:
-    body: 8121c8a7f44fc357
+    body: da72945e93fe05bb
 ---
 
 # @effected/mcp-kit
@@ -220,11 +220,14 @@ the vendored `.repos/effect` and probed against a live stdio server.
   no longer throws on a non-string `method`. An over-cap line is dropped
   after core logs `MaxBufferSizeExceeded` on stderr, and the server keeps
   serving. Core now answers a line that does not parse with a `-32700`
-  (PR 10579), but still sends **no reply** to a non-object value, an object
-  that is no JSON-RPC message, or an over-cap line, where JSON-RPC 2.0
-  requires a `-32600` or `-32700`. The stdin guard stays for those replies,
-  not to prevent a wedge, and it answers a non-JSON line itself, so that line
-  never reaches core and is never answered twice.
+  (PR 10579), and from Effect 4.2 answers a non-object value or an object
+  that is no JSON-RPC message with a `-32600` and skips a blank line
+  (probed 2026-12-02 against a hand-wired `McpServer.layerStdio`). An
+  over-cap line still gets a malformed reply: a defect response with `id`
+  `-32603` and no JSON-RPC error object, where JSON-RPC 2.0 requires a
+  `-32700`. The stdin guard stays for that reply, not to prevent a wedge,
+  and it answers every malformed line itself, so none reaches core and none
+  is answered twice.
 - **An MCP client could reach core's `@effect/rpc/*` control methods**
   (issue 8499). **Closed upstream** (PR 8509): core serves MCP with its RPC
   control messages off, so `{"jsonrpc":"2.0","method":"@effect/rpc/Eof"}`

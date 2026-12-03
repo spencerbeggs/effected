@@ -19,8 +19,10 @@
 | `AtomicFileLockedError` | Class | `AtomicFile.(update:1)` could not take its lock: another writer held it for the whole wait. | update lock held by another writer for the whole wait, lock file left by a dead process, stale lock |
 | `AtomicFileOptions` | Interface | Options for `AtomicFile.write`. | replace a symlink atomically, follow or replace a symlinked target, untrusted checkout |
 | `AtomicFileParentsOptions` | Interface | Options for `AtomicFile.makeParents`. | |
+| `AtomicFileReadError` | Class | `AtomicFile.readText` failed: `operation` names the step, `path` the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged. | which read step failed, file absent, invalid utf-8, confined read refused |
 | `AtomicFileReadOptions` | Interface | Options for `AtomicFile.readText`. | |
 | `AtomicFileReadRefusalReason` | TypeAlias | Why a confined read is refused, as `AtomicFile.checkReadable` reports it: every `AtomicFileRefusalReason`, which the default read rule shares with the write, and one of its own. | |
+| `AtomicFileReadStep` | TypeAlias | The step of `AtomicFile.readText` a failure happened in, as `AtomicFileReadError` names it. | |
 | `AtomicFileReadableOptions` | Interface | Options for `AtomicFile.checkReadable`: `AtomicFileReadOptions` with the root required. | |
 | `AtomicFileRefusalReason` | TypeAlias | Why a confined write is refused, as `AtomicFile.checkConfined` reports it. | |
 | `AtomicFileStepError` | Class | A filesystem call inside `AtomicFile.(update:1)` failed: `operation` says which step, `cause` is the `PlatformError` it failed with, unchanged. | which update step failed, lock read or write, the platform error behind an atomic update failure |
@@ -30,3 +32,5 @@
 | `AtomicFileUpdateExistingOptions` | Interface | Options for the form of `AtomicFile.(update:1)` that updates an existing file: `mayCreate` unset or `false`, so the transform receives the text as a `string`. | |
 | `AtomicFileUpdateOptions` | Interface | Options for `AtomicFile.(update:1)`. | |
 | `AtomicFileUpdateStep` | TypeAlias | The step of `AtomicFile.(update:1)` a filesystem failure happened in. | |
+| `AtomicFileWriteError` | Class | `AtomicFile.write` failed: `operation` names the step, `path` the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged. | which atomic write step failed, missing parent directory, permission refused, rename lost, confinement refusal |
+| `AtomicFileWriteStep` | TypeAlias | The step of `AtomicFile.write` a failure happened in, as `AtomicFileWriteError` names it. | |

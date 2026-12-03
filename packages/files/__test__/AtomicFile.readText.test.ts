@@ -7,6 +7,7 @@ import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effec
 import { MemoryFileSystem } from "@effected/memfs";
 import type { PlatformError } from "effect";
 import { Effect, Exit, FileSystem } from "effect";
+import type { AtomicFileReadError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/work/notes.md";
@@ -114,7 +115,7 @@ describe("AtomicFile.readText", () => {
 	it.effect("a truncated BOM is invalid UTF-8 and fails InvalidData", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.readText(TARGET));
-			assert.strictEqual(error.reason._tag, "InvalidData");
+			assert.strictEqual(error.cause.reason._tag, "InvalidData");
 		}).pipe(Effect.provide(seeded(bytes(0xef, 0xbb)))),
 	);
 
@@ -122,10 +123,13 @@ describe("AtomicFile.readText", () => {
 		const original = bytes(0x61, 0xff, 0x62);
 		return Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.readText(TARGET));
-			assert.strictEqual(error.reason._tag, "InvalidData");
-			assert.strictEqual(error.reason.module, "AtomicFile");
-			assert.strictEqual(error.reason.method, "readText");
-			assert.strictEqual(error.reason._tag === "InvalidData" ? error.reason.pathOrDescriptor : undefined, TARGET);
+			assert.strictEqual(error.cause.reason._tag, "InvalidData");
+			assert.strictEqual(error.cause.reason.module, "AtomicFile");
+			assert.strictEqual(error.cause.reason.method, "readText");
+			assert.strictEqual(
+				error.cause.reason._tag === "InvalidData" ? error.cause.reason.pathOrDescriptor : undefined,
+				TARGET,
+			);
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.deepStrictEqual(volume.bytes(TARGET), original);
 		}).pipe(Effect.provide(seeded(original)));
@@ -134,14 +138,14 @@ describe("AtomicFile.readText", () => {
 	it.effect("a UTF-16 LE file with its BOM is not UTF-8 and fails InvalidData", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.readText(TARGET));
-			assert.strictEqual(error.reason._tag, "InvalidData");
+			assert.strictEqual(error.cause.reason._tag, "InvalidData");
 		}).pipe(Effect.provide(seeded(bytes(0xff, 0xfe, 0x61, 0x00)))),
 	);
 
 	it.effect("an absent target fails NotFound", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.readText(TARGET));
-			assert.strictEqual(error.reason._tag, "NotFound");
+			assert.strictEqual(error.cause.reason._tag, "NotFound");
 		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath({ "/work": MemoryFileSystem.directory() }))),
 	);
 });
@@ -168,12 +172,14 @@ describe("AtomicFile.readText with confineTo", () => {
 		}),
 	});
 
-	const assertRefused = (error: PlatformError.PlatformError, description?: string) => {
-		if (error.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
-		assert.strictEqual(error.reason._tag, "PermissionDenied");
-		assert.strictEqual(error.reason.module, "AtomicFile");
-		assert.strictEqual(error.reason.method, "readText");
-		if (description !== undefined) assert.strictEqual(error.reason.description, description);
+	const assertRefused = (error: AtomicFileReadError, description?: string) => {
+		assert.strictEqual(error._tag, "AtomicFileReadError");
+		assert.strictEqual(error.operation, "confine");
+		if (error.cause.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
+		assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
+		assert.strictEqual(error.cause.reason.module, "AtomicFile");
+		assert.strictEqual(error.cause.reason.method, "readText");
+		if (description !== undefined) assert.strictEqual(error.cause.reason.description, description);
 	};
 
 	// Every refusal checkConfined reports, run through the read: same rule, same description.
@@ -219,14 +225,14 @@ describe("AtomicFile.readText with confineTo", () => {
 	it.effect("an absent target inside the root fails NotFound, not a refusal", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.readText("/root/sub/absent.json", { confineTo: ROOT }));
-			assert.strictEqual(error.reason._tag, "NotFound");
+			assert.strictEqual(error.cause.reason._tag, "NotFound");
 		}).pipe(Effect.provide(layer)),
 	);
 
 	it.effect("an absent root fails NotFound", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.readText("/nowhere/a.json", { confineTo: "/nowhere" }));
-			assert.strictEqual(error.reason._tag, "NotFound");
+			assert.strictEqual(error.cause.reason._tag, "NotFound");
 		}).pipe(Effect.provide(layer)),
 	);
 
@@ -301,12 +307,14 @@ describe('AtomicFile.readText with links: "resolve"', () => {
 	const layer = MemoryFileSystem.layerWithPath(seed);
 	const resolve = (target: string, confineTo = ROOT) => AtomicFile.readText(target, { confineTo, links: "resolve" });
 
-	const assertRefused = (error: PlatformError.PlatformError, description: string) => {
-		if (error.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
-		assert.strictEqual(error.reason._tag, "PermissionDenied");
-		assert.strictEqual(error.reason.module, "AtomicFile");
-		assert.strictEqual(error.reason.method, "readText");
-		assert.strictEqual(error.reason.description, description);
+	const assertRefused = (error: AtomicFileReadError, description: string) => {
+		assert.strictEqual(error._tag, "AtomicFileReadError");
+		assert.strictEqual(error.operation, "confine");
+		if (error.cause.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
+		assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
+		assert.strictEqual(error.cause.reason.module, "AtomicFile");
+		assert.strictEqual(error.cause.reason.method, "readText");
+		assert.strictEqual(error.cause.reason.description, description);
 	};
 
 	for (const [label, target, text] of [
@@ -325,7 +333,7 @@ describe('AtomicFile.readText with links: "resolve"', () => {
 	it.effect("the default mode refuses the same in-root link", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.readText("/root/c/alias.md", { confineTo: ROOT }));
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
 		}).pipe(Effect.provide(layer)),
 	);
 
@@ -364,7 +372,7 @@ describe('AtomicFile.readText with links: "resolve"', () => {
 	it.effect("an absent target inside the root fails NotFound, not a refusal", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(resolve("/root/missing.json"));
-			assert.strictEqual(error.reason._tag, "NotFound");
+			assert.strictEqual(error.cause.reason._tag, "NotFound");
 		}).pipe(Effect.provide(layer)),
 	);
 
@@ -444,7 +452,7 @@ describe("AtomicFile.checkReadable", () => {
 	/** The description of readText's refusal, or a failure when it read. */
 	const readRefusal = (target: string, options: { readonly confineTo: string; readonly links?: "resolve" }) =>
 		Effect.flip(AtomicFile.readText(target, options)).pipe(
-			Effect.map((error) => (error.reason._tag === "BadArgument" ? undefined : error.reason.description)),
+			Effect.map((error) => (error.cause.reason._tag === "BadArgument" ? undefined : error.cause.reason.description)),
 		);
 
 	// Unset links: checkConfined's answer exactly, and readText refuses with the same description.
@@ -529,7 +537,7 @@ describe("AtomicFile.checkReadable", () => {
 			const checked = yield* Effect.flip(AtomicFile.checkReadable("/root/loop-a", options));
 			const read = yield* Effect.flip(AtomicFile.readText("/root/loop-a", options));
 			assert.notStrictEqual(checked.reason._tag, "NotFound");
-			assert.strictEqual(checked.reason._tag, read.reason._tag);
+			assert.strictEqual(checked.reason._tag, read.cause.reason._tag);
 		}).pipe(
 			Effect.provide(
 				MemoryFileSystem.layerWithPath({
@@ -609,7 +617,9 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 	/** readText's outcome under the same options: a refusal's description, or the failure's tag. */
 	const readOutcome = (target: string) =>
 		Effect.flip(AtomicFile.readText(target, resolve)).pipe(
-			Effect.map((error) => (error.reason._tag === "PermissionDenied" ? error.reason.description : error.reason._tag)),
+			Effect.map((error) =>
+				error.cause.reason._tag === "PermissionDenied" ? error.cause.reason.description : error.cause.reason._tag,
+			),
 		);
 
 	// The fourth column is the dangling link the walk followed, when it followed one.

@@ -9,20 +9,20 @@
 	"anchors": [
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "internal/internal.ts:490",
+			"anchor": "internal/internal.ts:513",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
-				"490": "effect: makeTester<Scope.Scope, ExtraContext>(flow(Effect.scoped"
+				"513": "effect: makeTester<Scope.Scope, ExtraContext>(flow(Effect.scoped"
 			}
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "packages/vitest/src/internal/internal.ts:345,390,392",
+			"anchor": "packages/vitest/src/internal/internal.ts:347,355,403",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
-				"345": "Layer.makeMemoMap",
-				"390": "Layer.buildWithMemoMap(withTestEnv, memoMap, scope)",
-				"392": "Effect.cached"
+				"347": "Layer.makeMemoMap",
+				"355": "Layer.buildWithMemoMap(withTestEnv, memoMap, scope)",
+				"403": "Effect.cached"
 			}
 		},
 		{
@@ -45,11 +45,11 @@
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "internal.ts:363-364",
+			"anchor": "internal.ts:372-373",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
-				"363": "memoMap: Layer.forkMemoMapUnsafe(memoMap)",
-				"364": "excludeTestServices"
+				"372": "memoMap: Layer.forkMemoMapUnsafe(memoMap)",
+				"373": "excludeTestServices"
 			}
 		},
 		{
@@ -108,10 +108,10 @@
 		},
 		{
 			"file": "effect-testing/SKILL.md",
-			"anchor": "FileSystem.ts:848",
+			"anchor": "FileSystem.ts:864",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"848": "export const layerNoop"
+				"864": "export const layerNoop"
 			}
 		},
 		{
@@ -124,189 +124,189 @@
 		},
 		{
 			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
-			"anchor": "FileSystem.ts:848",
+			"anchor": "FileSystem.ts:864",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"848": "export const layerNoop"
+				"864": "export const layerNoop"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "FileSystem.ts:848",
+			"anchor": "FileSystem.ts:864",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"848": "export const layerNoop"
+				"864": "export const layerNoop"
 			}
 		},
 		{
 			"file": "effect-testing/SKILL.md",
-			"anchor": "FileSystem.ts:712",
+			"anchor": "FileSystem.ts:728",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"712": "export const makeNoop"
+				"728": "export const makeNoop"
 			}
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "FileSystem.ts:712",
+			"anchor": "FileSystem.ts:728",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"712": "export const makeNoop"
+				"728": "export const makeNoop"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "`:712`",
+			"anchor": "`:728`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"712": "export const makeNoop"
+				"728": "export const makeNoop"
 			}
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "FileSystem.ts:650",
+			"anchor": "FileSystem.ts:666",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"650": "const notFound = "
+				"666": "const notFound = "
 			}
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "`:733`",
+			"anchor": "`:749`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"733": "exists() {"
+				"749": "exists() {"
 			}
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "`:778`",
+			"anchor": "`:794`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"778": "remove() {"
+				"794": "remove() {"
 			}
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "`:742`",
+			"anchor": "`:758`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"742": "makeDirectory() {"
+				"758": "makeDirectory() {"
 			}
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "`:755`",
+			"anchor": "`:771`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"755": "Effect.die(\"not implemented\")"
+				"771": "Effect.die(\"not implemented\")"
 			},
 			"after": "makeTempFileScoped() {"
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "`:586`",
+			"anchor": "`:602`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"586": "new TextDecoder(encoding).decode(_)"
+				"602": "new TextDecoder(encoding).decode(_)"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "`:733`",
+			"anchor": "`:749`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"733": "exists() {"
+				"749": "exists() {"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "`:778`",
+			"anchor": "`:794`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"778": "remove() {"
+				"794": "remove() {"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "`:742`",
+			"anchor": "`:758`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"742": "makeDirectory() {"
+				"758": "makeDirectory() {"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "`:755`",
+			"anchor": "`:771`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"755": "Effect.die(\"not implemented\")"
+				"771": "Effect.die(\"not implemented\")"
 			},
 			"after": "makeTempFileScoped() {"
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "`:586`",
+			"anchor": "`:602`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"586": "new TextDecoder(encoding).decode(_)"
+				"602": "new TextDecoder(encoding).decode(_)"
 			}
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "FileSystem.ts:583",
+			"anchor": "FileSystem.ts:599",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"583": "readFileString: (path, encoding) =>"
+				"599": "readFileString: (path, encoding) =>"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "FileSystem.ts:583-594",
+			"anchor": "FileSystem.ts:599-610",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"583": "readFileString: (path, encoding) =>",
-				"594": "})),"
+				"599": "readFileString: (path, encoding) =>",
+				"610": "})),"
 			}
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "Layer.ts:2109",
+			"anchor": "Layer.ts:2133",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"2109": "export const updateService:"
+				"2133": "export const updateService:"
 			}
 		},
 		{
 			"file": "effect-testing/references/providing-layers.md",
-			"anchor": "Layer.ts:2354",
+			"anchor": "Layer.ts:2378",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"2354": "export const mock:"
+				"2378": "export const mock:"
 			}
 		},
 		{
 			"file": "effect-testing/references/fault-injection.md",
-			"anchor": "Layer.ts:2109",
+			"anchor": "Layer.ts:2133",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"2109": "export const updateService:"
+				"2133": "export const updateService:"
 			}
 		},
 		{
 			"file": "effect-testing/references/fault-injection.md",
-			"anchor": "Layer.ts:2354",
+			"anchor": "Layer.ts:2378",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"2354": "export const mock:"
+				"2378": "export const mock:"
 			}
 		},
 		{
 			"file": "effect-testing/references/fault-injection.md",
-			"anchor": "Layer.ts:2207",
+			"anchor": "Layer.ts:2231",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"2207": "export const fresh = "
+				"2231": "export const fresh = "
 			}
 		},
 		{
@@ -421,10 +421,10 @@
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "Schema.ts:6949",
+			"anchor": "Schema.ts:6948",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6949": "const canExport = /^[dg]*uy?$/.test(flags)"
+				"6948": "const canExport = /^[dg]*uy?$/.test(flags)"
 			}
 		},
 		{
@@ -438,10 +438,10 @@
 		},
 		{
 			"file": "effect-testing/references/testclock.md",
-			"anchor": "TestClock.ts:296",
+			"anchor": "TestClock.ts:306",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
-				"296": "currentTimestamp = 0"
+				"306": "currentTimestamp = 0"
 			}
 		},
 		{
@@ -454,42 +454,42 @@
 		},
 		{
 			"file": "effect-testing/references/testclock.md",
-			"anchor": "TestClock.ts:571",
+			"anchor": "TestClock.ts:589",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
-				"571": "export const layer = "
+				"589": "export const layer = "
 			}
 		},
 		{
 			"file": "effect-testing/references/testclock.md",
-			"anchor": "`:647`",
+			"anchor": "`:665`",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
-				"647": "export const adjust = "
+				"665": "export const adjust = "
 			}
 		},
 		{
 			"file": "effect-testing/references/testclock.md",
-			"anchor": "TestClock.ts:610",
+			"anchor": "TestClock.ts:628",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
-				"610": "fiber.getRef(Clock.Clock) as TestClock"
+				"628": "fiber.getRef(Clock.Clock) as TestClock"
 			}
 		},
 		{
 			"file": "effect-testing/references/testclock.md",
-			"anchor": "TestClock.ts:311",
+			"anchor": "TestClock.ts:321",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
-				"311": "this.liveClock = liveClocks.get(currentClock)"
+				"321": "this.liveClock = liveClocks.get(currentClock)"
 			}
 		},
 		{
 			"file": "effect-testing/references/testclock.md",
-			"anchor": "`:326`",
+			"anchor": "`:342`",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
-				"326": "readonly withLive = <A, E, R>"
+				"342": "readonly withLive = <A, E, R>"
 			}
 		},
 		{
@@ -580,58 +580,58 @@
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "PubSub.ts:1376",
+			"anchor": "PubSub.ts:1398",
 			"source": "effect:PubSub.ts",
 			"symbols": {
-				"1376": "export const takeAll = "
+				"1398": "export const takeAll = "
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "PubSub.ts:1466",
+			"anchor": "PubSub.ts:1488",
 			"source": "effect:PubSub.ts",
 			"symbols": {
-				"1466": "export const takeUpTo:"
+				"1488": "export const takeUpTo:"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "PubSub.ts:1259",
+			"anchor": "PubSub.ts:1281",
 			"source": "effect:PubSub.ts",
 			"symbols": {
-				"1259": "export const subscribe = "
+				"1281": "export const subscribe = "
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "Effect.ts:9289",
+			"anchor": "Effect.ts:9298",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"9289": "export const forkChild:"
+				"9298": "export const forkChild:"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "`:9360`",
+			"anchor": "`:9369`",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"9360": "export const forkIn:"
+				"9369": "export const forkIn:"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "`:9431`",
+			"anchor": "`:9440`",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"9431": "export const forkScoped:"
+				"9440": "export const forkScoped:"
 			}
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "`:9489`",
+			"anchor": "`:9498`",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"9489": "export const forkDetach:"
+				"9498": "export const forkDetach:"
 			}
 		},
 		{
@@ -644,10 +644,10 @@
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "internal/effect.ts:3485",
+			"anchor": "internal/effect.ts:3569",
 			"source": "effect:internal/effect.ts",
 			"symbols": {
-				"3485": "const level = fiber.getRef(UnhandledLogLevel)"
+				"3569": "const level = fiber.getRef(UnhandledLogLevel)"
 			}
 		},
 		{
@@ -715,10 +715,10 @@
 		},
 		{
 			"file": "effected-packages/references/mcp-kit.md",
-			"anchor": "McpServer.ts:3503",
+			"anchor": "McpServer.ts:3628",
 			"source": "effect:ai/McpServer.ts",
 			"symbols": {
-				"3503": "built.handle(tool.name as keyof Tools, payload ?? {}, undefined, decodeOptions)"
+				"3628": "built.handle(tool.name as keyof Tools, payload ?? {}, undefined, decodeOptions)"
 			}
 		},
 		{
@@ -800,30 +800,30 @@
 		},
 		{
 			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
-			"anchor": "ChildProcess.ts:731,825,860,929,969",
+			"anchor": "ChildProcess.ts:776,870,905,974,1014",
 			"source": "effect:process/ChildProcess.ts",
 			"symbols": {
-				"731": "export const make:",
-				"825": "export const pipeTo:",
-				"860": "export const prefix:",
-				"929": "export const setCwd:",
-				"969": "export const setEnv:"
+				"776": "export const make:",
+				"870": "export const pipeTo:",
+				"905": "export const prefix:",
+				"974": "export const setCwd:",
+				"1014": "export const setEnv:"
 			}
 		},
 		{
 			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
-			"anchor": "ChildProcess.ts:478",
+			"anchor": "ChildProcess.ts:523",
 			"source": "effect:process/ChildProcess.ts",
 			"symbols": {
-				"478": "readonly extendEnv?: boolean"
+				"523": "readonly extendEnv?: boolean"
 			}
 		},
 		{
 			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
-			"anchor": "ChildProcessSpawner.ts:276",
+			"anchor": "ChildProcessSpawner.ts:292",
 			"source": "effect:process/ChildProcessSpawner.ts",
 			"symbols": {
-				"276": "export class ChildProcessSpawner extends Context.Service<ChildProcessSpawner"
+				"292": "export class ChildProcessSpawner extends Context.Service<ChildProcessSpawner"
 			}
 		},
 		{
@@ -892,26 +892,26 @@
 		},
 		{
 			"file": "effect/references/source-lookup/when-rungs-lie.md",
-			"anchor": "Schema.ts:4708",
+			"anchor": "Schema.ts:4707",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"4708": "const ArraySchema: ArrayLambda = Struct_.lambda<ArrayLambda>("
+				"4707": "const ArraySchema: ArrayLambda = Struct_.lambda<ArrayLambda>("
 			}
 		},
 		{
 			"file": "effect/references/source-lookup/when-rungs-lie.md",
-			"anchor": "Schema.ts:4711",
+			"anchor": "Schema.ts:4710",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"4711": "export {"
+				"4710": "export {"
 			}
 		},
 		{
 			"file": "effect/references/source-lookup/when-rungs-lie.md",
-			"anchor": "Schema.ts:4729",
+			"anchor": "Schema.ts:4728",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"4729": "ArraySchema as Array"
+				"4728": "ArraySchema as Array"
 			},
 			"occurrences": 2
 		},
@@ -933,10 +933,10 @@
 		},
 		{
 			"file": "effect/references/source-lookup/when-rungs-lie.md",
-			"anchor": "Schema.ts:4044",
+			"anchor": "Schema.ts:4043",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"4044": "export function Record<"
+				"4043": "export function Record<"
 			}
 		},
 		{
@@ -974,88 +974,88 @@
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "Effect.ts:2911",
+			"anchor": "Effect.ts:2920",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"2911": "const K extends Tags<E> | Arr.NonEmptyReadonlyArray<Tags<E>>"
+				"2920": "const K extends Tags<E> | Arr.NonEmptyReadonlyArray<Tags<E>>"
 			},
 			"after": "export const catchTag: {"
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "Effect.ts:3020-3021",
+			"anchor": "Effect.ts:3029-3030",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"3020": "& { [K in Extract<E, { _tag: string }>[\"_tag\"]]+?:",
-				"3021": "& (unknown extends E ? {} : { [K in Exclude<keyof Cases, Extract<E, { _tag: string }>[\"_tag\"]>]: never })"
+				"3029": "& { [K in Extract<E, { _tag: string }>[\"_tag\"]]+?:",
+				"3030": "& (unknown extends E ? {} : { [K in Exclude<keyof Cases, Extract<E, { _tag: string }>[\"_tag\"]>]: never })"
 			},
 			"after": "export const catchTags: {"
 		},
 		{
 			"file": "actions/references/release-and-publish.md",
-			"anchor": "Effect.ts:2911",
+			"anchor": "Effect.ts:2920",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"2911": "const K extends Tags<E> | Arr.NonEmptyReadonlyArray<Tags<E>>"
+				"2920": "const K extends Tags<E> | Arr.NonEmptyReadonlyArray<Tags<E>>"
 			},
 			"after": "export const catchTag: {"
 		},
 		{
 			"file": "actions/references/release-and-publish.md",
-			"anchor": "Effect.ts:3020-3021",
+			"anchor": "Effect.ts:3029-3030",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"3020": "& { [K in Extract<E, { _tag: string }>[\"_tag\"]]+?:",
-				"3021": "& (unknown extends E ? {} : { [K in Exclude<keyof Cases, Extract<E, { _tag: string }>[\"_tag\"]>]: never })"
+				"3029": "& { [K in Extract<E, { _tag: string }>[\"_tag\"]]+?:",
+				"3030": "& (unknown extends E ? {} : { [K in Exclude<keyof Cases, Extract<E, { _tag: string }>[\"_tag\"]>]: never })"
 			},
 			"after": "export const catchTags: {"
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "PlatformError.ts:163",
+			"anchor": "PlatformError.ts:164",
 			"source": "effect:PlatformError.ts",
 			"symbols": {
-				"163": "export class PlatformError extends"
+				"164": "export class PlatformError extends"
 			}
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "Schema.ts:9367",
+			"anchor": "Schema.ts:9366",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9367": "export function Defect(options?: ErrorOptions)"
+				"9366": "export function Defect(options?: ErrorOptions)"
 			}
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "Schema.ts:9295",
+			"anchor": "Schema.ts:9294",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9295": "export function ErrorInstance(options?: ErrorOptions)"
+				"9294": "export function ErrorInstance(options?: ErrorOptions)"
 			}
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "testing/TestClock.ts:571",
+			"anchor": "testing/TestClock.ts:589",
 			"source": "effect:testing/TestClock.ts",
 			"symbols": {
-				"571": "export const layer = (options?: TestClock.Options)"
+				"589": "export const layer = (options?: TestClock.Options)"
 			}
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "Schema.ts:5092",
+			"anchor": "Schema.ts:5091",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"5092": "export function Literals<"
+				"5091": "export function Literals<"
 			}
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "Schema.ts:11354",
+			"anchor": "Schema.ts:11353",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"11354": "export function Cause<"
+				"11353": "export function Cause<"
 			}
 		},
 		{
@@ -1126,71 +1126,71 @@
 		},
 		{
 			"file": "effect/references/module-index/core-modules.md",
-			"anchor": "FileSystem.ts:1103-1104",
+			"anchor": "FileSystem.ts:1119-1120",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"1103": "readonly size: ByteSize.ByteSize",
-				"1104": "readonly blksize: Option.Option<ByteSize.ByteSize>"
+				"1119": "readonly size: ByteSize.ByteSize",
+				"1120": "readonly blksize: Option.Option<ByteSize.ByteSize>"
 			}
 		},
 		{
 			"file": "effect/references/module-index/core-modules.md",
-			"anchor": "`:378-380`",
+			"anchor": "`:394-396`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"378": "readonly bytesToRead?: ByteSize.Input",
-				"380": "readonly offset?: ByteSize.Input"
+				"394": "readonly bytesToRead?: ByteSize.Input",
+				"396": "readonly offset?: ByteSize.Input"
 			}
 		},
 		{
 			"file": "effect/references/module-index/core-modules.md",
-			"anchor": "`:958`",
+			"anchor": "`:974`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"958": "readonly seek: (offset: bigint, from: SeekMode)"
+				"974": "readonly seek: (offset: bigint, from: SeekMode)"
 			}
 		},
 		{
 			"file": "effect/references/module-index/core-modules.md",
-			"anchor": "`:964`",
+			"anchor": "`:980`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"964": "readonly read: (buffer: Uint8Array, options?: File.ReadOptions)"
+				"980": "readonly read: (buffer: Uint8Array, options?: File.ReadOptions)"
 			}
 		},
 		{
 			"file": "effect/references/module-index/core-modules.md",
-			"anchor": "`:975`",
+			"anchor": "`:991`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"975": "readonly write: (buffer: Uint8Array)"
+				"991": "readonly write: (buffer: Uint8Array)"
 			}
 		},
 		{
 			"file": "effect/references/module-index/core-modules.md",
-			"anchor": "`:970-974`",
+			"anchor": "`:986-990`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"970": "readonly readAlloc: (",
-				"974": "readonly truncate: (length?: number)"
+				"986": "readonly readAlloc: (",
+				"990": "readonly truncate: (length?: number)"
 			}
 		},
 		{
 			"file": "effect/references/module-index/core-modules.md",
-			"anchor": "FileSystem.ts:956-958",
+			"anchor": "FileSystem.ts:972-974",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"956": "Seeks before the start fail with `BadArgument`",
-				"958": "readonly seek: (offset: bigint, from: SeekMode)"
+				"972": "Seeks before the start fail with `BadArgument`",
+				"974": "readonly seek: (offset: bigint, from: SeekMode)"
 			},
 			"comment": true
 		},
 		{
 			"file": "effect/references/module-index/core-modules.md",
-			"anchor": "Schema.ts:1220",
+			"anchor": "Schema.ts:1219",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"1220": "export class SchemaError extends Data.TaggedError(\"SchemaError\")"
+				"1219": "export class SchemaError extends Data.TaggedError(\"SchemaError\")"
 			}
 		},
 		{
@@ -1227,12 +1227,12 @@
 		},
 		{
 			"file": "effect/references/module-index/sharp-corners.md",
-			"anchor": "http/HttpClientError.ts:435,444,453",
+			"anchor": "http/HttpClientError.ts:437,446,455",
 			"source": "effect:http/HttpClientError.ts",
 			"symbols": {
-				"435": "export type RequestError =",
-				"444": "export type ResponseError =",
-				"453": "export type HttpClientErrorReason ="
+				"437": "export type RequestError =",
+				"446": "export type ResponseError =",
+				"455": "export type HttpClientErrorReason ="
 			}
 		},
 		{
@@ -1271,10 +1271,10 @@
 		},
 		{
 			"file": "effect/references/observability.md",
-			"anchor": "Metric.ts:1623",
+			"anchor": "Metric.ts:1624",
 			"source": "effect:Metric.ts",
 			"symbols": {
-				"1623": "export const CurrentMetricAttributes = Context.Reference<Metric.AttributeSet>("
+				"1624": "export const CurrentMetricAttributes = Context.Reference<Metric.AttributeSet>("
 			}
 		},
 		{
@@ -1296,10 +1296,10 @@
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:137",
+			"anchor": "Schema.ts:136",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"137": "to skip filters and checks while still"
+				"136": "to skip filters and checks while still"
 			},
 			"comment": true
 		},
@@ -1313,27 +1313,27 @@
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:213",
+			"anchor": "Schema.ts:212",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"213": "check(...checks: readonly [SchemaAST.Check<this[\"Type\"]>, ...Array<SchemaAST.Check<this[\"Type\"]>>]): this[\"Rebuild\"]"
+				"212": "check(...checks: readonly [SchemaAST.Check<this[\"Type\"]>, ...Array<SchemaAST.Check<this[\"Type\"]>>]): this[\"Rebuild\"]"
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:2449",
+			"anchor": "Schema.ts:2448",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"2449": "Equivalent to `optionalKey(UndefinedOr(S))`."
+				"2448": "Equivalent to `optionalKey(UndefinedOr(S))`."
 			},
 			"comment": true
 		},
 		{
 			"file": "effect/references/schema/exact-optional-fields.md",
-			"anchor": "Schema.ts:2449",
+			"anchor": "Schema.ts:2448",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"2449": "Equivalent to `optionalKey(UndefinedOr(S))`."
+				"2448": "Equivalent to `optionalKey(UndefinedOr(S))`."
 			},
 			"comment": true
 		},
@@ -1347,26 +1347,26 @@
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:9367",
+			"anchor": "Schema.ts:9366",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9367": "export function Defect(options?: ErrorOptions)"
+				"9366": "export function Defect(options?: ErrorOptions)"
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "`:9295`",
+			"anchor": "`:9294`",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9295": "export function ErrorInstance(options?: ErrorOptions)"
+				"9294": "export function ErrorInstance(options?: ErrorOptions)"
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:9832",
+			"anchor": "Schema.ts:9831",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9832": "export function fromJsonString<S extends Constraint>("
+				"9831": "export function fromJsonString<S extends Constraint>("
 			}
 		},
 		{
@@ -1379,53 +1379,53 @@
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:13805,11646",
+			"anchor": "Schema.ts:13804,11645",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"11646": "export const DateTimeUtc: DateTimeUtc = declare(",
-				"13805": "export const Duration: Duration = declare("
+				"11645": "export const DateTimeUtc: DateTimeUtc = declare(",
+				"13804": "export const Duration: Duration = declare("
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:9073",
+			"anchor": "Schema.ts:9072",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9073": "export function isPropertyNames("
+				"9072": "export function isPropertyNames("
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:2349",
+			"anchor": "Schema.ts:2348",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"2349": "export function isSchema(u: unknown): u is Top"
+				"2348": "export function isSchema(u: unknown): u is Top"
 			}
 		},
 		{
 			"file": "effect/references/schema/schema-identity-at-runtime.md",
-			"anchor": "Schema.ts:2349",
+			"anchor": "Schema.ts:2348",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"2349": "export function isSchema(u: unknown): u is Top"
+				"2348": "export function isSchema(u: unknown): u is Top"
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:1737,1605,1673",
+			"anchor": "Schema.ts:1736,1604,1672",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"1605": "export function decodeUnknownExit<S extends ConstraintDecoder<unknown>>(",
-				"1673": "export const decodeUnknownOption: <S extends ConstraintDecoder<unknown>>(",
-				"1737": "export function decodeUnknownResult<S extends ConstraintDecoder<unknown>>("
+				"1604": "export function decodeUnknownExit<S extends ConstraintDecoder<unknown>>(",
+				"1672": "export const decodeUnknownOption: <S extends ConstraintDecoder<unknown>>(",
+				"1736": "export function decodeUnknownResult<S extends ConstraintDecoder<unknown>>("
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:770",
+			"anchor": "Schema.ts:769",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"770": "- {@link ConstraintDecoder}`<T, RD>` — for decode-only APIs"
+				"769": "- {@link ConstraintDecoder}`<T, RD>` — for decode-only APIs"
 			},
 			"comment": true
 		},
@@ -1575,10 +1575,10 @@
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:7902`",
+			"anchor": "`:7901`",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"7902": "export const isBetween: (options: {"
+				"7901": "export const isBetween: (options: {"
 			}
 		},
 		{
@@ -1635,10 +1635,10 @@
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "Schema.ts:6949",
+			"anchor": "Schema.ts:6948",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6949": "const canExport = /^[dg]*uy?$/.test(flags)"
+				"6948": "const canExport = /^[dg]*uy?$/.test(flags)"
 			}
 		},
 		{
@@ -1669,10 +1669,10 @@
 		},
 		{
 			"file": "effect/references/schema/house-style.md",
-			"anchor": "Schema.ts:137",
+			"anchor": "Schema.ts:136",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"137": "to skip filters and checks while still"
+				"136": "to skip filters and checks while still"
 			},
 			"comment": true
 		},
@@ -1728,10 +1728,10 @@
 		},
 		{
 			"file": "effect/references/schema/house-style.md",
-			"anchor": "Schema.ts:6816",
+			"anchor": "Schema.ts:6815",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6816": "export const makeFilter: <T>("
+				"6815": "export const makeFilter: <T>("
 			}
 		},
 		{
@@ -1814,10 +1814,10 @@
 		},
 		{
 			"file": "effect/references/schema/house-style.md",
-			"anchor": "Schema.ts:6949",
+			"anchor": "Schema.ts:6948",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6949": "const canExport = /^[dg]*uy?$/.test(flags)"
+				"6948": "const canExport = /^[dg]*uy?$/.test(flags)"
 			}
 		},
 		{
@@ -1838,26 +1838,26 @@
 		},
 		{
 			"file": "effect/references/services-layers/edge-cases.md",
-			"anchor": "Context.ts:1001",
+			"anchor": "Context.ts:1033",
 			"source": "effect:Context.ts",
 			"symbols": {
-				"1001": "const value = lookup(self, key.key)"
+				"1033": "const value = lookup(self, key.key)"
 			}
 		},
 		{
 			"file": "effect/references/services-layers/edge-cases.md",
-			"anchor": "FileSystem.ts:712",
+			"anchor": "FileSystem.ts:728",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"712": "export const makeNoop = (fileSystem: Partial<FileSystem>): FileSystem"
+				"728": "export const makeNoop = (fileSystem: Partial<FileSystem>): FileSystem"
 			}
 		},
 		{
 			"file": "effect/references/services-layers/edge-cases.md",
-			"anchor": "`:650`",
+			"anchor": "`:666`",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"650": "const notFound = (method: string, path: string) =>"
+				"666": "const notFound = (method: string, path: string) =>"
 			}
 		},
 		{
@@ -1878,10 +1878,10 @@
 		},
 		{
 			"file": "effect/references/services-layers/service-design.md",
-			"anchor": "Layer.ts:2281",
+			"anchor": "Layer.ts:2305",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"2281": "[K in keyof A as A[K] extends AnyEffectOrStream ? K : never]?: A[K]"
+				"2305": "[K in keyof A as A[K] extends AnyEffectOrStream ? K : never]?: A[K]"
 			}
 		},
 		{
@@ -1912,18 +1912,18 @@
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:3566",
+			"anchor": "Schema.ts:3565",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"3566": "return makeStruct(SchemaAST.struct(fields, options?.unsafePreserveChecks ? this.ast.checks : undefined), fields)"
+				"3565": "return makeStruct(SchemaAST.struct(fields, options?.unsafePreserveChecks ? this.ast.checks : undefined), fields)"
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:3649",
+			"anchor": "Schema.ts:3648",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"3649": "struct.mapFields(Struct_.assign(fields))"
+				"3648": "struct.mapFields(Struct_.assign(fields))"
 			}
 		},
 		{
@@ -1955,11 +1955,11 @@
 		},
 		{
 			"file": "effect/references/module-index/core-modules.md",
-			"anchor": "FileSystem.ts:154-156",
+			"anchor": "FileSystem.ts:163-165",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"154": "Wildcard matching is case-sensitive. Leading literal segments use `stat`,",
-				"156": "pattern's spelling."
+				"163": "Wildcard matching is case-sensitive. Looked-up names use `stat`, so their",
+				"165": "spelling. Use `exists` to check `root` itself."
 			},
 			"comment": true
 		},
@@ -2023,45 +2023,45 @@
 		},
 		{
 			"file": "effect/references/idioms/platform-error.md",
-			"anchor": "index.ts:507",
+			"anchor": "index.ts:519",
 			"source": "effect:index.ts",
 			"symbols": {
-				"507": "export * as PlatformError from \"./PlatformError.ts\""
+				"519": "export * as PlatformError from \"./PlatformError.ts\""
 			}
 		},
 		{
 			"file": "effect/references/idioms/platform-error.md",
-			"anchor": "FileSystem.ts:169",
+			"anchor": "FileSystem.ts:184",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"169": "readonly exists: ("
+				"184": "readonly exists: ("
 			}
 		},
 		{
 			"file": "effect/references/idioms/platform-error.md",
-			"anchor": "PlatformError.ts:39,114,163",
+			"anchor": "PlatformError.ts:39,115,164",
 			"source": "effect:PlatformError.ts",
 			"symbols": {
 				"39": "export class BadArgument extends",
-				"114": "export class SystemError extends",
-				"163": "export class PlatformError extends"
+				"115": "export class SystemError extends",
+				"164": "export class PlatformError extends"
 			}
 		},
 		{
 			"file": "effect/references/idioms/platform-error.md",
-			"anchor": "FileSystem.ts:574",
+			"anchor": "FileSystem.ts:590",
 			"source": "effect:FileSystem.ts",
 			"symbols": {
-				"574": "exists: (path) =>"
+				"590": "exists: (path) =>"
 			},
 			"after": "export const make = ("
 		},
 		{
 			"file": "effect/references/idioms/polling-and-retry.md",
-			"anchor": "Effect.ts:8313",
+			"anchor": "Effect.ts:8322",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"8313": "export const repeat: {"
+				"8322": "export const repeat: {"
 			}
 		},
 		{
@@ -2074,19 +2074,19 @@
 		},
 		{
 			"file": "effect/references/idioms/polling-and-retry.md",
-			"anchor": "Effect.ts:8158",
+			"anchor": "Effect.ts:8167",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"8158": "export type Return<R, E, A, O extends Options<A>>"
+				"8167": "export type Return<R, E, A, O extends Options<A>>"
 			},
 			"after": "export declare namespace Repeat {"
 		},
 		{
 			"file": "effect/references/idioms/scopes-and-fibers.md",
-			"anchor": "Effect.ts:9289",
+			"anchor": "Effect.ts:9298",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"9289": "export const forkChild: <"
+				"9298": "export const forkChild: <"
 			}
 		},
 		{
@@ -2100,26 +2100,26 @@
 		},
 		{
 			"file": "effect/references/idioms/yieldable-and-bridges.md",
-			"anchor": "internal/effect.ts:739",
+			"anchor": "internal/effect.ts:757",
 			"source": "effect:internal/effect.ts",
 			"symbols": {
-				"739": "if (!hasProperty(current, evaluate))"
+				"757": "if (!hasProperty(current, evaluate))"
 			}
 		},
 		{
 			"file": "effect/references/idioms/yieldable-and-bridges.md",
-			"anchor": "Effect.ts:1997",
+			"anchor": "Effect.ts:2006",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"1997": "export const fromOption: <"
+				"2006": "export const fromOption: <"
 			}
 		},
 		{
 			"file": "effect/references/idioms/yieldable-and-bridges.md",
-			"anchor": "Effect.ts:1955",
+			"anchor": "Effect.ts:1964",
 			"source": "effect:Effect.ts",
 			"symbols": {
-				"1955": "export const fromResult: <A, E>"
+				"1964": "export const fromResult: <A, E>"
 			}
 		},
 		{
@@ -2133,10 +2133,10 @@
 		},
 		{
 			"file": "effect/references/schema/classes-and-construction.md",
-			"anchor": "Schema.ts:6325",
+			"anchor": "Schema.ts:6324",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6325": "export type TaggedStruct<Tag extends SchemaAST.LiteralValue"
+				"6324": "export type TaggedStruct<Tag extends SchemaAST.LiteralValue"
 			}
 		},
 		{
@@ -2157,10 +2157,10 @@
 		},
 		{
 			"file": "effect/references/schema/classes-and-construction.md",
-			"anchor": "Schema.ts:6000",
+			"anchor": "Schema.ts:5999",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6000": "export function withConstructorDefault<"
+				"5999": "export function withConstructorDefault<"
 			}
 		},
 		{
@@ -2182,10 +2182,10 @@
 		},
 		{
 			"file": "effect/references/schema/exact-optional-fields.md",
-			"anchor": "Schema.ts:2472",
+			"anchor": "Schema.ts:2471",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"2472": "export const optional: optionalLambda"
+				"2471": "export const optional: optionalLambda"
 			}
 		},
 		{
@@ -2222,42 +2222,42 @@
 		},
 		{
 			"file": "effect/references/services-layers/memoization.md",
-			"anchor": "Layer.ts:678",
+			"anchor": "Layer.ts:702",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"678": "Context.add(CurrentMemoMap, memoMap)"
+				"702": "Context.add(CurrentMemoMap, memoMap)"
 			}
 		},
 		{
 			"file": "effect/references/services-layers/memoization.md",
-			"anchor": "Layer.ts:601",
+			"anchor": "Layer.ts:622",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"601": "static forkOrCreate<Services>(self: Context.Context<Services>): MemoMap"
+				"622": "static forkOrCreate<Services>("
 			}
 		},
 		{
 			"file": "effect/references/services-layers/service-design.md",
-			"anchor": "Layer.ts:2354",
+			"anchor": "Layer.ts:2378",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"2354": "export const mock: {"
+				"2378": "export const mock: {"
 			}
 		},
 		{
 			"file": "effect/references/services-layers/service-design.md",
-			"anchor": "Layer.ts:2279",
+			"anchor": "Layer.ts:2303",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"2279": "export type PartialEffectful<A extends object>"
+				"2303": "export type PartialEffectful<A extends object>"
 			}
 		},
 		{
 			"file": "effect/references/services-layers/service-design.md",
-			"anchor": "Layer.ts:2288",
+			"anchor": "Layer.ts:2312",
 			"source": "effect:Layer.ts",
 			"symbols": {
-				"2288": "type AnyEffectOrStream ="
+				"2312": "type AnyEffectOrStream ="
 			}
 		},
 		{
@@ -2294,10 +2294,10 @@
 		},
 		{
 			"file": "effect-testing/references/the-default-runner.md",
-			"anchor": "internal.ts:490",
+			"anchor": "internal.ts:513",
 			"source": "vitest:internal/internal.ts",
 			"symbols": {
-				"490": "effect: makeTester<Scope.Scope, ExtraContext>(flow(Effect.scoped, Effect.provide(TestEnv))"
+				"513": "effect: makeTester<Scope.Scope, ExtraContext>(flow(Effect.scoped, Effect.provide(TestEnv))"
 			}
 		},
 		{

@@ -713,11 +713,34 @@ export interface MemoryFileSystemOptions {
 	 * while `copy` (unlink-then-create) takes the requested one; a case-only
 	 * rename rekeys the entry. Folding is `toLowerCase` per UTF-16 unit, so a
 	 * character whose case mapping changes length or is locale-specific (`İ`,
-	 * `ß`) does not fold as a regex `i` flag would, and names are not
-	 * Unicode-normalized (APFS treats NFC and NFD spellings as one name; this
-	 * volume does not).
+	 * `ß`) does not fold as a regex `i` flag would. Names are not
+	 * Unicode-normalized unless `normalizationSensitive` is `false`; set both
+	 * to `false` to model default APFS.
 	 */
 	readonly caseSensitive?: boolean | undefined;
+	/**
+	 * Whether path lookups tell canonically equivalent Unicode spellings apart.
+	 * Defaults to `true`; `false` models a normalization-insensitive,
+	 * normalization-PRESERVING volume such as APFS, where `café` composed
+	 * (U+00E9) and decomposed (`e` + U+0301) are one name.
+	 *
+	 * @remarks
+	 * Semantics are taken from real APFS volumes, case-insensitive and
+	 * case-sensitive. Names compare by canonical decomposition (NFD):
+	 * composed and decomposed accents, singletons such as the Angstrom sign,
+	 * Hangul syllables and jamo, and combining-mark order all fold, while
+	 * compatibility equivalents (a circled digit, a fullwidth letter) stay
+	 * distinct. Every other rule is the case fold's: listings and snapshots
+	 * keep the stored spelling, `realPath` keeps the queried one, a write,
+	 * rename or `copyFile` onto an equivalent entry keeps its stored spelling,
+	 * `copy` takes the requested one, a `glob` wildcard segment matches stored
+	 * spellings byte for byte while a literal segment folds, and watch
+	 * matching compares folded paths. A rename between two spellings of one
+	 * entry respells it when `caseSensitive` is `false` and is a no-op when it
+	 * is `true`, as on APFS's two variants. It composes with
+	 * `caseSensitive: false`, case folded first.
+	 */
+	readonly normalizationSensitive?: boolean | undefined;
 	/**
 	 * Faults to inject into the built `FileSystem` — the same registration map
 	 * (or factory) {@link MemoryFileSystem.makeFaulty} takes. The seed is
@@ -795,8 +818,10 @@ export type MemoryFileSystemSpies = {
  * member's parameters. `paths` holds the path-valued arguments verbatim, as
  * the caller passed them, never normalized or resolved: one for most
  * members, both for `copy`, `copyFile`, `link`, `rename` and `symlink` (for
- * `symlink`, the target text first, then the link's path), the pattern and
- * then `options.root` when given for `glob`, and `options.directory` when
+ * `symlink`, the target text first, then the link's path), for `glob` its
+ * pattern strings (the input itself when it is one, the strings of an array
+ * input, none for a `PathFilter`) and then `options.root` when given, and
+ * `options.directory` when
  * given (else nothing) for the four `makeTemp*` members.
  *
  * @public
@@ -887,6 +912,7 @@ export interface MemoryFileSystemRecorder {
 
 const engineOptions = (options: MemoryFileSystemOptions | undefined): internal.EngineOptions => ({
 	caseSensitive: options?.caseSensitive ?? true,
+	normalizationSensitive: options?.normalizationSensitive ?? true,
 	automaticWatchEvents: options?.watchEvents !== "manual",
 });
 
@@ -1162,14 +1188,16 @@ const buildHandle = (
  *   engine's nesting bound.
  * - **Failures take the shape `@effect/platform-node` gives them.** Each
  *   failure the real platform would raise carries the errno node reports as
- *   `reason.cause.code` (`ENOENT`, `EINVAL`, `ERR_FS_EISDIR`, …), and its
+ *   `reason.cause.code` (`ENOENT`, `EINVAL`, `ENOTEMPTY`, …), and its
  *   `_tag` is derived from that code by the node adapter's own mapping:
  *   `ENOENT` → `NotFound`, `EEXIST` → `AlreadyExists`,
- *   `EISDIR`/`ENOTDIR`/`ELOOP` → `BadResource`, every other code →
- *   `Unknown`. So `readLink` on a regular file fails `Unknown` with `EINVAL`,
- *   renaming onto a non-empty directory `Unknown` with `ENOTEMPTY`, and
- *   removing any directory without `recursive` `Unknown` with
- *   `ERR_FS_EISDIR`. Match on `_tag` and `cause.code` exactly as you would
+ *   `EACCES`/`EPERM` → `PermissionDenied`, `EISDIR`/`ENOTDIR`/`ELOOP` →
+ *   `BadResource`, `EBUSY` → `Busy`, `ENOTEMPTY` → `DirectoryNotEmpty`,
+ *   every other code → `Unknown`. So `readLink` on a regular file fails
+ *   `Unknown` with `EINVAL`, and renaming onto a non-empty directory, or
+ *   removing one without `recursive`, fails `DirectoryNotEmpty` with
+ *   `ENOTEMPTY`; an empty directory is removed without `recursive`, as the
+ *   node adapter removes it. Match on `_tag` and `cause.code` exactly as you would
  *   against the node adapter. Unlike node's `ErrnoException`, an Effect
  *   failure's `cause` carries only `code` (and `path` for a path operation):
  *   no `errno` number, no `syscall` and no `dest`, and `reason.syscall` is

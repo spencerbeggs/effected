@@ -34,8 +34,10 @@ export {
 	AtomicFileLockedError,
 	type AtomicFileOptions,
 	type AtomicFileParentsOptions,
+	AtomicFileReadError,
 	type AtomicFileReadOptions,
 	type AtomicFileReadRefusalReason,
+	type AtomicFileReadStep,
 	type AtomicFileReadableOptions,
 	type AtomicFileRefusalReason,
 	AtomicFileStepError,
@@ -45,4 +47,6 @@ export {
 	type AtomicFileUpdateExistingOptions,
 	type AtomicFileUpdateOptions,
 	type AtomicFileUpdateStep,
+	AtomicFileWriteError,
+	type AtomicFileWriteStep,
 } from "./AtomicFile.js";

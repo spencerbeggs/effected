@@ -135,6 +135,11 @@ Treat every suggested simplification as a possible bug: verify it, and re-run
 the gates over any change the pass made. Never skip the pass because the tests are green. The pass is done when a round
 yields no further change, or after two rounds.
 
+**When the caller forbids edits** (a read-only review, or one of a branch you
+must not change), still run the pass, but apply nothing: report each
+simplification it would make as a finding with its file:line, and say in the
+report that the pass ran read-only.
+
 Walk the diff against this checklist:
 
 - **Reuse**: re-check every helper the diff adds against the kit's construct

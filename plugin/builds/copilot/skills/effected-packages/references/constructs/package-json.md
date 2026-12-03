@@ -49,7 +49,7 @@
 | `PackageManagerRange` | Class | A structured `packageManager` value whose version position is a semver **range**, carried verbatim: `name`, `range` and an optional `integrity` hash. | parse packageManager field with a semver range, pnpm manage-package-manager-versions, verbatim range text |
 | `PackageManifest` | Class | A package.json document as it exists on disk, publishable or not: every field of `Package` with `name` and `version` optional and `packageManager` accepting the range spelling. | read a package.json that may lack name or version, private workspace root |
 | `PackageModifyOptions` | Interface | Options for `PackageJsonFormat.modify` and its siblings, and for each edit of `PackageJsonFile.modify`. Indentation and line endings are not among them: those always follow the source. | |
-| `PackageName` | Variable + TypeAlias | A valid npm package name, scoped or unscoped. | validate npm package name, scoped or unscoped, classify scope |
+| `PackageName` | Variable + TypeAlias | The union of `ScopedPackageName` and `UnscopedPackageName`, carrying the classification statics (`PackageName.isValid`, `PackageName.scope`, `PackageName.unscoped`, `PackageName.isScoped`). Use it as the schema for a package-name field and reach for the statics to inspect a raw string. | validate npm package name, scoped or unscoped, classify scope |
 | `PackageNameStatics` | Interface | Classification statics attached to the `PackageName` schema value. | |
 | `PackagePatch` | TypeAlias | A patch over `Package`'s modeled fields — every field optional, derived from the schema so it never drifts from the model. | |
 | `PackageSpecifierParts` | Interface | A package name and the subpath of it a specifier asks for. | |
@@ -65,13 +65,13 @@
 | `RepositorySlug` | Class | A repository named by its forge host, owner and name: what `Repository.slug` answers. | repository owner and name, github owner repo, forge host from repository url |
 | `ResolveEntryPointOptions` | Interface | Options for `resolveEntryPoint`. | |
 | `RuleFailure` | Interface | A single validation-rule failure. | |
-| `ScopedPackageName` | Variable + TypeAlias | A valid npm scoped package name. | validate scoped npm package name, at-scope slash name |
-| `SpdxLicense` | Variable + TypeAlias | A branded SPDX license string. | validate spdx license field, spdx expression or UNLICENSED or SEE LICENSE IN |
+| `ScopedPackageName` | Variable + TypeAlias | A valid npm scoped package name (`@scope/name`). | validate scoped npm package name, at-scope slash name |
+| `SpdxLicense` | Variable + TypeAlias | A valid SPDX license identifier, expression, `UNLICENSED`, or `SEE LICENSE IN <file>`. | validate spdx license field, spdx expression or UNLICENSED or SEE LICENSE IN |
 | `StringMapField` | Variable | A string→string map field decoding a plain JSON object to a `HashMap`, with no default (an absent key stays absent). Backs `engines`. Not meant to be referenced directly. | engines field codec, string map to HashMap, no default |
 | `TypesTarget` | Class | Where TypeScript finds the declarations for one subpath. | typescript declaration file candidates for a subpath, types condition, typesVersions |
 | `UnresolvedDependency` | TypeAlias | A `Dependency` whose specifier is an unresolved `catalog:` or `workspace:` protocol. | |
 | `UnresolvedEntryPointError` | Class | Raised when a manifest resolves no root entry point. | handle a package with no resolvable exports entry point, no condition matched |
-| `UnscopedPackageName` | Variable + TypeAlias | A valid npm unscoped package name. | validate unscoped npm package name |
+| `UnscopedPackageName` | Variable + TypeAlias | A valid npm unscoped package name (no `@scope/` prefix). | validate unscoped npm package name |
 | `ValidationRule` | Interface | A single validation rule: a name and a check that fails with a `RuleFailure`. | |
 | `defaultRules` | Variable | The default validation rules: license, description, repository and not-private. | default package.json validation rule set, license description repository not-private |
 | `isUnresolvedDependency` | Function | Type guard narrowing any dependency-like value to `UnresolvedDependency`, preserving the concrete type. | check if a dependency has an unresolved workspace or catalog specifier |

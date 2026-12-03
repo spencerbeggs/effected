@@ -35,14 +35,44 @@ Requires Node.js >=24.11.0. `effect` is a peer dependency. ESM-only: import it f
 ```ts
 import { AtomicFile } from "@effected/files";
 
-// Effect<void, PlatformError, FileSystem.FileSystem | Path.Path>
+// Effect<void, AtomicFileWriteError, FileSystem.FileSystem | Path.Path>
 const save = AtomicFile.write("/home/me/.config/tool/config.json", '{"theme":"dark"}\n');
 ```
 
 - **A symlink keeps its link by default.** The write lands on the file behind it. Pass `{ links: "replace" }` to replace the link itself instead (see below).
 - **An existing file keeps its permission bits**, and one the caller may not write is refused.
 - **A failure or an interruption before the rename** removes the temp and leaves the target untouched. The one exception is in Limits.
-- **Parent directories are not created.** An absent parent fails `NotFound`.
+- **Parent directories are not created**, and there is no option to. An absent parent fails `NotFound` at the `open` step (see below). Create them first with `FileSystem.makeDirectory(dir, { recursive: true })`, or, inside a root you confine to, with `AtomicFile.makeParents(target, { confineTo })`.
+
+## Failures name their step
+
+`AtomicFile.write` fails `AtomicFileWriteError` and `AtomicFile.readText` fails `AtomicFileReadError`. Each carries `operation`, the step that failed, `path`, the target as passed, and `cause`, the step's `PlatformError` unchanged, so `cause.reason._tag` still narrows:
+
+```ts
+import { AtomicFile } from "@effected/files";
+import { Effect } from "effect";
+
+const save = (target: string, text: string) =>
+  AtomicFile.write(target, text).pipe(
+    Effect.tapError((error) =>
+      error.operation === "open" && error.cause.reason._tag === "NotFound"
+        ? Effect.logWarning(`${error.path}: its directory does not exist`)
+        : Effect.void,
+    ),
+  );
+```
+
+| Steps of `write` | What fails there |
+| --- | --- |
+| `confine` | under `confineTo`: the root's `realPath`, every run of the confinement check, and a refusal (`PermissionDenied` with `module: "AtomicFile"`); a missing directory below the root is `NotFound` here |
+| `resolve`, `stat` | finding the file a followed link leads to, and reading its permission bits |
+| `access` | an existing target the caller may not write (`PermissionDenied`) |
+| `open` | creating the temp: a missing parent (`NotFound`), an unwritable directory (`PermissionDenied`), a taken temp name (`AlreadyExists`) |
+| `write`, `sync`, `chmod` | writing, syncing and restoring the mode of the temp |
+| `rename` | the rename into place, including a temp or directory moved away since the `open` |
+| `write-through` | the direct, non-atomic write through a link `realPath` cannot follow |
+
+`readText`'s steps are `confine`, `read` (an absent file is `NotFound` here, confined or not) and `decode` (bytes that are not UTF-8, `InvalidData`).
 
 ## Following or replacing a symlinked target
 
@@ -66,7 +96,7 @@ yield* AtomicFile.write("/repo/.config/tool.json", text, { links: "replace" });
 
 Under `"replace"` the temp file is created in the link's own directory, and the link's destination contributes no permission bits and no `access` check: the new file is a fresh file. `"follow"` is the default because keeping a link is right for a dotfile a user links in on purpose. Any other value of `links` is a defect.
 
-Either way only the last component of `target` is governed. A symlinked parent directory is traversed, as with any path, so `/repo/sub/config.json` with `sub` linked elsewhere lands elsewhere in both modes. When the parents are not trusted either, check the target with `@effected/walker`'s `confineReal` before writing.
+Either way only the last component of `target` is governed. A symlinked parent directory is traversed, as with any path, so `/repo/sub/config.json` with `sub` linked elsewhere lands elsewhere in both modes. When the parents are not trusted either, pass `confineTo` (a check ahead of the write is `AtomicFile.checkConfined`).
 
 ## Symlinked targets and untrusted checkouts
 
@@ -74,17 +104,15 @@ A tool that writes into a repository can be pointed outside it by a symlink comm
 
 The severity is low. The attacker needs a committed symlink and someone running a mutating command in that checkout, where `pnpm install` would already run the checkout's own code. It matters most for agent-driven tools and long-running servers acting on a checkout nobody has reviewed. Pass `{ links: "replace" }` to `AtomicFile.write` there, and confine the path when its parent directories are not trusted either.
 
-The kit's own writers built on `AtomicFile.write` all **follow** links, and none of them takes a `links` option yet:
+The kit's own writers built on `AtomicFile.write` **follow** links by default, and all but one forward `links` and `confineTo`:
 
 | Writer | Package | Links |
 | --- | --- | --- |
-| `PackageJsonFile` writes | `@effected/package-json` | follow |
-| `ConfigFile` writes | `@effected/config-file` | follow |
-| `ManagedSection` writes | `@effected/templates` | follow |
-| `SchemaFile` writes | `@effected/schemastore` | follow |
-| `effected schema build` output | `@effected/engine` | follow |
-
-Passing the option through each writer is a follow-up. Until then, a tool that must not follow links into an untrusted checkout writes through `AtomicFile.write` with `{ links: "replace" }` itself, or confines the path first.
+| `PackageJsonFile` writes | `@effected/package-json` | `links` and `confineTo` options; default follow |
+| `ConfigFile` writes | `@effected/config-file` | `links` and `confineTo` options; default follow |
+| `ManagedSection` writes | `@effected/templates` | `links` and `confineTo` options; default follow |
+| `SchemaFile` writes | `@effected/schemastore` | `links` and `confineTo` options; default follow |
+| `effected schema build` output | `@effected/engine` | follow, no option |
 
 `AtomicDirectory.write` never writes through a symlinked `root`. A link to a directory is renamed aside and removed, so the new tree takes its place and the tree it pointed to is left alone. A dangling link fails with operation `promote` and creates nothing where it points. Symlinked parent directories of `root` are traversed.
 

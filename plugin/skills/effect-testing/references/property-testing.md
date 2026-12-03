@@ -118,7 +118,7 @@ what a probe settled about **this repo's** thirteen migrated property suites:
   (`regexp.ts:836` generates full code points under it, so a negated class
   or `\S` can yield astral characters), and JSON Schema export needs it:
   `isPattern` exports `pattern` only when the flags match `/^[dg]*uy?$/`
-  (`Schema.ts:6949`), so a flag-free regex exports a bare
+  (`Schema.ts:6948`), so a flag-free regex exports a bare
   `{"type":"string"}` while decoding still enforces it. Rewrite
   `/^(?=.*[A-Za-z-])[0-9A-Za-z-]+$/` as `/^[0-9]*[A-Za-z-][0-9A-Za-z-]*$/u`
   (`packages/semver/src/SemVer.ts`, `packages/schema-org/src/NodeRef.ts`). Hostile-unicode input is generated
@@ -138,6 +138,10 @@ what a probe settled about **this repo's** thirteen migrated property suites:
   );
   ```
 
+  **There is no `Arbitrary.tuple`.** `Arbitrary.all` takes an iterable or a
+  record of arbitraries and generates the matching tuple or struct:
+  with `flag = Arbitrary.schema(Schema.Boolean)`, `Arbitrary.all([word, flag])`
+  is the pair and `Arbitrary.all({ name: word, flag })` the record.
   Bias toward known-interesting fragments with `Arbitrary.all` over a
   `Schema.Literals` of fragments plus the random text, then `Arbitrary.map`
   to pick or concatenate (`packages/git/__test__/GitRemote.test.ts`).

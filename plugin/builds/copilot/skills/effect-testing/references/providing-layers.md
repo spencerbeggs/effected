@@ -58,7 +58,7 @@ chosen.
 ## `layer()` memoizes; plain `Effect.provide` does NOT. That asymmetry is the whole decision
 
 The top-level `layer` builds its layer once per group through a `MemoMap` and an
-`Effect.cached` build (`packages/vitest/src/internal/internal.ts:345,390,392`),
+`Effect.cached` build (`packages/vitest/src/internal/internal.ts:347,355,403`),
 keeps the scope open for the group, and closes it in `afterAll`. A per-test
 `.pipe(Effect.provide(L))` carries no memo map and rebuilds per test.
 
@@ -121,7 +121,7 @@ Other `layer(...)` mechanics (surface checked against
 - Nest extra deps with `it.layer(BarLayer)("nested", (it) => { … })` — the
   nested form takes **`concurrent`, `timeout` and `buildPerTest` only** (no
   `memoMap`, no `excludeTestServices`), forks the parent's memo map and
-  inherits the parent's `excludeTestServices` setting (`internal.ts:363-364`).
+  inherits the parent's `excludeTestServices` setting (`internal.ts:372-373`).
 - `layer(L, { excludeTestServices: true })` runs the group **without** the
   `TestClock`/`TestConsole` overrides — the block-wide alternative when every
   test in the group needs the real clock, rather than pulling one wall-clock
@@ -134,13 +134,13 @@ Other `layer(...)` mechanics (surface checked against
 **`layerNoop`'s unstubbed members answer in THREE different ways, and each way
 is a different bug.** Two half-truths circulate about this and both are wrong:
 "every unstubbed member fails typed `NotFound`" and "every unstubbed member
-dies". `makeNoop` (`FileSystem.ts:712`) splits them:
+dies". `makeNoop` (`FileSystem.ts:728`) splits them:
 
 | members | unstubbed behavior | the trap |
 | --- | --- | --- |
-| `readFile`, `readFileString`, `readDirectory`, `stat`, `lstat`, `access`, `open`, `realPath`, `readLink`, `copy*`, `link`, `symlink`, `rename`, `truncate`, `utimes`, `glob`, `write*`, `sink`, `stream`, `watch` | typed `NotFound` failure (`FileSystem.ts:650`) | a package reading `NotFound` as domain-level "absent" treats it as a legitimate answer, so the stub silently supplies **empty fixtures** |
-| `exists` → `false`, `remove` → `Effect.void` | **silent success** (`:733`, `:778`) | not a failure at all — a delete that never happened reports done |
-| `makeDirectory`, `makeTempDirectory{,Scoped}`, `makeTempFile{,Scoped}` | `Effect.die("not implemented")` (`:742`–`:755`) | a **defect**: `Effect.catch` and every typed handler are blind to it |
+| `readFile`, `readFileString`, `readDirectory`, `stat`, `lstat`, `access`, `open`, `realPath`, `readLink`, `copy*`, `link`, `symlink`, `rename`, `truncate`, `utimes`, `glob`, `write*`, `sink`, `stream`, `watch` | typed `NotFound` failure (`FileSystem.ts:666`) | a package reading `NotFound` as domain-level "absent" treats it as a legitimate answer, so the stub silently supplies **empty fixtures** |
+| `exists` → `false`, `remove` → `Effect.void` | **silent success** (`:749`, `:794`) | not a failure at all — a delete that never happened reports done |
+| `makeDirectory`, `makeTempDirectory{,Scoped}`, `makeTempFile{,Scoped}` | `Effect.die("not implemented")` (`:758`–`:771`) | a **defect**: `Effect.catch` and every typed handler are blind to it |
 
 The consequence the third row buys you: production code that defensively
 absorbs a filesystem failure —
@@ -159,8 +159,8 @@ honestly — a directory really is created, a removal really removes — so
 misbehaviour is injected as a **fault handler**, not as a stub body. The rule
 has no carve-out: a `FileSystem` double is `@effected/memfs`, never
 `FileSystem.layerNoop`. Same tier:
-**`readFileString` strips a leading BOM** (`FileSystem.ts:583` decodes
-`impl.readFile` through `TextDecoder` at `:586`, default `ignoreBOM: false`)
+**`readFileString` strips a leading BOM** (`FileSystem.ts:599` decodes
+`impl.readFile` through `TextDecoder` at `:602`, default `ignoreBOM: false`)
 → [false-greens.md](./false-greens.md).
 
 **A `FileSystem` double is `@effected/memfs` — never a `layerNoop` stub, and
@@ -253,7 +253,7 @@ For "behaves like the real service except this one method fails on demand",
 `layerNoop` is the wrong tool (it stubs everything) and there is still no
 `FileSystem.layerWith` / `Layer.mapService` in the vendored source (no `export const mapService` in `Layer.ts`). The house recipe is
 `Layer.effect` + spread the base + `Layer.provide(base)` — with
-`Layer.updateService` (`Layer.ts:2109`) as the shorter form when the subject is
-itself a layer, and `Layer.mock` (`Layer.ts:2354`) for partial stubs that die
+`Layer.updateService` (`Layer.ts:2133`) as the shorter form when the subject is
+itself a layer, and `Layer.mock` (`Layer.ts:2378`) for partial stubs that die
 loudly. Full scaffold and the three ways to get the spread wrong →
 **[fault-injection.md](./fault-injection.md)**.

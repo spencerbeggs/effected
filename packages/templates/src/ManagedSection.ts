@@ -12,17 +12,21 @@ import type { CheckOutcome, SyncOutcome } from "./SectionOutcome.js";
  * written.
  *
  * @remarks
- * The underlying `PlatformError` is preserved structurally in `cause` rather
- * than stringified. `operation` is what a bare platform error cannot tell a
- * caller: these operations are read-modify-write, so "it failed" is ambiguous
- * about whether the document was even seen.
+ * The underlying failure is preserved structurally in `cause` rather than
+ * stringified: `@effected/files`' `AtomicFileReadError` for a read and
+ * `AtomicFileWriteError` for a write, whose own `operation` names the step
+ * inside it (`"decode"`, `"open"`, `"rename"`, `"confine"`, …) and whose own
+ * `cause` is the `PlatformError`. `operation` here is what a bare platform
+ * error cannot tell a caller: these operations are read-modify-write, so "it
+ * failed" is ambiguous about whether the document was even seen.
  *
  * A **missing** file is not an error — it reads as a document with no
  * sections, and a sync creates it.
  *
  * A file that is not valid UTF-8 fails the read (`operation: "read"`), its
- * `cause` a `PlatformError` whose reason is tagged `InvalidData`, and nothing
- * is written. Decoding is strict so that every byte outside a managed span
+ * `cause` an `AtomicFileReadError` with `operation: "decode"` over a
+ * `PlatformError` whose reason is tagged `InvalidData`, and nothing is
+ * written. Decoding is strict so that every byte outside a managed span
  * survives a sync: a lenient decode would turn invalid bytes into `U+FFFD`
  * and the rewrite would put that on disk in their place. A leading UTF-8 byte
  * order mark is kept. A UTF-16 file is not valid UTF-8 and fails the same way.
@@ -34,7 +38,7 @@ export class SectionFileError extends Schema.TaggedError<SectionFileError>()("Se
 	path: Schema.String,
 	/** Which half of the read-modify-write failed. */
 	operation: Schema.Literals(["read", "write"]),
-	/** The underlying failure, preserved structurally. */
+	/** The underlying failure, preserved structurally: an `AtomicFileReadError` or `AtomicFileWriteError`. */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
@@ -126,8 +130,9 @@ export interface ManagedSectionOptions {
 	 *
 	 * @remarks
 	 * A symbolic link at the file, or at any directory between the root and
-	 * the file, refuses the write with the `PermissionDenied` `PlatformError`
-	 * `AtomicFile.write` fails with, carried as the write
+	 * the file, refuses the write with the `AtomicFileWriteError`
+	 * `AtomicFile.write` fails with (`operation: "confine"`, its own `cause` a
+	 * `PermissionDenied` `PlatformError`), carried as the write
 	 * {@link SectionFileError}'s `cause`. Under `confineTo`, an unset `links`
 	 * refuses a link at the file, `"replace"` replaces it, and `"follow"` is a
 	 * defect. The read before the write is not confined: a sync of a linked
@@ -164,8 +169,8 @@ const make = (
 				Effect.provideService(FileSystem.FileSystem, fs),
 				Effect.provideService(Path.Path, path),
 				Effect.map((read) => read.text),
-				Effect.catchTag("PlatformError", (error) =>
-					notFound(error)
+				Effect.catchTag("AtomicFileReadError", (error) =>
+					notFound(error.cause)
 						? Effect.succeed("")
 						: Effect.fail(new SectionFileError({ path: file, operation: "read", cause: error })),
 				),
@@ -183,7 +188,7 @@ const make = (
 			}).pipe(
 				Effect.provideService(FileSystem.FileSystem, fs),
 				Effect.provideService(Path.Path, path),
-				Effect.catchTag("PlatformError", (error) =>
+				Effect.catchTag("AtomicFileWriteError", (error) =>
 					Effect.fail(new SectionFileError({ path: file, operation: "write", cause: error })),
 				),
 			);

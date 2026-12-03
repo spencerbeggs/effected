@@ -33,7 +33,8 @@ subprocess with a hard timeout); a stray `process.exitCode` failing the vitest
 **both sides** of a comparison; an `Effect.timeout` guard inert under
 `it.effect` until `TestClock.adjust` passes it, and losing to vitest's default
 under a real clock at 5 s or more; a forked fiber's failure never observed
-unless joined; a spawner double that cannot see the processes git starts itself.
+unless joined; a spawner double that cannot see the processes git starts itself;
+a hand-built stream handed to Node's `Console` that writes nothing.
 
 **Test the sync facade over the same fixture as the Effect form.** A `*Sync`
 function or a `parseResult` beside an `Effect` one is a separate code path, and
@@ -110,6 +111,7 @@ that collects nothing exits **1** while printing a summary line that says
 | the same, plus `--coverage` | `143/143 passed`, then `Coverage thresholds skipped: partial run` | 0 | neither — the reporter skips global thresholds on a subset run |
 | any filter matching nothing | `0/0 passed` | 1 | the **Tests line** |
 | a test file that throws at load time | `✗ test suite failed to load`, naming the file and the throw | 1 | neither |
+| a `globalSetup` pre-build that fails (another package's half-made edit fails its typecheck) | `0 tests collected`, with the build error above it | 1 | the **summary**: nothing ran, so nothing about your change is known |
 
 **So read BOTH, and treat disagreement as the alarm.** The Tests line lies on
 every zero-match run; a reporter that enforced global coverage thresholds on a
@@ -307,15 +309,15 @@ read" passes against a code path that was only *described*, never run.
 
 **Not one way — and two blanket statements circulate, and both are wrong**:
 "every unstubbed member fails typed `NotFound`" and "every unstubbed member
-dies". `layerNoop` at `FileSystem.ts:848` is
-`Layer.succeed(FileSystem)(makeNoop(fileSystem))`, and `makeNoop` (`:712`)
+dies". `layerNoop` at `FileSystem.ts:864` is
+`Layer.succeed(FileSystem)(makeNoop(fileSystem))`, and `makeNoop` (`:728`)
 splits its members:
 
 | members | behavior | absorbable by `Effect.catch`? |
 | --- | --- | --- |
 | `readFile`, `readFileString`, `readDirectory`, `stat`, `lstat`, `access`, `open`, `realPath`, `readLink`, `copy*`, `link`, `symlink`, `rename`, `truncate`, `utimes`, `glob`, `write*`, `sink`, `stream`, `watch` | typed `notFound(<method>, path)` — a `PlatformError` | **yes** |
-| `exists` → `false` (`:733`), `remove` → `Effect.void` (`:778`) | silent success | n/a — never fails |
-| `makeDirectory`, `makeTempDirectory{,Scoped}`, `makeTempFile{,Scoped}` (`:742`–`:755`) | `Effect.die("not implemented")` — a **defect** | **no** |
+| `exists` → `false` (`:749`), `remove` → `Effect.void` (`:794`) | silent success | n/a — never fails |
+| `makeDirectory`, `makeTempDirectory{,Scoped}`, `makeTempFile{,Scoped}` (`:758`–`:771`) | `Effect.die("not implemented")` — a **defect** | **no** |
 
 Three distinct false greens, one per row:
 
@@ -349,7 +351,7 @@ and `MemoryFileSystem.die(defect)` for row three. A `FileSystem` double is `@eff
 
 Companion fact, same tier: **`FileSystem.readFileString` strips a leading BOM.**
 It is `impl.readFile(path)` piped through `new TextDecoder(encoding).decode(_)`
-(`FileSystem.ts:583-594`, the decode itself at `:586`), and `TextDecoder`
+(`FileSystem.ts:599-610`, the decode itself at `:602`), and `TextDecoder`
 defaults to `ignoreBOM: false`,
 which consumes the mark. "Read the file as a string" therefore looks lossless
 and is not. A round-trip test that reads with `readFileString` and writes back
@@ -511,7 +513,7 @@ under `Effect.runPromise`, the program prints only the control line on stdout
 and nothing on stderr. `References.UnhandledLogLevel` does not change this:
 core reads it only where a caller opts in with `log: "Unhandled"` on
 `Effect.ignore`/`ignoreCause` and their `Stream`/`Channel` twins
-(`internal/effect.ts:3485`), and inside `CircuitBreaker`. A test whose only assertions live in
+(`internal/effect.ts:3569`), and inside `CircuitBreaker`. A test whose only assertions live in
 code paths that never observe a forked child's outcome is exercising nothing
 about that child. Join it, or route its `Exit` into a `Deferred` the test
 explicitly awaits — never assume a green run means every fiber it started
@@ -562,20 +564,20 @@ is the block-wide equivalent.
 Three sharp edges, all clock-adjacent:
 
 - **`PubSub.takeAll` suspends on an empty subscription.** Its return type is
-  `Effect<NonEmptyArray<A>>` (`PubSub.ts:1376`) — that *is*
+  `Effect<NonEmptyArray<A>>` (`PubSub.ts:1398`) — that *is*
   the proof. Under the virtual clock it hangs to the vitest timeout. Use
-  `PubSub.takeUpTo(sub, n)` (`PubSub.ts:1466`), which returns what is there.
-- **`PubSub.subscribe` requires a `Scope`** (`PubSub.ts:1259`) and there is no
+  `PubSub.takeUpTo(sub, n)` (`PubSub.ts:1488`), which returns what is there.
+- **`PubSub.subscribe` requires a `Scope`** (`PubSub.ts:1281`) and there is no
   `it.scoped` — but you do **not** need one. `it.effect` already runs its body
   through `Effect.scoped`:
   `makeTester<Scope.Scope>(flow(Effect.scoped, Effect.provide(TestEnv)), it)`
-  (`@effect/vitest` `internal/internal.ts:490`), and its type is
+  (`@effect/vitest` `internal/internal.ts:513`), and its type is
   `Tester<R | Scope.Scope>` (`index.ts:140`), so a `Scope` requirement is
   satisfied by the runner. An explicit `Effect.scoped` in the pipeline is
   harmless — it just closes the scope earlier, before the test ends — but it is
   belt-and-braces, not a requirement.
-- **`Effect.fork` does not exist** — it is `forkChild` (`Effect.ts:9289`) /
-  `forkIn` (`:9360`) / `forkScoped` (`:9431`) / `forkDetach` (`:9489`). And
+- **`Effect.fork` does not exist** — it is `forkChild` (`Effect.ts:9298`) /
+  `forkIn` (`:9369`) / `forkScoped` (`:9440`) / `forkDetach` (`:9498`). And
   `Stream.fromQueue` takes a `Queue.Dequeue`
   (`Stream.ts:1239`), so it rejects a `Subscription`.
 
@@ -1039,3 +1041,18 @@ in (exact for a member's own spawn, derived from the trace for a child), and
 `Effect.exit(effect)` when the effect may fail, or its spawns are lost with the
 failure. Pair the assertion with an unwrapped control call that shows the
 property is absent there, so a recorder that saw nothing cannot pass.
+
+## A stream double handed to `Console` swallows every write
+
+Node's `Console` checks its stream before it writes. A plain object with a
+`write` method is not enough: `Console` also calls `listenerCount`, `once` and
+`removeListener` on it, and when one is missing it catches the `TypeError`
+itself and writes nothing. A test that builds `new Console(double)` and
+asserts "nothing was written" passes because nothing could be. Give the double
+those three members (or use a real `Writable`), and pair the "nothing written"
+assertion with a control that writes through the same `Console` and sees the
+text arrive.
+
+The same `Console` reads its write callback's first argument as an error
+unless it is exactly `null`: a sink that calls `callback()` with no argument
+reports a failed write on every line. Call `callback(null)`.

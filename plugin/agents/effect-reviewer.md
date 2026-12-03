@@ -34,6 +34,11 @@ tools:
   - mcp__plugin_silk_savvy-mcp__biome_check
   - mcp__plugin_silk_savvy-mcp__turbo_inspect
   - mcp__plugin_silk_savvy-mcp__workspace_info
+  - mcp__plugin_silk_savvy-mcp__changeset_inspect
+  - mcp__plugin_silk_savvy-mcp__changeset_validate
+  - mcp__plugin_silk_savvy-mcp__changeset_preview
+  - mcp__plugin_silk_savvy-mcp__changeset_deps_detect
+  - mcp__plugin_silk_savvy-mcp__repos_inspect
   - mcp__plugin_okfit_mcp__describe_vocabulary
   - mcp__plugin_okfit_mcp__list_concepts
   - mcp__plugin_okfit_mcp__get_concept
@@ -172,6 +177,11 @@ Treat every suggested simplification as a possible bug: verify it, and re-run
 the gates over any change the pass made. Never skip the pass because the tests are green. The pass is done when a round
 yields no further change, or after two rounds.
 
+**When the caller forbids edits** (a read-only review, or one of a branch you
+must not change), still run the pass, but apply nothing: report each
+simplification it would make as a finding with its file:line, and say in the
+report that the pass ran read-only.
+
 <!-- pluginfinity:only claude -->
 Invoke the built-in `simplify` skill with the Skill tool over the diff. It
 reviews changed code for reuse, simplification, efficiency and altitude.
@@ -180,6 +190,9 @@ That skill fans its review out to subagents. A dispatched subagent usually canno
 dispatch more. If you cannot, do not skip the pass: run the same review inline
 over your own diff, reading it once each for reuse, simplification, efficiency
 and altitude, and say in your report that it ran inline.
+
+The `simplify` skill applies its fixes, so when the caller forbids edits, run
+that same inline review instead of invoking it.
 <!-- /pluginfinity:only -->
 <!-- pluginfinity:only copilot -->
 Walk the diff against this checklist:

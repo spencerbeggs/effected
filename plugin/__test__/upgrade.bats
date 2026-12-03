@@ -172,6 +172,28 @@ _applicable() {
 	[ "${#output}" -lt 5000 ]
 }
 
+@test "detect: an entry's exclude drops hits under its paths, and --check validates it" {
+	mkdir -p "$PROJECT/__test__" "$PROJECT/docs"
+	printf 'const y = Crypto.hash\n' >"$PROJECT/__test__/hash.test.ts"
+	printf 'Crypto.hash in prose\n' >"$PROJECT/docs/guide.md"
+	git -C "$PROJECT" add -A
+	git -C "$PROJECT" -c user.email=t@t -c user.name=t commit -qm noise
+	_entry "$LEDGER_FIX" 0001 breaking typed effect 4.1.0 'Crypto\\.'
+	printf -- '---\nid: "0001"\ntitle: Entry 0001\nkind: breaking\nshows: typed\napplies:\n  "effect": ">=4.1.0"\ndetect: ["Crypto\\\\."]\nexclude: ["**/__test__/**", "*.md"]\n---\n\nBody.\n' >"$LEDGER_FIX/0001-entry.md"
+	_applicable
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"src/hash.ts:2:const x = Crypto.hash"* ]]
+	[[ "$output" != *"__test__/hash.test.ts"* ]]
+	[[ "$output" != *"docs/guide.md"* ]]
+	run node "$SCRIPTS/applicable.mjs" --check --ledger "$LEDGER_FIX"
+	[ "$status" -eq 0 ]
+	printf -- '---\nid: "0002"\ntitle: Entry 0002\nkind: adopt\nshows: none\napplies:\n  "effect": ">=4.1.0"\nexclude: [":(glob)x"]\n---\n\nBody.\n' >"$LEDGER_FIX/0002-entry.md"
+	run node "$SCRIPTS/applicable.mjs" --check --ledger "$LEDGER_FIX"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"must be a non-empty path pattern"* ]]
+	[[ "$output" == *"exclude needs a detect pattern"* ]]
+}
+
 @test "--check accepts a valid ledger" {
 	_entry "$LEDGER_FIX" 0001 breaking typed effect 4.1.0 'x'
 	run node "$SCRIPTS/applicable.mjs" --check --ledger "$LEDGER_FIX"

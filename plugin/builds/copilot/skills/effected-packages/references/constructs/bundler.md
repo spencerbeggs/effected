@@ -22,8 +22,8 @@
 | `ActionWorker` | Class | A worker written as a table, `[action.entries.workers.<name>]`, for a worker that needs more than its source. | a worker bundle as its own table, source and a per-worker import check opt-out |
 | `ActionYml` | Class | A decoded `action.yml`, per GitHub's metadata syntax for actions. | parse and decode action.yml metadata, github action manifest shape |
 | `ActionYmlBranding` | Class | An action's Marketplace branding. | marketplace icon and color of an action |
-| `ActionYmlBrandingColor` | Variable + TypeAlias | The decoded type of `(ActionYmlBrandingColor:variable)`. | allowed marketplace branding colors for an action |
-| `ActionYmlBrandingIcon` | Variable + TypeAlias | The decoded type of `(ActionYmlBrandingIcon:variable)`. | allowed feather icon names for action branding |
+| `ActionYmlBrandingColor` | Variable + TypeAlias | The colors GitHub accepts as an action's branding color. | allowed marketplace branding colors for an action |
+| `ActionYmlBrandingIcon` | Variable + TypeAlias | The Feather icons GitHub accepts as an action's branding icon. | allowed feather icon names for action branding |
 | `ActionYmlInput` | Class | One input an action declares. | declare one workflow input, its default and deprecation message |
 | `ActionYmlOutput` | Class | One output an action declares. | declare one output an action sets |
 | `ActionYmlPathError` | Class | A `runs` path in `action.yml` names no file in the local action directory. | a runs path in action.yml names no file in the local copy |
@@ -33,13 +33,13 @@
 | `BuildCollectorTag` | Class | | service tag to provide or read the running build's event collector |
 | `BuildEmittedManifestOptions` | Interface | | |
 | `BuildFailed` | Class | An entry of an action failed to bundle or does not load. | an action entry failed to bundle or does not load |
-| `BuildFormat` | Variable + TypeAlias | The decoded type of `(BuildFormat:variable)`. | output module format choices, esm or cjs, for a build |
+| `BuildFormat` | Variable + TypeAlias | A module format the build can emit. | output module format choices, esm or cjs, for a build |
 | `BuildFormatOption` | TypeAlias | An output module format the build can emit. | |
 | `BuildGroupSpec` | Interface | A prod/dev group to build: its folder id and the resolved package name its manifest carries. | |
 | `BuildIssues` | Interface | The aggregated build-issues artifact written to `dist/<target>/issues.json`. | |
 | `BuildIssuesSchema` | Variable | The schema of a `BuildIssues` artifact, for reading `dist/<target>/issues.json` back. | read issues.json back, decode a build's aggregated diagnostics |
 | `BuildJournal` | Class | The per-build journal: one line per finished build, scoped by package name. | append one jsonl line per finished build, per-package build history |
-| `BuildPlatform` | Variable + TypeAlias | The decoded type of `(BuildPlatform:variable)`. | target runtime choices, node, browser or neutral |
+| `BuildPlatform` | Variable + TypeAlias | The platform a JS pass targets. | target runtime choices, node, browser or neutral |
 | `BuildPlatformOption` | TypeAlias | Bundling platform for the JS pass. Defaults to "node". Use "browser" for web runtime partitions. | |
 | `BuildReport` | Class | | per-package report of every target group, pass and emitted file |
 | `BuildResult` | Class | How a whole action bundle went. | whether an action bundle succeeded, per-entry outcomes and duration |
@@ -60,7 +60,7 @@
 | `BundlerBuildResult` | Class | A finished build. | finished build's outcome, its report and issues artifact |
 | `BundlerError` | Class | A build ended before it finished. | build stopped early, names the failed phase and carries the collected report |
 | `BundlerPackageJson` | Interface | The `package.json` fields the build reads. Any other field reaches the emitted manifest untouched. | |
-| `BundlerPhase` | Variable + TypeAlias | The decoded type of `(BundlerPhase:variable)`. | which stage a build failed in, for reporting a failure |
+| `BundlerPhase` | Variable + TypeAlias | The part of a build a `BundlerError` failed in. | which stage a build failed in, for reporting a failure |
 | `BundlerSeams` | Interface | The orchestrator's side effects, each replaceable so a test can run it without tsdown, API Extractor or a compiler. Every member defaults to the real implementation. | |
 | `CheckFailed` | Class | Check mode found the committed build differs from a fresh one. | action check found committed build differs, drift list, ci check failure |
 | `CheckUnavailable` | Class | Check mode needs somewhere persisted to compare against, and there is none. | action check refused, nothing persisted to compare against |

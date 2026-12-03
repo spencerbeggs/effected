@@ -5,6 +5,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Exit, Fiber, FileSystem, Latch, Path, PlatformError, Random } from "effect";
+import type { AtomicFileWriteError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const DIR = "/work";
@@ -76,7 +77,7 @@ describe("AtomicFile.write", () => {
 	it.effect("a failed rename leaves the old file intact and removes the temp", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new"));
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.text(TARGET), "old");
 			assert.deepStrictEqual(yield* temps, []);
@@ -93,7 +94,7 @@ describe("AtomicFile.write", () => {
 	it.effect("a failed write leaves the old file intact and removes the temp", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new"));
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.text(TARGET), "old");
 			assert.deepStrictEqual(yield* temps, []);
@@ -187,7 +188,7 @@ describe("AtomicFile.write", () => {
 	it.effect("a chain of links too long to follow fails with the filesystem's error", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write("/work/l0", "new"));
-			assert.strictEqual(error.reason._tag, "BadResource");
+			assert.strictEqual(error.cause.reason._tag, "BadResource");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.isFalse(volume.has("/work/missing"));
 			assert.deepStrictEqual(yield* temps, []);
@@ -197,7 +198,7 @@ describe("AtomicFile.write", () => {
 	it.effect("a cycle of links fails with what realPath reports", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write("/work/a", "new"));
-			assert.notStrictEqual(error.reason._tag, "NotFound");
+			assert.notStrictEqual(error.cause.reason._tag, "NotFound");
 			assert.deepStrictEqual(yield* temps, []);
 		}).pipe(
 			Effect.provide(
@@ -212,7 +213,7 @@ describe("AtomicFile.write", () => {
 	it.effect("a realPath failure other than NotFound propagates", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new"));
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.text(TARGET), "old");
 		}).pipe(
@@ -228,7 +229,7 @@ describe("AtomicFile.write", () => {
 	it.effect("a stat failure other than NotFound propagates and nothing is written", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new"));
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.text(TARGET), "old");
 			assert.deepStrictEqual(yield* temps, []);
@@ -406,7 +407,7 @@ describe("AtomicFile.write", () => {
 			const taken = `${DIR}/.effected-${suffix.toString(36)}.tmp`;
 			yield* Effect.gen(function* () {
 				const error = yield* Effect.flip(AtomicFile.write(TARGET, "new").pipe(Random.withSeed("collide")));
-				assert.strictEqual(error.reason._tag, "AlreadyExists");
+				assert.strictEqual(error.cause.reason._tag, "AlreadyExists");
 				const volume = yield* MemoryFileSystem.Volume;
 				assert.strictEqual(volume.text(TARGET), "old");
 				assert.strictEqual(volume.text(taken), "the other writer's");
@@ -458,7 +459,7 @@ describe("AtomicFile.write", () => {
 	it.effect("a dangling link into an absent directory fails and creates nothing", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new"));
-			assert.strictEqual(error.reason._tag, "NotFound");
+			assert.strictEqual(error.cause.reason._tag, "NotFound");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.readLink(TARGET), "absent/landing.txt");
 			assert.isFalse(volume.has("/work/absent"));
@@ -500,8 +501,8 @@ describe("AtomicFile.write", () => {
 	it.effect("a dangling link's write failure surfaces as the error", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new"));
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
-			assert.strictEqual(error.reason.method, "writeFile");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason.method, "writeFile");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.isFalse(volume.has("/work/made.txt"));
 			assert.strictEqual(volume.readLink(TARGET), "made.txt");
@@ -521,8 +522,8 @@ describe("AtomicFile.write", () => {
 	it.effect("a target the caller may not write is refused before any temp is created", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new"));
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
-			assert.strictEqual(error.reason.method, "access");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason.method, "access");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.text(TARGET), "old");
 			const fs = yield* FileSystem.FileSystem;
@@ -568,7 +569,8 @@ describe("AtomicFile.write", () => {
 	it.effect("a target that is a directory fails and removes the temp", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write("/work/dir", "new"));
-			assert.strictEqual(error._tag, "PlatformError");
+			assert.strictEqual(error._tag, "AtomicFileWriteError");
+			assert.strictEqual(error.operation, "rename");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.isTrue(volume.isDirectory("/work/dir"));
 			assert.strictEqual(volume.text("/work/dir/inner.txt"), "keep");
@@ -579,7 +581,8 @@ describe("AtomicFile.write", () => {
 	it.effect("an absent parent directory fails and is not created", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write("/work/absent/config.json", "new"));
-			assert.strictEqual(error.reason._tag, "NotFound");
+			assert.strictEqual(error.operation, "open");
+			assert.strictEqual(error.cause.reason._tag, "NotFound");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.isFalse(volume.has("/work/absent"));
 		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath({ [DIR]: MemoryFileSystem.directory() }))),
@@ -759,8 +762,8 @@ describe("AtomicFile.write links option", () => {
 	it.effect('links: "replace": a regular file the caller may not write is still refused', () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new", { links: "replace" }));
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
-			assert.strictEqual(error.reason.method, "access");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason.method, "access");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.text(TARGET), "old");
 			assert.deepStrictEqual(yield* temps, []);
@@ -833,7 +836,7 @@ describe("AtomicFile.write links option", () => {
 	it.effect('links: "replace": a failed rename keeps the link and its destination and removes the temp', () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new", { links: "replace" }));
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.readLink(TARGET), OUTSIDE);
 			assert.strictEqual(volume.text(OUTSIDE), "outside");
@@ -851,8 +854,8 @@ describe("AtomicFile.write links option", () => {
 	it.effect('links: "replace": an lstat failure other than NotFound propagates and nothing is written', () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new", { links: "replace" }));
-			assert.strictEqual(error.reason._tag, "PermissionDenied");
-			assert.strictEqual(error.reason.method, "lstat");
+			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
+			assert.strictEqual(error.cause.reason.method, "lstat");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.text(TARGET), "old");
 			assert.deepStrictEqual(yield* temps, []);
@@ -933,12 +936,14 @@ describe("AtomicFile.write confineTo option", () => {
 			return (volume.readDirectory(dir) ?? []).filter((name) => name.startsWith(".effected-"));
 		});
 
-	/** Asserts a confinement refusal: PermissionDenied from AtomicFile itself. */
-	const assertRefused = (error: PlatformError.PlatformError) => {
-		assert.strictEqual(error.reason._tag, "PermissionDenied");
-		if (error.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
-		assert.strictEqual(error.reason.module, "AtomicFile");
-		assert.strictEqual(error.reason.method, "write");
+	/** Asserts a confinement refusal: the confine step, its cause PermissionDenied from AtomicFile itself. */
+	const assertRefused = (error: AtomicFileWriteError) => {
+		assert.strictEqual(error._tag, "AtomicFileWriteError");
+		assert.strictEqual(error.operation, "confine");
+		assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
+		if (error.cause.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
+		assert.strictEqual(error.cause.reason.module, "AtomicFile");
+		assert.strictEqual(error.cause.reason.method, "write");
 	};
 
 	/** Once the temp has been opened (after planning), runs `swap` against the unfaulted filesystem. */
@@ -1197,7 +1202,7 @@ describe("AtomicFile.write confineTo option", () => {
 	it.effect("an absent parent below the root fails NotFound and is not created", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.write("/root/missing/config.json", "new", { confineTo: ROOT }));
-			assert.strictEqual(error.reason._tag, "NotFound");
+			assert.strictEqual(error.cause.reason._tag, "NotFound");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.isFalse(volume.has("/root/missing"));
 		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath({ [ROOT]: MemoryFileSystem.directory() }))),
@@ -1255,10 +1260,10 @@ describe("AtomicFile.checkConfined", () => {
 				assert.strictEqual(verdict.path, path);
 				assert.strictEqual(verdict.root, ROOT);
 				const error = yield* Effect.flip(AtomicFile.write(target, "new", { confineTo: ROOT }));
-				if (error.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
-				assert.strictEqual(error.reason._tag, "PermissionDenied");
-				assert.strictEqual(error.reason.module, "AtomicFile");
-				assert.strictEqual(error.reason.description, verdict.description);
+				if (error.cause.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
+				assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
+				assert.strictEqual(error.cause.reason.module, "AtomicFile");
+				assert.strictEqual(error.cause.reason.description, verdict.description);
 				const volume = yield* MemoryFileSystem.Volume;
 				assert.strictEqual(volume.text(ESCAPE), "secret");
 				assert.strictEqual(volume.text("/root/inner/real.json"), "inner");
@@ -1430,7 +1435,7 @@ describe("AtomicFile.checkConfined", () => {
 			const check = yield* Effect.flip(AtomicFile.checkConfined("/root/missing/config.json", { confineTo: ROOT }));
 			const write = yield* Effect.flip(AtomicFile.write("/root/missing/config.json", "new", { confineTo: ROOT }));
 			assert.strictEqual(check.reason._tag, "NotFound");
-			assert.strictEqual(write.reason._tag, "NotFound");
+			assert.strictEqual(write.cause.reason._tag, "NotFound");
 			assert.deepStrictEqual(volume.snapshot(), before);
 		}).pipe(Effect.provide(layer)),
 	);

@@ -103,6 +103,26 @@ const EXPANSION_SQUOTE = 11;
  * (`"${x:-'\x24(cmd)'}"` runs nothing).
  */
 const EXPANSION_ANSIC = 12;
+/**
+ * A `case` command inside command text, from its `case` word to its `esac`:
+ * command text whose `F_CASE` state says where in the command the scan is,
+ * so a pattern's `)` closes no frame. Opened only by a `case` word at a
+ * command start (`commandStart`); a `case` the scan misses closes the body
+ * early, which over-reports the text after it as commands, never hides it.
+ */
+const CASE = 13;
+
+// The states of a `CASE` frame, in its `F_CASE` field.
+/** Before the subject word. */
+const CS_SUBJECT = 0;
+/** In the subject word. */
+const CS_WORD = 1;
+/** After the subject word, where `in` must come; anything else is no case. */
+const CS_AFTER = 2;
+/** Where a clause's patterns are read: `(`, `|` and `)` are pattern syntax. */
+const CS_PATTERN = 3;
+/** A clause's commands, ended by `;;`, `;&` or `;;&`. */
+const CS_BODY = 4;
 
 // The fields of one frame on `scanNested`'s stack, `FRAME` int32s apart.
 /** The frame's kind. */
@@ -126,7 +146,9 @@ const F_QUOTED = 5;
  * every other frame.
  */
 const F_LITERAL = 6;
-const FRAME = 7;
+/** For a `CASE` frame, its `CS_*` state; -1 for every other frame. */
+const F_CASE = 7;
+const FRAME = 8;
 
 // The fields of one recorded substitution in `scanNested`'s `entries`,
 // `ENTRY` int32s apart.
@@ -319,6 +341,65 @@ const isNameStart = (c: string | undefined): boolean =>
 
 const isNameChar = (c: string | undefined): boolean => isNameStart(c) || (c !== undefined && c >= "0" && c <= "9");
 
+/** Whether `c` is a blank or a newline. */
+const isBlank = (c: string | undefined): boolean => c === " " || c === "\t" || c === "\n";
+
+/**
+ * Whether the word at `i` is exactly `word`: those characters, then nothing
+ * that continues a word.
+ */
+const wordAt = (source: string, i: number, limit: number, word: string): boolean => {
+	if (i + word.length > limit || !source.startsWith(word, i)) return false;
+	const after = source[i + word.length];
+	return (
+		i + word.length === limit ||
+		isBlank(after) ||
+		after === ";" ||
+		after === "&" ||
+		after === "|" ||
+		after === ")" ||
+		after === "<" ||
+		after === ">"
+	);
+};
+
+/** The reserved words after which a word is in command position. */
+const KEEPS_COMMAND_POSITION: ReadonlySet<string> = new Set([
+	"then",
+	"do",
+	"else",
+	"elif",
+	"if",
+	"while",
+	"until",
+	"{",
+	"!",
+	"time",
+]);
+
+/**
+ * Whether the word at `i` is at a command start, for a `case` or `esac`: at
+ * the frame's start, after a control operator or parenthesis, or after a
+ * reserved word that keeps command position. Bounded by the blanks before
+ * it and one short word, so a run of them stays linear.
+ */
+const commandStart = (source: string, i: number, bodyStart: number): boolean => {
+	let at = i;
+	while (at > bodyStart && (source[at - 1] === " " || source[at - 1] === "\t")) at -= 1;
+	if (at === bodyStart) return true;
+	const prev = source[at - 1];
+	// `>&`, `<&` and `>|` are redirection operators: the word after one is
+	// its target, never a command start.
+	if ((prev === "&" || prev === "|") && (source[at - 2] === ">" || source[at - 2] === "<")) return false;
+	if (prev === "\n" || prev === ";" || prev === "&" || prev === "|" || prev === "(" || prev === ")") return true;
+	// Anything else must end a word before a blank: `{case` is one word.
+	if (at === i) return false;
+	let from = at;
+	while (from > bodyStart && at - from < 5 && !isBlank(source[from - 1]) && source[from - 1] !== ";") from -= 1;
+	if (from > bodyStart && !isBlank(source[from - 1]) && source[from - 1] !== ";") return false;
+	return KEEPS_COMMAND_POSITION.has(source.slice(from, at));
+};
+
 /**
  * Whether `i` starts a word of command text: the comment rule's word start. A
  * backslash-newline before `i` is not there as far as bash is concerned, so
@@ -378,8 +459,10 @@ const spare = (buffer: Int32Array, count: number, fields: number): Int32Array | 
  * pair only in command position; this scanner does not track command
  * position, so it reads one at every word start. That only ever stops a `<<`
  * from opening a heredoc, which over-reports the lines after it, never hides
- * them. A `case` pattern's `)` inside a body closes it early; that is a known
- * limit of skipping rather than parsing.
+ * them. A `case` whose `case` word sits at a command start (`commandStart`)
+ * is a `CASE` frame, so its patterns' `)` closes nothing; one the scan does
+ * not recognize closes the body at that `)`, which over-reports the text
+ * after it.
  *
  * `inDoubleQuotes` says whether the root opener sat inside double quotes or a
  * heredoc body, which only an expansion root (`${`, arithmetic) can.
@@ -415,6 +498,7 @@ export const scanNested = (
 		raises: boolean,
 		quotedHere: boolean,
 		literal: number,
+		caseState = -1,
 	): void => {
 		if ((depth + 1) * FRAME > frames.length) {
 			const grown = new Int32Array(frames.length * 2);
@@ -429,6 +513,7 @@ export const scanNested = (
 		frames[base + F_COUNTED] = raises ? 1 : 0;
 		frames[base + F_QUOTED] = quotedHere ? 1 : 0;
 		frames[base + F_LITERAL] = literal;
+		frames[base + F_CASE] = caseState;
 		depth += 1;
 		if (depth > deepest) deepest = depth;
 	};
@@ -755,7 +840,56 @@ export const scanNested = (
 			}
 			continue;
 		}
-		// SUBST or GROUP: shell command text.
+		// SUBST, GROUP or CASE: shell command text.
+		if (top === CASE) {
+			const slot = (depth - 1) * FRAME + F_CASE;
+			const state = frames[slot] as number;
+			const blank = isBlank(c);
+			if (c === ")" && state !== CS_PATTERN) {
+				// Not this frame's to close: bash rejects it, so end the case and
+				// let the frame around it read the `)`.
+				pop(i);
+				continue;
+			}
+			if (state === CS_SUBJECT) {
+				if (!blank) frames[slot] = CS_WORD;
+			} else if (state === CS_WORD) {
+				if (blank) frames[slot] = CS_AFTER;
+			} else if (state === CS_AFTER) {
+				if (!blank) {
+					if (wordAt(source, i, limit, "in") && isBlank(source[i + 2])) {
+						frames[slot] = CS_PATTERN;
+						i += 2;
+					} else pop(i);
+					continue;
+				}
+			} else if (state === CS_PATTERN) {
+				if (c === "(" || c === "|") {
+					i += 1;
+					continue;
+				}
+				if (c === ")") {
+					frames[slot] = CS_BODY;
+					i += 1;
+					continue;
+				}
+				if (wordAt(source, i, limit, "esac") && isCommentStart(source, i, field(depth - 1, F_OPEN))) {
+					i += 4;
+					pop(i);
+					continue;
+				}
+			} else if (c === ";" && (source[i + 1] === ";" || source[i + 1] === "&")) {
+				// `;;`, `;&` or `;;&` (whose `&` the pattern state reads as text):
+				// the next clause's patterns.
+				i += 2;
+				frames[slot] = CS_PATTERN;
+				continue;
+			} else if (wordAt(source, i, limit, "esac") && commandStart(source, i, field(depth - 1, F_OPEN))) {
+				i += 4;
+				pop(i);
+				continue;
+			}
+		}
 		switch (c) {
 			case ")":
 				i += 1;
@@ -835,7 +969,16 @@ export const scanNested = (
 				}
 				break;
 			default:
-				if (isNameStart(c) && isCommentStart(source, i, field(depth - 1, F_OPEN))) {
+				if (
+					c === "c" &&
+					(top !== CASE || field(depth - 1, F_CASE) === CS_BODY) &&
+					wordAt(source, i, limit, "case") &&
+					isBlank(source[i + 4]) &&
+					commandStart(source, i, field(depth - 1, F_OPEN))
+				) {
+					frame(CASE, i, i + 4, -1, false, false, -1, CS_SUBJECT);
+					i += 4;
+				} else if (isNameStart(c) && isCommentStart(source, i, field(depth - 1, F_OPEN))) {
 					// A word starting `NAME[`: read its subscript as a bracket
 					// span, so a `<<` inside it opens no heredoc. Name characters
 					// are not special here, so skipping the name is safe.

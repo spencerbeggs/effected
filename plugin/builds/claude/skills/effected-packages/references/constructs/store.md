@@ -10,7 +10,7 @@
 | `CacheEntryMeta` | Interface | Metadata for a cache entry, without its stored value. | |
 | `CacheError` | Class | Raised when a cache operation's SQL fails. | handle a cache sql operation failure, get set has invalidate prune failed |
 | `CacheEvent` | Class | A published cache event: the payload plus the instant it occurred. | a published cache lifecycle event with its timestamp |
-| `CacheEventPayload` | Variable + TypeAlias | The decoded form of `(CacheEventPayload:variable)`: a tagged union a subscriber narrows with `switch (payload._tag)`. | cache hit, miss, set, expired, evicted, invalidated, pruned event shapes |
+| `CacheEventPayload` | Variable + TypeAlias | Discriminated union of cache lifecycle events published on `CacheShape.events`. | cache hit, miss, set, expired, evicted, invalidated, pruned event shapes |
 | `CacheHit` | Interface | What `Cache.throughVerbose` returns: the value, and where it came from. | |
 | `CacheOptions` | Interface | Options for the `Cache` layers. | |
 | `CacheRemovalResult` | Interface | Result of a bulk cache-removal operation: how many entries were removed and which keys they were. | |

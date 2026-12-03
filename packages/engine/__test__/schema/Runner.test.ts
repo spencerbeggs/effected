@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { AtomicFileWriteError } from "@effected/files";
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { DriftTolerance } from "@effected/schemastore";
@@ -1257,6 +1258,10 @@ describe("Runner.run catalog slices", () => {
 			const error = yield* Effect.flip(Runner.run(cataloged("a", ["alpha"]), options("build")));
 			assert.strictEqual(error._tag, "SchemaFileWriteError");
 			assert.strictEqual(error._tag === "SchemaFileWriteError" ? error.path : undefined, sliceOf("a"));
+			// As from SchemaFile.write, the cause is AtomicFile's own error naming the step.
+			const cause = error._tag === "SchemaFileWriteError" ? error.cause : undefined;
+			assert.instanceOf(cause, AtomicFileWriteError);
+			assert.strictEqual((cause as AtomicFileWriteError).operation, "rename");
 			assert.strictEqual(yield* fs.readFileString(sliceOf("a")), stale, "the previous slice survives");
 			const leftovers = (yield* fs.readDirectory(DIR)).filter((name) => name.endsWith(".tmp"));
 			assert.deepStrictEqual(leftovers, [], "the temp is removed");

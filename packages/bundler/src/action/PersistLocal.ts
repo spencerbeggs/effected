@@ -1,3 +1,4 @@
+import type { AtomicFileWriteError } from "@effected/files";
 import { AtomicDirectory, AtomicFile } from "@effected/files";
 import { Yaml } from "@effected/yaml";
 import type { PlatformError } from "effect";
@@ -167,7 +168,9 @@ export class PersistLocal {
 				});
 			}
 			const failingAt = (at: string) =>
-				Effect.mapError((cause: PlatformError.PlatformError) => new PersistLocalError({ path: at, cause }));
+				Effect.mapError(
+					(cause: PlatformError.PlatformError | AtomicFileWriteError) => new PersistLocalError({ path: at, cause }),
+				);
 
 			yield* fs.makeDirectory(outputPath, { recursive: true }).pipe(failingAt(outputPath));
 

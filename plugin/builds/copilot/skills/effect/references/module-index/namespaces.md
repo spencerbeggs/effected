@@ -36,5 +36,7 @@ follows from it.
 | `schema` | `Model` (DB-vs-JSON variant models) + `VariantSchema` | one model with per-context variants (insert/update/json) |
 | `socket` | `Socket` + `SocketServer` contracts | raw bidirectional connections |
 | `sql` | the SQL core: `SqlClient`, `Statement`, `Migrator`, models/resolvers | any SQL — drivers live in `@effect/sql-*` (`@effected/store` is the house example). A driver's own client (`SqliteClient.SqliteClient`) extends `SqlClient.Base`, not `SqlClient`, so it is not assignable to the generic service: a migration or helper that needs `SqlClient` yields `SqlClient.SqlClient`, which every driver layer also provides |
+| `testing` | `TestClock`, `TestConsole`, `TestSchema` and the `unstable` `TestTerminal` (scripts terminal input and captures output; `Prompt.run` fails `Terminal.QuitError` when the script runs out) | deterministic time, console and terminal in tests; for driving prompts in a CLI test see [effect-cli-and-mcp](../../../effect-cli-and-mcp/SKILL.md) |
+| `ui` | `unstable` UI library on Effect: `View`, `Component`, `Router`, `Route`, `Query`, `Renderer`, `UiAtom`, `Validation`, `Virtualizer` and more | building a front end on Effect; read its source before relying on any shape |
 | `workflow` | durable workflows: `Workflow`, `Activity`, durable clock/deferred/queue | long-running resumable multi-step operations |
 | `workers` | `Worker`/`WorkerRunner`/`Transferable` for worker threads, and `SharedMemory` (shared typed-array allocation and schemas) | offloading work to browser/Node/Bun workers |

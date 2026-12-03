@@ -72,6 +72,8 @@ export const errnoTag = (code: string | undefined): SystemErrorTag => {
 			return "BadResource";
 		case "EBUSY":
 			return "Busy";
+		case "ENOTEMPTY":
+			return "DirectoryNotEmpty";
 		default:
 			return "Unknown";
 	}

@@ -49,6 +49,8 @@ node "${CLAUDE_SKILL_DIR}/scripts/bump-config-deps.mjs" pnpm-workspace.yaml     
 
 It rewrites every `configDependencies` pin to the latest release as a plain version, drops a legacy `+sha512-…` integrity suffix, and applies the renames the ledger declares, such as a catalog plugin republished under a new name. Exit 2 means the repository has no config dependencies; skip to step 2. Report each `old -> new`. A `0.x` minor on the catalog plugin is where the release's breaking changes come from, so name it.
 
+If every pin is already current, the bump landed before this run, usually as a commit on the default branch. The merge-base then already has the new lockfile, so step 5 would find nothing. Find the commit that last changed `configDependencies` (`git log -n 1 --format=%H -G configDependencies -- pnpm-workspace.yaml`) and pass its parent to step 5 as `--base <sha>^`.
+
 ## Step 2: regenerate the lockfile and install
 
 ```bash

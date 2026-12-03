@@ -2,7 +2,7 @@
 	"name": "@effected/testing",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Private test support for the effected workspace: test depth, corpus sampling and growth measurement. Never published.",
+	"description": "Private test support for the effected workspace: test depth, corpus sampling, growth measurement and real child processes over the package sources. Never published.",
 	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/testing#readme",
 	"bugs": {
 		"url": "https://github.com/spencerbeggs/effected/issues"
@@ -28,6 +28,7 @@
 		"types:check": "tsc --noEmit"
 	},
 	"devDependencies": {
+		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",

@@ -1,5 +1,23 @@
 # Log
 
+## 2026-12-03
+
+* Updated @effected/memfs
+* Updated workspace
+* Updated @effected/files
+* Updated @effected/github
+* Updated @effected/github resource services
+* Updated @effected/kit
+* Updated @effected/mcp-kit
+* Updated @effected/schemastore
+* Updated @effected/shell
+* Updated @effected/templates
+* Updated @effected/testing
+* Updated An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
+* Updated config-file
+* Updated git
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
+
 ## 2026-12-02
 
 * Updated git

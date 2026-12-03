@@ -45,5 +45,5 @@ So a `typeof value === "object"` guard in a config loader classifies every
 user-supplied schema as "not a schema" and reports a config with five schemas as
 declaring none — a false *negative* the loader's own tests cannot see when their
 fixtures are objects too. Use
-`Schema.isSchema` (`Schema.ts:2349`, a `TypeId` brand check), and when a guard
+`Schema.isSchema` (`Schema.ts:2348`, a `TypeId` brand check), and when a guard
 must also accept plain objects, test `isSchema` **first**.

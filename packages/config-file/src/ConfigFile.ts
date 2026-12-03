@@ -66,12 +66,24 @@ export class ConfigFileReadError extends Schema.TaggedError<ConfigFileReadError>
 /**
  * Indicates that a config file could not be written to the filesystem.
  *
+ * @remarks
+ * `cause` is the underlying failure, preserved structurally. A failed write of
+ * the file itself is `@effected/files`' `AtomicFileWriteError`, whose
+ * `operation` names the step that failed (`"open"` for a missing parent
+ * directory, `"access"` for a file the caller may not write, `"confine"` for
+ * a `confineTo` refusal, …) and whose own `cause` is the `PlatformError`. A
+ * failed creation of the parent directory by `save` or `update` is that
+ * `PlatformError` directly.
+ *
  * @public
  */
 export class ConfigFileWriteError extends Schema.TaggedError<ConfigFileWriteError>()("ConfigFileWriteError", {
 	/** The path that could not be written. */
 	path: Schema.String,
-	/** The underlying failure, preserved structurally. */
+	/**
+	 * The underlying failure, preserved structurally: an `AtomicFileWriteError`
+	 * for the file's write, a `PlatformError` for its parent directory.
+	 */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
@@ -505,8 +517,9 @@ export interface ConfigFileOptions<A, I, RR, CE = ConfigCodecError> {
 	 *
 	 * @remarks
 	 * A symbolic link at the file, or at any directory between the root and
-	 * the file, refuses the write with the `PermissionDenied` `PlatformError`
-	 * `AtomicFile.write` fails with, carried as the
+	 * the file, refuses the write with the `AtomicFileWriteError`
+	 * `AtomicFile.write` fails with (`operation: "confine"`, its own `cause` a
+	 * `PermissionDenied` `PlatformError`), carried as the
 	 * {@link ConfigFileWriteError}'s `cause`. Under `confineTo`, an unset
 	 * `links` refuses a link at the file, `"replace"` replaces it, and
 	 * `"follow"` is a defect. The parent directory `save` and `update` create

@@ -1243,10 +1243,7 @@ export const suite = (name: string, fsLayer: Layer.Layer<FileSystem.FileSystem, 
 					yield* fs.writeFileString(`${root}/src/index.test.ts`, "export {}");
 					yield* fs.writeFileString(`${root}/src/readme.md`, "readme");
 
-					const matches = (yield* fs.glob("**/*.ts", {
-						root,
-						exclude: ["**/*.test.ts"],
-					}))
+					const matches = (yield* fs.glob(["**/*.ts", "!**/*.test.ts"], { root }))
 						.map((entry) => entry.replaceAll("\\", "/"))
 						.sort();
 

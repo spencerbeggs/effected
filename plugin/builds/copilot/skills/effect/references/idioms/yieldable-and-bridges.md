@@ -38,15 +38,15 @@ Result.succeed(42)` dies
 `Effect.succeed` control that returned normally. Note the **success**
 cases die too: this is not "errors need a bridge", it is "these are not Effects
 at all". Their `[Symbol.iterator]` yields the value itself, and the fiber loop
-rejects anything carrying no `evaluate` (`internal/effect.ts:739`).
+rejects anything carrying no `evaluate` (`internal/effect.ts:757`).
 
 ## The bridges
 
 The bridge is a module function on `Effect`, one per type:
 
 ```ts
-const u = yield* Effect.fromOption(maybeUser)              // Effect.ts:1997 — fails NoSuchElementError
-const v = yield* Effect.fromResult(Fmt.parseResult(text))  // Effect.ts:1955 — fails typed with the Result's E
+const u = yield* Effect.fromOption(maybeUser)              // Effect.ts:2006 — fails NoSuchElementError
+const v = yield* Effect.fromResult(Fmt.parseResult(text))  // Effect.ts:1964 — fails typed with the Result's E
 ```
 
 `Effect.fromOption` takes an optional second argument for the failure

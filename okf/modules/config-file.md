@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T21:33:51Z
+  at: 2026-12-03T02:24:02Z
 x-okfit-integrity:
   generated:
-    body: 69922338d2d7cb75
+    body: 184ca504dc7e872b
 ---
 
 # config-file
@@ -58,7 +58,7 @@ The service keeps a deliberate save-versus-write distinction — default path wi
 
 `ConfigFile.read(path, { schema, codec })` is the one-shot form: reads, decodes and validates one explicit path with no service class, no layer and no tag, requiring only `FileSystem` in `R`. The service binds schema and codec at layer construction, right for a config file an application **has** (several candidate locations, saving, migrations, events); `read` takes its schema per call, so one call site can read several unrelated files without a service class each. It stays read-only and discovery-free, and the codec is an explicit argument, never inferred from a file extension — naming it at the call site is what preserves the free-standing-codec guarantee, since a consumer that only ever passes the JSON codec never references the other three modules. **Never add extension-based inference.**
 
-`ConfigFileOptions.links` (and the same key on the test-layer options) is forwarded to `AtomicFile.write` by every write, `write`, `save` and `update` alike: `"follow"` (the default) writes the file behind a symlinked config and keeps the link, `"replace"` replaces the link with a regular file and never touches what it pointed to. `ConfigFileOptions.confineTo` (not on the test-layer options, whose temp dir a caller cannot name) is forwarded the same way: every write must stay inside that root with `AtomicFile.write`'s semantics, a refusal is the `ConfigFileWriteError`'s `cause`, and `save`/`update` create the parent with `AtomicFile.makeParents`. Reads are not confined.
+`ConfigFileOptions.links` (and the same key on the test-layer options) is forwarded to `AtomicFile.write` by every write, `write`, `save` and `update` alike: `"follow"` (the default) writes the file behind a symlinked config and keeps the link, `"replace"` replaces the link with a regular file and never touches what it pointed to. `ConfigFileOptions.confineTo` (not on the test-layer options, whose temp dir a caller cannot name) is forwarded the same way: every write must stay inside that root with `AtomicFile.write`'s semantics, a refusal is the `ConfigFileWriteError`'s `cause` (the `AtomicFileWriteError` itself, `operation: "confine"`, its `PlatformError` one level down), and `save`/`update` create the parent with `AtomicFile.makeParents`. Reads are not confined.
 
 ## R-channel type safety
 

@@ -280,7 +280,7 @@ Every failure is a `Schema.TaggedError` routed with `Effect.catchTag`. Causes ar
 | `PackageJsonReadError` | The file is there and could not be read. Carries `path` and the structural `cause`. |
 | `PackageJsonParseError` | The bytes are not JSON. Carries `path` and the `SyntaxError`. |
 | `PackageDecodeError` | The JSON is not a package.json. Carries the `SchemaError` cause with its issue tree. |
-| `PackageJsonWriteError` | The write failed. Narrowed to the filesystem failure only, never an encode error. |
+| `PackageJsonWriteError` | The write failed. Narrowed to the filesystem failure only, never an encode error. Its `cause` is `@effected/files`' `AtomicFileWriteError`, whose `operation` names the failed step, or the `PlatformError` of creating the parent directory. |
 | `PackageValidationError` | One or more validation rules failed. Carries every `failure`, each with its rule name, message and JSON path. |
 | `InvalidPackageNameError` | A string does not satisfy npm's naming rules. Raised by `Package.setName`. |
 | `InvalidSpdxLicenseError` | A string is not a valid SPDX license expression. Raised by `Package.setLicense`. |

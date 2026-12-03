@@ -114,25 +114,25 @@ _set_line() {
 @test "negative control: a manifest line moved off its symbol fails and names the anchor" {
 	local mutated="$BATS_TEST_TMPDIR/manifest.json"
 	_edit_manifest "$MANIFEST" "$mutated" '
-		const e = m.anchors.find((a) => a.file === "effect-testing/SKILL.md" && a.anchor === "FileSystem.ts:712");
-		e.symbols = { "712": "export const layerNoop" };
+		const e = m.anchors.find((a) => a.file === "effect-testing/SKILL.md" && a.anchor === "FileSystem.ts:728");
+		e.symbols = { "728": "export const layerNoop" };
 	'
 	run node "$HELPER" --repo "$REPO_ROOT" --manifest "$mutated"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"FAIL effect-testing/SKILL.md: FileSystem.ts:712 -> effect:FileSystem.ts:712 does not contain"* ]]
+	[[ "$output" == *"FAIL effect-testing/SKILL.md: FileSystem.ts:728 -> effect:FileSystem.ts:728 does not contain"* ]]
 }
 
 @test "negative control: a skill anchor rewritten to a stale line fails coverage both ways" {
 	local skills="$BATS_TEST_TMPDIR/skills"
 	_copy_skills "$skills"
-	sed -i.bak 's/`makeNoop` (`FileSystem.ts:712`)/`makeNoop` (`FileSystem.ts:825`)/' "$skills/effect-testing/SKILL.md"
+	sed -i.bak 's/`makeNoop` (`FileSystem.ts:728`)/`makeNoop` (`FileSystem.ts:825`)/' "$skills/effect-testing/SKILL.md"
 	grep -q 'FileSystem.ts:825' "$skills/effect-testing/SKILL.md"
 	run node "$HELPER" --repo "$REPO_ROOT" --skills "$skills"
 	echo "$output"
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"FAIL effect-testing/SKILL.md: anchor FileSystem.ts:825 is not in the manifest"* ]]
-	[[ "$output" == *"FAIL manifest entry effect-testing/SKILL.md: FileSystem.ts:712 does not occur"* ]]
+	[[ "$output" == *"FAIL manifest entry effect-testing/SKILL.md: FileSystem.ts:728 does not occur"* ]]
 }
 
 @test "negative control: an anchor missing from the manifest fails" {
@@ -224,22 +224,22 @@ _set_line() {
 	[[ "$output" == *"FAIL effect/references/observability/custom-loggers.md: Logger.ts:968-1018 -> the token names Logger.ts, but the entry checks effect:Layer.ts"* ]]
 }
 
-@test "a trailing comma does not make a second token: X.ts:163, and X.ts:163 share one entry" {
+@test "a trailing comma does not make a second token: X.ts:164, and X.ts:164 share one entry" {
 	local skills="$BATS_TEST_TMPDIR/skills"
 	_copy_skills "$skills"
 	# The real tree writes the comma form; add the bare form beside it.
-	grep -q 'PlatformError.ts:163,' "$skills/effect/references/idioms.md"
-	printf '\nAgain: `PlatformError.ts:163`.\n' >>"$skills/effect/references/idioms.md"
+	grep -q 'PlatformError.ts:164,' "$skills/effect/references/idioms.md"
+	printf '\nAgain: `PlatformError.ts:164`.\n' >>"$skills/effect/references/idioms.md"
 	# Both spellings count against the one entry: the bare form is a second
 	# occurrence of it, not an unlisted token of its own.
 	run node "$HELPER" --repo "$REPO_ROOT" --skills "$skills"
 	echo "$output"
-	[[ "$output" == *"FAIL effect/references/idioms.md: anchor PlatformError.ts:163 occurs 2 times but the manifest declares 1"* ]]
+	[[ "$output" == *"FAIL effect/references/idioms.md: anchor PlatformError.ts:164 occurs 2 times but the manifest declares 1"* ]]
 	[[ "$output" != *"is not in the manifest"* ]]
 	# Once the manifest counts both, the tree is clean.
 	local mutated="$BATS_TEST_TMPDIR/manifest.json"
 	_edit_manifest "$MANIFEST" "$mutated" '
-		m.anchors.find((a) => a.file === "effect/references/idioms.md" && a.anchor === "PlatformError.ts:163").occurrences = 2;
+		m.anchors.find((a) => a.file === "effect/references/idioms.md" && a.anchor === "PlatformError.ts:164").occurrences = 2;
 	'
 	run node "$HELPER" --repo "$REPO_ROOT" --skills "$skills" --manifest "$mutated"
 	echo "$output"

@@ -70,9 +70,9 @@
 | `CheckReport` | Class | What a run knows about one of its checks: the authoritative state, and the presentation facts a renderer projects into the document. | one check's current state and presentation for a check document render |
 | `CheckRunConclusion` | TypeAlias | The check-run conclusions the kit vocabulary can produce. | |
 | `CheckRunProjection` | TypeAlias | A `CheckState` on GitHub's check-run wire: a status, and a conclusion exactly when the status is `completed`. | |
-| `CheckState` | Variable + TypeAlias | The type of `CheckState`. | running/pass/fail/warn/skipped/timeout vocabulary for a release pipeline's checks |
+| `CheckState` | Variable + TypeAlias | The kit's check-state vocabulary. | running/pass/fail/warn/skipped/timeout vocabulary for a release pipeline's checks |
 | `Checkout` | Class | Checks a repository out the way the stock checkout action does, on `@effected/git`. | check out a repository in an action, actions/checkout rebuilt, job or action or no credential lifetime, cleanup in post entry, read checkout inputs, write ref and commit outputs |
-| `CheckoutAuth` | Variable + TypeAlias | How a checkout authenticates. | authenticate a checkout, token or ssh deploy key, redacted credentials |
+| `CheckoutAuth` | Variable + TypeAlias | How a checkout authenticates: a token, or an SSH key. | authenticate a checkout, token or ssh deploy key, redacted credentials |
 | `CheckoutAuthError` | Class | Raised when the credentials were refused. | checkout credentials refused by the remote |
 | `CheckoutCommitMismatchError` | Class | Raised when a ref resolved to a different commit than the one pinned. | fetched ref resolved to a different commit than pinned |
 | `CheckoutDefaultBranchError` | Class | Raised when the repository's default branch could not be determined. | default branch of the repository could not be determined |
@@ -80,7 +80,7 @@
 | `CheckoutGitTooOldError` | Class | Raised when the runner's git is older than the floor. | runner git older than checkout's floor |
 | `CheckoutOptions` | Interface | Everything `Checkout.checkout` accepts. | |
 | `CheckoutPathError` | Class | Raised when the target path escapes the workspace. | checkout path escapes the workspace |
-| `CheckoutRef` | Variable + TypeAlias | The ref a checkout lands on. | what to check out, branch, tag, commit, pull request merge or head, default branch, raw ref |
+| `CheckoutRef` | Variable + TypeAlias | What to check out: a tagged union naming the ref the working tree lands on. | what to check out, branch, tag, commit, pull request merge or head, default branch, raw ref |
 | `CheckoutRefNotFoundError` | Class | Raised when the requested ref does not exist on the remote. | branch or tag missing on the remote |
 | `CheckoutResult` | Class | What a checkout resolved to. | resolved ref and commit after a checkout |
 | `CheckoutServerUrlError` | Class | Raised when the GitHub server URL is not an absolute `http` or `https` URL. | github server url without an http or https scheme, include https:// for a GHES host |
@@ -119,7 +119,7 @@
 | `GitHubSchemaTableOptions` | TypeAlias | Options for `GitHubMarkdown.tableFor`. The whole bag is optional exactly when every field's encoded side is a string; one field without a string projection makes `columns` — and the entry carrying its `format` — required. | |
 | `GitHubToken` | Class | The GitHub App token lifecycle, shaped like a workflow. | mint, persist, read and revoke a GitHub App installation token across action phases |
 | `GitHubTokenError` | Class | Raised when the token an earlier phase persisted cannot be used. | handle a persisted installation token that expired before a later phase read it |
-| `InstalledPackageManager` | Variable + TypeAlias | The decoded type of `(InstalledPackageManager:variable)`: `AmbientPackageManager` `\|` `CachedPackageManager`. | decoded union of an ambient or tool-cache package manager install result |
+| `InstalledPackageManager` | Variable + TypeAlias | An installed package manager, discriminated by `source`: `ambient` carries no directory, `tool-cache` carries the cached `directory` and the `addPath`-able `binDir`. The union is a `Schema`, so the record round-trips through `ActionState` for a later phase to read back. | decoded union of an ambient or tool-cache package manager install result |
 | `InvalidOutputNameError` | Class | Raised when a name would corrupt the runner file's block structure. | handle an output or variable name that would corrupt the runner file's block structure |
 | `InvalidPidError` | Class | Raised when a non-positive pid was handed to `DetachedProcess.reap`. | handle a non-positive pid refused before signaling a process group by mistake |
 | `ManagedDocument` | Class | A marker-delimited document: named regions a tool owns, inside text a human may also edit. | marker-delimited document with named regions a tool owns inside human-edited text |

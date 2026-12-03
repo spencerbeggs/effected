@@ -6,7 +6,7 @@ holds its shape, what `fs.exists` already absorbs, and how to construct one.
 ## The type is the doubled name
 
 `effect` re-exports the module **as a namespace**
-(`export * as PlatformError from "./PlatformError.ts"`, index.ts:507) and the
+(`export * as PlatformError from "./PlatformError.ts"`, index.ts:519) and the
 error **class** is declared inside it, so the type you write is
 `PlatformError.PlatformError`:
 
@@ -28,18 +28,18 @@ Written once it looks like a typo — which is exactly why it gets replaced with
 `unknown`. Do not: typing a `FileSystem`-backed channel `unknown` collapses the
 error early when the precise type is one `import type` away.
 `fs.exists: (path: string) => Effect.Effect<boolean, PlatformError>`
-(FileSystem.ts:169).
+(FileSystem.ts:184).
 
 ## The detail is in `reason`
 
 A `PlatformError` wraps a `BadArgument` (rejected caller input) or a
 `SystemError` (a host failure, carrying a normalized `SystemErrorTag`),
-`PlatformError.ts:39,114,163`. Branch on `error.reason._tag`, not on the
+`PlatformError.ts:39,115,164`. Branch on `error.reason._tag`, not on the
 message.
 
 ## `fs.exists` already absorbs `NotFound`; anything else is a real failure
 
-Core derives `exists` from `access` in `FileSystem.make` (`FileSystem.ts:574`):
+Core derives `exists` from `access` in `FileSystem.make` (`FileSystem.ts:590`):
 `access(path)` mapped to `true`, with a `PlatformError` whose `reason._tag` is
 `"NotFound"` mapped to `false` and **every other reason re-failed**
 (`EACCES`, `ENOTDIR`, `EIO`). So `fs.exists(p)` answers the question "is it

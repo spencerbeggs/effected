@@ -233,6 +233,11 @@ const Full = MemoryFileSystem.layerWith(
 );
 ```
 
+The same wrapper reaches every other member of the handle: fault `sync` to
+fail an fsync after a write that succeeded (`{ sync: () => Effect.fail(…) }`),
+or `writeAll` and `sync` together to tell an atomic writer's steps apart. A
+file-level `writeFile` fault never touches a writer that opens a handle.
+
 `options.faults` never reaches the handle's ports. Fault a port with
 `handle.withFaults({ sync, promises })`, which returns faulted ports over the
 same volume; throw an errno built with `MemoryFileSystem.errno` — a handler

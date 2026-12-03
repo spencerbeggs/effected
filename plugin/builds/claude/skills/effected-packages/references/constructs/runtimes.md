@@ -31,7 +31,7 @@
 | `NodeResolver` | Class | Resolves a semver range to concrete Node.js versions, filtered by lifecycle phase, with release data from the nodejs.org feeds or a bundled snapshot. | resolve a node version from a semver range and lifecycle phase |
 | `NodeResolverOptions` | Variable + TypeAlias | How to resolve Node.js versions. | options for resolving node versions, range, phases, increments, default, date |
 | `NodeSchedule` | Class | An immutable snapshot of the Node.js release schedule. | the node.js release schedule, look up lifecycle phase for a version |
-| `NodeScheduleData` | Variable + TypeAlias | The raw shape of `schedule.json`. | raw shape of nodejs/Release schedule.json before parsing |
+| `NodeScheduleData` | Variable + TypeAlias | The raw shape of `schedule.json` as `nodejs/Release` publishes it: a map of `"vNN"` to ISO date strings. | raw shape of nodejs/Release schedule.json before parsing |
 | `NodeScheduleEntry` | Class | One release line's lifecycle dates. | one node release line's lifecycle dates: start, lts, maintenance, end, codename |
 | `RateLimitError` | Class | GitHub's rate limit was exhausted. | github api rate limit exhausted, back off using retryAfter |
 | `ResolvedVersions` | Class | What every resolver returns: the matching versions, the newest one, and where the data came from. | what a runtime resolver returns: matching versions, latest, lts, default, and provenance |

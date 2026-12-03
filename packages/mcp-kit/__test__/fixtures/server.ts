@@ -32,9 +32,12 @@ export const Grow = Tool.make("grow", {
 	description: "Registers another tool at runtime.",
 	success: Schema.Struct({ ok: Schema.Boolean }),
 });
-export const Version = Tool.make("version", { description: "Returns a bare string.", success: Schema.String });
+// A non-object success root that every revision still serves as an outputSchema.
+// A top-level string would not do: core serves a string-rooted tool as plain
+// text with no outputSchema at all.
+export const Tags = Tool.make("tags", { description: "Returns a bare array.", success: Schema.Array(Schema.String) });
 
-export const FixtureKit = Toolkit.make(Echo, Lookup, Boom, Ping, Hang, Slow, Garble, Grow, Version);
+export const FixtureKit = Toolkit.make(Echo, Lookup, Boom, Ping, Hang, Slow, Garble, Grow, Tags);
 
 export const FixtureResource = McpServer.resource({
 	uri: "fixture://thing",
@@ -72,7 +75,7 @@ export const FixtureHandlers = FixtureKit.toLayer(
 						handle: () => Effect.succeed(new McpSchema.CallToolResult({ content: [] })),
 					})
 					.pipe(Effect.as({ ok: true })),
-			version: () => Effect.succeed("1.2.3"),
+			tags: () => Effect.succeed(["a", "b"]),
 		};
 	}),
 );

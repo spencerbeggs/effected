@@ -84,7 +84,7 @@ A client failure is one `HttpClientError` whose top-level `_tag` is always
 `"HttpClientError"`, so branch on `error.reason._tag`. The values are the trap.
 The reason type is declared in two layers, and **both layer names are
 themselves unions, so neither ever appears as a `_tag`** (verified against
-`http/HttpClientError.ts:435,444,453`):
+`http/HttpClientError.ts:437,446,455`):
 
 ```ts
 export type RequestError = TransportError | EncodeError | InvalidUrlError

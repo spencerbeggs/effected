@@ -24,7 +24,7 @@
 | `CyclicDependencyError` | Class | Raised when the workspace dependency graph cannot be topologically ordered because it contains a cycle. | handle a circular workspace dependency, cannot topologically sort packages |
 | `DependencyDiff` | Interface | The result of comparing two `WorkspacePackage` dependency snapshots. | |
 | `DependencyGraph` | Class | The directed graph of dependencies **between workspace packages**. External npm dependencies are not nodes. | inter-package dependency graph, topological sort, parallel build levels, blast radius |
-| `Dependent` | Variable + TypeAlias | The decoded form of `(Dependent:variable)`: who pulls one resolved instance, as a tagged union a renderer narrows with `switch (dependent._tag)`. | who pulls one resolved copy of a package, importer path or dependent package name and version |
+| `Dependent` | Variable + TypeAlias | Who pulls one resolved instance into the graph. | who pulls one resolved copy of a package, importer path or dependent package name and version |
 | `DetectedPackageManager` | Class | The outcome of package-manager detection at a workspace root. | which package manager and version runs this workspace, detection result and evidence |
 | `DuplicateCheck` | Class | The result of checking a lockfile for packages resolved at more than one version. | find packages resolved at more than one version in a lockfile and who pulls each copy, duplicate kit copies, pnpm why aggregated, Layer mismatch from two @effected copies |
 | `DuplicateCheckOptions` | Interface | Options for `DuplicateCheck.run`. | |
@@ -62,8 +62,8 @@
 | `PackageManagerDetectionFailure` | TypeAlias | Every failure `PackageManagerDetector` can surface: no manager could be attributed to the root, the root belongs to an unsupported manager, or the root's `package.json` exists but cannot be read or parsed. | |
 | `PackageManagerDetector` | Class | Detects which package manager owns a workspace root. | detect which package manager npm pnpm or bun runs a workspace |
 | `PackageManagerDetectorShape` | Interface | The `PackageManagerDetector` service shape. | |
-| `PackageManagerEvidence` | Variable + TypeAlias | The decoded type of `(PackageManagerEvidence:variable)`: the marker that decided a detection. | which marker file or manifest field decided a package-manager detection |
-| `PackageManagerName` | Variable + TypeAlias | The decoded type of `(PackageManagerName:variable)`: `"npm" \| "pnpm" \| "bun"`. | the supported package managers, npm pnpm bun |
+| `PackageManagerEvidence` | Variable + TypeAlias | The markers `PackageManagerDetector` probes, in the priority order it probes them. | which marker file or manifest field decided a package-manager detection |
+| `PackageManagerName` | Variable + TypeAlias | The package managers this package acts on: npm, pnpm and bun. | the supported package managers, npm pnpm bun |
 | `PackageNotFoundError` | Class | Raised when a workspace package is requested by a name no member carries. | handle an unknown workspace package name requested by name |
 | `PackageRelease` | Interface | One entry in a release batch: which package went out, at which version. | |
 | `PackageStateSnapshot` | Class | One workspace member as captured in a `WorkspaceStateSnapshot` — the serializable slice a snapshot diff reads: identity, version, location, and the four dependency records. | one package's captured state at a point in time: name, version, dependencies |
@@ -98,7 +98,7 @@
 | `SyncPath` | Interface | The synchronous path operations the sync entry points need, supplied by the consumer. Deliberately a structural subset of `node:path`, so the built-in module (and its `win32` / `posix` variants, or a Bun / Deno equivalent) satisfies it verbatim: | |
 | `TagClassification` | TypeAlias | What an arbitrary tag string denotes. | |
 | `TagFormatOptions` | Interface | Formatting knobs for `ReleaseTag.single` and `ReleaseTag.scoped`. | |
-| `TagStyle` | Variable + TypeAlias | The decoded type of `(TagStyle:variable)`: `"single" \| "scoped"`. | whether a release uses one shared tag or one tag per package |
+| `TagStyle` | Variable + TypeAlias | Whether one shared tag names a whole release, or one tag names each package. | whether a release uses one shared tag or one tag per package |
 | `TrackingTag` | Class | A floating alias tag — `v1`, `v1.2` — that a repo re-points at its newest matching release. | floating major/minor alias tag like v1 or v1.2, re-point at a release |
 | `TrackingTagOptions` | Interface | Options for `TrackingTag.forVersion`. | |
 | `UndeclaredImport` | Class | One runtime import the owning package's manifest does not declare. | from `@effected/workspaces/testing` — runtime import of a package absent from dependencies, peer or optional |
@@ -110,7 +110,7 @@
 | `UnverifiedReason` | TypeAlias | Why a report is not a complete answer. | |
 | `VersioningDetectOptions` | Interface | Arguments to `VersioningStrategy.detect`. | |
 | `VersioningStrategy` | Class | How a workspace versions, and the tagging that follows from it. | how a workspace assigns versions: single fixed-group or independent, derive release tags |
-| `VersioningStrategyType` | Variable + TypeAlias | The decoded type of `(VersioningStrategyType:variable)`. | single, fixed-group or independent versioning classification |
+| `VersioningStrategyType` | Variable + TypeAlias | How a workspace assigns versions across its publishable packages. | single, fixed-group or independent versioning classification |
 | `WORKSPACE_MARKERS` | Variable | The marker filenames `WorkspaceRoot` probes for, in priority order. | marker filenames that identify a workspace root, pnpm-workspace.yaml or package.json |
 | `WorkspaceCatalogs` | Class | Assembles a workspace's catalogs, package-manager-aware. | assemble pnpm catalogs for a workspace, resolve a catalog: specifier, release-age gate, effective peerDependencyRules — implements `CatalogResolver` from `@effected/npm` |
 | `WorkspaceCatalogsOptions` | Interface | Options for the `WorkspaceCatalogs` layer. | |
@@ -126,7 +126,7 @@
 | `WorkspaceLayering` | Class | Holds a workspace's package graph to a committed `LayerPolicy`. | from `@effected/workspaces/testing` — check monorepo package graph against layers, per-field edges |
 | `WorkspaceLookupFailure` | TypeAlias | Every failure `WorkspaceDiscovery.getPackage` can surface: the discovery failures plus a name that matches no member. | |
 | `WorkspaceManifestError` | Class | Raised when a workspace member's `package.json` cannot be read or decoded into the strict `@effected/package-json` `Package` model. | handle a package.json that cannot be read or decoded into the strict manifest model |
-| `WorkspaceMarker` | Variable + TypeAlias | The decoded type of `(WorkspaceMarker:variable)`. | workspace root marker filename schema, restrict root search to pnpm-workspace.yaml |
+| `WorkspaceMarker` | Variable + TypeAlias | A file that marks a workspace root: a `pnpm-workspace.yaml`, or a `package.json` carrying a `workspaces` field. | workspace root marker filename schema, restrict root search to pnpm-workspace.yaml |
 | `WorkspacePackage` | Class | A single package inside a workspace: the discovery-relevant slice of its `package.json` plus its filesystem location. | a located workspace member, discovered package.json projection, dependency lookups and glob matching |
 | `WorkspacePatternError` | Class | Raised when a `packages:` pattern cannot be enumerated: its base directory is absent (usually a typo), the descent exceeded its depth cap, or the visit budget was exhausted. | handle a packages: glob pattern that cannot be enumerated, missing base directory |
 | `WorkspaceRoot` | Class | Locates the workspace root by ascending from a starting directory. | find the nearest workspace root, ascend directories for pnpm-workspace.yaml or a package.json workspaces field, locate the matched marker file as an Effect |

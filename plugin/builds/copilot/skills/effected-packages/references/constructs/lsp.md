@@ -11,7 +11,7 @@
 | `LspFrame` | Class | The LSP base protocol's framing: a `Content-Length` header block, a blank line, and a UTF-8 JSON body of exactly that many bytes. | encode an lsp message with a byte-counted content-length header, decode lsp frames from chunked bytes or a stream |
 | `LspFrameDecoded` | Interface | What `LspFrame.decodeResult` decoded from one buffer. | |
 | `LspFrameError` | Class | A byte stream that is not a sequence of LSP base-protocol frames. | malformed or truncated lsp frame, missing or bad content-length, stray stdout log line |
-| `LspFrameErrorCode` | Variable + TypeAlias | The `code` of an `LspFrameError`. | lsp frame error codes, missing content-length, header too large, truncated |
+| `LspFrameErrorCode` | Variable + TypeAlias | Why a byte stream is not a sequence of LSP base-protocol frames. | lsp frame error codes, missing content-length, header too large, truncated |
 | `LspMessage` | Interface | A JSON-RPC 2.0 message as an LSP frame body carries it: a request (an `id` and a `method`), a notification (a `method`, no `id`) or a response (an `id` and either `result` or `error`). | |
 | `LspPosition` | Interface | A position in a text document: an LSP `Position`. | |
 | `LspPositionEncoding` | TypeAlias | The unit a position's `character` counts, as client and server negotiated it: the LSP `PositionEncodingKind`. | |

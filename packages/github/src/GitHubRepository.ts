@@ -244,6 +244,44 @@ const patchParams = (owner: string, repo: string, body: RepositoryPatch): Rest.P
 export type OwnerType = "User" | "Organization";
 
 /**
+ * Who can see a repository: everyone, invited collaborators only, or every
+ * member of the owning enterprise.
+ *
+ * @remarks
+ * The schema of {@link GitHubRepositoryShape.visibility}'s answer, with its type
+ * of the same name. `"internal"` exists only on enterprise-owned repositories,
+ * and it is not public.
+ *
+ * @public
+ */
+export const RepositoryVisibility = Schema.Literals(["public", "private", "internal"]);
+
+/**
+ * Who can see a repository: `"public"`, `"private"` or `"internal"`.
+ *
+ * @public
+ */
+export type RepositoryVisibility = typeof RepositoryVisibility.Type;
+
+/**
+ * The repository payload's visibility fields, in the three shapes that answer.
+ *
+ * Fail-closed by construction: `"public"` decodes only when `private` is
+ * `false` as well, a non-public `visibility` wins over `private`, and a payload
+ * with no `visibility` reads as private only when `private` is `true`. Anything
+ * else (a null body, both fields missing, `private: false` with no
+ * `visibility`, an unknown `visibility` string, or the two fields contradicting
+ * each other on public) matches no member and fails to decode.
+ */
+const WireVisibility = Schema.Union([
+	Schema.Struct({ visibility: Schema.Literals(["private", "internal"]) }),
+	Schema.Struct({ visibility: Schema.Literal("public"), private: Schema.Literal(false) }),
+	Schema.Struct({ visibility: Schema.optionalKey(Schema.Never), private: Schema.Literal(true) }),
+]);
+
+const decodeVisibility = Schema.decodeUnknownEffect(WireVisibility);
+
+/**
  * Fields in the user-facing `security_and_analysis` block that GitHub accepts
  * as `{ status: "enabled" | "disabled" }`.
  *
@@ -519,7 +557,7 @@ const decodeCustomPropertyValues = Schema.decodeUnknownEffect(WireCustomProperty
 
 /**
  * Read and update a repository's settings and topics, and look up its default
- * branch, node id and owner type.
+ * branch, node id, owner type and visibility.
  *
  * @public
  */
@@ -559,6 +597,33 @@ export interface GitHubRepositoryShape {
 	 * caller a login to thread for no reason.
 	 */
 	readonly ownerType: Effect.Effect<OwnerType, GitHubError, Repo>;
+
+	/**
+	 * Who can see the repository: `"public"`, `"private"` or `"internal"`.
+	 *
+	 * @remarks
+	 * Reads the repository payload (`GET /repos/{owner}/{repo}`, the route
+	 * `settings` reads) and answers its `visibility`, cross-checked against
+	 * `private`, so a caller gating on "is this public?" fails closed without
+	 * parsing the payload itself.
+	 *
+	 * **Only an answer that says public in both fields is public.** `"public"`
+	 * needs `visibility: "public"` and `private: false`; a `"private"` or
+	 * `"internal"` visibility is returned as it stands; a payload with no
+	 * `visibility` (an older GitHub Enterprise Server) answers `"private"` when
+	 * `private` is `true`. Every other 200 — a null or empty body, both fields
+	 * missing, `private: false` with no `visibility`, an unknown `visibility`
+	 * value, or `visibility: "public"` beside `private: true` — fails
+	 * `GitHubError` with `kind: "decode"`, never a guessed visibility.
+	 *
+	 * A repository that does not exist, and a private repository the token
+	 * cannot see, both answer 404 and fail `kind: "notFound"` (GitHub does not
+	 * tell them apart); a token refused outright answers 401 or 403 and fails
+	 * `kind: "unauthorized"`. A network failure or 5xx is `kind: "transport"`.
+	 * Recover "not public" with
+	 * `Effect.catchIf(GitHubError.hasKind("notFound", "unauthorized", "decode"), …)`.
+	 */
+	readonly visibility: Effect.Effect<RepositoryVisibility, GitHubError, Repo>;
 
 	/**
 	 * Apply a settings map that may span REST and GraphQL.
@@ -651,13 +716,13 @@ export interface GitHubRepositoryShape {
 
 /**
  * Read and update a repository's settings, including settings only GraphQL can
- * write, read and replace its topics, and look up its default branch, node id
- * and owner type.
+ * write, read and replace its topics, and look up its default branch, node id,
+ * owner type and visibility.
  *
  * @remarks
  * Provide it with {@link GitHubRepository.layer}, which needs a `GitHubClient`;
  * every member also needs a `Repo` in `R`. `settings`, `defaultBranch`, `nodeId`,
- * `ownerType` and `topics` are `Effect` values, not functions.
+ * `ownerType`, `visibility` and `topics` are `Effect` values, not functions.
  *
  * @example
  * ```ts
@@ -690,6 +755,7 @@ export class GitHubRepository extends Context.Service<GitHubRepository, GitHubRe
 		defaultBranch: overrides.defaultBranch ?? unread("defaultBranch"),
 		nodeId: overrides.nodeId ?? unread("nodeId"),
 		ownerType: overrides.ownerType ?? unread("ownerType"),
+		visibility: overrides.visibility ?? unread("visibility"),
 		applySettings: overrides.applySettings ?? (() => dies("applySettings")),
 		topics: overrides.topics ?? unread("topics"),
 		setTopics: overrides.setTopics ?? (() => dies("setTopics")),
@@ -717,6 +783,20 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 		yield* Effect.annotateCurrentSpan({ owner });
 		const user = yield* client.request("GET /users/{username}", { username: owner });
 		return user.type === "Organization" ? "Organization" : "User";
+	})();
+
+	const visibility = Effect.fn("GitHubRepository.visibility")(function* () {
+		const { owner, repo } = yield* Repo;
+		yield* Effect.annotateCurrentSpan({ owner, repo });
+		// The raw answer, never trusted as typed: a 200 can carry null or a
+		// payload missing either field, and neither may read as public.
+		const raw: unknown = yield* client.request("GET /repos/{owner}/{repo}", { owner, repo });
+		const wire = yield* decodeVisibility(raw).pipe(
+			Effect.mapError((error) =>
+				GitHubError.decode("GitHubRepository.visibility", "GitHub returned no usable repository visibility", error),
+			),
+		);
+		return "visibility" in wire ? wire.visibility : "private";
 	})();
 
 	const topics = Effect.fn("GitHubRepository.topics")(function* () {
@@ -766,6 +846,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 		defaultBranch: Effect.map(settings, (repository) => repository.default_branch),
 		nodeId: Effect.map(settings, (repository) => repository.node_id),
 		ownerType,
+		visibility,
 		applySettings: Effect.fn("GitHubRepository.applySettings")(function* (
 			input: Record<string, unknown>,
 			options?: ApplySettingsOptions,

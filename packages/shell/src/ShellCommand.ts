@@ -4,7 +4,7 @@
 // only when it is a literal.
 
 import { Option, Schema } from "effect";
-import { SHELL_RESERVED_WORDS, removeContinuations } from "./internal/raw.js";
+import { NO_VARS, SHELL_RESERVED_WORDS, removeContinuations } from "./internal/raw.js";
 import type { ShellAssignmentBuiltin } from "./ShellAssignmentBuiltin.js";
 import { readAssignmentBuiltin } from "./ShellAssignmentBuiltin.js";
 import { ShellSegment } from "./ShellSegment.js";
@@ -238,6 +238,29 @@ const keyword = (word: ShellWord | undefined): string | undefined => {
 	return only.value;
 };
 
+/**
+ * Whether an assignment or redirection starts in `[from, to)`, by binary
+ * search over `prefixes`, their sorted start offsets.
+ */
+const prefixedBetween = (prefixes: ReadonlyArray<number>, from: number, to: number): boolean => {
+	let low = 0;
+	let high = prefixes.length;
+	while (low < high) {
+		const mid = (low + high) >>> 1;
+		if ((prefixes[mid] as number) < from) low = mid + 1;
+		else high = mid;
+	}
+	return low < prefixes.length && (prefixes[low] as number) < to;
+};
+
+/** The start offsets of a segment's assignments and redirections, sorted. */
+const prefixesOf = (segment: ShellSegment): ReadonlyArray<number> => {
+	const starts: Array<number> = [];
+	for (const assignment of segment.assignments) starts.push(assignment.start);
+	for (const redirection of segment.redirections) starts.push(redirection.start);
+	return starts.sort((a, b) => a - b);
+};
+
 /** The arithmetic command `((…))`: a whole word that runs no command. */
 const isArithmeticCommand = (word: ShellWord | undefined): boolean => {
 	const [only, ...rest] = word?.parts ?? [];
@@ -279,6 +302,58 @@ const literalPrefix = (word: ShellWord): string => {
 /** The last path segment: `/usr/bin/env` is `env`. */
 const basename = (name: string): string => name.slice(name.lastIndexOf("/") + 1);
 
+/** The shells whose `-c` takes a command string, by their last path segment. */
+const SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "dash", "zsh", "ksh"]);
+
+/** bash's long options that take the next word as their argument. */
+const LONG_OPTIONS_WITH_ARGUMENT: ReadonlySet<string> = new Set(["--rcfile", "--init-file"]);
+
+/** A shell's `-c` script: the first word after its options, once `-c` is among them. */
+const shellScript = (args: ReadonlyArray<ShellWord>, vars: ReadonlyMap<string, string>): Option.Option<string> => {
+	let command = false;
+	let index = 0;
+	while (index < args.length) {
+		const value = Option.getOrUndefined(ShellWord.literalWith(args[index] as ShellWord, vars));
+		if (value === undefined) return Option.none();
+		if (value === "--" || value === "-") {
+			index += 1;
+			break;
+		}
+		if (value.startsWith("--")) {
+			index += LONG_OPTIONS_WITH_ARGUMENT.has(value) ? 2 : 1;
+			continue;
+		}
+		if ((value[0] !== "-" && value[0] !== "+") || value.length < 2) break;
+		// A cluster: `-ec`, `-co pipefail`. Each `o` or `O` takes the next word.
+		let taken = 0;
+		for (let k = 1; k < value.length; k += 1) {
+			if (value[k] === "c" && value[0] === "-") command = true;
+			if (value[k] === "o" || value[k] === "O") taken += 1;
+		}
+		for (let k = 1; k <= taken; k += 1) {
+			const argument = args[index + k];
+			if (argument === undefined || Option.isNone(ShellWord.literalWith(argument, vars))) return Option.none();
+		}
+		index += 1 + taken;
+	}
+	const script = args[index];
+	return command && script !== undefined ? ShellWord.literalWith(script, vars) : Option.none();
+};
+
+/** `eval`'s command string: its words joined by spaces, past a leading `--`. */
+const evalScript = (args: ReadonlyArray<ShellWord>, vars: ReadonlyMap<string, string>): Option.Option<string> => {
+	const words: Array<string> = [];
+	for (let index = 0; index < args.length; index += 1) {
+		const value = Option.getOrUndefined(ShellWord.literalWith(args[index] as ShellWord, vars));
+		if (value === undefined) return Option.none();
+		if (index === 0 && value === "--") continue;
+		// An option eval does not take: bash rejects it.
+		if (index === 0 && value.length > 1 && value[0] === "-") return Option.none();
+		words.push(value);
+	}
+	return Option.some(words.join(" "));
+};
+
 /**
  * Skip, from `from`, the words before a command name that do not name one,
  * pushing the words of every `[[ … ]]` and `((…))` among them to `evaluated`:
@@ -288,16 +363,27 @@ const basename = (name: string): string => name.slice(name.lastIndexOf("/") + 1)
  * directly by `then`, `do` or `{`, so `if [[ -n x ]] then git commit; fi`
  * is one segment whose command is `git`.
  */
-const skipPrefix = (words: ReadonlyArray<ShellWord>, from: number, evaluated: Array<ShellWord>): number => {
+const skipPrefix = (
+	words: ReadonlyArray<ShellWord>,
+	from: number,
+	evaluated: Array<ShellWord>,
+	prefixes: ReadonlyArray<number>,
+): number => {
 	let index = from;
 	while (index < words.length) {
 		const word = words[index] as ShellWord;
+		// After an assignment or a redirection, a reserved word is the
+		// command's name, as bash reads it (`FOO=1 [[` runs `[[`).
+		const after = index === 0 ? -1 : (words[index - 1] as ShellWord).end;
+		if (prefixedBetween(prefixes, after, word.start)) return index;
 		const value = keyword(word);
 		if (value === "[[") {
 			let close = index + 1;
 			while (close < words.length && keyword(words[close]) !== "]]") close += 1;
-			// An unclosed `[[` is the command: it and every word after it are its test.
-			evaluated.push(...words.slice(index, close + 1));
+			// An unclosed `[[` is the command: it and every word after it are its
+			// test. A loop, not a spread: a megabyte of words overflows a call's
+			// arguments.
+			for (let k = index; k <= close && k < words.length; k += 1) evaluated.push(words[k] as ShellWord);
 			if (close === words.length) return index;
 			index = close + 1;
 			continue;
@@ -487,9 +573,13 @@ const skipOptions = (words: ReadonlyArray<ShellWord>, from: number, spec: Wrappe
  * `for ((…))` included. So `if [[ x -eq 0 ]] then git commit; fi` names
  * `git`, with the `[[`, `x`, `-eq`, `0` and `]]` words in `evaluated`, and a
  * guard refuses arithmetic tests by reading it rather than the segment's
- * words. The segmenter splits a `[[ … ]]` on `&&`, `||` and `(`, so its
- * later operands sit in later segments, outside this list: follow an
- * unclosed one into them.
+ * words. The segmenter splits a `[[ … ]]` on `&&` and `||`, so its later
+ * operands sit in later segments whose `role` is `"conditional"`: such a
+ * segment names no command up to the test's `]]`, puts those words in its
+ * own `evaluated`, and resolves whatever follows the `]]` as usual
+ * (`if [[ a && b ]] then git commit; fi` names `git` in its second
+ * segment). A segment whose `role` is `"casePattern"` holds a `case`
+ * clause's patterns and names no command either.
  *
  * Two shapes resolve to `None`, and a guard must tell them apart by `args`:
  *
@@ -614,6 +704,51 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 	}
 
 	/**
+	 * The command string a shell or `eval` would run: the script of
+	 * `bash -c '…'` or `sh -c '…'`, or the words of `eval '…'` joined by
+	 * spaces, for the caller to parse with `ShellSyntax.parse`.
+	 *
+	 * @remarks
+	 * A shell is `bash`, `sh`, `dash`, `zsh` or `ksh`, matched by the name's
+	 * last path segment and reached through any wrapper
+	 * (`sudo bash -c '…'`). Its options are read as bash reads them: a
+	 * cluster such as `-ec`, `-lc` or `-cx` sets `-c` wherever the `c` sits,
+	 * each `o` or `O` in a cluster takes the next word (`-o pipefail`,
+	 * `-co pipefail`), `--rcfile` and `--init-file` take the next word, other
+	 * long options take none, and `--` or a lone `-` ends them. The script is
+	 * the first word after the options, so `bash -c -e '…'` and
+	 * `bash -c -- '…'` read it too; the words after it are its `$0`, `$1`
+	 * and on. `eval` skips one leading `--`.
+	 *
+	 * Every word read on the way must have a value, through
+	 * `ShellWord.literalWith(word, vars)` (`ShellWord.literal` with no
+	 * `vars`), so `bash -c "$cmd"` is `None` unless `vars` holds `cmd`.
+	 * `None` too for a shell with no `-c` (`bash script.sh`), a `-c` with no
+	 * script, an option `eval` does not take, a command with no name, and
+	 * any other command. `eval` with no words is `Some("")`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ShellCommand, ShellSyntax } from "@effected/shell";
+	 * import { Option } from "effect";
+	 *
+	 * const [command] = ShellSyntax.parse("sudo bash -ec 'rm -rf build'").commands();
+	 * console.log(Option.getOrNull(ShellCommand.commandString(command!)));
+	 * // => rm -rf build
+	 * ```
+	 *
+	 * @param command - The resolved command.
+	 * @param vars - Variables whose plain `$NAME` / `${NAME}` the words may hold.
+	 * @returns The command string, or `None` when it is not known.
+	 */
+	static commandString(command: ShellCommand, vars: ReadonlyMap<string, string> = NO_VARS): Option.Option<string> {
+		if (Option.isNone(command.name)) return Option.none();
+		const base = basename(command.name.value);
+		if (base === "eval") return evalScript(command.args, vars);
+		return SHELLS.has(base) ? shellScript(command.args, vars) : Option.none();
+	}
+
+	/**
 	 * Resolve the command a segment runs.
 	 *
 	 * @example
@@ -637,7 +772,18 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 		const resolved = (name: Option.Option<string>, args: ReadonlyArray<ShellWord>): ShellCommand =>
 			ShellCommand.make({ segment, name, args, wrappers, evaluated });
 		let from = 0;
-		let index = skipPrefix(words, from, evaluated);
+		// A `case` clause's patterns run nothing.
+		if (segment.role === "casePattern") return resolved(Option.none(), []);
+		if (segment.role === "conditional") {
+			// A `[[ … ]]`'s later operands, to its `]]`, then whatever runs after it.
+			let close = 0;
+			while (close < words.length && keyword(words[close]) !== "]]") close += 1;
+			for (let k = 0; k <= close && k < words.length; k += 1) evaluated.push(words[k] as ShellWord);
+			if (close >= words.length - 1) return resolved(Option.none(), []);
+			from = close + 1;
+		}
+		const prefixes = prefixesOf(segment);
+		let index = skipPrefix(words, from, evaluated, prefixes);
 		for (;;) {
 			const word = words[index];
 			if (word === undefined) {
@@ -659,7 +805,7 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 			if (step.kind === "unknown") return resolved(Option.none(), words.slice(step.index));
 			// `time` is a reserved word timing a whole pipeline: `time { git commit; }`.
 			from = step.index;
-			index = basename(literal.value) === "time" ? skipPrefix(words, step.index, evaluated) : step.index;
+			index = basename(literal.value) === "time" ? skipPrefix(words, step.index, evaluated, prefixes) : step.index;
 		}
 	}
 }

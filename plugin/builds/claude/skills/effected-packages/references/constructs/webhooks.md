@@ -20,8 +20,8 @@
 | `StandardWebhooksVerified` | Interface | What a verified Standard Webhooks delivery carries besides its body. | |
 | `Stripe` | Class | Stripe's `stripe-signature` scheme. | verify a stripe-signature header, timestamped v1 hmac, replay tolerance |
 | `StripeVerified` | Interface | What a verified Stripe delivery carries besides its body. | |
-| `WebhookPreset` | Variable + TypeAlias | The preset union carried by `WebhookVerificationError`. | which webhook verification preset produced a result or failure |
+| `WebhookPreset` | Variable + TypeAlias | The preset that produced a `WebhookVerificationError`. | which webhook verification preset produced a result or failure |
 | `WebhookRequest` | Interface | One inbound delivery, as every preset's `verify` takes it. | |
 | `WebhookVerificationError` | Class | The one error a webhook verifier fails with. | handle webhook verification failure, missing or bad signature, stale timestamp |
-| `WebhookVerificationReason` | Variable + TypeAlias | The reason union carried by `WebhookVerificationError`. | route a webhook rejection to 401 or 400 by reason |
+| `WebhookVerificationReason` | Variable + TypeAlias | Why a webhook delivery failed verification. | route a webhook rejection to 401 or 400 by reason |
 | `Webhooks` | Class | Helpers shared across presets. | check webhook timestamp freshness against receive time, default replay tolerance |

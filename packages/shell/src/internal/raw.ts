@@ -15,6 +15,32 @@ export const SHELL_OPERATORS = ["&&", "||", ";", ";;", ";&", ";;&", "|", "|&", "
 export type RawOperator = (typeof SHELL_OPERATORS)[number];
 
 /**
+ * What a segment is: a simple command, the operands of a `[[ … ]]` after the
+ * `&&` or `||` that split it, or a `case` clause's patterns.
+ *
+ * @internal
+ */
+export const SHELL_SEGMENT_ROLES = ["command", "conditional", "casePattern"] as const;
+
+/** @internal */
+export type RawSegmentRole = (typeof SHELL_SEGMENT_ROLES)[number];
+
+/**
+ * How a redirection uses its target.
+ *
+ * @internal
+ */
+export const SHELL_REDIRECTION_MODES = [
+	"output",
+	"append",
+	"input",
+	"readWrite",
+	"duplicate",
+	"heredoc",
+	"hereString",
+] as const;
+
+/**
  * The redirection operators. A file-descriptor prefix (`2>&1`) is recorded
  * separately as the redirection's `fd`.
  *
@@ -120,6 +146,50 @@ export const removeContinuations = (text: string): string => {
 		}
 		if (text[i + 1] === "\n") {
 			out += text.slice(run, i);
+			run = i + 2;
+		}
+		i += 2;
+	}
+	return out + text.slice(run);
+};
+
+/**
+ * An empty variable map, the default of every `vars` parameter.
+ *
+ * @internal
+ */
+export const NO_VARS: ReadonlyMap<string, string> = new Map();
+
+/**
+ * The text of a run of double-quoted content holding no expansion, after
+ * bash's double-quote escape removal: a backslash escapes `$`, a backtick,
+ * `"`, another backslash and a newline (a backslash-newline is dropped),
+ * and stays as written before anything else.
+ *
+ * @remarks
+ * The lexer's `doubleQuotedContent` builds a double-quoted part's `value`
+ * by the same rule; `ShellDoubleQuotedPart.pieces` decodes the runs
+ * between a part's expansions with this, and `__test__/shell.property.test.ts` pins
+ * the two together.
+ *
+ * @internal
+ */
+export const removeDoubleQuoteEscapes = (text: string): string => {
+	if (!text.includes("\\")) return text;
+	let out = "";
+	let run = 0;
+	let i = 0;
+	while (i < text.length) {
+		if (text[i] !== "\\" || i + 1 >= text.length) {
+			i += 1;
+			continue;
+		}
+		const next = text[i + 1];
+		if (next === "\n") {
+			out += text.slice(run, i);
+			run = i + 2;
+		} else if (next === "$" || next === "`" || next === "\\" || next === '"') {
+			out += text.slice(run, i) + next;
 			run = i + 2;
 		}
 		i += 2;
@@ -300,12 +370,27 @@ export interface RawSegment {
 	 */
 	commandPosition: boolean;
 	/**
+	 * An assignment or redirection came since command position was last
+	 * armed: bash reads a reserved word only as a command's first word, so
+	 * after one `[[`, `case`, `{` and the rest are command names.
+	 */
+	prefixed: boolean;
+	/**
 	 * Whether a `NAME=(` or `NAME+=(` word is a compound assignment, bash's
 	 * `PST_ASSIGNOK`: set by an unquoted assignment builtin (`declare`,
 	 * `typeset`, `local`, `export`, `readonly`, `alias`) or `eval` / `let` as
 	 * the command word, and cleared by a redirection after it.
 	 */
 	compoundAssignment: boolean;
+	/** What the segment is; see `SHELL_SEGMENT_ROLES`. */
+	role: RawSegmentRole;
+	/** The index in `RawScript.groups` of the innermost `( … )` open where it starts, or -1. */
+	readonly group: number;
+	/** The innermost function definition the segment sits in, its head included, or -1. */
+	function: number;
+	/** Set once the scan ends: whether it runs in a pipeline, or in the background. */
+	inPipeline: boolean;
+	background: boolean;
 	readonly words: Array<RawWord>;
 	readonly assignments: Array<RawAssignment>;
 	readonly redirections: Array<RawRedirection>;
@@ -322,9 +407,38 @@ export interface RawDiagnostic {
 	readonly length: number;
 }
 
+/**
+ * A `( … )` group: where its `(` starts, the offset past its `)` (the end of
+ * the input when it has none), and the index of the group it sits in, or -1.
+ *
+ * @internal
+ */
+export interface RawGroup {
+	readonly start: number;
+	end: number;
+	readonly parent: number;
+	closed: boolean;
+}
+
+/**
+ * A function definition: from its name (or `function`) to its body's
+ * closer, `closed` `false` when the body never closes or never comes.
+ *
+ * @internal
+ */
+export interface RawFunction {
+	readonly start: number;
+	end: number;
+	name: string;
+	readonly parent: number;
+	closed: boolean;
+}
+
 /** @internal */
 export interface RawScript {
 	readonly segments: ReadonlyArray<RawSegment>;
+	readonly groups: ReadonlyArray<RawGroup>;
+	readonly functions: ReadonlyArray<RawFunction>;
 	readonly comments: ReadonlyArray<RawComment>;
 	readonly diagnostics: ReadonlyArray<RawDiagnostic>;
 }

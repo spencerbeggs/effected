@@ -12,7 +12,7 @@
 | `ConfigEncodeOptions` | Interface | Options shared by `ConfigFileShape.encode` and `ConfigFileShape.write`. | |
 | `ConfigEncryptionError` | Class | Indicates that an encryption, decryption, key-derivation or base64 step failed. | handle encryption, decryption or key-derivation failure on a config file |
 | `ConfigEvent` | Class | A published event: the payload plus the instant it occurred. | one timestamped config-pipeline event to subscribe to |
-| `ConfigEventPayload` | Variable + TypeAlias | The decoded form of `(ConfigEventPayload:variable)`: a tagged union a subscriber narrows with `switch (payload._tag)`. | discovery, parse, validate, merge, write event union, subscribe to config lifecycle |
+| `ConfigEventPayload` | Variable + TypeAlias | Every event published during config discovery, parsing, validation and persistence. | discovery, parse, validate, merge, write event union, subscribe to config lifecycle |
 | `ConfigEvents` | Class | The opt-in event hook: a PubSub of `ConfigEvent` that consumers subscribe to. | opt-in pubsub hub for config discovery, parse, validate, write events |
 | `ConfigEventsShape` | Interface | The service shape `ConfigEvents` provides. | |
 | `ConfigFile` | Class | The config file service: a per-schema service factory, its layers, and the one-shot `ConfigFile.read` and `ConfigFile.readAll`. | load, save and watch an application's config file across several candidate locations, one-shot read and merge a known list of paths |
@@ -43,17 +43,17 @@
 | `ConfigValidationError` | Class | Indicates that parsed config content did not satisfy the schema, or that a caller-supplied `validate` rejected it. | handle a config document failing schema validation or a custom check |
 | `ConfigWriteError` | TypeAlias | The failure modes of encoding and writing one known path. | |
 | `EncryptedCodec` | Function | Wrap any `(ConfigCodec:interface)` with AES-GCM encryption. | wrap a config codec with aes-gcm encryption at rest |
-| `EncryptedCodecKey` | Variable + TypeAlias | Key source union for `EncryptedCodec`. | supply a crypto key or derive one from a passphrase for encrypted config |
+| `EncryptedCodecKey` | Variable + TypeAlias | Convenience constructors for `(EncryptedCodecKey:type)`. | supply a crypto key or derive one from a passphrase for encrypted config |
 | `JsonCodec` | Variable | A `ConfigCodec` backed by the host `JSON` global: plain JSON as configuration file content. | parse and stringify config as plain json, no parsing engine dependency |
 | `JsoncCodec` | Variable | A `ConfigCodec` backed by `@effected/jsonc`: JSON with comments and trailing commas. | from `@effected/config-file/jsonc` — parse and stringify config as jsonc, comments and trailing commas allowed |
 | `LayerConfigProviderOptions` | Interface | Options for `layerConfigProvider`. | |
 | `LocalOverlayOptions` | TypeAlias | Options for `ConfigResolver.localOverlay`: how the local file's path derives from the path the wrapped resolver found, by an `infix` or by the caller's own `localPath` function, never both. | |
-| `MergeStrategy` | Variable + Interface | Strategy for combining several `ConfigSource` entries into one value. | combine config sources: first match, deep merge, or overlay partial local override files |
+| `MergeStrategy` | Variable + Interface | Built-in merge strategies: `firstMatch` (the highest-priority source wins whole), `layeredMerge` (every decoded source deep-merged, higher priority winning) and `overlay` (every raw document deep-merged, then decoded once). | combine config sources: first match, deep merge, or overlay partial local override files |
 | `NonEmptySources` | TypeAlias | A source list guaranteed non-empty by the caller. | |
 | `OverlayOptions` | Interface | Options for `MergeStrategy.overlay`. | |
 | `TomlCodec` | Variable | A `ConfigCodec` backed by `@effected/toml`. | from `@effected/config-file/toml` — parse and stringify config as toml |
 | `UpwardWalkOptions` | TypeAlias | Options for `ConfigResolver.upwardWalk`. | |
-| `VersionAccess` | Variable + Interface | How the version number is read from and written to the parsed config. | read and write the version field used by config migrations |
+| `VersionAccess` | Variable + Interface | Reads and writes a top-level `version` field. | read and write the version field used by config migrations |
 | `YamlCodec` | Variable | A `ConfigCodec` backed by `@effected/yaml`. | from `@effected/config-file/yaml` — parse and stringify config as yaml |
 | `asConfigProvider` | Function | Expose a loaded, merged, schema-validated document as a `ConfigProvider`, so it can be read through `Config.String("port")` and layered beneath other providers. | bridge a loaded config document into effect's Config accessors |
 | `layerConfigProvider` | Function | Install a loaded config document as a fallback beneath the **ambient** `ConfigProvider`, so `Config` accessors read env first and the file second. | install a config file as a fallback beneath the ambient ConfigProvider |

@@ -43,3 +43,13 @@ export function resolveTarget(manifest: PackageJson): Target | undefined {
 ## Release tags and the forgotten-export gate
 
 `ae-forgotten-export` is not a release-tag problem. It means a declaration the entry exports names a symbol the entry does not export, and a release tag on either side never resolves it: [diagnostics.md](diagnostics.md) has the two fixes that do. The build does not use the underscore-prefix convention for `@internal` names: `ae-internal-missing-underscore` is turned off, so never rename an internal export with a leading `_`.
+
+## What the build emits for `@internal`
+
+`effected package build` keeps `@internal` declarations in the published `.d.ts`, and `issues.json` reports nothing about them: the tag is documentation and an API report label, not a filter. So another package can import an `@internal` export from the published types, and nothing warns when one does.
+
+To strip them, set `"stripInternal": true` in the package's own `tsconfig.json` `compilerOptions`; the declaration pass honours it, and the build stays clean. Decide before you do it:
+
+- Inside this workspace nothing changes, because workspace links resolve to `src/`. Only a consumer of the published package loses the declarations.
+- So if another published package imports an `@internal` export across the package boundary, stripping breaks that consumer. Give the shared declarations their own subpath export (`./internal`, tagged `@internal`, documented as unstable) and leave `stripInternal` off, or keep them and accept that they are visible.
+- A member tagged `@internal` on a `@public` class is stripped too, so the class's published type no longer has it. Check that no published code outside the package calls it.

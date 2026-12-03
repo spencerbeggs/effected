@@ -66,10 +66,11 @@ export interface AtomicFileOptions {
 	 * before the rename: every directory below the root is still not a link, the
 	 * directory's `realPath` still equals the planned real path (so it is still
 	 * inside the root's real path), and the target has not become a link. Any
-	 * refusal fails a `PlatformError` whose reason is a `SystemError` tagged
+	 * refusal fails {@link AtomicFileWriteError} with `operation: "confine"`,
+	 * its `cause` a `PlatformError` whose reason is a `SystemError` tagged
 	 * `PermissionDenied`, with `module: "AtomicFile"` and `method: "write"`, so
-	 * an adopter's existing `mapError` keeps working and a confinement refusal
-	 * is told apart from the filesystem's own by its `module`. To test the rule
+	 * a confinement refusal is told apart from the filesystem's own by its
+	 * `module`. To test the rule
 	 * without writing, use {@link AtomicFile.checkConfined}, which runs the same
 	 * check and reports a refusal as data with the same `description`.
 	 *
@@ -475,7 +476,7 @@ export interface AtomicFileUpdateOptions {
 	 * The read runs as `AtomicFile.readText(target, { confineTo })` and the write as
 	 * `AtomicFile.write(target, text, { confineTo })`, so a link at the target or below the root is refused. The lock
 	 * path is checked with `AtomicFile.checkConfined` before it is created. Every refusal is the same
-	 * `PermissionDenied` `PlatformError` those entry points fail with.
+	 * `PermissionDenied` `PlatformError` those entry points carry, here as {@link AtomicFileStepError}'s `cause`.
 	 */
 	readonly confineTo?: string;
 	/**
@@ -521,6 +522,12 @@ export interface AtomicFileUpdateCreateOptions extends AtomicFileUpdateOptions {
 	/** `true`: an absent target reaches the transform as `Option.none()` and is created. */
 	readonly mayCreate: true;
 }
+
+/** A step error's message: its summary, then the cause's text when it has any. */
+const withCause = (head: string, cause: unknown): string => {
+	const detail = causeMessage(cause);
+	return detail === undefined ? head : `${head}: ${detail}`;
+};
 
 /**
  * {@link AtomicFile.(update:1)} could not take its lock: another writer held it for the whole wait.
@@ -604,7 +611,12 @@ export type AtomicFileUpdateStep = "lock" | "read" | "write";
  * a `PermissionDenied` could be the lock's directory, the target or a confinement refusal. This names the step and
  * keeps the original error whole, so a caller can still branch on `cause.reason._tag` (`NotFound`,
  * `PermissionDenied`, ...) and read its `module`, `method` and `description`. A confinement refusal is a `cause`
- * with `module: "AtomicFile"`, as `AtomicFile.write` and `AtomicFile.readText` fail with directly.
+ * with `module: "AtomicFile"`, as `AtomicFile.write` and `AtomicFile.readText` carry it in their own errors.
+ *
+ * When the failure came from the read or the write themselves, `innerOperation` names the step inside them, as
+ * {@link AtomicFileReadError} and {@link AtomicFileWriteError} name it: `operation: "write"` with
+ * `innerOperation: "rename"` is a failed rename, `"read"` with `"decode"` a file that is not UTF-8. It is absent for
+ * every `"lock"` failure and for the read of the target just before the rename, which are `update`'s own calls.
  *
  * Nothing was written: a failure in `"lock"` or `"read"` comes before the transform runs, and one in `"write"`
  * removes the temp file before the rename, as `AtomicFile.write` does. The transform's own error is never wrapped,
@@ -615,15 +627,34 @@ export type AtomicFileUpdateStep = "lock" | "read" | "write";
 export class AtomicFileStepError extends Schema.TaggedError<AtomicFileStepError>()("AtomicFileStepError", {
 	/** The step that failed. */
 	operation: Schema.Literals(["lock", "read", "write"]),
+	/**
+	 * The step inside the read or the write that failed, an {@link AtomicFileReadStep} or {@link AtomicFileWriteStep};
+	 * absent when `update` made the failing call itself.
+	 */
+	innerOperation: Schema.optionalKey(
+		Schema.Literals([
+			"confine",
+			"resolve",
+			"stat",
+			"access",
+			"open",
+			"write",
+			"sync",
+			"chmod",
+			"rename",
+			"write-through",
+			"read",
+			"decode",
+		]),
+	),
 	/** The file being updated, as passed. */
 	path: Schema.String,
 	/** The `PlatformError` the step failed with, unchanged. */
 	cause: Schema.instanceOf(PlatformError.PlatformError),
 }) {
 	override get message(): string {
-		const head = `atomic file update ${this.operation} failed for ${JSON.stringify(this.path)}`;
-		const detail = causeMessage(this.cause);
-		return detail === undefined ? head : `${head}: ${detail}`;
+		const at = this.innerOperation === undefined ? "" : ` at ${this.innerOperation}`;
+		return withCause(`atomic file update ${this.operation} failed${at} for ${JSON.stringify(this.path)}`, this.cause);
 	}
 }
 
@@ -679,6 +710,126 @@ export type AtomicFileUpdateError =
 	| AtomicFileGoneError;
 
 /**
+ * The step of {@link AtomicFile.write} a failure happened in, as {@link AtomicFileWriteError} names it.
+ *
+ * @remarks
+ * - `"confine"`: under `confineTo`, the root's `realPath` and every run of the confinement check (before the write,
+ *   before the temp's `open`, before the `chmod`, before the `rename`), a refusal included. A refusal's `cause` is a
+ *   `PermissionDenied` with `module: "AtomicFile"`; an absent directory below the root is a `NotFound` here.
+ * - `"resolve"`: under the default `links: "follow"`, the `realPath` (and `readLink`) of the target that finds the
+ *   file the rename replaces.
+ * - `"stat"`: the `stat` (or `lstat`) that reads the existing file's permission bits.
+ * - `"access"`: the writability check of an existing target; a file the caller may not write is `PermissionDenied`
+ *   here.
+ * - `"open"`: the exclusive create of the temp file beside the target. Unconfined, an absent parent directory is a
+ *   `NotFound` here, a directory the caller may not write is `PermissionDenied`, and a taken temp name is
+ *   `AlreadyExists`.
+ * - `"write"`, `"sync"`: writing the bytes to the temp, and syncing it.
+ * - `"chmod"`: restoring the existing file's permission bits on the temp.
+ * - `"rename"`: the rename of the temp over the target; a temp or directory removed or moved since the `open` fails
+ *   here.
+ * - `"write-through"`: under `links: "follow"`, the direct, non-atomic `writeFile` through a link `realPath` cannot
+ *   follow.
+ *
+ * @public
+ */
+export type AtomicFileWriteStep =
+	| "confine"
+	| "resolve"
+	| "stat"
+	| "access"
+	| "open"
+	| "write"
+	| "sync"
+	| "chmod"
+	| "rename"
+	| "write-through";
+
+/**
+ * {@link AtomicFile.write} failed: `operation` names the step, `path` the target as passed, and `cause` is the
+ * `PlatformError` the step failed with, unchanged.
+ *
+ * @remarks
+ * A bare `PlatformError` told a missing parent directory, a permission refusal and a lost rename race apart only by
+ * its reason text. The step does that: unconfined, a missing parent is `operation: "open"` with a `NotFound` cause
+ * (under `confineTo`, `"confine"` with `NotFound`), a target the caller may not write is `"access"` with
+ * `PermissionDenied`, a confinement refusal is `"confine"` with a `PermissionDenied` cause whose `module` is
+ * `"AtomicFile"`, and a temp removed or a directory moved before the rename is `"rename"`. The `cause` keeps every
+ * field of the original, so `cause.reason._tag`, `module`, `method`, `pathOrDescriptor` (the path the failed call
+ * named, the temp's for `"open"` through `"rename"`) and `description` still narrow and read as before.
+ *
+ * The target was not changed, except by `"write-through"`, which writes in place and can leave it partly written.
+ *
+ * @public
+ */
+export class AtomicFileWriteError extends Schema.TaggedError<AtomicFileWriteError>()("AtomicFileWriteError", {
+	/** The step that failed. */
+	operation: Schema.Literals([
+		"confine",
+		"resolve",
+		"stat",
+		"access",
+		"open",
+		"write",
+		"sync",
+		"chmod",
+		"rename",
+		"write-through",
+	]),
+	/** The file being written, as passed. */
+	path: Schema.String,
+	/** The `PlatformError` the step failed with, unchanged. */
+	cause: Schema.instanceOf(PlatformError.PlatformError),
+}) {
+	override get message(): string {
+		return withCause(`atomic file write failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
+	}
+}
+
+/**
+ * The step of {@link AtomicFile.readText} a failure happened in, as {@link AtomicFileReadError} names it.
+ *
+ * @remarks
+ * - `"confine"`: under `confineTo`, the root's `realPath`, the confinement check before and after the read (under
+ *   `links: "resolve"`, the target's `realPath` before and after it and the walk that places an unresolved target), a
+ *   refusal included. A refusal's `cause` is a `PermissionDenied` with `module: "AtomicFile"`; an absent directory
+ *   below the root is a `NotFound` here.
+ * - `"read"`: the `readFile` of the target. An absent target is a `NotFound` here, confined or not, and so is an
+ *   absent target under `links: "resolve"` that would resolve inside the root.
+ * - `"decode"`: the bytes are not valid UTF-8; the `cause` is an `InvalidData` with `module: "AtomicFile"` and
+ *   `method: "readText"`.
+ *
+ * @public
+ */
+export type AtomicFileReadStep = "confine" | "read" | "decode";
+
+/**
+ * {@link AtomicFile.readText} failed: `operation` names the step, `path` the target as passed, and `cause` is the
+ * `PlatformError` the step failed with, unchanged.
+ *
+ * @remarks
+ * An absent file is `operation: "read"` with a `NotFound` cause, so "the file is not there" is one test:
+ * `error.operation === "read" && error.cause.reason._tag === "NotFound"`. A confinement refusal is `"confine"` with a
+ * `PermissionDenied` cause whose `module` is `"AtomicFile"`, and {@link AtomicFile.checkReadable} answers its reason
+ * as data. The `cause` keeps every field of the original, so `cause.reason._tag`, `module`, `method` and
+ * `description` still narrow and read as before.
+ *
+ * @public
+ */
+export class AtomicFileReadError extends Schema.TaggedError<AtomicFileReadError>()("AtomicFileReadError", {
+	/** The step that failed. */
+	operation: Schema.Literals(["confine", "read", "decode"]),
+	/** The file being read, as passed. */
+	path: Schema.String,
+	/** The `PlatformError` the step failed with, unchanged. */
+	cause: Schema.instanceOf(PlatformError.PlatformError),
+}) {
+	override get message(): string {
+		return withCause(`atomic file read failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
+	}
+}
+
+/**
  * Atomic single-file writes over core `FileSystem` and `Path`.
  *
  * @remarks
@@ -697,16 +848,18 @@ export class AtomicFile {
 	 * directly.
 	 *
 	 * @remarks
-	 * **Parent directories are not created.** An absent parent fails with a
-	 * `PlatformError` whose reason is `NotFound`, unless a confinement check
-	 * refuses the path first (a link above the missing directory), which fails
-	 * `PermissionDenied`. Create them first with
-	 * `FileSystem.makeDirectory(dir, { recursive: true })`, or, for a confined
-	 * write, with {@link AtomicFile.makeParents}.
+	 * **Parent directories are not created.** An absent parent fails
+	 * {@link AtomicFileWriteError} with `operation: "open"` and a `NotFound`
+	 * cause (under `confineTo`, `operation: "confine"`, or a `PermissionDenied`
+	 * refusal when a link sits above the missing directory). Create them first
+	 * with `FileSystem.makeDirectory(dir, { recursive: true })`, or, for a
+	 * confined write, with {@link AtomicFile.makeParents}.
 	 *
-	 * **Every failure is a `PlatformError`**, core's error for a filesystem
-	 * call: branch on its `reason._tag` (`NotFound`, `PermissionDenied`,
-	 * `AlreadyExists`, …). There is no write-specific error class.
+	 * **Every failure is an {@link AtomicFileWriteError}**: its `operation`
+	 * names the step that failed (see {@link AtomicFileWriteStep}) and its
+	 * `cause` is the step's `PlatformError`, unchanged, so branch on
+	 * `operation` and `cause.reason._tag` (`NotFound`, `PermissionDenied`,
+	 * `AlreadyExists`, …).
 	 *
 	 * The content goes to a temp file named `.effected-<random>.tmp` in the
 	 * target's directory, is synced, and is renamed over the target. A failure or
@@ -771,17 +924,16 @@ export class AtomicFile {
 	 * @param options - How a symbolic link at `target` is treated, and the root a
 	 * confined write must stay inside.
 	 * @returns An `Effect` that completes once `target` holds `content`, or fails
-	 * with the `PlatformError` of the step that failed, or of the confinement
-	 * check that refused it.
+	 * with an {@link AtomicFileWriteError} naming the step that failed, or the
+	 * confinement check that refused it, its `PlatformError` as the `cause`.
 	 */
 	static readonly write: (
 		target: string,
 		content: string | Uint8Array,
 		options?: AtomicFileOptions,
-	) => Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"AtomicFile.write",
-	)((target: string, content: string | Uint8Array, options?: AtomicFileOptions) =>
-		writeWith(target, content, options, undefined),
+	) => Effect.Effect<void, AtomicFileWriteError, FileSystem.FileSystem | Path.Path> = Effect.fn("AtomicFile.write")(
+		(target: string, content: string | Uint8Array, options?: AtomicFileOptions) =>
+			writeWith(target, content, options, undefined),
 	);
 
 	/**
@@ -1021,13 +1173,15 @@ export class AtomicFile {
 	 * bookkeeping.
 	 *
 	 * @remarks
-	 * **Every failure is a `PlatformError`**, core's error for a filesystem
-	 * call: an absent target is `NotFound` unless a confinement check refuses
-	 * the path first, which is `PermissionDenied` (a link on the way to it, or
-	 * under `links: "resolve"` a dangling link whose destination is outside
-	 * `confineTo`), bytes that are not UTF-8 are
-	 * `InvalidData`, and a confined read's refusal is `PermissionDenied`.
-	 * Branch on its `reason._tag`; there is no read-specific error class.
+	 * **Every failure is an {@link AtomicFileReadError}**: its `operation`
+	 * names the step (see {@link AtomicFileReadStep}) and its `cause` is the
+	 * step's `PlatformError`, unchanged. An absent target is
+	 * `operation: "read"` with a `NotFound` cause unless a confinement check
+	 * refuses the path first, which is `operation: "confine"` with
+	 * `PermissionDenied` (a
+	 * link on the way to it, or under `links: "resolve"` a dangling link whose
+	 * destination is outside `confineTo`); bytes that are not UTF-8 are
+	 * `operation: "decode"` with `InvalidData`.
 	 *
 	 * Core `FileSystem.readFileString` decodes with a default `TextDecoder`,
 	 * which removes a leading UTF-8 byte order mark (`EF BB BF`), so a
@@ -1040,8 +1194,9 @@ export class AtomicFile {
 	 * skip one. A `U+FEFF` anywhere after the first character is content and is
 	 * kept, as by any UTF-8 decode.
 	 *
-	 * Decoding is strict: bytes that are not valid UTF-8 fail with a
-	 * `PlatformError` whose reason is a `SystemError` tagged `InvalidData`, with
+	 * Decoding is strict: bytes that are not valid UTF-8 fail with
+	 * `operation: "decode"` and a `PlatformError` cause whose reason is a
+	 * `SystemError` tagged `InvalidData`, with
 	 * `module: "AtomicFile"` and `method: "readText"`, where `readFileString`
 	 * would substitute `U+FFFD` and a rewrite would then destroy the original
 	 * bytes. A UTF-16 file starts with `FF FE` or `FE FF`, which is not valid
@@ -1057,8 +1212,9 @@ export class AtomicFile {
 	 * from the root's real path. A link at the target is always refused, since
 	 * a read has no link to replace. The check runs before the read and again
 	 * after it, so content read through a link swapped in between the two is
-	 * refused, never returned. A refusal fails a `PlatformError` whose reason
-	 * is a `SystemError` tagged `PermissionDenied`, with `module: "AtomicFile"`,
+	 * refused, never returned. A refusal fails `operation: "confine"` with a
+	 * `PlatformError` cause whose reason is a `SystemError` tagged
+	 * `PermissionDenied`, with `module: "AtomicFile"`,
 	 * `method: "readText"` and the `description`
 	 * {@link AtomicFile.checkConfined} reports for the same path. An absent
 	 * root or directory fails `NotFound`, as the write does.
@@ -1071,8 +1227,8 @@ export class AtomicFile {
 	 * failure), and one that would land outside it, behind a dangling link out
 	 * or under a directory that links out, is refused.
 	 *
-	 * The error channel stays plain `PlatformError`, so a refusal's reason is
-	 * not on it. To learn the reason as data, ask
+	 * The error names the step, not the refusal's reason. To learn the reason
+	 * as data, ask
 	 * {@link AtomicFile.checkReadable} first, which runs the same rule with the
 	 * same descriptions. The one refusal it cannot report is the read's own
 	 * under `links: "resolve"`: the target resolving differently after the
@@ -1094,58 +1250,63 @@ export class AtomicFile {
 	 * @param target - The file to read.
 	 * @param options - The root a confined read must stay inside.
 	 * @returns An `Effect` of the text and whether it starts with a byte order
-	 * mark, or the `PlatformError` of the failed read, decode or confinement
-	 * check.
+	 * mark, or an {@link AtomicFileReadError} naming the failed read, decode
+	 * or confinement check, its `PlatformError` as the `cause`.
 	 */
 	static readonly readText: (
 		target: string,
 		options?: AtomicFileReadOptions,
-	) => Effect.Effect<AtomicFileText, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
+	) => Effect.Effect<AtomicFileText, AtomicFileReadError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 		"AtomicFile.readText",
 	)(function* (target: string, options?: AtomicFileReadOptions) {
 		const confineTo: unknown = options?.confineTo;
 		const links: unknown = options?.links;
 		yield* validateRead("AtomicFile.readText", confineTo, links);
 		const fs = yield* FileSystem.FileSystem;
-		const refuseRead = (description: string) => Effect.fail(refuse(target, description, "readText"));
+		const at = <A, R>(operation: AtomicFileReadStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+			Effect.mapError(effect, (cause) => AtomicFileReadError.make({ operation, path: target, cause }));
+		const refuseRead = (description: string) => at("confine", Effect.fail(refuse(target, description, "readText")));
 		let bytes: Uint8Array;
 		if (typeof confineTo === "string" && links === "resolve") {
 			const path = yield* Path.Path;
-			const plan = yield* planResolved(fs, path, target, confineTo);
+			const plan = yield* at("confine", planResolved(fs, path, target, confineTo));
 			if (plan.refusal !== undefined) return yield* refuseRead(plan.refusal.description);
 			// An absent target that would resolve inside the root: the read fails as the resolve did.
-			if (plan.real === undefined) return yield* Effect.fail(plan.notFound);
-			bytes = yield* fs.readFile(plan.real);
+			if (plan.real === undefined) return yield* at("read", Effect.fail(plan.notFound));
+			bytes = yield* at("read", fs.readFile(plan.real));
 			// A link swapped in between the resolve and the read could have redirected it: resolve again before answering.
-			const again = yield* fs.realPath(plan.absolute);
+			const again = yield* at("confine", fs.realPath(plan.absolute));
 			if (again !== plan.real) return yield* refuseRead(resolvedAgain(plan.real, again));
 		} else if (typeof confineTo === "string") {
 			const path = yield* Path.Path;
 			// A read never replaces a link, so a link at the target is refused, as on a confined write with links unset.
-			const plan = yield* planConfined(fs, path, target, confineTo, false);
-			const enforce = plan.check.pipe(
+			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, false));
+			const enforce = at("confine", plan.check).pipe(
 				Effect.flatMap(({ refusal }) => (refusal === undefined ? Effect.void : refuseRead(refusal.description))),
 			);
 			yield* enforce;
-			bytes = yield* fs.readFile(plan.final);
+			bytes = yield* at("read", fs.readFile(plan.final));
 			// A link swapped in between the check and the read could have redirected it: check again before answering.
 			yield* enforce;
 		} else {
-			bytes = yield* fs.readFile(target);
+			bytes = yield* at("read", fs.readFile(target));
 		}
 		const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
-		const text = yield* Effect.try({
-			try: () => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
-			catch: (cause) =>
-				PlatformError.systemError({
-					_tag: "InvalidData",
-					module: "AtomicFile",
-					method: "readText",
-					pathOrDescriptor: target,
-					description: "the file is not valid UTF-8",
-					cause,
-				}),
-		});
+		const text = yield* at(
+			"decode",
+			Effect.try({
+				try: () => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+				catch: (cause) =>
+					PlatformError.systemError({
+						_tag: "InvalidData",
+						module: "AtomicFile",
+						method: "readText",
+						pathOrDescriptor: target,
+						description: "the file is not valid UTF-8",
+						cause,
+					}),
+			}),
+		);
 		return { text, bom };
 	});
 
@@ -1183,8 +1344,9 @@ export class AtomicFile {
 	 * is never removed. The lock is not reentrant: a transform that updates the same file waits on its own lock and
 	 * fails {@link AtomicFileLockedError}.
 	 *
-	 * A filesystem failure fails {@link AtomicFileStepError}, naming the step (`"lock"`, `"read"` or `"write"`) and
-	 * keeping the `PlatformError` as its `cause`; the transform's own error passes through unwrapped.
+	 * A filesystem failure fails {@link AtomicFileStepError}, naming the step (`"lock"`, `"read"` or `"write"`), the
+	 * step inside the read or the write as `innerOperation` (`"decode"`, `"rename"`, …), and keeping the
+	 * `PlatformError` as its `cause`; the transform's own error passes through unwrapped.
 	 *
 	 * The `FileSystem` calls, in order: under `confineTo`, `AtomicFile.checkConfined` of the lock path; `writeFile`
 	 * of the lock with flag `wx`, and after each attempt that fails `AlreadyExists`, `lstat` of the lock, again on
@@ -1278,14 +1440,14 @@ export class AtomicFile {
 /**
  * The body of {@link AtomicFile.write}, with a hook `update` uses: `beforeRename` runs with the path the rename will
  * replace immediately before the last confinement check and the `rename` (or before the write-through `writeFile`),
- * and a failure from it removes the temp as any other failure does. `write` passes none.
+ * and a failure from it removes the temp as any other failure does and passes through unwrapped. `write` passes none.
  */
 const writeWith = <E = never>(
 	target: string,
 	content: string | Uint8Array,
 	options: AtomicFileOptions | undefined,
-	beforeRename: ((final: string) => Effect.Effect<void, E | PlatformError.PlatformError>) | undefined,
-): Effect.Effect<void, E | PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
+	beforeRename: ((final: string) => Effect.Effect<void, E>) | undefined,
+): Effect.Effect<void, E | AtomicFileWriteError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const confineTo = options?.confineTo;
 		const given = options?.links;
@@ -1294,32 +1456,34 @@ const writeWith = <E = never>(
 		const links = given ?? (confineTo === undefined ? "follow" : "refuse");
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
+		/** Name the step a filesystem failure came from. */
+		const at = <A, R>(operation: AtomicFileWriteStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+			Effect.mapError(effect, (cause) => AtomicFileWriteError.make({ operation, path: target, cause }));
+		const refuseWrite = (description: string) => at("confine", Effect.fail(refuse(target, description)));
 
 		const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
 
 		let final = target;
 		// Under confineTo, the check to repeat before each path call on the temp.
-		let verify: Effect.Effect<void, PlatformError.PlatformError> | undefined;
+		let verify: Effect.Effect<void, AtomicFileWriteError> | undefined;
 		if (confineTo !== undefined) {
-			const plan = yield* planConfined(fs, path, target, confineTo, links === "replace");
-			const { refusal } = yield* plan.check;
-			if (refusal !== undefined) return yield* Effect.fail(refuse(target, refusal.description));
+			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, links === "replace"));
+			const { refusal } = yield* at("confine", plan.check);
+			if (refusal !== undefined) return yield* refuseWrite(refusal.description);
 			final = plan.final;
-			verify = plan.check.pipe(
-				Effect.flatMap(({ refusal: again }) =>
-					again === undefined ? Effect.void : Effect.fail(refuse(target, again.description)),
-				),
+			verify = at("confine", plan.check).pipe(
+				Effect.flatMap(({ refusal: again }) => (again === undefined ? Effect.void : refuseWrite(again.description))),
 			);
 		} else if (links === "follow") {
 			// The rename must land on the file behind any symlinks, so the link survives. A link realPath cannot follow is
 			// written through, which leaves its resolution to the filesystem: Node's realpath applies link text lexically.
 			const real = yield* Effect.result(fs.realPath(target));
 			if (Result.isFailure(real)) {
-				if (real.failure.reason._tag !== "NotFound") return yield* Effect.fail(real.failure);
+				if (real.failure.reason._tag !== "NotFound") return yield* at("resolve", Effect.fail(real.failure));
 				const link = yield* Effect.result(fs.readLink(target));
 				if (Result.isSuccess(link)) {
 					if (beforeRename !== undefined) yield* beforeRename(target);
-					return yield* fs.writeFile(target, bytes);
+					return yield* at("write-through", fs.writeFile(target, bytes));
 				}
 			} else {
 				final = real.success;
@@ -1329,13 +1493,16 @@ const writeWith = <E = never>(
 		// The mode comes from the inode the rename replaces: the resolved file under "follow" (stat), the entry at the target
 		// itself otherwise (lstat). A link being replaced is not a file whose mode or writability matters, so it
 		// contributes neither, and the file it points to is never consulted.
-		const mode = yield* (links === "follow" ? fs.stat(final) : fs.lstat(final)).pipe(
-			Effect.map((info): number | undefined => (info.type === "SymbolicLink" ? undefined : info.mode & 0o7777)),
-			Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.succeed(undefined) : Effect.fail(error))),
+		const mode = yield* at(
+			"stat",
+			(links === "follow" ? fs.stat(final) : fs.lstat(final)).pipe(
+				Effect.map((info): number | undefined => (info.type === "SymbolicLink" ? undefined : info.mode & 0o7777)),
+				Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.succeed(undefined) : Effect.fail(error))),
+			),
 		);
 		// A rename needs only the directory's permission, so without this a read-only file would be replaced where a plain
 		// write refuses. Ask the platform, never the mode bits: ACLs and ownership decide too.
-		if (mode !== undefined) yield* fs.access(final, { writable: true });
+		if (mode !== undefined) yield* at("access", fs.access(final, { writable: true }));
 		const suffix = yield* Random.nextIntBetween(0, 0x7fffffff);
 		const temp = path.join(path.dirname(final), `.effected-${suffix.toString(36)}.tmp`);
 
@@ -1349,7 +1516,10 @@ const writeWith = <E = never>(
 			yield* confined;
 			yield* Effect.scoped(
 				Effect.gen(function* () {
-					const file = yield* fs.open(temp, mode === undefined ? { flag: "wx" } : { flag: "wx", mode }).pipe(
+					const file = yield* at(
+						"open",
+						fs.open(temp, mode === undefined ? { flag: "wx" } : { flag: "wx", mode }),
+					).pipe(
 						Effect.tap(() =>
 							Effect.sync(() => {
 								opened = true;
@@ -1357,18 +1527,18 @@ const writeWith = <E = never>(
 						),
 						Effect.uninterruptible,
 					);
-					yield* file.writeAll(bytes);
-					yield* file.sync;
+					yield* at("write", file.writeAll(bytes));
+					yield* at("sync", file.sync);
 				}),
 			);
 			// open's mode is subject to umask, so it can land narrower than the original.
 			if (mode !== undefined) {
 				yield* confined;
-				yield* fs.chmod(temp, mode);
+				yield* at("chmod", fs.chmod(temp, mode));
 			}
 			if (beforeRename !== undefined) yield* beforeRename(final);
 			yield* confined;
-			yield* fs.rename(temp, final);
+			yield* at("rename", fs.rename(temp, final));
 		}).pipe(Effect.onError(() => (opened ? fs.remove(temp, { force: true }).pipe(Effect.ignore) : Effect.void)));
 	});
 
@@ -1411,15 +1581,29 @@ const updateWith = <E, R>(
 		const fs = yield* FileSystem.FileSystem;
 		const lock = options?.lock?.path ?? `${target}.lock`;
 
-		/** Name the step a filesystem failure came from; any other error passes through. */
+		/**
+		 * Name the step a filesystem failure came from, a `readText` or `write` error unwrapped to its `PlatformError`;
+		 * any other error passes through.
+		 */
 		const inStep = <A, E2, R2>(
 			operation: AtomicFileUpdateStep,
-			effect: Effect.Effect<A, E2 | PlatformError.PlatformError, R2>,
-		): Effect.Effect<A, Exclude<E2, PlatformError.PlatformError> | AtomicFileStepError, R2> =>
+			effect: Effect.Effect<A, E2 | PlatformError.PlatformError | AtomicFileReadError | AtomicFileWriteError, R2>,
+		): Effect.Effect<
+			A,
+			Exclude<E2, PlatformError.PlatformError | AtomicFileReadError | AtomicFileWriteError> | AtomicFileStepError,
+			R2
+		> =>
 			Effect.mapError(effect, (error) =>
 				error instanceof PlatformError.PlatformError
 					? AtomicFileStepError.make({ operation, path: target, cause: error })
-					: (error as Exclude<E2, PlatformError.PlatformError>),
+					: error instanceof AtomicFileReadError || error instanceof AtomicFileWriteError
+						? AtomicFileStepError.make({
+								operation,
+								innerOperation: error.operation,
+								path: target,
+								cause: error.cause,
+							})
+						: (error as Exclude<E2, PlatformError.PlatformError | AtomicFileReadError | AtomicFileWriteError>),
 			);
 		const conflict = (entry: typeof AtomicFileLockConflictError.Type.entry) =>
 			AtomicFileLockConflictError.make({ path: target, lock, entry });
@@ -1462,7 +1646,12 @@ const updateWith = <E, R>(
 
 		const read = yield* inStep(
 			"read",
-			absentAsNone(AtomicFile.readText(target, confine).pipe(Effect.map(({ text }) => text))),
+			AtomicFile.readText(target, confine).pipe(
+				Effect.map(({ text }) => Option.some(text)),
+				Effect.catch((error) =>
+					error.cause.reason._tag === "NotFound" ? Effect.succeed(Option.none<string>()) : Effect.fail(error),
+				),
+			),
 		);
 		if (Option.isNone(read) && !mayCreate) return yield* AtomicFileGoneError.make({ path: target });
 		const next = yield* transform(read);
@@ -1471,7 +1660,7 @@ const updateWith = <E, R>(
 		yield* inStep(
 			"write",
 			writeWith(target, next, confine, (final) =>
-				absentAsNone(fs.readFile(final)).pipe(
+				inStep("write", absentAsNone(fs.readFile(final))).pipe(
 					Effect.flatMap((now): Effect.Effect<void, AtomicFileChangedError | AtomicFileGoneError> => {
 						if (Option.isNone(now)) {
 							return Option.isSome(expected) ? Effect.fail(AtomicFileGoneError.make({ path: target })) : Effect.void;

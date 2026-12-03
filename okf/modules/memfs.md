@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T21:59:30Z
+  at: 2026-12-03T02:24:02Z
 x-okfit-integrity:
   generated:
-    body: 8380fde8b15a9b7b
+    body: ebcdcb743bc62788
 ---
 
 # @effected/memfs
@@ -386,9 +386,14 @@ Shared contract:
 entry 11 holds the engine rules; the limits are stated here so a test
 does not over-trust it. Folding is `toLowerCase` **per UTF-16 unit**, so
 characters whose case mapping changes length or is locale-specific (`İ`
-U+0130, `ß`/`ẞ`) do not fold as a regex `i` flag would, and there is
-**no NFC/NFD normalization** — APFS treats them as one name, memfs does
-not. Listings, `paths()` and `snapshot()` keep stored spellings.
+U+0130, `ß`/`ẞ`) do not fold as a regex `i` flag would. APFS's case fold
+is fuller than that (measured: `ß`/`ss`, `ﬁ`/`fi` and `σ`/`ς` fold on
+default APFS); memfs does not model it. Listings, `paths()` and
+`snapshot()` keep stored spellings.
+
+`normalizationSensitive: false` (ledger entry 20) folds canonically
+equivalent Unicode spellings the way APFS does, on either of its variants;
+set it beside `caseSensitive: false` to model default APFS.
 
 ### node-sync: the boundary subpath
 
@@ -520,7 +525,8 @@ re-exporting module.
   switch `@effect/platform-node`'s `handleErrnoException` uses —
   `ENOENT` → `NotFound`, `EACCES`/`EPERM` → `PermissionDenied`,
   `EEXIST` → `AlreadyExists`, `EISDIR`/`ENOTDIR`/`ELOOP` → `BadResource`,
-  `EBUSY` → `Busy`, anything else → `Unknown`. When the adapter's switch
+  `EBUSY` → `Busy`, `ENOTEMPTY` → `DirectoryNotEmpty`, anything else
+  → `Unknown`. When the adapter's switch
   moves, `errnoTag` moves with it, and the node run of the errno-parity
   contract is what notices.
   A site names the errno node raises, never a tag, so tag parity holds
@@ -657,11 +663,11 @@ authoritative list.
     | Operation | Before | After (= node) | Platform notes |
     | --- | --- | --- | --- |
     | `readLink` on a non-link | `BadResource` | `Unknown` `EINVAL` | |
-    | `remove` a directory without `recursive` (empty, non-empty, `force`, trailing slash) | `BadResource`, or success when empty | `Unknown` `ERR_FS_EISDIR` | node's `fs.rm` refuses every directory |
+    | `remove` a directory without `recursive` (empty, non-empty, `force`, trailing slash) | `BadResource`, or success when empty | success when empty; `DirectoryNotEmpty` `ENOTEMPTY` when not | from Effect 4.2 the adapter retries node's `ERR_FS_EISDIR` refusal with `rmdir`; before it, `Unknown` `ERR_FS_EISDIR` for every directory. A `.` leaf is `Unknown` `EINVAL`; a `..` leaf is `DirectoryNotEmpty` `ENOTEMPTY` on Linux (modelled) and `EINVAL` on macOS |
     | `makeDirectory` beneath a file (plain or recursive) | `AlreadyExists` | `BadResource` `ENOTDIR` | |
     | `makeDirectory("/")` | `BadResource` | `AlreadyExists` `EEXIST`; recursive succeeds | |
     | `rename` a directory into itself | `BadResource` | `Unknown` `EINVAL` | |
-    | `rename` onto a non-empty directory | `BadResource` | `Unknown` `ENOTEMPTY` | errno 66 macOS, 39 Linux; the code is the same |
+    | `rename` onto a non-empty directory | `BadResource` | `DirectoryNotEmpty` `ENOTEMPTY` | errno 66 macOS, 39 Linux; the code is the same. `Unknown` before Effect 4.2 added the tag |
     | `rename`/`copyFile`/`link`/`symlink` other kind conflicts | `BadResource` | `BadResource` + `ENOTDIR`/`EISDIR` | a file onto `dir/` is `ENOTDIR` on Linux, `EISDIR` on macOS; `EISDIR` modelled |
     | `link` to a directory | `PermissionDenied` | `PermissionDenied` `EPERM` | the adapter mapped `EPERM` to `Unknown` until it joined `EACCES` |
     | `copy` onto itself or its own hard link | success no-op, or `AlreadyExists`/`BadResource` | `Unknown` `ERR_FS_CP_EINVAL` | checked before `overwrite` |
@@ -734,7 +740,8 @@ authoritative list.
       event keeps its own spelling. No host oracle exists, because
       `fs.watch` on macOS is nondeterministic — memfs tests pin it.
     - **Limits**: `toLowerCase` only, per UTF-16 unit (`İ`, `ß`/`ẞ` do not
-      fold as a regex `i` flag would), and no NFC/NFD normalization.
+      fold as a regex `i` flag would). Unicode normalization is entry 20's
+      separate option.
     - **Proof**: `CaseInsensitiveContract.ts` (21 cases) runs against the
       host via `integration/case-insensitive.int.test.ts` (skipped on a
       case-sensitive tmpdir, so Linux CI runs only the memfs side) and
@@ -934,6 +941,47 @@ authoritative list.
       entry from the walk's `lstat`, never opening it (it threw
       `ERR_SEED_UNSUPPORTED_TYPE` before).
 
+20. **Normalization folding** (#1509 follow-up) — a fenced `KIT EXTENSION
+    (normalization folding)` in `volume.ts` beside entry 11's, plus one
+    port-notes header line. `normalizationSensitive` (default `true`) is
+    fixed at build in `State` and `EngineOptions`. Entry 11's `lookupEntry`
+    now compares through one `foldKey(caseSensitive, normalizationSensitive)`:
+    `toLowerCase` for case, `normalize("NFD")` for normalization, case first
+    when both; watch matching folds paths with the same key. Nothing else
+    changed: every entry-11 rule (stored-name mutation, queried-spelling
+    `realPath`, rename and `copyFile` keeping the stored spelling, `copy`
+    taking the requested one, `glob` wildcards byte for byte and literal
+    segments folded) holds for normalization unchanged. Rules, measured on
+    default APFS and on a "Case-sensitive APFS" disk image (`hdiutil
+    create -fs "Case-sensitive APFS"`, attached under a scratch directory):
+    - **Canonical, not compatibility.** `é` composed and decomposed, the
+      Angstrom sign U+212B and `Å` U+00C5, the Ohm sign and `Ω`, a Hangul
+      syllable and its jamo, and two combining marks in either order are one
+      name; a circled digit `①` and `1`, a fullwidth `ａ` and `a`, are not.
+      NFD is the key; NFC would give the same equivalence classes (a mutant
+      swapping them survives because it is equivalent).
+    - **The one variant-dependent rule: a spelling-only rename.** On
+      case-insensitive APFS a rename between two normalization forms of
+      one entry respells it, children kept (the case-only rename rule); on
+      case-sensitive APFS it is a no-op and the stored spelling stays. The
+      engine's `caseOnly` rekey therefore also requires
+      `!state.caseSensitive`; on a case-sensitive, normalization-insensitive
+      volume such a rename is a no-op.
+    - **Composition.** On case-insensitive APFS `CAFÉ` decomposed finds
+      `café` composed; on case-sensitive APFS a differently-cased equivalent
+      is a different name.
+    - **Watch** has no host oracle (entry 11's reason); memfs tests pin
+      that a watch in one form sees a write in the other.
+    - **Proof**: `NormalizationInsensitiveContract.ts` (14 cases) runs
+      against the host via `integration/normalization-insensitive.int.test.ts`
+      (default tmpdir; skipped where the host does not fold normalization,
+      so Linux CI runs only the memfs side) and, when
+      `EFFECTED_MEMFS_CS_NORMALIZATION_DIR` names a mounted case-sensitive
+      APFS directory, a second time in its case-sensitive form; against
+      memfs, both forms, via `NormalizationInsensitive.test.ts`.
+      `@effected/git`'s `GitWouldOverwrite.test.ts` uses the option for its
+      `core.precomposeunicode` case in place of an `lstat` fault.
+
 ## Superseded: opt-in `Volume`, no type widening
 
 An earlier design published `Volume` only from a doubled family of
@@ -1073,7 +1121,9 @@ Eight layers of proof, largest first:
    and kept divergences carry `{ memory, node }` so a change on either
    side fails. Every fix was mutation-checked against it.
 6. **Case-folding contract** (`CaseInsensitiveContract.ts`, 21 cases) run
-   against the host and memfs, as ledger entry 11 records.
+   against the host and memfs, as ledger entry 11 records, and the
+   normalization-folding contract (`NormalizationInsensitiveContract.ts`,
+   14 cases per variant), as ledger entry 20 records.
 7. **node-sync differential**: 67 cases against `@effect/platform-node`
    (`integration/node-sync.int.test.ts`); it is **not** proved by
    `ErrnoParityContract`, whose write cases would die against a read-only

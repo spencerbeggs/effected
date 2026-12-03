@@ -23,6 +23,10 @@ const recording = (hang = false) => {
 				ChildProcessSpawner.makeHandle({
 					pid: ChildProcessSpawner.ProcessId(1),
 					exitCode: hang ? Effect.never : Effect.succeed(ChildProcessSpawner.ExitCode(probe ? 1 : 0)),
+					exitStatus: Effect.map(
+						hang ? Effect.never : Effect.succeed(ChildProcessSpawner.ExitCode(probe ? 1 : 0)),
+						(code) => ({ _tag: "Exited" as const, code }),
+					),
 					isRunning: Effect.succeed(false),
 					kill: () => Effect.void,
 					stdin: Sink.drain,

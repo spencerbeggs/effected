@@ -27,6 +27,18 @@ type PathExtractors = {
 
 const one = (path: string): ReadonlyArray<string> => [path];
 const two = (from: string, to: string): ReadonlyArray<string> => [from, to];
+// A glob's input is a `PathFilter.Input`: a pattern, a list of patterns and
+// rules, or a built `PathFilter`. Only pattern strings are path-like, so a
+// string is recorded, a list contributes its strings, and a filter or a rule
+// contributes nothing. A list is read only when it is an array: an arbitrary
+// iterable may be one-shot, and reading it here would drain it before `glob`.
+const globPatterns = (input: Parameters<FileSystem.FileSystem["glob"]>[0]): ReadonlyArray<string> =>
+	typeof input === "string"
+		? [input]
+		: Array.isArray(input)
+			? input.filter((entry): entry is string => typeof entry === "string")
+			: [];
+
 const tempIn = (options?: { readonly directory?: string | undefined }): ReadonlyArray<string> =>
 	options?.directory === undefined ? [] : [options.directory];
 
@@ -37,7 +49,7 @@ const pathExtractors: PathExtractors = {
 	copy: two,
 	copyFile: two,
 	exists: one,
-	glob: (pattern, options) => (options?.root === undefined ? [pattern] : [pattern, options.root]),
+	glob: (input, options) => [...globPatterns(input), ...(options?.root === undefined ? [] : [options.root])],
 	link: two,
 	lstat: one,
 	makeDirectory: one,

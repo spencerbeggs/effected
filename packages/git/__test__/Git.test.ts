@@ -820,6 +820,196 @@ describe("Git", () => {
 		);
 	});
 
+	describe("renames option on the change reads", () => {
+		// Every argv one program spawns, in order.
+		const argvOf = <A, E>(program: Effect.Effect<A, E, Git>, stdout = "") =>
+			Effect.gen(function* () {
+				const seen: Array<ReadonlyArray<string>> = [];
+				yield* run(program, (args) => {
+					seen.push([...args]);
+					return { stdout, exit: 0 };
+				});
+				return seen;
+			});
+		const RENAME_FLAGS = ["--no-renames", "--find-renames"];
+		const renameFlags = (args: ReadonlyArray<string>) => args.filter((arg) => RENAME_FLAGS.includes(arg));
+
+		it.effect("left out, no change read passes a rename flag, so diff.renames decides", () =>
+			Effect.gen(function* () {
+				const seen = yield* argvOf(
+					Effect.gen(function* () {
+						const git = yield* Git;
+						yield* git.changedFiles(cwd, { base: "main", head: "feat" });
+						yield* git.nameStatus(cwd, { base: "HEAD" });
+						yield* git.workingChanges(cwd);
+					}),
+				);
+				assert.strictEqual(seen.length, 5);
+				assert.deepStrictEqual(seen.flatMap(renameFlags), []);
+			}),
+		);
+
+		it.effect("renames: false passes --no-renames before the ref on changedFiles and nameStatus", () =>
+			Effect.gen(function* () {
+				const seen = yield* argvOf(
+					Effect.gen(function* () {
+						const git = yield* Git;
+						yield* git.changedFiles(cwd, { base: "main", head: "feat", renames: false });
+						yield* git.nameStatus(cwd, { base: "HEAD", renames: false });
+					}),
+				);
+				assert.deepStrictEqual(seen, [
+					["diff", "--name-only", "-z", "--no-relative", "--no-renames", "main...feat"],
+					["diff", "--name-status", "-z", "--no-relative", "--no-renames", "HEAD"],
+				]);
+			}),
+		);
+
+		it.effect("renames: true passes --find-renames", () =>
+			Effect.gen(function* () {
+				const seen = yield* argvOf(
+					Effect.gen(function* () {
+						const git = yield* Git;
+						yield* git.nameStatus(cwd, { base: "main", head: "feat", renames: true });
+						yield* git.stagedChanges(cwd, { renames: true });
+					}),
+				);
+				assert.deepStrictEqual(seen, [
+					["diff", "--name-status", "-z", "--no-relative", "--find-renames", "main...feat"],
+					["diff", "--name-only", "-z", "--no-relative", "--find-renames", "--cached"],
+				]);
+			}),
+		);
+
+		it.effect("workingChanges hands renames: false to both diffs and not to ls-files", () =>
+			Effect.gen(function* () {
+				const seen = yield* argvOf(
+					Effect.gen(function* () {
+						const git = yield* Git;
+						yield* git.workingChanges(cwd, { renames: false, relative: true });
+					}),
+				);
+				assert.deepStrictEqual(seen, [
+					["diff", "--name-only", "-z", "--relative", "--no-renames"],
+					["diff", "--name-only", "-z", "--relative", "--no-renames", "--cached"],
+					["ls-files", "--others", "--exclude-standard", "-z"],
+				]);
+			}),
+		);
+
+		it.effect("unstagedChanges carries renames beside ignoreSubmodules", () =>
+			Effect.gen(function* () {
+				const seen = yield* argvOf(
+					Effect.gen(function* () {
+						const git = yield* Git;
+						yield* git.unstagedChanges(cwd, { ignoreSubmodules: "all", renames: false });
+					}),
+				);
+				assert.deepStrictEqual(seen, [
+					["diff", "--name-only", "-z", "--no-relative", "--ignore-submodules=all", "--no-renames"],
+				]);
+			}),
+		);
+
+		it.effect("nameStatus under renames: false parses the D and A halves of a move", () =>
+			Effect.gen(function* () {
+				const output = ["D", ".github/workflows/ci.yml", "A", "alpha/ci.yml", ""].join("\0");
+				const result = yield* run(
+					Effect.gen(function* () {
+						const git = yield* Git;
+						return yield* git.nameStatus(cwd, { base: "HEAD", renames: false });
+					}),
+					() => ({ stdout: output, exit: 0 }),
+				);
+				assert.deepStrictEqual(result, [
+					NameStatusEntry.make({ status: "deleted", path: ".github/workflows/ci.yml" }),
+					NameStatusEntry.make({ status: "added", path: "alpha/ci.yml" }),
+				]);
+			}),
+		);
+	});
+
+	describe("workTreePatch include", () => {
+		// Answers the index lookup with a path memfs does not hold (git's empty index), and every other spawn empty.
+		const script = (seen: Array<ReadonlyArray<string>>) => (args: ReadonlyArray<string>) => {
+			seen.push([...args]);
+			if (args[0] === "rev-parse") return { stdout: ".git/index\n", exit: 0 };
+			return { stdout: "", exit: 0 };
+		};
+		const patchWith = (options: {
+			readonly include?: ReadonlyArray<string>;
+			readonly exclude?: ReadonlyArray<string>;
+		}) =>
+			Effect.gen(function* () {
+				const git = yield* Git;
+				return yield* git.workTreePatch(cwd, "HEAD", options);
+			});
+
+		it.effect("puts one literal top-level root per include in place of :/, excludes after them", () =>
+			Effect.gen(function* () {
+				const seen: Array<ReadonlyArray<string>> = [];
+				yield* run(patchWith({ include: ["alpha", "docs/p*.md"], exclude: ["**/index.md"] }), script(seen));
+				const diff = seen.find((args) => args.includes("--binary"));
+				assert.isDefined(diff);
+				assert.deepStrictEqual(diff?.slice(diff.indexOf("--")), [
+					"--",
+					":(top,literal)alpha",
+					":(top,literal)docs/p*.md",
+					":(exclude,top,glob)**/index.md",
+				]);
+				// The intent-to-add step still records the whole work tree on the copy: `git add` fails on a root that
+				// matches nothing, and the diff's pathspec is what narrows the patch.
+				const added = seen.find((args) => args.includes("--intent-to-add"));
+				assert.deepStrictEqual(added?.slice(added.indexOf("--")), ["--", ":/", ":(exclude,top,glob)**/index.md"]);
+			}),
+		);
+
+		it.effect("without include the diff pathspec is still the whole work tree", () =>
+			Effect.gen(function* () {
+				const seen: Array<ReadonlyArray<string>> = [];
+				yield* run(patchWith({ exclude: ["docs"] }), script(seen));
+				const diff = seen.find((args) => args.includes("--binary"));
+				assert.deepStrictEqual(diff?.slice(diff.indexOf("--")), ["--", ":/", ":(exclude,top,glob)docs"]);
+			}),
+		);
+
+		it.effect("refuses an empty include and every malformed root typed, before any spawn", () =>
+			Effect.gen(function* () {
+				const cases: ReadonlyArray<ReadonlyArray<string>> = [
+					[],
+					[""],
+					["/docs"],
+					["."],
+					["./docs"],
+					["docs/."],
+					["../docs"],
+					["docs/../x"],
+					["docs//x"],
+					["docs//"],
+					["a\nb"],
+					["a\0b"],
+					["ok", "/bad"],
+				];
+				for (const include of cases) {
+					const seen: Array<ReadonlyArray<string>> = [];
+					const failure = yield* Effect.flip(run(patchWith({ include }), script(seen)));
+					assert.instanceOf(failure, GitCommandError, JSON.stringify(include));
+					if (failure instanceof GitCommandError) assert.strictEqual(failure.kind, "refused");
+					assert.deepStrictEqual(seen, [], JSON.stringify(include));
+				}
+			}),
+		);
+
+		it.effect("admits one trailing slash on a root", () =>
+			Effect.gen(function* () {
+				const seen: Array<ReadonlyArray<string>> = [];
+				yield* run(patchWith({ include: ["docs/"] }), script(seen));
+				const diff = seen.find((args) => args.includes("--binary"));
+				assert.deepStrictEqual(diff?.slice(diff.indexOf("--")), ["--", ":(top,literal)docs/"]);
+			}),
+		);
+	});
+
 	describe("working-tree primitives (promoted)", () => {
 		it.effect("unstagedChanges runs the bare name-only diff and NUL-splits", () =>
 			Effect.gen(function* () {
@@ -1045,6 +1235,10 @@ describe("Git", () => {
 							ChildProcessSpawner.makeHandle({
 								pid: ChildProcessSpawner.ProcessId(1),
 								exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+								exitStatus: Effect.map(Effect.succeed(ChildProcessSpawner.ExitCode(0)), (code) => ({
+									_tag: "Exited" as const,
+									code,
+								})),
 								isRunning: Effect.succeed(false),
 								kill: () => Effect.void,
 								stdin: Sink.drain,
@@ -3482,6 +3676,10 @@ describe("Git — remaining tiers (round 2)", () => {
 							ChildProcessSpawner.makeHandle({
 								pid: ChildProcessSpawner.ProcessId(1),
 								exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(unset ? 1 : 0)),
+								exitStatus: Effect.map(Effect.succeed(ChildProcessSpawner.ExitCode(unset ? 1 : 0)), (code) => ({
+									_tag: "Exited" as const,
+									code,
+								})),
 								isRunning: Effect.succeed(false),
 								kill: () => Effect.void,
 								stdin: Sink.drain,
@@ -3724,6 +3922,10 @@ describe("Git — remaining tiers (round 2)", () => {
 							ChildProcessSpawner.makeHandle({
 								pid: ChildProcessSpawner.ProcessId(1),
 								exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(isSshProbe(command.args.map(String)) ? 1 : 0)),
+								exitStatus: Effect.map(
+									Effect.succeed(ChildProcessSpawner.ExitCode(isSshProbe(command.args.map(String)) ? 1 : 0)),
+									(code) => ({ _tag: "Exited" as const, code }),
+								),
 								isRunning: Effect.succeed(false),
 								kill: () => Effect.void,
 								stdin: Sink.drain,
@@ -3789,6 +3991,10 @@ describe("Git — remaining tiers (round 2)", () => {
 								ChildProcessSpawner.makeHandle({
 									pid: ChildProcessSpawner.ProcessId(1),
 									exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(isSshProbe(command.args.map(String)) ? 1 : 0)),
+									exitStatus: Effect.map(
+										Effect.succeed(ChildProcessSpawner.ExitCode(isSshProbe(command.args.map(String)) ? 1 : 0)),
+										(code) => ({ _tag: "Exited" as const, code }),
+									),
 									isRunning: Effect.succeed(false),
 									kill: () => Effect.void,
 									stdin: Sink.drain,

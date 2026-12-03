@@ -3,33 +3,33 @@ allowBuilds:
 autoInstallPeers: true
 catalogs:
   effected:
-    "@effect/ai-anthropic": 4.1.7
-    "@effect/ai-openai": 4.1.7
-    "@effect/ai-openai-compat": 4.1.7
-    "@effect/ai-openrouter": 4.1.7
-    "@effect/atom-react": 4.1.7
-    "@effect/atom-solid": 4.1.7
-    "@effect/atom-vue": 4.1.7
-    "@effect/openapi-generator": 4.1.7
-    "@effect/opentelemetry": 4.1.7
-    "@effect/platform-browser": 4.1.7
-    "@effect/platform-bun": 4.1.7
-    "@effect/platform-node": 4.1.7
-    "@effect/platform-node-shared": 4.1.7
-    "@effect/sql-clickhouse": 4.1.7
-    "@effect/sql-d1": 4.1.7
-    "@effect/sql-libsql": 4.1.7
-    "@effect/sql-mssql": 4.1.7
-    "@effect/sql-mysql2": 4.1.7
-    "@effect/sql-pg": 4.1.7
-    "@effect/sql-pglite": 4.1.7
-    "@effect/sql-sqlite-bun": 4.1.7
-    "@effect/sql-sqlite-do": 4.1.7
-    "@effect/sql-sqlite-node": 4.1.7
-    "@effect/sql-sqlite-react-native": 4.1.7
-    "@effect/sql-sqlite-wasm": 4.1.7
+    "@effect/ai-anthropic": 4.2.0
+    "@effect/ai-openai": 4.2.0
+    "@effect/ai-openai-compat": 4.2.0
+    "@effect/ai-openrouter": 4.2.0
+    "@effect/atom-react": 4.2.0
+    "@effect/atom-solid": 4.2.0
+    "@effect/atom-vue": 4.2.0
+    "@effect/openapi-generator": 4.2.0
+    "@effect/opentelemetry": 4.2.0
+    "@effect/platform-browser": 4.2.0
+    "@effect/platform-bun": 4.2.0
+    "@effect/platform-node": 4.2.0
+    "@effect/platform-node-shared": 4.2.0
+    "@effect/sql-clickhouse": 4.2.0
+    "@effect/sql-d1": 4.2.0
+    "@effect/sql-libsql": 4.2.0
+    "@effect/sql-mssql": 4.2.0
+    "@effect/sql-mysql2": 4.2.0
+    "@effect/sql-pg": 4.2.0
+    "@effect/sql-pglite": 4.2.0
+    "@effect/sql-sqlite-bun": 4.2.0
+    "@effect/sql-sqlite-do": 4.2.0
+    "@effect/sql-sqlite-node": 4.2.0
+    "@effect/sql-sqlite-react-native": 4.2.0
+    "@effect/sql-sqlite-wasm": 4.2.0
     "@effect/tsgo": 0.74.1
-    "@effect/vitest": 4.1.7
+    "@effect/vitest": 4.2.0
     "@effected/app": ^0.40.0
     "@effected/bundler": ^0.7.12
     "@effected/changesets": ^0.13.0
@@ -82,14 +82,14 @@ catalogs:
     "@effected/workspaces": ^0.49.9
     "@effected/xdg": ^0.28.0
     "@effected/yaml": ^0.31.0
-    effect: 4.1.7
+    effect: 4.2.0
     "@effected/bun": ^0.1.0
     "@effected/pnpm": ^0.2.0
-    "@effect/chat-discord": 4.1.7
-    "@effect/chat-slack": 4.1.7
-    "@effect/chat-teams": 4.1.7
-    "@effect/chat-telegram": 4.1.7
-    "@effect/chat-whatsapp": 4.1.7
+    "@effect/chat-discord": 4.2.0
+    "@effect/chat-slack": 4.2.0
+    "@effect/chat-teams": 4.2.0
+    "@effect/chat-telegram": 4.2.0
+    "@effect/chat-whatsapp": 4.2.0
     "@microsoft/api-extractor": ^7.60.2
     "@microsoft/api-extractor-model": ^7.33.17
     "@microsoft/tsdoc": ~0.17.1
@@ -108,33 +108,33 @@ catalogs:
     tsx: ^4.23.15
     typescript: 7.1.0-beta
   effected:peers:
-    "@effect/ai-anthropic": ~4.1.0
-    "@effect/ai-openai": ~4.1.0
-    "@effect/ai-openai-compat": ~4.1.0
-    "@effect/ai-openrouter": ~4.1.0
-    "@effect/atom-react": ~4.1.0
-    "@effect/atom-solid": ~4.1.0
-    "@effect/atom-vue": ~4.1.0
-    "@effect/openapi-generator": ~4.1.0
-    "@effect/opentelemetry": ~4.1.0
-    "@effect/platform-browser": ~4.1.0
-    "@effect/platform-bun": ~4.1.0
-    "@effect/platform-node": ~4.1.0
-    "@effect/platform-node-shared": ~4.1.0
-    "@effect/sql-clickhouse": ~4.1.0
-    "@effect/sql-d1": ~4.1.0
-    "@effect/sql-libsql": ~4.1.0
-    "@effect/sql-mssql": ~4.1.0
-    "@effect/sql-mysql2": ~4.1.0
-    "@effect/sql-pg": ~4.1.0
-    "@effect/sql-pglite": ~4.1.0
-    "@effect/sql-sqlite-bun": ~4.1.0
-    "@effect/sql-sqlite-do": ~4.1.0
-    "@effect/sql-sqlite-node": ~4.1.0
-    "@effect/sql-sqlite-react-native": ~4.1.0
-    "@effect/sql-sqlite-wasm": ~4.1.0
+    "@effect/ai-anthropic": ~4.2.0
+    "@effect/ai-openai": ~4.2.0
+    "@effect/ai-openai-compat": ~4.2.0
+    "@effect/ai-openrouter": ~4.2.0
+    "@effect/atom-react": ~4.2.0
+    "@effect/atom-solid": ~4.2.0
+    "@effect/atom-vue": ~4.2.0
+    "@effect/openapi-generator": ~4.2.0
+    "@effect/opentelemetry": ~4.2.0
+    "@effect/platform-browser": ~4.2.0
+    "@effect/platform-bun": ~4.2.0
+    "@effect/platform-node": ~4.2.0
+    "@effect/platform-node-shared": ~4.2.0
+    "@effect/sql-clickhouse": ~4.2.0
+    "@effect/sql-d1": ~4.2.0
+    "@effect/sql-libsql": ~4.2.0
+    "@effect/sql-mssql": ~4.2.0
+    "@effect/sql-mysql2": ~4.2.0
+    "@effect/sql-pg": ~4.2.0
+    "@effect/sql-pglite": ~4.2.0
+    "@effect/sql-sqlite-bun": ~4.2.0
+    "@effect/sql-sqlite-do": ~4.2.0
+    "@effect/sql-sqlite-node": ~4.2.0
+    "@effect/sql-sqlite-react-native": ~4.2.0
+    "@effect/sql-sqlite-wasm": ~4.2.0
     "@effect/tsgo": ^0.74.0
-    "@effect/vitest": ~4.1.0
+    "@effect/vitest": ~4.2.0
     "@effected/app": ^0.40.0
     "@effected/bundler": ^0.7.0
     "@effected/changesets": ^0.13.0
@@ -187,14 +187,14 @@ catalogs:
     "@effected/workspaces": ^0.49.0
     "@effected/xdg": ^0.28.0
     "@effected/yaml": ^0.31.0
-    effect: ~4.1.0
+    effect: ~4.2.0
     "@effected/bun": ^0.1.0
     "@effected/pnpm": ^0.2.0
-    "@effect/chat-discord": ~4.1.0
-    "@effect/chat-slack": ~4.1.0
-    "@effect/chat-teams": ~4.1.0
-    "@effect/chat-telegram": ~4.1.0
-    "@effect/chat-whatsapp": ~4.1.0
+    "@effect/chat-discord": ~4.2.0
+    "@effect/chat-slack": ~4.2.0
+    "@effect/chat-teams": ~4.2.0
+    "@effect/chat-telegram": ~4.2.0
+    "@effect/chat-whatsapp": ~4.2.0
     "@microsoft/api-extractor": ^7.60.2
     "@microsoft/api-extractor-model": ^7.33.17
     "@microsoft/tsdoc": ~0.17.1
@@ -213,33 +213,33 @@ catalogs:
     tsx: ^4.23.15
     typescript: 7.1.0-beta
   effected:exact:
-    "@effect/ai-anthropic": 4.1.7
-    "@effect/ai-openai": 4.1.7
-    "@effect/ai-openai-compat": 4.1.7
-    "@effect/ai-openrouter": 4.1.7
-    "@effect/atom-react": 4.1.7
-    "@effect/atom-solid": 4.1.7
-    "@effect/atom-vue": 4.1.7
-    "@effect/openapi-generator": 4.1.7
-    "@effect/opentelemetry": 4.1.7
-    "@effect/platform-browser": 4.1.7
-    "@effect/platform-bun": 4.1.7
-    "@effect/platform-node": 4.1.7
-    "@effect/platform-node-shared": 4.1.7
-    "@effect/sql-clickhouse": 4.1.7
-    "@effect/sql-d1": 4.1.7
-    "@effect/sql-libsql": 4.1.7
-    "@effect/sql-mssql": 4.1.7
-    "@effect/sql-mysql2": 4.1.7
-    "@effect/sql-pg": 4.1.7
-    "@effect/sql-pglite": 4.1.7
-    "@effect/sql-sqlite-bun": 4.1.7
-    "@effect/sql-sqlite-do": 4.1.7
-    "@effect/sql-sqlite-node": 4.1.7
-    "@effect/sql-sqlite-react-native": 4.1.7
-    "@effect/sql-sqlite-wasm": 4.1.7
+    "@effect/ai-anthropic": 4.2.0
+    "@effect/ai-openai": 4.2.0
+    "@effect/ai-openai-compat": 4.2.0
+    "@effect/ai-openrouter": 4.2.0
+    "@effect/atom-react": 4.2.0
+    "@effect/atom-solid": 4.2.0
+    "@effect/atom-vue": 4.2.0
+    "@effect/openapi-generator": 4.2.0
+    "@effect/opentelemetry": 4.2.0
+    "@effect/platform-browser": 4.2.0
+    "@effect/platform-bun": 4.2.0
+    "@effect/platform-node": 4.2.0
+    "@effect/platform-node-shared": 4.2.0
+    "@effect/sql-clickhouse": 4.2.0
+    "@effect/sql-d1": 4.2.0
+    "@effect/sql-libsql": 4.2.0
+    "@effect/sql-mssql": 4.2.0
+    "@effect/sql-mysql2": 4.2.0
+    "@effect/sql-pg": 4.2.0
+    "@effect/sql-pglite": 4.2.0
+    "@effect/sql-sqlite-bun": 4.2.0
+    "@effect/sql-sqlite-do": 4.2.0
+    "@effect/sql-sqlite-node": 4.2.0
+    "@effect/sql-sqlite-react-native": 4.2.0
+    "@effect/sql-sqlite-wasm": 4.2.0
     "@effect/tsgo": 0.74.1
-    "@effect/vitest": 4.1.7
+    "@effect/vitest": 4.2.0
     "@effected/app": 0.40.0
     "@effected/bundler": 0.7.12
     "@effected/changesets": 0.13.0
@@ -292,14 +292,14 @@ catalogs:
     "@effected/workspaces": 0.49.9
     "@effected/xdg": 0.28.0
     "@effected/yaml": 0.31.0
-    effect: 4.1.7
+    effect: 4.2.0
     "@effected/bun": 0.1.0
     "@effected/pnpm": 0.2.0
-    "@effect/chat-discord": 4.1.7
-    "@effect/chat-slack": 4.1.7
-    "@effect/chat-teams": 4.1.7
-    "@effect/chat-telegram": 4.1.7
-    "@effect/chat-whatsapp": 4.1.7
+    "@effect/chat-discord": 4.2.0
+    "@effect/chat-slack": 4.2.0
+    "@effect/chat-teams": 4.2.0
+    "@effect/chat-telegram": 4.2.0
+    "@effect/chat-whatsapp": 4.2.0
     "@microsoft/api-extractor": 7.60.2
     "@microsoft/api-extractor-model": 7.33.17
     "@microsoft/tsdoc": 0.17.1
@@ -343,38 +343,38 @@ minimumReleaseAgeExclude:
   - typescript
 nodeOptions: --import=tsx
 overrides:
-  "@effected/*>effect": 4.1.7
-  "@effected/*>@effect/ai-anthropic": 4.1.7
-  "@effected/*>@effect/ai-openai": 4.1.7
-  "@effected/*>@effect/ai-openai-compat": 4.1.7
-  "@effected/*>@effect/ai-openrouter": 4.1.7
-  "@effected/*>@effect/atom-react": 4.1.7
-  "@effected/*>@effect/atom-solid": 4.1.7
-  "@effected/*>@effect/atom-vue": 4.1.7
-  "@effected/*>@effect/chat-discord": 4.1.7
-  "@effected/*>@effect/chat-slack": 4.1.7
-  "@effected/*>@effect/chat-teams": 4.1.7
-  "@effected/*>@effect/chat-telegram": 4.1.7
-  "@effected/*>@effect/chat-whatsapp": 4.1.7
-  "@effected/*>@effect/openapi-generator": 4.1.7
-  "@effected/*>@effect/opentelemetry": 4.1.7
-  "@effected/*>@effect/platform-browser": 4.1.7
-  "@effected/*>@effect/platform-bun": 4.1.7
-  "@effected/*>@effect/platform-node": 4.1.7
-  "@effected/*>@effect/platform-node-shared": 4.1.7
-  "@effected/*>@effect/sql-clickhouse": 4.1.7
-  "@effected/*>@effect/sql-d1": 4.1.7
-  "@effected/*>@effect/sql-libsql": 4.1.7
-  "@effected/*>@effect/sql-mssql": 4.1.7
-  "@effected/*>@effect/sql-mysql2": 4.1.7
-  "@effected/*>@effect/sql-pg": 4.1.7
-  "@effected/*>@effect/sql-pglite": 4.1.7
-  "@effected/*>@effect/sql-sqlite-bun": 4.1.7
-  "@effected/*>@effect/sql-sqlite-do": 4.1.7
-  "@effected/*>@effect/sql-sqlite-node": 4.1.7
-  "@effected/*>@effect/sql-sqlite-react-native": 4.1.7
-  "@effected/*>@effect/sql-sqlite-wasm": 4.1.7
-  "@effected/*>@effect/vitest": 4.1.7
+  "@effected/*>effect": 4.2.0
+  "@effected/*>@effect/ai-anthropic": 4.2.0
+  "@effected/*>@effect/ai-openai": 4.2.0
+  "@effected/*>@effect/ai-openai-compat": 4.2.0
+  "@effected/*>@effect/ai-openrouter": 4.2.0
+  "@effected/*>@effect/atom-react": 4.2.0
+  "@effected/*>@effect/atom-solid": 4.2.0
+  "@effected/*>@effect/atom-vue": 4.2.0
+  "@effected/*>@effect/chat-discord": 4.2.0
+  "@effected/*>@effect/chat-slack": 4.2.0
+  "@effected/*>@effect/chat-teams": 4.2.0
+  "@effected/*>@effect/chat-telegram": 4.2.0
+  "@effected/*>@effect/chat-whatsapp": 4.2.0
+  "@effected/*>@effect/openapi-generator": 4.2.0
+  "@effected/*>@effect/opentelemetry": 4.2.0
+  "@effected/*>@effect/platform-browser": 4.2.0
+  "@effected/*>@effect/platform-bun": 4.2.0
+  "@effected/*>@effect/platform-node": 4.2.0
+  "@effected/*>@effect/platform-node-shared": 4.2.0
+  "@effected/*>@effect/sql-clickhouse": 4.2.0
+  "@effected/*>@effect/sql-d1": 4.2.0
+  "@effected/*>@effect/sql-libsql": 4.2.0
+  "@effected/*>@effect/sql-mssql": 4.2.0
+  "@effected/*>@effect/sql-mysql2": 4.2.0
+  "@effected/*>@effect/sql-pg": 4.2.0
+  "@effected/*>@effect/sql-pglite": 4.2.0
+  "@effected/*>@effect/sql-sqlite-bun": 4.2.0
+  "@effected/*>@effect/sql-sqlite-do": 4.2.0
+  "@effected/*>@effect/sql-sqlite-node": 4.2.0
+  "@effected/*>@effect/sql-sqlite-react-native": 4.2.0
+  "@effected/*>@effect/sql-sqlite-wasm": 4.2.0
+  "@effected/*>@effect/vitest": 4.2.0
 packages:
   - packages/*
   - plugin

@@ -17,6 +17,8 @@ import type {
 	RawDiagnostic,
 	RawDiagnosticCode,
 	RawExpansion,
+	RawFunction,
+	RawGroup,
 	RawHeredoc,
 	RawOperator,
 	RawPart,
@@ -34,6 +36,13 @@ const NORMAL = 0;
 /** Lexing the value of an assignment: no glob or brace expansion, tilde after `:`. */
 const ASSIGNMENT_VALUE = 1;
 type WordMode = typeof NORMAL | typeof ASSIGNMENT_VALUE;
+
+/** `tildeEquals`: not a word written as an assignment. */
+const TILDE_NONE = -1;
+/** `tildeEquals`: a subscripted name, whose `=` the word's scan finds. */
+const TILDE_SUBSCRIPTED = -2;
+/** An assignment's value: tilde after each `:`, its start read as a word start. */
+const TILDE_VALUE = -3;
 
 const isNameStart = (c: string | undefined): boolean =>
 	c !== undefined && ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_");
@@ -126,16 +135,52 @@ const FOLLOWS_NAMER = 3;
 const FOLLOWS_LOOP = 4;
 /** After `for NAME` or `((…))`: a reserved word (`do`, `then`, `{`) re-arms command position. */
 const FOLLOWS_CLOSED = 5;
-/** Inside `[[ … ]]`: `]]` re-arms command position. */
-const FOLLOWS_CONDITIONAL = 6;
 type Follows =
 	| typeof FOLLOWS_NOTHING
 	| typeof FOLLOWS_TIME
 	| typeof FOLLOWS_TIME_OPTION
 	| typeof FOLLOWS_NAMER
 	| typeof FOLLOWS_LOOP
-	| typeof FOLLOWS_CLOSED
-	| typeof FOLLOWS_CONDITIONAL;
+	| typeof FOLLOWS_CLOSED;
+
+/** After `case`: the next word is the subject. */
+const CASE_SUBJECT = 0;
+/** After `case WORD`: the next word must be `in`. */
+const CASE_IN = 1;
+/** Where a clause's patterns are read: after `in`, `;;`, `;&` or `;;&`. */
+const CASE_PATTERN = 2;
+/** A clause's commands, after the patterns' `)`. */
+const CASE_BODY = 3;
+
+/**
+ * The compound commands whose extent sets pipeline and background
+ * membership: `{ … }`, `if … fi`, the loops' `… done`, `case … esac`, a
+ * `( … )` group, and `[[ … ]]`.
+ */
+const COMPOUND_BRACE = 0;
+const COMPOUND_IF = 1;
+const COMPOUND_LOOP = 2;
+const COMPOUND_CASE = 3;
+const COMPOUND_GROUP = 4;
+
+/** The reserved words that open a compound command, by the compound they open. */
+const COMPOUND_OPENERS: ReadonlyMap<string, number> = new Map([
+	["{", COMPOUND_BRACE],
+	["if", COMPOUND_IF],
+	["while", COMPOUND_LOOP],
+	["until", COMPOUND_LOOP],
+	["for", COMPOUND_LOOP],
+	["select", COMPOUND_LOOP],
+]);
+
+/** The reserved words that close one, `esac` aside, which the `case` state reads. */
+const COMPOUND_CLOSERS: ReadonlyMap<string, number> = new Map([
+	["}", COMPOUND_BRACE],
+	["fi", COMPOUND_IF],
+	["done", COMPOUND_LOOP],
+]);
+
+const pipes = (operator: RawOperator | undefined): boolean => operator === "|" || operator === "|&";
 
 /** A raw word's text when it is one bare, unescaped part, the only form of a reserved word. */
 const keywordOf = (source: string, word: RawWord): string | undefined => {
@@ -253,6 +298,42 @@ class Lexer {
 	private diagnosticsDropped = false;
 	// Reset with each segment: what the previous word means for the next one.
 	private follows: Follows = FOLLOWS_NOTHING;
+	// Inside `[[ … ]]`, which `&&` and `||` split into segments: `<`, `>`,
+	// `(` and `)` are operator words there, and `]]` closes it. Any other
+	// control operator ends it too, since bash rejects one inside.
+	private conditional = false;
+	private conditionalFirst = -1;
+	// Every `( … )` group, and the ids of the open ones, innermost last.
+	private readonly groups: Array<RawGroup> = [];
+	private readonly openGroups: Array<number> = [];
+	// The open `case` commands: a `CASE_*` state and the group depth it
+	// opened at, two numbers each.
+	private readonly cases: Array<number> = [];
+	// The open compound commands: a `COMPOUND_*` kind and the index of their
+	// first segment, two numbers each; and the closed ones' segment ranges,
+	// first and last, two numbers each.
+	private readonly compounds: Array<number> = [];
+	private readonly ranges: Array<number> = [];
+	// Every function definition, the ids of the open ones (a head awaiting
+	// its body, or a body), innermost last, the id awaiting its body and the
+	// one awaiting its name after `function`, -1 for none; and the open
+	// bodies, the index in `compounds` of the body's opener and the
+	// function's id, two numbers each.
+	private readonly functions: Array<RawFunction> = [];
+	private readonly openFunctions: Array<number> = [];
+	private functionHead = -1;
+	private functionNaming = -1;
+	// The last word read as a command's first word, which a `()` after it
+	// makes a function's name.
+	private commandWord: RawWord | undefined = undefined;
+	private readonly bodies: Array<number> = [];
+	// The segment holding a `coproc` that may still take a compound, -1 for
+	// none; the open compounds it runs, the index in `compounds` of the
+	// opener and the coproc's first segment, two numbers each; and the
+	// segment ranges that run asynchronously, first and last.
+	private coprocSegment = -1;
+	private readonly coprocBodies: Array<number> = [];
+	private readonly asyncRanges: Array<number> = [];
 
 	constructor(source: string) {
 		this.source = source;
@@ -290,6 +371,27 @@ class Lexer {
 				if (newline !== -1 && source[end - 1] === "\r") end -= 1;
 				this.comments.push({ start: i, end });
 				i = end;
+				continue;
+			}
+			const caseState = this.caseState();
+			if (caseState === CASE_PATTERN && (c === "(" || c === "|")) {
+				// An optional `(` before the patterns, and the `|` between them.
+				i += 1;
+				continue;
+			}
+			if (caseState === CASE_PATTERN && c === ")") {
+				this.endSegment();
+				this.setCaseState(CASE_BODY);
+				i += 1;
+				continue;
+			}
+			if (
+				this.conditional &&
+				(c === "(" ||
+					c === ")" ||
+					((c === "<" || c === ">") && next !== "(" && this.redirectionOperator(i).end === i + 1))
+			) {
+				i = this.operatorWord(i);
 				continue;
 			}
 			if (c === "&") {
@@ -343,8 +445,21 @@ class Lexer {
 					continue;
 				}
 			}
-			if (c === "(" || c === ")") {
-				this.group(c === "(" ? 1 : -1);
+			if (c === "(" && next === ")") {
+				// A function definition's `NAME()`: bash rejects an empty
+				// subshell, so this opens no group.
+				this.functionParentheses(i);
+				this.endSegment();
+				i = after + 1;
+				continue;
+			}
+			if (c === "(") {
+				this.openGroup(i);
+				i += 1;
+				continue;
+			}
+			if (c === ")") {
+				this.closeGroup(i);
 				i += 1;
 				continue;
 			}
@@ -366,25 +481,39 @@ class Lexer {
 		}
 		if (this.current !== undefined) this.segments.push(this.current);
 		this.current = undefined;
+		this.membership();
 		for (const heredoc of this.pending) {
 			heredoc.start = n;
 			heredoc.end = n;
 			this.diagnose("UnterminatedHeredoc", heredoc.operatorStart, heredoc.operatorEnd - heredoc.operatorStart);
 		}
 		this.pending = [];
-		return { segments: this.segments, comments: this.comments, diagnostics: this.diagnostics };
+		return {
+			segments: this.segments,
+			groups: this.groups,
+			functions: this.functions,
+			comments: this.comments,
+			diagnostics: this.diagnostics,
+		};
 	}
 
 	// --- segments ----------------------------------------------------------
 
 	private segment(at: number): RawSegment {
 		if (this.current === undefined) {
+			const role = this.conditional ? "conditional" : this.caseState() === CASE_PATTERN ? "casePattern" : "command";
 			this.current = {
 				start: at,
 				end: at,
 				groupDepth: this.depth,
-				commandPosition: true,
+				commandPosition: role === "command",
+				prefixed: false,
 				compoundAssignment: false,
+				role,
+				group: this.innermostGroup(),
+				function: this.innermostFunction(),
+				inPipeline: false,
+				background: false,
 				words: [],
 				assignments: [],
 				redirections: [],
@@ -397,6 +526,23 @@ class Lexer {
 	}
 
 	private control(operator: RawOperator, at: number, width: number): void {
+		// A newline straight after `&&` or `||` continues a `[[ … ]]`; any other
+		// operator ends it, which over-reports a redirection after it, never
+		// hides one.
+		if (
+			this.conditional &&
+			operator !== "&&" &&
+			operator !== "||" &&
+			!(operator === "newline" && this.current === undefined)
+		) {
+			this.endConditional(this.current === undefined ? this.segments.length - 1 : this.segments.length);
+		}
+		this.coprocSegment = -1;
+		// Only a newline may stand between a head and its body.
+		if (operator !== "newline") this.abandonHead(at, undefined);
+		if ((operator === ";;" || operator === ";&" || operator === ";;&") && this.caseState() === CASE_BODY) {
+			this.setCaseState(CASE_PATTERN);
+		}
 		if (this.current !== undefined) {
 			this.current.operator = operator;
 			this.segments.push(this.current);
@@ -410,13 +556,225 @@ class Lexer {
 		}
 	}
 
-	private group(delta: 1 | -1): void {
+	/** End the current segment without an operator: it takes the next one. */
+	private endSegment(): void {
 		if (this.current !== undefined) {
 			this.segments.push(this.current);
 			this.awaiting = this.current;
 			this.current = undefined;
 		}
-		this.depth = Math.max(0, this.depth + delta);
+	}
+
+	private openGroup(at: number): void {
+		this.endSegment();
+		const id = this.groups.length;
+		this.groups.push({ start: at, end: this.length, parent: this.innermostGroup(), closed: false });
+		this.openGroups.push(id);
+		this.depth = this.openGroups.length;
+		const opener = this.compounds.length;
+		this.compounds.push(COMPOUND_GROUP, this.segments.length);
+		// `f() ( … )`, `coproc ( … )`: the group is the body.
+		this.bodyOpened(opener, this.segments.length - 1);
+	}
+
+	/** The id of the innermost open function definition, or -1. */
+	private innermostFunction(): number {
+		const open = this.openFunctions;
+		return open.length === 0 ? -1 : (open[open.length - 1] as number);
+	}
+
+	/** Open a function definition at `start`, its head in `segment`. */
+	private openFunction(start: number, name: string, segment: RawSegment): number {
+		const id = this.functions.length;
+		this.functions.push({ start, end: this.length, name, parent: this.innermostFunction(), closed: false });
+		this.openFunctions.push(id);
+		this.functionHead = id;
+		segment.function = id;
+		return id;
+	}
+
+	/**
+	 * The `()` of `NAME()` at `at`: the command word just read names a
+	 * function, unless `function NAME` already opened it.
+	 */
+	private functionParentheses(at: number): void {
+		const segment = this.current;
+		const name = this.commandWord;
+		if (this.functionHead !== -1 || segment === undefined || name === undefined) return;
+		if (segment.words[segment.words.length - 1] !== name || name.end > at) return;
+		this.openFunction(name.start, removeContinuations(this.source.slice(name.start, name.end)), segment);
+	}
+
+	/**
+	 * A compound command opened at `opener` in `compounds`: the body of a
+	 * function head or a `coproc` whose segment is `coprocAt`.
+	 */
+	private bodyOpened(opener: number, coprocAt: number): void {
+		if (this.functionHead !== -1) {
+			this.bodies.push(opener, this.functionHead);
+			this.functionHead = -1;
+		}
+		if (this.coprocSegment !== -1 && this.coprocSegment === coprocAt) {
+			this.coprocBodies.push(opener, this.coprocSegment);
+		}
+		this.coprocSegment = -1;
+	}
+
+	/**
+	 * A function head that got no body it can track: it ends at `at`,
+	 * unclosed, and `segment`, the one holding what came instead, is no part
+	 * of it. bash takes only a compound command as a body and rejects
+	 * anything else; a `[[ … ]]` or `(( … ))` body it accepts is left
+	 * unmarked, which over-reports.
+	 */
+	private abandonHead(at: number, segment: RawSegment | undefined): void {
+		if (this.functionHead === -1) return;
+		const fn = this.functions[this.functionHead] as RawFunction;
+		fn.end = at;
+		this.openFunctions.pop();
+		this.functionHead = -1;
+		if (segment !== undefined) segment.function = this.innermostFunction();
+	}
+
+	/**
+	 * Close the bodies whose opener is at or past `opener` in `compounds`,
+	 * their last segment `last`: a function definition ends at `end`, and a
+	 * `coproc`'s segments run asynchronously.
+	 */
+	private closeBodies(opener: number, last: number, end: number, closed: boolean): void {
+		const bodies = this.bodies;
+		while (bodies.length > 0 && (bodies[bodies.length - 2] as number) >= opener) {
+			const fn = this.functions[bodies[bodies.length - 1] as number] as RawFunction;
+			fn.end = end;
+			fn.closed = closed;
+			this.openFunctions.pop();
+			bodies.length -= 2;
+		}
+		const coprocs = this.coprocBodies;
+		while (coprocs.length > 0 && (coprocs[coprocs.length - 2] as number) >= opener) {
+			this.asyncRanges.push(coprocs[coprocs.length - 1] as number, last);
+			coprocs.length -= 2;
+		}
+	}
+
+	/** The id of the innermost open group, or -1. */
+	private innermostGroup(): number {
+		const open = this.openGroups;
+		return open.length === 0 ? -1 : (open[open.length - 1] as number);
+	}
+
+	/** A `)` at `at`. One with no `(` open closes nothing. */
+	private closeGroup(at: number): void {
+		this.endSegment();
+		const id = this.openGroups.pop();
+		if (id === undefined) return;
+		const group = this.groups[id] as RawGroup;
+		group.end = at + 1;
+		group.closed = true;
+		this.depth = this.openGroups.length;
+		this.closeCompound(COMPOUND_GROUP, this.segments.length - 1, at + 1);
+		// A `case` left open inside the group ends with it.
+		while (this.cases.length > 0 && (this.cases[this.cases.length - 1] as number) > this.depth) this.cases.length -= 2;
+	}
+
+	/** The innermost `case`'s state, or -1 when none is open at this group depth. */
+	private caseState(): number {
+		const n = this.cases.length;
+		return n > 0 && this.cases[n - 1] === this.depth ? (this.cases[n - 2] as number) : -1;
+	}
+
+	private setCaseState(state: number): void {
+		this.cases[this.cases.length - 2] = state;
+	}
+
+	private closeCase(end: number): void {
+		this.cases.length -= 2;
+		this.closeCompound(COMPOUND_CASE, this.segments.length, end);
+	}
+
+	/**
+	 * Close the innermost open compound, of `kind`, whose last segment is
+	 * `last`. A reserved word closes only the compound on top, so a run of
+	 * unmatched closers costs nothing each; bash rejects one that does not
+	 * match. A group's `)` closes its group and every compound left open
+	 * inside it, each entry popped once. A function body or `coproc` among
+	 * them closes with it, at `end`.
+	 */
+	private closeCompound(kind: number, last: number, end: number): void {
+		const compounds = this.compounds;
+		let at = compounds.length - 2;
+		if (kind === COMPOUND_GROUP) while (at >= 0 && compounds[at] !== COMPOUND_GROUP) at -= 2;
+		if (at < 0 || compounds[at] !== kind) return;
+		for (let k = compounds.length - 2; k >= at; k -= 2) this.ranges.push(compounds[k + 1] as number, last);
+		compounds.length = at;
+		this.closeBodies(at, last, end, true);
+	}
+
+	private endConditional(last: number): void {
+		this.conditional = false;
+		this.ranges.push(this.conditionalFirst, last);
+	}
+
+	/**
+	 * Set every segment's `inPipeline` and `background`: its own operator and
+	 * the one before it, and those of every compound command around it, read
+	 * through one difference array each so nesting stays linear. A `coproc`
+	 * and the compound it runs are background too.
+	 */
+	private membership(): void {
+		const segments = this.segments;
+		const n = segments.length;
+		if (this.conditional) this.endConditional(n - 1);
+		for (let k = this.compounds.length - 2; k >= 0; k -= 2) this.ranges.push(this.compounds[k + 1] as number, n - 1);
+		this.compounds.length = 0;
+		this.closeBodies(0, n - 1, this.length, false);
+		const piped = new Int32Array(n + 1);
+		const background = new Int32Array(n + 1);
+		const ranges = this.ranges;
+		for (let k = 0; k < ranges.length; k += 2) {
+			const first = ranges[k] as number;
+			const last = ranges[k + 1] as number;
+			if (last < first || first < 0) continue;
+			const closing = (segments[last] as RawSegment).operator;
+			if (pipes(closing) || (first > 0 && pipes((segments[first - 1] as RawSegment).operator))) {
+				piped[first] = (piped[first] as number) + 1;
+				piped[last + 1] = (piped[last + 1] as number) - 1;
+			}
+			if (closing === "&") {
+				background[first] = (background[first] as number) + 1;
+				background[last + 1] = (background[last + 1] as number) - 1;
+			}
+		}
+		// A `coproc` and the compound it runs are asynchronous whatever ends them.
+		const running = this.asyncRanges;
+		for (let k = 0; k < running.length; k += 2) {
+			const first = running[k] as number;
+			const last = Math.min(running[k + 1] as number, n - 1);
+			if (last < first || first < 0) continue;
+			background[first] = (background[first] as number) + 1;
+			background[last + 1] = (background[last + 1] as number) - 1;
+		}
+		let inPipeline = 0;
+		let inBackground = 0;
+		for (let k = 0; k < n; k += 1) {
+			const segment = segments[k] as RawSegment;
+			inPipeline += piped[k] as number;
+			inBackground += background[k] as number;
+			segment.inPipeline =
+				inPipeline > 0 || pipes(segment.operator) || (k > 0 && pipes((segments[k - 1] as RawSegment).operator));
+			segment.background = inBackground > 0 || segment.operator === "&";
+		}
+	}
+
+	/** A one-character operator word of `[[ … ]]`: `<`, `>`, `(` or `)`. */
+	private operatorWord(at: number): number {
+		const segment = this.segment(at);
+		const c = this.source[at] as string;
+		const word: RawWord = { start: at, end: at + 1, parts: [{ kind: "bare", start: at, end: at + 1, value: c }] };
+		segment.words.push(word);
+		this.position(segment, word);
+		segment.end = at + 1;
+		return at + 1;
 	}
 
 	private diagnose(code: RawDiagnosticCode, offset: number, length: number): void {
@@ -478,6 +836,7 @@ class Lexer {
 			};
 			word = { start: at, end: scan.end, parts: [part] };
 		}
+		this.abandonHead(at, segment);
 		segment.words.push(word);
 		segment.commandPosition = false;
 		this.follows = FOLLOWS_CLOSED;
@@ -535,6 +894,8 @@ class Lexer {
 	): number {
 		const value = this.lexWord(skipContinuations(this.source, valueStart), ASSIGNMENT_VALUE);
 		segment.assignments.push({ start: at, end: value.end, name, append, value, subscript });
+		segment.prefixed = true;
+		this.abandonHead(at, segment);
 		// An assignment keeps command position, whatever its subscript holds.
 		this.follows = FOLLOWS_NOTHING;
 		segment.end = value.end;
@@ -549,12 +910,56 @@ class Lexer {
 	private position(segment: RawSegment, word: RawWord): void {
 		const text = keywordOf(this.source, word);
 		const armed = segment.commandPosition;
+		// A reserved word only as the first word: after an assignment or a
+		// redirection it is a command name (`FOO=1 [[` runs `[[`).
+		const keyword = armed && !segment.prefixed;
 		const follows = this.follows;
 		this.follows = FOLLOWS_NOTHING;
 		const reserved = text !== undefined && PRECEDES_ASSIGNMENT.has(text);
-		if (follows === FOLLOWS_CONDITIONAL) {
+		if (this.functionNaming !== -1) {
+			// The NAME after `function`.
+			(this.functions[this.functionNaming] as RawFunction).name = removeContinuations(
+				this.source.slice(word.start, word.end),
+			);
+			this.functionNaming = -1;
+		} else if (
+			this.functionHead !== -1 &&
+			!(keyword && text !== undefined && (COMPOUND_OPENERS.has(text) || text === "case"))
+		) {
+			// bash takes only a compound command as a body.
+			this.abandonHead(word.start, segment);
+		}
+		if (this.conditional) {
 			segment.commandPosition = text === "]]";
-			if (text !== "]]") this.follows = FOLLOWS_CONDITIONAL;
+			segment.prefixed = false;
+			if (text === "]]") this.endConditional(this.segments.length);
+			return;
+		}
+		const caseState = this.caseState();
+		if (caseState === CASE_SUBJECT) {
+			this.setCaseState(CASE_IN);
+			segment.commandPosition = false;
+			return;
+		}
+		if (caseState === CASE_IN) {
+			if (text === "in") {
+				this.setCaseState(CASE_PATTERN);
+				segment.commandPosition = false;
+				this.endSegment();
+				return;
+			}
+			// No `in`: not a case command bash runs (it rejects it), so stop
+			// reading one; the word is read as it would be without it.
+			this.cases.length -= 2;
+			this.compounds.length -= 2;
+			this.closeBodies(this.compounds.length, this.segments.length, word.start, false);
+		} else if (caseState === CASE_PATTERN) {
+			// A clause's patterns, or the `esac` that ends the patterns' place.
+			segment.commandPosition = false;
+			if (text === "esac" && segment.words.length === 1) {
+				segment.role = "command";
+				this.closeCase(word.end);
+			}
 			return;
 		}
 		if (follows === FOLLOWS_LOOP) {
@@ -564,6 +969,7 @@ class Lexer {
 		}
 		if (follows === FOLLOWS_CLOSED && reserved) {
 			segment.commandPosition = true;
+			segment.prefixed = false;
 			return;
 		}
 		if ((follows === FOLLOWS_TIME || follows === FOLLOWS_TIME_OPTION) && text === "--") return;
@@ -573,14 +979,42 @@ class Lexer {
 		}
 		if (follows === FOLLOWS_NAMER && !reserved) {
 			segment.commandPosition = true;
+			segment.prefixed = false;
 			return;
 		}
 		if (armed && !reserved && text !== undefined && ASSIGNMENT_BUILTINS.has(text)) segment.compoundAssignment = true;
-		if (armed && text === "time") this.follows = FOLLOWS_TIME;
-		else if (armed && (text === "function" || text === "coproc")) this.follows = FOLLOWS_NAMER;
-		else if (armed && (text === "for" || text === "select")) this.follows = FOLLOWS_LOOP;
-		else if (armed && text === "[[") this.follows = FOLLOWS_CONDITIONAL;
-		segment.commandPosition = armed && reserved;
+		if (keyword && text === "time") this.follows = FOLLOWS_TIME;
+		else if (keyword && (text === "function" || text === "coproc")) {
+			this.follows = FOLLOWS_NAMER;
+			if (text === "function") this.functionNaming = this.openFunction(word.start, "", segment);
+			else {
+				// A coproc runs asynchronously: its segment, and the compound
+				// it may take, which `bodyOpened` records.
+				this.coprocSegment = this.segments.length;
+				this.asyncRanges.push(this.segments.length, this.segments.length);
+			}
+		} else if (keyword && (text === "for" || text === "select")) this.follows = FOLLOWS_LOOP;
+		else if (keyword && text === "[[") {
+			this.conditional = true;
+			this.conditionalFirst = this.segments.length;
+		}
+		if (keyword && text !== undefined) {
+			const opens = COMPOUND_OPENERS.get(text);
+			const closes = COMPOUND_CLOSERS.get(text);
+			const opener = this.compounds.length;
+			if (opens !== undefined) {
+				this.compounds.push(opens, this.segments.length);
+				this.bodyOpened(opener, this.segments.length);
+			} else if (closes !== undefined) this.closeCompound(closes, this.segments.length, word.end);
+			else if (text === "case") {
+				this.cases.push(CASE_SUBJECT, this.depth);
+				this.compounds.push(COMPOUND_CASE, this.segments.length);
+				this.bodyOpened(opener, this.segments.length);
+			} else if (text === "esac" && caseState === CASE_BODY) this.closeCase(word.end);
+		}
+		this.commandWord = keyword && !reserved ? word : undefined;
+		// `keyword` held, so nothing prefixes this word and `prefixed` is false.
+		segment.commandPosition = keyword && reserved;
 	}
 
 	/**
@@ -644,6 +1078,25 @@ class Lexer {
 	 * value, and bash reads on after its `)` into the same token, so
 	 * `x=(a)#` holds no comment.
 	 */
+	/**
+	 * Where a word written as an assignment, `NAME=` or `NAME+=` unquoted,
+	 * starts its value, which bash tilde-expands after that `=` and after
+	 * each unquoted `:` in any word, not only a declaration builtin's
+	 * argument (bash 5.3; POSIX mode only there). `TILDE_SUBSCRIPTED` for
+	 * `NAME[`, whose first unquoted `=` the caller finds, so a subscript
+	 * holding quotes or blanks is read too; `TILDE_NONE` otherwise. Reads
+	 * the name once, so the word stays linear.
+	 */
+	private tildeEquals(start: number): number {
+		const source = this.source;
+		if (!isNameStart(source[start])) return TILDE_NONE;
+		let i = skipContinuations(source, start + 1);
+		while (isNameChar(source[i])) i = skipContinuations(source, i + 1);
+		if (source[i] === "[") return TILDE_SUBSCRIPTED;
+		const value = this.assignmentOperator(i);
+		return value === -1 ? TILDE_NONE : skipContinuations(source, value);
+	}
+
 	private lexWord(start: number, mode: WordMode, subscript?: Span): RawWord {
 		const source = this.source;
 		const n = this.length;
@@ -651,7 +1104,13 @@ class Lexer {
 		const events: Array<number> = [];
 		const eventKinds: Array<number> = [];
 		let bareStart = -1;
-		let colonAt = -2;
+		// Where a tilde-prefix may start past `=` or `:`, -1 for none: in an
+		// assignment's value, and in a word written as one (`tildeEquals`).
+		let tildeAt = -1;
+		const tildes = mode === ASSIGNMENT_VALUE ? TILDE_VALUE : this.tildeEquals(start);
+		// A subscripted name: its first `=` is read in the loop.
+		let pendingEquals = tildes === TILDE_SUBSCRIPTED;
+		if (tildes >= 0) tildeAt = tildes;
 		let i = start;
 
 		const flush = (at: number): void => {
@@ -753,11 +1212,11 @@ class Lexer {
 				i = scan.end;
 				continue;
 			}
-			if (c === "~" && (i === start || (mode === ASSIGNMENT_VALUE && colonAt === i - 1))) {
+			if (c === "~" && (i === start || i === tildeAt)) {
 				let j = i + 1;
 				if (source[j] === "+" || source[j] === "-") j += 1;
 				else while (j < n && isTildeUserChar(source[j])) j += 1;
-				if (j >= n || source[j] === "/" || this.endsWordHere(j) || (mode === ASSIGNMENT_VALUE && source[j] === ":")) {
+				if (j >= n || source[j] === "/" || this.endsWordHere(j) || source[j] === ":") {
 					flush(i);
 					parts.push({ kind: "tilde", start: i, end: j, user: source.slice(i + 1, j) });
 					i = j;
@@ -785,6 +1244,12 @@ class Lexer {
 				i += 1;
 				continue;
 			}
+			if (c === ":" && tildes !== TILDE_NONE && !pendingEquals) {
+				tildeAt = skipContinuations(source, i + 1);
+			} else if (c === "=" && pendingEquals) {
+				pendingEquals = false;
+				tildeAt = skipContinuations(source, i + 1);
+			}
 			if (mode === NORMAL) {
 				if (c === "{") {
 					events.push(i);
@@ -796,8 +1261,6 @@ class Lexer {
 					events.push(i);
 					eventKinds.push(BRACE_SEPARATOR);
 				}
-			} else if (c === ":") {
-				colonAt = i;
 			}
 			bare();
 			i += 1;
@@ -1265,6 +1728,8 @@ class Lexer {
 		}
 		const redirection: RawRedirection = { start: from, end: resolved.end, fd, operator, target: resolved.target };
 		segment.redirections.push(redirection);
+		segment.prefixed = true;
+		this.abandonHead(from, segment);
 		segment.end = redirection.end;
 		return redirection.end;
 	}

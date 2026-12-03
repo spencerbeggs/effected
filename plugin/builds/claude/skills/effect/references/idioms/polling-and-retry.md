@@ -7,7 +7,7 @@ wrong.
 
 ## The options object
 
-`Effect.repeat` (`Effect.ts:8313`) takes either a `Schedule` or an **options
+`Effect.repeat` (`Effect.ts:8322`) takes either a `Schedule` or an **options
 object** — `{ schedule?, times?, while?, until? }` — that
 `internal/schedule.ts:210` (`buildFromOptions`) folds into one schedule; `while`
 and `until` may return a `boolean` or an `Effect<boolean>`, and they see the
@@ -32,7 +32,7 @@ const status = yield* Effect.repeat(pollOnce, {
   produces **three** runs (the doc's own gotcha, confirmed: a counter read 3);
   `times` counts repetitions, not executions.
 - **The value is the last result**, and an `until` written as a type guard
-  narrows it — `Repeat.Return` (`Effect.ts:8158`) picks the refined type, so the
+  narrows it — `Repeat.Return` (`Effect.ts:8167`) picks the refined type, so the
   example above types as `"done"`, not `"pending" | "done"`. `while` with a
   refinement narrows to the *excluded* branch.
 - **`until` alone with no `schedule` spins with no delay** (`passthroughForever`

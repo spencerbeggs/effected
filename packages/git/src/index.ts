@@ -36,6 +36,7 @@ export {
 	NonFastForwardError,
 	NotARepositoryError,
 	OperationInProgressError,
+	OverwriteEntry,
 	PatchDoesNotApplyError,
 	RefEntry,
 	ScopedConfigEntry,

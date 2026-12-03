@@ -78,7 +78,8 @@ describe("ShellSyntax.parse", () => {
 		assert.deepStrictEqual(
 			script.segments.map((s) => [s.words.map((w) => w.raw), Option.getOrNull(s.operator)]),
 			[
-				[["case", "$x", "in", "a"], null],
+				[["case", "$x", "in"], null],
+				[["a"], null],
 				[["one"], ";;"],
 				[["b"], null],
 				[["two"], ";&"],

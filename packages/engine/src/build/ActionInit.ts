@@ -127,7 +127,11 @@ export class ScaffoldWriteError extends Schema.TaggedError<ScaffoldWriteError>()
 	path: Schema.String,
 	/** The files written before it, relative to `cwd`, in order. */
 	written: Schema.Array(Schema.String),
-	/** The underlying filesystem failure, preserved structurally. */
+	/**
+	 * The underlying filesystem failure, preserved structurally: `@effected/files`' `AtomicFileWriteError` for a
+	 * file, whose `operation` names the step that failed and whose own `cause` is the `PlatformError`; that
+	 * `PlatformError` directly for a directory; an `Error` for a path that stopped resolving inside the directory.
+	 */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {

@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-01T19:10:56Z
+  at: 2026-12-03T01:17:20Z
 x-okfit-integrity:
   generated:
-    body: 363606e21eb7f6a2
+    body: 309d94d3f4542561
 ---
 
 # @effected/github
@@ -177,6 +177,15 @@ without importing the `PullRequest` service.
 `GitHubRepository.setTopics` returns the topic set GitHub stored rather than
 the names it was given, because GitHub lowercases every topic: a caller that
 records what it sent sees drift on the next read.
+
+`GitHubRepository.visibility` answers `"public"`, `"private"` or
+`"internal"` (`RepositoryVisibility`) from the repository payload, and fails
+closed: `"public"` only when `visibility` is `"public"` and `private` is
+`false`, `"private"` for a payload with no `visibility` only when `private`
+is `true`, and `kind: "decode"` for every other 200 (a null body, a missing
+field, an unknown value, the two fields contradicting each other). A
+repository that is missing or that the token cannot see is `kind: "notFound"`,
+because GitHub answers both with 404.
 
 `ChangelogInfo` replaces `@changesets/get-github-info` for changelog lines.
 `commit(sha)` and `pullRequest(n)` return `Option`s of the author login, the

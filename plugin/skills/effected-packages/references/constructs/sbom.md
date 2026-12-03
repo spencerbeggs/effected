@@ -8,11 +8,11 @@
 | `CYCLONEDX_BOM_PREDICATE` | Variable | The CycloneDX BOM predicate type, for attesting an SBOM. | attest an sbom, cyclonedx bom predicate type uri, in-toto predicateType for a bom |
 | `Component` | Class | One component in the BOM — the root, or a dependency. | cyclonedx component entry, describe a dependency or root package in a bom |
 | `ComponentInput` | Interface | The fields a dependency contributes to its component entry. | |
-| `ComponentType` | Variable + TypeAlias | The decoded type of `(ComponentType:variable)`. | cyclonedx component type enum, library application or framework |
+| `ComponentType` | Variable + TypeAlias | The CycloneDX component types this package emits. | cyclonedx component type enum, library application or framework |
 | `Contact` | Class | A point of contact — a person at a supplier, or an author of the BOM. | cyclonedx point of contact, sbom author or supplier contact info |
 | `CopyrightYears` | Interface | The years a copyright statement spans. | |
 | `ExternalReference` | Class | A link from a component to something outside the BOM. | link a component to its repository, issue tracker, homepage or docs |
-| `ExternalReferenceType` | Variable + TypeAlias | The decoded type of `(ExternalReferenceType:variable)`. | external reference kind enum, vcs issue-tracker website documentation |
+| `ExternalReferenceType` | Variable + TypeAlias | An external reference's kind. | external reference kind enum, vcs issue-tracker website documentation |
 | `GITHUB_BUILD_TYPE` | Variable | The SLSA build type identifying a GitHub Actions workflow build. | slsa build type uri for a github actions workflow/v1 build |
 | `GitHubWorkflowProvenance` | Interface | The claims and runner facts a GitHub Actions provenance predicate is built from. | |
 | `IN_TOTO_PAYLOAD_TYPE` | Variable | The DSSE payload type for an in-toto statement, per the GitHub attestations specification. | dsse payload type for an in-toto statement, github attestations media type |
@@ -23,7 +23,7 @@
 | `InTotoSubjectInput` | Interface | Input to `(InTotoStatement:class).forSubject`. | |
 | `InvalidSha256DigestError` | Class | Raised when a string is not a SHA-256 digest. | handle malformed sha-256 digest input, typed digest validation failure |
 | `NtiaElement` | Class | One element's verdict. | one ntia minimum element's pass/fail verdict on an sbom |
-| `NtiaElementId` | Variable + TypeAlias | The decoded type of `(NtiaElementId:variable)`. | the seven ntia minimum element identifiers |
+| `NtiaElementId` | Variable + TypeAlias | The seven NTIA minimum elements, by stable identifier. | the seven ntia minimum element identifiers |
 | `NtiaReport` | Class | A document's standing against the NTIA minimum elements. | validate ntia compliance, check sbom minimum elements, generate compliance report |
 | `PredicateType` | TypeAlias | The URI naming what a statement asserts about its subjects. | |
 | `SIGSTORE_BUNDLE_V0_3_MEDIA_TYPE` | Variable | The Sigstore bundle media type this package produces. | sigstore bundle media type constant, dsse bundle version identifier |
@@ -37,10 +37,10 @@
 | `SbomMetadataOptions` | Interface | What a manifest cannot supply, and the two places an explicit value wins. | |
 | `SbomMetadataSource` | Class | Derivation of CycloneDX metadata from a `package.json` manifest. | derive sbom metadata from a package.json manifest, npm purl, root component |
 | `SbomWriteError` | Class | Raised when a BOM cannot be written to disk. | handle failure writing an sbom to disk, filesystem write failure |
-| `Sha256Digest` | Variable + TypeAlias | A SHA-256 digest as 64 lowercase hexadecimal characters. | validate and normalize a sha-256 digest, strip sha256: prefix, lowercase hex |
+| `Sha256Digest` | Variable + TypeAlias | A SHA-256 digest as 64 lowercase hexadecimal characters, without an algorithm prefix. | validate and normalize a sha-256 digest, strip sha256: prefix, lowercase hex |
 | `Sha256DigestStatics` | Interface | Statics attached to the `(Sha256Digest:variable)` schema. | |
 | `SigningError` | Class | Raised when a statement cannot be signed. | handle sigstore signing failure, identity certificate transparency log or bundle step |
-| `SigningErrorKind` | Variable + TypeAlias | The decoded type of `(SigningErrorKind:variable)`. | which sigstore signing step failed, identity certificate transparency log bundle |
+| `SigningErrorKind` | Variable + TypeAlias | Which step of signing failed. | which sigstore signing step failed, identity certificate transparency log bundle |
 | `SigstoreBundle` | Class | A signed Sigstore bundle: the wire form of an attestation. | the signed dsse bundle wire form, sigstore attestation result value |
 | `SigstoreSigner` | Class | Signs an in-toto statement into a Sigstore DSSE bundle, using a Fulcio certificate and a Rekor transparency-log entry. | sign with sigstore, produce a dsse bundle over fulcio and rekor |
 | `SigstoreSignerOptions` | Interface | Where signing happens, and with what. | |

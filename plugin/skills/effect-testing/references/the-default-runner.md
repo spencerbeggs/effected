@@ -8,7 +8,7 @@ through `it.effect`", and the two shapes that look close to it and are not.
 - **`it.effect` runs the returned Effect** and provides the default test
   environment — `TestEnv = Layer.mergeAll(TestConsole.layer, TestClock.layer())`
   (`packages/vitest/src/internal/internal.ts:68`), piped through
-  `flow(Effect.scoped, Effect.provide(TestEnv))` (`internal.ts:490`). Its type is
+  `flow(Effect.scoped, Effect.provide(TestEnv))` (`internal.ts:513`). Its type is
   `Tester<R | Scope.Scope>`, so scoped effects (`Effect.acquireRelease`, scoped
   layers) run **directly** under `it.effect`.
 - **There is no `it.scoped`** (zero `scoped` matches in

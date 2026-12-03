@@ -5,7 +5,7 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `AppDirKind` | Variable + TypeAlias | The decoded form of `(AppDirKind:variable)`. | the config, data, cache, state or runtime directory kind |
+| `AppDirKind` | Variable + TypeAlias | The four directory kinds XDG separates, plus the runtime directory. | the config, data, cache, state or runtime directory kind |
 | `AppDirOverrides` | Interface | Per-kind absolute directory overrides. Each wins outright over every other rung. | |
 | `AppDirs` | Class | App-namespaced XDG directories, with on-demand creation. | resolve and create an app's namespaced config, data, cache, state and runtime directories |
 | `AppDirsError` | Class | Indicates that an application directory could not be created. | handle an app directory failing to be created on disk |
@@ -20,4 +20,4 @@
 | `XdgEnvError` | Class | Indicates that the environment cannot satisfy XDG directory resolution. | handle the HOME environment variable missing for xdg resolution |
 | `XdgEnvOptions` | Interface | Opt-in departures from the XDG Base Directory rules, for a program whose directories must match an existing shell rule such as `${XDG_STATE_HOME:-$HOME/.local/state}`. | |
 | `XdgPaths` | Class | The XDG Base Directory environment, resolved. | the resolved XDG_CONFIG_HOME/XDG_DATA_HOME and friends, home directory required |
-| `XdgPlatform` | Variable + TypeAlias | The decoded form of `(XdgPlatform:variable)`. | the os platform values xdg resolution reasons about, darwin/win32/linux and others |
+| `XdgPlatform` | Variable + TypeAlias | The operating system the path decisions are taken against. | the os platform values xdg resolution reasons about, darwin/win32/linux and others |

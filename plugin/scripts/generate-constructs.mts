@@ -203,13 +203,26 @@ const isForgottenExport = (member: ApiMember): boolean => /!~/.test(member.canon
 const rowsOf = (modelPath: string, npmName: string): Row[] => {
 	const model = JSON.parse(readFileSync(modelPath, "utf8")) as { members: readonly ApiMember[] };
 	const entryPoints = model.members ?? [];
-	const byName = new Map<string, { kinds: Set<string>; doc: string | undefined; entries: Set<string> }>();
+	// `valueDoc` is the first value declaration's comment: a schema const and its
+	// same-named type alias share a row, and the const is what a reader calls.
+	const byName = new Map<
+		string,
+		{ kinds: Set<string>; doc: string | undefined; valueDoc: string | undefined; entries: Set<string> }
+	>();
 	for (const entryPoint of entryPoints) {
 		for (const member of entryPoint.members ?? []) {
 			if (isForgottenExport(member)) continue;
-			const slot = byName.get(member.name) ?? { kinds: new Set<string>(), doc: undefined, entries: new Set<string>() };
+			const slot = byName.get(member.name) ?? {
+				kinds: new Set<string>(),
+				doc: undefined,
+				valueDoc: undefined,
+				entries: new Set<string>(),
+			};
 			slot.kinds.add(member.kind);
 			if (slot.doc === undefined && member.docComment) slot.doc = member.docComment;
+			if (slot.valueDoc === undefined && member.docComment && VALUE_KINDS.has(member.kind)) {
+				slot.valueDoc = member.docComment;
+			}
 			slot.entries.add(entryPoint.name);
 			byName.set(member.name, slot);
 		}
@@ -231,7 +244,7 @@ const rowsOf = (modelPath: string, npmName: string): Row[] => {
 			return {
 				name,
 				kinds,
-				purpose: summaryOf(slot.doc),
+				purpose: summaryOf(slot.valueDoc ?? slot.doc),
 				required: kinds.some((kind) => VALUE_KINDS.has(kind)),
 				...(nonRootEntry === undefined ? {} : { fromEntry: `from \`${npmName}/${nonRootEntry}\`` }),
 			};

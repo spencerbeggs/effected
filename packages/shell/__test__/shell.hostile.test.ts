@@ -175,6 +175,42 @@ const UNITS: ReadonlyArray<string> = [
 	"declare x=(a)# ",
 	'declare y["]"]=(a)b ',
 	"declare y[[[=( ",
+	// `case` in command text and in a substitution's skip scan: an open case,
+	// a clause per unit, nested cases, and the blanks a command start reads
+	// back over.
+	"case x in ",
+	"case x in a) ",
+	"case x in (a|b) a;; ",
+	"$(case x in ",
+	"$(case x in a) ",
+	"$(case x in a) b;; ",
+	"$(a;            case x in a) ",
+	// `[[ … ]]`'s operator words and its split on `&&`, compound commands
+	// whose extent sets pipeline membership, unmatched closers, and the
+	// parentheses of a function definition.
+	"[[ ( a > b ) && ",
+	"{ a; ",
+	"( { a; ",
+	"fi; done; } ",
+	"a | while b; do ",
+	"f() ",
+	// Words written as assignments, whose tilde after `=` and each `:` the
+	// lexer marks: a value of colons, a subscripted name whose `=` the scan
+	// finds, one that never comes, and a name that never reaches its `=`.
+	"echo X=~:~:~/a ",
+	"echo X[a b]=~:~ ",
+	"echo X[a:~:~ ",
+	"echo abcdefgh",
+	// Function definitions and coprocs: heads whose body opens and never
+	// closes, heads that get no body, and reserved words after a prefix.
+	"f() { ",
+	"function f { ",
+	"f() echo x; ",
+	"f() ( ",
+	"coproc { ",
+	"coproc ( ",
+	"FOO=1 [[ a || ",
+	">x { ",
 ];
 
 /** The units whose growth is also measured from one megabyte to four. */
@@ -199,6 +235,36 @@ describe("hostile input", () => {
 			assert.isBelow(ratio, 10, `${JSON.stringify(unit)}: ${detail}`);
 		});
 	}
+
+	it("a megabyte of compound openers and then of unmatched closers parses in linear time", { timeout: 60_000 }, () => {
+		// Reserved words keep command position, so each `{` opens a compound
+		// and each `fi` is a closer matching none of them, in one segment each.
+		const build = (length: number): string => `${repeatTo("{ ", length / 2)}${repeatTo("fi ", length / 2)}`;
+		const { full, ratio } = measure(build);
+		assert.isAbove(full.script.segments.length, 0);
+		assert.isBelow(ratio, 10);
+	});
+
+	it("a megabyte of groups holding open compounds, then their closers, parses in linear time", {
+		timeout: 60_000,
+	}, () => {
+		const build = (length: number): string => `${repeatTo("( { a; ", length / 2)}${repeatTo(") ", length / 2)}`;
+		const { full, ratio } = measure(build);
+		assert.isTrue(full.script.groups.every((group) => group.closed));
+		assert.isBelow(ratio, 10);
+	});
+
+	it.each([
+		["an unclosed [[", "[[ "],
+		["a [[ split on &&", "[[ a && "],
+	])("resolves the commands of %s holding a megabyte of words", (_, head) => {
+		// Every word of the test goes to `evaluated`, so none may be passed as
+		// a call's arguments: a spread of that many overflows the stack.
+		const [command] = ShellSyntax.parse(`${head}${repeatTo("b ", MEGABYTE)}`)
+			.commands()
+			.slice(-1);
+		assert.isAbove(command?.evaluated.length ?? 0, MEGABYTE / 4);
+	});
 
 	it("one array holding a megabyte of blank-holding keys parses in linear time", { timeout: 60_000 }, () => {
 		const build = (length: number): string => `x=(${repeatTo("[ '$(a)' ]=1 ", length)})`;

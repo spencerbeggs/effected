@@ -10,7 +10,7 @@
 | `ChangesError` | TypeAlias | Why a live read failed: anything a query can fail with, plus the file being truncated or replaced beneath the subscriber. | |
 | `DataSchema` | TypeAlias | The bound every registered payload schema must satisfy: a codec requiring **no services** in either direction. | |
 | `DecodeError` | TypeAlias | Why one line could not be decoded into an envelope: not JSON, not an envelope (or a bad payload), or a tag the registry does not define. | |
-| `Envelope` | Variable + Interface | A decoded envelope: the frame, its validated payload, and where its line sits. | decode and encode a jsonl envelope line, read a journal's current state with no runtime via lastValid |
+| `Envelope` | Variable + Interface | Decoding, encoding and the envelope-level walk-back. | decode and encode a jsonl envelope line, read a journal's current state with no runtime via lastValid |
 | `EnvelopeOf` | TypeAlias | The envelope type derived from one event definition. Distributes over a union of definitions, which is what turns a registry into a discriminated union. | |
 | `EnvelopeUnion` | TypeAlias | The discriminated union of every envelope a registry can carry. | |
 | `EnvelopeWithTag` | TypeAlias | The envelope variant carrying a given tag — the type a slice narrows to. | |
@@ -19,7 +19,7 @@
 | `JournalClass` | Interface | A per-registry `Journal` service class. | |
 | `JournalClosed` | Class | An append refused because the journal's scope has closed. | handle an append attempted after the journal's scope has closed |
 | `JournalConfig` | Interface | Configuration for one journal. | |
-| `JournalCursor` | Variable + TypeAlias | Where an incremental read of a journal file resumes. | from `@effected/jsonl/node` — persist where a sync journal file read resumes, json round-trippable byte offset plus file identity |
+| `JournalCursor` | Variable + TypeAlias | Where an incremental read of a journal file resumes, and the identity of the file it was taken from. | from `@effected/jsonl/node` — persist where a sync journal file read resumes, json round-trippable byte offset plus file identity |
 | `JournalFile` | Class | Synchronous reads of a journal file over `node:fs`, for a consumer with no Effect runtime. | from `@effected/jsonl/node` — read a journal file synchronously with no effect runtime, resume from a cursor, detect truncate or replace, last valid envelope |
 | `JournalFileError` | TypeAlias | Why a journal file could not be read: the path names nothing, or the filesystem refused, untranslated. | from `@effected/jsonl/node` |
 | `JournalNotFound` | Class | An operation against a journal file that does not exist. | handle an operation against a journal file that does not exist yet |
@@ -30,10 +30,10 @@
 | `JournalWatcher` | Class | How a journal is told its file changed underneath it: a watch that reports when it is armed. | watch a journal file or its directory with a watch that succeeds only once registered, so no append lands unseen while arming |
 | `JournalWatcherShape` | Interface | The service shape behind `JournalWatcher`. | |
 | `JsonlError` | TypeAlias | Every error this package raises from the pure core and the journal service. | |
-| `JsonlEvent` | Variable + Namespace + Interface | One event definition: a tag, the schema its `data` must satisfy, and the two lifecycle markings. | define a journal event tag and payload schema, register into typed registry |
+| `JsonlEvent` | Variable + Namespace + Interface | Defines an event. | define a journal event tag and payload schema, register into typed registry |
 | `Line` | Class | Splitting and parsing JSONL text. | split jsonl text into utf-8 byte-offset lines, parse one line's json |
 | `LinePosition` | Interface | Where an envelope's line sits in the journal, in UTF-8 bytes. | an envelope's byte offset and end in the journal, the resume cursor |
-| `LineSlice` | Variable + TypeAlias | A single candidate line: its text, and where it lives in the source in bytes. | one candidate jsonl line located in the source by utf-8 byte offset |
+| `LineSlice` | Variable + TypeAlias | A single candidate line: its text, and where it lives in the source **in bytes**. | one candidate jsonl line located in the source by utf-8 byte offset |
 | `MalformedLine` | Class | A journal line that is not valid JSON. | a malformed journal line: not valid json, torn tail vs corrupt hole |
 | `NodeJournalWatcher` | Class | The Node implementation of `JournalWatcher` (from `@effected/jsonl`), over `node:fs`'s `watch`. | from `@effected/jsonl/node` — provide the journal watcher on node over fs.watch, from the @effected/jsonl/node subpath |
 | `QueryError` | TypeAlias | Why a historical read failed. A `DecodeError` only arrives when the slice asks for it with `onInvalid: "fail"`. | |

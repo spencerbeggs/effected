@@ -5,7 +5,7 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `IdTokenClaims` | Variable + TypeAlias | A decoded `(IdTokenClaims:variable)`. | standard openid connect id token claims, azp nonce `auth_time` acr amr over the jwt registered claims |
+| `IdTokenClaims` | Variable + TypeAlias | The claims of an OpenID Connect ID token: RFC 7519's registered claims plus the ID-token claims OpenID Connect Core 1.0 §2 adds. | standard openid connect id token claims, azp nonce `auth_time` acr amr over the jwt registered claims |
 | `IdentityToken` | Class | A source of workload identity tokens (OIDC): the input `@effected/sbom`'s `SigstoreSigner` needs to obtain a signing certificate, and any other consumer needs to present a workload identity. | oidc identity token contract, get a workload token to sign with sigstore or present a workload identity — implemented by `ActionsIdentityToken` in `@effected/github-actions` |
 | `IdentityTokenError` | Class | Raised when an identity token cannot be obtained. | handle failure obtaining an oidc identity token for an audience |
 | `IdentityTokenShape` | Interface | The contract: one method, one audience, one redacted token. | |

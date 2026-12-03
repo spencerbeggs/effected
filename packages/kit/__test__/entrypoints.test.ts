@@ -65,3 +65,33 @@ describe("./guard loads nothing before its guards listen", () => {
 		assert.isFalse([...modules].some((file) => file.endsWith("ProcessGuard.ts")));
 	});
 });
+
+describe("./node stays off the platform-free entries", () => {
+	it("neither the main entry nor ./guard reaches StdoutDivert or a node: module", () => {
+		for (const entry of ["index.ts", "guard.ts"]) {
+			const { modules, packages } = runtimeGraphOf(resolve(SRC, entry), ".ts");
+			assert.isFalse(
+				[...modules].some((file) => file.endsWith("StdoutDivert.ts")),
+				entry,
+			);
+			assert.isFalse(
+				[...packages].some((name) => name.startsWith("node:")),
+				entry,
+			);
+		}
+	});
+
+	it("./node reaches StdoutDivert, and only effect and node:buffer outside the package", () => {
+		const { modules, packages } = runtimeGraphOf(resolve(SRC, "node.ts"), ".ts");
+		assert.deepStrictEqual(relative(SRC, modules), ["StdoutDivert.ts", "node.ts"]);
+		assert.deepStrictEqual([...packages].sort(), ["effect", "node:buffer"]);
+	});
+
+	it("the built ./node reaches StdoutDivert.js, and only effect and node:buffer outside the package", () => {
+		const entry = resolve(BUILT, "node.js");
+		assert.isTrue(existsSync(entry), "the build must have emitted dist/prod/npm/pkg/node.js");
+		const { modules, packages } = runtimeGraphOf(entry, ".js");
+		assert.deepStrictEqual(relative(BUILT, modules), ["StdoutDivert.js", "node.js"]);
+		assert.deepStrictEqual([...packages].sort(), ["effect", "node:buffer"]);
+	});
+});

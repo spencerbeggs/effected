@@ -177,6 +177,13 @@ const ignoreSubmodulesArgs = (ignore: GitIgnoreSubmodules | undefined): Readonly
 	ignore === undefined ? [] : [`--ignore-submodules=${ignore}`];
 
 /**
+ * The rename-detection flag of a change read: `false` is `--no-renames`, `true` is `--find-renames`, and left out
+ * passes neither, so `diff.renames` decides.
+ */
+const renamesArgs = (renames: boolean | undefined): ReadonlyArray<string> =>
+	renames === undefined ? [] : [renames ? "--find-renames" : "--no-renames"];
+
+/**
  * Whether a `fetch` or `pull` recurses into submodules: `true` is
  * `--recurse-submodules=yes` (every populated submodule), `"on-demand"` is
  * `--recurse-submodules=on-demand` (only a submodule whose recorded commit the
@@ -322,9 +329,21 @@ export class GitCommand {
 	 * `--relative` scopes the report to `cwd` (a workspace nested inside a larger
 	 * repository); `--no-relative` overrides any `diff.relative` config and reports
 	 * paths from the repository top-level.
+	 *
+	 * `renames` sets rename detection: `false` adds `--no-renames`, so a rename
+	 * lists BOTH paths (a `--name-only` rename otherwise names only its new
+	 * path); `true` adds `--find-renames`; left out, neither is passed and
+	 * `diff.renames` decides.
 	 */
-	static readonly changedFiles = (base: string, head: string, relative = false): GitInvocation =>
-		git(["diff", "--name-only", "-z", relative ? "--relative" : "--no-relative", `${base}...${head}`]);
+	static readonly changedFiles = (base: string, head: string, relative = false, renames?: boolean): GitInvocation =>
+		git([
+			"diff",
+			"--name-only",
+			"-z",
+			relative ? "--relative" : "--no-relative",
+			...renamesArgs(renames),
+			`${base}...${head}`,
+		]);
 
 	/**
 	 * `git diff --name-only -z (--relative | --no-relative)` — the paths with
@@ -336,15 +355,21 @@ export class GitCommand {
 	 * explicit-flag-in-both-branches rule: `--no-relative` is passed for
 	 * `relative: false` so a configured `diff.relative=true` cannot silently make the
 	 * output cwd-relative. `ignoreSubmodules` adds `--ignore-submodules=<when>`
-	 * ({@link GitIgnoreSubmodules}); left out, no flag is passed.
+	 * ({@link GitIgnoreSubmodules}); left out, no flag is passed. `renames`
+	 * behaves as it does for {@link GitCommand.changedFiles}.
 	 */
-	static readonly unstagedChanges = (relative = false, ignoreSubmodules?: GitIgnoreSubmodules): GitInvocation =>
+	static readonly unstagedChanges = (
+		relative = false,
+		ignoreSubmodules?: GitIgnoreSubmodules,
+		renames?: boolean,
+	): GitInvocation =>
 		git([
 			"diff",
 			"--name-only",
 			"-z",
 			relative ? "--relative" : "--no-relative",
 			...ignoreSubmodulesArgs(ignoreSubmodules),
+			...renamesArgs(renames),
 		]);
 
 	/**
@@ -353,10 +378,11 @@ export class GitCommand {
 	 *
 	 * @remarks
 	 * `relative` behaves as it does for {@link GitCommand.changedFiles}, including the
-	 * explicit `--no-relative` on the `relative: false` branch.
+	 * explicit `--no-relative` on the `relative: false` branch, and so does
+	 * `renames`.
 	 */
-	static readonly stagedChanges = (relative = false): GitInvocation =>
-		git(["diff", "--name-only", "-z", relative ? "--relative" : "--no-relative", "--cached"]);
+	static readonly stagedChanges = (relative = false, renames?: boolean): GitInvocation =>
+		git(["diff", "--name-only", "-z", relative ? "--relative" : "--no-relative", ...renamesArgs(renames), "--cached"]);
 
 	/**
 	 * `git ls-files --others --exclude-standard -z [--full-name]` — the untracked
@@ -1157,13 +1183,22 @@ export class GitCommand {
 	 * {@link GitCommand.changedFiles}. `-z` and the explicit relative flag follow
 	 * the same rules as {@link GitCommand.changedFiles}. In `-z` mode a rename or
 	 * copy entry is THREE NUL tokens: `R<score>`, the old path, the new path.
+	 * `renames: false` adds `--no-renames`, so a rename reads as a `D` of the old
+	 * path and an `A` of the new one; `true` adds `--find-renames`; left out,
+	 * `diff.renames` decides ({@link GitCommand.changedFiles}).
 	 */
-	static readonly nameStatus = (base: string, head: string | undefined, relative = false): GitInvocation =>
+	static readonly nameStatus = (
+		base: string,
+		head: string | undefined,
+		relative = false,
+		renames?: boolean,
+	): GitInvocation =>
 		git([
 			"diff",
 			"--name-status",
 			"-z",
 			relative ? "--relative" : "--no-relative",
+			...renamesArgs(renames),
 			head === undefined ? base : `${base}...${head}`,
 		]);
 
@@ -1303,9 +1338,11 @@ export class GitCommand {
 	/**
 	 * `git log -z --format=%x1e%H%x00%aI%x00%cI%x00%an%x00%ae --name-only` —
 	 * a commit listing carrying each commit's sha, both ISO dates, its author
-	 * identity and the paths it touched. Four optional flags follow, in this
-	 * order: `--follow`, `--diff-merges=first-parent`, `--max-count=N`, then
-	 * the `--` separator and the pathspec.
+	 * identity and the paths it touched. Five optional flags follow, in this
+	 * order: `--follow`, `--diff-merges=first-parent`, `--max-count=N`,
+	 * `--no-renames` or `--find-renames` (`renames`, as for
+	 * {@link GitCommand.changedFiles}), then the `--` separator and the
+	 * pathspec.
 	 *
 	 * @remarks
 	 * `-z` is unconditional and does two things at once: it terminates the
@@ -1330,6 +1367,7 @@ export class GitCommand {
 		follow = false,
 		limit?: number,
 		firstParentDiffMerges = false,
+		renames?: boolean,
 	): GitInvocation =>
 		git([
 			"log",
@@ -1339,6 +1377,7 @@ export class GitCommand {
 			...(follow ? ["--follow"] : []),
 			...(firstParentDiffMerges ? ["--diff-merges=first-parent"] : []),
 			...(limit !== undefined ? [`--max-count=${limit}`] : []),
+			...renamesArgs(renames),
 			...(paths.length > 0 ? ["--", ...paths] : []),
 		]);
 
@@ -1348,6 +1387,18 @@ export class GitCommand {
 	 */
 	static readonly configGet = (key: string, scope?: GitConfigScope): GitInvocation =>
 		git(["config", ...scopeArgs(scope), "--get", key]);
+
+	/**
+	 * `git config --type=bool --get <key>` — a boolean key as git itself reads it: `true` or `false`, or a silent
+	 * exit 1 when unset.
+	 *
+	 * @remarks
+	 * git canonicalizes every spelling (`yes`, `on`, a non-zero integer, any case), and a bare key with no `=` is
+	 * `true` while `key =` is `false`. A plain {@link GitCommand.configGet} prints both of those last two as an empty
+	 * line, so only this read tells them apart. A value that is no boolean exits 128 with git's
+	 * `bad boolean config value`, the same refusal git makes when it reads the key for itself.
+	 */
+	static readonly configGetBool = (key: string): GitInvocation => git(["config", "--type=bool", "--get", key]);
 
 	/**
 	 * `git remote get-url <remote>` — the fetch URL of the given remote. A
@@ -1908,13 +1959,15 @@ export class GitCommand {
 	 * git would otherwise write a new `sharedindex.<oid>` file into the repository's own directory (probed, git
 	 * 2.56). An intent-to-add entry names the empty blob, which git writes into the object database once if it is
 	 * not there (`e69de29b…`, the same object in every repository); no file's content is written. Each
-	 * `exclude` pattern is a root-relative glob ({@link GitCommand.workTreePatch}).
+	 * `exclude` pattern is a root-relative glob ({@link GitCommand.workTreePatch}). It takes no include roots, even
+	 * when the diff does: `git add` fails on a pathspec element that matches nothing, and the copy it writes is
+	 * discarded, so recording the whole work tree there carries nothing the diff's pathspec leaves out.
 	 */
 	static readonly intentToAdd = (exclude: ReadonlyArray<string> = []): GitInvocation =>
 		git(["-c", "core.splitIndex=false", "add", "--intent-to-add", "--", ...workTreePathspec(exclude)]);
 
 	/**
-	 * `git -c core.splitIndex=false diff --binary --full-index <fixed format flags> <ref> -- :/ [:(exclude,top,glob)<pattern>...]`
+	 * `git -c core.splitIndex=false diff --binary --full-index <fixed format flags> <ref> -- (:/ | :(top,literal)<root>...) [:(exclude,top,glob)<pattern>...]`
 	 * — the working tree's changes against `ref`, as a patch `git apply` takes back, binary files included.
 	 *
 	 * @remarks
@@ -1930,8 +1983,18 @@ export class GitCommand {
 	 * Each `exclude` pattern becomes `:(exclude,top,glob)<pattern>`: relative to the work tree's root whatever the
 	 * working directory, and matched as a glob, where `*` stops at `/` and `**` crosses it (`**\/index.md` is every
 	 * `index.md`, `docs` is the directory and everything under it).
+	 *
+	 * With `include`, the positive pathspec is one `:(top,literal)<root>` per root in place of `:/`: a root is a path
+	 * relative to the work tree's root, matched literally (no glob character is special), naming one file or a
+	 * directory and everything under it. Include narrows first and exclude subtracts from what it kept: a path
+	 * travels when it is under some root and matches no exclude pattern. An empty `include` would leave only exclude
+	 * elements, which git reads as the whole tree less them, so the service refuses one before it builds the command.
 	 */
-	static readonly workTreePatch = (ref: string, exclude: ReadonlyArray<string> = []): GitInvocation =>
+	static readonly workTreePatch = (
+		ref: string,
+		exclude: ReadonlyArray<string> = [],
+		include?: ReadonlyArray<string>,
+	): GitInvocation =>
 		git([
 			"-c",
 			"core.splitIndex=false",
@@ -1949,7 +2012,7 @@ export class GitCommand {
 			"--submodule=short",
 			ref,
 			"--",
-			...workTreePathspec(exclude),
+			...workTreePathspec(exclude, include),
 		]);
 
 	/**
@@ -1966,8 +2029,11 @@ export class GitCommand {
 		git(["apply", "--whitespace=nowarn", ...(threeWay ? ["--3way"] : []), ...(index ? ["--index"] : [])], patch);
 }
 
-/** The whole work tree as a pathspec, less each exclude pattern, root-relative and matched as a glob. */
-const workTreePathspec = (exclude: ReadonlyArray<string>): ReadonlyArray<string> => [
-	":/",
+/**
+ * The whole work tree as a pathspec, or with `include` only each root matched literally from the work tree's root,
+ * less each exclude pattern, root-relative and matched as a glob.
+ */
+const workTreePathspec = (exclude: ReadonlyArray<string>, include?: ReadonlyArray<string>): ReadonlyArray<string> => [
+	...(include === undefined ? [":/"] : include.map((root) => `:(top,literal)${root}`)),
 	...exclude.map((pattern) => `:(exclude,top,glob)${pattern}`),
 ];

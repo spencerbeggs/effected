@@ -18,6 +18,10 @@ const failingKill = (running: boolean) =>
 				ChildProcessSpawner.makeHandle({
 					pid: ChildProcessSpawner.ProcessId(1),
 					exitCode: running ? Effect.never : Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+					exitStatus: Effect.map(running ? Effect.never : Effect.succeed(ChildProcessSpawner.ExitCode(0)), (code) => ({
+						_tag: "Exited" as const,
+						code,
+					})),
 					isRunning: Effect.succeed(running),
 					kill: () =>
 						Effect.fail(

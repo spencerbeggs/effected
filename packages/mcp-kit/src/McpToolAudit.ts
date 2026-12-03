@@ -115,7 +115,9 @@ const objectNodes = (schema: JsonSchema.JsonSchema): ReadonlyArray<ObjectNode> =
  * against your own schemas: the served document is what a client sees, and
  * it differs by protocol revision. The stateless `2026-07-28` adapter passes a
  * non-object output through, while the stateful adapters drop it — which is
- * why `objectRootedOutput` defaults to `true`.
+ * why `objectRootedOutput` defaults to `true`. A top-level string root is
+ * the exception on every revision: core serves that tool's result as plain
+ * text, with no `outputSchema` to flag.
  *
  * `"closed"` is only as sound as the walk. It follows `properties`,
  * `items`, a schema-valued `additionalProperties`, `prefixItems`, `anyOf`,

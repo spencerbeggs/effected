@@ -80,9 +80,9 @@ const patch = (stream: StdioSink, pick: (options: StdioCaptureOptions) => StdioS
 	return original;
 };
 
-const callbackOf = (rest: ReadonlyArray<unknown>): (() => void) | undefined => {
+const callbackOf = (rest: ReadonlyArray<unknown>): ((error: null) => void) | undefined => {
 	const last = rest.at(-1);
-	return typeof last === "function" ? (last as () => void) : undefined;
+	return typeof last === "function" ? (last as (error: null) => void) : undefined;
 };
 
 /**
@@ -160,7 +160,8 @@ export class StdioCapture {
 	static readonly discard: StdioSink = {
 		write: (_chunk: unknown, ...rest: Array<unknown>): boolean => {
 			const callback = callbackOf(rest);
-			if (callback !== undefined) queueMicrotask(callback);
+			// `null`, never no argument: Node's Console reads anything but `null` as a failed write.
+			if (callback !== undefined) queueMicrotask(() => callback(null));
 			return true;
 		},
 	};

@@ -273,6 +273,7 @@ describe("AtomicFile.update failure steps", () => {
 			assert.strictEqual(error._tag, "AtomicFileStepError");
 			if (error._tag !== "AtomicFileStepError") return;
 			assert.strictEqual(error.operation, "lock");
+			assert.isUndefined(error.innerOperation);
 			assert.strictEqual(error.path, TARGET);
 			assert.strictEqual(error.cause.reason._tag, "PermissionDenied");
 			assert.strictEqual(error.cause.reason.method, "writeFile");
@@ -295,7 +296,9 @@ describe("AtomicFile.update failure steps", () => {
 			assert.strictEqual(error._tag, "AtomicFileStepError");
 			if (error._tag !== "AtomicFileStepError") return;
 			assert.strictEqual(error.operation, "read");
+			assert.strictEqual(error.innerOperation, "read");
 			assert.strictEqual(error.cause.reason.method, "readFile");
+			assert.include(error.message, "read failed at read for");
 			const fs = yield* FileSystem.FileSystem;
 			assert.isFalse(yield* fs.exists(LOCK));
 		}).pipe(
@@ -314,7 +317,9 @@ describe("AtomicFile.update failure steps", () => {
 			assert.strictEqual(error._tag, "AtomicFileStepError");
 			if (error._tag !== "AtomicFileStepError") return;
 			assert.strictEqual(error.operation, "write");
+			assert.strictEqual(error.innerOperation, "rename");
 			assert.strictEqual(error.cause.reason.method, "rename");
+			assert.include(error.message, "write failed at rename for");
 			const fs = yield* FileSystem.FileSystem;
 			assert.strictEqual(yield* fs.readFileString(TARGET), "0");
 			assert.isFalse(yield* fs.exists(LOCK));
@@ -331,6 +336,31 @@ describe("AtomicFile.update failure steps", () => {
 			),
 		),
 	);
+
+	it.effect("a failure re-reading the target before the rename is the write step with no inner step", () => {
+		let reads = 0;
+		return Effect.gen(function* () {
+			const error = yield* failed();
+			assert.strictEqual(error._tag, "AtomicFileStepError");
+			if (error._tag !== "AtomicFileStepError") return;
+			assert.strictEqual(error.operation, "write");
+			assert.isUndefined(error.innerOperation);
+			assert.strictEqual(error.cause.reason.method, "readFile");
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWithPath(
+					{ [TARGET]: "0" },
+					{
+						// The first readFile is readText's; the second is update's own comparison before the rename.
+						faults: {
+							readFile: (path) =>
+								path === TARGET && ++reads === 2 ? Effect.fail(denied("readFile", path)) : undefined,
+						},
+					},
+				),
+			),
+		);
+	});
 
 	it.effect("the transform's own PlatformError is never wrapped", () =>
 		Effect.gen(function* () {

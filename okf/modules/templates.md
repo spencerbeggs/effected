@@ -8,10 +8,10 @@ resource: ../../packages/templates
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T01:09:21Z
+  at: 2026-12-03T02:24:02Z
 x-okfit-integrity:
   generated:
-    body: 0c3053ba60fc3c02
+    body: 9e99c6a46f61a57f
 ---
 
 # @effected/templates
@@ -317,7 +317,8 @@ since the pure core has none); `SectionRenderError` names the refusal
 (marker in content, unrecognized comment style, duplicate declaration,
 invalid attribute — the last carrying the offending attribute's name);
 `SectionFileError` carries `path`, `operation` and the underlying
-`PlatformError` structurally, because which half of a read-modify-write
+`AtomicFileReadError` or `AtomicFileWriteError` structurally (each naming
+its own inner step over the `PlatformError`), because which half of a read-modify-write
 failed is what a consumer needs.
 
 The outcomes are `Data.TaggedEnum`s rather than a `Schema.Union`: they are

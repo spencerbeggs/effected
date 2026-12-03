@@ -4,9 +4,9 @@
 
 import { describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
-import { Arbitrary, Schema } from "effect";
+import { Arbitrary, Option, Schema } from "effect";
 import type { ShellWord } from "../src/index.js";
-import { ShellSyntax } from "../src/index.js";
+import { ShellSyntax, ShellWord as Word } from "../src/index.js";
 
 describe("structural invariants over random shell-dense strings", () => {
 	// Every character the lexer branches on, so random strings hit quotes,
@@ -66,6 +66,46 @@ describe("structural invariants over random shell-dense strings", () => {
 		return cursor === word.end;
 	};
 
+	const NO_VARS: ReadonlyMap<string, string> = new Map();
+	const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+	// A double-quoted part's value keeps each expansion's source text in
+	// place, so substituting every plain variable with its own source text
+	// must give back the value: this pins literalWith's decoding of the runs
+	// between expansions to the lexer's. With no vars it is exactly literal.
+	const literalWithHolds = (word: ShellWord): boolean => {
+		// Each double-quoted part's pieces: its expansions in order, no empty
+		// text, and text joined with each expansion's source giving `value`.
+		for (const part of word.parts) {
+			if (part.kind !== "doubleQuoted") continue;
+			const pieces = part.pieces;
+			const expansions = pieces.filter((piece) => typeof piece !== "string");
+			if (expansions.length !== part.expansions.length) return false;
+			if (expansions.some((piece, index) => piece !== part.expansions[index])) return false;
+			if (pieces.some((piece) => piece === "")) return false;
+			if (pieces.map((piece) => (typeof piece === "string" ? piece : piece.raw)).join("") !== part.value) return false;
+		}
+		const literal = Option.getOrNull(word.literal);
+		if (Option.getOrNull(Word.literalWith(word, NO_VARS)) !== literal) return false;
+		const vars = new Map<string, string>();
+		let expected = "";
+		for (const part of word.parts) {
+			if (part.kind === "bare" || part.kind === "singleQuoted" || part.kind === "ansiC") {
+				expected += part.value;
+				continue;
+			}
+			if (part.kind !== "doubleQuoted") return true;
+			for (const expansion of part.expansions) {
+				if (expansion.kind !== "variable") return true;
+				const name = expansion.expression.replaceAll("\\\n", "");
+				if (!NAME.test(name) || (vars.get(name) ?? expansion.raw) !== expansion.raw) return true;
+				vars.set(name, expansion.raw);
+			}
+			expected += part.value;
+		}
+		return Option.getOrNull(Word.literalWith(word, vars)) === expected;
+	};
+
 	const holds = (source: string): boolean => {
 		const script = ShellSyntax.parse(source);
 		let previousEnd = 0;
@@ -79,10 +119,28 @@ describe("structural invariants over random shell-dense strings", () => {
 			];
 			for (const word of words) {
 				if (word.start < segment.start || word.end > segment.end || !wordTiles(source, word)) return false;
+				if (!literalWithHolds(word)) return false;
 			}
 			for (const heredoc of segment.heredocs) {
 				if (heredoc.body !== source.slice(heredoc.start, heredoc.end)) return false;
 			}
+		}
+		// A segment's group is the innermost one open, and a group's parent
+		// comes before it.
+		for (const segment of script.segments) {
+			if (Option.isNone(segment.group) !== (segment.groupDepth === 0)) return false;
+			if (Option.isSome(segment.group) && segment.group.value >= script.groups.length) return false;
+		}
+		for (const segment of script.segments) {
+			if (Option.isSome(segment.function) && segment.function.value >= script.functions.length) return false;
+		}
+		for (const [index, definition] of script.functions.entries()) {
+			if (Option.isSome(definition.parent) && definition.parent.value >= index) return false;
+			if (definition.end < definition.start || definition.end > source.length) return false;
+		}
+		for (const [index, group] of script.groups.entries()) {
+			if (Option.isSome(group.parent) && group.parent.value >= index) return false;
+			if (group.end <= group.start || group.end > source.length) return false;
 		}
 		for (const diagnostic of script.diagnostics) {
 			if (diagnostic.offset < 0 || diagnostic.offset + diagnostic.length > source.length) return false;
@@ -103,4 +161,19 @@ describe("structural invariants over random shell-dense strings", () => {
 	it.prop("parse is total and every span tiles the source", [shellish], ([source]) => holds(source), {
 		arbitrary: { runs: Depth.pick({ sample: 3_000, full: 30_000 }), size: 64 },
 	});
+
+	// Double-quoted words dense in escapes and plain variables, which random
+	// strings over the whole alphabet rarely produce.
+	const DOUBLE_QUOTED = ["a", " ", "'", "$", "$a", `\${a}`, "$b", '\\"', "\\\\", "\\$", "\\`", "\\\n", "\\a"];
+	const doubleQuoted = Arbitrary.all([
+		Arbitrary.schema(Schema.Literals(["", "$", "a"])),
+		Arbitrary.array(Arbitrary.schema(Schema.Literals(DOUBLE_QUOTED)), { maxLength: 16 }),
+	]).pipe(Arbitrary.map(([prefix, runs]) => `${prefix}"${runs.join("")}"`));
+
+	it.prop(
+		"literalWith decodes double-quoted runs as the lexer does",
+		[doubleQuoted],
+		([source]) => ShellSyntax.parse(source).segments.every((segment) => segment.words.every(literalWithHolds)),
+		{ arbitrary: { runs: Depth.pick({ sample: 1_000, full: 10_000 }), size: 16 } },
+	);
 });

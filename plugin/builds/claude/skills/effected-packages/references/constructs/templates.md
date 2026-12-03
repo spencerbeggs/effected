@@ -5,7 +5,7 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `CheckOutcome` | Variable + TypeAlias | What a check found, without touching the document. | report whether a managed section is missing, in sync, or drifted without writing |
+| `CheckOutcome` | Variable + TypeAlias | Constructors and matchers for `CheckOutcome` — e.g. `CheckOutcome.Absent({ id })`, `CheckOutcome.$is("Drifted")`. | report whether a managed section is missing, in sync, or drifted without writing |
 | `CommentStyle` | Class | How a managed section's markers are commented out in a given file format. | pick how BEGIN and END markers are commented per file type |
 | `Eol` | TypeAlias | The line ending a document uses. | |
 | `ManagedSection` | Class | Managed sections in files: read, compare, sync and remove delimited blocks whose surrounding content belongs to the user. | update a generated section in a file, read compare and remove blocks |
@@ -21,4 +21,4 @@
 | `SectionParseError` | Class | Raised when a document's managed-section structure cannot be read without guessing. | handle a document whose managed-section markers are malformed or ambiguous, cannot read BEGIN/END structure |
 | `SectionReconciliation` | Interface | The result of reconciling a declared set of sections against a document. | |
 | `SectionRenderError` | Class | Raised when a section cannot be turned into marker-delimited text. | handle a section that cannot be rendered as marker-delimited text |
-| `SyncOutcome` | Variable + TypeAlias | What a sync did to one declared section. | report what a sync did to a declared section, inserted updated or left unchanged |
+| `SyncOutcome` | Variable + TypeAlias | Constructors and matchers for `SyncOutcome` — e.g. `SyncOutcome.Created({ section })`, `SyncOutcome.$is("Updated")`. | report what a sync did to a declared section, inserted updated or left unchanged |

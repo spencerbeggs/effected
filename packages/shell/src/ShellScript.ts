@@ -7,6 +7,8 @@ import { materialize } from "./materialize.js";
 import { ShellCommand } from "./ShellCommand.js";
 import { ShellComment } from "./ShellComment.js";
 import { ShellDiagnostic } from "./ShellDiagnostic.js";
+import { ShellFunction } from "./ShellFunction.js";
+import { ShellGroup } from "./ShellGroup.js";
 import { ShellSegment } from "./ShellSegment.js";
 import type { ShellWord } from "./ShellWord.js";
 import type { ShellExpansionPart } from "./ShellWordPart.js";
@@ -17,7 +19,11 @@ import { ShellSubstitutionPart } from "./ShellWordPart.js";
  * never evaluated.
  *
  * @remarks
- * `segments` are the simple commands in source order. `comments` are the
+ * `segments` are the simple commands in source order, and `groups` every
+ * `( … )` subshell, numbered by its `(` in source order, which a segment's
+ * `group` names (see {@link ShellGroup}). `functions` are the function
+ * definitions in source order, which a segment's `function` names (see
+ * {@link ShellFunction}). `comments` are the
  * `#` comments, which are never words. `diagnostics` record anything the
  * parse could not finish, such as an unterminated quote; a script with
  * diagnostics is still complete in shape, with the unfinished text held in
@@ -28,6 +34,8 @@ import { ShellSubstitutionPart } from "./ShellWordPart.js";
 export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 	source: Schema.String,
 	segments: Schema.Array(ShellSegment),
+	groups: Schema.Array(ShellGroup),
+	functions: Schema.Array(ShellFunction),
 	comments: Schema.Array(ShellComment),
 	diagnostics: Schema.Array(ShellDiagnostic),
 }) {
@@ -152,14 +160,25 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 		// `|| 0` covers `Infinity * 0` for an empty source.
 		const budget = Math.min(maxDepth * this.source.length || 0, ShellScript.walkCharacterLimit);
 		const scripts: Array<ShellNestedScript> = [
-			ShellNestedScript.make({ depth: 0, script: this, substitution: Option.none(), parent: Option.none() }),
+			ShellNestedScript.make({
+				depth: 0,
+				script: this,
+				substitution: Option.none(),
+				parent: Option.none(),
+				segment: Option.none(),
+			}),
 		];
 		// Where each script's source sits: an exact slice of a frame's text at
 		// `base`, or (a backtick body after escape removal) a frame of its own.
 		const frames: Array<{ readonly frame: number; readonly base: number }> = [{ frame: 0, base: 0 }];
 		let nextFrame = 1;
 		const truncations: Array<ShellTruncation> = [];
-		const queue: Array<{ readonly part: ShellSubstitutionPart; readonly depth: number; readonly parent: number }> = [];
+		const queue: Array<{
+			readonly part: ShellSubstitutionPart;
+			readonly depth: number;
+			readonly parent: number;
+			readonly segment: number;
+		}> = [];
 		// Substitutions already queued, by their span in their frame. The queue
 		// runs breadth first, so the first time a span is queued is its
 		// shallowest depth, and a later sighting is skipped.
@@ -171,30 +190,30 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 		const enqueue = (index: number): void => {
 			const entry = scripts[index] as ShellNestedScript;
 			const { frame, base } = frames[index] as { readonly frame: number; readonly base: number };
-			for (const part of entry.script.substitutions()) {
+			for (const { part, segment } of located(entry.script)) {
 				const key = `${frame}:${base + part.start}:${base + part.end}`;
 				if (seen.has(key)) continue;
 				if (queue.length >= ShellScript.walkRecordLimit - 1) {
-					overflow ??= { part, depth: entry.depth + 1, parent: index };
+					overflow ??= { part, depth: entry.depth + 1, parent: index, segment };
 					return;
 				}
 				seen.add(key);
-				queue.push({ part, depth: entry.depth + 1, parent: index });
+				queue.push({ part, depth: entry.depth + 1, parent: index, segment });
 			}
 		};
 		enqueue(0);
 		let lexed = 0;
 		for (let head = 0; head < queue.length; head += 1) {
-			const { part, depth, parent } = queue[head] as (typeof queue)[number];
+			const { part, depth, parent, segment } = queue[head] as (typeof queue)[number];
 			// Scripts and truncation records share one limit, so a mass of
 			// substitutions past the cap ends in one budget record too.
 			const full = scripts.length + truncations.length >= ShellScript.walkRecordLimit;
 			if (depth > maxDepth && !full) {
-				truncations.push(ShellTruncation.make({ reason: "depth", depth, substitution: part, parent }));
+				truncations.push(ShellTruncation.make({ reason: "depth", depth, substitution: part, parent, segment }));
 				continue;
 			}
 			if (full || lexed + part.body.length > budget) {
-				truncations.push(ShellTruncation.make({ reason: "budget", depth, substitution: part, parent }));
+				truncations.push(ShellTruncation.make({ reason: "budget", depth, substitution: part, parent, segment }));
 				break;
 			}
 			lexed += part.body.length;
@@ -208,13 +227,14 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 					script: ShellScript.make({ source: part.body, ...materialize(part.body) }),
 					substitution: Option.some(part),
 					parent: Option.some(parent),
+					segment: Option.some(segment),
 				}),
 			);
 			enqueue(scripts.length - 1);
 		}
 		if (overflow !== undefined && !truncations.some((t) => t.reason === "budget")) {
-			const { part, depth, parent } = overflow;
-			truncations.push(ShellTruncation.make({ reason: "budget", depth, substitution: part, parent }));
+			const { part, depth, parent, segment } = overflow;
+			truncations.push(ShellTruncation.make({ reason: "budget", depth, substitution: part, parent, segment }));
 		}
 		return ShellCommandWalk.make({ maxDepth, scripts, truncations });
 	}
@@ -235,57 +255,76 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 	 * @returns The substitutions, sorted by `start`.
 	 */
 	substitutions(): ReadonlyArray<ShellSubstitutionPart> {
-		const found: Array<ShellSubstitutionPart> = [];
-		const expansion = (part: ShellExpansionPart): void => {
-			if (part.kind === "commandSubstitution") found.push(part);
-			else for (const inner of part.substitutions) found.push(inner);
-		};
-		// Every kind that holds substitutions is named, so a new kind fails to
-		// compile here rather than silently hiding its substitutions.
-		const word = (w: ShellWord): void => {
-			for (const part of w.parts) {
-				switch (part.kind) {
-					case "commandSubstitution":
-					case "processSubstitution":
-						found.push(part);
-						break;
-					case "variable":
-					case "arithmetic":
-					case "brace":
-					case "opaque":
-						for (const inner of part.substitutions) found.push(inner);
-						break;
-					case "doubleQuoted":
-						for (const inner of part.expansions) expansion(inner);
-						break;
-					case "bare":
-					case "singleQuoted":
-					case "ansiC":
-					case "glob":
-					case "tilde":
-						break;
-					default: {
-						const unhandled: never = part;
-						void unhandled;
-					}
-				}
-			}
-		};
-		for (const segment of this.segments) {
-			for (const assignment of segment.assignments) {
-				for (const inner of assignment.subscript) found.push(inner);
-				word(assignment.value);
-			}
-			for (const w of segment.words) word(w);
-			for (const redirection of segment.redirections) {
-				const target = redirection.target;
-				if (target.kind === "heredoc") for (const inner of target.expansions) expansion(inner);
-				else word(target);
-			}
-		}
-		return found.sort((a, b) => a.start - b.start);
+		return located(this).map((entry) => entry.part);
 	}
 }
+
+/** A substitution and the index of the segment that holds it. */
+interface LocatedSubstitution {
+	readonly part: ShellSubstitutionPart;
+	readonly segment: number;
+}
+
+/**
+ * Every command and process substitution at a script's level, with its
+ * segment, sorted by `start`: {@link ShellScript.substitutions}' walk.
+ */
+const located = (script: ShellScript): Array<LocatedSubstitution> => {
+	const found: Array<LocatedSubstitution> = [];
+	let index = 0;
+	const add = (part: ShellSubstitutionPart): void => {
+		found.push({ part, segment: index });
+	};
+	const expansion = (part: ShellExpansionPart): void => {
+		if (part.kind === "commandSubstitution") add(part);
+		else for (const inner of part.substitutions) add(inner);
+	};
+	// Every kind that holds substitutions is named, so a new kind fails to
+	// compile here rather than silently hiding its substitutions.
+	const word = (w: ShellWord): void => {
+		for (const part of w.parts) {
+			switch (part.kind) {
+				case "commandSubstitution":
+				case "processSubstitution":
+					add(part);
+					break;
+				case "variable":
+				case "arithmetic":
+				case "brace":
+				case "opaque":
+					for (const inner of part.substitutions) add(inner);
+					break;
+				case "doubleQuoted":
+					for (const inner of part.expansions) expansion(inner);
+					break;
+				case "bare":
+				case "singleQuoted":
+				case "ansiC":
+				case "glob":
+				case "tilde":
+					break;
+				default: {
+					const unhandled: never = part;
+					void unhandled;
+				}
+			}
+		}
+	};
+	for (const segment of script.segments) {
+		for (const assignment of segment.assignments) {
+			for (const inner of assignment.subscript) add(inner);
+			word(assignment.value);
+		}
+		for (const w of segment.words) word(w);
+		for (const redirection of segment.redirections) {
+			const target = redirection.target;
+			if (target.kind === "heredoc") for (const inner of target.expansions) expansion(inner);
+			else word(target);
+		}
+		index += 1;
+	}
+	return found.sort((a, b) => a.part.start - b.part.start);
+};
 
 /**
  * One script in a {@link ShellCommandWalk}: the top-level script, or the
@@ -294,8 +333,12 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
  * @remarks
  * `depth` is 0 for the top-level script and one more than its parent's for a
  * body. `substitution` is the part whose `body` was parsed, with offsets into
- * the parent's `source`, and `parent` the parent's index in
- * `ShellCommandWalk.scripts`; both are `None` for the top-level script.
+ * the parent's `source`, `parent` the parent's index in
+ * `ShellCommandWalk.scripts`, and `segment` the index in the parent's
+ * `segments` of the segment that holds it, so the working directory in
+ * effect where a `$(…)` appears is a lookup. A substitution in a heredoc
+ * body belongs to the segment whose `<<` introduced it. All three are
+ * `None` for the top-level script.
  *
  * @public
  */
@@ -304,6 +347,7 @@ export class ShellNestedScript extends Schema.Class<ShellNestedScript>("ShellNes
 	script: ShellScript,
 	substitution: Schema.Option(ShellSubstitutionPart),
 	parent: Schema.Option(Schema.Number),
+	segment: Schema.Option(Schema.Number),
 }) {}
 
 /**
@@ -315,7 +359,8 @@ export class ShellNestedScript extends Schema.Class<ShellNestedScript>("ShellNes
  * budget, where the walk stops, so the substitutions after it are not
  * listed. `depth` is the depth its body would have had, `substitution` the
  * part (its offsets are into the parent's `source`), and `parent` the index
- * in `ShellCommandWalk.scripts` of the script it sits in. The body may run
+ * in `ShellCommandWalk.scripts` of the script it sits in, and `segment` the
+ * index in that script's `segments` of the segment holding it. The body may run
  * anything, so a guard that meets one must refuse.
  *
  * @public
@@ -325,6 +370,7 @@ export class ShellTruncation extends Schema.Class<ShellTruncation>("ShellTruncat
 	depth: Schema.Number,
 	substitution: ShellSubstitutionPart,
 	parent: Schema.Number,
+	segment: Schema.Number,
 }) {}
 
 /**

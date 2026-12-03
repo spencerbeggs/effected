@@ -50,7 +50,7 @@ in [design patterns](design-patterns.md).
 
 ## Footguns
 
-- Hand-wiring `McpServer.layerStdio` without `McpStdio.layer` leaves a malformed line unanswered — core skips it silently where JSON-RPC requires a `-32700`/`-32600` reply — load [The stdin guard](./mcp/server-wiring.md#stdin-guard) before you wire stdio by hand.
+- Hand-wiring `McpServer.layerStdio` without `McpStdio.layer` answers a line over the 16 Mi-code-unit cap with a malformed defect response (`id: -32603`) instead of a `-32700` parse error — load [The stdin guard](./mcp/server-wiring.md#stdin-guard) before you wire stdio by hand.
 - Two stdio servers in one process share one tool registry unless each **whole** bundle (toolkit + server) is wrapped in `Layer.fresh`: merged or nested without it, each lists both servers' tools; `Layer.fresh` around the server alone, toolkit outside, serves no tools — load [`McpStdio.layer`](./mcp/server-wiring.md#mcpstdiolayer) before you run two servers in one process.
 - On a serverless host such as Cloudflare Workers, `McpServer.layerHttp` keeps a long-lived server whose fibers and timers outlive the request; serve with `McpServer.layerHttpRequestScoped` instead, which builds one server per POST. Its `protocols` take only sessionless adapters (`McpProtocol.v2026_07_28`) — the type rejects a sessionful one, and the layer fails with `IllegalArgumentError` if one gets through — and it has no subscription or session-termination options.
 - `runMain`'s own failure report runs outside anything the program provides and lands on stdout, the wire — load [`McpStdio.launch`](./mcp/server-wiring.md) before you assemble `main.ts`.

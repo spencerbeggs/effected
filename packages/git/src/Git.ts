@@ -833,6 +833,36 @@ export class NameStatusEntry extends Schema.Class<NameStatusEntry>("NameStatusEn
 }) {}
 
 /**
+ * One working-tree entry that a forced move to another ref (`git checkout -f <ref>`, `git reset --hard <ref>`) would
+ * replace or remove, from {@link GitShape.wouldOverwrite}.
+ *
+ * @remarks
+ * `reason` says why it is at risk:
+ *
+ * - `"modified"`: a tracked change, staged or not (a staged new file included), which the move resets.
+ * - `"untracked"`: an untracked file, link or other entry at a path the target tracks.
+ * - `"ignored"`: the same, but git ignores it (inside an ignored directory included).
+ * - `"kind-change"`: the target puts a directory where an untracked file or link is (at the path or at one of its
+ *   parents), or a file, link or submodule where a directory holds content `HEAD` does not track.
+ * - `"fold-collision"`: the filesystem finds an entry at the path under another spelling, one that matches only
+ *   under the volume's case or Unicode folding; `onDisk` is that spelling when the parent's listing shows it.
+ * - `"unreadable"`: the entry could not be looked at (a failure other than absence), so it is reported rather than
+ *   assumed safe.
+ *
+ * @public
+ */
+export class OverwriteEntry extends Schema.Class<OverwriteEntry>("OverwriteEntry")({
+	/** The path, relative to the work tree's root: the one the move writes, or the parent that blocks it. */
+	path: Schema.String,
+	/** Why the move would destroy what is there. */
+	reason: Schema.Literals(["modified", "untracked", "ignored", "kind-change", "fold-collision", "unreadable"]),
+	/** What `lstat` found at `path`, never following a link; absent for `"modified"` and `"unreadable"`. */
+	found: Schema.optionalKey(Schema.Literals(["file", "directory", "symlink", "other"])),
+	/** For `"fold-collision"`, the spelling the filesystem holds, relative to the work tree's root. */
+	onDisk: Schema.optionalKey(Schema.String),
+}) {}
+
+/**
  * The outcome of classifying one completed run (or spawn failure) against
  * git's stderr taxonomy. Never leaked outside this module — every `Git`
  * method maps it to its own public return type.
@@ -4242,6 +4272,47 @@ const gitBoolean = (value: string): boolean => {
 	return /^-?\d+$/.test(normalized) && Number(normalized) !== 0;
 };
 
+/** What `Git.wouldOverwrite` found at one path, looked at with `lstat` and the parent's listing. */
+type Lookup =
+	| { readonly _tag: "absent" }
+	| { readonly _tag: "unreadable" }
+	| { readonly _tag: "found"; readonly kind: FoundKind }
+	| { readonly _tag: "folded"; readonly kind: FoundKind; readonly onDisk?: string };
+
+/** An `OverwriteEntry.found` value. */
+type FoundKind = NonNullable<OverwriteEntry["found"]>;
+
+/** Every proper parent directory of a root-relative path, outermost first: `a/b/c` is `a`, `a/b`. */
+const parentsOf = (rel: string): ReadonlyArray<string> => {
+	const parts = rel.split("/");
+	return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join("/"));
+};
+
+/** A filesystem entry type in `OverwriteEntry.found`'s spelling. */
+const foundKind = (type: FileSystem.File.Type): FoundKind =>
+	type === "File" ? "file" : type === "Directory" ? "directory" : type === "SymbolicLink" ? "symlink" : "other";
+
+/** What a tree entry's mode checks out as: a link, a directory (a submodule), or a file. */
+const kindOfMode = (mode: string): FoundKind =>
+	mode === "120000" ? "symlink" : mode === "160000" ? "directory" : "file";
+
+/**
+ * A name's case- and normalization-folded key, used only to name the spelling a folding volume answered with. The
+ * volume's own `lstat` decides whether two names collide; this key never does.
+ */
+const foldKey = (name: string): string => name.normalize("NFC").toLowerCase();
+
+/**
+ * Whether `root` is not a plain work-tree-relative path, which `Git.workTreePatch` refuses as an include root:
+ * empty, holding a newline or NUL, absolute, or with an empty, `.` or `..` segment (one trailing `/` aside). git
+ * matches a literal pathspec spelled any of those ways against nothing, so the root would carry nothing silently.
+ */
+const isMalformedIncludeRoot = (root: string): boolean => {
+	if (root === "" || root.includes("\n") || root.includes("\0") || root.startsWith("/")) return true;
+	const segments = (root.endsWith("/") ? root.slice(0, -1) : root).split("/");
+	return segments.some((segment) => segment === "" || segment === "." || segment === "..");
+};
+
 /** An exclude file's lines with their `\n` or `\r\n` removed and a leading byte order mark dropped. */
 const excludeLines = (text: string): ReadonlyArray<string> => {
 	const body = text.startsWith("\uFEFF") ? text.slice(1) : text;
@@ -4760,12 +4831,22 @@ const make = (
 
 	const changedFiles = Effect.fn("Git.changedFiles")(function* (
 		cwd: string,
-		options: { readonly base: string; readonly head: string; readonly relative?: boolean },
+		options: { readonly base: string; readonly head: string; readonly relative?: boolean; readonly renames?: boolean },
 	) {
 		const relative = options.relative ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, base: options.base, head: options.head, relative });
+		yield* Effect.annotateCurrentSpan({
+			cwd,
+			base: options.base,
+			head: options.head,
+			relative,
+			renames: options.renames ?? "(config)",
+		});
 		yield* rejectOptionLikeRefs(cwd, [options.base, options.head]);
-		const classified = yield* runFor(GitCommand.changedFiles(options.base, options.head, relative), cwd, "generic");
+		const classified = yield* runFor(
+			GitCommand.changedFiles(options.base, options.head, relative, options.renames),
+			cwd,
+			"generic",
+		);
 		switch (classified._tag) {
 			case "success":
 				return parseNulSeparated(classified.output);
@@ -4822,21 +4903,34 @@ const make = (
 
 	const unstagedChanges = Effect.fn("Git.unstagedChanges")(function* (
 		cwd: string,
-		options?: { readonly relative?: boolean; readonly ignoreSubmodules?: GitIgnoreSubmodules },
+		options?: {
+			readonly relative?: boolean;
+			readonly ignoreSubmodules?: GitIgnoreSubmodules;
+			readonly renames?: boolean;
+		},
 	) {
 		const relative = options?.relative ?? false;
 		const ignoreSubmodules = yield* ignoreSubmodulesFor(options?.ignoreSubmodules);
-		yield* Effect.annotateCurrentSpan({ cwd, relative, ignoreSubmodules: ignoreSubmodules ?? "(config)" });
-		return yield* collectPaths("Git.unstagedChanges", GitCommand.unstagedChanges(relative, ignoreSubmodules), cwd);
+		yield* Effect.annotateCurrentSpan({
+			cwd,
+			relative,
+			ignoreSubmodules: ignoreSubmodules ?? "(config)",
+			renames: options?.renames ?? "(config)",
+		});
+		return yield* collectPaths(
+			"Git.unstagedChanges",
+			GitCommand.unstagedChanges(relative, ignoreSubmodules, options?.renames),
+			cwd,
+		);
 	});
 
 	const stagedChanges = Effect.fn("Git.stagedChanges")(function* (
 		cwd: string,
-		options?: { readonly relative?: boolean },
+		options?: { readonly relative?: boolean; readonly renames?: boolean },
 	) {
 		const relative = options?.relative ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, relative });
-		return yield* collectPaths("Git.stagedChanges", GitCommand.stagedChanges(relative), cwd);
+		yield* Effect.annotateCurrentSpan({ cwd, relative, renames: options?.renames ?? "(config)" });
+		return yield* collectPaths("Git.stagedChanges", GitCommand.stagedChanges(relative, options?.renames), cwd);
 	});
 
 	const untrackedFiles = Effect.fn("Git.untrackedFiles")(function* (
@@ -4860,9 +4954,13 @@ const make = (
 
 	const workingChanges = Effect.fn("Git.workingChanges")(function* (
 		cwd: string,
-		options?: { readonly relative?: boolean },
+		options?: { readonly relative?: boolean; readonly renames?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, relative: options?.relative ?? false });
+		yield* Effect.annotateCurrentSpan({
+			cwd,
+			relative: options?.relative ?? false,
+			renames: options?.renames ?? "(config)",
+		});
 		const unstaged = yield* unstagedChanges(cwd, options);
 		const staged = yield* stagedChanges(cwd, options);
 		const untracked = yield* untrackedFiles(cwd, options);
@@ -4871,12 +4969,27 @@ const make = (
 
 	const nameStatus = Effect.fn("Git.nameStatus")(function* (
 		cwd: string,
-		options: { readonly base: string; readonly head?: string; readonly relative?: boolean },
+		options: {
+			readonly base: string;
+			readonly head?: string;
+			readonly relative?: boolean;
+			readonly renames?: boolean;
+		},
 	) {
 		const relative = options.relative ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, base: options.base, head: options.head ?? "(working tree)", relative });
+		yield* Effect.annotateCurrentSpan({
+			cwd,
+			base: options.base,
+			head: options.head ?? "(working tree)",
+			relative,
+			renames: options.renames ?? "(config)",
+		});
 		yield* rejectOptionLikeRefs(cwd, options.head === undefined ? [options.base] : [options.base, options.head]);
-		const classified = yield* runFor(GitCommand.nameStatus(options.base, options.head, relative), cwd, "generic");
+		const classified = yield* runFor(
+			GitCommand.nameStatus(options.base, options.head, relative, options.renames),
+			cwd,
+			"generic",
+		);
 		switch (classified._tag) {
 			case "success":
 				return parseNameStatus(classified.output);
@@ -5527,10 +5640,11 @@ const make = (
 		if (listed === undefined) {
 			return SparseCheckoutState.make({ enabled: false, cone: false, patterns: [] });
 		}
-		// Unset is cone mode: git's default since cone mode became the default.
+		// Unset is cone mode: git's default since cone mode became the default. Read as git reads a boolean, so a bare
+		// key is cone mode too, which a plain `--get` prints as an empty line.
 		const cone = yield* runParsed(
 			"Git.sparseCheckoutList",
-			GitCommand.configGet("core.sparseCheckoutCone"),
+			GitCommand.configGetBool("core.sparseCheckoutCone"),
 			cwd,
 			"core.sparseCheckoutCone",
 			"quiet",
@@ -5786,9 +5900,9 @@ const make = (
 		const text = yield* AtomicFile.readText(file).pipe(
 			Effect.map(({ text }) => Option.some(text)),
 			Effect.catch((error) =>
-				error.reason._tag === "NotFound"
+				error.cause.reason._tag === "NotFound"
 					? Effect.succeed(Option.none<string>())
-					: Effect.fail(unparseableOutput(located, cwd, `could not read ${file}: ${error.message}`)),
+					: Effect.fail(unparseableOutput(located, cwd, `could not read ${file}: ${error.cause.message}`)),
 			),
 		);
 		if (Option.isNone(text)) return Option.none<SubmoduleState>();
@@ -5931,9 +6045,9 @@ const make = (
 		AtomicFile.readText(file).pipe(
 			Effect.map(({ text }) => text),
 			Effect.catch((error) =>
-				error.reason._tag === "NotFound"
+				error.cause.reason._tag === "NotFound"
 					? Effect.succeed("")
-					: Effect.fail(unparseableOutput(invocation, cwd, `could not read ${file}: ${error.message}`)),
+					: Effect.fail(unparseableOutput(invocation, cwd, `could not read ${file}: ${error.cause.message}`)),
 			),
 		);
 
@@ -5962,7 +6076,7 @@ const make = (
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		yield* fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(
-			Effect.andThen(AtomicFile.write(file, next)),
+			Effect.andThen(AtomicFile.write(file, next).pipe(Effect.mapError((error) => error.cause))),
 			Effect.mapError((error) => unparseableOutput(invocation, cwd, `could not write ${file}: ${error.message}`)),
 		);
 		return true;
@@ -6387,15 +6501,36 @@ const make = (
 			readonly follow?: boolean;
 			readonly limit?: number;
 			readonly firstParentDiffMerges?: boolean;
+			readonly renames?: boolean;
 		},
 	) {
 		const paths = options?.paths ?? [];
 		const follow = options?.follow ?? false;
 		// Path VALUES are stable identifiers, but a pathspec can be long and is
 		// caller-controlled; the count is what a trace needs to correlate.
-		yield* Effect.annotateCurrentSpan({ cwd, paths: paths.length, follow });
+		yield* Effect.annotateCurrentSpan({ cwd, paths: paths.length, follow, renames: options?.renames ?? "(config)" });
 		yield* rejectNonNaturalNumber(cwd, "a log limit", options?.limit);
-		const invocation = GitCommand.log(paths, follow, options?.limit, options?.firstParentDiffMerges ?? false);
+		const invocation = GitCommand.log(
+			paths,
+			follow,
+			options?.limit,
+			options?.firstParentDiffMerges ?? false,
+			options?.renames,
+		);
+		if (follow && options?.renames === false) {
+			// git 2.56 accepts `--follow --no-renames` and keeps detecting renames anyway, so the walk would not do
+			// what `renames: false` asks: a move would still read as its new path alone.
+			return yield* Effect.fail(
+				new GitCommandError({
+					kind: "refused",
+					args: invocation.redactedArgs,
+					cwd,
+					stderr: "",
+					detail:
+						"refused renames: false with follow: --follow walks a path across renames, so it needs rename detection",
+				}),
+			);
+		}
 		if (follow && paths.length !== 1) {
 			// git's own restriction, refused pre-spawn: `--follow` walks ONE
 			// path's history, and git's own diagnostic for the violation is an
@@ -6939,24 +7074,40 @@ const make = (
 	const workTreePatch = Effect.fn("Git.workTreePatch")(function* (
 		cwd: string,
 		ref: string,
-		options?: { readonly exclude?: ReadonlyArray<string> },
+		options?: { readonly include?: ReadonlyArray<string>; readonly exclude?: ReadonlyArray<string> },
 	) {
 		const exclude = options?.exclude ?? [];
-		yield* Effect.annotateCurrentSpan({ cwd, ref, exclude: exclude.length });
+		const include = options?.include;
+		yield* Effect.annotateCurrentSpan({
+			cwd,
+			ref,
+			include: include === undefined ? "(work tree)" : include.length,
+			exclude: exclude.length,
+		});
 		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const offending = exclude.find((pattern) => pattern === "" || pattern.includes("\n") || pattern.includes("\0"));
-		if (offending !== undefined) {
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: [offending],
-					cwd,
-					stderr: "",
-					detail: `refused an exclude pattern that is empty or holds a newline or NUL: ${JSON.stringify(offending)}`,
-				}),
+		const refuse = (args: ReadonlyArray<string>, detail: string) =>
+			Effect.fail(new GitCommandError({ kind: "refused", args, cwd, stderr: "", detail }));
+		if (include !== undefined && include.length === 0) {
+			return yield* refuse(
+				[],
+				"refused an empty include: it names no root to carry; leave include out to carry the whole work tree",
 			);
 		}
-		const patch = GitCommand.workTreePatch(ref, exclude);
+		const badRoot = include?.find(isMalformedIncludeRoot);
+		if (badRoot !== undefined) {
+			return yield* refuse(
+				[badRoot],
+				`refused an include root that is not a plain path relative to the work tree's root: ${JSON.stringify(badRoot)}`,
+			);
+		}
+		const offending = exclude.find((pattern) => pattern === "" || pattern.includes("\n") || pattern.includes("\0"));
+		if (offending !== undefined) {
+			return yield* refuse(
+				[offending],
+				`refused an exclude pattern that is empty or holds a newline or NUL: ${JSON.stringify(offending)}`,
+			);
+		}
+		const patch = GitCommand.workTreePatch(ref, exclude, include);
 		const { invocation: located, file: index } = yield* gitPathFile(cwd, "index");
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
@@ -7039,6 +7190,151 @@ const make = (
 				}
 			}),
 		);
+	});
+
+	const wouldOverwrite = Effect.fn("Git.wouldOverwrite")(function* (cwd: string, ref: string) {
+		yield* Effect.annotateCurrentSpan({ cwd, ref });
+		yield* rejectOptionLikeRefs(cwd, [ref]);
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const top = yield* repoRoot(cwd);
+		const target = yield* lsTree(top, ref);
+		const before = (yield* refExists(top, "HEAD")) ? yield* lsTree(top, "HEAD") : [];
+		// The move never touches a submodule's work tree, so changes inside one are not its loss.
+		const unstaged = yield* unstagedChanges(top, { renames: false, ignoreSubmodules: "all" });
+		const staged = yield* stagedChanges(top, { renames: false });
+		const untracked = yield* untrackedFiles(top);
+		const ignored = yield* ignoredFiles(top, { directory: true });
+		// Read as git reads a boolean: a bare key is true, and `yes`, `on` or `1` are spellings of it.
+		const precompose = yield* runParsed(
+			"Git.wouldOverwrite",
+			GitCommand.configGetBool("core.precomposeunicode"),
+			top,
+			"core.precomposeunicode",
+			"quiet",
+			gitBoolean,
+			() => false,
+		);
+
+		const found = new Map<string, OverwriteEntry>();
+		const report = (entry: OverwriteEntry) => {
+			if (!found.has(entry.path)) found.set(entry.path, entry);
+		};
+		for (const rel of [...staged, ...unstaged]) report(OverwriteEntry.make({ path: rel, reason: "modified" }));
+
+		const head = new Map(before.map((entry) => [entry.path, entry]));
+		const headDirs = new Set(before.flatMap((entry) => parentsOf(entry.path)));
+		// `ignoredFiles` with `directory` lists a wholly ignored directory once, as `<dir>/`.
+		const isIgnored = (rel: string) =>
+			ignored.some((entry) => (entry.endsWith("/") ? `${rel}/`.startsWith(entry) : entry === rel));
+		const holdsUntracked = (dir: string) => [...untracked, ...ignored].some((rel) => rel.startsWith(`${dir}/`));
+
+		const listings = new Map<string, ReadonlyArray<string> | undefined>();
+		const listing = (dir: string) =>
+			listings.has(dir)
+				? Effect.succeed(listings.get(dir))
+				: fs.readDirectory(path.join(top, dir)).pipe(
+						Effect.map((names): ReadonlyArray<string> | undefined => names),
+						Effect.orElseSucceed(() => undefined),
+						Effect.tap((names) => Effect.sync(() => listings.set(dir, names))),
+					);
+		// What is at `rel`: `lstat` (never following a link) says whether the volume finds anything under that name,
+		// folding as the volume folds; the parent's listing says whether it holds exactly that spelling.
+		const looked = new Map<string, Lookup>();
+		const look = Effect.fnUntraced(function* (rel: string) {
+			const cached = looked.get(rel);
+			if (cached !== undefined) return cached;
+			const info = yield* fs.lstat(path.join(top, rel)).pipe(Effect.result);
+			let result: Lookup;
+			if (Result.isFailure(info)) {
+				result = info.failure.reason._tag === "NotFound" ? { _tag: "absent" } : { _tag: "unreadable" };
+			} else {
+				const slash = rel.lastIndexOf("/");
+				const parent = slash === -1 ? "" : rel.slice(0, slash);
+				const base = rel.slice(slash + 1);
+				const names = yield* listing(parent);
+				const kind = foundKind(info.success.type);
+				if (names === undefined) result = { _tag: "unreadable" };
+				else if (names.some((name) => name === base || (precompose && name.normalize("NFC") === base))) {
+					result = { _tag: "found", kind };
+				} else {
+					const other = names.find((name) => foldKey(name) === foldKey(base));
+					result = {
+						_tag: "folded",
+						kind,
+						...(other === undefined ? {} : { onDisk: parent === "" ? other : `${parent}/${other}` }),
+					};
+				}
+			}
+			looked.set(rel, result);
+			return result;
+		});
+		// Reports what stopped a lookup at `rel`: an unreadable entry or a folded spelling (absence is no loss).
+		const reportBlocked = (rel: string, lookup: Exclude<Lookup, { readonly _tag: "found" }>) => {
+			if (lookup._tag === "unreadable") report(OverwriteEntry.make({ path: rel, reason: "unreadable" }));
+			if (lookup._tag === "folded") {
+				report(
+					OverwriteEntry.make({
+						path: rel,
+						reason: "fold-collision",
+						found: lookup.kind,
+						...(lookup.onDisk === undefined ? {} : { onDisk: lookup.onDisk }),
+					}),
+				);
+			}
+		};
+
+		for (const entry of target) {
+			const tracked = head.get(entry.path);
+			if (tracked !== undefined && tracked.mode === entry.mode && tracked.oid === entry.oid) continue;
+			if (found.has(entry.path)) continue;
+			// Each parent the move needs as a directory: a real directory passes; anything else on disk is lost unless
+			// it is the file or link `HEAD` tracks there, which the move replaces with the directory.
+			let stopped = false;
+			for (const dir of parentsOf(entry.path)) {
+				const lookup = yield* look(dir);
+				if (lookup._tag === "found" && lookup.kind === "directory") continue;
+				stopped = true;
+				if (lookup._tag !== "found") {
+					reportBlocked(dir, lookup);
+					break;
+				}
+				const atDir = head.get(dir);
+				if (atDir === undefined || kindOfMode(atDir.mode) !== lookup.kind) {
+					report(OverwriteEntry.make({ path: dir, reason: "kind-change", found: lookup.kind }));
+				}
+				break;
+			}
+			if (stopped) continue;
+			const lookup = yield* look(entry.path);
+			if (lookup._tag !== "found") {
+				reportBlocked(entry.path, lookup);
+				continue;
+			}
+			if (tracked !== undefined && kindOfMode(tracked.mode) === lookup.kind) continue;
+			if (lookup.kind === "directory") {
+				// A new submodule is checked out into the directory, leaving what is there; a file or link replaces it,
+				// which loses whatever in it `HEAD` does not track.
+				if (entry.type === "commit" && tracked === undefined) continue;
+				if (tracked !== undefined || !headDirs.has(entry.path) || holdsUntracked(entry.path)) {
+					report(OverwriteEntry.make({ path: entry.path, reason: "kind-change", found: "directory" }));
+				}
+				continue;
+			}
+			report(
+				OverwriteEntry.make({
+					path: entry.path,
+					reason:
+						tracked !== undefined || entry.type === "commit"
+							? "kind-change"
+							: isIgnored(entry.path)
+								? "ignored"
+								: "untracked",
+					found: lookup.kind,
+				}),
+			);
+		}
+		return [...found.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	});
 
 	const apply = Effect.fn("Git.apply")(function* (
@@ -7526,6 +7822,7 @@ const make = (
 		revList,
 		commit,
 		workTreePatch: withPlatform(workTreePatch),
+		wouldOverwrite: withPlatform(wouldOverwrite),
 		apply,
 		push,
 		pull,
@@ -7622,13 +7919,18 @@ export interface GitShape {
 		b: string,
 	) => Effect.Effect<Option.Option<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
-	 * `git diff --name-only -z [--relative] <base>...<head>` — the paths that
+	 * `git diff --name-only -z [--relative] [--no-renames | --find-renames] <base>...<head>` — the paths that
 	 * differ. Pass `relative: true` to report paths relative to `cwd` and
 	 * exclude changes outside it (a workspace nested in a larger repository).
+	 *
+	 * @remarks
+	 * `options.renames` sets rename detection: `false` passes `--no-renames`, so a rename lists both its old and new
+	 * path (with detection on, a `--name-only` rename names only the new one, and the deletion goes unseen); `true`
+	 * passes `--find-renames`; left out, neither is passed and `diff.renames` decides.
 	 */
 	readonly changedFiles: (
 		cwd: string,
-		options: { readonly base: string; readonly head: string; readonly relative?: boolean },
+		options: { readonly base: string; readonly head: string; readonly relative?: boolean; readonly renames?: boolean },
 	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
 	 * The union of unstaged, staged and untracked working-tree paths —
@@ -7638,10 +7940,28 @@ export interface GitShape {
 	 * `cwd`-relative paths by default too; when `relative` is `false`,
 	 * `--full-name` makes it repo-root-relative instead, matching the
 	 * un-`--relative` diffs). Its error union still lists `UnknownRefError`, inherited from `stagedChanges`, which compares the index against `HEAD`.
+	 *
+	 * @remarks
+	 * `options.renames` goes to both diffs (see {@link GitShape.changedFiles}). Pass `renames: false` when the
+	 * answer gates which paths may travel: with detection on, `git mv .github/workflows/ci.yml alpha/ci.yml` lists
+	 * only `alpha/ci.yml`, and a filter that allows `alpha/` lets the deletion outside it ride along unseen.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // Every path a carry would touch, a rename's old path included, so an allow-list sees both halves.
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const paths = yield* git.workingChanges("/work/notes", { renames: false });
+	 *   return paths.filter((path) => !path.startsWith("alpha/"));
+	 * });
+	 * ```
 	 */
 	readonly workingChanges: (
 		cwd: string,
-		options?: { readonly relative?: boolean },
+		options?: { readonly relative?: boolean; readonly renames?: boolean },
 	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/** `git rev-parse --verify <ref>` — resolves `ref` to its full object id, trimmed. */
 	readonly revParse: (
@@ -8200,7 +8520,8 @@ export interface GitShape {
 	/**
 	 * `git sparse-checkout list` — the worktree's sparse-checkout state as a
 	 * {@link SparseCheckoutState}: whether sparse checkout is on, whether it
-	 * is in cone mode (`core.sparseCheckoutCone`, unset meaning cone), and the
+	 * is in cone mode (`core.sparseCheckoutCone`, unset meaning cone, read as
+	 * git reads a boolean, so a bare key is cone mode too), and the
 	 * directories or patterns in force.
 	 *
 	 * Sparse checkout off is the answer
@@ -8764,19 +9085,31 @@ export interface GitShape {
 		paths: ReadonlyArray<string>,
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
-	 * `git diff --name-status -z [--relative] [<base> | <base>...<head>]` —
+	 * `git diff --name-status -z [--relative] [--no-renames | --find-renames] [<base> | <base>...<head>]` —
 	 * the changed paths with their status codes. `head` omitted diffs the
 	 * working tree against `base`; `head` present diffs the merge-base range.
+	 *
+	 * @remarks
+	 * `options.renames: false` passes `--no-renames`, so a rename reads as a `deleted` entry for the old path and an
+	 * `added` one for the new, never one `renamed` entry with `oldPath`; `true` passes `--find-renames`; left out,
+	 * `diff.renames` decides.
 	 */
 	readonly nameStatus: (
 		cwd: string,
-		options: { readonly base: string; readonly head?: string; readonly relative?: boolean },
+		options: {
+			readonly base: string;
+			readonly head?: string;
+			readonly relative?: boolean;
+			readonly renames?: boolean;
+		},
 	) => Effect.Effect<ReadonlyArray<NameStatusEntry>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
-	 * `git diff --name-only -z [--relative] [--ignore-submodules=<when>]` — the
+	 * `git diff --name-only -z [--relative] [--ignore-submodules=<when>] [--no-renames | --find-renames]` — the
 	 * unstaged working-tree paths.
 	 *
 	 * @remarks
+	 * `options.renames` behaves as it does for {@link GitShape.changedFiles}.
+	 *
 	 * `options.ignoreSubmodules` passes `--ignore-submodules=<when>`
 	 * ({@link GitIgnoreSubmodules}); left out, no flag is passed and git's
 	 * config decides.
@@ -8797,12 +9130,21 @@ export interface GitShape {
 	 */
 	readonly unstagedChanges: (
 		cwd: string,
-		options?: { readonly relative?: boolean; readonly ignoreSubmodules?: GitIgnoreSubmodules },
+		options?: {
+			readonly relative?: boolean;
+			readonly ignoreSubmodules?: GitIgnoreSubmodules;
+			readonly renames?: boolean;
+		},
 	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
-	/** `git diff --name-only -z [--relative] --cached` — the staged paths. */
+	/**
+	 * `git diff --name-only -z [--relative] [--no-renames | --find-renames] --cached` — the staged paths.
+	 *
+	 * @remarks
+	 * `options.renames` behaves as it does for {@link GitShape.changedFiles}.
+	 */
 	readonly stagedChanges: (
 		cwd: string,
-		options?: { readonly relative?: boolean },
+		options?: { readonly relative?: boolean; readonly renames?: boolean },
 	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/** `git ls-files --others --exclude-standard -z [--full-name]` — the untracked paths. */
 	readonly untrackedFiles: (
@@ -9069,6 +9411,14 @@ export interface GitShape {
 			readonly limit?: number;
 			/** `--diff-merges=first-parent`: give merge commits a path listing. Default `false`. */
 			readonly firstParentDiffMerges?: boolean;
+			/**
+			 * Rename detection for each commit's path listing: `false` passes `--no-renames`, so a move lists both its
+			 * old and new path (with detection on, only the new one); `true` passes `--find-renames`; left out, neither
+			 * is passed and `diff.renames` decides. `false` with `follow: true` is refused typed before any spawn:
+			 * `--follow` needs rename detection, and git (2.56) accepts the pair but keeps detecting renames, listing
+			 * only the new path, so the walk would silently not do what `renames: false` asks.
+			 */
+			readonly renames?: boolean;
 		},
 	) => Effect.Effect<ReadonlyArray<CommitLogEntry>, GitCommandError | NotARepositoryError>;
 	/**
@@ -9339,7 +9689,7 @@ export interface GitShape {
 	 *
 	 * @remarks
 	 * The patch holds every tracked change (staged or not, deletions included) and every untracked file git does not
-	 * ignore, as a new file, outside the `options.exclude` patterns. Binary files travel as git binary patches and
+	 * ignore, as a new file, under the `options.include` roots and outside the `options.exclude` patterns. Binary files travel as git binary patches and
 	 * text as its raw bytes, which is why the answer is a `Uint8Array`: a file that is not UTF-8 would not survive a
 	 * string. No change at all is an empty array. Paths are relative to the work tree's root wherever `cwd` is in it.
 	 *
@@ -9355,6 +9705,16 @@ export interface GitShape {
 	 * Each `exclude` entry is a glob relative to the work tree's root, where `*` stops at `/` and `**` crosses it:
 	 * `**\/index.md` leaves out every `index.md`, `docs` the directory and everything under it. An exclude pattern
 	 * that is empty or holds a newline or NUL is refused typed before any spawn.
+	 *
+	 * Each `include` entry is a root: a path relative to the work tree's root, matched literally (`*`, `?` and `[`
+	 * are ordinary characters), naming a file or a directory and everything under it. Left out, the whole work tree
+	 * is carried. Include narrows first and exclude subtracts from what it kept: a path travels only when it is under
+	 * some root and matches no exclude pattern, so a path the caller did not name never travels. The list fails
+	 * closed, typed before any spawn: an empty `include` is refused rather than read as "everything", and so is a
+	 * root that is not a plain relative path (empty, absolute, holding a newline or NUL, or with an empty, `.` or
+	 * `..` segment; one trailing `/` is allowed), which git would otherwise match against nothing. A rename across a
+	 * root's edge travels as the half inside it: a file moved into a root is a new file, and the deletion outside
+	 * it is not in the patch. A root that matches nothing is an empty patch, not a failure.
 	 *
 	 * An index holding unmerged entries (a conflict not yet resolved, whatever stopped there) fails typed as
 	 * {@link UnmergedPathsError} with the paths, before anything is written: their working copies hold conflict
@@ -9380,7 +9740,10 @@ export interface GitShape {
 	 * // Carry an agent's edits onto origin/main in a fresh worktree, leaving the checkout as it was.
 	 * const program = Effect.gen(function* () {
 	 *   const git = yield* Git;
-	 *   const patch = yield* git.workTreePatch("/work/notes", "HEAD", { exclude: ["**\/index.md", "**\/log.md"] });
+	 *   const patch = yield* git.workTreePatch("/work/notes", "HEAD", {
+	 *     include: ["notes", "journal"],
+	 *     exclude: ["**\/index.md", "**\/log.md"],
+	 *   });
 	 *   yield* git.worktreeAdd("/work/notes", "/tmp/submit", { ref: "origin/main", detach: true });
 	 *   yield* git.apply("/tmp/submit", patch, { threeWay: true });
 	 * });
@@ -9389,8 +9752,61 @@ export interface GitShape {
 	readonly workTreePatch: (
 		cwd: string,
 		ref: string,
-		options?: { readonly exclude?: ReadonlyArray<string> },
+		options?: { readonly include?: ReadonlyArray<string>; readonly exclude?: ReadonlyArray<string> },
 	) => Effect.Effect<Uint8Array, GitCommandError | NotARepositoryError | UnknownRefError | UnmergedPathsError>;
+	/**
+	 * What a forced move of the work tree to `ref` (`git checkout -f <ref>`, `git reset --hard <ref>`) would replace or
+	 * remove that cannot be got back from `HEAD`: an {@link OverwriteEntry} per path, sorted by path. Empty means the
+	 * move loses nothing. Paths are relative to the work tree's root wherever `cwd` is in it.
+	 *
+	 * @remarks
+	 * Read without touching anything: `ls-tree` of `HEAD` and of `ref`, the staged and unstaged changes with rename
+	 * detection off, the untracked and ignored listings, then an `lstat` of each path the move would write and of
+	 * its parents, on the host. Every tracked change is reported as `"modified"`, since the move resets them all;
+	 * an unborn `HEAD` tracks nothing, so a staged new file is one too. Changes inside a submodule's work tree are
+	 * not reported (the move does not touch it).
+	 *
+	 * For each path whose entry differs between `HEAD` and `ref` and that `ref` tracks, the filesystem is asked
+	 * rather than the names compared, so the volume's own folding applies. A parent the move needs as a directory
+	 * that is a file or a link `HEAD` does not track there is a `"kind-change"`. At the path itself, anything `HEAD`
+	 * does not track under that kind is reported: an `"untracked"` or `"ignored"` file or link, or a
+	 * `"kind-change"` when `ref` puts a file, link or submodule where a directory is, unless that directory is one
+	 * `HEAD` tracks and holds nothing untracked or ignored. A new submodule over an existing directory is no loss:
+	 * git leaves the directory's content where it is.
+	 *
+	 * **Links are never followed.** Every lookup is an `lstat`, so a symbolic link where the move needs a directory
+	 * is reported as a `"kind-change"` with `found: "symlink"`, and nothing behind a link is looked at.
+	 *
+	 * **Folding.** When `lstat` finds an entry but the parent's listing holds no entry spelled exactly so, the name
+	 * collides only under the volume's case or Unicode folding (`README.md` against `Readme.md` on APFS or NTFS), and
+	 * the entry is a `"fold-collision"` with `onDisk` naming the listed spelling. The volume decides, not
+	 * `core.ignorecase`, which can be wrong for a repository copied between volumes; `core.precomposeunicode` is
+	 * read so a decomposed spelling git itself reads as the precomposed one is not reported. It is read as git reads
+	 * a boolean (`git config --type=bool`): `yes`, `on`, `1` and a bare key are true. A value git refuses as no
+	 * boolean fails the member as a `GitCommandError`, as git itself fails on it. A lookup that fails
+	 * other than by absence is `"unreadable"`: what cannot be checked is reported, never assumed safe.
+	 *
+	 * Under `Git.withRunOptions` every spawn carries the run options, `untrusted: true` included.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // Move the checkout onto origin/main only when nothing there would be lost.
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const lost = yield* git.wouldOverwrite("/work/notes", "origin/main");
+	 *   if (lost.length > 0) return lost.map((entry) => `${entry.reason}: ${entry.path}`);
+	 *   yield* git.reset("/work/notes", { mode: "hard", ref: "origin/main" });
+	 *   return [];
+	 * });
+	 * ```
+	 */
+	readonly wouldOverwrite: (
+		cwd: string,
+		ref: string,
+	) => Effect.Effect<ReadonlyArray<OverwriteEntry>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
 	 * Mutating: `git apply [--3way] [--index]` — applies `patch` (a {@link GitShape.workTreePatch} answer, or any
 	 * `git diff` output) to the working tree at `cwd`, and with `options.index` to the index as well.
@@ -10135,6 +10551,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		revList: notStubbed("revList"),
 		commit: notStubbed("commit"),
 		workTreePatch: notStubbed("workTreePatch"),
+		wouldOverwrite: notStubbed("wouldOverwrite"),
 		apply: notStubbed("apply"),
 		push: notStubbed("push"),
 		pull: notStubbed("pull"),

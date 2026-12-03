@@ -143,7 +143,7 @@ almost none of them for Node:**
 | service | what core actually ships |
 | --- | --- |
 | `Path` | `Path.layer` — a real implementation (posix), `Path.ts:931` |
-| `FileSystem` | only `FileSystem.layerNoop(partial)` — a deny-by-default **stub factory** (`FileSystem.ts:848`); never use it as a test double: a test's `FileSystem` is `@effected/memfs`'s `MemoryFileSystem.layer` |
+| `FileSystem` | only `FileSystem.layerNoop(partial)` — a deny-by-default **stub factory** (`FileSystem.ts:864`); never use it as a test double: a test's `FileSystem` is `@effected/memfs`'s `MemoryFileSystem.layer` |
 | `Stdio` | `Stdio.layerTest(partial)` — **test-only**, by its name and its shape (`Stdio.ts:166`) |
 | `Terminal` | **no layer at all** — `Terminal.ts` declares no `layer` export |
 | `ChildProcessSpawner` | the contract and the `ChildProcess` command values, but **no layer** — see below |
@@ -167,8 +167,8 @@ modules (`process/index.ts`):
 
 | you want | v4 |
 | --- | --- |
-| `@effect/platform/Command` (build a command value) | **`effect/process` `ChildProcess`** — `ChildProcess.make("git", ["status"])`, plus `pipeTo` / `prefix` / `setCwd` / `setEnv` (`ChildProcess.ts:731,825,860,929,969`). **Warning:** `setEnv` never sets `extendEnv` — it merges into `options.env` and leaves `extendEnv` untouched, so the child's env is ONLY what you pass; it loses `PATH`/`HOME` and can't find its own binaries. To add vars on top of the parent env, use `Run.extendEnv` from `@effected/commands` (or pass `{ env, extendEnv: true }` to `make`, where `extendEnv` is a real option at `ChildProcess.ts:478`). Arguments are `CommandLine.Word` (`string \| Redacted<string>`, `CommandLine.ts:60`) and `env` values may be `Redacted`, so code reading a command's `args` gets `ReadonlyArray<CommandLine.Word>`, not `string[]`. The template form is split by `CommandLine.template` when `make` is called, and shell syntax in the text (`\|`, `$HOME`, `*`, `~`, `FOO=bar cmd`) **throws** a `CommandLine.CommandLineError` (`UnsupportedSyntax`) — quote it, or pass the value through `${}`; with `shell`, a template cannot hold `${}` values, so build the script with `CommandLine.quote` |
-| `@effect/platform/CommandExecutor` (run it) | **`effect/process` `ChildProcessSpawner`** — a `Context.Service` with `spawn` / `exitCode` / `string` / `lines` / `streamString` / `streamLines` (`ChildProcessSpawner.ts:276`) |
+| `@effect/platform/Command` (build a command value) | **`effect/process` `ChildProcess`** — `ChildProcess.make("git", ["status"])`, plus `pipeTo` / `prefix` / `setCwd` / `setEnv` (`ChildProcess.ts:776,870,905,974,1014`). **Warning:** `setEnv` never sets `extendEnv` — it merges into `options.env` and leaves `extendEnv` untouched, so the child's env is ONLY what you pass; it loses `PATH`/`HOME` and can't find its own binaries. To add vars on top of the parent env, use `Run.extendEnv` from `@effected/commands` (or pass `{ env, extendEnv: true }` to `make`, where `extendEnv` is a real option at `ChildProcess.ts:523`). Arguments are `CommandLine.Word` (`string \| Redacted<string>`, `CommandLine.ts:60`) and `env` values may be `Redacted`, so code reading a command's `args` gets `ReadonlyArray<CommandLine.Word>`, not `string[]`. The template form is split by `CommandLine.template` when `make` is called, and shell syntax in the text (`\|`, `$HOME`, `*`, `~`, `FOO=bar cmd`) **throws** a `CommandLine.CommandLineError` (`UnsupportedSyntax`) — quote it, or pass the value through `${}`; with `shell`, a template cannot hold `${}` values, so build the script with `CommandLine.quote` |
+| `@effect/platform/CommandExecutor` (run it) | **`effect/process` `ChildProcessSpawner`** — a `Context.Service` with `spawn` / `exitCode` / `string` / `lines` / `streamString` / `streamLines` (`ChildProcessSpawner.ts:292`) |
 
 > **Do not hand-roll a `node:child_process` layer or a parallel
 > `Command`/`CommandRunner` vocabulary.** One did survive four review gates in

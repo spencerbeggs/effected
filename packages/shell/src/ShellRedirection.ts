@@ -1,8 +1,8 @@
 // A redirection: an operator, an optional file descriptor, and a target that
 // is never mistaken for an argument.
 
-import { Schema } from "effect";
-import { SHELL_REDIRECTION_OPERATORS } from "./internal/raw.js";
+import { Option, Schema } from "effect";
+import { SHELL_REDIRECTION_MODES, SHELL_REDIRECTION_OPERATORS } from "./internal/raw.js";
 import { ShellHeredoc } from "./ShellHeredoc.js";
 import { ShellWord } from "./ShellWord.js";
 
@@ -28,6 +28,31 @@ export const ShellRedirectionOperator = Schema.Literals(SHELL_REDIRECTION_OPERAT
 export type ShellRedirectionOperator = typeof ShellRedirectionOperator.Type;
 
 /**
+ * How a redirection uses its target, from {@link ShellRedirection.mode}.
+ *
+ * @remarks
+ * `"output"` creates or truncates a file (`>`, `>|`, `&>`, and `>&` with a
+ * file target), `"append"` creates or appends to one (`>>`, `&>>`),
+ * `"input"` reads one (`<`), `"readWrite"` opens one for both and creates it
+ * when it is missing (`<>`), `"duplicate"` copies, moves or closes a file
+ * descriptor (`2>&1`, `>&2`, `>&-`, `<&0`), `"heredoc"` is `<<` or `<<-`
+ * and `"hereString"` is `<<<`.
+ *
+ * @public
+ */
+export const ShellRedirectionMode = Schema.Literals(SHELL_REDIRECTION_MODES);
+
+/**
+ * The union of {@link (ShellRedirectionMode:variable)} string literals.
+ *
+ * @public
+ */
+export type ShellRedirectionMode = typeof ShellRedirectionMode.Type;
+
+/** A `>&` or `<&` target bash reads as a descriptor: digits, then an optional `-` that moves it, or a lone `-`. */
+const DESCRIPTOR = /^(?:[0-9]+-?|-)$/;
+
+/**
  * One redirection of a simple command.
  *
  * @remarks
@@ -50,4 +75,60 @@ export class ShellRedirection extends Schema.Class<ShellRedirection>("ShellRedir
 	target: Schema.Union([ShellWord, ShellHeredoc]),
 	start: Schema.Number,
 	end: Schema.Number,
-}) {}
+}) {
+	/**
+	 * How the redirection uses its target.
+	 *
+	 * @remarks
+	 * Read from the operator, and for `>&` and `<&` from the target, as bash
+	 * 5.3 reads them: a target whose literal is a descriptor number, with an
+	 * optional `-` after it, or a lone `-` makes a `"duplicate"`
+	 * (`>&2`, `2>&1`, `>&2-`, `>&-`, `>&"2"`). Any other `>&` target is the
+	 * file bash writes, `&>` spelled the other way, so `>&out` and `1>&out`
+	 * are `"output"`; a target with no literal (`>&$fd`) may be either, so it
+	 * is `"output"` too. bash refuses a file target for `<&` and for `>&`
+	 * with a descriptor other than 1 ("ambiguous redirect"), so those are
+	 * `"duplicate"` and write nothing. See
+	 * {@link (ShellRedirectionMode:variable)}.
+	 */
+	get mode(): ShellRedirectionMode {
+		switch (this.operator) {
+			case ">":
+			case ">|":
+			case "&>":
+				return "output";
+			case ">>":
+			case "&>>":
+				return "append";
+			case "<":
+				return "input";
+			case "<>":
+				return "readWrite";
+			case "<<":
+			case "<<-":
+				return "heredoc";
+			case "<<<":
+				return "hereString";
+			case "<&":
+				return "duplicate";
+		}
+		// `>&`, the one operator whose mode its fd and target decide.
+		if (Option.isSome(this.fd) && this.fd.value !== 1) return "duplicate";
+		const target = this.target.kind === "word" ? Option.getOrUndefined(this.target.literal) : undefined;
+		return target !== undefined && DESCRIPTOR.test(target) ? "duplicate" : "output";
+	}
+
+	/**
+	 * Whether the redirection may create, truncate or append to a file: its
+	 * `mode` is `"output"`, `"append"` or `"readWrite"`.
+	 *
+	 * @remarks
+	 * The file is the target word, which a guard reads with
+	 * `ShellWord.literal` or `ShellWord.literalWith`. `/dev/null` counts: the
+	 * mode says what the redirection does, not what the file is.
+	 */
+	get writes(): boolean {
+		const mode = this.mode;
+		return mode === "output" || mode === "append" || mode === "readWrite";
+	}
+}

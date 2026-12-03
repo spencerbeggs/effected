@@ -4,7 +4,7 @@
 // is integration/recorder.int.test.ts.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer } from "effect";
+import { Effect, FileSystem, Layer, PathFilter } from "effect";
 import { MemoryFileSystem } from "../src/index.js";
 
 const seeded = { "/repo/a.txt": "a", "/repo/secret.txt": "s", "/repo/dir/b.txt": "b" };
@@ -38,12 +38,17 @@ describe("MemoryFileSystem.recorder", () => {
 			yield* fs.rename("/repo/a.txt", "/repo/c.txt");
 			yield* fs.symlink("c.txt", "/repo/link");
 			yield* fs.glob("*.txt", { root: "/repo" });
+			// A list records its pattern strings, a built filter none: only the root.
+			yield* fs.glob(["**/*.txt", "!secret.txt"], { root: "/repo" });
+			yield* fs.glob(PathFilter.make([PathFilter.include("*.txt")]), { root: "/repo" });
 			yield* fs.makeTempDirectory({ directory: "/repo" });
 			yield* fs.makeTempDirectory();
 			const byMethod = (method: string) => recorder.calls.filter((call) => call.method === method);
 			assert.deepStrictEqual(byMethod("rename")[0]?.paths, ["/repo/a.txt", "/repo/c.txt"]);
 			assert.deepStrictEqual(byMethod("symlink")[0]?.paths, ["c.txt", "/repo/link"]);
 			assert.deepStrictEqual(byMethod("glob")[0]?.paths, ["*.txt", "/repo"]);
+			assert.deepStrictEqual(byMethod("glob")[1]?.paths, ["**/*.txt", "!secret.txt", "/repo"]);
+			assert.deepStrictEqual(byMethod("glob")[2]?.paths, ["/repo"]);
 			assert.deepStrictEqual(
 				byMethod("makeTempDirectory").map((call) => call.paths),
 				[["/repo"], []],

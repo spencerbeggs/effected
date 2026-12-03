@@ -249,7 +249,7 @@ export function entryProblems(file, parsed) {
 	) {
 		at("renames must be a map of old package name to new");
 	}
-	for (const field of ["detect", "closes", "changesets"]) {
+	for (const field of ["detect", "exclude", "closes", "changesets"]) {
 		if (data[field] !== undefined && data[field] !== null && !Array.isArray(data[field])) at(`${field} must be a list`);
 	}
 	for (const pattern of data.detect ?? []) {
@@ -266,6 +266,13 @@ export function entryProblems(file, parsed) {
 			at(`detect pattern ${JSON.stringify(pattern)} uses ${unsupported[0]}, which git grep -E does not support`);
 		}
 	}
+	for (const path of Array.isArray(data.exclude) ? data.exclude : []) {
+		// A pathspec, joined to `:(exclude)`: magic of its own would be read as part of the path.
+		if (typeof path !== "string" || path === "" || path.startsWith(":")) {
+			at(`exclude entry ${JSON.stringify(path)} must be a non-empty path pattern not starting with ":"`);
+		}
+	}
+	if (data.exclude?.length > 0 && !(data.detect?.length > 0)) at("exclude needs a detect pattern to narrow");
 	if (data.kind !== "tooling" && data.kind !== "adopt" && !(data.detect?.length > 0)) {
 		at("a security, breaking or behaviour entry needs at least one detect pattern");
 	}
@@ -430,7 +437,7 @@ function fetchRound(baseline, tag) {
 
 const MAX_HIT_LINE = 240;
 
-function detectHits(root, patterns) {
+function detectHits(root, patterns, exclude = []) {
 	if (!patterns?.length) return [];
 	const args = ["grep", "-nIE"];
 	for (const p of patterns) args.push("-e", p);
@@ -439,6 +446,12 @@ function detectHits(root, patterns) {
 	// Only directories that never hold source: a `build/` or `out/` can be source (lib/build/ is, here).
 	for (const dir of ["dist", ".next", ".turbo", "coverage", "node_modules", ".github/actions/local"]) {
 		args.push(`:(exclude)${dir}/**`, `:(exclude)**/${dir}/**`);
+	}
+	// The entry's own: paths where its patterns are known to match code that is not the old shape.
+	// A plain pathspec's `**/` still needs one directory before it, so a leading `**/` also excludes the root's copy.
+	for (const path of exclude) {
+		args.push(`:(exclude)${path}`);
+		if (path.startsWith("**/")) args.push(`:(exclude)${path.slice(3)}`);
 	}
 	try {
 		return git(root, args)
@@ -514,7 +527,7 @@ function main() {
 			total++;
 			const crossed = crossings(entry, renamed, after);
 			if (crossed.length === 0) continue;
-			const hits = detectHits(root, entry.detect);
+			const hits = detectHits(root, entry.detect, entry.exclude ?? []);
 			applied.push({ ...entry, crossed, hits });
 		}
 	}
