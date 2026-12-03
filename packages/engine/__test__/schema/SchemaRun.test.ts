@@ -58,7 +58,7 @@ describe("SchemaRun.run", () => {
 			const result = yield* SchemaRun.run(input(), deps(configOf(Fixture)));
 			assert.strictEqual(result.verdict, "ok");
 			assert.strictEqual(result.report.schemas[0]?.change, "none");
-			assert.isFalse("diff" in (result.report.schemas[0] ?? {}));
+			assert.notProperty(result.report.schemas[0], "diff");
 			assert.isFalse("versionMismatch" in result);
 		}).pipe(Effect.provide(volume({ ...seedConfig, [DOC_PATH]: emitted(Fixture) }))),
 	);
@@ -114,7 +114,7 @@ describe("SchemaRun.run", () => {
 		Effect.gen(function* () {
 			const result = yield* SchemaRun.run(input({ mode: "build" }), deps(configOf(Fixture)));
 			assert.strictEqual(result.report.schemas[0]?.outcome, "unchanged");
-			assert.isFalse("diff" in (result.report.schemas[0] ?? {}));
+			assert.notProperty(result.report.schemas[0], "diff");
 		}).pipe(Effect.provide(volume({ ...seedConfig, [DOC_PATH]: emitted(Fixture) }))),
 	);
 
@@ -142,7 +142,7 @@ describe("SchemaRun.run", () => {
 		Effect.gen(function* () {
 			const result = yield* SchemaRun.run(input(), deps(configOf(Fixture)));
 			assert.strictEqual(result.verdict, "ok");
-			assert.isFalse("diff" in (result.report.schemas[0] ?? {}));
+			assert.notProperty(result.report.schemas[0], "diff");
 		}).pipe(
 			Effect.provide(
 				volume({
@@ -358,7 +358,7 @@ describe("SchemaRun.run", () => {
 			const result = yield* SchemaRun.run(input(), deps(configOf(Fixture)));
 			assert.strictEqual(result.verdict, "ok");
 			assert.strictEqual(result.report.schemas[0]?.change, "none");
-			assert.isFalse("diff" in (result.report.schemas[0] ?? {}));
+			assert.notProperty(result.report.schemas[0], "diff");
 		}).pipe(Effect.provide(volume({ ...seedConfig, [DOC_PATH]: `\uFEFF${emitted(Fixture)}` }))),
 	);
 

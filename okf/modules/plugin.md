@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-01T02:02:17Z
+  at: 2026-12-03T04:42:29Z
 x-okfit-integrity:
   generated:
-    body: b15641c214de8d80
+    body: b1e27236a9e9851a
 ---
 
 # @effected/plugin
@@ -24,7 +24,7 @@ x-okfit-integrity:
 
 - `effected` and `effected-mcp` bins, each a shim calling its front end's `main()` with `distribution: { name: "@effected/plugin", version }`, so `effected --version` ends with `via @effected/plugin <version>`.
 - The authoring surface of a `schemastore.config.ts` ([the contract](../interfaces/schema-commands.md#the-config-contract)), from the same inlined `@effected/schemastore` the bins run: `defineSchemastore` (its `defineConfig` under the tool's name), `HostedSchema`, `SchemaTarget`, `SchemaVersion`, `SchemaVersioning`, `InvalidSchemaVersionError`, `DriftPolicy`, `KeywordFamilies`, `CatalogEntry`, `CatalogLintFinding`, `SchemastoreVersion`, `SCHEMASTORE_ID_BASE`, `SCHEMASTORE_CATALOG_BASE` and the types they name. A value built from here carries the tool's own version stamp, so [the version check](../decisions/schema-version-mismatch-check.md) always passes for it; a value from a separately installed `@effected/schemastore` passes when that copy is at the same version. The root stays cheap to import from a config: it reaches no front end, no engine, no bundler, no `ajv`, no `jiti` and no Ink, which a built-entry test pins.
-- `./tsconfig/*`: the presets a consumer's tsconfig extends, `@effected/plugin/tsconfig/ecma.json`, `action.json` and `root.json`, from `public/tsconfig/`, because the build copies only `public/` into the package. `ecma.json` is for a library or tool package (`nodenext`, incremental, a `dist/.tsbuildinfo.lib`); `action.json` is for a GitHub Action, a drop-in for `@savvy-web/github-action-builder/tsconfig/action.json` (`ESNext`/`bundler`, `noEmit`, no incremental state, so a typecheck writes nothing into the committed `dist/`). `effected action init` scaffolds an `action.json` extends.
+- `./tsconfig/*`: the presets a consumer's tsconfig extends, `@effected/plugin/tsconfig/ecma.json`, `action.json`, `root.json` and `effect.json`, from `public/tsconfig/`, because the build copies only `public/` into the package. `ecma.json` is for a library or tool package (`nodenext`, incremental, a `dist/.tsbuildinfo.lib`); `action.json` is for a GitHub Action, a drop-in for `@savvy-web/github-action-builder/tsconfig/action.json` (`ESNext`/`bundler`, `noEmit`, no incremental state, so a typecheck writes nothing into the committed `dist/`). `effected action init` scaffolds an `action.json` extends. `effect.json` is the Effect language service's rule profile and holds one `compilerOptions.plugins` entry and nothing else, so it is added after a base preset through array `extends`; its override patterns are rooted (`/**/src/**`) because an override resolves from the directory of the file that declares it ([types:check is effect-tsgo tsc](../decisions/effect-language-service.md)). The package peers `@effect/tsgo` beside `typescript`, because a consumer's `types:check` runs `effect-tsgo tsc`.
 - `./env`: a types-only ambient declaration, `@effected/plugin/env`, for `process.env.__PACKAGE_VERSION__` (`readonly __PACKAGE_VERSION__?: string` on `NodeJS.ProcessEnv`). A consumer writes `/// <reference types="@effected/plugin/env" />` where it once referenced the savvy bundler's env types. It lives in `public/env.d.ts`, not `src/`: under `src/` it joins this package's own program, where `ProcessEnv` stops being a pure index signature and `bundler/src/meta/config.ts` fails a weak-type check. A test compiles a consumer under `noPropertyAccessFromIndexSignature` with a control that fails without the reference.
 - `PLUGIN_VERSION`, replaced at build. No logic belongs here.
 

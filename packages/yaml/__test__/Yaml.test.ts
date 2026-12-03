@@ -12,6 +12,7 @@ import {
 	YamlStringifyError,
 	YamlStringifyOptions,
 } from "../src/index.js";
+import { YamlFormattingOptions } from "../src/YamlFormat.js";
 
 describe("Yaml", () => {
 	describe("parse", () => {
@@ -70,7 +71,7 @@ describe("Yaml", () => {
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Yaml.parse("a: 1\na: 2"));
 				assert.isTrue(error.diagnostics.some((d) => d.code === "DuplicateKey"));
-				const value = yield* Yaml.parse("a: 1\na: 2", { uniqueKeys: false });
+				const value = yield* Yaml.parse("a: 1\na: 2", YamlParseOptions.make({ uniqueKeys: false }));
 				assert.deepStrictEqual(value, { a: 2 });
 			}),
 		);
@@ -219,7 +220,7 @@ describe("Yaml", () => {
 		it.effect("enforces the maxAliasCount DoS guard", () =>
 			Effect.gen(function* () {
 				const text = `x: &a 1\n${Array.from({ length: 5 }, (_, i) => `k${i}: *a`).join("\n")}`;
-				const error = yield* Effect.flip(Yaml.parse(text, { maxAliasCount: 3 }));
+				const error = yield* Effect.flip(Yaml.parse(text, YamlParseOptions.make({ maxAliasCount: 3 })));
 				assert.isTrue(error.diagnostics.some((d) => d.code === "AliasCountExceeded"));
 			}),
 		);
@@ -540,7 +541,10 @@ describe("Yaml", () => {
 			it.effect("flow context never spills — only block mappings have implicit-key limits", () =>
 				Effect.gen(function* () {
 					const long = "f".repeat(1100);
-					const text = yield* Yaml.stringify({ [long]: 1 }, { defaultCollectionStyle: "flow" });
+					const text = yield* Yaml.stringify(
+						{ [long]: 1 },
+						YamlStringifyOptions.make({ defaultCollectionStyle: "flow" }),
+					);
 					assert.notInclude(text, "? ");
 					assert.isTrue(text.startsWith("{"));
 					assert.deepStrictEqual(yield* Yaml.parse(text), { [long]: 1 });
@@ -555,19 +559,19 @@ describe("Yaml", () => {
 					// indent !== 2. (Deliberate divergence from yaml@2.9.0, whose
 					// indent-4 compact output fails its own strict reparse.)
 					const seqVal = { [k1]: ["first", "second"] };
-					const seqText = yield* Yaml.stringify(seqVal, { indent: 4 });
+					const seqText = yield* Yaml.stringify(seqVal, YamlStringifyOptions.make({ indent: 4 }));
 					assert.include(seqText, ": - first\n  - second");
 					assert.deepStrictEqual(yield* Yaml.parse(seqText), seqVal);
 
 					// Flat two-pair map: sibling pairs must align at column 2.
 					const mapVal = { [k1]: { "dep-one": "1.2.3", "dep-two": "4.5.6" } };
-					const mapText = yield* Yaml.stringify(mapVal, { indent: 4 });
+					const mapText = yield* Yaml.stringify(mapVal, YamlStringifyOptions.make({ indent: 4 }));
 					assert.include(mapText, ": dep-one: 1.2.3\n  dep-two: 4.5.6");
 					assert.deepStrictEqual(yield* Yaml.parse(mapText), mapVal);
 
 					// Nested map: children indent relative to the compact column.
 					const nestedVal = { [k1]: { dependencies: { x: 1 } } };
-					const nestedText = yield* Yaml.stringify(nestedVal, { indent: 4 });
+					const nestedText = yield* Yaml.stringify(nestedVal, YamlStringifyOptions.make({ indent: 4 }));
 					assert.include(nestedText, ": dependencies:\n      x: 1");
 					assert.deepStrictEqual(yield* Yaml.parse(nestedText), nestedVal);
 				}),
@@ -579,7 +583,7 @@ describe("Yaml", () => {
 					// untouched by `indentSequences`; the spill routes into it.
 					const value = { [k1]: ["a", "b"] };
 					const spilledDefault = yield* Yaml.stringify(value);
-					const spilledIndented = yield* Yaml.stringify(value, { indentSequences: true });
+					const spilledIndented = yield* Yaml.stringify(value, YamlStringifyOptions.make({ indentSequences: true }));
 					assert.strictEqual(spilledDefault, spilledIndented);
 					assert.deepStrictEqual(yield* Yaml.parse(spilledDefault), value);
 				}),
@@ -701,7 +705,7 @@ describe("Yaml", () => {
 					const flow = { defaultCollectionStyle: "flow" as const };
 					assert.strictEqual(yield* Yaml.stringify(value, flow), "{'@types/acorn': '*'}\n");
 					assert.strictEqual(
-						yield* Yaml.stringify(value, { ...flow, quoteStyle: "double" }),
+						yield* Yaml.stringify(value, YamlStringifyOptions.make({ ...flow, quoteStyle: "double" })),
 						'{"@types/acorn": "*"}\n',
 					);
 				}),
@@ -710,7 +714,10 @@ describe("Yaml", () => {
 			it.effect('an explicit defaultScalarStyle of "single-quoted" still wins', () =>
 				Effect.gen(function* () {
 					assert.strictEqual(
-						yield* Yaml.stringify({ name: "alice" }, { defaultScalarStyle: "single-quoted", quoteStyle: "double" }),
+						yield* Yaml.stringify(
+							{ name: "alice" },
+							YamlStringifyOptions.make({ defaultScalarStyle: "single-quoted", quoteStyle: "double" }),
+						),
 						"name: 'alice'\n",
 					);
 				}),
@@ -752,7 +759,7 @@ describe("Yaml", () => {
 					// parsed-plain scalar through the quoting fallback.
 					const doc = yield* YamlDocument.parse("date: 2024-01-15\n");
 					assert.strictEqual(
-						yield* doc.stringify({ quoteCompat: "yaml-1.1", quoteStyle: "double" }),
+						yield* doc.stringify(YamlStringifyOptions.make({ quoteCompat: "yaml-1.1", quoteStyle: "double" })),
 						'date: "2024-01-15"\n',
 					);
 				}),
@@ -869,7 +876,10 @@ describe("Yaml", () => {
 			it.effect("composes with quoteStyle — the quote character stays its decision", () =>
 				Effect.gen(function* () {
 					assert.strictEqual(
-						yield* Yaml.stringify({ d: "2024-01-15" }, { quoteCompat: "yaml-1.1", quoteStyle: "double" }),
+						yield* Yaml.stringify(
+							{ d: "2024-01-15" },
+							YamlStringifyOptions.make({ quoteCompat: "yaml-1.1", quoteStyle: "double" }),
+						),
 						'd: "2024-01-15"\n',
 					);
 				}),
@@ -880,7 +890,10 @@ describe("Yaml", () => {
 					const value = { yes: 1, "1:30": "x" };
 					assert.strictEqual(yield* Yaml.stringify(value, compat), "'yes': 1\n'1:30': x\n");
 					assert.strictEqual(
-						yield* Yaml.stringify(value, { defaultCollectionStyle: "flow", quoteCompat: "yaml-1.1" }),
+						yield* Yaml.stringify(
+							value,
+							YamlStringifyOptions.make({ defaultCollectionStyle: "flow", quoteCompat: "yaml-1.1" }),
+						),
 						"{'yes': 1, '1:30': x}\n",
 					);
 				}),
@@ -915,7 +928,11 @@ describe("Yaml", () => {
 
 			it("applies on the format path — YamlFormattingOptions derives the field", () => {
 				assert.strictEqual(
-					YamlFormat.formatToString("date: 2024-01-15\n", undefined, { quoteCompat: "yaml-1.1" }),
+					YamlFormat.formatToString(
+						"date: 2024-01-15\n",
+						undefined,
+						YamlFormattingOptions.make({ quoteCompat: "yaml-1.1" }),
+					),
 					"date: '2024-01-15'\n",
 				);
 			});
@@ -1009,7 +1026,7 @@ describe("Yaml", () => {
 			it.effect("a positive lineWidth folds a long plain scalar transparently (round-trips)", () =>
 				Effect.gen(function* () {
 					const value = { text: long };
-					const wrapped = yield* Yaml.stringify(value, { lineWidth: 30 });
+					const wrapped = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: 30 }));
 					const lines = wrapped.trimEnd().split("\n");
 					// Folding fired: the scalar spans several physical lines.
 					assert.isAbove(lines.length, 1);
@@ -1025,7 +1042,10 @@ describe("Yaml", () => {
 				Effect.gen(function* () {
 					const value = { text: long };
 					for (const defaultScalarStyle of ["double-quoted", "block-folded"] as const) {
-						const wrapped = yield* Yaml.stringify(value, { lineWidth: 30, defaultScalarStyle });
+						const wrapped = yield* Yaml.stringify(
+							value,
+							YamlStringifyOptions.make({ lineWidth: 30, defaultScalarStyle }),
+						);
 						assert.isAbove(wrapped.trimEnd().split("\n").length, 1);
 						assert.deepStrictEqual(yield* Yaml.parse(wrapped), value);
 					}
@@ -1034,11 +1054,11 @@ describe("Yaml", () => {
 
 			it.effect("folds a scalar in a sequence item and at the document root", () =>
 				Effect.gen(function* () {
-					const seq = yield* Yaml.stringify([long], { lineWidth: 30 });
+					const seq = yield* Yaml.stringify([long], YamlStringifyOptions.make({ lineWidth: 30 }));
 					assert.isAbove(seq.trimEnd().split("\n").length, 1);
 					assert.deepStrictEqual(yield* Yaml.parse(seq), [long]);
 
-					const root = yield* Yaml.stringify(long, { lineWidth: 30 });
+					const root = yield* Yaml.stringify(long, YamlStringifyOptions.make({ lineWidth: 30 }));
 					assert.isAbove(root.trimEnd().split("\n").length, 1);
 					assert.strictEqual(yield* Yaml.parse(root), long);
 				}),
@@ -1049,7 +1069,7 @@ describe("Yaml", () => {
 					// A multi-line string renders as a block literal (`|`); its long first
 					// line must survive uncut so the literal round-trips byte-for-byte.
 					const value = { text: `${long}\nsecond line` };
-					const out = yield* Yaml.stringify(value, { lineWidth: 20 });
+					const out = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: 20 }));
 					assert.isTrue(out.split("\n").some((l) => l.length > 40));
 					assert.deepStrictEqual(yield* Yaml.parse(out), value);
 				}),
@@ -1059,8 +1079,8 @@ describe("Yaml", () => {
 				Effect.gen(function* () {
 					const value = { text: long };
 					const absent = yield* Yaml.stringify(value);
-					const zero = yield* Yaml.stringify(value, { lineWidth: 0 });
-					const negative = yield* Yaml.stringify(value, { lineWidth: -10 });
+					const zero = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: 0 }));
+					const negative = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: -10 }));
 					assert.strictEqual(zero, absent);
 					assert.strictEqual(negative, absent);
 					// No-wrap keeps the long scalar on a single physical line.
@@ -1073,8 +1093,8 @@ describe("Yaml", () => {
 					// Pins that the fold is not a no-op: were foldRenderedScalar inert,
 					// wrapped and unwrapped would be equal and this test would fail.
 					const value = { text: long };
-					const wrapped = yield* Yaml.stringify(value, { lineWidth: 30 });
-					const unwrapped = yield* Yaml.stringify(value, { lineWidth: 0 });
+					const wrapped = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: 30 }));
+					const unwrapped = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: 0 }));
 					assert.notStrictEqual(wrapped, unwrapped);
 					assert.isAbove(wrapped.split("\n").length, unwrapped.split("\n").length);
 				}),

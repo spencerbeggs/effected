@@ -157,6 +157,8 @@ console.log(JSON.stringify([SchemastoreVersion.current, SchemastoreVersion.of(ho
 			"tsdown",
 		]);
 		assert.sameMembers(Object.keys(manifest.peerDependencies), [
+			// A consumer's types:check runs effect-tsgo, which the carrier brings as it brings the compiler.
+			"@effect/tsgo",
 			"@resvg/resvg-js",
 			"@types/node",
 			"effect",

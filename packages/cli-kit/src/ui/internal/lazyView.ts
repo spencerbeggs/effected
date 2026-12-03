@@ -96,5 +96,7 @@ export const loadView = (render: unknown): Effect.Effect<void, unknown> => {
 	const ensure = (render as Lazy)[LOAD];
 	return ensure === undefined
 		? Effect.void
-		: Effect.asVoid(Effect.tryPromise({ try: ensure, catch: (error) => error }));
+		: // The loader rejection is passed through unchanged for the caller to report.
+			// @effect-diagnostics-next-line unknownInEffectCatch:off
+			Effect.asVoid(Effect.tryPromise({ try: ensure, catch: (error) => error }));
 };

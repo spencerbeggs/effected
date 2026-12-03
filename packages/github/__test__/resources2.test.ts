@@ -285,7 +285,7 @@ describe("CheckRun", () => {
 								// waits to be torn down. The interrupt must not overwrite it.
 								yield* conclude("timed_out");
 								yield* started.open;
-								yield* Effect.never;
+								return yield* Effect.never;
 							}),
 						),
 					),

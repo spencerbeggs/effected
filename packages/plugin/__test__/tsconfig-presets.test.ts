@@ -76,6 +76,8 @@ describe("the tsconfig presets", () => {
 		};
 		assert.isString(manifest.peerDependencies.typescript);
 		assert.isString(manifest.peerDependencies["@types/node"]);
+		// types:check runs effect-tsgo, so the carrier brings it as it brings the compiler.
+		assert.isString(manifest.peerDependencies["@effect/tsgo"]);
 	});
 
 	it("the compiler follows a consumer's extends through the exports map", () => {
@@ -87,6 +89,54 @@ describe("the tsconfig presets", () => {
 		const { status, stdout, stderr } = spawnSync(TSC, ["--showConfig", "-p", consumer], { encoding: "utf8" });
 		assert.strictEqual(status, 0, stdout + stderr);
 		assert.include(stdout.toLowerCase(), '"verbatimmodulesyntax": true');
+	});
+});
+
+describe("the Effect language service profile", () => {
+	interface Override {
+		readonly include: ReadonlyArray<string>;
+		readonly options: { readonly diagnosticSeverity: Record<string, string> };
+	}
+	interface Plugin {
+		readonly name: string;
+		readonly diagnosticSeverity: Record<string, string>;
+		readonly overrides: ReadonlyArray<Override>;
+	}
+	const plugins = preset("effect.json").compilerOptions.plugins as ReadonlyArray<Plugin>;
+
+	it("is one plugin entry and nothing else, so it composes with any base preset", () => {
+		assert.deepStrictEqual(Object.keys(preset("effect.json").compilerOptions), ["plugins"]);
+		assert.strictEqual(plugins.length, 1);
+		assert.strictEqual(plugins[0]?.name, "@effect/language-service");
+	});
+
+	it("turns the two stability rules off: the kit is built on modules they flag", () => {
+		assert.strictEqual(plugins[0]?.diagnosticSeverity.unstableApiUsage, "off");
+		assert.strictEqual(plugins[0]?.diagnosticSeverity.experimentalApiUsage, "off");
+	});
+
+	// An include resolves from the directory of the file that declares it. A relative pattern in a preset
+	// is read from the preset directory inside node_modules and matches no consumer file, silently.
+	it("roots every override pattern, because a relative one matches nothing from a preset", () => {
+		const patterns = plugins[0]?.overrides.flatMap((override) => override.include) ?? [];
+		assert.isAbove(patterns.length, 0);
+		for (const pattern of patterns) assert.isTrue(pattern.startsWith("/**/"), pattern);
+	});
+
+	it("is shipped, and stock tsc follows it after the base preset and ignores the plugin", () => {
+		assert.isTrue(existsSync(join(BUILT, "tsconfig/effect.json")), "effect.json");
+		const consumer = join(scratch, "effect-consumer");
+		mkdirSync(join(consumer, "node_modules/@effected"), { recursive: true });
+		symlinkSync(BUILT, join(consumer, "node_modules/@effected/plugin"));
+		writeFileSync(
+			join(consumer, "tsconfig.json"),
+			JSON.stringify({ extends: ["@effected/plugin/tsconfig/ecma.json", "@effected/plugin/tsconfig/effect.json"] }),
+		);
+		writeFileSync(join(consumer, "a.ts"), "export const a = 1;\n");
+		const { status, stdout, stderr } = spawnSync(TSC, ["--showConfig", "-p", consumer], { encoding: "utf8" });
+		assert.strictEqual(status, 0, stdout + stderr);
+		assert.include(stdout.toLowerCase(), '"verbatimmodulesyntax": true');
+		assert.include(stdout, "@effect/language-service");
 	});
 });
 

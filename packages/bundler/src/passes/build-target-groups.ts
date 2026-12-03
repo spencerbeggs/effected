@@ -15,6 +15,7 @@ import { emitManifest } from "../manifest/emit-manifest.js";
 import type { DualExports, ExeRewrite } from "../manifest/transform.js";
 import type { BuildCollector, PassKind } from "../report/collector.js";
 import { buildMetricsPlugin } from "../report/metrics-plugin.js";
+import { EmittedFile } from "../report/schema.js";
 import { createTimer } from "../report/timer.js";
 import { createTsdownLogger } from "../report/tsdown-logger.js";
 import { bundlePatterns, bundledEverywhere } from "./bundled-deps.js";
@@ -618,7 +619,11 @@ export const buildTargetGroups: (
 									baseSpecifier: variant.spec,
 								});
 								yield* fs.writeFileString(join(partOutDir, variant.file), content);
-								collector?.recordEmitted(group.id, "dts", { path: variant.file, bytes: Buffer.byteLength(content) });
+								collector?.recordEmitted(
+									group.id,
+									"dts",
+									EmittedFile.make({ path: variant.file, bytes: Buffer.byteLength(content) }),
+								);
 							}
 							continue;
 						}

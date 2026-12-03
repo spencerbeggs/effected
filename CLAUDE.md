@@ -67,7 +67,7 @@ Each package has its own `CLAUDE.md` and documents itself. Read it before workin
 
 Mechanics → `okf/modules/workspace.md`, `okf/conventions/build-through-turbo-only.md`. The rules:
 
-**Build through `pnpm build --filter <pkg>`.** It runs `effected package build` through turbo, after the package's `types:check`. A direct `effected package build` in a package directory is allowed, but it skips the typecheck gate and the cache.
+**Build through `pnpm build --filter <pkg>`.** It runs `effected package build` through turbo, after the package's `types:check` (`effect-tsgo tsc --noEmit`). A direct `effected package build` in a package directory is allowed, but it skips the typecheck gate and the cache.
 
 **There is one build target.** Artifacts land in `dist/prod/<group>/{pkg,meta}`, with `dist/prod/targets.json` and `dist/prod/issues.json` beside them. Each build also appends to `.cache/effected/build.jsonl` and `.cache/effected/issues.jsonl` at the workspace root.
 
@@ -102,6 +102,8 @@ Mechanics → `okf/modules/workspace.md`, `okf/conventions/build-through-turbo-o
 ## Code Quality and Hooks
 
 Biome, commitlint, lint-staged and markdownlint take their presets from `@savvy-web/silk` (configs at the repo root and in `lib/configs/`), which is in active development — read `node_modules/@savvy-web/` when behavior surprises you.
+
+**Every package's `types:check` is `effect-tsgo tsc --noEmit`: the typecheck with the Effect language service's rules.** The rules come from `@effected/plugin/tsconfig/effect.json`, which every package's `tsconfig.json` extends after `ecma.json`. An Effect error fails the typecheck, and so the build; a warning does not, and turbo hides it on a pass, so read them with `pnpm lint:effect` (`--verbose` lists them, `--strict` fails on them); the kit reports none, so keep it that way. Silence a deliberate finding with `// @effect-diagnostics-next-line <rule>:off` and a reason; `@ts-expect-error` does not silence an Effect rule. `@effect/tsgo` is the root's devDependency and never a package's. **`typescript` and `@effect/tsgo` advance together:** `effect-tsgo` silently runs an older compiler when the installed `typescript` is not one its release ships, and `__test__/effect-tsgo-compiler.test.ts` fails on such a pair. Never run `effect-tsgo patch` → `okf/decisions/effect-language-service.md`, `okf/measurements/effect-tsgo-kit-sweep.md`.
 
 **Never invoke `markdownlint-cli2` directly — run `pnpm lint:md` or `pnpm lint:md:fix`.** The tool *merges* explicit path arguments with the config's repo-wide `globs` rather than narrowing to them, so "lint just my file" lints the whole repo. The config deliberately omits `fix` (present, it overrides `--fix`) so the flag decides.
 

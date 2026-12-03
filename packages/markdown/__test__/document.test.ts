@@ -5,6 +5,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
+import { MarkdownParseOptions } from "../src/Markdown.js";
 import { MarkdownDiagnostic } from "../src/MarkdownDiagnostic.js";
 import { MarkdownDocument } from "../src/MarkdownDocument.js";
 import type { FlowContent } from "../src/MarkdownNode.js";
@@ -204,7 +205,7 @@ describe("MarkdownDocument.parse", () => {
 	it.effect("defaults the dialect to gfm, matching an explicit gfm parse", () =>
 		Effect.gen(function* () {
 			const implicit = yield* MarkdownDocument.parse(source);
-			const explicit = yield* MarkdownDocument.parse(source, { dialect: "gfm" });
+			const explicit = yield* MarkdownDocument.parse(source, MarkdownParseOptions.make({ dialect: "gfm" }));
 			assert.deepStrictEqual(explicit, implicit);
 		}),
 	);
@@ -212,13 +213,13 @@ describe("MarkdownDocument.parse", () => {
 	it.effect("diverges from an explicit commonmark parse exactly where extension syntax appears", () =>
 		Effect.gen(function* () {
 			// No extension syntax: the dialects agree on the shared source.
-			const gfmDoc = yield* MarkdownDocument.parse(source, { dialect: "gfm" });
-			const commonmarkDoc = yield* MarkdownDocument.parse(source, { dialect: "commonmark" });
+			const gfmDoc = yield* MarkdownDocument.parse(source, MarkdownParseOptions.make({ dialect: "gfm" }));
+			const commonmarkDoc = yield* MarkdownDocument.parse(source, MarkdownParseOptions.make({ dialect: "commonmark" }));
 			assert.deepStrictEqual(gfmDoc.root, commonmarkDoc.root);
 			// Extension syntax: they must not agree.
 			const struck = "~~struck~~\n";
 			const viaDefault = yield* MarkdownDocument.parse(struck);
-			const viaCommonmark = yield* MarkdownDocument.parse(struck, { dialect: "commonmark" });
+			const viaCommonmark = yield* MarkdownDocument.parse(struck, MarkdownParseOptions.make({ dialect: "commonmark" }));
 			assert.notDeepEqual(viaDefault.root, viaCommonmark.root);
 		}),
 	);
@@ -271,7 +272,7 @@ describe("MarkdownDocument navigation accessors", () => {
 	].join("\n");
 
 	const parseNav = () => {
-		const result = MarkdownDocument.parseResult(navSource, { frontmatter: true });
+		const result = MarkdownDocument.parseResult(navSource, MarkdownParseOptions.make({ frontmatter: true }));
 		if (Result.isFailure(result)) {
 			assert.fail("expected the navigation document to parse");
 			throw new Error("unreachable");

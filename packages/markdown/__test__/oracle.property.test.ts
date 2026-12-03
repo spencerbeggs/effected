@@ -13,7 +13,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Result, Schema } from "effect";
-import { Markdown } from "../src/Markdown.js";
+import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
 import { loadSpecExamples } from "./e2e/support/corpus.js";
 import { renderHtml } from "./e2e/support/htmlWriter.js";
 import { normalizeHtml } from "./e2e/support/normalizeHtml.js";
@@ -29,7 +29,7 @@ import { renderOracleHtml } from "./e2e/support/oracle.js";
  * oracle and fail on every extension construct the generator emits.
  */
 const renderOurs = (markdown: string): string | undefined => {
-	const result = Markdown.parseResult(markdown, { dialect: "commonmark" });
+	const result = Markdown.parseResult(markdown, MarkdownParseOptions.make({ dialect: "commonmark" }));
 	return Result.isFailure(result) ? undefined : normalizeHtml(renderHtml(result.success));
 };
 

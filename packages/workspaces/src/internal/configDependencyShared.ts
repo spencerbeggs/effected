@@ -44,6 +44,8 @@ export const ioOrNone = <A>(
 	path: string,
 	run: () => Promise<A>,
 ): Effect.Effect<Option.Option<A>, CatalogAssemblyError> =>
+	// The rejection is sorted below: absent becomes none, anything else a CatalogAssemblyError.
+	// @effect-diagnostics-next-line unknownInEffectCatch:off
 	Effect.tryPromise({ try: run, catch: (cause) => cause }).pipe(
 		Effect.map(Option.some),
 		Effect.catch((cause) =>

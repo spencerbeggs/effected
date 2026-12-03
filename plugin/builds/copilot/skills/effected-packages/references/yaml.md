@@ -51,7 +51,7 @@ const program = Effect.gen(function* () {
 
 ```ts
 // duplicate keys fail by default; opt out explicitly
-const value = Effect.runSync(Yaml.parse("a: 1\na: 2", { uniqueKeys: false }));
+const value = Effect.runSync(Yaml.parse("a: 1\na: 2", YamlParseOptions.make({ uniqueKeys: false })));
 ```
 
 Parse → mutate the plain value → stringify round-trip for a YAML config file, run from a synchronous context (e.g. a lint-staged hook) with `Yaml.parseResult` and a `Result` check:

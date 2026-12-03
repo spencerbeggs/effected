@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
 import { Yaml, YamlEdit } from "../src/index.js";
 import { composeAllDocuments } from "../src/internal/composer/document.js";
+import { YamlStringifyOptions } from "../src/Yaml.js";
 import { YamlFormat, YamlFormattingOptions, YamlModificationError } from "../src/YamlFormat.js";
 
 const apply = (text: string, edits: ReadonlyArray<YamlEdit>) => YamlEdit.applyAll(text, edits);
@@ -314,7 +315,12 @@ describe("YamlFormat", () => {
 				const text = "deps:\n  a: 1\n";
 				assert.strictEqual(yield* YamlFormat.modifyToString(text, ["deps", "a"], "*"), "deps:\n  a: '*'\n");
 				assert.strictEqual(
-					yield* YamlFormat.modifyToString(text, ["deps", "a"], "*", { quoteStyle: "double" }),
+					yield* YamlFormat.modifyToString(
+						text,
+						["deps", "a"],
+						"*",
+						YamlStringifyOptions.make({ quoteStyle: "double" }),
+					),
 					'deps:\n  a: "*"\n',
 				);
 			}),
@@ -324,7 +330,12 @@ describe("YamlFormat", () => {
 			Effect.gen(function* () {
 				const text = "deps:\n  a: 1\n";
 				assert.strictEqual(
-					yield* YamlFormat.modifyToString(text, ["deps", "a"], "beta", { quoteStyle: "double" }),
+					yield* YamlFormat.modifyToString(
+						text,
+						["deps", "a"],
+						"beta",
+						YamlStringifyOptions.make({ quoteStyle: "double" }),
+					),
 					"deps:\n  a: beta\n",
 				);
 			}),
@@ -540,7 +551,12 @@ describe("YamlFormat", () => {
 				assert.strictEqual(yield* YamlFormat.modifyToString("\uFEFFa: 1\nb: 2\n", ["b"], undefined), "\uFEFFa: 1\n");
 				assert.strictEqual(yield* YamlFormat.modifyToString("\uFEFFa: 1\n", ["a"], { c: 3 }), "\uFEFFa:\n  c: 3\n");
 				assert.strictEqual(
-					yield* YamlFormat.modifyToString("\uFEFFb: 1\na: 2\n", ["a"], 3, { sortKeys: true }),
+					yield* YamlFormat.modifyToString(
+						"\uFEFFb: 1\na: 2\n",
+						["a"],
+						3,
+						YamlStringifyOptions.make({ sortKeys: true }),
+					),
 					"\uFEFFa: 3\nb: 1\n",
 				);
 			}),
@@ -597,7 +613,7 @@ describe("YamlFormat", () => {
 					text,
 					["verified", 1],
 					{ by: "human:other", at: "2026-09-02T00:00:00Z" },
-					{ indentSequences: true },
+					YamlStringifyOptions.make({ indentSequences: true }),
 				);
 				assert.notInclude(out, "[object Object]");
 				assert.strictEqual(
@@ -617,7 +633,12 @@ describe("YamlFormat", () => {
 		it.effect("the append is one surgical insertion that leaves surrounding comments alone", () =>
 			Effect.gen(function* () {
 				const text = "# header\nverified:\n  - by: a # note\n    at: b\n# tail\nstatus: stable\n";
-				const edits = yield* YamlFormat.modify(text, ["verified", 1], { by: "c", at: "d" }, { indentSequences: true });
+				const edits = yield* YamlFormat.modify(
+					text,
+					["verified", 1],
+					{ by: "c", at: "d" },
+					YamlStringifyOptions.make({ indentSequences: true }),
+				);
 				assert.strictEqual(edits.length, 1);
 				assert.strictEqual(edits[0]?.length, 0);
 				assert.strictEqual(edits[0]?.content, "  - by: c\n    at: d\n");

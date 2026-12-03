@@ -438,6 +438,8 @@ export const live = <E, S>(
 		/** A run's `final` document, printed as `Doc.print` would, to the view's stdout; never Ink. */
 		const printFinal = (current: Run<S>, final: (state: S) => Cli.Document): Effect.Effect<void> =>
 			Effect.gen(function* () {
+				// The final-document builder is caller code: what it throws is squashed into one warning.
+				// @effect-diagnostics-next-line unknownInEffectCatch:off
 				const built = yield* Effect.exit(Effect.try({ try: () => final(state), catch: (error) => error }));
 				if (Exit.isFailure(built)) return yield* warnOnce(current, Cause.squash(built.cause));
 				const ctx = yield* finalContext;
@@ -637,6 +639,8 @@ export const live = <E, S>(
 			Effect.gen(function* () {
 				let dirty = false;
 				for (const event of chunk) {
+					// The reducer is caller code: the catch below unmounts and dies with what it threw.
+					// @effect-diagnostics-next-line unknownInEffectCatch:off
 					const folded = yield* Effect.try({ try: () => options.reduce(state, event), catch: (error) => error }).pipe(
 						// A reducer that throws: unmount first, then the drain dies with the error.
 						Effect.catch((error) =>

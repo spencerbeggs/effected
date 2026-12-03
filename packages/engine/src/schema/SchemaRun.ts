@@ -17,8 +17,8 @@ import type {
 	UndeclaredAnnotationKeyError,
 } from "@effected/schemastore";
 import { SchemaFile } from "@effected/schemastore";
-import type { FileSystem, Layer, Path, PlatformError } from "effect";
-import { Effect, Option, Schema } from "effect";
+import type { FileSystem, Path, PlatformError } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { AjvValidator } from "./AjvValidator.js";
 import type { ConfigLoadError, ConfigNotFoundError, LoadedConfig } from "./ConfigLoader.js";
 import { ConfigLoader } from "./ConfigLoader.js";
@@ -228,7 +228,7 @@ export class SchemaRun {
 			...(onProgress !== undefined
 				? { onChecked: (checked: SchemaChecked) => onProgress({ _tag: "SchemaChecked", ...checked }) }
 				: {}),
-		}).pipe(Effect.provide(SchemaFile.layer), Effect.provide(deps.validator ?? AjvValidator.layer));
+		}).pipe(Effect.provide(Layer.provideMerge(SchemaFile.layer, deps.validator ?? AjvValidator.layer)));
 		for (const schema of report.schemas) {
 			yield* onProgress?.({ _tag: "SchemaDone", report: schema }) ?? Effect.void;
 		}

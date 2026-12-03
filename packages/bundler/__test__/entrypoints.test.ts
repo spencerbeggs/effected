@@ -97,6 +97,7 @@ it("the root exports exactly the public surface", () => {
 		"ResolvedPersist",
 		"SbomRef",
 		"TargetGroupReport",
+		"TsconfigResolveError",
 		"TsdocConfig",
 		"TsdocTagDefinition",
 		"ValidationFailed",

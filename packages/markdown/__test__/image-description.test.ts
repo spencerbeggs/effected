@@ -5,7 +5,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Result } from "effect";
 import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import type { Image, ImageReference, MarkdownNode, PhrasingContent } from "../src/MarkdownNode.js";
+import type { ImageReference, MarkdownNode, PhrasingContent } from "../src/MarkdownNode.js";
+import { Image } from "../src/MarkdownNode.js";
 
 const parse = (source: string): MarkdownDocument => Result.getOrThrow(MarkdownDocument.parseResult(source));
 
@@ -84,7 +85,7 @@ describe("MarkdownDocument.imageDescription", () => {
 	it("is none for an image the parse did not produce", () => {
 		const document = parse("![a *b*](c)\n");
 		const image = firstImage(document) as Image;
-		assert.isTrue(Option.isNone(document.imageDescription({ ...image } as Image)));
+		assert.isTrue(Option.isNone(document.imageDescription(Image.make({ ...image }))));
 	});
 
 	it("reads a description nesting past the hardening cap as none, where the parse still succeeds", () => {

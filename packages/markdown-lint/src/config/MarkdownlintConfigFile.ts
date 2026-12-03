@@ -22,7 +22,7 @@
 // The only module of the package that touches the file system; nothing
 // reachable from the package root imports it.
 
-import { Jsonc } from "@effected/jsonc";
+import { Jsonc, JsoncParseOptions } from "@effected/jsonc";
 import type * as Lint from "@effected/markdown-lint";
 import { Yaml } from "@effected/yaml";
 import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
@@ -129,7 +129,7 @@ const unreadable = (file: string) => Effect.catch((cause: unknown) => fail("unre
 
 /** JSONC first, then YAML: cli2's parser order without its TOML step. */
 const parseContent = (text: string): Result.Result<unknown, ReadonlyArray<unknown>> => {
-	const jsonc = Jsonc.parseResult(text, { allowTrailingComma: true, allowEmptyContent: true });
+	const jsonc = Jsonc.parseResult(text, JsoncParseOptions.make({ allowTrailingComma: true, allowEmptyContent: true }));
 	if (Result.isSuccess(jsonc)) return Result.succeed(jsonc.success);
 	const yaml = Yaml.parseResult(text);
 	if (Result.isSuccess(yaml)) return Result.succeed(yaml.success);

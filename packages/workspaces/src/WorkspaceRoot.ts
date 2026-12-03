@@ -150,10 +150,7 @@ const locateIn = (
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		// A bad marker list is wiring: it dies here, before any probe.
-		const markers = yield* Effect.try({
-			try: () => probedMarkers(options?.markers),
-			catch: (error) => error,
-		}).pipe(Effect.orDie);
+		const markers = yield* Effect.sync(() => probedMarkers(options?.markers));
 		const start = path.resolve(cwd);
 		// Resolved, not passed through raw: walker compares the ceiling to each
 		// ancestor by string equality, so an unresolved `stopAt` would never
@@ -364,10 +361,7 @@ export class WorkspaceRoot extends Context.Service<WorkspaceRoot, WorkspaceRootS
 			return {
 				find: (cwd: string, findOptions?: FindWorkspaceRootOptions) =>
 					Effect.gen(function* () {
-						const markers = yield* Effect.try({
-							try: () => probedMarkers(findOptions?.markers),
-							catch: (error) => error,
-						}).pipe(Effect.orDie);
+						const markers = yield* Effect.sync(() => probedMarkers(findOptions?.markers));
 						// Resolve the ceiling through the injected `Path` exactly as the live
 						// `make` path does before the raw string comparison in `isAtOrBelow` —
 						// an unresolved ceiling (`..` segments) would match differently here

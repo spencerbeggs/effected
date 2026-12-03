@@ -45,24 +45,19 @@ const importPeers = async (): Promise<InkModules> => {
  */
 export const loadInk: Effect.Effect<InkModules> = Effect.suspend(() => {
 	if (modules !== undefined) return Effect.succeed(modules);
-	return Effect.tryPromise({
-		try: () => {
-			loading ??= importPeers();
-			return loading;
-		},
-		catch: (cause) => new Error(MISSING_PEERS, { cause }),
+	// A rejection is a defect, and the failed import is dropped so the next call retries it.
+	return Effect.promise(() => {
+		loading ??= importPeers();
+		return loading.catch((cause: unknown) => {
+			loading = undefined;
+			throw new Error(MISSING_PEERS, { cause });
+		});
 	}).pipe(
 		Effect.tap((loaded) =>
 			Effect.sync(() => {
 				modules = loaded;
 			}),
 		),
-		Effect.tapError(() =>
-			Effect.sync(() => {
-				loading = undefined;
-			}),
-		),
-		Effect.orDie,
 	);
 });
 

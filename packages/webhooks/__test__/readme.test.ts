@@ -11,9 +11,17 @@ import type {
 	StandardWebhooksVerified,
 	StripeVerified,
 	WebhookRequest,
-	WebhookVerificationError,
 } from "../src/index.js";
-import { GitHub, HmacHeader, Sanity, SharedSecret, StandardWebhooks, Stripe, Webhooks } from "../src/index.js";
+import {
+	GitHub,
+	HmacHeader,
+	Sanity,
+	SharedSecret,
+	StandardWebhooks,
+	Stripe,
+	WebhookVerificationError,
+	Webhooks,
+} from "../src/index.js";
 import { bytes, hmac } from "./helpers.js";
 
 // README: What to provide
@@ -247,7 +255,8 @@ describe("README examples", () => {
 	});
 
 	it("maps reasons to HTTP statuses", () => {
-		const of = (reason: WebhookVerificationError["reason"]) => statusFor({ reason } as WebhookVerificationError);
+		const of = (reason: WebhookVerificationError["reason"]) =>
+			statusFor(WebhookVerificationError.make({ reason, preset: "GitHub" }));
 		assert.deepStrictEqual(
 			(["missing_signature", "bad_signature", "malformed", "stale_timestamp"] as const).map(of),
 			[401, 401, 400, 400],

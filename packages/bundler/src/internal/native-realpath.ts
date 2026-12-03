@@ -12,4 +12,6 @@ import { Effect } from "effect";
  * @internal
  */
 export const nativeRealPath = (path: string): Effect.Effect<string, unknown> =>
+	// The thrown value is the failure: the caller reads its errno code.
+	// @effect-diagnostics-next-line unknownInEffectCatch:off
 	Effect.try({ try: () => realpathSync.native(path), catch: (cause) => cause });

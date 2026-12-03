@@ -48,6 +48,24 @@ export interface ConfigFileMigration {
 	readonly up: (raw: unknown) => Effect.Effect<unknown, unknown>;
 }
 
+/**
+ * The default {@link (VersionAccess:variable).default | version access} could not read a version: the parsed config is not an object, or it has no
+ * numeric top-level `version`.
+ *
+ * @remarks
+ * It arrives as the `cause` of a {@link ConfigMigrationError} whose phase is `read-version`.
+ *
+ * @public
+ */
+export class ConfigVersionError extends Schema.TaggedError<ConfigVersionError>()("ConfigVersionError", {
+	/** What was wrong with the parsed config. */
+	reason: Schema.Literals(["not-an-object", "missing-version"]),
+}) {
+	override get message(): string {
+		return this.reason === "not-an-object" ? "config is not an object" : "version field is missing or not a number";
+	}
+}
+
 /** How the version number is read from and written to the parsed config. @public */
 export interface VersionAccess {
 	/** Read the current version from the parsed config. */
@@ -58,11 +76,12 @@ export interface VersionAccess {
 
 const defaultVersionAccess: VersionAccess = {
 	get: (raw) => {
-		if (typeof raw !== "object" || raw === null) return Effect.fail(new Error("config is not an object"));
+		if (typeof raw !== "object" || raw === null)
+			return Effect.fail(new ConfigVersionError({ reason: "not-an-object" }));
 		const version = (raw as Record<string, unknown>).version;
 		return typeof version === "number"
 			? Effect.succeed(version)
-			: Effect.fail(new Error("version field is missing or not a number"));
+			: Effect.fail(new ConfigVersionError({ reason: "missing-version" }));
 	},
 	set: (raw, version) => Effect.succeed({ ...(raw as Record<string, unknown>), version }),
 };

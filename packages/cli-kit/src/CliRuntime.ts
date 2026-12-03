@@ -824,6 +824,8 @@ export class CliRuntime {
 			}
 			if (code !== 0) return yield* Effect.fail(new ExitRequested(code));
 		}).pipe(
+			// Each layer needs the one provided after it, and failure reporting sits between them and the logger.
+			// @effect-diagnostics-next-line multipleEffectProvide:off
 			Effect.provide(CliExit.layer),
 			Effect.provide(inside),
 			Effect.provide(options.platform),

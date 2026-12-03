@@ -10,7 +10,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import { Markdown } from "../src/Markdown.js";
+import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
 import {
 	Blockquote,
 	Break,
@@ -559,7 +559,9 @@ describe("Markdown.stringify", () => {
 			const tree = rootOf(Frontmatter.make({ format: "json", value: '{ "a": 1 }', position: span() }));
 			const emitted = out(tree);
 			assert.strictEqual(emitted, '---json\n{ "a": 1 }\n---\n');
-			const reparsed = Result.getOrThrow(Markdown.parseResult(emitted, { frontmatter: true }));
+			const reparsed = Result.getOrThrow(
+				Markdown.parseResult(emitted, MarkdownParseOptions.make({ frontmatter: true })),
+			);
 			assert.strictEqual(reparsed.children[0]?.type, "frontmatter");
 		});
 	});

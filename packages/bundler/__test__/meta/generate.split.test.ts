@@ -39,6 +39,8 @@ const { mockRunApiExtractor } = vi.hoisted(() => ({
 // Must be called before importing the module under test. vi.mock is hoisted to the top.
 vi.mock("../../src/meta/api-extractor.js", () => ({
 	runApiExtractor: (options: { apiJsonPath: string }) =>
+		// The mock fails with whatever the stub throws, as the real runner does.
+		// @effect-diagnostics-next-line unknownInEffectCatch:off
 		Effect.try({ try: () => (mockRunApiExtractor as (o: unknown) => void)(options), catch: (error) => error }),
 }));
 

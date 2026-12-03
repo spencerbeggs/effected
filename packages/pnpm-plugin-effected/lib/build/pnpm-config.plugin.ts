@@ -572,7 +572,20 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 	// reachable from every workspace package, including one that declares none of them itself.
 	// The kit's own build does not need the hoist (the bundler resolves typescript from its peer
 	// link); the owner ruled the consumer-side reach worth carrying here.
-	publicHoistPattern: ["@effected/plugin", "typescript", "@types/node", "@types/react", "@types/react-dom", "tsx"],
+	//
+	// `@effect/tsgo` is hoisted with them: a package's `types:check` is `effect-tsgo tsc --noEmit`, the typecheck
+	// with the Effect language service's rules, and the carrier peers it. The catalog serves it and `typescript`
+	// exactly, as a pair one release of it ships a build for; a pair it does not ship runs an older compiler without
+	// a word, which the root `__test__/effect-tsgo-compiler.test.ts` refuses here before a catalog can publish it.
+	publicHoistPattern: [
+		"@effected/plugin",
+		"typescript",
+		"@effect/tsgo",
+		"@types/node",
+		"@types/react",
+		"@types/react-dom",
+		"tsx",
+	],
 	// The kit's own releases, the exactly pinned entries and the build chain's lockstep satellites
 	// install the day they ship. The quarantine itself (`minimumReleaseAge`) is repository policy,
 	// and stays with silk.

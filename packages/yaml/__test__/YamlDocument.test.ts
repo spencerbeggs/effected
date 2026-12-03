@@ -10,6 +10,7 @@ import {
 	YamlSeq,
 	YamlStringifyError,
 } from "../src/index.js";
+import { YamlStringifyOptions } from "../src/Yaml.js";
 
 describe("YamlDocument", () => {
 	describe("parse", () => {
@@ -120,13 +121,13 @@ describe("YamlDocument", () => {
 				// lines after `: ` align at column 2 regardless of ctx.indent.
 				const key = `pkg-a@1.0.0(${"a".repeat(1100)})`;
 				const seqDoc = yield* YamlDocument.parse(`${key}:\n  - first\n  - second\n`);
-				const seqText = yield* seqDoc.stringify({ indent: 4 });
+				const seqText = yield* seqDoc.stringify(YamlStringifyOptions.make({ indent: 4 }));
 				assert.include(seqText, ": - first\n  - second");
 				const seqAgain = yield* YamlDocument.parse(seqText);
 				assert.deepStrictEqual(seqAgain.toValue(), { [key]: ["first", "second"] });
 
 				const mapDoc = yield* YamlDocument.parse(`${key}:\n  dep-one: 1.2.3\n  dep-two: 4.5.6\n`);
-				const mapText = yield* mapDoc.stringify({ indent: 4 });
+				const mapText = yield* mapDoc.stringify(YamlStringifyOptions.make({ indent: 4 }));
 				assert.include(mapText, ": dep-one: 1.2.3\n  dep-two: 4.5.6");
 				const mapAgain = yield* YamlDocument.parse(mapText);
 				assert.deepStrictEqual(mapAgain.toValue(), { [key]: { "dep-one": "1.2.3", "dep-two": "4.5.6" } });
@@ -160,12 +161,12 @@ describe("YamlDocument", () => {
 				const long = "the quick brown fox jumps over the lazy dog and keeps running far away into the sunset";
 				const doc = yield* YamlDocument.parse(`text: ${long}\n`);
 
-				const viaNodePath = yield* doc.stringify({ lineWidth: 30 });
+				const viaNodePath = yield* doc.stringify(YamlStringifyOptions.make({ lineWidth: 30 }));
 				// Inert: the long scalar stays on one physical line, far past column 30.
 				assert.isTrue(viaNodePath.split("\n").some((line) => line.length > 40));
 
 				// The documented workaround folds: render the plain value instead.
-				const viaValuePath = yield* Yaml.stringify(doc.toValue(), { lineWidth: 30 });
+				const viaValuePath = yield* Yaml.stringify(doc.toValue(), YamlStringifyOptions.make({ lineWidth: 30 }));
 				const foldedLines = viaValuePath.trimEnd().split("\n");
 				assert.isAbove(foldedLines.length, 1);
 				for (const line of foldedLines) assert.isAtMost(line.length, 40);

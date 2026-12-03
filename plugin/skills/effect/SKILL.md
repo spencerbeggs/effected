@@ -86,6 +86,7 @@ grep -i "<intent words>" "{{skill_dir}}/references/index.md"
 | [planning.md](references/planning.md) | About to design, build, add, extend or modify a feature, module, service or schema, before any implementation code |
 | [module-index.md](references/module-index.md) | Finding which core module ships a capability: the "Routing by task" table, every module, the namespaces and the sharp corners |
 | [source-lookup.md](references/source-lookup.md) | Confirming an export exists, reading its signature, resolving the source tree, or writing a probe that settles behaviour |
+| [language-service.md](references/language-service.md) | Setting up `@effect/tsgo`: its tsconfig plugin and the kit's rule profile, running `effect-tsgo tsc` or `diagnostics`, silencing a finding, or pointing Claude Code or an editor at its language server |
 | [house-style.md](references/house-style.md) | Laying out a module, naming things, the typed error taxonomy, sum types, the API surface, and the house habits for layers and tests |
 | [schema.md](references/schema.md) | Designing, reading or debugging any Schema: Class or Struct, optionality, checks, unions, transformations and codecs, brands, JSON Schema |
 | [services-layers.md](references/services-layers.md) | Defining a service or wiring layers: `Context.Service`, layer construction and composition, providing once, memoization, platform capabilities |

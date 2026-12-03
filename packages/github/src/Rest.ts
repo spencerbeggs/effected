@@ -69,9 +69,15 @@ export type Response<R extends Route> = Endpoints[R]["response"];
 /**
  * The `data` payload `Route` returns.
  *
+ * @remarks
+ * A route GitHub answers with no body, a `204` such as a delete, is described upstream as `never`. It is `void`
+ * here: the request does succeed, with nothing to read, and `never` would type the call as one that cannot return.
+ *
  * @public
  */
-export type Data<R extends Route> = Endpoints[R]["response"]["data"];
+export type Data<R extends Route> = [Endpoints[R]["response"]["data"]] extends [never]
+	? void
+	: Endpoints[R]["response"]["data"];
 
 /**
  * The subset of routes that paginate.

@@ -2,7 +2,8 @@
 type: Decision
 title: "The typechecker: tsc, not tsgo"
 description: Every package's types:check runs tsc --noEmit against catalog:effected; @effect/tsgo is never added to a package even though the catalog entry still exists.
-status: stable
+status: deprecated
+superseded_by: effect-language-service.md
 tags:
   - dx
 sources:
@@ -16,8 +17,8 @@ x-okfit-integrity:
     body: 4eba39f07f39b770
   verified:
     by: human:spencer
-    at: 2026-12-02T00:23:24Z
-    content: 2b321b45b271836d
+    at: 2026-12-03T04:41:44Z
+    content: 00b8ca28b34cac2f
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -25,6 +26,8 @@ verified:
     at: 2026-11-10T00:32:33Z
   - by: human:spencer
     at: 2026-12-02T00:23:24Z
+  - by: human:spencer
+    at: 2026-12-03T04:41:44Z
 ---
 
 # The typechecker: tsc, not tsgo

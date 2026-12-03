@@ -23,7 +23,8 @@ pure JS beneath them are inlined, so an install fetches none of them and no
 catalog round or `effect` override reaches the tool. What it still installs is the
 build toolchain (`tsdown`, `rolldown`, API Extractor and their kin), `jiti`, Ink and
 React. `typescript` is a peer (`7.1.0-beta || 7.1.1-rc || >=7.1.0 <8`), which the
-build needs, and `effect` an optional one, for the types of the config surface.
+build needs, `@effect/tsgo` is a peer, which `types:check` runs as
+`effect-tsgo tsc`, and `effect` an optional one, for the types of the config surface.
 Do not install `@effected/cli`, `@effected/mcp` or `@effected/engine`
 directly. `@effected/mcp` alone also works when only the MCP tools are wanted.
 

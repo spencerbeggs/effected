@@ -28,10 +28,10 @@ sources:
     resource: "@savvy-web/pnpm-plugin-silk 0.52.0 pnpmfile.mjs, the build catalog and the tsdown>rolldown-plugin-dts override"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T01:21:51Z
+  at: 2026-12-03T04:42:29Z
 x-okfit-integrity:
   generated:
-    body: acd715471d208311
+    body: ccdd00b191ee56c3
 ---
 
 # The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain
@@ -63,7 +63,7 @@ Each range, peer and strategy was copied from silk's `build` catalog as installe
   - every package the `effected:build` catalog names (`tsdown`, `rolldown`, `rolldown-plugin-dts`, `@tsdown/*`, `@rsbuild/*`, `typescript`, `tsx`, `@types/node`, React and its types).
 
   The catalog pins those and moves them only through a deliberate `pnpm:up`. A quarantine on that move only blocks the upgrade it was chosen for, as it held rolldown 1.3.1. That is the owner's ruling.
-- **`publicHoistPattern`** hoists `typescript`, `tsx`, `@types/node`, `@types/react` and `@types/react-dom` beside the carrier. A consumer then gets the toolchain installed and reachable from every workspace package through the plugin, as silk provided it, without declaring each one, and dropping silk loses none of them. The kit's own build doesn't need the hoist: the bundler resolves `typescript` from its peer link. The consumer-side reach is the reason, and it is the owner's ruling.
+- **`publicHoistPattern`** hoists `typescript`, `@effect/tsgo`, `tsx`, `@types/node`, `@types/react` and `@types/react-dom` beside the carrier. A consumer then gets the toolchain installed and reachable from every workspace package through the plugin, as silk provided it, without declaring each one, and dropping silk loses none of them. The kit's own build doesn't need the hoist: the bundler resolves `typescript` from its peer link. The consumer-side reach is the reason, and it is the owner's ruling.
 - **`allowBuilds: { esbuild: true }`**, because tsx's esbuild runs a postinstall and `strictDepBuilds` fails an install on an unlisted one. It is the only install script in the closure. `core-js` is only an optional peer of `@rsbuild/core`, so it stays with silk.
 - **`peerDependencyRules.allowedVersions`** keeps only `tsdown>typescript`. The other seven silk rules admit the prerelease under twoslash, vue, commitlint and cosmiconfig, which are silk's docs and lint packages.
 

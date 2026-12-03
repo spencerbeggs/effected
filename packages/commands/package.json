@@ -29,7 +29,7 @@
 	"scripts": {
 		"build": "effected package build",
 		"model:full": "node --import tsx lib/scripts/run-once-model-full.ts",
-		"types:check": "tsc --noEmit"
+		"types:check": "effect-tsgo tsc --noEmit"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",

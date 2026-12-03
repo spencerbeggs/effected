@@ -171,6 +171,8 @@ export const writeGeneratedOgImage = (
 			const cache = yield* ImageCache;
 			return yield* cache.getOrGenerate(
 				key,
+				// A consumer-supplied generator: its rejection is passed through for the cache to wrap.
+				// @effect-diagnostics-next-line unknownInEffectCatch:off
 				() => Effect.tryPromise({ try: () => options.generate(options.info), catch: (cause) => cause }),
 				{ accept: ACCEPT },
 			);

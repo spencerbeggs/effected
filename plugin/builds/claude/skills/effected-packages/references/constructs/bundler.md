@@ -172,6 +172,7 @@
 | `Timer` | Interface | | |
 | `TransformManifestOptions` | Interface | | |
 | `TsconfigJsx` | Interface | The jsx-relevant slice of a tsconfig's compilerOptions. | |
+| `TsconfigResolveError` | Class | A `tsconfig.json` that exists could not be resolved: its JSON is malformed, or an `extends` cannot be located. | handle a tsconfig.json that exists but has malformed JSON or an extends that cannot be located |
 | `TsdocConfig` | Class | TSDoc and documentation-warning settings. | tsdoc settings, custom tags and warning suppressions for api extractor |
 | `TsdocOptions` | Interface | TSDoc / doc-warning configuration. suppressWarnings is doc functionality, so it lives here. | |
 | `TsdocTagDefinition` | Class | A single TSDoc tag definition, as API Extractor's TSDoc config takes it. | define a custom tsdoc tag, block, inline or modifier syntax |

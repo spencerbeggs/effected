@@ -10,7 +10,7 @@ import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import type { Insert, Located } from "./internal/navigate.js";
 import { isBlank, isLineBreak, navigate } from "./internal/navigate.js";
 import type { JsoncStringifyError } from "./Jsonc.js";
-import { Jsonc } from "./Jsonc.js";
+import { Jsonc, JsoncStringifyOptions } from "./Jsonc.js";
 import type { JsoncFormattingOptionsLike } from "./JsoncEdit.js";
 import { JsoncEdit } from "./JsoncEdit.js";
 import type { JsoncPath } from "./JsoncNode.js";
@@ -353,7 +353,9 @@ export class JsoncModifier {
 			Result.map(
 				Jsonc.stringifyResult(
 					v,
-					indentUnit === "\t" ? { insertSpaces: false } : { insertSpaces: true, tabSize: indentUnit.length },
+					indentUnit === "\t"
+						? JsoncStringifyOptions.make({ insertSpaces: false })
+						: JsoncStringifyOptions.make({ insertSpaces: true, tabSize: indentUnit.length }),
 				),
 				(serialized) => serialized.split("\n").join(`${eol}${base}`),
 			);
