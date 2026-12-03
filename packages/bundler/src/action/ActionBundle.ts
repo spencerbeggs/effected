@@ -1,12 +1,16 @@
 import { stripVTControlCharacters } from "node:util";
+// Compression is CPU work with no platform service behind it, as in the report's metrics plugin.
+import { gzipSync } from "node:zlib";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { rolldown } from "rolldown";
 import type { ActionConfig } from "../config/ActionConfig.js";
 import { causeMessage } from "../internal/causeMessage.js";
+import { safely } from "../report/progress.js";
 import { BundleFailed, CleanError, WriteError } from "./ActionErrors.js";
 import { DEFAULT_LIFECYCLE_ENTRIES, invalidWorkerName, workerImportCheck, workerSource } from "./entries.js";
 import { ignoreStubPlugin } from "./ignore-stub-plugin.js";
 import { checkImport } from "./import-check.js";
+import type { ActionProgress } from "./progress.js";
 
 /**
  * What one bundle came to.
@@ -22,6 +26,8 @@ export class BundleStats extends Schema.Class<BundleStats>("BundleStats")({
 	duration: Schema.Number,
 	/** The output path, relative to the action. */
 	outputPath: Schema.String,
+	/** The bundle's gzip size in bytes. */
+	gzip: Schema.optionalKey(Schema.Number),
 }) {}
 
 /**
@@ -197,6 +203,22 @@ const failedToBundle = (entry: EntryToBuild, cause: unknown, warnings: Array<str
 	});
 
 /**
+ * What {@link ActionBundle.build} takes beside the config.
+ *
+ * @public
+ */
+export interface ActionBundleOptions {
+	/** The action's directory. */
+	readonly cwd: string;
+	/** Whether to remove the output directory first. */
+	readonly clean: boolean;
+	/** The absolute directory to bundle into; omitted, `dist` in `cwd`. */
+	readonly outDir?: string;
+	/** Told the entries, and of each as it starts and ends. A failure or a defect in it is dropped. */
+	readonly onProgress?: ((event: ActionProgress) => Effect.Effect<void>) | undefined;
+}
+
+/**
  * Bundles a GitHub Action with rolldown.
  *
  * @public
@@ -233,12 +255,10 @@ export class ActionBundle {
 	 */
 	static readonly build: (
 		config: ActionConfig,
-		options: { readonly cwd: string; readonly clean: boolean; readonly outDir?: string },
+		options: ActionBundleOptions,
 	) => Effect.Effect<BuildResult, BundleFailed | CleanError | WriteError, FileSystem.FileSystem | Path.Path> =
-		Effect.fn("ActionBundle.build")(function* (
-			config: ActionConfig,
-			options: { readonly cwd: string; readonly clean: boolean; readonly outDir?: string },
-		) {
+		Effect.fn("ActionBundle.build")(function* (config: ActionConfig, options: ActionBundleOptions) {
+			const emit = safely(options.onProgress);
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
 			const started = Date.now();
@@ -248,6 +268,7 @@ export class ActionBundle {
 			const cwd = yield* fs.realPath(requested).pipe(Effect.orElseSucceed(() => requested));
 			const dist = options.outDir ?? path.join(cwd, "dist");
 			const entries = yield* entriesToBuild(config, cwd);
+			yield* emit({ _tag: "Entries", entries: entries.map((entry) => entry.name) });
 
 			if (options.clean) {
 				yield* fs
@@ -263,19 +284,22 @@ export class ActionBundle {
 			const results: Array<BundleResult> = [];
 			for (const entry of entries) {
 				const out = { dir: dist, file: path.join(dist, `${entry.name}.js`) };
+				yield* emit({ _tag: "EntryStarted", entry: entry.name });
+				const entryStarted = Date.now();
 				const bundled = yield* Effect.promise((signal) => bundleEntry(entry, config, cwd, out, signal));
 				const result: BundleResult =
 					bundled._tag === "Failed"
 						? bundled.result
-						: yield* fs.stat(bundled.file).pipe(
-								Effect.map((info) =>
+						: yield* fs.readFile(bundled.file).pipe(
+								Effect.map((bytes) =>
 									BundleResult.make({
 										success: true,
 										stats: BundleStats.make({
 											entry: entry.name,
-											size: Number(info.size),
+											size: bytes.byteLength,
 											duration: Date.now() - bundled.started,
 											outputPath: `dist/${entry.name}.js`,
+											gzip: gzipSync(bytes).length,
 										}),
 										...(bundled.warnings.length > 0 ? { warnings: bundled.warnings } : {}),
 									}),
@@ -290,6 +314,14 @@ export class ActionBundle {
 					);
 				}
 				results.push(result);
+				yield* emit({
+					_tag: "EntryDone",
+					entry: entry.name,
+					ms: result.stats?.duration ?? Date.now() - entryStarted,
+					bytes: result.stats?.size ?? 0,
+					gzip: result.stats?.gzip ?? 0,
+					ok: result.success,
+				});
 			}
 
 			const failed = results.filter((result) => !result.success).length;

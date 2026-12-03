@@ -24,6 +24,7 @@ export {
 	CheckFailed,
 	ValidationFailed,
 } from "./action/ActionBuilder.js";
+export type { ActionBundleOptions } from "./action/ActionBundle.js";
 export { ActionBundle, BuildResult, BundleResult, BundleStats } from "./action/ActionBundle.js";
 export type { ActionCheckCompareOptions } from "./action/ActionCheck.js";
 export { ActionCheck, DriftEntry } from "./action/ActionCheck.js";
@@ -50,6 +51,7 @@ export {
 } from "./action/ActionYml.js";
 export { PersistLocal, PersistLocalResult } from "./action/PersistLocal.js";
 export { PersistTarget, ResolvedPersist } from "./action/PersistTarget.js";
+export type { ActionProgress, ActionStep } from "./action/progress.js";
 export type {
 	BundlerBuildOptions,
 	BundlerPackageJson,
