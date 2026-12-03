@@ -26,6 +26,10 @@ page.
 - [idioms/timeouts-and-interruption.md](idioms/timeouts-and-interruption.md) — Timeouts and interruption. Load when: adding a timeout, a cancellation or an `AbortSignal`.
 - [idioms/yieldable-and-bridges.md](idioms/yieldable-and-bridges.md) — Yieldable values and the bridges for the ones that are not. Load when: yielding an `Option`, `Result`, `Ref`, `Deferred` or `Fiber`, or a `Not a valid effect` defect appears.
 
+## language-service
+
+- [language-service.md](language-service.md) — The Effect language service. Load when: Setting up `@effect/tsgo`: its tsconfig plugin and the kit's rule profile, running `effect-tsgo tsc` or `diagnostics`, silencing a finding, or pointing Claude Code or an editor at its language server.
+
 ## module-index
 
 - [module-index.md](module-index.md) — Effect v4 module index. Load when: Finding which core module ships a capability: the "Routing by task" table, every module, the namespaces and the sharp corners.

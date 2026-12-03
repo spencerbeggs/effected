@@ -17,6 +17,13 @@
 * Updated config-file
 * Updated git
 * Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
+* Updated @effected/plugin
+* Updated Every package carries the same manifest shape and file set
+* Updated The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain
+* Updated The typechecker: tsc, not tsgo
+* Added effect-tsgo over the kit reported 25,117 findings, 22,383 of them unstableApiUsage, and plain tsc checks all 56 packages in 11.5 seconds
+* Updated pnpm-plugin-effected
+* Added types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
 
 ## 2026-12-02
 

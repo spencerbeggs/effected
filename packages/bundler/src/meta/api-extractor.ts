@@ -256,6 +256,8 @@ export const runApiExtractor = (
 			entryDtsPath: options.entryDtsPath,
 			paths: options.selfReferencePaths,
 		}),
+		// The channel is unknown by contract: the meta pass reports whatever API Extractor throws.
+		// @effect-diagnostics-next-line unknownInEffectCatch:off
 		(tsconfigFilePath) => Effect.try({ try: () => invokeApiExtractor(options, tsconfigFilePath), catch: (e) => e }),
 	);
 

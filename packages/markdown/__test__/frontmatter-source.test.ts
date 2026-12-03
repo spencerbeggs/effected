@@ -4,7 +4,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import { FrontmatterSource, FrontmatterSourceBlock, FrontmatterSourceSplit } from "../src/FrontmatterSource.js";
-import { Markdown } from "../src/Markdown.js";
+import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
 
 const split = FrontmatterSource.split;
 const join = FrontmatterSource.join;
@@ -88,7 +88,7 @@ describe("FrontmatterSource", () => {
 				"---\n---\n",
 			]) {
 				const stringLevel = split(source).frontmatter;
-				const parsed = Markdown.parseResult(source, { frontmatter: true });
+				const parsed = Markdown.parseResult(source, MarkdownParseOptions.make({ frontmatter: true }));
 				assert.isTrue(Result.isSuccess(parsed));
 				if (Result.isSuccess(parsed)) {
 					const head = parsed.success.children[0];

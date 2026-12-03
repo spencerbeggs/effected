@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T01:13:59Z
+  at: 2026-12-03T04:42:29Z
 x-okfit-integrity:
   generated:
-    body: 97ce2197bd90239d
+    body: 49164cdac20c215a
 ---
 
 # workspace
@@ -42,7 +42,7 @@ The root `package.json` declares its kit devDependencies (`@effected/plugin`, `@
 
 A turbo cache hit replays the previous run's output **verbatim** — the same `FULL TURBO` line, the same `suppressed` figure a clean gate prints — so a clean log does not prove a build ran. The tell is `dist/prod/issues.json`'s `generatedAt`, which must postdate the last source edit; a replay against unchanged inputs is legitimate, one predating the edit means the reader is looking at someone else's gate. A hit also adds no line to the build journal.
 
-Every package typechecks with `tsc --noEmit` (`types:check`) against `typescript` from `catalog:effected`, whose build-chain entries `pnpm:export` writes into `pnpm-workspace.yaml` with the rest of the catalog ([the build chain is folded into the effected catalog](../decisions/build-chain-catalog-fold.md)). `@effect/tsgo` was removed from every package and survives only as an unused catalog entry; do not reintroduce it as a package's typechecker (see [tsc, not tsgo](../decisions/tsc-not-tsgo.md)).
+Every package typechecks with `effect-tsgo tsc --noEmit` (`types:check`), the compiler with the Effect language service's rules added, against `typescript` from `catalog:effected`, whose build-chain entries `pnpm:export` writes into `pnpm-workspace.yaml` with the rest of the catalog ([the build chain is folded into the effected catalog](../decisions/build-chain-catalog-fold.md)). `@effect/tsgo` is the workspace root's devDependency and no package's, and every package's `tsconfig.json` takes its rules from `@effected/plugin/tsconfig/effect.json`: an Effect error fails the typecheck and a warning does not. `effect-tsgo` runs an older compiler, silently, when the installed `typescript` is not one its release ships, so the two advance together and `__test__/effect-tsgo-compiler.test.ts` fails on a pair that does not match. `pnpm lint:effect` (`lib/scripts/effect-report.ts`) counts the findings by rule across the kit and exits 0; it is where the warnings are read, because turbo hides a passing task's output (see [types:check is effect-tsgo tsc](../decisions/effect-language-service.md)).
 
 The root `tsconfig.json` sets `skipLibCheck: true` as a deliberate override of the silk preset's default (`false`), because `vitest@5.0.0` ships a broken `.d.ts` (`dist/chunks/plugin.d.ts` imports `MarkOptions` from `vitest/browser`, which `dist/browser.d.ts` does not export) that was the only error in the whole root program and failed the pre-commit hook's `tsc --noEmit` on every commit. Drop the override once vitest ships a consistent declaration; per-package `types:check` is unaffected either way.
 

@@ -27,7 +27,7 @@
 	},
 	"scripts": {
 		"build": "effected package build",
-		"types:check": "tsc --noEmit"
+		"types:check": "effect-tsgo tsc --noEmit"
 	},
 	"dependencies": {
 		"@effect/sql-sqlite-node": "catalog:effected"

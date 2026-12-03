@@ -4,13 +4,13 @@
 // pins it through a parsed tree, not a hand-picked offset, where it can.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownDocument, MarkdownEdit } from "@effected/markdown";
+import { MarkdownDocument, MarkdownEdit, MarkdownParseOptions } from "@effected/markdown";
 import { Option, Result } from "effect";
 import { LintFixInfo } from "../src/LintDiagnostic.js";
 import { PositionMapping } from "../src/PositionMapping.js";
 
 const document = (source: string) => {
-	const result = MarkdownDocument.parseResult(source, { frontmatter: true });
+	const result = MarkdownDocument.parseResult(source, MarkdownParseOptions.make({ frontmatter: true }));
 	assert.isTrue(Result.isSuccess(result));
 	return Result.getOrThrow(result);
 };

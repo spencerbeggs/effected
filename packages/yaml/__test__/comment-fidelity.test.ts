@@ -11,6 +11,8 @@ import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Stream } from "effect";
 import { Yaml, YamlDocument, YamlFormat, YamlMap, YamlScalar, YamlSeq, YamlVisitor } from "../src/index.js";
+import { YamlStringifyOptions } from "../src/Yaml.js";
+import { YamlFormattingOptions } from "../src/YamlFormat.js";
 
 const firstMap = (doc: YamlDocument): YamlMap => {
 	assert.instanceOf(doc.contents, YamlMap);
@@ -698,7 +700,7 @@ describe("comment fidelity (#127)", () => {
 			it.effect("canonical mode still drops it", () =>
 				Effect.gen(function* () {
 					const doc = yield* YamlDocument.parse("| # hdr\n  body\n");
-					assert.notInclude(yield* doc.stringify({ forceDefaultStyles: true }), "#");
+					assert.notInclude(yield* doc.stringify(YamlStringifyOptions.make({ forceDefaultStyles: true })), "#");
 				}),
 			);
 		});
@@ -859,7 +861,7 @@ describe("comment fidelity (#127)", () => {
 		it.effect("canonical mode (forceDefaultStyles) stays comment-free — the conformance contract", () =>
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("# doc\na: 1 # trailing\n\n# section\nb: 2\n");
-				const out = yield* doc.stringify({ forceDefaultStyles: true });
+				const out = yield* doc.stringify(YamlStringifyOptions.make({ forceDefaultStyles: true }));
 				assert.notInclude(out, "#");
 				assert.strictEqual(out, "a: 1\nb: 2\n");
 			}),
@@ -876,22 +878,34 @@ describe("comment fidelity (#127)", () => {
 		});
 
 		it("preserveComments keeps its name: true preserves per-node comments, false strips them", () => {
-			const preserved = YamlFormat.formatToString(fixture, undefined, { indentSequences: true });
+			const preserved = YamlFormat.formatToString(
+				fixture,
+				undefined,
+				YamlFormattingOptions.make({ indentSequences: true }),
+			);
 			assert.include(preserved, "# Deploy workflow");
 			assert.include(preserved, "# only main");
 			assert.include(preserved, "# check the repo out");
 			assert.include(preserved, "# install deps");
 
-			const stripped = YamlFormat.formatToString(fixture, undefined, {
-				indentSequences: true,
-				preserveComments: false,
-			});
+			const stripped = YamlFormat.formatToString(
+				fixture,
+				undefined,
+				YamlFormattingOptions.make({
+					indentSequences: true,
+					preserveComments: false,
+				}),
+			);
 			assert.notInclude(stripped, "#");
 		});
 
 		it.effect("formatting preserves the parsed value exactly", () =>
 			Effect.gen(function* () {
-				const out = YamlFormat.formatToString(fixture, undefined, { indentSequences: true });
+				const out = YamlFormat.formatToString(
+					fixture,
+					undefined,
+					YamlFormattingOptions.make({ indentSequences: true }),
+				);
 				assert.deepStrictEqual(yield* Yaml.parse(out), yield* Yaml.parse(fixture));
 			}),
 		);
@@ -916,7 +930,10 @@ describe("comment fidelity (#127)", () => {
 
 		it("roundtrips a dependabot-style header byte-intact (fixed point)", () => {
 			const fixture = readFileSync(new URL("./fixtures/comment-fidelity/dependabot.yaml", import.meta.url), "utf8");
-			assert.strictEqual(YamlFormat.formatToString(fixture, undefined, { indentSequences: true }), fixture);
+			assert.strictEqual(
+				YamlFormat.formatToString(fixture, undefined, YamlFormattingOptions.make({ indentSequences: true })),
+				fixture,
+			);
 		});
 
 		it.effect("captures the header's trailing blank as a trailing empty line", () =>
@@ -938,7 +955,10 @@ describe("comment fidelity (#127)", () => {
 
 		it("keeps the blank line before a block sequence's terminal comment run (fixed point)", () => {
 			const text = "s:\n  - 1\n\n  # c\n";
-			assert.strictEqual(YamlFormat.formatToString(text, undefined, { indentSequences: true }), text);
+			assert.strictEqual(
+				YamlFormat.formatToString(text, undefined, YamlFormattingOptions.make({ indentSequences: true })),
+				text,
+			);
 		});
 
 		it("controls: pre-existing blank-line shapes stay untouched", () => {

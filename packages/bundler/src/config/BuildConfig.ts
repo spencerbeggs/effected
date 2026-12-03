@@ -326,6 +326,8 @@ export class TsdocConfig extends Schema.Class<TsdocConfig>("TsdocConfig")(
 			.annotate({
 				description:
 					"API Extractor messages to suppress. Defaults to the _base forgotten-export every Schema.Class synthesizes. A list replaces the default, so an empty list suppresses nothing.",
+				// A JSON Schema annotation: the published document shows the plain value, not an instance.
+				// @effect-diagnostics-next-line schemaClassObjectLiteral:off
 				default: [{ messageId: "ae-forgotten-export", pattern: "_base" }],
 			})
 			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([{ messageId: "ae-forgotten-export", pattern: "_base" }]))),

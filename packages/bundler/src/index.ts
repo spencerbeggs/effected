@@ -230,6 +230,7 @@ export type { Timer } from "./report/timer.js";
 export { createTimer, formatTime } from "./report/timer.js";
 export type { TsdownLogger } from "./report/tsdown-logger.js";
 export { createTsdownLogger } from "./report/tsdown-logger.js";
+export { TsconfigResolveError } from "./TsconfigResolveError.js";
 export { writeTargetsBinding } from "./targets/binding.js";
 export type {
 	PublishTargetObject,

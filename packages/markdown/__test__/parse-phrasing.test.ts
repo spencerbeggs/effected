@@ -4,7 +4,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
-import { Markdown } from "../src/Markdown.js";
+import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
 import type { PhrasingContent } from "../src/MarkdownNode.js";
 
 const phrasing = (text: string, options?: Parameters<typeof Markdown.parsePhrasingResult>[1]) => {
@@ -83,7 +83,7 @@ describe("Markdown.parsePhrasingResult", () => {
 	it("honors the dialect option", () => {
 		const gfm = phrasing("~~x~~");
 		assert.strictEqual(gfm[0]?.type, "delete");
-		const commonmark = phrasing("~~x~~", { dialect: "commonmark" });
+		const commonmark = phrasing("~~x~~", MarkdownParseOptions.make({ dialect: "commonmark" }));
 		assert.strictEqual(commonmark[0]?.type, "text");
 	});
 

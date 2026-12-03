@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Option } from "effect";
 import type { VersionAccess } from "../src/ConfigMigration.js";
-import { ConfigMigration, ConfigMigrationError } from "../src/ConfigMigration.js";
+import { ConfigMigration, ConfigMigrationError, ConfigVersionError } from "../src/ConfigMigration.js";
 import { JsonCodec } from "../src/JsonCodec.js";
 
 const bump = (version: number, name: string, fn: (raw: Record<string, unknown>) => Record<string, unknown>) => ({
@@ -59,6 +59,9 @@ describe("ConfigMigration.make", () => {
 			});
 			const error = yield* Effect.flip(codec.parse(`{"a":1}`));
 			assert.strictEqual((error as ConfigMigrationError).phase, "read-version");
+			const cause = (error as ConfigMigrationError).cause;
+			assert.instanceOf(cause, ConfigVersionError);
+			assert.strictEqual((cause as ConfigVersionError).reason, "missing-version");
 		}),
 	);
 

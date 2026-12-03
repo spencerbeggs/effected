@@ -174,6 +174,8 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			call: (signal: AbortSignal) => Promise<A>,
 			classify: (error: unknown, nowMillis: number) => E,
 		): Effect.Effect<A, E> =>
+			// The thrown value is classified two lines down, where the clock and the headers are read.
+			// @effect-diagnostics-next-line unknownInEffectCatch:off
 			Effect.tryPromise({ try: call, catch: (error) => error }).pipe(
 				Effect.catch((error) =>
 					Effect.gen(function* () {

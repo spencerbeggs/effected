@@ -1,6 +1,7 @@
 import { gzipSync } from "node:zlib";
 import type { Plugin } from "rolldown";
 import type { BuildCollector, PassKind } from "./collector.js";
+import { EmittedFile } from "./schema.js";
 
 function contentOf(chunk: unknown): string | Uint8Array | undefined {
 	const c = chunk as { type?: string; code?: string; source?: string | Uint8Array };
@@ -39,11 +40,15 @@ export function buildMetricsPlugin(
 				const content = contentOf(chunk);
 				if (content === undefined) continue;
 				const bytes = byteLength(content);
-				collector.recordEmitted(groupId, pass, {
-					path: key,
-					bytes,
-					...(verbose ? { gzip: gzipSync(typeof content === "string" ? Buffer.from(content) : content).length } : {}),
-				});
+				collector.recordEmitted(
+					groupId,
+					pass,
+					EmittedFile.make({
+						path: key,
+						bytes,
+						...(verbose ? { gzip: gzipSync(typeof content === "string" ? Buffer.from(content) : content).length } : {}),
+					}),
+				);
 			}
 		},
 		onLog(level: string, log: unknown): boolean | undefined {

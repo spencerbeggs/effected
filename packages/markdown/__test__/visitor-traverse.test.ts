@@ -6,7 +6,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Result } from "effect";
-import { Markdown } from "../src/Markdown.js";
+import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
 import type { Heading, MarkdownNode, Root } from "../src/MarkdownNode.js";
 import { Blockquote, Paragraph, Point, Position, Root as RootNode, Text } from "../src/MarkdownNode.js";
 import type { MarkdownVisitContext } from "../src/MarkdownVisitor.js";
@@ -14,7 +14,7 @@ import { MarkdownVisitor } from "../src/MarkdownVisitor.js";
 import { loadSpecExamples } from "./e2e/support/corpus.js";
 
 const parse = (text: string): Root => {
-	const result = Markdown.parseResult(text, { dialect: "gfm", frontmatter: true });
+	const result = Markdown.parseResult(text, MarkdownParseOptions.make({ dialect: "gfm", frontmatter: true }));
 	assert.isTrue(Result.isSuccess(result));
 	return Result.getOrThrow(result);
 };

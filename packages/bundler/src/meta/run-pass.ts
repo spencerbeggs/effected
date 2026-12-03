@@ -60,6 +60,8 @@ export const runMetaPass: (o: RunMetaPassOptions) => Effect.Effect<void, unknown
 		const { join } = yield* Path.Path;
 		// Each injectable is either the real effect or a test's promise; a rejection fails with the rejected value.
 		const fromPromise = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
+			// The channel is unknown by contract; see the comment above.
+			// @effect-diagnostics-next-line unknownInEffectCatch:off
 			Effect.tryPromise({ try: run, catch: (e) => e });
 		const gen = (
 			options: GenerateMetaOptions,

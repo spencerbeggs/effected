@@ -41,7 +41,7 @@ export {
 } from "./ConfigFile.js";
 export { ConfigMerge } from "./ConfigMerge.js";
 export type { ConfigFileMigration, ConfigMigrationOptions } from "./ConfigMigration.js";
-export { ConfigMigration, ConfigMigrationError, VersionAccess } from "./ConfigMigration.js";
+export { ConfigMigration, ConfigMigrationError, ConfigVersionError, VersionAccess } from "./ConfigMigration.js";
 export type { LayerConfigProviderOptions } from "./ConfigProvider.js";
 export { asConfigProvider, layerConfigProvider } from "./ConfigProvider.js";
 export type { ConfigMatch, ConfigProbe, LocalOverlayOptions, UpwardWalkOptions } from "./ConfigResolver.js";

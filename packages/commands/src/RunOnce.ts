@@ -666,10 +666,7 @@ export class RunOnce {
 			Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const liveness = yield* ProcessLiveness;
-				const config = yield* Effect.try({
-					try: () => machineConfig(options, liveness),
-					catch: (error) => error,
-				}).pipe(Effect.orDie);
+				const config = yield* Effect.sync(() => machineConfig(options, liveness));
 				let ran: Option.Option<Exit.Exit<A, E>> = Option.none();
 
 				const answer = (request: Request): Effect.Effect<Responses[Request["_tag"]], never, R> => {

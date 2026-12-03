@@ -31,7 +31,7 @@
 		"pnpm:export": "cd lib/build && rolldown-pnpm-config export",
 		"pnpm:preview": "cd lib/build && rolldown-pnpm-config preview",
 		"pnpm:up": "rolldown-pnpm-config upgrade lib/build/pnpm-config.plugin.ts",
-		"types:check": "tsc --noEmit"
+		"types:check": "effect-tsgo tsc --noEmit"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:effected",

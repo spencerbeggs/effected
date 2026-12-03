@@ -12,6 +12,7 @@ import { Effect, Layer, Result, Schema } from "effect";
 import { ChangesetConfig } from "../src/ChangesetConfig.js";
 import { PreState } from "../src/PreState.js";
 import type { ReleaseEdits } from "../src/ReleaseEdits.js";
+import { ManifestEdit } from "../src/ReleaseEdits.js";
 import type { ReleaseSnapshot } from "../src/ReleasePlan.js";
 import { PlannedRelease, ReleasePlan } from "../src/ReleasePlan.js";
 import type { Any } from "./support/oracle.js";
@@ -332,7 +333,7 @@ describe("ReleaseEdits against @changesets/apply-release-plan", () => {
 					const edits = yield* runOurs(root, undefined);
 					const tampered = {
 						...edits,
-						manifests: edits.manifests.map((m) => (m.name === "caret" ? { ...m, ranges: [] } : m)),
+						manifests: edits.manifests.map((m) => (m.name === "caret" ? ManifestEdit.make({ ...m, ranges: [] }) : m)),
 					} as unknown as ReleaseEdits;
 					yield* runOracle(root, undefined);
 					return { mine: applied(root, before, tampered), theirs: parsed(tree(root)) };

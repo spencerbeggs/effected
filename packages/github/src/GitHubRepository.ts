@@ -772,20 +772,20 @@ const dies = unstubbed("GitHubRepository.makeTest");
 const unread = unstubbedRead("GitHubRepository.makeTest");
 
 const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
-	const settings = Effect.fn("GitHubRepository.settings")(function* () {
+	const settings = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 		return yield* client.request("GET /repos/{owner}/{repo}", { owner, repo });
-	})();
+	}).pipe(Effect.withSpan("GitHubRepository.settings"));
 
-	const ownerType = Effect.fn("GitHubRepository.ownerType")(function* () {
+	const ownerType = Effect.gen(function* () {
 		const { owner } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner });
 		const user = yield* client.request("GET /users/{username}", { username: owner });
 		return user.type === "Organization" ? "Organization" : "User";
-	})();
+	}).pipe(Effect.withSpan("GitHubRepository.ownerType"));
 
-	const visibility = Effect.fn("GitHubRepository.visibility")(function* () {
+	const visibility = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 		// The raw answer, never trusted as typed: a 200 can carry null or a
@@ -797,16 +797,16 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			),
 		);
 		return "visibility" in wire ? wire.visibility : "private";
-	})();
+	}).pipe(Effect.withSpan("GitHubRepository.visibility"));
 
-	const topics = Effect.fn("GitHubRepository.topics")(function* () {
+	const topics = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 		const topic = yield* client.request("GET /repos/{owner}/{repo}/topics", { owner, repo });
 		return topic.names;
-	})();
+	}).pipe(Effect.withSpan("GitHubRepository.topics"));
 
-	const customProperties = Effect.fn("GitHubRepository.customProperties")(function* () {
+	const customProperties = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 		const raw: unknown = yield* client.request("GET /repos/{owner}/{repo}/properties/values", { owner, repo });
@@ -820,7 +820,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			),
 		);
 		return values.map((entry) => CustomPropertyValue.make({ propertyName: entry.property_name, value: entry.value }));
-	})();
+	}).pipe(Effect.withSpan("GitHubRepository.customProperties"));
 
 	return {
 		settings,

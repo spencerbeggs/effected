@@ -197,6 +197,8 @@ export class Journal {
 			},
 		): JournalClass<Self, Id, R, E, RC> => {
 			const config = Effect.isEffect(options.config) ? options.config : Effect.succeed(options.config);
+			// The class is built for a caller's `Self`, which is the point of this factory, so its own name is not the Self type.
+			// @effect-diagnostics-next-line classSelfMismatch:off
 			class JournalService extends Context.Service<Self, JournalShape<R>>()(id) {
 				static readonly events = options.events;
 				static readonly make = (config: JournalConfig) =>

@@ -1,3 +1,5 @@
+// The runner reports plain objects, and deepStrictEqual compares prototypes: the expected values here stay plain.
+// @effect-diagnostics schemaClassObjectLiteral:off
 import { assert, describe, it } from "@effect/vitest";
 import { AtomicFileWriteError } from "@effected/files";
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";

@@ -195,11 +195,7 @@ const mount = <A>(
 					await exited.catch(() => undefined);
 				}),
 		);
-		const exited: Effect.Effect<A, Cli.Cancelled> = Effect.tryPromise({
-			try: () => instance.waitUntilExit(),
-			catch: (cause) => cause,
-		}).pipe(
-			Effect.orDie,
+		const exited: Effect.Effect<A, Cli.Cancelled> = Effect.promise(() => instance.waitUntilExit()).pipe(
 			Effect.flatMap(() =>
 				Effect.flatMap(Deferred.isDone(result), (done) =>
 					done ? Deferred.await(result) : Effect.die(new Error(SCREEN_EXITED)),

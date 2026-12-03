@@ -7,6 +7,7 @@ import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path, Result } from "effect";
 import { existsLikeNode } from "../internal/exists.js";
 import { nativeRealPath } from "../internal/native-realpath.js";
+import { TsconfigResolveError } from "../TsconfigResolveError.js";
 
 /** @public */
 export interface ResolvedTsconfigOptions {
@@ -84,54 +85,46 @@ function fallbackCompilerOptions(cwd: string, join: Path.Path["join"]): Record<s
  */
 export const buildResolvedTsconfig: (
 	options: ResolvedTsconfigOptions,
-) => Effect.Effect<ResolvedTsconfig, Error, FileSystem.FileSystem | Path.Path> = Effect.fnUntraced(function* (
-	options: ResolvedTsconfigOptions,
-) {
-	const { join } = yield* Path.Path;
-	const cwd = options.cwd;
-	const ownConfig = join(cwd, "tsconfig.json");
-	let base: Record<string, unknown>;
-	if (yield* existsLikeNode(ownConfig)) {
-		// A config that EXISTS but will not resolve — malformed JSON, or an `extends` that cannot be
-		// located — is a failure, not a fallback case, so fail loudly. Synthesizing defaults here
-		// would emit declarations compiled under the WRONG options while still reporting a green
-		// build: the tsconfig this function returns is written to a temp file that extends the base
-		// by absolute path and never references the broken source, so the dts pass itself sees
-		// nothing wrong. A consumer running only `build:*` would never learn about it.
-		// `resolvePortableTsconfig` fails on the same input; these two must not diverge.
-		// Genuine ABSENCE stays a supported case and is handled by the `else` branch.
-		const resolved = yield* TsconfigLoader.resolve(ownConfig).pipe(
-			Effect.mapError(
-				(error) =>
-					new Error(
-						`Cannot resolve tsconfig at ${ownConfig}: ${error instanceof Error ? error.message : String(error)}`,
-						{
-							cause: error,
-						},
-					),
-			),
-		);
-		base = { ...resolved.compilerOptions };
-	} else {
-		base = fallbackCompilerOptions(cwd, join);
-	}
-	return {
-		compilerOptions: {
-			...base,
-			...DTS_OVERLAY,
-			...(options.jsx !== undefined ? { jsx: options.jsx } : {}),
-			...(options.jsxImportSource !== undefined ? { jsxImportSource: options.jsxImportSource } : {}),
-		},
-		include: [
-			join(cwd, "src/**/*.ts"),
-			join(cwd, "src/**/*.mts"),
-			join(cwd, "src/**/*.tsx"),
-			join(cwd, "types/*.d.ts"),
-			join(cwd, "package.json"),
-		],
-		exclude: [join(cwd, "node_modules"), join(cwd, "dist/**/*")],
-	};
-});
+) => Effect.Effect<ResolvedTsconfig, TsconfigResolveError, FileSystem.FileSystem | Path.Path> = Effect.fnUntraced(
+	function* (options: ResolvedTsconfigOptions) {
+		const { join } = yield* Path.Path;
+		const cwd = options.cwd;
+		const ownConfig = join(cwd, "tsconfig.json");
+		let base: Record<string, unknown>;
+		if (yield* existsLikeNode(ownConfig)) {
+			// A config that EXISTS but will not resolve — malformed JSON, or an `extends` that cannot be
+			// located — is a failure, not a fallback case, so fail loudly. Synthesizing defaults here
+			// would emit declarations compiled under the WRONG options while still reporting a green
+			// build: the tsconfig this function returns is written to a temp file that extends the base
+			// by absolute path and never references the broken source, so the dts pass itself sees
+			// nothing wrong. A consumer running only `build:*` would never learn about it.
+			// `resolvePortableTsconfig` fails on the same input; these two must not diverge.
+			// Genuine ABSENCE stays a supported case and is handled by the `else` branch.
+			const resolved = yield* TsconfigLoader.resolve(ownConfig).pipe(
+				Effect.mapError((error) => TsconfigResolveError.from(ownConfig, error)),
+			);
+			base = { ...resolved.compilerOptions };
+		} else {
+			base = fallbackCompilerOptions(cwd, join);
+		}
+		return {
+			compilerOptions: {
+				...base,
+				...DTS_OVERLAY,
+				...(options.jsx !== undefined ? { jsx: options.jsx } : {}),
+				...(options.jsxImportSource !== undefined ? { jsxImportSource: options.jsxImportSource } : {}),
+			},
+			include: [
+				join(cwd, "src/**/*.ts"),
+				join(cwd, "src/**/*.mts"),
+				join(cwd, "src/**/*.tsx"),
+				join(cwd, "types/*.d.ts"),
+				join(cwd, "package.json"),
+			],
+			exclude: [join(cwd, "node_modules"), join(cwd, "dist/**/*")],
+		};
+	},
+);
 
 /**
  * The base's `files`/`include`/`exclude` (through its whole `extends` chain) as absolute CANONICAL

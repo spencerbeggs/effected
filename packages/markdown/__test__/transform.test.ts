@@ -10,7 +10,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Markdown } from "../src/Markdown.js";
+import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
 import { MarkdownDocument } from "../src/MarkdownDocument.js";
 import type { FlowContent, HeadingDepth, MarkdownNode, PhrasingContent } from "../src/MarkdownNode.js";
 import {
@@ -494,7 +494,9 @@ describe("MarkdownTransform.sections", () => {
 			"### deep first\n\n## shallower\n\n### deeper\n\n#### deepest\n\n### back\n\n# top\n",
 		];
 		for (const source of documents) {
-			const document = Result.getOrThrow(MarkdownDocument.parseResult(source, { frontmatter: true }));
+			const document = Result.getOrThrow(
+				MarkdownDocument.parseResult(source, MarkdownParseOptions.make({ frontmatter: true })),
+			);
 			const children = document.root.children;
 			for (const depth of [1, 2, 3, 4, 5, 6] as const) {
 				const spans = MarkdownTransform.sections(document.root, { depth });

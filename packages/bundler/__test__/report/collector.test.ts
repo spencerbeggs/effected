@@ -1,17 +1,18 @@
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/report/collector.test.ts on 2026-11-06
 import { assert, describe, it } from "@effect/vitest";
 import { BuildCollector } from "../../src/report/collector.js";
+import { EmittedFile } from "../../src/report/schema.js";
 
 describe("BuildCollector", () => {
 	it("accumulates files and timing per (group, pass) across partitions", () => {
 		const c = new BuildCollector();
 		c.registerGroup("npm", ["index"]);
-		c.recordEmitted("npm", "js", { path: "index.js", bytes: 60 });
+		c.recordEmitted("npm", "js", EmittedFile.make({ path: "index.js", bytes: 60 }));
 		c.recordPassTiming("npm", "js", 100);
 		// a second js partition (e.g. rspress runtime) folds into the same js pass
-		c.recordEmitted("npm", "js", { path: "runtime/index.js", bytes: 200 });
+		c.recordEmitted("npm", "js", EmittedFile.make({ path: "runtime/index.js", bytes: 200 }));
 		c.recordPassTiming("npm", "js", 50);
-		c.recordEmitted("npm", "dts", { path: "index.d.ts", bytes: 2400 });
+		c.recordEmitted("npm", "dts", EmittedFile.make({ path: "index.d.ts", bytes: 2400 }));
 		c.recordPassTiming("npm", "dts", 205);
 
 		const [report] = c.snapshot("@x/p");
@@ -41,7 +42,7 @@ describe("BuildCollector", () => {
 
 	it("auto-registers a group on first record if not registered", () => {
 		const c = new BuildCollector();
-		c.recordEmitted("dev", "js", { path: "index.js", bytes: 1 });
+		c.recordEmitted("dev", "js", EmittedFile.make({ path: "index.js", bytes: 1 }));
 		const [report] = c.snapshot("@x/p");
 		assert.strictEqual(report?.targetGroups[0]?.id, "dev");
 	});
@@ -68,7 +69,7 @@ describe("BuildCollector", () => {
 	it("snapshot does not leak mutable internal state", () => {
 		const c = new BuildCollector();
 		c.registerGroup("npm", ["index"]);
-		c.recordEmitted("npm", "js", { path: "index.js", bytes: 10 });
+		c.recordEmitted("npm", "js", EmittedFile.make({ path: "index.js", bytes: 10 }));
 		c.recordWarning("npm", { source: "tsdown", level: "warn", text: "first" });
 
 		const [first] = c.snapshot("@x/p");
@@ -142,9 +143,9 @@ describe("BuildCollector", () => {
 
 	it("counts a re-emitted output path once (first pass wins)", () => {
 		const c = new BuildCollector();
-		c.recordEmitted("npm", "js", { path: "index.cjs", bytes: 100 });
-		c.recordEmitted("npm", "dts", { path: "index.cjs", bytes: 100 }); // dual-cjs: dts pass re-emits the same .cjs
-		c.recordEmitted("npm", "dts", { path: "index.d.ts", bytes: 50 });
+		c.recordEmitted("npm", "js", EmittedFile.make({ path: "index.cjs", bytes: 100 }));
+		c.recordEmitted("npm", "dts", EmittedFile.make({ path: "index.cjs", bytes: 100 })); // dual-cjs: dts pass re-emits the same .cjs
+		c.recordEmitted("npm", "dts", EmittedFile.make({ path: "index.d.ts", bytes: 50 }));
 		const [report] = c.snapshot("@x/p");
 		const group = report?.targetGroups[0];
 		const total = group?.passes.reduce((sum, p) => sum + p.files.length, 0);

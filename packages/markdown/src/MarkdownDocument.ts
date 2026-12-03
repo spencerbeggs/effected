@@ -17,8 +17,8 @@ import { contentStart, preprocessLines } from "./internal/preprocess.js";
 import { normalizeLabelText } from "./internal/references.js";
 import { rootHeadingBounds } from "./internal/sectionBounds.js";
 import { dedupeSlugs, slugify } from "./internal/slug.js";
-import type { MarkdownParseError, MarkdownParseOptions } from "./Markdown.js";
-import { parsePassResult } from "./Markdown.js";
+import type { MarkdownParseError } from "./Markdown.js";
+import { MarkdownParseOptions, parsePassResult } from "./Markdown.js";
 import { MarkdownDiagnostic } from "./MarkdownDiagnostic.js";
 import { MarkdownRange } from "./MarkdownEdit.js";
 import type {
@@ -543,11 +543,14 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 		const cached = unresolvedFootnotes.get(this);
 		if (cached !== undefined) return cached;
 		const head = this.root.children[0];
-		const pass = parsePassResult(this.source, {
-			dialect: "gfm",
-			frontmatter: head?.type === "frontmatter",
-			...(contentStartOf(this) === 1 ? { bom: "skip" as const } : {}),
-		});
+		const pass = parsePassResult(
+			this.source,
+			MarkdownParseOptions.make({
+				dialect: "gfm",
+				frontmatter: head?.type === "frontmatter",
+				...(contentStartOf(this) === 1 ? { bom: "skip" as const } : {}),
+			}),
+		);
 		if (Result.isFailure(pass)) {
 			throw new Error(`unresolvedFootnoteReferences: the source cannot be parsed: ${pass.failure.message}`);
 		}

@@ -3,6 +3,7 @@ import { PortableTsconfig as PortableTsconfigFilter, TsconfigLoader } from "@eff
 import type { FileSystem } from "effect";
 import { Effect, Path } from "effect";
 import { existsLikeNode } from "../internal/exists.js";
+import { TsconfigResolveError } from "../TsconfigResolveError.js";
 
 /**
  * JSON schema URL for tsconfig.json files.
@@ -66,33 +67,26 @@ export interface PortableTsconfig {
 export const resolvePortableTsconfig: (
 	cwd: string,
 	fallbackConfigPath?: string,
-) => Effect.Effect<PortableTsconfig, Error, FileSystem.FileSystem | Path.Path> = Effect.fnUntraced(function* (
-	cwd: string,
-	fallbackConfigPath?: string,
-) {
-	const path = yield* Path.Path;
-	const ownConfig = path.join(cwd, "tsconfig.json");
-	const configPath = (yield* existsLikeNode(ownConfig))
-		? ownConfig
-		: fallbackConfigPath !== undefined && (yield* existsLikeNode(fallbackConfigPath))
-			? fallbackConfigPath
-			: undefined;
-	if (configPath === undefined) {
-		// No tsconfig to resolve from — emit a minimal portable config with just the virtual-env flags.
-		return { $schema: TSCONFIG_SCHEMA_URL, compilerOptions: { composite: false, noEmit: true } };
-	}
-	return yield* TsconfigLoader.resolve(configPath).pipe(
-		// `includeTypes: true` keeps `types` on the portable shape: it names `@types/*` packages
-		// a downstream virtual TypeScript environment (shiki/Twoslash, API Extractor) must load,
-		// not a filesystem path. `typeRoots` stays dropped because its entries are machine-specific
-		// or relative to the config they came from, so they do not survive relocation.
-		Effect.map((resolved): PortableTsconfig => PortableTsconfigFilter.make(resolved, { includeTypes: true })),
-		Effect.mapError(
-			(error) =>
-				new Error(
-					`Cannot resolve portable tsconfig at ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
-					{ cause: error },
-				),
-		),
-	);
-});
+) => Effect.Effect<PortableTsconfig, TsconfigResolveError, FileSystem.FileSystem | Path.Path> = Effect.fnUntraced(
+	function* (cwd: string, fallbackConfigPath?: string) {
+		const path = yield* Path.Path;
+		const ownConfig = path.join(cwd, "tsconfig.json");
+		const configPath = (yield* existsLikeNode(ownConfig))
+			? ownConfig
+			: fallbackConfigPath !== undefined && (yield* existsLikeNode(fallbackConfigPath))
+				? fallbackConfigPath
+				: undefined;
+		if (configPath === undefined) {
+			// No tsconfig to resolve from — emit a minimal portable config with just the virtual-env flags.
+			return { $schema: TSCONFIG_SCHEMA_URL, compilerOptions: { composite: false, noEmit: true } };
+		}
+		return yield* TsconfigLoader.resolve(configPath).pipe(
+			// `includeTypes: true` keeps `types` on the portable shape: it names `@types/*` packages
+			// a downstream virtual TypeScript environment (shiki/Twoslash, API Extractor) must load,
+			// not a filesystem path. `typeRoots` stays dropped because its entries are machine-specific
+			// or relative to the config they came from, so they do not survive relocation.
+			Effect.map((resolved): PortableTsconfig => PortableTsconfigFilter.make(resolved, { includeTypes: true })),
+			Effect.mapError((error) => TsconfigResolveError.from(configPath, error)),
+		);
+	},
+);

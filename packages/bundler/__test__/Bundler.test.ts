@@ -20,6 +20,7 @@ import type { RunMetaPassOptions } from "../src/meta/run-pass.js";
 import type { BuildTargetGroupsOptions } from "../src/passes/build-target-groups.js";
 import { buildTargetGroups } from "../src/passes/build-target-groups.js";
 import type { BuildReport } from "../src/report/schema.js";
+import { EmittedFile } from "../src/report/schema.js";
 
 const decodeConfig = Schema.decodeUnknownSync(PackageBuildConfig);
 
@@ -728,7 +729,7 @@ describe("Bundler.build reporting", () => {
 	const recording = (o: BuildTargetGroupsOptions): void => {
 		const id = o.groups[0]?.id ?? "npm";
 		o.collector?.registerGroup(id, ["index"]);
-		o.collector?.recordEmitted(id, "js", { path: "index.js", bytes: 60 });
+		o.collector?.recordEmitted(id, "js", EmittedFile.make({ path: "index.js", bytes: 60 }));
 		o.collector?.recordPassTiming(id, "js", 10);
 	};
 

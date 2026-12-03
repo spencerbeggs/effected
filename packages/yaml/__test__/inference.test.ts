@@ -187,6 +187,7 @@ describe("YamlLint.resolveStrict", () => {
 		// The evidence builder must branch on the `_tag` discriminator, not
 		// `instanceof` — instanceof would drop this into the floor branch and
 		// feed a string `value` to StyleFloorTally.
+		// @effect-diagnostics-next-line schemaClassObjectLiteral:off
 		const plainVote: StyleVote = {
 			_tag: "StyleVote",
 			dimension: "style",

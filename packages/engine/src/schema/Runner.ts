@@ -44,11 +44,12 @@ import { Effect, FileSystem, Option, Order, Path, Predicate, Result, Schema } fr
 import type { LoadedConfig } from "./ConfigLoader.js";
 import { ConfigLoader } from "./ConfigLoader.js";
 import { decodeJson, flattenSchemaError } from "./internal/decode.js";
-import type { CatalogConflict, InvalidSlice, RunOverride, SchemaOutcome } from "./RunReport.js";
+import type { CatalogConflict, RunOverride, SchemaOutcome } from "./RunReport.js";
 import {
 	CatalogReport,
 	CatalogSliceReport,
 	DocumentDiff,
+	InvalidSlice,
 	MergedCatalogReport,
 	RunReport,
 	SchemaReport,
@@ -445,9 +446,9 @@ const syncCatalog = Effect.fn("Runner.syncCatalog")(function* (
 		const info = yield* Effect.result(fs.stat(file));
 		if (Result.isFailure(info)) {
 			if (info.failure.reason._tag !== "NotFound") {
-				invalid.push({ path: file, reason: `unreadable: ${info.failure.reason._tag}` });
+				invalid.push(InvalidSlice.make({ path: file, reason: `unreadable: ${info.failure.reason._tag}` }));
 			} else if (Result.isSuccess(yield* Effect.result(fs.readLink(file)))) {
-				invalid.push({ path: file, reason: "unreadable: a dangling symlink" });
+				invalid.push(InvalidSlice.make({ path: file, reason: "unreadable: a dangling symlink" }));
 			}
 			continue;
 		}
@@ -457,13 +458,13 @@ const syncCatalog = Effect.fn("Runner.syncCatalog")(function* (
 		const text = yield* Effect.result(fs.readFileString(file));
 		if (Result.isFailure(text)) {
 			if (text.failure.reason._tag !== "NotFound") {
-				invalid.push({ path: file, reason: `unreadable: ${text.failure.reason._tag}` });
+				invalid.push(InvalidSlice.make({ path: file, reason: `unreadable: ${text.failure.reason._tag}` }));
 			}
 			continue;
 		}
 		const decoded = decodeSlice(text.success);
 		if (Result.isFailure(decoded)) {
-			invalid.push({ path: file, reason: decoded.failure });
+			invalid.push(InvalidSlice.make({ path: file, reason: decoded.failure }));
 		} else {
 			sources.push({ slice: file, entries: decoded.success });
 		}

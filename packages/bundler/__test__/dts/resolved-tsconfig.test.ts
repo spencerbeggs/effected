@@ -10,6 +10,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { FileSystem, Path } from "effect";
 import { Effect } from "effect";
 import { buildResolvedTsconfig, writeDtsEmitTsconfig, writeResolvedTsconfig } from "../../src/dts/resolved-tsconfig.js";
+import { TsconfigResolveError } from "../../src/TsconfigResolveError.js";
 
 // The resolver follows real `extends` chains and the writers land in the host tmpdir (spelled by realpath),
 // so every call runs on the host disk.
@@ -103,7 +104,8 @@ describe("buildResolvedTsconfig", () => {
 		const dir = await mkdtemp(join(tmpdir(), "rtc-broken-"));
 		await writeFile(join(dir, "tsconfig.json"), "{ this is not valid json");
 		const err = await build({ cwd: dir }).catch((e: unknown) => e);
-		assert.instanceOf(err, Error);
+		assert.instanceOf(err, TsconfigResolveError);
+		assert.strictEqual((err as TsconfigResolveError).path, join(dir, "tsconfig.json"));
 		assert.match((err as Error).message, /Cannot resolve tsconfig at/);
 	});
 
@@ -111,7 +113,8 @@ describe("buildResolvedTsconfig", () => {
 		const dir = await mkdtemp(join(tmpdir(), "rtc-badextends-"));
 		await writeFile(join(dir, "tsconfig.json"), JSON.stringify({ extends: "./nope-does-not-exist.json" }));
 		const err = await build({ cwd: dir }).catch((e: unknown) => e);
-		assert.instanceOf(err, Error);
+		assert.instanceOf(err, TsconfigResolveError);
+		assert.strictEqual((err as TsconfigResolveError).path, join(dir, "tsconfig.json"));
 		assert.match((err as Error).message, /Cannot resolve tsconfig at/);
 	});
 

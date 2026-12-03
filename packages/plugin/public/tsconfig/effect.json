@@ -1,0 +1,40 @@
+{
+	"//": "The kit's rule profile for the Effect language service (@effect/tsgo). Add it AFTER the base preset through array extends: [\"@effected/plugin/tsconfig/ecma.json\", \"@effected/plugin/tsconfig/effect.json\"]. It is a separate file because compilerOptions.plugins REPLACES on extends: a config that lists plugins of its own must copy this entry. Stock tsc ignores the block, so it costs nothing without @effect/tsgo installed. overrides REPLACES upstream's default list, so the src floatingEffect entry is restated here. An override include resolves from the directory of the file that declares it, which for a preset is never the project, so every pattern here is rooted (/**/...): a relative one would match nothing. Whether a rooted pattern matches a Windows drive path is untested.",
+	"$schema": "https://json.schemastore.org/tsconfig.json",
+	"compilerOptions": {
+		"plugins": [
+			{
+				"diagnosticSeverity": {
+					"experimentalApiUsage": "off",
+					"unstableApiUsage": "off"
+				},
+				"ignoreEffectWarningsInTscExitCode": true,
+				"includeSuggestionsInTsc": false,
+				"name": "@effect/language-service",
+				"overrides": [
+					{
+						"include": ["/**/src/**/*.ts", "/**/src/**/*.tsx"],
+						"options": {
+							"diagnosticSeverity": {
+								"floatingEffect": "error"
+							}
+						}
+					},
+					{
+						"include": ["/**/__test__/**/*.ts", "/**/__test__/**/*.tsx", "/**/*.test.ts", "/**/*.test.tsx"],
+						"options": {
+							"diagnosticSeverity": {
+								"floatingEffect": "off",
+								"globalErrorInEffectFailure": "off",
+								"missingEffectContext": "off",
+								"missingEffectError": "off",
+								"missingLayerContext": "off",
+								"multipleEffectProvide": "off"
+							}
+						}
+					}
+				]
+			}
+		]
+	}
+}

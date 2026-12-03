@@ -4,7 +4,7 @@ A workspace on the kit has no dev build. Workspace links resolve through `export
 
 ## Install the tool
 
-`@effected/plugin` is a root devDependency through `catalog:effected`. It brings `effected` and `effected-mcp`, and peers `typescript` at `7.1.0-beta || 7.1.1-rc || >=7.1.0 <8`. In a monorepo it belongs at the root, not in each package. The tsconfig presets ship with it: a package extends `@effected/plugin/tsconfig/ecma.json`.
+`@effected/plugin` is a root devDependency through `catalog:effected`. It brings `effected` and `effected-mcp`, and peers `typescript` at `7.1.0-beta || 7.1.1-rc || >=7.1.0 <8`. In a monorepo it belongs at the root, not in each package. The tsconfig presets ship with it: a package extends `@effected/plugin/tsconfig/ecma.json`. It extends `@effected/plugin/tsconfig/effect.json` after it, the rule profile for the Effect language service, which `types:check` runs as `effect-tsgo tsc`; [the language service page](../../../effect/references/language-service.md) has the setup.
 
 ## Scripts and turbo tasks
 
@@ -12,7 +12,7 @@ A workspace on the kit has no dev build. Workspace links resolve through `export
 // package.json of each built package
 "scripts": {
   "build": "effected package build",
-  "types:check": "tsc --noEmit"
+  "types:check": "effect-tsgo tsc --noEmit"
 }
 ```
 

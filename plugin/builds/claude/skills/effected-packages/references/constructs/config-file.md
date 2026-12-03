@@ -41,6 +41,7 @@
 | `ConfigSourceRef` | Variable | A reference to one configuration source that contributed to a load. | path and resolver name that contributed a config value |
 | `ConfigUpdateError` | TypeAlias | The failure modes of `ConfigFileShape.update`, which loads and then saves. `CE` is the codec's error channel, as on `ConfigLoadError`. | |
 | `ConfigValidationError` | Class | Indicates that parsed config content did not satisfy the schema, or that a caller-supplied `validate` rejected it. | handle a config document failing schema validation or a custom check |
+| `ConfigVersionError` | Class | The default `version access` could not read a version: the parsed config is not an object, or it has no numeric top-level `version`. | cause of a read-version migration failure: parsed config not an object or no numeric version field |
 | `ConfigWriteError` | TypeAlias | The failure modes of encoding and writing one known path. | |
 | `EncryptedCodec` | Function | Wrap any `(ConfigCodec:interface)` with AES-GCM encryption. | wrap a config codec with aes-gcm encryption at rest |
 | `EncryptedCodecKey` | Variable + TypeAlias | Convenience constructors for `(EncryptedCodecKey:type)`. | supply a crypto key or derive one from a passphrase for encrypted config |

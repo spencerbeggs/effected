@@ -14,7 +14,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Result, Stream } from "effect";
-import { Markdown } from "../src/Markdown.js";
+import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
 import { Blockquote, Paragraph, Point, Position, Root, Text } from "../src/MarkdownNode.js";
 import { MarkdownVisitor, MarkdownVisitorEvent } from "../src/MarkdownVisitor.js";
 import { Mdast, MdastDecodeError } from "../src/Mdast.js";
@@ -94,7 +94,7 @@ describe("MarkdownVisitor", () => {
 				"[^f]: note",
 				"",
 			].join("\n");
-			const root = parse(source, { dialect: "gfm", frontmatter: true });
+			const root = parse(source, MarkdownParseOptions.make({ dialect: "gfm", frontmatter: true }));
 			const events = yield* collect(root);
 
 			// Balanced: every Enter has a matching LIFO Exit, and no Error events.

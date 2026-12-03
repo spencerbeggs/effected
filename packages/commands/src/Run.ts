@@ -737,7 +737,8 @@ export class Run {
 				// checks an `isReferenced` flag and does NOT kill an unref'd child, so
 				// unref must run BEFORE this scope closes. Reversed, the child dies
 				// with the scope and nothing outlives the process.
-				yield* handle.unref;
+				// `unref` answers with the effect that would re-reference the child. Nothing here wants it.
+				yield* Effect.asVoid(handle.unref);
 				return handle.pid;
 			}),
 		).pipe(Effect.catch((error) => Effect.fail(CommandFailedError.spawn(command, error))));

@@ -693,6 +693,7 @@ describe("settings that came with the build chain", () => {
 		assert.sameMembers(out.publicHoistPattern as string[], [
 			"@effected/plugin",
 			"typescript",
+			"@effect/tsgo",
 			"@types/node",
 			"@types/react",
 			"@types/react-dom",
