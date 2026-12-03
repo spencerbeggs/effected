@@ -1,5 +1,21 @@
 # @effected/lockfiles
 
+## 0.29.0
+
+### Breaking Changes
+
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.1.0 | 0.2.0 |
+| @effected/glob | dependency | updated | 0.23.2 | 0.24.0 |
+| @effected/npm | dependency | updated | 0.35.1 | 0.36.0 |
+| @effected/pnpm | dependency | updated | 0.2.0 | 0.3.0 |
+| @effected/semver | dependency | updated | 0.24.0 | 0.25.0 |
+
 ## 0.28.0
 
 ### Breaking Changes

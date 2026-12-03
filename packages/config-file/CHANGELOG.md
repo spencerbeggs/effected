@@ -1,5 +1,32 @@
 # @effected/config-file
 
+## 0.36.0
+
+### Breaking Changes
+
+- A failed atomic read or write now keeps `@effected/files`' typed error as the package's own error `cause`: `ConfigFileWriteError`, `PackageJsonWriteError`, `SchemaFileWriteError`, `SectionFileError`, `PersistLocalError` and `ScaffoldWriteError` carry an `AtomicFileWriteError` (or, for `SectionFileError` on a read, an `AtomicFileReadError`) rather than its unwrapped `PlatformError`. Read the platform reason at `cause.cause.reason` instead of `cause.reason`, and the failed step at `cause.operation`. A parent directory the package creates itself still fails with the bare `PlatformError` as `cause`.
+
+#### The default `VersionAccess` fails with `ConfigVersionError`
+
+- The default `VersionAccess` used to fail with the global `Error` when a document was not an object or had no version. It now fails with the new exported `ConfigVersionError`, a tagged error whose `reason` is `"not-an-object"` or `"missing-version"`. Messages are unchanged.
+
+- The visible effect is on `ConfigMigrationError`: when its phase is `read-version`, its `cause` is now a `ConfigVersionError`. The `VersionAccess` interface is unchanged, so a custom implementation is unaffected.
+
+- **Migration:** code that checked `cause instanceof Error` for this case still passes, but code that matched on the cause's identity should test for `ConfigVersionError` and branch on `reason`.
+
+* Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.8.1 | 0.9.0 |
+| @effected/glob | dependency | updated | 0.23.2 | 0.24.0 |
+| @effected/jsonc | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/toml | dependency | updated | 0.22.0 | 0.23.0 |
+| @effected/walker | dependency | updated | 0.33.0 | 0.34.0 |
+| @effected/yaml | dependency | updated | 0.31.0 | 0.32.0 |
+
 ## 0.35.0
 
 ### Breaking Changes

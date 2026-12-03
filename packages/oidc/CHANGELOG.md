@@ -1,5 +1,17 @@
 # @effected/oidc
 
+## 0.6.0
+
+### Breaking Changes
+
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jwt | dependency | updated | 0.11.1 | 0.12.0 |
+
 ## 0.5.1
 
 ### Dependencies

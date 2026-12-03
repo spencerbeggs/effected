@@ -1,5 +1,19 @@
 # @effected/markdown-lint
 
+## 0.4.0
+
+### Breaking Changes
+
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jsonc | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/markdown | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/yaml | dependency | updated | 0.31.0 | 0.32.0 |
+
 ## 0.3.5
 
 ### Dependencies

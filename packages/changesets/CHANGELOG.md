@@ -1,5 +1,24 @@
 # @effected/changesets
 
+## 0.14.0
+
+### Breaking Changes
+
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.23.2 | 0.24.0 |
+| @effected/markdown | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/markdown-lint | dependency | updated | 0.3.5 | 0.4.0 |
+| @effected/npm | dependency | updated | 0.35.1 | 0.36.0 |
+| @effected/pnpm | dependency | updated | 0.2.0 | 0.3.0 |
+| @effected/semver | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/workspaces | dependency | updated | 0.49.9 | 0.50.0 |
+| @effected/yaml | dependency | updated | 0.31.0 | 0.32.0 |
+
 ## 0.13.0
 
 ### Breaking Changes

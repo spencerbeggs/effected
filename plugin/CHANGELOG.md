@@ -1,5 +1,29 @@
 # @effected/ai-plugins
 
+## 0.56.0
+
+### Features
+
+- The skills teach Effect 4.2. The `upgrade` ledger opens a new round with 14 entries for the 4.2 advance: the kit-wide `effect` `~4.2.0` requirement, `ChildProcessSpawner` handles needing `exitStatus`, `FileSystem.glob` taking a `PathFilter.Input`, `DirectoryNotEmpty` and the memfs removal change, the memfs recorder's glob paths, the `McpServer` result shapes, the stdio server changes, the `String` data-first overloads, core's `Yaml` and `Toml` parsers, the HTTP client and router changes, new required members on hand-built values, runtime fixes, new surfaces worth adopting, and the catalog plugin's 4.2 family.
+
+- The `effect` skill's module index lists `PathFilter`, `IgnoreFile`, `Supervisor`, `effect/testing` and `effect/ui`, and its `FileSystem` row describes the new `glob` input. The MCP pages say what core's stdio decoder now answers on its own (every malformed line but one over the size cap, which the `McpStdio` guard still answers correctly) and that a top-level string success is served as plain text with no `outputSchema` on every revision. The memfs page lists the full errno-to-tag map and the new `remove` behaviour. Every source citation is re-anchored to the new source.
+
+* The `effect` skill gains a `language-service` page: running `types:check` as `effect-tsgo tsc --noEmit` on the kit's catalog (and checking the compiler pair against it), the kit's rule profile, silencing a finding, and pointing Claude Code's language server at `effect-tsgo tsc --lsp --stdio` (#1484).
+* The `effected-tool` workspace-wiring page's `types:check` script is now `effect-tsgo tsc --noEmit`.
+* The `effected-packages` plugin reference names `@effect/tsgo` as a required peer of `@effected/plugin`.
+* The `upgrade` ledger gains entry 0019, which tells a consumer to extend the rule profile, switch its typecheck to `effect-tsgo`, and pass kit options as `XOptions.make({...})`.
+
+- The `effected-tool` TSDoc pages say what the build emits for `@internal` and how `stripInternal` strips it (#1532).
+- The git and testing pages show strict untrusted mode refusing fixture remotes and the network-remote fixture that serves it (#1516, #1515), and that a scripted spawner must return git's real stderr.
+- The upgrade ledger's entries take an `exclude` list for `detect`, and its first step says how to find `--base` when the catalog already moved; the developer, reviewer and action agents can read changesets and vendored repos through savvy-mcp (#1519).
+- The reviewer reports simplifications as findings when edits are forbidden (#1509).
+- The testing skill covers stream doubles `Console` cannot write to, faulting a handle's `sync`, `Arbitrary.all` for tuples, and a failed pre-build's `0 tests collected`; the construct index takes a row's purpose from its value declaration.
+
+### Maintenance
+
+- Closes the `upgrade` skill's ledger round released in 0.55.3, so the shipped ledger starts from that release. A repository older than the new baseline still gets every entry it crossed, fetched from the 0.55.3 release tag.
+- The baseline floor rises to the versions the round brought consumers to (`effect` 4.1.7) and now also names `@effect/platform-node`, `@effected/app`, `@effected/kit`, `@effected/lsp`, `@effected/markdown-lint`, `@effected/pnpm`, `@effected/toml`, `@effected/tsconfig-json` and `@effected/xdg`.
+
 ## 0.55.3
 
 ### Bug Fixes

@@ -1,5 +1,28 @@
 # @effected/workspaces
 
+## 0.50.0
+
+### Breaking Changes
+
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.1.0 | 0.2.0 |
+| @effected/commands | dependency | updated | 0.22.0 | 0.23.0 |
+| @effected/git | dependency | updated | 0.39.0 | 0.40.0 |
+| @effected/glob | dependency | updated | 0.23.2 | 0.24.0 |
+| @effected/jsonc | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/lockfiles | dependency | updated | 0.28.0 | 0.29.0 |
+| @effected/npm | dependency | updated | 0.35.1 | 0.36.0 |
+| @effected/package-json | dependency | updated | 0.33.3 | 0.34.0 |
+| @effected/pnpm | dependency | updated | 0.2.0 | 0.3.0 |
+| @effected/semver | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.33.0 | 0.34.0 |
+| @effected/yaml | dependency | updated | 0.31.0 | 0.32.0 |
+
 ## 0.49.9
 
 ### Dependencies

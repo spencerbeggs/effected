@@ -1,5 +1,29 @@
 # @effected/github
 
+## 0.36.0
+
+### Breaking Changes
+
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+
+### Features
+
+- `GitHubRepository.visibility` reads a repository's visibility as `"public"`, `"private"` or `"internal"` (`RepositoryVisibility`), failing closed: a missing repository is `notFound`, a refused read `unauthorized`, and an unrecognised value a decode failure rather than a guess (#1531).
+
+### Bug Fixes
+
+- `Rest.Data<R>` now resolves to `void` for a route GitHub describes with no response body, such as a `204` delete, where it was `never`. `client.request("DELETE ...")` is typed `Effect<void, GitHubError>` rather than `Effect<never, GitHubError>`. There is no runtime change. Code that relied on such a call typing as never-returning now sees `void`.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.7.0 | 0.8.0 |
+| @effected/github-references | dependency | updated | 0.15.0 | 0.16.0 |
+| @effected/jwt | dependency | updated | 0.11.1 | 0.12.0 |
+| @effected/oidc | dependency | updated | 0.5.1 | 0.6.0 |
+| @effected/semver | dependency | updated | 0.24.0 | 0.25.0 |
+
 ## 0.35.0
 
 ### Breaking Changes
