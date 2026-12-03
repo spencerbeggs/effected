@@ -74,7 +74,7 @@ describe("RuntimeEnv", () => {
 		const json = Schema.encodeSync(codec)(value);
 		assert.strictEqual(
 			json,
-			'{"agent":"claude","ci":null,"terminal":{"name":"iTerm.app","version":"3.5.0"},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null}}',
+			'{"agent":"claude","ci":null,"terminal":{"name":"iTerm.app","version":"3.5.0"},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null}',
 		);
 		assert.deepStrictEqual(Schema.decodeSync(codec)(json), value);
 	});
@@ -91,7 +91,7 @@ describe("RuntimeEnv", () => {
 		// It re-encodes as itself plus the fields added since, each in its absent form.
 		assert.strictEqual(
 			Schema.encodeSync(Schema.fromJsonString(RuntimeEnv))(decoded),
-			`${FROZEN_0_1_0.slice(0, -1)},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null}}`,
+			`${FROZEN_0_1_0.slice(0, -1)},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null}`,
 		);
 	});
 
@@ -106,7 +106,7 @@ describe("RuntimeEnv", () => {
 		assert.deepStrictEqual(decoded.terminal, Option.none());
 		assert.strictEqual(
 			Schema.encodeSync(Schema.fromJsonString(RuntimeEnv))(decoded),
-			`${FROZEN_0_1_0_CI.slice(0, -1)},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null}}`,
+			`${FROZEN_0_1_0_CI.slice(0, -1)},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null}`,
 		);
 	});
 
@@ -114,7 +114,10 @@ describe("RuntimeEnv", () => {
 		const codec = Schema.fromJsonString(RuntimeEnv);
 		const empty = Schema.decodeSync(codec)("{}");
 		assert.deepStrictEqual([empty.agent, empty.ci, empty.terminal], [Option.none(), Option.none(), Option.none()]);
-		assert.deepStrictEqual([empty.session, empty.ciRun], [Option.none(), Option.none()]);
+		assert.deepStrictEqual(
+			[empty.session, empty.ciRun, empty.agentSession],
+			[Option.none(), Option.none(), Option.none()],
+		);
 		assert.deepStrictEqual(empty.termProgram, { name: Option.none(), version: Option.none() });
 		const partial = Schema.decodeSync(codec)('{"agent":"claude"}');
 		assert.deepStrictEqual(partial.agent, Option.some("claude"));
@@ -131,7 +134,7 @@ describe("RuntimeEnv", () => {
 			assert.deepStrictEqual(decoded.ci, Option.some(ci));
 			assert.strictEqual(
 				Schema.encodeSync(codec)(decoded),
-				`{"agent":null,"ci":"${ci}","terminal":null,"session":null,"ciRun":null,"termProgram":{"name":null,"version":null}}`,
+				`{"agent":null,"ci":"${ci}","terminal":null,"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null}`,
 			);
 		}
 		for (const bad of ["JENKINS", "", "GITHUB-ACTIONS", "true", "github", "circle", "google-cloudrun"]) {
@@ -161,7 +164,7 @@ describe("RuntimeEnv", () => {
 		const value = RuntimeEnv.make({ agent: Option.none(), ci: Option.none(), terminal: Option.none() });
 		assert.strictEqual(
 			Schema.encodeSync(codec)(value),
-			'{"agent":null,"ci":null,"terminal":null,"session":null,"ciRun":null,"termProgram":{"name":null,"version":null}}',
+			'{"agent":null,"ci":null,"terminal":null,"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null}',
 		);
 		assert.deepStrictEqual(Schema.decodeSync(codec)('{"agent":null,"ci":null,"terminal":null}'), value);
 	});
@@ -325,9 +328,9 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 		TMUX: "/tmp/tmux-501/default,1,0",
 	});
 
-	it("the frozen kit-ports literal decodes and encodes back identically", () => {
+	it("the frozen kit-ports literal decodes, and encodes back as itself plus the fields added since", () => {
 		const decoded = Schema.decodeSync(codec)(FROZEN_KIT_PORTS);
-		assert.strictEqual(Schema.encodeSync(codec)(decoded), FROZEN_KIT_PORTS);
+		assert.strictEqual(Schema.encodeSync(codec)(decoded), `${FROZEN_KIT_PORTS.slice(0, -1)},"agentSession":null}`);
 		assert.deepStrictEqual(decoded, full);
 	});
 
@@ -335,6 +338,7 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 		const made = RuntimeEnv.make({ agent: Option.none(), ci: Option.none(), terminal: Option.none() });
 		assert.deepStrictEqual(made.session, Option.none());
 		assert.deepStrictEqual(made.ciRun, Option.none());
+		assert.deepStrictEqual(made.agentSession, Option.none());
 		assert.deepStrictEqual(made.termProgram, { name: Option.none(), version: Option.none() });
 	});
 
@@ -419,4 +423,106 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 		// Control: the normalized terminal name does not carry an unknown program.
 		assert.deepStrictEqual(env.terminal, Option.none());
 	});
+});
+
+// The wire form after the agent-session revision (agentSession added after the kit-ports fields), every field
+// populated, exactly as the encoder emits it. Like the others, never regenerate it.
+const FROZEN_AGENT_SESSION =
+	'{"agent":"copilot","ci":null,"terminal":null,"session":null,"ciRun":null,' +
+	'"termProgram":{"name":null,"version":null},' +
+	'"agentSession":{"source":"copilot","variable":"COPILOT_AGENT_SESSION_ID","id":"02ee8a53-a5c6-4cb4-bd2b-b8ace08343a3"}}';
+
+// The ids below are the shapes measured in each host's shell: Claude Code 2.1.336 and Copilot CLI 1.0.117 both
+// export a UUID, the conversation's session id.
+const CLAUDE_ID = "680f08ad-2739-46af-ac45-24f1d09f215d";
+const COPILOT_ID = "02ee8a53-a5c6-4cb4-bd2b-b8ace08343a3";
+
+describe("RuntimeEnv: agentSession", () => {
+	const codec = Schema.fromJsonString(RuntimeEnv);
+
+	it("Claude Code: CLAUDE_CODE_SESSION_ID, as the shell of Claude Code 2.1.336 carries it", () => {
+		const env = RuntimeEnv.fromRecord({
+			AI_AGENT: "claude-code_2-1-336_agent",
+			CLAUDECODE: "1",
+			CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
+		});
+		assert.deepStrictEqual(env.agent, Option.some("claude"));
+		assert.deepStrictEqual(
+			env.agentSession,
+			Option.some({ source: "claude" as const, variable: "CLAUDE_CODE_SESSION_ID", id: CLAUDE_ID }),
+		);
+	});
+
+	it("Copilot CLI: COPILOT_AGENT_SESSION_ID, as the shell of Copilot CLI 1.0.117 carries it", () => {
+		const env = RuntimeEnv.fromRecord({ COPILOT_CLI: "1", COPILOT_AGENT_SESSION_ID: COPILOT_ID });
+		assert.deepStrictEqual(env.agent, Option.some("copilot"));
+		assert.deepStrictEqual(
+			env.agentSession,
+			Option.some({ source: "copilot" as const, variable: "COPILOT_AGENT_SESSION_ID", id: COPILOT_ID }),
+		);
+	});
+
+	it("reads only the detected agent's own variable, so an inherited host variable never pairs with another agent", () => {
+		// A Copilot shell started from a Claude Code shell holds both ids: the session follows the detected agent.
+		const nested = { COPILOT_CLI: "1", COPILOT_AGENT_SESSION_ID: COPILOT_ID, CLAUDE_CODE_SESSION_ID: CLAUDE_ID };
+		assert.deepStrictEqual(
+			Option.map(RuntimeEnv.fromRecord(nested).agentSession, (s) => s.id),
+			Option.some(COPILOT_ID),
+		);
+		assert.deepStrictEqual(
+			Option.map(RuntimeEnv.fromRecord({ ...nested, AI_AGENT: "claude-code_2-1-336_agent" }).agentSession, (s) => s.id),
+			Option.some(CLAUDE_ID),
+		);
+		// A session variable with no agent detected, or under an agent with no session row, reads as no session.
+		assert.deepStrictEqual(RuntimeEnv.fromRecord({ CLAUDE_CODE_SESSION_ID: CLAUDE_ID }).agentSession, Option.none());
+		assert.deepStrictEqual(
+			RuntimeEnv.fromRecord({ CODEX_THREAD_ID: "t", CLAUDE_CODE_SESSION_ID: CLAUDE_ID }).agentSession,
+			Option.none(),
+		);
+	});
+
+	it("is None when the agent's host exported no id, or an empty one", () => {
+		assert.deepStrictEqual(RuntimeEnv.fromRecord({ CLAUDECODE: "1" }).agentSession, Option.none());
+		assert.deepStrictEqual(
+			RuntimeEnv.fromRecord({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "" }).agentSession,
+			Option.none(),
+		);
+	});
+
+	it.effect("layer reads the session variable through Config, agreeing with fromRecord", () => {
+		const record = { COPILOT_CLI: "1", COPILOT_AGENT_SESSION_ID: COPILOT_ID };
+		return Effect.gen(function* () {
+			assert.deepStrictEqual(yield* CurrentRuntimeEnv, RuntimeEnv.fromRecord(record));
+			assert.isTrue(Option.isSome((yield* CurrentRuntimeEnv).agentSession));
+		}).pipe(Effect.provide(CurrentRuntimeEnv.layer), withEnv(record));
+	});
+
+	it("the frozen agent-session literal decodes and encodes back identically", () => {
+		const decoded = Schema.decodeSync(codec)(FROZEN_AGENT_SESSION);
+		assert.strictEqual(Schema.encodeSync(codec)(decoded), FROZEN_AGENT_SESSION);
+		assert.deepStrictEqual(decoded, RuntimeEnv.fromRecord({ COPILOT_CLI: "1", COPILOT_AGENT_SESSION_ID: COPILOT_ID }));
+	});
+
+	it("an unknown agent session source is rejected on decode", () =>
+		assert.throws(() =>
+			Schema.decodeSync(codec)('{"agentSession":{"source":"codex","variable":"CODEX_THREAD_ID","id":"t"}}'),
+		));
+
+	it.effect("layerTest sets agentSession without reading Config", () =>
+		Effect.gen(function* () {
+			const env = yield* CurrentRuntimeEnv;
+			assert.deepStrictEqual(
+				env.agentSession,
+				Option.some({ source: "claude" as const, variable: "CLAUDE_CODE_SESSION_ID", id: CLAUDE_ID }),
+			);
+		}).pipe(
+			Effect.provide(
+				CurrentRuntimeEnv.layerTest({
+					agent: Option.some("claude"),
+					agentSession: Option.some({ source: "claude", variable: "CLAUDE_CODE_SESSION_ID", id: CLAUDE_ID }),
+				}),
+			),
+			withEnv({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "ignored" }),
+		),
+	);
 });

@@ -32,6 +32,7 @@
 * Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
 * Updated The effected build commands: package build, action build and action init
 * Updated The effected schema commands: build, check and validate
+* Updated @effected/env
 
 ## 2026-12-02
 
