@@ -27,22 +27,30 @@ const TOKEN: Readonly<Record<Tone, TokenName>> = {
 	muted: "muted",
 };
 
-const groupLine = (line: LaidLine): LineOf => [
-	line.indent,
-	...(line.mark === undefined
-		? []
-		: line.mark === "blank"
-			? // A status mark is one column wide on a terminal that redraws.
-				[GAP]
-			: [Doc.status(Status.core, STATUS[line.mark]), " "]),
-	...line.pieces.flatMap((piece, index): LineOf => {
-		const text = Doc.text(piece.text, piece.tone !== undefined ? TOKEN[piece.tone] : undefined);
-		const cell = piece.link !== undefined ? Doc.link(piece.link, text, { suffix: false }) : text;
-		// Nothing follows a row's last cell, so its padding would only be trailing space.
-		const last = line.pieces.slice(index + 1).every((later) => later.text === "");
-		return last ? [cell] : [cell, " ".repeat(piece.pad)];
-	}),
-];
+/** A mark is one column wide on a terminal that redraws, and so is a place kept for one. */
+const NO_MARK = " ";
+
+const groupLine =
+	(spinner: string | undefined) =>
+	(line: LaidLine): LineOf => [
+		line.indent,
+		...(line.mark === undefined
+			? []
+			: line.mark === "blank"
+				? [GAP]
+				: spinner !== undefined && line.mark === "running"
+					? [Doc.text(spinner, "accent"), " "]
+					: spinner !== undefined && line.mark === "pending"
+						? [NO_MARK, " "]
+						: [Doc.status(Status.core, STATUS[line.mark]), " "]),
+		...line.pieces.flatMap((piece, index): LineOf => {
+			const text = Doc.text(piece.text, piece.tone !== undefined ? TOKEN[piece.tone] : undefined);
+			const cell = piece.link !== undefined ? Doc.link(piece.link, text, { suffix: false }) : text;
+			// Nothing follows a row's last cell, so its padding would only be trailing space.
+			const last = line.pieces.slice(index + 1).every((later) => later.text === "");
+			return last ? [cell] : [cell, " ".repeat(piece.pad)];
+		}),
+	];
 
 const issueLine = (issue: Issue, indent: string): LineOf => {
 	const token: TokenName = issue.level === "error" ? "error" : "warning";
@@ -76,6 +84,38 @@ const plainIssue = (issue: Issue): string =>
 const block = (lines: ReadonlyArray<LineOf>): ReadonlyArray<DocBlock> =>
 	lines.length > 0 ? [Doc.lines(lines as ReadonlyArray<InlineInput>, { wrap: false })] : [];
 
+/** What {@link renderRows} draws. */
+export interface RowsOptions {
+	/** One line per group, as a rebuild under `--watch` prints them. */
+	readonly compact: boolean;
+	/**
+	 * The frame of a spinner, while the run is going: a running row is marked with it and a pending row with nothing.
+	 * Left out, every row has its status mark, as the settled report draws it.
+	 */
+	readonly spinner?: string;
+}
+
+const topLines = (view: RunView, options: RowsOptions): ReadonlyArray<LineOf> => [
+	[
+		`${view.command} `,
+		view.subjectLink !== undefined
+			? Doc.link(view.subjectLink, Doc.text(oneLine(view.subject), "emphasis"), { suffix: false })
+			: Doc.text(oneLine(view.subject), "emphasis"),
+	],
+	...view.notices.map((notice): LineOf => [Doc.text(oneLine(notice), "warning")]),
+	...view.groups.flatMap((group) => layoutGroup(group, options.compact).map(groupLine(options.spinner))),
+];
+
+/**
+ * The header, the notices and every group's rows: the top of {@link renderDoc}'s report, and the live frame, which
+ * settles to exactly it.
+ *
+ * @param view - the run so far, or finished
+ * @param options - whether each group is one line, and the spinner's frame while the run is going
+ */
+export const renderRows = (view: RunView, options: RowsOptions): ReadonlyArray<DocBlock> =>
+	block(topLines(view, options));
+
 /**
  * The settled report for a terminal.
  *
@@ -92,18 +132,7 @@ export const renderDoc = (view: RunView, options: DocOptions): ReadonlyArray<Doc
 	const notices = view.notices.map((notice): LineOf => [Doc.text(oneLine(notice), "warning")]);
 	const drawRows = options.rows && level !== "quiet";
 
-	const top: ReadonlyArray<LineOf> = drawRows
-		? [
-				[
-					`${view.command} `,
-					view.subjectLink !== undefined
-						? Doc.link(view.subjectLink, Doc.text(oneLine(view.subject), "emphasis"), { suffix: false })
-						: Doc.text(oneLine(view.subject), "emphasis"),
-				],
-				...notices,
-				...view.groups.flatMap((group) => layoutGroup(group, options.compact).map(groupLine)),
-			]
-		: [];
+	const top = drawRows ? topLines(view, { compact: options.compact }) : [];
 
 	const verbose: ReadonlyArray<LineOf> =
 		level === "verbose"
@@ -187,6 +216,8 @@ export const renderDoc = (view: RunView, options: DocOptions): ReadonlyArray<Doc
 	const blank = block([[""]]);
 	const middle = [...block(verbose), ...diffs.flatMap((diff, index) => (index === 0 ? [diff] : [...blank, diff]))];
 	const body = middle.length > 0 ? [...middle, ...(diffs.length > 0 ? blank : []), ...block(rest)] : block(rest);
-	const parted = top.length > 0 && (middle.length > 0 || rest.length > 1);
+	// With the rows left out a live frame drew them, and the same blank line parts the report from it.
+	const below = top.length > 0 || (!options.rows && level !== "quiet");
+	const parted = below && (middle.length > 0 || rest.length > 1);
 	return [...block(top), ...(parted ? blank : []), ...body];
 };

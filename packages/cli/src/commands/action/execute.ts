@@ -2,10 +2,11 @@
 // arrive through `ActionCommandDeps`, so nothing here reads them.
 
 import { CliRuntime } from "@effected/cli-kit";
-import type { ActionRunDeps } from "@effected/engine/build";
+import type { ActionRunDeps, ActionRunProgress } from "@effected/engine/build";
 import type { Option } from "effect";
 import { Console, Effect, Schema } from "effect";
-import { fromAction } from "../../render/from/action.js";
+import { directoryName, fromAction, initialAction, reduceAction } from "../../render/from/action.js";
+import { runLive } from "../live.js";
 import type { Output } from "../output.js";
 import { emit, resolveOutput } from "../output.js";
 import { refuseUnderCi, reportAndContinue, triggerLine } from "../watch.js";
@@ -52,10 +53,20 @@ const runOnce = Effect.fn("effected.action.runOnce")(function* (
 	rebuild = false,
 ) {
 	const { ActionRun, ActionRunResult } = yield* Effect.promise(() => import("@effected/engine/build"));
-	const answer = yield* ActionRun.run(
-		{ validate: !input.noValidate, persist: input.check || !input.noPersist, check: input.check },
-		deps,
-	).pipe(
+	// A rebuild prints one line per group, so it has no frame to settle.
+	const live = output.live && !rebuild;
+	const viewOf = (run: typeof ActionRunResult.Type) =>
+		fromAction(run, { cwd: deps.cwd, check: input.check, validate: !input.noValidate });
+	const answer = yield* runLive(live, {
+		initial: initialAction(directoryName(deps.cwd), input.check),
+		reduce: reduceAction,
+		walk: (onProgress: (event: ActionRunProgress) => Effect.Effect<void>) =>
+			ActionRun.run(
+				{ validate: !input.noValidate, persist: input.check || !input.noPersist, check: input.check },
+				{ ...deps, onProgress },
+			),
+		settle: viewOf,
+	}).pipe(
 		Effect.catchTags({
 			EffectedConfigError: refused,
 			NotAPackageError: refused,
@@ -75,9 +86,10 @@ const runOnce = Effect.fn("effected.action.runOnce")(function* (
 
 	// The summary is written by `emit`, here and not in the engine: an `action_build` over MCP inside an Actions step
 	// must not write it.
-	yield* emit(fromAction(answer, { cwd: deps.cwd, check: input.check, validate: !input.noValidate }), output, {
+	yield* emit(viewOf(answer), output, {
 		...(output.format === "json" ? { json: JSON.stringify(Schema.encodeSync(ActionRunResult)(answer)) } : {}),
 		compact: rebuild,
+		rows: !live,
 		summary: !input.watch,
 	});
 

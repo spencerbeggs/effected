@@ -1,4 +1,5 @@
-// Agent and CI runs load neither Ink nor React. `vi.mock` cannot show this, because it cannot intercept a dependency
+// Agent and CI runs load neither Ink nor React. The `package build` and `action build` e2es hold the same for their
+// commands, each on the build it already runs. `vi.mock` cannot show this, because it cannot intercept a dependency
 // vitest externalizes and `@effected/cli-kit` resolves to built output, so the built bin runs in a child process
 // under a preload that records every module the process resolves. The root `globalSetup` rebuilds `dist/prod` before
 // every run, so the bin is this tree's.

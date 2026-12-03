@@ -3,7 +3,7 @@ import { CliLinks, Render } from "@effected/cli-kit";
 import { Effect } from "effect";
 import type { Level, RunView } from "../../src/render/RunView.js";
 import { renderDoc } from "../../src/render/ViewDoc.js";
-import { hostile, packageCrashedEmpty, packageFailed, packageWarnings, schemaChanges } from "./views.js";
+import { hostile, packageClean, packageCrashedEmpty, packageFailed, packageWarnings, schemaChanges } from "./views.js";
 
 const ESC = "\u001B";
 const human = Render.contextOf({ audience: "human" });
@@ -83,6 +83,12 @@ describe("renderDoc", () => {
 		assert.isFalse(lines.some((line) => line.startsWith("effected package build") || line.includes("✓ js")));
 		assert.include(lines, "api (14 warnings)");
 		assert.strictEqual(lines.at(-1), "⚠ built in 4.7s: 0 errors, 15 warnings (1 fails CI), 5 suppressed");
+	});
+
+	it("rows: false parts the report from the live frame above it with a blank line, unless it is the verdict alone", () => {
+		assert.strictEqual(plain(packageWarnings, "default", { rows: false })[0], "");
+		assert.deepStrictEqual(plain(packageClean, "default", { rows: false }), ["✓ built in 4.7s: 0 errors, 0 warnings"]);
+		assert.notStrictEqual(plain(packageWarnings, "quiet", { rows: false })[0], "", "quiet has no frame above it");
 	});
 
 	it("compact draws a group on one line", () => {

@@ -9,19 +9,13 @@ import type {
 	SchemaRunResult,
 } from "@effected/engine/schema";
 import { Report } from "@effected/engine/schema";
+import { onDisk, shown } from "../paths.js";
 import type { Block, Cell, Group, Issue, Row, RunView, Tone } from "../RunView.js";
 
 /** How many keyword changes a block lists; the report counts every one in `total`. */
 const KEYWORD_CHANGES = 10;
 
 const BY_HAND = "delete it by hand, build never will";
-
-/** A path under `cwd` as the report shows it, and any other path as it is. */
-const shown = (cwd: string, file: string): string => (file.startsWith(`${cwd}/`) ? file.slice(cwd.length + 1) : file);
-
-/** Where a path is on disk: itself when absolute, and under `cwd` otherwise. */
-const onDisk = (cwd: string, file: string): string =>
-	file.startsWith("/") || /^[A-Za-z]:[\\/]/.test(file) ? file : `${cwd}/${file}`;
 
 const linked = (cwd: string, file: string): Cell => ({ text: shown(cwd, file), link: { file: onDisk(cwd, file) } });
 

@@ -2,11 +2,8 @@
 
 import { Fmt } from "@effected/cli-kit";
 import type { ValidateReport } from "@effected/engine/schema";
+import { onDisk, shown } from "../paths.js";
 import type { Issue, RunView } from "../RunView.js";
-
-const shown = (cwd: string, file: string): string => (file.startsWith(`${cwd}/`) ? file.slice(cwd.length + 1) : file);
-const onDisk = (cwd: string, file: string): string =>
-	file.startsWith("/") || /^[A-Za-z]:[\\/]/.test(file) ? file : `${cwd}/${file}`;
 
 /**
  * A finished `schema validate` as a view.

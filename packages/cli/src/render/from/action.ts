@@ -14,7 +14,7 @@ const MATCHES = "matches the committed build";
 const firstLine = (text: string): string => text.trim().split(/\r\n|\r|\n/)[0] ?? "";
 
 /** The last segment of a directory path, for a package that has no name to show. */
-const directoryName = (cwd: string): string =>
+export const directoryName = (cwd: string): string =>
 	cwd
 		.split(/[\\/]/)
 		.filter((part) => part !== "")

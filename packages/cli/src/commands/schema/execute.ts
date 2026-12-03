@@ -12,7 +12,8 @@ import type {
 } from "@effected/engine/schema";
 import { ConfigLoadError, ConfigLoader, Report, SchemaRun } from "@effected/engine/schema";
 import { DateTime, Effect, Option } from "effect";
-import { fromSchemaRun } from "../../render/from/schema.js";
+import { fromSchemaRun, initialSchema, reduceSchema } from "../../render/from/schema.js";
+import { runLive } from "../live.js";
 import { emit, resolveOutput } from "../output.js";
 import { CatalogMergeError, DriftError, GateError, NoConfigError, StaleError } from "./errors.js";
 
@@ -150,14 +151,19 @@ export const execute = Effect.fn("effected.schema.execute")(function* (
 			{ ...deps, onProgress: (event) => Effect.andThen(announce(event), onProgress(event)) },
 		);
 
-	const result = yield* (
-		output.live
-			? Effect.flatMap(
-					Effect.promise(() => import("./LiveProgress.js")),
-					({ withLiveProgress }) => withLiveProgress(walk),
-				)
-			: walk(() => Effect.void)
-	).pipe(
+	const startedAt = DateTime.formatIso(started);
+	const result = yield* runLive(output.live, {
+		// The config's path is known only once it has loaded, so the header names what was asked for until the frame
+		// settles.
+		initial: initialSchema(
+			mode,
+			Option.getOrElse(input.config, () => ""),
+			deps.cwd,
+		),
+		reduce: (view, event: SchemaProgress) => reduceSchema(view, event, deps.cwd),
+		walk,
+		settle: (answer) => fromSchemaRun(answer, { cwd: deps.cwd, startedAt }),
+	}).pipe(
 		Effect.catchTags({
 			...configFailures(`${mode} lib/schemastore.config.ts`, input.config),
 			ConflictingFlagsError: (error) => Effect.fail(CliRuntime.reported(error, 64)),
@@ -172,10 +178,9 @@ export const execute = Effect.fn("effected.schema.execute")(function* (
 	const wallMs = DateTime.toEpochMillis(yield* DateTime.now) - DateTime.toEpochMillis(started);
 	// The summary is written by `emit`, here and not in the engine: a read-only `schema_check` over MCP inside an
 	// Actions step must not write it.
-	yield* emit(
-		fromSchemaRun({ ...result, wallMs }, { cwd: deps.cwd, startedAt: DateTime.formatIso(started) }),
-		output,
-		output.format === "json" ? { json: Report.json(result.report, result.versionMismatch) } : {},
-	);
+	yield* emit(fromSchemaRun({ ...result, wallMs }, { cwd: deps.cwd, startedAt }), output, {
+		...(output.format === "json" ? { json: Report.json(result.report, result.versionMismatch) } : {}),
+		rows: !output.live,
+	});
 	yield* failOnVerdict(result);
 });
