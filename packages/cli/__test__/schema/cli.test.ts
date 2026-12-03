@@ -54,6 +54,14 @@ const builtSeed: MemoryFileSystemSeed = {
 const deps = depsFor(basicConfig());
 const schema = (...args: ReadonlyArray<string>) => ["schema", ...args];
 const report = (err: ReadonlyArray<string>) => err.join("\n");
+/** Whether one line holds every part, in any column: the report aligns its cells, so the gaps between them vary. */
+const has = (lines: ReadonlyArray<string>, ...parts: ReadonlyArray<string>) =>
+	lines.some((line) => parts.every((part) => line.includes(part)));
+const text = (lines: ReadonlyArray<string>) => lines.join("\n");
+// The report shows paths relative to the working directory.
+const BASIC = BASIC_PATH.replace("/repo/", "");
+const SLICE = SLICE_PATH.replace("/repo/", "");
+const CATALOG = CATALOG_PATH.replace("/repo/", "");
 
 // A HostedSchema from another copy of the package: the brand and its own stamp, and none of this copy's methods.
 const foreignHosted = (version: string) =>
@@ -81,13 +89,11 @@ describe("effected schema", () => {
 			const { code, out, err, volume } = yield* runCli(schema("check"), { deps, seed: { [CONFIG_PATH]: "" } });
 			assert.strictEqual(code, 1);
 			assert.match(report(err), /^✗ StaleError: 3 document\(s\) are stale; run `effected schema build`/m);
-			assert.include(out, `would write (created) ${BASIC_PATH} [rules semantic]`);
-			assert.include(out, `would write catalog slice ${SLICE_PATH} (1 entries)`);
-			assert.include(out, `would write catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
-			assert.include(
-				out,
-				"1 schema(s): 0 written, 0 unchanged, 0 drift, 0 gate failed — drift per schema (config), on-drift error",
-			);
+			assert.isTrue(has(out, "✗ basic", "1.0", "created", "would write", BASIC), text(out));
+			assert.isTrue(has(out, "✗ slice", "1 entry", "would write", SLICE), text(out));
+			assert.isTrue(has(out, "✗ merged", "1 entry from 1 slice", "would write", CATALOG), text(out));
+			assert.include(out, "run: effected schema build");
+			assert.match(out.at(-1) ?? "", /^✗ stale in \d+ms: 1 would write, 2 catalog documents would write$/);
 			assert.isFalse(volume.has(BASIC_PATH), "check never writes");
 		}),
 	);
@@ -96,8 +102,9 @@ describe("effected schema", () => {
 		Effect.gen(function* () {
 			const { code, out } = yield* runCli(schema("check"), { deps, seed: builtSeed });
 			assert.strictEqual(code, 0);
-			assert.include(out, `unchanged ${BASIC_PATH} [rules semantic]`);
-			assert.include(out, `unchanged catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
+			assert.include(out, "schemas  (1 unchanged)");
+			assert.include(out, "catalog  (2 unchanged)");
+			assert.match(out.at(-1) ?? "", /^✓ current in \d+ms: 1 unchanged$/);
 		}),
 	);
 
@@ -109,9 +116,9 @@ describe("effected schema", () => {
 			});
 			assert.strictEqual(code, 1);
 			assert.include(report(err), "1 document(s) are stale");
-			assert.include(out, `unchanged ${BASIC_PATH} [rules semantic]`);
-			assert.include(out, `unchanged catalog slice ${SLICE_PATH} (1 entries)`);
-			assert.include(out, `would write catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
+			assert.include(out, "schemas  (1 unchanged)");
+			assert.include(out, "catalog  (1 unchanged)");
+			assert.isTrue(has(out, "✗ merged", "would write", CATALOG), text(out));
 		}),
 	);
 
@@ -119,8 +126,8 @@ describe("effected schema", () => {
 		Effect.gen(function* () {
 			const { code, out } = yield* runCli(schema("build"), { deps, seed: builtSeed });
 			assert.strictEqual(code, 0);
-			assert.include(out, `unchanged ${BASIC_PATH} [rules semantic]`);
-			assert.include(out, `unchanged catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
+			assert.include(out, "schemas  (1 unchanged)");
+			assert.match(out.at(-1) ?? "", /^✓ built 1 schema in \d+ms: 1 unchanged$/);
 		}),
 	);
 
@@ -134,7 +141,7 @@ describe("effected schema", () => {
 			assert.isTrue(volume.has("/repo/lib/schemas/basic-1.0.json"));
 			assert.isTrue(volume.has("/repo/lib/schemas/catalogs/test.json"));
 			assert.isTrue(volume.has("/repo/lib/schemas/catalog.json"));
-			assert.include(out, "written (created) /repo/lib/schemas/basic-1.0.json [rules semantic]");
+			assert.isTrue(has(out, "✓ basic", "created", "written", "lib/schemas/basic-1.0.json"), text(out));
 		}),
 	);
 
@@ -280,29 +287,20 @@ describe("effected schema", () => {
 			assert.include(report(err), "--force");
 			assert.match(report(err), /^in: .*effected\.schema\.execute/m);
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Wider, BASIC_ID));
-			assert.isTrue(
-				out.some((line) => line.startsWith("DRIFT contract at 1.0, needs a version bump → suggest 1.1")),
-				out.join("\n"),
-			);
+			assert.isTrue(has(out, "✗ basic", "contract", "drift", "needs a version bump, suggest 1.1"), text(out));
+			assert.isTrue(has(out, "error", BASIC, "basic: contract change at 1.0, needs a version bump"), text(out));
+			assert.include(out, "bump the version, or pass --allow=contract");
 		}),
 	);
 
-	it.effect("--on-drift=warn writes the drifted schema, exits 0 and warns on stderr", () =>
+	it.effect("--on-drift=warn writes the drifted schema, exits 0 and warns in the report", () =>
 		Effect.gen(function* () {
-			const { code, out, err, volume } = yield* runCli(schema("build", "--on-drift=warn"), { deps, seed: driftedSeed });
+			const { code, out, volume } = yield* runCli(schema("build", "--on-drift=warn"), { deps, seed: driftedSeed });
 			assert.strictEqual(code, 0);
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Config, BASIC_ID));
-			assert.include(out, `written (contract) ${BASIC_PATH} [rules semantic]`);
-			assert.include(
-				out,
-				"1 schema(s): 1 written, 0 unchanged, 1 drift, 0 gate failed — drift per schema (config), on-drift warn",
-			);
-			assert.isTrue(
-				err.some((line) =>
-					line.includes("warning: DRIFT contract at 1.0, needs a version bump written under --on-drift=warn"),
-				),
-				report(err),
-			);
+			assert.isTrue(has(out, "✓ basic", "contract", "written", BASIC), text(out));
+			assert.isTrue(has(out, "warn", BASIC, "basic: contract drift written under --on-drift=warn"), text(out));
+			assert.match(out.at(-1) ?? "", /^⚠ built 1 schema in \d+ms: 1 written$/);
 		}),
 	);
 
@@ -314,8 +312,8 @@ describe("effected schema", () => {
 				assert.strictEqual(code, 1);
 				assert.strictEqual(volume.text(BASIC_PATH), emitted(Wider, BASIC_ID));
 				assert.isFalse(volume.has(CATALOG_PATH), "check never writes");
-				assert.include(out, `held catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
-				assert.notInclude(out, `would write catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
+				assert.isTrue(has(out, "merged", "held", CATALOG), text(out));
+				assert.isFalse(has(out, "would write"), text(out));
 			}),
 	);
 
@@ -325,13 +323,8 @@ describe("effected schema", () => {
 			assert.strictEqual(code, 1);
 			assert.include(report(err), "StaleError");
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Wider, BASIC_ID), "check never writes");
-			assert.include(out, `would write catalog ${CATALOG_PATH} (1 entries from 1 slice(s))`);
-			assert.isTrue(
-				err.some((line) =>
-					line.includes("warning: DRIFT contract at 1.0, needs a version bump would write under --on-drift=warn"),
-				),
-				report(err),
-			);
+			assert.isTrue(has(out, "✗ merged", "would write", CATALOG), text(out));
+			assert.isTrue(has(out, "warn", BASIC, "basic: contract drift would write under --on-drift=warn"), text(out));
 		}),
 	);
 
@@ -340,10 +333,7 @@ describe("effected schema", () => {
 			const { code, out, err, volume } = yield* runCli(schema("build", "--force"), { deps, seed: driftedSeed });
 			assert.strictEqual(code, 0);
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Config, BASIC_ID));
-			assert.include(
-				out,
-				"1 schema(s): 1 written, 0 unchanged, 0 drift, 0 gate failed — drift open (flag), on-drift error",
-			);
+			assert.match(out.at(-1) ?? "", /^✓ built 1 schema in \d+ms: 1 written$/);
 			assert.isTrue(
 				err.some((line) =>
 					line.includes(
@@ -387,26 +377,74 @@ describe("effected schema", () => {
 			assert.include(report(err), "GateError: 1 schema(s) failed");
 			assert.isFalse(volume.has(BASIC_PATH));
 			assert.isFalse(volume.has(CATALOG_PATH));
-			assert.isTrue(
-				out.some((line) => line.startsWith(`GATE FAILED ${BASIC_PATH}`)),
-				out.join("\n"),
-			);
+			assert.isTrue(has(out, "✗ basic", "gate failed", BASIC, "1 blocking finding"), text(out));
+			assert.isTrue(has(out, "error", BASIC, "type", 'basic at "/type": rejected'), text(out));
 		}),
 	);
 
-	it.effect("a stale check prints the diff on stdout under human format", () =>
+	it.effect("a stale check prints the diff on stdout under --verbose, and none without it", () =>
 		Effect.gen(function* () {
-			const { code, out } = yield* runCli(schema("check", "--on-drift=warn"), { deps, seed: driftedSeed });
+			const plain = yield* runCli(schema("check", "--on-drift=warn"), { deps, seed: driftedSeed });
+			assert.isFalse(has(plain.out, "@@"), text(plain.out));
+			const { code, out } = yield* runCli(schema("check", "--on-drift=warn", "--verbose"), { deps, seed: driftedSeed });
 			assert.strictEqual(code, 1);
-			assert.include(out, `@@ ${BASIC_PATH} @@`);
+			assert.include(out, `@@ ${BASIC} @@`);
 			assert.isTrue(
 				out.some((line) => line.startsWith("-") && line.includes("extra")),
 				out.join("\n"),
 			);
-			// The summary closes the report, below every diff.
-			assert.match(out.at(-1) ?? "", /^1 schema\(s\):/);
+			// The verdict closes the report, below every diff.
+			assert.match(out.at(-1) ?? "", /^✗ stale in \d+ms: /);
 		}),
 	);
+
+	it.effect("--quiet on a clean run prints the verdict alone", () =>
+		Effect.gen(function* () {
+			for (const command of ["build", "check"]) {
+				const { code, out } = yield* runCli(schema(command, "--quiet"), { deps, seed: builtSeed });
+				assert.strictEqual(code, 0);
+				assert.lengthOf(out, 1, text(out));
+				assert.match(out[0] ?? "", /^✓ (built 1 schema|current) in \d+ms: 1 unchanged$/);
+			}
+		}),
+	);
+
+	it.effect("--quiet on a drift keeps the error and the verdict, and drops the rows", () =>
+		Effect.gen(function* () {
+			const { code, out } = yield* runCli(schema("check", "--quiet"), { deps, seed: driftedSeed });
+			assert.strictEqual(code, 1);
+			assert.isFalse(has(out, "✗ basic"), text(out));
+			assert.isTrue(has(out, "error", BASIC, "basic: contract change at 1.0"), text(out));
+			assert.match(out.at(-1) ?? "", /^✗ drift in \d+ms: 1 drift$/);
+		}),
+	);
+
+	it.effect("--verbose adds the drift policy and each schema's rules", () =>
+		Effect.gen(function* () {
+			const { code, out } = yield* runCli(schema("build", "--verbose", "--drift=strict"), { deps, seed: builtSeed });
+			assert.strictEqual(code, 0);
+			assert.isTrue(has(out, "drift", "strict (flag)"), text(out));
+			assert.isTrue(has(out, "on-drift", "error"), text(out));
+			assert.isTrue(has(out, "basic", "strict"), text(out));
+			const plain = yield* runCli(schema("build", "--drift=strict"), { deps, seed: builtSeed });
+			assert.isFalse(has(plain.out, "on-drift"), text(plain.out));
+		}),
+	);
+
+	for (const command of ["build", "check"]) {
+		it.effect(`${command} --quiet --verbose is a usage error (exit 64) and writes nothing`, () =>
+			Effect.gen(function* () {
+				const { code, out, err, volume } = yield* runCli(schema(command, "--quiet", "--verbose"), {
+					deps,
+					seed: { [CONFIG_PATH]: "" },
+				});
+				assert.strictEqual(code, 64);
+				assert.deepStrictEqual(out, []);
+				assert.include(report(err), "ConflictingLevelError");
+				assert.deepStrictEqual(volume.paths(), [CONFIG_PATH]);
+			}),
+		);
+	}
 
 	it.effect("--format=json stdout parses as RunReport with nothing else on stdout", () =>
 		Effect.gen(function* () {
@@ -419,7 +457,7 @@ describe("effected schema", () => {
 			const parsed = Schema.decodeUnknownSync(RunReport.Json)(JSON.parse(stdoutCalls[0] as string));
 			assert.strictEqual(parsed.mode, "check");
 			assert.strictEqual(parsed.schemas[0]?.outcome, "would-write");
-			assert.include(err, `would write (created) ${BASIC_PATH} [rules semantic]`);
+			assert.isTrue(has(err, "basic", "created", "would write", BASIC), report(err));
 		}),
 	);
 
@@ -433,16 +471,18 @@ describe("effected schema", () => {
 		),
 	};
 
-	it.effect("an annotation-only check lists each lost annotation beneath its would-write line", () =>
+	it.effect("an annotation-only check --verbose lists each lost annotation in the schema's changes block", () =>
 		Effect.gen(function* () {
-			const { code, out } = yield* runCli(schema("check"), { deps, seed: describedSeed });
+			const { code, out } = yield* runCli(schema("check", "--verbose"), { deps, seed: describedSeed });
 			assert.strictEqual(code, 1, "a would-write is stale, as before");
-			const at = out.indexOf(`would write (annotations) ${BASIC_PATH} [rules semantic]`);
-			assert.isAtLeast(at, 0, out.join("\n"));
-			assert.deepStrictEqual(out.slice(at + 1, at + 3), [
-				"  removed title (annotation) at /properties/name/title",
-				"  removed description (annotation) at /properties/name/description",
-			]);
+			assert.isTrue(has(out, "✗ basic", "annotations", "would write", BASIC), text(out));
+			const at = out.indexOf("basic changes");
+			assert.isAtLeast(at, 0, text(out));
+			assert.isTrue(has(out.slice(at + 1, at + 2), "removed", "title", "annotation", "/properties/name/title"));
+			assert.isTrue(
+				has(out.slice(at + 2, at + 3), "removed", "description", "annotation", "/properties/name/description"),
+				text(out),
+			);
 		}),
 	);
 
@@ -502,10 +542,7 @@ describe("effected schema", () => {
 				seed: driftedSeed,
 			});
 			assert.strictEqual(code, 0);
-			assert.include(
-				out,
-				"1 schema(s): 1 written, 0 unchanged, 1 drift, 0 gate failed — drift per schema (config), on-drift warn",
-			);
+			assert.isTrue(has(out, "warn", "basic: contract drift written under --on-drift=warn"), text(out));
 		}),
 	);
 
@@ -549,7 +586,11 @@ describe("effected schema", () => {
 				assert.strictEqual(code, 1);
 				assert.include(report(err), "CatalogMergeError");
 				assert.include(report(err), `url ${BASIC_ID} is advertised by ${other}, ${SLICE_PATH}`);
-				assert.include(out, `CATALOG BLOCKED ${CATALOG_PATH} (not written: fix the slices below)`);
+				assert.isTrue(has(out, "✗ merged", "blocked", CATALOG, "not written: fix the slices"), text(out));
+				assert.isTrue(
+					has(out, "error", `url ${BASIC_ID} advertised by schemas/catalogs/other.json, ${SLICE}`),
+					text(out),
+				);
 			}),
 		);
 
@@ -625,10 +666,12 @@ describe("effected schema", () => {
 			const { [SLICE_PATH]: _slice, ...withoutSlice } = builtSeed;
 			const next = yield* runCli(schema("check"), { deps: uncataloged, seed: withoutSlice });
 			assert.strictEqual(next.code, 1);
-			assert.include(
-				next.out,
-				`orphaned catalog ${CATALOG_PATH} (no catalog slice remains — delete it by hand; build never will)`,
+			assert.isTrue(
+				has(next.out, "✗ merged", "orphaned", CATALOG, "no catalog slice remains: delete it by hand, build never will"),
+				text(next.out),
 			);
+			assert.include(next.out, "delete each orphaned output by hand");
+			assert.notInclude(next.out, "run: effected schema build", "a build cannot clear it");
 			assert.include(report(next.err), "1 orphaned output(s) must be deleted by hand; build never will.");
 			assert.notInclude(report(next.err), "stale", "a build cannot clear it, so the message prescribes none");
 			const rebuilt = yield* runCli(schema("build"), { deps: uncataloged, seed: withoutSlice });
@@ -643,9 +686,14 @@ describe("effected schema", () => {
 			const seed = { ...builtSeed, [orphan]: emitted(Config, "https://example.com/schemas/1.0/basic-1.0.json") };
 			const checked = yield* runCli(schema("check"), { deps, seed });
 			assert.strictEqual(checked.code, 1);
-			assert.include(
-				checked.out,
-				`orphaned document ${orphan} (no target, frozen version, or catalog entry claims it — delete it by hand; build never will)`,
+			assert.isTrue(
+				has(
+					checked.out,
+					"✗ orphaned",
+					"schemas/1.0/basic-1.0.json",
+					"nothing claims it: delete it by hand, build never will",
+				),
+				text(checked.out),
 			);
 			const built = yield* runCli(schema("build"), { deps, seed });
 			assert.strictEqual(built.code, 0);
@@ -746,7 +794,7 @@ describe("effected schema", () => {
 					seed: payloadSeed({ $schema: BASIC_ID, name: "x" }),
 				});
 				assert.strictEqual(code, 0);
-				assert.include(out, `valid ${PAYLOAD_PATH} against ${BASIC_PATH}`);
+				assert.include(out, `✓ valid: conforms to ${BASIC}`);
 			}),
 		);
 
@@ -762,7 +810,7 @@ describe("effected schema", () => {
 					},
 				});
 				assert.strictEqual(code, 0);
-				assert.include(out, `valid ${PAYLOAD_PATH} against ${BASIC_PATH}`);
+				assert.include(out, `✓ valid: conforms to ${BASIC}`);
 			}),
 		);
 
@@ -803,9 +851,23 @@ describe("effected schema", () => {
 				assert.include(report(err), "ValidationFailedError");
 				const finding = out.find((line) => line.includes("/name"));
 				assert.isDefined(finding, out.join("\n"));
-				assert.include(finding, `${PAYLOAD_PATH}:3:11:`);
-				assert.include(finding, "[type]");
-				assert.include(out, `1 finding(s): ${PAYLOAD_PATH} does not conform to ${BASIC_ID}`);
+				assert.include(finding, "payload.json:3:11");
+				assert.include(finding, "type");
+				assert.include(out, `✗ invalid: 1 finding, does not conform to ${BASIC_ID}`);
+			}),
+		);
+
+		it.effect("--quiet prints the verdict alone for a valid payload, and --quiet --verbose exits 64", () =>
+			Effect.gen(function* () {
+				const seed = payloadSeed({ $schema: BASIC_ID, name: "x" });
+				const quiet = yield* runCli(schema("validate", "payload.json", "--quiet"), { deps, seed });
+				assert.deepStrictEqual(quiet.out, [`✓ valid: conforms to ${BASIC}`]);
+				const verbose = yield* runCli(schema("validate", "payload.json", "--verbose"), { deps, seed });
+				assert.strictEqual(verbose.code, 0);
+				assert.include(verbose.out, `✓ valid: conforms to ${BASIC}`);
+				const both = yield* runCli(schema("validate", "payload.json", "--quiet", "--verbose"), { deps, seed });
+				assert.strictEqual(both.code, 64);
+				assert.deepStrictEqual(both.out, []);
 			}),
 		);
 
@@ -820,7 +882,7 @@ describe("effected schema", () => {
 					},
 				});
 				assert.strictEqual(code, 0);
-				assert.include(out, `valid ${PAYLOAD_PATH} against ${BASIC_PATH}`);
+				assert.include(out, `✓ valid: conforms to ${BASIC}`);
 			}),
 		);
 
@@ -839,7 +901,7 @@ describe("effected schema", () => {
 					},
 				});
 				assert.strictEqual(code, 0);
-				assert.include(out, `valid ${PAYLOAD_PATH} against /repo/local/basic.schema.json`);
+				assert.include(out, "✓ valid: conforms to local/basic.schema.json");
 			}),
 		);
 

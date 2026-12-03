@@ -2,6 +2,7 @@
 // from "the config says", and `--format` is optional so its default can follow the audience.
 
 import { Argument, Flag } from "effect/cli";
+import { quietFlag, verboseFlag } from "../output.js";
 
 /** The optional positional config path; omitted, the config is discovered upward from the working directory. */
 export const configArgument = Argument.String("config").pipe(
@@ -54,5 +55,7 @@ export const commandFlags = {
 		Flag.withDescription("Shorthand for --drift=open: write every change"),
 	),
 	format: formatFlag,
+	quiet: quietFlag,
+	verbose: verboseFlag,
 	ignoreVersionMismatch: ignoreVersionMismatchFlag,
 };

@@ -10,7 +10,7 @@ import { Config, Effect, FileSystem, Option } from "effect";
 const summaryTarget = Config.String("GITHUB_STEP_SUMMARY").pipe(Config.option);
 
 /**
- * Appends a rendered {@link Report.markdown} document to `GITHUB_STEP_SUMMARY`.
+ * Appends a rendered markdown document to `GITHUB_STEP_SUMMARY`.
  *
  * @public
  */

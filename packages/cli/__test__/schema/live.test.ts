@@ -158,7 +158,7 @@ describe("the live progress view", () => {
 				),
 			);
 			assert.isNotEmpty(logged);
-			assert.include(logged.join("\n"), `@@ ${BASIC_PATH} @@`);
+			assert.include(logged.join("\n"), "schemas/basic-1.0.json");
 			assert.match(atFirstLog[0] ?? "", /basic.*would write/, "the view had settled before the report began");
 		}).pipe(Effect.scoped),
 	);
@@ -191,7 +191,7 @@ describe("the live progress view", () => {
 			);
 			assert.strictEqual(result.code, 1);
 			assert.strictEqual(result.mounts, 0);
-			assert.include(result.stdout, `@@ ${BASIC_PATH} @@`);
+			assert.include(result.stdout, "schemas/basic-1.0.json");
 			assert.notInclude(result.stdout, ANSI);
 		}),
 	);
@@ -209,7 +209,7 @@ describe("the live progress view", () => {
 				TERM: "xterm-256color",
 				NO_COLOR: "1",
 			});
-			assert.include(result.stdout, `@@ ${BASIC_PATH} @@`);
+			assert.include(result.stdout, "schemas/basic-1.0.json");
 			assert.notInclude(result.stdout, ANSI);
 			assert.notInclude(result.stderr, ANSI);
 		}),
@@ -219,7 +219,7 @@ describe("the live progress view", () => {
 		Effect.gen(function* () {
 			const result = yield* session(["schema", "check", "--on-drift=warn"], { TERM: "dumb" });
 			assert.strictEqual(result.mounts, 0);
-			assert.include(result.stdout, `@@ ${BASIC_PATH} @@`);
+			assert.include(result.stdout, "schemas/basic-1.0.json");
 			assert.notInclude(result.stdout, ANSI);
 		}),
 	);

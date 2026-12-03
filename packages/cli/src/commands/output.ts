@@ -4,14 +4,12 @@
 import { CliInteractive, CliRuntime, Doc, Glyphs, Render } from "@effected/cli-kit";
 import { StepSummary } from "@effected/engine/schema";
 import { Audience } from "@effected/env";
-import type { Option } from "effect";
-import { Console, Effect, Schema } from "effect";
+import { Console, Effect, Option, Schema } from "effect";
 import { Flag } from "effect/cli";
 import { renderLines } from "../render/Lines.js";
 import type { Level, RunView, Setting } from "../render/RunView.js";
 import { renderSummary } from "../render/Summary.js";
 import { renderDoc } from "../render/ViewDoc.js";
-import { resolveFormat } from "./schema/execute.js";
 
 export type { Level, Setting } from "../render/RunView.js";
 
@@ -59,7 +57,8 @@ export const resolveOutput = Effect.fnUntraced(function* (input: {
 	if (input.quiet && input.verbose) return yield* Effect.fail(CliRuntime.reported(new ConflictingLevelError(), 64));
 	const audience = yield* Audience;
 	const interactive = yield* CliInteractive;
-	const format = yield* resolveFormat(input.format);
+	// `--format` as given, else what the audience reads: JSON for an agent, human text for a person and for CI.
+	const format = Option.getOrElse(input.format, () => (audience.kind === "agent" ? "json" : "human"));
 	const level: Level = input.quiet ? "quiet" : input.verbose ? "verbose" : "default";
 	const setting: Setting =
 		audience.kind === "agent"
