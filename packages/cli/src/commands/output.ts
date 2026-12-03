@@ -6,15 +6,10 @@ import { Audience } from "@effected/env";
 import type { Option } from "effect";
 import { Effect, Schema } from "effect";
 import { Flag } from "effect/cli";
+import type { Level, Setting } from "../render/RunView.js";
 import { resolveFormat } from "./schema/execute.js";
 
-/**
- * Who is reading: a person at a terminal, a person's pipe or a task runner, a CI log, or an agent.
- */
-export type Setting = "terminal" | "plain" | "ci" | "agent";
-
-/** How much to print. */
-export type Level = "quiet" | "default" | "verbose";
+export type { Level, Setting } from "../render/RunView.js";
 
 /** What a command needs to know to draw its output. */
 export interface Output {
