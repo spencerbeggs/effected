@@ -1,10 +1,10 @@
 // A run as plain lines, for everything that is not a person's terminal: a pipe or a task runner, a CI log, an agent.
 
-import type { CoreStatusName, GlyphSet } from "@effected/cli-kit";
+import type { CoreStatusName, GlyphSet, LinkTarget } from "@effected/cli-kit";
 import { Fmt, GithubAnnotation, Status } from "@effected/cli-kit";
 import { formatBytes, formatDelta, formatMs } from "./format.js";
 import { layoutIssues } from "./issues.js";
-import type { Group, Issue, Level, Row, RowState, RunView, SizeTotal, Verdict } from "./RunView.js";
+import type { Group, Issue, Level, Row, RowState, RunView, SizeTotal, Tone, Verdict } from "./RunView.js";
 
 /** How {@link renderLines} draws. */
 export interface LinesOptions {
@@ -16,7 +16,8 @@ export interface LinesOptions {
 	readonly compact: boolean;
 }
 
-const GAP = "  ";
+/** The space between two columns. */
+export const GAP = "  ";
 
 /**
  * Text from outside the tool, made safe for one line: escape sequences and control characters removed, and a line
@@ -24,7 +25,8 @@ const GAP = "  ";
  */
 export const oneLine = (text: string): string => Fmt.sanitize(text).replace(/[\r\n]+/g, " ");
 
-const STATUS: Readonly<Record<RowState, CoreStatusName>> = {
+/** The kit status a row state is drawn as. */
+export const STATUS: Readonly<Record<RowState, CoreStatusName>> = {
 	pending: "pending",
 	running: "pending",
 	done: "success",
@@ -32,7 +34,8 @@ const STATUS: Readonly<Record<RowState, CoreStatusName>> = {
 	skipped: "skip",
 };
 
-const TONE: Readonly<Record<Verdict["tone"], CoreStatusName>> = {
+/** The kit status a verdict's tone is drawn as. */
+export const TONE: Readonly<Record<Verdict["tone"], CoreStatusName>> = {
 	success: "success",
 	warning: "warning",
 	error: "failure",
@@ -85,68 +88,147 @@ export const totalCells = (total: SizeTotal, columns: number): ReadonlyArray<str
 /** One line has no room for a file count. */
 const withoutFiles = ({ files: _files, ...sizes }: SizeTotal): SizeTotal => sizes;
 
-const rowCells = (row: Row): ReadonlyArray<string> => row.cells.map((cell) => oneLine(cell.text));
+/** One run of text in a laid-out line, with the spaces that follow it. */
+export interface Piece {
+	readonly text: string;
+	readonly pad: number;
+	readonly tone?: Tone;
+	readonly link?: LinkTarget;
+}
+
+/** One line of a group, laid out: every renderer draws the same columns from it. */
+export interface LaidLine {
+	readonly indent: string;
+	/** The row's or the group's state; `blank` keeps a total under the names of the rows above it. */
+	readonly mark?: RowState | "blank";
+	readonly pieces: ReadonlyArray<Piece>;
+}
+
+type Loose = Omit<Piece, "pad">;
+
+const loose = (text: string): Loose => ({ text: oneLine(text) });
+
+const rowCells = (row: Row): ReadonlyArray<Loose> =>
+	row.cells.map((cell) => ({
+		text: oneLine(cell.text),
+		...(cell.tone !== undefined ? { tone: cell.tone } : {}),
+		...(cell.link !== undefined ? { link: cell.link } : {}),
+	}));
+
+/** Pieces a fixed gap apart. */
+const spaced = (pieces: ReadonlyArray<Loose>): ReadonlyArray<Piece> =>
+	pieces.map((piece, index) => ({ ...piece, pad: index === pieces.length - 1 ? 0 : GAP.length }));
+
+/** Rows of pieces with each column but a row's last padded to its widest cell. */
+const aligned = (rows: ReadonlyArray<ReadonlyArray<Loose>>): ReadonlyArray<ReadonlyArray<Piece>> => {
+	const widths: Array<number> = [];
+	for (const row of rows) {
+		row.forEach((piece, index) => {
+			widths[index] = Math.max(widths[index] ?? 0, Fmt.width(piece.text));
+		});
+	}
+	return rows.map((row) =>
+		row.map((piece, index) => ({
+			...piece,
+			pad: index === row.length - 1 ? 0 : (widths[index] ?? 0) - Fmt.width(piece.text) + GAP.length,
+		})),
+	);
+};
 
 /** A row that is not in a titled group: `✓ meta  2.3s  3 files`. */
-const topLevelLine = (row: Row, glyphs: GlyphSet): string =>
-	[
-		`${rowMark(row.state, glyphs)} ${oneLine(row.name)}`,
-		...(row.ms !== undefined ? [formatMs(row.ms)] : []),
+const topLevelLine = (row: Row): LaidLine => ({
+	indent: "",
+	mark: row.state,
+	pieces: spaced([
+		loose(row.name),
+		...(row.ms !== undefined ? [loose(formatMs(row.ms))] : []),
 		...rowCells(row),
-		...(row.reason !== undefined ? [oneLine(row.reason)] : []),
-	].join(GAP);
+		...(row.reason !== undefined ? [loose(row.reason)] : []),
+	]),
+});
 
 /** A titled group on one line: `✓ node  js 412ms  dts 1.9s  84.2 kB  gzip 24.5 kB  (+1.3 kB)`. */
-const inlineLine = (group: Group, title: string, glyphs: GlyphSet): string =>
-	[
-		`${rowMark(groupState(group), glyphs)} ${title}`,
+const inlineLine = (group: Group, title: string): LaidLine => ({
+	indent: "",
+	mark: groupState(group),
+	pieces: spaced([
+		{ text: title },
 		...group.rows
 			.filter((row) => row.state !== "skipped")
 			.map((row) =>
-				row.state === "failed"
-					? `${oneLine(row.name)} failed`
-					: row.ms !== undefined
-						? `${oneLine(row.name)} ${formatMs(row.ms)}`
-						: oneLine(row.name),
+				loose(
+					row.state === "failed"
+						? `${row.name} failed`
+						: row.ms !== undefined
+							? `${row.name} ${formatMs(row.ms)}`
+							: row.name,
+				),
 			),
-		...(group.total !== undefined ? totalCells(withoutFiles(group.total), 0) : []),
-	].join(GAP);
+		...(group.total !== undefined ? totalCells(withoutFiles(group.total), 0).map((text) => ({ text })) : []),
+	]),
+});
 
 /** A titled group as a line per row, aligned, with its total below. */
-const tableLines = (group: Group, rows: ReadonlyArray<Row>, glyphs: GlyphSet): ReadonlyArray<string> => {
+const tableLines = (group: Group, rows: ReadonlyArray<Row>): ReadonlyArray<LaidLine> => {
 	const timed = rows.some((row) => row.ms !== undefined);
 	const columns = Math.max(0, ...rows.map((row) => row.cells.length));
-	const marks = rows.map((row) => rowMark(row.state, glyphs));
-	const markWidth = Math.max(0, ...marks.map((mark) => Fmt.width(mark)));
-	const table = rows.map((row, index) => [
-		`${Fmt.pad(marks[index] ?? "", markWidth)} ${oneLine(row.name)}`,
-		...(timed ? [row.ms !== undefined ? formatMs(row.ms) : ""] : []),
+	const table: ReadonlyArray<ReadonlyArray<Loose>> = rows.map((row) => [
+		loose(row.name),
+		...(timed ? [{ text: row.ms !== undefined ? formatMs(row.ms) : "" }] : []),
 		...rowCells(row),
-		...Array.from({ length: columns - row.cells.length }, () => ""),
-		...(row.reason !== undefined ? [oneLine(row.reason)] : []),
+		...Array.from({ length: columns - row.cells.length }, () => ({ text: "" })),
+		...(row.reason !== undefined ? [loose(row.reason)] : []),
 	]);
-	const total =
+	const total: ReadonlyArray<ReadonlyArray<Loose>> =
 		group.total !== undefined
-			? [[`${" ".repeat(markWidth)} total`, ...(timed ? [""] : []), ...totalCells(group.total, columns)]]
+			? [
+					[
+						{ text: "total" },
+						...(timed ? [{ text: "" }] : []),
+						...totalCells(group.total, columns).map((text) => ({ text })),
+					],
+				]
 			: [];
-	return alignColumns([...table, ...total]).map((line) => `${GAP}${line}`);
+	return aligned([...table, ...total]).map((pieces, index) => ({
+		indent: GAP,
+		mark: rows[index]?.state ?? "blank",
+		pieces,
+	}));
 };
 
-const groupLines = (group: Group, options: LinesOptions): ReadonlyArray<string> => {
-	const { glyphs } = options;
-	if (group.title === undefined) return group.rows.map((row) => topLevelLine(row, glyphs));
+/**
+ * A group as laid-out lines: top-level rows one line each, a titled group on one line when `compact` (or, with
+ * `list`, a title and its changed rows), and otherwise a title, a line per row and the total.
+ */
+export const layoutGroup = (group: Group, compact: boolean): ReadonlyArray<LaidLine> => {
+	if (group.title === undefined) return group.rows.map(topLevelLine);
 	const title = oneLine(group.title);
-	if (!options.compact) return [title, ...tableLines(group, group.rows, glyphs)];
-	if (group.list === undefined) return [inlineLine(group, title, glyphs)];
+	const heading = (text: string): LaidLine => ({ indent: "", pieces: [{ text, pad: 0 }] });
+	if (!compact) return [heading(title), ...tableLines(group, group.rows)];
+	if (group.list === undefined) return [inlineLine(group, title)];
 	const shown = group.rows.filter((row) => row.state !== "skipped");
 	const skipped = group.rows.length - shown.length;
 	return [
-		skipped > 0 ? `${title}${GAP}(${skipped} ${oneLine(group.list.skippedNoun)})` : title,
-		...tableLines(group, shown, glyphs),
+		heading(skipped > 0 ? `${title}${GAP}(${skipped} ${oneLine(group.list.skippedNoun)})` : title),
+		...tableLines(group, shown),
 	];
 };
 
-const locationOf = (issue: Issue): ReadonlyArray<string> =>
+const groupLines = (group: Group, options: LinesOptions): ReadonlyArray<string> => {
+	const laid = layoutGroup(group, options.compact);
+	const marks = laid.map((line) =>
+		line.mark === undefined || line.mark === "blank" ? "" : rowMark(line.mark, options.glyphs),
+	);
+	const markWidth = Math.max(0, ...marks.map((mark) => Fmt.width(mark)));
+	return laid.map((line, index) =>
+		`${line.indent}${line.mark === undefined ? "" : `${Fmt.pad(marks[index] ?? "", markWidth)} `}${line.pieces
+			.map((piece) => `${piece.text}${" ".repeat(piece.pad)}`)
+			.join("")}`.trimEnd(),
+	);
+};
+
+/** `file:line:col`, in an array that is empty when the diagnostic names no file. */
+export const locationOf = (issue: Issue): ReadonlyArray<string> =>
 	issue.file === undefined
 		? []
 		: [[oneLine(issue.file), issue.line, issue.column].filter((part) => part !== undefined).join(":")];

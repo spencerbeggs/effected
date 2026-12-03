@@ -49,6 +49,8 @@ export const fatalApi: Issue = {
 	column: 3,
 	text: 'The symbol "Tok" needs to be exported',
 	ciFatal: true,
+	codeUrl: "https://api-extractor.com/pages/messages/ae-forgotten-export/",
+	link: { file: "/repo/packages/yaml/src/Parser.ts", line: 88, col: 3 },
 };
 
 export const hyphens: ReadonlyArray<Issue> = Array.from({ length: 9 }, (_, index) => ({

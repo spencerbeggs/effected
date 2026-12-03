@@ -68,6 +68,8 @@ export interface Issue {
 	readonly file?: string;
 	readonly line?: number;
 	readonly column?: number;
+	/** Where `file` is on disk, for a link: `file` itself is written as the report shows it. */
+	readonly link?: LinkTarget;
 	readonly text: string;
 	/** A warning that fails the build under CI. */
 	readonly ciFatal?: boolean;
