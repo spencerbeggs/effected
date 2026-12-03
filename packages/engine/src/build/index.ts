@@ -27,7 +27,13 @@ export {
 	ScaffoldExistsError,
 	ScaffoldWriteError,
 } from "./ActionInit.js";
-export { ActionRun, type ActionRunDeps, type ActionRunInput, NotAnActionError } from "./ActionRun.js";
+export {
+	ActionRun,
+	type ActionRunDeps,
+	type ActionRunInput,
+	type ActionRunProgress,
+	NotAnActionError,
+} from "./ActionRun.js";
 export { ActionRunResult } from "./ActionRunResult.js";
 export { BuildLockHolder, type BuildLockOptions, BuildLockTimeoutError } from "./BuildLock.js";
 export {

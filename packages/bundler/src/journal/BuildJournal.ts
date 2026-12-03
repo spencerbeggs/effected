@@ -117,6 +117,14 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 	config: { path: BUILD_JOURNAL_PATH },
 }) {
 	/**
+	 * Where the journal of the workspace at `root` is, whether or not it exists yet.
+	 *
+	 * @param root - The workspace root.
+	 */
+	static readonly pathAt = (root: string): Effect.Effect<string, never, Path.Path> =>
+		Effect.map(Effect.service(Path.Path), (path) => path.join(root, BUILD_JOURNAL_PATH));
+
+	/**
 	 * The journal at `<root>/.cache/effected/build.jsonl`, with its directory and file created.
 	 *
 	 * @remarks

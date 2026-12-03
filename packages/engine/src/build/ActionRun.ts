@@ -3,20 +3,23 @@
 
 import type {
 	ActionBuilderError,
+	ActionProgress,
 	ActionYmlPathError,
 	BundleFailed,
 	CheckUnavailable,
 	CleanError,
 	EffectedConfigError,
+	GroupSize,
 	NoOutput,
 	PersistLocalError,
 	PersistPathError,
 	WriteError,
 } from "@effected/bundler";
-import { ActionBuildResult, ActionBuilder, BuildResult, EffectedConfigFile } from "@effected/bundler";
+import { ActionBuildResult, ActionBuilder, BuildJournal, BuildResult, EffectedConfigFile } from "@effected/bundler";
+import { NodeJournalWatcher } from "@effected/jsonl/node";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import type { FileSystem, PlatformError } from "effect";
-import { Effect, Layer, Path, Schema } from "effect";
+import type { PlatformError } from "effect";
+import { DateTime, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { ActionRunResult } from "./ActionRunResult.js";
 import type { BuildRunDeps, NotAPackageError } from "./BuildRun.js";
 import { readPackageName, workspaceRootOf } from "./BuildRun.js";
@@ -54,20 +57,27 @@ export interface ActionRunInput {
  *
  * @public
  */
-export type ActionRunDeps = Pick<BuildRunDeps, "cwd" | "ci">;
+export interface ActionRunDeps extends Pick<BuildRunDeps, "cwd" | "ci" | "journalWatcher"> {
+	/** Told of each step and entry as it happens, then of the verdict. A failure or a defect in it is dropped. */
+	readonly onProgress?: (event: ActionRunProgress) => Effect.Effect<void>;
+}
+
+/**
+ * Progress through one action build: the builder's own events as each happens, then `Done` with the verdict.
+ *
+ * @public
+ */
+export type ActionRunProgress = ActionProgress | { readonly _tag: "Done"; readonly verdict: "ok" | "failed" };
 
 /** The partial result a builder failure stops with. No bundling happened when `build` is absent. */
 const failedResult = (
 	error: Extract<ActionBuilderError, { readonly _tag: "ValidationFailed" | "BuildFailed" | "CheckFailed" }>,
 ) =>
-	ActionRunResult.make({
-		verdict: "failed",
-		result: ActionBuildResult.make({
-			validation: error.validation,
-			build: error.build ?? BuildResult.make({ success: false, entries: [], duration: 0 }),
-			persisted: false,
-			...(error._tag === "CheckFailed" ? { drift: error.drift } : {}),
-		}),
+	ActionBuildResult.make({
+		validation: error.validation,
+		build: error.build ?? BuildResult.make({ success: false, entries: [], duration: 0 }),
+		persisted: false,
+		...(error._tag === "CheckFailed" ? { drift: error.drift } : {}),
 	});
 
 /**
@@ -83,7 +93,9 @@ const failedResult = (
  * channel adds `CheckUnavailable` (nothing persisted to compare), `NoOutput` (`dist = false` with persisting off) and
  * `PersistPathError` (a persist path the bundler refuses).
  *
- * It appends to no journal: the build and issue journals record package builds only.
+ * A build that is not a check appends one `action` line to the workspace's build journal, with each entry's size,
+ * and the result's `previous` holds the sizes of the package's last successful action build. A check appends nothing.
+ * A journal that cannot be read or written is dropped: it only feeds a size comparison.
  *
  * @public
  */
@@ -112,13 +124,22 @@ export class ActionRun {
 		const pathService = yield* Path.Path;
 		const cwd = pathService.resolve(deps.cwd);
 
-		yield* readPackageName(cwd);
+		const packageName = yield* readPackageName(cwd);
 		const discovery = WorkspaceDiscovery.layer({ cwd }).pipe(Layer.provide(WorkspaceRoot.layer));
 		const root = yield* workspaceRootOf(cwd).pipe(Effect.provide(discovery));
 		const { config } = yield* EffectedConfigFile.load({ cwd, root }).pipe(Effect.provide(discovery));
 		if (config.action === undefined) return yield* new NotAnActionError({ cwd });
 
-		return yield* ActionBuilder.build({
+		// A front end's drawing must never end a build.
+		const emit = (event: ActionRunProgress): Effect.Effect<void> =>
+			deps.onProgress === undefined
+				? Effect.void
+				: Effect.asVoid(Effect.exit(Effect.suspend(() => deps.onProgress?.(event) ?? Effect.void)));
+		const journal = BuildJournal.layerAt(root).pipe(Layer.provide(deps.journalWatcher ?? NodeJournalWatcher.layer));
+		const started = yield* DateTime.now;
+		const at = DateTime.formatIso(started);
+
+		const answer = yield* ActionBuilder.build({
 			cwd,
 			root,
 			config: config.action,
@@ -126,13 +147,52 @@ export class ActionRun {
 			persist: input.persist,
 			ci: deps.ci,
 			check: input.check,
+			onProgress: emit,
 		}).pipe(
-			Effect.map((result) => ActionRunResult.make({ verdict: "ok", result })),
+			Effect.map((result) => ({ verdict: "ok" as const, result })),
 			Effect.catchTags({
-				ValidationFailed: (error) => Effect.succeed(failedResult(error)),
-				BuildFailed: (error) => Effect.succeed(failedResult(error)),
-				CheckFailed: (error) => Effect.succeed(failedResult(error)),
+				ValidationFailed: (error) => Effect.succeed({ verdict: "failed" as const, result: failedResult(error) }),
+				BuildFailed: (error) => Effect.succeed({ verdict: "failed" as const, result: failedResult(error) }),
+				CheckFailed: (error) => Effect.succeed({ verdict: "failed" as const, result: failedResult(error) }),
 			}),
 		);
+
+		const sizes: ReadonlyArray<GroupSize> = answer.result.build.entries.flatMap((entry) =>
+			entry.stats !== undefined
+				? [{ group: entry.stats.entry, bytes: entry.stats.size, gzip: entry.stats.gzip ?? 0 }]
+				: [],
+		);
+		// Read before this build's own line is appended. The journal only feeds a size comparison, so it never fails a build.
+		// Opening the journal creates it, and a check writes nothing, so a check reads only a journal that is already there.
+		const fs = yield* FileSystem.FileSystem;
+		const journalExists = yield* fs.exists(yield* BuildJournal.pathAt(root)).pipe(Effect.orElseSucceed(() => false));
+		const previous =
+			input.check && !journalExists
+				? Option.none<ReadonlyArray<GroupSize>>()
+				: yield* Effect.scoped(
+						Effect.gen(function* () {
+							const before = yield* BuildJournal.previous(packageName, "action");
+							if (!input.check) {
+								yield* BuildJournal.recordAction({ package: packageName, cwd, at, verdict: answer.verdict, sizes });
+							}
+							return before;
+						}).pipe(Effect.provide(journal)),
+					).pipe(
+						Effect.catchCause((cause) =>
+							Effect.as(
+								Effect.logDebug("the action build journal was not written", cause),
+								Option.none<ReadonlyArray<GroupSize>>(),
+							),
+						),
+					);
+		const wallMs = DateTime.toEpochMillis(yield* DateTime.now) - DateTime.toEpochMillis(started);
+		yield* emit({ _tag: "Done", verdict: answer.verdict });
+		return ActionRunResult.make({
+			...answer,
+			package: packageName,
+			at,
+			wallMs,
+			...(Option.isSome(previous) ? { previous: previous.value } : {}),
+		});
 	});
 }

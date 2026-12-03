@@ -1,11 +1,12 @@
 // `ActionRun.run` over real temporary directories, because rolldown bundles on the real disk.
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
+import type { ActionRunProgress } from "../../src/build/index.js";
 import { ActionRun, ActionRunResult, NotAPackageError, NotAnActionError } from "../../src/build/index.js";
 
 const Live = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
@@ -45,11 +46,110 @@ const withAction = <A, E>(files: Readonly<Record<string, string | null>>, use: (
 const run = (
 	cwd: string,
 	input: { readonly validate?: boolean; readonly persist?: boolean; readonly check?: boolean } = {},
+	onProgress?: (event: ActionRunProgress) => Effect.Effect<void>,
 ) =>
 	ActionRun.run(
 		{ validate: input.validate ?? true, persist: input.persist ?? false, check: input.check ?? false },
-		{ cwd, ci: false },
+		{ cwd, ci: false, ...(onProgress !== undefined ? { onProgress } : {}) },
 	).pipe(Effect.provide(Live));
+
+// biome-ignore lint/suspicious/noExplicitAny: a raw journal line, asserted on field by field
+const journalOf = (cwd: string): ReadonlyArray<any> => {
+	const file = join(cwd, ".cache/effected/build.jsonl");
+	if (!existsSync(file)) return [];
+	return readFileSync(file, "utf8")
+		.split("\n")
+		.filter((line) => line !== "")
+		.map((line) => JSON.parse(line));
+};
+
+describe("ActionRun.run progress and journal", () => {
+	it.live("forwards the builder's progress and ends with Done", () =>
+		withAction(GOOD, (cwd) =>
+			Effect.gen(function* () {
+				const events: Array<ActionRunProgress> = [];
+				yield* run(cwd, {}, (event) => Effect.sync(() => void events.push(event)));
+				assert.deepStrictEqual(
+					events.map((event) => event._tag),
+					["Planned", "StepStarted", "StepDone", "Entries", "EntryStarted", "EntryDone", "Done"],
+				);
+				assert.deepStrictEqual(events.at(-1), { _tag: "Done", verdict: "ok" });
+			}),
+		),
+	);
+
+	it.live("a failing onProgress does not fail the run", () =>
+		withAction(GOOD, (cwd) =>
+			Effect.gen(function* () {
+				const answer = yield* run(cwd, {}, () => Effect.die("boom"));
+				assert.strictEqual(answer.verdict, "ok");
+			}),
+		),
+	);
+
+	it.live("a build that is not a check appends one action line with the entry sizes", () =>
+		withAction(GOOD, (cwd) =>
+			Effect.gen(function* () {
+				const answer = yield* run(cwd);
+				const stats = answer.result.build.entries[0]?.stats;
+				const lines = journalOf(cwd);
+				assert.strictEqual(lines.length, 1);
+				assert.strictEqual(lines[0].event, "action");
+				assert.strictEqual(lines[0].scope, "action");
+				assert.strictEqual(lines[0].data.verdict, "ok");
+				assert.deepStrictEqual(lines[0].data.sizes, [{ group: "main", bytes: stats?.size, gzip: stats?.gzip }]);
+				assert.isUndefined(answer.previous);
+			}),
+		),
+	);
+
+	it.live("a second build returns the first one's sizes as previous", () =>
+		withAction(GOOD, (cwd) =>
+			Effect.gen(function* () {
+				const first = yield* run(cwd);
+				const stats = first.result.build.entries[0]?.stats;
+				const second = yield* run(cwd);
+				assert.deepStrictEqual(second.previous, [{ group: "main", bytes: stats?.size ?? -1, gzip: stats?.gzip ?? -1 }]);
+			}),
+		),
+	);
+
+	it.live("a check appends nothing and still returns previous", () =>
+		withAction(GOOD, (cwd) =>
+			Effect.gen(function* () {
+				yield* run(cwd, { persist: true });
+				const checked = yield* run(cwd, { persist: true, check: true });
+				assert.strictEqual(checked.verdict, "ok");
+				assert.strictEqual(journalOf(cwd).length, 1);
+				assert.strictEqual(checked.previous?.[0]?.group, "main");
+			}),
+		),
+	);
+
+	it.live("a failed build appends a line with verdict failed, which previous then skips", () =>
+		withAction({ ...GOOD, "src/main.ts": 'import "./missing.js";\n' }, (cwd) =>
+			Effect.gen(function* () {
+				const failed = yield* run(cwd);
+				assert.strictEqual(failed.verdict, "failed");
+				assert.strictEqual(journalOf(cwd)[0].data.verdict, "failed");
+				const again = yield* run(cwd);
+				assert.isUndefined(again.previous);
+			}),
+		),
+	);
+
+	it.live("the result names the package and the start time", () =>
+		withAction(GOOD, (cwd) =>
+			Effect.gen(function* () {
+				const answer = yield* run(cwd);
+				assert.strictEqual(answer.package, "action");
+				assert.isFalse(Number.isNaN(Date.parse(answer.at ?? "")));
+				assert.isNumber(answer.wallMs);
+				assert.strictEqual(journalOf(cwd)[0].data.at, answer.at);
+			}),
+		),
+	);
+});
 
 describe("ActionRun.run", () => {
 	it.live("answers ok with the whole result", () =>
