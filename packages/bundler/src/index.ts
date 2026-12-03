@@ -135,7 +135,7 @@ export type {
 } from "./exe/config.js";
 export { DEFAULT_EXE_NODE_VERSION, normalizeExeOptions } from "./exe/config.js";
 export { computeExeFileName } from "./exe/filename.js";
-export { BuildJournal, IssueJournal } from "./journal/BuildJournal.js";
+export { BuildJournal, GroupSize, IssueJournal } from "./journal/BuildJournal.js";
 export type { JsxConfig as ResolvedJsxConfig, TsconfigJsx } from "./jsx/config.js";
 export { readTsconfigJsx, resolveJsxConfig } from "./jsx/config.js";
 export type { BuildEmittedManifestOptions, EmitManifestOptions, TargetGroupRef } from "./manifest/emit-manifest.js";

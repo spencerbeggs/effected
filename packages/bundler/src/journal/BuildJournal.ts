@@ -4,7 +4,7 @@
 import type { AppendError, JournalWatcher } from "@effected/jsonl";
 import { Journal, JsonlEvent } from "@effected/jsonl";
 import type { PlatformError } from "effect";
-import { Effect, FileSystem, Layer, Path, Schema } from "effect";
+import { Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect";
 import { BuildIssuesSchema, PlainDiagnosticSchema } from "../report/issues-artifact.js";
 
 /** Each journal's place under the workspace root. */
@@ -26,6 +26,21 @@ const journalPathAt = (
 		yield* fs.makeDirectory(path.dirname(file), { recursive: true });
 		return file;
 	});
+
+/**
+ * How big one target group's output was, or under an `action` event one entry's bundle.
+ *
+ * @public
+ */
+export const GroupSize = Schema.Struct({
+	/** The target group's id, or the entry's name. */
+	group: Schema.String,
+	bytes: Schema.Number,
+	gzip: Schema.Number,
+});
+
+/** @public */
+export type GroupSize = typeof GroupSize.Type;
 
 /**
  * The per-diagnostic journal: one line per error and warning of a build, in that order, scoped by package name.
@@ -66,7 +81,7 @@ export class IssueJournal extends Journal.Service<IssueJournal>()("effected/Issu
 }
 
 /**
- * The per-build journal: one line per finished build, scoped by package name.
+ * The per-build journal: one line per finished package build or action build, scoped by package name.
  *
  * @public
  */
@@ -83,6 +98,19 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 				warnings: Schema.Number,
 				suppressed: Schema.Number,
 				issuesPath: Schema.String,
+				/** Each target group's output size. Absent on a line written before sizes were recorded. */
+				sizes: Schema.optionalKey(Schema.Array(GroupSize)),
+			}),
+		}),
+		JsonlEvent.make("action", {
+			data: Schema.Struct({
+				package: Schema.String,
+				cwd: Schema.String,
+				/** When the build started, as an ISO timestamp. */
+				at: Schema.String,
+				verdict: Schema.Literals(["ok", "failed"]),
+				/** Each entry's bundle size, `group` holding the entry's name. */
+				sizes: Schema.Array(GroupSize),
 			}),
 		}),
 	],
@@ -117,12 +145,14 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 	 *
 	 * @param issues - The build's `issues.json`.
 	 * @param cwd - The package directory the artifact sits under.
+	 * @param sizes - Each target group's output size, which a later build reads through {@link BuildJournal.previous}.
 	 */
 	static readonly record: (
 		issues: typeof BuildIssuesSchema.Type,
 		cwd: string,
+		sizes?: ReadonlyArray<GroupSize>,
 	) => Effect.Effect<void, AppendError, BuildJournal | IssueJournal | Path.Path> = Effect.fn("BuildJournal.record")(
-		function* (issues: typeof BuildIssuesSchema.Type, cwd: string) {
+		function* (issues: typeof BuildIssuesSchema.Type, cwd: string, sizes?: ReadonlyArray<GroupSize>) {
 			const path = yield* Path.Path;
 			const builds = yield* BuildJournal;
 			const journal = yield* IssueJournal;
@@ -146,8 +176,56 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 					warnings: issues.warnings.length,
 					suppressed: issues.suppressed.length,
 					issuesPath: path.join(cwd, "dist", issues.target, "issues.json"),
+					...(sizes !== undefined ? { sizes } : {}),
 				},
 				scope,
+			);
+		},
+	);
+
+	/**
+	 * Appends one finished action build.
+	 *
+	 * @param input - The package, its directory, when the build started, how it ended and each entry's size.
+	 */
+	static readonly recordAction: (input: {
+		readonly package: string;
+		readonly cwd: string;
+		readonly at: string;
+		readonly verdict: "ok" | "failed";
+		readonly sizes: ReadonlyArray<GroupSize>;
+	}) => Effect.Effect<void, AppendError, BuildJournal> = Effect.fn("BuildJournal.recordAction")(function* (input) {
+		const builds = yield* BuildJournal;
+		yield* builds.append("action", input, { scope: input.package });
+	});
+
+	/**
+	 * The sizes of the package's last successful build of one kind: the last `build` line with `buildOk` and sizes,
+	 * or the last `action` line whose verdict is `ok`.
+	 *
+	 * @remarks
+	 * It never fails. A journal that cannot be read, or that holds a line that does not decode, answers none: a size
+	 * comparison is not worth a build.
+	 *
+	 * @param packageName - The package the lines are scoped by.
+	 * @param kind - Which event to read.
+	 */
+	static readonly previous: (
+		packageName: string,
+		kind: "build" | "action",
+	) => Effect.Effect<Option.Option<ReadonlyArray<GroupSize>>, never, BuildJournal> = Effect.fn("BuildJournal.previous")(
+		function* (packageName: string, kind: "build" | "action") {
+			const builds = yield* BuildJournal;
+			return yield* builds.query({ events: [kind], scopes: [packageName] }).pipe(
+				Stream.runFold(
+					() => Option.none<ReadonlyArray<GroupSize>>(),
+					(last, envelope) => {
+						const data = envelope.data;
+						if ("verdict" in data) return data.verdict === "ok" ? Option.some(data.sizes) : last;
+						return data.buildOk && data.sizes !== undefined ? Option.some(data.sizes) : last;
+					},
+				),
+				Effect.catchCause(() => Effect.succeed(Option.none<ReadonlyArray<GroupSize>>())),
 			);
 		},
 	);

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { JournalWatcher } from "@effected/jsonl";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Layer, Stream } from "effect";
+import { Effect, Exit, FileSystem, Layer, Option, Stream } from "effect";
 import { BuildJournal, IssueJournal } from "../../src/journal/BuildJournal.js";
 import type { BuildIssues, PlainDiagnostic } from "../../src/report/issues-artifact.js";
 
@@ -182,5 +182,159 @@ describe("BuildJournal.record", () => {
 			const order = linesOf(fs, ISSUE_PATH).map((line) => line.scope as string);
 			assert.isFalse(order.join() === [...order].sort().join() || order.join() === [...order].sort().reverse().join());
 		}).pipe(Effect.provide(idleWatcher)),
+	);
+});
+
+describe("BuildJournal sizes and action builds", () => {
+	const sizes = [{ group: "npm", bytes: 84_200, gzip: 24_500 }];
+	const provideAll =
+		(fs: { readonly layer: Layer.Layer<never> | Layer.Layer<any> }) =>
+		<A, E>(effect: Effect.Effect<A, E, BuildJournal | IssueJournal | any>) =>
+			effect.pipe(Effect.provide(journalsAt), Effect.provide(idleWatcher), Effect.provide(fs.layer)) as Effect.Effect<
+				A,
+				unknown
+			>;
+
+	it.effect("record writes sizes on the build line when given them", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			yield* provideAll(fs)(BuildJournal.record(issuesOf(), "/repo/packages/a", sizes));
+			assert.deepStrictEqual(linesOf(fs, BUILD_PATH)[0].data.sizes, sizes);
+		}),
+	);
+
+	it.effect("record leaves sizes off the build line when given none", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			yield* provideAll(fs)(BuildJournal.record(issuesOf(), "/repo/packages/a"));
+			assert.isFalse("sizes" in linesOf(fs, BUILD_PATH)[0].data);
+		}),
+	);
+
+	it.effect("a build line written before sizes existed decodes, and previous returns none for it", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			const previous = yield* provideAll(fs)(
+				Effect.gen(function* () {
+					yield* BuildJournal.record(issuesOf(), "/repo/packages/a");
+					return yield* BuildJournal.previous("@scope/a", "build");
+				}),
+			);
+			assert.isTrue(Option.isNone(previous));
+		}),
+	);
+
+	it.effect("previous skips a failed build and returns the last successful one's sizes", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			const previous = yield* provideAll(fs)(
+				Effect.gen(function* () {
+					yield* BuildJournal.record(issuesOf(), "/repo/packages/a", [{ group: "npm", bytes: 1, gzip: 1 }]);
+					yield* BuildJournal.record(issuesOf(), "/repo/packages/a", sizes);
+					yield* BuildJournal.record(issuesOf({ buildOk: false }), "/repo/packages/a", [
+						{ group: "npm", bytes: 9, gzip: 9 },
+					]);
+					return yield* BuildJournal.previous("@scope/a", "build");
+				}),
+			);
+			assert.deepStrictEqual(Option.getOrUndefined(previous), sizes);
+		}),
+	);
+
+	it.effect("previous reads only the named package", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			const previous = yield* provideAll(fs)(
+				Effect.gen(function* () {
+					yield* BuildJournal.record(issuesOf({ package: "@scope/b" }), "/repo/packages/b", sizes);
+					return yield* BuildJournal.previous("@scope/a", "build");
+				}),
+			);
+			assert.isTrue(Option.isNone(previous));
+		}),
+	);
+
+	it.effect("previous does not fail when a line of the journal does not decode", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			const exit = yield* Effect.exit(
+				provideAll(fs)(
+					Effect.gen(function* () {
+						yield* BuildJournal.record(issuesOf(), "/repo/packages/a", sizes);
+						const files = yield* FileSystem.FileSystem;
+						yield* files.writeFileString(BUILD_PATH, `${textOf(fs, BUILD_PATH)}{"not":"an envelope"\n`);
+						return yield* BuildJournal.previous("@scope/a", "build");
+					}),
+				),
+			);
+			assert.isTrue(Exit.isSuccess(exit));
+		}),
+	);
+
+	it.effect("recordAction round-trips, and previous reads it as an action", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			const entries = [
+				{ group: "main", bytes: 412_000, gzip: 98_100 },
+				{ group: "post", bytes: 88_300, gzip: 21_000 },
+			];
+			const previous = yield* provideAll(fs)(
+				Effect.gen(function* () {
+					yield* BuildJournal.recordAction({
+						package: "@scope/a",
+						cwd: "/repo/packages/a",
+						at: "2026-12-03T14:02:11.000Z",
+						verdict: "ok",
+						sizes: entries,
+					});
+					return yield* BuildJournal.previous("@scope/a", "action");
+				}),
+			);
+			assert.deepStrictEqual(Option.getOrUndefined(previous), entries);
+			const line = linesOf(fs, BUILD_PATH)[0];
+			assert.strictEqual(line.event, "action");
+			assert.strictEqual(line.scope, "@scope/a");
+		}),
+	);
+
+	it.effect("previous for an action skips a failed action build", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			const previous = yield* provideAll(fs)(
+				Effect.gen(function* () {
+					yield* BuildJournal.recordAction({
+						package: "@scope/a",
+						cwd: "/repo/packages/a",
+						at: "2026-12-03T14:02:11.000Z",
+						verdict: "failed",
+						sizes: [],
+					});
+					return yield* BuildJournal.previous("@scope/a", "action");
+				}),
+			);
+			assert.isTrue(Option.isNone(previous));
+		}),
+	);
+
+	it.effect("previous for a build ignores action lines, and the reverse", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			const [build, action] = yield* provideAll(fs)(
+				Effect.gen(function* () {
+					yield* BuildJournal.record(issuesOf(), "/repo/packages/a", sizes);
+					const action = yield* BuildJournal.previous("@scope/a", "action");
+					yield* BuildJournal.recordAction({
+						package: "@scope/a",
+						cwd: "/repo/packages/a",
+						at: "2026-12-03T14:02:11.000Z",
+						verdict: "ok",
+						sizes: [{ group: "main", bytes: 5, gzip: 2 }],
+					});
+					return [yield* BuildJournal.previous("@scope/a", "build"), action] as const;
+				}),
+			);
+			assert.deepStrictEqual(Option.getOrUndefined(build), sizes);
+			assert.isTrue(Option.isNone(action));
+		}),
 	);
 });
