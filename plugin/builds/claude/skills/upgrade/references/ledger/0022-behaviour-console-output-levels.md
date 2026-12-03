@@ -17,7 +17,7 @@ changesets: ["quiet-views-draw"]
 closes: [1485]
 ---
 
-`effected package build`, `action build`, `action init` and `schema build|check|validate` now print through one report: rows per group, then issue lines, hints and one verdict line (`✓ built in …`, `✗ stale in …`, `✓ valid: …`). Exit codes, the `--format json` documents and the MCP tool results are unchanged, so a gate on any of those needs nothing.
+`effected package build`, `action build`, `action init` and `schema build|check|validate` now print through one report: rows per group, then issue lines, hints and one verdict line (`✓ built in …`, `✗ stale in …`, `✓ valid: …`). Exit codes, the `--format json` documents are unchanged, and the MCP tool results gained only optional fields, so a gate on any of those needs nothing.
 
 - **A script that reads the human text must stop.** The old lines (`DRIFT contract at X, needs a version bump → suggest Y`, `would write (created) <path>`, `held (drift elsewhere)`, `GATE FAILED`, `CATALOG BLOCKED`) are gone. Gate on the exit code, or pass `--format json` and parse stdout, which is exactly one document; the report's lines then go to stderr.
 - **`--verbose` on `package build` is now a level.** It used to turn on gzip measurement; sizes are always measured now, and `--verbose` adds the files, the resolved config, the suppressed diagnostics and whole diffs. Remove it from a script that only wanted sizes. `--quiet` prints the errors and the verdict. Passing both exits 64.

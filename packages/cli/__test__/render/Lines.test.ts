@@ -267,6 +267,24 @@ describe("renderLines over hostile text", () => {
 		assert.isFalse(lines.some((line) => /[\r\n]/.test(line)));
 	});
 
+	it("in ci, text that holds a runner command mid-line cannot open one", () => {
+		const view: RunView = {
+			...hostile,
+			subject: "evil ##[error]boom",
+			notices: ["waiting ##[add-mask]a"],
+			hints: ["try ##[warning]this"],
+			failure: "died ##[add-mask]e",
+		};
+		for (const level of ["quiet", "default", "verbose"] as const) {
+			const lines = ci(view, level);
+			assert.isFalse(
+				lines.some((line) => line.includes("##[")),
+				level,
+			);
+		}
+		assert.isTrue(ci(view).some((line) => line.includes("boom")));
+	});
+
 	it("the escape sequence's own text is removed with it", () => {
 		assert.include([...plain(hostile)], "error  a`b.ts  ::error::x|y z");
 		assert.strictEqual(plain(hostile)[0], "effected package build @scope/red  2026-12-03T14:02:11Z");

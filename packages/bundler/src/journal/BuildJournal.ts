@@ -212,7 +212,7 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 	 * or the last `action` line whose verdict is `ok`.
 	 *
 	 * @remarks
-	 * It never fails. A journal that cannot be read, or that holds a line that does not decode, answers none: a size
+	 * It never fails. A line that does not decode is skipped, and a journal that cannot be read answers none: a size
 	 * comparison is not worth a build.
 	 *
 	 * @param packageName - The package the lines are scoped by.

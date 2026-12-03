@@ -2,6 +2,7 @@
 
 import type { CoreStatusName, GlyphSet, LinkTarget } from "@effected/cli-kit";
 import { Fmt, GithubAnnotation, Status } from "@effected/cli-kit";
+import { CommandNeutralizer } from "@effected/github-commands";
 import { formatBytes, formatDelta, formatMs } from "./format.js";
 import { layoutIssues } from "./issues.js";
 import type { Group, Issue, Level, Row, RowState, RunView, SizeTotal, Tone, Verdict } from "./RunView.js";
@@ -296,9 +297,10 @@ export const renderLines = (view: RunView, options: LinesOptions): ReadonlyArray
 	const { level, mode, glyphs } = options;
 	const ci = mode === "ci";
 	const lines: Array<string> = [];
-	// Text is data: in a CI log it must not open a workflow command, in either of the runner's two syntaxes.
+	// Text is data: in a CI log it must not open a workflow command, in either of the runner's two syntaxes, anywhere
+	// in the line. The kit's neutralizer is the one rule for that.
 	const out = (text: string): void => {
-		lines.push(ci ? text.replace(/^(\s*):(?=:)/, "$1: ").replace(/^(\s*)##(?=\[)/, "$1## ") : text);
+		lines.push(ci ? CommandNeutralizer.text(text) : text);
 	};
 	const command = (text: string): void => {
 		lines.push(text);
