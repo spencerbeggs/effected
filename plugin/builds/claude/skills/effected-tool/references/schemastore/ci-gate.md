@@ -87,9 +87,9 @@ cannot make the two agree. There, format after the build instead —
 ## Commands and flags
 
 ```text
-effected schema build [config] [--drift=open|semantic|strict] [--allow=annotations|contract]... [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
-effected schema check [config] [--drift=open|semantic|strict] [--allow=annotations|contract]... [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
-effected schema validate <payload.json> [config] [--schema <path|$id|url>] [--format=human|json] [--ignore-version-mismatch]
+effected schema build [config] [--drift=open|semantic|strict] [--allow=annotations|contract]... [--on-drift=error|warn] [--force] [--format=human|json] [--quiet|--verbose] [--ignore-version-mismatch]
+effected schema check [config] [--drift=open|semantic|strict] [--allow=annotations|contract]... [--on-drift=error|warn] [--force] [--format=human|json] [--quiet|--verbose] [--ignore-version-mismatch]
+effected schema validate <payload.json> [config] [--schema <path|$id|url>] [--format=human|json] [--quiet|--verbose] [--ignore-version-mismatch]
 ```
 
 - `--drift`, `--allow` and `--on-drift` are separate overrides: `--drift`
@@ -103,9 +103,25 @@ effected schema validate <payload.json> [config] [--schema <path|$id|url>] [--fo
 - `--force` is sugar for `--drift=open`; beside an explicit `--drift` other
   than `open` it is a usage error (exit `64`).
 - `--format=json` emits one JSON document on stdout and moves human text to
-  stderr, so stdout stays parseable. Without `--format`, an `--agent` run
-  defaults to JSON and everyone else gets human text.
-- `check` shows a person a coloured line diff of each changed document; the
+  stderr, in ASCII for an agent, so stdout stays parseable. Without
+  `--format`, an `--agent` run defaults to JSON and everyone else gets human
+  text.
+- `--quiet` prints the errors, a count of the other warnings, the first
+  error and the verdict line. `--verbose` adds the resolved drift config,
+  each schema's rules and each changed document's whole diff. Both together
+  are a usage error (exit `64`). Neither changes the exit code or the JSON
+  document.
+- The human text follows the audience: a terminal gets rows with a live
+  frame, colour and links; a pipe gets compact plain lines; a CI log gets
+  compact lines, `::group::` blocks, annotations and the step summary.
+- Every report ends with one verdict line, such as
+  `✓ current in 12ms: 3 unchanged`,
+  `✗ stale in 12ms: 1 would write, 2 catalog documents would write`,
+  `✓ valid: conforms to schemas/x.json` or
+  `✗ invalid: 1 finding, does not conform to <$id>`. Gate on the exit code
+  or parse the JSON document, never on this text.
+- A changed document's line diff prints under `--verbose` in a pipe, is
+  grouped in a CI log at every level and is shown capped on a terminal; the
   JSON report carries the same change as `diff.hunks` and `diff.unified`.
 - `--ignore-version-mismatch` is covered in the section below.
 - A bare `effected schema` or `--help` prints help and exits `0`.
@@ -171,7 +187,7 @@ the CLI document into the class.
 | `1` | drift under `--on-drift=error` (including, with no `drift` stated, a contract change to an unversioned or prerelease schema, which the default `semantic` rules refuse), a gate failure (lint warning, ajv strict finding), a missing frozen version (`FrozenVersionMissingError`), a merged catalog blocked by a `url` or `name` advertised twice or an invalid slice (`CatalogMergeError`), or — for `check` — any document `build` would write (the slice and merged catalog included) or an orphaned output (a catalog slice no schema declares, a merged catalog with no slice left, a document an `appendVersion` or `layout` rename left behind) |
 | `2` | config not found, failed to load, failed `defineConfig` validation (a leftover `published` key or `drift: "allow"` among them), or a `catalogDir` that is a file or cannot be listed (`CatalogDirError`, before anything is written) |
 | `3` | infrastructure failure |
-| `64` | usage error (an unknown flag, a bad literal, `--force` beside a `--drift` other than `open`, or `--wizard` on a run that is not interactive: the kit's prompt-gated flag is left out of help and rejected there) |
+| `64` | usage error (an unknown flag, a bad literal, `--force` beside a `--drift` other than `open`, `--quiet` beside `--verbose`, or `--wizard` on a run that is not interactive: the kit's prompt-gated flag is left out of help and rejected there) |
 
 The failure itself is written to stderr as the kit's standard
 `@effected/cli-kit` report: a status line naming the error and its message
@@ -267,7 +283,7 @@ drift or gate finding.
   documents parse: `DocumentDiff.changes`'s keyword list, one
   `{ path, keyword, kind, change, family? }` entry per difference, capped at
   50, with `total` counting all of them and `annotationEdits` every kind of
-  annotation edit found. The human report shows up to ten under the line.
+  annotation edit found. The human report lists up to ten in the schema's `changes` block.
 - `frozen` — present, and non-empty, only when the schema declares
   `versions` besides `current`: the other advertised labels the run
   verified exist on disk.
@@ -292,10 +308,12 @@ drift or gate finding.
 
 ## The GitHub step summary
 
-When `GITHUB_STEP_SUMMARY` is set, both commands append a markdown table
-(schema · version · frozen · rules · change · outcome), a catalog
-table (a slice row and a merged row, plus the conflicts and invalid slices
-of a blocked merge), and the drift verdict. It is
+When `GITHUB_STEP_SUMMARY` is set, each command appends a heading, the
+verdict line, a `schemas` table (schema · version · change · outcome ·
+path · reason), a `catalog` table (a slice row, a merged row and each
+orphaned document), the issue lines (the conflicts and invalid slices of a
+blocked merge among them) and each changed document's diff. It is the same
+under `--quiet` and `--verbose`. It is
 read through Effect `Config`, so an empty value counts as unset. A failure to
 write the summary is logged and never fatal. Nothing in the consumer has to
 opt in; a `schema:check` step on a GitHub runner gets the table for free.
@@ -305,7 +323,7 @@ opt in; a `schema:check` step on a GitHub runner gets the table for free.
 An automated dependency-bump workflow (an `effect` advance that changes what
 `toJsonSchemaDocument` emits, say) should run `effected schema build
 --on-drift=warn`: the bump lands, the drifting schema is rewritten, exit code
-is `0`, and the step summary and stderr shout one warning per drifting
+is `0`, and the report and the step summary carry one warning per drifting
 schema. A human then reads the warning and decides whether the change
 warrants a version bump. Under the default `--on-drift=error` the same
 workflow would fail with nothing written, which is right for a hand-run build
@@ -313,9 +331,9 @@ and wrong for a bot.
 
 ## Local versus CI
 
-- Locally: `pnpm schema:build`, read the lines, commit what changed. A
-  `DRIFT … needs a version bump` line means bump the version in the config
-  and build again; `DRIFT … refused by its rules` means pin a version or
+- Locally: `pnpm schema:build`, read the rows, commit what changed. A
+  `drift` row that says `needs a version bump` means bump the version in the config
+  and build again; one that says `refused by its rules` means pin a version or
   change the schema's `drift` rules.
 - In CI: `pnpm schema:check`; a non-zero exit fails the job. Read the
   human output in the job log or the step summary; parse `--format=json`

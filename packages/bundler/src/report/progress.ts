@@ -42,7 +42,11 @@ export const safely =
 /**
  * Turns the passes' per-partition starts into one `PassStarted` and one `PassDone` per group and pass.
  *
- * @internal
+ * @remarks
+ * The orchestrator builds one per build and hands it to the `buildTargetGroups` seam, so a seam's replacement reports
+ * its passes through it.
+ *
+ * @public
  */
 export class PassTracker {
 	// Started and not yet reported done, per group, in start order.

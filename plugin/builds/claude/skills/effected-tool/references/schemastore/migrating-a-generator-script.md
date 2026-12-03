@@ -26,8 +26,8 @@ program. What varies between them is exactly the config it takes.
 | `const CATALOGUED = false` selecting `"report"` vs `"enforce"` (or `"allow"` vs `"block-versioned"`) | `drift: "open"` on the schema entry while it is not catalogued; delete the key (the default `"semantic"` rules) when the entry is accepted |
 | `CatalogEntry.assemble({ name, description, fileMatch, baseUrl, versions })` + `Schema.encodeSync` + a file write | the `catalog: { description, fileMatch }` block on each schema entry — `url` and `versions` derive from the schema's own key and `versions`, `name` defaults to the key (an optional `catalog.name` keeps a script's descriptive display name), and every entry lands in the config's slice `<catalogDir>/<name>.json`, merged into `catalog.json` beside `catalogDir` |
 | a previous hosted label kept as a second `SchemaTarget` in the array | append the new label to `versions` and set `current`; the old label freezes and is verified, not regenerated |
-| the `SchemaChangeRefusedError` (or `SchemaContractChangeError`) handler printing `version → nextVersion` | the `DRIFT contract at X, needs a version bump → suggest Y` line and `nextVersion` in the JSON report |
-| per-result `Effect.logInfo` of advisory findings | the indented finding lines under each schema |
+| the `SchemaChangeRefusedError` (or `SchemaContractChangeError`) handler printing `version → nextVersion` | the schema's `drift` row, which says `needs a version bump, suggest Y`, and `nextVersion` in the JSON report |
+| per-result `Effect.logInfo` of advisory findings | each schema's `findings` in the JSON report; a failed gate prints its schema's findings as issue lines |
 | `NodeServices.layer` + `SchemaFile.layer` + `SchemaValidator.layer` wiring | the command's own runtime (the engine is `AjvValidator.layer` from `@effected/engine/schema`; the library ships only the contract) |
 | `__test__/generate-schema.test.ts` asserting nothing would be written | `schema:check` in CI |
 | `"generate-schema": "tsx lib/scripts/generate-schema.ts"` | `"schema:build": "effected schema build"`, `"schema:check": "effected schema check"` |
@@ -63,8 +63,9 @@ program. What varies between them is exactly the config it takes.
    version bump it is, since it changes a URL a consumer may pin.
 5. Replace the `generate-schema` script with `schema:build` and
    `schema:check`; point turbo's `build` at `schema:build`.
-6. Run `pnpm schema:check`. `unchanged` on every line (exit `0`) proves the
-   config reproduces the committed documents; `would write` (exit `1`,
+6. Run `pnpm schema:check`. A `✓ current` verdict with every schema counted
+   `unchanged` (exit `0`) proves the
+   config reproduces the committed documents; a `would write` row (exit `1`,
    stale) means a target moved in translation — diff the generated file
    before trusting the config. `FrozenVersionMissingError` (exit `1`) means
    a `versions` label the config now advertises has no file on disk yet —

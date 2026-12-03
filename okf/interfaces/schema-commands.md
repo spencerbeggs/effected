@@ -1,7 +1,7 @@
 ---
 type: Interface
 title: "The effected schema commands: build, check and validate"
-description: "The contract of effected schema build, check and validate: the config file they load, the drift table and onDrift policy, the flags, the exit codes, the version-mismatch refusal, the catalog slices and merged catalog, and the human, JSON, CI and step-summary reports; the MCP tools return the same verdicts as data."
+description: "The contract of effected schema build, check and validate: the config file they load, the drift table and onDrift policy, the flags, the exit codes, the version-mismatch refusal, the catalog slices and merged catalog, and the report as a terminal, a pipe, a CI log, an agent and a step summary read it at the quiet, default and verbose levels; the MCP tools return the same verdicts as data."
 status: draft
 x-okfit-kind: cli
 resource: ../../packages/cli/src/commands/schema
@@ -24,12 +24,18 @@ sources:
     resource: ../../packages/cli/src/commands/schema/execute.ts
   - id: pipeline
     resource: ../../packages/schemastore/src/SchemaPipeline.ts
+  - id: view
+    resource: ../../packages/cli/src/render/from/schema.ts
+  - id: validate-view
+    resource: ../../packages/cli/src/render/from/validate.ts
+  - id: lines
+    resource: ../../packages/cli/src/render/Lines.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T23:32:47Z
+  at: 2026-12-03T18:34:21Z
 x-okfit-integrity:
   generated:
-    body: a2bdb83f7e47c1bb
+    body: b9a693bf6c00efd5
 ---
 
 # The effected schema commands: build, check and validate
@@ -47,9 +53,9 @@ codes live in [`@effected/cli`](../modules/cli.md), the logic in
 ([why it moved here](../decisions/schema-commands-live-in-the-tool.md)).[^design]
 
 ```text
-effected schema build [config] [--drift=open|semantic|strict] [--allow=annotations|contract]... [--on-drift=error|warn] [--force] [--format=human|json] [--ignore-version-mismatch]
-effected schema check [config] [--drift=…] [--allow=…]... [--on-drift=…] [--force] [--format=human|json] [--ignore-version-mismatch]
-effected schema validate <payload.json> [config] [--schema <path|$id|url>] [--format=human|json] [--ignore-version-mismatch]
+effected schema build [config] [--drift=open|semantic|strict] [--allow=annotations|contract]... [--on-drift=error|warn] [--force] [--format=human|json] [--quiet|--verbose] [--ignore-version-mismatch]
+effected schema check [config] [--drift=…] [--allow=…]... [--on-drift=…] [--force] [--format=human|json] [--quiet|--verbose] [--ignore-version-mismatch]
+effected schema validate <payload.json> [config] [--schema <path|$id|url>] [--format=human|json] [--quiet|--verbose] [--ignore-version-mismatch]
 ```
 
 ## The config contract
@@ -159,9 +165,11 @@ two never both hold a write. A schema whose action is not `write` is **drift**.
   renders one line per schema, worded by its action (`needs a version bump →
   suggest 1.3`, or `is refused by its rules`), then the ways out: bump the
   marked versions, change the schema's rules, or `--allow=<kind>` / `--force`.
-- `warn`: write anyway, exit `0`, one warning per drifting schema. This is the
-  posture for an automated dependency-bump workflow, where the bump should land
-  and the summary should shout.
+- `warn`: write anyway, exit `0`, one warning per drifting schema. The warning
+  is an issue in the report, on stdout with the rest of it and annotated in a CI
+  log; it is not a separate stderr line. This is the posture for an automated
+  dependency-bump workflow, where the bump should land and the summary should
+  shout.
 
 **Gate failures are not drift**: lint warnings and ajv strict-mode findings fail
 both commands regardless of `onDrift` or the rules, because a document the
@@ -228,9 +236,9 @@ unpublished and wrote it. A config that wants the old behaviour says
   slice; only the merged file is left as it is.
 - `--force` is sugar for `--drift=open` and nothing more: beside an explicit
   `--drift` other than `open` it is a contradiction, refused before the config
-  loads as `ConflictingFlagsError` at exit `64`. It prints a warning that a
-  hosted document may be rewritten in place, which breaks every consumer
-  pinned to its URL.
+  loads as `ConflictingFlagsError` at exit `64`. It logs a warning on stderr,
+  before the walk, that a hosted document may be rewritten in place, which
+  breaks every consumer pinned to its URL.
 - `validate` answers whether THIS payload conforms to the published document it
   names. The reference is `--schema` or the payload's own `$schema`, resolved
   file-first and then against every identity a config schema derives (a target
@@ -254,7 +262,7 @@ unpublished and wrote it. A config that wants the old behaviour says
 | 1 | drift under `onDrift: error`, a gate failure, a missing frozen version (`FrozenVersionMissingError`), a frozen file without its derived `$id` (`FrozenVersionIdMismatchError`), a blocked merged catalog (`CatalogMergeError`), for `check` any document `build` would write (a catalog slice or the merged catalog included), an orphaned slice or merged catalog, or an orphaned document, or for `validate` a payload that does not conform (`ValidationFailedError`, one finding per problem) |
 | 2 | the run could not start: config not found (`NoConfigError`) or failed to load or validate (`ConfigLoadError`), a `catalogDir` that is a file or cannot be listed (`CatalogDirError`), a version mismatch the run refused (`VersionMismatchError`), or for `validate` a payload that cannot be read or parsed (`PayloadError`) or a schema reference that resolves to no readable document (`SchemaResolutionError`) |
 | 3 | infrastructure failure (`CliRuntime.main`'s `exitCode` fallback; for `validate`, an engine mechanism failure such as a document the instance engine cannot compile flows here unmarked) |
-| 64 | usage error: `ShowHelp` carrying parse errors, `--force` with an explicit non-`open` `--drift` (`ConflictingFlagsError`), a `validate` payload naming no `$schema` with no `--schema` given (`MissingSchemaRefError`), or `--wizard` on a run that is not interactive |
+| 64 | usage error: `ShowHelp` carrying parse errors, `--quiet` with `--verbose` (`ConflictingLevelError`), `--force` with an explicit non-`open` `--drift` (`ConflictingFlagsError`), a `validate` payload naming no `$schema` with no `--schema` given (`MissingSchemaRefError`), or `--wizard` on a run that is not interactive |
 
 Exit `1` means it ran and found a problem; exit `2` means it could not run. The
 MCP tools have no exit codes: the same verdicts arrive as the result's `verdict`.
@@ -268,7 +276,7 @@ Before anything is generated, the engine compares the `@effected/schemastore`
 version stamped on the config and on each schema's hosted identity with the
 version the tool was built against. A mismatch fails `VersionMismatchError` at
 exit `2`, naming both versions and how to align them. `--ignore-version-mismatch`
-prints a loud warning and proceeds; the MCP tools take no flag and run anyway,
+logs a loud warning on stderr before the walk and proceeds; the MCP tools take no flag and run anyway,
 carrying the warning in the result. The reasoning and its limits are
 [a Decision](../decisions/schema-version-mismatch-check.md).
 
@@ -349,29 +357,87 @@ with `total` counting all of them and `annotationEdits` the kinds of annotation
 edit found beyond the cap too, which a per-edit rule reads. That is how a lost
 `title` or `description` is named even when the rules write it without asking.
 
-- **Human** (default for a person and for CI): one line per schema (`written
-  (contract)`, `unchanged`, `would write (annotations)`, `DRIFT contract at
-  1.2, needs a version bump → suggest 1.3`, `DRIFT contract, refused by its
-  rules`, `held (drift elsewhere)`), each suffixed `[rules semantic]` (the
-  preset's name, or the rules spelled out) unless a flag overrode them, advisory findings
-  beneath, one line per catalog file, one per orphaned document, each changed
-  document's coloured diff capped per schema with a `… N more lines` tail, up to
-  ten keyword changes under each `written`, `would write` and `DRIFT` line
-  (`removed description (annotation) at /properties/name/description`, then
-  `… N more keyword change(s)`), and a
-  summary line whose `drift` count is verdict-based. At an interactive terminal a
-  live view shows one row per schema turning into its verdict; Ink and React load
-  only then, never for an agent, CI or piped run.
+The engine's `Report` holds only `Report.json`, the `--format=json` document, and
+`Report.rulesLabel`. It has no `human`, `markdown` or `warnings`: drawing a run
+for a person, a log or a step summary is the CLI's, through
+[the report every command of the tool shares](build-commands.md#what-a-run-prints).
+The settings (terminal, plain, CI, agent), the levels and the rule that
+`--quiet` with `--verbose` exits `64` are stated there; what follows is what the
+schema commands put in it.[^view]
+
+- **Header.** `effected schema build` or `check` and the config's path, with the
+  time the run started everywhere but a terminal.
+- **The `schemas` group** has a row per schema: its version, the change (`none`,
+  `created`, `annotations`, `contract`), the outcome (`written`, `unchanged`,
+  `would write`, `drift`, `held`, `gate failed`) and the document, linked on a
+  terminal. A `drift` row carries what the rules call for (`needs a version
+  bump, suggest 1.3`, or `refused by its rules`) and a `gate failed` row its
+  count of blocking findings. A `would write`, `drift` or `gate failed` row has
+  the failure mark, an `unchanged` row the skip mark, and a `held` row the
+  pending mark, since it would have been written had a sibling not been refused.
+- **The `catalog` group** has a row for the slice (entry count, outcome, path),
+  one for the merged catalog (`<n> entries from <m> slices`) and one per
+  orphaned document, each with its reason. An orphan has the failure mark under
+  `check` and the success mark under `build`, which only reports it.
+- **Compact** (every setting but a terminal) a group is its title with the
+  unchanged rows counted (`schemas  (3 unchanged)`) and a line per other row.
+- **Issues.** Each finding of a gate-failed schema (a blocking one is an error,
+  an advisory one a warning, with the finding's label as its code), each refused
+  drift as an error, each drift `--on-drift=warn` let through as a warning
+  (`<name>: contract drift written under --on-drift=warn`, or `would write` under
+  `check`), and each conflict or invalid slice of a blocked merged catalog. A CI
+  log prints each once, as a workflow annotation. Findings of a schema whose gate
+  passed are not printed; they are in the JSON document.
+- **Hints** name the way out: `bump the version, or pass --allow=<kind>` for a
+  refused drift, `fix the catalog slices named above`, `run: effected schema
+  build` when a check found something a build would write, and `delete each
+  orphaned output by hand` for orphans, which a build never clears.
+- **Verdict.** `built <n> schemas`, `current` for a clean check, or `gate
+  failed`, `drift`, `catalog blocked` or `stale`, with the wall time the CLI
+  measured around the run and the counts by outcome (`2 written, 1 unchanged`),
+  plus catalog documents that would write and orphans. `check` under
+  `--on-drift=warn` keeps `drift` on the row and reports it as a warning with
+  the `run: effected schema build` hint.
+- **Verbose blocks.** `--verbose` adds a `config` block (the drift preset and
+  `--allow` a flag forced, or `per schema (config)`, and `on-drift`), a `rules`
+  block (each schema's rules as a preset's name or spelled out, and its frozen
+  versions) and a `<schema> changes` block per changed document: up to ten
+  keyword changes (`removed  description  annotation  /properties/name/description`),
+  then `… N more keyword changes`. A CI log shows the keyword-change blocks at
+  the default level too, each folded in a log group.
+- **Diffs.** On a terminal each changed document's coloured diff follows the
+  rows, capped per document with a `… N more lines` tail, and whole under
+  `--verbose`. Piped, and for an agent, a diff prints only under `--verbose`,
+  whole. A CI log prints each whole in a collapsed `::group::diff <path>` at the
+  default and verbose levels. `--quiet` prints no diff anywhere.[^lines]
+- **Paths are shown relative to the working directory** and linked to where they
+  are on disk. A path above it climbs at most three directories (`../../schemas/x.json`);
+  further away, it is printed absolute. JSON documents keep the engine's paths.
+- **The `--force` and version-mismatch warnings are not in the report.** They
+  are logged on stderr when the walk starts, because a walk that then fails
+  never reaches a report.
+- **The live frame** is drawn for a person on a terminal at any level but quiet:
+  one row per schema, pending, then running with the change the check found,
+  then its settled row. Ink and React load only then, never for an agent, CI or
+  piped run.
+- **`validate`** has no rows. Its header names the payload, each finding is an
+  error at its place in the payload (`<pointer>: <message>`, the failing keyword
+  as its code, `(root)` for the document itself), and the verdict is `valid:
+  conforms to <document>` or `invalid: <n> findings, does not conform to
+  <reference>`, with no time. It draws no live frame and writes no step
+  summary.[^validate-view]
 - **JSON**: `--format=json`, which is the default under `--agent`, writes one
-  document to stdout and moves the human lines to stderr, so stdout stays
-  parseable. The MCP result always carries the full diff.
+  document to stdout and moves the report lines to stderr, so stdout stays
+  parseable. No level changes the document. The MCP result always carries the
+  full diff.
 - **GitHub step summary**: `GITHUB_STEP_SUMMARY` is read through Effect `Config`,
-  never `process.env`. When set, `build` and `check` append a markdown table
-  (schema, version, frozen, rules, change, outcome), a catalog table and the
-  drift verdict, with a fenced `diff` block for a changed document. The append is
-  the CLI's and never the engine's, so a read-only `schema_check` over MCP inside
-  an Actions step cannot write it. A failure to write the summary is logged and
-  never fatal.
+  never `process.env`. When set, `build` and `check` append markdown that is the
+  same at every level: a heading, the verdict, a table per group (schema,
+  version, change, outcome, document, reason), the issues, a fenced `diff` block
+  per changed document, capped as the terminal caps it, and the hints. The
+  append is the CLI's and never the engine's, so a read-only `schema_check` over
+  MCP inside an Actions step cannot write it. A failure to write the summary is
+  logged and never fatal.
 
 ## The MCP tools
 
@@ -387,3 +453,6 @@ finish is a refusal. What binds the server is the
 [^design]: `docs/superpowers/specs/2026-11-04-effected-schema-design.md`: the command, the config import, the shared result classes, the line diff, the audiences and the version check.
 [^runner]: `packages/engine/src/schema/Runner.ts`: the frozen pre-flight (existence, then declared `$id`) that runs before generation, the catalog slice and merged-catalog writes, the `orphaned` and `blocked` outcomes, and the sibling-shape probe.
 [^pipeline]: `packages/schemastore/src/SchemaPipeline.ts`: `SchemaPipeline.run` and `check`, `DriftEnforcement`, and the `change`, `blocked`, `refused`, `wouldWrite`, `generated` and `existing` result fields, and the `drift: "enforce"` guard over each target's `changes` rules.
+[^view]: `packages/cli/src/render/from/schema.ts`: the rows, the issues, the hints, the verbose blocks and the verdict of `build` and `check`.
+[^validate-view]: `packages/cli/src/render/from/validate.ts`: the findings and the verdict of `validate`.
+[^lines]: `packages/cli/src/render/Lines.ts`: what a pipe, a CI log and an agent print at each level.

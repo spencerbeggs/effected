@@ -24,6 +24,14 @@
 * Added effect-tsgo over the kit reported 25,117 findings, 22,383 of them unstableApiUsage, and plain tsc checks all 56 packages in 11.5 seconds
 * Updated pnpm-plugin-effected
 * Added types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
+* Updated @effected/bundler
+* Updated @effected/cli
+* Updated @effected/engine
+* Updated @effected/mcp
+* Updated Build logs are two append-only journals at the workspace root, derived from a cached per-package issues.json
+* Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
+* Updated The effected build commands: package build, action build and action init
+* Updated The effected schema commands: build, check and validate
 
 ## 2026-12-02
 

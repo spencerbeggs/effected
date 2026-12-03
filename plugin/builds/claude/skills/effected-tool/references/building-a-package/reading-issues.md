@@ -48,7 +48,9 @@ jq '{ generatedAt, buildOk, failure,
 
 ## The command and the MCP tool
 
-`effected package build` exits 0 on success, 1 when the build ran and failed (a crash, or an error recorded), 2 when it could not start (an `effected.toml` that will not decode, a plugin that will not load, no readable `package.json`, a `ConfigValidationError`), 3 when it could not finish (a file it could not read or write), and 64 on a usage error. `--format=json` prints one `BuildRunResult` (`package`, `verdict`, `issues`, `report`, `config.sources`) on stdout. The `package_build` MCP tool answers the same result: exits 0 and 1 arrive as `verdict` `"ok"` or `"failed"`, and an exit-2 or exit-3 condition is a refusal whose hint names the path to check.
+`effected package build` exits 0 on success, 1 when the build ran and failed (a crash, or an error recorded), 2 when it could not start (an `effected.toml` that will not decode, a plugin that will not load, no readable `package.json`, a `ConfigValidationError`), 3 when it could not finish (a file it could not read or write), and 64 on a usage error. `--format=json`, the default for an agent, prints one `BuildRunResult` (`package`, `verdict`, `issues`, `report`, `config.sources`) on stdout and moves the report lines to stderr. The `package_build` MCP tool answers the same result: exits 0 and 1 arrive as `verdict` `"ok"` or `"failed"`, and an exit-2 or exit-3 condition is a refusal whose hint names the path to check.
+
+The human report ends with one verdict line, such as `✓ built in 2.4s: 0 errors, 0 warnings, 28 suppressed`. `--quiet` prints the errors, a count of the other warnings, the first error and the verdict line. `--verbose` adds the files, the resolved config, the suppressed diagnostics and every warning unrolled. Both flags together are a usage error (exit 64). A terminal gets rows with a live frame, a pipe gets compact plain lines, and a CI log gets `::group::` blocks, annotations and a step summary. Gate on the exit code, `issues.json` or the JSON document, never on the report's text.
 
 ## The journals
 

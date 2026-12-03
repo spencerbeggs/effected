@@ -220,7 +220,7 @@ export {
 	writeIssuesArtifact,
 } from "./report/issues-artifact.js";
 export { buildMetricsPlugin } from "./report/metrics-plugin.js";
-export type { BundlerProgress } from "./report/progress.js";
+export type { BundlerProgress, PassTracker } from "./report/progress.js";
 export {
 	BuildReport,
 	DiagnosticEntry,

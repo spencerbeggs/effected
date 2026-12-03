@@ -27,10 +27,10 @@ sources:
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-12T03:49:06Z
+  at: 2026-12-03T18:34:21Z
 x-okfit-integrity:
   generated:
-    body: 2e9248099ca9a210
+    body: cb116f33d51d168c
 ---
 
 # @effected/bundler
@@ -62,14 +62,28 @@ Module-per-concept under `src/` groups, with `Bundler.ts` the orchestrator over 
 | `passes/`, `dts/`, `tsconfig/`, `jsx/` | the JS pass and the declaration pass, and the tsconfigs they run on |
 | `meta/` | API Extractor, the API models, composing and emitting `bundle.json` (its schema is [`@effected/manifest`](manifest.md), see [the manifest package](../decisions/manifest-package.md)), the Open Graph image |
 | `exe/` | single-executable (SEA) builds |
-| `report/` | the issue collector and `issues.json` |
-| `journal/` | the two `.cache/effected/*.jsonl` journals |
+| `report/` | the issue collector, `issues.json`, and `progress.ts`: `BundlerProgress` and the `PassTracker` that emits it |
+| `journal/` | the two `.cache/effected/*.jsonl` journals, the `build` and `action` events, and `BuildJournal.previous` |
 | `changesets/` | optimistic next versions through `@effected/changesets` |
-| `action/` | GitHub Action builds on rolldown |
+| `action/` | GitHub Action builds on rolldown, and `progress.ts`: `ActionProgress` |
+
+## Progress and the report's numbers
+
+The bundler tells its caller what is happening and measures what a report shows, and draws none of it.
+
+- **`BundlerBuildOptions.onProgress` receives `BundlerProgress`.** `Planned` comes once, before the first pass, naming the passes each group will run (`js`, `dts`, `loose`, `exe`) and whether the meta pass runs. Each group and pass then gets one `PassStarted` and one `PassDone { group, pass, ms, files, bytes, gzip, ok }`, however many partitions or files the pass ran over: `PassTracker` reports only the first start.
+- **A group's `PassDone` events come when the group ends,** not as each pass ends. Partitions interleave `js` and `dts` inside a group, so no pass has an earlier end of its own.
+- **The meta pass is one build-level pass.** It runs once for every group, is timed, and reports under the empty group id (`META_GROUP`). Its files are recorded by listing `dist/prod/<group>/meta` after the pass, with bytes and no gzip, and land in `BuildReport.meta`, apart from every target group.
+- **Gzip is measured on every build.** The metrics plugin records `gzip` beside `bytes` for each emitted file. `BundlerBuildOptions.pluginTimings`, off when omitted, turns on rolldown's plugin-timings check and nothing else.
+- **`PassReport.ok` is written only when `false`.** Absent means the pass finished, so a reader treats absent as ok.
+- **`ActionBuilderOptions.onProgress` receives `ActionProgress`.** `Planned` names the steps this run takes, of `validate`, `persist` and `check`: no `validate` with validation off, `check` in place of `persist` under a check, no `persist` when the build is copied nowhere. `StepStarted` and `StepDone { step, ok, detail? }` bracket each, and a `persist` step's `detail` is the directory it copied to. `Entries` names the entries once validation has passed, and each gets `EntryStarted` and `EntryDone { entry, ms, bytes, gzip, ok }`. An entry's `EntryDone` covers its bundle and its load check; the load check is not a step.
+- **An action's results carry what its report draws.** `BundleStats.gzip` is each bundle's gzip size, and `ActionBuildResult.persistedTo`, present only when `persisted`, is where the build was copied, relative to the package.
+- **A callback cannot end a build.** A failure or a defect in either `onProgress` is dropped.
+- **`BuildJournal` records sizes.** `record` takes each target group's `GroupSize` (`{ group, bytes, gzip }`) for the `build` line, `recordAction` appends an `action` line with each entry's, and `previous(package, kind)` answers the sizes of the last successful line of that kind, never failing. The engine calls all three; [the artifacts contract](../interfaces/build-artifacts.md#the-journals) states the lines.
 
 ## What it does not own
 
-- **Rendering and exit codes.** The bundler returns typed results and fails with typed errors. Turning them into human lines, JSON, an MCP result or a process exit code belongs to [`@effected/engine`](engine.md) and the [`effected` command](cli.md) and [`effected-mcp` server](mcp.md) in front of it, under [the build commands' contract](../interfaces/build-commands.md).
+- **Rendering and exit codes.** The bundler returns typed results, reports progress as events and fails with typed errors. Turning them into a report, JSON, an MCP result or a process exit code belongs to [`@effected/engine`](engine.md) and the [`effected` command](cli.md) and [`effected-mcp` server](mcp.md) in front of it, under [the build commands' contract](../interfaces/build-commands.md). `renderCiAnnotations` is still exported; the command prints its annotations from [its own view](cli.md#the-render-layer) and does not call it.
 - **The website.** It writes no docs pages, and it has no `meta.localPaths` copy into `website/lib/models`.
 - **Release.** It emits what the release action packs. Publishing stays with the action.
 
@@ -83,7 +97,7 @@ Other tools read these, so a change to one moves with its readers. The full cont
 | `dist/prod/<group>/meta` | the API model, `package.json`, `tsconfig.json`, `bundle.json` and `og/` read by tsdoctor, the release action and the construct generator |
 | `dist/prod/targets.json` | the publish targets the release action binds to |
 | `dist/prod/issues.json` | `buildOk` is the first thing a reader checks, never `errors.length`; the per-package artifact turbo caches |
-| `.cache/effected/build.jsonl`, `.cache/effected/issues.jsonl` | the root journals, keyed by package |
+| `.cache/effected/build.jsonl`, `.cache/effected/issues.jsonl` | the root journals, keyed by package; the build journal's `sizes` are what the next build's size change is read from |
 | `process.env.__PACKAGE_VERSION__` | the define that `packages/plugin/src/version.ts` and `packages/cli/src/version.ts` read |
 
 An `exports` target written as the built path, `./dist/foo.js` bare or under `import`/`default`/`types`, is a build source: the entry pass builds it from `./src/foo.ts` and names the output after the export key, so the emitted manifest points it at that file, as for `./src/foo.ts`. A `bin` written that way is rewritten the same way. For an exe build, the entry source in either form (`./src/bin.ts` or `./dist/bin.js`) is left out of the JS pass, and a bare-string export or bin naming it points at the binary. A build source holding a `*` (`./dist/*.js`, `./src/*.ts`), and a `*` export key over a literal build source, fail `ConfigValidationError` before any pass, since the build emits one entry per key from one literal source and names it after the key; so does a condition object naming the exe source, which only a bare string can point at the binary. A literal `exports` or `bin` target that is not a file in the emitted package warns `exports-pattern-unmatched`, as a pattern matching nothing does; the SEA's path is exempt, since `--no-exe` writes no binary.

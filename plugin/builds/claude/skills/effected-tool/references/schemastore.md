@@ -67,13 +67,13 @@ is the version the tool carries.
   refuse a lost `title` or `description` while still writing a reworded one,
   add `drift: { annotations: { removed: "refuse" } }`. A `published` key no
   longer loads (exit `2`). Before you choose or change a schema's rules, load [references/drift-and-versioning.md](schemastore/drift-and-versioning.md).
-- **Answer a `DRIFT … needs a version bump` line by bumping the version in
+- **Answer a `drift` row that says `needs a version bump` by bumping the version in
   the config, not by forcing.** The CLI suggests a minor bump; bump major
-  yourself when you know the change is breaking. A `DRIFT … refused by its
-  rules` line has no label to move to: pin a version, or change the schema's
+  yourself when you know the change is breaking. A `drift` row that says `refused by its
+  rules` has no label to move to: pin a version, or change the schema's
   rules. `--allow=annotations` / `--allow=contract` write one kind of change
   for one run; `--force` is `--drift=open` and rewrites a URL consumers pin.
-  Before you answer a drift line, load [references/drift-and-versioning.md](schemastore/drift-and-versioning.md).
+  Before you answer a drift row, load [references/drift-and-versioning.md](schemastore/drift-and-versioning.md).
 - **Annotate at the definition site, and annotate a `Schema.Class` root on
   the `Struct` it wraps.** A usage-site annotation on a hoisted schema carries
   nothing; a class-level annotation never reaches the `$defs` entry. Before you annotate a schema, load [references/document-authoring.md](schemastore/document-authoring.md).
@@ -129,7 +129,7 @@ is the version the tool carries.
 - Relative `outputDir`/`path` values resolve against the config file's
   directory, never the working directory — a root-level run and a filtered
   package run must write the same files. Before you set a relative `outputDir` or `path`, load [references/config.md](schemastore/config.md).
-- `check` reports `held (drift elsewhere)` for a clean schema when a sibling
+- `check` reports a clean schema's row as `held` when a sibling
   drifted under `onDrift: error`, because nothing is written on a refused
   run — fix the sibling, not the held one. Before you fix a `held` schema, load [references/drift-and-versioning.md](schemastore/drift-and-versioning.md).
 - Gate failures (lint warnings, ajv strict findings) exit `1` under either
@@ -153,8 +153,9 @@ is the version the tool carries.
   overwrite each other. Before you add a second config sharing a catalog, load [references/multi-config.md](schemastore/multi-config.md).
 - A failure is the `@effected/cli-kit` standard report on stderr (`✗ DriftError: …`, then an `in:` span line when it failed inside a span); gate on the exit code, never on the line's leading characters.
 - Under `--agent` the format defaults to JSON; otherwise a person gets human
-  text and `check` shows a coloured line diff. A JSON run puts human text on
-  stderr; parse stdout only. Before you parse the command's output, load [references/ci-gate.md](schemastore/ci-gate.md).
+  text, which ends with one verdict line. A JSON run puts human text on
+  stderr; parse stdout only. `--quiet` and `--verbose` change how much human
+  text there is, never the exit code or the JSON document. Before you parse the command's output, load [references/ci-gate.md](schemastore/ci-gate.md).
 
 ## Out of scope — see the named page
 
@@ -175,7 +176,7 @@ is the version the tool carries.
   the drift rules (presets, actions, per-edit annotation rules), the
   open-then-semantic lifecycle, `onDrift`, `--drift` / `--allow` / `--force`,
   the keyword change list, why gate failures are never overridable, the one-to-three-component version grammar
-  and what `next` suggests. Load when: a run prints `DRIFT` or `held`,
+  and what `next` suggests. Load when: a run reports `drift` or `held`,
   choosing a label, or deciding whether to bump.
 - [references/document-authoring.md](schemastore/document-authoring.md) —
   annotation placement, the declared keyword families and the `x-ai-`

@@ -29,7 +29,11 @@ interface MutablePass {
 	failed?: boolean;
 }
 
-/** The group the meta pass reports under: it runs once for every group and belongs to none. */
+/**
+ * The group the meta pass reports under: it runs once for every group and belongs to none.
+ *
+ * @public
+ */
 export const META_GROUP = "";
 
 interface MutableGroup {
