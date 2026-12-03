@@ -12,6 +12,7 @@ describe("the @effected/env entrypoint", () => {
 			"Audience",
 			"CurrentRuntimeEnv",
 			"EnvOverride",
+			"InnermostAgent",
 			"RuntimeEnv",
 			"Sgr",
 			"ShellExports",

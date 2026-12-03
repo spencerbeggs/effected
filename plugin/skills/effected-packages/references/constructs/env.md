@@ -5,6 +5,7 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
+| `AgentHost` | Interface | One agent host whose markers are present in the environment, with the session id its own variable carries. | |
 | `AgentSession` | Interface | The agent session the process runs in: the id of the conversation whose agent started it, as the host exported it. | |
 | `AgentSessionSource` | TypeAlias | Which agent host an `AgentSession` came from: `claude` (`CLAUDE_CODE_SESSION_ID`, Claude Code) or `copilot` (`COPILOT_AGENT_SESSION_ID`, GitHub Copilot CLI). Each is the agent family `RuntimeEnv.agent` reports for that host. | |
 | `Audience` | Class | Who the output is for, decided once. | tell a human from an agent or CI job, override variable, flag-sourced |
@@ -16,7 +17,11 @@
 | `ColorLevel` | TypeAlias | The colour support of one output stream: none, 16 colours, 256 colours or truecolor. | |
 | `CurrentRuntimeEnv` | Class | The `RuntimeEnv` of the running process, as a service. | detect the running agent, CI provider and terminal once, from config |
 | `EnvOverride` | Class | Reads an environment variable that picks a mode within an audience. | read a mode variable accepted per audience, report rejected values without logging |
-| `RuntimeEnv` | Class | A snapshot of who is running the program: the agent and its session, the CI and its run, the terminal, and the terminal session. | agent, CI and terminal detection snapshot, persist as plain JSON |
+| `InnermostAgent` | Class | The agent host nearest the running process, decided from the process tree when the environment cannot say. | which agent host started this process when one agent runs inside another, nested claude and copilot, walk parent processes, agent session id |
+| `InnermostAgentMethod` | TypeAlias | How `InnermostAgent` decided: `environment` when the environment alone settles it (one agent host, or a process table it could not read), `process-tree` when it found the host among the process's ancestors. | |
+| `InnermostAgentResult` | Interface | The agent host nearest the running process, with how it was decided. | |
+| `InnermostAgentShape` | Interface | The shape `InnermostAgent` provides. | |
+| `RuntimeEnv` | Class | A snapshot of who is running the program: the agent and its session, the CI and its run, the terminal, and the terminal session. | agent, agent session id, CI and terminal detection snapshot, every detected agent host, persist as plain JSON |
 | `RuntimeEnvOverrides` | Interface | The fields `CurrentRuntimeEnv.layerTest` can override. | |
 | `SessionSource` | TypeAlias | Where a `TerminalSession` came from, in priority order: `tmux` (`TMUX_PANE`), `screen` (`STY`), `windows-terminal` (`WT_SESSION`), `wezterm` (`WEZTERM_PANE`), `kitty` (`KITTY_WINDOW_ID`), `term-session` (`TERM_SESSION_ID`, set by iTerm2 and Terminal.app). | |
 | `Sgr` | Class | SGR-only terminal text helpers: strip colour and attribute sequences, or paint text with basic styles. | strip colour and attribute escape codes only, keep cursor moves and hyperlinks, paint text bold dim italic underline or basic colours at a colour level |

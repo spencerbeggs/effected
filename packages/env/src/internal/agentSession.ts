@@ -9,8 +9,11 @@ import type { Env } from "./types.js";
  * Measured, not taken from documentation:
  * - Claude Code 2.1.336 sets `CLAUDE_CODE_SESSION_ID` to the conversation's session id, in the main agent's shell and
  *   a subagent's alike.
- * - GitHub Copilot CLI 1.0.117 sets `COPILOT_AGENT_SESSION_ID` to the session id `copilot --resume` takes. Its own
- *   `copilot help environment` does not list the variable.
+ * - GitHub Copilot CLI 1.0.117 and 1.0.120 set `COPILOT_AGENT_SESSION_ID` to the session id `copilot --resume`
+ *   takes. Its own `copilot help environment` does not list the variable.
+ *
+ * Each host overwrites its own variable when started inside itself and leaves every other host's in place, so a
+ * family's variable always names the nearest instance of that family.
  *
  * @internal
  */
@@ -18,6 +21,22 @@ export const AGENT_SESSION_RULES = [
 	["claude", "CLAUDE_CODE_SESSION_ID"],
 	["copilot", "COPILOT_AGENT_SESSION_ID"],
 ] as const;
+
+/**
+ * The session id `family`'s own host exported, with the variable's name and raw value, or `None` when the family has
+ * no row or its variable is unset.
+ *
+ * @internal
+ */
+export const sessionOf = (
+	env: Env,
+	family: string,
+): Option.Option<{ readonly variable: string; readonly id: string }> => {
+	const row = AGENT_SESSION_RULES.find(([source]) => source === family);
+	if (row === undefined) return Option.none();
+	const id = env[row[1]];
+	return id === undefined ? Option.none() : Option.some({ variable: row[1], id });
+};
 
 /**
  * The session id the detected agent's own host exported, with the variable's name and raw value.
@@ -32,10 +51,8 @@ export const AGENT_SESSION_RULES = [
  */
 export const detectAgentSession = (env: Env, agent: Option.Option<string>) => {
 	if (Option.isNone(agent)) return Option.none();
-	for (const [source, variable] of AGENT_SESSION_RULES) {
-		if (source !== agent.value) continue;
-		const id = env[variable];
-		return id === undefined ? Option.none() : Option.some({ source, variable, id });
+	for (const [source] of AGENT_SESSION_RULES) {
+		if (source === agent.value) return Option.map(sessionOf(env, source), (session) => ({ source, ...session }));
 	}
 	return Option.none();
 };
@@ -46,3 +63,16 @@ export const detectAgentSession = (env: Env, agent: Option.Option<string>) => {
  * @internal
  */
 export const agentSessionKeys: ReadonlyArray<string> = AGENT_SESSION_RULES.map(([, variable]) => variable);
+
+/**
+ * The program name each agent family's process runs under, as `ps` and `/proc` report it, for the process-tree walk.
+ * Both are the native binaries the hosts install (`~/.local/bin/claude`, `~/.local/bin/copilot`); an npm install runs
+ * as `node` and is not recognised by name. `CLAUDE_PID`, which Claude Code exports, matches its process by pid
+ * whatever it runs under.
+ *
+ * @internal
+ */
+export const AGENT_PROGRAMS: ReadonlyArray<readonly [family: string, program: string]> = [
+	["claude", "claude"],
+	["copilot", "copilot"],
+];

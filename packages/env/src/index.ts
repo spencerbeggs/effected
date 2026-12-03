@@ -13,7 +13,10 @@ export { Audience } from "./Audience.js";
 export type { CiName } from "./CiName.js";
 export type { ColorLevel } from "./ColorLevel.js";
 export { EnvOverride } from "./EnvOverride.js";
+export type { InnermostAgentMethod, InnermostAgentResult, InnermostAgentShape } from "./InnermostAgent.js";
+export { InnermostAgent } from "./InnermostAgent.js";
 export type {
+	AgentHost,
 	AgentSession,
 	AgentSessionSource,
 	CiRun,

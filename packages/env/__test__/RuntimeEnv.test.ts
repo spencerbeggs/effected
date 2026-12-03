@@ -74,7 +74,7 @@ describe("RuntimeEnv", () => {
 		const json = Schema.encodeSync(codec)(value);
 		assert.strictEqual(
 			json,
-			'{"agent":"claude","ci":null,"terminal":{"name":"iTerm.app","version":"3.5.0"},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null}',
+			'{"agent":"claude","ci":null,"terminal":{"name":"iTerm.app","version":"3.5.0"},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null,"agents":[]}',
 		);
 		assert.deepStrictEqual(Schema.decodeSync(codec)(json), value);
 	});
@@ -91,7 +91,7 @@ describe("RuntimeEnv", () => {
 		// It re-encodes as itself plus the fields added since, each in its absent form.
 		assert.strictEqual(
 			Schema.encodeSync(Schema.fromJsonString(RuntimeEnv))(decoded),
-			`${FROZEN_0_1_0.slice(0, -1)},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null}`,
+			`${FROZEN_0_1_0.slice(0, -1)},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null,"agents":[]}`,
 		);
 	});
 
@@ -106,7 +106,7 @@ describe("RuntimeEnv", () => {
 		assert.deepStrictEqual(decoded.terminal, Option.none());
 		assert.strictEqual(
 			Schema.encodeSync(Schema.fromJsonString(RuntimeEnv))(decoded),
-			`${FROZEN_0_1_0_CI.slice(0, -1)},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null}`,
+			`${FROZEN_0_1_0_CI.slice(0, -1)},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null,"agents":[]}`,
 		);
 	});
 
@@ -118,6 +118,7 @@ describe("RuntimeEnv", () => {
 			[empty.session, empty.ciRun, empty.agentSession],
 			[Option.none(), Option.none(), Option.none()],
 		);
+		assert.deepStrictEqual(empty.agents, []);
 		assert.deepStrictEqual(empty.termProgram, { name: Option.none(), version: Option.none() });
 		const partial = Schema.decodeSync(codec)('{"agent":"claude"}');
 		assert.deepStrictEqual(partial.agent, Option.some("claude"));
@@ -134,7 +135,7 @@ describe("RuntimeEnv", () => {
 			assert.deepStrictEqual(decoded.ci, Option.some(ci));
 			assert.strictEqual(
 				Schema.encodeSync(codec)(decoded),
-				`{"agent":null,"ci":"${ci}","terminal":null,"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null}`,
+				`{"agent":null,"ci":"${ci}","terminal":null,"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null,"agents":[]}`,
 			);
 		}
 		for (const bad of ["JENKINS", "", "GITHUB-ACTIONS", "true", "github", "circle", "google-cloudrun"]) {
@@ -164,7 +165,7 @@ describe("RuntimeEnv", () => {
 		const value = RuntimeEnv.make({ agent: Option.none(), ci: Option.none(), terminal: Option.none() });
 		assert.strictEqual(
 			Schema.encodeSync(codec)(value),
-			'{"agent":null,"ci":null,"terminal":null,"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null}',
+			'{"agent":null,"ci":null,"terminal":null,"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null,"agents":[]}',
 		);
 		assert.deepStrictEqual(Schema.decodeSync(codec)('{"agent":null,"ci":null,"terminal":null}'), value);
 	});
@@ -330,8 +331,13 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 
 	it("the frozen kit-ports literal decodes, and encodes back as itself plus the fields added since", () => {
 		const decoded = Schema.decodeSync(codec)(FROZEN_KIT_PORTS);
-		assert.strictEqual(Schema.encodeSync(codec)(decoded), `${FROZEN_KIT_PORTS.slice(0, -1)},"agentSession":null}`);
-		assert.deepStrictEqual(decoded, full);
+		assert.strictEqual(
+			Schema.encodeSync(codec)(decoded),
+			`${FROZEN_KIT_PORTS.slice(0, -1)},"agentSession":null,"agents":[]}`,
+		);
+		// It predates `agents`, so it decodes with none, where a fresh read of the same record lists `claude`.
+		assert.deepStrictEqual(decoded, RuntimeEnv.make({ ...full, agents: [] }));
+		assert.deepStrictEqual(full.agents, [{ name: "claude", session: Option.none() }]);
 	});
 
 	it("make defaults the added fields, so a caller written against agent/ci/terminal keeps constructing", () => {
@@ -339,6 +345,7 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 		assert.deepStrictEqual(made.session, Option.none());
 		assert.deepStrictEqual(made.ciRun, Option.none());
 		assert.deepStrictEqual(made.agentSession, Option.none());
+		assert.deepStrictEqual(made.agents, []);
 		assert.deepStrictEqual(made.termProgram, { name: Option.none(), version: Option.none() });
 	});
 
@@ -425,12 +432,13 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 	});
 });
 
-// The wire form after the agent-session revision (agentSession added after the kit-ports fields), every field
+// The wire form after the agent-hosts revision (agentSession and agents added after the kit-ports fields), both
 // populated, exactly as the encoder emits it. Like the others, never regenerate it.
-const FROZEN_AGENT_SESSION =
+const FROZEN_AGENT_HOSTS =
 	'{"agent":"copilot","ci":null,"terminal":null,"session":null,"ciRun":null,' +
 	'"termProgram":{"name":null,"version":null},' +
-	'"agentSession":{"source":"copilot","variable":"COPILOT_AGENT_SESSION_ID","id":"02ee8a53-a5c6-4cb4-bd2b-b8ace08343a3"}}';
+	'"agentSession":{"source":"copilot","variable":"COPILOT_AGENT_SESSION_ID","id":"02ee8a53-a5c6-4cb4-bd2b-b8ace08343a3"},' +
+	'"agents":[{"name":"copilot","session":{"variable":"COPILOT_AGENT_SESSION_ID","id":"02ee8a53-a5c6-4cb4-bd2b-b8ace08343a3"}}]}';
 
 // The ids below are the shapes measured in each host's shell: Claude Code 2.1.336 and Copilot CLI 1.0.117 both
 // export a UUID, the conversation's session id.
@@ -497,9 +505,9 @@ describe("RuntimeEnv: agentSession", () => {
 		}).pipe(Effect.provide(CurrentRuntimeEnv.layer), withEnv(record));
 	});
 
-	it("the frozen agent-session literal decodes and encodes back identically", () => {
-		const decoded = Schema.decodeSync(codec)(FROZEN_AGENT_SESSION);
-		assert.strictEqual(Schema.encodeSync(codec)(decoded), FROZEN_AGENT_SESSION);
+	it("the frozen agent-hosts literal decodes and encodes back identically", () => {
+		const decoded = Schema.decodeSync(codec)(FROZEN_AGENT_HOSTS);
+		assert.strictEqual(Schema.encodeSync(codec)(decoded), FROZEN_AGENT_HOSTS);
 		assert.deepStrictEqual(decoded, RuntimeEnv.fromRecord({ COPILOT_CLI: "1", COPILOT_AGENT_SESSION_ID: COPILOT_ID }));
 	});
 
