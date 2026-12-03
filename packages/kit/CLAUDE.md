@@ -102,7 +102,12 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   made while a sink is serving goes to the sink below it, or is dropped,
   never to the real stream. The last restore puts the original back only
   when `write` is still the patch; otherwise the patch stays as a
-  pass-through so a later wrapper keeps working. **Callbacks are called with
+  pass-through so a later wrapper keeps working. **A diverted write always
+  returns `true`**, never the sink's answer: `false` sends a caller to wait
+  for a `drain` on stdout, which is not backed up and never emits one, so a
+  `pipeline(…, process.stdout)` stalled behind a busy stderr (PR #1536
+  review); a stream sink buffers instead. `original.write` and the
+  no-sink pass-through keep the real return value. **Callbacks are called with
   `null`**: Node's `Console` reads any other first argument, `undefined`
   included, as a write error and throws reading `_writableState`
   (`StdoutDivert.test.ts` pins it with a real `Console`). `scoped` restores

@@ -201,6 +201,16 @@ const UNITS: ReadonlyArray<string> = [
 	"echo X[a b]=~:~ ",
 	"echo X[a:~:~ ",
 	"echo abcdefgh",
+	// Function definitions and coprocs: heads whose body opens and never
+	// closes, heads that get no body, and reserved words after a prefix.
+	"f() { ",
+	"function f { ",
+	"f() echo x; ",
+	"f() ( ",
+	"coproc { ",
+	"coproc ( ",
+	"FOO=1 [[ a || ",
+	">x { ",
 ];
 
 /** The units whose growth is also measured from one megabyte to four. */

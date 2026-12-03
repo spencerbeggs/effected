@@ -19,6 +19,7 @@
 | `ShellDiagnosticCode` | Variable + TypeAlias | What a `ShellDiagnostic` reports. | route why a command string parse was odd, unterminated quote heredoc bad escape |
 | `ShellDoubleQuotedPart` | Class | A double-quoted string, `"…"`, or a locale-translated `$"…"` (`localized` `true`). | double-quoted string in a shell word, its decoded text and expansions apart |
 | `ShellExpansionPart` | Variable + TypeAlias | An expansion that can sit inside double quotes or an unquoted heredoc body: a parameter, a command substitution or an arithmetic expansion. | variable, substitution or arithmetic expansion inside double quotes or a heredoc |
+| `ShellFunction` | Class | One function definition of a script, `NAME() body` or `function NAME body`: text bash stores and runs only when the function is called. | function definition in a shell script, tell a defined body from a command that runs |
 | `ShellGlobPart` | Class | Unquoted pathname-expansion syntax: `*`, `?` or a bracket expression `[…]`. A run of adjacent glob syntax is one part. | unquoted pathname-expansion syntax in a shell word, star question-mark bracket |
 | `ShellGroup` | Class | One `( … )` group of a script: a subshell, so a `cd` inside it changes nothing after its `)`. | which parenthesized subshell a command runs in, so a cd inside it does not leak |
 | `ShellHeredoc` | Class | The body of a heredoc, attached as the target of the `<<` or `<<-` redirection that introduced it. | read a heredoc body and delimiter, commit message passed through a heredoc |

@@ -131,6 +131,13 @@ describe("structural invariants over random shell-dense strings", () => {
 			if (Option.isNone(segment.group) !== (segment.groupDepth === 0)) return false;
 			if (Option.isSome(segment.group) && segment.group.value >= script.groups.length) return false;
 		}
+		for (const segment of script.segments) {
+			if (Option.isSome(segment.function) && segment.function.value >= script.functions.length) return false;
+		}
+		for (const [index, definition] of script.functions.entries()) {
+			if (Option.isSome(definition.parent) && definition.parent.value >= index) return false;
+			if (definition.end < definition.start || definition.end > source.length) return false;
+		}
 		for (const [index, group] of script.groups.entries()) {
 			if (Option.isSome(group.parent) && group.parent.value >= index) return false;
 			if (group.end <= group.start || group.end > source.length) return false;

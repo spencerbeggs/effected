@@ -1389,6 +1389,18 @@ export class GitCommand {
 		git(["config", ...scopeArgs(scope), "--get", key]);
 
 	/**
+	 * `git config --type=bool --get <key>` — a boolean key as git itself reads it: `true` or `false`, or a silent
+	 * exit 1 when unset.
+	 *
+	 * @remarks
+	 * git canonicalizes every spelling (`yes`, `on`, a non-zero integer, any case), and a bare key with no `=` is
+	 * `true` while `key =` is `false`. A plain {@link GitCommand.configGet} prints both of those last two as an empty
+	 * line, so only this read tells them apart. A value that is no boolean exits 128 with git's
+	 * `bad boolean config value`, the same refusal git makes when it reads the key for itself.
+	 */
+	static readonly configGetBool = (key: string): GitInvocation => git(["config", "--type=bool", "--get", key]);
+
+	/**
 	 * `git remote get-url <remote>` — the fetch URL of the given remote. A
 	 * missing remote exits non-zero with a "No such remote" stderr shape, which
 	 * the `Git` service degrades to `Option.none`, never a typed error.

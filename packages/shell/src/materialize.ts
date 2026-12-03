@@ -21,6 +21,7 @@ import type {
 import { ShellAssignment } from "./ShellAssignment.js";
 import { ShellComment } from "./ShellComment.js";
 import { ShellDiagnostic } from "./ShellDiagnostic.js";
+import { ShellFunction } from "./ShellFunction.js";
 import { ShellGroup } from "./ShellGroup.js";
 import { ShellHeredoc } from "./ShellHeredoc.js";
 import { ShellRedirection } from "./ShellRedirection.js";
@@ -177,6 +178,7 @@ const segment = (source: string, raw: RawSegment): ShellSegment =>
 		operator: raw.operator === undefined ? Option.none() : Option.some(raw.operator),
 		groupDepth: raw.groupDepth,
 		group: raw.group === -1 ? Option.none() : Option.some(raw.group),
+		function: raw.function === -1 ? Option.none() : Option.some(raw.function),
 		role: raw.role,
 		inPipeline: raw.inPipeline,
 		background: raw.background,
@@ -188,6 +190,7 @@ const segment = (source: string, raw: RawSegment): ShellSegment =>
 export interface MaterializedScript {
 	readonly segments: ReadonlyArray<ShellSegment>;
 	readonly groups: ReadonlyArray<ShellGroup>;
+	readonly functions: ReadonlyArray<ShellFunction>;
 	readonly comments: ReadonlyArray<ShellComment>;
 	readonly diagnostics: ReadonlyArray<ShellDiagnostic>;
 }
@@ -199,6 +202,15 @@ export const materialize = (input: string): MaterializedScript => {
 		segments: raw.segments.map((inner) => segment(input, inner)),
 		groups: raw.groups.map((inner) =>
 			ShellGroup.make({
+				start: inner.start,
+				end: inner.end,
+				parent: inner.parent === -1 ? Option.none() : Option.some(inner.parent),
+				closed: inner.closed,
+			}),
+		),
+		functions: raw.functions.map((inner) =>
+			ShellFunction.make({
+				name: inner.name,
 				start: inner.start,
 				end: inner.end,
 				parent: inner.parent === -1 ? Option.none() : Option.some(inner.parent),

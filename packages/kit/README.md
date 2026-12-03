@@ -106,6 +106,8 @@ Pass `process` (or any `{ stdout }` with a Node-shaped `write`) in from `main`. 
 
 `StdoutDivert.scoped(process, { logLevel })` diverts into a buffer for the life of a `Scope`, then restores and logs what it caught once through the Effect logger. Core's default logger writes through `console.log`, so drain into a logger that writes stderr, or run the scope inside a process-wide `install`, which diverts that line too.
 
+A diverted write always returns `true`, so a `pipeline(…, process.stdout)` never waits for a `drain` that stdout will not emit; a stream sink such as `process.stderr` buffers what it cannot write yet. `original.write` keeps the real stream's return value.
+
 Installing twice stacks on one patch: the newest diversion catches, restoring one (in any order) hands writes back to the next, `restore` is idempotent, and every diversion's `original` is the `write` from before the first. Writes that never call `process.stdout.write` are not diverted: a child process inheriting file descriptor 1, `fs.writeSync(1, …)`, native code. Unlike `StdioCapture` in `@effected/mcp-kit/node`, which diverts one async context only, this is process-wide, and needs no `@effected/mcp-kit`.
 
 ## Tier

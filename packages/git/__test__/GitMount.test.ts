@@ -14,7 +14,7 @@ import {
 	UnknownRefError,
 } from "../src/Git.js";
 import type { ScriptResult } from "./fixtures.js";
-import { GitOverMemory, scripted } from "./fixtures.js";
+import { GitOverMemory, configBoolAnswer, scripted } from "./fixtures.js";
 
 // The members okfit's `bundles mount` builds on: clone, aheadBehind, the
 // info/exclude pair, sparseCheckoutList, sparseCheckoutSet's result, the
@@ -539,21 +539,27 @@ describe("sparseCheckoutList", () => {
 
 	it.effect("core.sparseCheckoutCone=false is pattern mode, read in git's boolean spellings", () =>
 		Effect.gen(function* () {
+			// `null` is a bare `sparseCheckoutCone` line, which git reads as true; `key =` is empty, which is false.
 			for (const [value, cone] of [
 				["false", false],
 				["no", false],
 				["0", false],
+				["", false],
 				["true", true],
 				["On", true],
 				["1", true],
+				["2", true],
+				[null, true],
 			] as const) {
 				const state = yield* listWith((args) =>
-					args[0] === "sparse-checkout" ? { stdout: "/a/\n!x\n" } : { stdout: `${value}\n` },
+					args[0] === "sparse-checkout"
+						? { stdout: "/a/\n!x\n" }
+						: configBoolAnswer(args, "core.sparseCheckoutCone", value),
 				);
-				assert.strictEqual(state.cone, cone, value);
+				assert.strictEqual(state.cone, cone, String(value));
 				// Pattern mode keeps file order and spelling; cone mode is canonical (sorted, normalized as git
 				// normalizes a cone directory: no leading or trailing slash).
-				assert.deepStrictEqual(state.patterns, cone ? ["!x", "a"] : ["/a/", "!x"], value);
+				assert.deepStrictEqual(state.patterns, cone ? ["!x", "a"] : ["/a/", "!x"], String(value));
 			}
 		}),
 	);

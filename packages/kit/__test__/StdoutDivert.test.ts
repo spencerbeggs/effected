@@ -1,5 +1,7 @@
 import { Buffer } from "node:buffer";
 import { Console as NodeConsole } from "node:console";
+import { Readable, Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Logger, References } from "effect";
 import type { StdoutSink } from "../src/node.js";
@@ -157,7 +159,11 @@ describe("StdoutDivert.install", () => {
 			assert.strictEqual(calls.length, 1);
 			assert.strictEqual(calls[0]?.[0], "aGk=");
 			assert.strictEqual(calls[0]?.[1], "base64");
-			assert.strictEqual(host.stdout.write("x"), false, "the sink's return value is the write's");
+			assert.strictEqual(
+				host.stdout.write("x"),
+				true,
+				"a diverted write answers true whatever the sink answers: stdout itself is never backed up",
+			);
 		}),
 	);
 
@@ -168,6 +174,79 @@ describe("StdoutDivert.install", () => {
 			assert.throws(() => StdoutDivert.install(host, { to: stream }), RangeError);
 			assert.strictEqual(stream.write, own, "nothing was patched");
 		}),
+	);
+});
+
+describe("StdoutDivert.install under a backed-up sink", () => {
+	/** A real stdout stand-in that is never backed up, and a sink whose one-byte buffer is always full. */
+	const makeStreams = () => {
+		const reached: Array<string> = [];
+		const stdout = new Writable({
+			write: (chunk: Buffer, _encoding, callback) => {
+				reached.push(chunk.toString());
+				callback();
+			},
+		});
+		const caught: Array<string> = [];
+		const sink = new Writable({
+			highWaterMark: 1,
+			write: (chunk: Buffer, _encoding, callback) => {
+				caught.push(chunk.toString());
+				setTimeout(callback, 1);
+			},
+		});
+		return { stdout, sink, reached, caught };
+	};
+
+	it.live(
+		"a pipeline into the diverted stdout completes while the sink applies backpressure",
+		() =>
+			Effect.gen(function* () {
+				const { stdout, sink, reached, caught } = makeStreams();
+				assert.isFalse(sink.write("probe"), "control: the sink does answer false");
+				caught.length = 0;
+				const diversion = StdoutDivert.install({ stdout }, { to: sink });
+				const chunks = Array.from({ length: 20 }, (_, index) => `chunk ${index}\n`);
+				// The pipeline never ends stdout's own stream: a hook keeps writing its answer after it.
+				yield* Effect.promise(() => pipeline(Readable.from(chunks), stdout, { end: false })).pipe(
+					Effect.timeoutOrElse({
+						duration: "5 seconds",
+						orElse: () => Effect.die(new Error("the pipeline stalled waiting for a drain on stdout")),
+					}),
+				);
+				diversion.restore();
+				yield* Effect.promise(() => new Promise<void>((resolve) => sink.end(resolve)));
+				assert.deepStrictEqual(caught, chunks, "every chunk reached the sink, in order");
+				assert.deepStrictEqual(reached, [], "and none reached stdout");
+			}),
+		{ timeout: 30_000 },
+	);
+
+	it.effect("the original writer and the pass-through keep the real stream's return value", () =>
+		Effect.sync(() => {
+			const stream: StdoutSink = { write: () => false };
+			const { sink } = makeSink();
+			const diversion = StdoutDivert.install({ stdout: stream }, { to: sink });
+			assert.strictEqual(diversion.original.write("payload"), false, "the original keeps its backpressure signal");
+			const second = StdoutDivert.install({ stdout: stream }, { to: sink });
+			diversion.restore();
+			second.restore();
+			assert.strictEqual(stream.write("after"), false);
+		}),
+	);
+
+	it.effect(
+		"with a foreign wrapper keeping the patch installed, a write with no sink passes the real value through",
+		() =>
+			Effect.sync(() => {
+				const stream: StdoutSink = { write: () => false };
+				const { sink } = makeSink();
+				const diversion = StdoutDivert.install({ stdout: stream }, { to: sink });
+				const ours = stream.write;
+				stream.write = (...args: Array<unknown>) => ours.apply(stream, args as [unknown]);
+				diversion.restore();
+				assert.strictEqual(stream.write("x"), false);
+			}),
 	);
 });
 

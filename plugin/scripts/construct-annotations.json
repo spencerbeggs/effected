@@ -1501,6 +1501,7 @@
 		"ShellDoubleQuotedPart": "double-quoted string in a shell word, its decoded text and expansions apart",
 		"ShellExpansionPart": "variable, substitution or arithmetic expansion inside double quotes or a heredoc",
 		"ShellGlobPart": "unquoted pathname-expansion syntax in a shell word, star question-mark bracket",
+		"ShellFunction": "function definition in a shell script, tell a defined body from a command that runs",
 		"ShellGroup": "which parenthesized subshell a command runs in, so a cd inside it does not leak",
 		"ShellHeredoc": "read a heredoc body and delimiter, commit message passed through a heredoc",
 		"ShellNestedScript": "one parsed substitution body reached by a walk, its depth and parent",

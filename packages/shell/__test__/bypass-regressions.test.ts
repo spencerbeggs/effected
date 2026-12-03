@@ -2529,3 +2529,80 @@ describe("the README guard", () => {
 		for (const shape of allowed) assert.isFalse(refuses(ShellSyntax.parse(shape)), shape);
 	});
 });
+
+// bash reads a reserved word only as a command's first word: after an
+// assignment or a redirection, `[[`, `case`, `if`, `{`, `!`, `coproc`, `fi`
+// and the rest are command names (`[[: command not found`), so an `||` after
+// one runs the command after it. Checked with GNU bash 5.3 (`echo RAN` in
+// place of `git commit`).
+describe("a reserved word after an assignment or redirection is a command name", () => {
+	const hidden: ReadonlyArray<string> = [
+		"FOO=1 [[ a || git commit -m x ]]",
+		">/dev/null [[ a || git commit -m x ]]",
+		"2>&1 [[ a || git commit -m x ]]",
+		"{ FOO=1 [[ a || git commit -m x ]]; }",
+		"echo $(FOO=1 [[ a || git commit -m x ]])",
+		"if true; then FOO=1 [[ a || git commit -m x ]]; fi",
+		"! FOO=1 [[ a || git commit -m x ]]",
+		"FOO=1 [[ a ]] || git commit -m x",
+		"FOO=1 [[ a\n]] && git commit -m x",
+	];
+	for (const input of hidden) {
+		it(JSON.stringify(input), () => {
+			assert.include(names(input), "git");
+		});
+	}
+
+	it.each([
+		["[[", "FOO=1 [[ a ]]"],
+		["[[", ">x [[ a ]]"],
+		["coproc", "FOO=1 coproc git commit"],
+		["!", "FOO=1 ! git commit"],
+		["fi", "FOO=1 fi"],
+		["esac", "FOO=1 esac"],
+		["}", ">x }"],
+		["then", "FOO=1 then git commit"],
+		["[[", "if FOO=1 [[ a ]]; then :; fi"],
+	])("names %s after a prefix", (name, input) => {
+		assert.strictEqual(resolve(input).name, name);
+	});
+
+	it("reads no case after a prefix, at top level or in a substitution", () => {
+		// bash rejects both; a case read here would hide `git` as a pattern.
+		assert.include(names("FOO=1 case x in a) git commit;; esac"), "git");
+		assert.include(names("echo $(FOO=1 case x in a) b;; esac) ; git commit"), "git");
+		assert.include(names("echo $(>x case x in a) b;; esac) ; git commit"), "git");
+	});
+
+	it.each([
+		["a descriptor duplication", "echo $(: >&case x in a) ; git commit -m x"],
+		["an input duplication", "echo $(: <&case x in a) ; git commit -m x"],
+		["a clobbering redirection", "echo $(: >|case x in a) ; git commit -m x"],
+	])("reads no case as %s's target in a substitution", (_, input) => {
+		// bash writes to a file named `case` and closes the substitution at `)`.
+		assert.include(names(input), "git");
+		assert.deepStrictEqual(codes(input), []);
+	});
+
+	it("opens no compound command after a prefix", () => {
+		const script = ShellSyntax.parse("FOO=1 { a; } | b; c");
+		assert.deepStrictEqual(
+			script.segments.map((s) => [s.words[0]?.raw, s.inPipeline]),
+			[
+				["{", false],
+				["}", true],
+				["b", true],
+				["c", false],
+			],
+		);
+	});
+
+	it("control: a reserved word with no prefix, or after one reserved word, is still reserved", () => {
+		assert.notInclude(names("[[ a || git commit -m x ]]"), "git");
+		assert.notInclude(names("! [[ a || git commit -m x ]]"), "git");
+		assert.notInclude(names("if [[ a || git commit -m x ]]; then :; fi"), "git");
+		assert.strictEqual(resolve("FOO=1 git commit").name, "git");
+		assert.strictEqual(resolve("! git commit").name, "git");
+		assert.strictEqual(resolve("coproc git commit").name, "git");
+	});
+});

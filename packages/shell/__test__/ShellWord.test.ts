@@ -348,3 +348,24 @@ describe("a tilde in a word written as an assignment", () => {
 		assert.isTrue(redirection?.target.kind === "word" && redirection.target.parts.some((p) => p.kind === "tilde"));
 	});
 });
+
+// bash 5.3 ends a word-start tilde-prefix at a `:` too, in any word:
+// `echo ~:x ~root:x ~+:x` prints `$HOME:x /var/root:x $PWD:x`.
+describe("a tilde-prefix at a word's start ends at :", () => {
+	it.each([
+		["cd ~:x", "~"],
+		["echo ~root:x", "~root"],
+		["echo ~+:x", "~+"],
+		["echo ~-:x", "~-"],
+	])("marks the tilde of %s", (input, tilde) => {
+		const word = argOf(input);
+		assert.strictEqual(word.parts[0]?.kind, "tilde");
+		assert.strictEqual(word.parts[0]?.raw, tilde);
+		assert.isNull(Option.getOrNull(word.literal));
+	});
+
+	it("control: a ~ after other text in an ordinary word stays text", () => {
+		assert.strictEqual(Option.getOrNull(argOf("echo a:~").literal), "a:~");
+		assert.strictEqual(Option.getOrNull(argOf('echo ~":x"').literal), "~:x");
+	});
+});

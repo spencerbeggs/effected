@@ -388,6 +388,9 @@ const commandStart = (source: string, i: number, bodyStart: number): boolean => 
 	while (at > bodyStart && (source[at - 1] === " " || source[at - 1] === "\t")) at -= 1;
 	if (at === bodyStart) return true;
 	const prev = source[at - 1];
+	// `>&`, `<&` and `>|` are redirection operators: the word after one is
+	// its target, never a command start.
+	if ((prev === "&" || prev === "|") && (source[at - 2] === ">" || source[at - 2] === "<")) return false;
 	if (prev === "\n" || prev === ";" || prev === "&" || prev === "|" || prev === "(" || prev === ")") return true;
 	// Anything else must end a word before a blank: `{case` is one word.
 	if (at === i) return false;

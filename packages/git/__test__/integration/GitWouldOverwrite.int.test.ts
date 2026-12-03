@@ -29,6 +29,17 @@ const hostFoldsCase = (() => {
 	}
 })();
 
+/** Whether that volume also treats a decomposed name as its precomposed one (APFS); the precompose rows run only there. */
+const hostFoldsNormalization = (() => {
+	const probe = mkdtempSync(join(tmpdir(), "git-nfd-"));
+	try {
+		writeFileSync(join(probe, "cafe\u0301"), "");
+		return existsSync(join(probe, "caf\u00e9"));
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
+
 const SEED: Readonly<Record<string, string>> = {
 	"f.txt": "f\n",
 	".gitignore": "build/\ncache/\n",
@@ -211,6 +222,43 @@ describe("Git.wouldOverwrite (real git)", () => {
 				entry({ path: "README.md", reason: "fold-collision", found: "file", onDisk: "readme.md" }),
 			]);
 		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect.skipIf(!hostFoldsNormalization)(
+		"reads core.precomposeunicode as git does: yes, on, 1 and a bare key are true, a decomposed name no clash",
+		() =>
+			Effect.gen(function* () {
+				const git = yield* Git;
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const nfc = "caf\u00e9.txt";
+				const nfd = "cafe\u0301.txt";
+				const { checkout, target } = yield* staged((checkout) =>
+					write(checkout, { [nfc]: "theirs\n" }).pipe(Effect.orDie),
+				);
+				// HEAD tracks no such file; put the precomposed one in HEAD, then respell it decomposed on disk.
+				yield* write(checkout, { [nfc]: "base\n" });
+				yield* GitFixture.git(checkout, ["add", "--", nfc]);
+				yield* GitFixture.git(checkout, ["commit", "-qm", "base"]);
+				yield* fs.rename(path.join(checkout, nfc), path.join(checkout, nfd));
+				assert.include(yield* fs.readDirectory(checkout), nfd);
+				const config = path.join(checkout, ".git", "config");
+				const original = yield* fs.readFileString(config);
+				const collision = [entry({ path: nfc, reason: "fold-collision", found: "file", onDisk: nfd })];
+				// The line as written in [core]: a bare key, and `key =` (empty, which git reads as false).
+				for (const [line, precompose] of [
+					["precomposeunicode = yes", true],
+					["precomposeunicode = on", true],
+					["precomposeunicode = 1", true],
+					["precomposeunicode", true],
+					["precomposeunicode = false", false],
+					["precomposeunicode =", false],
+				] as const) {
+					const stripped = original.replace(/^\s*precomposeunicode\b.*$/gim, "");
+					yield* fs.writeFileString(config, `${stripped}[core]\n\t${line}\n`);
+					assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), precompose ? [] : collision, line);
+				}
+			}).pipe(Effect.provide(FixtureLayer)),
 	);
 
 	it.effect("answers root-relative paths from a subdirectory, and fails typed on an unknown ref", () =>

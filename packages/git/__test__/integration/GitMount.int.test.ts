@@ -382,6 +382,28 @@ describe("submoduleAdd options", () => {
 });
 
 describe("sparse checkout", () => {
+	it.effect("reads core.sparseCheckoutCone as git does: a bare key and yes are cone mode, an empty value is not", () =>
+		Effect.gen(function* () {
+			const dir = yield* fresh("conebool");
+			yield* withGit((git) => git.clone(dir, { url: bare, directory: "r" }));
+			const checkout = join(dir, "r");
+			yield* withGit((git) => git.sparseCheckoutSet(checkout, ["a"], { cone: true }));
+			// `sparse-checkout set` writes the key into the worktree config (probed, git 2.56).
+			const file = join(checkout, ".git", "config.worktree");
+			const written = yield* Effect.promise(() => readFile(file, "utf8"));
+			assert.match(written, /^\s*sparseCheckoutCone = true$/m);
+			for (const [line, cone] of [
+				["sparseCheckoutCone", true],
+				["sparseCheckoutCone = yes", true],
+				["sparseCheckoutCone =", false],
+			] as const) {
+				yield* Effect.promise(() => writeFile(file, written.replace(/^\s*sparseCheckoutCone = true$/m, `\t${line}`)));
+				const state = yield* withGit((git) => git.sparseCheckoutList(checkout));
+				assert.strictEqual(state.cone, cone, line);
+			}
+		}),
+	);
+
 	it.effect("off is the disabled state", () =>
 		Effect.gen(function* () {
 			const dir = yield* fresh("notsparse");

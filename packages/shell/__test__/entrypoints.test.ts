@@ -68,6 +68,7 @@ describe("@effected/shell tier", () => {
 			"ShellDiagnosticCode",
 			"ShellDoubleQuotedPart",
 			"ShellExpansionPart",
+			"ShellFunction",
 			"ShellGlobPart",
 			"ShellGroup",
 			"ShellHeredoc",

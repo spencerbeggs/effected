@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T02:24:02Z
+  at: 2026-12-03T03:04:04Z
 x-okfit-integrity:
   generated:
-    body: e98cc8a17b8f1849
+    body: 99fae4e951e24c61
 ---
 
 # git
@@ -932,7 +932,12 @@ name is a `fold-collision`, so the volume's real folding decides
 rather than `core.ignorecase`. A repository copied between volumes can
 carry the wrong value, so it is deliberately not consulted.
 `core.precomposeunicode` is read so a decomposed spelling git reads as
-the precomposed one is not reported. A failed lookup other than absence
+the precomposed one is not reported. It is read through
+`GitCommand.configGetBool` (`config --type=bool --get`), never a plain
+`--get` compared with `"true"`. git canonicalizes `yes`, `on` and `1`, and
+a plain read prints a bare key (true) and `key =` (false) both as an empty
+line (probed, git 2.56; the #1536 review). Unset is false, and a
+non-boolean value fails as git does. A failed lookup other than absence
 is `unreadable`, so the answer fails closed. A tracked directory becoming a file is
 no loss unless the untracked or ignored listings hold something under
 it, and a new submodule over a directory is no loss (git leaves the
@@ -1019,7 +1024,10 @@ rewrites the boundary. `sparseCheckoutList(cwd)` answers a
 `SparseCheckoutState { enabled, cone, patterns }`, reading git's exit 128
 `this worktree is not sparse` as `enabled: false` through the
 `"sparseList"` kind, and `core.sparseCheckoutCone` (unset is cone) for
-`cone`. In cone mode `patterns` is canonical, by the public
+`cone`. The key is read through `configGetBool` as git reads a boolean: a
+bare key is cone mode, and a plain `--get` would print it as an empty line,
+which `gitBoolean` reads as false. Every boolean config read in `src/` goes
+through `configGetBool`. In cone mode `patterns` is canonical, by the public
 `SparseCheckoutState.canonicalCone(dirs)`: each directory normalized as git's
 `strbuf_to_cone_pattern` normalizes it (builtin/sparse-checkout.c: git's
 spaces trimmed, then `strbuf_normalize_path`, so leading, trailing and doubled

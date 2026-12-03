@@ -378,3 +378,217 @@ describe("pipeline and background membership", () => {
 		assert.deepStrictEqual(membership(input), expected);
 	});
 });
+
+// A function definition runs nothing where it stands (bash 5.3:
+// `f() { echo BODY; }; echo DEF` prints only DEF): its segments are marked
+// with the definition they sit in, the head included, and still reported.
+describe("function definitions", () => {
+	const marks = (input: string): ReadonlyArray<readonly [string, number | null]> =>
+		segmentsOf(input).map((s) => [wordsOf(s).join(" "), Option.getOrNull(s.function)] as const);
+
+	it("marks a NAME() definition's head and body, and nothing after it", () => {
+		assert.deepStrictEqual(marks("f() { cd x; rm y; }; rm z"), [
+			["f", 0],
+			["{ cd x", 0],
+			["rm y", 0],
+			["}", 0],
+			["rm z", null],
+		]);
+		const [definition] = ShellSyntax.parse("f() { cd x; rm y; }; rm z").functions;
+		assert.strictEqual(definition?.name, "f");
+		assert.strictEqual(definition?.start, 0);
+		assert.strictEqual(definition?.end, "f() { cd x; rm y; }".length);
+		assert.isTrue(definition?.closed);
+		assert.isTrue(Option.isNone(definition?.parent ?? Option.some(0)));
+	});
+
+	it.each([
+		["the function keyword", "function g { a; }; b", "g"],
+		["the function keyword and ()", "function g() { a; }; b", "g"],
+		["a subshell body", "g() ( a ); b", "g"],
+		["an if body", "g() if a; then a; fi; b", "g"],
+		["a loop body", "g() while a; do a; done; b", "g"],
+		["a case body", "g() case x in y) a;; esac; b", "g"],
+		["a body on the next line", "g()\n{ a; }\nb", "g"],
+	])("marks a definition with %s", (_, input, name) => {
+		const script = ShellSyntax.parse(input);
+		assert.deepStrictEqual(
+			script.functions.map((f) => [f.name, f.closed]),
+			[[name, true]],
+		);
+		const last = script.segments[script.segments.length - 1];
+		assert.isTrue(Option.isNone(last?.function ?? Option.some(0)));
+		assert.isTrue(script.segments.slice(0, -1).every((s) => Option.getOrNull(s.function) === 0));
+	});
+
+	it("nests a definition inside another, its parent first", () => {
+		const script = ShellSyntax.parse("f() { g() { a; }; b; }; c");
+		assert.deepStrictEqual(
+			script.functions.map((f) => [f.name, Option.getOrNull(f.parent)]),
+			[
+				["f", null],
+				["g", 0],
+			],
+		);
+		assert.deepStrictEqual(marks("f() { g() { a; }; b; }; c"), [
+			["f", 0],
+			["{ g", 1],
+			["{ a", 1],
+			["}", 1],
+			["b", 0],
+			["}", 0],
+			["c", null],
+		]);
+	});
+
+	it("names a definition as bash reads its name, line continuations removed", () => {
+		assert.deepStrictEqual(
+			ShellSyntax.parse("function a\\\nb { x; }").functions.map((f) => f.name),
+			["ab"],
+		);
+		assert.deepStrictEqual(
+			ShellSyntax.parse("a\\\nb() { x; }").functions.map((f) => f.name),
+			["ab"],
+		);
+	});
+
+	it("still reports the commands inside a body", () => {
+		assert.deepStrictEqual(namesOf("f() { rm -rf x; }; f"), ["f", "rm", null, "f"]);
+	});
+
+	it("closes no body a definition never gets", () => {
+		// bash rejects `f() echo x`; the next words are read as a command.
+		const script = ShellSyntax.parse("f() echo x; y");
+		assert.deepStrictEqual(
+			script.functions.map((f) => f.closed),
+			[false],
+		);
+		assert.deepStrictEqual(marks("f() echo x; y"), [
+			["f", 0],
+			["echo x", null],
+			["y", null],
+		]);
+	});
+
+	it("takes no body after a control operator, which bash rejects", () => {
+		// bash: `f(); { echo X; }` is a syntax error near `;`.
+		assert.deepStrictEqual(
+			ShellSyntax.parse("f(); { a; }").functions.map((f) => [f.end, f.closed]),
+			[[3, false]],
+		);
+		assert.deepStrictEqual(marks("f(); { a; }"), [
+			["f", 0],
+			["{ a", null],
+			["}", null],
+		]);
+	});
+
+	it.each(["f() >x { a; }", "f() x=1 { a; }"])("takes no body after a prefix in %s, which bash rejects", (input) => {
+		const script = ShellSyntax.parse(input);
+		assert.deepStrictEqual(
+			script.functions.map((f) => [f.end, f.closed]),
+			[[4, false]],
+		);
+		assert.isTrue(script.segments.slice(1).every((s) => Option.isNone(s.function)));
+	});
+
+	it("leaves a [[ … ]] or (( … )) body unmarked, which over-reports", () => {
+		// bash 5.3 runs `f() [[ 1 ]]` and `f() ((1))` as definitions.
+		for (const input of ["f() [[ a ]]; b", "f() ((1)); b"]) {
+			const script = ShellSyntax.parse(input);
+			assert.deepStrictEqual(
+				script.functions.map((f) => f.closed),
+				[false],
+			);
+			assert.isTrue(script.segments.slice(1).every((s) => Option.isNone(s.function)));
+		}
+	});
+
+	it("runs an unclosed body to the end of the source", () => {
+		const script = ShellSyntax.parse("f() { a; b");
+		assert.deepStrictEqual(
+			script.functions.map((f) => [f.end, f.closed]),
+			[["f() { a; b".length, false]],
+		);
+	});
+
+	it("reads no definition after a prefix, or in a word", () => {
+		assert.deepStrictEqual(ShellSyntax.parse("FOO=1 function g { a; }").functions.length, 0);
+		assert.deepStrictEqual(ShellSyntax.parse("echo function g").functions.length, 0);
+		assert.deepStrictEqual(ShellSyntax.parse("echo f() { a; }").functions.length, 0);
+		assert.deepStrictEqual(ShellSyntax.parse("FOO=1 f() { a; }").functions.length, 0);
+	});
+
+	it("marks a definition inside a substitution in the script its body parses to", () => {
+		const walk = ShellSyntax.parse("echo $(f() { a; })").allCommands();
+		assert.deepStrictEqual(
+			walk.scripts.map(({ script }) => script.functions.length),
+			[0, 1],
+		);
+	});
+});
+
+// `coproc` runs its command asynchronously in a subshell (bash 5.3:
+// `cd /; coproc { cd /tmp; }; wait; pwd` prints `/`).
+describe("coproc is background", () => {
+	const background = (input: string): ReadonlyArray<readonly [string, boolean]> =>
+		segmentsOf(input).map((s) => [wordsOf(s).join(" "), s.background] as const);
+
+	it.each([
+		[
+			"a simple command",
+			"coproc cat; x",
+			[
+				["coproc cat", true],
+				["x", false],
+			],
+		],
+		[
+			"a named compound",
+			"coproc NAME { cd x; a; }; b",
+			[
+				["coproc NAME { cd x", true],
+				["a", true],
+				["}", true],
+				["b", false],
+			],
+		],
+		[
+			"an unnamed compound",
+			"coproc { cd x; }; b",
+			[
+				["coproc { cd x", true],
+				["}", true],
+				["b", false],
+			],
+		],
+		[
+			"a subshell",
+			"coproc ( cd x; a ); b",
+			[
+				["coproc", true],
+				["cd x", true],
+				["a", true],
+				["b", false],
+			],
+		],
+		[
+			"a command after a prefix, which is no coproc",
+			"FOO=1 coproc cat; x",
+			[
+				["coproc cat", false],
+				["x", false],
+			],
+		],
+		[
+			"no group after the coproc's command ends",
+			"coproc cat; ( a )",
+			[
+				["coproc cat", true],
+				["a", false],
+			],
+		],
+	] as const)("marks %s", (_, input, expected) => {
+		assert.deepStrictEqual(background(input), expected);
+	});
+});

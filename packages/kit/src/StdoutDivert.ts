@@ -10,7 +10,8 @@ import { Effect } from "effect";
  * @remarks
  * A sink's `write` receives exactly the arguments the diverted `write` was
  * called with: the chunk, then an optional encoding, then an optional
- * callback. A sink must call that callback itself, with `null` when the
+ * callback. Its return value is ignored: a diverted write always answers
+ * `true` (see {@link StdoutDivert}). A sink must call that callback itself, with `null` when the
  * write succeeded, as a `Writable` does: a caller waiting on it (a logger
  * flushing before exit) otherwise never resumes, and Node's `Console` reads
  * any other first argument, `undefined` included, as a write error.
@@ -131,10 +132,14 @@ const patchOf = (stream: StdoutSink): Patch => {
 		serving = index;
 		try {
 			// biome-ignore lint/complexity/noArguments: the sink receives exactly the diverted call's arguments
-			return sink.write.apply(sink, arguments as never);
+			sink.write.apply(sink, arguments as never);
 		} finally {
 			serving = previous;
 		}
+		// Always true, never the sink's answer: `false` tells the caller to wait for a 'drain' on THIS stream, which is
+		// never backed up and never emits one, so `readable.pipe(process.stdout)` would stall for good behind a busy
+		// stderr. A stream sink buffers instead; its backpressure is not propagated.
+		return true;
 	} as StdoutSink["write"];
 	const patch: Patch = { original, patched, sinks };
 	registry.set(stream, patch);
@@ -249,6 +254,14 @@ const withoutTrailingNewlines = (text: string): string => {
  * diversion is restored the original `write` is put back, unless other code
  * replaced `write` in the meantime: then the patch stays and passes every
  * write through, so the later wrapper keeps working.
+ *
+ * A diverted write always returns `true`, whatever its sink answers. A
+ * `false` would tell the caller to wait for a `drain` on stdout, which is not
+ * the stream that is backed up and never emits one, so a
+ * `readable.pipe(process.stdout)` or a `pipeline(…, process.stdout)` would
+ * stall behind a busy stderr. A stream sink buffers what it cannot write yet
+ * instead: its backpressure is not propagated. The original writer and a
+ * write with nothing installed keep the real stream's return value.
  *
  * Diversions are process-wide, so two concurrent {@link StdoutDivert.scoped}
  * scopes share one stack and the newest catches both scopes' writes. Run

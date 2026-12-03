@@ -5640,10 +5640,11 @@ const make = (
 		if (listed === undefined) {
 			return SparseCheckoutState.make({ enabled: false, cone: false, patterns: [] });
 		}
-		// Unset is cone mode: git's default since cone mode became the default.
+		// Unset is cone mode: git's default since cone mode became the default. Read as git reads a boolean, so a bare
+		// key is cone mode too, which a plain `--get` prints as an empty line.
 		const cone = yield* runParsed(
 			"Git.sparseCheckoutList",
-			GitCommand.configGet("core.sparseCheckoutCone"),
+			GitCommand.configGetBool("core.sparseCheckoutCone"),
 			cwd,
 			"core.sparseCheckoutCone",
 			"quiet",
@@ -7204,7 +7205,16 @@ const make = (
 		const staged = yield* stagedChanges(top, { renames: false });
 		const untracked = yield* untrackedFiles(top);
 		const ignored = yield* ignoredFiles(top, { directory: true });
-		const precompose = Option.getOrUndefined(yield* configGet(top, "core.precomposeunicode")) === "true";
+		// Read as git reads a boolean: a bare key is true, and `yes`, `on` or `1` are spellings of it.
+		const precompose = yield* runParsed(
+			"Git.wouldOverwrite",
+			GitCommand.configGetBool("core.precomposeunicode"),
+			top,
+			"core.precomposeunicode",
+			"quiet",
+			gitBoolean,
+			() => false,
+		);
 
 		const found = new Map<string, OverwriteEntry>();
 		const report = (entry: OverwriteEntry) => {
@@ -8510,7 +8520,8 @@ export interface GitShape {
 	/**
 	 * `git sparse-checkout list` — the worktree's sparse-checkout state as a
 	 * {@link SparseCheckoutState}: whether sparse checkout is on, whether it
-	 * is in cone mode (`core.sparseCheckoutCone`, unset meaning cone), and the
+	 * is in cone mode (`core.sparseCheckoutCone`, unset meaning cone, read as
+	 * git reads a boolean, so a bare key is cone mode too), and the
 	 * directories or patterns in force.
 	 *
 	 * Sparse checkout off is the answer
@@ -9770,7 +9781,9 @@ export interface GitShape {
 	 * collides only under the volume's case or Unicode folding (`README.md` against `Readme.md` on APFS or NTFS), and
 	 * the entry is a `"fold-collision"` with `onDisk` naming the listed spelling. The volume decides, not
 	 * `core.ignorecase`, which can be wrong for a repository copied between volumes; `core.precomposeunicode` is
-	 * read so a decomposed spelling git itself reads as the precomposed one is not reported. A lookup that fails
+	 * read so a decomposed spelling git itself reads as the precomposed one is not reported. It is read as git reads
+	 * a boolean (`git config --type=bool`): `yes`, `on`, `1` and a bare key are true. A value git refuses as no
+	 * boolean fails the member as a `GitCommandError`, as git itself fails on it. A lookup that fails
 	 * other than by absence is `"unreadable"`: what cannot be checked is reported, never assumed safe.
 	 *
 	 * Under `Git.withRunOptions` every spawn carries the run options, `untrusted: true` included.

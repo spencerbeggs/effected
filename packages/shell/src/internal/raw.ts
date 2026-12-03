@@ -370,6 +370,12 @@ export interface RawSegment {
 	 */
 	commandPosition: boolean;
 	/**
+	 * An assignment or redirection came since command position was last
+	 * armed: bash reads a reserved word only as a command's first word, so
+	 * after one `[[`, `case`, `{` and the rest are command names.
+	 */
+	prefixed: boolean;
+	/**
 	 * Whether a `NAME=(` or `NAME+=(` word is a compound assignment, bash's
 	 * `PST_ASSIGNOK`: set by an unquoted assignment builtin (`declare`,
 	 * `typeset`, `local`, `export`, `readonly`, `alias`) or `eval` / `let` as
@@ -380,6 +386,8 @@ export interface RawSegment {
 	role: RawSegmentRole;
 	/** The index in `RawScript.groups` of the innermost `( … )` open where it starts, or -1. */
 	readonly group: number;
+	/** The innermost function definition the segment sits in, its head included, or -1. */
+	function: number;
 	/** Set once the scan ends: whether it runs in a pipeline, or in the background. */
 	inPipeline: boolean;
 	background: boolean;
@@ -412,10 +420,25 @@ export interface RawGroup {
 	closed: boolean;
 }
 
+/**
+ * A function definition: from its name (or `function`) to its body's
+ * closer, `closed` `false` when the body never closes or never comes.
+ *
+ * @internal
+ */
+export interface RawFunction {
+	readonly start: number;
+	end: number;
+	name: string;
+	readonly parent: number;
+	closed: boolean;
+}
+
 /** @internal */
 export interface RawScript {
 	readonly segments: ReadonlyArray<RawSegment>;
 	readonly groups: ReadonlyArray<RawGroup>;
+	readonly functions: ReadonlyArray<RawFunction>;
 	readonly comments: ReadonlyArray<RawComment>;
 	readonly diagnostics: ReadonlyArray<RawDiagnostic>;
 }

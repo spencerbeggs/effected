@@ -7,6 +7,7 @@ import { materialize } from "./materialize.js";
 import { ShellCommand } from "./ShellCommand.js";
 import { ShellComment } from "./ShellComment.js";
 import { ShellDiagnostic } from "./ShellDiagnostic.js";
+import { ShellFunction } from "./ShellFunction.js";
 import { ShellGroup } from "./ShellGroup.js";
 import { ShellSegment } from "./ShellSegment.js";
 import type { ShellWord } from "./ShellWord.js";
@@ -20,7 +21,9 @@ import { ShellSubstitutionPart } from "./ShellWordPart.js";
  * @remarks
  * `segments` are the simple commands in source order, and `groups` every
  * `( … )` subshell, numbered by its `(` in source order, which a segment's
- * `group` names (see {@link ShellGroup}). `comments` are the
+ * `group` names (see {@link ShellGroup}). `functions` are the function
+ * definitions in source order, which a segment's `function` names (see
+ * {@link ShellFunction}). `comments` are the
  * `#` comments, which are never words. `diagnostics` record anything the
  * parse could not finish, such as an unterminated quote; a script with
  * diagnostics is still complete in shape, with the unfinished text held in
@@ -32,6 +35,7 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 	source: Schema.String,
 	segments: Schema.Array(ShellSegment),
 	groups: Schema.Array(ShellGroup),
+	functions: Schema.Array(ShellFunction),
 	comments: Schema.Array(ShellComment),
 	diagnostics: Schema.Array(ShellDiagnostic),
 }) {

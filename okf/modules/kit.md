@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T02:24:02Z
+  at: 2026-12-03T03:04:04Z
 x-okfit-integrity:
   generated:
-    body: bd32bd7c301bedff
+    body: 8ed3d6c8b86bcd26
 ---
 
 # @effected/kit
@@ -180,6 +180,13 @@ Its contract:
 - **The last restore never clobbers a later wrapper.** It puts the
   original back only while `write` is still the patch; otherwise the patch
   stays and passes every write through.
+- **A diverted write always returns `true`.** Returning the sink's
+  `false` sent a caller following the stream contract to wait for a
+  `drain` on stdout, which is not the backed-up stream and never emits
+  one: `pipeline(…, process.stdout)` stalled behind a busy stderr (PR
+  #1536 review). A stream sink buffers what it cannot write yet; its
+  backpressure is not propagated. `original.write` and a write with no
+  sink installed keep the real stream's return value.
 - **Callbacks are called with `null`.** Node's `Console` passes an error
   handler as the write callback and reads any first argument other than
   `null`, `undefined` included, as a write error; on a stream double with

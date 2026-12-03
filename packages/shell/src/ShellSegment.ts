@@ -78,9 +78,19 @@ export type ShellSegmentRole = typeof ShellSegmentRole.Type;
  * does (`{ cd a; } | b`, `a | while …; done`, a piped `( … )`, `if`,
  * `case` or `[[ … ]]`). `background` is `true` when it ends in `&` or sits
  * inside a compound command that does. Either way bash runs it in a
- * subshell, so a `cd` in it changes nothing for the segments after it. A
- * function body is not marked by how the function is later called, and a
- * `coproc` is not marked as background.
+ * subshell, so a `cd` in it changes nothing for the segments after it.
+ * `background` is also `true` for a `coproc` and the compound command it
+ * runs (`coproc NAME { … }`, `coproc ( … )`), which bash runs
+ * asynchronously in a subshell. A function body is not marked by how the
+ * function is later called.
+ *
+ * `function` is the index in `ShellScript.functions` of the innermost
+ * function definition the segment sits in, its head (`f` of `f()`,
+ * `function f`) included, `None` outside every one. bash runs nothing in a
+ * definition where it stands: the body runs when the function is called,
+ * by a command that names the function, not the body's commands. The
+ * segments are still reported, so a guard can refuse a body's commands or
+ * skip them by this field (see {@link ShellFunction}).
  *
  * `start` and `end` span the segment's tokens in the source, excluding its
  * operator and any heredoc body.
@@ -94,6 +104,7 @@ export class ShellSegment extends Schema.Class<ShellSegment>("ShellSegment")({
 	operator: Schema.Option(ShellOperator),
 	groupDepth: Schema.Number,
 	group: Schema.Option(Schema.Number),
+	function: Schema.Option(Schema.Number),
 	role: ShellSegmentRole,
 	inPipeline: Schema.Boolean,
 	background: Schema.Boolean,

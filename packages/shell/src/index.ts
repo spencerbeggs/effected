@@ -11,6 +11,7 @@ export { ShellAssignmentBuiltin } from "./ShellAssignmentBuiltin.js";
 export { ShellCommand } from "./ShellCommand.js";
 export { ShellComment } from "./ShellComment.js";
 export { ShellDiagnostic, ShellDiagnosticCode } from "./ShellDiagnostic.js";
+export { ShellFunction } from "./ShellFunction.js";
 export { ShellGroup } from "./ShellGroup.js";
 export { ShellHeredoc } from "./ShellHeredoc.js";
 export { ShellRedirection, ShellRedirectionMode, ShellRedirectionOperator } from "./ShellRedirection.js";

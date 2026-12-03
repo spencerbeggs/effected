@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-03T02:24:02Z
+  at: 2026-12-03T03:04:04Z
 x-okfit-integrity:
   generated:
-    body: 04d3293b23496a44
+    body: fff3e86f105e557c
 ---
 
 # @effected/shell
@@ -166,7 +166,24 @@ a compound command (`{ }`, `if`, `while`, `until`, `for`, `select`, `case`,
 a group, `[[ ]]`) that is piped or backgrounded as a whole. Both are summed
 over difference arrays, linear in the segments. `coproc` is a reserved word,
 not a wrapper: `ShellCommand` skips it (and `coproc NAME` before a compound),
-so `coproc cd d` names `cd`, and its segment is not marked as background. A segment with
+so `coproc cd d` names `cd`. A `coproc` runs asynchronously in a subshell, so its
+segment and every segment of the compound it runs (`coproc NAME { … }`,
+`coproc ( … )`) are `background`: the lexer's `asyncRanges` feed the same difference array
+as a trailing `&`. A reserved word is recognised only as a command's first
+word: an assignment or redirection sets `RawSegment.prefixed`, after which
+`[[`, `case`, `{`, `coproc` and the rest are command names, as in bash
+(`FOO=1 [[ a || rm x ]]` runs `[[`, which fails, then `rm`); `ShellCommand`
+checks the same by the prefix offsets between words, and the nested scanner's
+`commandStart` never treats a `>&`, `<&` or `>|` target as a command start.
+Function definitions are tracked in the lexer: a `()` after a command word, or a
+first-word `function`, opens a `RawFunction` whose body is the next compound
+command (closed with the compound stack), or which is abandoned, unclosed, at
+whatever comes instead: a word, an assignment, a redirection or a control
+operator other than a newline, all of which bash rejects, or a `[[ … ]]` or
+`(( … ))` body, which bash accepts and the lexer leaves unmarked
+(over-reporting). Segments carry the innermost one in
+`ShellSegment.function`, and `commands()` still reports body commands, which
+fails closed. A segment with
 no word, assignment or redirection is dropped. An operator with no command
 before it (`&& b`) records an `EmptyCommand` diagnostic.
 
@@ -530,7 +547,7 @@ There is no full grammar for compound commands. An `&&` inside `[[ … ]]`
 splits a segment (marked `"conditional"`); an arithmetic `&&` or `<` inside
 a `((` that the lexer had to treat as groups splits and redirects; a `case`
 inside a substitution that the nested scanner does not recognise ends at its
-pattern's `)`; function bodies are segmented as if they ran. Each of these over-reports commands
+pattern's `)`. Each of these over-reports commands
 rather than hiding one. A heredoc delimiter written as `EOF)` inside `$(…)`,
 which bash accepts, is not recognized: the substitution comes out
 unterminated with diagnostics, so it fails closed. Commands that take a

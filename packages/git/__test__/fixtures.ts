@@ -67,3 +67,26 @@ export const scripted = (
 			);
 		}),
 	);
+
+/**
+ * How git 2.56 answers a `git config ... --get <key>` for a boolean key written `written` in a config file (`null`
+ * is a bare key with no `=`), as a scripted result: a plain `--get` prints the value as written, a bare key as an
+ * empty line; `--type=bool` canonicalizes it to `true` or `false`, or refuses a value that is no boolean. A script
+ * built on this fails the old plain-read code on the spellings git reads differently from the raw text.
+ */
+export const configBoolAnswer = (args: ReadonlyArray<string>, key: string, written: string | null): ScriptResult => {
+	if (!args.includes("--type=bool")) return { stdout: `${written ?? ""}\n`, exit: 0 };
+	if (written === null) return { stdout: "true\n", exit: 0 };
+	const value = written.trim().toLowerCase();
+	const canonical =
+		value === "true" || value === "yes" || value === "on"
+			? true
+			: value === "false" || value === "no" || value === "off" || value === ""
+				? false
+				: /^-?\d+$/.test(value)
+					? Number(value) !== 0
+					: undefined;
+	return canonical === undefined
+		? { stderr: `fatal: bad boolean config value '${written}' for '${key}'\n`, exit: 128 }
+		: { stdout: `${canonical}\n`, exit: 0 };
+};

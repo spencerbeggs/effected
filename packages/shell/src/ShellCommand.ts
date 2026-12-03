@@ -238,6 +238,29 @@ const keyword = (word: ShellWord | undefined): string | undefined => {
 	return only.value;
 };
 
+/**
+ * Whether an assignment or redirection starts in `[from, to)`, by binary
+ * search over `prefixes`, their sorted start offsets.
+ */
+const prefixedBetween = (prefixes: ReadonlyArray<number>, from: number, to: number): boolean => {
+	let low = 0;
+	let high = prefixes.length;
+	while (low < high) {
+		const mid = (low + high) >>> 1;
+		if ((prefixes[mid] as number) < from) low = mid + 1;
+		else high = mid;
+	}
+	return low < prefixes.length && (prefixes[low] as number) < to;
+};
+
+/** The start offsets of a segment's assignments and redirections, sorted. */
+const prefixesOf = (segment: ShellSegment): ReadonlyArray<number> => {
+	const starts: Array<number> = [];
+	for (const assignment of segment.assignments) starts.push(assignment.start);
+	for (const redirection of segment.redirections) starts.push(redirection.start);
+	return starts.sort((a, b) => a - b);
+};
+
 /** The arithmetic command `((…))`: a whole word that runs no command. */
 const isArithmeticCommand = (word: ShellWord | undefined): boolean => {
 	const [only, ...rest] = word?.parts ?? [];
@@ -340,10 +363,19 @@ const evalScript = (args: ReadonlyArray<ShellWord>, vars: ReadonlyMap<string, st
  * directly by `then`, `do` or `{`, so `if [[ -n x ]] then git commit; fi`
  * is one segment whose command is `git`.
  */
-const skipPrefix = (words: ReadonlyArray<ShellWord>, from: number, evaluated: Array<ShellWord>): number => {
+const skipPrefix = (
+	words: ReadonlyArray<ShellWord>,
+	from: number,
+	evaluated: Array<ShellWord>,
+	prefixes: ReadonlyArray<number>,
+): number => {
 	let index = from;
 	while (index < words.length) {
 		const word = words[index] as ShellWord;
+		// After an assignment or a redirection, a reserved word is the
+		// command's name, as bash reads it (`FOO=1 [[` runs `[[`).
+		const after = index === 0 ? -1 : (words[index - 1] as ShellWord).end;
+		if (prefixedBetween(prefixes, after, word.start)) return index;
 		const value = keyword(word);
 		if (value === "[[") {
 			let close = index + 1;
@@ -750,7 +782,8 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 			if (close >= words.length - 1) return resolved(Option.none(), []);
 			from = close + 1;
 		}
-		let index = skipPrefix(words, from, evaluated);
+		const prefixes = prefixesOf(segment);
+		let index = skipPrefix(words, from, evaluated, prefixes);
 		for (;;) {
 			const word = words[index];
 			if (word === undefined) {
@@ -772,7 +805,7 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 			if (step.kind === "unknown") return resolved(Option.none(), words.slice(step.index));
 			// `time` is a reserved word timing a whole pipeline: `time { git commit; }`.
 			from = step.index;
-			index = basename(literal.value) === "time" ? skipPrefix(words, step.index, evaluated) : step.index;
+			index = basename(literal.value) === "time" ? skipPrefix(words, step.index, evaluated, prefixes) : step.index;
 		}
 	}
 }

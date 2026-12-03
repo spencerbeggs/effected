@@ -6,8 +6,8 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemOptions, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { ConfigProvider, Effect, Layer, Path, PlatformError } from "effect";
-import { Git, OverwriteEntry } from "../src/Git.js";
-import { scripted } from "./fixtures.js";
+import { Git, GitCommandError, OverwriteEntry } from "../src/Git.js";
+import { configBoolAnswer, scripted } from "./fixtures.js";
 
 const TOP = "/repo";
 
@@ -19,7 +19,8 @@ interface Repo {
 	readonly unstaged?: ReadonlyArray<string>;
 	readonly untracked?: ReadonlyArray<string>;
 	readonly ignored?: ReadonlyArray<string>;
-	readonly precompose?: boolean;
+	/** `core.precomposeunicode` as written in the config file: `null` is a bare key, left out is unset. */
+	readonly precompose?: string | null;
 }
 
 const blob = (path: string, oid = "a".repeat(40)) => `100644 blob ${oid}\t${path}`;
@@ -39,7 +40,10 @@ const answer = (repo: Repo, seen: Array<ReadonlyArray<string>>) => (args: Readon
 		return { stdout: nul(args.includes("--cached") ? (repo.staged ?? []) : (repo.unstaged ?? [])), exit: 0 };
 	if (command === "ls-files")
 		return { stdout: nul(args.includes("--ignored") ? (repo.ignored ?? []) : (repo.untracked ?? [])), exit: 0 };
-	if (command === "config") return repo.precompose === true ? { stdout: "true\n", exit: 0 } : { exit: 1 };
+	if (command === "config") {
+		if (repo.precompose === undefined) return { exit: 1 };
+		return configBoolAnswer(args, "core.precomposeunicode", repo.precompose);
+	}
 	return { stderr: `unscripted: ${args.join(" ")}`, exit: 2 };
 };
 
@@ -75,7 +79,7 @@ describe("Git.wouldOverwrite (scripted)", () => {
 				["diff", "--name-only", "-z", "--no-relative", "--no-renames", "--cached"],
 				["ls-files", "--others", "--exclude-standard", "-z", "--full-name"],
 				["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--directory", "--full-name"],
-				["config", "--get", "core.precomposeunicode"],
+				["config", "--type=bool", "--get", "core.precomposeunicode"],
 			]);
 		}),
 	);
@@ -205,12 +209,50 @@ describe("Git.wouldOverwrite (scripted)", () => {
 			const options: MemoryFileSystemOptions = { normalizationSensitive: false };
 			const repo = { head: [blob(nfc)], target: [blob(nfc, "b".repeat(40))] };
 			const seed = { [`${TOP}/${nfd}`]: "x" };
-			assert.deepStrictEqual((yield* wouldOverwrite({ ...repo, precompose: true }, seed, options)).result, []);
+			assert.deepStrictEqual((yield* wouldOverwrite({ ...repo, precompose: "true" }, seed, options)).result, []);
 			assert.deepStrictEqual((yield* wouldOverwrite(repo, seed, options)).result, [
 				entry({ path: nfc, reason: "fold-collision", found: "file", onDisk: nfd }),
 			]);
 			// Control: on a normalization-sensitive volume the precomposed path is simply absent, so nothing collides.
 			assert.deepStrictEqual((yield* wouldOverwrite(repo, seed)).result, []);
+		}),
+	);
+
+	it.effect("reads core.precomposeunicode as git reads a boolean, whatever the spelling", () =>
+		Effect.gen(function* () {
+			const nfc = "caf\u00e9.txt";
+			const nfd = "cafe\u0301.txt";
+			const options: MemoryFileSystemOptions = { normalizationSensitive: false };
+			const repo = { head: [blob(nfc)], target: [blob(nfc, "b".repeat(40))] };
+			const seed = { [`${TOP}/${nfd}`]: "x" };
+			const collision = [entry({ path: nfc, reason: "fold-collision", found: "file", onDisk: nfd })];
+			// `null` is a bare `precomposeunicode` line, which git reads as true; `key =` is empty, which is false.
+			const rows: ReadonlyArray<readonly [string | null, boolean]> = [
+				["true", true],
+				["yes", true],
+				["on", true],
+				["1", true],
+				["TRUE", true],
+				[null, true],
+				["false", false],
+				["no", false],
+				["off", false],
+				["0", false],
+				["", false],
+			];
+			for (const [written, precompose] of rows) {
+				const { result } = yield* wouldOverwrite({ ...repo, precompose: written }, seed, options);
+				assert.deepStrictEqual(result, precompose ? [] : collision, JSON.stringify(written));
+			}
+		}),
+	);
+
+	it.effect("a precomposeunicode value git refuses as no boolean fails typed, as git itself would", () =>
+		Effect.gen(function* () {
+			const failure = yield* Effect.flip(
+				wouldOverwrite({ head: [], target: [], precompose: "maybe" }, {}).pipe(Effect.map(({ result }) => result)),
+			);
+			assert.instanceOf(failure, GitCommandError);
 		}),
 	);
 
