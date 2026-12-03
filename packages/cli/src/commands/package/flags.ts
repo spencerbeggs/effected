@@ -1,6 +1,7 @@
 // `--format` is shared with `effected schema`, so its default follows the audience the same way.
 
 import { Flag } from "effect/cli";
+import { quietFlag, verboseFlag } from "../output.js";
 import { formatFlag } from "../schema/flags.js";
 
 /** What `package build` takes. */
@@ -11,10 +12,8 @@ export const buildFlags = {
 		Flag.withDefault(false),
 		Flag.withDescription("Skip the single-executable compile; the manifest still points at the binary"),
 	),
-	verbose: Flag.Boolean("verbose").pipe(
-		Flag.withDefault(false),
-		Flag.withDescription("Measure gzip sizes for the report"),
-	),
+	quiet: quietFlag,
+	verbose: verboseFlag,
 	watch: Flag.Boolean("watch").pipe(
 		Flag.withDefault(false),
 		Flag.withDescription("Rebuild whenever a source file or effected.toml changes, until interrupted"),

@@ -79,6 +79,8 @@ export interface Issue {
 export interface Block {
 	readonly title: string;
 	readonly rows: ReadonlyArray<ReadonlyArray<Cell>>;
+	/** A CI log draws this block at the default level too, folded in a log group. */
+	readonly ci?: boolean;
 }
 
 /** The last line of every run. */

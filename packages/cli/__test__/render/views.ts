@@ -87,7 +87,7 @@ export const packageWarnings: RunView = {
 	groups: [nodeGroup, metaGroup],
 	blocks: [
 		{ title: "config", rows: [cells("formats", "esm"), cells("external", "effect")] },
-		{ title: "files", rows: [cells("node/pkg/index.js", "61.0 kB")] },
+		{ title: "files", ci: true, rows: [cells("node/pkg/index.js", "61.0 kB")] },
 	],
 	issues: [rolldownWarning, fatalApi, ...hyphens, ...releaseTags],
 	suppressed: suppressedIssues,

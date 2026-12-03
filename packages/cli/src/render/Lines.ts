@@ -319,7 +319,7 @@ export const renderLines = (view: RunView, options: LinesOptions): ReadonlyArray
 
 	if (level !== "quiet") {
 		for (const group of view.groups) for (const line of groupLines(group, options)) out(line);
-		const blocks = level === "verbose" ? view.blocks : ci ? view.blocks.filter((block) => block.title === "files") : [];
+		const blocks = level === "verbose" ? view.blocks : ci ? view.blocks.filter((block) => block.ci === true) : [];
 		for (const block of blocks) {
 			grouped(
 				block.title,

@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { DocumentDiff } from "@effected/engine/schema";
 import { renderSummary } from "../../src/render/Summary.js";
 import { actionCheckDrift, hostile, packageClean, packageWarnings, schemaChanges } from "./views.js";
 
@@ -86,8 +87,8 @@ describe("renderSummary", () => {
 	});
 
 	it("a diff longer than the cap is cut, saying how many lines were", () => {
-		const long = {
-			...schemaChanges.diffs[0]?.diff,
+		const long = DocumentDiff.make({
+			unified: "",
 			hunks: [
 				{
 					oldStart: 1,
@@ -97,7 +98,7 @@ describe("renderSummary", () => {
 					lines: Array.from({ length: 60 }, (_, index) => ({ kind: "add" as const, text: `row ${index}` })),
 				},
 			],
-		} as (typeof schemaChanges.diffs)[number]["diff"];
+		});
 		const summary = renderSummary({ ...schemaChanges, diffs: [{ path: "a.json", diff: long }] });
 		assert.include(summary, "+row 39\n```");
 		assert.notInclude(summary, "+row 40");
