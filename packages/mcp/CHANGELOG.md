@@ -1,5 +1,13 @@
 # @effected/mcp
 
+## 0.21.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/engine | dependency | updated | 0.23.0 | 0.23.1 |
+
 ## 0.21.1
 
 ### Bug Fixes

@@ -1,5 +1,13 @@
 # @effected/bundler
 
+## 0.9.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/env | dependency | updated | 0.13.0 | 0.14.0 |
+
 ## 0.9.0
 
 ### Breaking Changes

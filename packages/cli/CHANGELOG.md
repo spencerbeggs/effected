@@ -1,5 +1,15 @@
 # @effected/cli
 
+## 0.36.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/engine | dependency | updated | 0.23.0 | 0.23.1 |
+| @effected/env | dependency | updated | 0.13.0 | 0.14.0 |
+
 ## 0.36.0
 
 ### Breaking Changes
