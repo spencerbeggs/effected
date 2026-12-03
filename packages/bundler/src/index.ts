@@ -208,7 +208,7 @@ export {
 } from "./passes/target-groups.js";
 export { renderCiAnnotations } from "./report/ci-annotations.js";
 export type { DiagnosticInput, PassKind } from "./report/collector.js";
-export { BuildCollector, BuildCollectorTag } from "./report/collector.js";
+export { BuildCollector, BuildCollectorTag, META_GROUP } from "./report/collector.js";
 export type { BuildIssues, PlainDiagnostic } from "./report/issues-artifact.js";
 export {
 	BuildIssuesSchema,
@@ -218,6 +218,7 @@ export {
 	writeIssuesArtifact,
 } from "./report/issues-artifact.js";
 export { buildMetricsPlugin } from "./report/metrics-plugin.js";
+export type { BundlerProgress } from "./report/progress.js";
 export {
 	BuildReport,
 	DiagnosticEntry,

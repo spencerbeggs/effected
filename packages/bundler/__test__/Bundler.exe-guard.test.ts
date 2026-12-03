@@ -37,7 +37,6 @@ const build = (emits: string | undefined) =>
 			config: Schema.decodeUnknownSync(PackageBuildConfig)({ meta: false, exe: { fileName: "tool" } }),
 			bundle: undefined,
 			noExe: false,
-			verbose: false,
 			plugins: [],
 			ci: false,
 			seams: {

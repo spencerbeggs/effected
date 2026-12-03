@@ -23,7 +23,6 @@ describe("runExeBuild collector wiring", () => {
 			specs: [spec],
 			collector: c,
 			groupId: "npm",
-			verbose: false,
 			build: async (config) => {
 				configs.push(config as Record<string, unknown>);
 				return undefined;

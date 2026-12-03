@@ -36,7 +36,6 @@ describe("buildTargetGroups collector wiring", () => {
 			groups: [{ id: "npm", name: "@x/p" }],
 			devManifest: "preserve",
 			collector: c,
-			verbose: false,
 			build: fakeBuild,
 		});
 		// Every build() config is muzzled with silent + a customLogger.

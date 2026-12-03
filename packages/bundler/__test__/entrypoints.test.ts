@@ -70,6 +70,7 @@ it("the root exports exactly the public surface", () => {
 		"KNOWN_REGISTRY_TYPES",
 		"LooseFileSpec",
 		"MANIFEST_SPEC",
+		"META_GROUP",
 		"ManifestConfig",
 		"ManifestSource",
 		"MetaConfig",

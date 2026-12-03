@@ -19,7 +19,7 @@ function byteLength(content: string | Uint8Array): number {
  * fires for the JS pass AND the emitDtsOnly dts pass — verified against tsdown 0.22.3), plus a
  * defensive onLog for rolldown-level diagnostics that bypass tsdown's logger. Append it to each
  * build pass's `plugins` array. `bytes` is taken from the in-memory chunk/asset content (no fs);
- * `gzip` is computed only when `verbose`.
+ * and so is `gzip`.
  *
  * Set `suppressMixedExports` for a pass whose emitted CJS carries the `cjsDefaultInterop()`
  * footer — see the onLog comment below for why rolldown's MIXED_EXPORTS advice does not apply
@@ -30,7 +30,6 @@ export function buildMetricsPlugin(
 	collector: BuildCollector,
 	groupId: string,
 	pass: PassKind,
-	verbose: boolean,
 	suppressMixedExports = false,
 ): Plugin {
 	return {
@@ -46,7 +45,7 @@ export function buildMetricsPlugin(
 					EmittedFile.make({
 						path: key,
 						bytes,
-						...(verbose ? { gzip: gzipSync(typeof content === "string" ? Buffer.from(content) : content).length } : {}),
+						gzip: gzipSync(typeof content === "string" ? Buffer.from(content) : content).length,
 					}),
 				);
 			}

@@ -251,7 +251,7 @@ export class BuildRun {
 					config: build,
 					bundle,
 					noExe: input.noExe,
-					verbose: input.verbose,
+					pluginTimings: input.verbose,
 					plugins,
 					ci: deps.ci,
 					...(deps.seams !== undefined ? { seams: deps.seams } : {}),

@@ -34,8 +34,6 @@ export interface RunExeBuildOptions {
 	readonly collector?: BuildCollector | undefined;
 	/** Target-group id the exe pass belongs to (required to record into the collector). */
 	readonly groupId?: string | undefined;
-	/** Compute gzip sizes (verbose render). */
-	readonly verbose?: boolean | undefined;
 }
 
 /**
@@ -59,9 +57,7 @@ export async function runExeBuild(options: RunExeBuildOptions): Promise<void> {
 				? { logLevel: "silent", customLogger: createTsdownLogger(collector, groupId) }
 				: {};
 		const plugins: Plugin[] =
-			collector !== undefined && groupId !== undefined
-				? [buildMetricsPlugin(collector, groupId, "exe", options.verbose ?? false)]
-				: [];
+			collector !== undefined && groupId !== undefined ? [buildMetricsPlugin(collector, groupId, "exe")] : [];
 		const timer = createTimer();
 		try {
 			await build({

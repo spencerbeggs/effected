@@ -60,7 +60,6 @@ describe("an exe-only package", () => {
 							config: config.package.build,
 							bundle: config.package.bundle,
 							noExe: false,
-							verbose: false,
 							plugins: [],
 							ci: false,
 						});
