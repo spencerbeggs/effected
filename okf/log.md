@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-03
+
+* Updated @effected/memfs
+* Updated workspace
+
 ## 2026-12-02
 
 * Updated git

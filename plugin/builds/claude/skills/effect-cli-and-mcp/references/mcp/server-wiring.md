@@ -146,15 +146,15 @@ this.
 ### Stdin guard
 
 Core's own stdio decoder (`RpcSerialization.makeNdjson`) keeps serving past a
-line it cannot use, but answers only some of them. A line that does not parse
+line it cannot use and answers most of them itself. A line that does not parse
 as JSON, which includes a line opening with a U+FEFF anywhere but the start of
 the stream (core's streaming decoder strips a byte-order mark only there), gets
-a `-32700` parse error. A blank line, a JSON value that is not an object, and an
-object that is neither a request nor a response are skipped with **no reply**,
-and a line over the 16 Mi-UTF-16-code-unit cap is dropped after core logs a
-`MaxBufferSizeExceeded` error on stderr. JSON-RPC 2.0 requires a reply to each
-of those: a client that wrote such a request waits for an answer that never
-comes.
+a `-32700` parse error; a JSON value that is no JSON-RPC message (`null`, `{}`)
+gets `-32600`; a line of spaces or tabs is skipped. The one it gets wrong is a
+line over the 16 Mi-UTF-16-code-unit cap: core answers it with a defect
+response whose `id` is `-32603` and whose `error` is not a JSON-RPC error
+object (probed by hand-wiring `McpServer.layerStdio`), so a client cannot match
+the reply to anything.
 
 `McpStdio.layer` provides the server a `Stdio` wrapped by an internal
 stdin-framing guard that frames stdin exactly as core's decoder does — one streaming UTF-8
@@ -191,7 +191,7 @@ before core's answer to an earlier line.
 The guard's own state — the held partial line — lives once per `Stdio`, not
 per subscription, so it survives core re-subscribing to stdin. Hand-wiring
 `McpServer.layerStdio` directly, without `McpStdio.layer`, keeps serving
-through bad lines but never answers them.
+through bad lines and answers all but the over-cap one correctly.
 
 ~~~ts
 import { unlinkSync, writeFileSync } from "node:fs"

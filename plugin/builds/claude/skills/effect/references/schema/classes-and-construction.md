@@ -149,7 +149,7 @@ get message(): string {
 
 `Schema.TaggedClass` hardwires its discriminator key to `_tag` (the vendored
 `TaggedStruct` is `Simplify<{ readonly _tag: tag<Tag> } & Fields>`,
-`Schema.ts:6325`), so it
+`Schema.ts:6324`), so it
 serves only contracts **we** own. When shaping classes to a foreign JSON
 contract whose discriminator has its own name — mdast's `type`, JSON Schema's
 `type`/`$ref`, OpenAPI, LSP — use `Schema.Class` with `Schema.tag("literal")`
@@ -177,7 +177,7 @@ inference errors, not a clear TS message.
 
 For any other field, the general form is `Schema.withConstructorDefault`, and
 its argument is an **Effect**, not a thunk and not an `Option`
-(`defaultValue: Effect.Effect<...>`, `Schema.ts:6000`):
+(`defaultValue: Effect.Effect<...>`, `Schema.ts:5999`):
 `field.pipe(Schema.withConstructorDefault(Effect.succeed(value)))`. Passing a
 thunk like `() => Option.some(value)` typechecks against nothing helpful and
 dies at construction with the unhelpful defect `Fiber.runLoop: Not a valid

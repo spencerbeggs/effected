@@ -1201,25 +1201,28 @@ const remove = (volume: Volume) =>
 		return yield* volume.mutate((state) =>
 			Effect.gen(function* () {
 				// KIT EXTENSION (errno fidelity, #1327): a `.` or `..` leaf names a
-				// directory. `fs.rm` refuses it as any directory without `recursive`
-				// (ERR_FS_EISDIR); with it, the `rmdir` of a dot path is EINVAL —
-				// before anything is removed on macOS, and for `.` on Linux. (Linux
-				// `rm -r dir/..` first empties `dir`'s parent, then answers success
-				// once its own path stops resolving; memfs keeps macOS's refusal.)
+				// directory. Without `recursive` the node adapter's `fs.rm` refuses
+				// every directory (ERR_FS_EISDIR) and it retries with `rmdir`, whose
+				// answer for a dot leaf is EINVAL for `.` and, on Linux, ENOTEMPTY for
+				// `..` (macOS says EINVAL for both). With `recursive`, `fs.rm`'s own
+				// `rmdir` of a dot path is EINVAL before anything is removed on macOS,
+				// and for `.` on Linux. (Linux `rm -r dir/..` first empties `dir`'s
+				// parent, then answers success once its own path stops resolving;
+				// memfs keeps macOS's refusal.)
 				const recursive = options?.recursive === true;
-				const target = yield* Effect.result(resolveEntry(state, path, method, recursive ? "EINVAL" : "ERR_FS_EISDIR"));
+				const leaf = path.replace(/\/+$/, "").split("/").at(-1);
+				const dotLeaf: ErrnoCode = !recursive && leaf === ".." ? "ENOTEMPTY" : "EINVAL";
+				const target = yield* Effect.result(resolveEntry(state, path, method, dotLeaf));
 				if (target._tag === "Failure") {
 					if (options?.force && target.failure.reason._tag === "NotFound") {
 						return transitionResult(state, undefined);
 					}
 					return yield* target.failure;
 				}
-				// KIT EXTENSION (errno fidelity): node's `fs.rm` refuses ANY directory
-				// without `recursive` — empty or not, `force` or not — with
-				// ERR_FS_EISDIR before it touches the entry.
-				if (target.success.entry._tag === "Directory" && !recursive) {
-					return yield* errnoError(method, path, "ERR_FS_EISDIR", "Path is a directory");
-				}
+				// KIT EXTENSION (errno fidelity): without `recursive`, the node
+				// adapter answers `fs.rm`'s ERR_FS_EISDIR for a directory with
+				// `rmdir`, which removes an empty directory (`force` or not) and
+				// refuses a non-empty one with ENOTEMPTY: `detachEntry` does both.
 				const now = yield* DateTime.now;
 				const nextState = yield* detachEntry(state, target.success, now, recursive, method, path);
 				return transitionResult(nextState, undefined, [{ _tag: "Remove", path: target.success.path }]);

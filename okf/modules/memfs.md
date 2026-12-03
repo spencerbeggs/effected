@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T21:59:30Z
+  at: 2026-12-03T01:13:59Z
 x-okfit-integrity:
   generated:
-    body: 8380fde8b15a9b7b
+    body: a500aa6782058c32
 ---
 
 # @effected/memfs
@@ -520,7 +520,8 @@ re-exporting module.
   switch `@effect/platform-node`'s `handleErrnoException` uses —
   `ENOENT` → `NotFound`, `EACCES`/`EPERM` → `PermissionDenied`,
   `EEXIST` → `AlreadyExists`, `EISDIR`/`ENOTDIR`/`ELOOP` → `BadResource`,
-  `EBUSY` → `Busy`, anything else → `Unknown`. When the adapter's switch
+  `EBUSY` → `Busy`, `ENOTEMPTY` → `DirectoryNotEmpty`, anything else
+  → `Unknown`. When the adapter's switch
   moves, `errnoTag` moves with it, and the node run of the errno-parity
   contract is what notices.
   A site names the errno node raises, never a tag, so tag parity holds
@@ -657,11 +658,11 @@ authoritative list.
     | Operation | Before | After (= node) | Platform notes |
     | --- | --- | --- | --- |
     | `readLink` on a non-link | `BadResource` | `Unknown` `EINVAL` | |
-    | `remove` a directory without `recursive` (empty, non-empty, `force`, trailing slash) | `BadResource`, or success when empty | `Unknown` `ERR_FS_EISDIR` | node's `fs.rm` refuses every directory |
+    | `remove` a directory without `recursive` (empty, non-empty, `force`, trailing slash) | `BadResource`, or success when empty | success when empty; `DirectoryNotEmpty` `ENOTEMPTY` when not | from Effect 4.2 the adapter retries node's `ERR_FS_EISDIR` refusal with `rmdir`; before it, `Unknown` `ERR_FS_EISDIR` for every directory. A `.` leaf is `Unknown` `EINVAL`; a `..` leaf is `DirectoryNotEmpty` `ENOTEMPTY` on Linux (modelled) and `EINVAL` on macOS |
     | `makeDirectory` beneath a file (plain or recursive) | `AlreadyExists` | `BadResource` `ENOTDIR` | |
     | `makeDirectory("/")` | `BadResource` | `AlreadyExists` `EEXIST`; recursive succeeds | |
     | `rename` a directory into itself | `BadResource` | `Unknown` `EINVAL` | |
-    | `rename` onto a non-empty directory | `BadResource` | `Unknown` `ENOTEMPTY` | errno 66 macOS, 39 Linux; the code is the same |
+    | `rename` onto a non-empty directory | `BadResource` | `DirectoryNotEmpty` `ENOTEMPTY` | errno 66 macOS, 39 Linux; the code is the same. `Unknown` before Effect 4.2 added the tag |
     | `rename`/`copyFile`/`link`/`symlink` other kind conflicts | `BadResource` | `BadResource` + `ENOTDIR`/`EISDIR` | a file onto `dir/` is `ENOTDIR` on Linux, `EISDIR` on macOS; `EISDIR` modelled |
     | `link` to a directory | `PermissionDenied` | `PermissionDenied` `EPERM` | the adapter mapped `EPERM` to `Unknown` until it joined `EACCES` |
     | `copy` onto itself or its own hard link | success no-op, or `AlreadyExists`/`BadResource` | `Unknown` `ERR_FS_CP_EINVAL` | checked before `overwrite` |

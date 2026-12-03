@@ -7,16 +7,16 @@ spelled.
 ## `Layer.mock`'s optionality is earned, not given — and one plain member revokes it
 
 `Layer.mock(Service, impl)` takes `PartialEffectful<S>`, not `Partial<S>`
-(`Layer.ts:2354`). That type is not "everything optional" — it splits the shape
+(`Layer.ts:2378`). That type is not "everything optional" — it splits the shape
 on one predicate:
 
 ```ts
-// Layer.ts:2279 — a member is OPTIONAL iff it matches AnyEffectOrStream; else REQUIRED
+// Layer.ts:2303 — a member is OPTIONAL iff it matches AnyEffectOrStream; else REQUIRED
 export type PartialEffectful<A extends object> = Types.Simplify<
   & { [K in keyof A as A[K] extends AnyEffectOrStream ? K : never]?: A[K] }
   & { [K in keyof A as A[K] extends AnyEffectOrStream ? never : K]: A[K] }
 >
-// Layer.ts:2288 — AnyEffectOrStream = Effect | Stream | Channel, or a function returning one
+// Layer.ts:2312 — AnyEffectOrStream = Effect | Stream | Channel, or a function returning one
 ```
 
 So **any non-effectful member is required in every single mock**: a sync
@@ -71,7 +71,7 @@ pure class.**
 
 The house rule is **no non-effectful members on a service shape**, because
 `Layer.mock` takes `PartialEffectful<S>` and one plain member makes *every*
-member required (`Layer.ts:2281`). That rule targets **mixed**
+member required (`Layer.ts:2305`). That rule targets **mixed**
 shapes: methods plus a stray pure helper, where the helper revokes the
 optionality the methods were relying on.
 

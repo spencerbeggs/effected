@@ -86,7 +86,7 @@ member) so the instance type advertises it.
 
 `MakeOptions.disableChecks` reads like an escape hatch from validation. Its
 docstrings say what it really does — "skip filters and checks while still
-parsing types and structure" (`Schema.ts:137`) and "skips filters and checks,
+parsing types and structure" (`Schema.ts:136`) and "skips filters and checks,
 not parsing of types and structure" (`Schema.ts:17532`) — but the name still
 reads as a validation switch, and the
 vendored cluster code leans on it as the trusted-construction idiom
@@ -193,7 +193,7 @@ Three distinct tools — pick by intent:
   ```
 
 - **Inline predicates** → `Schema.check(Schema.makeFilter(pred))`
-  (`Schema.ts:6816`). `makeFilter`'s return shape is rich —
+  (`Schema.ts:6815`). `makeFilter`'s return shape is rich —
   this is the tool for cross-field validation:
 
   | return | meaning |
@@ -486,7 +486,7 @@ fields must be `Equal.equals` AND have identical `Hash.hash`.
   `/^[a-f]{8}$/u` control generates. `u` is the flag the compiler supports
   (`regexp.ts:836` generates full code points under it), and it is the flag
   JSON Schema export requires: `isPattern` exports `pattern` only when the
-  flags match `/^[dg]*uy?$/` (`Schema.ts:6949`), so
+  flags match `/^[dg]*uy?$/` (`Schema.ts:6948`), so
   `Schema.String.check(Schema.isPattern(/^[a-z]+$/))` exports as a bare
   `{"type":"string"}` while decoding still enforces the regex. Rewrite
   `/^(?=.*[A-Za-z-])[0-9A-Za-z-]+$/` as `/^[0-9]*[A-Za-z-][0-9A-Za-z-]*$/u`.

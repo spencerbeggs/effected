@@ -2,7 +2,7 @@
 	"repos": {
 		"effect": {
 			"url": "https://github.com/Effect-TS/effect.git",
-			"ref": "effect@4.1.7",
+			"ref": "effect@4.2.0",
 			"purpose": "Read-only Effect v4 source pinned to the tag matching the effect catalog — the authority on what v4 actually exports, plus the v3→v4 migration notes and the @effect/vitest reference implementation. Tracks the main Effect-TS/effect monorepo (v4 development moved back there on 2026-07-19 when the effect-smol repo was archived); vendored at .repos/effect since the 2026-07-24 rename, matching the path a consuming repo would use.",
 			"sparse": [
 				"packages/effect",
@@ -22,12 +22,6 @@
 				"startHere": "packages/effect/src settles what v4 actually exports (evidence-ladder rung 2); migration/*.md settles v3→v4 renames (rung 1). Before trusting an answer, check the pin matches the installed effect version — node_modules wins on disagreement."
 			},
 			"notes": [
-				{
-					"id": "n-092b",
-					"date": "2026-10-19",
-					"ref": "effect@4.0.5",
-					"note": "4.0.4→4.0.5 advance (2026-10-19): two kit TYPE breaks, both contract shape. (1) FileSystem.File.Info dev/ino/rdev/nlink/blocks are bigint (dev bigint, rest Option<bigint>); memfs's volume and NodeSyncFileSystem build them as bigint, the node-sync adapter mirrors core's toUint64 (BigInt.asUintN(64, …): Node's BigInt64Array reports values ≥2^63 negative), mode/uid/gid stay number. (2) Path gains resolveWithin(root, input): Option<string>; Path.make derives it, but a hand-built Path.Path.of value (tsconfig-json TsconfigLoaderSync's adapter) must supply it. Also: FileSystem.WatchOptions.onReady is new and core says custom watch backends MUST call it after installation — memfs's watch does not yet; core's watch now prefers a caller-provided WatchBackend service. TestClock.layer now provides its own Scheduler alongside Clock, and a nested TestClock resolves the REAL clock behind the outer one as liveClock (probe: nested withLive returned 0 on 4.0.4, wall time on 4.0.5) — the testclock skill said the opposite. Schema.toTaggedUnion rejects duplicate discriminants at compile time AND still throws at runtime (probed). Kept: StdinFrames @effect/rpc/ guard (Effect-TS/effect#8499 still open). Not a bug: the ae-wrong-input-file-type / harvest warnings in images/jwt/jsonl/cli issues.json come from the bundler's per-module AE pass resolving a package's self-name import to src, not from this advance (okf decision ui-declarations-reference-the-root-by-name)."
-				},
 				{
 					"id": "n-ac1d",
 					"date": "2026-10-22",
@@ -81,6 +75,12 @@
 					"date": "2026-11-28",
 					"ref": "effect@4.1.7",
 					"note": "4.1.6→4.1.7 advance (2026-11-28, feat/effect-4.1.7): patch, zero kit source or type breaks (build 55/55 clean), one kit TEST break, no workaround dropped (the kit cites no open upstream issue). (1) BEHAVIOURAL, @effected/mcp-kit: McpServer.registerToolkit now passes a HANDLER's own McpSchema.InvalidParams through as invalid input (#10942), so on 2025-06-18 it answers JSON-RPC -32602 instead of an isError result; later revisions unchanged; probed on both versions via core McpServer.toolkit and McpToolkit.layer; McpToolkitUnion test + TSDoc + CLAUDE.md + mcp-kit concept + effect-v4-mcp skill updated, ledger 0025. (2) NOT A BREAK: registerToolkit no longer decodes the generated input schema up front; a zero-key Schema.Struct or a top-level Union still dies at registration with the same 'cannot register tool' message, now raised after McpTool construction fails (McpServer.ts:3490-3492); skill citation re-pointed. LOOKED LIKE BUGS BUT ARE NOT: ConfigLoader.reload 'leaves it absent when no effect resolves' fails only under the vitest-agent MCP server (its process carries NODE_PATH into another repo's node_modules, which jiti honours); packed-install e2e's bun consumer missing typescript fails identically on 4.1.6 (local bun 1.4.2). Tracer.ParentSpan/Tracer dropped fiberCached but the option stays public."
+				},
+				{
+					"id": "n-d6d1",
+					"date": "2026-12-03",
+					"ref": "effect@4.2.0",
+					"note": "4.2.0 advance (2026-12-02, from 4.1.7, feat/effect-4.2.0): kit breaks were ChildProcessSpawner.makeHandle needing exitStatus (ScriptedSpawner + ~15 test doubles), FileSystem.glob taking PathFilter.Input (memfs recorder), DirectoryNotEmpty + remove-without-recursive deleting empty dirs (memfs errno/volume follow the adapter), and McpServer serving top-level-string tools with no outputSchema on every revision (mcp-kit audit fixture moved to an array). Kept: mcp-kit's McpStdio stdin guard. Probed: core now answers non-JSON (-32700) and non-JSON-RPC values (-32600) and skips blank lines, but an over-cap line gets a malformed defect reply with id -32603, so the guard still earns its place. No toolchain bridge: okfit/pluginfinity/savvy/vitest-agent/tsdoctor stay on effect 4.1.7 and all ran; one mixed snapshot (@effect/sql-sqlite-node 4.2.0 beside effect 4.1.7 under published @effected/store) loads fine. Not Effect: the packed-install e2e failure was macOS bsdtar writing PAX xattr headers (fixed with --no-xattrs); `pnpm:up --family effect` also moved five build-chain packages, reverted by hand."
 				}
 			]
 		},

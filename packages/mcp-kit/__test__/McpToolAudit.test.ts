@@ -185,18 +185,18 @@ describe("McpToolAudit.check fixtures, each wrong in exactly one way", () => {
 });
 
 describe("McpToolAudit.check against a real served tools/list", () => {
-	it.effect("flags the lenient tools and the bare-string output served by the stateless adapter", () =>
+	it.effect("flags the lenient tools and the bare-array output served by the stateless adapter", () =>
 		Effect.gen(function* () {
 			const harness = yield* McpHarness.make(fixtureServer(), { protocol: McpProtocol.v2026_07_28 });
 			const tools = yield* harness.listTools;
 			assert.deepStrictEqual([...McpToolAudit.check(tools, { input: "closed" })].sort(), [
 				"echo: input schema is open at the root",
 				"lookup: input schema is open at the root",
-				"version: outputSchema is not object-rooted (root type: string)",
+				"tags: outputSchema is not object-rooted (root type: array)",
 			]);
 			assert.deepStrictEqual(
 				McpToolAudit.check(
-					tools.filter((tool) => tool.name === "version"),
+					tools.filter((tool) => tool.name === "tags"),
 					{ input: "any", objectRootedOutput: false },
 				),
 				[],

@@ -5,8 +5,8 @@
 Within one provided layer graph, the same layer *value* is built exactly
 once, however many composites reference it. Across `Effect.provide` calls
 the rule depends on nesting: a provide's build adds its `MemoMap` to the
-context (`Layer.ts:678`), and a provide running **inside** it forks that
-map (`CurrentMemoMap.forkOrCreate`, `Layer.ts:601`), so a nested provide
+context (`Layer.ts:702`), and a provide running **inside** it forks that
+map (`CurrentMemoMap.forkOrCreate`, `Layer.ts:622`), so a nested provide
 reuses what the enclosing one built:
 
 ```ts

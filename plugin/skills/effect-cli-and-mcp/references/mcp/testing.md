@@ -548,13 +548,13 @@ import { McpHarness } from "@effected/mcp-kit/testing"
 import { Effect, Layer, Schema } from "effect"
 import { McpProtocol, Tool, Toolkit } from "effect/ai"
 
-const StringOut = Tool.make("string_out", {
-  description: "Returns a bare string success value.",
+const ArrayOut = Tool.make("array_out", {
+  description: "Returns a bare array success value.",
   parameters: Tool.EmptyParams,
-  success: Schema.String,
+  success: Schema.Array(Schema.String),
 })
-const Tools = Toolkit.make(StringOut)
-const Handlers = Tools.toLayer({ string_out: () => Effect.succeed("ok") })
+const Tools = Toolkit.make(ArrayOut)
+const Handlers = Tools.toLayer({ array_out: () => Effect.succeed(["ok"]) })
 const ServerLayer = McpToolkit.layer(Tools).pipe(
   Layer.provide(Handlers),
   Layer.provideMerge(McpStdio.layer({ name: "non-object-output-demo", version: "0.0.0" })),
@@ -575,9 +575,12 @@ console.log(await Effect.runPromise(listOn(McpProtocol.v2026_07_28)))
 ~~~
 
 Prints `{ protocol: '2025-11-25', outputSchema: undefined }` then `{
-protocol: '2026-07-28', outputSchema: { type: 'string' } }` — the stateful
-revision drops a non-object `outputSchema` entirely, and the stateless
-`2026-07-28` revision passes it through as-is. `objectRootedOutput`'s
+protocol: '2026-07-28', outputSchema: { type: 'array', items: { type: 'string' } } }`
+— the stateful revisions drop a non-object `outputSchema` entirely, and the
+stateless `2026-07-28` revision passes it through as-is. A top-level string
+success is the exception: core serves it as plain text with no
+`outputSchema` and no `structuredContent` on every revision, so neither
+`tools/list` nor the audit sees a schema for it. `objectRootedOutput`'s
 default flags that non-object schema on every revision, catching the design
 mistake before it ships rather than only on the revisions that happen to
 surface it.

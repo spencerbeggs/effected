@@ -51,9 +51,9 @@ returns. When the caller must finish first, defer it:
 
 - **`Effect.catchTag(tag, handler)` / `Effect.catchTags({ Tag: handler })`** —
   the default for domain errors. `catchTag` also takes a non-empty tag array
-  sharing one handler (`Effect.ts:2911` `Arr.NonEmptyReadonlyArray<Tags<E>>`).
+  sharing one handler (`Effect.ts:2920` `Arr.NonEmptyReadonlyArray<Tags<E>>`).
   The tag must be a member of `E` (`K extends Tags<E>`; `catchTags` maps an
-  unknown key to `never`, `Effect.ts:3020-3021`), so **removing an error from
+  unknown key to `never`, `Effect.ts:3029-3030`), so **removing an error from
   a public signature breaks every caller that handled it**, even when it could
   never fire: version it as a breaking change and tell callers to delete the
   dead handler ([release and publish](../../actions/references/release-and-publish.md)).
@@ -77,7 +77,7 @@ silently stops running.
 
 Core `FileSystem` / `Path` operations fail with `PlatformError`. The module is
 re-exported **as a namespace** and the class
-(PlatformError.ts:163, a `Data.TaggedError("PlatformError")`) lives inside it,
+(PlatformError.ts:164, a `Data.TaggedError("PlatformError")`) lives inside it,
 so the type is the doubled `PlatformError.PlatformError`, from
 `import type { PlatformError } from "effect"`. Never type the channel `unknown`
 because the name looks like a typo.
@@ -265,12 +265,12 @@ the uncalled reference type-checks and the mistake surfaces far away:
 
 | Write | Not | Source |
 | --- | --- | --- |
-| `Schema.Defect()` | `Schema.Defect` | `Schema.ts:9367` — `function Defect(options?: ErrorOptions)`. The canonical case: `cause: Schema.Defect` on an error class throws at construction. |
-| `Schema.ErrorInstance()` | `Schema.ErrorInstance` | `Schema.ts:9295` — same shape, same optional-`options` trap, one page away in the same module. |
-| `TestClock.layer()` | `TestClock.layer` | `testing/TestClock.ts:571` — a *function* returning a Layer, unlike almost every other `layer` in core. |
-| `Schema.Literals(["a","b"])` | `Schema.Literals` | `Schema.ts:5092` — takes ONE array argument. |
+| `Schema.Defect()` | `Schema.Defect` | `Schema.ts:9366` — `function Defect(options?: ErrorOptions)`. The canonical case: `cause: Schema.Defect` on an error class throws at construction. |
+| `Schema.ErrorInstance()` | `Schema.ErrorInstance` | `Schema.ts:9294` — same shape, same optional-`options` trap, one page away in the same module. |
+| `TestClock.layer()` | `TestClock.layer` | `testing/TestClock.ts:589` — a *function* returning a Layer, unlike almost every other `layer` in core. |
+| `Schema.Literals(["a","b"])` | `Schema.Literals` | `Schema.ts:5091` — takes ONE array argument. |
 
-`Schema.Cause(e, d)` (`Schema.ts:11354`) and `Schema.Exit(...)` (`:15467`) are
+`Schema.Cause(e, d)` (`Schema.ts:11353`) and `Schema.Exit(...)` (`:15467`) are
 factories too, but their arguments are required, so forgetting to call them is
 an immediate type error. **And do not over-correct:** `TestConsole.layer` is a
 plain `Layer.Layer<TestConsole>` (`testing/TestConsole.ts:330`), so

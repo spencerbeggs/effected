@@ -1045,6 +1045,10 @@ describe("Git", () => {
 							ChildProcessSpawner.makeHandle({
 								pid: ChildProcessSpawner.ProcessId(1),
 								exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+								exitStatus: Effect.map(Effect.succeed(ChildProcessSpawner.ExitCode(0)), (code) => ({
+									_tag: "Exited" as const,
+									code,
+								})),
 								isRunning: Effect.succeed(false),
 								kill: () => Effect.void,
 								stdin: Sink.drain,
@@ -3482,6 +3486,10 @@ describe("Git — remaining tiers (round 2)", () => {
 							ChildProcessSpawner.makeHandle({
 								pid: ChildProcessSpawner.ProcessId(1),
 								exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(unset ? 1 : 0)),
+								exitStatus: Effect.map(Effect.succeed(ChildProcessSpawner.ExitCode(unset ? 1 : 0)), (code) => ({
+									_tag: "Exited" as const,
+									code,
+								})),
 								isRunning: Effect.succeed(false),
 								kill: () => Effect.void,
 								stdin: Sink.drain,
@@ -3724,6 +3732,10 @@ describe("Git — remaining tiers (round 2)", () => {
 							ChildProcessSpawner.makeHandle({
 								pid: ChildProcessSpawner.ProcessId(1),
 								exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(isSshProbe(command.args.map(String)) ? 1 : 0)),
+								exitStatus: Effect.map(
+									Effect.succeed(ChildProcessSpawner.ExitCode(isSshProbe(command.args.map(String)) ? 1 : 0)),
+									(code) => ({ _tag: "Exited" as const, code }),
+								),
 								isRunning: Effect.succeed(false),
 								kill: () => Effect.void,
 								stdin: Sink.drain,
@@ -3789,6 +3801,10 @@ describe("Git — remaining tiers (round 2)", () => {
 								ChildProcessSpawner.makeHandle({
 									pid: ChildProcessSpawner.ProcessId(1),
 									exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(isSshProbe(command.args.map(String)) ? 1 : 0)),
+									exitStatus: Effect.map(
+										Effect.succeed(ChildProcessSpawner.ExitCode(isSshProbe(command.args.map(String)) ? 1 : 0)),
+										(code) => ({ _tag: "Exited" as const, code }),
+									),
 									isRunning: Effect.succeed(false),
 									kill: () => Effect.void,
 									stdin: Sink.drain,

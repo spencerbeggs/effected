@@ -12,7 +12,7 @@ The mechanism is in the vendored source — `optional` is `optionalKey` widened
 with `UndefinedOr`:
 
 ```ts
-// Schema.ts:2472 — the docstring at Schema.ts:2449 reads "Equivalent to `optionalKey(UndefinedOr(S))`"
+// Schema.ts:2471 — the docstring at Schema.ts:2448 reads "Equivalent to `optionalKey(UndefinedOr(S))`"
 export const optional: optionalLambda = Struct_.lambda<optionalLambda>((self) => {
   const schema = UndefinedOr(self)
   return make(SchemaAST.optional(self.ast), { schema })

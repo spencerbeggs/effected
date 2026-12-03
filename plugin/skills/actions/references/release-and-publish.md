@@ -58,8 +58,8 @@ release pipeline.
   silently pick a default no type error would catch.
 - **Version a change to a public error type as breaking, narrowing
   included.** `Effect.catchTag` constrains its tag to `K extends Tags<E>`
-  (`Effect.ts:2911`) and `Effect.catchTags` maps a case key outside the union
-  to `never` (`Effect.ts:3020-3021`), so removing a member from `E` — even
+  (`Effect.ts:2920`) and `Effect.catchTags` maps a case key outside the union
+  to `never` (`Effect.ts:3029-3030`), so removing a member from `E` — even
   one that could never be raised — stops a caller's
   `catchTag("RemovedError", ...)` compiling. Ship it as a minor on `0.x` (a
   major on `1.x`), never a patch, and have the changeset tell callers to

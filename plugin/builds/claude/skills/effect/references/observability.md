@@ -151,7 +151,7 @@ absent in the source):
 
 - There is no `Metric.tagged` / `Metric.taggedWithLabels`. Use
   `Metric.withAttributes({ ... })`; ambient attributes ride on
-  `Metric.CurrentMetricAttributes` (`Metric.ts:1623`) — a **`Context.Reference`**,
+  `Metric.CurrentMetricAttributes` (`Metric.ts:1624`) — a **`Context.Reference`**,
   and there is no `FiberRef`, so read and scope it the way [idioms](idioms.md)
   describes for any reference: `yield*` it to read, `Effect.provideService` to
   scope a value.

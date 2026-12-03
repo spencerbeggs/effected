@@ -795,8 +795,10 @@ export type MemoryFileSystemSpies = {
  * member's parameters. `paths` holds the path-valued arguments verbatim, as
  * the caller passed them, never normalized or resolved: one for most
  * members, both for `copy`, `copyFile`, `link`, `rename` and `symlink` (for
- * `symlink`, the target text first, then the link's path), the pattern and
- * then `options.root` when given for `glob`, and `options.directory` when
+ * `symlink`, the target text first, then the link's path), for `glob` its
+ * pattern strings (the input itself when it is one, the strings of an array
+ * input, none for a `PathFilter`) and then `options.root` when given, and
+ * `options.directory` when
  * given (else nothing) for the four `makeTemp*` members.
  *
  * @public
@@ -1162,14 +1164,16 @@ const buildHandle = (
  *   engine's nesting bound.
  * - **Failures take the shape `@effect/platform-node` gives them.** Each
  *   failure the real platform would raise carries the errno node reports as
- *   `reason.cause.code` (`ENOENT`, `EINVAL`, `ERR_FS_EISDIR`, …), and its
+ *   `reason.cause.code` (`ENOENT`, `EINVAL`, `ENOTEMPTY`, …), and its
  *   `_tag` is derived from that code by the node adapter's own mapping:
  *   `ENOENT` → `NotFound`, `EEXIST` → `AlreadyExists`,
- *   `EISDIR`/`ENOTDIR`/`ELOOP` → `BadResource`, every other code →
- *   `Unknown`. So `readLink` on a regular file fails `Unknown` with `EINVAL`,
- *   renaming onto a non-empty directory `Unknown` with `ENOTEMPTY`, and
- *   removing any directory without `recursive` `Unknown` with
- *   `ERR_FS_EISDIR`. Match on `_tag` and `cause.code` exactly as you would
+ *   `EACCES`/`EPERM` → `PermissionDenied`, `EISDIR`/`ENOTDIR`/`ELOOP` →
+ *   `BadResource`, `EBUSY` → `Busy`, `ENOTEMPTY` → `DirectoryNotEmpty`,
+ *   every other code → `Unknown`. So `readLink` on a regular file fails
+ *   `Unknown` with `EINVAL`, and renaming onto a non-empty directory, or
+ *   removing one without `recursive`, fails `DirectoryNotEmpty` with
+ *   `ENOTEMPTY`; an empty directory is removed without `recursive`, as the
+ *   node adapter removes it. Match on `_tag` and `cause.code` exactly as you would
  *   against the node adapter. Unlike node's `ErrnoException`, an Effect
  *   failure's `cause` carries only `code` (and `path` for a path operation):
  *   no `errno` number, no `syscall` and no `dest`, and `reason.syscall` is

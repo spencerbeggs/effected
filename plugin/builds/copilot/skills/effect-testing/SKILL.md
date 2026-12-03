@@ -123,8 +123,8 @@ service is a test `Layer` swapped at this boundary, never inside a test body.
   `layer()` block. Nested provides memoize by reference, so a fault-injected variant can silently run the real
   services: read [providing-layers.md](./references/providing-layers.md) before you collapse or nest.
 - **A `FileSystem` double is `@effected/memfs`, never a `layerNoop` stub or a hand-rolled `node:fs` port.** Core ships
-  no `FileSystem.layer`, only the deny-by-default `layerNoop` (`FileSystem.ts:848`). Its unstubbed members answer three
-  ways, which `makeNoop` (`FileSystem.ts:712`) splits: a typed `NotFound`, a silent success (`exists` answers `false`),
+  no `FileSystem.layer`, only the deny-by-default `layerNoop` (`FileSystem.ts:864`). Its unstubbed members answer three
+  ways, which `makeNoop` (`FileSystem.ts:728`) splits: a typed `NotFound`, a silent success (`exists` answers `false`),
   and an `Effect.die` (`makeDirectory`, `makeTemp*`) that `Effect.catch` cannot absorb. `Path.layer` (`Path.ts:931`) is
   core's POSIX `Path`, for tests only and never in `src/`.
 - **Every `Effect.provide` of a memfs layer re-seeds a fresh volume.** Assert inside the one provide, or provide a

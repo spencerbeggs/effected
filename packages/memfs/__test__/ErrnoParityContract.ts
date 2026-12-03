@@ -117,26 +117,32 @@ const cases: ReadonlyArray<Case> = [
 		expect: fail("BadResource", "readLink", "ELOOP"),
 	},
 
-	// remove: fs.rm refuses every directory without `recursive`.
+	// remove without `recursive`: `fs.rm` refuses a directory, and the node
+	// adapter retries it with `rmdir`, which removes an empty directory and
+	// refuses a non-empty one.
 	{
 		name: "remove a non-empty directory without recursive",
 		run: (fs, p) => fs.remove(p("full")),
-		expect: fail("Unknown", "remove", "ERR_FS_EISDIR"),
+		expect: fail("DirectoryNotEmpty", "remove", "ENOTEMPTY"),
+		afterward: (fs, p) => Effect.map(fs.exists(p("full", "a")), (exists) => assert.isTrue(exists)),
 	},
 	{
 		name: "remove an empty directory without recursive",
 		run: (fs, p) => fs.remove(p("empty")),
-		expect: fail("Unknown", "remove", "ERR_FS_EISDIR"),
+		expect: "success",
+		check: (_, fs, p) => Effect.map(fs.exists(p("empty")), (exists) => assert.isFalse(exists)),
 	},
 	{
 		name: "remove an empty directory with force but without recursive",
 		run: (fs, p) => fs.remove(p("empty"), { force: true }),
-		expect: fail("Unknown", "remove", "ERR_FS_EISDIR"),
+		expect: "success",
+		check: (_, fs, p) => Effect.map(fs.exists(p("empty")), (exists) => assert.isFalse(exists)),
 	},
 	{
 		name: "remove an empty directory named with a trailing slash",
 		run: (fs, p) => fs.remove(`${p("empty")}/`),
-		expect: fail("Unknown", "remove", "ERR_FS_EISDIR"),
+		expect: "success",
+		check: (_, fs, p) => Effect.map(fs.exists(p("empty")), (exists) => assert.isFalse(exists)),
 	},
 	{
 		name: "remove a directory named with a trailing slash recursively",
@@ -268,7 +274,7 @@ const cases: ReadonlyArray<Case> = [
 	{
 		name: "rename a directory over a non-empty directory",
 		run: (fs, p) => fs.rename(p("dir"), p("full")),
-		expect: fail("Unknown", "rename", "ENOTEMPTY"),
+		expect: fail("DirectoryNotEmpty", "rename", "ENOTEMPTY"),
 	},
 	{
 		name: "rename a file beneath a file",
@@ -794,20 +800,26 @@ const cases: ReadonlyArray<Case> = [
 	},
 	// A `.` or `..` leaf on a real DIRECTORY (#1327) names that directory or its
 	// parent, never a new entry: each operation refuses it with its own errno.
+	// Without `recursive` the node adapter answers a directory with `rmdir`,
+	// which refuses a `.` leaf with EINVAL and, on Linux, a `..` leaf with
+	// ENOTEMPTY (rmdir(2)); macOS says EINVAL for both.
 	{
 		name: "remove dir/.",
 		run: (fs, p) => fs.remove(p("dir", ".")),
-		expect: fail("Unknown", "remove", "ERR_FS_EISDIR"),
+		expect: fail("Unknown", "remove", "EINVAL"),
 	},
 	{
 		name: "remove dir/..",
 		run: (fs, p) => fs.remove(p("dir", "..")),
-		expect: fail("Unknown", "remove", "ERR_FS_EISDIR"),
+		expect: {
+			linux: fail("DirectoryNotEmpty", "remove", "ENOTEMPTY"),
+			darwin: fail("Unknown", "remove", "EINVAL"),
+		},
 	},
 	{
 		name: "remove dir/. with force",
 		run: (fs, p) => fs.remove(p("dir", "."), { force: true }),
-		expect: fail("Unknown", "remove", "ERR_FS_EISDIR"),
+		expect: fail("Unknown", "remove", "EINVAL"),
 	},
 	{
 		name: "remove full/. recursively",

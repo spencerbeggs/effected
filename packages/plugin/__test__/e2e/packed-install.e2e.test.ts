@@ -407,7 +407,11 @@ const staleSchemastore = (result: PackedInstallResult) =>
 		assert.include(stamp, `"${manifest.version}"`, "the built stamp is a literal this can rewrite");
 		yield* fs.writeFileString(stampPath, stamp.replaceAll(`"${manifest.version}"`, `"${STALE_VERSION}"`));
 		const stale = `${result.scratch}/stale-schemastore.tgz`;
-		yield* tar(["-czf", stale, "-C", directory, "package"]);
+		// `--no-xattrs`: macOS bsdtar stores a file's extended attributes (the
+		// `com.apple.provenance` a write here carries) as binary PAX headers, and
+		// pnpm refuses the tarball ("PAX extended header is not UTF-8"). GNU tar
+		// takes the flag too.
+		yield* tar(["--no-xattrs", "-czf", stale, "-C", directory, "package"]);
 		return { stale, tool: manifest.version };
 	});
 

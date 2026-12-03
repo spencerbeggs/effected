@@ -38,7 +38,7 @@ const dir = yield* Effect.acquireRelease(fs.makeTempDirectory(), (path) =>
 
 `Effect.forkChild` attaches to the **caller's** fiber. A helper is not a fiber,
 so a child it forks (a timeout timer, a heartbeat) keeps running after the
-helper returns, until the calling fiber itself ends (`Effect.ts:9289`, the
+helper returns, until the calling fiber itself ends (`Effect.ts:9298`, the
 `forkChild` doc: "attached to the parent fiber's scope"). A helper that forks
 must `Fiber.interrupt` its children before it returns, or use
 `Effect.forkScoped` under a scope it closes.

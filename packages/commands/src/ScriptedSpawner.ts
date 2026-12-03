@@ -158,7 +158,8 @@ export class ScriptedSpawner {
 	 * @remarks
 	 * The handle a completed run serves reports `pid` `4242`, `isRunning`
 	 * `false`, and drains `stdin`; `exitCode` resolves to the scripted `exit`
-	 * (or never, under `hang: true`). Running the handle's `unref` — as
+	 * (or never, under `hang: true`), and `exitStatus` to the same code as an
+	 * `Exited` status: a scripted run never ends on a signal. Running the handle's `unref` — as
 	 * `Run.detach` does — flips the record's `unrefed` flag.
 	 */
 	static readonly make = (script: SpawnScript): ScriptedSpawner => {
@@ -191,11 +192,13 @@ export class ScriptedSpawner {
 					if (result instanceof PlatformError.PlatformError) {
 						return Effect.fail(result);
 					}
+					const exitCode =
+						result.hang === true ? Effect.never : Effect.succeed(ChildProcessSpawner.ExitCode(result.exit ?? 0));
 					return Effect.succeed(
 						ChildProcessSpawner.makeHandle({
 							pid: ChildProcessSpawner.ProcessId(4242),
-							exitCode:
-								result.hang === true ? Effect.never : Effect.succeed(ChildProcessSpawner.ExitCode(result.exit ?? 0)),
+							exitCode,
+							exitStatus: Effect.map(exitCode, (code): ChildProcessSpawner.ExitStatus => ({ _tag: "Exited", code })),
 							isRunning: Effect.succeed(false),
 							kill: () => Effect.void,
 							stdin: Sink.drain,
