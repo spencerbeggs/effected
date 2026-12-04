@@ -411,7 +411,7 @@ export class CheckDocument extends Context.Service<CheckDocument, CheckDocumentS
 						// newer run.
 						const existing = maxStampOf(document.regions);
 						if (existing !== undefined && !CheckDocumentStamp.isAtLeastAsRecent(stamp, existing)) {
-							yield* Effect.annotateCurrentSpan(Attr.outcome, "stale");
+							yield* Effect.annotateCurrentSpan(Attr.checkDocumentOutcome, "stale");
 							// Once stale, every later pass of this run is stale too — the
 							// stamp is a per-run constant. INFO on the transition only;
 							// repeats (the debounced pass plus an explicit flush is the

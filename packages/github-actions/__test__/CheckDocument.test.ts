@@ -1,8 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
+import { SpanCapture } from "@effected/testing";
 import type { Duration } from "effect";
 import { Effect, Fiber, Logger, Option, Ref, Result } from "effect";
 import { TestClock } from "effect/testing";
 import { CheckDocument, CheckDocumentError, CheckDocumentStamp, CheckReport } from "../src/CheckDocument.js";
+import { Attr } from "../src/internal/telemetry.js";
 import { ManagedDocument } from "../src/ManagedDocument.js";
 
 const NS = "savvy-web";
@@ -364,6 +366,29 @@ describe("CheckDocument", () => {
 				});
 				return { writes, layer };
 			});
+
+		it.effect("a stale pass annotates its span under the check-document outcome key", () =>
+			Effect.gen(function* () {
+				const remote = yield* Ref.make<string | undefined>(undefined);
+				const newer = yield* sharedHarness(remote, NEWER);
+				const older = yield* sharedHarness(remote, OLDER);
+				yield* Effect.gen(function* () {
+					const doc = yield* CheckDocument;
+					yield* doc.report("build", CheckReport.make({ state: "pass" }));
+					yield* doc.flush;
+				}).pipe(Effect.provide(newer.layer));
+				const { spans } = yield* SpanCapture.run(
+					Effect.gen(function* () {
+						const doc = yield* CheckDocument;
+						yield* doc.report("build", CheckReport.make({ state: "fail" }));
+						yield* doc.flush;
+					}).pipe(Effect.provide(older.layer)),
+				);
+				const outcomes = spans.map((span) => span.attributes.get(Attr.checkDocumentOutcome));
+				assert.include(outcomes, "stale");
+				assert.isFalse(spans.some((span) => span.attributes.has("effected.github_actions.outcome")));
+			}),
+		);
 
 		it.effect("an older run's pass against a newer document is dropped — the #284 race", () =>
 			Effect.gen(function* () {

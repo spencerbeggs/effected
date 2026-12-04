@@ -10,7 +10,7 @@ export const Attr = {
 	artifactName: "effected.github_actions.artifact_name",
 	audience: "effected.github_actions.audience",
 	cacheKey: "effected.github_actions.cache_key",
-	outcome: "effected.github_actions.outcome",
+	checkDocumentOutcome: "effected.github_actions.check_document_outcome",
 	packageManagerName: "effected.github_actions.package_manager_name",
 	packageManagerVersion: "effected.github_actions.package_manager_version",
 	processId: "effected.github_actions.process_id",
