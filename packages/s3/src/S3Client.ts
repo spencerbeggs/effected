@@ -17,6 +17,7 @@ import {
 import type { ErrorDocument, Mismatch } from "./internal/documents.js";
 import { readErrorDocument, readListPage } from "./internal/documents.js";
 import { readHead, readPutResult } from "./internal/headers.js";
+import { instrument } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
 import { decodeDocument } from "./internal/xml.js";
 import type {
@@ -240,8 +241,11 @@ const makeClient = (
 		// The store is a third party: `b3` and `traceparent` would hand it this
 		// process's trace and span ids on every request. They are unsigned, so the
 		// signature does not change; the client span is still recorded locally.
-		const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+		// Every request leaves through here, so the HTTP instruments count each attempt once.
+		const http = instrument(
+			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+			),
 		);
 		const crypto = yield* Effect.context<Digest.Digest | Mac.Mac>();
 		const { bucket } = address;

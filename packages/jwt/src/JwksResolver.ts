@@ -7,6 +7,7 @@ import { concat, fatalUtf8 } from "./internal/bytes.js";
 import { finiteMillis } from "./internal/duration.js";
 import { isAcceptedIssuer, isLocalIssuer, issuerAttribute, protocolOf } from "./internal/issuer.js";
 import { isAsymmetricAlgorithm, kidOf, toCoreKeySet, toJwtError, unsupportedAlgorithm } from "./internal/jose.js";
+import { instrument } from "./internal/metrics.js";
 import { kidLimit, quote } from "./internal/quote.js";
 import { Attr } from "./internal/telemetry.js";
 import { Jwks } from "./Jwk.js";
@@ -219,7 +220,8 @@ const positiveMillis = (name: string, input: Duration.Input): Effect.Effect<numb
 
 const make = (options: JwksResolverOptions) =>
 	Effect.gen(function* () {
-		const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+		// Instrumented before the status filter, so a refused status still counts by its class.
+		const client = HttpClient.filterStatusOk(instrument(yield* HttpClient.HttpClient));
 		const store = yield* JwksStore;
 		const ttlMillis = yield* positiveMillis("ttl", options.ttl ?? Duration.hours(1));
 		const ttl = Duration.millis(ttlMillis);

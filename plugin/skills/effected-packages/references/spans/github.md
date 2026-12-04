@@ -195,3 +195,13 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.github.unknown_keys` | `Attr.unknownKeys` |
 | `effected.github.variable_name` | `Attr.variableName` |
 | `effected.github.workflow` | `Attr.workflow` |
+
+## Metrics
+
+The metric instruments this package declares in `src/internal/metrics.ts`.
+
+| Name | Kind | Unit | Description | File |
+| --- | --- | --- | --- | --- |
+| `effected.github.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt | `packages/github/src/internal/metrics.ts` |
+| `effected.github.http.requests` | counter | `{request}` | Outbound HTTP request attempts, by method and status class | `packages/github/src/internal/metrics.ts` |
+| `effected.github.http.retries` | counter | `{retry}` | Outbound HTTP request retries the client performs, by method | `packages/github/src/internal/metrics.ts` |

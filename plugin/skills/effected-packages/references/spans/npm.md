@@ -36,3 +36,12 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.npm.package_version` | `Attr.packageVersion` |
 | `effected.npm.registry` | `Attr.registry` |
 | `effected.npm.tarball_path` | `Attr.tarballPath` |
+
+## Metrics
+
+The metric instruments this package declares in `src/internal/metrics.ts`.
+
+| Name | Kind | Unit | Description | File |
+| --- | --- | --- | --- | --- |
+| `effected.npm.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt | `packages/npm/src/internal/metrics.ts` |
+| `effected.npm.http.requests` | counter | `{request}` | Outbound HTTP request attempts, by method and status class | `packages/npm/src/internal/metrics.ts` |

@@ -8,6 +8,8 @@ import type { RetryPolicy, RetryableFailure } from "../Resilience.js";
 import { RateLimitSnapshot } from "../Resilience.js";
 import type { ExpandRoute } from "./confinement.js";
 import { rawRequestRefusal, refusedRequest, reservedParamReason, routeReason } from "./confinement.js";
+import type { AttemptStatus } from "./metrics.js";
+import { observeAttempt, recordRetry, routeMethod } from "./metrics.js";
 import type { PageSource } from "./paginate.js";
 import { Attr } from "./telemetry.js";
 import { DOTCOM_API_BASE_URL, originOf } from "./uploads.js";
@@ -172,12 +174,16 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		 * request rather than leaving it running unobserved.
 		 */
 		const attempt = <A, E>(
+			method: string,
 			call: (signal: AbortSignal) => Promise<A>,
 			classify: (error: unknown, nowMillis: number) => E,
+			status: (value: A) => AttemptStatus,
 		): Effect.Effect<A, E> =>
 			// The thrown value is classified two lines down, where the clock and the headers are read.
 			// @effect-diagnostics-next-line unknownInEffectCatch:off
 			Effect.tryPromise({ try: call, catch: (error) => error }).pipe(
+				// Every request octokit sends is one call here: the HTTP instruments count each attempt once.
+				observeAttempt(method, status, thrownStatus),
 				Effect.catch((error) =>
 					Effect.gen(function* () {
 						const now = yield* Clock.currentTimeMillis;
@@ -189,16 +195,21 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 
 		const withRetry = <A, E extends RetryableFailure>(
 			operation: string,
+			method: string,
 			effect: Effect.Effect<A, E>,
 		): Effect.Effect<A, E> =>
-			effect.pipe(
-				Effect.tapError((error) =>
-					policy.retries(error)
-						? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ [Attr.operation]: operation }))
-						: Effect.void,
-				),
-				Effect.retry(policy.schedule<E>()),
-			);
+			Effect.suspend(() => {
+				// Each run after the first is a retry this client performs.
+				let runs = 0;
+				return Effect.suspend(() => (runs++ === 0 ? effect : Effect.andThen(recordRetry(method), effect))).pipe(
+					Effect.tapError((error) =>
+						policy.retries(error)
+							? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ [Attr.operation]: operation }))
+							: Effect.void,
+					),
+					Effect.retry(policy.schedule<E>()),
+				);
+			});
 
 		const apiOrigin = originOf(options.baseUrl ?? DOTCOM_API_BASE_URL);
 
@@ -207,14 +218,19 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		const expand: ExpandRoute = (route, params) => octokit.request.endpoint(route, params);
 		const refused = refusedRequest;
 
-		const send = <A>(operation: string, route: string, params: Record<string, unknown>) =>
-			withRetry(
+		const send = <A>(operation: string, route: string, params: Record<string, unknown>) => {
+			const method = routeMethod(route);
+			return withRetry(
 				operation,
+				method,
 				attempt(
+					method,
 					(signal) => octokit.request(route, withSignal(params, signal)) as Promise<OctokitResponse<A>>,
 					(error, now) => GitHubError.fromOctokit(operation, error, now),
+					(response) => response.status,
 				).pipe(Effect.tap((response) => record(response.headers))),
 			);
+		};
 
 		const request = <A>(operation: string, route: string, params: Record<string, unknown>) =>
 			Effect.suspend(() => {
@@ -252,6 +268,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			// back and merges it into the page it sends.
 			const reason = rawRequestRefusal(expand, route, params, apiOrigin);
 			if (reason !== undefined) return { next: Effect.fail(refused(operation, reason)) };
+			const method = routeMethod(route);
 			let signal: AbortSignal | undefined;
 			const onApiHost = Object.assign(
 				(page: Record<string, unknown> & { readonly url: string }) => {
@@ -273,7 +290,9 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 						? Effect.succeed(Option.none<ReadonlyArray<A>>())
 						: withRetry(
 								operation,
+								method,
 								attempt(
+									method,
 									(pageSignal) => {
 										// `next()` calls `onApiHost` synchronously, before its first await.
 										signal = pageSignal;
@@ -283,6 +302,11 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 										error instanceof CrossOriginPage
 											? refused(operation, error.message)
 											: GitHubError.fromOctokit(operation, error, now),
+									// A finished iterator answers `done` without sending anything. This reader must not throw.
+									(result) =>
+										result.done === true || result.value === undefined
+											? "not-sent"
+											: (result.value as OctokitResponse<unknown>).status,
 								).pipe(
 									Effect.flatMap((result) => {
 										if (result.done === true || result.value === undefined) {
@@ -307,7 +331,9 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		) =>
 			withRetry(
 				operation,
+				"POST",
 				attempt(
+					"POST",
 					(signal) =>
 						octokit
 							.request("POST /graphql", {
@@ -325,6 +351,8 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 							})
 							.then((response) => readGraphQLResponse(response)),
 					(error, now) => GitHubGraphQLError.fromThrowable(operation, error, now),
+					// octokit resolves only a 2xx response; a refusal throws.
+					() => 200,
 				),
 			);
 
@@ -389,6 +417,20 @@ class CrossOriginPage extends Error {
 const withSignal = (params: Record<string, unknown>, signal: AbortSignal): Record<string, unknown> => {
 	const existing = typeof params.request === "object" && params.request !== null ? params.request : {};
 	return { ...params, request: { ...existing, signal } };
+};
+
+/**
+ * What a thrown value says about its attempt: the status of the response it carries, `200` for a GraphQL answer
+ * whose body held `errors`, `"not-sent"` for a refused cross-origin page, else `"no-response"`.
+ */
+const thrownStatus = (error: unknown): AttemptStatus => {
+	if (error instanceof CrossOriginPage) return "not-sent";
+	if (typeof error !== "object" || error === null) return "no-response";
+	if ((error as Record<string, unknown>).name === "GraphqlResponseError") return 200;
+	const response = (error as Record<string, unknown>).response;
+	const status =
+		typeof response === "object" && response !== null ? (response as Record<string, unknown>).status : undefined;
+	return typeof status === "number" ? status : "no-response";
 };
 
 /** Response headers off a throwable, when it carried any. */

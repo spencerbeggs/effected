@@ -3,6 +3,7 @@ import { Context, DateTime, Effect, Layer, Option, Redacted, Schema } from "effe
 import type { HttpClientError } from "effect/http";
 import { HttpClient } from "effect/http";
 import { IntegrityHash } from "./IntegrityHash.js";
+import { instrument } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
 import type { RegistryCredential } from "./RegistryCredential.js";
 import { classifyRegistry } from "./RegistryKind.js";
@@ -382,7 +383,8 @@ const make = Effect.fnUntraced(function* () {
 	// consumer provides, the same rule `PackageTarball` applies. A client that
 	// already follows redirects (fetch by default) never returns a 3xx, so this
 	// adds nothing there.
-	const client = HttpClient.followRedirects(yield* HttpClient.HttpClient);
+	// Instrumented inside the redirect walk, so each hop counts as one attempt.
+	const client = HttpClient.followRedirects(instrument(yield* HttpClient.HttpClient));
 
 	/**
 	 * Fetches and decodes one registry document, mapping absence to `None`.

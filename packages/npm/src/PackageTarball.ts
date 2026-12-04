@@ -7,6 +7,7 @@ import * as Base64 from "effect/encoding/Base64";
 import { HttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { IntegrityHash } from "./IntegrityHash.js";
+import { instrument } from "./internal/metrics.js";
 import { MAX_ARCHIVE_BYTES, gunzip, tarEntryText } from "./internal/tarEntry.js";
 import type { PublishedVersion, RegistryTarget } from "./NpmRegistry.js";
 import { DEFAULT_REGISTRY, NpmRegistry, RegistryReadError } from "./NpmRegistry.js";
@@ -160,7 +161,8 @@ const make = Effect.fnUntraced(function* () {
 	// and `cookie`) holds for every client a consumer provides. A client that
 	// already follows redirects (fetch by default) never returns a 3xx, so this
 	// adds nothing there.
-	const http = HttpClient.followRedirects(yield* HttpClient.HttpClient);
+	// Instrumented inside the redirect walk, so each hop counts as one attempt.
+	const http = HttpClient.followRedirects(instrument(yield* HttpClient.HttpClient));
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
 	const extract = Effect.fn("effected.npm.PackageTarball.extract")(function* (
@@ -288,7 +290,8 @@ export const changelogWithin = Effect.fn("effected.npm.PackageTarball.changelog"
 			return false;
 		}
 	})();
-	const http = HttpClient.followRedirects(yield* HttpClient.HttpClient);
+	// Instrumented inside the redirect walk, so each hop counts as one attempt.
+	const http = HttpClient.followRedirects(instrument(yield* HttpClient.HttpClient));
 	const response = yield* http
 		.get(url.value, { headers: sameOrigin ? authorizationHeader(target.credential) : {} })
 		.pipe(Effect.mapError((cause) => fail("transport", { cause: HttpRedaction.cause(cause) })));

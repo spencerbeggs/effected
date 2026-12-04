@@ -23,3 +23,12 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.jwt.dropped_key_count` | `Attr.droppedKeyCount` |
 | `effected.jwt.issuer` | `Attr.issuer` |
 | `effected.jwt.key_count` | `Attr.keyCount` |
+
+## Metrics
+
+The metric instruments this package declares in `src/internal/metrics.ts`.
+
+| Name | Kind | Unit | Description | File |
+| --- | --- | --- | --- | --- |
+| `effected.jwt.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt | `packages/jwt/src/internal/metrics.ts` |
+| `effected.jwt.http.requests` | counter | `{request}` | Outbound HTTP request attempts, by method and status class | `packages/jwt/src/internal/metrics.ts` |
