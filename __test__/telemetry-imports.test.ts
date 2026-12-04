@@ -22,8 +22,16 @@ const TRACER_INSTALL = /Layer\.setTracer|withTracer\(|provideService\(Tracer\.Mi
 /** A fixture string of source text for a scanner test, not an import itself. */
 const FIXTURE_LINE = /^\s*(?:source:\s*)?["'`]/;
 
-/** Packages that own an entry point and may install a tracer. */
-const TRACER_OWNERS = ["packages/cli-kit/src/", "packages/mcp-kit/src/", "packages/github-actions/src/"];
+/**
+ * Packages that may install a tracer: the carriers that own an entry point, and the private test kit, which is not a
+ * library and whose `SpanCapture` exists to install a capturing tracer. The test kit stays under the exporter rule.
+ */
+const TRACER_OWNERS = [
+	"packages/cli-kit/src/",
+	"packages/mcp-kit/src/",
+	"packages/github-actions/src/",
+	"packages/testing/src/",
+];
 
 /** A line that is a comment, so TSDoc naming these APIs does not count. */
 function isCommentLine(line: string): boolean {
