@@ -61,3 +61,12 @@ Attribute sites exempted by a `span-index-allow` comment: caller-supplied or pac
 | File | Key | Reason |
 | --- | --- | --- |
 | `packages/github-actions/src/ActionLogger.ts` | `(computed)` | caller-supplied annotation properties (file, line, title) that this logger reads back by name |
+
+## Metrics
+
+The metric instruments this package declares in `src/internal/metrics.ts`.
+
+| Name | Kind | Unit | Description | File |
+| --- | --- | --- | --- | --- |
+| `effected.github_actions.spawn.count` | counter | `{process}` | Child processes that ended, by exit class | `packages/github-actions/src/internal/metrics.ts` |
+| `effected.github_actions.spawn.duration` | histogram | `s` | Duration of one child process, from spawn to its end | `packages/github-actions/src/internal/metrics.ts` |

@@ -21,6 +21,7 @@ import {
 import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner, CommandLine } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
+import { observeExit, spawnStart } from "./internal/metrics.js";
 import type { StepFrame, StepOutcome } from "./internal/stepLog.js";
 import * as StepLog from "./internal/stepLog.js";
 import { Attr } from "./internal/telemetry.js";
@@ -731,6 +732,7 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 			Effect.gen(function* () {
 				const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 				yield* Effect.logInfo(`$ ${options?.display ?? commandLine(command)}`);
+				const start = yield* spawnStart;
 				const handle = yield* spawner.spawn(command);
 				let stdout = "";
 				let stderr = "";
@@ -768,7 +770,7 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 				const [, code] = yield* Effect.all(
 					[
 						Effect.raceFirst(readers, Effect.andThen(Deferred.await(exited), Effect.sleep(COMMAND_DRAIN))),
-						Effect.tap(handle.exitCode, () => Deferred.succeed(exited, undefined)),
+						Effect.tap(observeExit(handle, start), () => Deferred.succeed(exited, undefined)),
 					],
 					{ concurrency: "unbounded" },
 				);

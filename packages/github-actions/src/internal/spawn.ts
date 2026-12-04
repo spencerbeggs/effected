@@ -19,6 +19,7 @@
 import type { PlatformError } from "effect";
 import { Effect, Stream } from "effect";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { observeExit, spawnStart } from "./metrics.js";
 
 /** What one run produced: stdout and stderr interleaved, and the exit code. */
 export interface SpawnOnceResult {
@@ -37,9 +38,10 @@ export const spawnOnce = (
 ): Effect.Effect<SpawnOnceResult, PlatformError.PlatformError> =>
 	Effect.scoped(
 		Effect.gen(function* () {
+			const start = yield* spawnStart;
 			const handle = yield* spawner.spawn(command);
 			const output = yield* Stream.mkString(Stream.decodeText(handle.all));
-			const code = yield* handle.exitCode;
+			const code = yield* observeExit(handle, start);
 			return { output, code };
 		}),
 	);

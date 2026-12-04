@@ -2,6 +2,7 @@ import type { Duration } from "effect";
 import { Effect, Function as Fn, PlatformError, Redacted, Result, Schema, Stdio, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { OutputTooLarge, collectBounded, collectBoundedBytes } from "./internal/capture.js";
+import { observeExit, spawnStart } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
 import { REDACTED, Redaction } from "./Redaction.js";
 
@@ -290,6 +291,7 @@ const drain = <Out>(
 	Effect.scoped(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+			const start = yield* spawnStart;
 			const handle = yield* spawner.spawn(command);
 			const limit = options?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
 			const out = tee === undefined ? handle.stdout : Stream.tapSink(handle.stdout, tee.stdout());
@@ -299,7 +301,7 @@ const drain = <Out>(
 			// buffer fills — the child blocks writing to a full pipe while the
 			// reader that would drain it is still waiting on the other stream.
 			const [stdout, stderr, exitCode] = yield* Effect.all(
-				[collectStdout(out, limit), collectBounded(err, limit), handle.exitCode],
+				[collectStdout(out, limit), collectBounded(err, limit), observeExit(handle, start)],
 				{ concurrency: "unbounded" },
 			);
 			return { stdout, stderr, exitCode: Number(exitCode) };

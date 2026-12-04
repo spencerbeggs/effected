@@ -30,3 +30,12 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.commands.run_once_outcome` | `Attr.runOnceOutcome` |
 | `effected.commands.tool_name` | `Attr.toolName` |
 | `effected.commands.tool_source` | `Attr.toolSource` |
+
+## Metrics
+
+The metric instruments this package declares in `src/internal/metrics.ts`.
+
+| Name | Kind | Unit | Description | File |
+| --- | --- | --- | --- | --- |
+| `effected.commands.spawn.count` | counter | `{process}` | Child processes that ended, by exit class | `packages/commands/src/internal/metrics.ts` |
+| `effected.commands.spawn.duration` | histogram | `s` | Duration of one child process, from spawn to its end | `packages/commands/src/internal/metrics.ts` |
