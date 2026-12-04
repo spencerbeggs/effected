@@ -4,6 +4,7 @@ import { Cause, Context, DateTime, Effect, Layer, Option, PubSub, Schema } from 
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import { bytesToUtf8, utf8ToBytes } from "./Bytes.js";
+import { recordLookup } from "./internal/metrics.js";
 import type { MigratorMigration } from "./internal/migrator.js";
 import { ensureLedger, failureCause, runPending } from "./internal/migrator.js";
 import { mapSetupError, walCheckpointOnClose, withOnConnect } from "./internal/sqlite.js";
@@ -527,15 +528,18 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					const row = rows[0];
 					if (row === undefined) {
 						yield* emit({ _tag: "Miss", key });
+						yield* recordLookup(false);
 						return Option.none<CacheEntry>();
 					}
 					const now = yield* DateTime.now;
 					if (isExpired(row.expires_at, now)) {
 						yield* expire(key);
 						yield* emit({ _tag: "Miss", key });
+						yield* recordLookup(false);
 						return Option.none<CacheEntry>();
 					}
 					yield* emit({ _tag: "Hit", key });
+					yield* recordLookup(true);
 					return Option.some(toEntry(row));
 				}),
 			);

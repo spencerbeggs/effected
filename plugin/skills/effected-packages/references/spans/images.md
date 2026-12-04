@@ -21,3 +21,11 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.images.format` | `Attr.format` |
 | `effected.images.hit` | `Attr.hit` |
 | `effected.images.namespace` | `Attr.namespace` |
+
+## Metrics
+
+The metric instruments this package declares in `src/internal/metrics.ts`.
+
+| Name | Kind | Unit | Description | File |
+| --- | --- | --- | --- | --- |
+| `effected.images.cache.lookups` | counter | `{lookup}` | Cache lookups, by whether a live entry answered | `packages/images/src/internal/metrics.ts` |

@@ -42,3 +42,11 @@ Attribute sites exempted by a `span-index-allow` comment: caller-supplied or pac
 | `packages/store/src/internal/migrator.ts` | `migration_id` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
 | `packages/store/src/internal/migrator.ts` | `migration_name` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
 | `packages/store/src/internal/migrator.ts` | `migration_name` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
+
+## Metrics
+
+The metric instruments this package declares in `src/internal/metrics.ts`.
+
+| Name | Kind | Unit | Description | File |
+| --- | --- | --- | --- | --- |
+| `effected.store.cache.lookups` | counter | `{lookup}` | Cache lookups, by whether a live entry answered | `packages/store/src/internal/metrics.ts` |

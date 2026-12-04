@@ -7,6 +7,7 @@ import type { ImageBackendError } from "./ImageBackendError.js";
 import type { ImageCacheKey } from "./ImageCacheKey.js";
 import { ImageFacts } from "./ImageFacts.js";
 import { ImageGenerateError } from "./ImageGenerateError.js";
+import { recordLookup } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
 
 /**
@@ -99,11 +100,13 @@ export class ImageCache extends Context.Service<ImageCache, ImageCacheShape>()("
 						const facts = ImageFacts.fromBytesResult(stored.value.value);
 						if (Result.isSuccess(facts) && accepted(facts.success, accept)) {
 							yield* Effect.annotateCurrentSpan({ [Attr.hit]: true, [Attr.format]: facts.success.format });
+							yield* recordLookup(true);
 							return { bytes: stored.value.value, facts: facts.success, hit: true };
 						}
 					}
 					// Annotated as soon as each fact is known, so a miss that fails later still carries it.
 					yield* Effect.annotateCurrentSpan(Attr.hit, false);
+					yield* recordLookup(false);
 					const bytes = yield* generate();
 					if (bytes.byteLength === 0) return yield* new ImageGenerateError({ reason: "empty" });
 					const parsed = ImageFacts.fromBytesResult(bytes);
