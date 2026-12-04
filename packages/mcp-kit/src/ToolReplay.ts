@@ -226,7 +226,7 @@ export class ToolReplay {
 						);
 					}
 					return result;
-				}).pipe(Effect.withSpan("ToolReplay.wrap", { attributes: { "mcp.tool.name": tool } }));
+				}).pipe(Effect.withSpan("effected.mcp_kit.ToolReplay.wrap", { attributes: { "mcp.tool.name": tool } }));
 				// The one narrowing: `KeyValueStore` leaves `R` exactly when `store` is given, the one case the body never
 				// reads it (`given ?? …` short-circuits). `E`, `R` and the codec services pass through unchanged.
 				return replayed as Effect.Effect<S["Type"], E, R | Read | Codec>;

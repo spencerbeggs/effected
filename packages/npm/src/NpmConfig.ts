@@ -1072,7 +1072,7 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 	 *
 	 * @param options - See {@link NpmConfigLoadOptions}.
 	 */
-	static readonly load = Effect.fn("NpmConfig.load")(function* (options: NpmConfigLoadOptions) {
+	static readonly load = Effect.fn("effected.npm.NpmConfig.load")(function* (options: NpmConfigLoadOptions) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const env = options.env;

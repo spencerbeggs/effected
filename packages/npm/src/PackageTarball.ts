@@ -163,7 +163,7 @@ const make = Effect.fnUntraced(function* () {
 	const http = HttpClient.followRedirects(yield* HttpClient.HttpClient);
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-	const extract = Effect.fn("PackageTarball.extract")(function* (
+	const extract = Effect.fn("effected.npm.PackageTarball.extract")(function* (
 		published: PublishedVersion,
 		options?: PackageTarballExtractOptions,
 	) {
@@ -268,7 +268,7 @@ const make = Effect.fnUntraced(function* () {
  *
  * @internal
  */
-export const changelogWithin = Effect.fn("PackageTarball.changelog")(function* (
+export const changelogWithin = Effect.fn("effected.npm.PackageTarball.changelog")(function* (
 	max: number,
 	target: RegistryTarget,
 	name: string,

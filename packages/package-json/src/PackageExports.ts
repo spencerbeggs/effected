@@ -727,7 +727,7 @@ export class PackageExports {
 	}
 
 	/** The `Effect` form of {@link PackageExports.resolveResult}, behind a named span. */
-	static readonly resolve = Effect.fn("PackageExports.resolve")(
+	static readonly resolve = Effect.fn("effected.package_json.PackageExports.resolve")(
 		(manifest: PackageExportsManifest, subpath: string, options?: PackageExportsOptions) =>
 			Effect.fromResult(PackageExports.resolveResult(manifest, subpath, options)),
 	);
@@ -765,7 +765,7 @@ export class PackageExports {
 	}
 
 	/** The `Effect` form of {@link PackageExports.resolveImportResult}, behind a named span. */
-	static readonly resolveImport = Effect.fn("PackageExports.resolveImport")(
+	static readonly resolveImport = Effect.fn("effected.package_json.PackageExports.resolveImport")(
 		(manifest: PackageExportsManifest, specifier: string, options?: PackageExportsOptions) =>
 			Effect.fromResult(PackageExports.resolveImportResult(manifest, specifier, options)),
 	);
@@ -815,7 +815,7 @@ export class PackageExports {
 	}
 
 	/** The `Effect` form of {@link PackageExports.resolveTypesResult}, behind a named span. */
-	static readonly resolveTypes = Effect.fn("PackageExports.resolveTypes")(
+	static readonly resolveTypes = Effect.fn("effected.package_json.PackageExports.resolveTypes")(
 		(manifest: PackageExportsManifest, subpath: string, options?: PackageTypesOptions) =>
 			Effect.fromResult(PackageExports.resolveTypesResult(manifest, subpath, options)),
 	);
@@ -850,7 +850,7 @@ export class PackageExports {
 	}
 
 	/** The `Effect` form of {@link PackageExports.entriesResult}, behind a named span. */
-	static readonly entries = Effect.fn("PackageExports.entries")(
+	static readonly entries = Effect.fn("effected.package_json.PackageExports.entries")(
 		(manifest: PackageExportsManifest, options?: PackageExportsOptions) =>
 			Effect.fromResult(PackageExports.entriesResult(manifest, options)),
 	);
@@ -888,7 +888,7 @@ export class PackageExports {
 	}
 
 	/** The `Effect` form of {@link PackageExports.typesEntriesResult}, behind a named span. */
-	static readonly typesEntries = Effect.fn("PackageExports.typesEntries")(
+	static readonly typesEntries = Effect.fn("effected.package_json.PackageExports.typesEntries")(
 		(manifest: PackageExportsManifest, options?: PackageTypesOptions) =>
 			Effect.fromResult(PackageExports.typesEntriesResult(manifest, options)),
 	);

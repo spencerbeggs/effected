@@ -9,11 +9,11 @@ import type { PackageManagerLock } from "./PackageManagerLock.js";
 /** Both readers surface an internal `ParseFailure` the one way `Lockfile.parse` does. */
 const materialize = Effect.mapError((failure: ParseFailure) => materializeFailure("pnpm", failure));
 
-const packageManager = Effect.fn("PnpmEnvLockfile.packageManager")((content: string) =>
+const packageManager = Effect.fn("effected.lockfiles.PnpmEnvLockfile.packageManager")((content: string) =>
 	readPnpmPackageManager(content).pipe(materialize, Effect.map(Option.fromUndefinedOr)),
 );
 
-const configDependencies = Effect.fn("PnpmEnvLockfile.configDependencies")((content: string) =>
+const configDependencies = Effect.fn("effected.lockfiles.PnpmEnvLockfile.configDependencies")((content: string) =>
 	readPnpmConfigDependencies(content).pipe(materialize),
 );
 

@@ -201,7 +201,7 @@ export class PnpmNpmConfig {
 	 *
 	 * @param options - See `PnpmSettingsLoadOptions`.
 	 */
-	static readonly load = Effect.fn("PnpmNpmConfig.load")(function* (options: PnpmSettingsLoadOptions) {
+	static readonly load = Effect.fn("effected.pnpm.PnpmNpmConfig.load")(function* (options: PnpmSettingsLoadOptions) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const env = options.env;

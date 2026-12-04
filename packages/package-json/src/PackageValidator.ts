@@ -135,7 +135,10 @@ export const noLocalDepsRule: ValidationRule = {
  */
 export const defaultRules: ReadonlyArray<ValidationRule> = [hasLicense, hasDescription, hasRepository, notPrivate];
 
-const runRules = Effect.fn("PackageValidator.validate")(function* (pkg: Package, rules: ReadonlyArray<ValidationRule>) {
+const runRules = Effect.fn("effected.package_json.PackageValidator.validate")(function* (
+	pkg: Package,
+	rules: ReadonlyArray<ValidationRule>,
+) {
 	const failures: Array<{ readonly rule: string; readonly message: string; readonly path: Option.Option<string> }> = [];
 	for (const rule of rules) {
 		const result = yield* Effect.result(rule.validate(pkg));

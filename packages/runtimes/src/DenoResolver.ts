@@ -2,8 +2,8 @@
 
 import type { InvalidRangeError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
-import type { Effect, Layer } from "effect";
-import { Context, Schema } from "effect";
+import type { Layer } from "effect";
+import { Context, Effect, Schema } from "effect";
 import type { GitHubClient, GitHubError } from "./GitHub.js";
 import { denoDefaults } from "./internal/defaults/deno.js";
 import type { GitHubRuntimeShape } from "./internal/githubRuntime.js";
@@ -142,7 +142,7 @@ function mk<E extends FreshnessError, RIn>(
 			runtime: "deno",
 			owner: "denoland",
 			repo: "deno",
-			spanName: "DenoResolver.resolve",
+			traceResolve: Effect.withSpan("effected.runtimes.DenoResolver.resolve"),
 			defaults: denoDefaults,
 			make: (fields) => DenoRelease.make(fields),
 		},

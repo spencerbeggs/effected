@@ -740,7 +740,7 @@ export class MarkdownFormat {
 	 * @returns An `Effect` that succeeds with the edit to apply (via
 	 *   `MarkdownEdit.applyAll`), or fails with {@link MarkdownModificationError}.
 	 */
-	static readonly modify = Effect.fn("MarkdownFormat.modify")(function* (
+	static readonly modify = Effect.fn("effected.markdown.MarkdownFormat.modify")(function* (
 		document: MarkdownDocument,
 		target: MarkdownNode,
 		replacement: MarkdownNode | string,
@@ -817,7 +817,7 @@ export class MarkdownFormat {
 	 * @returns An `Effect` that succeeds with the modified source, or fails with
 	 *   {@link MarkdownModificationError}.
 	 */
-	static readonly modifyToString = Effect.fn("MarkdownFormat.modifyToString")(function* (
+	static readonly modifyToString = Effect.fn("effected.markdown.MarkdownFormat.modifyToString")(function* (
 		document: MarkdownDocument,
 		target: MarkdownNode,
 		replacement: MarkdownNode | string,

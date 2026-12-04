@@ -101,7 +101,10 @@ export class LspProbe {
 		LspProbeResult,
 		LspTestFailure | PlatformError.PlatformError,
 		ChildProcessSpawner.ChildProcessSpawner
-	> = Effect.fn("LspProbe.initialize")(function* (command: ChildProcess.Command, options: LspProbeOptions = {}) {
+	> = Effect.fn("effected.lsp.LspProbe.initialize")(function* (
+		command: ChildProcess.Command,
+		options: LspProbeOptions = {},
+	) {
 		return yield* Effect.scoped(probe(command, options));
 	});
 }

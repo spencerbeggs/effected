@@ -330,11 +330,11 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 					);
 				});
 
-			const read = Effect.fn("PackageJsonFile.read")(function* (target: string) {
+			const read = Effect.fn("effected.package_json.PackageJsonFile.read")(function* (target: string) {
 				return yield* Package.decode(yield* readJson(target));
 			});
 
-			const write = Effect.fn("PackageJsonFile.write")(function* (
+			const write = Effect.fn("effected.package_json.PackageJsonFile.write")(function* (
 				target: string,
 				pkg: Package,
 				options?: PackageFormatOptions & PackageJsonWriteOptions,
@@ -347,11 +347,11 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				});
 			});
 
-			const readManifest = Effect.fn("PackageJsonFile.readManifest")(function* (target: string) {
+			const readManifest = Effect.fn("effected.package_json.PackageJsonFile.readManifest")(function* (target: string) {
 				return yield* PackageManifest.decode(yield* readJson(target));
 			});
 
-			const writeManifest = Effect.fn("PackageJsonFile.writeManifest")(function* (
+			const writeManifest = Effect.fn("effected.package_json.PackageJsonFile.writeManifest")(function* (
 				target: string,
 				manifest: PackageManifest,
 				options?: PackageFormatOptions & PackageJsonWriteOptions,
@@ -364,7 +364,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				});
 			});
 
-			const modify = Effect.fn("PackageJsonFile.modify")(function* (
+			const modify = Effect.fn("effected.package_json.PackageJsonFile.modify")(function* (
 				target: string,
 				edits: ReadonlyArray<PackageFieldEdit>,
 				writeOptions?: PackageJsonWriteOptions,
@@ -454,7 +454,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 	 * Effect.runPromise(program.pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))));
 	 * ```
 	 */
-	static readonly exportedFiles = Effect.fn("PackageJsonFile.exportedFiles")(function* (
+	static readonly exportedFiles = Effect.fn("effected.package_json.PackageJsonFile.exportedFiles")(function* (
 		directory: string,
 		manifest: PackageExportsManifest,
 		options?: PackageExportsOptions,

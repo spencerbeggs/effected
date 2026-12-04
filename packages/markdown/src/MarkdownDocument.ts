@@ -922,7 +922,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * @returns An `Effect` that succeeds with the document, or fails with
 	 *   `MarkdownParseError`.
 	 */
-	static readonly parse = Effect.fn("MarkdownDocument.parse")((text: string, options?: MarkdownParseOptions) =>
-		Effect.fromResult(MarkdownDocument.parseResult(text, options)),
+	static readonly parse = Effect.fn("effected.markdown.MarkdownDocument.parse")(
+		(text: string, options?: MarkdownParseOptions) => Effect.fromResult(MarkdownDocument.parseResult(text, options)),
 	);
 }

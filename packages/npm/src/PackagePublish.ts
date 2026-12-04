@@ -431,7 +431,7 @@ const make = Effect.fnUntraced(function* () {
 			}),
 		);
 
-	const setupAuth = Effect.fn("PackagePublish.setupAuth")(function* (options: {
+	const setupAuth = Effect.fn("effected.npm.PackagePublish.setupAuth")(function* (options: {
 		readonly registry: string;
 		readonly credential: PublishCredential;
 		readonly npmrcPath: string;
@@ -481,7 +481,7 @@ const make = Effect.fnUntraced(function* () {
 			);
 	});
 
-	const pack = Effect.fn("PackagePublish.pack")(function* (packageDir: string, options?: PackOptions) {
+	const pack = Effect.fn("effected.npm.PackagePublish.pack")(function* (packageDir: string, options?: PackOptions) {
 		yield* Effect.annotateCurrentSpan({ packageDir });
 		const output = yield* npm(["pack", "--json"], {
 			executor: options?.executor ?? NpmExecutor.ambient,
@@ -520,7 +520,7 @@ const make = Effect.fnUntraced(function* () {
 		});
 	});
 
-	const publishTarball = Effect.fn("PackagePublish.publishTarball")(function* (
+	const publishTarball = Effect.fn("effected.npm.PackagePublish.publishTarball")(function* (
 		tarballPath: string,
 		options: PublishOptions,
 	) {
@@ -579,7 +579,7 @@ const make = Effect.fnUntraced(function* () {
 		} satisfies PublishOutcome;
 	});
 
-	const dryRun = Effect.fn("PackagePublish.dryRun")(function* (packageDir: string, options?: PackOptions) {
+	const dryRun = Effect.fn("effected.npm.PackagePublish.dryRun")(function* (packageDir: string, options?: PackOptions) {
 		yield* Effect.annotateCurrentSpan({ packageDir });
 		const output = yield* npm(["pack", "--dry-run", "--json"], {
 			executor: options?.executor ?? NpmExecutor.ambient,

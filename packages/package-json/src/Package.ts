@@ -265,7 +265,7 @@ export class Package extends Schema.Class<Package>("Package")({
 	 * @returns an Effect resolving to the decoded `Package`, failing with
 	 * {@link PackageDecodeError} when `input` does not satisfy the schema
 	 */
-	static readonly decode = Effect.fn("Package.decode")(function* (input: unknown) {
+	static readonly decode = Effect.fn("effected.package_json.Package.decode")(function* (input: unknown) {
 		return yield* Schema.decodeUnknownEffect(Package.schema)(input).pipe(
 			Effect.catchTag("SchemaError", (cause) => new PackageDecodeError({ cause })),
 		);
@@ -336,7 +336,7 @@ export class Package extends Schema.Class<Package>("Package")({
 		(pkg: Package, version: string): Effect.Effect<Package, InvalidVersionError>;
 	} = Fn.dual(
 		2,
-		Effect.fn("Package.setVersion")(function* (pkg: Package, version: string) {
+		Effect.fn("effected.package_json.Package.setVersion")(function* (pkg: Package, version: string) {
 			const semver = yield* SemVer.parse(version);
 			return pkg.copyWith({ version: semver });
 		}),
@@ -348,7 +348,7 @@ export class Package extends Schema.Class<Package>("Package")({
 		(pkg: Package, name: string): Effect.Effect<Package, InvalidPackageNameError>;
 	} = Fn.dual(
 		2,
-		Effect.fn("Package.setName")(function* (pkg: Package, name: string) {
+		Effect.fn("effected.package_json.Package.setName")(function* (pkg: Package, name: string) {
 			if (!PackageName.isValid(name)) {
 				return yield* new InvalidPackageNameError({ input: name });
 			}
@@ -362,7 +362,7 @@ export class Package extends Schema.Class<Package>("Package")({
 		(pkg: Package, license: string): Effect.Effect<Package, InvalidSpdxLicenseError>;
 	} = Fn.dual(
 		2,
-		Effect.fn("Package.setLicense")(function* (pkg: Package, license: string) {
+		Effect.fn("effected.package_json.Package.setLicense")(function* (pkg: Package, license: string) {
 			if (!isValidSpdx(license)) {
 				return yield* new InvalidSpdxLicenseError({ input: license });
 			}
@@ -487,11 +487,13 @@ export class Package extends Schema.Class<Package>("Package")({
 	 *
 	 * @param pkg - the package whose specifiers to resolve
 	 */
-	static readonly resolve = Effect.fn("Package.resolve")(function* (pkg: Package) {
+	static readonly resolve = Effect.fn("effected.package_json.Package.resolve")(function* (pkg: Package) {
 		const workspace = yield* WorkspaceResolver;
 		const catalog = yield* CatalogResolver;
 
-		const resolveMap = Effect.fn("Package.resolve.map")(function* (map: HashMap.HashMap<string, string>) {
+		const resolveMap = Effect.fn("effected.package_json.Package.resolveMap")(function* (
+			map: HashMap.HashMap<string, string>,
+		) {
 			let next = map;
 			for (const [name, specifier] of HashMap.entries(map)) {
 				if (DependencySpecifier.isWorkspace(specifier)) {

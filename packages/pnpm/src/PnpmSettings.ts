@@ -596,7 +596,7 @@ export class PnpmSettings extends Schema.Class<PnpmSettings>("PnpmSettings")({
 	 *
 	 * @param options - See {@link PnpmSettingsLoadOptions}.
 	 */
-	static readonly load = Effect.fn("PnpmSettings.load")(function* (options: PnpmSettingsLoadOptions) {
+	static readonly load = Effect.fn("effected.pnpm.PnpmSettings.load")(function* (options: PnpmSettingsLoadOptions) {
 		return (yield* locatePnpmSettings(options)).settings;
 	});
 }

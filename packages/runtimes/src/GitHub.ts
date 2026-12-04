@@ -308,11 +308,11 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 				}).pipe(Effect.provideService(HttpClient.HttpClient, http));
 
 			return {
-				listTags: Effect.fn("GitHubClient.listTags")(function* (owner, repo, options) {
+				listTags: Effect.fn("effected.runtimes.GitHubClient.listTags")(function* (owner, repo, options) {
 					yield* Effect.annotateCurrentSpan({ owner, repo });
 					return yield* list(owner, repo, "tags", TagList, options);
 				}),
-				listReleases: Effect.fn("GitHubClient.listReleases")(function* (owner, repo, options) {
+				listReleases: Effect.fn("effected.runtimes.GitHubClient.listReleases")(function* (owner, repo, options) {
 					yield* Effect.annotateCurrentSpan({ owner, repo });
 					return yield* list(owner, repo, "releases", ReleaseList, options);
 				}),

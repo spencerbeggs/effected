@@ -258,7 +258,7 @@ export class LenientManifest extends Schema.Class<LenientManifest>("LenientManif
 	 * @returns an Effect resolving to the decoded {@link LenientManifest},
 	 * failing with {@link PackageDecodeError} when `input` is not a JSON object
 	 */
-	static readonly decode = Effect.fn("LenientManifest.decode")((input: unknown) =>
+	static readonly decode = Effect.fn("effected.package_json.LenientManifest.decode")((input: unknown) =>
 		Effect.fromResult(LenientManifest.decodeResult(input)),
 	);
 
@@ -285,7 +285,7 @@ export class LenientManifest extends Schema.Class<LenientManifest>("LenientManif
 	 * failing with {@link PackageJsonSyntaxError} when the text is not valid JSON
 	 * or is not a JSON object
 	 */
-	static readonly parse = Effect.fn("LenientManifest.parse")((text: string) =>
+	static readonly parse = Effect.fn("effected.package_json.LenientManifest.parse")((text: string) =>
 		Effect.fromResult(LenientManifest.parseResult(text)),
 	);
 

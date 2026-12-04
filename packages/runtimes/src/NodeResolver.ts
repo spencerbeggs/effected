@@ -212,7 +212,7 @@ function build<E extends FreshnessError, RIn>(
 			const populate = yield* once(strategy(index, live, offline));
 
 			return {
-				resolve: Effect.fn("NodeResolver.resolve")(function* (options?: NodeResolverOptions) {
+				resolve: Effect.fn("effected.runtimes.NodeResolver.resolve")(function* (options?: NodeResolverOptions) {
 					yield* populate;
 					const range = options?.range ?? "*";
 					const phases = options?.phases ?? DEFAULT_PHASES;

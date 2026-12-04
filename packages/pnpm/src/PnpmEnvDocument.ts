@@ -72,7 +72,7 @@ export class PnpmEnvDocument extends Schema.Class<PnpmEnvDocument>("PnpmEnvDocum
 	 *   (`unexpectedDocuments`) for more than two documents, `"version"` or
 	 *   `"shape"` for a preamble the kit does not read.
 	 */
-	static readonly parse = Effect.fn("PnpmEnvDocument.parse")(function* (content: string) {
+	static readonly parse = Effect.fn("effected.pnpm.PnpmEnvDocument.parse")(function* (content: string) {
 		const { preamble } = yield* splitPnpmStream(content);
 		if (preamble === undefined) return Option.none<PnpmEnvDocument>();
 		yield* gatePnpmVersion(preamble);

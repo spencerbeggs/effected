@@ -223,8 +223,8 @@ export class Markdown {
 	 * @returns An `Effect` that succeeds with the document {@link Root}, or
 	 *   fails with {@link MarkdownParseError}.
 	 */
-	static readonly parse = Effect.fn("Markdown.parse")((text: string, options?: MarkdownParseOptions) =>
-		Effect.fromResult(Markdown.parseResult(text, options)),
+	static readonly parse = Effect.fn("effected.markdown.Markdown.parse")(
+		(text: string, options?: MarkdownParseOptions) => Effect.fromResult(Markdown.parseResult(text, options)),
 	);
 
 	/**
@@ -309,8 +309,8 @@ export class Markdown {
 	 * @returns An `Effect` that succeeds with the fragment's phrasing
 	 *   content, or fails with {@link MarkdownParseError}.
 	 */
-	static readonly parsePhrasing = Effect.fn("Markdown.parsePhrasing")((text: string, options?: MarkdownParseOptions) =>
-		Effect.fromResult(Markdown.parsePhrasingResult(text, options)),
+	static readonly parsePhrasing = Effect.fn("effected.markdown.Markdown.parsePhrasing")(
+		(text: string, options?: MarkdownParseOptions) => Effect.fromResult(Markdown.parsePhrasingResult(text, options)),
 	);
 
 	/**

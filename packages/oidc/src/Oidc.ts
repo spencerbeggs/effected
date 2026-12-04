@@ -32,7 +32,7 @@ export interface OidcVerifyOptions<S extends Schema.Constraint> {
 const audiences = (audience: string | ReadonlyArray<string>): ReadonlyArray<string> =>
 	typeof audience === "string" ? [audience] : audience;
 
-const decodeUnverified = Effect.fn("Oidc.decodeUnverified")(function* <S extends Schema.Constraint>(
+const decodeUnverified = Effect.fn("effected.oidc.Oidc.decodeUnverified")(function* <S extends Schema.Constraint>(
 	token: string,
 	claims: S,
 ) {
@@ -44,7 +44,7 @@ const decodeUnverified = Effect.fn("Oidc.decodeUnverified")(function* <S extends
 	);
 });
 
-const verify = Effect.fn("Oidc.verify")(function* <S extends Schema.Constraint>(
+const verify = Effect.fn("effected.oidc.Oidc.verify")(function* <S extends Schema.Constraint>(
 	token: string,
 	options: OidcVerifyOptions<S>,
 ) {

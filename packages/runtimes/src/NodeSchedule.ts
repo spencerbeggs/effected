@@ -188,7 +188,7 @@ export class NodeSchedule extends Schema.Class<NodeSchedule>("NodeSchedule")({
 	 * fail the whole schedule. A key that *is* a version but whose dates do not
 	 * parse fails with {@link InvalidScheduleDateError}.
 	 */
-	static readonly fromData = Effect.fn("NodeSchedule.fromData")(function* (data: NodeScheduleData) {
+	static readonly fromData = Effect.fn("effected.runtimes.NodeSchedule.fromData")(function* (data: NodeScheduleData) {
 		const entries: NodeScheduleEntry[] = [];
 
 		for (const [key, value] of Object.entries(data)) {

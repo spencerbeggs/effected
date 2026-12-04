@@ -2,8 +2,8 @@
 
 import type { InvalidRangeError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
-import type { Effect, Layer } from "effect";
-import { Context, Schema } from "effect";
+import type { Layer } from "effect";
+import { Context, Effect, Schema } from "effect";
 import type { GitHubClient, GitHubError } from "./GitHub.js";
 import { bunDefaults } from "./internal/defaults/bun.js";
 import type { GitHubRuntimeShape } from "./internal/githubRuntime.js";
@@ -142,7 +142,7 @@ function mk<E extends FreshnessError, RIn>(
 			runtime: "bun",
 			owner: "oven-sh",
 			repo: "bun",
-			spanName: "BunResolver.resolve",
+			traceResolve: Effect.withSpan("effected.runtimes.BunResolver.resolve"),
 			defaults: bunDefaults,
 			make: (fields) => BunRelease.make(fields),
 		},

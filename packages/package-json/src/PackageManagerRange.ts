@@ -261,7 +261,7 @@ export class PackageManagerRange extends Schema.Class<PackageManagerRange>("Pack
 	 * @returns the parsed {@link PackageManagerRange}. Fails with
 	 * {@link InvalidPackageManagerRangeError} when `input` is malformed.
 	 */
-	static readonly parse = Effect.fn("PackageManagerRange.parse")((input: string) =>
+	static readonly parse = Effect.fn("effected.package_json.PackageManagerRange.parse")((input: string) =>
 		Effect.fromResult(PackageManagerRange.parseResult(input)),
 	);
 
@@ -305,7 +305,7 @@ export class PackageManagerRange extends Schema.Class<PackageManagerRange>("Pack
 	 * {@link InvalidPackageManagerRangeError} when the name, range or integrity
 	 * is malformed, or the entry has no `version`.
 	 */
-	static readonly fromDevEngine = Effect.fn("PackageManagerRange.fromDevEngine")(
+	static readonly fromDevEngine = Effect.fn("effected.package_json.PackageManagerRange.fromDevEngine")(
 		(engine: DevEnginePackageManagerEntry) => Effect.fromResult(PackageManagerRange.fromDevEngineResult(engine)),
 	);
 

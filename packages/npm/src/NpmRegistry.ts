@@ -528,7 +528,7 @@ const make = Effect.fnUntraced(function* () {
 				);
 	};
 
-	const version = Effect.fn("NpmRegistry.version")(function* (
+	const version = Effect.fn("effected.npm.NpmRegistry.version")(function* (
 		name: string,
 		versionNumber: string,
 		target?: RegistryTarget,
@@ -549,7 +549,7 @@ const make = Effect.fnUntraced(function* () {
 		);
 	});
 
-	const manifest = Effect.fn("NpmRegistry.manifest")(function* (
+	const manifest = Effect.fn("effected.npm.NpmRegistry.manifest")(function* (
 		name: string,
 		versionNumber: string,
 		target?: RegistryTarget,
@@ -565,7 +565,7 @@ const make = Effect.fnUntraced(function* () {
 		);
 	});
 
-	const versions = Effect.fn("NpmRegistry.versions")(function* (name: string, target?: RegistryTarget) {
+	const versions = Effect.fn("effected.npm.NpmRegistry.versions")(function* (name: string, target?: RegistryTarget) {
 		yield* Effect.annotateCurrentSpan({
 			package: name,
 			registry: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
@@ -574,7 +574,7 @@ const make = Effect.fnUntraced(function* () {
 		return Option.map(document, (found): ReadonlyArray<string> => Object.keys(found.versions ?? {}));
 	});
 
-	const distTags = Effect.fn("NpmRegistry.distTags")(function* (name: string, target?: RegistryTarget) {
+	const distTags = Effect.fn("effected.npm.NpmRegistry.distTags")(function* (name: string, target?: RegistryTarget) {
 		yield* Effect.annotateCurrentSpan({
 			package: name,
 			registry: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
@@ -583,7 +583,10 @@ const make = Effect.fnUntraced(function* () {
 		return Option.map(document, (found): Record<string, string> => ({ ...(found["dist-tags"] ?? {}) }));
 	});
 
-	const publishTimes = Effect.fn("NpmRegistry.publishTimes")(function* (name: string, target?: RegistryTarget) {
+	const publishTimes = Effect.fn("effected.npm.NpmRegistry.publishTimes")(function* (
+		name: string,
+		target?: RegistryTarget,
+	) {
 		yield* Effect.annotateCurrentSpan({
 			package: name,
 			registry: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
