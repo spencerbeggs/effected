@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer, Logger, Schema, Tracer } from "effect";
+import { Effect, Exit, Layer, Logger, Schema, Tracer } from "effect";
 import { afterEach, vi } from "vitest";
 import { Action } from "../src/index.js";
 
@@ -202,5 +202,90 @@ describe("Action.run telemetry through the layer option", () => {
 			1,
 			failed.events.join("\n"),
 		);
+	});
+
+	it("a dying finalizer produces one ::warning:: and leaves the exit code, on a successful and a failing run", async () => {
+		const ok = await run(async (events) => {
+			await Action.run(Effect.void, { layer: telemetryDouble(events, { dyingFinalizer: true }).layer });
+			return {};
+		});
+		const warnings = ok.events.filter((line) => line.startsWith("::warning::"));
+		assert.lengthOf(warnings, 1, ok.events.join("\n"));
+		assert.include(warnings[0], "flush failed");
+		assert.notStrictEqual(ok.exitCode, 1);
+		const failed = await run(async (events) => {
+			await Action.run(Effect.fail(new Boom({ detail: "x" })), {
+				layer: telemetryDouble(events, { dyingFinalizer: true }).layer,
+			});
+			return {};
+		});
+		assert.lengthOf(
+			failed.events.filter((line) => line.startsWith("::warning::")),
+			1,
+			failed.events.join("\n"),
+		);
+		assert.strictEqual(failed.exitCode, 1);
+	});
+
+	it("a clean finalizer produces no warning", async () => {
+		const { events } = await run(async (log) => {
+			await Action.run(Effect.void, { layer: telemetryDouble(log).layer });
+			return {};
+		});
+		assert.isFalse(events.some((line) => line.startsWith("::warning::")));
+	});
+
+	it("a finalizer is handed the run's exit: success when the program succeeds, failure when it fails", async () => {
+		const seen: Array<Exit.Exit<unknown, unknown>> = [];
+		const layer = Layer.effectDiscard(
+			Effect.addFinalizer((exit) =>
+				Effect.sync(() => {
+					seen.push(exit);
+				}),
+			),
+		);
+		await run(async () => {
+			await Action.run(Effect.void, { layer });
+			await Action.run(Effect.fail(new Boom({ detail: "x" })), { layer });
+			return {};
+		});
+		assert.isTrue(Exit.isSuccess(seen[0] as Exit.Exit<unknown, unknown>), "success");
+		assert.isTrue(Exit.isFailure(seen[1] as Exit.Exit<unknown, unknown>), "failure");
+	});
+
+	it("a program that interrupts itself hands the finalizer an interrupt, and a release interrupt is not warned about", async () => {
+		const seen: Array<Exit.Exit<unknown, unknown>> = [];
+		const layer = Layer.effectDiscard(
+			Effect.addFinalizer((exit) =>
+				Effect.sync(() => {
+					seen.push(exit);
+				}),
+			),
+		);
+		const { events } = await run(async () => {
+			await Action.run(Effect.interrupt, { layer });
+			return {};
+		});
+		assert.lengthOf(seen, 1);
+		assert.isTrue(Exit.isFailure(seen[0] as Exit.Exit<unknown, unknown>));
+		assert.isTrue(Exit.hasInterrupts(seen[0] as Exit.Exit<unknown, unknown>));
+		assert.isFalse(events.some((line) => line.startsWith("::warning::")));
+	});
+
+	it("a layer build failure closes the partly built scope with the failing exit", async () => {
+		const seen: Array<Exit.Exit<unknown, unknown>> = [];
+		const layer = Layer.effectDiscard(
+			Effect.addFinalizer((exit) =>
+				Effect.sync(() => {
+					seen.push(exit);
+				}),
+			).pipe(Effect.andThen(Effect.die(new Error("late")))),
+		);
+		await run(async () => {
+			await Action.run(Effect.void, { layer });
+			return {};
+		});
+		assert.lengthOf(seen, 1);
+		assert.isTrue(Exit.isFailure(seen[0] as Exit.Exit<unknown, unknown>));
 	});
 });

@@ -122,9 +122,11 @@ export interface ActionRunOptions<R> {
 	 * tracer, and an exporter whose finalizer flushes it, is the application's own
 	 * value and goes here. It is built before the program runs and released only
 	 * after the program's spans have ended and a failure has been reported (the
-	 * `::error::` line and the exit code), so the flush sees every span. A
-	 * failure to build it is reported like any action failure, and a finalizer
-	 * that dies is dropped rather than changing the exit code. A layer that adds
+	 * `::error::` line and the exit code), so the flush sees every span, and
+	 * always before the returned promise resolves. Its finalizers are handed
+	 * the run's exit. A failure to build it is reported like any action
+	 * failure. A finalizer that fails is reported as one `::warning::` and leaves
+	 * the exit code unchanged. A layer that adds
 	 * a `Logger` must merge with the existing loggers (`Logger.layer` with
 	 * `mergeWithExisting: true`) rather than replace them, or the workflow-command
 	 * rendering is lost. Set the trace level with core's `Tracer.MinimumTraceLevel`
@@ -284,7 +286,9 @@ export class Action {
 		// injected and its finalizer is an exporter's flush. That flush must run
 		// after the program's spans have ended AND after the failure is reported
 		// (the `::error::` line and the exit code), so the report is written inside
-		// the scope and the scope closes last. A finalizer that dies is dropped:
+		// the scope and the scope closes last, handed the exit of the build and the
+		// program so a finalizer that branches on it still sees the failure. A
+		// finalizer that fails is reported as one `::warning::` and nothing more:
 		// it must not turn a successful action into a failed one.
 		const runnable = Effect.acquireUseRelease(
 			Scope.make(),
@@ -293,7 +297,7 @@ export class Action {
 					Effect.flatMap((context) => Effect.provideContext(leveled, context)),
 					Effect.exit,
 					Effect.flatMap((exit) =>
-						Exit.isSuccess(exit)
+						(Exit.isSuccess(exit)
 							? Effect.void
 							: Effect.sync(() => {
 									// Written with the workflow-command renderer rather than through
@@ -305,13 +309,30 @@ export class Action {
 									}
 									console.log(WorkflowCommand.render("error", {}, `Action failed: ${describeCause(exit.cause)}`));
 									process.exitCode = 1;
-								}),
+								})
+						).pipe(Effect.as(exit)),
 					),
 				),
-			(scope, exit) => Effect.asVoid(Effect.exit(Scope.close(scope, exit))),
+			(scope, ran) =>
+				Scope.close(scope, Exit.isSuccess(ran) ? ran.value : ran).pipe(
+					Effect.exit,
+					Effect.flatMap((closed) =>
+						Exit.isFailure(closed) && !Cause.hasInterruptsOnly(closed.cause)
+							? Effect.sync(() => {
+									console.log(
+										WorkflowCommand.render(
+											"warning",
+											{},
+											`Releasing the run layer failed: ${describeCause(closed.cause)}`,
+										),
+									);
+								})
+							: Effect.void,
+					),
+				),
 		);
 
-		return Effect.runPromise(runnable).catch(() => {
+		return Effect.runPromise(Effect.asVoid(runnable)).catch(() => {
 			// The last resort. If rendering the failure itself failed, the step must
 			// still fail: a green step for a crashed action is the worst outcome
 			// available here.
