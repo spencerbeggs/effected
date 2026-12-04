@@ -7,6 +7,7 @@ import {
 	classifyTelemetryFile,
 	readRegistry,
 	render,
+	renderAll,
 	scanAttributes,
 	scanSpans,
 	telemetrySegment,
@@ -527,6 +528,70 @@ describe("render attributes", () => {
 		assert.isBelow(out.indexOf("a_first"), out.indexOf("z_last"));
 		assert.strictEqual(out, render("github", sites, registry));
 		assert.isFalse(render("github", sites).includes("Registry member"));
+	});
+});
+
+describe("attribute exemption", () => {
+	const registry = readRegistry(
+		"github",
+		"packages/github/src/internal/telemetry.ts",
+		'export const Attr = { owner: "effected.github.owner" } as const;',
+	);
+	const registries = new Map(registry === undefined ? [] : [["github", registry] as const]);
+	const scan = (lines: ReadonlyArray<string>) => scanAttributes("github", "packages/github/src/G.ts", lines.join("\n"));
+	const check = (lines: ReadonlyArray<string>) => violations([], scan(lines), registries);
+
+	it("exempts the one site on the next line when a reason is given", () => {
+		const lines = ["// span-index-allow: caller-supplied control keys", "Effect.annotateLogs(effect, record(p));"];
+		assert.strictEqual(scan(lines)[0]?.exempt, "caller-supplied control keys");
+		assert.deepStrictEqual(check(lines), []);
+	});
+
+	it("reports an exemption comment with no reason as a violation", () => {
+		for (const comment of ["// span-index-allow:", "// span-index-allow:   "]) {
+			const found = check([comment, "Effect.annotateLogs(effect, record(p));"]);
+			assert.strictEqual(found.length, 1);
+			assert.include(found[0], "packages/github/src/G.ts:2");
+			assert.include(found[0], "span-index-allow needs a reason");
+		}
+	});
+
+	it("does not exempt a site two lines below the comment", () => {
+		const found = check(["// span-index-allow: reason", "", "Effect.annotateLogs(effect, record(p));"]);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "unreadable attribute keys");
+	});
+
+	it("exempts only the site directly below, not a later one", () => {
+		const found = check([
+			"// span-index-allow: reason",
+			"Effect.annotateLogs(effect, record(p));",
+			"Effect.annotateLogs(effect, record(q));",
+		]);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "G.ts:3");
+	});
+
+	it("renders the exempt sites in the index, sorted and byte-deterministic", () => {
+		const attributes = [
+			...scanAttributes(
+				"github",
+				"packages/github/src/B.ts",
+				"// span-index-allow: second\nEffect.annotateLogs(e, r(p));",
+			),
+			...scanAttributes(
+				"github",
+				"packages/github/src/A.ts",
+				"// span-index-allow: first\nEffect.annotateLogs(e, r(p));",
+			),
+		];
+		const sites = [{ pkg: "github", file: "src/A.ts", line: 2, name: "effected.github.A.run", level: "Info" }] as const;
+		const out = renderAll(sites, registries, attributes).get("github.md") ?? "";
+		assert.include(out, "## Exempt sites");
+		assert.include(out, "| File | Reason |");
+		assert.isBelow(out.indexOf("A.ts` | first"), out.indexOf("B.ts` | second"));
+		assert.strictEqual(out, renderAll([...sites], registries, [...attributes].reverse()).get("github.md"));
+		assert.isFalse((renderAll(sites, registries).get("github.md") ?? "").includes("Exempt sites"));
 	});
 });
 

@@ -8,7 +8,9 @@
  *
  * It also reads the keys of span attributes and log annotations (`Effect.annotateCurrentSpan`, `Effect.annotateSpans`,
  * `Effect.annotateLogs` and the `attributes` option of a span call) and checks them against the package's `Attr`
- * registry in `src/internal/telemetry.ts`, for the packages that have one ({@link attributeRulesApply}).
+ * registry in `src/internal/telemetry.ts`, for the packages that have one ({@link attributeRulesApply}). A
+ * `// span-index-allow: <reason>` line comment directly above a site exempts that one site, for caller-supplied or
+ * package-internal control keys; the reason is mandatory and the index lists the exempt sites.
  *
  * Known blind spots, none of which the scanner reports: `Layer.withSpan` and `Stream.withSpan` attributes, `span.attribute(...)`
  * on a span value, a named-import `annotateCurrentSpan` or an aliased `Effect`, a generic call such as
@@ -326,7 +328,15 @@ export interface AttributeSite {
 	/** The `Effect` member that carries the key, or `attributes` for the options object of a span call. */
 	readonly call: string;
 	readonly key: AttributeKey;
+	/**
+	 * The reason of a `// span-index-allow: <reason>` comment on the line directly above the site, trimmed; empty when
+	 * the comment gives none. Absent when the site carries no such comment.
+	 */
+	readonly exempt?: string;
 }
+
+/** A line comment that exempts the attribute site on the next line from the attribute rules. */
+const EXEMPT_COMMENT = /^\s*\/\/\s*span-index-allow:(.*)$/;
 
 const SPAN_OPTION_CALLS = new Set(["fn", "withSpan", "withSpanScoped", "makeSpan", "useSpan"]);
 
@@ -407,7 +417,11 @@ export function scanAttributes(pkg: string, file: string, text: string): Readonl
 			}
 		}
 	}
-	return sites;
+	const lines = text.split("\n");
+	return sites.map((site) => {
+		const above = site.line >= 2 ? EXEMPT_COMMENT.exec(lines[site.line - 2] ?? "") : null;
+		return above === null ? site : { ...site, exempt: (above[1] as string).trim() };
+	});
 }
 
 /** The string literal that `expression` is as a whole, or `undefined`. */
@@ -608,6 +622,10 @@ export function violations(
 		if (!attributeRulesApply(registries, site.pkg)) continue;
 		const where = `${site.file}:${site.line}`;
 		const key = site.key;
+		if (site.exempt !== undefined) {
+			if (site.exempt === "") out.push(`${where}: span-index-allow needs a reason after the colon`);
+			continue;
+		}
 		if (key.kind === "unreadable") {
 			out.push(
 				`${where}: unreadable attribute keys in ${site.call}: write literal keys or computed Attr members, not a spread, a variable or a call`,
@@ -658,8 +676,31 @@ const attributeTable = (registry: Registry | undefined): ReadonlyArray<string> =
 	];
 };
 
-/** The index file of one package: a heading, one table of name, level and file and, with a registry, one of its keys; sorted and byte-deterministic. */
-export function render(pkg: string, sites: ReadonlyArray<SpanSite>, registry?: Registry): string {
+/** The exempt sites section of an index file: a table of file and reason, sorted, or nothing without an exempt site. */
+const exemptTable = (exempt: ReadonlyArray<AttributeSite>): ReadonlyArray<string> => {
+	const rows = exempt
+		.flatMap((s) => (s.exempt === undefined || s.exempt === "" ? [] : [`| \`${s.file}\` | ${s.exempt} |`]))
+		.sort();
+	if (rows.length === 0) return [];
+	return [
+		"## Exempt sites",
+		"",
+		"Attribute sites exempted by a `span-index-allow` comment: caller-supplied or package-internal control keys.",
+		"",
+		"| File | Reason |",
+		"| --- | --- |",
+		...rows,
+		"",
+	];
+};
+
+/** The index file of one package: a heading, one table of name, level and file and, with a registry, one of its keys and, with exempt sites, a table of them; sorted and byte-deterministic. */
+export function render(
+	pkg: string,
+	sites: ReadonlyArray<SpanSite>,
+	registry?: Registry,
+	exempt: ReadonlyArray<AttributeSite> = [],
+): string {
 	const rows = [...sites]
 		.sort(compareSites)
 		.map((s) => `| \`${s.name ?? "(non-literal)"}\` | ${s.level} | \`${s.file}\` |`);
@@ -673,6 +714,7 @@ export function render(pkg: string, sites: ReadonlyArray<SpanSite>, registry?: R
 		...rows,
 		"",
 		...attributeTable(registry),
+		...exemptTable(exempt),
 	].join("\n");
 }
 
@@ -723,6 +765,7 @@ export function scanAll(root: string): RepositoryScan {
 export function renderAll(
 	sites: ReadonlyArray<SpanSite>,
 	registries: ReadonlyMap<string, Registry> = new Map(),
+	attributes: ReadonlyArray<AttributeSite> = [],
 ): ReadonlyMap<string, string> {
 	const byPkg = new Map<string, Array<SpanSite>>();
 	for (const site of sites) {
@@ -732,7 +775,15 @@ export function renderAll(
 	}
 	const out = new Map<string, string>();
 	for (const [pkg, same] of [...byPkg].sort(([a], [b]) => (a < b ? -1 : 1)))
-		out.set(`${pkg}.md`, render(pkg, same, registries.get(pkg)));
+		out.set(
+			`${pkg}.md`,
+			render(
+				pkg,
+				same,
+				registries.get(pkg),
+				attributes.filter((a) => a.pkg === pkg && a.exempt !== undefined),
+			),
+		);
 	return out;
 }
 
@@ -742,7 +793,7 @@ const DEFAULT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export function checkRepository(root: string): RepositoryScan & { readonly problems: ReadonlyArray<string> } {
 	const dir = join(root, OUT_DIR);
 	const scan = scanAll(root);
-	const rendered = renderAll(scan.sites, scan.registries);
+	const rendered = renderAll(scan.sites, scan.registries, scan.attributes);
 	const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
 	const problems: Array<string> = [
 		...violations(scan.sites, scan.attributes, scan.registries),
@@ -763,8 +814,8 @@ if (import.meta.main) {
 	const root = DEFAULT_ROOT;
 	const dir = join(root, OUT_DIR);
 	if (command === "generate") {
-		const { sites, registries } = scanAll(root);
-		const rendered = renderAll(sites, registries);
+		const { sites, registries, attributes } = scanAll(root);
+		const rendered = renderAll(sites, registries, attributes);
 		const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
 		mkdirSync(dir, { recursive: true });
 		for (const [file, body] of rendered) writeFileSync(join(dir, file), body);
