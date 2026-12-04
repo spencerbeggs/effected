@@ -34,6 +34,7 @@ import { matchesFrame } from "../Slice.js";
 import { canMerge, shallowMerge } from "./merge.js";
 import type { LinePage } from "./tail.js";
 import { probeBomBytes, readLinePages, readTailUntil } from "./tail.js";
+import { Attr } from "./telemetry.js";
 
 /**
  * Options for one append.
@@ -517,7 +518,9 @@ export const makeEngine = (
 				yield* publishAfter(link, [...before, Result.succeed(envelope), ...after]);
 				return envelope;
 			}).pipe(
-				Effect.withSpan("effected.jsonl.Journal.append", { attributes: { event, "effected.jsonl.journal_id": id } }),
+				Effect.withSpan("effected.jsonl.Journal.append", {
+					attributes: { [Attr.eventTag]: event, [Attr.journalId]: id },
+				}),
 			);
 
 		/**
@@ -676,11 +679,11 @@ export const makeEngine = (
 			// `WriteZero` on a file it just created.
 			create: Effect.scoped(fs.open(path, { flag: "a" })).pipe(
 				Effect.asVoid,
-				Effect.withSpan("effected.jsonl.Journal.create", { attributes: { "effected.jsonl.journal_id": id } }),
+				Effect.withSpan("effected.jsonl.Journal.create", { attributes: { [Attr.journalId]: id } }),
 			),
 			remove: fs
 				.remove(path, { force: true })
-				.pipe(Effect.withSpan("effected.jsonl.Journal.remove", { attributes: { "effected.jsonl.journal_id": id } })),
+				.pipe(Effect.withSpan("effected.jsonl.Journal.remove", { attributes: { [Attr.journalId]: id } })),
 		};
 
 		// A missing file is legal: construction never fails on one, including one
