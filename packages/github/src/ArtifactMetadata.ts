@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
@@ -78,7 +79,7 @@ const make = (client: GitHubClient["Service"]): ArtifactMetadataShape => ({
 		input: StorageRecordInput,
 	) {
 		const { owner } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ org: owner, artifact: input.name });
+		yield* Effect.annotateCurrentSpan({ [Attr.org]: owner, [Attr.artifactName]: input.name });
 		// The route is in GitHub's OpenAPI description, so this is a typed call.
 		const stored = yield* client.request("POST /orgs/{org}/artifacts/metadata/storage-record", {
 			org: owner,

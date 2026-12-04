@@ -4,6 +4,7 @@ import type { CommitFile } from "./GitHubCommit.js";
 import { fileOf } from "./GitHubCommit.js";
 import { GitHubError } from "./GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "./GraphQL.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { MergeMethodFromGitHub } from "./MergeMethod.js";
 import { Repo } from "./Repo.js";
@@ -668,7 +669,12 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		readonly draft?: boolean | undefined;
 	}) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, head: input.head, base: input.base });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.head]: input.head,
+			[Attr.base]: input.base,
+		});
 		const created = yield* client.request("POST /repos/{owner}/{repo}/pulls", {
 			owner,
 			repo,
@@ -691,7 +697,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		},
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, number });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: number });
 		const updated = yield* client.request("PATCH /repos/{owner}/{repo}/pulls/{pull_number}", {
 			owner,
 			repo,
@@ -714,7 +720,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 
 		get: Effect.fn("effected.github.PullRequest.get")(function* (number: number) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, number });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: number });
 			const raw = yield* client.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
 				owner,
 				repo,
@@ -728,7 +734,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			options?: { readonly page?: PageOptions | undefined },
 		) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, number });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: number });
 			const files = yield* client.paginate(
 				"GET /repos/{owner}/{repo}/pulls/{pull_number}/files",
 				{ owner, repo, pull_number: number },
@@ -744,7 +750,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			options?: { readonly page?: PageOptions | undefined; readonly mergeCommits?: boolean | undefined },
 		) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, sha });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.sha]: sha });
 			const raw = yield* client.paginate(
 				"GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls",
 				{ owner, repo, commit_sha: sha },
@@ -787,7 +793,12 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			},
 		) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, number, method: options?.method ?? "merge" });
+			yield* Effect.annotateCurrentSpan({
+				[Attr.owner]: owner,
+				[Attr.repo]: repo,
+				[Attr.pullNumber]: number,
+				[Attr.mergeMethod]: options?.method ?? "merge",
+			});
 			const merged = yield* client.request("PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge", {
 				owner,
 				repo,
@@ -804,7 +815,12 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			labels: ReadonlyArray<string>,
 		) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, number, labels: labels.length });
+			yield* Effect.annotateCurrentSpan({
+				[Attr.owner]: owner,
+				[Attr.repo]: repo,
+				[Attr.pullNumber]: number,
+				[Attr.labelCount]: labels.length,
+			});
 			yield* client.request("POST /repos/{owner}/{repo}/issues/{issue_number}/labels", {
 				owner,
 				repo,
@@ -821,7 +837,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			},
 		) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, number });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: number });
 			yield* client.request("POST /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers", {
 				owner,
 				repo,
@@ -833,7 +849,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 
 		mergeState: Effect.fn("effected.github.PullRequest.mergeState")(function* (number: number) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, number });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: number });
 			const answer = yield* client.graphql(MergeStateByNumber, { owner, repo, number });
 			const state = answer.repository?.pullRequest;
 			if (state == null) {
@@ -883,7 +899,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			pullRequest: PullRequestInfo,
 			method: "merge" | "squash" | "rebase" | "off",
 		) {
-			yield* Effect.annotateCurrentSpan({ number: pullRequest.number, method });
+			yield* Effect.annotateCurrentSpan({ [Attr.pullNumber]: pullRequest.number, [Attr.mergeMethod]: method });
 			if (method === "off") {
 				yield* client.graphql(DisableAutoMerge, { pullRequestId: pullRequest.nodeId });
 				return;

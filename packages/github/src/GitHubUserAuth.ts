@@ -750,7 +750,7 @@ const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserA
 							cause: scrubCause(thrown, secrets),
 						}),
 				});
-				yield* Effect.annotateCurrentSpan({ status: reply.status });
+				yield* Effect.annotateCurrentSpan({ "http.response.status_code": reply.status });
 				return reply;
 			}).pipe(
 				Effect.timeoutOrElse({

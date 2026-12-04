@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
 import { Repo } from "./Repo.js";
@@ -708,7 +709,7 @@ const projectRule = (raw: unknown): Effect.Effect<BranchRule, GitHubError> =>
 const make = (client: GitHubClient["Service"]): RulesetShape => {
 	const upsert = Effect.fn("effected.github.Ruleset.upsert")(function* (payload: RulesetPayload) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, ruleset: payload.name });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.rulesetName]: payload.name });
 
 		// Paginated, and this read is the existence check the create-vs-update
 		// decision turns on. A truncated first page would make an existing
@@ -749,7 +750,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 
 	const list = Effect.fn("effected.github.Ruleset.list")(function* () {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		const rulesets = yield* client.paginate("GET /repos/{owner}/{repo}/rulesets", { owner, repo });
 		return rulesets.map(
@@ -759,7 +760,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 
 	const delete_ = Effect.fn("effected.github.Ruleset.delete")(function* (rulesetId: number) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, ruleset_id: rulesetId });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.rulesetId]: rulesetId });
 
 		yield* client.request("DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}", {
 			owner,
@@ -772,7 +773,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		const { owner } = yield* Repo;
 		// Annotated as `org`, not `owner`: the coordinate is reused and the
 		// telemetry should say which meaning is in play.
-		yield* Effect.annotateCurrentSpan({ org: owner, team_slug: slug });
+		yield* Effect.annotateCurrentSpan({ [Attr.org]: owner, [Attr.teamSlug]: slug });
 
 		const team = yield* client.request("GET /orgs/{org}/teams/{team_slug}", { org: owner, team_slug: slug });
 		return team.id;
@@ -780,7 +781,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 
 	const roleId = Effect.fn("effected.github.Ruleset.roleId")(function* (name: string) {
 		const { owner } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ org: owner, role: name });
+		yield* Effect.annotateCurrentSpan({ [Attr.org]: owner, [Attr.roleName]: name });
 
 		const data = yield* client.request("GET /orgs/{org}/organization-roles", { org: owner });
 		const roles = (data as OrganizationRoles).roles ?? [];
@@ -805,7 +806,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		options?: { readonly page?: PageOptions | undefined },
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, branch });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.branch]: branch });
 
 		const raw: ReadonlyArray<unknown> = yield* client.paginate(
 			"GET /repos/{owner}/{repo}/rules/branches/{branch}",

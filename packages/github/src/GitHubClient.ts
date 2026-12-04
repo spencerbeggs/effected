@@ -7,6 +7,7 @@ import { API_VERSION_PATTERN, DEFAULT_API_VERSION } from "./internal/apiVersion.
 import { rawRequestRefusal, refusedRequest } from "./internal/confinement.js";
 import { expandOnDotcom, makeTransport } from "./internal/octokit.js";
 import { fromArray, paginate } from "./internal/paginate.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { DOTCOM_API_BASE_URL, originOf, uploadsBaseUrlFor, withUploadChannel } from "./internal/uploads.js";
 import type { RateLimitSnapshot } from "./Resilience.js";
@@ -640,7 +641,7 @@ export const makeClientShape = (
 			route: R,
 			params: Rest.Params<R>,
 		) {
-			yield* Effect.annotateCurrentSpan({ route });
+			yield* Effect.annotateCurrentSpan({ [Attr.route]: route });
 			const response = yield* transport.request<Rest.Data<R>>(route, route, params as Record<string, unknown>);
 			return response.data;
 		});
@@ -659,7 +660,7 @@ export const makeClientShape = (
 			params: Record<string, unknown> & Rest.RequestExtras & { readonly baseUrl?: never },
 			schema: Schema.Codec<A, I>,
 		) {
-			yield* Effect.annotateCurrentSpan({ route });
+			yield* Effect.annotateCurrentSpan({ [Attr.route]: route });
 			const response = yield* transport.request<unknown>(route, route, params);
 			return yield* decodeWith(route, schema)(response.data);
 		});
@@ -694,7 +695,11 @@ export const makeClientShape = (
 			params: Rest.Params<R>,
 			options?: PageOptions,
 		) {
-			yield* Effect.annotateCurrentSpan({ route, perPage: perPageOf(options), maxPages: options?.maxPages ?? -1 });
+			yield* Effect.annotateCurrentSpan({
+				[Attr.route]: route,
+				[Attr.perPage]: perPageOf(options),
+				[Attr.maxPages]: options?.maxPages ?? -1,
+			});
 			return yield* Stream.runCollect(paginateStream(route, params, options));
 		});
 
@@ -702,7 +707,7 @@ export const makeClientShape = (
 			document: GraphQLDocument<A, V>,
 			variables: V,
 		) {
-			yield* Effect.annotateCurrentSpan({ document: document.name });
+			yield* Effect.annotateCurrentSpan({ [Attr.document]: document.name });
 			const raw = yield* transport.graphql(
 				document.name,
 				document.document,

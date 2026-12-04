@@ -2,6 +2,7 @@ import { Cause, Context, DateTime, Duration, Effect, Exit, Layer, Option, Ref, S
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import type { PageOptions } from "./Rest.js";
@@ -764,7 +765,13 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 	) {
 		const { owner, repo } = yield* Repo;
 		const status = options?.status ?? "in_progress";
-		yield* Effect.annotateCurrentSpan({ owner, repo, name, headSha, status });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.checkName]: name,
+			[Attr.headSha]: headSha,
+			[Attr.checkStatus]: status,
+		});
 		const created = yield* client.request("POST /repos/{owner}/{repo}/check-runs", {
 			owner,
 			repo,
@@ -798,7 +805,12 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 	) =>
 		Effect.gen(function* () {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, id, conclusion });
+			yield* Effect.annotateCurrentSpan({
+				[Attr.owner]: owner,
+				[Attr.repo]: repo,
+				[Attr.checkRunId]: id,
+				[Attr.conclusion]: conclusion,
+			});
 			// Built once, so a retried PATCH keeps the first attempt's completed_at.
 			const body = {
 				owner,
@@ -835,7 +847,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 	const updatePatch = (id: number, output: CheckRunOutput | undefined, options: UpdateCheckRunOptions | undefined) =>
 		Effect.gen(function* () {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, id });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.checkRunId]: id });
 			const body = {
 				owner,
 				repo,
@@ -855,7 +867,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 
 		get: Effect.fn("effected.github.CheckRun.get")(function* (id: number) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, id });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.checkRunId]: id });
 			const raw = yield* client.request("GET /repos/{owner}/{repo}/check-runs/{check_run_id}", {
 				owner,
 				repo,
@@ -884,7 +896,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 
 		list: Effect.fn("effected.github.CheckRun.list")(function* (ref: string, options?: ListCheckRunsOptions) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, ref });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.ref]: ref });
 			const runs = yield* client.paginate(
 				"GET /repos/{owner}/{repo}/commits/{ref}/check-runs",
 				{
@@ -908,7 +920,13 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 		) {
 			if (externalId === "") return Option.none<CheckRunRef>();
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, headSha, name, externalId });
+			yield* Effect.annotateCurrentSpan({
+				[Attr.owner]: owner,
+				[Attr.repo]: repo,
+				[Attr.headSha]: headSha,
+				[Attr.checkName]: name,
+				[Attr.externalId]: externalId,
+			});
 			const runs = yield* client.paginate("GET /repos/{owner}/{repo}/commits/{ref}/check-runs", {
 				owner,
 				repo,

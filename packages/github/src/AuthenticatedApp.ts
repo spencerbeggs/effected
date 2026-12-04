@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Schema, Stream } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import type { PageOptions } from "./Rest.js";
 
@@ -295,18 +296,18 @@ const make = (client: GitHubClient["Service"]): AuthenticatedAppShape => ({
 			.pipe(Stream.mapEffect((raw) => deliveryOf("AuthenticatedApp.deliveries", raw))),
 
 	delivery: Effect.fn("effected.github.AuthenticatedApp.delivery")(function* (deliveryId: number) {
-		yield* Effect.annotateCurrentSpan({ deliveryId });
+		yield* Effect.annotateCurrentSpan({ [Attr.deliveryId]: deliveryId });
 		const raw = yield* client.request("GET /app/hook/deliveries/{delivery_id}", { delivery_id: deliveryId });
 		return yield* deliveryOf("AuthenticatedApp.delivery", raw);
 	}),
 
 	redeliver: Effect.fn("effected.github.AuthenticatedApp.redeliver")(function* (deliveryId: number) {
-		yield* Effect.annotateCurrentSpan({ deliveryId });
+		yield* Effect.annotateCurrentSpan({ [Attr.deliveryId]: deliveryId });
 		yield* client.request("POST /app/hook/deliveries/{delivery_id}/attempts", { delivery_id: deliveryId });
 	}),
 
 	uninstall: Effect.fn("effected.github.AuthenticatedApp.uninstall")(function* (installationId: number) {
-		yield* Effect.annotateCurrentSpan({ installationId });
+		yield* Effect.annotateCurrentSpan({ [Attr.installationId]: installationId });
 		yield* client.request("DELETE /app/installations/{installation_id}", { installation_id: installationId });
 	}),
 });

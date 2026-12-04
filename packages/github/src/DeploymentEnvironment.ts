@@ -2,6 +2,7 @@ import { Context, Effect, Layer } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import { ENVIRONMENT_PUT_ROUTE_PARAMS, reservedBodyKey } from "./internal/requestOptions.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import type * as Rest from "./Rest.js";
@@ -117,7 +118,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 		config: Record<string, unknown> = {},
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, environment: name });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.environment]: name });
 
 		// A name octokit would read as a request option, or the route's own path
 		// parameter, is never an environment setting. The body travels as `data`
@@ -147,7 +148,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 
 	const list = Effect.fn("effected.github.DeploymentEnvironment.list")(function* () {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		const environments = yield* client.paginate("GET /repos/{owner}/{repo}/environments", { owner, repo });
 		// Paginated, so this is already an array — octokit's paginator normalises
@@ -158,7 +159,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 
 	const delete_ = Effect.fn("effected.github.DeploymentEnvironment.delete")(function* (name: string) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, environment: name });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.environment]: name });
 
 		yield* client.request("DELETE /repos/{owner}/{repo}/environments/{environment_name}", {
 			owner,

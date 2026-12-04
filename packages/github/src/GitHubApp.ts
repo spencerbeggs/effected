@@ -23,6 +23,7 @@ import { GitHubError } from "./GitHubError.js";
 import { GitHubGraphQLError } from "./GraphQL.js";
 import { InstallationTokenStore } from "./InstallationTokenStore.js";
 import { numericId } from "./internal/ids.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import type { UploadChannel } from "./internal/uploads.js";
 import { uploadChannelOf, withUploadChannel } from "./internal/uploads.js";
@@ -975,7 +976,7 @@ function makeAppWith(options: GitHubAppOptions, signature: Signature.Signature["
 	});
 
 	const botUser = Effect.fn("effected.github.GitHubApp.botUser")(function* (request: BotUserRequest) {
-		yield* Effect.annotateCurrentSpan({ slug: request.slug });
+		yield* Effect.annotateCurrentSpan({ [Attr.appSlug]: request.slug });
 		const client = yield* asBearer(request.installationToken, options);
 		const user = yield* client
 			.request("GET /users/{username}", { username: `${request.slug}[bot]` })

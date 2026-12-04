@@ -2,6 +2,7 @@ import { Context, Effect, Exit, Layer, Option, Request, RequestResolver, Schema 
 import type { NonEmptyArray } from "effect/Array";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubGraphQLError, GraphQLDocument } from "./GraphQL.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
@@ -418,7 +419,11 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 				const { owner, repo } = entries[0].request;
 				// One alias per distinct lookup: a sha asked for twice is queried once.
 				const distinct = [...new Map(entries.map((entry) => [aliasOf(entry.request), entry.request])).values()];
-				yield* Effect.annotateCurrentSpan({ owner, repo, lookups: distinct.length });
+				yield* Effect.annotateCurrentSpan({
+					[Attr.owner]: owner,
+					[Attr.repo]: repo,
+					[Attr.lookupCount]: distinct.length,
+				});
 				const found = yield* answers(owner, repo, distinct);
 				const decoded = new Map<string, Option.Option<CommitChangelogInfo> | Option.Option<PullRequestChangelogInfo>>();
 				for (const lookup of distinct) {
@@ -445,7 +450,7 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 		commit: Effect.fn("effected.github.ChangelogInfo.commit")(function* (sha: string) {
 			if (!SHA.test(sha)) return yield* new InvalidChangelogRefError({ ref: "commit", input: sha });
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, sha });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.sha]: sha });
 			return yield* Effect.request(CommitLookup({ owner, repo, sha }), resolver);
 		}),
 		pullRequest: Effect.fn("effected.github.ChangelogInfo.pullRequest")(function* (number: number) {
@@ -453,7 +458,7 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 				return yield* new InvalidChangelogRefError({ ref: "pull", input: String(number) });
 			}
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, number });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: number });
 			return yield* Effect.request(PullLookup({ owner, repo, number }), resolver);
 		}),
 	};

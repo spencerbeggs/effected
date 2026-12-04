@@ -4,6 +4,7 @@ import type { GitHubError } from "./GitHubError.js";
 import type { GitHubGraphQLError } from "./GraphQL.js";
 import { GraphQLDocument } from "./GraphQL.js";
 import { numericId } from "./internal/ids.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import type { CommentMarker } from "./PullRequestComment.js";
 import { CommentRecord } from "./PullRequestComment.js";
@@ -283,7 +284,7 @@ const project = (raw: RawIssue): IssueInfo =>
 const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 	get: Effect.fn("effected.github.GitHubIssue.get")(function* (number: number) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, number });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.issueNumber]: number });
 		const raw = yield* client.request("GET /repos/{owner}/{repo}/issues/{issue_number}", {
 			owner,
 			repo,
@@ -298,7 +299,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		readonly page?: PageOptions | undefined;
 	}) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		const raw = yield* client.paginate(
 			"GET /repos/{owner}/{repo}/issues",
 			{
@@ -317,7 +318,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		reason?: "completed" | "not_planned",
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, number });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.issueNumber]: number });
 		yield* client.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", {
 			owner,
 			repo,
@@ -329,7 +330,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 
 	comment: Effect.fn("effected.github.GitHubIssue.comment")(function* (number: number, body: string) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, number });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.issueNumber]: number });
 		const created = yield* client.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", {
 			owner,
 			repo,
@@ -345,7 +346,12 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		body: string,
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, issueNumber, marker: marker.key });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.issueNumber]: issueNumber,
+			[Attr.marker]: marker.key,
+		});
 		const comments = yield* client.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/comments", {
 			owner,
 			repo,
@@ -372,7 +378,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 
 	linkedIssues: Effect.fn("effected.github.GitHubIssue.linkedIssues")(function* (prNumber: number) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, prNumber });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: prNumber });
 		const result = yield* client.graphql(LinkedIssuesDocument, { owner, repo, prNumber });
 		const manual = new Set(result.repository.pullRequest.manuallyLinked.nodes.map((node) => node.number));
 		return result.repository.pullRequest.allLinked.nodes.map((node) =>
@@ -392,7 +398,12 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		prNumber: number,
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, issueNumber, prNumber });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.issueNumber]: issueNumber,
+			[Attr.pullNumber]: prNumber,
+		});
 		const result = yield* client.graphql(CrossReferencedDocument, { owner, repo, issueNumber });
 		return result.repository.issue.timelineItems.nodes.some(
 			(node) => node.source?.__typename === "PullRequest" && node.source.number === prNumber,

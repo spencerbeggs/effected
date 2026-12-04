@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import type { PageOptions } from "./Rest.js";
@@ -135,7 +136,7 @@ const recordOf = (raw: { id: number | bigint; body?: string | null; html_url: st
 const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
 	const create = Effect.fn("effected.github.PullRequestComment.create")(function* (issueNumber: number, body: string) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, issueNumber });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.issueNumber]: issueNumber });
 		const created = yield* client.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", {
 			owner,
 			repo,
@@ -151,7 +152,12 @@ const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
 		options?: { readonly page?: PageOptions | undefined },
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, issueNumber, marker: marker.key });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.issueNumber]: issueNumber,
+			[Attr.marker]: marker.key,
+		});
 		const comments = yield* client.paginate(
 			"GET /repos/{owner}/{repo}/issues/{issue_number}/comments",
 			{ owner, repo, issue_number: issueNumber },
@@ -187,7 +193,7 @@ const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
 
 		delete: Effect.fn("effected.github.PullRequestComment.delete")(function* (commentId: number) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, commentId });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.commentId]: commentId });
 			yield* client.request("DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}", {
 				owner,
 				repo,

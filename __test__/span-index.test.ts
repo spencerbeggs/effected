@@ -414,4 +414,10 @@ describe("the repository", () => {
 		assert.isAbove(sites.length, 500, "the scan found the kit's spans");
 		assert.deepStrictEqual(problems, []);
 	});
+
+	it("has a registry for github that its index lists", () => {
+		const { registries } = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
+		assert.isTrue(attributeRulesApply(registries, "github"));
+		assert.isAbove(registries.get("github")?.entries.length ?? 0, 5);
+	});
 });

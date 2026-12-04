@@ -9,6 +9,7 @@ import { RateLimitSnapshot } from "../Resilience.js";
 import type { ExpandRoute } from "./confinement.js";
 import { rawRequestRefusal, refusedRequest, reservedParamReason, routeReason } from "./confinement.js";
 import type { PageSource } from "./paginate.js";
+import { Attr } from "./telemetry.js";
 import { DOTCOM_API_BASE_URL, originOf } from "./uploads.js";
 
 /**
@@ -193,7 +194,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			effect.pipe(
 				Effect.tapError((error) =>
 					policy.retries(error)
-						? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ operation }))
+						? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ [Attr.operation]: operation }))
 						: Effect.void,
 				),
 				Effect.retry(policy.schedule<E>()),
