@@ -610,7 +610,7 @@ export function violations(
 	}
 	const unregistered = new Set<string>();
 	for (const site of attributes) {
-		if (!registries.has(site.pkg)) {
+		if (!registries.has(site.pkg) && site.exempt === undefined) {
 			if (!unregistered.has(site.pkg)) {
 				unregistered.add(site.pkg);
 				out.push(

@@ -456,9 +456,7 @@ describe("StdoutDivert.scoped", () => {
 			).pipe(Effect.provide(layer));
 			assert.strictEqual(stream.write, own);
 			assert.deepStrictEqual(writes, ["payload\n"]);
-			assert.deepStrictEqual(logs, [
-				{ level: "Warn", text: "one\ntwo", annotations: { "effected.kit.stream": "stdout" } },
-			]);
+			assert.deepStrictEqual(logs, [{ level: "Warn", text: "one\ntwo", annotations: { stream: "stdout" } }]);
 		}),
 	);
 

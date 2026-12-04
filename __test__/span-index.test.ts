@@ -513,6 +513,13 @@ describe("attribute violations", () => {
 		assert.include(found[0], "no src/internal/telemetry.ts");
 	});
 
+	it("needs no registry for a package whose only attribute sites are exempt", () => {
+		const exempt = '// span-index-allow: the logger\'s own output field\nEffect.annotateLogs(self, "component", name)';
+		assert.deepStrictEqual(check(exempt, "cli-kit"), []);
+		const noReason = '// span-index-allow:\nEffect.annotateLogs(self, "component", name)';
+		assert.include(check(noReason, "cli-kit").join("\n"), "needs a reason");
+	});
+
 	it("needs no registry for a package with no attribute sites", () => {
 		assert.deepStrictEqual(check(`Effect.fn("effected.git.X.y")(function* () {})`, "git"), []);
 	});

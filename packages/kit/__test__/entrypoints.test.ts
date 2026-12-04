@@ -83,7 +83,7 @@ describe("./node stays off the platform-free entries", () => {
 
 	it("./node reaches StdoutDivert, and only effect and node:buffer outside the package", () => {
 		const { modules, packages } = runtimeGraphOf(resolve(SRC, "node.ts"), ".ts");
-		assert.deepStrictEqual(relative(SRC, modules), ["StdoutDivert.ts", "internal/telemetry.ts", "node.ts"]);
+		assert.deepStrictEqual(relative(SRC, modules), ["StdoutDivert.ts", "node.ts"]);
 		assert.deepStrictEqual([...packages].sort(), ["effect", "node:buffer"]);
 	});
 
@@ -91,7 +91,7 @@ describe("./node stays off the platform-free entries", () => {
 		const entry = resolve(BUILT, "node.js");
 		assert.isTrue(existsSync(entry), "the build must have emitted dist/prod/npm/pkg/node.js");
 		const { modules, packages } = runtimeGraphOf(entry, ".js");
-		assert.deepStrictEqual(relative(BUILT, modules), ["StdoutDivert.js", "internal/telemetry.js", "node.js"]);
+		assert.deepStrictEqual(relative(BUILT, modules), ["StdoutDivert.js", "node.js"]);
 		assert.deepStrictEqual([...packages].sort(), ["effect", "node:buffer"]);
 	});
 });

@@ -24,7 +24,6 @@ import { Level as diagnosticsLevel, passes } from "./internal/diagnostics.js";
 import { makeFileSink } from "./internal/fileSink.js";
 import { TrustedLine, neutralizeJson } from "./internal/logSafety.js";
 import { scanAudience } from "./internal/scanAudience.js";
-import { Attr } from "./internal/telemetry.js";
 import type { Status } from "./Status.js";
 import type { Style } from "./Token.js";
 
@@ -483,8 +482,7 @@ export class CliLog {
 					}
 					const annotations = record.fiber.getRef(References.CurrentLogAnnotations);
 					// The program's text is sanitised before anything is painted, and the line is neutralized last.
-					const component =
-						annotations[Attr.component] === undefined ? "" : ` [${sanitize(String(annotations[Attr.component]))}]`;
+					const component = annotations.component === undefined ? "" : ` [${sanitize(String(annotations.component))}]`;
 					const message = sanitize(
 						Array.isArray(record.message) ? record.message.map(String).join(" ") : String(record.message),
 					);
@@ -612,14 +610,15 @@ export class CliLog {
 	 * Mark the log records an effect emits as coming from `name`.
 	 *
 	 * @remarks
-	 * Shown as `[name]` in pretty output and as `annotations["effected.cli_kit.component"]` in NDJSON.
+	 * Shown as `[name]` in pretty output and as `annotations.component` in NDJSON.
 	 *
 	 * @param name - the component
 	 */
 	static readonly component =
 		(name: string) =>
 		<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-			Effect.annotateLogs(self, Attr.component, name);
+			// span-index-allow: the logger's own documented NDJSON output field (annotations.component), read back by the pretty line; an application's log field, not kit telemetry
+			Effect.annotateLogs(self, "component", name);
 }
 
 /**
