@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Deferred, Duration, Effect, Fiber, Metric, Redacted, Schema } from "effect";
+import { Deferred, Duration, Effect, Fiber, Layer, Metric, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GraphQLDocument } from "../src/GraphQL.js";
 import { methodTag, routeMethod, statusClass } from "../src/internal/metrics.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import type { Reply } from "./fixtures.js";
-import { hangingFetch, linkNext, scriptedFetch } from "./fixtures.js";
+import { fetchClient, hangingFetch, linkNext, scriptedFetch } from "./fixtures.js";
 
 /**
  * The outbound HTTP instruments, driven through the real octokit transport.
@@ -52,7 +52,7 @@ const withClient = <A, E>(
 ) =>
 	Effect.provide(
 		Effect.flatMap(GitHubClient, use),
-		GitHubClient.layerFromToken({ token: Redacted.make("ghs_test"), fetch, retry }),
+		GitHubClient.layerFromToken({ token: Redacted.make("ghs_test"), retry }).pipe(Layer.provide(fetchClient(fetch))),
 	);
 
 const scripted = (replies: ReadonlyArray<Reply>) => scriptedFetch(replies).fetch;

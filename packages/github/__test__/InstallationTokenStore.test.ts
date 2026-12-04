@@ -9,7 +9,7 @@ import type { InstallationTokenStoreShape } from "../src/InstallationTokenStore.
 import { InstallationTokenStore } from "../src/InstallationTokenStore.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import { CryptoLive } from "./crypto.js";
-import { scriptedFetch } from "./fixtures.js";
+import { fetchClient, scriptedFetch } from "./fixtures.js";
 
 const NOW_MILLIS = 1_800_000_000_000;
 
@@ -487,9 +487,11 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedClientLayer", (it) =>
 				{ status: 200, body: { default_branch: "main" } },
 			]);
 			const request = { appId: "Iv1.cache", privateKey: Redacted.make(privateKey), installationId: 42 };
-			const options = { fetch: script.fetch, retry: RetryPolicy.none };
+			const options = { retry: RetryPolicy.none };
+			const http = fetchClient(script.fetch);
 			const appLayer = GitHubApp.layerWith(options);
-			const shared = Layer.mergeAll(appLayer, InstallationTokenStore.layerMemory);
+			// The application's client, provided once at the edge for the mint and both request scopes.
+			const shared = Layer.mergeAll(appLayer, InstallationTokenStore.layerMemory).pipe(Layer.provideMerge(http));
 			const call = Effect.flatMap(GitHubClient, (client) =>
 				client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 			);

@@ -68,7 +68,7 @@ export const statusClass = (status: number): StatusClass =>
 
 /**
  * What one attempt came to: the response status, `"no-response"` when the request went out and no response came
- * back, or `"not-sent"` when nothing was sent (a paginator that had no next page, a refused cross-origin page).
+ * back, or `"not-sent"` when nothing was sent (`instrument` sees only requests the client sends, so it reads none).
  */
 export type AttemptStatus = number | "no-response" | "not-sent";
 

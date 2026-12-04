@@ -1,11 +1,11 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Redacted, Schema } from "effect";
+import { Effect, Layer, Redacted, Schema } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
 import type { Reply } from "./fixtures.js";
-import { scriptedFetch } from "./fixtures.js";
+import { fetchClient, scriptedFetch } from "./fixtures.js";
 
 /**
  * Every string reachable from `value` through own data properties,
@@ -47,7 +47,9 @@ const withClient = <A, E>(
 ): Effect.Effect<A, E> =>
 	Effect.provide(
 		Effect.flatMap(GitHubClient, use),
-		GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), fetch: scriptedFetch(replies).fetch, retry: "off" }),
+		GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: "off" }).pipe(
+			Layer.provide(fetchClient(scriptedFetch(replies).fetch)),
+		),
 	);
 
 const REFUSED: Reply = {

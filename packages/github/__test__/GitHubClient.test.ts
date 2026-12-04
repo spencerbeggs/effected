@@ -22,7 +22,7 @@ import { Repo } from "../src/Repo.js";
 import { RateLimitSnapshot, RetryPolicy } from "../src/Resilience.js";
 import { PageOptions } from "../src/Rest.js";
 import type { HangMode, Reply } from "./fixtures.js";
-import { hangingFetch, linkNext, rateLimitHeaders, scriptedFetch } from "./fixtures.js";
+import { fetchClient, hangingFetch, linkNext, rateLimitHeaders, scriptedFetch } from "./fixtures.js";
 import { defectMessage } from "./harness.js";
 
 const TOKEN = Redacted.make("ghs_test");
@@ -45,10 +45,10 @@ const withClient = <A, E>(
 		const script = scriptedFetch(replies);
 		const layer = GitHubClient.layerFromToken({
 			token: TOKEN,
-			fetch: script.fetch,
+
 			retry: options.retry ?? "off",
 			...(options.apiVersion !== undefined ? { apiVersion: options.apiVersion } : {}),
-		});
+		}).pipe(Layer.provide(fetchClient(script.fetch)));
 		return yield* Effect.provide(
 			Effect.flatMap(GitHubClient, (client) => use(client, script)),
 			layer,
@@ -596,10 +596,10 @@ describe("GitHubClient.graphql variable confinement", () => {
 				Effect.flatMap(GitHubClient, (client) => client.graphql(ByOwner, { owner: "acme" })),
 				GitHubClient.layerFromToken({
 					token: TOKEN,
-					fetch: script.fetch,
+
 					retry: "off",
 					baseUrl: "https://ghe.example/api/v3",
-				}),
+				}).pipe(Layer.provide(fetchClient(script.fetch))),
 			);
 			assert.strictEqual(script.calls[0]?.url, "https://ghe.example/api/graphql");
 		}),
@@ -612,7 +612,9 @@ describe("GitHubClient.layerFromConfig", () => {
 			const script = scriptedFetch([{ status: 200, body: { default_branch: "main" } }]);
 			const program = Effect.flatMap(GitHubClient, (client) =>
 				client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
-			).pipe(Effect.provide(GitHubClient.layerFromConfig({ fetch: script.fetch, retry: "off" })));
+			).pipe(
+				Effect.provide(GitHubClient.layerFromConfig({ retry: "off" }).pipe(Layer.provide(fetchClient(script.fetch)))),
+			);
 			const repo = yield* program.pipe(
 				Effect.provideService(
 					ConfigProvider.ConfigProvider,
@@ -628,7 +630,7 @@ describe("GitHubClient.layerFromConfig", () => {
 		Effect.gen(function* () {
 			const program = Effect.flatMap(GitHubClient, (client) =>
 				client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
-			).pipe(Effect.provide(GitHubClient.layerFromConfig()));
+			).pipe(Effect.provide(GitHubClient.layerFromConfig().pipe(Layer.provide(fetchClient(scriptedFetch([]).fetch)))));
 			const error = yield* Effect.flip(
 				program.pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: {} }))),
 			);
@@ -643,7 +645,13 @@ describe("GitHubClient.layerFromConfig", () => {
 			const script = scriptedFetch([{ status: 200, body: {} }]);
 			const program = Effect.flatMap(GitHubClient, (client) =>
 				client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
-			).pipe(Effect.provide(GitHubClient.layerFromConfig({ name: "MY_TOKEN", fetch: script.fetch, retry: "off" })));
+			).pipe(
+				Effect.provide(
+					GitHubClient.layerFromConfig({ name: "MY_TOKEN", retry: "off" }).pipe(
+						Layer.provide(fetchClient(script.fetch)),
+					),
+				),
+			);
 			yield* program.pipe(
 				Effect.provideService(
 					ConfigProvider.ConfigProvider,
@@ -1126,7 +1134,9 @@ describe("GitHubClient api-version", () => {
 				const exit = yield* Effect.exit(
 					Effect.provide(
 						Effect.map(GitHubClient, (client) => client.apiVersion),
-						GitHubClient.layerFromToken({ token: TOKEN, fetch: script.fetch, apiVersion: bad }),
+						GitHubClient.layerFromToken({ token: TOKEN, apiVersion: bad }).pipe(
+							Layer.provide(fetchClient(script.fetch)),
+						),
 					),
 				);
 				assert.match(defectMessage(exit) ?? "", /apiVersion option must be a calendar version/, JSON.stringify(bad));
@@ -1155,7 +1165,7 @@ describe("interrupting a call aborts its fetch", () => {
 		options: { readonly interrupt: boolean } = { interrupt: true },
 	) => {
 		const hang = hangingFetch(mode);
-		const layer = GitHubClient.layerFromToken({ token: TOKEN, fetch: hang.fetch });
+		const layer = GitHubClient.layerFromToken({ token: TOKEN }).pipe(Layer.provide(fetchClient(hang.fetch)));
 		return Effect.gen(function* () {
 			const client = yield* GitHubClient;
 			const fiber = yield* Effect.forkChild(read(client));

@@ -1,12 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { Layer } from "effect";
-import { Effect, Redacted, Schema, Stream } from "effect";
+import { Effect, Layer, Redacted, Schema, Stream } from "effect";
 import type { GitHubClientOptions } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
-import { linkNext, scriptedFetch } from "./fixtures.js";
+import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
 
 // A client's token goes to the host it was configured with and nowhere else.
 // Every test here drives the REAL octokit client over a scripted fetch and reads
@@ -15,10 +14,10 @@ import { linkNext, scriptedFetch } from "./fixtures.js";
 const live = (script: ScriptedFetch, options: Partial<GitHubClientOptions> = {}): Layer.Layer<GitHubClient> =>
 	GitHubClient.layerFromToken({
 		token: Redacted.make("ghs_secret"),
-		fetch: script.fetch,
+
 		retry: RetryPolicy.none,
 		...options,
-	});
+	}).pipe(Layer.provide(fetchClient(script.fetch)));
 
 const withClient = <A, E>(
 	replies: ReadonlyArray<Reply>,

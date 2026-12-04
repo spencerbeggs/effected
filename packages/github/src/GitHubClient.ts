@@ -1,5 +1,6 @@
 import type { Redacted } from "effect";
 import { Clock, Config, Context, Effect, Layer, Option, Schema, Stream } from "effect";
+import { HttpClient } from "effect/http";
 import { GitHubError } from "./GitHubError.js";
 import type { GraphQLDocument } from "./GraphQL.js";
 import { GitHubGraphQLError } from "./GraphQL.js";
@@ -41,11 +42,10 @@ export interface GitHubClientShape {
 	 * route that resolves to another origin, fails `kind: "rejected"` with no
 	 * status and nothing sent.
 	 *
-	 * **Interrupting aborts the fetch.** The fiber's `AbortSignal` reaches the
-	 * fetch, so an interrupt (an `Effect.timeout`, a cancelled caller) cancels the
-	 * in-flight HTTP request, a body read included, and the attempt is not
-	 * retried. A `fetch` option that ignores its signal still releases the caller
-	 * at once, while that request runs on.
+	 * **Interrupting aborts the request.** An interrupt (an `Effect.timeout`, a
+	 * cancelled caller) interrupts the request on the application's
+	 * `HttpClient`, a body read included, and the attempt is not retried. The
+	 * call returns once that request has ended.
 	 *
 	 * @example
 	 * ```ts
@@ -102,11 +102,10 @@ export interface GitHubClientShape {
 	 * `kind: "rejected"` before that page is requested, rather than sending the
 	 * token there or ending the walk early as if the collection were complete.
 	 *
-	 * **Interrupting aborts the fetch.** The fiber's `AbortSignal` reaches the
-	 * fetch, so an interrupt (an `Effect.timeout`, a cancelled caller) cancels the
-	 * in-flight HTTP request, a body read included, and the attempt is not
-	 * retried. A `fetch` option that ignores its signal still releases the caller
-	 * at once, while that request runs on.
+	 * **Interrupting aborts the request.** An interrupt (an `Effect.timeout`, a
+	 * cancelled caller) interrupts the request on the application's
+	 * `HttpClient`, a body read included, and the attempt is not retried. The
+	 * call returns once that request has ended.
 	 */
 	readonly paginate: <R extends Rest.PaginatingRoute>(
 		route: R,
@@ -122,11 +121,10 @@ export interface GitHubClientShape {
 	 * filtering pages that were already fetched. Confined to the configured
 	 * host exactly as {@link GitHubClientShape.paginate} is.
 	 *
-	 * **Interrupting aborts the fetch.** The fiber's `AbortSignal` reaches the
-	 * fetch, so an interrupt (an `Effect.timeout`, a cancelled caller) cancels the
-	 * in-flight HTTP request, a body read included, and the attempt is not
-	 * retried. A `fetch` option that ignores its signal still releases the caller
-	 * at once, while that request runs on.
+	 * **Interrupting aborts the request.** An interrupt (an `Effect.timeout`, a
+	 * cancelled caller) interrupts the request on the application's
+	 * `HttpClient`, a body read included, and the attempt is not retried. The
+	 * call returns once that request has ended.
 	 */
 	readonly paginateStream: <R extends Rest.PaginatingRoute>(
 		route: R,
@@ -180,16 +178,6 @@ export interface GitHubClientOptions {
 	readonly baseUrl?: string | undefined;
 	/** Appended to octokit's own user agent. */
 	readonly userAgent?: string | undefined;
-	/**
-	 * A replacement for the global `fetch`.
-	 *
-	 * @remarks
-	 * octokit's own documented hook. It is the seam a test drives the **real**
-	 * request path through — classification, header capture, retry and
-	 * pagination all exercised against canned HTTP responses instead of against
-	 * a hand-written double of this service.
-	 */
-	readonly fetch?: typeof globalThis.fetch | undefined;
 	/**
 	 * The REST api-version every request pins, sent as `x-github-api-version`.
 	 * Defaults to `"2026-03-10"`.
@@ -473,7 +461,8 @@ const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
  * @example
  * ```ts
  * import { GitHubClient } from "@effected/github";
- * import { Effect, Redacted } from "effect";
+ * import { Effect, Layer, Redacted } from "effect";
+ * import { FetchHttpClient } from "effect/http";
  *
  * const program = Effect.gen(function* () {
  *   const client = yield* GitHubClient;
@@ -484,7 +473,10 @@ const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
  *   return release.tag_name;
  * });
  *
- * const layer = GitHubClient.layerFromToken({ token: Redacted.make("ghp_example") });
+ * // The application provides the HTTP client once, at the edge.
+ * const layer = GitHubClient.layerFromToken({ token: Redacted.make("ghp_example") }).pipe(
+ *   Layer.provide(FetchHttpClient.layer),
+ * );
  * Effect.runPromise(program.pipe(Effect.provide(layer)));
  * ```
  *
@@ -499,9 +491,27 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 * only ever authenticates with a token never links the GitHub App JWT signer,
 	 * because the App-authenticated layer lives in `GitHubApp` — a different
 	 * module — rather than as a third static here.
+	 *
+	 * **Requires the application's `HttpClient`**, read once when the layer
+	 * builds; every request, page and GraphQL call goes through it. Provide a
+	 * plain client, such as `FetchHttpClient.layer`:
+	 *
+	 * - **no base URL and no credential of its own** — octokit sends absolute
+	 *   URLs and its own `authorization` header, and a client that rewrites
+	 *   either sends the token somewhere else or replaces it;
+	 * - **no retries** — this client retries by its own {@link RetryPolicy},
+	 *   driven by GitHub's rate-limit headers, so a retrying client multiplies
+	 *   the attempts.
+	 *
+	 * The client sends no trace context to GitHub and follows redirects
+	 * (dropping the credential on a hop to another origin). A client that fails
+	 * on a status (`HttpClient.filterStatusOk`) is tolerated: the refusal is read
+	 * back as the response it carried, so classification is unchanged. Tracing
+	 * and timeouts on the client are the application's own.
 	 */
-	static readonly layerFromToken = (options: GitHubClientOptions): Layer.Layer<GitHubClient> =>
-		Layer.effect(this, makeClientShape(options));
+	static readonly layerFromToken = (
+		options: GitHubClientOptions,
+	): Layer.Layer<GitHubClient, never, HttpClient.HttpClient> => Layer.effect(this, makeClientShape(options));
 
 	/**
 	 * A client authenticated from configuration, `GITHUB_TOKEN` by default.
@@ -512,10 +522,13 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 * consumer can source the token however it likes.
 	 *
 	 * Construction fails with core's `ConfigError` when no token is configured.
+	 *
+	 * Requires the application's `HttpClient`, on the same terms as
+	 * {@link GitHubClient.layerFromToken}.
 	 */
 	static readonly layerFromConfig = (
 		options: Omit<GitHubClientOptions, "token"> & { readonly name?: string | undefined } = {},
-	): Layer.Layer<GitHubClient, Config.ConfigError> =>
+	): Layer.Layer<GitHubClient, Config.ConfigError, HttpClient.HttpClient> =>
 		Layer.effect(
 			this,
 			Effect.gen(function* () {
@@ -625,7 +638,7 @@ export const resolveApiVersion = (option: string | undefined): Effect.Effect<str
  */
 export const makeClientShape = (
 	options: Omit<GitHubClientOptions, "token"> & { readonly token?: Redacted.Redacted<string> | undefined },
-): Effect.Effect<GitHubClientShape> =>
+): Effect.Effect<GitHubClientShape, never, HttpClient.HttpClient> =>
 	Effect.gen(function* () {
 		const apiVersion = yield* resolveApiVersion(options.apiVersion);
 		const transport = yield* makeTransport({
@@ -633,7 +646,7 @@ export const makeClientShape = (
 			retry: resolvePolicy(options.retry),
 			baseUrl: options.baseUrl,
 			userAgent: options.userAgent,
-			fetch: options.fetch,
+			client: yield* HttpClient.HttpClient,
 			apiVersion,
 		});
 
