@@ -22,3 +22,11 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.webhooks.outcome` | `Attr.outcome` |
 | `effected.webhooks.preset` | `Attr.preset` |
 | `effected.webhooks.verified_by` | `Attr.verifiedBy` |
+
+## Metrics
+
+The metric instruments this package declares in `src/internal/metrics.ts`.
+
+| Name | Kind | Unit | Description | File |
+| --- | --- | --- | --- | --- |
+| `effected.webhooks.verify.outcomes` | counter | `{verification}` | Webhook verifications, by outcome | `packages/webhooks/src/internal/metrics.ts` |

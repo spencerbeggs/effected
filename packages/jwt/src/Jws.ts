@@ -3,6 +3,7 @@ import type { Signature } from "effect/crypto";
 import { Jwks as CoreJwks, Jws as CoreJws, Jwt as CoreJwt } from "effect/jose";
 import { fatalUtf8 } from "./internal/bytes.js";
 import { asymmetricAlgorithms, keySetFor, makeState, toJwtError } from "./internal/jose.js";
+import { observeVerification } from "./internal/metrics.js";
 import { JwtError } from "./JwtError.js";
 import type { SigningKey, VerificationKey } from "./JwtKey.js";
 
@@ -107,7 +108,7 @@ const verify = <R = never>(
 		);
 		const payload = yield* Effect.fromResult(parseJson(verified.payload));
 		return { header: verified.protectedHeader, payload };
-	}).pipe(Effect.withSpan("effected.jwt.Jws.verify"));
+	}).pipe(Effect.withSpan("effected.jwt.Jws.verify"), observeVerification);
 
 /**
  * Sign and verify compact JWS (RFC 7515) with any asymmetric algorithm core

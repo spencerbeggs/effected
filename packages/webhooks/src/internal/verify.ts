@@ -8,6 +8,7 @@ import type { Mac } from "effect/crypto";
 import type { FreshnessOptions, WebhookRequest } from "../WebhookRequest.js";
 import type { WebhookPreset, WebhookVerificationReason } from "../WebhookVerificationError.js";
 import { WebhookVerificationError } from "../WebhookVerificationError.js";
+import { observeVerification } from "./metrics.js";
 import { Attr } from "./telemetry.js";
 
 /**
@@ -130,4 +131,5 @@ export const annotateOutcome =
 					? Effect.annotateCurrentSpan(Attr.outcome, error.reason)
 					: Effect.void,
 			),
+			observeVerification,
 		);

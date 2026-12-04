@@ -1,6 +1,8 @@
 import { Cause, Clock, Effect, Exit, Metric, Option } from "effect";
 import type { HttpClientResponse } from "effect/http";
 import { HttpClient, HttpClientError } from "effect/http";
+import type { JwtErrorReason } from "../JwtError.js";
+import { JwtError } from "../JwtError.js";
 
 /**
  * Metric instruments this package emits, and the tag keys and values each takes.
@@ -113,3 +115,68 @@ export const instrument = <E, R>(client: HttpClient.HttpClient.With<E, R>): Http
 	HttpClient.transform(client, (effect, request) =>
 		observeAttempt<HttpClientResponse.HttpClientResponse, E>(request.method, readStatus, failureResponseStatus)(effect),
 	);
+
+/** The tag key of the verification instrument. */
+const OUTCOME = "outcome";
+
+/** One verification that reached an answer, by outcome. */
+export const verifyOutcomes = Metric.counter("effected.jwt.verify.outcomes", {
+	description: "JWS and JWT verifications, by outcome",
+	attributes: { unit: "{verification}" },
+	incremental: true,
+});
+
+/**
+ * How a verification ended: `valid`, a small closed set the typed reasons fold into, or `other` for a failure that is
+ * none of them.
+ */
+export type VerifyOutcome =
+	| "valid"
+	| "malformed"
+	| "unsupported_algorithm"
+	| "invalid_signature"
+	| "key_unavailable"
+	| "expired"
+	| "not_yet_valid"
+	| "invalid_claims"
+	| "other";
+
+/**
+ * The outcome each {@link JwtErrorReason} counts under. A `Record` over the reason union, so a new reason is a type
+ * error here until it is placed. Never an issuer, audience, key id or any other token-supplied value.
+ */
+const OUTCOMES: Readonly<Record<JwtErrorReason, VerifyOutcome>> = {
+	malformed: "malformed",
+	unsupportedAlgorithm: "unsupported_algorithm",
+	algorithmMismatch: "unsupported_algorithm",
+	badSignature: "invalid_signature",
+	unknownKid: "key_unavailable",
+	key: "key_unavailable",
+	jwksFetch: "key_unavailable",
+	expired: "expired",
+	notYetValid: "not_yet_valid",
+	wrongIssuer: "invalid_claims",
+	wrongAudience: "invalid_claims",
+	claims: "invalid_claims",
+};
+
+/**
+ * Counts one verification by its outcome.
+ *
+ * @remarks
+ * A success is `valid`, a typed `JwtError` folds through its reason, and a defect or any other failure is `other`. An
+ * interrupted verification has no outcome and is not counted. `Effect.onExit` runs the handler uninterruptibly and the
+ * update is `Effect<void>`, so recording cannot fail, delay an interrupt, or change the error and requirement types.
+ */
+export const observeVerification = <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+	Effect.onExit(self, (exit) => {
+		const outcome: Option.Option<VerifyOutcome> = Exit.isSuccess(exit)
+			? Option.some("valid")
+			: Option.match(Cause.findErrorOption(exit.cause), {
+					onSome: (error) => Option.some(error instanceof JwtError ? OUTCOMES[error.reason] : "other"),
+					onNone: () => (Exit.hasInterrupts(exit) ? Option.none() : Option.some("other")),
+				});
+		return Option.isNone(outcome)
+			? Effect.void
+			: Metric.update(Metric.withAttributes(verifyOutcomes, { [OUTCOME]: outcome.value }), 1);
+	});
