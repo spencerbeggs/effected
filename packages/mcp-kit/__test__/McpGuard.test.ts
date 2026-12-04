@@ -276,6 +276,46 @@ describe("McpGuard.run with a host double", () => {
 		await stop(fibers);
 	});
 
+	it("beforeExit runs before a guard exit, and exit(1) waits for it", async () => {
+		const { host, exits, fire } = fakeHost();
+		const { runMain, fibers } = forkingRunMain();
+		const order: Array<string> = [];
+		let flushed: () => void = () => undefined;
+		await McpGuard.run({
+			label: "srv",
+			host,
+			load: async () => ({
+				layer: Layer.empty,
+				runMain,
+				beforeExit: () => {
+					order.push("flush");
+					return new Promise<void>((resolve) => {
+						flushed = resolve;
+					});
+				},
+			}),
+		});
+		await settle();
+		fire("uncaughtException", new Error("boom"));
+		await settle();
+		assert.deepStrictEqual(order, ["flush"]);
+		assert.deepStrictEqual(exits, [], "no exit while the flush is pending");
+		flushed();
+		await settle();
+		assert.deepStrictEqual(exits, [1]);
+		await stop(fibers);
+	});
+
+	it("without beforeExit a guard exit is immediate (control)", async () => {
+		const { host, exits, fire } = fakeHost();
+		const { runMain, fibers } = forkingRunMain();
+		await McpGuard.run({ label: "srv", host, load: async () => ({ layer: Layer.empty, runMain }) });
+		await settle();
+		fire("uncaughtException", new Error("boom"));
+		assert.deepStrictEqual(exits, [1]);
+		await stop(fibers);
+	});
+
 	it("uses the server's formatter once loaded, and falls back if it throws", async () => {
 		const { host, stderr, fire } = fakeHost();
 		const { runMain, fibers } = forkingRunMain();

@@ -62,7 +62,9 @@ types. `McpToolkit` also carries `unionTool`, `unionHandler` and `provideLifetim
 be listening before `effect` or the server graph evaluates. `McpGuard.run`
 is `ProcessGuard.run` (listeners, policy, `startup failed`, `injectCrash`,
 formatter) with an MCP launch in its `load`: it hands the loaded `format`
-to `guard.useFormat` and `guard.markConnected` to `McpStdio.launch`'s
+to `guard.useFormat`, the loaded `beforeExit` (a telemetry flush the guard
+awaits, bounded by 2 seconds, before a guard exit) to
+`guard.useBeforeExit`, and `guard.markConnected` to `McpStdio.launch`'s
 `onReady`. Behaviour belongs in the engine, not here. The server half
 lives in `src/internal/guardLaunch.ts` behind a dynamic `import()`;
 `entrypoints.test.ts` pins the graph (and walks the installed
