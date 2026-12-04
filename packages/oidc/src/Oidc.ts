@@ -5,6 +5,22 @@ import type { Signature } from "effect/crypto";
 import { Attr } from "./internal/telemetry.js";
 
 /**
+ * The issuer as a span attribute: userinfo, query and fragment removed.
+ *
+ * @remarks
+ * Local, because this package depends on no URL redaction helper. A value `URL` cannot parse is not recorded.
+ */
+const redactIssuer = (raw: string): string => {
+	if (!URL.canParse(raw)) return "(unparsable)";
+	const url = new URL(raw);
+	url.username = "";
+	url.password = "";
+	url.search = "";
+	url.hash = "";
+	return url.href;
+};
+
+/**
  * Options for {@link (Oidc:class).verify}.
  *
  * @typeParam S - The schema the verified payload is decoded with.
@@ -50,7 +66,10 @@ const verify = Effect.fn("effected.oidc.Oidc.verify")(function* <S extends Schem
 	options: OidcVerifyOptions<S>,
 ) {
 	const expected = audiences(options.audience);
-	yield* Effect.annotateCurrentSpan({ [Attr.issuer]: options.issuer, [Attr.audience]: expected.join(" ") });
+	yield* Effect.annotateCurrentSpan({
+		[Attr.issuer]: redactIssuer(options.issuer),
+		[Attr.audience]: expected.join(" "),
+	});
 	// An empty audience, or an empty string among several, would accept a
 	// token minted for no particular relying party; refused before the token
 	// is even split, so no key is ever fetched for it.
