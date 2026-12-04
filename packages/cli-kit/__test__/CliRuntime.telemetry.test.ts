@@ -17,6 +17,7 @@ import {
 	Tracer,
 } from "effect";
 import type { CliEnvOptions } from "../src/CliEnv.js";
+import { CliExit } from "../src/CliExit.js";
 import { CliRuntime } from "../src/CliRuntime.js";
 import { inertTerminal } from "./helpers/inertTerminal.js";
 
@@ -154,6 +155,21 @@ describe("CliRuntime.main telemetry", () => {
 				assert.strictEqual(Runtime.getErrorReported(Cause.squash(traced.exit.cause)), false, "reported once");
 			}
 			assert.deepStrictEqual(telemetry.spans, [{ name: "app.fail", sampled: true, failed: true }]);
+			assert.deepStrictEqual(telemetry.flushes, [1]);
+		}),
+	);
+
+	it.effect("a program that exits through CliExit with a non-zero code releases the layer and keeps its code", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			const { double, err } = capturing();
+			const exit = yield* CliRuntime.main(CliExit.set(3).pipe(Effect.withSpan("app.findings")), {
+				platform: Layer.empty,
+				telemetry: telemetry.layer,
+			}).pipe(Effect.exit, Effect.provideService(Console.Console, double));
+			assert.strictEqual(codeOf(exit), 3);
+			assert.deepStrictEqual(err, []);
+			assert.deepStrictEqual(telemetry.spans, [{ name: "app.findings", sampled: true, failed: false }]);
 			assert.deepStrictEqual(telemetry.flushes, [1]);
 		}),
 	);

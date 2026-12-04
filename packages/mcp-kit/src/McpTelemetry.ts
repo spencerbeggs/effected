@@ -1,7 +1,7 @@
 import { Effect, Layer, ManagedRuntime, References } from "effect";
 
 const SECOND_SERVER =
-	"McpTelemetry: this helper's layer was built a second time. One helper serves one server: call McpTelemetry.make once per server.";
+	"McpTelemetry: this helper's layer was built again after its first build, which is open, released or failed. One helper serves one server and builds once: call McpTelemetry.make once per server, and again after a failed build.";
 
 /**
  * Options for {@link McpTelemetry.make}.
@@ -28,8 +28,8 @@ export interface McpTelemetryOptions<ROut, E> {
  * A server under `McpGuard.run` ends one of two ways. A normal shutdown (stdin closed, or a signal) closes the
  * server's scope, which releases a telemetry layer in it and drains its exporter. A guard exit (a crash the policy
  * exits on, or a startup failure after `load` has resolved) runs no finalizer: the guard calls
- * `McpGuardedServer.beforeExit`, a plain `() => Promise<void>`, and exits. Both must reach the same exporter, because a second build is a second exporter
- * whose flush drains nothing the server's spans went to.
+ * `McpGuardedServer.beforeExit`, a plain `() => Promise<void>`, and exits. Both must reach the same exporter, because a
+ * second build is a second exporter whose flush drains nothing the server's spans went to.
  *
  * {@link McpTelemetry.make} builds the layer once, on the first build of {@link McpTelemetry.layer}, and hands both
  * outputs that one build:
@@ -41,13 +41,15 @@ export interface McpTelemetryOptions<ROut, E> {
  * Nothing it runs writes to stdout, the JSON-RPC wire. The telemetry layer is built outside the server's launch, so
  * the logs an exporter writes while it builds, exports, flushes or shuts down would otherwise reach the default
  * logger without `References.LogToStderr` and land on stdout. The helper provides `LogToStderr` to the layer's
- * build, to `flush`, and to its own reports. A logger the layer installs itself must write to stderr too:
- * `Logger.consoleJson`, `Logger.consoleLogFmt` and `Logger.consoleStructured` write through `console.log` whatever
- * `LogToStderr` says.
+ * build, to `flush`, and to its own reports. {@link McpTelemetry.layer} also provides `LogToStderr` to every layer
+ * composed over it. A logger the layer installs itself must write to stderr too: `Logger.consoleJson`,
+ * `Logger.consoleLogFmt` and `Logger.consoleStructured` write through `console.log` whatever `LogToStderr` says.
  *
  * One helper serves one server: bind the result to a `const` once, at module level. A second build of
  * {@link McpTelemetry.layer}, while the first is open (in a second memo map, as `Layer.fresh` or a second harness
- * makes) or after it was released, dies with a defect that says to call {@link McpTelemetry.make} once per server.
+ * makes), after it was released, or after it failed, dies with a defect that says to call {@link McpTelemetry.make}
+ * once per server. A failed build is not retried and its runtime is not disposed, which is harmless at process scope:
+ * the process is ending.
  *
  * @example
  * ```ts
@@ -102,6 +104,9 @@ export class McpTelemetry<ROut, E> {
 	 * - Calls made while a flush is running share that flush; a call after it settles flushes again.
 	 * - It never releases the telemetry layer: the server keeps serving while the guard waits, and the process is
 	 *   about to exit.
+	 * - A guard exit while a normal shutdown is releasing the layer does not wait for that release: the release has
+	 *   begun, so this resolves at once and the guard exits, well inside its 2-second bound, and the release's drain
+	 *   may be cut short.
 	 */
 	readonly beforeExit: () => Promise<void>;
 

@@ -295,6 +295,18 @@ describe("McpTelemetry", () => {
 		),
 	);
 
+	it.effect("a build retried after a failed first build dies, saying the first build failed", () =>
+		Effect.gen(function* () {
+			const { state, layer } = makeDouble({ failBuild: true });
+			const telemetry = McpTelemetry.make({ layer, flush: flushExporter });
+			assert.isTrue(Exit.isFailure(yield* Effect.exit(withServerLayer(telemetry.layer, Effect.void))));
+			const retry = yield* Effect.exit(withServerLayer(telemetry.layer, Effect.void));
+			assertDiesNamingMake(retry);
+			if (Exit.isFailure(retry)) assert.include(String(Cause.squash(retry.cause)), "failed");
+			assert.strictEqual(state.builds, 1);
+		}),
+	);
+
 	it.effect("two concurrent beforeExit calls share one flush; a later call flushes again", () =>
 		Effect.gen(function* () {
 			const { layer } = makeDouble();

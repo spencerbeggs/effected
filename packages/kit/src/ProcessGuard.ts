@@ -116,8 +116,13 @@ export interface ProcessGuardControl {
 	 *   as one line (`beforeExit failed: …` or
 	 *   `beforeExit timed out after 2 seconds`, after the label), never on
 	 *   stdout.
-	 * - A second crash while `next` is pending exits at once, so does a
-	 *   crash `next` raises itself: `next` runs at most once.
+	 * - The server keeps serving until `next` settles: the guard only waits.
+	 *   A second crash while `next` is pending ends the flush and exits at
+	 *   once, so does a crash `next` raises itself: `next` runs at most once.
+	 * - The guard listens for no signal. A signal arriving while `next` is
+	 *   pending goes to whatever else handles it (the platform runner's
+	 *   teardown, which closes the server's scope), and the process may end
+	 *   that way before `next` settles.
 	 * - Callable at any time, during `load` or after it has resolved. The
 	 *   last call wins: a second `useBeforeExit` replaces the first. One made
 	 *   while `next` is already running does not restart it.

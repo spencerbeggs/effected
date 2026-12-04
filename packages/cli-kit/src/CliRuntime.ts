@@ -314,10 +314,10 @@ export interface MainOptions<RP, EP> extends ReportFailuresOptions {
 	 *
 	 * The layer is built once per run, before the program and the environment services, over `platform`: what it needs
 	 * (an exporter's `HttpClient`, say) the platform must provide, and the types say so when it does not. That build
-	 * shares the platform's one build with the program and the logger: `platform` is not built a second time. It is released when the program has finished and its failure, if any, has
-	 * been reported, and before `main`'s effect completes, so the exporter's shutdown (its final flush) runs before the
-	 * runtime tears the process down, and every span the program opened, a failing one included, has ended by then.
-	 * The platform is released after it.
+	 * shares the platform's one build with the program and the logger: `platform` is not built a second time. It is
+	 * released when the program has finished and its failure, if any, has been reported, and before `main`'s effect
+	 * completes, so the exporter's shutdown (its final flush) runs before the runtime tears the process down, and every
+	 * span the program opened, a failing one included, has ended by then. The platform is released after it.
 	 *
 	 * It sits inside the logger: a telemetry layer that adds a logger must merge with the CLI's own
 	 * (`Logger.layer(loggers, { mergeWithExisting: true })`), or it replaces it. The program and the failure report
