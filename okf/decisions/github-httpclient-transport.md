@@ -22,10 +22,10 @@ sources:
     resource: ../../packages/github/__test__/fixtures.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-04T23:10:15Z
 x-okfit-integrity:
   generated:
-    body: 151310851cc0648d
+    body: d6899d25f5a9291e
 ---
 
 # @effected/github sends every request through the application's HttpClient
@@ -93,6 +93,15 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
   no credential and no retries of its own, since the package retries by
   its own rate-limit-aware policy. Trace propagation and status filtering
   are neutralised; the rest is documented, not enforceable.
+- **`http.duration` means more here.** Because the body is read inside the
+  counted region, `effected.github.http.duration` runs from sending the
+  request until its whole body is read, and an attempt cancelled mid-body
+  counts as `cancelled`. The other four packages time an attempt only until
+  its response headers arrive, so a cancel during their body read is
+  already counted by its status class. They also differ on failures: here
+  only a status error counts by its status, and any other failure carrying
+  a response counts as `error`; the other four count any failure that
+  carries a response by that response's status.[^http-ts]
 - Each attempt also emits core's HTTP client span under the package's own
   span.
 - A transport failure's message is fixed text, not the platform's cause

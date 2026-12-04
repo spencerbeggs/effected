@@ -68,8 +68,8 @@ Each carrier that starts a process takes your telemetry layer in one place:
 - Give the GitHub packages a plain `HttpClient` such as `FetchHttpClient.layer`. They retry by their own policy, so
   a retrying client multiplies the attempts and skews the retry metrics.
 - Keep trace-context headers off third-party hosts. While a tracer is live, core's `HttpClient` sends `traceparent`
-  and `b3` on every request, so set `HttpClient.TracerPropagationEnabled` to `false` for those clients. The kit's GitHub
-  and S3 clients already send none. [Reading](references/reading.md) shows how.
+  and `b3` on every request, so set `HttpClient.TracerPropagationEnabled` to `false` for those clients. The kit's own
+  HTTP clients already send none. [Reading](references/reading.md) shows how.
 - In an MCP server, keep `beforeExit` to a flush. The server keeps serving while it runs.
 - In an action, a telemetry layer that fails to release does not fail the run. The step prints one `::warning::`
   and keeps its exit code.

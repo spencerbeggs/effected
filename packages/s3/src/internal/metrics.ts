@@ -25,9 +25,9 @@ export const httpRequests = Metric.counter("effected.s3.http.requests", {
 	incremental: true,
 });
 
-/** The duration of one request attempt, by method. */
+/** The duration of one request attempt, by method: from sending it until its response headers arrive. */
 export const httpDuration = Metric.histogram("effected.s3.http.duration", {
-	description: "Duration of one outbound HTTP request attempt",
+	description: "Duration of one outbound HTTP request attempt, until its response headers arrive",
 	attributes: { unit: "s" },
 	boundaries: DURATION_BOUNDARIES,
 });
@@ -104,7 +104,11 @@ export const observeAttempt =
 /** The status of a response. */
 const readStatus = (response: HttpClientResponse.HttpClientResponse): AttemptStatus => response.status;
 
-/** The status of the response a client failure carries, as from a status-filtered client, else `"no-response"`. */
+/**
+ * The status of the response any client failure carries, as from a status-filtered client, else `"no-response"`. A
+ * body read is not part of the attempt, so an attempt cancelled while the caller reads the body is already counted by
+ * its status class.
+ */
 const failureResponseStatus = (error: unknown): AttemptStatus =>
 	HttpClientError.isHttpClientError(error) && error.response !== undefined ? error.response.status : "no-response";
 

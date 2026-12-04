@@ -25,9 +25,9 @@ export const httpRequests = Metric.counter("effected.github.http.requests", {
 	incremental: true,
 });
 
-/** The duration of one request attempt, by method. */
+/** The duration of one request attempt, by method: from sending it until its whole body has been read. */
 export const httpDuration = Metric.histogram("effected.github.http.duration", {
-	description: "Duration of one outbound HTTP request attempt",
+	description: "Duration of one outbound HTTP request attempt, including reading its body",
 	attributes: { unit: "s" },
 	boundaries: DURATION_BOUNDARIES,
 });
@@ -109,7 +109,8 @@ export const observeAttempt =
 
 /**
  * The status of the response a status-filtered client refused, else `"no-response"`: a body that failed to read is
- * no complete response, whatever its status line said.
+ * no complete response, whatever its status line said. Only a status error counts by its status; any other failure
+ * carrying a response counts as `error`.
  */
 const failureResponseStatus = (error: unknown): AttemptStatus =>
 	HttpClientError.isHttpClientError(error) && error.reason._tag === "StatusCodeError" && error.response !== undefined

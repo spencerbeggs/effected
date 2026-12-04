@@ -43,5 +43,5 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 
 | Name | Kind | Unit | Description | File |
 | --- | --- | --- | --- | --- |
-| `effected.npm.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt | `packages/npm/src/internal/metrics.ts` |
+| `effected.npm.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt, until its response headers arrive | `packages/npm/src/internal/metrics.ts` |
 | `effected.npm.http.requests` | counter | `{request}` | Outbound HTTP request attempts, by method and status class | `packages/npm/src/internal/metrics.ts` |

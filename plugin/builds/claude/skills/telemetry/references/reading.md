@@ -30,7 +30,7 @@ a release that renames one says so.
 ## Levels and the trace's detail
 
 - A public boundary span is at core's default level, `Info`.
-- A phase, a plugin call and other detail spans declare `level: "Debug"`. The span index lists each span's level.
+- A phase and other detail spans declare `level: "Debug"`. The span index lists each span's level.
 - `Tracer.MinimumTraceLevel` defaults to `All`, so every span is sampled.
 - Raise it to `Info` to drop the `Debug` spans from the export.
 - A span below the level is still created. It and its children are unsampled, and the exporter leaves them out.
@@ -48,8 +48,10 @@ Sample at the collector, or with `Otlp.layerFromConfig`'s sampler variables. Nev
 
 ## HTTP client spans
 
-The packages that send HTTP through your `HttpClient` (`@effected/github`, `@effected/npm`, `@effected/s3`,
-`@effected/runtimes` and `@effected/jwt`) also produce core's own HTTP client span, under the kit's span. Core's
+The packages that send HTTP through your `HttpClient` (`@effected/github`, `@effected/github-actions`, `@effected/npm`,
+`@effected/s3`, `@effected/runtimes` and `@effected/jwt`) also produce core's own HTTP client span, under the kit's
+span. For `@effected/github-actions` (its cache and artifact backends, tool downloads and the OIDC token request) that
+span is all there is: those requests are in no metric family. Core's
 `HttpClient.SpanNameGenerator` names it. By default the name is the request method alone, such as `GET`. Turn those
 spans off with core's `HttpClient.TracerDisabledWhen`, a predicate over the request:
 
@@ -62,9 +64,10 @@ const NoHttpSpans = Layer.succeed(HttpClient.TracerDisabledWhen, () => true)
 
 Merge `NoHttpSpans` into the telemetry layer you hand the carrier.
 
-While a tracer is live, core's `HttpClient` also sends `traceparent` and `b3` headers on every request. The kit's GitHub
-and S3 clients send none. Core's `HttpClient.TracerPropagationEnabled` turns it off. Merge this layer into the telemetry
-layer to send none to any host:
+While a tracer is live, core's `HttpClient` also sends `traceparent` and `b3` headers on every request. None of the
+kit's clients sends them: each of the packages above turns propagation off for its own requests. Your own requests
+still send them. Core's `HttpClient.TracerPropagationEnabled` turns it off. Merge this layer into the telemetry layer
+to send none to any host:
 
 ```ts
 import { Layer } from "effect"
@@ -93,13 +96,24 @@ Not every package carries every instrument of its family: the span index lists e
 way:
 
 - `http.request.method` is the uppercase method, or `_OTHER` for a method outside the standard set.
-- `status_class` is `2xx`, `3xx`, `4xx`, `5xx`, `error` (no complete response) or `cancelled` (the attempt was
-  interrupted).
+- `status_class` is `2xx`, `3xx`, `4xx`, `5xx`, `error` (no complete response, or a status outside 200 to 599) or
+  `cancelled` (the attempt was interrupted).
 - `exit_class` is `zero`, `nonzero`, `signal` or `cancelled`.
-- `hit` is `true` only for a live entry. An absent key and an expired one are both `false`.
+- `hit` is `true` or `false`, and `true` only for a live entry. An absent key and an expired one are both `false`.
+- `outcome` on `effected.jwt.verify.outcomes` is `valid`, `malformed`, `unsupported_algorithm`, `bad_signature`,
+  `unknown_key`, `key_unavailable`, `expired`, `not_yet_valid`, `invalid_claims` or `other`.
+- `outcome` on `effected.webhooks.verify.outcomes` is `valid`, `missing_signature`, `malformed`, `bad_signature`,
+  `stale_timestamp` or `other`. The `effected.webhooks.outcome` span attribute takes the same values, `other` aside.
+- `outcome` on `effected.engine.build.duration` is `ok`, `failed` or `cancelled`.
+- `severity` on `effected.engine.build.issues` is `error`, `warning` or `suppressed`.
 - Every tag value comes from a small closed set. No tag carries a URL, a path, a command or an identifier.
 - The unit rides a `unit` attribute, such as `s` or `{request}`, where core's OTLP exporter reads it. No unit is in a
   metric's name.
+
+`http.duration` does not time the same span of work everywhere. In `npm`, `s3`, `runtimes` and `jwt` it runs until the
+response headers arrive, so a cancel while the body is read is already counted by its status class. In `github` it
+includes reading the body, and a cancel mid-body counts as `cancelled`. A failure that carries a response counts by
+that response's status in the four; in `github`, only a status error does, and any other failure counts as `error`.
 
 The metrics reach your collector only when your telemetry layer exports metrics: `OTEL_METRICS_EXPORTER=otlp` with
 `Otlp.layerFromConfig`.

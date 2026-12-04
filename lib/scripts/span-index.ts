@@ -26,11 +26,11 @@
  * backend multiplies cardinality by every key, so a namespaced key would add length and no information. The scanner
  * polices metric names instead, and never reads `Metric.withAttributes` or a constructor's `attributes` as span keys.
  *
- * Known blind spots, none of which the scanner reports: `Layer.withSpan` and `Stream.withSpan` attributes, `span.attribute(...)`
- * on a span value, a named-import `annotateCurrentSpan` or an aliased `Effect`, a generic call such as
- * `Effect.annotateCurrentSpan<X>(`, and a local `Attr` that shadows the registry. For metrics, an instrument declared
- * through an alias is not indexed: `import * as M from "effect/Metric"`, a named `counter` import, or a destructured
- * `const { counter } = Metric`.
+ * Known blind spots, none of which the scanner reports: `Layer.withSpan` and `Stream.withSpan` attributes,
+ * `span.attribute(...)` on a span value, a named-import `annotateCurrentSpan` or an aliased `Effect`, a generic call
+ * such as `Effect.annotateCurrentSpan<X>(`, and a local `Attr` that shadows the registry. For metrics, an instrument
+ * declared through an alias is not indexed: `import * as M from "effect/Metric"`, a named `counter` import, or a
+ * destructured `const { counter } = Metric`. Review covers them.
  *
  * - `generate` writes the index files and removes stale ones.
  * - `check` exits 1 on any naming or attribute violation or when a regeneration differs from the committed files.

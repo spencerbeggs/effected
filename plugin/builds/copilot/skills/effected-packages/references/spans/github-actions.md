@@ -46,7 +46,7 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.github_actions.artifact_id` | `Attr.artifactId` |
 | `effected.github_actions.artifact_name` | `Attr.artifactName` |
 | `effected.github_actions.audience` | `Attr.audience` |
-| `effected.github_actions.cache_key` | `Attr.cacheKey` |
+| `effected.github_actions.cache_key_length` | `Attr.cacheKeyLength` |
 | `effected.github_actions.check_document_outcome` | `Attr.checkDocumentOutcome` |
 | `effected.github_actions.package_manager_name` | `Attr.packageManagerName` |
 | `effected.github_actions.package_manager_version` | `Attr.packageManagerVersion` |

@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:55:49Z
+  at: 2026-12-04T23:10:15Z
 x-okfit-integrity:
   generated:
-    body: d27d74bb2c5956cd
+    body: 17bf6afb5f9f8de6
 ---
 
 # Observability standards
@@ -76,6 +76,10 @@ exporter. The carriers take the application's layer:
   layer's scope itself and closes it after the failure report, with the
   run's real exit; a release that fails prints one `::warning::` and leaves
   the exit code unchanged.
+
+When the application's layer fails to release, no carrier changes the exit
+code: `cli-kit` and `mcp-kit` log the failure at `Debug` on stderr, and the
+action prints one `::warning::`.
 
 ## Dependency rule
 
@@ -130,7 +134,7 @@ exporter. The carriers take the application's layer:
   `CurrentTraceLevel` default.[^effect-tracer] A public member stays at
   `Info` even when it is always called nested, so a direct caller's span is
   never hidden.[^owner-ruling]
-- A phase, plugin or other detail span declares `level: "Debug"`. Both
+- A phase or other detail span declares `level: "Debug"`. Both
   `Effect.fn(name, options)` and `Effect.withSpan(name, options)` accept it
   through their span options.[^effect-effect][^effect-tracer] Seven do
   today, among them `effected.jwt.JwksResolver.fetch` and
@@ -151,7 +155,9 @@ Gets a span:
   fall-through.
 - Each phase of an IO-bearing operation that can hold a meaningful share of
   its time, at `Debug`.
-- Each plugin call, at `Debug`, with the plugin name as an attribute.
+- Loading plugins: one span around the whole set
+  (`effected.bundler.plugins.loadPlugins`), at the default level because
+  `loadPlugins` is public, with no span per plugin.
 
 Never gets a span:
 
@@ -171,6 +177,12 @@ HTTP client span for each attempt, named by `HttpClient.SpanNameGenerator`
 core's, not the kit's: they sit outside the 20-span budget and the
 `effected.` naming, and the application turns them off with core's
 `HttpClient.TracerDisabledWhen`.[^effect-http-client][^owner-ruling]
+
+None of those packages sends trace context. Each turns core's
+`HttpClient.TracerPropagationEnabled` off on every request it sends, so no
+`traceparent` or `b3` header carries the process's trace and span ids to a
+third-party host. The client span is still recorded
+locally.[^effect-http-client]
 
 Define a traced operation with `Effect.fn("effected.<segment>.<Module>.<operation>")(function* () { ... })`
 rather than a function returning an anonymous `Effect.gen`, which loses
@@ -234,12 +246,24 @@ rare and low-level, not a default performance optimization.
     response, or a status outside 200 to 599) and `cancelled` (the attempt
     was interrupted, a timeout included);
   - `exit_class`: `zero`, `nonzero`, `signal`, `cancelled`.
+- `http.duration` does not mean the same in every package. In `npm`, `s3`,
+  `runtimes` and `jwt` it runs from sending an attempt until its response
+  headers arrive, so a cancel while the caller reads the body is already
+  counted by status class. In `github` the body is read inside the counted
+  region, so the duration includes it and a cancel mid-body is
+  `cancelled`. The failure rule differs too: `github` counts a failure by
+  its status only for a status error, and the other four count any failure
+  that carries a response by that response's status. See
+  [the github transport decision](../decisions/github-httpclient-transport.md).
 - Never tag a URL, route, path, key, owner, token or status code number.
 - Histograms declare explicit boundaries. Record through an exit handler,
-  so recording cannot fail, delay an interrupt or change the operation's
-  types.[^effect-metric]
+  or a plain update that cannot fail, so recording cannot fail, delay an
+  interrupt or change the operation's types. The two cache sites record
+  inline.[^effect-metric]
 - Not instrumented, by choice: `oidc`, `shell`, `glob`, `bundler`,
-  `runtimes`' cache, and cache entry gauges. Format parsers carry no metric
+  `runtimes`' cache, `github-actions`' direct HTTP (the cache and artifact
+  backends, tool downloads and the OIDC token request, which emit only
+  core's HTTP client span), and cache entry gauges. Format parsers carry no metric
   family.[^owner-ruling] Some subprocess paths are uncounted too: see
   [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md).
 - A metric belongs at a boundary someone can act on, never on every

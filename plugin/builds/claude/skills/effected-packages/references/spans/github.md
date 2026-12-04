@@ -202,6 +202,6 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 
 | Name | Kind | Unit | Description | File |
 | --- | --- | --- | --- | --- |
-| `effected.github.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt | `packages/github/src/internal/metrics.ts` |
+| `effected.github.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt, including reading its body | `packages/github/src/internal/metrics.ts` |
 | `effected.github.http.requests` | counter | `{request}` | Outbound HTTP request attempts, by method and status class | `packages/github/src/internal/metrics.ts` |
 | `effected.github.http.retries` | counter | `{retry}` | Outbound HTTP request retries the client performs, by method | `packages/github/src/internal/metrics.ts` |
