@@ -1,10 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Metric, Redacted, Schema } from "effect";
+import { Deferred, Duration, Effect, Fiber, Metric, Redacted, Schema } from "effect";
+import { TestClock } from "effect/testing";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GraphQLDocument } from "../src/GraphQL.js";
+import { methodTag, routeMethod, statusClass } from "../src/internal/metrics.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import type { Reply } from "./fixtures.js";
-import { linkNext, scriptedFetch } from "./fixtures.js";
+import { hangingFetch, linkNext, scriptedFetch } from "./fixtures.js";
 
 /**
  * The outbound HTTP instruments, driven through the real octokit transport.
@@ -21,6 +23,14 @@ const series = (id: string) =>
 	Effect.map(Metric.snapshot, (all) =>
 		all.filter((entry) => entry.id === id).map((entry) => ({ attributes: entry.attributes, state: entry.state })),
 	);
+
+/** The state of one histogram series, failing the test when there is none. */
+const histogram = (id: string) =>
+	Effect.map(Metric.snapshot, (all) => {
+		const entry = all.find((candidate) => candidate.id === id);
+		if (entry === undefined || entry.type !== "Histogram") return assert.fail(`no histogram ${id}`);
+		return entry.state;
+	});
 
 const requests = (method: string, statusClass: string, count: number) => ({
 	attributes: { unit: "{request}", "http.request.method": method, status_class: statusClass },
@@ -59,7 +69,7 @@ describe("GitHubClient outbound HTTP metrics", () => {
 				assert.deepStrictEqual(yield* series("effected.github.http.requests"), [requests("GET", "2xx", 1)]);
 				const [duration] = yield* series("effected.github.http.duration");
 				assert.deepStrictEqual(duration?.attributes, { unit: "s", "http.request.method": "GET" });
-				assert.strictEqual((duration?.state as { count: number } | undefined)?.count, 1);
+				assert.strictEqual((yield* histogram("effected.github.http.duration")).count, 1);
 				assert.deepStrictEqual(yield* series("effected.github.http.retries"), []);
 			}),
 		),
@@ -146,4 +156,64 @@ describe("GitHubClient outbound HTTP metrics", () => {
 			}),
 		),
 	);
+
+	it.effect("counts an attempt a timeout interrupts as cancelled, with its elapsed duration", () =>
+		isolated(
+			Effect.gen(function* () {
+				const hanging = hangingFetch("request");
+				const fiber = yield* Effect.forkChild(
+					Effect.exit(
+						withClient(hanging.fetch, (client) =>
+							client.request("GET /repos/{owner}/{repo}", REPO).pipe(Effect.timeout("2 seconds")),
+						),
+					),
+				);
+				yield* Deferred.await(hanging.started);
+				yield* TestClock.adjust("2 seconds");
+				const exit = yield* Fiber.join(fiber);
+				assert.strictEqual(exit._tag, "Failure", "the timeout still fails the request");
+				assert.deepStrictEqual(yield* series("effected.github.http.requests"), [requests("GET", "cancelled", 1)]);
+				const state = yield* histogram("effected.github.http.duration");
+				assert.strictEqual(state.count, 1);
+				assert.strictEqual(state.sum, 2);
+			}),
+		),
+	);
+});
+
+describe("github metric tag values", () => {
+	it("classes a final status by its hundreds and anything outside 200 to 599 as error", () => {
+		assert.deepStrictEqual([199, 200, 299, 300, 399, 400, 499, 500, 599, 600, 204.5, Number.NaN].map(statusClass), [
+			"error",
+			"2xx",
+			"2xx",
+			"3xx",
+			"3xx",
+			"4xx",
+			"4xx",
+			"5xx",
+			"5xx",
+			"error",
+			"error",
+			"error",
+		]);
+	});
+
+	it("tags a known method uppercase and any other as _OTHER", () => {
+		assert.deepStrictEqual(
+			["GET", "get", "Post", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT", "PURGE", ""].map(
+				methodTag,
+			),
+			["GET", "GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "_OTHER", "_OTHER", "_OTHER", "_OTHER"],
+		);
+	});
+
+	it("reads a route's method through the closed set, a bare path as GET", () => {
+		assert.deepStrictEqual(
+			["GET /repos/{owner}/{repo}", "post /graphql", "PURGE /x", "/repos/{owner}/{repo}", "DELETE\t/x"].map(
+				routeMethod,
+			),
+			["GET", "POST", "_OTHER", "GET", "DELETE"],
+		);
+	});
 });
