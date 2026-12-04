@@ -233,6 +233,23 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify span attributes", (it) =>
 			}),
 		),
 	);
+
+	it.effect("records an issuer with no host, such as an opaque path holding a credential, as unparsable", () =>
+		withIssuer((issuer) =>
+			Effect.gen(function* () {
+				const token = yield* issuer.sign({ ...ID_TOKEN });
+				const spans = yield* spanAttributes(
+					Effect.exit(
+						Oidc.verify(token, { issuer: "x:u:tok@h/p", audience: "client-1", claims: IdTokenClaims }).pipe(
+							Effect.provide(issuer.resolverLayer),
+						),
+					),
+				);
+				const verify = spans.find((span) => span.name === "effected.oidc.Oidc.verify");
+				assert.strictEqual(verify?.attributes.get(Attr.issuer), "(unparsable)");
+			}),
+		),
+	);
 });
 
 layer(CryptoLive, { buildPerTest: true })("Oidc.decodeUnverified", (it) => {

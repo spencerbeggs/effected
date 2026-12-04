@@ -8,11 +8,14 @@ import { Attr } from "./internal/telemetry.js";
  * The issuer as a span attribute: userinfo, query and fragment removed.
  *
  * @remarks
- * Local, because this package depends on no URL redaction helper. A value `URL` cannot parse is not recorded.
+ * Local, because this package depends on no URL redaction helper. A value `URL` cannot parse, or one with no host,
+ * is not recorded.
  */
 const redactIssuer = (raw: string): string => {
 	if (!URL.canParse(raw)) return "(unparsable)";
 	const url = new URL(raw);
+	// An opaque path (`x:u:tok@h/p`) parses with no host and keeps the whole value as its path, credential included.
+	if (url.host === "") return "(unparsable)";
 	url.username = "";
 	url.password = "";
 	url.search = "";
