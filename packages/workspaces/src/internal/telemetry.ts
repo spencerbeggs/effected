@@ -7,8 +7,8 @@
  */
 export const Attr = {
 	catalogCount: "effected.workspaces.catalog_count",
-	filesCount: "effected.workspaces.files_count",
-	packagesCount: "effected.workspaces.packages_count",
+	fileCount: "effected.workspaces.file_count",
+	packageCount: "effected.workspaces.package_count",
 	releaseAgeMinutes: "effected.workspaces.release_age_minutes",
 	rootMarker: "effected.workspaces.root_marker",
 } as const;

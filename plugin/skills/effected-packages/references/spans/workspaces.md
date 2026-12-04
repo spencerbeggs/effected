@@ -61,7 +61,7 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | Key | Registry member |
 | --- | --- |
 | `effected.workspaces.catalog_count` | `Attr.catalogCount` |
-| `effected.workspaces.files_count` | `Attr.filesCount` |
-| `effected.workspaces.packages_count` | `Attr.packagesCount` |
+| `effected.workspaces.file_count` | `Attr.fileCount` |
+| `effected.workspaces.package_count` | `Attr.packageCount` |
 | `effected.workspaces.release_age_minutes` | `Attr.releaseAgeMinutes` |
 | `effected.workspaces.root_marker` | `Attr.rootMarker` |
