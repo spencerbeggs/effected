@@ -1,6 +1,7 @@
 import type { Struct } from "effect";
 import { Effect, Option, Schema } from "effect";
 import { KeyValueStore } from "effect/persistence";
+import { Attr } from "./internal/telemetry.js";
 import { ToolOutcome } from "./ToolOutcome.js";
 
 /**
@@ -211,10 +212,10 @@ export class ToolReplay {
 						Effect.orElseSucceed(() => Option.none<S["Type"]>()),
 					);
 					if (Option.isSome(cached)) {
-						yield* Effect.annotateCurrentSpan("mcp.tool.replayed", true);
+						yield* Effect.annotateCurrentSpan(Attr.toolReplayed, true);
 						return withMarker(cached.value);
 					}
-					yield* Effect.annotateCurrentSpan("mcp.tool.replayed", false);
+					yield* Effect.annotateCurrentSpan(Attr.toolReplayed, false);
 					const result = yield* handler(params);
 					if (!ToolOutcome.isFailure(result)) {
 						yield* encode(result).pipe(
@@ -226,7 +227,7 @@ export class ToolReplay {
 						);
 					}
 					return result;
-				}).pipe(Effect.withSpan("effected.mcp_kit.ToolReplay.wrap", { attributes: { "mcp.tool.name": tool } }));
+				}).pipe(Effect.withSpan("effected.mcp_kit.ToolReplay.wrap", { attributes: { [Attr.toolName]: tool } }));
 				// The one narrowing: `KeyValueStore` leaves `R` exactly when `store` is given, the one case the body never
 				// reads it (`given ?? …` short-circuits). `E`, `R` and the codec services pass through unchanged.
 				return replayed as Effect.Effect<S["Type"], E, R | Read | Codec>;
