@@ -44,14 +44,15 @@ that ships `./guard`.
 ## Exports
 
 `@effected/mcp-kit` (`src/index.ts`): `McpStdio` (`protocols`, `layer`, `launch`,
-`teardown`), `McpToolkit` (`layer`), `ToolFailure` (`fields`, `message`,
+`teardown`), `McpTelemetry` (`make`; instances carry `layer` and
+`beforeExit`), `McpToolkit` (`layer`), `ToolFailure` (`fields`, `message`,
 `truncate`, `ECHO_LIMIT`, `ENGINE_ECHO_LIMIT`), `ToolInputSchema`
 (`unknownKeys`, `formatUnknownKeys`, `objectRooted`), `ToolOutputSchema`
 (`objectRooted`), `ToolRefusal` (`refuse`), `ToolOutcome` (`ok`, `error`,
 `envelope`, `failure`, `catchAsEnvelope`, `isFailure`), `ToolReplay`
 (`marker`, `success`, `storeKey`, `wrap`), plus the `ToolOutcomeEnvelopeOptions`, `ToolOutcomeErrorInput`,
 `ToolOutcomeFailure`, `ToolOutcomeFailures`, `ToolReplayOptions`, `ToolReplayStore`,
-`McpStdioOptions`, `McpStdioRegistrationServices`, `McpLaunchOptions`, `McpToolkitOptions`, `UnionHandlerOptions`, `UnionTool`,
+`McpStdioOptions`, `McpStdioRegistrationServices`, `McpLaunchOptions`, `McpTelemetryOptions`, `McpToolkitOptions`, `UnionHandlerOptions`, `UnionTool`,
 `UnionToolOptions`, `UnknownKeysLevel` and `FormatUnknownKeysOptions`
 types. `McpToolkit` also carries `unionTool`, `unionHandler` and `provideLifetime`.
 
@@ -115,6 +116,21 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `discover`, `listTools`, `lis
   `Layer.provideMerge`, not `Layer.provide` — so every layer composed WITH
   it logs to stderr too, not only the wiring `McpStdio.layer` builds
   internally.
+- **`McpTelemetry.make` builds the application's telemetry layer once, in
+  a `ManagedRuntime`, and shares it two ways**: `layer` (an
+  `acquireRelease` over the runtime's context, released by the server's
+  scope) and `beforeExit` for `McpGuardedServer`. The runtime builds on a
+  root fiber outside `McpStdio.launch`, so the layer gets `LogToStderr`
+  by `Layer.provideMerge` (the build, and the flush through the built
+  context); without it an exporter's warnings land on stdout (the stdout
+  test's mutation caught it). `beforeExit` never builds: before the
+  layer starts building, or after its release, it does nothing. It joins
+  a flush already in flight, runs on `Effect.runPromiseExit` so it never
+  rejects, and logs a failure once on stderr. It never releases the layer:
+  the server keeps serving while the guard waits. The helper takes the
+  flush as an effect because `src/` may not import an exporter
+  (`__test__/telemetry-imports.test.ts` at the root); the application
+  pre-provides the exporter's `HttpClient`.
 - **`LogToStderr` does not reach `Logger.consoleJson`, `consoleLogFmt` or
   `consoleStructured`.** All three are `Logger.withConsoleLog(format)`,
   which calls `console.log` unconditionally (vendored
