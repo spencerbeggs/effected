@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-04
+
+* Updated Observability standards
+* Updated Sync-primitive policy
+
 ## 2026-12-03
 
 * Updated @effected/memfs

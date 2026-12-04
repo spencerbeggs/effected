@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-31T18:50:20Z
+  at: 2026-12-04T16:44:38Z
 x-okfit-integrity:
   generated:
-    body: 96f6ee9fe2a3e6ac
+    body: adedebf226b6fe80
 ---
 
 # Sync-primitive policy
@@ -52,6 +52,10 @@ additive — the `Effect` signature is unchanged, so no consumer breaks. The
 span is preserved, so observability is not traded away. And the two forms
 cannot drift, because one is defined in terms of the other rather than
 re-deriving the engine.
+
+The sync `Result` twin carries no instrumentation of any kind — no span,
+metric or log; all of it lives on the `Effect` form (see the
+[observability standards](observability-standards.md)).
 
 The derivation direction is the load-bearing half. A package that ships both
 forms over two independent copies of the engine has satisfied the letter of
