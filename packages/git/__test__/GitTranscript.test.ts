@@ -81,6 +81,33 @@ describe("Git transcript", () => {
 		}),
 	);
 
+	it.effect("a failed config operation never carries a url credential from its key or section in the error", () =>
+		Effect.gen(function* () {
+			const key = "url.https://u:tok@h/.insteadOf";
+			const section = "url.https://u:tok@h/";
+			const stderr = `fatal: bad config ${key}`;
+			const layer = GitOverMemory.pipe(Layer.provide(scripted(() => ({ exit: 128, stderr }))));
+			const errors = yield* Effect.all([
+				Effect.flip(Effect.flatMap(Git, (git) => git.configUnset(cwd, key))),
+				Effect.flip(Effect.flatMap(Git, (git) => git.configRemoveSection(cwd, section))),
+				Effect.flip(Effect.flatMap(Git, (git) => git.configRenameSection(cwd, section, "other"))),
+				Effect.flip(Effect.flatMap(Git, (git) => git.configSet(cwd, key, "v"))),
+			]).pipe(Effect.provide(layer));
+			assert.strictEqual(errors.length, 4);
+			for (const error of errors) {
+				assert.strictEqual(error._tag, "GitCommandError");
+				const rendered = [
+					JSON.stringify(error),
+					String(error),
+					error.message,
+					...(error as { args: ReadonlyArray<string> }).args,
+				].join("\n");
+				assert.notInclude(rendered, "tok");
+				assert.include(rendered, "url.");
+			}
+		}),
+	);
+
 	it.effect("each invocation logs its redacted argv at Debug", () =>
 		Effect.gen(function* () {
 			const { entries } = yield* capture(

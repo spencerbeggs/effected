@@ -2897,7 +2897,7 @@ const transcript = (
 ): Effect.Effect<void> =>
 	Effect.gen(function* () {
 		const scrubText = (text: string): string => truncate(maskCredentialsInText(invocation.scrub(text)));
-		const lines = [maskCredentialsInText(`git ${invocation.redactedArgs.join(" ")}`)];
+		const lines = [`git ${invocation.redactedArgs.join(" ")}`];
 		let exitCode: number | string;
 		if (outcome === "timeout") {
 			exitCode = "timeout";

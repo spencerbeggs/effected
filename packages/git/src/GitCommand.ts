@@ -1,6 +1,6 @@
 import { Stream } from "effect";
 import { ChildProcess } from "effect/process";
-import { REDACTED, maskSecrets } from "./internal/redact.js";
+import { REDACTED, credentialSegments, maskCredentialsInText, maskSecrets } from "./internal/redact.js";
 import { redactRemoteText, remoteSecrets } from "./internal/redactRemote.js";
 
 /**
@@ -39,12 +39,16 @@ export interface GitInvocation {
 /**
  * One argv segment: a plain string, or a sensitive positional tagged with the
  * mask to apply in `redactedArgs` — `"value"` replaces the whole segment,
- * `"url"` masks only an embedded `scheme://userinfo@` credential.
+ * `"url"` masks only an embedded `scheme://userinfo@` credential, `"key"` masks
+ * the same credential inside a config key or section (`url.<base>.insteadOf`).
  */
-type GitArg = string | { readonly redact: "value" | "url"; readonly value: string };
+type GitArg = string | { readonly redact: "value" | "url" | "key"; readonly value: string };
 
 // Tags a whole-value sensitive positional (a config value that may be a secret).
 const secretValue = (value: string): GitArg => ({ redact: "value", value });
+
+// Tags a config key or section that may embed a URL (`url.<base>.insteadOf`), so its userinfo is masked.
+const configName = (value: string): GitArg => ({ redact: "key", value });
 
 // Tags a URL positional whose embedded userinfo (if any) must be masked.
 const secretUrl = (value: string): GitArg => ({ redact: "url", value });
@@ -82,10 +86,22 @@ const secretUrl = (value: string): GitArg => ({ redact: "url", value });
 const git = (args: ReadonlyArray<GitArg>, stdin?: string | Uint8Array): GitInvocation => {
 	const raw = args.map((arg) => (typeof arg === "string" ? arg : arg.value));
 	const redactedArgs = args.map((arg) =>
-		typeof arg === "string" ? arg : arg.redact === "value" ? REDACTED : redactRemoteText(arg.value),
+		typeof arg === "string"
+			? arg
+			: arg.redact === "value"
+				? REDACTED
+				: arg.redact === "key"
+					? maskCredentialsInText(arg.value)
+					: redactRemoteText(arg.value),
 	);
 	const secrets = args.flatMap((arg) =>
-		typeof arg === "string" ? [] : arg.redact === "value" ? [arg.value] : remoteSecrets(arg.value),
+		typeof arg === "string"
+			? []
+			: arg.redact === "value"
+				? [arg.value]
+				: arg.redact === "key"
+					? credentialSegments(arg.value)
+					: remoteSecrets(arg.value),
 	);
 	return {
 		command: ChildProcess.make("git", raw, {
@@ -234,8 +250,10 @@ const stashRef = (index: number): string => `stash@{${index}}`;
  * `<redacted>` wholesale, a URL keeps everything but its `userinfo@`
  * component. The `Git` service persists only the redacted argv in error
  * values, and its span annotations carry stable identifiers only (`cwd`,
- * paths, remote/ref names) and config keys and sections only after `maskCredentialsInText`, since a
- * `url.<base>.insteadOf` key embeds a URL — never config values, never URLs.
+ * paths, remote/ref names) and config keys and sections only after credential
+ * masking, since a `url.<base>.insteadOf` key embeds a URL — never config
+ * values, never URLs. A config key or section is masked the same way in
+ * `redactedArgs` and in git's echoed stderr.
  *
  * @public
  */
@@ -1128,12 +1146,12 @@ export class GitCommand {
 	 * @remarks
 	 * `value` may be a secret (a token, a credential-bearing URL), so it is
 	 * masked wholesale — as `<redacted>` — in
-	 * {@link GitInvocation.redactedArgs}. The key and file stay visible: they
-	 * are stable identifiers, and they are what a caller debugging a failed
-	 * write actually needs.
+	 * {@link GitInvocation.redactedArgs}. The key and file stay visible, with
+	 * any `scheme://userinfo@` credential inside a `url.<base>.insteadOf` key
+	 * masked: they are what a caller debugging a failed write actually needs.
 	 */
 	static readonly configSet = (key: string, value: string, file?: string): GitInvocation =>
-		git(["config", ...(file !== undefined ? ["-f", file] : []), key, secretValue(value)]);
+		git(["config", ...(file !== undefined ? ["-f", file] : []), configName(key), secretValue(value)]);
 
 	/**
 	 * Mutating: `git config [-f <file>] --add <key> <value>` — appends a value for a
@@ -1144,7 +1162,7 @@ export class GitCommand {
 	 * {@link GitInvocation.redactedArgs}, exactly as `configSet` does.
 	 */
 	static readonly configAdd = (key: string, value: string, file?: string): GitInvocation =>
-		git(["config", ...(file !== undefined ? ["-f", file] : []), "--add", key, secretValue(value)]);
+		git(["config", ...(file !== undefined ? ["-f", file] : []), "--add", configName(key), secretValue(value)]);
 
 	/**
 	 * Mutating: `git init [--object-format=<f>] [--initial-branch=<b>] -- <path>` —
@@ -1387,7 +1405,7 @@ export class GitCommand {
 	 * string / exit 1 if unset.
 	 */
 	static readonly configGet = (key: string, scope?: GitConfigScope): GitInvocation =>
-		git(["config", ...scopeArgs(scope), "--get", key]);
+		git(["config", ...scopeArgs(scope), "--get", configName(key)]);
 
 	/**
 	 * `git config --type=bool --get <key>` — a boolean key as git itself reads it: `true` or `false`, or a silent
@@ -1399,7 +1417,8 @@ export class GitCommand {
 	 * line, so only this read tells them apart. A value that is no boolean exits 128 with git's
 	 * `bad boolean config value`, the same refusal git makes when it reads the key for itself.
 	 */
-	static readonly configGetBool = (key: string): GitInvocation => git(["config", "--type=bool", "--get", key]);
+	static readonly configGetBool = (key: string): GitInvocation =>
+		git(["config", "--type=bool", "--get", configName(key)]);
 
 	/**
 	 * `git remote get-url <remote>` — the fetch URL of the given remote. A
@@ -1813,7 +1832,7 @@ export class GitCommand {
 	 * silent stderr.
 	 */
 	static readonly configGetAll = (key: string, file?: string): GitInvocation =>
-		git(["config", ...(file !== undefined ? ["-f", file] : []), "--get-all", "-z", key]);
+		git(["config", ...(file !== undefined ? ["-f", file] : []), "--get-all", "-z", configName(key)]);
 
 	/**
 	 * Mutating: `git config [-f <file>] (--unset | --unset-all) <key>` —
@@ -1825,7 +1844,7 @@ export class GitCommand {
 	 * nothing is indistinguishable from one that worked.
 	 */
 	static readonly configUnset = (key: string, file?: string, all = false): GitInvocation =>
-		git(["config", ...(file !== undefined ? ["-f", file] : []), all ? "--unset-all" : "--unset", key]);
+		git(["config", ...(file !== undefined ? ["-f", file] : []), all ? "--unset-all" : "--unset", configName(key)]);
 
 	/**
 	 * Mutating: `git config [-f <file>] --remove-section <section>` — removes
@@ -1839,7 +1858,7 @@ export class GitCommand {
 	 * nothing is indistinguishable from one that worked.
 	 */
 	static readonly configRemoveSection = (section: string, file?: string): GitInvocation =>
-		git(["config", ...(file !== undefined ? ["-f", file] : []), "--remove-section", section]);
+		git(["config", ...(file !== undefined ? ["-f", file] : []), "--remove-section", configName(section)]);
 
 	/**
 	 * Mutating: `git config [-f <file>] --rename-section <old> <new>` —
@@ -1850,7 +1869,13 @@ export class GitCommand {
 	 * exist — the same loud posture as {@link GitCommand.configRemoveSection}.
 	 */
 	static readonly configRenameSection = (oldName: string, newName: string, file?: string): GitInvocation =>
-		git(["config", ...(file !== undefined ? ["-f", file] : []), "--rename-section", oldName, newName]);
+		git([
+			"config",
+			...(file !== undefined ? ["-f", file] : []),
+			"--rename-section",
+			configName(oldName),
+			configName(newName),
+		]);
 
 	/**
 	 * Mutating: `git rm [--cached] [-r] [--force] -- <paths...>` — removes
