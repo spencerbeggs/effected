@@ -1,6 +1,6 @@
 import type { AudienceKind, ColorLevel, StreamEnv } from "@effected/env";
 import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
-import type { Effect, Layer, Stdio, Terminal } from "effect";
+import type { Effect, Layer, LogLevel, Stdio, Terminal } from "effect";
 import { ConfigProvider, Layer as LayerModule, Option } from "effect";
 import type { CliOutput } from "effect/cli";
 import type { CliHelpFlags } from "./CliColor.js";
@@ -110,6 +110,31 @@ export interface CliEnvOptions {
 	 * not a setting is ignored with one warning. Not read unless named. Only `CliRuntime.main` reads this.
 	 */
 	readonly spansEnvVar?: string | undefined;
+	/**
+	 * The trace level: spans below `level` are not sampled, so a tracer is told of them as unsampled and an exporter
+	 * leaves them out. `All` by default, so every span is sampled. Only `CliRuntime.main` reads this.
+	 *
+	 * @remarks
+	 * `main` provides the resolved level to the program as core's `Tracer.MinimumTraceLevel`, and a span opened with a
+	 * `level` below it (`Effect.withSpan(name, { level: "Debug" })`) is unsampled, as are its children. A span with no
+	 * `level` is at core's `Tracer.CurrentTraceLevel`, `Info` by default.
+	 *
+	 * `envVar` names the environment variable that sets the level at run time, read through `Config`, as `log.envVar`
+	 * sets the log level: it takes the same spellings (`all`, `trace`, `debug`, `info`, `warn` or `warning`, `error`,
+	 * `fatal`, `none`, in any case). `level` beats it (the variable is then not read at all); unset or empty is `All`;
+	 * a value that is not a level is ignored with one warning. Not read unless named.
+	 *
+	 * The level decides what is sampled, not where it goes: without a tracer (`CliRuntime.main`'s `telemetry`) no span
+	 * leaves the process whatever the level.
+	 */
+	readonly trace?:
+		| {
+				/** The lowest level a span is sampled at. Beats `envVar`. */
+				readonly level?: LogLevel.LogLevel | undefined;
+				/** The environment variable that sets the level at run time. Not read unless named. */
+				readonly envVar?: string | undefined;
+		  }
+		| undefined;
 	/**
 	 * A module of the running program itself, as a `file:` URL or an absolute path: pass the bin's `import.meta.url`.
 	 * `spans: "app"` keeps the spans of the package that holds it, even when it is installed under

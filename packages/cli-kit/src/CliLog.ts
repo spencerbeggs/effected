@@ -22,6 +22,7 @@ import { sanitize } from "./Fmt.js";
 import { paintStyle } from "./internal/ansi.js";
 import { Level as diagnosticsLevel, passes } from "./internal/diagnostics.js";
 import { makeFileSink } from "./internal/fileSink.js";
+import { LEVELS, parseLevel } from "./internal/levels.js";
 import { TrustedLine, neutralizeJson } from "./internal/logSafety.js";
 import { scanAudience } from "./internal/scanAudience.js";
 import type { Status } from "./Status.js";
@@ -191,23 +192,6 @@ export interface CliLogFileOptions extends CliLogOptions {
 	 */
 	readonly file: CliLogFile | undefined;
 }
-
-/** The accepted spellings of a level, lower-cased, to the level they mean. A `Map`, so no inherited key matches. */
-const LEVELS: ReadonlyMap<string, LogLevel.LogLevel> = new Map([
-	["all", "All"],
-	["trace", "Trace"],
-	["debug", "Debug"],
-	["info", "Info"],
-	["warn", "Warn"],
-	["warning", "Warn"],
-	["error", "Error"],
-	["fatal", "Fatal"],
-	["none", "None"],
-]);
-
-/** A level's spelling, in any case, to the level it means. */
-const parseLevel = (text: string): Option.Option<LogLevel.LogLevel> =>
-	Option.fromUndefinedOr(LEVELS.get(text.toLowerCase()));
 
 const LEVEL_STYLES: Readonly<Record<string, Style>> = {
 	FATAL: { fg: "red", bold: true },
