@@ -227,7 +227,11 @@ const make = (
 	| ChildProcessSpawner.ChildProcessSpawner
 > =>
 	Effect.gen(function* () {
-		const http = yield* HttpClient.HttpClient;
+		// Trace context stays inside the process: `b3` and `traceparent` would hand the artifact backend and its blob store this run's trace and span
+		// ids on every request. The client span is still recorded locally.
+		const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+		);
 		const fs = yield* FileSystem.FileSystem;
 		// The signed-url transport, unless a test supplied its own.
 		const transfer = custom ?? httpFileTransfer(http, fs);

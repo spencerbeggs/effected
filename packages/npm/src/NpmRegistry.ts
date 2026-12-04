@@ -384,7 +384,14 @@ const make = Effect.fnUntraced(function* () {
 	// already follows redirects (fetch by default) never returns a 3xx, so this
 	// adds nothing there.
 	// Instrumented inside the redirect walk, so each hop counts as one attempt.
-	const client = HttpClient.followRedirects(instrument(yield* HttpClient.HttpClient));
+	// The registry may be a third party: `b3` and `traceparent` would hand it this process's trace and span ids.
+	const client = HttpClient.followRedirects(
+		instrument(
+			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+			),
+		),
+	);
 
 	/**
 	 * Fetches and decodes one registry document, mapping absence to `None`.

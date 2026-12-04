@@ -151,7 +151,11 @@ export interface OidcTokenIssuerShape {
 
 const make = Effect.gen(function* () {
 	const env = yield* ActionEnvironment;
-	const http = yield* HttpClient.HttpClient;
+	// Trace context stays inside the process: `b3` and `traceparent` would hand the token endpoint this run's trace and span
+	// ids on every request. The client span is still recorded locally.
+	const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+		Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+	);
 	const outputs = yield* ActionOutputs;
 
 	const required = (name: string): Effect.Effect<string, OidcTokenError> =>

@@ -220,8 +220,15 @@ const positiveMillis = (name: string, input: Duration.Input): Effect.Effect<numb
 
 const make = (options: JwksResolverOptions) =>
 	Effect.gen(function* () {
-		// Instrumented before the status filter, so a refused status still counts by its class.
-		const client = HttpClient.filterStatusOk(instrument(yield* HttpClient.HttpClient));
+		// Instrumented before the status filter, so a refused status still counts by its class. The issuer is a third
+		// party: `b3` and `traceparent` would hand it this process's trace and span ids, so none are sent.
+		const client = HttpClient.filterStatusOk(
+			instrument(
+				HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+					Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+				),
+			),
+		);
 		const store = yield* JwksStore;
 		const ttlMillis = yield* positiveMillis("ttl", options.ttl ?? Duration.hours(1));
 		const ttl = Duration.millis(ttlMillis);

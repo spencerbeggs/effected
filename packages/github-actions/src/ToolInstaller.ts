@@ -244,7 +244,11 @@ const make = Effect.gen(function* () {
 	const env = yield* ActionEnvironment;
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
-	const http = yield* HttpClient.HttpClient;
+	// Trace context stays inside the process: `b3` and `traceparent` would hand a download host this run's trace and span
+	// ids on every request. The client span is still recorded locally.
+	const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+		Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+	);
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
 	// Resolved once, at construction (`internal/runner.ts` says why not at import).

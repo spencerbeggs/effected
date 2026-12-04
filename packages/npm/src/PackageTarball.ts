@@ -162,7 +162,14 @@ const make = Effect.fnUntraced(function* () {
 	// already follows redirects (fetch by default) never returns a 3xx, so this
 	// adds nothing there.
 	// Instrumented inside the redirect walk, so each hop counts as one attempt.
-	const http = HttpClient.followRedirects(instrument(yield* HttpClient.HttpClient));
+	// The registry may be a third party: `b3` and `traceparent` would hand it this process's trace and span ids.
+	const http = HttpClient.followRedirects(
+		instrument(
+			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+			),
+		),
+	);
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
 	const extract = Effect.fn("effected.npm.PackageTarball.extract")(function* (
@@ -291,7 +298,14 @@ export const changelogWithin = Effect.fn("effected.npm.PackageTarball.changelog"
 		}
 	})();
 	// Instrumented inside the redirect walk, so each hop counts as one attempt.
-	const http = HttpClient.followRedirects(instrument(yield* HttpClient.HttpClient));
+	// The registry may be a third party: `b3` and `traceparent` would hand it this process's trace and span ids.
+	const http = HttpClient.followRedirects(
+		instrument(
+			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+			),
+		),
+	);
 	const response = yield* http
 		.get(url.value, { headers: sameOrigin ? authorizationHeader(target.credential) : {} })
 		.pipe(Effect.mapError((cause) => fail("transport", { cause: HttpRedaction.cause(cause) })));

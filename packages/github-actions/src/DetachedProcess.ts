@@ -404,6 +404,8 @@ export class DetachedProcess {
 		HttpClient.get(url).pipe(
 			Effect.map((response) => response.status >= 200 && response.status < 300),
 			Effect.catch(() => Effect.succeed(false)),
+			// A readiness probe carries no trace context to the process it probes.
+			Effect.provideService(HttpClient.TracerPropagationEnabled, false),
 		);
 
 	/**
