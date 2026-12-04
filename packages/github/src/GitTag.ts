@@ -210,7 +210,11 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 		readonly page?: PageOptions | undefined;
 	}) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.prefix]: options?.prefix ?? "" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.tagPrefix]: options?.prefix ?? "",
+		});
 		const tags = yield* Stream.runCollect(listStream(options));
 		// GitHub has no server-side ref-prefix filter for this endpoint, so the
 		// filter is client-side by necessity — which is exactly why latestSemver
@@ -276,7 +280,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			yield* Effect.annotateCurrentSpan({
 				[Attr.owner]: owner,
 				[Attr.repo]: repo,
-				[Attr.prefix]: options?.prefix ?? "",
+				[Attr.tagPrefix]: options?.prefix ?? "",
 			});
 			const extract = options?.extract ?? versionFromTag;
 			let best: SemverTag | undefined;

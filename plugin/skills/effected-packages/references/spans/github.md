@@ -156,11 +156,11 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.github.conclusion` | `Attr.conclusion` |
 | `effected.github.delivery_id` | `Attr.deliveryId` |
 | `effected.github.digest` | `Attr.digest` |
-| `effected.github.document` | `Attr.document` |
 | `effected.github.enabled` | `Attr.enabled` |
 | `effected.github.environment` | `Attr.environment` |
 | `effected.github.external_id` | `Attr.externalId` |
 | `effected.github.field_count` | `Attr.fieldCount` |
+| `effected.github.graphql_document` | `Attr.graphqlDocument` |
 | `effected.github.head` | `Attr.head` |
 | `effected.github.head_sha` | `Attr.headSha` |
 | `effected.github.installation_id` | `Attr.installationId` |
@@ -175,7 +175,6 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.github.owner` | `Attr.owner` |
 | `effected.github.path` | `Attr.path` |
 | `effected.github.per_page` | `Attr.perPage` |
-| `effected.github.prefix` | `Attr.prefix` |
 | `effected.github.pull_number` | `Attr.pullNumber` |
 | `effected.github.ref` | `Attr.ref` |
 | `effected.github.release_id` | `Attr.releaseId` |
@@ -189,6 +188,7 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.github.secret_name` | `Attr.secretName` |
 | `effected.github.sha` | `Attr.sha` |
 | `effected.github.tag` | `Attr.tag` |
+| `effected.github.tag_prefix` | `Attr.tagPrefix` |
 | `effected.github.team_slug` | `Attr.teamSlug` |
 | `effected.github.topic_count` | `Attr.topicCount` |
 | `effected.github.tree_sha` | `Attr.treeSha` |

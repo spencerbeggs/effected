@@ -707,7 +707,7 @@ export const makeClientShape = (
 			document: GraphQLDocument<A, V>,
 			variables: V,
 		) {
-			yield* Effect.annotateCurrentSpan({ [Attr.document]: document.name });
+			yield* Effect.annotateCurrentSpan({ [Attr.graphqlDocument]: document.name });
 			const raw = yield* transport.graphql(
 				document.name,
 				document.document,
