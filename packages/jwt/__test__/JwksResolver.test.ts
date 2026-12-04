@@ -1,8 +1,9 @@
 import { assert, layer } from "@effect/vitest";
-import { Cause, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
+import { Cause, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Schema, Tracer } from "effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
+import { Attr } from "../src/internal/telemetry.js";
 import { Jwks } from "../src/Jwk.js";
 import { JwksResolver } from "../src/JwksResolver.js";
 import { JwksStore } from "../src/JwksStore.js";
@@ -63,6 +64,27 @@ const verify = (token: string) => Jws.verify(token, JwksResolver.forIssuer(ISSUE
 
 const reasonOf = <A, R>(effect: Effect.Effect<A, JwtError, R>) =>
 	Effect.map(Effect.flip(effect), (error) => error.reason);
+
+/** The attributes of every span that ended in `effect`, by span name. */
+const spanAttributes = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+	Effect.suspend(() => {
+		const spans: Array<{ readonly name: string; readonly attributes: ReadonlyMap<string, unknown> }> = [];
+		const tracer = Tracer.make({
+			span: (options) => {
+				const span = new Tracer.NativeSpan(options);
+				const end = span.end.bind(span);
+				span.end = (endTime, exit) => {
+					end(endTime, exit);
+					spans.push({ name: span.name, attributes: new Map(span.attributes) });
+				};
+				return span;
+			},
+		});
+		return Effect.exit(effect).pipe(
+			Effect.withTracer(tracer),
+			Effect.map(() => spans),
+		);
+	});
 
 const generate = (kid: string) => JwtKey.generate("ES256", { kid });
 
@@ -130,6 +152,23 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver", (it) => {
 				assert.strictEqual(gated.count(JWKS_URI), 2, "one initial fetch plus one shared refetch");
 			});
 			yield* Effect.provide(program, resolverLayer(gated.layer));
+		}),
+	);
+
+	it.effect("records the issuer on the fetch span without userinfo or query", () =>
+		Effect.gen(function* () {
+			const issuer = "https://u:tok@issuer.example/x?y=1";
+			const a = yield* generate("a");
+			const token = yield* Jws.sign({}, a.signing);
+			const http = stub(() => ({ status: 500 }));
+			const spans = yield* spanAttributes(
+				Effect.provide(Effect.flip(Jws.verify(token, JwksResolver.forIssuer(issuer))), resolverLayer(http.layer)),
+			);
+			const fetched = spans.find((span) => span.name === "effected.jwt.JwksResolver.fetch");
+			const recorded = String(fetched?.attributes.get(Attr.issuer));
+			assert.include(recorded, "issuer.example");
+			assert.notInclude(recorded, "tok");
+			assert.notInclude(recorded, "y=1");
 		}),
 	);
 

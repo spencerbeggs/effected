@@ -35,3 +35,22 @@ export const protocolOf = (url: string): string | undefined => {
  * @internal
  */
 export const isAcceptedIssuer = (issuer: string): boolean => protocolOf(issuer) === "https:" || isLocalIssuer(issuer);
+
+/**
+ * The issuer as a span attribute: userinfo, query and fragment removed.
+ *
+ * @remarks
+ * `HttpRedaction.url` masks only the query values it knows to be sensitive and leaves the rest, so it is not enough for
+ * a value that may carry a caller's own parameters. A value `URL` cannot parse is not recorded.
+ *
+ * @internal
+ */
+export const issuerAttribute = (issuer: string): string => {
+	if (!URL.canParse(issuer)) return "(unparsable)";
+	const url = new URL(issuer);
+	url.username = "";
+	url.password = "";
+	url.search = "";
+	url.hash = "";
+	return url.href;
+};

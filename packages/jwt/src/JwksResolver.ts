@@ -5,7 +5,7 @@ import { HttpClient } from "effect/http";
 import { Jwks as CoreJwks } from "effect/jose";
 import { concat, fatalUtf8 } from "./internal/bytes.js";
 import { finiteMillis } from "./internal/duration.js";
-import { isAcceptedIssuer, isLocalIssuer, protocolOf } from "./internal/issuer.js";
+import { isAcceptedIssuer, isLocalIssuer, issuerAttribute, protocolOf } from "./internal/issuer.js";
 import { isAsymmetricAlgorithm, kidOf, toCoreKeySet, toJwtError, unsupportedAlgorithm } from "./internal/jose.js";
 import { kidLimit, quote } from "./internal/quote.js";
 import { Attr } from "./internal/telemetry.js";
@@ -291,7 +291,7 @@ const make = (options: JwksResolverOptions) =>
 					duration: Duration.millis(fetchTimeoutMillis),
 					orElse: () => Effect.fail(fetchFailed(`the JWKS was not fetched within ${fetchTimeoutMillis} ms`)),
 				}),
-				Effect.withSpan("effected.jwt.JwksResolver.fetch", { attributes: { [Attr.issuer]: issuer } }),
+				Effect.withSpan("effected.jwt.JwksResolver.fetch", { attributes: { [Attr.issuer]: issuerAttribute(issuer) } }),
 			);
 
 		// The header's `kid` is attacker-chosen and is read before any signature
