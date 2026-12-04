@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { WorkflowCommand } from "@effected/github-commands";
-import { Cause, Effect, Exit, Layer, LogLevel, Option, References, Result } from "effect";
+import { Cause, Effect, Exit, Layer, LogLevel, Option, References, Result, Scope } from "effect";
 import type { Digest, Mac, SecureRandom, Signature } from "effect/crypto";
 import type { HttpClient } from "effect/http";
 import { FetchHttpClient } from "effect/http";
@@ -117,6 +117,18 @@ export interface ActionRunOptions<R> {
 	 * @remarks
 	 * It may require anything {@link ActionRuntime.layer} provides — which is
 	 * what makes `{ layer: ActionCache.layer }` compile with no further wiring.
+	 *
+	 * This is also where an action injects telemetry: a layer that installs a
+	 * tracer, and an exporter whose finalizer flushes it, is the application's own
+	 * value and goes here. It is built before the program runs and released only
+	 * after the program's spans have ended and a failure has been reported (the
+	 * `::error::` line and the exit code), so the flush sees every span. A
+	 * failure to build it is reported like any action failure, and a finalizer
+	 * that dies is dropped rather than changing the exit code. A layer that adds
+	 * a `Logger` must merge with the existing loggers (`Logger.layer` with
+	 * `mergeWithExisting: true`) rather than replace them, or the workflow-command
+	 * rendering is lost. Set the trace level with core's `Tracer.MinimumTraceLevel`
+	 * in the same layer; `Action.run` leaves it alone.
 	 */
 	readonly layer?: Layer.Layer<R, never, ActionServices> | undefined;
 	/**
@@ -263,28 +275,40 @@ export class Action {
 					// the environment snapshot is taken once rather than twice.
 					Layer.mergeAll(ActionRuntime.layer, Layer.provide(extra, ActionRuntime.layer));
 
-		// Inside the provide, so the level read is the one the composed runtime —
-		// including a caller's `layer` — actually installed.
+		// Inside the provided context, so the level read is the one the composed
+		// runtime — including a caller's `layer` — actually installed.
 		const leveled = options.stepDebugLogLevel === false ? program : withStepDebugLogLevel(program);
 
-		const runnable = leveled.pipe(
-			Effect.provide(composed as Layer.Layer<ActionServices | R>),
-			Effect.exit,
-			Effect.flatMap((exit) =>
-				Exit.isSuccess(exit)
-					? Effect.void
-					: Effect.sync(() => {
-							// Written with the workflow-command renderer rather than through
-							// the `Logger`, because this runs after the program — and after
-							// whatever went wrong with it.
-							const detail = Cause.pretty(exit.cause);
-							if (detail.trim() !== "") {
-								console.log(WorkflowCommand.render("debug", {}, detail));
-							}
-							console.log(WorkflowCommand.render("error", {}, `Action failed: ${describeCause(exit.cause)}`));
-							process.exitCode = 1;
-						}),
-			),
+		// The layer's scope is held open by hand rather than closed by
+		// `Effect.provide`, because a caller's `layer` is where telemetry is
+		// injected and its finalizer is an exporter's flush. That flush must run
+		// after the program's spans have ended AND after the failure is reported
+		// (the `::error::` line and the exit code), so the report is written inside
+		// the scope and the scope closes last. A finalizer that dies is dropped:
+		// it must not turn a successful action into a failed one.
+		const runnable = Effect.acquireUseRelease(
+			Scope.make(),
+			(scope) =>
+				Layer.buildWithScope(composed as Layer.Layer<ActionServices | R>, scope).pipe(
+					Effect.flatMap((context) => Effect.provideContext(leveled, context)),
+					Effect.exit,
+					Effect.flatMap((exit) =>
+						Exit.isSuccess(exit)
+							? Effect.void
+							: Effect.sync(() => {
+									// Written with the workflow-command renderer rather than through
+									// the `Logger`, because this runs after the program — and after
+									// whatever went wrong with it.
+									const detail = Cause.pretty(exit.cause);
+									if (detail.trim() !== "") {
+										console.log(WorkflowCommand.render("debug", {}, detail));
+									}
+									console.log(WorkflowCommand.render("error", {}, `Action failed: ${describeCause(exit.cause)}`));
+									process.exitCode = 1;
+								}),
+					),
+				),
+			(scope, exit) => Effect.asVoid(Effect.exit(Scope.close(scope, exit))),
 		);
 
 		return Effect.runPromise(runnable).catch(() => {
