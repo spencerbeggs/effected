@@ -18,6 +18,7 @@ import { membershipOf, rulesFor } from "./internal/membership.js";
 import type { MarkerFile } from "./internal/packageManagerDecision.js";
 import { MARKER_FILES } from "./internal/packageManagerDecision.js";
 import { readPatternSource } from "./internal/patterns.js";
+import { Attr } from "./internal/telemetry.js";
 import type { WorkspaceMarker } from "./WorkspaceMarker.js";
 import { WorkspacePackage } from "./WorkspacePackage.js";
 import type { WorkspaceRootNotFoundError } from "./WorkspaceRoot.js";
@@ -529,7 +530,7 @@ export class WorkspaceDiscovery extends Context.Service<WorkspaceDiscovery, Work
 					const packages = [rootPackage, ...members];
 
 					yield* Effect.logDebug("Workspace packages discovered").pipe(
-						Effect.annotateLogs({ "workspace.root": root, "workspace.packages.count": packages.length }),
+						Effect.annotateLogs({ [Attr.packagesCount]: packages.length }),
 					);
 
 					return { info: WorkspaceInfo.make({ root, patterns }), packages };

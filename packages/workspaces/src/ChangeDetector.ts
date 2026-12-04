@@ -10,6 +10,7 @@ import type { GitCommandError, NotARepositoryError, UnknownRefError } from "@eff
 import { Git } from "@effected/git";
 import { Context, Effect, Layer, Schema } from "effect";
 import { DependencyGraph } from "./DependencyGraph.js";
+import { Attr } from "./internal/telemetry.js";
 import type { WorkspaceDiscoveryFailure } from "./WorkspaceDiscovery.js";
 import { WorkspaceDiscovery } from "./WorkspaceDiscovery.js";
 import type { WorkspacePackage } from "./WorkspacePackage.js";
@@ -205,9 +206,7 @@ export class ChangeDetector extends Context.Service<ChangeDetector, ChangeDetect
 			) {
 				const root = yield* rootOf();
 				const files = yield* filesOf(root, options ?? ChangeDetectionOptions.make({}));
-				yield* Effect.logDebug("Changed files detected").pipe(
-					Effect.annotateLogs("workspace.files.count", files.length),
-				);
+				yield* Effect.logDebug("Changed files detected").pipe(Effect.annotateLogs(Attr.filesCount, files.length));
 				return files;
 			}),
 
@@ -216,7 +215,7 @@ export class ChangeDetector extends Context.Service<ChangeDetector, ChangeDetect
 			) {
 				const packages = yield* packagesOf(options ?? ChangeDetectionOptions.make({}));
 				yield* Effect.logDebug("Changed packages detected").pipe(
-					Effect.annotateLogs("workspace.packages.count", packages.length),
+					Effect.annotateLogs(Attr.packagesCount, packages.length),
 				);
 				return packages;
 			}),
@@ -233,7 +232,7 @@ export class ChangeDetector extends Context.Service<ChangeDetector, ChangeDetect
 					.map((name) => byName.get(name))
 					.filter((pkg): pkg is WorkspacePackage => pkg !== undefined);
 				yield* Effect.logDebug("Affected packages detected").pipe(
-					Effect.annotateLogs("workspace.packages.count", affected.length),
+					Effect.annotateLogs(Attr.packagesCount, affected.length),
 				);
 				return affected;
 			}),

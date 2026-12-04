@@ -8,6 +8,7 @@
 import { PackageJsonFormat } from "@effected/package-json";
 import { Walker } from "@effected/walker";
 import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
+import { Attr } from "./internal/telemetry.js";
 import type { WorkspaceMarker } from "./WorkspaceMarker.js";
 import { WorkspaceRootMatch, probedMarkers } from "./WorkspaceMarker.js";
 
@@ -182,7 +183,7 @@ const locateIn = (
 				}),
 			);
 		}
-		yield* Effect.logDebug("Workspace root found").pipe(Effect.annotateLogs("workspace.root", found.value));
+		yield* Effect.logDebug("Workspace root found").pipe(Effect.annotateLogs(Attr.rootMarker, matched));
 		return WorkspaceRootMatch.make({ root: found.value, marker: matched, path: path.join(found.value, matched) });
 	});
 

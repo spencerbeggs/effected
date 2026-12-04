@@ -39,6 +39,7 @@ import { inlineCatalogs, merge, normalize, rangeOf } from "./internal/catalogs.j
 import { isStringRecord } from "./internal/guards.js";
 import { importerVersionsOf } from "./internal/importerVersions.js";
 import { findLayerRoot } from "./internal/layerRoot.js";
+import { Attr } from "./internal/telemetry.js";
 import { configDependenciesOf, inlinePeerDependencyRules } from "./internal/workspaceYaml.js";
 import type { LockfileReadFailure } from "./LockfileReader.js";
 import { LockfileReader } from "./LockfileReader.js";
@@ -796,9 +797,8 @@ export class WorkspaceCatalogs extends Context.Service<WorkspaceCatalogs, Worksp
 				const releaseAgeGate = ReleaseAgeGate.combine(inlineGate, hookGate);
 				yield* Effect.logDebug("Catalogs assembled").pipe(
 					Effect.annotateLogs({
-						"workspace.root": root,
-						"workspace.catalogs": Object.keys(assembled.entries).join(","),
-						"workspace.releaseAgeMinutes": releaseAgeGate.ageMinutes,
+						[Attr.catalogCount]: Object.keys(assembled.entries).length,
+						[Attr.releaseAgeMinutes]: releaseAgeGate.ageMinutes,
 					}),
 				);
 				return { catalogs: assembled, releaseAgeGate, importerVersions, peerDependencyRules, hookReplays };
