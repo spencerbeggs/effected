@@ -20,7 +20,7 @@ layer, not inside domain operations." Our pure-tier libraries (semver, jsonc,
 yaml) are a *specialization* of that guide, not a deviation.
 
 **Our specialization for pure-tier parser/engine libraries:** instrument
-**public fallible boundaries only** with named `Effect.fn("Name.op")` spans.
+**public fallible boundaries only** with named `Effect.fn` spans.
 **No per-node / hot-path spans.** No metrics on internal helpers. Apps compose an
 exporter (core's `Otlp` layers) at their edge and get traces/metrics/logs from the
 library for free — because the library only emits named spans at the operations
@@ -35,6 +35,13 @@ those never ran or cannot fail. The blind spot reads as signal.
 
 ## Tracing — `Effect.fn` is the v4 idiom
 
+Span names:
+
+- **Name a span in your own code `Module.operation`**, such as `User.sync`, in an application or a library.
+- **The kit's own spans carry the `effected.` prefix:** `effected.<pkg>.<Module>.<operation>`, such as
+  `effected.yaml.Yaml.parse`. `<pkg>` is the package directory, with each hyphen written as an underscore.
+- **Never put the `effected.` prefix on your own spans.** The prefix marks the kit boundary in a trace.
+
 `Effect.fn`, `Effect.fnUntraced`, `Effect.withSpan`, `Effect.withSpanScoped`,
 `Effect.withParentSpan`, `Effect.annotateCurrentSpan`, `Effect.withLogSpan` — all
 still exported from `Effect.ts`.
@@ -42,8 +49,9 @@ still exported from `Effect.ts`.
 ```ts
 import { Effect } from "effect"
 
-// Named span — our default at PUBLIC FALLIBLE boundaries (Yaml.parse, SemVer.parse).
-const parse = Effect.fn("Yaml.parse")(function* (input: string) {
+// Named span — the default at PUBLIC FALLIBLE boundaries. This is the kit's own
+// Yaml.parse, so it carries the prefix; your code names it Module.operation.
+const parse = Effect.fn("effected.yaml.Yaml.parse")(function* (input: string) {
   yield* Effect.annotateCurrentSpan({ length: input.length }) // stable IDs / small values ONLY
   return yield* runEngine(input)
 })
@@ -160,6 +168,19 @@ absent in the source):
   `Metric` surface. `Metric.timer` exists; `timerWithBoundaries` does not.
 - `Effect.track` bolts a metric onto an effect / `Effect.fn`.
 
+Facts that shape an instrument:
+
+- **Metric attribute values are strings.** `Metric.withAttributes` takes a
+  `Metric.AttributeSet`, a record of string to string. Write `"true"`, not `true`.
+- **The unit is a `unit` attribute.** `Metric` has no unit option. Declare
+  `attributes: { unit: "s" }` on the instrument, and core's OTLP exporter reads it
+  as the unit. Keep the unit out of the name.
+- **A counter can be declared incremental:** `Metric.counter(name, { incremental: true })`
+  ignores a negative update.
+- **A test isolates metrics with a fresh registry:**
+  `Effect.provideService(program, Metric.MetricRegistry, new Map())`. The default
+  registry is shared by every context that provides none.
+
 Guide rule: metrics belong on **boundaries** — endpoint/queue/job handlers,
 repository ops, external-API calls, retries — never on every internal helper. For
 pure-tier libraries the honest default is **no metrics at all**; let the app meter
@@ -168,10 +189,14 @@ its call to the library.
 ## OpenTelemetry — at the app edge only
 
 Libraries never touch this. An **application** composes one telemetry layer at
-its top level: core's `Otlp.layer` / `layerJson` / `layerProtobuf` /
-`layerFromConfig` from `effect/observability`, provided an `HttpClient`, and the
-optional `@effect/opentelemetry` SDK bridge only when the app must run the SDK
-itself.
+its top level. On the kit's carriers, the `telemetry` skill shows where it goes:
+[a CLI](../../telemetry/references/cli.md), [an MCP server](../../telemetry/references/mcp.md)
+and [a GitHub Action](../../telemetry/references/actions.md).
+
+The layer is core's `Otlp.layer` / `layerJson` / `layerProtobuf` /
+`layerFromConfig` from `effect/observability`, provided an `HttpClient`. Reach
+for the optional `@effect/opentelemetry` SDK bridge only when the app must run
+the SDK itself.
 
 - **`layerFromConfig` exports nothing** unless `OTEL_<SIGNAL>_EXPORTER` includes
   `otlp` and an endpoint is set; an unset variable counts as an empty list.
