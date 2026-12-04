@@ -6,8 +6,12 @@
  * `Effect.makeSpan`, `Effect.useSpan`), checks each name against the naming rule, and renders one committed index
  * file per package under `plugin/skills/effected-packages/references/spans/`.
  *
+ * It also reads the keys of span attributes and log annotations (`Effect.annotateCurrentSpan`, `Effect.annotateSpans`,
+ * `Effect.annotateLogs` and the `attributes` option of a span call) and checks them against the package's `Attr`
+ * registry in `src/internal/telemetry.ts`, for the packages that have one ({@link attributeRulesApply}).
+ *
  * - `generate` writes the index files and removes stale ones.
- * - `check` exits 1 on any naming violation or when a regeneration differs from the committed files.
+ * - `check` exits 1 on any naming or attribute violation or when a regeneration differs from the committed files.
  *
  * The installed `typescript` is the native port and exports no parser, so the scanner is a small hand-written lexer:
  * it walks the text once, skips comments, strings, template literals (and their `${ }` expressions) and unambiguous
@@ -33,7 +37,11 @@ export interface SpanSite {
 }
 
 /** The `Effect` members that open a span from a name. */
-const SPAN_CALL = /\s*\.\s*(fn|withSpan|withSpanScoped|makeSpan|useSpan)\s*\(/y;
+const SPAN_CALL =
+	/\s*\.\s*(fn|withSpan|withSpanScoped|makeSpan|useSpan|annotateCurrentSpan|annotateSpans|annotateLogs)\s*\(/y;
+
+/** The `Effect` members that attach attributes or log annotations; the lexer finds them with the span calls. */
+const ANNOTATE_CALLS = new Set(["annotateCurrentSpan", "annotateSpans", "annotateLogs"]);
 
 const LEVEL = /\blevel\s*:\s*["'](Info|Debug|Trace)["']/;
 
@@ -211,7 +219,25 @@ const lexer = (text: string) => {
 		return j;
 	};
 
-	return { lineOf, skipString, skipTrivia, skipTemplate, walk };
+	/**
+	 * The comma-separated items of an argument list or an object literal whose body starts at `from` (just past the
+	 * `(` or `{`), as text ranges with the leading trivia skipped. Stops at the closing bracket.
+	 */
+	const items = (from: number): Array<{ start: number; end: number }> => {
+		const out: Array<{ start: number; end: number }> = [];
+		let i = from;
+		for (;;) {
+			i = skipTrivia(i);
+			const ch = text[i];
+			if (ch === undefined || ch === ")" || ch === "}" || ch === "]") return out;
+			const end = walk(i, "arg", []);
+			out.push({ start: i, end });
+			if (text[end] !== ",") return out;
+			i = end + 1;
+		}
+	};
+
+	return { lineOf, skipString, skipTrivia, skipTemplate, walk, items };
 };
 
 /**
@@ -236,6 +262,7 @@ export function scanSpans(pkg: string, file: string, text: string): ReadonlyArra
 		const match = SPAN_CALL.exec(text);
 		if (match === null) continue;
 		const call = match[1] as string;
+		if (ANNOTATE_CALLS.has(call)) continue;
 		const argStart = lex.skipTrivia(SPAN_CALL.lastIndex);
 		const first = text[argStart];
 		if (first === undefined || first === ")") continue;
@@ -271,6 +298,193 @@ export function scanSpans(pkg: string, file: string, text: string): ReadonlyArra
 	return sites;
 }
 
+/** How one attribute or log-annotation key is written at a call site. */
+export type AttributeKey =
+	/** `Attr.member`, bare or computed in an object. */
+	| { readonly kind: "member"; readonly member: string }
+	/** A string literal. */
+	| { readonly kind: "literal"; readonly value: string }
+	/** A bare name: a shorthand property or an unquoted key, which names no registry member. */
+	| { readonly kind: "identifier"; readonly name: string }
+	/** A spread, a variable or a call passed as the whole object, or a computed key that is not an `Attr` member. */
+	| { readonly kind: "unreadable" };
+
+/** One attribute or log-annotation key a library writes. */
+export interface AttributeSite {
+	readonly pkg: string;
+	readonly file: string;
+	/** The line of the key, or of the argument when the keys are unreadable. */
+	readonly line: number;
+	/** The `Effect` member that carries the key, or `attributes` for the options object of a span call. */
+	readonly call: string;
+	readonly key: AttributeKey;
+}
+
+const SPAN_OPTION_CALLS = new Set(["fn", "withSpan", "withSpanScoped", "makeSpan", "useSpan"]);
+
+const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+/**
+ * Every attribute and log-annotation key a text writes.
+ *
+ * @remarks
+ * Reads `Effect.annotateCurrentSpan`, `Effect.annotateSpans` and `Effect.annotateLogs` in the key and value form, the
+ * record form and (for the last two) the data-first form, plus the `attributes: { ... }` object in the options of a
+ * span call. One site per key. A whole argument the scanner cannot read as an object literal or a key, a spread and a
+ * computed key that is not an `Attr` member come back as `unreadable`.
+ */
+export function scanAttributes(pkg: string, file: string, text: string): ReadonlyArray<AttributeSite> {
+	const lex = lexer(text);
+	const found: Array<{ index: number }> = [];
+	lex.walk(0, "top", found);
+	found.sort((a, b) => a.index - b.index);
+
+	const sites: Array<AttributeSite> = [];
+	const classify = (call: string, start: number, end: number): void => {
+		const key = readKey(text.slice(start, end).trim());
+		sites.push({ pkg, file, line: lex.lineOf(start), call, key });
+	};
+	/** The keys of the object literal that starts at `open`, or `undefined` when `open` is not an object literal. */
+	const objectKeys = (call: string, open: number): void => {
+		for (const item of lex.items(open + 1)) {
+			const entry = text.slice(item.start, item.end).trim();
+			sites.push({ pkg, file, line: lex.lineOf(item.start), call, key: readEntryKey(entry) });
+		}
+	};
+	/** A key argument, or an object of keys, starting at `start`. */
+	const keyOrRecord = (call: string, start: number, end: number): void => {
+		if (text[start] === "{") objectKeys(call, start);
+		else classify(call, start, end);
+	};
+
+	for (const { index } of found) {
+		SPAN_CALL.lastIndex = index + "Effect".length;
+		const match = SPAN_CALL.exec(text);
+		if (match === null) continue;
+		const call = match[1] as string;
+		const args = lex.items(SPAN_CALL.lastIndex);
+		const first = args[0];
+		if (first === undefined) continue;
+		if (call === "annotateCurrentSpan") {
+			keyOrRecord(call, first.start, first.end);
+		} else if (ANNOTATE_CALLS.has(call)) {
+			const head = text.slice(first.start, first.end).trim();
+			const keyed = head.startsWith("{") || /^["'`]/.test(head) || /^Attr\.[A-Za-z_$]/.test(head) || args.length === 1;
+			const at = keyed ? first : (args[1] ?? first);
+			keyOrRecord(call, at.start, at.end);
+		} else if (SPAN_OPTION_CALLS.has(call)) {
+			const head = text.slice(first.start, first.end).trim();
+			if (call === "fn" && /^(\(|\{|<|function\b|async\b)/.test(head)) continue;
+			const options = args[1];
+			if (options === undefined || text[options.start] !== "{") continue;
+			for (const item of lex.items(options.start + 1)) {
+				const property = /^attributes\s*:\s*/.exec(text.slice(item.start, item.end));
+				if (property === null) continue;
+				const valueStart = item.start + property[0].length;
+				if (text[valueStart] === "{") objectKeys("attributes", valueStart);
+				else sites.push({ pkg, file, line: lex.lineOf(valueStart), call: "attributes", key: { kind: "unreadable" } });
+			}
+		}
+	}
+	return sites;
+}
+
+/** The string literal that `expression` is as a whole, or `undefined`. */
+const literalOf = (expression: string): string | undefined => {
+	const quote = expression[0];
+	if (quote !== '"' && quote !== "'" && quote !== "`") return undefined;
+	if (expression.length < 2 || expression[expression.length - 1] !== quote) return undefined;
+	const body = expression.slice(1, -1);
+	if (body.includes(quote) || body.includes("\\") || (quote === "`" && body.includes("${"))) return undefined;
+	return body;
+};
+
+/** A whole expression read as a key: an `Attr` member or a string literal, else unreadable. */
+const readKey = (expression: string): AttributeKey => {
+	const member = /^Attr\.([A-Za-z_$][A-Za-z0-9_$]*)$/.exec(expression);
+	if (member !== null) return { kind: "member", member: member[1] as string };
+	const value = literalOf(expression);
+	return value === undefined ? { kind: "unreadable" } : { kind: "literal", value };
+};
+
+/** The key of one object-literal entry. */
+const readEntryKey = (entry: string): AttributeKey => {
+	if (entry.startsWith("...")) return { kind: "unreadable" };
+	if (entry.startsWith("[")) {
+		const close = entry.indexOf("]");
+		return close === -1 ? { kind: "unreadable" } : readKey(entry.slice(1, close).trim());
+	}
+	if (entry[0] === '"' || entry[0] === "'") {
+		const colon = /^(["'])([^"'\\]*)\1\s*:/.exec(entry);
+		return colon === null ? { kind: "unreadable" } : { kind: "literal", value: colon[2] as string };
+	}
+	const name = /^([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::|$)/.exec(entry);
+	return name !== null && IDENTIFIER.test(name[1] as string)
+		? { kind: "identifier", name: name[1] as string }
+		: { kind: "unreadable" };
+};
+
+/** One entry of a package's `Attr` registry. */
+export interface RegistryEntry {
+	readonly member: string;
+	/** The key string, or `undefined` when the entry is not a `member: "string"` pair. */
+	readonly value: string | undefined;
+	readonly line: number;
+}
+
+/** The `Attr` registry a package declares in `src/internal/telemetry.ts`. */
+export interface Registry {
+	readonly pkg: string;
+	readonly file: string;
+	readonly entries: ReadonlyArray<RegistryEntry>;
+}
+
+const REGISTRY_OPEN = /export\s+const\s+Attr\b[^=]*=\s*\{/;
+
+/** The registry an `src/internal/telemetry.ts` text exports as `Attr`, or `undefined` when it exports none. */
+export function readRegistry(pkg: string, file: string, text: string): Registry | undefined {
+	const open = REGISTRY_OPEN.exec(text);
+	if (open === null) return undefined;
+	const lex = lexer(text);
+	const entries = lex.items(open.index + open[0].length).map((item): RegistryEntry => {
+		const entry = text.slice(item.start, item.end).trim();
+		const pair = /^(?:([A-Za-z_$][A-Za-z0-9_$]*)|(["'])([^"'\\]*)\2)\s*:\s*(["'`])([^"'`\\]*)\4/.exec(entry);
+		const line = lex.lineOf(item.start);
+		if (pair === null) return { member: entry.split(/[:\s]/)[0] ?? "", value: undefined, line };
+		return { member: (pair[1] ?? pair[3]) as string, value: pair[5] as string, line };
+	});
+	return { pkg, file, entries };
+}
+
+/**
+ * Whether the attribute rules apply to a package.
+ *
+ * @remarks
+ * The attribute rules apply only to a package that declares a registry (`src/internal/telemetry.ts`) while the kit is
+ * rolled out package by package. Remove this gate, and treat a missing registry as a violation, once every package has
+ * one. Span-name rules never use it.
+ */
+export const attributeRulesApply = (registries: ReadonlyMap<string, Registry>, pkg: string): boolean =>
+	registries.has(pkg);
+
+/**
+ * The OpenTelemetry semantic-convention keys a call site may write as a literal.
+ *
+ * @remarks
+ * Any other literal key is a violation: a kit key lives in the package's `Attr` registry. Add a key here only when it is
+ * the standard name for that fact.
+ */
+export const SEMCONV: ReadonlySet<string> = new Set([
+	"http.request.method",
+	"http.response.status_code",
+	"server.address",
+	"url.template",
+	"file.path",
+	"file.size",
+	"error.type",
+	"process.exit.code",
+]);
+
 /** The telemetry segment of a package: its directory name with every hyphen replaced by an underscore. */
 export function telemetrySegment(pkg: string): string {
 	return pkg.replaceAll("-", "_");
@@ -280,13 +494,22 @@ export function telemetrySegment(pkg: string): string {
 const NAME_CHARS = /^[A-Za-z0-9_.]*$/;
 
 /**
- * The naming-rule violations across `sites`, one line each.
+ * The naming-rule and attribute-rule violations, one line each.
  *
  * @remarks
- * A name must be a string literal, start `effected.<segment>.` where the segment is {@link telemetrySegment} of the
+ * A span name must be a string literal, start `effected.<segment>.` where the segment is {@link telemetrySegment} of the
  * package directory, hold only `[A-Za-z0-9_.]` and be used at one site in the kit.
+ *
+ * With `attributes` and `registries`, and for a package that has a registry ({@link attributeRulesApply}): each registry
+ * value must match `^effected\.<segment>\.[a-z0-9_.]+$`, and each key at a call site must be a member of the registry
+ * (`Attr.member`) or a literal in {@link SEMCONV}. A kit key written as a string literal, a literal outside the
+ * allowlist, a bare name, an `Attr` member the registry lacks and keys the scanner cannot read are each reported.
  */
-export function violations(sites: ReadonlyArray<SpanSite>): ReadonlyArray<string> {
+export function violations(
+	sites: ReadonlyArray<SpanSite>,
+	attributes: ReadonlyArray<AttributeSite> = [],
+	registries: ReadonlyMap<string, Registry> = new Map(),
+): ReadonlyArray<string> {
 	const out: Array<string> = [];
 	const byName = new Map<string, Array<SpanSite>>();
 	for (const site of sites) {
@@ -313,6 +536,39 @@ export function violations(sites: ReadonlyArray<SpanSite>): ReadonlyArray<string
 			`${first.file}:${first.line}: duplicate name "${name}" at ${same.map((s) => `${s.file}:${s.line}`).join(", ")}`,
 		);
 	}
+
+	for (const registry of registries.values()) {
+		const pattern = new RegExp(`^effected\\.${telemetrySegment(registry.pkg)}\\.[a-z0-9_.]+$`);
+		for (const entry of registry.entries) {
+			const where = `${registry.file}:${entry.line}`;
+			if (entry.value === undefined) out.push(`${where}: registry entry "${entry.member}" is not a member: "key" pair`);
+			else if (!pattern.test(entry.value))
+				out.push(`${where}: registry value "${entry.value}" must match ${pattern.source}`);
+		}
+	}
+	for (const site of attributes) {
+		if (!attributeRulesApply(registries, site.pkg)) continue;
+		const where = `${site.file}:${site.line}`;
+		const key = site.key;
+		if (key.kind === "unreadable") {
+			out.push(
+				`${where}: unreadable attribute keys in ${site.call}: write literal keys or computed Attr members, not a spread, a variable or a call`,
+			);
+		} else if (key.kind === "member") {
+			const registry = registries.get(site.pkg);
+			if (registry?.entries.some((e) => e.member === key.member) !== true)
+				out.push(`${where}: Attr.${key.member} is not in the registry of @effected/${site.pkg}`);
+		} else {
+			const text = key.kind === "literal" ? key.value : key.name;
+			if (key.kind === "literal" && SEMCONV.has(text)) continue;
+			if (key.kind === "literal" && text.startsWith("effected."))
+				out.push(`${where}: kit key "${text}" written as a string literal: reference it through Attr`);
+			else
+				out.push(
+					`${where}: attribute key "${text}" is neither an Attr member nor a semantic-convention key (SEMCONV): add it to the registry`,
+				);
+		}
+	}
 	return out;
 }
 
@@ -325,8 +581,27 @@ const compareSites = (a: SpanSite, b: SpanSite): number => {
 	return a.line - b.line;
 };
 
-/** The index file of one package: a heading and one table of name, level and file, sorted and byte-deterministic. */
-export function render(pkg: string, sites: ReadonlyArray<SpanSite>): string {
+/** The attributes section of an index file: a table of the registry's keys sorted by key, or nothing without a registry. */
+const attributeTable = (registry: Registry | undefined): ReadonlyArray<string> => {
+	if (registry === undefined) return [];
+	const rows = registry.entries
+		.flatMap((e) => (e.value === undefined ? [] : [{ key: e.value, member: e.member }]))
+		.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+		.map((e) => `| \`${e.key}\` | \`Attr.${e.member}\` |`);
+	return [
+		"## Attributes",
+		"",
+		"The span attribute and log annotation keys this package declares in its `Attr` registry.",
+		"",
+		"| Key | Registry member |",
+		"| --- | --- |",
+		...rows,
+		"",
+	];
+};
+
+/** The index file of one package: a heading, one table of name, level and file and, with a registry, one of its keys; sorted and byte-deterministic. */
+export function render(pkg: string, sites: ReadonlyArray<SpanSite>, registry?: Registry): string {
 	const rows = [...sites]
 		.sort(compareSites)
 		.map((s) => `| \`${s.name ?? "(non-literal)"}\` | ${s.level} | \`${s.file}\` |`);
@@ -339,6 +614,7 @@ export function render(pkg: string, sites: ReadonlyArray<SpanSite>): string {
 		"| --- | --- | --- |",
 		...rows,
 		"",
+		...attributeTable(registry),
 	].join("\n");
 }
 
@@ -347,25 +623,48 @@ const SKIPPED_PACKAGES = new Set(["testing"]);
 
 const OUT_DIR = "plugin/skills/effected-packages/references/spans";
 
-/** Every site in the tracked `packages/<pkg>/src` files under `root`. */
-export function scanRepository(root: string): ReadonlyArray<SpanSite> {
+/** What a scan of the repository finds. */
+export interface RepositoryScan {
+	readonly sites: ReadonlyArray<SpanSite>;
+	readonly attributes: ReadonlyArray<AttributeSite>;
+	/** The registry of each package that has `src/internal/telemetry.ts`, keyed by package directory. */
+	readonly registries: ReadonlyMap<string, Registry>;
+}
+
+/** Every span site, attribute site and registry in the tracked `packages/<pkg>/src` files under `root`. */
+export function scanAll(root: string): RepositoryScan {
 	const listed = execFileSync("git", ["ls-files", "-z", "--", ":(glob)packages/*/src/**"], {
 		cwd: root,
 		encoding: "utf8",
 		maxBuffer: 64 * 1024 * 1024,
 	});
 	const sites: Array<SpanSite> = [];
+	const attributes: Array<AttributeSite> = [];
+	const registries = new Map<string, Registry>();
 	for (const path of listed.split("\0")) {
 		if (!/\.(ts|tsx|mts)$/.test(path)) continue;
 		const pkg = path.split("/")[1];
 		if (pkg === undefined || SKIPPED_PACKAGES.has(pkg)) continue;
-		sites.push(...scanSpans(pkg, path, readFileSync(join(root, path), "utf8")));
+		const text = readFileSync(join(root, path), "utf8");
+		if (path === `packages/${pkg}/src/internal/telemetry.ts`) {
+			const registry = readRegistry(pkg, path, text);
+			if (registry !== undefined) registries.set(pkg, registry);
+			continue;
+		}
+		sites.push(...scanSpans(pkg, path, text));
+		attributes.push(...scanAttributes(pkg, path, text));
 	}
-	return sites;
+	return { sites, attributes, registries };
 }
 
+/** Every site in the tracked `packages/<pkg>/src` files under `root`. */
+export const scanRepository = (root: string): ReadonlyArray<SpanSite> => scanAll(root).sites;
+
 /** The rendered index, keyed by file name, for every package with at least one site. */
-export function renderAll(sites: ReadonlyArray<SpanSite>): ReadonlyMap<string, string> {
+export function renderAll(
+	sites: ReadonlyArray<SpanSite>,
+	registries: ReadonlyMap<string, Registry> = new Map(),
+): ReadonlyMap<string, string> {
 	const byPkg = new Map<string, Array<SpanSite>>();
 	for (const site of sites) {
 		const same = byPkg.get(site.pkg);
@@ -373,22 +672,20 @@ export function renderAll(sites: ReadonlyArray<SpanSite>): ReadonlyMap<string, s
 		else same.push(site);
 	}
 	const out = new Map<string, string>();
-	for (const [pkg, same] of [...byPkg].sort(([a], [b]) => (a < b ? -1 : 1))) out.set(`${pkg}.md`, render(pkg, same));
+	for (const [pkg, same] of [...byPkg].sort(([a], [b]) => (a < b ? -1 : 1)))
+		out.set(`${pkg}.md`, render(pkg, same, registries.get(pkg)));
 	return out;
 }
 
 const DEFAULT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-/** Every problem the check reports for the repository at `root`: naming violations, then missing, stale or out-of-date index files. */
-export function checkRepository(root: string): {
-	readonly sites: ReadonlyArray<SpanSite>;
-	readonly problems: ReadonlyArray<string>;
-} {
+/** Every problem the check reports for the repository at `root`: violations, then missing, stale or out-of-date index files. */
+export function checkRepository(root: string): RepositoryScan & { readonly problems: ReadonlyArray<string> } {
 	const dir = join(root, OUT_DIR);
-	const sites = scanRepository(root);
-	const rendered = renderAll(sites);
+	const scan = scanAll(root);
+	const rendered = renderAll(scan.sites, scan.registries);
 	const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
-	const problems: Array<string> = [...violations(sites)];
+	const problems: Array<string> = [...violations(scan.sites, scan.attributes, scan.registries)];
 	for (const [file, body] of rendered) {
 		if (!existing.includes(file)) problems.push(`${OUT_DIR}/${file}: missing; run pnpm spans:generate`);
 		else if (readFileSync(join(dir, file), "utf8") !== body)
@@ -396,7 +693,7 @@ export function checkRepository(root: string): {
 	}
 	for (const file of existing)
 		if (!rendered.has(file)) problems.push(`${OUT_DIR}/${file}: stale; run pnpm spans:generate`);
-	return { sites, problems };
+	return { ...scan, problems };
 }
 
 if (import.meta.main) {
@@ -404,8 +701,8 @@ if (import.meta.main) {
 	const root = DEFAULT_ROOT;
 	const dir = join(root, OUT_DIR);
 	if (command === "generate") {
-		const sites = scanRepository(root);
-		const rendered = renderAll(sites);
+		const { sites, registries } = scanAll(root);
+		const rendered = renderAll(sites, registries);
 		const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
 		mkdirSync(dir, { recursive: true });
 		for (const [file, body] of rendered) writeFileSync(join(dir, file), body);

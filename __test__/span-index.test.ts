@@ -1,6 +1,16 @@
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
-import { checkRepository, render, scanSpans, telemetrySegment, violations } from "../lib/scripts/span-index.js";
+import {
+	SEMCONV,
+	attributeRulesApply,
+	checkRepository,
+	readRegistry,
+	render,
+	scanAttributes,
+	scanSpans,
+	telemetrySegment,
+	violations,
+} from "../lib/scripts/span-index.js";
 
 /**
  * The span scanner and index generator (kit telemetry, task 5).
@@ -177,6 +187,224 @@ describe("render", () => {
 		assert.isFalse(out.includes("\r"));
 		assert.isBelow(out.indexOf("effected.yaml.A.run"), out.indexOf("effected.yaml.B.run"));
 		assert.include(out, "| Name | Level | File |");
+	});
+});
+
+describe("scanAttributes", () => {
+	const keys = (text: string) => scanAttributes("github", "src/G.ts", text).map((site) => site.key);
+
+	it("reads a registry member, a computed member, a string literal and a shorthand key", () => {
+		const text = [
+			"Effect.annotateCurrentSpan(Attr.owner, owner);",
+			`Effect.annotateCurrentSpan("http.request.method", "GET");`,
+			"Effect.annotateCurrentSpan({ [Attr.repo]: repo, 'file.path': p, owner, name: n });",
+		].join("\n");
+		assert.deepStrictEqual(keys(text), [
+			{ kind: "member", member: "owner" },
+			{ kind: "literal", value: "http.request.method" },
+			{ kind: "member", member: "repo" },
+			{ kind: "literal", value: "file.path" },
+			{ kind: "identifier", name: "owner" },
+			{ kind: "identifier", name: "name" },
+		]);
+	});
+
+	it("reads a multi-line object, a nested value and a trailing comma, with the line of each key", () => {
+		const text = [
+			"Effect.annotateCurrentSpan({",
+			"\t[Attr.a]: f({ x: 1, y: [2, 3] }),",
+			"\t// a comment, with a comma",
+			'\t"b": `t,$' + "{u}`,",
+			"});",
+		].join("\n");
+		const sites = scanAttributes("github", "src/G.ts", text);
+		assert.deepStrictEqual(
+			sites.map((s) => [s.key, s.line]),
+			[
+				[{ kind: "member", member: "a" }, 2],
+				[{ kind: "literal", value: "b" }, 4],
+			],
+		);
+	});
+
+	it("reads annotateLogs and annotateSpans in the key/value, record and data-first forms", () => {
+		const text = [
+			"x.pipe(Effect.annotateLogs(Attr.a, 1));",
+			"x.pipe(Effect.annotateLogs({ [Attr.b]: 1 }));",
+			"Effect.annotateLogs(self, Attr.c, 1);",
+			"Effect.annotateSpans(self, { [Attr.d]: 1 });",
+			`Effect.annotateSpans("e", 1);`,
+		].join("\n");
+		assert.deepStrictEqual(keys(text), [
+			{ kind: "member", member: "a" },
+			{ kind: "member", member: "b" },
+			{ kind: "member", member: "c" },
+			{ kind: "member", member: "d" },
+			{ kind: "literal", value: "e" },
+		]);
+	});
+
+	it("reports a spread, a variable and a computed non-member as unreadable", () => {
+		const text = [
+			"Effect.annotateCurrentSpan({ ...base, [Attr.a]: 1 });",
+			"Effect.annotateCurrentSpan(fields);",
+			"Effect.annotateLogs(effect, annotationRecord(properties));",
+			"Effect.annotateCurrentSpan({ [dynamic]: 1 });",
+		].join("\n");
+		assert.deepStrictEqual(keys(text), [
+			{ kind: "unreadable" },
+			{ kind: "member", member: "a" },
+			{ kind: "unreadable" },
+			{ kind: "unreadable" },
+			{ kind: "unreadable" },
+		]);
+	});
+
+	it("reads the attributes object in the options of Effect.fn and Effect.withSpan", () => {
+		const text = [
+			`Effect.fn("effected.g.G.a", { attributes: { [Attr.a]: 1, "error.type": e } })`,
+			`x.pipe(Effect.withSpan("effected.g.G.b", { level: "Debug", attributes: more }))`,
+			`Effect.fn("effected.g.G.c", { level: "Debug" })`,
+			"Effect.fn(function* () {})",
+		].join("\n");
+		assert.deepStrictEqual(keys(text), [
+			{ kind: "member", member: "a" },
+			{ kind: "literal", value: "error.type" },
+			{ kind: "unreadable" },
+		]);
+	});
+
+	it("ignores an annotate call inside a comment, a string and a longer identifier", () => {
+		const text = [
+			"// Effect.annotateCurrentSpan({ a: 1 })",
+			`const s = "Effect.annotateLogs('a', 1)";`,
+			"MyEffect.annotateCurrentSpan({ a: 1 });",
+		].join("\n");
+		assert.deepStrictEqual(scanAttributes("github", "src/G.ts", text), []);
+	});
+
+	it("does not change what scanSpans reads", () => {
+		const text = `Effect.annotateCurrentSpan({ a: 1 });\nEffect.fn("effected.g.G.a")`;
+		assert.strictEqual(scanSpans("g", "src/G.ts", text).length, 1);
+	});
+});
+
+describe("readRegistry", () => {
+	it("reads every member and value of the exported Attr object, skipping comments", () => {
+		const text = [
+			"/** Span attribute and log annotation keys this package emits. */",
+			"export const Attr = {",
+			"\t/** The owner. */",
+			'\towner: "effected.github.owner",',
+			"\t// the repo",
+			"\t'repo': 'effected.github.repo',",
+			"} as const;",
+		].join("\n");
+		const registry = readRegistry("github", "packages/github/src/internal/telemetry.ts", text);
+		assert.deepStrictEqual(
+			registry?.entries.map((e) => [e.member, e.value, e.line]),
+			[
+				["owner", "effected.github.owner", 4],
+				["repo", "effected.github.repo", 6],
+			],
+		);
+	});
+
+	it("answers undefined when the text exports no Attr", () => {
+		assert.isUndefined(readRegistry("github", "f.ts", "export const Other = {} as const;"));
+	});
+});
+
+describe("attribute violations", () => {
+	const registry = readRegistry(
+		"github",
+		"packages/github/src/internal/telemetry.ts",
+		'export const Attr = { owner: "effected.github.owner" } as const;',
+	);
+	const registries = new Map(registry === undefined ? [] : [["github", registry] as const]);
+	const check = (text: string, pkg = "github") =>
+		violations([], scanAttributes(pkg, `packages/${pkg}/src/G.ts`, text), registries);
+
+	it("accepts a registry member and a SEMCONV literal", () => {
+		assert.deepStrictEqual(check(`Effect.annotateCurrentSpan({ [Attr.owner]: o, "http.request.method": "GET" })`), []);
+		assert.isTrue(SEMCONV.has("http.request.method"));
+		for (const key of [
+			"http.response.status_code",
+			"server.address",
+			"url.template",
+			"file.path",
+			"file.size",
+			"error.type",
+			"process.exit.code",
+		])
+			assert.isTrue(SEMCONV.has(key), key);
+	});
+
+	it("reports a kit key written as a string literal", () => {
+		const found = check(`Effect.annotateCurrentSpan("effected.github.owner", o)`);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "packages/github/src/G.ts:1");
+		assert.include(found[0], "string literal");
+	});
+
+	it("reports an unprefixed literal and a bare name outside the allowlist", () => {
+		const found = check(`Effect.annotateCurrentSpan({ "route": r, owner })`);
+		assert.strictEqual(found.length, 2);
+		assert.include(found[0], '"route"');
+		assert.include(found[1], '"owner"');
+	});
+
+	it("reports a member the registry does not have", () => {
+		const found = check(`Effect.annotateCurrentSpan(Attr.missing, 1)`);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "Attr.missing");
+	});
+
+	it("reports unreadable attribute keys as their own kind", () => {
+		const found = check(`Effect.annotateCurrentSpan({ ...base })`);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "unreadable attribute keys");
+	});
+
+	it("reports a registry value that does not match the package pattern", () => {
+		const bad = readRegistry(
+			"github",
+			"packages/github/src/internal/telemetry.ts",
+			[
+				"export const Attr = {",
+				'\tok: "effected.github.issue_number",',
+				'\twrongPkg: "effected.git.issue_number",',
+				'\tupper: "effected.github.IssueNumber",',
+				'\tbare: "issue_number",',
+				"} as const;",
+			].join("\n"),
+		);
+		const found = violations([], [], new Map(bad === undefined ? [] : [["github", bad] as const]));
+		assert.strictEqual(found.length, 3);
+		assert.include(found[0], "telemetry.ts:3");
+	});
+
+	it("applies attribute rules only to a package with a registry", () => {
+		assert.isTrue(attributeRulesApply(registries, "github"));
+		assert.isFalse(attributeRulesApply(registries, "git"));
+		assert.deepStrictEqual(check(`Effect.annotateCurrentSpan({ cwd, ...x })`, "git"), []);
+	});
+});
+
+describe("render attributes", () => {
+	it("adds a table of registry keys sorted by key, byte-deterministic", () => {
+		const registry = readRegistry(
+			"github",
+			"f.ts",
+			'export const Attr = { zeta: "effected.github.a_first", alpha: "effected.github.z_last" } as const;',
+		);
+		const sites = [{ pkg: "github", file: "src/A.ts", line: 2, name: "effected.github.A.run", level: "Info" }] as const;
+		const out = render("github", sites, registry);
+		assert.include(out, "| Key | Registry member |");
+		assert.include(out, "| `effected.github.a_first` | `Attr.zeta` |");
+		assert.isBelow(out.indexOf("a_first"), out.indexOf("z_last"));
+		assert.strictEqual(out, render("github", sites, registry));
+		assert.isFalse(render("github", sites).includes("Registry member"));
 	});
 });
 
