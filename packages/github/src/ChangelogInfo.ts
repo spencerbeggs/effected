@@ -442,7 +442,7 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 				Effect.catchTag("SchemaError", (error) =>
 					Effect.fail(GitHubGraphQLError.decode("changelogInfo", "response did not match its schema", error)),
 				),
-				Effect.withSpan("effected.github.ChangelogInfo.batch"),
+				Effect.withSpan("effected.github.ChangelogInfo.batch", { level: "Debug" }),
 			),
 	}).pipe(RequestResolver.batchN(BATCH_SIZE));
 

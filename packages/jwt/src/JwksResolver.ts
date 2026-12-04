@@ -291,7 +291,10 @@ const make = (options: JwksResolverOptions) =>
 					duration: Duration.millis(fetchTimeoutMillis),
 					orElse: () => Effect.fail(fetchFailed(`the JWKS was not fetched within ${fetchTimeoutMillis} ms`)),
 				}),
-				Effect.withSpan("effected.jwt.JwksResolver.fetch", { attributes: { [Attr.issuer]: issuerAttribute(issuer) } }),
+				Effect.withSpan("effected.jwt.JwksResolver.fetch", {
+					level: "Debug",
+					attributes: { [Attr.issuer]: issuerAttribute(issuer) },
+				}),
 			);
 
 		// The header's `kid` is attacker-chosen and is read before any signature

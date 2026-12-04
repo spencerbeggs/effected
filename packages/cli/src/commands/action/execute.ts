@@ -47,7 +47,7 @@ const stopped = (error: { readonly message: string }) =>
  * build after its first, which prints one line per group on a terminal too. Under `--watch` the step summary is not
  * written: CI refuses `--watch`.
  */
-const runOnce = Effect.fn("effected.cli.ActionExecute.runOnce")(function* (
+const runOnce = Effect.fn("effected.cli.ActionExecute.runOnce", { level: "Debug" })(function* (
 	input: ExecuteInput,
 	deps: ActionCommandDeps,
 	output: Output,

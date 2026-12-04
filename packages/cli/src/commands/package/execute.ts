@@ -55,7 +55,7 @@ const announceWait = (event: BuildProgress): Effect.Effect<void> =>
  * build after its first, which prints one line per group on a terminal too. Under `--watch` no step summary is
  * written: CI refuses `--watch`.
  */
-const runOnce = Effect.fn("effected.cli.PackageExecute.runOnce")(function* (
+const runOnce = Effect.fn("effected.cli.PackageExecute.runOnce", { level: "Debug" })(function* (
 	input: ExecuteInput,
 	deps: PackageCommandDeps,
 	output: Output,
