@@ -1,6 +1,7 @@
 import { ConstantTime, Hmac } from "@effected/crypto";
 import { Effect, Result, Schema } from "effect";
 import type { Mac } from "effect/crypto";
+import { Attr } from "./internal/telemetry.js";
 import { annotateOutcome, readHeader, readRawHeader, reject } from "./internal/verify.js";
 import type { WebhookRequest } from "./WebhookRequest.js";
 import type { WebhookVerificationError } from "./WebhookVerificationError.js";
@@ -144,13 +145,13 @@ const verifyAttested = Effect.fn("effected.webhooks.SharedSecret.verifyAttested"
 	// Step one: the live secret, raw and untrimmed as `verify` reads it. Present, it decides.
 	const live = options.header === undefined ? undefined : readRawHeader(request, options.header);
 	if (live !== undefined) {
-		yield* Effect.annotateCurrentSpan("webhook.verified_by", "secret");
+		yield* Effect.annotateCurrentSpan(Attr.verifiedBy, "secret");
 		return yield* checkSecret(request, live);
 	}
 	// Step two: the archived attestation, a MAC rather than a secret, so trimmed as the signature presets trim.
 	const proof = readHeader(request, options.attestation);
 	if (proof === undefined) return yield* reject(PRESET, "missing_signature");
-	yield* Effect.annotateCurrentSpan("webhook.verified_by", "attestation");
+	yield* Effect.annotateCurrentSpan(Attr.verifiedBy, "attestation");
 	// Decoded and compared as bytes by `Mac.verify`, in constant time; hex in either case, and one that does not
 	// decode is false. A CryptoError dies, as in `attest`.
 	const verified = yield* Hmac.verify({

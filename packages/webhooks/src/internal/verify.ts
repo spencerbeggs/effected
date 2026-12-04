@@ -8,6 +8,7 @@ import type { Mac } from "effect/crypto";
 import type { FreshnessOptions, WebhookRequest } from "../WebhookRequest.js";
 import type { WebhookPreset, WebhookVerificationReason } from "../WebhookVerificationError.js";
 import { WebhookVerificationError } from "../WebhookVerificationError.js";
+import { Attr } from "./telemetry.js";
 
 /**
  * The default freshness tolerance: five minutes either way.
@@ -121,12 +122,12 @@ export const checkFresh = (
 export const annotateOutcome =
 	(preset: WebhookPreset) =>
 	<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-		Effect.annotateCurrentSpan("webhook.preset", preset).pipe(
+		Effect.annotateCurrentSpan(Attr.preset, preset).pipe(
 			Effect.andThen(self),
-			Effect.tap(() => Effect.annotateCurrentSpan("webhook.outcome", "verified")),
+			Effect.tap(() => Effect.annotateCurrentSpan(Attr.outcome, "verified")),
 			Effect.tapError((error) =>
 				error instanceof WebhookVerificationError
-					? Effect.annotateCurrentSpan("webhook.outcome", error.reason)
+					? Effect.annotateCurrentSpan(Attr.outcome, error.reason)
 					: Effect.void,
 			),
 		);
