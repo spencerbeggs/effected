@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import type { LogLevel, Scope } from "effect";
 import { Effect } from "effect";
+import { Attr } from "./internal/telemetry.js";
 
 /**
  * Anything with a Node-shaped `write`: a stream (Node's `process.stdout` and
@@ -316,7 +317,7 @@ export class StdoutDivert {
 	 * Diverts `host.stdout` into a {@link StdoutBuffer} for the life of the
 	 * enclosing `Scope`. When the scope closes, on every exit path, the
 	 * diversion is restored and then what it caught is logged once through the
-	 * Effect logger, at `logLevel`, annotated `stream: "stdout"`, its trailing
+	 * Effect logger, at `logLevel`, annotated `effected.kit.stream: "stdout"`, its trailing
 	 * line breaks removed. Nothing caught logs nothing.
 	 *
 	 * @remarks
@@ -343,7 +344,7 @@ export class StdoutDivert {
 						const text = withoutTrailingNewlines(buffer.drain());
 						return text.length === 0
 							? Effect.void
-							: Effect.logWithLevel(options?.logLevel ?? "Info")(text).pipe(Effect.annotateLogs("stream", "stdout"));
+							: Effect.logWithLevel(options?.logLevel ?? "Info")(text).pipe(Effect.annotateLogs(Attr.stream, "stdout"));
 					}),
 			),
 			({ diversion }) => diversion,

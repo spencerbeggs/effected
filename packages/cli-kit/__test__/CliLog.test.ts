@@ -305,7 +305,7 @@ describe("CliLog.component", () => {
 	it.effect("is a field in NDJSON", () =>
 		Effect.gen(function* () {
 			const { err } = yield* capture(work, { env: { [ENV]: "info" }, audience: "agent" });
-			assert.strictEqual(json(ndjson(err)[0] ?? "").annotations.component, "plugin");
+			assert.strictEqual(json(ndjson(err)[0] ?? "").annotations["effected.cli_kit.component"], "plugin");
 		}),
 	);
 });
