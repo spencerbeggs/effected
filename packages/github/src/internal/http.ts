@@ -130,7 +130,14 @@ const toMethod = (method: string | undefined): HttpMethod.HttpMethod => {
 	return upper;
 };
 
-/** The request a `fetch(input, init)` call describes. */
+/**
+ * The request a `fetch(input, init)` call describes.
+ *
+ * @remarks
+ * Not core's `HttpClientRequest.fromWeb`: it carries the body as the `Request`'s one-shot `ReadableStream`, which a
+ * redirect hop that keeps the body (307, 308) cannot send a second time. Nor is the answer core's
+ * `HttpClientResponse.toWeb`: it is `None` for a client that is not fetch-backed.
+ */
 const toRequest = (
 	input: Parameters<typeof globalThis.fetch>[0],
 	init: RequestInit | undefined,
@@ -197,8 +204,8 @@ export interface ClientFetch {
  * `redirect: "follow"` (octokit's default) follows redirects; `"manual"` answers the 3xx; `"error"` rejects a 3xx
  * with a `TypeError`, as `fetch` does. `"manual"` and `"error"` hold only over a client that does not follow
  * redirects itself: a fetch-backed client has already resolved every 3xx before this sees it. Over such a client
- * each hop this follows is a request of its own, counted as an attempt. A `Request` object as `input`, or a body other than text or bytes, rejects
- * with a `TypeError` before anything is sent: octokit passes neither.
+ * each hop this follows is a request of its own, counted as an attempt. A `Request` object as `input`, or a body
+ * other than text or bytes, rejects with a `TypeError` before anything is sent: octokit passes neither.
  */
 export const fetchOver = (client: HttpClient.HttpClient): ((context: Context.Context<never>) => ClientFetch) => {
 	const plain = githubClient(client);

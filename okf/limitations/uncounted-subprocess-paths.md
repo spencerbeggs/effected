@@ -17,10 +17,10 @@ sources:
     resource: ../../packages/github-actions/src/PackageManagerInstaller.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-04T23:04:43Z
 x-okfit-integrity:
   generated:
-    body: 1b3c8123f4394426
+    body: 43dc719ab8bba935
 ---
 
 # Some subprocess paths record no spawn metric
@@ -43,6 +43,15 @@ never waits on that way is not counted:[^commands-metrics]
   `node:child_process` directly, and `PackageManagerInstaller`'s
   `npm --version` probe, which uses the spawner's `string`
   helper.[^gha-detached][^gha-installer]
+
+`observeExit` assumes a handle's `exitStatus` settles with its
+`exitCode`, so reading the status after a failed exit code never waits.
+How an output failure counts differs by package: `commands`' `Run` and
+`git`'s runner wait for the exit beside collecting the output, so a failure
+there (in `commands`, an output-size failure from `maxOutputBytes`; `git`
+sets no size limit, so only a failed stream read) interrupts the wait and is
+counted `cancelled`, while `github-actions`' `spawnOnce` drains the output
+before it waits and counts nothing.
 
 ## Symptom
 

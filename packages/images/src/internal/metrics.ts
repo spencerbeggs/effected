@@ -25,8 +25,8 @@ export const cacheLookups = Metric.counter("effected.images.cache.lookups", {
  * Counts one lookup that reached an answer.
  *
  * @remarks
- * `hit` is `true` only for a live entry; an absent key, an unreadable stored image and one outside `accept` are all a miss. The update is
- * `Effect<void>`, so it cannot fail or change the lookup's error and requirement types.
+ * `hit` is `true` only for a live entry; an absent key, an unreadable stored image and one outside `accept` are all a
+ * miss. The update is `Effect<void>`, so it cannot fail or change the lookup's error and requirement types.
  */
 export const recordLookup = (hit: boolean): Effect.Effect<void> =>
 	Metric.update(Metric.withAttributes(cacheLookups, { [Tag.hit]: hit ? "true" : "false" }), 1);

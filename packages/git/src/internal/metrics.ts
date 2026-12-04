@@ -55,7 +55,11 @@ export const spawnStart: Effect.Effect<bigint> = Clock.currentTimeNanos;
  * - an interruption is `cancelled`, because no exit status existed when the wait was cut off;
  * - any other failure ended nothing observable and is not counted.
  *
- * Duration comes from `Clock`.
+ * Duration comes from `Clock`. It assumes the handle's `exitStatus` settles with its `exitCode`, so the read after a
+ * failed `exitCode` never waits.
+ *
+ * `runCollected` waits for the exit beside collecting the output, so a failure reading either stream interrupts the
+ * wait and is counted `cancelled`. git's runner sets no output-size limit.
  */
 export const observeExit = (
 	handle: ChildProcessSpawner.ChildProcessHandle,

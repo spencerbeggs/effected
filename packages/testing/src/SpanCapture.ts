@@ -6,7 +6,9 @@ import { Effect, Option, Tracer } from "effect";
  *
  * @remarks
  * `parent` is the parent span's name, and `Option.none()` for a root span or an external parent. `sampled` is the
- * decision core computed before the tracer was asked for the span, so it reflects `Tracer.MinimumTraceLevel`.
+ * decision core computed before the tracer was asked for the span, so it reflects `Tracer.MinimumTraceLevel`. `failed`
+ * is true when the span's exit is a failure of any kind: a typed failure, a defect and an interrupt alike. A span that
+ * never ends is not captured.
  */
 export interface CapturedSpan {
 	readonly name: string;

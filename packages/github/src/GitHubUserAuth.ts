@@ -397,17 +397,17 @@ export class GitHubUserAuth extends Context.Service<GitHubUserAuth, GitHubUserAu
 	 * Parameterized, so **bind the result to a `const`** and reuse it: each
 	 * call mints a fresh layer, and layers are memoized by reference.
 	 *
-	 * The client is read once, when the layer builds. Provide a plain one, such
-	 * as `FetchHttpClient.layer`: no base URL, no credential of its own and no
+	 * The client is read once, when the layer builds. Provide a plain one, such as
+	 * `FetchHttpClient.layer`: no base URL, no credential of its own and no
 	 * retries, since the service classifies every status itself and a retried
-	 * refresh would spend the single-use refresh token twice. The service sends
-	 * no trace context to GitHub and follows redirects (dropping the credential
-	 * on a hop to another origin). A client that fails on a status
-	 * (`HttpClient.filterStatusOk`) is tolerated: the refusal is read back as
-	 * the response it carried.
+	 * refresh would spend the single-use refresh token twice. The service sends no
+	 * trace context to GitHub and follows redirects (dropping the credential on a
+	 * hop to another origin). A client that fails on a status
+	 * (`HttpClient.filterStatusOk`) is tolerated: the refusal is read back as the
+	 * response it carried.
 	 *
-	 * Each request also produces core's HTTP client span, under the service's
-	 * own span; an application turns it off with core's
+	 * Each request also produces core's HTTP client span, under the service's own
+	 * span; an application turns it off with core's
 	 * `HttpClient.TracerDisabledWhen`. With a client that does not follow
 	 * redirects itself, each redirect hop counts as an attempt in the HTTP
 	 * metrics.
@@ -689,8 +689,9 @@ const makeUserAuth = (
 		const apiUrl = yield* validUrl("apiUrl", options.apiUrl ?? DEFAULT_API_URL);
 		const apiVersion = options.apiVersion ?? DEFAULT_API_VERSION;
 		if (!API_VERSION_PATTERN.test(apiVersion)) {
+			const got = JSON.stringify(apiVersion);
 			return yield* wiring(
-				`the apiVersion option must be a calendar version like "${DEFAULT_API_VERSION}" (YYYY-MM-DD), got ${JSON.stringify(apiVersion)}`,
+				`the apiVersion option must be a calendar version like "${DEFAULT_API_VERSION}" (YYYY-MM-DD), got ${got}`,
 			);
 		}
 		const timeout = options.timeout === undefined ? Option.some(DEFAULT_TIMEOUT) : Duration.fromInput(options.timeout);
