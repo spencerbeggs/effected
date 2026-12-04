@@ -379,27 +379,40 @@ export function renderAll(sites: ReadonlyArray<SpanSite>): ReadonlyMap<string, s
 
 const DEFAULT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-if (import.meta.main) {
-	const command = process.argv[2];
-	const root = DEFAULT_ROOT;
+/** Every problem the check reports for the repository at `root`: naming violations, then missing, stale or out-of-date index files. */
+export function checkRepository(root: string): {
+	readonly sites: ReadonlyArray<SpanSite>;
+	readonly problems: ReadonlyArray<string>;
+} {
 	const dir = join(root, OUT_DIR);
 	const sites = scanRepository(root);
 	const rendered = renderAll(sites);
 	const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
+	const problems: Array<string> = [...violations(sites)];
+	for (const [file, body] of rendered) {
+		if (!existing.includes(file)) problems.push(`${OUT_DIR}/${file}: missing; run pnpm spans:generate`);
+		else if (readFileSync(join(dir, file), "utf8") !== body)
+			problems.push(`${OUT_DIR}/${file}: out of date; run pnpm spans:generate`);
+	}
+	for (const file of existing)
+		if (!rendered.has(file)) problems.push(`${OUT_DIR}/${file}: stale; run pnpm spans:generate`);
+	return { sites, problems };
+}
+
+if (import.meta.main) {
+	const command = process.argv[2];
+	const root = DEFAULT_ROOT;
+	const dir = join(root, OUT_DIR);
 	if (command === "generate") {
+		const sites = scanRepository(root);
+		const rendered = renderAll(sites);
+		const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
 		mkdirSync(dir, { recursive: true });
 		for (const [file, body] of rendered) writeFileSync(join(dir, file), body);
 		for (const file of existing) if (!rendered.has(file)) rmSync(join(dir, file));
 		console.log(`wrote ${rendered.size} span index files for ${sites.length} sites`);
 	} else if (command === "check") {
-		const problems: Array<string> = [...violations(sites)];
-		for (const [file, body] of rendered) {
-			if (!existing.includes(file)) problems.push(`${OUT_DIR}/${file}: missing; run pnpm spans:generate`);
-			else if (readFileSync(join(dir, file), "utf8") !== body)
-				problems.push(`${OUT_DIR}/${file}: out of date; run pnpm spans:generate`);
-		}
-		for (const file of existing)
-			if (!rendered.has(file)) problems.push(`${OUT_DIR}/${file}: stale; run pnpm spans:generate`);
+		const { sites, problems } = checkRepository(root);
 		if (problems.length > 0) {
 			for (const problem of problems) console.error(problem);
 			console.error(`${problems.length} span problem(s) across ${sites.length} sites`);

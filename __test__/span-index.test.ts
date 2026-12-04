@@ -1,5 +1,6 @@
+import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
-import { render, scanSpans, telemetrySegment, violations } from "../lib/scripts/span-index.js";
+import { checkRepository, render, scanSpans, telemetrySegment, violations } from "../lib/scripts/span-index.js";
 
 /**
  * The span scanner and index generator (kit telemetry, task 5).
@@ -138,6 +139,14 @@ describe("violations", () => {
 		assert.include(found[0], "duplicate");
 	});
 
+	it("reports one name used in two different packages", () => {
+		const found = violations([
+			site("effected.yaml.Shared.run", "yaml", 3),
+			site("effected.yaml.Shared.run", "toml", 7),
+		]);
+		assert.isTrue(found.some((line) => line.includes("duplicate") && line.includes("effected.yaml.Shared.run")));
+	});
+
 	it("maps a hyphenated package to an underscore segment", () => {
 		assert.strictEqual(telemetrySegment("cli-kit"), "cli_kit");
 		assert.deepStrictEqual(violations([site("effected.cli_kit.CliRuntime.main", "cli-kit")]), []);
@@ -168,5 +177,13 @@ describe("render", () => {
 		assert.isFalse(out.includes("\r"));
 		assert.isBelow(out.indexOf("effected.yaml.A.run"), out.indexOf("effected.yaml.B.run"));
 		assert.include(out, "| Name | Level | File |");
+	});
+});
+
+describe("the repository", () => {
+	it("has no span problems and a committed index that matches", () => {
+		const { sites, problems } = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
+		assert.isAbove(sites.length, 500, "the scan found the kit's spans");
+		assert.deepStrictEqual(problems, []);
 	});
 });
