@@ -234,7 +234,8 @@ const stashRef = (index: number): string => `stash@{${index}}`;
  * `<redacted>` wholesale, a URL keeps everything but its `userinfo@`
  * component. The `Git` service persists only the redacted argv in error
  * values, and its span annotations carry stable identifiers only (`cwd`,
- * keys, paths, remote/ref names) — never config values, never URLs.
+ * paths, remote/ref names) and config keys and sections only after `maskCredentialsInText`, since a
+ * `url.<base>.insteadOf` key embeds a URL — never config values, never URLs.
  *
  * @public
  */

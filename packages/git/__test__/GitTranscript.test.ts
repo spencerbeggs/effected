@@ -52,6 +52,35 @@ describe("Git transcript", () => {
 		}),
 	);
 
+	it.effect("config key and section spans never carry a url credential", () =>
+		Effect.gen(function* () {
+			const key = "url.https://u:tok@h/.insteadOf";
+			const { spans } = yield* SpanCapture.run(
+				Effect.flatMap(Git, (git) =>
+					Effect.andThen(git.configGet(cwd, key), git.configRemoveSection(cwd, "url.https://u:tok@h/")),
+				),
+			).pipe(Effect.provide(GitOverMemory.pipe(Layer.provide(scripted(() => ({}))))));
+			const get = spans.find((s) => s.name === "effected.git.Git.configGet");
+			const section = spans.find((s) => s.name === "effected.git.Git.configRemoveSection");
+			assert.isDefined(get);
+			assert.isDefined(section);
+			assert.include(String(get?.attributes.get(Attr.configKey)), ".insteadOf");
+			assert.include(String(section?.attributes.get(Attr.configSection)), "h/");
+			assert.notInclude(JSON.stringify([...(get?.attributes ?? []), ...(section?.attributes ?? [])]), "tok");
+		}),
+	);
+
+	it.effect("the Debug transcript never carries a url credential from a config key", () =>
+		Effect.gen(function* () {
+			const { entries } = yield* capture(
+				Effect.flatMap(Git, (git) => git.configGet(cwd, "url.https://u:tok@h/.insteadOf")),
+				() => ({}),
+				"Debug",
+			);
+			assert.notInclude(JSON.stringify(entries), "tok");
+		}),
+	);
+
 	it.effect("each invocation logs its redacted argv at Debug", () =>
 		Effect.gen(function* () {
 			const { entries } = yield* capture(

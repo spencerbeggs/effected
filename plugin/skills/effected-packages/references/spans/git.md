@@ -127,7 +127,6 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.git.amend` | `Attr.amend` |
 | `effected.git.as_written` | `Attr.asWritten` |
 | `effected.git.base` | `Attr.base` |
-| `effected.git.branch` | `Attr.branch` |
 | `effected.git.branch_name` | `Attr.branchName` |
 | `effected.git.cached` | `Attr.cached` |
 | `effected.git.checkout` | `Attr.checkout` |
@@ -184,6 +183,7 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.git.source_ref` | `Attr.sourceRef` |
 | `effected.git.start_point` | `Attr.startPoint` |
 | `effected.git.stash_index` | `Attr.stashIndex` |
+| `effected.git.submodule_branch` | `Attr.submoduleBranch` |
 | `effected.git.submodule_path` | `Attr.submodulePath` |
 | `effected.git.tag_name` | `Attr.tagName` |
 | `effected.git.tags` | `Attr.tags` |
