@@ -24,6 +24,16 @@ export interface ProcessGuardHost {
 	readonly stderr: { write(chunk: string): unknown };
 	/** End the process at once. */
 	exit(code?: number): never;
+	/**
+	 * Call `callback` after `ms` milliseconds; the returned function cancels it.
+	 * Used only to bound {@link ProcessGuardControl.useBeforeExit}.
+	 *
+	 * @remarks
+	 * Optional, and Node's `process` has none: unset, the guard uses the global
+	 * `setTimeout` and `clearTimeout`. A test passes a driven timer here, so the
+	 * bound is exercised without waiting on a real clock.
+	 */
+	readonly setTimer?: ((callback: () => void, ms: number) => () => void) | undefined;
 }
 
 /**
@@ -90,6 +100,31 @@ export interface ProcessGuardControl {
 	 * guard's own, so a broken formatter never hides a crash.
 	 */
 	readonly useFormat: (format: (error: unknown) => string) => void;
+	/**
+	 * Runs before a guard exit, bounded by 2 seconds; an error or a timeout
+	 * does not stop the exit. Use it to flush buffered telemetry.
+	 *
+	 * @remarks
+	 * - It runs on every exit the guard itself makes: an `uncaughtException`
+	 *   or `unhandledRejection` the policy exits on, and a `startup failed`.
+	 *   A crash the policy only logs runs nothing. Exits the guard does not
+	 *   make (the platform runner's teardown at stdin close or on a signal)
+	 *   close the server's scope instead, which finalizes its layers.
+	 * - The exit waits for `next` to settle or for 2 seconds, whichever
+	 *   comes first, then exits 1. A `next` that throws, rejects or never
+	 *   settles still exits; its failure or the timeout is reported on stderr
+	 *   as one line (`beforeExit failed: …` or
+	 *   `beforeExit timed out after 2 seconds`, after the label), never on
+	 *   stdout.
+	 * - A second crash while `next` is pending exits at once, so does a
+	 *   crash `next` raises itself: `next` runs at most once.
+	 * - Callable at any time, during `load` or after it has resolved. The
+	 *   last call wins: a second `useBeforeExit` replaces the first. One made
+	 *   while `next` is already running does not restart it.
+	 * - Plain host code, no Effect: it must work when the Effect runtime is
+	 *   what crashed.
+	 */
+	readonly useBeforeExit: (next: () => Promise<void>) => void;
 }
 
 /**
@@ -170,6 +205,20 @@ const emitInjected = (host: ProcessGuardHost, kind: InjectedKind): void => {
 	host.emit("unhandledRejection", error, promise);
 };
 
+/** How long a guard exit waits for {@link ProcessGuardControl.useBeforeExit}'s hook. */
+const BEFORE_EXIT_BOUND_MS = 2000;
+
+/**
+ * The global timer, for a host with no `setTimer`. Not `unref`ed: a pending
+ * hook may hold no handle of its own, and an unrefed bound would let the event
+ * loop drain and the process exit 0 instead of 1. It is cleared the moment the
+ * hook settles, so it never holds the process on its own after that.
+ */
+const globalTimer = (callback: () => void, ms: number): (() => void) => {
+	const handle = setTimeout(callback, ms);
+	return () => clearTimeout(handle);
+};
+
 const fallbackFormat = (error: unknown): string =>
 	error instanceof Error ? (error.stack ?? error.message) : String(error);
 
@@ -191,9 +240,13 @@ const fallbackFormat = (error: unknown): string =>
  *   the event loop drain and exit 0 with no server.
  * - Installing an `unhandledRejection` listener switches off Node's default
  *   of throwing on one, so `"log"` really does keep the process running.
- * - An exit from a guard skips every finalizer the server registered.
+ * - An exit from a guard skips every finalizer the server registered. A
+ *   hook set with {@link ProcessGuardControl.useBeforeExit} runs first,
+ *   bounded by 2 seconds, so buffered telemetry can be flushed.
  * - Every report is one line: `<label>: uncaughtException (<origin>): …`,
- *   `<label>: unhandledRejection: …` or `<label>: startup failed: …`.
+ *   `<label>: unhandledRejection: …` or `<label>: startup failed: …`, and
+ *   for the hook `<label>: beforeExit failed: …` or
+ *   `<label>: beforeExit timed out after 2 seconds`.
  *
  * @example
  * ```ts
@@ -258,13 +311,62 @@ export class ProcessGuard {
 		const exits = (mode: "exit" | "exitBeforeConnect" | "log"): boolean =>
 			mode === "exit" || (mode === "exitBeforeConnect" && !connected);
 
+		let beforeExit: (() => Promise<void>) | undefined;
+		let flushing = false;
+		/** Run the hook once, bounded. Resolves when it settles or the bound passes; never rejects. */
+		const flushOnce = (): Promise<void> | undefined => {
+			const hook = beforeExit;
+			if (hook === undefined || flushing) return undefined;
+			flushing = true;
+			return new Promise<void>((resolve) => {
+				let settled = false;
+				let cancel = (): void => undefined;
+				const settle = (line?: string): void => {
+					if (settled) return;
+					settled = true;
+					cancel();
+					try {
+						if (line !== undefined) host.stderr.write(line);
+					} catch {
+						// A broken stderr must not raise a fresh crash on the way out.
+					}
+					resolve();
+				};
+				const failed = (error: unknown): void => settle(`${label}: beforeExit failed: ${describe(error)}\n`);
+				cancel = (host.setTimer ?? globalTimer)(
+					() => settle(`${label}: beforeExit timed out after 2 seconds\n`),
+					BEFORE_EXIT_BOUND_MS,
+				);
+				try {
+					Promise.resolve(hook()).then(() => settle(), failed);
+				} catch (error) {
+					failed(error);
+				}
+			});
+		};
+		/** A listener's exit: at once with no hook or with one already running, else after the bounded hook. */
+		const exit = (): void => {
+			const flushed = flushOnce();
+			if (flushed === undefined) {
+				host.exit(1);
+				return;
+			}
+			flushed.then(() => {
+				try {
+					host.exit(1);
+				} catch {
+					// Only a test double's `exit` throws here; a real one never returns.
+				}
+			});
+		};
+
 		host.on("uncaughtException", (error, origin) => {
 			host.stderr.write(`${label}: uncaughtException (${origin}): ${describe(error)}\n`);
-			if (exits(onUncaught)) host.exit(1);
+			if (exits(onUncaught)) exit();
 		});
 		host.on("unhandledRejection", (reason) => {
 			host.stderr.write(`${label}: unhandledRejection: ${describe(reason)}\n`);
-			if (exits(onRejection)) host.exit(1);
+			if (exits(onRejection)) exit();
 		});
 
 		const inject = options.injectCrash;
@@ -300,12 +402,17 @@ export class ProcessGuard {
 			useFormat: (next) => {
 				format = next;
 			},
+			useBeforeExit: (next) => {
+				beforeExit = next;
+			},
 		};
 
 		try {
 			await options.load(control);
 		} catch (error) {
 			host.stderr.write(`${label}: startup failed: ${describe(error)}\n`);
+			const flushed = flushOnce();
+			if (flushed !== undefined) await flushed;
 			host.exit(1);
 		}
 	};
