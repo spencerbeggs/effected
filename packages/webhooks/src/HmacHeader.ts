@@ -24,7 +24,10 @@ export interface HmacHeaderOptions {
 	readonly prefix?: string;
 }
 
-const verify = Effect.fn("HmacHeader.verify")(function* (request: WebhookRequest, options: HmacHeaderOptions) {
+const verify = Effect.fn("effected.webhooks.HmacHeader.verify")(function* (
+	request: WebhookRequest,
+	options: HmacHeaderOptions,
+) {
 	const header = readHeader(request, options.header);
 	if (header === undefined) return yield* reject(PRESET, "missing_signature");
 	const prefix = options.prefix ?? "";

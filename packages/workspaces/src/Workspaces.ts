@@ -589,7 +589,10 @@ export class Workspaces {
 		Manifest,
 		CatalogAssemblyError | DependencyResolutionError | UnresolvedDependencyError,
 		FileSystem.FileSystem | Path.Path
-	> = Effect.fn("Workspaces.resolveManifest")(function* (manifest: Manifest, options?: WorkspacesOptions) {
+	> = Effect.fn("effected.workspaces.Workspaces.resolveManifest")(function* (
+		manifest: Manifest,
+		options?: WorkspacesOptions,
+	) {
 		return yield* manifest.resolve().pipe(Effect.provide(Workspaces.resolverLayer(options)));
 	});
 

@@ -232,7 +232,7 @@ const code = (source: string): string => source.replace(/^\s*\/\/.*$/gm, "").rep
 
 describe("SharedSecret source", () => {
 	const source = code(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/SharedSecret.ts"), "utf8"));
-	const attestedBody = source.slice(source.indexOf('Effect.fn("SharedSecret.verifyAttested")'));
+	const attestedBody = source.slice(source.indexOf('Effect.fn("effected.webhooks.SharedSecret.verifyAttested")'));
 
 	it("the comment stripper keeps code and drops comments", () => {
 		assert.strictEqual(code("// Hmac.verify(\nconst a = 1; /* Hmac.verify( */"), "\nconst a = 1; ");
@@ -240,7 +240,9 @@ describe("SharedSecret source", () => {
 
 	it("verifyAttested compares through Hmac.verify, never a hand-rolled string comparison", () => {
 		// positive control: the slice found the function
-		assert.isTrue(attestedBody.length > 0 && source.includes('Effect.fn("SharedSecret.verifyAttested")'));
+		assert.isTrue(
+			attestedBody.length > 0 && source.includes('Effect.fn("effected.webhooks.SharedSecret.verifyAttested")'),
+		);
 		assert.include(attestedBody, "Hmac.verify(");
 		assert.notInclude(attestedBody, "ConstantTime.equal(");
 	});

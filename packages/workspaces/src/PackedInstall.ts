@@ -1045,7 +1045,10 @@ export class PackedInstall {
 		carrier: string,
 		options: PackedInstallClosureOptions = {},
 	): Effect.Effect<ReadonlyArray<string>, PackedInstallError, WorkspaceDiscovery | FileSystem.FileSystem | Path.Path> =>
-		planClosure(carrier, options).pipe(Effect.map(namesOf), Effect.withSpan("PackedInstall.closure"));
+		planClosure(carrier, options).pipe(
+			Effect.map(namesOf),
+			Effect.withSpan("effected.workspaces.PackedInstall.closure"),
+		);
 
 	/**
 	 * {@link PackedInstall.timeoutBudget} for exactly the run `options`
@@ -1140,7 +1143,7 @@ export class PackedInstall {
 		PackedInstallPreflight,
 		PackedInstallError,
 		WorkspaceDiscovery | FileSystem.FileSystem | Path.Path
-	> = Effect.fn("PackedInstall.preflight")(function* (options: PackedInstallPreflightOptions) {
+	> = Effect.fn("effected.workspaces.PackedInstall.preflight")(function* (options: PackedInstallPreflightOptions) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const plan = yield* planClosure(options.carrier, options);
@@ -1205,7 +1208,7 @@ export class PackedInstall {
 		});
 
 	/** Pack, then install under every available manager. */
-	static readonly run = Effect.fn("PackedInstall.run")(function* (options: PackedInstallOptions) {
+	static readonly run = Effect.fn("effected.workspaces.PackedInstall.run")(function* (options: PackedInstallOptions) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		if (path.sep !== "/") {

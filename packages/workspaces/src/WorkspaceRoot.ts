@@ -255,7 +255,10 @@ export class WorkspaceRoot extends Context.Service<WorkspaceRoot, WorkspaceRootS
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
 
-			const find = Effect.fn("WorkspaceRoot.find")(function* (cwd: string, options?: FindWorkspaceRootOptions) {
+			const find = Effect.fn("effected.workspaces.WorkspaceRoot.find")(function* (
+				cwd: string,
+				options?: FindWorkspaceRootOptions,
+			) {
 				return (yield* locateIn(cwd, options)).root;
 			});
 
@@ -308,7 +311,7 @@ export class WorkspaceRoot extends Context.Service<WorkspaceRoot, WorkspaceRootS
 		cwd: string,
 		options?: FindWorkspaceRootOptions,
 	) => Effect.Effect<WorkspaceRootMatch, WorkspaceRootNotFoundError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"WorkspaceRoot.locate",
+		"effected.workspaces.WorkspaceRoot.locate",
 	)(function* (cwd: string, options?: FindWorkspaceRootOptions) {
 		return yield* locateIn(cwd, options);
 	});

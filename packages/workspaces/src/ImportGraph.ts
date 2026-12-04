@@ -429,7 +429,9 @@ export class ImportGraph {
 	 * reported in `unresolved`, never dropped: the part of the graph behind it
 	 * is unproven.
 	 */
-	static readonly reachability = Effect.fn("ImportGraph.reachability")(function* (options: ReachabilityOptions) {
+	static readonly reachability = Effect.fn("effected.workspaces.ImportGraph.reachability")(function* (
+		options: ReachabilityOptions,
+	) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		if (options.entries.length === 0) return yield* Effect.fail(NoEntriesError.make({ root: options.root }));
@@ -561,7 +563,9 @@ export class ImportGraph {
 	 * reads it as a default import of a binding named `type`. What the static
 	 * pass cannot see — a computed specifier — only `PackedInstall` proves.
 	 */
-	static readonly undeclared = Effect.fn("ImportGraph.undeclared")(function* (options: UndeclaredOptions = {}) {
+	static readonly undeclared = Effect.fn("effected.workspaces.ImportGraph.undeclared")(function* (
+		options: UndeclaredOptions = {},
+	) {
 		const discovery = yield* WorkspaceDiscovery;
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;

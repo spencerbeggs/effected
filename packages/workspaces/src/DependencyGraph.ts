@@ -167,7 +167,7 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 	}
 
 	/** The workspace packages `name` depends on, sorted. */
-	readonly dependenciesOf = Effect.fn("DependencyGraph.dependenciesOf")(
+	readonly dependenciesOf = Effect.fn("effected.workspaces.DependencyGraph.dependenciesOf")(
 		(name: string): Effect.Effect<ReadonlyArray<string>, PackageNotFoundError> => {
 			const deps = this.#index().forward.get(name);
 			return deps === undefined
@@ -177,7 +177,7 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 	);
 
 	/** The workspace packages that depend on `name`, sorted. */
-	readonly dependentsOf = Effect.fn("DependencyGraph.dependentsOf")(
+	readonly dependentsOf = Effect.fn("effected.workspaces.DependencyGraph.dependentsOf")(
 		(name: string): Effect.Effect<ReadonlyArray<string>, PackageNotFoundError> => {
 			const dependents = this.#index().reverse.get(name);
 			return dependents === undefined
@@ -193,7 +193,7 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 	 *
 	 * @param names - The changed package names.
 	 */
-	readonly affectedBy = Effect.fn("DependencyGraph.affectedBy")(
+	readonly affectedBy = Effect.fn("effected.workspaces.DependencyGraph.affectedBy")(
 		(names: ReadonlyArray<string>): Effect.Effect<ReadonlyArray<string>, never> => {
 			const { reverse } = this.#index();
 			const affected = new Set<string>();
@@ -219,7 +219,7 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 	 * Kahn's algorithm over the reverse-edge index, linear in the edge count.
 	 * Each level is sorted lexicographically, so the output is deterministic.
 	 */
-	readonly levels = Effect.fn("DependencyGraph.levels")(
+	readonly levels = Effect.fn("effected.workspaces.DependencyGraph.levels")(
 		(): Effect.Effect<ReadonlyArray<ReadonlyArray<string>>, CyclicDependencyError> =>
 			Effect.suspend(() => {
 				const edges = this.#index();
@@ -231,7 +231,7 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 	);
 
 	/** The flattened topological order — `levels()` concatenated. */
-	readonly sort = Effect.fn("DependencyGraph.sort")(
+	readonly sort = Effect.fn("effected.workspaces.DependencyGraph.sort")(
 		(): Effect.Effect<ReadonlyArray<string>, CyclicDependencyError> =>
 			this.levels().pipe(Effect.map((levels) => levels.flat())),
 	);
@@ -247,7 +247,7 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 	 *
 	 * @param names - The packages to build; each must be a workspace package.
 	 */
-	readonly sortSubset = Effect.fn("DependencyGraph.sortSubset")(
+	readonly sortSubset = Effect.fn("effected.workspaces.DependencyGraph.sortSubset")(
 		(
 			names: ReadonlyArray<string>,
 		): Effect.Effect<ReadonlyArray<string>, CyclicDependencyError | PackageNotFoundError> =>

@@ -106,7 +106,7 @@ export class LayerPolicy extends Schema.Class<LayerPolicy>("LayerPolicy")({
 	 * keys named in `options.allowKeys`, which are dropped before decoding.
 	 * `options.path` names the file in the error.
 	 */
-	static readonly decode = Effect.fn("LayerPolicy.decode")(
+	static readonly decode = Effect.fn("effected.workspaces.LayerPolicy.decode")(
 		(
 			input: unknown,
 			options?: { readonly path?: string | undefined; readonly allowKeys?: ReadonlyArray<string> | undefined },
@@ -124,7 +124,7 @@ export class LayerPolicy extends Schema.Class<LayerPolicy>("LayerPolicy")({
 	);
 
 	/** Read, parse and decode the policy file at `path`; `options.allowKeys` is passed to `decode`. */
-	static readonly load = Effect.fn("LayerPolicy.load")(function* (
+	static readonly load = Effect.fn("effected.workspaces.LayerPolicy.load")(function* (
 		path: string,
 		options?: { readonly allowKeys?: ReadonlyArray<string> | undefined },
 	) {

@@ -269,17 +269,19 @@ export class LockfileReader extends Context.Service<LockfileReader, LockfileRead
 			);
 
 			return {
-				read: Effect.fn("LockfileReader.read")(function* () {
+				read: Effect.fn("effected.workspaces.LockfileReader.read")(function* () {
 					return yield* memo;
 				}),
 
-				resolvedVersion: Effect.fn("LockfileReader.resolvedVersion")(function* (packageName: string) {
+				resolvedVersion: Effect.fn("effected.workspaces.LockfileReader.resolvedVersion")(function* (
+					packageName: string,
+				) {
 					const lockfile = yield* memo;
 					const matches = lockfile.packagesNamed(packageName);
 					return Option.fromUndefinedOr(matches[0]);
 				}),
 
-				integrity: Effect.fn("LockfileReader.integrity")(function* () {
+				integrity: Effect.fn("effected.workspaces.LockfileReader.integrity")(function* () {
 					const lockfile = yield* memo;
 					const packages = yield* discovery.listPackages();
 					return LockfileIntegrity.compare(

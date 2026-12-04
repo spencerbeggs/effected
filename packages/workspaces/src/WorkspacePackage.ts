@@ -355,7 +355,9 @@ export class WorkspacePackage extends Schema.Class<WorkspacePackage>("WorkspaceP
 	 * Fails with {@link WorkspaceManifestError} (`kind: "read"` or `"decode"`) and
 	 * requires core `FileSystem`.
 	 */
-	static readonly manifest = Effect.fn("WorkspacePackage.manifest")(function* (self: WorkspacePackage) {
+	static readonly manifest = Effect.fn("effected.workspaces.WorkspacePackage.manifest")(function* (
+		self: WorkspacePackage,
+	) {
 		const fs = yield* FileSystem.FileSystem;
 		const content = yield* fs
 			.readFileString(self.packageJsonPath)

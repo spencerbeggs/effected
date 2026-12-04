@@ -1060,7 +1060,7 @@ export class SourceBoundary {
 	 * }).pipe(Effect.provide(NodeServices.layer));
 	 * ```
 	 */
-	static readonly scan = Effect.fn("SourceBoundary.scan")(function* (options: ScanOptions) {
+	static readonly scan = Effect.fn("effected.workspaces.SourceBoundary.scan")(function* (options: ScanOptions) {
 		const fs = yield* FileSystem.FileSystem;
 		const allow = yield* GlobSet.compile(options.allow ?? []);
 		const allowRules = new Map<string, GlobSet>();

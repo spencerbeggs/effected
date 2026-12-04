@@ -200,7 +200,9 @@ export class ChangeDetector extends Context.Service<ChangeDetector, ChangeDetect
 			});
 
 		return {
-			changedFiles: Effect.fn("ChangeDetector.changedFiles")(function* (options?: ChangeDetectionOptions) {
+			changedFiles: Effect.fn("effected.workspaces.ChangeDetector.changedFiles")(function* (
+				options?: ChangeDetectionOptions,
+			) {
 				const root = yield* rootOf();
 				const files = yield* filesOf(root, options ?? ChangeDetectionOptions.make({}));
 				yield* Effect.logDebug("Changed files detected").pipe(
@@ -209,7 +211,9 @@ export class ChangeDetector extends Context.Service<ChangeDetector, ChangeDetect
 				return files;
 			}),
 
-			changedPackages: Effect.fn("ChangeDetector.changedPackages")(function* (options?: ChangeDetectionOptions) {
+			changedPackages: Effect.fn("effected.workspaces.ChangeDetector.changedPackages")(function* (
+				options?: ChangeDetectionOptions,
+			) {
 				const packages = yield* packagesOf(options ?? ChangeDetectionOptions.make({}));
 				yield* Effect.logDebug("Changed packages detected").pipe(
 					Effect.annotateLogs("workspace.packages.count", packages.length),
@@ -217,7 +221,9 @@ export class ChangeDetector extends Context.Service<ChangeDetector, ChangeDetect
 				return packages;
 			}),
 
-			affectedPackages: Effect.fn("ChangeDetector.affectedPackages")(function* (options?: ChangeDetectionOptions) {
+			affectedPackages: Effect.fn("effected.workspaces.ChangeDetector.affectedPackages")(function* (
+				options?: ChangeDetectionOptions,
+			) {
 				const changed = yield* packagesOf(options ?? ChangeDetectionOptions.make({}));
 				const all = yield* discovery.listPackages();
 				const graph = DependencyGraph.make({ packages: all });

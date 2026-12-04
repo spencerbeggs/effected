@@ -112,14 +112,17 @@ const checkSecret = (
 		if (!equal) return yield* reject(PRESET, "bad_signature");
 	});
 
-const verify = Effect.fn("SharedSecret.verify")(function* (request: WebhookRequest, options: SharedSecretOptions) {
+const verify = Effect.fn("effected.webhooks.SharedSecret.verify")(function* (
+	request: WebhookRequest,
+	options: SharedSecretOptions,
+) {
 	// Raw, never trimmed: whitespace around a secret is a different secret.
 	const received = readRawHeader(request, options.header);
 	if (received === undefined) return yield* reject(PRESET, "missing_signature");
 	return yield* checkSecret(request, received);
 }, annotateOutcome(PRESET));
 
-const attest = Effect.fn("SharedSecret.attest")(function* (
+const attest = Effect.fn("effected.webhooks.SharedSecret.attest")(function* (
 	request: WebhookRequest,
 	options: SharedSecretAttestOptions,
 ) {
@@ -133,7 +136,7 @@ const attest = Effect.fn("SharedSecret.attest")(function* (
 	}).pipe(Effect.orDie);
 });
 
-const verifyAttested = Effect.fn("SharedSecret.verifyAttested")(function* (
+const verifyAttested = Effect.fn("effected.webhooks.SharedSecret.verifyAttested")(function* (
 	request: WebhookRequest,
 	options: SharedSecretAttestedOptions,
 ) {

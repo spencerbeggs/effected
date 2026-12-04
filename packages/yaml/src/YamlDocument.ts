@@ -135,7 +135,7 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 * @returns An `Effect` that succeeds with the {@link YamlDocument}, or fails
 	 *   with {@link YamlParseError}.
 	 */
-	static readonly parse = Effect.fn("YamlDocument.parse")((text: string, options?: YamlParseOptions) =>
+	static readonly parse = Effect.fn("effected.yaml.YamlDocument.parse")((text: string, options?: YamlParseOptions) =>
 		Effect.fromResult(YamlDocument.parseResult(text, options)),
 	);
 
@@ -197,8 +197,8 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 * @returns An `Effect` that succeeds with one {@link YamlDocument} per
 	 *   document, or fails with {@link YamlParseError}.
 	 */
-	static readonly parseAll = Effect.fn("YamlDocument.parseAll")((text: string, options?: YamlParseOptions) =>
-		Effect.fromResult(YamlDocument.parseAllResult(text, options)),
+	static readonly parseAll = Effect.fn("effected.yaml.YamlDocument.parseAll")(
+		(text: string, options?: YamlParseOptions) => Effect.fromResult(YamlDocument.parseAllResult(text, options)),
 	);
 
 	/**
@@ -268,7 +268,7 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 		// not when `stringify()` is called — an unmapped stringifier defect then
 		// dies inside the span rather than throwing out of the method call.
 		return Effect.suspend(() => Effect.fromResult(this.stringifyResult(options))).pipe(
-			Effect.withSpan("YamlDocument.stringify"),
+			Effect.withSpan("effected.yaml.YamlDocument.stringify"),
 		);
 	}
 

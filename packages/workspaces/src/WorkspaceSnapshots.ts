@@ -498,7 +498,7 @@ export class WorkspaceSnapshots extends Context.Service<WorkspaceSnapshots, Work
 			// replaying it.
 			const atCaches = new Map<string, Effect.Effect<WorkspaceStateSnapshot, WorkspaceSnapshotAtFailure>>();
 
-			const at = Effect.fn("WorkspaceSnapshots.at")(function* (ref: string) {
+			const at = Effect.fn("effected.workspaces.WorkspaceSnapshots.at")(function* (ref: string) {
 				// An omitted cwd is ".", which the live WorkspaceRoot.find resolves
 				// through Path when it runs: at call time, not at layer build.
 				const root = yield* findLayerRoot(roots, options);
@@ -525,7 +525,7 @@ export class WorkspaceSnapshots extends Context.Service<WorkspaceSnapshots, Work
 				return yield* memo;
 			});
 
-			const worktree = Effect.fn("WorkspaceSnapshots.worktree")(function* () {
+			const worktree = Effect.fn("effected.workspaces.WorkspaceSnapshots.worktree")(function* () {
 				// The ONE shared read path: discovery's memo and the catalog memo, no
 				// second manifest/lockfile read.
 				const packages = yield* discovery.listPackages();

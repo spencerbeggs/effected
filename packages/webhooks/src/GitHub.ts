@@ -7,7 +7,7 @@ import type { WebhookVerificationError } from "./WebhookVerificationError.js";
 const PRESET = "GitHub";
 const SIGNATURE = /^sha256=([0-9a-f]{64})$/;
 
-const verify = Effect.fn("GitHub.verify")(function* (request: WebhookRequest) {
+const verify = Effect.fn("effected.webhooks.GitHub.verify")(function* (request: WebhookRequest) {
 	// The legacy SHA-1 x-hub-signature is never read.
 	const header = readHeader(request, "x-hub-signature-256");
 	if (header === undefined) return yield* reject(PRESET, "missing_signature");

@@ -1024,7 +1024,7 @@ export class YamlFormat {
 	 * @returns An `Effect` that succeeds with the edits to apply (via
 	 *   `YamlEdit.applyAll`), or fails with {@link YamlModificationError}.
 	 */
-	static readonly modify = Effect.fn("YamlFormat.modify")(
+	static readonly modify = Effect.fn("effected.yaml.YamlFormat.modify")(
 		(text: string, path: YamlPath, value: unknown, options?: YamlStringifyOptions) =>
 			Effect.fromResult(YamlFormat.modifyResult(text, path, value, options)),
 	);
@@ -1084,7 +1084,7 @@ export class YamlFormat {
 	 * Defined in terms of {@link YamlFormat.modifyToStringResult}; it opens its
 	 * own span, with no nested `YamlFormat.modify` child span.
 	 */
-	static readonly modifyToString = Effect.fn("YamlFormat.modifyToString")(
+	static readonly modifyToString = Effect.fn("effected.yaml.YamlFormat.modifyToString")(
 		(text: string, path: YamlPath, value: unknown, options?: YamlStringifyOptions) =>
 			Effect.fromResult(YamlFormat.modifyToStringResult(text, path, value, options)),
 	);

@@ -580,7 +580,7 @@ export class WorkspaceDiscovery extends Context.Service<WorkspaceDiscovery, Work
 			>();
 
 			/** The memoized discovery for the workspace root containing `directory`. */
-			const memoIn = Effect.fn("WorkspaceDiscovery.memoIn")(function* (directory: string) {
+			const memoIn = Effect.fn("effected.workspaces.WorkspaceDiscovery.memoIn")(function* (directory: string) {
 				// Resolved FIRST, so two directories inside one workspace share a
 				// single memo — keying on the caller's path would discover the same
 				// workspace once per subdirectory it happens to ask from.
@@ -654,43 +654,47 @@ export class WorkspaceDiscovery extends Context.Service<WorkspaceDiscovery, Work
 			};
 
 			return {
-				info: Effect.fn("WorkspaceDiscovery.info")(function* () {
+				info: Effect.fn("effected.workspaces.WorkspaceDiscovery.info")(function* () {
 					const state = yield* memo;
 					return state.info;
 				}),
 
-				listPackages: Effect.fn("WorkspaceDiscovery.listPackages")(function* () {
+				listPackages: Effect.fn("effected.workspaces.WorkspaceDiscovery.listPackages")(function* () {
 					return yield* packages;
 				}),
 
-				importerMap: Effect.fn("WorkspaceDiscovery.importerMap")(function* () {
+				importerMap: Effect.fn("effected.workspaces.WorkspaceDiscovery.importerMap")(function* () {
 					const all = yield* packages;
 					return new Map(all.map((pkg) => [pkg.relativePath, pkg]));
 				}),
 
-				getPackage: Effect.fn("WorkspaceDiscovery.getPackage")(function* (name: string) {
+				getPackage: Effect.fn("effected.workspaces.WorkspaceDiscovery.getPackage")(function* (name: string) {
 					const all = yield* packages;
 					const found = packagesByName(all).get(name);
 					if (found !== undefined) return found;
 					return yield* Effect.fail(new PackageNotFoundError({ name, available: all.map((pkg) => pkg.name) }));
 				}),
 
-				resolveFile: Effect.fn("WorkspaceDiscovery.resolveFile")(function* (filePath: string) {
+				resolveFile: Effect.fn("effected.workspaces.WorkspaceDiscovery.resolveFile")(function* (filePath: string) {
 					const all = yield* packages;
 					return ownerOf(filePath, owners(all));
 				}),
 
-				infoIn: Effect.fn("WorkspaceDiscovery.infoIn")(function* (directory: string) {
+				infoIn: Effect.fn("effected.workspaces.WorkspaceDiscovery.infoIn")(function* (directory: string) {
 					const state = yield* memoIn(directory);
 					return state.info;
 				}),
 
-				listPackagesIn: Effect.fn("WorkspaceDiscovery.listPackagesIn")(function* (directory: string) {
+				listPackagesIn: Effect.fn("effected.workspaces.WorkspaceDiscovery.listPackagesIn")(function* (
+					directory: string,
+				) {
 					const state = yield* memoIn(directory);
 					return state.packages;
 				}),
 
-				resolveFiles: Effect.fn("WorkspaceDiscovery.resolveFiles")(function* (filePaths: ReadonlyArray<string>) {
+				resolveFiles: Effect.fn("effected.workspaces.WorkspaceDiscovery.resolveFiles")(function* (
+					filePaths: ReadonlyArray<string>,
+				) {
 					const all = yield* packages;
 					const index = owners(all);
 					const seen = new Map<string, WorkspacePackage>();
@@ -701,7 +705,7 @@ export class WorkspaceDiscovery extends Context.Service<WorkspaceDiscovery, Work
 					return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
 				}),
 
-				refreshIn: Effect.fn("WorkspaceDiscovery.refreshIn")(function* (directory: string) {
+				refreshIn: Effect.fn("effected.workspaces.WorkspaceDiscovery.refreshIn")(function* (directory: string) {
 					const root = yield* roots.find(directory, perCallFind);
 					const cell = rootMemos.get(root);
 					if (cell === undefined) return;

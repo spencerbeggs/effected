@@ -421,14 +421,17 @@ const walk = (
 	});
 
 /** Not exported — `descend`'s overloads below carry the public documentation. */
-const descendImpl = Effect.fn("Walker.descend")(function* (pattern: GlobPattern, options: DescendAnyOptions) {
+const descendImpl = Effect.fn("effected.walker.Walker.descend")(function* (
+	pattern: GlobPattern,
+	options: DescendAnyOptions,
+) {
 	const { entries, unreadable, links } = yield* walk(pattern, options);
 	const matches = entries.map((entry) => entry.path);
 	return options.onUnreadable === "record" ? ({ matches, unreadable, links } satisfies DescendResult) : matches;
 });
 
 /** Not exported — `descendEntries`' overloads below carry the public documentation. */
-const descendEntriesImpl = Effect.fn("Walker.descendEntries")(function* (
+const descendEntriesImpl = Effect.fn("effected.walker.Walker.descendEntries")(function* (
 	pattern: GlobPattern,
 	options: DescendAnyOptions,
 ) {
