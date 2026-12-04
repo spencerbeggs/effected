@@ -108,7 +108,7 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 				const path = yield* Path.Path;
 				const fileFor = (key: string, ext: string) => path.join(options.directory, `${key}.${ext}`);
 
-				const get = Effect.fn("ImageBackend.get")(function* (key: string) {
+				const get = Effect.fn("effected.images.ImageBackendDirectory.get")(function* (key: string) {
 					yield* assertDigest(key);
 					for (const [ext, contentType] of FILES) {
 						const bytes = yield* fs.readFile(fileFor(key, ext)).pipe(
@@ -121,7 +121,7 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 					return Option.none<StoredImage>();
 				});
 
-				const set = Effect.fn("ImageBackend.set")(function* (params: ImageBackendSetParams) {
+				const set = Effect.fn("effected.images.ImageBackendDirectory.set")(function* (params: ImageBackendSetParams) {
 					yield* assertDigest(params.key);
 					const ext =
 						params.contentType !== undefined && Object.hasOwn(EXTENSION_BY_TYPE, params.contentType)
@@ -179,14 +179,14 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 					source.get(k).pipe(
 						Effect.map(Option.map((entry) => ({ value: entry.value, contentType: entry.contentType }))),
 						Effect.mapError((cause) => new ImageBackendError({ operation: "get", reason: "backend", key: k, cause })),
-						Effect.withSpan("ImageBackend.get"),
+						Effect.withSpan("effected.images.ImageBackendSource.get"),
 					),
 				set: (params: ImageBackendSetParams) =>
 					source.set(params).pipe(
 						Effect.mapError(
 							(cause) => new ImageBackendError({ operation: "set", reason: "backend", key: params.key, cause }),
 						),
-						Effect.withSpan("ImageBackend.set"),
+						Effect.withSpan("effected.images.ImageBackendSource.set"),
 					),
 			})),
 		);

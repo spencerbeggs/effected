@@ -71,7 +71,7 @@ export class ActionsRegistryCredential {
 		readonly audience: string;
 		readonly prefix: string;
 	}) => Effect.Effect<WorkloadCredential, OidcTokenError, OidcTokenIssuer | ActionOutputs> = Effect.fn(
-		"ActionsRegistryCredential.workload",
+		"effected.github_actions.ActionsRegistryCredential.workload",
 	)(function* (options: { readonly audience: string; readonly prefix: string }) {
 		// The audience is safe to annotate; neither token value ever is.
 		yield* Effect.annotateCurrentSpan({ audience: options.audience });

@@ -437,18 +437,18 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 				Effect.catchTag("SchemaError", (error) =>
 					Effect.fail(GitHubGraphQLError.decode("changelogInfo", "response did not match its schema", error)),
 				),
-				Effect.withSpan("ChangelogInfo.batch"),
+				Effect.withSpan("effected.github.ChangelogInfo.batch"),
 			),
 	}).pipe(RequestResolver.batchN(BATCH_SIZE));
 
 	return {
-		commit: Effect.fn("ChangelogInfo.commit")(function* (sha: string) {
+		commit: Effect.fn("effected.github.ChangelogInfo.commit")(function* (sha: string) {
 			if (!SHA.test(sha)) return yield* new InvalidChangelogRefError({ ref: "commit", input: sha });
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo, sha });
 			return yield* Effect.request(CommitLookup({ owner, repo, sha }), resolver);
 		}),
-		pullRequest: Effect.fn("ChangelogInfo.pullRequest")(function* (number: number) {
+		pullRequest: Effect.fn("effected.github.ChangelogInfo.pullRequest")(function* (number: number) {
 			if (!Number.isSafeInteger(number) || number < 1) {
 				return yield* new InvalidChangelogRefError({ ref: "pull", input: String(number) });
 			}

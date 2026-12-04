@@ -88,7 +88,7 @@ export class GitHubContent extends Context.Service<GitHubContent, GitHubContentS
 const dies = unstubbed("GitHubContent.makeTest");
 
 const make = (client: GitHubClient["Service"]): GitHubContentShape => {
-	const getFile = Effect.fn("GitHubContent.getFile")(function* (
+	const getFile = Effect.fn("effected.github.GitHubContent.getFile")(function* (
 		path: string,
 		options?: { readonly ref?: string | undefined },
 	) {
@@ -135,7 +135,7 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 
 	return {
 		getFile,
-		getFileOption: Effect.fn("GitHubContent.getFileOption")(function* (
+		getFileOption: Effect.fn("effected.github.GitHubContent.getFileOption")(function* (
 			path: string,
 			options?: { readonly ref?: string | undefined },
 		) {

@@ -281,7 +281,7 @@ const project = (raw: RawIssue): IssueInfo =>
 	});
 
 const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
-	get: Effect.fn("GitHubIssue.get")(function* (number: number) {
+	get: Effect.fn("effected.github.GitHubIssue.get")(function* (number: number) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, number });
 		const raw = yield* client.request("GET /repos/{owner}/{repo}/issues/{issue_number}", {
@@ -292,7 +292,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		return project(raw);
 	}),
 
-	list: Effect.fn("GitHubIssue.list")(function* (options?: {
+	list: Effect.fn("effected.github.GitHubIssue.list")(function* (options?: {
 		readonly state?: "open" | "closed" | "all" | undefined;
 		readonly labels?: ReadonlyArray<string> | undefined;
 		readonly page?: PageOptions | undefined;
@@ -312,7 +312,10 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		return raw.map(project);
 	}),
 
-	close: Effect.fn("GitHubIssue.close")(function* (number: number, reason?: "completed" | "not_planned") {
+	close: Effect.fn("effected.github.GitHubIssue.close")(function* (
+		number: number,
+		reason?: "completed" | "not_planned",
+	) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, number });
 		yield* client.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", {
@@ -324,7 +327,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		});
 	}),
 
-	comment: Effect.fn("GitHubIssue.comment")(function* (number: number, body: string) {
+	comment: Effect.fn("effected.github.GitHubIssue.comment")(function* (number: number, body: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, number });
 		const created = yield* client.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", {
@@ -336,7 +339,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		return numericId(created.id);
 	}),
 
-	commentOnce: Effect.fn("GitHubIssue.commentOnce")(function* (
+	commentOnce: Effect.fn("effected.github.GitHubIssue.commentOnce")(function* (
 		issueNumber: number,
 		marker: CommentMarker,
 		body: string,
@@ -367,7 +370,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		});
 	}),
 
-	linkedIssues: Effect.fn("GitHubIssue.linkedIssues")(function* (prNumber: number) {
+	linkedIssues: Effect.fn("effected.github.GitHubIssue.linkedIssues")(function* (prNumber: number) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, prNumber });
 		const result = yield* client.graphql(LinkedIssuesDocument, { owner, repo, prNumber });
@@ -384,7 +387,10 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		);
 	}),
 
-	isCrossReferencedBy: Effect.fn("GitHubIssue.isCrossReferencedBy")(function* (issueNumber: number, prNumber: number) {
+	isCrossReferencedBy: Effect.fn("effected.github.GitHubIssue.isCrossReferencedBy")(function* (
+		issueNumber: number,
+		prNumber: number,
+	) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, issueNumber, prNumber });
 		const result = yield* client.graphql(CrossReferencedDocument, { owner, repo, issueNumber });

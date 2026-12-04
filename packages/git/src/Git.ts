@@ -4680,7 +4680,7 @@ const make = (
 			);
 		});
 
-	const show = Effect.fn("Git.show")(function* (cwd: string, ref: string, path: string) {
+	const show = Effect.fn("effected.git.Git.show")(function* (cwd: string, ref: string, path: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, ref, path });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const classified = yield* runFor(GitCommand.show(ref, path), cwd, "show");
@@ -4700,7 +4700,7 @@ const make = (
 		}
 	});
 
-	const diffFile = Effect.fn("Git.diffFile")(function* (
+	const diffFile = Effect.fn("effected.git.Git.diffFile")(function* (
 		cwd: string,
 		ref: string,
 		path: string,
@@ -4742,7 +4742,7 @@ const make = (
 		}
 	});
 
-	const lsTree = Effect.fn("Git.lsTree")(function* (
+	const lsTree = Effect.fn("effected.git.Git.lsTree")(function* (
 		cwd: string,
 		ref: string,
 		options?: { readonly pathspec?: ReadonlyArray<string> },
@@ -4764,7 +4764,7 @@ const make = (
 		}
 	});
 
-	const refExists = Effect.fn("Git.refExists")(function* (cwd: string, ref: string) {
+	const refExists = Effect.fn("effected.git.Git.refExists")(function* (cwd: string, ref: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const classified = yield* runFor(GitCommand.refExists(ref), cwd, "refExists");
@@ -4786,7 +4786,7 @@ const make = (
 		}
 	});
 
-	const mergeBase = Effect.fn("Git.mergeBase")(function* (cwd: string, a: string, b: string) {
+	const mergeBase = Effect.fn("effected.git.Git.mergeBase")(function* (cwd: string, a: string, b: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, a, b });
 		yield* rejectOptionLikeRefs(cwd, [a, b]);
 		const classified = yield* runFor(GitCommand.mergeBase(a, b), cwd, "generic");
@@ -4804,7 +4804,7 @@ const make = (
 		}
 	});
 
-	const mergeBaseOption = Effect.fn("Git.mergeBaseOption")(function* (cwd: string, a: string, b: string) {
+	const mergeBaseOption = Effect.fn("effected.git.Git.mergeBaseOption")(function* (cwd: string, a: string, b: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, a, b });
 		yield* rejectOptionLikeRefs(cwd, [a, b]);
 		// "quiet" kind: no common ancestor is a SILENT exit 1 (probed against
@@ -4829,7 +4829,7 @@ const make = (
 		}
 	});
 
-	const changedFiles = Effect.fn("Git.changedFiles")(function* (
+	const changedFiles = Effect.fn("effected.git.Git.changedFiles")(function* (
 		cwd: string,
 		options: { readonly base: string; readonly head: string; readonly relative?: boolean; readonly renames?: boolean },
 	) {
@@ -4901,7 +4901,7 @@ const make = (
 			}
 		});
 
-	const unstagedChanges = Effect.fn("Git.unstagedChanges")(function* (
+	const unstagedChanges = Effect.fn("effected.git.Git.unstagedChanges")(function* (
 		cwd: string,
 		options?: {
 			readonly relative?: boolean;
@@ -4924,7 +4924,7 @@ const make = (
 		);
 	});
 
-	const stagedChanges = Effect.fn("Git.stagedChanges")(function* (
+	const stagedChanges = Effect.fn("effected.git.Git.stagedChanges")(function* (
 		cwd: string,
 		options?: { readonly relative?: boolean; readonly renames?: boolean },
 	) {
@@ -4933,7 +4933,7 @@ const make = (
 		return yield* collectPaths("Git.stagedChanges", GitCommand.stagedChanges(relative, options?.renames), cwd);
 	});
 
-	const untrackedFiles = Effect.fn("Git.untrackedFiles")(function* (
+	const untrackedFiles = Effect.fn("effected.git.Git.untrackedFiles")(function* (
 		cwd: string,
 		options?: { readonly relative?: boolean },
 	) {
@@ -4942,7 +4942,7 @@ const make = (
 		return yield* collectRefFreePaths("Git.untrackedFiles", GitCommand.untrackedFiles(relative), cwd);
 	});
 
-	const ignoredFiles = Effect.fn("Git.ignoredFiles")(function* (
+	const ignoredFiles = Effect.fn("effected.git.Git.ignoredFiles")(function* (
 		cwd: string,
 		options?: { readonly relative?: boolean; readonly directory?: boolean },
 	) {
@@ -4952,7 +4952,7 @@ const make = (
 		return yield* collectRefFreePaths("Git.ignoredFiles", GitCommand.ignoredFiles(relative, directory), cwd);
 	});
 
-	const workingChanges = Effect.fn("Git.workingChanges")(function* (
+	const workingChanges = Effect.fn("effected.git.Git.workingChanges")(function* (
 		cwd: string,
 		options?: { readonly relative?: boolean; readonly renames?: boolean },
 	) {
@@ -4967,7 +4967,7 @@ const make = (
 		return [...new Set([...unstaged, ...staged, ...untracked])];
 	});
 
-	const nameStatus = Effect.fn("Git.nameStatus")(function* (
+	const nameStatus = Effect.fn("effected.git.Git.nameStatus")(function* (
 		cwd: string,
 		options: {
 			readonly base: string;
@@ -5009,7 +5009,7 @@ const make = (
 		}
 	});
 
-	const revParse = Effect.fn("Git.revParse")(function* (cwd: string, ref: string) {
+	const revParse = Effect.fn("effected.git.Git.revParse")(function* (cwd: string, ref: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const classified = yield* runFor(GitCommand.revParse(ref), cwd, "generic");
@@ -5027,7 +5027,7 @@ const make = (
 		}
 	});
 
-	const checkout = Effect.fn("Git.checkout")(function* (
+	const checkout = Effect.fn("effected.git.Git.checkout")(function* (
 		cwd: string,
 		ref: string,
 		options?: { readonly detach?: boolean; readonly force?: boolean; readonly branch?: string },
@@ -5068,7 +5068,7 @@ const make = (
 		}
 	});
 
-	const reset = Effect.fn("Git.reset")(function* (
+	const reset = Effect.fn("effected.git.Git.reset")(function* (
 		cwd: string,
 		options?: { readonly mode?: "soft" | "mixed" | "hard"; readonly ref?: string },
 	) {
@@ -5092,7 +5092,7 @@ const make = (
 		}
 	});
 
-	const clean = Effect.fn("Git.clean")(function* (
+	const clean = Effect.fn("effected.git.Git.clean")(function* (
 		cwd: string,
 		options?: {
 			readonly directories?: boolean;
@@ -5123,7 +5123,7 @@ const make = (
 		}
 	});
 
-	const restore = Effect.fn("Git.restore")(function* (
+	const restore = Effect.fn("effected.git.Git.restore")(function* (
 		cwd: string,
 		paths: ReadonlyArray<string>,
 		options?: { readonly source?: string; readonly staged?: boolean; readonly worktree?: boolean },
@@ -5151,7 +5151,7 @@ const make = (
 		}
 	});
 
-	const branchCreate = Effect.fn("Git.branchCreate")(function* (
+	const branchCreate = Effect.fn("effected.git.Git.branchCreate")(function* (
 		cwd: string,
 		name: string,
 		options?: { readonly startPoint?: string; readonly checkout?: boolean; readonly force?: boolean },
@@ -5185,7 +5185,7 @@ const make = (
 		}
 	});
 
-	const branchDelete = Effect.fn("Git.branchDelete")(function* (
+	const branchDelete = Effect.fn("effected.git.Git.branchDelete")(function* (
 		cwd: string,
 		name: string,
 		options?: { readonly force?: boolean; readonly remote?: boolean },
@@ -5211,7 +5211,7 @@ const make = (
 		}
 	});
 
-	const isShallow = Effect.fn("Git.isShallow")(function* (cwd: string) {
+	const isShallow = Effect.fn("effected.git.Git.isShallow")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const classified = yield* runFor(GitCommand.isShallow(), cwd, "generic");
 		switch (classified._tag) {
@@ -5229,7 +5229,7 @@ const make = (
 		}
 	});
 
-	const fetchRefspecs = Effect.fn("Git.fetchRefspecs")(function* (
+	const fetchRefspecs = Effect.fn("effected.git.Git.fetchRefspecs")(function* (
 		cwd: string,
 		options: {
 			readonly remote?: string;
@@ -5288,7 +5288,7 @@ const make = (
 		}
 	});
 
-	const fetchUnshallow = Effect.fn("Git.fetchUnshallow")(function* (
+	const fetchUnshallow = Effect.fn("effected.git.Git.fetchUnshallow")(function* (
 		cwd: string,
 		options?: { readonly remote?: string },
 	) {
@@ -5360,7 +5360,7 @@ const make = (
 			}
 		});
 
-	const commitsThatAdd = Effect.fn("Git.commitsThatAdd")(function* (
+	const commitsThatAdd = Effect.fn("effected.git.Git.commitsThatAdd")(function* (
 		cwd: string,
 		paths: ReadonlyArray<string>,
 		options?: { readonly deepen?: GitDeepenPolicy },
@@ -5416,7 +5416,7 @@ const make = (
 		return paths.map((path) => resolved.get(path) ?? Option.none<string>());
 	});
 
-	const fetch = Effect.fn("Git.fetch")(function* (
+	const fetch = Effect.fn("effected.git.Git.fetch")(function* (
 		cwd: string,
 		options: {
 			readonly ref: string;
@@ -5468,7 +5468,7 @@ const make = (
 		}
 	});
 
-	const fetchAny = Effect.fn("Git.fetchAny")(function* (
+	const fetchAny = Effect.fn("effected.git.Git.fetchAny")(function* (
 		cwd: string,
 		options: {
 			readonly ref: string;
@@ -5494,7 +5494,7 @@ const make = (
 		);
 	});
 
-	const submoduleUpdate = Effect.fn("Git.submoduleUpdate")(function* (
+	const submoduleUpdate = Effect.fn("effected.git.Git.submoduleUpdate")(function* (
 		cwd: string,
 		options?: {
 			readonly init?: boolean;
@@ -5542,7 +5542,7 @@ const make = (
 		}
 	});
 
-	const submoduleAdd = Effect.fn("Git.submoduleAdd")(function* (
+	const submoduleAdd = Effect.fn("effected.git.Git.submoduleAdd")(function* (
 		cwd: string,
 		options: {
 			readonly url: string;
@@ -5584,7 +5584,7 @@ const make = (
 		}
 	});
 
-	const sparseCheckoutSet = Effect.fn("Git.sparseCheckoutSet")(function* (
+	const sparseCheckoutSet = Effect.fn("effected.git.Git.sparseCheckoutSet")(function* (
 		cwd: string,
 		patterns: ReadonlyArray<string>,
 		options: { readonly cone: boolean },
@@ -5609,7 +5609,7 @@ const make = (
 		}
 	});
 
-	const sparseCheckoutDisable = Effect.fn("Git.sparseCheckoutDisable")(function* (cwd: string) {
+	const sparseCheckoutDisable = Effect.fn("effected.git.Git.sparseCheckoutDisable")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		yield* runVoid("Git.sparseCheckoutDisable", GitCommand.sparseCheckoutDisable(), cwd, "sparse-checkout");
 		// Mirrors actions/checkout: also clear the worktree-config extension that
@@ -5626,7 +5626,7 @@ const make = (
 		);
 	});
 
-	const sparseCheckoutList = Effect.fn("Git.sparseCheckoutList")(function* (cwd: string) {
+	const sparseCheckoutList = Effect.fn("effected.git.Git.sparseCheckoutList")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const listed = yield* runParsed(
 			"Git.sparseCheckoutList",
@@ -5658,7 +5658,7 @@ const make = (
 		});
 	});
 
-	const clone = Effect.fn("Git.clone")(function* (
+	const clone = Effect.fn("effected.git.Git.clone")(function* (
 		cwd: string,
 		options: {
 			readonly url: string;
@@ -5699,7 +5699,7 @@ const make = (
 		}
 	});
 
-	const aheadBehind = Effect.fn("Git.aheadBehind")(function* (cwd: string, left: string, right: string) {
+	const aheadBehind = Effect.fn("effected.git.Git.aheadBehind")(function* (cwd: string, left: string, right: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, left, right });
 		yield* rejectOptionLikeRefs(cwd, [left, right]);
 		const invocation = GitCommand.aheadBehind(left, right);
@@ -5720,7 +5720,7 @@ const make = (
 		}
 	});
 
-	const followState = Effect.fn("Git.followState")(function* (
+	const followState = Effect.fn("effected.git.Git.followState")(function* (
 		cwd: string,
 		options?: { readonly branch?: string; readonly offline?: boolean },
 	) {
@@ -5854,12 +5854,12 @@ const make = (
 			isUntrusted(options.untrusted) && (requested === "none" || requested === "untracked") ? "dirty" : requested,
 		);
 
-	const operationInProgress = Effect.fn("Git.operationInProgress")(function* (cwd: string) {
+	const operationInProgress = Effect.fn("effected.git.Git.operationInProgress")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		return Option.fromUndefinedOr(yield* operationOf(cwd));
 	});
 
-	const workTreeState = Effect.fn("Git.workTreeState")(function* (
+	const workTreeState = Effect.fn("effected.git.Git.workTreeState")(function* (
 		cwd: string,
 		options?: { readonly ignoreSubmodules?: GitIgnoreSubmodules },
 	) {
@@ -5889,7 +5889,7 @@ const make = (
 		}
 	});
 
-	const submoduleState = Effect.fn("Git.submoduleState")(function* (cwd: string, path: string) {
+	const submoduleState = Effect.fn("effected.git.Git.submoduleState")(function* (cwd: string, path: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, path });
 		const located = GitCommand.repoRoot();
 		const top = yield* runParsed("Git.submoduleState", located, cwd, "repository root", "generic", (output) =>
@@ -5951,7 +5951,7 @@ const make = (
 		);
 	});
 
-	const submoduleUrlBase = Effect.fn("Git.submoduleUrlBase")(function* (cwd: string) {
+	const submoduleUrlBase = Effect.fn("effected.git.Git.submoduleUrlBase")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const configInvocation = GitCommand.configList();
 		const [listed, head] = yield* Effect.all(
@@ -5985,7 +5985,7 @@ const make = (
 		).pipe(Effect.catchTag("UnknownRefError", () => Effect.die("Git.submoduleUrlBase: rev-parse named no ref")));
 	});
 
-	const mergeFastForward = Effect.fn("Git.mergeFastForward")(function* (cwd: string, ref: string) {
+	const mergeFastForward = Effect.fn("effected.git.Git.mergeFastForward")(function* (cwd: string, ref: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const operation = yield* operationOf(cwd);
@@ -6051,13 +6051,13 @@ const make = (
 			),
 		);
 
-	const infoExcludeList = Effect.fn("Git.infoExcludeList")(function* (cwd: string) {
+	const infoExcludeList = Effect.fn("effected.git.Git.infoExcludeList")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
 		return excludePatterns(yield* readExclude(invocation, cwd, file));
 	});
 
-	const infoExcludeAdd = Effect.fn("Git.infoExcludeAdd")(function* (cwd: string, pattern: string) {
+	const infoExcludeAdd = Effect.fn("effected.git.Git.infoExcludeAdd")(function* (cwd: string, pattern: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, pattern });
 		if (pattern.trim() === "" || pattern.includes("\n") || pattern.includes("\r") || pattern.startsWith("#")) {
 			return yield* Effect.fail(
@@ -6082,12 +6082,15 @@ const make = (
 		return true;
 	});
 
-	const lfsInstall = Effect.fn("Git.lfsInstall")(function* (cwd: string, options?: { readonly local?: boolean }) {
+	const lfsInstall = Effect.fn("effected.git.Git.lfsInstall")(function* (
+		cwd: string,
+		options?: { readonly local?: boolean },
+	) {
 		yield* Effect.annotateCurrentSpan({ cwd, local: options?.local ?? false });
 		return yield* runVoid("Git.lfsInstall", GitCommand.lfsInstall(options?.local ?? false), cwd, "lfs");
 	});
 
-	const lfsFetch = Effect.fn("Git.lfsFetch")(function* (
+	const lfsFetch = Effect.fn("effected.git.Git.lfsFetch")(function* (
 		cwd: string,
 		options: { readonly remote?: string; readonly ref: string },
 	) {
@@ -6110,7 +6113,7 @@ const make = (
 		}
 	});
 
-	const remoteHead = Effect.fn("Git.remoteHead")(function* (cwd: string, remote: string) {
+	const remoteHead = Effect.fn("effected.git.Git.remoteHead")(function* (cwd: string, remote: string) {
 		// The remote is deliberately NOT annotated: it may be a URL.
 		yield* Effect.annotateCurrentSpan({ cwd });
 		yield* rejectOptionLikeRefs(cwd, [remote]);
@@ -6136,7 +6139,7 @@ const make = (
 		);
 	});
 
-	const configSet = Effect.fn("Git.configSet")(function* (
+	const configSet = Effect.fn("effected.git.Git.configSet")(function* (
 		cwd: string,
 		key: string,
 		value: string,
@@ -6165,7 +6168,7 @@ const make = (
 		}
 	});
 
-	const configAdd = Effect.fn("Git.configAdd")(function* (
+	const configAdd = Effect.fn("effected.git.Git.configAdd")(function* (
 		cwd: string,
 		key: string,
 		value: string,
@@ -6178,7 +6181,7 @@ const make = (
 		return yield* runVoid("Git.configAdd", GitCommand.configAdd(key, value, options?.file), cwd, key);
 	});
 
-	const init = Effect.fn("Git.init")(function* (
+	const init = Effect.fn("effected.git.Git.init")(function* (
 		cwd: string,
 		path: string,
 		options?: { readonly objectFormat?: "sha1" | "sha256"; readonly initialBranch?: string },
@@ -6188,7 +6191,7 @@ const make = (
 		return yield* runVoid("Git.init", GitCommand.init(path, options), cwd, path);
 	});
 
-	const version = Effect.fn("Git.version")(function* (cwd: string) {
+	const version = Effect.fn("effected.git.Git.version")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const invocation = GitCommand.version();
 		const parsed = yield* runParsed("Git.version", invocation, cwd, "version", "generic", (output) => ({
@@ -6209,7 +6212,7 @@ const make = (
 		return parsed.version.value;
 	});
 
-	const add = Effect.fn("Git.add")(function* (cwd: string, paths: ReadonlyArray<string>) {
+	const add = Effect.fn("effected.git.Git.add")(function* (cwd: string, paths: ReadonlyArray<string>) {
 		yield* Effect.annotateCurrentSpan({ cwd, count: paths.length });
 		const classified = yield* runFor(GitCommand.add(paths), cwd, "generic");
 		switch (classified._tag) {
@@ -6226,7 +6229,10 @@ const make = (
 		}
 	});
 
-	const defaultBranch = Effect.fn("Git.defaultBranch")(function* (cwd: string, options?: { readonly remote?: string }) {
+	const defaultBranch = Effect.fn("effected.git.Git.defaultBranch")(function* (
+		cwd: string,
+		options?: { readonly remote?: string },
+	) {
 		const remote = options?.remote ?? "origin";
 		yield* Effect.annotateCurrentSpan({ cwd, remote });
 		yield* rejectOptionLikeRefs(cwd, [remote]);
@@ -6250,7 +6256,7 @@ const make = (
 		}
 	});
 
-	const currentBranch = Effect.fn("Git.currentBranch")(function* (cwd: string) {
+	const currentBranch = Effect.fn("effected.git.Git.currentBranch")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const classified = yield* runFor(GitCommand.currentBranch(), cwd, "generic");
 		switch (classified._tag) {
@@ -6271,7 +6277,7 @@ const make = (
 		}
 	});
 
-	const repoRoot = Effect.fn("Git.repoRoot")(function* (cwd: string, options?: GitLocateOptions) {
+	const repoRoot = Effect.fn("effected.git.Git.repoRoot")(function* (cwd: string, options?: GitLocateOptions) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const classified = yield* runFor(GitCommand.repoRoot(), cwd, "generic", locateUnset(options));
 		switch (classified._tag) {
@@ -6288,7 +6294,7 @@ const make = (
 		}
 	});
 
-	const commonDir = Effect.fn("Git.commonDir")(function* (cwd: string, options?: GitLocateOptions) {
+	const commonDir = Effect.fn("effected.git.Git.commonDir")(function* (cwd: string, options?: GitLocateOptions) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const invocation = GitCommand.commonDir();
 		const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
@@ -6320,7 +6326,7 @@ const make = (
 		}
 	});
 
-	const gitDir = Effect.fn("Git.gitDir")(function* (cwd: string, options?: GitLocateOptions) {
+	const gitDir = Effect.fn("effected.git.Git.gitDir")(function* (cwd: string, options?: GitLocateOptions) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const invocation = GitCommand.gitDir();
 		const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
@@ -6345,7 +6351,7 @@ const make = (
 		}
 	});
 
-	const treeIdentity = Effect.fn("Git.treeIdentity")(function* (cwd: string, options?: GitLocateOptions) {
+	const treeIdentity = Effect.fn("effected.git.Git.treeIdentity")(function* (cwd: string, options?: GitLocateOptions) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const invocation = GitCommand.treeIdentity();
 		const classified = yield* runFor(invocation, cwd, "tree", locateUnset(options));
@@ -6377,7 +6383,7 @@ const make = (
 		}
 	});
 
-	const upstream = Effect.fn("Git.upstream")(function* (cwd: string) {
+	const upstream = Effect.fn("effected.git.Git.upstream")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const head = yield* runFor(GitCommand.headRef(), cwd, "quiet");
 		let branchRef: string;
@@ -6420,7 +6426,7 @@ const make = (
 		}
 	});
 
-	const configGet = Effect.fn("Git.configGet")(function* (
+	const configGet = Effect.fn("effected.git.Git.configGet")(function* (
 		cwd: string,
 		key: string,
 		options?: { readonly scope?: GitConfigScope },
@@ -6444,7 +6450,7 @@ const make = (
 		}
 	});
 
-	const remoteUrl = Effect.fn("Git.remoteUrl")(function* (
+	const remoteUrl = Effect.fn("effected.git.Git.remoteUrl")(function* (
 		cwd: string,
 		options?: { readonly remote?: string; readonly asWritten?: boolean },
 	) {
@@ -6475,7 +6481,7 @@ const make = (
 		}
 	});
 
-	const commitInfo = Effect.fn("Git.commitInfo")(function* (cwd: string, ref?: string) {
+	const commitInfo = Effect.fn("effected.git.Git.commitInfo")(function* (cwd: string, ref?: string) {
 		const target = ref ?? "HEAD";
 		yield* Effect.annotateCurrentSpan({ cwd, ref: target });
 		yield* rejectOptionLikeRefs(cwd, [target]);
@@ -6494,7 +6500,7 @@ const make = (
 		}
 	});
 
-	const log = Effect.fn("Git.log")(function* (
+	const log = Effect.fn("effected.git.Git.log")(function* (
 		cwd: string,
 		options?: {
 			readonly paths?: ReadonlyArray<string>;
@@ -6570,7 +6576,7 @@ const make = (
 		}
 	});
 
-	const status = Effect.fn("Git.status")(function* (
+	const status = Effect.fn("effected.git.Git.status")(function* (
 		cwd: string,
 		options?: { readonly untrackedFiles?: GitUntrackedFilesMode },
 	) {
@@ -6591,7 +6597,7 @@ const make = (
 		}
 	});
 
-	const submoduleStatus = Effect.fn("Git.submoduleStatus")(function* (
+	const submoduleStatus = Effect.fn("effected.git.Git.submoduleStatus")(function* (
 		cwd: string,
 		options?: { readonly paths?: ReadonlyArray<string>; readonly recursive?: boolean },
 	) {
@@ -6615,7 +6621,7 @@ const make = (
 		}
 	});
 
-	const submoduleInit = Effect.fn("Git.submoduleInit")(function* (
+	const submoduleInit = Effect.fn("effected.git.Git.submoduleInit")(function* (
 		cwd: string,
 		options?: { readonly paths?: ReadonlyArray<string> },
 	) {
@@ -6635,7 +6641,7 @@ const make = (
 		}
 	});
 
-	const submoduleDeinit = Effect.fn("Git.submoduleDeinit")(function* (
+	const submoduleDeinit = Effect.fn("effected.git.Git.submoduleDeinit")(function* (
 		cwd: string,
 		options: { readonly paths?: ReadonlyArray<string>; readonly all?: boolean; readonly force?: boolean },
 	) {
@@ -6670,7 +6676,7 @@ const make = (
 		}
 	});
 
-	const submoduleSync = Effect.fn("Git.submoduleSync")(function* (
+	const submoduleSync = Effect.fn("effected.git.Git.submoduleSync")(function* (
 		cwd: string,
 		options?: { readonly paths?: ReadonlyArray<string>; readonly recursive?: boolean },
 	) {
@@ -6694,7 +6700,11 @@ const make = (
 		}
 	});
 
-	const submoduleSetUrl = Effect.fn("Git.submoduleSetUrl")(function* (cwd: string, path: string, url: string) {
+	const submoduleSetUrl = Effect.fn("effected.git.Git.submoduleSetUrl")(function* (
+		cwd: string,
+		path: string,
+		url: string,
+	) {
 		// The url is deliberately NOT annotated: a URL can embed userinfo, and
 		// span annotations carry stable identifiers only (the redaction policy).
 		yield* Effect.annotateCurrentSpan({ cwd, path });
@@ -6713,7 +6723,7 @@ const make = (
 		}
 	});
 
-	const submoduleSetBranch = Effect.fn("Git.submoduleSetBranch")(function* (
+	const submoduleSetBranch = Effect.fn("effected.git.Git.submoduleSetBranch")(function* (
 		cwd: string,
 		path: string,
 		options?: { readonly branch?: string },
@@ -6738,7 +6748,7 @@ const make = (
 		}
 	});
 
-	const submoduleAbsorbgitdirs = Effect.fn("Git.submoduleAbsorbgitdirs")(function* (
+	const submoduleAbsorbgitdirs = Effect.fn("effected.git.Git.submoduleAbsorbgitdirs")(function* (
 		cwd: string,
 		options?: { readonly paths?: ReadonlyArray<string> },
 	) {
@@ -6758,7 +6768,7 @@ const make = (
 		}
 	});
 
-	const submoduleForeach = Effect.fn("Git.submoduleForeach")(function* (
+	const submoduleForeach = Effect.fn("effected.git.Git.submoduleForeach")(function* (
 		cwd: string,
 		command: string,
 		options?: { readonly recursive?: boolean },
@@ -6844,7 +6854,7 @@ const make = (
 			}
 		});
 
-	const lsRemote = Effect.fn("Git.lsRemote")(function* (
+	const lsRemote = Effect.fn("effected.git.Git.lsRemote")(function* (
 		cwd: string,
 		remote: string,
 		options?: {
@@ -6876,27 +6886,27 @@ const make = (
 		);
 	});
 
-	const remoteAdd = Effect.fn("Git.remoteAdd")(function* (cwd: string, name: string, url: string) {
+	const remoteAdd = Effect.fn("effected.git.Git.remoteAdd")(function* (cwd: string, name: string, url: string) {
 		// The url is deliberately NOT annotated.
 		yield* Effect.annotateCurrentSpan({ cwd, name });
 		yield* rejectOptionLikeRefs(cwd, [name, url]);
 		return yield* runVoid("Git.remoteAdd", GitCommand.remoteAdd(name, url), cwd, name, true);
 	});
 
-	const remoteRemove = Effect.fn("Git.remoteRemove")(function* (cwd: string, name: string) {
+	const remoteRemove = Effect.fn("effected.git.Git.remoteRemove")(function* (cwd: string, name: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, name });
 		yield* rejectOptionLikeRefs(cwd, [name]);
 		return yield* runVoid("Git.remoteRemove", GitCommand.remoteRemove(name), cwd, name);
 	});
 
-	const remoteSetUrl = Effect.fn("Git.remoteSetUrl")(function* (cwd: string, name: string, url: string) {
+	const remoteSetUrl = Effect.fn("effected.git.Git.remoteSetUrl")(function* (cwd: string, name: string, url: string) {
 		// The url is deliberately NOT annotated.
 		yield* Effect.annotateCurrentSpan({ cwd, name });
 		yield* rejectOptionLikeRefs(cwd, [name, url]);
 		return yield* runVoid("Git.remoteSetUrl", GitCommand.remoteSetUrl(name, url), cwd, name);
 	});
 
-	const stashPush = Effect.fn("Git.stashPush")(function* (
+	const stashPush = Effect.fn("effected.git.Git.stashPush")(function* (
 		cwd: string,
 		options?: {
 			readonly message?: string;
@@ -6916,7 +6926,7 @@ const make = (
 	// The shared body of stashPop and stashApply — the two merge-shaped stash
 	// operations, whose conflict/dirty stderr classifies exactly like a pull's.
 	const stashRestore = (method: string, invocation: (index?: number) => GitInvocation) =>
-		Effect.fn(method)(function* (cwd: string, options?: { readonly index?: number }) {
+		function* (cwd: string, options?: { readonly index?: number }) {
 			yield* Effect.annotateCurrentSpan({ cwd, index: options?.index ?? 0 });
 			yield* rejectNonNaturalNumber(cwd, "a stash index", options?.index);
 			const classified = yield* runFor(invocation(options?.index), cwd, "merge");
@@ -6936,23 +6946,26 @@ const make = (
 				default:
 					return yield* Effect.die(`${method}: unexpected classification "${classified._tag}"`);
 			}
-		});
+		};
 
-	const stashPop = stashRestore("Git.stashPop", GitCommand.stashPop);
-	const stashApply = stashRestore("Git.stashApply", GitCommand.stashApply);
+	const stashPop = Effect.fn("effected.git.Git.stashPop")(stashRestore("Git.stashPop", GitCommand.stashPop));
+	const stashApply = Effect.fn("effected.git.Git.stashApply")(stashRestore("Git.stashApply", GitCommand.stashApply));
 
-	const stashDrop = Effect.fn("Git.stashDrop")(function* (cwd: string, options?: { readonly index?: number }) {
+	const stashDrop = Effect.fn("effected.git.Git.stashDrop")(function* (
+		cwd: string,
+		options?: { readonly index?: number },
+	) {
 		yield* Effect.annotateCurrentSpan({ cwd, index: options?.index ?? 0 });
 		yield* rejectNonNaturalNumber(cwd, "a stash index", options?.index);
 		return yield* runVoid("Git.stashDrop", GitCommand.stashDrop(options?.index), cwd, "stash");
 	});
 
-	const stashList = Effect.fn("Git.stashList")(function* (cwd: string) {
+	const stashList = Effect.fn("effected.git.Git.stashList")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		return yield* runParsed("Git.stashList", GitCommand.stashList(), cwd, "stash", "generic", parseStashList);
 	});
 
-	const branchList = Effect.fn("Git.branchList")(function* (
+	const branchList = Effect.fn("effected.git.Git.branchList")(function* (
 		cwd: string,
 		options?: { readonly remotes?: boolean; readonly all?: boolean },
 	) {
@@ -6967,7 +6980,7 @@ const make = (
 		);
 	});
 
-	const tagCreate = Effect.fn("Git.tagCreate")(function* (
+	const tagCreate = Effect.fn("effected.git.Git.tagCreate")(function* (
 		cwd: string,
 		name: string,
 		options?: { readonly ref?: string; readonly message?: string; readonly force?: boolean },
@@ -6982,13 +6995,16 @@ const make = (
 		);
 	});
 
-	const tagDelete = Effect.fn("Git.tagDelete")(function* (cwd: string, name: string) {
+	const tagDelete = Effect.fn("effected.git.Git.tagDelete")(function* (cwd: string, name: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, name });
 		yield* rejectOptionLikeRefs(cwd, [name]);
 		return yield* runVoid("Git.tagDelete", GitCommand.tagDelete(name), cwd, name);
 	});
 
-	const tagList = Effect.fn("Git.tagList")(function* (cwd: string, options?: { readonly pattern?: string }) {
+	const tagList = Effect.fn("effected.git.Git.tagList")(function* (
+		cwd: string,
+		options?: { readonly pattern?: string },
+	) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		yield* rejectOptionLikeRefs(cwd, options?.pattern !== undefined ? [options.pattern] : []);
 		return yield* runParsed("Git.tagList", GitCommand.tagList(options?.pattern), cwd, "tags", "generic", (output) =>
@@ -6996,7 +7012,7 @@ const make = (
 		);
 	});
 
-	const forEachRef = Effect.fn("Git.forEachRef")(function* (
+	const forEachRef = Effect.fn("effected.git.Git.forEachRef")(function* (
 		cwd: string,
 		options?: { readonly patterns?: ReadonlyArray<string> },
 	) {
@@ -7012,7 +7028,7 @@ const make = (
 		);
 	});
 
-	const revList = Effect.fn("Git.revList")(function* (
+	const revList = Effect.fn("effected.git.Git.revList")(function* (
 		cwd: string,
 		ref: string,
 		options?: { readonly limit?: number; readonly firstParent?: boolean },
@@ -7030,7 +7046,7 @@ const make = (
 		);
 	});
 
-	const commit = Effect.fn("Git.commit")(function* (
+	const commit = Effect.fn("effected.git.Git.commit")(function* (
 		cwd: string,
 		message: string,
 		options?: {
@@ -7071,7 +7087,7 @@ const make = (
 		}
 	});
 
-	const workTreePatch = Effect.fn("Git.workTreePatch")(function* (
+	const workTreePatch = Effect.fn("effected.git.Git.workTreePatch")(function* (
 		cwd: string,
 		ref: string,
 		options?: { readonly include?: ReadonlyArray<string>; readonly exclude?: ReadonlyArray<string> },
@@ -7192,7 +7208,7 @@ const make = (
 		);
 	});
 
-	const wouldOverwrite = Effect.fn("Git.wouldOverwrite")(function* (cwd: string, ref: string) {
+	const wouldOverwrite = Effect.fn("effected.git.Git.wouldOverwrite")(function* (cwd: string, ref: string) {
 		yield* Effect.annotateCurrentSpan({ cwd, ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const fs = yield* FileSystem.FileSystem;
@@ -7337,7 +7353,7 @@ const make = (
 		return [...found.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	});
 
-	const apply = Effect.fn("Git.apply")(function* (
+	const apply = Effect.fn("effected.git.Git.apply")(function* (
 		cwd: string,
 		patch: Uint8Array | string,
 		options?: { readonly threeWay?: boolean; readonly index?: boolean },
@@ -7364,7 +7380,7 @@ const make = (
 		}
 	});
 
-	const push = Effect.fn("Git.push")(function* (
+	const push = Effect.fn("effected.git.Git.push")(function* (
 		cwd: string,
 		options?: {
 			readonly remote?: string;
@@ -7488,7 +7504,7 @@ const make = (
 		}
 	});
 
-	const pull = Effect.fn("Git.pull")(function* (
+	const pull = Effect.fn("effected.git.Git.pull")(function* (
 		cwd: string,
 		options?: {
 			readonly remote?: string;
@@ -7532,7 +7548,7 @@ const make = (
 		}
 	});
 
-	const configList = Effect.fn("Git.configList")(function* (
+	const configList = Effect.fn("effected.git.Git.configList")(function* (
 		cwd: string,
 		options?: { readonly file?: string; readonly scope?: GitConfigScope },
 	) {
@@ -7554,7 +7570,7 @@ const make = (
 		);
 	});
 
-	const configListWithScope = Effect.fn("Git.configListWithScope")(function* (cwd: string) {
+	const configListWithScope = Effect.fn("effected.git.Git.configListWithScope")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		const invocation = GitCommand.configListWithScope();
 		const classified = yield* runFor(invocation, cwd, "refFree");
@@ -7579,7 +7595,7 @@ const make = (
 		return entries;
 	});
 
-	const configGetAll = Effect.fn("Git.configGetAll")(function* (
+	const configGetAll = Effect.fn("effected.git.Git.configGetAll")(function* (
 		cwd: string,
 		key: string,
 		options?: { readonly file?: string },
@@ -7597,7 +7613,7 @@ const make = (
 		);
 	});
 
-	const configUnset = Effect.fn("Git.configUnset")(function* (
+	const configUnset = Effect.fn("effected.git.Git.configUnset")(function* (
 		cwd: string,
 		key: string,
 		options?: { readonly file?: string; readonly all?: boolean },
@@ -7612,7 +7628,7 @@ const make = (
 		);
 	});
 
-	const configRemoveSection = Effect.fn("Git.configRemoveSection")(function* (
+	const configRemoveSection = Effect.fn("effected.git.Git.configRemoveSection")(function* (
 		cwd: string,
 		section: string,
 		options?: { readonly file?: string },
@@ -7629,7 +7645,7 @@ const make = (
 		);
 	});
 
-	const configRenameSection = Effect.fn("Git.configRenameSection")(function* (
+	const configRenameSection = Effect.fn("effected.git.Git.configRenameSection")(function* (
 		cwd: string,
 		oldName: string,
 		newName: string,
@@ -7645,7 +7661,7 @@ const make = (
 		);
 	});
 
-	const rm = Effect.fn("Git.rm")(function* (
+	const rm = Effect.fn("effected.git.Git.rm")(function* (
 		cwd: string,
 		paths: ReadonlyArray<string>,
 		options?: { readonly cached?: boolean; readonly recursive?: boolean; readonly force?: boolean },
@@ -7659,7 +7675,7 @@ const make = (
 		);
 	});
 
-	const mv = Effect.fn("Git.mv")(function* (
+	const mv = Effect.fn("effected.git.Git.mv")(function* (
 		cwd: string,
 		source: string,
 		destination: string,
@@ -7669,7 +7685,7 @@ const make = (
 		return yield* runVoid("Git.mv", GitCommand.mv(source, destination, options?.force ?? false), cwd, "working tree");
 	});
 
-	const checkIgnore = Effect.fn("Git.checkIgnore")(function* (cwd: string, paths: ReadonlyArray<string>) {
+	const checkIgnore = Effect.fn("effected.git.Git.checkIgnore")(function* (cwd: string, paths: ReadonlyArray<string>) {
 		yield* Effect.annotateCurrentSpan({ cwd, count: paths.length });
 		return yield* runParsed(
 			"Git.checkIgnore",
@@ -7682,7 +7698,7 @@ const make = (
 		);
 	});
 
-	const worktreeAdd = Effect.fn("Git.worktreeAdd")(function* (
+	const worktreeAdd = Effect.fn("effected.git.Git.worktreeAdd")(function* (
 		cwd: string,
 		path: string,
 		options?: { readonly ref?: string; readonly detach?: boolean; readonly force?: boolean },
@@ -7697,7 +7713,7 @@ const make = (
 		);
 	});
 
-	const worktreeList = Effect.fn("Git.worktreeList")(function* (cwd: string) {
+	const worktreeList = Effect.fn("effected.git.Git.worktreeList")(function* (cwd: string) {
 		yield* Effect.annotateCurrentSpan({ cwd });
 		return yield* runParsed(
 			"Git.worktreeList",
@@ -7709,7 +7725,7 @@ const make = (
 		);
 	});
 
-	const worktreeRemove = Effect.fn("Git.worktreeRemove")(function* (
+	const worktreeRemove = Effect.fn("effected.git.Git.worktreeRemove")(function* (
 		cwd: string,
 		path: string,
 		options?: { readonly force?: boolean },
@@ -7719,7 +7735,7 @@ const make = (
 		return yield* runVoid("Git.worktreeRemove", GitCommand.worktreeRemove(path, options?.force ?? false), cwd, path);
 	});
 
-	const lsFiles = Effect.fn("Git.lsFiles")(function* (
+	const lsFiles = Effect.fn("effected.git.Git.lsFiles")(function* (
 		cwd: string,
 		options?: { readonly pathspec?: ReadonlyArray<string> },
 	) {

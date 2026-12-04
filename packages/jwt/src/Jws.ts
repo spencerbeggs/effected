@@ -61,7 +61,7 @@ const decodeUnverified = (token: string): Result.Result<DecodedJws, JwtError> =>
 		),
 	);
 
-const sign = Effect.fn("Jws.sign")(function* (
+const sign = Effect.fn("effected.jwt.Jws.sign")(function* (
 	payload: unknown,
 	key: SigningKey,
 	header?: Readonly<Record<string, unknown>>,
@@ -107,7 +107,7 @@ const verify = <R = never>(
 		);
 		const payload = yield* Effect.fromResult(parseJson(verified.payload));
 		return { header: verified.protectedHeader, payload };
-	}).pipe(Effect.withSpan("Jws.verify"));
+	}).pipe(Effect.withSpan("effected.jwt.Jws.verify"));
 
 /**
  * Sign and verify compact JWS (RFC 7515) with any asymmetric algorithm core

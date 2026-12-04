@@ -931,9 +931,10 @@ export class AtomicFile {
 		target: string,
 		content: string | Uint8Array,
 		options?: AtomicFileOptions,
-	) => Effect.Effect<void, AtomicFileWriteError, FileSystem.FileSystem | Path.Path> = Effect.fn("AtomicFile.write")(
-		(target: string, content: string | Uint8Array, options?: AtomicFileOptions) =>
-			writeWith(target, content, options, undefined),
+	) => Effect.Effect<void, AtomicFileWriteError, FileSystem.FileSystem | Path.Path> = Effect.fn(
+		"effected.files.AtomicFile.write",
+	)((target: string, content: string | Uint8Array, options?: AtomicFileOptions) =>
+		writeWith(target, content, options, undefined),
 	);
 
 	/**
@@ -995,7 +996,7 @@ export class AtomicFile {
 		target: string,
 		options: AtomicFileConfineOptions,
 	) => Effect.Effect<AtomicFileConfinement, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"AtomicFile.checkConfined",
+		"effected.files.AtomicFile.checkConfined",
 	)(function* (target: string, options: AtomicFileConfineOptions) {
 		const confineTo: string | undefined = options?.confineTo;
 		const given: string | undefined = options?.links;
@@ -1079,7 +1080,10 @@ export class AtomicFile {
 		AtomicFileConfinement<AtomicFileReadRefusalReason> | AtomicFileAbsent,
 		PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
-	> = Effect.fn("AtomicFile.checkReadable")(function* (target: string, options: AtomicFileReadableOptions) {
+	> = Effect.fn("effected.files.AtomicFile.checkReadable")(function* (
+		target: string,
+		options: AtomicFileReadableOptions,
+	) {
 		const confineTo: string | undefined = options?.confineTo;
 		const links: string | undefined = options?.links;
 		if (confineTo === undefined) {
@@ -1154,7 +1158,7 @@ export class AtomicFile {
 		target: string,
 		options: AtomicFileParentsOptions,
 	) => Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"AtomicFile.makeParents",
+		"effected.files.AtomicFile.makeParents",
 	)(function* (target: string, options: AtomicFileParentsOptions) {
 		const confineTo: unknown = options?.confineTo;
 		if (typeof confineTo !== "string") {
@@ -1257,7 +1261,7 @@ export class AtomicFile {
 		target: string,
 		options?: AtomicFileReadOptions,
 	) => Effect.Effect<AtomicFileText, AtomicFileReadError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"AtomicFile.readText",
+		"effected.files.AtomicFile.readText",
 	)(function* (target: string, options?: AtomicFileReadOptions) {
 		const confineTo: unknown = options?.confineTo;
 		const links: unknown = options?.links;
@@ -1433,7 +1437,7 @@ export class AtomicFile {
 			mayCreate === true,
 			(text) => (mayCreate === true ? call(text) : call(Option.getOrElse(text, () => ""))),
 			options,
-		).pipe(Effect.withSpan("AtomicFile.update"));
+		).pipe(Effect.withSpan("effected.files.AtomicFile.update"));
 	}
 }
 

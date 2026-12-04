@@ -89,5 +89,7 @@ export class GitFile extends Schema.Class<GitFile>("GitFile")({
 	/**
 	 * {@link GitFile.parseResult} as an `Effect`, under a named span.
 	 */
-	static readonly parse = Effect.fn("GitFile.parse")((text: string) => Effect.fromResult(GitFile.parseResult(text)));
+	static readonly parse = Effect.fn("effected.git.GitFile.parse")((text: string) =>
+		Effect.fromResult(GitFile.parseResult(text)),
+	);
 }

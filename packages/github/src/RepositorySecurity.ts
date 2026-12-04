@@ -112,7 +112,7 @@ export class RepositorySecurity extends Context.Service<RepositorySecurity, Repo
 const dies = unstubbed("RepositorySecurity.makeTest");
 
 const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
-	const vulnerabilityAlerts = Effect.fn("RepositorySecurity.vulnerabilityAlerts")(function* () {
+	const vulnerabilityAlerts = Effect.fn("effected.github.RepositorySecurity.vulnerabilityAlerts")(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 
@@ -128,7 +128,9 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 		);
 	});
 
-	const setVulnerabilityAlerts = Effect.fn("RepositorySecurity.setVulnerabilityAlerts")(function* (enabled: boolean) {
+	const setVulnerabilityAlerts = Effect.fn("effected.github.RepositorySecurity.setVulnerabilityAlerts")(function* (
+		enabled: boolean,
+	) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, enabled });
 
@@ -137,7 +139,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 			: client.request("DELETE /repos/{owner}/{repo}/vulnerability-alerts", { owner, repo });
 	});
 
-	const automatedSecurityFixes = Effect.fn("RepositorySecurity.automatedSecurityFixes")(function* () {
+	const automatedSecurityFixes = Effect.fn("effected.github.RepositorySecurity.automatedSecurityFixes")(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 
@@ -145,28 +147,30 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 		return Boolean((data as EnabledFlag).enabled);
 	});
 
-	const setAutomatedSecurityFixes = Effect.fn("RepositorySecurity.setAutomatedSecurityFixes")(function* (
-		enabled: boolean,
-	) {
-		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, enabled });
+	const setAutomatedSecurityFixes = Effect.fn("effected.github.RepositorySecurity.setAutomatedSecurityFixes")(
+		function* (enabled: boolean) {
+			const { owner, repo } = yield* Repo;
+			yield* Effect.annotateCurrentSpan({ owner, repo, enabled });
 
-		yield* enabled
-			? client.request("PUT /repos/{owner}/{repo}/automated-security-fixes", { owner, repo })
-			: client.request("DELETE /repos/{owner}/{repo}/automated-security-fixes", { owner, repo });
-	});
+			yield* enabled
+				? client.request("PUT /repos/{owner}/{repo}/automated-security-fixes", { owner, repo })
+				: client.request("DELETE /repos/{owner}/{repo}/automated-security-fixes", { owner, repo });
+		},
+	);
 
-	const privateVulnerabilityReporting = Effect.fn("RepositorySecurity.privateVulnerabilityReporting")(function* () {
-		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo });
+	const privateVulnerabilityReporting = Effect.fn("effected.github.RepositorySecurity.privateVulnerabilityReporting")(
+		function* () {
+			const { owner, repo } = yield* Repo;
+			yield* Effect.annotateCurrentSpan({ owner, repo });
 
-		const data = yield* client.request("GET /repos/{owner}/{repo}/private-vulnerability-reporting", { owner, repo });
-		return Boolean((data as EnabledFlag).enabled);
-	});
+			const data = yield* client.request("GET /repos/{owner}/{repo}/private-vulnerability-reporting", { owner, repo });
+			return Boolean((data as EnabledFlag).enabled);
+		},
+	);
 
-	const setPrivateVulnerabilityReporting = Effect.fn("RepositorySecurity.setPrivateVulnerabilityReporting")(function* (
-		enabled: boolean,
-	) {
+	const setPrivateVulnerabilityReporting = Effect.fn(
+		"effected.github.RepositorySecurity.setPrivateVulnerabilityReporting",
+	)(function* (enabled: boolean) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, enabled });
 

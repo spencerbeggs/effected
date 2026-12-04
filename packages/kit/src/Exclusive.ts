@@ -191,6 +191,6 @@ export class Exclusive {
 				},
 			}),
 		);
-		return this.semaphore.withPermit(Effect.uninterruptible(lane)).pipe(Effect.withSpan("Exclusive.run"));
+		return this.semaphore.withPermit(Effect.uninterruptible(lane)).pipe(Effect.withSpan("effected.kit.Exclusive.run"));
 	};
 }

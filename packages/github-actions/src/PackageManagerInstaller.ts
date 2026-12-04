@@ -1021,7 +1021,7 @@ const make = Effect.gen(function* () {
 			return PackageManagerPin.make({ name: pin.name, version: pin.version, integrity: option });
 		});
 
-	const install = Effect.fn("PackageManagerInstaller.install")(function* (
+	const install = Effect.fn("effected.github_actions.PackageManagerInstaller.install")(function* (
 		pin: PackageManagerPin,
 		options?: PackageManagerInstallOptions,
 	) {

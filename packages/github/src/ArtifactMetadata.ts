@@ -74,7 +74,9 @@ export class ArtifactMetadata extends Context.Service<ArtifactMetadata, Artifact
 const dies = unstubbed("ArtifactMetadata.makeTest");
 
 const make = (client: GitHubClient["Service"]): ArtifactMetadataShape => ({
-	createStorageRecord: Effect.fn("ArtifactMetadata.createStorageRecord")(function* (input: StorageRecordInput) {
+	createStorageRecord: Effect.fn("effected.github.ArtifactMetadata.createStorageRecord")(function* (
+		input: StorageRecordInput,
+	) {
 		const { owner } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ org: owner, artifact: input.name });
 		// The route is in GitHub's OpenAPI description, so this is a typed call.

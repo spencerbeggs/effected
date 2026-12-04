@@ -367,7 +367,7 @@ const make = (
 			archive(unzipCommand({ windows, source, destination }), artifact);
 
 		return {
-			upload: Effect.fn("Artifact.upload")(function* (
+			upload: Effect.fn("effected.github_actions.Artifact.upload")(function* (
 				name: string,
 				files: ReadonlyArray<string>,
 				rootDirectory: string,
@@ -458,17 +458,20 @@ const make = (
 				);
 			}),
 
-			list: Effect.fn("Artifact.list")(function* () {
+			list: Effect.fn("effected.github_actions.Artifact.list")(function* () {
 				return yield* listAll("*");
 			}),
 
-			get: Effect.fn("Artifact.get")(function* (name: string) {
+			get: Effect.fn("effected.github_actions.Artifact.get")(function* (name: string) {
 				yield* Effect.annotateCurrentSpan({ name });
 				const all = yield* listAll(name);
 				return Option.fromNullishOr(all.find((item) => item.name === name));
 			}),
 
-			download: Effect.fn("Artifact.download")(function* (artifactId: number, options?: DownloadOptions) {
+			download: Effect.fn("effected.github_actions.Artifact.download")(function* (
+				artifactId: number,
+				options?: DownloadOptions,
+			) {
 				const label = String(artifactId);
 				yield* Effect.annotateCurrentSpan({ artifactId });
 				// The signed-url RPC takes a NAME, and a caller holds an id — so the
@@ -512,7 +515,7 @@ const make = (
 				return { downloadPath } satisfies DownloadResult;
 			}),
 
-			delete: Effect.fn("Artifact.delete")(function* (name: string) {
+			delete: Effect.fn("effected.github_actions.Artifact.delete")(function* (name: string) {
 				yield* Effect.annotateCurrentSpan({ name });
 				const all = yield* listAll(name);
 				const found = all.find((item) => item.name === name);

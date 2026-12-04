@@ -371,7 +371,10 @@ const make = (
 			});
 
 		return {
-			save: Effect.fn("ActionCache.save")(function* (paths: ReadonlyArray<string>, key: string | CacheKey) {
+			save: Effect.fn("effected.github_actions.ActionCache.save")(function* (
+				paths: ReadonlyArray<string>,
+				key: string | CacheKey,
+			) {
 				const { primary } = ladder(key, undefined);
 				yield* Effect.annotateCurrentSpan({ key: primary });
 				if (paths.length === 0) {
@@ -422,7 +425,7 @@ const make = (
 				);
 			}),
 
-			restore: Effect.fn("ActionCache.restore")(function* (
+			restore: Effect.fn("effected.github_actions.ActionCache.restore")(function* (
 				paths: ReadonlyArray<string>,
 				key: string | CacheKey,
 				restoreKeys?: ReadonlyArray<string>,

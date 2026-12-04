@@ -637,7 +637,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 	const withMergeCommit = (pull: PullRequestInfo): Effect.Effect<PullRequestInfo, GitHubGraphQLError> =>
 		Effect.map(withMergeCommits([pull]), (pulls) => pulls[0] ?? pull);
 
-	const list = Effect.fn("PullRequest.list")(function* (options?: {
+	const list = Effect.fn("effected.github.PullRequest.list")(function* (options?: {
 		readonly head?: string | undefined;
 		readonly base?: string | undefined;
 		readonly state?: "open" | "closed" | "all" | undefined;
@@ -660,7 +660,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		return options?.mergeCommits === true ? yield* withMergeCommits(pulls) : pulls;
 	});
 
-	const create = Effect.fn("PullRequest.create")(function* (input: {
+	const create = Effect.fn("effected.github.PullRequest.create")(function* (input: {
 		readonly title: string;
 		readonly head: string;
 		readonly base: string;
@@ -681,7 +681,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		return yield* project(created);
 	});
 
-	const update = Effect.fn("PullRequest.update")(function* (
+	const update = Effect.fn("effected.github.PullRequest.update")(function* (
 		number: number,
 		patch: {
 			readonly title?: string | undefined;
@@ -712,7 +712,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		create,
 		update,
 
-		get: Effect.fn("PullRequest.get")(function* (number: number) {
+		get: Effect.fn("effected.github.PullRequest.get")(function* (number: number) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo, number });
 			const raw = yield* client.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
@@ -723,7 +723,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			return yield* withMergeCommit(yield* project(raw));
 		}),
 
-		listFiles: Effect.fn("PullRequest.listFiles")(function* (
+		listFiles: Effect.fn("effected.github.PullRequest.listFiles")(function* (
 			number: number,
 			options?: { readonly page?: PageOptions | undefined },
 		) {
@@ -739,7 +739,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			return files.map(fileOf);
 		}),
 
-		listAssociatedWithCommit: Effect.fn("PullRequest.listAssociatedWithCommit")(function* (
+		listAssociatedWithCommit: Effect.fn("effected.github.PullRequest.listAssociatedWithCommit")(function* (
 			sha: string,
 			options?: { readonly page?: PageOptions | undefined; readonly mergeCommits?: boolean | undefined },
 		) {
@@ -754,7 +754,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			return options?.mergeCommits === true ? yield* withMergeCommits(pulls) : pulls;
 		}),
 
-		upsert: Effect.fn("PullRequest.upsert")(function* (input: {
+		upsert: Effect.fn("effected.github.PullRequest.upsert")(function* (input: {
 			readonly title: string;
 			readonly head: string;
 			readonly base: string;
@@ -778,7 +778,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			return { pullRequest: yield* update(found.number, patch), created: false };
 		}),
 
-		merge: Effect.fn("PullRequest.merge")(function* (
+		merge: Effect.fn("effected.github.PullRequest.merge")(function* (
 			number: number,
 			options?: {
 				readonly method?: "merge" | "squash" | "rebase" | undefined;
@@ -799,7 +799,10 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			return merged.sha;
 		}),
 
-		addLabels: Effect.fn("PullRequest.addLabels")(function* (number: number, labels: ReadonlyArray<string>) {
+		addLabels: Effect.fn("effected.github.PullRequest.addLabels")(function* (
+			number: number,
+			labels: ReadonlyArray<string>,
+		) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo, number, labels: labels.length });
 			yield* client.request("POST /repos/{owner}/{repo}/issues/{issue_number}/labels", {
@@ -810,7 +813,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			});
 		}),
 
-		requestReviewers: Effect.fn("PullRequest.requestReviewers")(function* (
+		requestReviewers: Effect.fn("effected.github.PullRequest.requestReviewers")(function* (
 			number: number,
 			reviewers: {
 				readonly users?: ReadonlyArray<string> | undefined;
@@ -828,7 +831,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			});
 		}),
 
-		mergeState: Effect.fn("PullRequest.mergeState")(function* (number: number) {
+		mergeState: Effect.fn("effected.github.PullRequest.mergeState")(function* (number: number) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo, number });
 			const answer = yield* client.graphql(MergeStateByNumber, { owner, repo, number });
@@ -846,7 +849,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			return state;
 		}),
 
-		listMergeStates: Effect.fn("PullRequest.listMergeStates")(function* (options: {
+		listMergeStates: Effect.fn("effected.github.PullRequest.listMergeStates")(function* (options: {
 			readonly head: string;
 			readonly base?: string | undefined;
 			readonly page?: PageOptions | undefined;
@@ -876,7 +879,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			return joined;
 		}),
 
-		setAutoMerge: Effect.fn("PullRequest.setAutoMerge")(function* (
+		setAutoMerge: Effect.fn("effected.github.PullRequest.setAutoMerge")(function* (
 			pullRequest: PullRequestInfo,
 			method: "merge" | "squash" | "rebase" | "off",
 		) {

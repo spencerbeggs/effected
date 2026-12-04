@@ -757,7 +757,7 @@ const retryStaleNotFound = <A, R>(self: Effect.Effect<A, GitHubError, R>): Effec
 const isoNow = Effect.map(DateTime.now, DateTime.formatIso);
 
 const make = (client: GitHubClient["Service"]): CheckRunShape => {
-	const create = Effect.fn("CheckRun.create")(function* (
+	const create = Effect.fn("effected.github.CheckRun.create")(function* (
 		name: string,
 		headSha: string,
 		options?: CreateCheckRunOptions,
@@ -813,7 +813,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			return yield* retryStaleNotFound(client.request("PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}", body));
 		});
 
-	const complete = Effect.fn("CheckRun.complete")(function* (
+	const complete = Effect.fn("effected.github.CheckRun.complete")(function* (
 		id: number,
 		conclusion: (typeof CheckConclusion.literals)[number],
 		output?: CheckRunOutput,
@@ -822,7 +822,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 		yield* completePatch(id, conclusion, output, options);
 	});
 
-	const completeRef = Effect.fn("CheckRun.completeRef")(function* (
+	const completeRef = Effect.fn("effected.github.CheckRun.completeRef")(function* (
 		id: number,
 		conclusion: (typeof CheckConclusion.literals)[number],
 		output?: CheckRunOutput,
@@ -853,7 +853,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 		create,
 		complete,
 
-		get: Effect.fn("CheckRun.get")(function* (id: number) {
+		get: Effect.fn("effected.github.CheckRun.get")(function* (id: number) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo, id });
 			const raw = yield* client.request("GET /repos/{owner}/{repo}/check-runs/{check_run_id}", {
@@ -864,7 +864,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			return yield* refOf("CheckRun.get", raw);
 		}),
 
-		update: Effect.fn("CheckRun.update")(function* (
+		update: Effect.fn("effected.github.CheckRun.update")(function* (
 			id: number,
 			output?: CheckRunOutput,
 			options?: UpdateCheckRunOptions,
@@ -872,7 +872,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			yield* updatePatch(id, output, options);
 		}),
 
-		updateRef: Effect.fn("CheckRun.updateRef")(function* (
+		updateRef: Effect.fn("effected.github.CheckRun.updateRef")(function* (
 			id: number,
 			output?: CheckRunOutput,
 			options?: UpdateCheckRunOptions,
@@ -882,7 +882,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 
 		completeRef,
 
-		list: Effect.fn("CheckRun.list")(function* (ref: string, options?: ListCheckRunsOptions) {
+		list: Effect.fn("effected.github.CheckRun.list")(function* (ref: string, options?: ListCheckRunsOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo, ref });
 			const runs = yield* client.paginate(
@@ -901,7 +901,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			return yield* Effect.forEach(runs, (run) => refOf("CheckRun.list", run));
 		}),
 
-		findByExternalId: Effect.fn("CheckRun.findByExternalId")(function* (
+		findByExternalId: Effect.fn("effected.github.CheckRun.findByExternalId")(function* (
 			headSha: string,
 			name: string,
 			externalId: string,

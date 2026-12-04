@@ -769,7 +769,7 @@ const swallowStore = <A>(effect: Effect.Effect<A>, fallback: A): Effect.Effect<A
  */
 const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cachedToken"] => {
 	const inFlight = new Map<number, Deferred.Deferred<InstallationToken, GitHubAppError>>();
-	return Effect.fn("GitHubApp.cachedToken")(function* (request: CachedTokenRequest) {
+	return Effect.fn("effected.github.GitHubApp.cachedToken")(function* (request: CachedTokenRequest) {
 		// `Duration.fromInput(NaN)` is zero, not `None`, so a raw non-finite
 		// number is refused before the conversion; an infinite input converts to
 		// an infinite duration and is refused after it.
@@ -882,7 +882,7 @@ function makeApp(options: GitHubAppOptions): Effect.Effect<GitHubAppShape, never
 function makeAppWith(options: GitHubAppOptions, signature: Signature.Signature["Service"]): GitHubAppShape {
 	const asApp = (credentials: AppCredentials, clientOptions: GitHubAppOptions) =>
 		Effect.provideService(appClientOf(credentials, clientOptions), Signature.Signature, signature);
-	const installations = Effect.fn("GitHubApp.installations")(function* (credentials: AppCredentials) {
+	const installations = Effect.fn("effected.github.GitHubApp.installations")(function* (credentials: AppCredentials) {
 		const client = yield* asApp(credentials, options);
 		const raw = yield* client.paginate("GET /app/installations", {}).pipe(Effect.catch(appFailure("installation")));
 		return raw.map((entry) => {
@@ -926,7 +926,7 @@ function makeAppWith(options: GitHubAppOptions, signature: Signature.Signature["
 					);
 				});
 
-	const token = Effect.fn("GitHubApp.token")(function* (request: TokenRequest) {
+	const token = Effect.fn("effected.github.GitHubApp.token")(function* (request: TokenRequest) {
 		const installationId = yield* resolveInstallationId(request);
 		const client = yield* asApp(request, options);
 		const minted = yield* client
@@ -944,7 +944,7 @@ function makeAppWith(options: GitHubAppOptions, signature: Signature.Signature["
 		);
 	});
 
-	const revoke = Effect.fn("GitHubApp.revoke")(function* (value: Redacted.Redacted<string>) {
+	const revoke = Effect.fn("effected.github.GitHubApp.revoke")(function* (value: Redacted.Redacted<string>) {
 		const client = yield* asBearer(value, options);
 		yield* client.request("DELETE /installation/token", {}).pipe(Effect.catch(appFailure("revoke")));
 	});
@@ -952,7 +952,7 @@ function makeAppWith(options: GitHubAppOptions, signature: Signature.Signature["
 	const scopedToken = (request: TokenRequest): Effect.Effect<InstallationToken, GitHubAppError, Scope.Scope> =>
 		Effect.acquireRelease(token(request), (minted) => Effect.ignore(revoke(minted.token)));
 
-	const identity = Effect.fn("GitHubApp.identity")(function* (
+	const identity = Effect.fn("effected.github.GitHubApp.identity")(function* (
 		request: AppCredentials & { readonly installationToken?: Redacted.Redacted<string> | undefined },
 	) {
 		const appClient = yield* asApp(request, options);
@@ -974,7 +974,7 @@ function makeAppWith(options: GitHubAppOptions, signature: Signature.Signature["
 		});
 	});
 
-	const botUser = Effect.fn("GitHubApp.botUser")(function* (request: BotUserRequest) {
+	const botUser = Effect.fn("effected.github.GitHubApp.botUser")(function* (request: BotUserRequest) {
 		yield* Effect.annotateCurrentSpan({ slug: request.slug });
 		const client = yield* asBearer(request.installationToken, options);
 		const user = yield* client

@@ -266,7 +266,7 @@ const deliveryOf = (operation: string, raw: RawDelivery): Effect.Effect<Delivery
 	);
 
 const make = (client: GitHubClient["Service"]): AuthenticatedAppShape => ({
-	get: Effect.fn("AuthenticatedApp.get")(function* () {
+	get: Effect.fn("effected.github.AuthenticatedApp.get")(function* () {
 		const app = yield* client.request("GET /app", {});
 		if (app === null) {
 			return yield* GitHubError.decode("AuthenticatedApp.get", "GET /app returned no app");
@@ -294,18 +294,18 @@ const make = (client: GitHubClient["Service"]): AuthenticatedAppShape => ({
 			)
 			.pipe(Stream.mapEffect((raw) => deliveryOf("AuthenticatedApp.deliveries", raw))),
 
-	delivery: Effect.fn("AuthenticatedApp.delivery")(function* (deliveryId: number) {
+	delivery: Effect.fn("effected.github.AuthenticatedApp.delivery")(function* (deliveryId: number) {
 		yield* Effect.annotateCurrentSpan({ deliveryId });
 		const raw = yield* client.request("GET /app/hook/deliveries/{delivery_id}", { delivery_id: deliveryId });
 		return yield* deliveryOf("AuthenticatedApp.delivery", raw);
 	}),
 
-	redeliver: Effect.fn("AuthenticatedApp.redeliver")(function* (deliveryId: number) {
+	redeliver: Effect.fn("effected.github.AuthenticatedApp.redeliver")(function* (deliveryId: number) {
 		yield* Effect.annotateCurrentSpan({ deliveryId });
 		yield* client.request("POST /app/hook/deliveries/{delivery_id}/attempts", { delivery_id: deliveryId });
 	}),
 
-	uninstall: Effect.fn("AuthenticatedApp.uninstall")(function* (installationId: number) {
+	uninstall: Effect.fn("effected.github.AuthenticatedApp.uninstall")(function* (installationId: number) {
 		yield* Effect.annotateCurrentSpan({ installationId });
 		yield* client.request("DELETE /app/installations/{installation_id}", { installation_id: installationId });
 	}),

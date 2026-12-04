@@ -221,14 +221,14 @@ export const fileOf = (raw: RawFile): CommitFile =>
 	});
 
 const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
-	get: Effect.fn("GitHubCommit.get")(function* (ref: string) {
+	get: Effect.fn("effected.github.GitHubCommit.get")(function* (ref: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, ref });
 		const commit = yield* client.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref });
 		return summarize(commit);
 	}),
 
-	list: Effect.fn("GitHubCommit.list")(function* (options?: {
+	list: Effect.fn("effected.github.GitHubCommit.list")(function* (options?: {
 		readonly ref?: string | undefined;
 		readonly path?: string | undefined;
 		readonly page?: PageOptions | undefined;
@@ -248,7 +248,7 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 		return commits.map(summarize);
 	}),
 
-	compare: Effect.fn("GitHubCommit.compare")(function* (base: string, head: string) {
+	compare: Effect.fn("effected.github.GitHubCommit.compare")(function* (base: string, head: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, base, head });
 		const comparison = yield* client.request("GET /repos/{owner}/{repo}/compare/{basehead}", {
@@ -265,7 +265,7 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 		});
 	}),
 
-	changedFiles: Effect.fn("GitHubCommit.changedFiles")(function* (
+	changedFiles: Effect.fn("effected.github.GitHubCommit.changedFiles")(function* (
 		ref: string,
 		options?: { readonly page?: PageOptions | undefined },
 	) {

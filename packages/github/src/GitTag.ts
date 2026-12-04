@@ -173,7 +173,7 @@ const rejectEmpty = (operation: string, tag: string): Effect.Effect<string, GitH
 };
 
 const make = (client: GitHubClient["Service"]): GitTagShape => {
-	const create = Effect.fn("GitTag.create")(function* (tag: string, sha: string) {
+	const create = Effect.fn("effected.github.GitTag.create")(function* (tag: string, sha: string) {
 		const { owner, repo } = yield* Repo;
 		const short = yield* rejectEmpty("GitTag.create", tag);
 		yield* Effect.annotateCurrentSpan({ owner, repo, tag: short });
@@ -204,7 +204,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			),
 		);
 
-	const list = Effect.fn("GitTag.list")(function* (options?: {
+	const list = Effect.fn("effected.github.GitTag.list")(function* (options?: {
 		readonly prefix?: string | undefined;
 		readonly page?: PageOptions | undefined;
 	}) {
@@ -222,12 +222,12 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 
 	return {
 		create,
-		upsert: Effect.fn("GitTag.upsert")(function* (tag: string, sha: string) {
+		upsert: Effect.fn("effected.github.GitTag.upsert")(function* (tag: string, sha: string) {
 			const short = yield* rejectEmpty("GitTag.upsert", tag);
 			yield* Effect.annotateCurrentSpan({ tag: short });
 			yield* create(short, sha).pipe(Effect.catchIf(GitHubError.hasKind("alreadyExists"), () => reset(short, sha)));
 		}),
-		delete: Effect.fn("GitTag.delete")(function* (tag: string) {
+		delete: Effect.fn("effected.github.GitTag.delete")(function* (tag: string) {
 			const { owner, repo } = yield* Repo;
 			const short = yield* rejectEmpty("GitTag.delete", tag);
 			yield* Effect.annotateCurrentSpan({ owner, repo, tag: short });
@@ -238,7 +238,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			});
 		}),
 		list,
-		resolve: Effect.fn("GitTag.resolve")(function* (tag: string) {
+		resolve: Effect.fn("effected.github.GitTag.resolve")(function* (tag: string) {
 			const { owner, repo } = yield* Repo;
 			const short = yield* rejectEmpty("GitTag.resolve", tag);
 			yield* Effect.annotateCurrentSpan({ owner, repo, tag: short });
@@ -270,7 +270,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			}
 			return sha;
 		}),
-		latestSemver: Effect.fn("GitTag.latestSemver")(function* (options?: LatestSemverOptions) {
+		latestSemver: Effect.fn("effected.github.GitTag.latestSemver")(function* (options?: LatestSemverOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo, prefix: options?.prefix ?? "" });
 			const extract = options?.extract ?? versionFromTag;

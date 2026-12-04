@@ -196,7 +196,7 @@ const treeEntry = (change: FileChange) =>
 			{ path: change.path, mode: "100644" as const, type: "blob" as const, sha: null };
 
 const make = (client: GitHubClient["Service"]): GitCommitShape => {
-	const get = Effect.fn("GitCommit.get")(function* (sha: string) {
+	const get = Effect.fn("effected.github.GitCommit.get")(function* (sha: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, sha });
 		const commit = yield* client.request("GET /repos/{owner}/{repo}/git/commits/{commit_sha}", {
@@ -211,7 +211,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		});
 	});
 
-	const createTree = Effect.fn("GitCommit.createTree")(function* (options: {
+	const createTree = Effect.fn("effected.github.GitCommit.createTree")(function* (options: {
 		readonly changes: ReadonlyArray<FileChange>;
 		readonly baseTree?: string | undefined;
 	}) {
@@ -226,7 +226,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		return tree.sha;
 	});
 
-	const createRaw = Effect.fn("GitCommit.createCommit")(function* (options: {
+	const createRaw = Effect.fn("effected.github.GitCommit.createCommit")(function* (options: {
 		readonly message: string;
 		readonly tree: string;
 		readonly parents: ReadonlyArray<string>;
@@ -245,7 +245,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		return { sha: commit.sha, htmlUrl: commit.html_url as string | undefined };
 	});
 
-	const commitFilesRaw = Effect.fn("GitCommit.commitFiles")(function* (options: {
+	const commitFilesRaw = Effect.fn("effected.github.GitCommit.commitFiles")(function* (options: {
 		readonly branch: string;
 		readonly message: string;
 		readonly changes: ReadonlyArray<FileChange>;

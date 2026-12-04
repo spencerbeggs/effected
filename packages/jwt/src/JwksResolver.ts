@@ -290,7 +290,7 @@ const make = (options: JwksResolverOptions) =>
 					duration: Duration.millis(fetchTimeoutMillis),
 					orElse: () => Effect.fail(fetchFailed(`the JWKS was not fetched within ${fetchTimeoutMillis} ms`)),
 				}),
-				Effect.withSpan("JwksResolver.fetch", { attributes: { "jwt.issuer": issuer } }),
+				Effect.withSpan("effected.jwt.JwksResolver.fetch", { attributes: { "jwt.issuer": issuer } }),
 			);
 
 		// The header's `kid` is attacker-chosen and is read before any signature
@@ -404,7 +404,7 @@ const make = (options: JwksResolverOptions) =>
 				return Option.isSome(fresh) ? fresh.value : yield* unknownKid(header);
 			});
 
-		const key = Effect.fn("JwksResolver.key")(function* (issuer: string, header: JoseHeader) {
+		const key = Effect.fn("effected.jwt.JwksResolver.key")(function* (issuer: string, header: JoseHeader) {
 			if (!isAsymmetricAlgorithm(header.alg)) {
 				return yield* unsupportedAlgorithm(
 					`the token claims ${quote(header.alg)}, which is not an asymmetric algorithm`,

@@ -302,7 +302,9 @@ export class DetachedProcess {
 	 * holds a duplicate, so the log keeps filling after the action's process
 	 * exits, which is the entire point.
 	 */
-	static readonly spawn = Effect.fn("DetachedProcess.spawn")(function* (options: DetachedSpawnOptions) {
+	static readonly spawn = Effect.fn("effected.github_actions.DetachedProcess.spawn")(function* (
+		options: DetachedSpawnOptions,
+	) {
 		const descriptor = yield* Effect.try({
 			try: () => openSync(options.logFile, "a"),
 			catch: (cause) => new DetachedLogUnavailableError({ path: options.logFile, cause }),
@@ -355,7 +357,7 @@ export class DetachedProcess {
 	 * yet, and silently retrying the first is how a misconfigured probe becomes a
 	 * timeout six seconds later with nothing to show for it.
 	 */
-	static readonly awaitReady = Effect.fn("DetachedProcess.awaitReady")(function* <E, R>(
+	static readonly awaitReady = Effect.fn("effected.github_actions.DetachedProcess.awaitReady")(function* <E, R>(
 		probe: Effect.Effect<boolean, E, R>,
 		options?: ReadinessOptions,
 	) {
@@ -423,7 +425,10 @@ export class DetachedProcess {
 	 * Returns `false` for a process that is already gone, because a `post` phase
 	 * finding its child already dead is the normal ending, not a failure.
 	 */
-	static readonly reap = Effect.fn("DetachedProcess.reap")(function* (pid: number, signal: NodeJS.Signals = "SIGTERM") {
+	static readonly reap = Effect.fn("effected.github_actions.DetachedProcess.reap")(function* (
+		pid: number,
+		signal: NodeJS.Signals = "SIGTERM",
+	) {
 		yield* Effect.annotateCurrentSpan({ pid });
 		if (!Number.isInteger(pid) || pid <= 0) {
 			return yield* Effect.fail(new InvalidPidError({ pid }));

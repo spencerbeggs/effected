@@ -786,7 +786,7 @@ const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserA
 				}),
 			);
 
-		const exchange = Effect.fn("GitHubUserAuth.exchange")(function* (request: UserAuthExchangeRequest) {
+		const exchange = Effect.fn("effected.github.GitHubUserAuth.exchange")(function* (request: UserAuthExchangeRequest) {
 			const secret = Redacted.value(clientSecret);
 			const secrets = [secret, request.code, ...(request.codeVerifier === undefined ? [] : [request.codeVerifier])];
 			const reply = yield* postToken(
@@ -805,7 +805,7 @@ const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserA
 			return tokens;
 		});
 
-		const refresh = Effect.fn("GitHubUserAuth.refresh")(function* (request: UserAuthRefreshRequest) {
+		const refresh = Effect.fn("effected.github.GitHubUserAuth.refresh")(function* (request: UserAuthRefreshRequest) {
 			const secret = Redacted.value(clientSecret);
 			const refreshToken = Redacted.value(request.refreshToken);
 			const reply = yield* postToken(
@@ -827,7 +827,9 @@ const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserA
 			return tokens;
 		});
 
-		const revokeGrant = Effect.fn("GitHubUserAuth.revokeGrant")(function* (request: UserAuthRevokeRequest) {
+		const revokeGrant = Effect.fn("effected.github.GitHubUserAuth.revokeGrant")(function* (
+			request: UserAuthRevokeRequest,
+		) {
 			const secret = Redacted.value(clientSecret);
 			const accessToken = Redacted.value(request.accessToken);
 			const basic = Base64.encode(`${clientId}:${secret}`);

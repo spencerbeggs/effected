@@ -112,7 +112,7 @@ export class DeploymentEnvironment extends Context.Service<DeploymentEnvironment
 const dies = unstubbed("DeploymentEnvironment.makeTest");
 
 const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
-	const upsert = Effect.fn("DeploymentEnvironment.upsert")(function* (
+	const upsert = Effect.fn("effected.github.DeploymentEnvironment.upsert")(function* (
 		name: string,
 		config: Record<string, unknown> = {},
 	) {
@@ -145,7 +145,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 		} as unknown as Rest.Params<"PUT /repos/{owner}/{repo}/environments/{environment_name}">);
 	});
 
-	const list = Effect.fn("DeploymentEnvironment.list")(function* () {
+	const list = Effect.fn("effected.github.DeploymentEnvironment.list")(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 
@@ -156,7 +156,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 		return environments.map((environment): DeploymentEnvironmentInfo => ({ name: environment.name }));
 	});
 
-	const delete_ = Effect.fn("DeploymentEnvironment.delete")(function* (name: string) {
+	const delete_ = Effect.fn("effected.github.DeploymentEnvironment.delete")(function* (name: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, environment: name });
 

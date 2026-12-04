@@ -120,7 +120,9 @@ export class ImageCache extends Context.Service<ImageCache, ImageCacheShape>()("
 					}
 					yield* backend.set({ key: key.digest, value: bytes, contentType: facts.mimeType, tags: [key.namespace] });
 					return { bytes, facts, hit: false };
-				}).pipe(Effect.withSpan("ImageCache.getOrGenerate", { attributes: { namespace: key.namespace } }));
+				}).pipe(
+					Effect.withSpan("effected.images.ImageCache.getOrGenerate", { attributes: { namespace: key.namespace } }),
+				);
 			return { getOrGenerate };
 		}),
 	);

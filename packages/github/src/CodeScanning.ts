@@ -136,7 +136,7 @@ void _everySetupKeyIsListed;
  * would make a scoped `Repo.provide` silently do nothing.
  */
 const make = (client: GitHubClient["Service"]): CodeScanningShape => {
-	const configure = Effect.fn("CodeScanning.configure")(function* (setup: CodeScanningSetup) {
+	const configure = Effect.fn("effected.github.CodeScanning.configure")(function* (setup: CodeScanningSetup) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 
@@ -159,7 +159,7 @@ const make = (client: GitHubClient["Service"]): CodeScanningShape => {
 		} as Rest.Params<"PATCH /repos/{owner}/{repo}/code-scanning/default-setup">);
 	});
 
-	const languages = Effect.fn("CodeScanning.languages")(function* () {
+	const languages = Effect.fn("effected.github.CodeScanning.languages")(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 

@@ -115,7 +115,7 @@ export class Attestation extends Context.Service<Attestation, AttestationShape>(
 const dies = unstubbed("Attestation.makeTest");
 
 const make = (client: GitHubClient["Service"]): AttestationShape => ({
-	upload: Effect.fn("Attestation.upload")(function* (bundle: unknown) {
+	upload: Effect.fn("effected.github.Attestation.upload")(function* (bundle: unknown) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 		const stored = yield* client.requestDecoded(
@@ -129,7 +129,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 		});
 	}),
 
-	listForSubject: Effect.fn("Attestation.listForSubject")(function* (
+	listForSubject: Effect.fn("effected.github.Attestation.listForSubject")(function* (
 		sha256: string,
 		options?: { readonly predicateType?: string | undefined },
 	) {

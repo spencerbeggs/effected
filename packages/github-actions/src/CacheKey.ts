@@ -373,7 +373,9 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * digest — it is the signal that the pattern is wrong, and a caller that
 	 * folds it into a key silently caches against a constant.
 	 */
-	static readonly hashFiles = Effect.fn("CacheKey.hashFiles")(function* (files: ReadonlyArray<string>) {
+	static readonly hashFiles = Effect.fn("effected.github_actions.CacheKey.hashFiles")(function* (
+		files: ReadonlyArray<string>,
+	) {
 		const fs = yield* FileSystem.FileSystem;
 		const ordered = [...new Set(files)].sort();
 		if (ordered.length === 0) {
@@ -435,7 +437,7 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * The answer is sorted, so a caller cannot make its key depend on the order
 	 * the filesystem happened to report.
 	 */
-	static readonly matchingFiles = Effect.fn("CacheKey.matchingFiles")(function* (options: {
+	static readonly matchingFiles = Effect.fn("effected.github_actions.CacheKey.matchingFiles")(function* (options: {
 		/**
 		 * The directory to walk. Nothing outside it is ever considered. A
 		 * relative workspace (`"."`, `"packages/app"`) resolves against the
@@ -539,7 +541,7 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * });
 	 * ```
 	 */
-	static readonly hashMatching = Effect.fn("CacheKey.hashMatching")(function* (options: {
+	static readonly hashMatching = Effect.fn("effected.github_actions.CacheKey.hashMatching")(function* (options: {
 		/** The directory to walk; a relative one resolves against the process working directory. */
 		readonly workspace: string;
 		readonly patterns: ReadonlyArray<string>;

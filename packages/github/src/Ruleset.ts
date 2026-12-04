@@ -706,7 +706,7 @@ const projectRule = (raw: unknown): Effect.Effect<BranchRule, GitHubError> =>
 	});
 
 const make = (client: GitHubClient["Service"]): RulesetShape => {
-	const upsert = Effect.fn("Ruleset.upsert")(function* (payload: RulesetPayload) {
+	const upsert = Effect.fn("effected.github.Ruleset.upsert")(function* (payload: RulesetPayload) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, ruleset: payload.name });
 
@@ -747,7 +747,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		} as Rest.Params<"POST /repos/{owner}/{repo}/rulesets">);
 	});
 
-	const list = Effect.fn("Ruleset.list")(function* () {
+	const list = Effect.fn("effected.github.Ruleset.list")(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 
@@ -757,7 +757,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		);
 	});
 
-	const delete_ = Effect.fn("Ruleset.delete")(function* (rulesetId: number) {
+	const delete_ = Effect.fn("effected.github.Ruleset.delete")(function* (rulesetId: number) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, ruleset_id: rulesetId });
 
@@ -768,7 +768,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		});
 	});
 
-	const teamId = Effect.fn("Ruleset.teamId")(function* (slug: string) {
+	const teamId = Effect.fn("effected.github.Ruleset.teamId")(function* (slug: string) {
 		const { owner } = yield* Repo;
 		// Annotated as `org`, not `owner`: the coordinate is reused and the
 		// telemetry should say which meaning is in play.
@@ -778,7 +778,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		return team.id;
 	});
 
-	const roleId = Effect.fn("Ruleset.roleId")(function* (name: string) {
+	const roleId = Effect.fn("effected.github.Ruleset.roleId")(function* (name: string) {
 		const { owner } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ org: owner, role: name });
 
@@ -800,7 +800,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		return role.id;
 	});
 
-	const branchRules = Effect.fn("Ruleset.branchRules")(function* (
+	const branchRules = Effect.fn("effected.github.Ruleset.branchRules")(function* (
 		branch: string,
 		options?: { readonly page?: PageOptions | undefined },
 	) {

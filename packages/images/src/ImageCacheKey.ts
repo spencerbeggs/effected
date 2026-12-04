@@ -56,6 +56,8 @@ export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")(
 				new TextEncoder().encode(`${options.salt}\u0000${canonical.success}`),
 			);
 			return ImageCacheKey.make({ digest: hex, salt: options.salt, namespace: options.namespace });
-		}).pipe(Effect.withSpan("ImageCacheKey.fromParams", { attributes: { namespace: options.namespace } }));
+		}).pipe(
+			Effect.withSpan("effected.images.ImageCacheKey.fromParams", { attributes: { namespace: options.namespace } }),
+		);
 	}
 }

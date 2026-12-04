@@ -776,14 +776,14 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 		return yield* client.request("GET /repos/{owner}/{repo}", { owner, repo });
-	}).pipe(Effect.withSpan("GitHubRepository.settings"));
+	}).pipe(Effect.withSpan("effected.github.GitHubRepository.settings"));
 
 	const ownerType = Effect.gen(function* () {
 		const { owner } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner });
 		const user = yield* client.request("GET /users/{username}", { username: owner });
 		return user.type === "Organization" ? "Organization" : "User";
-	}).pipe(Effect.withSpan("GitHubRepository.ownerType"));
+	}).pipe(Effect.withSpan("effected.github.GitHubRepository.ownerType"));
 
 	const visibility = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
@@ -797,14 +797,14 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			),
 		);
 		return "visibility" in wire ? wire.visibility : "private";
-	}).pipe(Effect.withSpan("GitHubRepository.visibility"));
+	}).pipe(Effect.withSpan("effected.github.GitHubRepository.visibility"));
 
 	const topics = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo });
 		const topic = yield* client.request("GET /repos/{owner}/{repo}/topics", { owner, repo });
 		return topic.names;
-	}).pipe(Effect.withSpan("GitHubRepository.topics"));
+	}).pipe(Effect.withSpan("effected.github.GitHubRepository.topics"));
 
 	const customProperties = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
@@ -820,7 +820,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			),
 		);
 		return values.map((entry) => CustomPropertyValue.make({ propertyName: entry.property_name, value: entry.value }));
-	}).pipe(Effect.withSpan("GitHubRepository.customProperties"));
+	}).pipe(Effect.withSpan("effected.github.GitHubRepository.customProperties"));
 
 	return {
 		settings,
@@ -830,7 +830,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			Effect.map(customProperties, (values) =>
 				Option.fromUndefinedOr(values.find((entry) => entry.propertyName === name)),
 			),
-		setTopics: Effect.fn("GitHubRepository.setTopics")(function* (names: ReadonlyArray<string>) {
+		setTopics: Effect.fn("effected.github.GitHubRepository.setTopics")(function* (names: ReadonlyArray<string>) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo, topics: names.length });
 			// GitHub's answer, not `names`: it lowercases what it stores, and the
@@ -838,7 +838,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			const topic = yield* client.request("PUT /repos/{owner}/{repo}/topics", { owner, repo, names: [...names] });
 			return topic.names;
 		}),
-		updateSettings: Effect.fn("GitHubRepository.updateSettings")(function* (patch: RepositoryPatch) {
+		updateSettings: Effect.fn("effected.github.GitHubRepository.updateSettings")(function* (patch: RepositoryPatch) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo, fields: Object.keys(patch).length });
 			return yield* client.request("PATCH /repos/{owner}/{repo}", patchParams(owner, repo, preparePatch(patch)));
@@ -847,7 +847,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 		nodeId: Effect.map(settings, (repository) => repository.node_id),
 		ownerType,
 		visibility,
-		applySettings: Effect.fn("GitHubRepository.applySettings")(function* (
+		applySettings: Effect.fn("effected.github.GitHubRepository.applySettings")(function* (
 			input: Record<string, unknown>,
 			options?: ApplySettingsOptions,
 		) {

@@ -516,7 +516,9 @@ export const makeEngine = (
 				);
 				yield* publishAfter(link, [...before, Result.succeed(envelope), ...after]);
 				return envelope;
-			}).pipe(Effect.withSpan(`${id}.append`, { attributes: { event } }));
+			}).pipe(
+				Effect.withSpan("effected.jsonl.Journal.append", { attributes: { event, "effected.jsonl.journal_id": id } }),
+			);
 
 		/**
 		 * The historical read, one array of items per page. The region is fixed
@@ -672,8 +674,13 @@ export const makeEngine = (
 			// O_APPEND creates the file and writes nothing; an existing file is
 			// untouched. Never "touch" with a zero-byte `writeAll` — that reports
 			// `WriteZero` on a file it just created.
-			create: Effect.scoped(fs.open(path, { flag: "a" })).pipe(Effect.asVoid, Effect.withSpan(`${id}.create`)),
-			remove: fs.remove(path, { force: true }).pipe(Effect.withSpan(`${id}.remove`)),
+			create: Effect.scoped(fs.open(path, { flag: "a" })).pipe(
+				Effect.asVoid,
+				Effect.withSpan("effected.jsonl.Journal.create", { attributes: { "effected.jsonl.journal_id": id } }),
+			),
+			remove: fs
+				.remove(path, { force: true })
+				.pipe(Effect.withSpan("effected.jsonl.Journal.remove", { attributes: { "effected.jsonl.journal_id": id } })),
 		};
 
 		// A missing file is legal: construction never fails on one, including one

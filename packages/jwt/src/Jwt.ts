@@ -130,7 +130,7 @@ const verify = <S extends Schema.Constraint, R = never>(
 			);
 		}
 		return verified.claims;
-	}).pipe(Effect.withSpan("Jwt.verify"));
+	}).pipe(Effect.withSpan("effected.jwt.Jwt.verify"));
 
 /**
  * Sign and verify JWTs (RFC 7519): a {@link (Jws:class)} whose payload is

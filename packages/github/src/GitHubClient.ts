@@ -636,7 +636,7 @@ export const makeClientShape = (
 			apiVersion,
 		});
 
-		const request = Effect.fn("GitHubClient.request")(function* <R extends Rest.Route>(
+		const request = Effect.fn("effected.github.GitHubClient.request")(function* <R extends Rest.Route>(
 			route: R,
 			params: Rest.Params<R>,
 		) {
@@ -654,7 +654,7 @@ export const makeClientShape = (
 					),
 				);
 
-		const requestDecoded = Effect.fn("GitHubClient.requestDecoded")(function* <A, I>(
+		const requestDecoded = Effect.fn("effected.github.GitHubClient.requestDecoded")(function* <A, I>(
 			route: string,
 			params: Record<string, unknown> & Rest.RequestExtras & { readonly baseUrl?: never },
 			schema: Schema.Codec<A, I>,
@@ -689,7 +689,7 @@ export const makeClientShape = (
 				options?.maxPages,
 			);
 
-		const paginateAll = Effect.fn("GitHubClient.paginate")(function* <R extends Rest.PaginatingRoute>(
+		const paginateAll = Effect.fn("effected.github.GitHubClient.paginate")(function* <R extends Rest.PaginatingRoute>(
 			route: R,
 			params: Rest.Params<R>,
 			options?: PageOptions,
@@ -698,7 +698,7 @@ export const makeClientShape = (
 			return yield* Stream.runCollect(paginateStream(route, params, options));
 		});
 
-		const graphql = Effect.fn("GitHubClient.graphql")(function* <A, V extends Record<string, unknown>>(
+		const graphql = Effect.fn("effected.github.GitHubClient.graphql")(function* <A, V extends Record<string, unknown>>(
 			document: GraphQLDocument<A, V>,
 			variables: V,
 		) {

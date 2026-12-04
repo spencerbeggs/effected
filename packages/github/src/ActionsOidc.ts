@@ -170,7 +170,10 @@ export interface ActionsOidcVerifyOptions {
 
 // `Oidc.verify` refuses an empty audience before reading the token, and looks
 // the key up for the Actions issuer, never for the token's own `iss`.
-const verify = Effect.fn("ActionsOidc.verify")(function* (token: string, options: ActionsOidcVerifyOptions) {
+const verify = Effect.fn("effected.github.ActionsOidc.verify")(function* (
+	token: string,
+	options: ActionsOidcVerifyOptions,
+) {
 	return yield* Oidc.verify(token, {
 		issuer: ISSUER,
 		audience: options.audience,

@@ -88,6 +88,6 @@ export class ImageFacts extends Schema.Class<ImageFacts>("ImageFacts")({
 	 * Read facts from an image's bytes — {@link ImageFacts.fromBytesResult} with a span.
 	 */
 	static readonly fromBytes: (bytes: Uint8Array) => Effect.Effect<ImageFacts, ImageParseError> = Effect.fn(
-		"ImageFacts.fromBytes",
+		"effected.images.ImageFacts.fromBytes",
 	)((bytes: Uint8Array) => Effect.fromResult(ImageFacts.fromBytesResult(bytes)));
 }

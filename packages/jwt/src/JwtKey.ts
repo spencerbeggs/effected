@@ -55,7 +55,7 @@ const isRsa = (alg: JwtAlgorithm): boolean => alg.startsWith("RS") || alg.starts
 
 const pemLabel = /^-----BEGIN ([A-Z0-9 ]+)-----/;
 
-const fromPkcs8Pem = Effect.fn("JwtKey.fromPkcs8Pem")(function* (
+const fromPkcs8Pem = Effect.fn("effected.jwt.JwtKey.fromPkcs8Pem")(function* (
 	pem: Redacted.Redacted<string>,
 	options: { readonly alg: JwtAlgorithm; readonly kid?: string },
 ) {
@@ -88,7 +88,10 @@ const fromPkcs8Pem = Effect.fn("JwtKey.fromPkcs8Pem")(function* (
 	return yield* JwtError.of("key", `a ${label} PEM block cannot be imported as an ${options.alg} signing key`, extra);
 });
 
-const fromJwk = Effect.fn("JwtKey.fromJwk")(function* (jwk: Jwk, options?: { readonly alg?: JwtAlgorithm }) {
+const fromJwk = Effect.fn("effected.jwt.JwtKey.fromJwk")(function* (
+	jwk: Jwk,
+	options?: { readonly alg?: JwtAlgorithm },
+) {
 	const extra = kidOf(jwk.kid);
 	if (jwk.use !== undefined && jwk.use !== "sig") {
 		return yield* JwtError.of("key", `the JWK is for use ${quote(jwk.use)}, not "sig"`, extra);
@@ -118,7 +121,7 @@ const fromJwk = Effect.fn("JwtKey.fromJwk")(function* (jwk: Jwk, options?: { rea
 	);
 });
 
-const verificationOf = Effect.fn("JwtKey.verificationOf")(function* (signing: SigningKey) {
+const verificationOf = Effect.fn("effected.jwt.JwtKey.verificationOf")(function* (signing: SigningKey) {
 	const extra = kidOf(signing.kid);
 	// Core drops the backend cause of a private-key failure, which may describe
 	// the key, so only a description is kept here too.
@@ -141,7 +144,10 @@ const verificationOf = Effect.fn("JwtKey.verificationOf")(function* (signing: Si
 	);
 });
 
-const generate = Effect.fn("JwtKey.generate")(function* (alg: JwtAlgorithm, options?: { readonly kid?: string }) {
+const generate = Effect.fn("effected.jwt.JwtKey.generate")(function* (
+	alg: JwtAlgorithm,
+	options?: { readonly kid?: string },
+) {
 	const kid = options?.kid;
 	const pair = yield* CoreJwk.generateKeyPair({ algorithm: alg, ...(kid !== undefined ? { kid } : {}) });
 	const signing = yield* CoreJwk.importPrivate(pair.privateKey, alg);

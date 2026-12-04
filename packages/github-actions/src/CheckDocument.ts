@@ -384,7 +384,7 @@ export class CheckDocument extends Context.Service<CheckDocument, CheckDocumentS
 				const stampMeta = stamp === undefined ? undefined : { at: stamp.at, runId: stamp.runId };
 				const staleLoggedRef = yield* Ref.make(false);
 
-				const reconcile = Effect.fn("CheckDocument.reconcile")(function* () {
+				const reconcile = Effect.fn("effected.github_actions.CheckDocument.reconcile")(function* () {
 					const checks = yield* Ref.get(checksRef);
 					// With a readable sink each pass reconciles against the LIVE
 					// document — what another run wrote, not this process's shadow.
@@ -492,7 +492,10 @@ export class CheckDocument extends Context.Service<CheckDocument, CheckDocumentS
 				);
 				yield* Effect.forkScoped(daemon);
 
-				const report = Effect.fn("CheckDocument.report")(function* (check: string, entry: CheckReport) {
+				const report = Effect.fn("effected.github_actions.CheckDocument.report")(function* (
+					check: string,
+					entry: CheckReport,
+				) {
 					yield* Ref.update(checksRef, (current) => {
 						const next = new Map(current);
 						next.set(check, entry);

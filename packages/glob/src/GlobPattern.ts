@@ -452,7 +452,10 @@ export class GlobPattern extends Schema.Class<GlobPattern>("GlobPattern")(
 	 * callers can use that variant directly. Same semantics, same errors; this
 	 * form adds only the `GlobPattern.compile` tracing span.
 	 */
-	static readonly compile = Effect.fn("GlobPattern.compile")(function* (source: string, options?: GlobPatternOptions) {
+	static readonly compile = Effect.fn("effected.glob.GlobPattern.compile")(function* (
+		source: string,
+		options?: GlobPatternOptions,
+	) {
 		return yield* Effect.fromResult(GlobPattern.compileResult(source, options));
 	});
 

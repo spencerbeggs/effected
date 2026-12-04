@@ -587,7 +587,7 @@ export class JsoncFingerprint {
 	 * @returns An `Effect` that succeeds with the canonical JSON text, or
 	 *   fails with a {@link JsoncCanonicalizeError}.
 	 */
-	static readonly canonicalize = Effect.fn("JsoncFingerprint.canonicalize")(
+	static readonly canonicalize = Effect.fn("effected.jsonc.JsoncFingerprint.canonicalize")(
 		(value: unknown, options?: JsoncCanonicalizeOptions) =>
 			Effect.fromResult(JsoncFingerprint.canonicalizeResult(value, options)),
 	);
@@ -681,7 +681,7 @@ export class JsoncFingerprint {
 	 *   64-character lowercase-hex SHA-256, or fails with a
 	 *   {@link JsoncCanonicalizeError}.
 	 */
-	static readonly hash = Effect.fn("JsoncFingerprint.hash")(
+	static readonly hash = Effect.fn("effected.jsonc.JsoncFingerprint.hash")(
 		(
 			value: unknown,
 			options?: JsoncCanonicalizeOptions,
@@ -756,7 +756,7 @@ export class JsoncFingerprint {
 	 * @returns An `Effect` requiring `Digest.Digest` that succeeds with the
 	 *   64-character lowercase-hex SHA-256; it has no typed failure.
 	 */
-	static readonly hashText = Effect.fn("JsoncFingerprint.hashText")(
+	static readonly hashText = Effect.fn("effected.jsonc.JsoncFingerprint.hashText")(
 		(text: string, options?: JsoncTextHashOptions): Effect.Effect<string, never, Digest.Digest> =>
 			digestHex(options?.normalizeEol === true ? JsoncFingerprint.normalizeEol(text) : text),
 	);

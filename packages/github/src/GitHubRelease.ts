@@ -219,7 +219,7 @@ const assetOf = (raw: { id: number; name: string; browser_download_url: string; 
 	ReleaseAsset.make({ id: raw.id, name: raw.name, url: raw.browser_download_url, size: raw.size });
 
 const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
-	const getByTag = Effect.fn("GitHubRelease.getByTag")(function* (tag: string) {
+	const getByTag = Effect.fn("effected.github.GitHubRelease.getByTag")(function* (tag: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ owner, repo, tag });
 		const raw = yield* client.request("GET /repos/{owner}/{repo}/releases/tags/{tag}", { owner, repo, tag });
@@ -229,7 +229,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 	return {
 		getByTag,
 
-		create: Effect.fn("GitHubRelease.create")(function* (input: {
+		create: Effect.fn("effected.github.GitHubRelease.create")(function* (input: {
 			readonly tag: string;
 			readonly name?: string | undefined;
 			readonly body?: string | undefined;
@@ -252,21 +252,23 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			return project(created);
 		}),
 
-		getByTagOption: Effect.fn("GitHubRelease.getByTagOption")(function* (tag: string) {
+		getByTagOption: Effect.fn("effected.github.GitHubRelease.getByTagOption")(function* (tag: string) {
 			return yield* getByTag(tag).pipe(
 				Effect.map(Option.some),
 				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<ReleaseInfo>())),
 			);
 		}),
 
-		list: Effect.fn("GitHubRelease.list")(function* (options?: { readonly page?: PageOptions | undefined }) {
+		list: Effect.fn("effected.github.GitHubRelease.list")(function* (options?: {
+			readonly page?: PageOptions | undefined;
+		}) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ owner, repo });
 			const raw = yield* client.paginate("GET /repos/{owner}/{repo}/releases", { owner, repo }, options?.page);
 			return raw.map(project);
 		}),
 
-		update: Effect.fn("GitHubRelease.update")(function* (
+		update: Effect.fn("effected.github.GitHubRelease.update")(function* (
 			id: number,
 			patch: {
 				readonly name?: string | undefined;
@@ -289,7 +291,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			return project(updated);
 		}),
 
-		uploadAsset: Effect.fn("GitHubRelease.uploadAsset")(function* (
+		uploadAsset: Effect.fn("effected.github.GitHubRelease.uploadAsset")(function* (
 			release: ReleaseInfo,
 			asset: {
 				readonly name: string;
@@ -347,7 +349,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			return assetOf(raw);
 		}),
 
-		listAssets: Effect.fn("GitHubRelease.listAssets")(function* (
+		listAssets: Effect.fn("effected.github.GitHubRelease.listAssets")(function* (
 			id: number,
 			options?: { readonly page?: PageOptions | undefined },
 		) {
