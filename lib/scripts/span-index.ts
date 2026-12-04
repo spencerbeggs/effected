@@ -8,9 +8,10 @@
  *
  * It also reads the keys of span attributes and log annotations (`Effect.annotateCurrentSpan`, `Effect.annotateSpans`,
  * `Effect.annotateLogs` and the `attributes` option of a span call) and checks them against the package's `Attr`
- * registry in `src/internal/telemetry.ts`, for the packages that have one ({@link attributeRulesApply}). A
- * `// span-index-allow: <reason>` line comment directly above a site exempts that one site, for caller-supplied or
- * package-internal control keys; the reason is mandatory and the index lists the exempt sites.
+ * registry in `src/internal/telemetry.ts`. A package with an attribute site and no registry is a violation; a package
+ * with no attribute site needs none. A `// span-index-allow: <reason>` line comment directly above a site exempts that
+ * one site, for caller-supplied or package-internal control keys; the reason is mandatory and the index lists the
+ * exempt sites.
  *
  * Known blind spots, none of which the scanner reports: `Layer.withSpan` and `Stream.withSpan` attributes, `span.attribute(...)`
  * on a span value, a named-import `annotateCurrentSpan` or an aliased `Effect`, a generic call such as
@@ -523,17 +524,6 @@ export function classifyTelemetryFile(
 }
 
 /**
- * Whether the attribute rules apply to a package.
- *
- * @remarks
- * The attribute rules apply only to a package that declares a registry (`src/internal/telemetry.ts`) while the kit is
- * rolled out package by package. Remove this gate, and treat a missing registry as a violation, once every package has
- * one. Span-name rules never use it.
- */
-export const attributeRulesApply = (registries: ReadonlyMap<string, Registry>, pkg: string): boolean =>
-	registries.has(pkg);
-
-/**
  * The OpenTelemetry semantic-convention keys a call site may write as a literal.
  *
  * @remarks
@@ -566,7 +556,7 @@ const NAME_CHARS = /^[A-Za-z0-9_.]*$/;
  * A span name must be a string literal, start `effected.<segment>.` where the segment is {@link telemetrySegment} of the
  * package directory, hold only `[A-Za-z0-9_.]` and be used at one site in the kit.
  *
- * With `attributes` and `registries`, and for a package that has a registry ({@link attributeRulesApply}): each registry
+ * With `attributes` and `registries`: a package with at least one attribute site and no registry is reported once, and each registry
  * value must match `^effected\.<segment>\.[a-z0-9_.]+$`, and each key at a call site must be a member of the registry
  * (`Attr.member`) or a literal in {@link SEMCONV}. A kit key written as a string literal, a literal outside the
  * allowlist, a bare name, an `Attr` member the registry lacks and keys the scanner cannot read are each reported.
@@ -618,8 +608,17 @@ export function violations(
 				out.push(`${where}: registry value "${entry.value}" must match ${pattern.source}`);
 		}
 	}
+	const unregistered = new Set<string>();
 	for (const site of attributes) {
-		if (!attributeRulesApply(registries, site.pkg)) continue;
+		if (!registries.has(site.pkg)) {
+			if (!unregistered.has(site.pkg)) {
+				unregistered.add(site.pkg);
+				out.push(
+					`${site.file}:${site.line}: @effected/${site.pkg} has attribute sites but no src/internal/telemetry.ts registry: add an Attr registry`,
+				);
+			}
+			continue;
+		}
 		const where = `${site.file}:${site.line}`;
 		const key = site.key;
 		if (site.exempt !== undefined) {

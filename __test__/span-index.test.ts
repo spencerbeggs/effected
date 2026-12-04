@@ -2,7 +2,6 @@ import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
 import {
 	SEMCONV,
-	attributeRulesApply,
 	checkRepository,
 	classifyTelemetryFile,
 	readRegistry,
@@ -507,10 +506,15 @@ describe("attribute violations", () => {
 		assert.include(found[0], "Attr.a");
 	});
 
-	it("applies attribute rules only to a package with a registry", () => {
-		assert.isTrue(attributeRulesApply(registries, "github"));
-		assert.isFalse(attributeRulesApply(registries, "git"));
-		assert.deepStrictEqual(check(`Effect.annotateCurrentSpan({ cwd, ...x })`, "git"), []);
+	it("reports a package that has attribute sites and no registry, once", () => {
+		const found = check(`Effect.annotateCurrentSpan({ cwd })\nEffect.annotateCurrentSpan({ other })`, "git");
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "packages/git/src/G.ts:1");
+		assert.include(found[0], "no src/internal/telemetry.ts");
+	});
+
+	it("needs no registry for a package with no attribute sites", () => {
+		assert.deepStrictEqual(check(`Effect.fn("effected.git.X.y")(function* () {})`, "git"), []);
 	});
 });
 
@@ -604,7 +608,6 @@ describe("the repository", () => {
 
 	it("has a registry for github that its index lists", () => {
 		const { registries } = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
-		assert.isTrue(attributeRulesApply(registries, "github"));
 		assert.isAbove(registries.get("github")?.entries.length ?? 0, 5);
 	});
 });
