@@ -58,6 +58,6 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 
 Attribute sites exempted by a `span-index-allow` comment: caller-supplied or package-internal control keys.
 
-| File | Reason |
-| --- | --- |
-| `packages/github-actions/src/ActionLogger.ts` | caller-supplied annotation properties (file, line, title) that this logger reads back by name |
+| File | Key | Reason |
+| --- | --- | --- |
+| `packages/github-actions/src/ActionLogger.ts` | `(computed)` | caller-supplied annotation properties (file, line, title) that this logger reads back by name |

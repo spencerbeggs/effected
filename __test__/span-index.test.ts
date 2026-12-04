@@ -1,9 +1,14 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
 import {
 	SEMCONV,
 	checkRepository,
 	classifyTelemetryFile,
+	generateRepository,
 	readRegistry,
 	render,
 	renderAll,
@@ -599,10 +604,104 @@ describe("attribute exemption", () => {
 		const sites = [{ pkg: "github", file: "src/A.ts", line: 2, name: "effected.github.A.run", level: "Info" }] as const;
 		const out = renderAll(sites, registries, attributes).get("github.md") ?? "";
 		assert.include(out, "## Exempt sites");
-		assert.include(out, "| File | Reason |");
-		assert.isBelow(out.indexOf("A.ts` | first"), out.indexOf("B.ts` | second"));
+		assert.include(out, "| File | Key | Reason |");
+		assert.isBelow(out.indexOf("A.ts` | `(computed)` | first"), out.indexOf("B.ts` | `(computed)` | second"));
 		assert.strictEqual(out, renderAll([...sites], registries, [...attributes].reverse()).get("github.md"));
 		assert.isFalse((renderAll(sites, registries).get("github.md") ?? "").includes("Exempt sites"));
+	});
+});
+
+describe("exempt sites table", () => {
+	const exempt = (file: string, text: string) =>
+		scanAttributes("github", file, text).filter((site) => site.exempt !== undefined);
+
+	it("shows the key of each site, sorted file then key, so the rows differ", () => {
+		const attributes = [
+			...exempt("packages/github/src/A.ts", "// span-index-allow: r\nEffect.annotateLogs({ zeta, [Attr.alpha]: 1 });"),
+			...exempt("packages/github/src/A.ts", '// span-index-allow: r\nEffect.annotateCurrentSpan("file.path", p);'),
+		];
+		const out = renderAll([], new Map(), attributes).get("github.md") ?? "";
+		const rows = out.split("\n").filter((line) => line.startsWith("| `packages/github/src/A.ts`"));
+		assert.deepStrictEqual(rows, [
+			"| `packages/github/src/A.ts` | `Attr.alpha` | r |",
+			"| `packages/github/src/A.ts` | `file.path` | r |",
+			"| `packages/github/src/A.ts` | `zeta` | r |",
+		]);
+	});
+
+	it("escapes a pipe in a reason so it cannot break the table", () => {
+		const attributes = exempt("packages/github/src/A.ts", "// span-index-allow: a | b\nEffect.annotateLogs(e, r(p));");
+		const out = renderAll([], new Map(), attributes).get("github.md") ?? "";
+		assert.include(out, "| a \\| b |");
+	});
+});
+
+describe("index files for a package without spans", () => {
+	const sites = [] as const;
+	const registry = readRegistry("kit", "f.ts", 'export const Attr = { a: "effected.kit.a" } as const;');
+	const attributes = scanAttributes(
+		"cli-kit",
+		"packages/cli-kit/src/L.ts",
+		"// span-index-allow: control\nEffect.annotateLogs(e, r(p));",
+	);
+
+	it("emits a file for exempt sites alone", () => {
+		const out = renderAll(sites, new Map(), attributes).get("cli-kit.md") ?? "";
+		assert.include(out, "# Spans in @effected/cli-kit");
+		assert.include(out, "## Exempt sites");
+	});
+
+	it("emits a file for a registry alone, and none for a package with neither", () => {
+		const files = renderAll(sites, new Map(registry === undefined ? [] : [["kit", registry] as const]), []);
+		assert.deepStrictEqual([...files.keys()], ["kit.md"]);
+		assert.isFalse(renderAll(sites, new Map(), []).size > 0);
+	});
+
+	describe("on disk", () => {
+		const make = (): string => {
+			const root = mkdtempSync(join(tmpdir(), "span-index-"));
+			const put = (rel: string, body: string) => {
+				mkdirSync(dirname(join(root, rel)), { recursive: true });
+				writeFileSync(join(root, rel), body);
+			};
+			execFileSync("git", ["init", "-q"], { cwd: root });
+			put("packages/kit/src/internal/telemetry.ts", 'export const Attr = { a: "effected.kit.a" } as const;\n');
+			put("packages/kit/src/L.ts", "// span-index-allow: control\nEffect.annotateLogs(e, r(p));\n");
+			execFileSync("git", ["add", "-A"], { cwd: root });
+			return root;
+		};
+		const index = "plugin/skills/effected-packages/references/spans/kit.md";
+
+		it("generate writes the file, check passes, then reports it stale and generate removes it once the package loses everything", () => {
+			const root = make();
+			try {
+				generateRepository(root);
+				assert.isTrue(existsSync(join(root, index)));
+				assert.deepStrictEqual(checkRepository(root).problems, []);
+				rmSync(join(root, "packages/kit/src/L.ts"));
+				rmSync(join(root, "packages/kit/src/internal/telemetry.ts"));
+				execFileSync("git", ["add", "-A"], { cwd: root });
+				assert.isTrue(checkRepository(root).problems.some((p) => p.includes("kit.md: stale")));
+				generateRepository(root);
+				assert.isFalse(existsSync(join(root, index)));
+				assert.deepStrictEqual(checkRepository(root).problems, []);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("check reports a missing file for a package that gains an exemption", () => {
+			const root = make();
+			try {
+				assert.isTrue(checkRepository(root).problems.some((p) => p.includes("kit.md: missing")));
+				assert.strictEqual(
+					readFileSync(join(root, "packages/kit/src/L.ts"), "utf8").includes("span-index-allow"),
+					true,
+				);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
 	});
 });
 

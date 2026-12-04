@@ -32,13 +32,13 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 
 Attribute sites exempted by a `span-index-allow` comment: caller-supplied or package-internal control keys.
 
-| File | Reason |
-| --- | --- |
-| `packages/store/src/Store.ts` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
-| `packages/store/src/Store.ts` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
-| `packages/store/src/internal/migrator.ts` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
-| `packages/store/src/internal/migrator.ts` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
-| `packages/store/src/internal/migrator.ts` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
-| `packages/store/src/internal/migrator.ts` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
-| `packages/store/src/internal/migrator.ts` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
-| `packages/store/src/internal/migrator.ts` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
+| File | Key | Reason |
+| --- | --- | --- |
+| `packages/store/src/Store.ts` | `latest_migration_id` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
+| `packages/store/src/Store.ts` | `latest_migration_name` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
+| `packages/store/src/internal/migrator.ts` | `latest_migration_id` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
+| `packages/store/src/internal/migrator.ts` | `latest_migration_name` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
+| `packages/store/src/internal/migrator.ts` | `migration_id` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
+| `packages/store/src/internal/migrator.ts` | `migration_id` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
+| `packages/store/src/internal/migrator.ts` | `migration_name` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
+| `packages/store/src/internal/migrator.ts` | `migration_name` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
