@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest";
-import { render, scanSpans, violations } from "../lib/scripts/span-index.js";
+import { render, scanSpans, telemetrySegment, violations } from "../lib/scripts/span-index.js";
 
 /**
  * The span scanner and index generator (kit telemetry, task 5).
@@ -42,7 +42,7 @@ describe("scanSpans", () => {
 	});
 
 	it("yields name undefined for a template literal and for an identifier", () => {
-		const sites = scanSpans("x", "src/X.ts", "Effect.fn(`effected.x.${n}`)\n\nx.pipe(Effect.withSpan(name))");
+		const sites = scanSpans("x", "src/X.ts", "Effect.fn(`effected.x.$" + "{n}`)\n\nx.pipe(Effect.withSpan(name))");
 		assert.strictEqual(sites.length, 2);
 		assert.strictEqual(sites[0]?.name, undefined);
 		assert.strictEqual(sites[0]?.line, 1);
@@ -77,7 +77,7 @@ describe("scanSpans", () => {
 	});
 
 	it("reads a call inside a template literal expression", () => {
-		const sites = scanSpans("t", "src/T.ts", 'const s = `a ${Effect.fn("effected.t.T.a")} b`;');
+		const sites = scanSpans("t", "src/T.ts", "const s = `a $" + '{Effect.fn("effected.t.T.a")} b`;');
 		assert.strictEqual(sites.length, 1);
 	});
 
@@ -136,6 +136,12 @@ describe("violations", () => {
 		]);
 		assert.strictEqual(found.length, 1);
 		assert.include(found[0], "duplicate");
+	});
+
+	it("maps a hyphenated package to an underscore segment", () => {
+		assert.strictEqual(telemetrySegment("cli-kit"), "cli_kit");
+		assert.deepStrictEqual(violations([site("effected.cli_kit.CliRuntime.main", "cli-kit")]), []);
+		assert.isAbove(violations([site("effected.cli-kit.CliRuntime.main", "cli-kit")]).length, 0);
 	});
 
 	it("reports a character outside the allowed set", () => {

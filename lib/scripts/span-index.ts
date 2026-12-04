@@ -271,15 +271,20 @@ export function scanSpans(pkg: string, file: string, text: string): ReadonlyArra
 	return sites;
 }
 
-/** The characters a span name may hold after its prefix. */
+/** The telemetry segment of a package: its directory name with every hyphen replaced by an underscore. */
+export function telemetrySegment(pkg: string): string {
+	return pkg.replaceAll("-", "_");
+}
+
+/** The characters a span name may hold. */
 const NAME_CHARS = /^[A-Za-z0-9_.]*$/;
 
 /**
  * The naming-rule violations across `sites`, one line each.
  *
  * @remarks
- * A name must be a string literal, start `effected.<pkg>.`, hold only `[A-Za-z0-9_.]` after that prefix (the package
- * directory name may carry hyphens) and be used at one site in the kit.
+ * A name must be a string literal, start `effected.<segment>.` where the segment is {@link telemetrySegment} of the
+ * package directory, hold only `[A-Za-z0-9_.]` and be used at one site in the kit.
  */
 export function violations(sites: ReadonlyArray<SpanSite>): ReadonlyArray<string> {
 	const out: Array<string> = [];
@@ -290,12 +295,11 @@ export function violations(sites: ReadonlyArray<SpanSite>): ReadonlyArray<string
 			out.push(`${where}: non-literal name: a span name must be a string literal`);
 			continue;
 		}
-		const prefix = `effected.${site.pkg}.`;
+		const prefix = `effected.${telemetrySegment(site.pkg)}.`;
 		if (!site.name.startsWith(prefix)) {
 			out.push(`${where}: "${site.name}" must start with "${prefix}"`);
 		}
-		const rest = site.name.startsWith(prefix) ? site.name.slice(prefix.length) : site.name;
-		if (!NAME_CHARS.test(rest)) {
+		if (!NAME_CHARS.test(site.name)) {
 			out.push(`${where}: "${site.name}" has a character outside [A-Za-z0-9_.]`);
 		}
 		const same = byName.get(site.name);
