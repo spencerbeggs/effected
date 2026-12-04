@@ -5,8 +5,10 @@ import {
 	ConfigProvider,
 	Console,
 	Context,
+	Deferred,
 	Effect,
 	Exit,
+	Fiber,
 	Layer,
 	Logger,
 	Runtime,
@@ -74,7 +76,7 @@ const codeOf = <A>(exit: Exit.Exit<A, unknown>): number | undefined =>
 const runMain = <A, E>(
 	program: Effect.Effect<A, E>,
 	options: {
-		readonly telemetry?: Layer.Layer<never>;
+		readonly telemetry?: Layer.Layer<never, unknown>;
 		readonly exitCode?: number;
 		readonly exitCodes?: Readonly<Record<string, number>>;
 	},
@@ -100,7 +102,7 @@ const envPlatform = Layer.mergeAll(
 const runWithEnv = <A, E>(
 	program: Effect.Effect<A, E>,
 	env: Omit<CliEnvOptions, "log">,
-	telemetry: Layer.Layer<never>,
+	telemetry: Layer.Layer<never, unknown>,
 	vars: Record<string, string> = {},
 ) =>
 	Effect.gen(function* () {
@@ -220,6 +222,63 @@ describe("CliRuntime.main telemetry", () => {
 		}),
 	);
 
+	it.effect("a telemetry layer whose build fails with a typed error is rendered, and exitCodes by tag applies", () =>
+		Effect.gen(function* () {
+			let ran = false;
+			const program = Effect.sync(() => {
+				ran = true;
+			});
+			const broken = Layer.effectDiscard(Effect.fail(Boom.make({ message: "the collector refused" })));
+			const plain = yield* runMain(Effect.fail(Boom.make({ message: "the collector refused" })), {
+				exitCodes: { Boom: 4 },
+			});
+			const { out, err, exit } = yield* runMain(program, { telemetry: broken, exitCodes: { Boom: 4 }, exitCode: 3 });
+			assert.strictEqual(codeOf(exit), 4, "the tag's code, not the fallback");
+			assert.isAbove(plain.err.length, 0, "control: a program failing with it is reported");
+			assert.deepStrictEqual(err, plain.err, "rendered as the same failure from a program would be");
+			assert.deepStrictEqual(out, []);
+			assert.isFalse(ran);
+		}),
+	);
+
+	it.effect("the telemetry layer is released when the program is interrupted", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			const started = yield* Deferred.make<void>();
+			const program = Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never));
+			const { double } = capturing();
+			const fiber = yield* CliRuntime.main(program, { platform: Layer.empty, telemetry: telemetry.layer }).pipe(
+				Effect.provideService(Console.Console, double),
+				Effect.forkChild,
+			);
+			yield* Deferred.await(started);
+			assert.deepStrictEqual(telemetry.flushes, [], "control: not released while the program runs");
+			const exit = yield* Fiber.interrupt(fiber).pipe(Effect.andThen(Fiber.await(fiber)));
+			assert.isTrue(Exit.hasInterrupts(exit));
+			assert.deepStrictEqual(telemetry.flushes, [0]);
+		}),
+	);
+
+	it.effect("with env.log, the platform is still built once for the logger, the telemetry layer and the program", () =>
+		Effect.gen(function* () {
+			let builds = 0;
+			const counted = Layer.effectDiscard(
+				Effect.sync(() => {
+					builds += 1;
+				}),
+			);
+			const platform = Layer.mergeAll(envPlatform, counted);
+			const { double } = capturing();
+			const exit = yield* CliRuntime.main(Effect.void, {
+				platform,
+				env: { log: { level: "Info" } },
+				telemetry: telemetryDouble().layer,
+			}).pipe(Effect.exit, Effect.provideService(Console.Console, double));
+			assert.isTrue(Exit.isSuccess(exit));
+			assert.strictEqual(builds, 1);
+		}),
+	);
+
 	it.effect("a telemetry layer whose build fails is reported as a program failure is, and the program never runs", () =>
 		Effect.gen(function* () {
 			let ran = false;
@@ -282,6 +341,51 @@ describe("CliRuntime.main telemetry", () => {
 });
 
 describe("CliRuntime.main trace level", () => {
+	/** A telemetry layer that sets its own level, as an application may beside its exporter. */
+	const atInfo = (telemetry: ReturnType<typeof telemetryDouble>) =>
+		Layer.mergeAll(telemetry.layer, Layer.succeed(Tracer.MinimumTraceLevel, "Info"));
+
+	it.effect("with no env.trace, a level the telemetry layer sets is left in force", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			yield* runMain(leveled("Debug"), { telemetry: atInfo(telemetry) });
+			assert.deepStrictEqual(
+				telemetry.spans.map(({ sampled }) => sampled),
+				[false, true],
+				"the Debug span is unsampled at the layer's Info",
+			);
+		}),
+	);
+
+	it.effect("env.trace beats a level the telemetry layer sets", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			yield* runWithEnv(leveled("Debug"), { trace: { level: "All" } }, atInfo(telemetry));
+			assert.deepStrictEqual(
+				telemetry.spans.map(({ sampled }) => sampled),
+				[true, true],
+			);
+		}),
+	);
+
+	it.effect("an invalid env.trace.envVar value warns and leaves the ambient level", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			const { err } = yield* runWithEnv(leveled("Debug"), { trace: { envVar: "TOOL_TRACE" } }, atInfo(telemetry), {
+				TOOL_TRACE: "bogus",
+			});
+			assert.lengthOf(
+				err.filter((line) => line.includes("TOOL_TRACE=bogus")),
+				1,
+				err.join("\n"),
+			);
+			assert.deepStrictEqual(
+				telemetry.spans.map(({ sampled }) => sampled),
+				[false, true],
+			);
+		}),
+	);
+
 	it.effect("env.trace.level leaves a span below it unsampled", () =>
 		Effect.gen(function* () {
 			const telemetry = telemetryDouble();

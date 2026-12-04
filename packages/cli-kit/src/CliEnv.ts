@@ -112,17 +112,23 @@ export interface CliEnvOptions {
 	readonly spansEnvVar?: string | undefined;
 	/**
 	 * The trace level: spans below `level` are not sampled, so a tracer is told of them as unsampled and an exporter
-	 * leaves them out. `All` by default, so every span is sampled. Only `CliRuntime.main` reads this.
+	 * leaves them out. Unset leaves the ambient level (core's default is `All`, every span sampled). Only
+	 * `CliRuntime.main` reads this.
 	 *
 	 * @remarks
-	 * `main` provides the resolved level to the program as core's `Tracer.MinimumTraceLevel`, and a span opened with a
-	 * `level` below it (`Effect.withSpan(name, { level: "Debug" })`) is unsampled, as are its children. A span with no
-	 * `level` is at core's `Tracer.CurrentTraceLevel`, `Info` by default.
+	 * When a level is set, `main` provides it to the program as core's `Tracer.MinimumTraceLevel`, and a span opened
+	 * with a `level` below it (`Effect.withSpan(name, { level: "Debug" })`) is unsampled, as are its children. A span
+	 * with no `level` is at core's `Tracer.CurrentTraceLevel`, `Info` by default.
+	 *
+	 * A level set here beats one set outside the program: by the `telemetry` layer, the platform, or around `main`.
+	 * With none set here, that ambient level stays in force. It covers the program alone: spans opened while the
+	 * environment services are built run under the tracer at the ambient level.
 	 *
 	 * `envVar` names the environment variable that sets the level at run time, read through `Config`, as `log.envVar`
 	 * sets the log level: it takes the same spellings (`all`, `trace`, `debug`, `info`, `warn` or `warning`, `error`,
-	 * `fatal`, `none`, in any case). `level` beats it (the variable is then not read at all); unset or empty is `All`;
-	 * a value that is not a level is ignored with one warning. Not read unless named.
+	 * `fatal`, `none`, in any case). `level` beats it (the variable is then not read at all); unset or empty leaves
+	 * the ambient level; a value that is not a level is ignored with one warning, and leaves it too. Not read unless
+	 * named.
 	 *
 	 * The level decides what is sampled, not where it goes: without a tracer (`CliRuntime.main`'s `telemetry`) no span
 	 * leaves the process whatever the level.

@@ -313,8 +313,8 @@ export interface MainOptions<RP, EP> extends ReportFailuresOptions {
 	 * pick no exporter, so they report wherever this layer sends them.
 	 *
 	 * The layer is built once per run, before the program and the environment services, over `platform`: what it needs
-	 * (an exporter's `HttpClient`, say) the platform must provide, and the types say so when it does not. That build shares the platform's one build with the program:
-	 * `platform` is not built a second time. It is released when the program has finished and its failure, if any, has
+	 * (an exporter's `HttpClient`, say) the platform must provide, and the types say so when it does not. That build
+	 * shares the platform's one build with the program and the logger: `platform` is not built a second time. It is released when the program has finished and its failure, if any, has
 	 * been reported, and before `main`'s effect completes, so the exporter's shutdown (its final flush) runs before the
 	 * runtime tears the process down, and every span the program opened, a failing one included, has ended by then.
 	 * The platform is released after it.
@@ -324,17 +324,19 @@ export interface MainOptions<RP, EP> extends ReportFailuresOptions {
 	 * then log to both.
 	 *
 	 * A failure building it (an unreachable collector, or the platform failing beneath it) is reported as a program's
-	 * failure is, through the same `render` and exit codes, and the program does not run. A failure while releasing it
-	 * changes nothing about the run's output or its exit code: it is logged at `Debug` and dropped.
+	 * failure is, through the same `render` and exit codes (`exitCodes` by tag included), and the program does not run.
+	 * A failure while releasing it changes nothing about the run's output or its exit code: it is logged at `Debug` and
+	 * dropped. The layer is released when the program is interrupted, too.
 	 *
-	 * Which spans it is told of as sampled is `env.trace`.
+	 * Which spans it is told of as sampled is the program's `Tracer.MinimumTraceLevel`. A level this layer sets is left
+	 * in force unless `env.trace` sets one, which wins.
 	 *
 	 * ```ts
 	 * const platform = Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer) // the exporter's HttpClient
 	 * CliRuntime.main(program, { platform, telemetry: Otlp.layerJson({ baseUrl, resource }) })
 	 * ```
 	 */
-	readonly telemetry?: Layer.Layer<never, never, NoInfer<RP>> | undefined;
+	readonly telemetry?: Layer.Layer<never, unknown, NoInfer<RP>> | undefined;
 	/**
 	 * Provide the environment services, built by {@link CliEnv.layer}, inside failure reporting, where the platform
 	 * sits, together with `CliColor.formatterLayer` so help text follows the same colour decision.
@@ -860,10 +862,7 @@ export class CliRuntime {
 
 		const report = CliRuntime.reportFailures(options);
 		// Built over the platform it shares with the program: the build runs first, so the platform's provide inside reuses it.
-		const telemetry =
-			options.telemetry === undefined
-				? undefined
-				: (Layer.provide(options.telemetry, options.platform) as Layer.Layer<never, unknown>);
+		const telemetry = options.telemetry === undefined ? undefined : Layer.provide(options.telemetry, options.platform);
 		// The carrier, when the bin says how it was installed: provided to the program, and named by `--version`.
 		const carried = options.distribution === undefined ? program : withCarrier(program, options.distribution);
 		const run = Effect.gen(function* () {
@@ -880,13 +879,12 @@ export class CliRuntime {
 							options.renderUsageError,
 							usageErrorsToStderr(options.env?.formatter, options.env?.helpFlags),
 						);
-			yield* Effect.provideService(
+			const routed =
 				options.helpOnUsageError === "stderr"
 					? routeHelpOnUsageError(rendered, options.env?.formatter, options.env?.helpFlags)
-					: rendered,
-				Tracer.MinimumTraceLevel,
-				trace.level,
-			);
+					: rendered;
+			// Only a configured level is provided: unset, the ambient one (a telemetry layer's, say) stays in force.
+			yield* trace.level === undefined ? routed : Effect.provideService(routed, Tracer.MinimumTraceLevel, trace.level);
 			const exit = yield* CliExit;
 			const code = MutableRef.get(exit.code);
 			// CliExit.set validates, but the cell is a public MutableRef a program
