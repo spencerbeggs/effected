@@ -1,5 +1,6 @@
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Result, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Attr } from "./internal/telemetry.js";
 import type { Evidence, Probe } from "./internal/toolResolution.js";
 import {
 	ABSENT,
@@ -319,7 +320,7 @@ const make = Effect.fnUntraced(function* () {
 		Cache.get(cache, EvidenceKey.make({ name: tool.name, probe: tool.version }));
 
 	const resolve = Effect.fn("effected.commands.ToolDiscovery.resolve")(function* (tool: Tool) {
-		yield* Effect.annotateCurrentSpan({ tool: tool.name, source: tool.source });
+		yield* Effect.annotateCurrentSpan({ [Attr.toolName]: tool.name, [Attr.toolSource]: tool.source });
 		// Pre-spawn guard: argv position zero is not a place to accept a flag.
 		if (isRefusedName(tool.name)) {
 			return yield* Effect.fail(new ToolRefusedError({ tool: tool.name }));

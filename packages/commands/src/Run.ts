@@ -2,6 +2,7 @@ import type { Duration } from "effect";
 import { Effect, Function as Fn, PlatformError, Redacted, Result, Schema, Stdio, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { OutputTooLarge, collectBounded, collectBoundedBytes } from "./internal/capture.js";
+import { Attr } from "./internal/telemetry.js";
 import { REDACTED, Redaction } from "./Redaction.js";
 
 /**
@@ -369,7 +370,7 @@ const requireZero = (
 /** Span attributes: what ran and how many arguments — never the arguments. */
 const annotate = (command: ChildProcess.Command): Effect.Effect<void> => {
 	const described = describeCommand(command);
-	return Effect.annotateCurrentSpan({ command: described.command, argc: described.args.length });
+	return Effect.annotateCurrentSpan({ [Attr.command]: described.command, [Attr.argumentCount]: described.args.length });
 };
 
 /**

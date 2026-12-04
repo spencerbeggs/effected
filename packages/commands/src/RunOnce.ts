@@ -10,6 +10,7 @@
 import { Clock, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Random, Redacted, Result } from "effect";
 import type { MachineConfig, MachineOutcome, Request, Responses } from "./internal/runOnceMachine.js";
 import { runOnceMachine, validate } from "./internal/runOnceMachine.js";
+import { Attr } from "./internal/telemetry.js";
 import { Redaction } from "./Redaction.js";
 import { CommandFailedError } from "./Run.js";
 
@@ -754,7 +755,7 @@ export class RunOnce {
 				let step = machine.next();
 				while (step.done !== true) step = machine.next(yield* answer(step.value));
 				const outcome = step.value;
-				yield* Effect.annotateCurrentSpan({ "runOnce.key": config.key, "runOnce.outcome": outcome._tag });
+				yield* Effect.annotateCurrentSpan({ [Attr.runOnceKey]: config.key, [Attr.runOnceOutcome]: outcome._tag });
 				if (Option.isSome(ran) && Exit.isFailure(ran.value)) return yield* Effect.failCause(ran.value.cause);
 				return withValue(outcome, Option.flatMap(ran, Exit.getSuccess));
 			}),
