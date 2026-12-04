@@ -10,6 +10,10 @@
  * `Effect.annotateLogs` and the `attributes` option of a span call) and checks them against the package's `Attr`
  * registry in `src/internal/telemetry.ts`, for the packages that have one ({@link attributeRulesApply}).
  *
+ * Known blind spots, none of which the scanner reports: `Layer.withSpan` and `Stream.withSpan` attributes, `span.attribute(...)`
+ * on a span value, a named-import `annotateCurrentSpan` or an aliased `Effect`, a generic call such as
+ * `Effect.annotateCurrentSpan<X>(`, and a local `Attr` that shadows the registry.
+ *
  * - `generate` writes the index files and removes stale ones.
  * - `check` exits 1 on any naming or attribute violation or when a regeneration differs from the committed files.
  *
@@ -36,12 +40,12 @@ export interface SpanSite {
 	readonly level: SpanLevel;
 }
 
-/** The `Effect` members that open a span from a name. */
+/** The `Effect` members the scanner reads: the ones that open a span from a name, then the ones that annotate. */
 const SPAN_CALL =
-	/\s*\.\s*(fn|withSpan|withSpanScoped|makeSpan|useSpan|annotateCurrentSpan|annotateSpans|annotateLogs)\s*\(/y;
+	/\s*\.\s*(fn|withSpan|withSpanScoped|makeSpan|useSpan|annotateCurrentSpan|annotateSpans|annotateLogsScoped|annotateLogs)\s*\(/y;
 
 /** The `Effect` members that attach attributes or log annotations; the lexer finds them with the span calls. */
-const ANNOTATE_CALLS = new Set(["annotateCurrentSpan", "annotateSpans", "annotateLogs"]);
+const ANNOTATE_CALLS = new Set(["annotateCurrentSpan", "annotateSpans", "annotateLogs", "annotateLogsScoped"]);
 
 const LEVEL = /\blevel\s*:\s*["'](Info|Debug|Trace)["']/;
 
@@ -50,7 +54,7 @@ const isIdentChar = (ch: string | undefined): boolean => ch !== undefined && /[A
 const isSpace = (ch: string | undefined): boolean => ch !== undefined && /\s/.test(ch);
 
 /** The scanner for one text. */
-const lexer = (text: string) => {
+const lexer = (text: string, wanted?: (word: string) => boolean) => {
 	const lineStarts: Array<number> = [0];
 	for (let i = 0; i < text.length; i++) {
 		if (text[i] === "\n") lineStarts.push(i + 1);
@@ -188,9 +192,13 @@ const lexer = (text: string) => {
 				let j = i;
 				while (isIdentChar(text[j])) j++;
 				const word = text.slice(i, j);
-				if (word === "Effect" && prev !== "." && mode !== "arg") {
-					SPAN_CALL.lastIndex = j;
-					if (SPAN_CALL.exec(text) !== null) sites.push({ index: i });
+				if (prev !== "." && mode !== "arg") {
+					if (wanted === undefined) {
+						if (word === "Effect") {
+							SPAN_CALL.lastIndex = j;
+							if (SPAN_CALL.exec(text) !== null) sites.push({ index: i });
+						}
+					} else if (wanted(word)) sites.push({ index: i });
 				}
 				prev = text[j - 1] as string;
 				prevWord = word;
@@ -344,7 +352,7 @@ export function scanAttributes(pkg: string, file: string, text: string): Readonl
 		const key = readKey(text.slice(start, end).trim());
 		sites.push({ pkg, file, line: lex.lineOf(start), call, key });
 	};
-	/** The keys of the object literal that starts at `open`, or `undefined` when `open` is not an object literal. */
+	/** One site per entry of the object literal whose `{` is at `open`. */
 	const objectKeys = (call: string, open: number): void => {
 		for (const item of lex.items(open + 1)) {
 			const entry = text.slice(item.start, item.end).trim();
@@ -365,7 +373,7 @@ export function scanAttributes(pkg: string, file: string, text: string): Readonl
 		const args = lex.items(SPAN_CALL.lastIndex);
 		const first = args[0];
 		if (first === undefined) continue;
-		if (call === "annotateCurrentSpan") {
+		if (call === "annotateCurrentSpan" || call === "annotateLogsScoped") {
 			keyOrRecord(call, first.start, first.end);
 		} else if (ANNOTATE_CALLS.has(call)) {
 			const head = text.slice(first.start, first.end).trim();
@@ -375,13 +383,26 @@ export function scanAttributes(pkg: string, file: string, text: string): Readonl
 		} else if (SPAN_OPTION_CALLS.has(call)) {
 			const head = text.slice(first.start, first.end).trim();
 			if (call === "fn" && /^(\(|\{|<|function\b|async\b)/.test(head)) continue;
-			const options = args[1];
-			if (options === undefined || text[options.start] !== "{") continue;
+			// The name comes first, so the options are second. A data-first call puts the effect first, then the name.
+			const options = /^["'`]/.test(head) || args.length < 3 ? args[1] : args[2];
+			if (options === undefined) continue;
+			const optionsText = text.slice(options.start, options.end).trim();
+			if (!/^["'`]/.test(head) && /^["'`]/.test(optionsText)) continue;
+			if (text[options.start] !== "{") {
+				sites.push({ pkg, file, line: lex.lineOf(options.start), call: "attributes", key: { kind: "unreadable" } });
+				continue;
+			}
 			for (const item of lex.items(options.start + 1)) {
-				const property = /^attributes\s*:\s*/.exec(text.slice(item.start, item.end));
+				const entry = text.slice(item.start, item.end);
+				if (entry.startsWith("...")) {
+					sites.push({ pkg, file, line: lex.lineOf(item.start), call: "attributes", key: { kind: "unreadable" } });
+					continue;
+				}
+				const property = /^(?:attributes|"attributes"|'attributes')\s*(:\s*)?/.exec(entry);
 				if (property === null) continue;
+				if (property[1] === undefined && /^[A-Za-z0-9_$]/.test(entry.slice(property[0].length))) continue;
 				const valueStart = item.start + property[0].length;
-				if (text[valueStart] === "{") objectKeys("attributes", valueStart);
+				if (property[1] !== undefined && text[valueStart] === "{") objectKeys("attributes", valueStart);
 				else sites.push({ pkg, file, line: lex.lineOf(valueStart), call: "attributes", key: { kind: "unreadable" } });
 			}
 		}
@@ -439,21 +460,52 @@ export interface Registry {
 	readonly entries: ReadonlyArray<RegistryEntry>;
 }
 
-const REGISTRY_OPEN = /export\s+const\s+Attr\b[^=]*=\s*\{/;
+/** What follows `Attr` in a registry declaration, up to and including the opening brace. */
+const REGISTRY_OPEN = /\s*(?::[^=]+)?=\s*\{/y;
 
-/** The registry an `src/internal/telemetry.ts` text exports as `Attr`, or `undefined` when it exports none. */
+const COMMENTS = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+
+/**
+ * The registry an `src/internal/telemetry.ts` text exports as `Attr`, or `undefined` when it exports none.
+ *
+ * @remarks
+ * The declaration is searched in real code: the lexer skips comments and strings, so an example in a TSDoc block is
+ * not the registry. An entry that is not `member: "key"` followed only by trivia has an `undefined` value.
+ */
 export function readRegistry(pkg: string, file: string, text: string): Registry | undefined {
-	const open = REGISTRY_OPEN.exec(text);
-	if (open === null) return undefined;
-	const lex = lexer(text);
-	const entries = lex.items(open.index + open[0].length).map((item): RegistryEntry => {
-		const entry = text.slice(item.start, item.end).trim();
-		const pair = /^(?:([A-Za-z_$][A-Za-z0-9_$]*)|(["'])([^"'\\]*)\2)\s*:\s*(["'`])([^"'`\\]*)\4/.exec(entry);
-		const line = lex.lineOf(item.start);
-		if (pair === null) return { member: entry.split(/[:\s]/)[0] ?? "", value: undefined, line };
-		return { member: (pair[1] ?? pair[3]) as string, value: pair[5] as string, line };
-	});
-	return { pkg, file, entries };
+	const lex = lexer(text, (word) => word === "Attr");
+	const found: Array<{ index: number }> = [];
+	lex.walk(0, "top", found);
+	for (const { index } of found) {
+		if (!/export\s+const\s+$/.test(text.slice(Math.max(0, index - 40), index))) continue;
+		REGISTRY_OPEN.lastIndex = index + "Attr".length;
+		const open = REGISTRY_OPEN.exec(text);
+		if (open === null) continue;
+		const entries = lex.items(REGISTRY_OPEN.lastIndex).map((item): RegistryEntry => {
+			const entry = text.slice(item.start, item.end).trim();
+			const pair = /^(?:([A-Za-z_$][A-Za-z0-9_$]*)|(["'])([^"'\\]*)\2)\s*:\s*(["'`])([^"'`\\]*)\4/.exec(entry);
+			const line = lex.lineOf(item.start);
+			if (pair === null || entry.slice(pair[0].length).replace(COMMENTS, "").trim() !== "")
+				return { member: entry.split(/[:\s]/)[0] ?? "", value: undefined, line };
+			return { member: (pair[1] ?? pair[3]) as string, value: pair[5] as string, line };
+		});
+		return { pkg, file, entries };
+	}
+	return undefined;
+}
+
+/** The registry a tracked `src/internal/telemetry.ts` yields, or the problem when it yields none. */
+export function classifyTelemetryFile(
+	pkg: string,
+	file: string,
+	text: string,
+): { readonly registry?: Registry; readonly problem?: string } {
+	const registry = readRegistry(pkg, file, text);
+	return registry === undefined
+		? {
+				problem: `${file}: exports no readable Attr registry: declare it as export const Attr = { member: "key", ... } as const`,
+			}
+		: { registry };
 }
 
 /**
@@ -539,8 +591,14 @@ export function violations(
 
 	for (const registry of registries.values()) {
 		const pattern = new RegExp(`^effected\\.${telemetrySegment(registry.pkg)}\\.[a-z0-9_.]+$`);
+		const owners = new Map<string, string>();
 		for (const entry of registry.entries) {
 			const where = `${registry.file}:${entry.line}`;
+			if (entry.value !== undefined) {
+				const first = owners.get(entry.value);
+				if (first === undefined) owners.set(entry.value, entry.member);
+				else out.push(`${where}: registry value "${entry.value}" is already used by Attr.${first}`);
+			}
 			if (entry.value === undefined) out.push(`${where}: registry entry "${entry.member}" is not a member: "key" pair`);
 			else if (!pattern.test(entry.value))
 				out.push(`${where}: registry value "${entry.value}" must match ${pattern.source}`);
@@ -629,6 +687,8 @@ export interface RepositoryScan {
 	readonly attributes: ReadonlyArray<AttributeSite>;
 	/** The registry of each package that has `src/internal/telemetry.ts`, keyed by package directory. */
 	readonly registries: ReadonlyMap<string, Registry>;
+	/** A tracked `src/internal/telemetry.ts` that yields no registry: its package would otherwise leave the rules. */
+	readonly registryProblems: ReadonlyArray<string>;
 }
 
 /** Every span site, attribute site and registry in the tracked `packages/<pkg>/src` files under `root`. */
@@ -641,24 +701,23 @@ export function scanAll(root: string): RepositoryScan {
 	const sites: Array<SpanSite> = [];
 	const attributes: Array<AttributeSite> = [];
 	const registries = new Map<string, Registry>();
+	const registryProblems: Array<string> = [];
 	for (const path of listed.split("\0")) {
 		if (!/\.(ts|tsx|mts)$/.test(path)) continue;
 		const pkg = path.split("/")[1];
 		if (pkg === undefined || SKIPPED_PACKAGES.has(pkg)) continue;
 		const text = readFileSync(join(root, path), "utf8");
 		if (path === `packages/${pkg}/src/internal/telemetry.ts`) {
-			const registry = readRegistry(pkg, path, text);
+			const { registry, problem } = classifyTelemetryFile(pkg, path, text);
 			if (registry !== undefined) registries.set(pkg, registry);
+			if (problem !== undefined) registryProblems.push(problem);
 			continue;
 		}
 		sites.push(...scanSpans(pkg, path, text));
 		attributes.push(...scanAttributes(pkg, path, text));
 	}
-	return { sites, attributes, registries };
+	return { sites, attributes, registries, registryProblems };
 }
-
-/** Every site in the tracked `packages/<pkg>/src` files under `root`. */
-export const scanRepository = (root: string): ReadonlyArray<SpanSite> => scanAll(root).sites;
 
 /** The rendered index, keyed by file name, for every package with at least one site. */
 export function renderAll(
@@ -685,7 +744,10 @@ export function checkRepository(root: string): RepositoryScan & { readonly probl
 	const scan = scanAll(root);
 	const rendered = renderAll(scan.sites, scan.registries);
 	const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
-	const problems: Array<string> = [...violations(scan.sites, scan.attributes, scan.registries)];
+	const problems: Array<string> = [
+		...violations(scan.sites, scan.attributes, scan.registries),
+		...scan.registryProblems,
+	];
 	for (const [file, body] of rendered) {
 		if (!existing.includes(file)) problems.push(`${OUT_DIR}/${file}: missing; run pnpm spans:generate`);
 		else if (readFileSync(join(dir, file), "utf8") !== body)

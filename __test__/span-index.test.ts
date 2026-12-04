@@ -4,6 +4,7 @@ import {
 	SEMCONV,
 	attributeRulesApply,
 	checkRepository,
+	classifyTelemetryFile,
 	readRegistry,
 	render,
 	scanAttributes,
@@ -289,6 +290,50 @@ describe("scanAttributes", () => {
 	});
 });
 
+describe("scanAttributes span options never skipped silently", () => {
+	const keys = (text: string) => scanAttributes("github", "src/G.ts", text).map((site) => site.key);
+	const unreadable = [{ kind: "unreadable" }];
+
+	it("reports options passed as a variable", () => {
+		assert.deepStrictEqual(keys(`Effect.fn("effected.github.A.b", opts)`), unreadable);
+	});
+
+	it("reports a spread inside the options object", () => {
+		assert.deepStrictEqual(keys(`x.pipe(Effect.withSpan("effected.github.A.b", { ...opts }))`), unreadable);
+	});
+
+	it("reports a shorthand attributes property", () => {
+		assert.deepStrictEqual(
+			keys(`const attributes = { bad: 1 };\nEffect.fn("effected.github.A.b", { attributes, level: "Debug" })`),
+			unreadable,
+		);
+	});
+
+	it("reads a quoted attributes key", () => {
+		assert.deepStrictEqual(keys(`Effect.withSpan("effected.github.A.b", { "attributes": { bad: 1, [Attr.a]: 2 } })`), [
+			{ kind: "identifier", name: "bad" },
+			{ kind: "member", member: "a" },
+		]);
+	});
+
+	it("does not flag options that are absent, level-only or data-first", () => {
+		const text = [
+			`Effect.fn("effected.github.A.a")`,
+			`Effect.withSpan("effected.github.A.b", { level: "Debug" })`,
+			`Effect.withSpan(effect, "effected.github.A.c")`,
+		].join("\n");
+		assert.deepStrictEqual(keys(text), []);
+	});
+
+	it("reads annotateLogsScoped like annotateCurrentSpan", () => {
+		assert.deepStrictEqual(keys(`Effect.annotateLogsScoped({ [Attr.a]: 1, b })`), [
+			{ kind: "member", member: "a" },
+			{ kind: "identifier", name: "b" },
+		]);
+		assert.deepStrictEqual(keys(`Effect.annotateLogsScoped(Attr.c, 1)`), [{ kind: "member", member: "c" }]);
+	});
+});
+
 describe("readRegistry", () => {
 	it("reads every member and value of the exported Attr object, skipping comments", () => {
 		const text = [
@@ -312,6 +357,65 @@ describe("readRegistry", () => {
 
 	it("answers undefined when the text exports no Attr", () => {
 		assert.isUndefined(readRegistry("github", "f.ts", "export const Other = {} as const;"));
+	});
+
+	it("reads only an Attr that is real code, not one in a doc comment", () => {
+		const text = [
+			"/**",
+			" * ```ts",
+			' * export const Attr = { fake: "effected.github.fake" } as const;',
+			" * ```",
+			" */",
+			"export const Attr = {",
+			'\treal: "effected.github.real",',
+			"} as const;",
+		].join("\n");
+		const registry = readRegistry("github", "f.ts", text);
+		assert.deepStrictEqual(
+			registry?.entries.map((e) => e.member),
+			["real"],
+		);
+	});
+
+	it("marks a value that does not end at its string as malformed", () => {
+		const registry = readRegistry(
+			"github",
+			"f.ts",
+			[
+				"export const Attr = {",
+				'\ta: "effected.github.a" + suffix,',
+				'\tb: "effected.github.b", // fine',
+				'\tc: "effected.github.c" /* fine */,',
+				"} as const;",
+			].join("\n"),
+		);
+		assert.deepStrictEqual(
+			registry?.entries.map((e) => e.value),
+			[undefined, "effected.github.b", "effected.github.c"],
+		);
+	});
+});
+
+describe("classifyTelemetryFile", () => {
+	it("answers the registry of a readable file", () => {
+		const out = classifyTelemetryFile(
+			"github",
+			"p/telemetry.ts",
+			'export const Attr = { a: "effected.github.a" } as const;',
+		);
+		assert.strictEqual(out.registry?.entries.length, 1);
+		assert.isUndefined(out.problem);
+	});
+
+	it("reports a file whose Attr the scanner cannot read, so the package cannot drop out of the rules", () => {
+		const out = classifyTelemetryFile(
+			"github",
+			"packages/github/src/internal/telemetry.ts",
+			'export const Attr = Object.freeze({ a: "effected.github.a" });',
+		);
+		assert.isUndefined(out.registry);
+		assert.include(out.problem, "packages/github/src/internal/telemetry.ts");
+		assert.include(out.problem, "registry");
 	});
 });
 
@@ -382,6 +486,24 @@ describe("attribute violations", () => {
 		const found = violations([], [], new Map(bad === undefined ? [] : [["github", bad] as const]));
 		assert.strictEqual(found.length, 3);
 		assert.include(found[0], "telemetry.ts:3");
+	});
+
+	it("reports a registry value reused by a second member", () => {
+		const dup = readRegistry(
+			"github",
+			"packages/github/src/internal/telemetry.ts",
+			[
+				"export const Attr = {",
+				'\ta: "effected.github.same",',
+				'\tb: "effected.github.other",',
+				'\tc: "effected.github.same",',
+				"} as const;",
+			].join("\n"),
+		);
+		const found = violations([], [], new Map(dup === undefined ? [] : [["github", dup] as const]));
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "telemetry.ts:4");
+		assert.include(found[0], "Attr.a");
 	});
 
 	it("applies attribute rules only to a package with a registry", () => {
