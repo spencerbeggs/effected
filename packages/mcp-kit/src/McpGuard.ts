@@ -59,8 +59,9 @@ export interface McpGuardedServer<ROut, E> {
 	 * Flushes telemetry before a guard exit. Pass a function that runs the exporter's flusher.
 	 *
 	 * @remarks
-	 * A guard exit (a crash the policy exits on, or a startup failure) ends the
-	 * process without running the server's finalizers, so a telemetry layer in
+	 * A guard exit (a crash the policy exits on, or a startup failure after
+	 * `load` has resolved) ends the process without running the server's
+	 * finalizers, so a telemetry layer in
 	 * `layer` never gets to export what it buffered. The guard awaits this
 	 * first, bounded by 2 seconds: a function that throws, rejects or never
 	 * settles still exits, and a second crash while it runs exits at once. It
@@ -178,7 +179,8 @@ export interface InjectCrash {
  *   of throwing on one, so `"log"` really does keep the process running.
  * - An exit from a guard skips Effect's finalizers and the teardown. The
  *   server's {@link McpGuardedServer.beforeExit} runs first, bounded by 2
- *   seconds, so buffered telemetry can be flushed.
+ *   seconds, so buffered telemetry can be flushed. It is registered only
+ *   once `load()` has resolved, so a `load()` that rejects runs no hook.
  * - Keeping on serving after a crash works because the platform `runMain`
  *   holds the process open while the server fiber lives.
  * - A layer that fails to build is still reported by `McpStdio.launch`.
