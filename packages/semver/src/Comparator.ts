@@ -124,7 +124,7 @@ export class Comparator extends Schema.Class<Comparator>("Comparator")({
 	 * @returns the parsed {@link Comparator}. Fails with
 	 * {@link InvalidComparatorError}.
 	 */
-	static readonly parse = Effect.fn("Comparator.parse")((input: string) =>
+	static readonly parse = Effect.fn("effected.semver.Comparator.parse")((input: string) =>
 		Effect.fromResult(Comparator.parseResult(input)),
 	);
 

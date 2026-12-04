@@ -203,7 +203,7 @@ export class JsonLdDocument extends Schema.Class<JsonLdDocument>("JsonLdDocument
 	 * two cannot drift. Nothing here is asynchronous and nothing does IO, so
 	 * the `Effect` carries only the span and the error channel.
 	 */
-	static readonly build = Effect.fn("JsonLdDocument.build")((nodes: ReadonlyArray<JsonLdNode>) =>
+	static readonly build = Effect.fn("effected.schema_org.JsonLdDocument.build")((nodes: ReadonlyArray<JsonLdNode>) =>
 		Effect.fromResult(JsonLdDocument.buildResult(nodes)),
 	);
 

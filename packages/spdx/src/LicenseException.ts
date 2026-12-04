@@ -96,7 +96,7 @@ export class LicenseException extends Schema.Class<LicenseException>("LicenseExc
 	 * @returns the resolved {@link LicenseException}. Fails with
 	 * {@link InvalidSpdxExpressionError} when `id` is not a catalog member.
 	 */
-	static readonly parse = Effect.fn("LicenseException.parse")((id: string) =>
+	static readonly parse = Effect.fn("effected.spdx.LicenseException.parse")((id: string) =>
 		Effect.fromResult(LicenseException.parseResult(id)),
 	);
 

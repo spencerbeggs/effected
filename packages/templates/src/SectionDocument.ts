@@ -145,7 +145,7 @@ export class SectionDocument extends Schema.Class<SectionDocument>("SectionDocum
 	 * Defined in terms of {@link SectionDocument.parseResult} — synchronous
 	 * callers can use that variant directly.
 	 */
-	static readonly parse = Effect.fn("SectionDocument.parse")(
+	static readonly parse = Effect.fn("effected.templates.SectionDocument.parse")(
 		(text: string, dialect: SectionDialect = SectionDialect.default) =>
 			Effect.fromResult(SectionDocument.parseResult(text, dialect)),
 	);

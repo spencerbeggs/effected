@@ -124,7 +124,7 @@ export class VersionSpecifier extends Schema.Class<VersionSpecifier>("VersionSpe
 	 * @returns the parsed {@link VersionSpecifier}. Fails with
 	 * {@link InvalidVersionSpecifierError}.
 	 */
-	static readonly parse = Effect.fn("VersionSpecifier.parse")((input: string) =>
+	static readonly parse = Effect.fn("effected.semver.VersionSpecifier.parse")((input: string) =>
 		Effect.fromResult(VersionSpecifier.parseResult(input)),
 	);
 

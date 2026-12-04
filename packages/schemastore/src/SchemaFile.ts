@@ -294,7 +294,7 @@ export class SchemaFile extends Context.Service<SchemaFile, SchemaFileShape>()("
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
 
-			const read = Effect.fn("SchemaFile.read")(function* (target: string) {
+			const read = Effect.fn("effected.schemastore.SchemaFile.read")(function* (target: string) {
 				// Read directly — no `exists` pre-check (that TOCTOU race reports
 				// a file deleted between the two calls as SchemaFileReadError).
 				// The core FileSystem fails with `PlatformError`, a wrapper class
@@ -363,7 +363,7 @@ export class SchemaFile extends Context.Service<SchemaFile, SchemaFileShape>()("
 				return { wouldWrite, change };
 			};
 
-			const write = Effect.fn("SchemaFile.write")(function* (
+			const write = Effect.fn("effected.schemastore.SchemaFile.write")(function* (
 				target: string,
 				document: StoreDocument,
 				options?: SchemaWriteOptions,
@@ -397,7 +397,7 @@ export class SchemaFile extends Context.Service<SchemaFile, SchemaFileShape>()("
 				return { outcome: "written", change } as const satisfies WriteResult;
 			});
 
-			const check = Effect.fn("SchemaFile.check")(function* (
+			const check = Effect.fn("effected.schemastore.SchemaFile.check")(function* (
 				target: string,
 				document: StoreDocument,
 				options?: SchemaWriteOptions,

@@ -1215,7 +1215,7 @@ export class TomlFormat {
 	 * The source is parsed through `TomlDocument.parseResult`, so this span no
 	 * longer opens a nested `TomlDocument.parse` child span.
 	 */
-	static readonly modify = Effect.fn("TomlFormat.modify")(
+	static readonly modify = Effect.fn("effected.toml.TomlFormat.modify")(
 		(text: string, path: TomlPath, value: unknown, options?: TomlFormattingOptions) =>
 			Effect.fromResult(TomlFormat.modifyResult(text, path, value, options)),
 	);
@@ -1269,7 +1269,7 @@ export class TomlFormat {
 	 *   {@link TomlParseError} or {@link TomlModificationError}, as
 	 *   {@link TomlFormat.modify} does.
 	 */
-	static readonly modifyToString = Effect.fn("TomlFormat.modifyToString")(
+	static readonly modifyToString = Effect.fn("effected.toml.TomlFormat.modifyToString")(
 		(text: string, path: TomlPath, value: unknown, options?: TomlFormattingOptions) =>
 			Effect.fromResult(TomlFormat.modifyToStringResult(text, path, value, options)),
 	);
@@ -1402,7 +1402,7 @@ export class TomlFormat {
 	 *   with {@link TomlParseError} or {@link TomlModificationError}, as
 	 *   {@link TomlFormat.insertTableResult} does.
 	 */
-	static readonly insertTable = Effect.fn("TomlFormat.insertTable")(
+	static readonly insertTable = Effect.fn("effected.toml.TomlFormat.insertTable")(
 		(
 			text: string,
 			path: ReadonlyArray<string>,
@@ -1445,7 +1445,7 @@ export class TomlFormat {
 	 * @returns An `Effect` that succeeds with the new text, or fails with
 	 *   {@link TomlParseError} or {@link TomlModificationError}.
 	 */
-	static readonly insertTableToString = Effect.fn("TomlFormat.insertTableToString")(
+	static readonly insertTableToString = Effect.fn("effected.toml.TomlFormat.insertTableToString")(
 		(
 			text: string,
 			path: ReadonlyArray<string>,

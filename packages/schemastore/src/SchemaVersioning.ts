@@ -216,7 +216,7 @@ export class SchemaVersioning {
 	 * `SchemaVersioning.parse` span. Defined in terms of the `Result`
 	 * primitive — synchronous callers can use that variant directly.
 	 */
-	static readonly parse = Effect.fn("SchemaVersioning.parse")(
+	static readonly parse = Effect.fn("effected.schemastore.SchemaVersioning.parse")(
 		(input: string): Effect.Effect<SchemaVersion, InvalidSchemaVersionError> =>
 			Effect.fromResult(SchemaVersioning.parseResult(input)),
 	);

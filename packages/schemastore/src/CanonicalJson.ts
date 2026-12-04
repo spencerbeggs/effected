@@ -167,7 +167,7 @@ export class CanonicalJson {
 	 * `CanonicalJson.serialize` span. Defined in terms of the `Result`
 	 * primitive — synchronous callers can use that variant directly.
 	 */
-	static readonly serialize = Effect.fn("CanonicalJson.serialize")(
+	static readonly serialize = Effect.fn("effected.schemastore.CanonicalJson.serialize")(
 		(value: unknown, options?: CanonicalJsonOptions): Effect.Effect<string, CanonicalJsonError> =>
 			Effect.fromResult(CanonicalJson.serializeResult(value, options)),
 	);

@@ -193,7 +193,7 @@ const make = (
 				),
 			);
 
-		const syncAll: ManagedSectionShape["syncAll"] = Effect.fn("ManagedSection.syncAll")(function* (
+		const syncAll: ManagedSectionShape["syncAll"] = Effect.fn("effected.templates.ManagedSection.syncAll")(function* (
 			path: string,
 			sections: ReadonlyArray<Section>,
 		) {
@@ -209,17 +209,17 @@ const make = (
 		});
 
 		return {
-			read: Effect.fn("ManagedSection.read")(function* (path: string, id: SectionId) {
+			read: Effect.fn("effected.templates.ManagedSection.read")(function* (path: string, id: SectionId) {
 				yield* Effect.annotateCurrentSpan({ path, key: id.key });
 				return (yield* load(path)).read(id);
 			}),
 
-			readAll: Effect.fn("ManagedSection.readAll")(function* (path: string) {
+			readAll: Effect.fn("effected.templates.ManagedSection.readAll")(function* (path: string) {
 				yield* Effect.annotateCurrentSpan({ path });
 				return (yield* load(path)).sections.map((placed) => placed.section);
 			}),
 
-			isManaged: Effect.fn("ManagedSection.isManaged")(function* (path: string, id: SectionId) {
+			isManaged: Effect.fn("effected.templates.ManagedSection.isManaged")(function* (path: string, id: SectionId) {
 				yield* Effect.annotateCurrentSpan({ path, key: id.key });
 				return (yield* load(path)).has(id);
 			}),
@@ -227,7 +227,7 @@ const make = (
 			// `sync` IS `syncAll` with one element: with a single declared section
 			// there is nothing to reorder, so the two agree exactly. A second
 			// implementation would be a second ordering rule waiting to drift.
-			sync: Effect.fn("ManagedSection.sync")(function* (path: string, section: Section) {
+			sync: Effect.fn("effected.templates.ManagedSection.sync")(function* (path: string, section: Section) {
 				yield* Effect.annotateCurrentSpan({ path, key: section.key });
 				const outcomes = yield* syncAll(path, [section]);
 				// syncAll returns one outcome per declared section.
@@ -236,18 +236,21 @@ const make = (
 
 			syncAll,
 
-			check: Effect.fn("ManagedSection.check")(function* (path: string, section: Section) {
+			check: Effect.fn("effected.templates.ManagedSection.check")(function* (path: string, section: Section) {
 				yield* Effect.annotateCurrentSpan({ path, key: section.key });
 				return (yield* load(path)).check(section);
 			}),
 
-			checkAll: Effect.fn("ManagedSection.checkAll")(function* (path: string, sections: ReadonlyArray<Section>) {
+			checkAll: Effect.fn("effected.templates.ManagedSection.checkAll")(function* (
+				path: string,
+				sections: ReadonlyArray<Section>,
+			) {
 				yield* Effect.annotateCurrentSpan({ path, sections: sections.length });
 				const document = yield* load(path);
 				return sections.map((section) => document.check(section));
 			}),
 
-			remove: Effect.fn("ManagedSection.remove")(function* (path: string, id: SectionId) {
+			remove: Effect.fn("effected.templates.ManagedSection.remove")(function* (path: string, id: SectionId) {
 				yield* Effect.annotateCurrentSpan({ path, key: id.key });
 				const document = yield* load(path);
 				const next = document.remove(id);

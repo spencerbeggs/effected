@@ -513,7 +513,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 		const isExpired = (expiresAt: string | null, now: DateTime.Utc): boolean =>
 			expiresAt !== null && DateTime.isLessThanOrEqualTo(DateTime.makeUnsafe(expiresAt), now);
 
-		const get = Effect.fn("Cache.get")(function* (key: string) {
+		const get = Effect.fn("effected.store.Cache.get")(function* (key: string) {
 			return yield* wrap(
 				"get",
 				key,
@@ -541,7 +541,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 			);
 		});
 
-		const set = Effect.fn("Cache.set")(function* (params: {
+		const set = Effect.fn("effected.store.Cache.set")(function* (params: {
 			readonly key: string;
 			readonly value: Uint8Array;
 			readonly contentType?: string;
@@ -596,7 +596,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 			);
 		});
 
-		const has = Effect.fn("Cache.has")(function* (key: string) {
+		const has = Effect.fn("effected.store.Cache.has")(function* (key: string) {
 			return yield* wrap(
 				"has",
 				key,
@@ -634,7 +634,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					sizeBytes: row.size_bytes,
 				}),
 			);
-		}).pipe(wrap("entries"), Effect.withSpan("Cache.entries"));
+		}).pipe(wrap("entries"), Effect.withSpan("effected.store.Cache.entries"));
 
 		const invalidate = <E = never, R = never>(
 			key: string,
@@ -659,7 +659,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					Effect.tap((removed) => (removed ? emit({ _tag: "Invalidated", key }) : Effect.void)),
 					Effect.asVoid,
 					mapSqlError("invalidate", key),
-					Effect.withSpan("Cache.invalidate"),
+					Effect.withSpan("effected.store.Cache.invalidate"),
 				);
 
 		const invalidateByTag = <E = never, R = never>(
@@ -689,7 +689,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				.pipe(
 					Effect.tap((result) => emit({ _tag: "InvalidatedByTag", tag, count: result.count, keys: result.keys })),
 					mapSqlError("invalidateByTag"),
-					Effect.withSpan("Cache.invalidateByTag"),
+					Effect.withSpan("effected.store.Cache.invalidateByTag"),
 				);
 
 		const invalidateAll = <E = never, R = never>(
@@ -710,7 +710,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				.pipe(
 					Effect.tap((result) => emit({ _tag: "InvalidatedAll", count: result.count, keys: result.keys })),
 					mapSqlError("invalidateAll"),
-					Effect.withSpan("Cache.invalidateAll"),
+					Effect.withSpan("effected.store.Cache.invalidateAll"),
 				);
 
 		const prune = <E = never, R = never>(
@@ -737,7 +737,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				.pipe(
 					Effect.tap((result) => emit({ _tag: "Pruned", count: result.count, keys: result.keys })),
 					mapSqlError("prune"),
-					Effect.withSpan("Cache.prune"),
+					Effect.withSpan("effected.store.Cache.prune"),
 				);
 
 		return {
