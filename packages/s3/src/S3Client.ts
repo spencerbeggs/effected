@@ -17,6 +17,7 @@ import {
 import type { ErrorDocument, Mismatch } from "./internal/documents.js";
 import { readErrorDocument, readListPage } from "./internal/documents.js";
 import { readHead, readPutResult } from "./internal/headers.js";
+import { Attr } from "./internal/telemetry.js";
 import { decodeDocument } from "./internal/xml.js";
 import type {
 	S3DeleteError,
@@ -375,7 +376,7 @@ const makeClient = (
 			body: Uint8Array | string,
 			putOptions?: S3PutOptions,
 		) {
-			yield* Effect.annotateCurrentSpan({ bucket, key });
+			yield* Effect.annotateCurrentSpan({ [Attr.bucket]: bucket, [Attr.keyLength]: key.length });
 			yield* checkKey("put", key);
 			// `TextEncoder` writes U+FFFD for a lone surrogate, so the store would hold
 			// bytes the caller never wrote, under a payload hash that agrees with them.
@@ -427,7 +428,7 @@ const makeClient = (
 		});
 
 		const get = Effect.fn("effected.s3.S3Client.get")(function* (key: string, getOptions?: S3GetOptions) {
-			yield* Effect.annotateCurrentSpan({ bucket, key });
+			yield* Effect.annotateCurrentSpan({ [Attr.bucket]: bucket, [Attr.keyLength]: key.length });
 			yield* checkKey("get", key);
 			const headers = yield* checkHeaders("get", key, {
 				"if-none-match": getOptions?.ifNoneMatch,
@@ -461,7 +462,7 @@ const makeClient = (
 		});
 
 		const head = Effect.fn("effected.s3.S3Client.head")(function* (key: string) {
-			yield* Effect.annotateCurrentSpan({ bucket, key });
+			yield* Effect.annotateCurrentSpan({ [Attr.bucket]: bucket, [Attr.keyLength]: key.length });
 			yield* checkKey("head", key);
 			const answer = yield* exchange("head", key, { method: "HEAD", path: objectPath(address, key) });
 			// A HEAD answer has no body, so a missing bucket cannot be told apart here.
@@ -471,7 +472,7 @@ const makeClient = (
 		});
 
 		const remove = Effect.fn("effected.s3.S3Client.delete")(function* (key: string) {
-			yield* Effect.annotateCurrentSpan({ bucket, key });
+			yield* Effect.annotateCurrentSpan({ [Attr.bucket]: bucket, [Attr.keyLength]: key.length });
 			yield* checkKey("delete", key);
 			const answer = yield* exchange("delete", key, { method: "DELETE", path: objectPath(address, key) });
 			if (isSuccess(answer.status)) return;
@@ -485,7 +486,7 @@ const makeClient = (
 
 		const list = Effect.fn("effected.s3.S3Client.list")(function* (listOptions?: S3ListOptions) {
 			const prefix = listOptions?.prefix ?? "";
-			yield* Effect.annotateCurrentSpan({ bucket, prefix });
+			yield* Effect.annotateCurrentSpan({ [Attr.bucket]: bucket, [Attr.prefixLength]: prefix.length });
 			// Each string option rides in the signed query: a lone surrogate would make
 			// `encodeURIComponent` throw inside signing, a defect, not a refusal.
 			for (const field of ["prefix", "delimiter", "startAfter", "continuationToken"] as const) {
