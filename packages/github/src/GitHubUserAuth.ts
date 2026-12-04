@@ -2,6 +2,7 @@ import { HttpRedaction } from "@effected/crypto";
 import { Clock, Context, DateTime, Duration, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { Base64 } from "effect/encoding";
 import { API_VERSION_PATTERN, DEFAULT_API_VERSION } from "./internal/apiVersion.js";
+import { observeAttempt } from "./internal/metrics.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
 /**
@@ -753,6 +754,12 @@ const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserA
 				yield* Effect.annotateCurrentSpan({ "http.response.status_code": reply.status });
 				return reply;
 			}).pipe(
+				// Inside the timeout, so a call it interrupts counts as cancelled.
+				observeAttempt(
+					init.method ?? "GET",
+					(reply: Reply) => reply.status,
+					(error: GitHubUserAuthTemporary) => error.status ?? "no-response",
+				),
 				Effect.timeoutOrElse({
 					duration: ceiling,
 					orElse: () => Effect.fail(temporary(operation, "timeout")),
