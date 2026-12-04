@@ -28,7 +28,9 @@
  *
  * Known blind spots, none of which the scanner reports: `Layer.withSpan` and `Stream.withSpan` attributes, `span.attribute(...)`
  * on a span value, a named-import `annotateCurrentSpan` or an aliased `Effect`, a generic call such as
- * `Effect.annotateCurrentSpan<X>(`, and a local `Attr` that shadows the registry.
+ * `Effect.annotateCurrentSpan<X>(`, and a local `Attr` that shadows the registry. For metrics, an instrument declared
+ * through an alias is not indexed: `import * as M from "effect/Metric"`, a named `counter` import, or a destructured
+ * `const { counter } = Metric`.
  *
  * - `generate` writes the index files and removes stale ones.
  * - `check` exits 1 on any naming or attribute violation or when a regeneration differs from the committed files.
@@ -342,10 +344,19 @@ export function scanSpans(pkg: string, file: string, text: string): ReadonlyArra
 /** The `Metric` constructors, read after the `Metric` identifier. */
 const METRIC_CALL = /\s*\.\s*(counter|gauge|histogram|frequency|summaryWithTimestamp|summary|timer)\s*\(/y;
 
-/** A string-literal property of an options object; the property name is spliced in. */
+/**
+ * A string-literal property of an options object; the property name is spliced in.
+ *
+ * @remarks
+ * The literal closes on its own quote character, so it may hold either of the others, and a backslash escape is read
+ * as the character it escapes. A template literal with a substitution is not read.
+ */
 const stringProperty = (property: string, text: string): string | undefined => {
-	const found = new RegExp(`\\b${property}\\s*:\\s*(["'\`])([^"'\`\\\\]*)\\1`).exec(text);
-	return found === null ? undefined : (found[2] as string);
+	const found = new RegExp(
+		`\\b${property}\\s*:\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|'((?:[^'\\\\]|\\\\.)*)'|\`((?:[^\`\\\\$]|\\\\.|\\$(?!\\{))*)\`)`,
+	).exec(text);
+	if (found === null) return undefined;
+	return (found[1] ?? found[2] ?? found[3] ?? "").replace(/\\(.)/g, "$1");
 };
 
 /**
@@ -779,7 +790,7 @@ const metricTable = (metrics: ReadonlyArray<MetricSite>): ReadonlyArray<string> 
 		})
 		.map(
 			(m) =>
-				`| \`${m.name ?? "(non-literal)"}\` | ${m.kind} | ${m.unit === undefined ? "" : `\`${m.unit}\``} | ${cell(m.description ?? "")} | \`${m.file}\` |`,
+				`| \`${m.name ?? "(non-literal)"}\` | ${m.kind} | ${m.unit === undefined ? "" : `\`${cell(m.unit)}\``} | ${cell(m.description ?? "")} | \`${m.file}\` |`,
 		);
 	return [
 		"## Metrics",

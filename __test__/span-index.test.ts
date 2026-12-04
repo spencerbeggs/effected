@@ -709,6 +709,27 @@ describe("index files for a package without spans", () => {
 describe("scanMetrics", () => {
 	const file = "packages/s3/src/internal/metrics.ts";
 
+	it("reads a description holding the other quote character, and an escaped one of its own", () => {
+		const [site] = scanMetrics(
+			"s3",
+			"packages/s3/src/internal/metrics.ts",
+			`Metric.counter("effected.s3.a.b", { description: "the store's \\"retry\\" count", attributes: { unit: '{it\\'s}' } });`,
+		);
+		assert.strictEqual(site?.description, `the store's "retry" count`);
+		assert.strictEqual(site?.unit, "{it's}");
+	});
+
+	it("reads a template description with a bare dollar sign and skips one with a substitution", () => {
+		const read = (literal: string) =>
+			scanMetrics(
+				"s3",
+				"packages/s3/src/internal/metrics.ts",
+				`Metric.counter("effected.s3.a.b", { description: ${literal} });`,
+			)[0]?.description;
+		assert.strictEqual(read("`costs $5`"), "costs $5");
+		assert.isUndefined(read(`\`costs $\{price}\``));
+	});
+
 	it("reads the name, kind, unit and description of each constructor", () => {
 		const text = [
 			'export const requests = Metric.counter("effected.s3.http.requests", {',
@@ -822,12 +843,15 @@ describe("metric violations", () => {
 		assert.include(found[0], "non-literal metric name");
 	});
 
-	it("reports a duplicate name, across packages too", () => {
-		const found = check(metric("effected.s3.http.requests", "s3", undefined, 1), {
-			...metric("effected.s3.http.requests", "s3", undefined, 9),
-		});
-		assert.strictEqual(found.length, 1);
-		assert.include(found[0], "duplicate metric name");
+	it("reports a duplicate name, across packages too, naming both files", () => {
+		const found = check(
+			metric("effected.s3.http.requests", "s3", undefined, 1),
+			metric("effected.s3.http.requests", "npm", undefined, 9),
+		);
+		const duplicates = found.filter((line) => line.includes("duplicate metric name"));
+		assert.strictEqual(duplicates.length, 1);
+		assert.include(duplicates[0], "packages/s3/src/internal/metrics.ts:1");
+		assert.include(duplicates[0], "packages/npm/src/internal/metrics.ts:9");
 	});
 
 	it("reports an instrument declared outside src/internal/metrics.ts", () => {
@@ -858,6 +882,26 @@ describe("render metrics", () => {
 			unit: "s",
 		},
 	] as const;
+
+	it("escapes a pipe in the unit cell", () => {
+		const out = renderAll(
+			[],
+			new Map(),
+			[],
+			[
+				{
+					pkg: "s3",
+					file: "packages/s3/src/internal/metrics.ts",
+					line: 1,
+					name: "effected.s3.a.b",
+					kind: "counter",
+					unit: "a|b",
+				},
+			],
+		);
+		const text = [...out.values()].join("\n");
+		assert.include(text, "a\\|b");
+	});
 
 	it("adds a sorted Metrics table, byte-deterministic, with pipes escaped", () => {
 		const out = render("s3", [], undefined, [], metrics);
