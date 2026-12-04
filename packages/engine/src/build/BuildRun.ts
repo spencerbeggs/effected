@@ -38,6 +38,7 @@ import {
 	Predicate,
 	Schema,
 } from "effect";
+import { observeBuild } from "../internal/metrics.js";
 import type { BuildLockHolder, BuildLockOptions, BuildLockTimeoutError } from "./BuildLock.js";
 import { acquireBuildLock, buildLockPath } from "./BuildLock.js";
 import { BuildRunResult } from "./BuildRunResult.js";
@@ -312,5 +313,5 @@ export class BuildRun {
 			wallMs,
 			...(Option.isSome(previous) ? { previous: previous.value } : {}),
 		});
-	});
+	}, observeBuild);
 }
