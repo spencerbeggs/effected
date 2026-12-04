@@ -8,6 +8,7 @@ import { ConfigEvent } from "./ConfigEvent.js";
 import type { ConfigMatch, ConfigProbe } from "./ConfigResolver.js";
 import { ConfigResolver } from "./ConfigResolver.js";
 import { issuePaths, mergeDocuments, originOf, splitDocument } from "./internal/overlay.js";
+import { Attr } from "./internal/telemetry.js";
 import type { ConfigSource, MergeStrategy, NonEmptySources } from "./MergeStrategy.js";
 
 /**
@@ -1475,7 +1476,7 @@ export class ConfigFile {
 					Effect.fail(new ConfigValidationError({ path: Option.some(path), issue: error.issue })),
 				),
 			);
-		}).pipe(Effect.withSpan("effected.config_file.ConfigFile.read", { attributes: { path } }));
+		}).pipe(Effect.withSpan("effected.config_file.ConfigFile.read", { attributes: { "file.path": path } }));
 
 	/**
 	 * Read an ordered list of known paths, highest priority first, and combine
@@ -1560,5 +1561,7 @@ export class ConfigFile {
 			const found: NonEmptySources<A> = [first, ...rest];
 			const value = yield* options.strategy.resolve(found);
 			return { value, sources: found };
-		}).pipe(Effect.withSpan("effected.config_file.ConfigFile.readAll", { attributes: { paths } }));
+		}).pipe(
+			Effect.withSpan("effected.config_file.ConfigFile.readAll", { attributes: { [Attr.pathCount]: paths.length } }),
+		);
 }
