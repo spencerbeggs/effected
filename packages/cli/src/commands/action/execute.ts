@@ -47,7 +47,7 @@ const stopped = (error: { readonly message: string }) =>
  * build after its first, which prints one line per group on a terminal too. Under `--watch` the step summary is not
  * written: CI refuses `--watch`.
  */
-const runOnce = Effect.fn("effected.action.runOnce")(function* (
+const runOnce = Effect.fn("effected.cli.ActionExecute.runOnce")(function* (
 	input: ExecuteInput,
 	deps: ActionCommandDeps,
 	output: Output,
@@ -119,7 +119,10 @@ const runOnce = Effect.fn("effected.action.runOnce")(function* (
  * any watch exists. After that a run's failure is rendered on stderr and the watch goes on, its exclusions re-read from
  * the config before each batch; only a watcher failure ends it, with exit `3`.
  */
-export const execute = Effect.fn("effected.action.execute")(function* (input: ExecuteInput, deps: ActionCommandDeps) {
+export const execute = Effect.fn("effected.cli.ActionExecute.execute")(function* (
+	input: ExecuteInput,
+	deps: ActionCommandDeps,
+) {
 	const output = yield* resolveOutput(input);
 	if (input.check && input.watch) return yield* usage("--check compares one build and cannot be combined with --watch");
 	if (input.check && input.noPersist) {

@@ -123,7 +123,7 @@ export interface HmacVerifyStringOptions extends HmacInput {
  */
 export type HmacVerifyOptions = HmacVerifyBytesOptions | HmacVerifyStringOptions;
 
-const signAny = Effect.fn("Hmac.sign")(function* (options: HmacSignOptions) {
+const signAny = Effect.fn("effected.crypto.Hmac.sign")(function* (options: HmacSignOptions) {
 	yield* Effect.annotateCurrentSpan("algorithm", options.algorithm);
 	const mac = yield* hmacBytes(options.algorithm, secretBytes(options.key), messageBytes(options.message));
 	return encodeBytes(mac, options.encoding ?? "bytes");
@@ -135,7 +135,7 @@ function sign(options: HmacSignOptions): Effect.Effect<Uint8Array | string, Cryp
 	return signAny(options);
 }
 
-const verify = Effect.fn("Hmac.verify")(function* (options: HmacVerifyOptions) {
+const verify = Effect.fn("effected.crypto.Hmac.verify")(function* (options: HmacVerifyOptions) {
 	yield* Effect.annotateCurrentSpan("algorithm", options.algorithm);
 	// The key first: an empty key fails whatever the signature looks like.
 	const key = yield* Mac.key(macAlgorithm(options.algorithm), secretBytes(options.key));

@@ -326,7 +326,10 @@ export class ConfigLoader {
 	 * searches nothing rather than walking unbounded. Omitted, the walk runs to the
 	 * filesystem root, which is right when a person ran the command.
 	 */
-	static readonly discover = Effect.fn("ConfigLoader.discover")(function* (start: string, ceiling?: string) {
+	static readonly discover = Effect.fn("effected.engine.ConfigLoader.discover")(function* (
+		start: string,
+		ceiling?: string,
+	) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const real = (p: string) => fs.realPath(p).pipe(Effect.orElseSucceed(() => p));
@@ -375,7 +378,7 @@ export class ConfigLoader {
 	 * `outputDir`. The result keeps the `defineConfig` brand and the version
 	 * stamp of the copy that produced it.
 	 */
-	static readonly resolvePaths = Effect.fn("ConfigLoader.resolvePaths")(function* (
+	static readonly resolvePaths = Effect.fn("effected.engine.ConfigLoader.resolvePaths")(function* (
 		config: SchemastoreConfig,
 		directory: string,
 	) {
@@ -402,7 +405,7 @@ export class ConfigLoader {
 	});
 
 	/** Locate, import and validate the config; see {@link ConfigLoadOptions}. */
-	static readonly load = Effect.fn("ConfigLoader.load")(function* (options: ConfigLoadOptions) {
+	static readonly load = Effect.fn("effected.engine.ConfigLoader.load")(function* (options: ConfigLoadOptions) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const { importModule } = options;

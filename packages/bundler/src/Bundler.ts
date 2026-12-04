@@ -806,7 +806,7 @@ export class Bundler {
 	static readonly build: (
 		options: BundlerBuildOptions,
 	) => Effect.Effect<BundlerBuildResult, BundlerError | ConfigValidationError, FileSystem.FileSystem | Path.Path> =
-		Effect.fn("Bundler.build")(function* (options: BundlerBuildOptions) {
+		Effect.fn("effected.bundler.Bundler.build")(function* (options: BundlerBuildOptions) {
 			const collector = new BuildCollector();
 			const progress: BuildProgress = { phase: "validate", packageName: "unknown" };
 			const snapshot = (): BuildReport =>

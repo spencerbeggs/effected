@@ -346,7 +346,7 @@ const byClaimedValue = Order.mapInput(Order.String, ([value]: readonly [string, 
 // Compare a canonical text with the file on disk in ONE read — a missing
 // file is "different" (a build creates it), and so is text that does not
 // parse — then write it when the run is writing and it differs.
-const syncFile = Effect.fn("Runner.syncFile")(function* (
+const syncFile = Effect.fn("effected.engine.Runner.syncFile")(function* (
 	file: string,
 	text: string,
 	writing: boolean,
@@ -374,7 +374,7 @@ const encodeEntries = (entries: ReadonlyArray<CatalogEntry>) =>
 // over every slice in `catalogDir`. `catalogDir` is the ownership record —
 // every `*.json` file in it is one config's slice — so it is the one
 // directory the Runner lists; `outputDir` never is.
-const syncCatalog = Effect.fn("Runner.syncCatalog")(function* (
+const syncCatalog = Effect.fn("effected.engine.Runner.syncCatalog")(function* (
 	config: SchemastoreConfig,
 	names: ReadonlyArray<string>,
 	writing: boolean,
@@ -648,7 +648,7 @@ export class Runner {
 		| SchemaFileWriteError
 		| PlatformError.PlatformError,
 		SchemaFile | SchemaValidator | FileSystem.FileSystem | Path.Path
-	> = Effect.fn("Runner.run")(function* (config: SchemastoreConfig, options: RunOptions) {
+	> = Effect.fn("effected.engine.Runner.run")(function* (config: SchemastoreConfig, options: RunOptions) {
 		const pipelineOptions =
 			options.toJsonSchemaDocument !== undefined
 				? { ...basePipelineOptions, toJsonSchemaDocument: options.toJsonSchemaDocument }

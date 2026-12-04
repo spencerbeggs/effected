@@ -123,7 +123,7 @@ export class InnermostAgent extends Context.Service<InnermostAgent, InnermostAge
 					if (agents.length <= 1) return fromEnvironment();
 					const found = yield* walk;
 					return Option.isSome(found) ? found : fromEnvironment();
-				}).pipe(Effect.withSpan("InnermostAgent.resolve", { attributes: { agents: agents.length } })),
+				}).pipe(Effect.withSpan("effected.env.InnermostAgent.resolve", { attributes: { agents: agents.length } })),
 			);
 			return { resolve };
 		}),

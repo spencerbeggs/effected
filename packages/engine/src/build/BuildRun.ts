@@ -224,7 +224,7 @@ export class BuildRun {
 		| BuildLockTimeoutError
 		| PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
-	> = Effect.fn("BuildRun.run")(function* (input: BuildRunInput, deps: BuildRunDeps) {
+	> = Effect.fn("effected.engine.BuildRun.run")(function* (input: BuildRunInput, deps: BuildRunDeps) {
 		const pathService = yield* Path.Path;
 		const cwd = pathService.resolve(deps.cwd);
 		// A front end's drawing must never end a build.

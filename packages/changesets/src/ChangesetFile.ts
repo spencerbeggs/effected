@@ -239,7 +239,7 @@ export class ChangesetFile {
 	 *
 	 * @param text - The file contents.
 	 */
-	static readonly parse = Effect.fn("ChangesetFile.parse")((text: string) =>
+	static readonly parse = Effect.fn("effected.changesets.ChangesetFile.parse")((text: string) =>
 		Effect.fromResult(ChangesetFile.parseResult(text)),
 	);
 
@@ -273,7 +273,7 @@ export class ChangesetFile {
 	 *
 	 * @param changeset - The releases, summary and metadata to write.
 	 */
-	static readonly render = Effect.fn("ChangesetFile.render")((changeset: ChangesetFileInput) =>
+	static readonly render = Effect.fn("effected.changesets.ChangesetFile.render")((changeset: ChangesetFileInput) =>
 		Effect.fromResult(ChangesetFile.renderResult(changeset)),
 	);
 
@@ -292,7 +292,7 @@ export class ChangesetFile {
 	 * @param changeset - The releases, summary and metadata to write.
 	 * @returns The path written.
 	 */
-	static readonly write = Effect.fn("ChangesetFile.write")(function* (
+	static readonly write = Effect.fn("effected.changesets.ChangesetFile.write")(function* (
 		dir: string,
 		name: string,
 		changeset: ChangesetFileInput,

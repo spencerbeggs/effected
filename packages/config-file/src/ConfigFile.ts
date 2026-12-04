@@ -692,7 +692,7 @@ const makeImpl = <A, I, RR, CE>(
 		);
 	};
 
-	const loadFrom = Effect.fn("ConfigFile.loadFrom")(function* (target: string) {
+	const loadFrom = Effect.fn("effected.config_file.ConfigFile.loadFrom")(function* (target: string) {
 		const parsed = yield* readDocument(target);
 
 		// Schema decoding and the caller's `validate` are one validation step from a
@@ -756,7 +756,7 @@ const makeImpl = <A, I, RR, CE>(
 	 * documents merged and decoded once, and every source carries that value;
 	 * `layers` then holds the raw documents, for a write that splits by file.
 	 */
-	const discover = Effect.fn("ConfigFile.discover")(function* () {
+	const discover = Effect.fn("effected.config_file.ConfigFile.discover")(function* () {
 		if (!mergeFirst) {
 			const { found, candidates } = yield* probeChain(loadFrom);
 			const sources: Array<ConfigSource<A>> = found.map(({ read, ...source }) => ({ ...source, value: read }));
@@ -830,11 +830,11 @@ const makeImpl = <A, I, RR, CE>(
 			return { value, source: Option.some(first.path), layers };
 		});
 
-	const load = Effect.fn("ConfigFile.load")(function* () {
+	const load = Effect.fn("effected.config_file.ConfigFile.load")(function* () {
 		return (yield* loadWithSource()).value;
 	});
 
-	const loadOrDefault = Effect.fn("ConfigFile.loadOrDefault")(function* (defaultValue: A) {
+	const loadOrDefault = Effect.fn("effected.config_file.ConfigFile.loadOrDefault")(function* (defaultValue: A) {
 		return (yield* loadOrDefaultWithSource(defaultValue)).value;
 	});
 
@@ -859,7 +859,7 @@ const makeImpl = <A, I, RR, CE>(
 		return Option.none<string>();
 	});
 
-	const validate = Effect.fn("ConfigFile.validate")(function* (value: unknown) {
+	const validate = Effect.fn("effected.config_file.ConfigFile.validate")(function* (value: unknown) {
 		const decoded = yield* decode(value, Option.none());
 		return yield* runValidate(decoded);
 	});
@@ -967,7 +967,10 @@ const makeImpl = <A, I, RR, CE>(
 		});
 
 	// No event: nothing was written.
-	const encode = Effect.fn("ConfigFile.encode")(function* (value: A, encodeOptions?: ConfigEncodeOptions) {
+	const encode = Effect.fn("effected.config_file.ConfigFile.encode")(function* (
+		value: A,
+		encodeOptions?: ConfigEncodeOptions,
+	) {
 		return yield* encodeTo(value, Option.none(), encodeOptions, () => Effect.void);
 	});
 
@@ -1007,7 +1010,7 @@ const makeImpl = <A, I, RR, CE>(
 			return target;
 		});
 
-	const write = Effect.fn("ConfigFile.write")(function* (
+	const write = Effect.fn("effected.config_file.ConfigFile.write")(function* (
 		value: A,
 		target: string,
 		encodeOptions?: ConfigEncodeOptions,
@@ -1029,7 +1032,7 @@ const makeImpl = <A, I, RR, CE>(
 				: Option.some({ paths: found.map((source) => source.path), documents: found.map((source) => source.read) }),
 	);
 
-	const save = Effect.fn("ConfigFile.save")(function* (value: A) {
+	const save = Effect.fn("effected.config_file.ConfigFile.save")(function* (value: A) {
 		if (toSource && mergeFirst) {
 			const layers = yield* readLayers;
 			if (Option.isSome(layers)) {
@@ -1057,7 +1060,10 @@ const makeImpl = <A, I, RR, CE>(
 	 */
 	const updateLock = Semaphore.makeUnsafe(1);
 
-	const update = Effect.fn("ConfigFile.update")(function* (fn: (current: A) => A, defaultValue?: A) {
+	const update = Effect.fn("effected.config_file.ConfigFile.update")(function* (
+		fn: (current: A) => A,
+		defaultValue?: A,
+	) {
 		return yield* updateLock.withPermits(1)(
 			Effect.gen(function* () {
 				const current =
@@ -1469,7 +1475,7 @@ export class ConfigFile {
 					Effect.fail(new ConfigValidationError({ path: Option.some(path), issue: error.issue })),
 				),
 			);
-		}).pipe(Effect.withSpan("ConfigFile.read", { attributes: { path } }));
+		}).pipe(Effect.withSpan("effected.config_file.ConfigFile.read", { attributes: { path } }));
 
 	/**
 	 * Read an ordered list of known paths, highest priority first, and combine
@@ -1554,5 +1560,5 @@ export class ConfigFile {
 			const found: NonEmptySources<A> = [first, ...rest];
 			const value = yield* options.strategy.resolve(found);
 			return { value, sources: found };
-		}).pipe(Effect.withSpan("ConfigFile.readAll", { attributes: { paths } }));
+		}).pipe(Effect.withSpan("effected.config_file.ConfigFile.readAll", { attributes: { paths } }));
 }

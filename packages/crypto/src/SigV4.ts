@@ -241,7 +241,7 @@ const signingKey = (
 		return yield* hmacBytes("SHA-256", serviced, utf8("aws4_request"));
 	});
 
-const sign = Effect.fn("SigV4.sign")(function* (request: SigV4Request, credentials: SigV4Credentials) {
+const sign = Effect.fn("effected.crypto.SigV4.sign")(function* (request: SigV4Request, credentials: SigV4Credentials) {
 	yield* Effect.annotateCurrentSpan({ region: credentials.region, service: credentials.service });
 	const { headers, path, query, canonicalRequest, signedHeaders, amzDate, dateStamp } = yield* canonicalize(
 		request,

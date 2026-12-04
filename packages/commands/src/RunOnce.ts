@@ -758,5 +758,5 @@ export class RunOnce {
 				if (Option.isSome(ran) && Exit.isFailure(ran.value)) return yield* Effect.failCause(ran.value.cause);
 				return withValue(outcome, Option.flatMap(ran, Exit.getSuccess));
 			}),
-		).pipe(Effect.withSpan("RunOnce.run"));
+		).pipe(Effect.withSpan("effected.commands.RunOnce.run"));
 }

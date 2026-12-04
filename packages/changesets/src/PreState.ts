@@ -37,7 +37,7 @@ export class PreState extends Schema.Class<PreState>("PreState")({
 	 *
 	 * @param root - The repository root.
 	 */
-	static readonly read = Effect.fn("PreState.read")(function* (root: string) {
+	static readonly read = Effect.fn("effected.changesets.PreState.read")(function* (root: string) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const text = yield* fs.readFileString(path.join(root, ".changeset", "pre.json")).pipe(

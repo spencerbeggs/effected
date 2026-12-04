@@ -55,7 +55,7 @@ const announceWait = (event: BuildProgress): Effect.Effect<void> =>
  * build after its first, which prints one line per group on a terminal too. Under `--watch` no step summary is
  * written: CI refuses `--watch`.
  */
-const runOnce = Effect.fn("effected.package.runOnce")(function* (
+const runOnce = Effect.fn("effected.cli.PackageExecute.runOnce")(function* (
 	input: ExecuteInput,
 	deps: PackageCommandDeps,
 	output: Output,
@@ -117,7 +117,10 @@ const runOnce = Effect.fn("effected.package.runOnce")(function* (
  * watch exists, as the one-shot run would. After that a run's failure is rendered on stderr and the watch goes on; only
  * a watcher failure ends it, with exit `3`.
  */
-export const execute = Effect.fn("effected.package.execute")(function* (input: ExecuteInput, deps: PackageCommandDeps) {
+export const execute = Effect.fn("effected.cli.PackageExecute.execute")(function* (
+	input: ExecuteInput,
+	deps: PackageCommandDeps,
+) {
 	const output = yield* resolveOutput(input);
 	if (!input.watch) return yield* runOnce(input, deps, output);
 

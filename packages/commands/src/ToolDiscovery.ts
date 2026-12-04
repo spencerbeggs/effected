@@ -318,7 +318,7 @@ const make = Effect.fnUntraced(function* () {
 	const evidenceFor = (tool: Tool): Effect.Effect<Evidence, LocalExecError> =>
 		Cache.get(cache, EvidenceKey.make({ name: tool.name, probe: tool.version }));
 
-	const resolve = Effect.fn("ToolDiscovery.resolve")(function* (tool: Tool) {
+	const resolve = Effect.fn("effected.commands.ToolDiscovery.resolve")(function* (tool: Tool) {
 		yield* Effect.annotateCurrentSpan({ tool: tool.name, source: tool.source });
 		// Pre-spawn guard: argv position zero is not a place to accept a flag.
 		if (isRefusedName(tool.name)) {
@@ -328,7 +328,7 @@ const make = Effect.fnUntraced(function* () {
 		return yield* Effect.fromResult(resolveFromEvidence(tool, evidence));
 	});
 
-	const isAvailable = Effect.fn("ToolDiscovery.isAvailable")(function* (tool: Tool) {
+	const isAvailable = Effect.fn("effected.commands.ToolDiscovery.isAvailable")(function* (tool: Tool) {
 		return yield* resolve(tool).pipe(
 			Effect.map(() => true),
 			Effect.catch(() => Effect.succeed(false)),

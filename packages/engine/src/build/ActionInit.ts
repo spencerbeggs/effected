@@ -428,7 +428,7 @@ export class ActionInit {
 		{ readonly written: ReadonlyArray<string>; readonly overwritten: ReadonlyArray<string> },
 		ScaffoldExistsError | ScaffoldConflictError | ScaffoldWriteError | PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
-	> = Effect.fn("ActionInit.write")(function* (
+	> = Effect.fn("effected.engine.ActionInit.write")(function* (
 		scaffold: ActionScaffold,
 		options: { readonly cwd: string; readonly force: boolean },
 	) {
@@ -584,7 +584,7 @@ export class ActionInit {
 		| ScaffoldWriteError
 		| PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
-	> = Effect.fn("ActionInit.run")(function* (input: ActionInitInput, deps: ActionInitDeps) {
+	> = Effect.fn("effected.engine.ActionInit.run")(function* (input: ActionInitInput, deps: ActionInitDeps) {
 		const path = yield* Path.Path;
 		const cwd = path.resolve(deps.cwd);
 		const manifest = yield* readManifest(cwd);

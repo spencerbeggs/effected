@@ -190,7 +190,7 @@ export class SchemaRun {
 		| SchemaFileWriteError
 		| PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
-	> = Effect.fn("SchemaRun.run")(function* (input: SchemaRunInput, deps: SchemaRunDeps) {
+	> = Effect.fn("effected.engine.SchemaRun.run")(function* (input: SchemaRunInput, deps: SchemaRunDeps) {
 		if (input.force && input.drift !== undefined && input.drift !== "open") {
 			return yield* new ConflictingFlagsError({ policy: input.drift });
 		}

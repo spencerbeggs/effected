@@ -59,7 +59,7 @@ export class ActionCheck {
 	static readonly compare: (
 		options: ActionCheckCompareOptions,
 	) => Effect.Effect<ReadonlyArray<DriftEntry>, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =
-		Effect.fn("ActionCheck.compare")(function* (options: ActionCheckCompareOptions) {
+		Effect.fn("effected.bundler.ActionCheck.compare")(function* (options: ActionCheckCompareOptions) {
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
 			const { target, targetDir } = options;

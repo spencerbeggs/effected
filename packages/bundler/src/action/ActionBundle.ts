@@ -261,7 +261,7 @@ export class ActionBundle {
 		config: ActionConfig,
 		options: ActionBundleOptions,
 	) => Effect.Effect<BuildResult, BundleFailed | CleanError | WriteError, FileSystem.FileSystem | Path.Path> =
-		Effect.fn("ActionBundle.build")(function* (config: ActionConfig, options: ActionBundleOptions) {
+		Effect.fn("effected.bundler.ActionBundle.build")(function* (config: ActionConfig, options: ActionBundleOptions) {
 			const emit = safely(options.onProgress);
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;

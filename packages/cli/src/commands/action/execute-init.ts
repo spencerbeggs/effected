@@ -25,7 +25,10 @@ export interface InitInput {
  * @remarks
  * The engine's build entry is imported here, as `action build` imports it, so `effected --version` never loads it.
  */
-export const executeInit = Effect.fn("effected.action.init")(function* (input: InitInput, deps: ActionCommandDeps) {
+export const executeInit = Effect.fn("effected.cli.ActionExecuteInit.executeInit")(function* (
+	input: InitInput,
+	deps: ActionCommandDeps,
+) {
 	const output = yield* resolveOutput(input);
 	const { ActionInit, ActionInitResult } = yield* Effect.promise(() => import("@effected/engine/build"));
 
