@@ -1,0 +1,2 @@
+what is the difference between Effect.log and Console.log
+add a retry with exponential backoff to an HTTP call

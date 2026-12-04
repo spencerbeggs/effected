@@ -1,0 +1,3 @@
+send spans to Honeycomb from a command-line program on the effected kit
+only export telemetry when OTEL_EXPORTER_OTLP_ENDPOINT is set in my CLI
+how do I flush the exporter before McpGuard exits the process

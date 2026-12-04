@@ -70,6 +70,7 @@ with no summary is the failure the page exists to prevent.
 - **Retry and poll with `Effect.retry` and `Effect.repeat` options**, never a recursive `Effect.sleep`.
 
 Tests are the `effect-testing` skill, and command-line programs and MCP servers are the `effect-cli-and-mcp` skill.
+Wiring an exporter into an application on the kit is the `telemetry` skill.
 
 ## Pages
 
