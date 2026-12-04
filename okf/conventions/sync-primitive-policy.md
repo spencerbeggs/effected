@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T16:44:38Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: adedebf226b6fe80
+    body: 4ea98c6bf7526dc9
 ---
 
 # Sync-primitive policy
@@ -42,7 +42,7 @@ see [where the policy stops](#where-the-policy-stops).
 
 ```ts
 static parseResult(text: string): Result.Result<A, E> { /* the engine */ }
-static readonly parse = Effect.fn("X.parse")((text: string) =>
+static readonly parse = Effect.fn("effected.<segment>.X.parse")((text: string) =>
   Effect.fromResult(X.parseResult(text)),
 );
 ```

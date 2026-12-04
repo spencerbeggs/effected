@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T03:04:04Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 99fae4e951e24c61
+    body: de519790969f3f48
 ---
 
 # git
@@ -477,7 +477,8 @@ the cache).
 invisible at the default log level, so a consumer's step log (the
 [step log](../interfaces/actions-step-log.md)) shows it in the fold, the
 failure spill and live output. The message is `git <redacted argv>`,
-annotated with `git.cwd`, `git.exitCode` and `git.durationMs`, followed by
+annotated with `effected.git.cwd`, `effected.git.exit_code` and
+`effected.git.duration_ms` (from the package's `Attr` registry), followed by
 `stdout:` and `stderr:` sections cut at 4000 characters. Both sections are
 scrubbed of the invocation's secrets and of credential-shaped text, and the
 stdout of any `git config` invocation is never logged, only its size,
@@ -1609,10 +1610,16 @@ classes, and it recurses nowhere, so no depth cap is needed).
 
 ## Observability
 
-Named spans on each `Git` method, annotated with stable identifiers
-(`cwd`, `ref`), never file contents. No logging, no metrics —
-telemetry-agnostic. The stable-identifiers-only rule is half of [the
-redaction policy](../conventions/git-redaction-policy.md).
+Named spans on each `Git` method, annotated with stable identifiers under
+`effected.git.*` keys from the `Attr` registry in `src/internal/telemetry.ts`
+(`effected.git.cwd`, `effected.git.ref`), never file contents. A config key
+or section is recorded with any embedded credential masked. The only log is
+the Debug transcript above. Every spawn that exits or is cancelled counts in
+`effected.git.spawn.count` (tagged `exit_class`) and
+`effected.git.spawn.duration`, from `src/internal/metrics.ts`; the
+[observability standards](../conventions/observability-standards.md) give
+the rules. The stable-identifiers-only rule is half of [the redaction
+policy](../conventions/git-redaction-policy.md).
 
 ## Testing
 

@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-13T06:27:13Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 6fa4cb9005e8e487
+    body: cf9ffecff5ceb993
 ---
 
 # npm
@@ -130,6 +130,15 @@ Four packages — npm, package-json, lockfiles, workspaces — operate around ov
 ## Consumers and implementers
 
 Consumers today are `@effected/package-json` (`Package.resolve`, and re-exporting `DependencySpecifier`), `@effected/lockfiles` (which pulled `DependencySpecifier`, `DependencyField` and `IntegrityHash` here as the second consumer) and `@effected/workspaces`. Arrows point *at* this package; the only outbound edges are the pure `@effected/semver` peer and the boundary `@effected/commands` dependency. `@effected/workspaces` implements both contracts as layers over its own services — `WorkspaceCatalogs.catalogResolver` and `WorkspaceDiscovery.workspaceResolver` — and its `Workspaces.resolverLayer` / `Workspaces.resolveManifest` are the batteries-included path over `Manifest`. It also surfaces the release-age contract (`WorkspaceCatalogsShape.releaseAgeGate`, `HookInjection.releaseAge`) that it cannot own, which is why the gate vocabulary lives here.
+
+## Observability
+
+Spans are `effected.npm.<Module>.<operation>`, with keys from the `Attr`
+registry. `NpmRegistry` and `PackageTarball` send through the application's
+`HttpClient`, and every attempt counts in `effected.npm.http.requests` (by
+`http.request.method` and `status_class`) and `effected.npm.http.duration`
+(`src/internal/metrics.ts`). Core's own HTTP client span records under the
+package's span.
 
 ## Testing
 

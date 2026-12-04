@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T07:19:36Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 87c652910cf0448b
+    body: 6037840e8933bcb1
 ---
 
 # walker
@@ -524,6 +524,15 @@ above the shared one. The test checks that rule against the oracle rooted at
 125 working directories whose names collide with the fixtures. Throwing is
 the ruling, because a guessed name is the silent wrong answer. `Path` in `R`
 stays the house default wherever the platform should choose POSIX or win32.
+
+## Observability
+
+Spans are `effected.walker.Walker.<operation>`. Each top-level `descend`
+walk that completes, or fails with its typed error, records how many
+directory entries it visited in the `effected.walker.walk.entries`
+histogram (`src/internal/metrics.ts`); an interrupted or dying walk records
+nothing. The histogram takes no tags: never a path, pattern or directory
+name.
 
 ## Hardening
 

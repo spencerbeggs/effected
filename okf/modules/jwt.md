@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/jwt/effected.toml
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-22T05:03:27Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 1601eff2866a280c
+    body: 9a2626a5c35b459c
 ---
 
 # `@effected/jwt`
@@ -82,6 +82,20 @@ The package follows the [module-per-concept layout](../conventions/module-per-co
 - A PKCS#1 (`BEGIN RSA PRIVATE KEY`) key, which is what github.com hands out for an App, is read by core's `KeyFormat.pkcs1`, re-encoded as PKCS#8 and imported for the requested RSA algorithm, so it works on workerd too. An App JWT signed this way is byte-for-byte the token the earlier WebCrypto engine produced (RS256 is deterministic).
 - `Jwt.verify` checks claims in core's order: payload a JSON object (`claims`), registered-claim types (`claims`), `exp` present unless `requireExpiry: false` (`claims`), `iss` (`wrongIssuer`), `aud` (`wrongAudience`; an `aud` array containing the expected audience among others passes), `exp` (`expired`), `nbf` (`notYetValid`), the caller's schema (`claims`), then a future `iat` (`notYetValid`). Time is `Clock`'s, in whole seconds, so `TestClock` drives it; the tolerance is 60 seconds by default.
 - A JWKS rotation (a `kid` absent from the cached set) triggers one refetch and then success. A second unknown `kid` within the refetch interval is `unknownKid` with no further fetch. A key whose `use` is not `sig`, whose `key_ops` lacks `verify` or whose `alg` differs never matches; a header without `kid` matches when exactly one key fits the algorithm; a `kid` matching several keys is `unknownKid`.
+
+## Observability
+
+Spans are `effected.jwt.<Module>.<operation>`; the JWKS fetch,
+`effected.jwt.JwksResolver.fetch`, is a `Debug` detail span. The issuer it
+records (`effected.jwt.issuer`) has its userinfo, query and fragment
+stripped. Two metric families come from `src/internal/metrics.ts`: the
+JWKS and discovery requests count in `effected.jwt.http.requests` and
+`effected.jwt.http.duration`, and every JWS or JWT verification that reaches
+an answer counts in `effected.jwt.verify.outcomes`, tagged by a closed
+`outcome` (`valid`, `malformed`, `unsupported_algorithm`,
+`invalid_signature`, `key_unavailable`, `expired`, `not_yet_valid`,
+`invalid_claims`, `other`). The rules are the
+[observability standards](../conventions/observability-standards.md).
 
 ## The testing entrypoint
 

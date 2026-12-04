@@ -25,11 +25,11 @@ sources:
     resource: ../../packages/jwt/src/JwksResolver.ts
     title: "jwt already performs issuer discovery and JWKS resolution"
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-11-08T15:15:33Z
+  by: "okfit/claude-code"
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 1275200870e484b2
+    body: d9ecce4a6aa8d981
 ---
 
 # `@effected/oidc`
@@ -64,7 +64,7 @@ The `Reaches` column is an invariant with a test: `IdentityToken.ts` imports not
 
 ## Observability
 
-Named `Effect.fn` spans on `Oidc.verify` and `Oidc.decodeUnverified`, annotated with the issuer and audience; never the token.
+Named `Effect.fn` spans on `Oidc.verify` and `Oidc.decodeUnverified` (`effected.oidc.Oidc.<operation>`), annotated with the issuer and audience (`effected.oidc.issuer`, `effected.oidc.audience`); never the token. The recorded issuer has its userinfo, query and fragment stripped, and one `URL` cannot parse is recorded as `(unparsable)`. No metrics.
 
 ## Testing
 

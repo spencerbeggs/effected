@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T20:09:15Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: e4c1681845510042
+    body: c492f01402775124
 ---
 
 # runtimes
@@ -106,8 +106,11 @@ outcome, so a failed `layerFresh` fetch fails every resolve waiting on it.
 Named `Effect.fn` spans on each service's public fallible methods,
 uniformly, with span annotations carrying stable identifiers only — no
 payloads, no tokens. Warnings fire on the auto strategy's snapshot
-fallback and on ambiguous credentials; nothing else logs. No metrics, no
-OTel import — telemetry-agnostic.
+fallback and on ambiguous credentials; nothing else logs. The live
+feeds' requests count in `effected.runtimes.http.requests`,
+`effected.runtimes.http.duration` and `effected.runtimes.http.retries`
+(`src/internal/metrics.ts`); the cache is not instrumented. No exporter
+import.
 
 ## Hardening
 

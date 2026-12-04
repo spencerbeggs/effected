@@ -4,6 +4,31 @@
 
 * Updated Observability standards
 * Updated Sync-primitive policy
+* Updated @effected/cli-kit
+* Updated @effected/commands
+* Updated @effected/engine
+* Updated @effected/github
+* Updated @effected/github App authentication
+* Updated @effected/github REST client
+* Added @effected/github sends every request through the application's HttpClient
+* Updated @effected/images
+* Updated @effected/jwt
+* Updated @effected/kit
+* Updated @effected/mcp-kit
+* Updated @effected/oidc
+* Updated @effected/s3
+* Updated @effected/testing
+* Updated @effected/webhooks
+* Added An MCP server's telemetry layer built outside its launch writes exporter logs to stdout, the JSON-RPC wire
+* Updated Every git constructor and error path carries the redaction mask
+* Added Some subprocess paths record no spawn metric
+* Updated actions-runtime
+* Updated git
+* Updated github-actions
+* Updated npm
+* Updated runtimes
+* Updated store
+* Updated walker
 
 ## 2026-12-03
 
