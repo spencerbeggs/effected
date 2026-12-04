@@ -70,6 +70,40 @@ describe("Git transcript", () => {
 		}),
 	);
 
+	it.effect("a credential with a space in its userinfo is masked whole, in the span and in the error args", () =>
+		Effect.gen(function* () {
+			const key = "url.https://user:hunter two@h/.insteadOf";
+			const section = "url.https://user:hunter two@h/";
+			const { spans } = yield* SpanCapture.run(
+				Effect.flatMap(Git, (git) =>
+					Effect.andThen(git.configGet(cwd, key), git.configRenameSection(cwd, section, section)),
+				),
+			).pipe(Effect.provide(GitOverMemory.pipe(Layer.provide(scripted(() => ({}))))));
+			const attributes = JSON.stringify(
+				spans
+					.filter((s) => s.name === "effected.git.Git.configGet" || s.name === "effected.git.Git.configRenameSection")
+					.flatMap((s) => [...s.attributes]),
+			);
+			assert.include(attributes, ".insteadOf");
+			assert.include(attributes, "h/");
+			assert.notInclude(attributes, "hunter");
+			assert.notInclude(attributes, "two");
+
+			const layer = GitOverMemory.pipe(Layer.provide(scripted(() => ({ exit: 128, stderr: "fatal: bad config" }))));
+			const errors = yield* Effect.all([
+				Effect.flip(Effect.flatMap(Git, (git) => git.configUnset(cwd, key))),
+				Effect.flip(Effect.flatMap(Git, (git) => git.configRemoveSection(cwd, section))),
+			]).pipe(Effect.provide(layer));
+			for (const error of errors) {
+				assert.strictEqual(error._tag, "GitCommandError");
+				const args = (error as { args: ReadonlyArray<string> }).args.join("\n");
+				assert.include(args, "url.");
+				assert.notInclude(args, "hunter");
+				assert.notInclude(args, "two");
+			}
+		}),
+	);
+
 	it.effect("the Debug transcript never carries a url credential from a config key", () =>
 		Effect.gen(function* () {
 			const { entries } = yield* capture(

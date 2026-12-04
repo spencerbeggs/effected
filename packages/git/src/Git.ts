@@ -45,7 +45,7 @@ import {
 	pinRefusedRepositoryKeys,
 	refusedRepositoryKeys,
 } from "./internal/allowList.js";
-import { maskCredentialsInText } from "./internal/redact.js";
+import { maskCredentialsInText, maskUserinfoAnywhere } from "./internal/redact.js";
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
 import { runCollected } from "./internal/run.js";
@@ -6169,7 +6169,7 @@ const make = (
 	) {
 		yield* Effect.annotateCurrentSpan({
 			[Attr.cwd]: cwd,
-			[Attr.configKey]: maskCredentialsInText(key),
+			[Attr.configKey]: maskUserinfoAnywhere(key),
 			[Attr.configFile]: options?.file ?? "(repository config)",
 		});
 		// git config has no documented -- separator, so key, value AND file are all
@@ -6202,7 +6202,7 @@ const make = (
 	) {
 		yield* Effect.annotateCurrentSpan({
 			[Attr.cwd]: cwd,
-			[Attr.configKey]: maskCredentialsInText(key),
+			[Attr.configKey]: maskUserinfoAnywhere(key),
 			[Attr.configFile]: options?.file ?? "(repository config)",
 		});
 		// Same guard as configSet: no -- separator exists, and the value rides the
@@ -6463,7 +6463,7 @@ const make = (
 	) {
 		yield* Effect.annotateCurrentSpan({
 			[Attr.cwd]: cwd,
-			[Attr.configKey]: maskCredentialsInText(key),
+			[Attr.configKey]: maskUserinfoAnywhere(key),
 			[Attr.configScope]: options?.scope ?? "(merged)",
 		});
 		yield* rejectOptionLikeRefs(cwd, [key]);
@@ -7662,7 +7662,7 @@ const make = (
 	) {
 		yield* Effect.annotateCurrentSpan({
 			[Attr.cwd]: cwd,
-			[Attr.configKey]: maskCredentialsInText(key),
+			[Attr.configKey]: maskUserinfoAnywhere(key),
 			[Attr.configFile]: options?.file ?? "(repository config)",
 		});
 		yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])]);
@@ -7684,7 +7684,7 @@ const make = (
 	) {
 		yield* Effect.annotateCurrentSpan({
 			[Attr.cwd]: cwd,
-			[Attr.configKey]: maskCredentialsInText(key),
+			[Attr.configKey]: maskUserinfoAnywhere(key),
 			[Attr.configFile]: options?.file ?? "(repository config)",
 		});
 		yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])]);
@@ -7703,7 +7703,7 @@ const make = (
 	) {
 		yield* Effect.annotateCurrentSpan({
 			[Attr.cwd]: cwd,
-			[Attr.configSection]: maskCredentialsInText(section),
+			[Attr.configSection]: maskUserinfoAnywhere(section),
 			[Attr.configFile]: options?.file ?? "(repository config)",
 		});
 		// git config has no documented -- separator, so section AND file are both
@@ -7725,8 +7725,8 @@ const make = (
 	) {
 		yield* Effect.annotateCurrentSpan({
 			[Attr.cwd]: cwd,
-			[Attr.oldSection]: maskCredentialsInText(oldName),
-			[Attr.newSection]: maskCredentialsInText(newName),
+			[Attr.oldSection]: maskUserinfoAnywhere(oldName),
+			[Attr.newSection]: maskUserinfoAnywhere(newName),
 			[Attr.configFile]: options?.file ?? "(repository config)",
 		});
 		yield* rejectOptionLikeRefs(cwd, [oldName, newName, ...(options?.file !== undefined ? [options.file] : [])]);

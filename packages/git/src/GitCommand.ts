@@ -1,6 +1,6 @@
 import { Stream } from "effect";
 import { ChildProcess } from "effect/process";
-import { REDACTED, credentialSegments, maskCredentialsInText, maskSecrets } from "./internal/redact.js";
+import { REDACTED, credentialSegments, maskSecrets, maskUserinfoAnywhere } from "./internal/redact.js";
 import { redactRemoteText, remoteSecrets } from "./internal/redactRemote.js";
 
 /**
@@ -40,7 +40,8 @@ export interface GitInvocation {
  * One argv segment: a plain string, or a sensitive positional tagged with the
  * mask to apply in `redactedArgs` — `"value"` replaces the whole segment,
  * `"url"` masks only an embedded `scheme://userinfo@` credential, `"key"` masks
- * the same credential inside a config key or section (`url.<base>.insteadOf`).
+ * the same credential inside a config key or section (`url.<base>.insteadOf`),
+ * across the whole segment, so a userinfo holding a space is masked too.
  */
 type GitArg = string | { readonly redact: "value" | "url" | "key"; readonly value: string };
 
@@ -91,7 +92,7 @@ const git = (args: ReadonlyArray<GitArg>, stdin?: string | Uint8Array): GitInvoc
 			: arg.redact === "value"
 				? REDACTED
 				: arg.redact === "key"
-					? maskCredentialsInText(arg.value)
+					? maskUserinfoAnywhere(arg.value)
 					: redactRemoteText(arg.value),
 	);
 	const secrets = args.flatMap((arg) =>
