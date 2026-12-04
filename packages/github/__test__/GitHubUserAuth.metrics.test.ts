@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Deferred, Effect, Fiber, Metric, Redacted } from "effect";
+import { Deferred, Effect, Fiber, Layer, Metric, Redacted } from "effect";
 import { TestClock } from "effect/testing";
 import { GitHubUserAuth } from "../src/GitHubUserAuth.js";
 import type { Reply } from "./fixtures.js";
-import { hangingFetch, scriptedFetch } from "./fixtures.js";
+import { fetchClient, hangingFetch, scriptedFetch } from "./fixtures.js";
 
 /**
- * The outbound HTTP instruments of the OAuth calls `GitHubUserAuth` sends with its own `fetch`.
+ * The outbound HTTP instruments of the OAuth calls `GitHubUserAuth` sends through the application's `HttpClient`.
  *
  * @remarks
  * Every test provides a fresh `Metric.MetricRegistry`: the default registry is one process-wide map, so a value read
@@ -36,9 +36,8 @@ const layerOver = (fetch: typeof globalThis.fetch) =>
 	GitHubUserAuth.layer({
 		clientId: "Iv23liClientId",
 		clientSecret: Redacted.make("secret"),
-		fetch,
 		timeout: "3 seconds",
-	});
+	}).pipe(Layer.provide(fetchClient(fetch)));
 
 const refresh = Effect.flatMap(GitHubUserAuth, (auth) => auth.refresh({ refreshToken: Redacted.make("ghr_x") }));
 

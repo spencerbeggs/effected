@@ -1,15 +1,34 @@
-import { Deferred, Effect } from "effect";
+import { Deferred, Effect, Layer } from "effect";
+import type { HttpClient } from "effect/http";
+import { FetchHttpClient } from "effect/http";
 
 /**
  * A scripted `fetch` for driving the REAL request path.
  *
  * @remarks
- * octokit accepts a replacement `fetch` as a documented option, so a test can
+ * The package sends through the application's `HttpClient`; {@link fetchClient}
+ * provides core's fetch-backed client over a scripted `fetch`, so a test can
  * exercise the whole live client — classification, header capture, retry,
- * pagination — against canned HTTP responses. That is strictly more than a
+ * pagination, and the `HttpClient` adapter octokit sends through — against
+ * canned HTTP responses. That is strictly more than a
  * hand-written double of the service can prove, because a double cannot get the
  * transport wrong.
  */
+
+/**
+ * The application's `HttpClient`, a fetch-backed one over `fetch`: what an application provides at its edge, with
+ * the scripted transport in place of the network.
+ */
+export const fetchClient = (fetch: typeof globalThis.fetch): Layer.Layer<HttpClient.HttpClient> =>
+	FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)));
+
+/** A request body as the text that went on the wire. */
+const bodyText = (body: RequestInit["body"]): string | undefined =>
+	body === undefined || body === null
+		? undefined
+		: body instanceof Uint8Array
+			? new TextDecoder().decode(body)
+			: String(body);
 
 /** One scripted reply. */
 export interface Reply {
@@ -79,7 +98,7 @@ export const scriptedFetch = (replies: ReadonlyArray<Reply>): ScriptedFetch => {
 			path: decodeURIComponent(new URL(request.url).pathname),
 			method: request.method,
 			headers: Object.fromEntries(request.headers.entries()),
-			body: init?.body === undefined || init.body === null ? undefined : String(init.body),
+			body: bodyText(init?.body),
 		});
 		const reply = replies[Math.min(index, replies.length - 1)] ?? { status: 500 };
 		index += 1;

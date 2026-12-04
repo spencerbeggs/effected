@@ -61,7 +61,7 @@ const REASONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * What the adapted `fetch` throws when no response arrived: a fresh error with a fixed message and the failure's
+ * What a request that got no usable response fails with: a fresh error with a fixed message and the failure's
  * reason tag, and nothing else.
  *
  * @remarks
@@ -72,7 +72,7 @@ const REASONS: ReadonlySet<string> = new Set([
 export class TransportFailure extends Error {
 	readonly reason: string;
 	constructor(reason: string) {
-		super(`GitHub request failed: no response (${reason})`);
+		super(`GitHub request failed (${reason})`);
 		this.name = "TransportFailure";
 		this.reason = reason;
 	}
@@ -198,6 +198,7 @@ export const fetchOver = (client: HttpClient.HttpClient): ((context: Context.Con
 				return Promise.reject(error);
 			}
 			const redirect = init?.redirect ?? "follow";
+			// Core aborts the request when a body read is interrupted, so one interrupt covers headers and body.
 			const program = Effect.flatMap((redirect === "follow" ? followed : plain).execute(request), toResponse);
 			const fiber = Effect.runForkWith(context)(program, signal === undefined ? undefined : { signal });
 			let done!: () => void;

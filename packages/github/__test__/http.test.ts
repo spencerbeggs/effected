@@ -290,6 +290,38 @@ describe("fetchOver: cancellation", () => {
 		}),
 	);
 
+	it.effect("an abort while the body is read aborts the request too", () =>
+		Effect.gen(function* () {
+			const reading = yield* Deferred.make<void>();
+			let aborts = 0;
+			const client = HttpClient.make((request, _url, signal) =>
+				Effect.sync(() => {
+					signal.addEventListener("abort", () => {
+						aborts += 1;
+					});
+					const body = new ReadableStream<Uint8Array>({
+						pull: () => {
+							Deferred.doneUnsafe(reading, Effect.void);
+							return new Promise<void>(() => {});
+						},
+					});
+					return HttpClientResponse.fromWeb(request, new Response(body, { status: 200 }));
+				}),
+			);
+			const { fetch, settle } = yield* adapted(client);
+			const controller = new AbortController();
+			const pending = fetch("https://api.github.com/x", { signal: controller.signal }).then(
+				() => undefined,
+				(error: unknown) => error,
+			);
+			yield* Deferred.await(reading);
+			controller.abort();
+			assert.strictEqual(((yield* Effect.promise(() => pending)) as DOMException).name, "AbortError");
+			yield* settle;
+			assert.strictEqual(aborts, 1);
+		}),
+	);
+
 	it.effect("an already aborted signal sends nothing", () =>
 		Effect.gen(function* () {
 			const { client, seen } = fakeClient(() => new Response("{}", { status: 200 }));
@@ -339,7 +371,7 @@ describe("fetchOver: a transport failure carries no credential", () => {
 			assert.instanceOf(error, TransportFailure);
 			const failure = error as TransportFailure;
 			assert.strictEqual(failure.reason, "TransportError");
-			assert.strictEqual(failure.message, "GitHub request failed: no response (TransportError)");
+			assert.strictEqual(failure.message, "GitHub request failed (TransportError)");
 			assert.isUndefined(failure.cause);
 			assert.deepStrictEqual(Object.keys(failure).sort(), ["name", "reason"]);
 			const renderings = [
