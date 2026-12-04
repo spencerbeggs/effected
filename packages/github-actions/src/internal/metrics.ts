@@ -55,7 +55,11 @@ export const spawnStart: Effect.Effect<bigint> = Clock.currentTimeNanos;
  * - an interruption is `cancelled`, because no exit status existed when the wait was cut off;
  * - any other failure ended nothing observable and is not counted.
  *
- * Duration comes from `Clock`.
+ * Duration comes from `Clock`. It assumes the handle's `exitStatus` settles with its `exitCode`, so the read after a
+ * failed `exitCode` never waits.
+ *
+ * `spawnOnce` drains the output before it waits, so a failure reading the output ends the run before this is called
+ * and nothing is counted.
  */
 export const observeExit = (
 	handle: ChildProcessSpawner.ChildProcessHandle,

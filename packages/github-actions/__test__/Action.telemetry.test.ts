@@ -227,6 +227,36 @@ describe("Action.run telemetry through the layer option", () => {
 		assert.strictEqual(failed.exitCode, 1);
 	});
 
+	it("a finalizer dying with a value whose toString throws still leaves a successful run green, with a fixed warning", async () => {
+		const hostile = {
+			toString(): string {
+				throw new Error("hostile toString");
+			},
+		};
+		const layer = Layer.effectDiscard(Effect.addFinalizer(() => Effect.die(hostile)));
+		const { events, exitCode } = await run(async () => {
+			await Action.run(Effect.void, { layer });
+			return {};
+		});
+		assert.notStrictEqual(exitCode, 1);
+		const warnings = events.filter((line) => line.startsWith("::warning::"));
+		assert.lengthOf(warnings, 1, events.join("\n"));
+		assert.include(warnings[0], "Releasing the run layer failed");
+	});
+
+	it("a finalizer that only interrupts prints no warning and leaves the exit code", async () => {
+		const layer = Layer.effectDiscard(Effect.addFinalizer(() => Effect.interrupt));
+		const { events, exitCode } = await run(async () => {
+			await Action.run(Effect.void, { layer });
+			return {};
+		});
+		assert.notStrictEqual(exitCode, 1);
+		assert.isFalse(
+			events.some((line) => line.startsWith("::warning::")),
+			events.join("\n"),
+		);
+	});
+
 	it("a clean finalizer produces no warning", async () => {
 		const { events } = await run(async (log) => {
 			await Action.run(Effect.void, { layer: telemetryDouble(log).layer });

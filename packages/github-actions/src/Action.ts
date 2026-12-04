@@ -204,6 +204,18 @@ const describeError = (error: unknown): string => {
 };
 
 /**
+ * The warning text for a run layer whose release failed. Describing the cause runs the failure's own `toString` or
+ * `message`, which can throw; a throw falls back to a fixed text, so the warning can never fail the run.
+ */
+const releaseFailure = (cause: Cause.Cause<unknown>): string => {
+	try {
+		return `Releasing the run layer failed: ${describeCause(cause)}`;
+	} catch {
+		return "Releasing the run layer failed, and its cause could not be described";
+	}
+};
+
+/**
  * The entry point an action's `main`, `pre` and `post` scripts call.
  *
  * @remarks
@@ -319,13 +331,7 @@ export class Action {
 					Effect.flatMap((closed) =>
 						Exit.isFailure(closed) && !Cause.hasInterruptsOnly(closed.cause)
 							? Effect.sync(() => {
-									console.log(
-										WorkflowCommand.render(
-											"warning",
-											{},
-											`Releasing the run layer failed: ${describeCause(closed.cause)}`,
-										),
-									);
+									console.log(WorkflowCommand.render("warning", {}, releaseFailure(closed.cause)));
 								})
 							: Effect.void,
 					),

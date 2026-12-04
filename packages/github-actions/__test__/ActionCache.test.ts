@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import { SpanCapture } from "@effected/testing";
 import { Effect, FileSystem, Layer, Option, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
@@ -123,6 +124,21 @@ describe("ActionCache", () => {
 				assert.strictEqual(readFileSync(file, "utf8"), "recovered");
 			}),
 		),
+	);
+
+	it.effect("records the key's length on the span, never the key", () =>
+		Effect.gen(function* () {
+			const { transfer } = fileTransfer();
+			const { fetch } = twirpFetch({ GetCacheEntryDownloadURL: () => json({ ok: false }) });
+			const key = "pnpm-store-Linux-0123456789abcdef";
+			const { spans } = yield* SpanCapture.run(Effect.flatMap(ActionCache, (cache) => cache.restore(["a"], key))).pipe(
+				Effect.provide(live(fetch, transfer)),
+			);
+			const span = spans.find((s) => s.name === "effected.github_actions.ActionCache.restore");
+			assert.isDefined(span);
+			assert.strictEqual(span?.attributes.get("effected.github_actions.cache_key_length"), key.length);
+			assert.notInclude(JSON.stringify([...(span?.attributes ?? [])]), "0123456789abcdef");
+		}),
 	);
 
 	it.effect("derives the entry version from the paths, in the order given", () =>

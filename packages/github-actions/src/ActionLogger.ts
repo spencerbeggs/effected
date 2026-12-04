@@ -24,7 +24,6 @@ import { ActionEnvironment } from "./ActionEnvironment.js";
 import { observeExit, spawnStart } from "./internal/metrics.js";
 import type { StepFrame, StepOutcome } from "./internal/stepLog.js";
 import * as StepLog from "./internal/stepLog.js";
-import { Attr } from "./internal/telemetry.js";
 
 /** How long `command` keeps reading after the child exits. */
 const COMMAND_DRAIN = Duration.seconds(10);
