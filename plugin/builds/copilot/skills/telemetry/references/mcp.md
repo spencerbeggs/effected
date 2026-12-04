@@ -8,22 +8,20 @@
 | stdin closing, SIGINT or SIGTERM | The server's scope closes and finalizes the telemetry layer, which drains the exporter |
 | A guard exit under `McpGuard.run`: an uncaught exception or unhandled rejection the policy exits on, or a startup failure | Nothing, unless you pass `beforeExit`: a guard exit skips every finalizer |
 
+`McpTelemetry.make` covers both rows with one build of your telemetry layer. Hand it the layer and a `flush` effect
+you write with your exporter's flusher. It returns two things:
+
+- `layer` goes into the server's layer. The server's scope releases it on a normal shutdown, which drains the exporter.
+- `beforeExit`, a plain `() => Promise<void>`, goes to the guard. It runs your `flush` on the same build.
+
 ## The worked example
-
-The server module builds the exporter once, in a `ManagedRuntime`, and shares that one build two ways:
-
-- The server's layer takes the runtime's context, which holds the tracer, the OTLP logger and the flusher.
-- `flush`, a plain `() => Promise<void>`, runs the flusher on that runtime for the guard.
-
-There is one exporter and one tracer. The server's scope disposes the runtime on a normal shutdown, which drains the
-exporter as a finalizer would.
 
 `server.ts`:
 
 ```ts
-import { McpStdio, McpToolkit } from "@effected/mcp-kit"
+import { McpStdio, McpTelemetry, McpToolkit } from "@effected/mcp-kit"
 import * as NodeStdio from "@effect/platform-node/NodeStdio"
-import { Effect, Layer, ManagedRuntime, References, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
 import { Otlp, OtlpExporter, OtlpSerialization } from "effect/observability"
@@ -43,29 +41,17 @@ const ToolsLayer = McpToolkit.layer(MyTools).pipe(Layer.provide(MyHandlers))
 
 const Telemetry = Otlp.layerFromConfig({
   resource: { serviceName: "my-server", serviceVersion: "1.0.0" },
-}).pipe(
-  Layer.provide(OtlpSerialization.layerJson),
-  Layer.provide(FetchHttpClient.layer),
-  // The runtime builds outside McpStdio.launch: route the exporter's own warnings to stderr, off the wire.
-  Layer.provide(Layer.succeed(References.LogToStderr, true)),
-)
+}).pipe(Layer.provide(OtlpSerialization.layerJson), Layer.provide(FetchHttpClient.layer))
 
-// One build of the exporter, owned by this runtime.
-const telemetry = ManagedRuntime.make(Telemetry)
-
-// The server shares that build: the context carries the tracer, the logger and the flusher.
-// The server's scope disposes the runtime on a normal shutdown, which drains the exporter.
-const SharedTelemetry = Layer.effectContext(
-  Effect.acquireRelease(telemetry.contextEffect, () => telemetry.disposeEffect),
-)
+// One build of the exporter, shared by the server and the guard's flush.
+export const telemetry = McpTelemetry.make({
+  layer: Telemetry,
+  flush: OtlpExporter.Flusher.use((flusher) => flusher.flush),
+})
 
 const ServerLayer = McpStdio.layer({ name: "my-server", version: "1.0.0", registrations: ToolsLayer })
 
-export const Main = ServerLayer.pipe(Layer.provide(NodeStdio.layer), Layer.provide(SharedTelemetry))
-
-// For McpGuard's beforeExit: drain what the exporter holds. The guard bounds it at 2 seconds.
-export const flush = (): Promise<void> =>
-  telemetry.runPromise(OtlpExporter.Flusher.use((flusher) => flusher.flush))
+export const Main = ServerLayer.pipe(Layer.provide(NodeStdio.layer), Layer.provide(telemetry.layer))
 ```
 
 `main.ts`, the bin:
@@ -79,24 +65,39 @@ await McpGuard.run({
   policy: { onUncaught: "exitBeforeConnect", onRejection: "log" },
   load: async () => {
     const NodeRuntime = await import("@effect/platform-node/NodeRuntime")
-    const { Main, flush } = await import("./server.js")
-    return { layer: Main, runMain: NodeRuntime.runMain, beforeExit: flush }
+    const { Main, telemetry } = await import("./server.js")
+    return { layer: Main, runMain: NodeRuntime.runMain, beforeExit: telemetry.beforeExit }
   },
 })
 ```
 
+`McpTelemetry.make` takes a layer with nothing left to provide. Provide what the exporter needs, such as its
+`HttpClient`, before you hand it over, as `Telemetry` does above.
+
 A server launched without the guard, with `NodeRuntime.runMain(McpStdio.launch(Main), { teardown: McpStdio.teardown })`,
-needs no `flush`. There, `Layer.provide(Telemetry)` in place of the `ManagedRuntime` is enough.
+needs no `beforeExit`. There, `Layer.provide(Telemetry)` in place of `telemetry.layer` is enough.
 
-## Why the runtime, and not a second layer
+## Why one build, and why the helper
 
-Never build `Telemetry` twice, once in `Main` and once for `flush`. Each build makes its own exporter with its own
-queue, and the second one's flush drains nothing the server's spans went to. `Layer.effectContext` over
-`telemetry.contextEffect` hands the server the context the runtime already built, so the server and `flush` talk to
-the same exporter.
+The guard needs a plain function, because the Effect runtime may be what crashed, while a telemetry layer exposes its
+flush only inside the context it was built in. Never build `Telemetry` twice, once in `Main` and once for the flush.
+Each build makes its own exporter with its own queue, and the second one's flush drains nothing the server's spans
+went to.
 
-`flush` builds the runtime when nothing built it yet, as when `load` fails before the server's layer builds. That
-build exports nothing, and the guard's 2-second bound still holds.
+The helper builds the layer once, outside the server's launch, and shares that context with both. Building it there
+is also why a hand-rolled version goes wrong: see [keeping the wire clean](#keeping-the-wire-clean).
+
+What `beforeExit` does, beyond running your `flush`:
+
+- **It never builds the layer.** Before the server's layer starts building, no span can have reached it, so it does
+  nothing. A build still running is awaited.
+- **It never releases the layer.** The server keeps serving while the guard waits, and the process is about to exit.
+- **It does nothing after a normal shutdown**, whose release already drained the exporter.
+- **It never rejects.** A failed build, or a `flush` that fails or dies, still resolves it, and the failure is written
+  once to stderr.
+- **A call made while a flush is running shares that flush.**
+
+Bind the result to a `const` at module level, and give it one server.
 
 ## The `beforeExit` contract
 
@@ -115,9 +116,11 @@ build exports nothing, and the guard's 2-second bound still holds.
 Stdout is the JSON-RPC wire. The exporter posts over HTTP and writes nothing to stdout itself. When a collector is
 unreachable, it logs `Disabling exporter for 60 seconds` through the context it was built in:
 
-- **Inside `Main`, under `McpStdio.launch`, that context already routes logs to stderr.** Nothing more is needed.
-- **In a `ManagedRuntime`, it is built outside the launch.** Without `References.LogToStderr` provided to the
-  telemetry layer, as in the example, that warning lands on stdout, and the client reads a malformed frame.
+- **Inside `Main`, under `McpStdio.launch`, that context already routes logs to stderr.** A layer you pass to
+  `Layer.provide` directly needs nothing more.
+- **Built once for sharing, it runs outside the launch.** Without `References.LogToStderr`, that warning lands on
+  stdout, and the client reads a malformed frame. Nothing in the types catches the omission. `McpTelemetry.make`
+  provides it to the build, the flush and the release, so use the helper rather than a `ManagedRuntime` of your own.
 
 A logger you add must write to stderr too. Never install `Logger.consoleJson`, `Logger.consoleLogFmt` or
 `Logger.consoleStructured`, which write through `console.log` whatever `LogToStderr` says.
