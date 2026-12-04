@@ -39,7 +39,6 @@ const GHES_UPLOAD_URL = "https://ghe.example/api/uploads/repos/acme/widget/relea
 const clientLayer = (script: ScriptedFetch, options: Partial<GitHubClientOptions> = {}) =>
 	GitHubClient.layerFromToken({
 		token: Redacted.make("ghs_secret"),
-
 		retry: RetryPolicy.none,
 		...options,
 	}).pipe(Layer.provide(fetchClient(script.fetch)));

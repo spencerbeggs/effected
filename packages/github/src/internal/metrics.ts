@@ -66,20 +66,17 @@ export const statusClass = (status: number): StatusClass =>
 					? "3xx"
 					: "2xx";
 
-/**
- * What one attempt came to: the response status, `"no-response"` when the request went out and no response came
- * back, or `"not-sent"` when nothing was sent (`instrument` sees only requests the client sends, so it reads none).
- */
-export type AttemptStatus = number | "no-response" | "not-sent";
+/** What one attempt came to: the response status, or `"no-response"` when no complete response came back. */
+export type AttemptStatus = number | "no-response";
 
 /**
  * Counts and times one request attempt.
  *
  * @remarks
  * `status` reads a success and `failureStatus` a typed failure. An attempt that ends by interruption (a timeout around
- * it, or the caller cancelling) is `cancelled`, with its elapsed duration; a defect is `error`; a `"not-sent"` attempt
- * is not recorded. `Effect.onExit` runs the handler uninterruptibly and the updates are `Effect<void>`, so recording
- * cannot fail, delay an interrupt, or change the attempt's error and requirement types. Duration comes from `Clock`.
+ * it, or the caller cancelling) is `cancelled`, with its elapsed duration; a defect is `error`. `Effect.onExit` runs
+ * the handler uninterruptibly and the updates are `Effect<void>`, so recording cannot fail, delay an interrupt, or
+ * change the attempt's error and requirement types. Duration comes from `Clock`.
  */
 export const observeAttempt =
 	<A, E>(method: string, status: (value: A) => AttemptStatus, failureStatus: (error: E) => AttemptStatus) =>
@@ -92,7 +89,6 @@ export const observeAttempt =
 							onSome: failureStatus,
 							onNone: () => (Exit.hasInterrupts(exit) ? "cancelled" : "no-response"),
 						});
-				if (outcome === "not-sent") return Effect.void;
 				const statusTag: StatusClass =
 					outcome === "cancelled" ? "cancelled" : outcome === "no-response" ? "error" : statusClass(outcome);
 				const methodValue = methodTag(method);
@@ -110,9 +106,6 @@ export const observeAttempt =
 				);
 			}),
 		);
-
-/** The status of a response. */
-const readStatus = (response: HttpClientResponse.HttpClientResponse): AttemptStatus => response.status;
 
 /**
  * The status of the response a status-filtered client refused, else `"no-response"`: a body that failed to read is
@@ -132,7 +125,11 @@ const failureResponseStatus = (error: unknown): AttemptStatus =>
  */
 export const instrument = <E, R>(client: HttpClient.HttpClient.With<E, R>): HttpClient.HttpClient.With<E, R> =>
 	HttpClient.transform(client, (effect, request) =>
-		observeAttempt<HttpClientResponse.HttpClientResponse, E>(request.method, readStatus, failureResponseStatus)(effect),
+		observeAttempt<HttpClientResponse.HttpClientResponse, E>(
+			request.method,
+			(response) => response.status,
+			failureResponseStatus,
+		)(effect),
 	);
 
 /** Counts one retry of a request with `method`. */

@@ -406,6 +406,12 @@ export class GitHubUserAuth extends Context.Service<GitHubUserAuth, GitHubUserAu
 	 * (`HttpClient.filterStatusOk`) is tolerated: the refusal is read back as
 	 * the response it carried.
 	 *
+	 * Each request also produces core's HTTP client span, under the service's
+	 * own span; an application turns it off with core's
+	 * `HttpClient.TracerDisabledWhen`. With a client that does not follow
+	 * redirects itself, each redirect hop counts as an attempt in the HTTP
+	 * metrics.
+	 *
 	 * Bad wiring — an empty client id, a URL that does not parse or is not
 	 * `http(s)`, an api-version that is not `YYYY-MM-DD`, a timeout that is not
 	 * finite and positive — dies while the layer builds, with a defect naming

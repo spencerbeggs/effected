@@ -525,7 +525,6 @@ describe("ChangelogInfo on GitHub Enterprise Server", () => {
 							Layer.mergeAll(
 								GitHubClient.layerFromToken({
 									token: Redacted.make("ghs_test"),
-
 									retry: RetryPolicy.none,
 									baseUrl: "https://ghe.example/api/v3",
 								}).pipe(Layer.provide(fetchClient(script.fetch))),

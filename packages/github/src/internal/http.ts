@@ -103,8 +103,11 @@ export const failureReason = (cause: Cause.Cause<HttpClientError.HttpClientError
 /** The error `fetch` rejects with when its signal aborts. */
 const abortError = (): Error => new DOMException("This operation was aborted", "AbortError");
 
-/** Statuses whose `Response` must have a null body. */
-const NULL_BODY = new Set([101, 103, 204, 205, 304]);
+/**
+ * Statuses whose `Response` must have a null body. A 1xx never reaches here: `fetch` consumes informational
+ * responses, and a `Response` cannot carry one.
+ */
+const NULL_BODY = new Set([204, 205, 304]);
 
 /** A request body octokit hands `fetch`, as an Effect body with octokit's content type. */
 const toBody = (body: unknown, contentType: string | undefined): HttpBody.HttpBody => {
@@ -192,7 +195,9 @@ export interface ClientFetch {
  *   after an abort, and otherwise a {@link TransportFailure}, credential-free by construction.
  *
  * `redirect: "follow"` (octokit's default) follows redirects; `"manual"` answers the 3xx; `"error"` rejects a 3xx
- * with a `TypeError`, as `fetch` does. A `Request` object as `input`, or a body other than text or bytes, rejects
+ * with a `TypeError`, as `fetch` does. `"manual"` and `"error"` hold only over a client that does not follow
+ * redirects itself: a fetch-backed client has already resolved every 3xx before this sees it. Over such a client
+ * each hop this follows is a request of its own, counted as an attempt. A `Request` object as `input`, or a body other than text or bytes, rejects
  * with a `TypeError` before anything is sent: octokit passes neither.
  */
 export const fetchOver = (client: HttpClient.HttpClient): ((context: Context.Context<never>) => ClientFetch) => {

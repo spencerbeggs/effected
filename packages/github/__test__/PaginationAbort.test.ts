@@ -63,7 +63,6 @@ const interruptWhenHung = <A, E>(
 		Effect.provide(
 			GitHubClient.layerFromToken({
 				token: Redacted.make("ghs_secret"),
-
 				retry: RetryPolicy.none,
 			}).pipe(Layer.provide(fetchClient(script.fetch))),
 		),

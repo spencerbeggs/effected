@@ -14,7 +14,6 @@ import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
 const live = (script: ScriptedFetch, options: Partial<GitHubClientOptions> = {}): Layer.Layer<GitHubClient> =>
 	GitHubClient.layerFromToken({
 		token: Redacted.make("ghs_secret"),
-
 		retry: RetryPolicy.none,
 		...options,
 	}).pipe(Layer.provide(fetchClient(script.fetch)));

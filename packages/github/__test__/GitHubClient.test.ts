@@ -45,7 +45,6 @@ const withClient = <A, E>(
 		const script = scriptedFetch(replies);
 		const layer = GitHubClient.layerFromToken({
 			token: TOKEN,
-
 			retry: options.retry ?? "off",
 			...(options.apiVersion !== undefined ? { apiVersion: options.apiVersion } : {}),
 		}).pipe(Layer.provide(fetchClient(script.fetch)));
@@ -596,7 +595,6 @@ describe("GitHubClient.graphql variable confinement", () => {
 				Effect.flatMap(GitHubClient, (client) => client.graphql(ByOwner, { owner: "acme" })),
 				GitHubClient.layerFromToken({
 					token: TOKEN,
-
 					retry: "off",
 					baseUrl: "https://ghe.example/api/v3",
 				}).pipe(Layer.provide(fetchClient(script.fetch))),

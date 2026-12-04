@@ -508,6 +508,13 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 * on a status (`HttpClient.filterStatusOk`) is tolerated: the refusal is read
 	 * back as the response it carried, so classification is unchanged. Tracing
 	 * and timeouts on the client are the application's own.
+	 *
+	 * Each request also produces core's HTTP client span, under this client's
+	 * own span; an application turns it off with core's
+	 * `HttpClient.TracerDisabledWhen`. A fetch-backed client follows redirects
+	 * itself, so one request is one counted attempt; with a client that does not,
+	 * this client follows them, and each hop counts as an attempt in the HTTP
+	 * metrics.
 	 */
 	static readonly layerFromToken = (
 		options: GitHubClientOptions,
