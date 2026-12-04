@@ -369,11 +369,24 @@ const requireZero = (
 ): Effect.Effect<CommandOutput, CommandFailedError> =>
 	output.succeeded ? Effect.succeed(output) : Effect.fail(CommandFailedError.nonZero(command, output, options?.redact));
 
-/** Span attributes: what ran and how many arguments — never the arguments. */
-const annotate = (command: ChildProcess.Command): Effect.Effect<void> => {
-	const described = describeCommand(command);
-	return Effect.annotateCurrentSpan({ [Attr.command]: described.command, [Attr.argumentCount]: described.args.length });
+/**
+ * The command a span records: the program name, or a fixed `(shell)` for a shell string, whose command is the whole
+ * script (arguments, and any secret in them, included).
+ */
+const spanCommand = (command: ChildProcess.Command): string => {
+	if (ChildProcess.isStandardCommand(command)) {
+		const shell = command.options.shell;
+		return shell !== undefined && shell !== false ? "(shell)" : command.command;
+	}
+	return `${spanCommand(command.left)} | ${spanCommand(command.right)}`;
 };
+
+/** Span attributes: what ran and how many arguments — never the arguments. */
+const annotate = (command: ChildProcess.Command): Effect.Effect<void> =>
+	Effect.annotateCurrentSpan({
+		[Attr.command]: spanCommand(command),
+		[Attr.argumentCount]: describeCommand(command).args.length,
+	});
 
 /**
  * Structured running of core `ChildProcess.Command` values.
