@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
+import { SpanCapture } from "@effected/testing";
 import { DateTime, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import { Attr } from "../src/internal/telemetry.js";
 import type { NpmRegistryShape, RegistryTarget } from "../src/NpmRegistry.js";
 import { NpmRegistry, PublishedVersion, RegistryReadError } from "../src/NpmRegistry.js";
 import type { RegistryCredential } from "../src/RegistryCredential.js";
@@ -80,6 +82,23 @@ describe("NpmRegistry.version", () => {
 			assert.strictEqual(found.value.version, "1.1.0");
 			assert.strictEqual(found.value.integrity, "sha512-abc123==");
 			assert.strictEqual(found.value.tarball, versionManifest.dist.tarball);
+		}),
+	);
+
+	it.effect("annotates the span with the package, version and registry under registry keys", () =>
+		Effect.gen(function* () {
+			const client = stub(() => ({ status: 200, body: versionManifest }));
+			const { spans } = yield* SpanCapture.run(
+				run(
+					Effect.flatMap(registry, (r) => r.version("pkg", "1.1.0")),
+					client,
+				),
+			);
+			const span = spans.find((s) => s.name === "effected.npm.NpmRegistry.version");
+			assert.strictEqual(span?.attributes.get(Attr.packageName), "pkg");
+			assert.strictEqual(span?.attributes.get(Attr.packageVersion), "1.1.0");
+			assert.strictEqual(span?.attributes.get(Attr.registry), "https://registry.npmjs.org");
+			assert.isFalse(span?.attributes.has("package"), "the old bare key is gone");
 		}),
 	);
 

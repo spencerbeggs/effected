@@ -2,7 +2,9 @@ import { assert, describe, it } from "@effect/vitest";
 import { LocalExec } from "@effected/commands";
 import type { MemoryFileSystemFaults, MemoryFileSystemHandle, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
+import { SpanCapture } from "@effected/testing";
 import { Effect, Exit, Layer, PlatformError, Redacted, Result } from "effect";
+import { Attr } from "../src/internal/telemetry.js";
 import { NpmExecutor } from "../src/NpmExecutor.js";
 import { PackagePublish, PackedTarball } from "../src/PackagePublish.js";
 import { PublishError } from "../src/PublishError.js";
@@ -887,6 +889,34 @@ describe("PackagePublish.setupAuth with a workload credential", () => {
 			yield* run(h);
 			assert.strictEqual(npmrcOf(h), `${TOKEN_KEY}=pnpr_workload_hdr.payload.sig\n`);
 			assert.lengthOf(h.spawner.spawns, 0);
+		}),
+	);
+
+	it.effect("annotates the span with the credential kind and audience, and the npmrc path as given", () =>
+		Effect.gen(function* () {
+			const h = harness();
+			const { spans } = yield* SpanCapture.run(run(h));
+			const span = spans.find((s) => s.name === "effected.npm.PackagePublish.setupAuth");
+			assert.strictEqual(span?.attributes.get(Attr.credentialKind), "workload");
+			assert.strictEqual(span?.attributes.get(Attr.audience), "https://registry.savvyweb.systems");
+			assert.strictEqual(span?.attributes.get(Attr.npmrcPath), NPMRC);
+			assert.isFalse(span?.attributes.has("credential"), "the old bare key is gone");
+		}),
+	);
+
+	it.effect("annotates no audience for a token credential", () =>
+		Effect.gen(function* () {
+			const h = harness();
+			const { spans } = yield* SpanCapture.run(
+				h.run(
+					Effect.flatMap(publisher, (p) =>
+						p.setupAuth({ registry: HOST, credential: TOKEN_CREDENTIAL, npmrcPath: NPMRC }),
+					),
+				),
+			);
+			const span = spans.find((s) => s.name === "effected.npm.PackagePublish.setupAuth");
+			assert.strictEqual(span?.attributes.get(Attr.credentialKind), "token");
+			assert.isFalse(span?.attributes.has(Attr.audience));
 		}),
 	);
 
