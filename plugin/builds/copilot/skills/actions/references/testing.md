@@ -75,9 +75,10 @@ Absence means unwired; a recorded error means *this route fails, and here is why
   handful of services are recorded exceptions on top of those — the kinds, the
   derivability boundary, and the per-service table are in
   [`references/doubles-catalog.md`](testing/doubles-catalog.md).
-- **Never stub `GitHubClient` in `@effected/github`'s own tests.** Replace
-  octokit's `fetch` option instead, so route interpolation, retry,
-  classification and pagination all execute for real.
+- **Never stub `GitHubClient` in `@effected/github`'s own tests.** Provide
+  the application's `HttpClient` as `FetchHttpClient.layer` over a scripted
+  `fetch` instead, so route interpolation, retry, classification and
+  pagination all execute for real.
 - **Round-trip a file-backed service's claims through the real layer, not
   only through an in-memory double.** An in-memory double is strictly more
   permissive than the runner — it will happily store what a real

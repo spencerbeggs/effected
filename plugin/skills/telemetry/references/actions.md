@@ -44,7 +44,8 @@ The workflow turns export on through the step's environment:
 With no endpoint, `Otlp.layerFromConfig` installs no exporter and the action makes no call to a collector.
 
 A vendor collector's key goes in the `OTEL_HEADERS` secret as `name=value` pairs separated by commas, such as
-`x-api-key=…`. Never put it in the action's code or in a workflow file.
+`x-api-key=…`. Core percent-decodes each value and trims nothing. Write a comma in a value as `%2C` and a `%` as `%25`.
+Put no space after a separating comma. Never put it in the action's code or in a workflow file.
 
 ## What `Action.run` does with the layer
 
@@ -56,8 +57,9 @@ A vendor collector's key goes in the `OTEL_HEADERS` secret as `name=value` pairs
   exit code. It is released before the returned promise resolves, and its finalizers receive the run's exit.
 - **A release that fails does not fail the run.** The step prints one `::warning::` line,
   `Releasing the run layer failed: …`, and the exit code stays what the program made it.
-- **An unreachable collector does not fail the run.** The log shows one `::warning::Disabling exporter for 60 seconds`
-  annotation. The exit code stays the program's. At the end, the final flush can hold the step for up to its
+- **An unreachable collector does not fail the run.** Each signal's exporter that fails shows a
+  `::warning::Disabling exporter for 60 seconds` annotation. It shows another each time it fails again after those 60
+  seconds. The exit code stays the program's. At the end, the final flush can hold the step for up to its
   `shutdownTimeout`, 3 seconds by default.
 - **A logger the layer adds must merge with the action's.** The workflow-command logger renders `::debug::` and
   `::warning::` lines. Core's OTLP logger merges by default. A logger that replaces it loses that rendering.

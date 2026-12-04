@@ -42,7 +42,9 @@ Each carrier that starts a process takes your telemetry layer in one place:
   `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER` or `OTEL_LOGS_EXPORTER` set to `otlp`. The exporter variables have no
   default, so an endpoint alone exports nothing, and the layer reports no error.
 - **Put a vendor collector's key in `OTEL_EXPORTER_OTLP_HEADERS`, never in code.** `Otlp.layerFromConfig` reads it,
-  and the per-signal `OTEL_EXPORTER_OTLP_TRACES_HEADERS` form, as `name=value` pairs separated by commas.
+  and the per-signal `OTEL_EXPORTER_OTLP_TRACES_HEADERS` form, as `name=value` pairs separated by commas. Core percent-decodes
+  each value and trims nothing. Write a comma in a value as `%2C` and a `%` as `%25`. Put no space after a separating
+  comma.
 - **Wire an MCP server's telemetry through `McpTelemetry.make`.** Stdout is the JSON-RPC wire. The helper keeps the
   exporter's own logs on stderr, and it gives the crash guard a flush of the same exporter.
 - **Pass `resource.serviceName` in code.** With neither it nor `OTEL_SERVICE_NAME` set, building the exporter dies.

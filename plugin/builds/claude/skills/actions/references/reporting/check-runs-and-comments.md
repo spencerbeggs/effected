@@ -261,7 +261,7 @@ truncation in this package.
 ### `upsert`'s exact flow
 
 ```ts
-upsert: Effect.fn("PullRequestComment.upsert")(function* (issueNumber, marker, body) {
+upsert: Effect.fn("effected.github.PullRequestComment.upsert")(function* (issueNumber, marker, body) {
   const { owner, repo } = yield* Repo;
   const marked = `${body}\n\n${marker.html}`;
   const existing = yield* find(issueNumber, marker);

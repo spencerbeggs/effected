@@ -176,7 +176,15 @@ same ref, so a spy on the real `console.log` captures **nothing** and a
 `Console.*` audit misses `Effect.log*`. **A test whose only assertions are
 negative is the vacuous-pass shape**. Add a positive sibling. Before you assert
 on output, load [test-console.md](./references/test-console.md) for the immune
-emit paths.
+emit paths, a `ManagedRuntime` among them.
+
+## Testing metrics
+
+- Give each test its own registry: `Effect.provideService(program, Metric.MetricRegistry, new Map())`.
+  Everything that provides none shares the default registry. Counts leak between tests through it.
+- Read values with `Metric.snapshot` inside that same provide. Match an entry by its `id`.
+- Attribute values are strings: assert `"true"`, not `true`. The effect skill's
+  [observability page](../effect/references/observability.md#metrics) has the rest.
 
 ## A test that cannot fail is worse than no test — mutate the edges
 

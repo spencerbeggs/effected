@@ -61,8 +61,8 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 OTEL_TRACES_EXPORTER=otlp myto
   its `shutdownTimeout`, 3 seconds by default.
 - **A failure while releasing it changes nothing.** `main` logs it at `Debug` and keeps the run's output and exit code.
 - **The layer sits inside the CLI's logger.** Core's OTLP logger merges with it by default, so a run logs to both.
-- **An unreachable collector does not fail the run.** The exporter writes one line to stderr,
-  `Disabling exporter for 60 seconds`. The exit code stays the program's. At exit, the final flush can hold the
+- **An unreachable collector does not fail the run.** Each signal's exporter that fails writes a line to stderr,
+  `Disabling exporter for 60 seconds`. It writes another each time it fails again after those 60 seconds. The exit code stays the program's. At exit, the final flush can hold the
   process for up to its `shutdownTimeout`, 3 seconds by default.
 
 ## The trace level

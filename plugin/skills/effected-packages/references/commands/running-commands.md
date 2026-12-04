@@ -32,6 +32,10 @@ zero `@effected/*` edges, zero `node:` imports.
   `jsonLine`, a typed error for `text`/`lines`/`json`.** The split mirrors
   core's own contract and is deliberate — do not "fix" either half to
   match the other.
+- **A process a signal ended has no exit code.** On core's spawned handle,
+  `exitCode` fails with a `PlatformError` when a signal ended the process.
+  `exitStatus` succeeds with `{ _tag: "Signaled", signal }` instead. Read it
+  to learn which signal.
 - **A JSON protocol payload from a child goes through `Run.jsonLine`, never
   a hand-rolled last-line parse.** It scans stdout lines from the **end**
   and takes the first that both JSON-parses and schema-decodes, so a

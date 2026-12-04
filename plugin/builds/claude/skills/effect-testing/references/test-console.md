@@ -26,3 +26,10 @@ asserts against a growing buffer →
 `traceLines` — returning that method's captured parameters in call order,
 unformatted, so assert on the level you mean rather than filtering a combined
 capture.
+
+**A `ManagedRuntime` escapes `TestConsole`.** `runtime.runPromise(effect)` starts
+a new root fiber. Its context is the runtime's own layer, never the test's
+(`ManagedRuntime.ts`, `runPromise`). Code run that way, such as a guard or a
+helper that owns a runtime, writes to the real console. `TestConsole.logLines`
+stays empty while that output happens. Assert on it with a spy on the real
+`console` method, restored in a finalizer.

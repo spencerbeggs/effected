@@ -6,8 +6,8 @@
 `ProcessId`, and that's deliberate:
 
 ```ts
-static readonly reap = Effect.fn("DetachedProcess.reap")(function* (pid: number, signal: NodeJS.Signals = "SIGTERM") {
-  yield* Effect.annotateCurrentSpan({ pid });
+static readonly reap = Effect.fn("effected.github_actions.DetachedProcess.reap")(function* (pid: number, signal: NodeJS.Signals = "SIGTERM") {
+  yield* Effect.annotateCurrentSpan({ [Attr.processId]: pid });
   if (!Number.isInteger(pid) || pid <= 0) {
     return yield* Effect.fail(new InvalidPidError({ pid }));
   }

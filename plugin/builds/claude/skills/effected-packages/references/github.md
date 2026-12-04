@@ -27,7 +27,7 @@ import type { RepositoryPatch, RestParams } from "@effected/github";
 
 Single entrypoint; no subpaths. Nothing here needs a platform package —
 authentication is a `Redacted<string>` token or App credentials, and the
-transport is `fetch`.
+transport is the application's `HttpClient` (`FetchHttpClient.layer` at the edge).
 
 ## Feature surface
 
@@ -77,10 +77,9 @@ tempted to reach for `as`.
   body field named `url` (a webhook config) goes inside `data`. The client
   doubles (`makeTest`, `layerTest`, `layerFixture`) refuse the same calls with
   the same error, held to github.com's API host. **Interrupting any call
-  (`request`, `paginate`, `paginateStream`, `graphql`) aborts its fetch, body
-  read included, and is not retried, so `Effect.timeout` around a call is
-  safe**; a `fetch` option that ignores its signal frees the caller while the
-  request runs on. `RestData<R>`,
+  (`request`, `paginate`, `paginateStream`, `graphql`) interrupts its request on
+  the application's `HttpClient`, body read included, and is not retried, so
+  `Effect.timeout` around a call is safe**. `RestData<R>`,
   `RestResponse<R>`, `RestRoute`, `RestPaginatingRoute` and `RestItem<R>` are the
   rest of the type vocabulary.
 - **A route outside the generated map goes through `requestDecoded(route,
@@ -146,9 +145,10 @@ tempted to reach for `as`.
   is `{ appId, privateKey: Redacted } & { installationId?, owner? }`;
   `InstallationToken` carries `permissions`, `isExpired(nowMillis, skew?)` and
   `botIdentity()`. `GitHubApp.layer` / `layerWith` and the App client layers
-  below require core's `Signature` in `R`: provide
-  `Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))`
-  from `effect/crypto` once at the edge (the methods themselves need nothing).
+  below require core's `Signature` and the application's `HttpClient` in `R`:
+  provide `Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))`
+  from `effect/crypto` and `FetchHttpClient.layer` once at the edge (the
+  methods themselves need nothing).
   Three client layers:
   - **`GitHubApp.clientLayer(request, options?)`** — authenticated as an
     installation; mints on build, re-mints a minute before expiry, revokes on

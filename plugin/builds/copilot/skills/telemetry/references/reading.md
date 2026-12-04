@@ -49,8 +49,9 @@ Sample at the collector, or with `Otlp.layerFromConfig`'s sampler variables. Nev
 ## HTTP client spans
 
 The packages that send HTTP through your `HttpClient` (`@effected/github`, `@effected/npm`, `@effected/s3`,
-`@effected/runtimes` and `@effected/jwt`) also produce core's own HTTP client span, under the kit's span. Turn those
-off with core's `HttpClient.TracerDisabledWhen`, a predicate over the request:
+`@effected/runtimes` and `@effected/jwt`) also produce core's own HTTP client span, under the kit's span. Core's
+`HttpClient.SpanNameGenerator` names it. By default the name is the request method alone, such as `GET`. Turn those
+spans off with core's `HttpClient.TracerDisabledWhen`, a predicate over the request:
 
 ```ts
 import { Layer } from "effect"
@@ -66,6 +67,9 @@ and S3 clients send none. Core's `HttpClient.TracerPropagationEnabled` turns it 
 layer to send none to any host:
 
 ```ts
+import { Layer } from "effect"
+import { HttpClient } from "effect/http"
+
 const NoPropagation = Layer.succeed(HttpClient.TracerPropagationEnabled, false)
 ```
 

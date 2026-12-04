@@ -54,7 +54,7 @@ before the runner does. `NodeServices` carries
 `NodeCrypto.layerSecureRandom` and `NodeCrypto.layerSignature` for
 `Digest.Digest`, `Mac.Mac`, `SecureRandom.SecureRandom` and
 `Signature.Signature` (all from `effect/crypto`; `GitHubApp.layer` needs the
-last) — so every member resolves
+last, and the `HttpClient` the runtime also provides) — so every member resolves
 for free inside `ActionServices`, with no separate
 `@effect/platform-node` mention at the call site.
 
