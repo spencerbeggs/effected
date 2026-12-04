@@ -1,4 +1,6 @@
 import { Cause, Clock, Effect, Exit, Metric, Option } from "effect";
+import type { HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientError } from "effect/http";
 
 /**
  * Metric instruments this package emits, and the tag keys and values each takes.
@@ -108,6 +110,25 @@ export const observeAttempt =
 				);
 			}),
 		);
+
+/** The status of a response. */
+const readStatus = (response: HttpClientResponse.HttpClientResponse): AttemptStatus => response.status;
+
+/** The status of the response a client failure carries, as from a status-filtered client, else `"no-response"`. */
+const failureResponseStatus = (error: unknown): AttemptStatus =>
+	HttpClientError.isHttpClientError(error) && error.response !== undefined ? error.response.status : "no-response";
+
+/**
+ * A client that counts and times every request attempt it sends.
+ *
+ * @remarks
+ * The package's one HTTP choke point: octokit's requests (through the adapted `fetch`) and the OAuth user flow both
+ * send through a client this wraps.
+ */
+export const instrument = <E, R>(client: HttpClient.HttpClient.With<E, R>): HttpClient.HttpClient.With<E, R> =>
+	HttpClient.transform(client, (effect, request) =>
+		observeAttempt<HttpClientResponse.HttpClientResponse, E>(request.method, readStatus, failureResponseStatus)(effect),
+	);
 
 /** Counts one retry of a request with `method`. */
 export const recordRetry = (method: string): Effect.Effect<void> =>

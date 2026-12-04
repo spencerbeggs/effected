@@ -213,11 +213,12 @@ describe("bundle reachability", () => {
 		// A Worker that only signs users in imports this module; it must link
 		// neither the REST transport nor the App signer. The client module
 		// reaching octokit is the control: it proves the walker sees that edge,
-		// so its absence here is not a broken walker.
+		// so its absence here is not a broken walker. `effect/http` is core's
+		// `HttpClient`, the application's transport, which the flow requires.
 		assert.isTrue(reachableBareImports("GitHubClient.ts").has("@octokit/core"), "control: the client reaches octokit");
 		assert.deepStrictEqual(
 			[...reachableBareImports("GitHubUserAuth.ts")].sort(),
-			["@effected/crypto", "effect", "effect/encoding"],
+			["@effected/crypto", "effect", "effect/encoding", "effect/http"],
 			"GitHubUserAuth.ts",
 		);
 	});
