@@ -17,8 +17,8 @@ import { JwtError } from "../JwtError.js";
 /** Duration histogram boundaries, in seconds. */
 const DURATION_BOUNDARIES = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60];
 
-/** The tag keys of the HTTP instruments. */
-const Tag = { method: "http.request.method", statusClass: "status_class" } as const;
+/** The tag keys of the HTTP and verification instruments. */
+const Tag = { method: "http.request.method", statusClass: "status_class", outcome: "outcome" } as const;
 
 /** One completed request attempt, by method and status class. */
 export const httpRequests = Metric.counter("effected.jwt.http.requests", {
@@ -116,9 +116,6 @@ export const instrument = <E, R>(client: HttpClient.HttpClient.With<E, R>): Http
 		observeAttempt<HttpClientResponse.HttpClientResponse, E>(request.method, readStatus, failureResponseStatus)(effect),
 	);
 
-/** The tag key of the verification instrument. */
-const OUTCOME = "outcome";
-
 /** One verification that reached an answer, by outcome. */
 export const verifyOutcomes = Metric.counter("effected.jwt.verify.outcomes", {
 	description: "JWS and JWT verifications, by outcome",
@@ -134,7 +131,8 @@ export type VerifyOutcome =
 	| "valid"
 	| "malformed"
 	| "unsupported_algorithm"
-	| "invalid_signature"
+	| "bad_signature"
+	| "unknown_key"
 	| "key_unavailable"
 	| "expired"
 	| "not_yet_valid"
@@ -149,8 +147,8 @@ const OUTCOMES: Readonly<Record<JwtErrorReason, VerifyOutcome>> = {
 	malformed: "malformed",
 	unsupportedAlgorithm: "unsupported_algorithm",
 	algorithmMismatch: "unsupported_algorithm",
-	badSignature: "invalid_signature",
-	unknownKid: "key_unavailable",
+	badSignature: "bad_signature",
+	unknownKid: "unknown_key",
 	key: "key_unavailable",
 	jwksFetch: "key_unavailable",
 	expired: "expired",
@@ -178,5 +176,5 @@ export const observeVerification = <A, E, R>(self: Effect.Effect<A, E, R>): Effe
 				});
 		return Option.isNone(outcome)
 			? Effect.void
-			: Metric.update(Metric.withAttributes(verifyOutcomes, { [OUTCOME]: outcome.value }), 1);
+			: Metric.update(Metric.withAttributes(verifyOutcomes, { [Tag.outcome]: outcome.value }), 1);
 	});

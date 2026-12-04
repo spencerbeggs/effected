@@ -35,6 +35,7 @@
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
+		"@effected/testing": "workspace:*",
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"stripe": "^23.0.0",

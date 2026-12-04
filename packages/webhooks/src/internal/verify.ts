@@ -115,8 +115,9 @@ export const checkFresh = (
 	});
 
 /**
- * Annotate the current span with the preset and the outcome: `verified`, or the failure reason. Applied as an
- * `Effect.fn` pipeable, so it runs inside the preset's span. Never annotates the secret, a signature or the body.
+ * Annotate the current span with the preset and the outcome: `valid`, or the failure reason, the values the
+ * verification metric counts under. Applied as an `Effect.fn` pipeable, so it runs inside the preset's span. Never
+ * annotates the secret, a signature or the body.
  *
  * @internal
  */
@@ -125,7 +126,7 @@ export const annotateOutcome =
 	<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
 		Effect.annotateCurrentSpan(Attr.preset, preset).pipe(
 			Effect.andThen(self),
-			Effect.tap(() => Effect.annotateCurrentSpan(Attr.outcome, "verified")),
+			Effect.tap(() => Effect.annotateCurrentSpan(Attr.outcome, "valid")),
 			Effect.tapError((error) =>
 				error instanceof WebhookVerificationError
 					? Effect.annotateCurrentSpan(Attr.outcome, error.reason)

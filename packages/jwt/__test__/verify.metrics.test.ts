@@ -88,7 +88,7 @@ layer(CryptoLive, { buildPerTest: true })("JWS and JWT verification metrics", (i
 		),
 	);
 
-	it.effect("counts a tampered payload as invalid_signature and a non-token as malformed", () =>
+	it.effect("counts a tampered payload as bad_signature and a non-token as malformed", () =>
 		isolated(
 			Effect.gen(function* () {
 				const pair = yield* setup;
@@ -96,7 +96,7 @@ layer(CryptoLive, { buildPerTest: true })("JWS and JWT verification metrics", (i
 				const swapped = `${h}.${segment({ sub: "mallory" })}.${s}`;
 				assert.strictEqual((yield* Effect.flip(Jws.verify(swapped, pair.verification))).reason, "badSignature");
 				assert.strictEqual((yield* Effect.flip(Jws.verify("not-a-token", pair.verification))).reason, "malformed");
-				assert.deepStrictEqual(yield* outcomes, [counted("invalid_signature", 1), counted("malformed", 1)]);
+				assert.deepStrictEqual(yield* outcomes, [counted("bad_signature", 1), counted("malformed", 1)]);
 			}),
 		),
 	);
@@ -120,6 +120,18 @@ layer(CryptoLive, { buildPerTest: true })("JWS and JWT verification metrics", (i
 				const error = yield* Effect.flip(Jws.verify(token, () => JwtError.of("jwksFetch", "the key set is down")));
 				assert.strictEqual(error.reason, "jwksFetch");
 				assert.deepStrictEqual(yield* outcomes, [counted("key_unavailable", 1)]);
+			}),
+		),
+	);
+
+	it.effect("counts a key id the key set does not carry as unknown_key, apart from key_unavailable", () =>
+		isolated(
+			Effect.gen(function* () {
+				const pair = yield* setup;
+				const token = yield* Jws.sign({ sub: "a" }, pair.signing);
+				const error = yield* Effect.flip(Jws.verify(token, () => JwtError.of("unknownKid", "no such key")));
+				assert.strictEqual(error.reason, "unknownKid");
+				assert.deepStrictEqual(yield* outcomes, [counted("unknown_key", 1)]);
 			}),
 		),
 	);

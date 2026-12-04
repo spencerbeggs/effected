@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/jwt/effected.toml
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-04T22:52:08Z
 x-okfit-integrity:
   generated:
-    body: 9a2626a5c35b459c
+    body: 52e2797fe0ec2448
 ---
 
 # `@effected/jwt`
@@ -93,8 +93,9 @@ JWKS and discovery requests count in `effected.jwt.http.requests` and
 `effected.jwt.http.duration`, and every JWS or JWT verification that reaches
 an answer counts in `effected.jwt.verify.outcomes`, tagged by a closed
 `outcome` (`valid`, `malformed`, `unsupported_algorithm`,
-`invalid_signature`, `key_unavailable`, `expired`, `not_yet_valid`,
-`invalid_claims`, `other`). The rules are the
+`bad_signature`, `unknown_key`, `key_unavailable`, `expired`,
+`not_yet_valid`, `invalid_claims`, `other`), the signature word shared with
+`webhooks`. The rules are the
 [observability standards](../conventions/observability-standards.md).
 
 ## The testing entrypoint
