@@ -51,6 +51,8 @@
 		"scratchpad:check": "pnpm --filter scratchpad check",
 		"scratchpad:probe": "pnpm --filter scratchpad probe",
 		"scratchpad:reset": "pnpm --filter scratchpad reset",
+		"spans:check": "tsx lib/scripts/span-index.ts check",
+		"spans:generate": "tsx lib/scripts/span-index.ts generate",
 		"test": "vitest run --passWithNoTests",
 		"test:bats": "bash lib/scripts/test-bats.sh",
 		"test:coverage": "vitest run --coverage",
