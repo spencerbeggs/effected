@@ -96,8 +96,10 @@ tempted to reach for `as`.
 - **`GitHubClient`** — `Context.Service` with `request`, `requestDecoded`,
   `paginate` (array), `paginateStream` (`Stream`), `graphql`, and
   `rateLimit: Effect<Option<RateLimitSnapshot>>`. Layers:
-  `layerFromToken({ token: Redacted, retry?, baseUrl?, userAgent?, fetch?, apiVersion? })`
-  — every request pins `x-github-api-version` (`apiVersion`, default
+  `layerFromToken({ token: Redacted, retry?, baseUrl?, userAgent?, apiVersion? })`
+  — every layer requires the application's `HttpClient.HttpClient` in `R`
+  (`FetchHttpClient.layer` at the edge; `ActionRuntime.layer` already provides
+  one): a plain client, with no base URL, credential or retry of its own. Every request pins `x-github-api-version` (`apiVersion`, default
   `"2026-03-10"`, must be `YYYY-MM-DD`; a per-call header wins; read back as
   `client.apiVersion`). **A GitHub Enterprise Server older than the default
   must set `apiVersion`.** The route types describe GitHub's oldest
@@ -206,9 +208,11 @@ tempted to reach for `as`.
   as a user. `Context.Service` with `exchange({ code, codeVerifier?, redirectUri? })`
   → `GitHubUserTokens`, `refresh({ refreshToken })` → `ExpiringUserTokens` and
   `revokeGrant({ accessToken })` → `void`, each failing `GitHubUserAuthError`. It
-  speaks to `fetch` directly, never through `GitHubClient`, so a Worker that only
-  signs users in links neither octokit nor the JWT signer.
-  `GitHubUserAuth.layer({ clientId, clientSecret, fetch?, tokenUrl?, apiUrl?,
+  sends through the application's `HttpClient` (required in `R`), never through
+  `GitHubClient`, so a Worker that only signs users in links neither octokit nor
+  the JWT signer. A network failure is `GitHubUserAuthTemporary` whose `cause` is a
+  credential-free `TransportFailure` (a fixed message and a reason tag).
+  `GitHubUserAuth.layer({ clientId, clientSecret, tokenUrl?, apiUrl?,
   apiVersion?, userAgent?, timeout? })` takes the secret as `Redacted` (`timeout`
   defaults to ten seconds; the URLs are for GitHub Enterprise Server); doubles are
   `makeTest` and `layerTest`. `GitHubUserTokens` is the union of

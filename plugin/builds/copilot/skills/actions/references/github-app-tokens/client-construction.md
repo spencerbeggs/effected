@@ -8,11 +8,14 @@ Load when: choosing between the five `GitHubClient` constructors, wiring
 
 | Constructor | Module | Needs | Error |
 | --- | --- | --- | --- |
-| `GitHubClient.layerFromToken({ token, ... })` | `GitHubClient` | a `Redacted<string>` you already hold | none |
-| `GitHubClient.layerFromConfig({ name?, ... })` | `GitHubClient` | `Config.Redacted("GITHUB_TOKEN")` via the ambient `ConfigProvider` | `ConfigError` |
-| `GitHubApp.clientLayer(request, options?)` | `GitHubApp` | an app id, a PEM private key, an installation | `GitHubAppError` |
-| `GitHubApp.appClientLayer(credentials, options?)` | `GitHubApp` | an app id and a PEM private key; speaks as the app (App JWT), so only `/app`, `/app/*` and the `…/installation` lookups | `GitHubAppError` |
-| `GitHubApp.cachedClientLayer(request, options?)` | `GitHubApp` | the above plus `installationId`, with `GitHubApp` and an `InstallationTokenStore` in `R`; reuses a stored token, never revokes | `GitHubAppError` |
+| `GitHubClient.layerFromToken({ token, ... })` | `GitHubClient` | a `Redacted<string>` you already hold; `HttpClient` in `R` | none |
+| `GitHubClient.layerFromConfig({ name?, ... })` | `GitHubClient` | `Config.Redacted("GITHUB_TOKEN")` via the ambient `ConfigProvider`; `HttpClient` in `R` | `ConfigError` |
+| `GitHubApp.clientLayer(request, options?)` | `GitHubApp` | an app id, a PEM private key, an installation; `Signature` and `HttpClient` in `R` | `GitHubAppError` |
+| `GitHubApp.appClientLayer(credentials, options?)` | `GitHubApp` | an app id and a PEM private key; speaks as the app (App JWT), so only `/app`, `/app/*` and the `…/installation` lookups; `Signature` and `HttpClient` in `R` | `GitHubAppError` |
+| `GitHubApp.cachedClientLayer(request, options?)` | `GitHubApp` | the above plus `installationId`, with `GitHubApp`, an `InstallationTokenStore` and `HttpClient` in `R`; reuses a stored token, never revokes | `GitHubAppError` |
+
+`HttpClient` is core's `HttpClient.HttpClient`: `FetchHttpClient.layer` at the
+edge, which `ActionRuntime.layer` already provides inside an action.
 
 `layerFromConfig` reads a token through the ambient `ConfigProvider` rather
 than `process.env.GITHUB_TOKEN` directly, so a missing token fails as an
