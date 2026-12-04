@@ -37,10 +37,10 @@ those never ran or cannot fail. The blind spot reads as signal.
 
 Span names:
 
-- **Name a span in your own code `Module.operation`**, such as `User.sync`, in an application or a library.
-- **The kit's own spans carry the `effected.` prefix:** `effected.<pkg>.<Module>.<operation>`, such as
+- **A package in the `@effected` kit names its spans `effected.<pkg>.<Module>.<operation>`**, such as
   `effected.yaml.Yaml.parse`. `<pkg>` is the package directory, with each hyphen written as an underscore.
-- **Never put the `effected.` prefix on your own spans.** The prefix marks the kit boundary in a trace.
+- **Any other code, application or library, names its spans `Module.operation`**, such as `User.sync`, and never
+  takes the `effected.` prefix. The prefix marks the kit boundary in a trace.
 
 `Effect.fn`, `Effect.fnUntraced`, `Effect.withSpan`, `Effect.withSpanScoped`,
 `Effect.withParentSpan`, `Effect.annotateCurrentSpan`, `Effect.withLogSpan` — all
@@ -207,8 +207,10 @@ the SDK itself.
 - **Core's `HttpClient` sends `b3` and `traceparent` on every request**: turn
   `HttpClient.TracerPropagationEnabled` off for a client that talks to a third
   party.
-- **Never flush or shut down an exporter from business code**; the layers own
-  batching and shutdown.
+- **Never flush or shut down an exporter from business code.** The layers own
+  batching and shutdown. A carrier's crash hook is not business code: an MCP
+  server's guard flushes before it exits, as
+  [the telemetry skill's MCP page](../../telemetry/references/mcp.md) shows.
 
 Before you wire telemetry into an app, export from an HTTP client or server that
 carries secrets in URLs, or continue an inbound trace, load

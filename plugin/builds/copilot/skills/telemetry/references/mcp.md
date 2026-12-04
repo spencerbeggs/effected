@@ -1,12 +1,19 @@
 # Telemetry in an MCP server
 
 `@effected/mcp-kit` has no telemetry option. Your telemetry layer goes into the server's own layer, beneath
-`McpStdio.layer`, so every handler fiber sees the tracer. How the process ends decides who flushes it:
+`McpStdio.layer`, so every handler fiber sees the tracer.
+
+**Stdout is the JSON-RPC wire.** A shared telemetry layer is built outside the server's launch. Built by hand there,
+the exporter's own log lines land on stdout, and the client reads a malformed frame. `McpTelemetry.make` provides
+`References.LogToStderr` to the layer's build, to the flush and to the release, so a layer you pass it cannot do that.
+
+How the process ends decides who flushes the exporter:
 
 | The process ends by | What flushes the exporter |
 | :-- | :-- |
 | stdin closing, SIGINT or SIGTERM | The server's scope closes and finalizes the telemetry layer, which drains the exporter |
-| A guard exit under `McpGuard.run`: an uncaught exception or unhandled rejection the policy exits on, or a startup failure | Nothing, unless you pass `beforeExit`: a guard exit skips every finalizer |
+| A guard exit under `McpGuard.run`: an uncaught exception or unhandled rejection the policy exits on, or a startup failure after `load` has returned | Nothing, unless you pass `beforeExit`: a guard exit skips every finalizer |
+| A `load` that rejects | Nothing: the guard registers `beforeExit` only after `load` returns |
 
 `McpTelemetry.make` covers both rows with one build of your telemetry layer. Hand it the layer and a `flush` effect
 you write with your exporter's flusher. It returns two things:
@@ -21,10 +28,13 @@ you write with your exporter's flusher. It returns two things:
 ```ts
 import { McpStdio, McpTelemetry, McpToolkit } from "@effected/mcp-kit"
 import * as NodeStdio from "@effect/platform-node/NodeStdio"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Schema, Tracer } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
 import { Otlp, OtlpExporter, OtlpSerialization } from "effect/observability"
+
+// Your server's own version, from your build.
+const VERSION = "1.0.0"
 
 const Echo = Tool.make("echo", {
   description: "Echo the text back.",
@@ -39,9 +49,13 @@ const MyHandlers = MyTools.toLayer({
 })
 const ToolsLayer = McpToolkit.layer(MyTools).pipe(Layer.provide(MyHandlers))
 
-const Telemetry = Otlp.layerFromConfig({
-  resource: { serviceName: "my-server", serviceVersion: "1.0.0" },
-}).pipe(Layer.provide(OtlpSerialization.layerJson), Layer.provide(FetchHttpClient.layer))
+const Telemetry = Layer.mergeAll(
+  Otlp.layerFromConfig({
+    resource: { serviceName: "my-server", serviceVersion: VERSION },
+  }).pipe(Layer.provide(OtlpSerialization.layerJson), Layer.provide(FetchHttpClient.layer)),
+  // The trace level rides in the same layer, so the server's handlers see it.
+  Layer.succeed(Tracer.MinimumTraceLevel, "Info"),
+)
 
 // One build of the exporter, shared by the server and the guard's flush.
 export const telemetry = McpTelemetry.make({
@@ -49,7 +63,7 @@ export const telemetry = McpTelemetry.make({
   flush: OtlpExporter.Flusher.use((flusher) => flusher.flush),
 })
 
-const ServerLayer = McpStdio.layer({ name: "my-server", version: "1.0.0", registrations: ToolsLayer })
+const ServerLayer = McpStdio.layer({ name: "my-server", version: VERSION, registrations: ToolsLayer })
 
 export const Main = ServerLayer.pipe(Layer.provide(NodeStdio.layer), Layer.provide(telemetry.layer))
 ```
@@ -77,20 +91,26 @@ await McpGuard.run({
 A server launched without the guard, with `NodeRuntime.runMain(McpStdio.launch(Main), { teardown: McpStdio.teardown })`,
 needs no `beforeExit`. There, `Layer.provide(Telemetry)` in place of `telemetry.layer` is enough.
 
+## The trace level
+
+Put `Tracer.MinimumTraceLevel` in the layer you hand `McpTelemetry.make`, as the example does with `Info`. The helper's
+`layer` provides everything the telemetry layer built, so the level reaches every handler. Leave it out to keep core's
+`All`, which exports the kit's `Debug` detail spans too.
+
 ## Why one build, and why the helper
 
-The guard needs a plain function, because the Effect runtime may be what crashed, while a telemetry layer exposes its
-flush only inside the context it was built in. Never build `Telemetry` twice, once in `Main` and once for the flush.
+The guard needs a plain function, because the Effect runtime may be what crashed. A telemetry layer exposes its flush
+only inside the context it was built in. Never build `Telemetry` twice, once in `Main` and once for the flush.
 Each build makes its own exporter with its own queue, and the second one's flush drains nothing the server's spans
 went to.
 
-The helper builds the layer once, outside the server's launch, and shares that context with both. Building it there
-is also why a hand-rolled version goes wrong: see [keeping the wire clean](#keeping-the-wire-clean).
+The helper builds the layer once, outside the server's launch, and shares that context with both. A hand-rolled
+build there sends the exporter's log lines to stdout, which is why the top of this page says to use the helper.
 
 What `beforeExit` does, beyond running your `flush`:
 
-- **It never builds the layer.** Before the server's layer starts building, no span can have reached it, so it does
-  nothing. A build still running is awaited.
+- **It never builds the layer.** Called before the server's layer builds, it does nothing, since no
+  span can have reached the exporter. A build still running is awaited.
 - **It never releases the layer.** The server keeps serving while the guard waits, and the process is about to exit.
 - **It does nothing after a normal shutdown**, whose release already drained the exporter.
 - **It never rejects.** A failed build, or a `flush` that fails or dies, still resolves it, and the failure is written
@@ -101,7 +121,8 @@ Bind the result to a `const` at module level, and give it one server.
 
 ## The `beforeExit` contract
 
-- It runs on every exit the guard makes, before `exit(1)`: a crash the policy exits on, and a startup failure.
+- It runs on every exit the guard makes, before `exit(1)`: a crash the policy exits on, and a startup failure after
+  `load` has returned. A `load` that rejects has registered no hook, so nothing is flushed.
 - A crash the policy only logs runs nothing.
 - The guard waits for it to settle, or for 2 seconds, whichever comes first.
 - A function that throws, rejects or never settles still exits. The guard writes one line to stderr:
@@ -113,14 +134,9 @@ Bind the result to a `const` at module level, and give it one server.
 
 ## Keeping the wire clean
 
-Stdout is the JSON-RPC wire. The exporter posts over HTTP and writes nothing to stdout itself. When a collector is
-unreachable, it logs `Disabling exporter for 60 seconds` through the context it was built in:
-
-- **Inside `Main`, under `McpStdio.launch`, that context already routes logs to stderr.** A layer you pass to
-  `Layer.provide` directly needs nothing more.
-- **Built once for sharing, it runs outside the launch.** Without `References.LogToStderr`, that warning lands on
-  stdout, and the client reads a malformed frame. Nothing in the types catches the omission. `McpTelemetry.make`
-  provides it to the build, the flush and the release, so use the helper rather than a `ManagedRuntime` of your own.
+The exporter posts over HTTP and writes nothing to stdout itself. When a collector is unreachable, it logs
+`Disabling exporter for 60 seconds` through the context it was built in. Under `McpTelemetry.make`, that context routes
+logs to stderr.
 
 A logger you add must write to stderr too. Never install `Logger.consoleJson`, `Logger.consoleLogFmt` or
 `Logger.consoleStructured`, which write through `console.log` whatever `LogToStderr` says.

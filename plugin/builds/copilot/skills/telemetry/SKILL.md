@@ -13,18 +13,21 @@ They never install a tracer or an exporter. Your application decides whether any
 the tracer, the exporter, sampling and the trace level.
 
 The exporter is core's `effect/observability`: `Otlp.layerFromConfig`, `Otlp.layerJson`, `Otlp.layerProtobuf` and
-`Otlp.layer`. Each needs an `HttpClient`, so you add no dependency. Every one of them provides
+`Otlp.layer`. They ship in `effect`, so you add no dependency. Each needs an `HttpClient`. Every one of them provides
 `OtlpExporter.Flusher`, which drains all three signals at once.
 
 ## Where the layer goes
 
-Each carrier that starts a process takes your telemetry layer in one place, and releases it after the failure report
-and before the process ends. The release is the exporter's final flush.
+Each carrier that starts a process takes your telemetry layer in one place:
+
+- A CLI and an action release it after the failure report, before the process ends.
+- An MCP server releases it when the server's scope closes.
+- The release is the exporter's final flush.
 
 | Carrier | Where the layer goes | Page |
 | :-- | :-- | :-- |
 | `@effected/cli-kit` | `CliRuntime.main(program, { telemetry })` | [cli.md](references/cli.md) |
-| `@effected/mcp-kit` | The server's own layer, plus `beforeExit` for a crash exit under `McpGuard.run` | [mcp.md](references/mcp.md) |
+| `@effected/mcp-kit` | `McpTelemetry.make({ layer, flush })`: its `layer` under the server, its `beforeExit` to `McpGuard.run` | [mcp.md](references/mcp.md) |
 | `@effected/github-actions` | `Action.run(program, { layer })` | [actions.md](references/actions.md) |
 
 `@effected/kit` and `@effected/app` start no process and take no telemetry layer.
@@ -38,6 +41,10 @@ and before the process ends. The release is the exporter's final flush.
 - **`Otlp.layerFromConfig` needs two variables per signal:** an endpoint (`OTEL_EXPORTER_OTLP_ENDPOINT`), and
   `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER` or `OTEL_LOGS_EXPORTER` set to `otlp`. The exporter variables have no
   default, so an endpoint alone exports nothing, and the layer reports no error.
+- **Put a vendor collector's key in `OTEL_EXPORTER_OTLP_HEADERS`, never in code.** `Otlp.layerFromConfig` reads it,
+  and the per-signal `OTEL_EXPORTER_OTLP_TRACES_HEADERS` form, as `name=value` pairs separated by commas.
+- **Wire an MCP server's telemetry through `McpTelemetry.make`.** Stdout is the JSON-RPC wire. The helper keeps the
+  exporter's own logs on stderr, and it gives the crash guard a flush of the same exporter.
 - **Pass `resource.serviceName` in code.** With neither it nor `OTEL_SERVICE_NAME` set, building the exporter dies.
 - **Keep the carrier's logger.** Core's OTLP logger merges with the loggers already installed. Never pass
   `loggerMergeWithExisting: false`, which replaces the CLI's, the MCP server's or the action's own logger.
@@ -46,17 +53,21 @@ and before the process ends. The release is the exporter's final flush.
 
 ## Practices
 
-- Name your own spans `Module.operation`, without the `effected.` prefix: the prefix marks the kit boundary in a trace.
+- Name your own spans `Module.operation`, without the `effected.` prefix. [Reading](references/reading.md) has the
+  naming rules.
 - Set the resource attributes (service name, version, environment) in the application, never in a library, which
   cannot know them.
-- Leave the trace level at `All` in development. In production, raise `Tracer.MinimumTraceLevel` to `Info` if the
-  trace is noisy: the kit's detail spans are `Debug`.
-- Sample at the collector or with the tracer's sampler, never by deleting spans. A missing span reads as work that
-  never ran.
+- Leave the trace level at `All` in development, and raise it to `Info` in production if the trace is noisy. Each
+  carrier page says where the level goes.
+- Sample at the collector, or with `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`, never by deleting spans. A
+  missing span reads as work that never ran.
 - Never record content, tokens or resolved absolute paths in your own attributes. The kit records none, and an
   exporter ships every attribute off the machine.
 - Give the GitHub packages a plain `HttpClient` such as `FetchHttpClient.layer`. They retry by their own policy, so
   a retrying client multiplies the attempts and skews the retry metrics.
+- Keep trace-context headers off third-party hosts. While a tracer is live, core's `HttpClient` sends `traceparent`
+  and `b3` on every request, so set `HttpClient.TracerPropagationEnabled` to `false` for those clients. The kit's GitHub
+  and S3 clients already send none. [Reading](references/reading.md) shows how.
 - In an MCP server, keep `beforeExit` to a flush. The server keeps serving while it runs.
 - In an action, a telemetry layer that fails to release does not fail the run. The step prints one `::warning::`
   and keeps its exit code.

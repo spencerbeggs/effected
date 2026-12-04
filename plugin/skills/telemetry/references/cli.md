@@ -14,6 +14,7 @@ import { Command } from "effect/cli"
 import { FetchHttpClient } from "effect/http"
 import { Otlp, OtlpSerialization } from "effect/observability"
 
+// Your own command tree, and your tool's version from your build.
 declare const root: Command.Command<"mytool", Record<string, never>>
 declare const VERSION: string
 
@@ -53,13 +54,16 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 OTEL_TRACES_EXPORTER=otlp myto
 
 - **The layer is built over `platform`.** Whatever it needs, the platform provides: here the exporter's `HttpClient`.
   The types fail when the platform lacks it. `main` builds the platform once and shares that build with the program.
-- **The layer is built before the program.** A failure to build it is reported as a program failure is, through the
-  same rendering and exit codes, and the program does not run.
+- **The layer is built before the program.** A failure to build it is reported like a program failure, with the same
+  rendering and exit codes. The program does not run.
 - **The layer is released after the program ends and its failure is reported**, and before `main`'s effect completes.
   Every span the program opened, a failing one included, has ended by then. The release drains the exporter for up to
   its `shutdownTimeout`, 3 seconds by default.
 - **A failure while releasing it changes nothing.** `main` logs it at `Debug` and keeps the run's output and exit code.
 - **The layer sits inside the CLI's logger.** Core's OTLP logger merges with it by default, so a run logs to both.
+- **An unreachable collector does not fail the run.** The exporter writes one line to stderr,
+  `Disabling exporter for 60 seconds`. The exit code stays the program's. At exit, the final flush can hold the
+  process for up to its `shutdownTimeout`, 3 seconds by default.
 
 ## The trace level
 

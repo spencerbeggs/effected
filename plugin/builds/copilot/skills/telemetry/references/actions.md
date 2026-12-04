@@ -10,6 +10,9 @@ import { Action, ActionOutputs } from "@effected/github-actions"
 import { Effect, Layer, Tracer } from "effect"
 import { Otlp, OtlpSerialization } from "effect/observability"
 
+// Your action's own version, from your build.
+const VERSION = "1.0.0"
+
 const program = Effect.gen(function* () {
   const outputs = yield* ActionOutputs
   yield* outputs.set("result", "done")
@@ -18,7 +21,7 @@ const program = Effect.gen(function* () {
 // The HttpClient comes from the action's own runtime, so only the serialization is provided here.
 const Telemetry = Layer.mergeAll(
   Otlp.layerFromConfig({
-    resource: { serviceName: "my-action", serviceVersion: "1.0.0" },
+    resource: { serviceName: "my-action", serviceVersion: VERSION },
   }).pipe(Layer.provide(OtlpSerialization.layerJson)),
   Layer.succeed(Tracer.MinimumTraceLevel, "Info"),
 )
@@ -34,10 +37,14 @@ The workflow turns export on through the step's environment:
 - uses: my-org/my-action@v1
   env:
     OTEL_EXPORTER_OTLP_ENDPOINT: ${{ vars.OTEL_ENDPOINT }}
+    OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTEL_HEADERS }}
     OTEL_TRACES_EXPORTER: otlp
 ```
 
 With no endpoint, `Otlp.layerFromConfig` installs no exporter and the action makes no call to a collector.
+
+A vendor collector's key goes in the `OTEL_HEADERS` secret as `name=value` pairs separated by commas, such as
+`x-api-key=…`. Never put it in the action's code or in a workflow file.
 
 ## What `Action.run` does with the layer
 
@@ -49,6 +56,9 @@ With no endpoint, `Otlp.layerFromConfig` installs no exporter and the action mak
   exit code. It is released before the returned promise resolves, and its finalizers receive the run's exit.
 - **A release that fails does not fail the run.** The step prints one `::warning::` line,
   `Releasing the run layer failed: …`, and the exit code stays what the program made it.
+- **An unreachable collector does not fail the run.** The log shows one `::warning::Disabling exporter for 60 seconds`
+  annotation. The exit code stays the program's. At the end, the final flush can hold the step for up to its
+  `shutdownTimeout`, 3 seconds by default.
 - **A logger the layer adds must merge with the action's.** The workflow-command logger renders `::debug::` and
   `::warning::` lines. Core's OTLP logger merges by default. A logger that replaces it loses that rendering.
 

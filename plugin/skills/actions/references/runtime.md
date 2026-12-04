@@ -11,7 +11,7 @@ For the general Effect v4 service/layer rules this package follows — `Context.
 | `Action.run` | `import { Action } from "@effected/github-actions"` | wiring a `pre`/`main`/`post` entry point — the only call an entry makes |
 | `ActionServices` | same | typing a program's `R` so `Action.run` can run it without a widening error |
 | `ActionRuntime.layer` | same | rarely referenced directly — `Action.run` composes it; read it to know what's already provided |
-| `ActionRunOptions.layer` | `Action.run(program, { layer })` | a program needs one more service `ActionRuntime.layer` doesn't already carry |
+| `ActionRunOptions.layer` | `Action.run(program, { layer })` | a program needs one more service `ActionRuntime.layer` doesn't already carry, or the action exports telemetry: the tracer and exporter layer goes here ([telemetry in an action](../../telemetry/references/actions.md)) |
 | `describeCause` / `describeError` | `import { Action } from "@effected/github-actions"` (`Action.describeCause`) | rendering a `Cause` outside `Action.run`'s own top-level catch, in the same one-line convention |
 | `ActionRunOptions.stepDebugLogLevel` | `Action.run(program, { stepDebugLogLevel: false })` | opting out of the default that lowers `References.MinimumLogLevel` to `Debug` under `RUNNER_DEBUG=1` — rarely |
 | `env.isDebug` (a member of `ActionEnvironment`) | `const env = yield* ActionEnvironment` | branching on step debugging for something other than the log level, such as a spawned tool's verbose flag |

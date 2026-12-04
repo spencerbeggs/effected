@@ -37,6 +37,15 @@ a release that renames one says so.
 - Each carrier page says where the level is set: `env.trace` in a CLI, and a layer that provides `Tracer.MinimumTraceLevel`
   in an MCP server or an action.
 
+## Sampling
+
+Sample at the collector, or with `Otlp.layerFromConfig`'s sampler variables. Never delete spans to thin a trace.
+
+- `OTEL_TRACES_SAMPLER` takes `always_on`, `always_off`, `traceidratio`, `parentbased_always_on`,
+  `parentbased_always_off` or `parentbased_traceidratio`. Any other value fails the layer.
+- `OTEL_TRACES_SAMPLER_ARG` is the share of traces a `traceidratio` sampler keeps, from 0 to 1. It defaults to 1.
+- Unset, no sampler runs, and every sampled span is exported.
+
 ## HTTP client spans
 
 The packages that send HTTP through your `HttpClient` (`@effected/github`, `@effected/npm`, `@effected/s3`,
@@ -51,6 +60,16 @@ const NoHttpSpans = Layer.succeed(HttpClient.TracerDisabledWhen, () => true)
 ```
 
 Merge `NoHttpSpans` into the telemetry layer you hand the carrier.
+
+While a tracer is live, core's `HttpClient` also sends `traceparent` and `b3` headers on every request. The kit's GitHub
+and S3 clients send none. Core's `HttpClient.TracerPropagationEnabled` turns it off. Merge this layer into the telemetry
+layer to send none to any host:
+
+```ts
+const NoPropagation = Layer.succeed(HttpClient.TracerPropagationEnabled, false)
+```
+
+To turn it off for one third-party client only, transform that client, as the OTLP export page below shows.
 
 Core's client span records the request URL. The effect skill's [OTLP export page](../../effect/references/observability/otlp-export.md)
 says which query names it redacts and how to add yours.
