@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-04T22:55:49Z
 x-okfit-integrity:
   generated:
-    body: 3c7b88fff9bb0baa
+    body: d27d74bb2c5956cd
 ---
 
 # Observability standards
@@ -86,10 +86,11 @@ exporter. The carriers take the application's layer:
 - Forbidden in every package's `src/`: any import of `effect/observability`,
   `@effect/opentelemetry` or `@opentelemetry/*`. The carriers obey it too:
   they take the application's layer rather than import an exporter.
-- Installing a tracer or its level (`Layer.setTracer`, `withTracer(`,
-  `provideService(Tracer.MinimumTraceLevel`) is allowed only in the
-  carriers (`cli-kit`, `mcp-kit`, `github-actions`) and the private test
-  kit.[^telemetry-imports]
+- Installing a tracer or its level, or overriding sampling
+  (`Layer.setTracer`, `withTracer(`, any provide of `Tracer.Tracer` or
+  `Tracer.MinimumTraceLevel` in any form, a `sampled:` span option) is
+  allowed only in the carriers (`cli-kit`, `mcp-kit`, `github-actions`)
+  and the private test kit.[^telemetry-imports]
 - Both rules are a source scan over `packages/*/src`, not a `package.json`
   check: `effect/observability` is a subpath of `effect`, so no manifest
   shows it.

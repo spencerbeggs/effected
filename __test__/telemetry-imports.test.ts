@@ -16,8 +16,14 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const EXPORTER_IMPORT =
 	/(?:from|import\(|require\()\s*["'](?:effect\/observability(?:\/[^"']*)?|@effect\/opentelemetry(?:\/[^"']*)?|@opentelemetry\/[^"']*)["']/;
 
-/** Ways to install a tracer or set its level. `withTracerEnabled(` and `withTracerTiming(` do not match. */
-const TRACER_INSTALL = /Layer\.setTracer|withTracer\(|provideService\(Tracer\.MinimumTraceLevel/;
+/**
+ * Ways to install a tracer, set its level or override sampling: `Layer.setTracer`, `withTracer(`, any value use of
+ * `Tracer.Tracer` or `Tracer.MinimumTraceLevel` (the provide in every form: pipeable, data-first, `Layer.succeed`, or
+ * split across lines), and a `sampled:` key in span options. A type annotation (`: Tracer.Tracer`, `<Tracer.Tracer>`,
+ * `| Tracer.Tracer`) does not match, and neither do `withTracerEnabled(` and `withTracerTiming(`.
+ */
+const TRACER_INSTALL =
+	/Layer\.setTracer|withTracer\(|(?<![:<|]\s*)\bTracer\.(?:MinimumTraceLevel|Tracer)\b(?!\.)|\bsampled\s*:/;
 
 /** A fixture string of source text for a scanner test, not an import itself. */
 const FIXTURE_LINE = /^\s*(?:source:\s*)?["'`]/;
@@ -92,6 +98,19 @@ describe("library source stays out of telemetry wiring", () => {
 		assert.deepEqual(tracerInstallLines("const l = Layer.setTracer(tracer);"), [1]);
 		assert.deepEqual(tracerInstallLines("effect.pipe(Effect.withTracer(tracer))"), [1]);
 		assert.deepEqual(tracerInstallLines("Effect.provideService(Tracer.MinimumTraceLevel, 'Info')"), [1]);
+		assert.deepEqual(tracerInstallLines("Effect.provideService(effect, Tracer.MinimumTraceLevel, 'Info')"), [1]);
+		assert.deepEqual(tracerInstallLines("const quiet = Layer.succeed(Tracer.MinimumTraceLevel, 'Info');"), [1]);
+		assert.deepEqual(tracerInstallLines("const quiet = Layer.succeed(Tracer.MinimumTraceLevel)('Info');"), [1]);
+		assert.deepEqual(tracerInstallLines("Effect.provideService(effect, Tracer.Tracer, tracer)"), [1]);
+		assert.deepEqual(tracerInstallLines("const traced = Layer.succeed(Tracer.Tracer, tracer);"), [1]);
+		assert.deepEqual(
+			tracerInstallLines("Effect.provideService(\n\teffect,\n\tTracer.MinimumTraceLevel,\n\t'Info',\n)"),
+			[3],
+		);
+		assert.deepEqual(tracerInstallLines('Effect.withSpan("effected.x.Y.z", { sampled: false })'), [1]);
+		assert.deepEqual(tracerInstallLines("const make = (tracer: Tracer.Tracer) => tracer;"), []);
+		assert.deepEqual(tracerInstallLines("type T = Context.Context<Tracer.Tracer>;"), []);
+		assert.deepEqual(tracerInstallLines("const span: Tracer.Span = parent;"), []);
 		assert.deepEqual(tracerInstallLines("effect.pipe(Effect.withTracerEnabled(false))"), []);
 		assert.deepEqual(tracerInstallLines("effect.pipe(Effect.withTracerTiming(true))"), []);
 		assert.deepEqual(tracerInstallLines(" * Do not call Layer.setTracer or withTracer( here."), []);
