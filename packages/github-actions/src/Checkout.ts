@@ -3,6 +3,7 @@ import { Git } from "@effected/git";
 import type { Config, FileSystem, Path, PlatformError, Scope } from "effect";
 import { Effect, Option, Schema } from "effect";
 import type { SecureRandom } from "effect/crypto";
+import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import type { ActionEnvironment, ActionEnvironmentError } from "./ActionEnvironment.js";
 import type { ActionLogger } from "./ActionLogger.js";
@@ -427,7 +428,8 @@ export class Checkout {
 	 * (the default branch from the remote's `HEAD` instead for an SSH key or a
 	 * `remoteUrl`), as the stock action asks it: through a client built from the checkout's
 	 * own token against its own server's API base (`<origin>/api/v3` for a GitHub
-	 * Enterprise Server `serverUrl`). An ambient `GitHubClient` is used only when
+	 * Enterprise Server `serverUrl`), sent through the action's `HttpClient`,
+	 * which `ActionRuntime.layer` provides. An ambient `GitHubClient` is used only when
 	 * the checkout has no token, an `Ssh` auth without one. A failed default
 	 * branch lookup is {@link CheckoutDefaultBranchError}, its `detail` the reason.
 	 */
@@ -452,6 +454,7 @@ export class Checkout {
 		| ActionOutputs
 		| ActionState
 		| ActionLogger
+		| HttpClient.HttpClient
 	> => getSource(options);
 
 	/**

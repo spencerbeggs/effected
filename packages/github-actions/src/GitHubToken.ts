@@ -2,6 +2,7 @@ import type { BotIdentity, GitHubAppShape, PermissionLevel, RetryPolicy } from "
 import { GitHubApp, GitHubClient, InstallationToken, TokenPermissions } from "@effected/github";
 import type { Redacted } from "effect";
 import { DateTime, Duration, Effect, Exit, Layer, Option, Result, Schema } from "effect";
+import type { HttpClient } from "effect/http";
 import type { ActionStateError } from "./ActionState.js";
 import { ActionState } from "./ActionState.js";
 import { Secret } from "./Secret.js";
@@ -80,8 +81,6 @@ export interface ClientLayerOptions extends ReadOptions {
 	readonly baseUrl?: string | undefined;
 	/** Appended to octokit's own user agent. */
 	readonly userAgent?: string | undefined;
-	/** A replacement for the global `fetch`. */
-	readonly fetch?: typeof globalThis.fetch | undefined;
 }
 
 /**
@@ -282,10 +281,14 @@ export class GitHubToken {
 	 * A parameterized layer factory mints a fresh layer per call and layers
 	 * memoize by reference — bind it to a `const` rather than calling it at each
 	 * composition site.
+	 *
+	 * The client sends through the action's `HttpClient`, which
+	 * `ActionRuntime.layer` provides, so `Action.run`'s `layer` option takes it
+	 * with no further wiring.
 	 */
 	static readonly clientLayer = (
 		options: ClientLayerOptions = {},
-	): Layer.Layer<GitHubClient, ActionStateError | GitHubTokenError, ActionState> =>
+	): Layer.Layer<GitHubClient, ActionStateError | GitHubTokenError, ActionState | HttpClient.HttpClient> =>
 		Layer.unwrap(
 			Effect.map(GitHubToken.read(options), (token) =>
 				GitHubClient.layerFromToken({
@@ -293,7 +296,6 @@ export class GitHubToken {
 					...(options.retry === undefined ? {} : { retry: options.retry }),
 					...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
 					...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
-					...(options.fetch === undefined ? {} : { fetch: options.fetch }),
 				}),
 			),
 		);

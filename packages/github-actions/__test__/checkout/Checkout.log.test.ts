@@ -14,6 +14,7 @@ import type { GitHubClientShape } from "@effected/github";
 import { GitHubClient, GitHubError } from "@effected/github";
 import { Effect, Layer, Redacted, Schedule } from "effect";
 import { Base64 } from "effect/encoding";
+import { HttpClient } from "effect/http";
 import { TestConsole } from "effect/testing";
 import { ActionEnvironment } from "../../src/ActionEnvironment.js";
 import type { StepLogEntry } from "../../src/ActionLogger.js";
@@ -81,6 +82,11 @@ const services = (vars: Readonly<Record<string, string>>, api: Partial<GitHubCli
 		ActionOutputs.recording().layer,
 		ActionState.layerTest({ save: () => Effect.void }),
 		// The client a checkout builds from its token.
+		// The API client is stubbed below, so a request that reaches HTTP is a wiring bug.
+		Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make(() => Effect.die(new Error("checkout test: no HTTP"))),
+		),
 		Layer.succeed(CheckoutApiClient, () => Effect.succeed(GitHubClient.makeTest({ ...noHashAlgorithm, ...api }))),
 		NodeCrypto.layerSecureRandom,
 	).pipe(Layer.provideMerge(NodeServices.layer));
