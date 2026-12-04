@@ -50,6 +50,7 @@ import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
 import { runCollected } from "./internal/run.js";
 import { CurrentSpawnTrace, SPAWN_CWD_VAR } from "./internal/spawnTrace.js";
+import { Attr } from "./internal/telemetry.js";
 
 /** git's own ceiling: a run that has not answered in 30s is not going to. */
 const GIT_TIMEOUT = Duration.seconds(30);
@@ -2920,7 +2921,7 @@ const transcript = (
 		}
 		const finished = yield* Clock.currentTimeMillis;
 		yield* Effect.logDebug(lines.join("\n")).pipe(
-			Effect.annotateLogs({ "git.cwd": cwd, "git.exitCode": exitCode, "git.durationMs": finished - started }),
+			Effect.annotateLogs({ [Attr.cwd]: cwd, [Attr.exitCode]: exitCode, [Attr.durationMs]: finished - started }),
 		);
 	});
 
@@ -4681,7 +4682,7 @@ const make = (
 		});
 
 	const show = Effect.fn("effected.git.Git.show")(function* (cwd: string, ref: string, path: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, ref, path });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref, [Attr.path]: path });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const classified = yield* runFor(GitCommand.show(ref, path), cwd, "show");
 		switch (classified._tag) {
@@ -4706,7 +4707,7 @@ const make = (
 		path: string,
 		options?: GitDiffFileOptions,
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, ref, path });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref, [Attr.path]: path });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const classified = yield* runFor(GitCommand.diffFile(ref, path), cwd, "generic", locateUnset(options));
 		switch (classified._tag) {
@@ -4747,7 +4748,7 @@ const make = (
 		ref: string,
 		options?: { readonly pathspec?: ReadonlyArray<string> },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, ref });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const classified = yield* runFor(GitCommand.lsTree(ref, options?.pathspec ?? []), cwd, "generic");
 		switch (classified._tag) {
@@ -4765,7 +4766,7 @@ const make = (
 	});
 
 	const refExists = Effect.fn("effected.git.Git.refExists")(function* (cwd: string, ref: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, ref });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const classified = yield* runFor(GitCommand.refExists(ref), cwd, "refExists");
 		switch (classified._tag) {
@@ -4787,7 +4788,7 @@ const make = (
 	});
 
 	const mergeBase = Effect.fn("effected.git.Git.mergeBase")(function* (cwd: string, a: string, b: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, a, b });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.leftRef]: a, [Attr.rightRef]: b });
 		yield* rejectOptionLikeRefs(cwd, [a, b]);
 		const classified = yield* runFor(GitCommand.mergeBase(a, b), cwd, "generic");
 		switch (classified._tag) {
@@ -4805,7 +4806,7 @@ const make = (
 	});
 
 	const mergeBaseOption = Effect.fn("effected.git.Git.mergeBaseOption")(function* (cwd: string, a: string, b: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, a, b });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.leftRef]: a, [Attr.rightRef]: b });
 		yield* rejectOptionLikeRefs(cwd, [a, b]);
 		// "quiet" kind: no common ancestor is a SILENT exit 1 (probed against
 		// git 2.54) — the legitimate "these histories are disjoint" answer,
@@ -4835,11 +4836,11 @@ const make = (
 	) {
 		const relative = options.relative ?? false;
 		yield* Effect.annotateCurrentSpan({
-			cwd,
-			base: options.base,
-			head: options.head,
-			relative,
-			renames: options.renames ?? "(config)",
+			[Attr.cwd]: cwd,
+			[Attr.base]: options.base,
+			[Attr.head]: options.head,
+			[Attr.relative]: relative,
+			[Attr.renames]: options.renames ?? "(config)",
 		});
 		yield* rejectOptionLikeRefs(cwd, [options.base, options.head]);
 		const classified = yield* runFor(
@@ -4912,10 +4913,10 @@ const make = (
 		const relative = options?.relative ?? false;
 		const ignoreSubmodules = yield* ignoreSubmodulesFor(options?.ignoreSubmodules);
 		yield* Effect.annotateCurrentSpan({
-			cwd,
-			relative,
-			ignoreSubmodules: ignoreSubmodules ?? "(config)",
-			renames: options?.renames ?? "(config)",
+			[Attr.cwd]: cwd,
+			[Attr.relative]: relative,
+			[Attr.ignoreSubmodules]: ignoreSubmodules ?? "(config)",
+			[Attr.renames]: options?.renames ?? "(config)",
 		});
 		return yield* collectPaths(
 			"Git.unstagedChanges",
@@ -4929,7 +4930,11 @@ const make = (
 		options?: { readonly relative?: boolean; readonly renames?: boolean },
 	) {
 		const relative = options?.relative ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, relative, renames: options?.renames ?? "(config)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.relative]: relative,
+			[Attr.renames]: options?.renames ?? "(config)",
+		});
 		return yield* collectPaths("Git.stagedChanges", GitCommand.stagedChanges(relative, options?.renames), cwd);
 	});
 
@@ -4938,7 +4943,7 @@ const make = (
 		options?: { readonly relative?: boolean },
 	) {
 		const relative = options?.relative ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, relative });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.relative]: relative });
 		return yield* collectRefFreePaths("Git.untrackedFiles", GitCommand.untrackedFiles(relative), cwd);
 	});
 
@@ -4948,7 +4953,7 @@ const make = (
 	) {
 		const relative = options?.relative ?? false;
 		const directory = options?.directory ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, relative, directory });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.relative]: relative, [Attr.directories]: directory });
 		return yield* collectRefFreePaths("Git.ignoredFiles", GitCommand.ignoredFiles(relative, directory), cwd);
 	});
 
@@ -4957,9 +4962,9 @@ const make = (
 		options?: { readonly relative?: boolean; readonly renames?: boolean },
 	) {
 		yield* Effect.annotateCurrentSpan({
-			cwd,
-			relative: options?.relative ?? false,
-			renames: options?.renames ?? "(config)",
+			[Attr.cwd]: cwd,
+			[Attr.relative]: options?.relative ?? false,
+			[Attr.renames]: options?.renames ?? "(config)",
 		});
 		const unstaged = yield* unstagedChanges(cwd, options);
 		const staged = yield* stagedChanges(cwd, options);
@@ -4978,11 +4983,11 @@ const make = (
 	) {
 		const relative = options.relative ?? false;
 		yield* Effect.annotateCurrentSpan({
-			cwd,
-			base: options.base,
-			head: options.head ?? "(working tree)",
-			relative,
-			renames: options.renames ?? "(config)",
+			[Attr.cwd]: cwd,
+			[Attr.base]: options.base,
+			[Attr.head]: options.head ?? "(working tree)",
+			[Attr.relative]: relative,
+			[Attr.renames]: options.renames ?? "(config)",
 		});
 		yield* rejectOptionLikeRefs(cwd, options.head === undefined ? [options.base] : [options.base, options.head]);
 		const classified = yield* runFor(
@@ -5010,7 +5015,7 @@ const make = (
 	});
 
 	const revParse = Effect.fn("effected.git.Git.revParse")(function* (cwd: string, ref: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, ref });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const classified = yield* runFor(GitCommand.revParse(ref), cwd, "generic");
 		switch (classified._tag) {
@@ -5033,7 +5038,7 @@ const make = (
 		options?: { readonly detach?: boolean; readonly force?: boolean; readonly branch?: string },
 	) {
 		const detach = options?.detach ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, ref, detach });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref, [Attr.detach]: detach });
 		yield* rejectOptionLikeRefs(cwd, options?.branch !== undefined ? [ref, options.branch] : [ref]);
 		if (detach && options?.branch !== undefined) {
 			return yield* Effect.fail(
@@ -5073,7 +5078,7 @@ const make = (
 		options?: { readonly mode?: "soft" | "mixed" | "hard"; readonly ref?: string },
 	) {
 		const mode = options?.mode ?? "mixed";
-		yield* Effect.annotateCurrentSpan({ cwd, mode, ref: options?.ref ?? "HEAD" });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.resetMode]: mode, [Attr.ref]: options?.ref ?? "HEAD" });
 		if (options?.ref !== undefined) {
 			yield* rejectOptionLikeRefs(cwd, [options.ref]);
 		}
@@ -5103,7 +5108,7 @@ const make = (
 	) {
 		const directories = options?.directories ?? false;
 		const ignored = options?.ignored ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, directories, ignored });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.directories]: directories, [Attr.ignored]: ignored });
 		const classified = yield* runFor(
 			GitCommand.clean(directories, ignored, options?.paths ?? [], options?.nested ?? false),
 			cwd,
@@ -5128,7 +5133,11 @@ const make = (
 		paths: ReadonlyArray<string>,
 		options?: { readonly source?: string; readonly staged?: boolean; readonly worktree?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, count: paths.length, source: options?.source ?? "(index)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.pathCount]: paths.length,
+			[Attr.sourceRef]: options?.source ?? "(index)",
+		});
 		if (options?.source !== undefined) {
 			yield* rejectOptionLikeRefs(cwd, [options.source]);
 		}
@@ -5159,11 +5168,11 @@ const make = (
 		const checkoutBranch = options?.checkout ?? false;
 		const force = options?.force ?? false;
 		yield* Effect.annotateCurrentSpan({
-			cwd,
-			name,
-			startPoint: options?.startPoint ?? "HEAD",
-			checkout: checkoutBranch,
-			force,
+			[Attr.cwd]: cwd,
+			[Attr.branchName]: name,
+			[Attr.startPoint]: options?.startPoint ?? "HEAD",
+			[Attr.checkout]: checkoutBranch,
+			[Attr.force]: force,
 		});
 		yield* rejectOptionLikeRefs(cwd, [name, ...(options?.startPoint !== undefined ? [options.startPoint] : [])]);
 		const classified = yield* runFor(
@@ -5190,7 +5199,11 @@ const make = (
 		name: string,
 		options?: { readonly force?: boolean; readonly remote?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, name, force: options?.force ?? false });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.branchName]: name,
+			[Attr.force]: options?.force ?? false,
+		});
 		yield* rejectOptionLikeRefs(cwd, [name]);
 		const classified = yield* runFor(
 			GitCommand.branchDelete(name, options?.force ?? false, options?.remote ?? false),
@@ -5212,7 +5225,7 @@ const make = (
 	});
 
 	const isShallow = Effect.fn("effected.git.Git.isShallow")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const classified = yield* runFor(GitCommand.isShallow(), cwd, "generic");
 		switch (classified._tag) {
 			case "success":
@@ -5244,7 +5257,7 @@ const make = (
 		},
 	) {
 		const remote = options.remote ?? "origin";
-		yield* Effect.annotateCurrentSpan({ cwd, refspecs: options.refspecs.length });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.refspecCount]: options.refspecs.length });
 		if (options.refspecs.length === 0) {
 			return yield* Effect.fail(
 				new GitCommandError({
@@ -5293,7 +5306,7 @@ const make = (
 		options?: { readonly remote?: string },
 	) {
 		const remote = options?.remote ?? "origin";
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		yield* rejectOptionLikeRefs(cwd, [remote]);
 		const classified = yield* runForNetwork(GitCommand.fetchUnshallow(remote), cwd, "generic", true, true);
 		switch (classified._tag) {
@@ -5369,7 +5382,11 @@ const make = (
 		const by = deepen?.by ?? 50;
 		const maxRounds = deepen?.maxRounds ?? 20;
 		const remote = deepen?.remote ?? "origin";
-		yield* Effect.annotateCurrentSpan({ cwd, paths: paths.length, deepen: deepen !== undefined });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.pathCount]: paths.length,
+			[Attr.deepen]: deepen !== undefined,
+		});
 		if (deepen !== undefined) {
 			yield* rejectNonPositiveInteger(cwd, "a deepen step", by);
 			yield* rejectNonPositiveInteger(cwd, "a deepen round limit", maxRounds);
@@ -5412,7 +5429,7 @@ const make = (
 			rounds += 1;
 			pending = boundary.map(({ path }) => path);
 		}
-		yield* Effect.annotateCurrentSpan({ deepenRounds: rounds });
+		yield* Effect.annotateCurrentSpan({ [Attr.deepenRounds]: rounds });
 		return paths.map((path) => resolved.get(path) ?? Option.none<string>());
 	});
 
@@ -5430,7 +5447,12 @@ const make = (
 		const remote = options.remote ?? "origin";
 		const tag = options.tag ?? false;
 		const unshallow = options.unshallow ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, ref: options.ref, tag, unshallow });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.ref]: options.ref,
+			[Attr.fetchAsTag]: tag,
+			[Attr.unshallow]: unshallow,
+		});
 		yield* rejectOptionLikeRefs(cwd, [remote, options.ref]);
 		yield* rejectNonNaturalNumber(cwd, "a fetch depth", options.depth);
 		if (unshallow && options.depth !== undefined) {
@@ -5477,7 +5499,7 @@ const make = (
 			readonly recurseSubmodules?: GitRecurseSubmodules;
 		},
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, ref: options.ref });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: options.ref });
 		return yield* fetch(cwd, { ...options, tag: true }).pipe(
 			// UnknownRefError is the typed "not a tag on the remote" signal; a
 			// GitCommandError keeps unclassified tag-form stderr shapes on the
@@ -5510,7 +5532,7 @@ const make = (
 	) {
 		const init = options?.init ?? false;
 		const checkout = options?.checkout ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, init, checkout });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.init]: init, [Attr.checkout]: checkout });
 		yield* rejectNonNaturalNumber(cwd, "a submodule update depth", options?.depth);
 		const classified = yield* runForNetwork(
 			GitCommand.submoduleUpdate(init, options?.depth, options?.paths ?? [], {
@@ -5554,7 +5576,7 @@ const make = (
 	) {
 		// The url is deliberately NOT annotated: a URL can embed userinfo, and
 		// span annotations carry stable identifiers only (the redaction policy).
-		yield* Effect.annotateCurrentSpan({ cwd, path: options.path });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.submodulePath]: options.path });
 		yield* rejectNonNaturalNumber(cwd, "a submodule add depth", options.depth);
 		yield* rejectOptionLikeRefs(cwd, [
 			...(options.branch !== undefined ? [options.branch] : []),
@@ -5589,7 +5611,7 @@ const make = (
 		patterns: ReadonlyArray<string>,
 		options: { readonly cone: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, cone: options.cone });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.cone]: options.cone });
 		yield* rejectOptionLikeRefs(cwd, patterns);
 		const classified = yield* runFor(GitCommand.sparseCheckoutSet(patterns, options.cone), cwd, "sparseSet");
 		switch (classified._tag) {
@@ -5610,7 +5632,7 @@ const make = (
 	});
 
 	const sparseCheckoutDisable = Effect.fn("effected.git.Git.sparseCheckoutDisable")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		yield* runVoid("Git.sparseCheckoutDisable", GitCommand.sparseCheckoutDisable(), cwd, "sparse-checkout");
 		// Mirrors actions/checkout: also clear the worktree-config extension that
 		// sparse checkout may have set; git exits 5 when the key was never set,
@@ -5627,7 +5649,7 @@ const make = (
 	});
 
 	const sparseCheckoutList = Effect.fn("effected.git.Git.sparseCheckoutList")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const listed = yield* runParsed(
 			"Git.sparseCheckoutList",
 			GitCommand.sparseCheckoutList(),
@@ -5671,7 +5693,7 @@ const make = (
 		},
 	) {
 		// The url is deliberately NOT annotated: a URL can embed userinfo.
-		yield* Effect.annotateCurrentSpan({ cwd, directory: options.directory });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.cloneDirectory]: options.directory });
 		if (options.depth !== undefined) yield* rejectNonPositiveInteger(cwd, "a clone depth", options.depth);
 		yield* rejectOptionLikeRefs(cwd, options.branch !== undefined ? [options.branch] : []);
 		const classified = yield* runForNetwork(
@@ -5700,7 +5722,7 @@ const make = (
 	});
 
 	const aheadBehind = Effect.fn("effected.git.Git.aheadBehind")(function* (cwd: string, left: string, right: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, left, right });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.leftRef]: left, [Attr.rightRef]: right });
 		yield* rejectOptionLikeRefs(cwd, [left, right]);
 		const invocation = GitCommand.aheadBehind(left, right);
 		const classified = yield* runFor(invocation, cwd, "generic");
@@ -5724,7 +5746,7 @@ const make = (
 		cwd: string,
 		options?: { readonly branch?: string; readonly offline?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, offline: options?.offline ?? false });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.offline]: options?.offline ?? false });
 		const given = options?.branch;
 		if (given !== undefined) yield* rejectOptionLikeRefs(cwd, [given]);
 		// okfit's ladder: the caller's branch, then origin/HEAD, then the checked-out branch, then (online) the
@@ -5855,7 +5877,7 @@ const make = (
 		);
 
 	const operationInProgress = Effect.fn("effected.git.Git.operationInProgress")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		return Option.fromUndefinedOr(yield* operationOf(cwd));
 	});
 
@@ -5864,7 +5886,7 @@ const make = (
 		options?: { readonly ignoreSubmodules?: GitIgnoreSubmodules },
 	) {
 		const ignoreSubmodules = yield* ignoreSubmodulesFor(options?.ignoreSubmodules);
-		yield* Effect.annotateCurrentSpan({ cwd, ignoreSubmodules: ignoreSubmodules ?? "(config)" });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ignoreSubmodules]: ignoreSubmodules ?? "(config)" });
 		const invocation = GitCommand.workTreeState(ignoreSubmodules);
 		const [classified, operation] = yield* Effect.all(
 			[runFor(invocation, cwd, "generic"), Effect.result(operationOf(cwd))],
@@ -5890,7 +5912,7 @@ const make = (
 	});
 
 	const submoduleState = Effect.fn("effected.git.Git.submoduleState")(function* (cwd: string, path: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, path });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.submodulePath]: path });
 		const located = GitCommand.repoRoot();
 		const top = yield* runParsed("Git.submoduleState", located, cwd, "repository root", "generic", (output) =>
 			output.endsWith("\n") ? output.slice(0, -1) : output,
@@ -5952,7 +5974,7 @@ const make = (
 	});
 
 	const submoduleUrlBase = Effect.fn("effected.git.Git.submoduleUrlBase")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const configInvocation = GitCommand.configList();
 		const [listed, head] = yield* Effect.all(
 			[runFor(configInvocation, cwd, "generic"), runFor(GitCommand.headRef(), cwd, "quiet")],
@@ -5986,7 +6008,7 @@ const make = (
 	});
 
 	const mergeFastForward = Effect.fn("effected.git.Git.mergeFastForward")(function* (cwd: string, ref: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, ref });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const operation = yield* operationOf(cwd);
 		if (operation !== undefined) return yield* Effect.fail(new OperationInProgressError({ cwd, operation }));
@@ -6052,13 +6074,13 @@ const make = (
 		);
 
 	const infoExcludeList = Effect.fn("effected.git.Git.infoExcludeList")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
 		return excludePatterns(yield* readExclude(invocation, cwd, file));
 	});
 
 	const infoExcludeAdd = Effect.fn("effected.git.Git.infoExcludeAdd")(function* (cwd: string, pattern: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, pattern });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ignorePattern]: pattern });
 		if (pattern.trim() === "" || pattern.includes("\n") || pattern.includes("\r") || pattern.startsWith("#")) {
 			return yield* Effect.fail(
 				new GitCommandError({
@@ -6086,7 +6108,7 @@ const make = (
 		cwd: string,
 		options?: { readonly local?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, local: options?.local ?? false });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.local]: options?.local ?? false });
 		return yield* runVoid("Git.lfsInstall", GitCommand.lfsInstall(options?.local ?? false), cwd, "lfs");
 	});
 
@@ -6096,7 +6118,7 @@ const make = (
 	) {
 		const remote = options.remote ?? "origin";
 		// The remote is deliberately NOT annotated: it may be a URL.
-		yield* Effect.annotateCurrentSpan({ cwd, ref: options.ref });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: options.ref });
 		yield* rejectOptionLikeRefs(cwd, [remote, options.ref]);
 		const classified = yield* runForNetwork(GitCommand.lfsFetch(remote, options.ref), cwd, "generic");
 		switch (classified._tag) {
@@ -6115,7 +6137,7 @@ const make = (
 
 	const remoteHead = Effect.fn("effected.git.Git.remoteHead")(function* (cwd: string, remote: string) {
 		// The remote is deliberately NOT annotated: it may be a URL.
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		yield* rejectOptionLikeRefs(cwd, [remote]);
 		return yield* runParsed(
 			"Git.remoteHead",
@@ -6145,7 +6167,11 @@ const make = (
 		value: string,
 		options?: { readonly file?: string },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, key, file: options?.file ?? "(repository config)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.configKey]: key,
+			[Attr.configFile]: options?.file ?? "(repository config)",
+		});
 		// git config has no documented -- separator, so key, value AND file are all
 		// guarded — a leading-dash value is refused typed rather than risking git
 		// reading it as a flag. Recorded limitation: a legitimate "-..." config
@@ -6174,7 +6200,11 @@ const make = (
 		value: string,
 		options?: { readonly file?: string },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, key, file: options?.file ?? "(repository config)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.configKey]: key,
+			[Attr.configFile]: options?.file ?? "(repository config)",
+		});
 		// Same guard as configSet: no -- separator exists, and the value rides the
 		// SENSITIVE arm so a refusal reports <redacted>.
 		yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])], [value]);
@@ -6186,13 +6216,13 @@ const make = (
 		path: string,
 		options?: { readonly objectFormat?: "sha1" | "sha256"; readonly initialBranch?: string },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, objectFormat: options?.objectFormat ?? "sha1" });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.objectFormat]: options?.objectFormat ?? "sha1" });
 		yield* rejectOptionLikeRefs(cwd, [path, ...(options?.initialBranch !== undefined ? [options.initialBranch] : [])]);
 		return yield* runVoid("Git.init", GitCommand.init(path, options), cwd, path);
 	});
 
 	const version = Effect.fn("effected.git.Git.version")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const invocation = GitCommand.version();
 		const parsed = yield* runParsed("Git.version", invocation, cwd, "version", "generic", (output) => ({
 			output,
@@ -6213,7 +6243,7 @@ const make = (
 	});
 
 	const add = Effect.fn("effected.git.Git.add")(function* (cwd: string, paths: ReadonlyArray<string>) {
-		yield* Effect.annotateCurrentSpan({ cwd, count: paths.length });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.pathCount]: paths.length });
 		const classified = yield* runFor(GitCommand.add(paths), cwd, "generic");
 		switch (classified._tag) {
 			case "success":
@@ -6234,7 +6264,7 @@ const make = (
 		options?: { readonly remote?: string },
 	) {
 		const remote = options?.remote ?? "origin";
-		yield* Effect.annotateCurrentSpan({ cwd, remote });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		yield* rejectOptionLikeRefs(cwd, [remote]);
 		const classified = yield* runFor(GitCommand.defaultBranch(remote), cwd, "quiet");
 		switch (classified._tag) {
@@ -6257,7 +6287,7 @@ const make = (
 	});
 
 	const currentBranch = Effect.fn("effected.git.Git.currentBranch")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const classified = yield* runFor(GitCommand.currentBranch(), cwd, "generic");
 		switch (classified._tag) {
 			case "success": {
@@ -6278,7 +6308,7 @@ const make = (
 	});
 
 	const repoRoot = Effect.fn("effected.git.Git.repoRoot")(function* (cwd: string, options?: GitLocateOptions) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const classified = yield* runFor(GitCommand.repoRoot(), cwd, "generic", locateUnset(options));
 		switch (classified._tag) {
 			case "success":
@@ -6295,7 +6325,7 @@ const make = (
 	});
 
 	const commonDir = Effect.fn("effected.git.Git.commonDir")(function* (cwd: string, options?: GitLocateOptions) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const invocation = GitCommand.commonDir();
 		const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
 		switch (classified._tag) {
@@ -6327,7 +6357,7 @@ const make = (
 	});
 
 	const gitDir = Effect.fn("effected.git.Git.gitDir")(function* (cwd: string, options?: GitLocateOptions) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const invocation = GitCommand.gitDir();
 		const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
 		switch (classified._tag) {
@@ -6352,7 +6382,7 @@ const make = (
 	});
 
 	const treeIdentity = Effect.fn("effected.git.Git.treeIdentity")(function* (cwd: string, options?: GitLocateOptions) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const invocation = GitCommand.treeIdentity();
 		const classified = yield* runFor(invocation, cwd, "tree", locateUnset(options));
 		switch (classified._tag) {
@@ -6384,7 +6414,7 @@ const make = (
 	});
 
 	const upstream = Effect.fn("effected.git.Git.upstream")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const head = yield* runFor(GitCommand.headRef(), cwd, "quiet");
 		let branchRef: string;
 		switch (head._tag) {
@@ -6431,7 +6461,11 @@ const make = (
 		key: string,
 		options?: { readonly scope?: GitConfigScope },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, key, scope: options?.scope ?? "(merged)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.configKey]: key,
+			[Attr.configScope]: options?.scope ?? "(merged)",
+		});
 		yield* rejectOptionLikeRefs(cwd, [key]);
 		const classified = yield* runFor(GitCommand.configGet(key, options?.scope), cwd, "quiet");
 		switch (classified._tag) {
@@ -6456,7 +6490,7 @@ const make = (
 	) {
 		const remote = options?.remote ?? "origin";
 		const asWritten = options?.asWritten ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, remote, asWritten });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.asWritten]: asWritten });
 		yield* rejectOptionLikeRefs(cwd, [remote]);
 		if (asWritten) {
 			// `get-url` answers the first value after the last empty one: an empty `url` clears every URL before it
@@ -6483,7 +6517,7 @@ const make = (
 
 	const commitInfo = Effect.fn("effected.git.Git.commitInfo")(function* (cwd: string, ref?: string) {
 		const target = ref ?? "HEAD";
-		yield* Effect.annotateCurrentSpan({ cwd, ref: target });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: target });
 		yield* rejectOptionLikeRefs(cwd, [target]);
 		const classified = yield* runFor(GitCommand.commitInfo(target), cwd, "generic");
 		switch (classified._tag) {
@@ -6514,7 +6548,12 @@ const make = (
 		const follow = options?.follow ?? false;
 		// Path VALUES are stable identifiers, but a pathspec can be long and is
 		// caller-controlled; the count is what a trace needs to correlate.
-		yield* Effect.annotateCurrentSpan({ cwd, paths: paths.length, follow, renames: options?.renames ?? "(config)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.pathCount]: paths.length,
+			[Attr.follow]: follow,
+			[Attr.renames]: options?.renames ?? "(config)",
+		});
 		yield* rejectNonNaturalNumber(cwd, "a log limit", options?.limit);
 		const invocation = GitCommand.log(
 			paths,
@@ -6581,7 +6620,7 @@ const make = (
 		options?: { readonly untrackedFiles?: GitUntrackedFilesMode },
 	) {
 		const untrackedFiles = options?.untrackedFiles ?? "all";
-		yield* Effect.annotateCurrentSpan({ cwd, untrackedFiles });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.untrackedFiles]: untrackedFiles });
 		const classified = yield* runFor(GitCommand.status(untrackedFiles), cwd, "generic");
 		switch (classified._tag) {
 			case "success":
@@ -6601,7 +6640,7 @@ const make = (
 		cwd: string,
 		options?: { readonly paths?: ReadonlyArray<string>; readonly recursive?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, recursive: options?.recursive ?? false });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.recursive]: options?.recursive ?? false });
 		const classified = yield* runFor(
 			GitCommand.submoduleStatus(options?.paths ?? [], options?.recursive ?? false),
 			cwd,
@@ -6625,7 +6664,7 @@ const make = (
 		cwd: string,
 		options?: { readonly paths?: ReadonlyArray<string> },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const classified = yield* runFor(GitCommand.submoduleInit(options?.paths ?? []), cwd, "generic");
 		switch (classified._tag) {
 			case "success":
@@ -6647,7 +6686,7 @@ const make = (
 	) {
 		const paths = options.paths ?? [];
 		const all = options.all ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, all, count: paths.length });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.all]: all, [Attr.pathCount]: paths.length });
 		if (!all && paths.length === 0) {
 			// git itself refuses deinit with neither --all nor a pathspec; refusing
 			// pre-spawn keeps the contract explicit and spawn-free.
@@ -6680,7 +6719,7 @@ const make = (
 		cwd: string,
 		options?: { readonly paths?: ReadonlyArray<string>; readonly recursive?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, recursive: options?.recursive ?? false });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.recursive]: options?.recursive ?? false });
 		const classified = yield* runFor(
 			GitCommand.submoduleSync(options?.paths ?? [], options?.recursive ?? false),
 			cwd,
@@ -6707,7 +6746,7 @@ const make = (
 	) {
 		// The url is deliberately NOT annotated: a URL can embed userinfo, and
 		// span annotations carry stable identifiers only (the redaction policy).
-		yield* Effect.annotateCurrentSpan({ cwd, path });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.submodulePath]: path });
 		const classified = yield* runFor(GitCommand.submoduleSetUrl(path, url), cwd, "generic");
 		switch (classified._tag) {
 			case "success":
@@ -6729,7 +6768,11 @@ const make = (
 		options?: { readonly branch?: string },
 	) {
 		const branch = options?.branch;
-		yield* Effect.annotateCurrentSpan({ cwd, path, branch: branch ?? "(default)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.submodulePath]: path,
+			[Attr.branch]: branch ?? "(default)",
+		});
 		if (branch !== undefined) {
 			yield* rejectOptionLikeRefs(cwd, [branch]);
 		}
@@ -6752,7 +6795,7 @@ const make = (
 		cwd: string,
 		options?: { readonly paths?: ReadonlyArray<string> },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const classified = yield* runFor(GitCommand.submoduleAbsorbgitdirs(options?.paths ?? []), cwd, "generic");
 		switch (classified._tag) {
 			case "success":
@@ -6773,7 +6816,7 @@ const make = (
 		command: string,
 		options?: { readonly recursive?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, recursive: options?.recursive ?? false });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.recursive]: options?.recursive ?? false });
 		// The command is a positional git would read as a flag if it led with a
 		// dash — the same option-injection guard as refs.
 		yield* rejectOptionLikeRefs(cwd, [command]);
@@ -6866,10 +6909,10 @@ const make = (
 		// The remote is deliberately NOT annotated: it may be a URL embedding
 		// userinfo, and span annotations carry stable identifiers only.
 		yield* Effect.annotateCurrentSpan({
-			cwd,
-			heads: options?.heads ?? false,
-			tags: options?.tags ?? false,
-			patterns: (options?.patterns ?? []).length,
+			[Attr.cwd]: cwd,
+			[Attr.heads]: options?.heads ?? false,
+			[Attr.tags]: options?.tags ?? false,
+			[Attr.patternCount]: (options?.patterns ?? []).length,
 		});
 		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.patterns ?? [])]);
 		return yield* runParsed(
@@ -6888,20 +6931,20 @@ const make = (
 
 	const remoteAdd = Effect.fn("effected.git.Git.remoteAdd")(function* (cwd: string, name: string, url: string) {
 		// The url is deliberately NOT annotated.
-		yield* Effect.annotateCurrentSpan({ cwd, name });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.remoteName]: name });
 		yield* rejectOptionLikeRefs(cwd, [name, url]);
 		return yield* runVoid("Git.remoteAdd", GitCommand.remoteAdd(name, url), cwd, name, true);
 	});
 
 	const remoteRemove = Effect.fn("effected.git.Git.remoteRemove")(function* (cwd: string, name: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, name });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.remoteName]: name });
 		yield* rejectOptionLikeRefs(cwd, [name]);
 		return yield* runVoid("Git.remoteRemove", GitCommand.remoteRemove(name), cwd, name);
 	});
 
 	const remoteSetUrl = Effect.fn("effected.git.Git.remoteSetUrl")(function* (cwd: string, name: string, url: string) {
 		// The url is deliberately NOT annotated.
-		yield* Effect.annotateCurrentSpan({ cwd, name });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.remoteName]: name });
 		yield* rejectOptionLikeRefs(cwd, [name, url]);
 		return yield* runVoid("Git.remoteSetUrl", GitCommand.remoteSetUrl(name, url), cwd, name);
 	});
@@ -6914,7 +6957,7 @@ const make = (
 			readonly paths?: ReadonlyArray<string>;
 		},
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, includeUntracked: options?.includeUntracked ?? false });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.includeUntracked]: options?.includeUntracked ?? false });
 		return yield* runVoid(
 			"Git.stashPush",
 			GitCommand.stashPush(options?.message, options?.includeUntracked ?? false, options?.paths ?? []),
@@ -6927,7 +6970,7 @@ const make = (
 	// operations, whose conflict/dirty stderr classifies exactly like a pull's.
 	const stashRestore = (method: string, invocation: (index?: number) => GitInvocation) =>
 		function* (cwd: string, options?: { readonly index?: number }) {
-			yield* Effect.annotateCurrentSpan({ cwd, index: options?.index ?? 0 });
+			yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.stashIndex]: options?.index ?? 0 });
 			yield* rejectNonNaturalNumber(cwd, "a stash index", options?.index);
 			const classified = yield* runFor(invocation(options?.index), cwd, "merge");
 			switch (classified._tag) {
@@ -6955,13 +6998,13 @@ const make = (
 		cwd: string,
 		options?: { readonly index?: number },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, index: options?.index ?? 0 });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.stashIndex]: options?.index ?? 0 });
 		yield* rejectNonNaturalNumber(cwd, "a stash index", options?.index);
 		return yield* runVoid("Git.stashDrop", GitCommand.stashDrop(options?.index), cwd, "stash");
 	});
 
 	const stashList = Effect.fn("effected.git.Git.stashList")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		return yield* runParsed("Git.stashList", GitCommand.stashList(), cwd, "stash", "generic", parseStashList);
 	});
 
@@ -6969,7 +7012,11 @@ const make = (
 		cwd: string,
 		options?: { readonly remotes?: boolean; readonly all?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, remotes: options?.remotes ?? false, all: options?.all ?? false });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.remoteBranches]: options?.remotes ?? false,
+			[Attr.all]: options?.all ?? false,
+		});
 		return yield* runParsed(
 			"Git.branchList",
 			GitCommand.branchList(options?.remotes ?? false, options?.all ?? false),
@@ -6985,7 +7032,12 @@ const make = (
 		name: string,
 		options?: { readonly ref?: string; readonly message?: string; readonly force?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, name, ref: options?.ref ?? "HEAD", force: options?.force ?? false });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.tagName]: name,
+			[Attr.ref]: options?.ref ?? "HEAD",
+			[Attr.force]: options?.force ?? false,
+		});
 		yield* rejectOptionLikeRefs(cwd, [name, ...(options?.ref !== undefined ? [options.ref] : [])]);
 		return yield* runVoid(
 			"Git.tagCreate",
@@ -6996,7 +7048,7 @@ const make = (
 	});
 
 	const tagDelete = Effect.fn("effected.git.Git.tagDelete")(function* (cwd: string, name: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, name });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.tagName]: name });
 		yield* rejectOptionLikeRefs(cwd, [name]);
 		return yield* runVoid("Git.tagDelete", GitCommand.tagDelete(name), cwd, name);
 	});
@@ -7005,7 +7057,7 @@ const make = (
 		cwd: string,
 		options?: { readonly pattern?: string },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		yield* rejectOptionLikeRefs(cwd, options?.pattern !== undefined ? [options.pattern] : []);
 		return yield* runParsed("Git.tagList", GitCommand.tagList(options?.pattern), cwd, "tags", "generic", (output) =>
 			output.split("\n").filter((line) => line.length > 0),
@@ -7016,7 +7068,7 @@ const make = (
 		cwd: string,
 		options?: { readonly patterns?: ReadonlyArray<string> },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, patterns: (options?.patterns ?? []).length });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.patternCount]: (options?.patterns ?? []).length });
 		yield* rejectOptionLikeRefs(cwd, options?.patterns ?? []);
 		return yield* runParsed(
 			"Git.forEachRef",
@@ -7033,7 +7085,11 @@ const make = (
 		ref: string,
 		options?: { readonly limit?: number; readonly firstParent?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, ref, firstParent: options?.firstParent ?? false });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.ref]: ref,
+			[Attr.firstParent]: options?.firstParent ?? false,
+		});
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		yield* rejectNonNaturalNumber(cwd, "a rev-list limit", options?.limit);
 		return yield* runParsed(
@@ -7058,7 +7114,11 @@ const make = (
 		},
 	) {
 		const sign = options?.sign;
-		yield* Effect.annotateCurrentSpan({ cwd, amend: options?.amend ?? false, sign: sign ?? "config" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.amend]: options?.amend ?? false,
+			[Attr.sign]: sign ?? "config",
+		});
 		const classified = yield* runFor(
 			GitCommand.commit(
 				message,
@@ -7095,10 +7155,10 @@ const make = (
 		const exclude = options?.exclude ?? [];
 		const include = options?.include;
 		yield* Effect.annotateCurrentSpan({
-			cwd,
-			ref,
-			include: include === undefined ? "(work tree)" : include.length,
-			exclude: exclude.length,
+			[Attr.cwd]: cwd,
+			[Attr.ref]: ref,
+			[Attr.includeCount]: include === undefined ? "(work tree)" : include.length,
+			[Attr.excludeCount]: exclude.length,
 		});
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const refuse = (args: ReadonlyArray<string>, detail: string) =>
@@ -7209,7 +7269,7 @@ const make = (
 	});
 
 	const wouldOverwrite = Effect.fn("effected.git.Git.wouldOverwrite")(function* (cwd: string, ref: string) {
-		yield* Effect.annotateCurrentSpan({ cwd, ref });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
@@ -7360,7 +7420,7 @@ const make = (
 	) {
 		const threeWay = options?.threeWay ?? false;
 		const index = options?.index ?? false;
-		yield* Effect.annotateCurrentSpan({ cwd, threeWay, index });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.threeWay]: threeWay, [Attr.updateIndex]: index });
 		// git refuses an empty patch (`No valid patches in input`); there is nothing to apply.
 		if (patch.length === 0) return undefined;
 		const classified = yield* runFor(GitCommand.apply(patch, threeWay, index), cwd, "apply");
@@ -7394,9 +7454,9 @@ const make = (
 		const remote = options?.remote ?? "origin";
 		// The remote is deliberately NOT annotated: it may be a URL.
 		yield* Effect.annotateCurrentSpan({
-			cwd,
-			refspec: options?.refspec ?? "(current branch)",
-			forceWithLease: options?.forceWithLease ?? false,
+			[Attr.cwd]: cwd,
+			[Attr.refspec]: options?.refspec ?? "(current branch)",
+			[Attr.forceWithLease]: options?.forceWithLease ?? false,
 		});
 		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.refspec !== undefined ? [options.refspec] : [])]);
 		// Under untrusted mode, a local destination the repository chose would run that repository's hooks under its
@@ -7517,9 +7577,9 @@ const make = (
 		const remote = options?.remote ?? "origin";
 		// The remote is deliberately NOT annotated: it may be a URL.
 		yield* Effect.annotateCurrentSpan({
-			cwd,
-			ref: options?.ref ?? "(upstream)",
-			rebase: options?.rebase ?? false,
+			[Attr.cwd]: cwd,
+			[Attr.ref]: options?.ref ?? "(upstream)",
+			[Attr.rebase]: options?.rebase ?? false,
 		});
 		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.ref !== undefined ? [options.ref] : [])]);
 		const rebase = options?.rebase ?? false;
@@ -7553,9 +7613,9 @@ const make = (
 		options?: { readonly file?: string; readonly scope?: GitConfigScope },
 	) {
 		yield* Effect.annotateCurrentSpan({
-			cwd,
-			file: options?.file ?? "(repository config)",
-			scope: options?.scope ?? "(merged)",
+			[Attr.cwd]: cwd,
+			[Attr.configFile]: options?.file ?? "(repository config)",
+			[Attr.configScope]: options?.scope ?? "(merged)",
 		});
 		yield* rejectOptionLikeRefs(cwd, options?.file !== undefined ? [options.file] : []);
 		return yield* runParsed(
@@ -7571,7 +7631,7 @@ const make = (
 	});
 
 	const configListWithScope = Effect.fn("effected.git.Git.configListWithScope")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		const invocation = GitCommand.configListWithScope();
 		const classified = yield* runFor(invocation, cwd, "refFree");
 		switch (classified._tag) {
@@ -7600,7 +7660,11 @@ const make = (
 		key: string,
 		options?: { readonly file?: string },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, key, file: options?.file ?? "(repository config)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.configKey]: key,
+			[Attr.configFile]: options?.file ?? "(repository config)",
+		});
 		yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])]);
 		return yield* runParsed(
 			"Git.configGetAll",
@@ -7618,7 +7682,11 @@ const make = (
 		key: string,
 		options?: { readonly file?: string; readonly all?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, key, file: options?.file ?? "(repository config)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.configKey]: key,
+			[Attr.configFile]: options?.file ?? "(repository config)",
+		});
 		yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])]);
 		return yield* runVoid(
 			"Git.configUnset",
@@ -7633,7 +7701,11 @@ const make = (
 		section: string,
 		options?: { readonly file?: string },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, section, file: options?.file ?? "(repository config)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.configSection]: section,
+			[Attr.configFile]: options?.file ?? "(repository config)",
+		});
 		// git config has no documented -- separator, so section AND file are both
 		// guarded — the configSet/configUnset posture.
 		yield* rejectOptionLikeRefs(cwd, [section, ...(options?.file !== undefined ? [options.file] : [])]);
@@ -7651,7 +7723,12 @@ const make = (
 		newName: string,
 		options?: { readonly file?: string },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, oldName, newName, file: options?.file ?? "(repository config)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.oldSection]: oldName,
+			[Attr.newSection]: newName,
+			[Attr.configFile]: options?.file ?? "(repository config)",
+		});
 		yield* rejectOptionLikeRefs(cwd, [oldName, newName, ...(options?.file !== undefined ? [options.file] : [])]);
 		return yield* runVoid(
 			"Git.configRenameSection",
@@ -7666,7 +7743,11 @@ const make = (
 		paths: ReadonlyArray<string>,
 		options?: { readonly cached?: boolean; readonly recursive?: boolean; readonly force?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, count: paths.length, cached: options?.cached ?? false });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.pathCount]: paths.length,
+			[Attr.cached]: options?.cached ?? false,
+		});
 		return yield* runVoid(
 			"Git.rm",
 			GitCommand.rm(paths, options?.cached ?? false, options?.recursive ?? false, options?.force ?? false),
@@ -7681,12 +7762,16 @@ const make = (
 		destination: string,
 		options?: { readonly force?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, source, destination });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.sourcePath]: source,
+			[Attr.destinationPath]: destination,
+		});
 		return yield* runVoid("Git.mv", GitCommand.mv(source, destination, options?.force ?? false), cwd, "working tree");
 	});
 
 	const checkIgnore = Effect.fn("effected.git.Git.checkIgnore")(function* (cwd: string, paths: ReadonlyArray<string>) {
-		yield* Effect.annotateCurrentSpan({ cwd, count: paths.length });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.pathCount]: paths.length });
 		return yield* runParsed(
 			"Git.checkIgnore",
 			GitCommand.checkIgnore(paths),
@@ -7703,7 +7788,11 @@ const make = (
 		path: string,
 		options?: { readonly ref?: string; readonly detach?: boolean; readonly force?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, path, ref: options?.ref ?? "(default)" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.worktreePath]: path,
+			[Attr.ref]: options?.ref ?? "(default)",
+		});
 		yield* rejectOptionLikeRefs(cwd, [path, ...(options?.ref !== undefined ? [options.ref] : [])]);
 		return yield* runVoid(
 			"Git.worktreeAdd",
@@ -7714,7 +7803,7 @@ const make = (
 	});
 
 	const worktreeList = Effect.fn("effected.git.Git.worktreeList")(function* (cwd: string) {
-		yield* Effect.annotateCurrentSpan({ cwd });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd });
 		return yield* runParsed(
 			"Git.worktreeList",
 			GitCommand.worktreeList(),
@@ -7730,7 +7819,7 @@ const make = (
 		path: string,
 		options?: { readonly force?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, path });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.worktreePath]: path });
 		yield* rejectOptionLikeRefs(cwd, [path]);
 		return yield* runVoid("Git.worktreeRemove", GitCommand.worktreeRemove(path, options?.force ?? false), cwd, path);
 	});
@@ -7739,7 +7828,7 @@ const make = (
 		cwd: string,
 		options?: { readonly pathspec?: ReadonlyArray<string> },
 	) {
-		yield* Effect.annotateCurrentSpan({ cwd, patterns: (options?.pathspec ?? []).length });
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.patternCount]: (options?.pathspec ?? []).length });
 		return yield* runParsed(
 			"Git.lsFiles",
 			GitCommand.lsFiles(options?.pathspec ?? []),
@@ -10190,8 +10279,8 @@ const notStubbed = (method: string) => () =>
  *
  * **Transcript.** Every spawn emits one `Effect.logDebug` entry, silent at
  * the default log level: the message is `git <redacted argv>`, annotated with
- * `git.cwd`, `git.exitCode` (a number, `"spawn-failed"` or `"timeout"`) and
- * `git.durationMs`, followed by `stdout:` and `stderr:` sections when they
+ * `effected.git.cwd`, `effected.git.exit_code` (a number, `"spawn-failed"` or `"timeout"`) and
+ * `effected.git.duration_ms`, followed by `stdout:` and `stderr:` sections when they
  * are not empty. Both sections are scrubbed of the invocation's secrets and of
  * credential-shaped text, and each is cut at 4000 characters with a trailing
  * `… (<n> more characters)`. The stdout of any `git config` invocation is never logged, only its size as `<n bytes>`, since

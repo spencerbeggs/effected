@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
+import { SpanCapture } from "@effected/testing";
 import { Effect, Layer, Logger, PlatformError, References } from "effect";
 import { Git } from "../src/Git.js";
+import { Attr } from "../src/internal/telemetry.js";
 import type { ScriptResult } from "./fixtures.js";
 import { GitOverMemory, scripted } from "./fixtures.js";
 
@@ -37,6 +39,19 @@ const capture = <A, E>(
 };
 
 describe("Git transcript", () => {
+	it.effect("a span carries registry keys and never the url", () =>
+		Effect.gen(function* () {
+			const { spans } = yield* SpanCapture.run(
+				Effect.flatMap(Git, (git) => git.remoteAdd(cwd, "origin", "https://u:tok@h/o/r")),
+			).pipe(Effect.provide(GitOverMemory.pipe(Layer.provide(scripted(() => ({}))))));
+			const span = spans.find((s) => s.name === "effected.git.Git.remoteAdd");
+			assert.strictEqual(span?.attributes.get(Attr.cwd), cwd);
+			assert.strictEqual(span?.attributes.get(Attr.remoteName), "origin");
+			assert.isFalse(span?.attributes.has("cwd"), "the old bare key is gone");
+			assert.notInclude(JSON.stringify([...(span?.attributes ?? [])]), "tok");
+		}),
+	);
+
 	it.effect("each invocation logs its redacted argv at Debug", () =>
 		Effect.gen(function* () {
 			const { entries } = yield* capture(
@@ -49,9 +64,9 @@ describe("Git transcript", () => {
 			assert.include(debug[0]?.text, "<redacted>");
 			assert.notInclude(debug[0]?.text, "tok");
 			assert.isTrue(debug[0]?.text.startsWith("git ") ?? false);
-			assert.strictEqual(debug[0]?.annotations["git.cwd"], cwd);
-			assert.strictEqual(debug[0]?.annotations["git.exitCode"], 0);
-			assert.isNumber(debug[0]?.annotations["git.durationMs"]);
+			assert.strictEqual(debug[0]?.annotations[Attr.cwd], cwd);
+			assert.strictEqual(debug[0]?.annotations[Attr.exitCode], 0);
+			assert.isNumber(debug[0]?.annotations[Attr.durationMs]);
 		}),
 	);
 
@@ -65,7 +80,7 @@ describe("Git transcript", () => {
 			assert.strictEqual(entries.length, 1);
 			assert.include(entries[0]?.text, "stderr:");
 			assert.notInclude(entries[0]?.text, "tok");
-			assert.strictEqual(entries[0]?.annotations["git.exitCode"], 128);
+			assert.strictEqual(entries[0]?.annotations[Attr.exitCode], 128);
 		}),
 	);
 
@@ -137,7 +152,7 @@ describe("Git transcript", () => {
 				"Debug",
 			);
 			assert.strictEqual(entries.length, 1);
-			assert.strictEqual(entries[0]?.annotations["git.exitCode"], "spawn-failed");
+			assert.strictEqual(entries[0]?.annotations[Attr.exitCode], "spawn-failed");
 		}),
 	);
 
