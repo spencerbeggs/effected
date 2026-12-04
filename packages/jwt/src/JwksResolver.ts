@@ -8,6 +8,7 @@ import { finiteMillis } from "./internal/duration.js";
 import { isAcceptedIssuer, isLocalIssuer, protocolOf } from "./internal/issuer.js";
 import { isAsymmetricAlgorithm, kidOf, toCoreKeySet, toJwtError, unsupportedAlgorithm } from "./internal/jose.js";
 import { kidLimit, quote } from "./internal/quote.js";
+import { Attr } from "./internal/telemetry.js";
 import { Jwks } from "./Jwk.js";
 import type { CachedJwks } from "./JwksStore.js";
 import { JwksStore } from "./JwksStore.js";
@@ -283,14 +284,14 @@ const make = (options: JwksResolverOptions) =>
 						`the JWKS holds ${raw.keys.length} keys but no supported keys (RSA, P-256/384/521 EC or Ed25519)`,
 					);
 				}
-				yield* Effect.annotateCurrentSpan({ "jwt.jwks.keys": jwks.keys.length, "jwt.jwks.dropped": dropped });
+				yield* Effect.annotateCurrentSpan({ [Attr.keyCount]: jwks.keys.length, [Attr.droppedKeyCount]: dropped });
 				return jwks;
 			}).pipe(
 				Effect.timeoutOrElse({
 					duration: Duration.millis(fetchTimeoutMillis),
 					orElse: () => Effect.fail(fetchFailed(`the JWKS was not fetched within ${fetchTimeoutMillis} ms`)),
 				}),
-				Effect.withSpan("effected.jwt.JwksResolver.fetch", { attributes: { "jwt.issuer": issuer } }),
+				Effect.withSpan("effected.jwt.JwksResolver.fetch", { attributes: { [Attr.issuer]: issuer } }),
 			);
 
 		// The header's `kid` is attacker-chosen and is read before any signature
