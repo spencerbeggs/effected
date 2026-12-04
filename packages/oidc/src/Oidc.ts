@@ -2,6 +2,7 @@ import { JwksResolver, Jws, Jwt, JwtError } from "@effected/jwt";
 import type { Duration } from "effect";
 import { Effect, Schema } from "effect";
 import type { Signature } from "effect/crypto";
+import { Attr } from "./internal/telemetry.js";
 
 /**
  * Options for {@link (Oidc:class).verify}.
@@ -49,7 +50,7 @@ const verify = Effect.fn("effected.oidc.Oidc.verify")(function* <S extends Schem
 	options: OidcVerifyOptions<S>,
 ) {
 	const expected = audiences(options.audience);
-	yield* Effect.annotateCurrentSpan({ issuer: options.issuer, audience: expected.join(" ") });
+	yield* Effect.annotateCurrentSpan({ [Attr.issuer]: options.issuer, [Attr.audience]: expected.join(" ") });
 	// An empty audience, or an empty string among several, would accept a
 	// token minted for no particular relying party; refused before the token
 	// is even split, so no key is ever fetched for it.
