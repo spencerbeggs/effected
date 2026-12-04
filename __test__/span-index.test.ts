@@ -13,6 +13,7 @@ import {
 	render,
 	renderAll,
 	scanAttributes,
+	scanMetrics,
 	scanSpans,
 	telemetrySegment,
 	violations,
@@ -702,6 +703,178 @@ describe("index files for a package without spans", () => {
 				rmSync(root, { recursive: true, force: true });
 			}
 		});
+	});
+});
+
+describe("scanMetrics", () => {
+	const file = "packages/s3/src/internal/metrics.ts";
+
+	it("reads the name, kind, unit and description of each constructor", () => {
+		const text = [
+			'export const requests = Metric.counter("effected.s3.http.requests", {',
+			'\tdescription: "Outbound HTTP request attempts",',
+			'\tattributes: { unit: "{request}" },',
+			"\tincremental: true,",
+			"});",
+			"export const duration = Metric.histogram(",
+			"\t'effected.s3.http.duration',",
+			"\t{ description: 'Attempt duration', attributes: { unit: 's' }, boundaries: BOUNDS },",
+			");",
+			'export const entries = Metric.gauge("effected.s3.cache.entries");',
+		].join("\n");
+		assert.deepStrictEqual(scanMetrics("s3", file, text), [
+			{
+				pkg: "s3",
+				file,
+				line: 1,
+				name: "effected.s3.http.requests",
+				kind: "counter",
+				unit: "{request}",
+				description: "Outbound HTTP request attempts",
+			},
+			{
+				pkg: "s3",
+				file,
+				line: 6,
+				name: "effected.s3.http.duration",
+				kind: "histogram",
+				unit: "s",
+				description: "Attempt duration",
+			},
+			{ pkg: "s3", file, line: 10, name: "effected.s3.cache.entries", kind: "gauge" },
+		]);
+	});
+
+	it("reads frequency, summary and timer, and a non-literal name as undefined", () => {
+		const text = [
+			'Metric.frequency("effected.s3.a")',
+			'Metric.summary("effected.s3.b", { maxAge: "1 minute", maxSize: 10, quantiles: [0.5] })',
+			'Metric.timer("effected.s3.c")',
+			"Metric.counter(name)",
+			"Metric.counter(`effected.s3.$" + "{x}`)",
+		].join("\n");
+		const sites = scanMetrics("s3", file, text);
+		assert.deepStrictEqual(
+			sites.map((site) => [site.kind, site.name]),
+			[
+				["frequency", "effected.s3.a"],
+				["summary", "effected.s3.b"],
+				["timer", "effected.s3.c"],
+				["counter", undefined],
+				["counter", undefined],
+			],
+		);
+	});
+
+	it("ignores comments, strings, other members and a longer identifier", () => {
+		const text = [
+			'// Metric.counter("effected.s3.a")',
+			"const s = 'Metric.counter(\"effected.s3.b\")';",
+			"Metric.update(requests, 1);",
+			'Metric.withAttributes(requests, { status_class: "2xx" });',
+			'MyMetric.counter("effected.s3.c");',
+			"const t: Metric.Counter<number> = x;",
+		].join("\n");
+		assert.deepStrictEqual(scanMetrics("s3", file, text), []);
+	});
+
+	it("does not read a metric's attributes option as span attribute keys", () => {
+		const text = 'Metric.counter("effected.s3.a", { attributes: { unit: "{request}" } })';
+		assert.deepStrictEqual(scanAttributes("s3", file, text), []);
+	});
+});
+
+describe("metric violations", () => {
+	const metric = (name: string | undefined, pkg = "s3", file = `packages/${pkg}/src/internal/metrics.ts`, line = 1) =>
+		({ pkg, file, line, name, kind: "counter" }) as const;
+	const check = (...metrics: ReadonlyArray<ReturnType<typeof metric>>) => violations([], [], new Map(), metrics);
+
+	it("accepts a well-formed name in the package's metrics module", () => {
+		assert.deepStrictEqual(check(metric("effected.s3.http.requests")), []);
+		assert.deepStrictEqual(check(metric("effected.github_actions.cache.lookups", "github-actions")), []);
+	});
+
+	it("reports a name outside the package prefix", () => {
+		const found = check(metric("effected.git.http.requests"));
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], '"effected.s3."');
+		assert.include(found[0], "packages/s3/src/internal/metrics.ts:1");
+	});
+
+	it("reports a name that breaks the lowercase dotted pattern", () => {
+		for (const name of [
+			"effected.s3.httpRequests",
+			"effected.s3",
+			"effected.s3.http-requests",
+			"effected.s3.http..x",
+		]) {
+			const found = check(metric(name));
+			assert.isTrue(
+				found.some((line) => line.includes("must match")),
+				name,
+			);
+		}
+	});
+
+	it("reports a non-literal name", () => {
+		const found = check(metric(undefined));
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "non-literal metric name");
+	});
+
+	it("reports a duplicate name, across packages too", () => {
+		const found = check(metric("effected.s3.http.requests", "s3", undefined, 1), {
+			...metric("effected.s3.http.requests", "s3", undefined, 9),
+		});
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "duplicate metric name");
+	});
+
+	it("reports an instrument declared outside src/internal/metrics.ts", () => {
+		const found = check(metric("effected.s3.http.requests", "s3", "packages/s3/src/S3Client.ts", 12));
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "packages/s3/src/S3Client.ts:12");
+		assert.include(found[0], "src/internal/metrics.ts");
+	});
+});
+
+describe("render metrics", () => {
+	const metrics = [
+		{
+			pkg: "s3",
+			file: "packages/s3/src/internal/metrics.ts",
+			line: 9,
+			name: "effected.s3.http.retries",
+			kind: "counter",
+			unit: "{retry}",
+			description: "Retries | performed",
+		},
+		{
+			pkg: "s3",
+			file: "packages/s3/src/internal/metrics.ts",
+			line: 3,
+			name: "effected.s3.http.duration",
+			kind: "histogram",
+			unit: "s",
+		},
+	] as const;
+
+	it("adds a sorted Metrics table, byte-deterministic, with pipes escaped", () => {
+		const out = render("s3", [], undefined, [], metrics);
+		assert.include(out, "## Metrics");
+		assert.include(out, "| Name | Kind | Unit | Description | File |");
+		assert.include(out, "| `effected.s3.http.duration` | histogram | `s` |  | `packages/s3/src/internal/metrics.ts` |");
+		assert.include(out, "Retries \\| performed");
+		assert.isBelow(out.indexOf("http.duration"), out.indexOf("http.retries"));
+		assert.strictEqual(out, render("s3", [], undefined, [], [...metrics].reverse()));
+		assert.isFalse(render("s3", []).includes("## Metrics"));
+	});
+
+	it("emits an index file for a package with metrics and no spans", () => {
+		const files = renderAll([], new Map(), [], metrics);
+		assert.deepStrictEqual([...files.keys()], ["s3.md"]);
+		assert.include(files.get("s3.md"), "This package declares no tracing spans.");
+		assert.include(files.get("s3.md"), "## Metrics");
 	});
 });
 

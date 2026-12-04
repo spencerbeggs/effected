@@ -13,6 +13,19 @@
  * one site, for caller-supplied or package-internal control keys; the reason is mandatory and the index lists the
  * exempt sites.
  *
+ * It also indexes the metric instruments a library declares (`Metric.counter`, `Metric.gauge`, `Metric.histogram`,
+ * `Metric.frequency`, `Metric.summary`, `Metric.summaryWithTimestamp` and `Metric.timer`: every constructor core ships
+ * that takes a name). An instrument name must be a string literal matching `effected.<segment>.<measure>` in lowercase
+ * snake_case segments, unique across the kit, and declared in the package's `src/internal/metrics.ts`. The index lists
+ * each instrument's kind, unit and description; Effect's `Metric` has no unit option, so the unit is the `unit` key of
+ * the constructor's static `attributes`, which is where core's OTLP exporter reads it.
+ *
+ * Metric tag keys are deliberately not held to the span-attribute key rule. They are short unprefixed snake_case names
+ * (`status_class`, `hit`, `outcome`) or a semantic-convention key (`http.request.method`), declared next to the
+ * instrument in `metrics.ts` from a fixed per-instrument set: the instrument name already carries the package, and a
+ * backend multiplies cardinality by every key, so a namespaced key would add length and no information. The scanner
+ * polices metric names instead, and never reads `Metric.withAttributes` or a constructor's `attributes` as span keys.
+ *
  * Known blind spots, none of which the scanner reports: `Layer.withSpan` and `Stream.withSpan` attributes, `span.attribute(...)`
  * on a span value, a named-import `annotateCurrentSpan` or an aliased `Effect`, a generic call such as
  * `Effect.annotateCurrentSpan<X>(`, and a local `Attr` that shadows the registry.
@@ -32,6 +45,23 @@ import { fileURLToPath } from "node:url";
 
 /** A span level as `Effect.fn` and `Effect.withSpan` take it in their options. */
 export type SpanLevel = "Info" | "Debug" | "Trace";
+
+/** The `Metric` constructors the scanner indexes: every one core ships that takes an instrument name. */
+export type MetricKind = "counter" | "gauge" | "histogram" | "frequency" | "summary" | "summaryWithTimestamp" | "timer";
+
+/** One place a library declares a metric instrument. */
+export interface MetricSite {
+	readonly pkg: string;
+	readonly file: string;
+	readonly line: number;
+	/** The instrument name; `undefined` when the first argument is not a plain string literal. */
+	readonly name: string | undefined;
+	readonly kind: MetricKind;
+	/** The string-literal `unit` key of the options, when present. */
+	readonly unit?: string;
+	/** The string-literal `description` of the options, when present. */
+	readonly description?: string;
+}
 
 /** One place a library declares a span. */
 export interface SpanSite {
@@ -309,6 +339,54 @@ export function scanSpans(pkg: string, file: string, text: string): ReadonlyArra
 	return sites;
 }
 
+/** The `Metric` constructors, read after the `Metric` identifier. */
+const METRIC_CALL = /\s*\.\s*(counter|gauge|histogram|frequency|summaryWithTimestamp|summary|timer)\s*\(/y;
+
+/** A string-literal property of an options object; the property name is spliced in. */
+const stringProperty = (property: string, text: string): string | undefined => {
+	const found = new RegExp(`\\b${property}\\s*:\\s*(["'\`])([^"'\`\\\\]*)\\1`).exec(text);
+	return found === null ? undefined : (found[2] as string);
+};
+
+/**
+ * Every metric instrument a text declares.
+ *
+ * @remarks
+ * A site is `Metric.<constructor>(` in code. The name is the first argument when it is a string literal (or a template
+ * without a substitution), else `undefined`. The unit and description are the string-literal `unit:` and
+ * `description:` properties of the second argument, when present.
+ */
+export function scanMetrics(pkg: string, file: string, text: string): ReadonlyArray<MetricSite> {
+	const lex = lexer(text, (word) => word === "Metric");
+	const found: Array<{ index: number }> = [];
+	lex.walk(0, "top", found);
+	found.sort((a, b) => a.index - b.index);
+
+	const sites: Array<MetricSite> = [];
+	for (const { index } of found) {
+		METRIC_CALL.lastIndex = index + "Metric".length;
+		const match = METRIC_CALL.exec(text);
+		if (match === null) continue;
+		const args = lex.items(METRIC_CALL.lastIndex);
+		const first = args[0];
+		if (first === undefined) continue;
+		const name = literalOf(text.slice(first.start, first.end).trim());
+		const options = args[1] === undefined ? "" : text.slice(args[1].start, args[1].end);
+		const unit = stringProperty("unit", options);
+		const description = stringProperty("description", options);
+		sites.push({
+			pkg,
+			file,
+			line: lex.lineOf(index),
+			name,
+			kind: match[1] as MetricKind,
+			...(unit !== undefined ? { unit } : {}),
+			...(description !== undefined ? { description } : {}),
+		});
+	}
+	return sites;
+}
+
 /** How one attribute or log-annotation key is written at a call site. */
 export type AttributeKey =
 	/** `Attr.member`, bare or computed in an object. */
@@ -560,11 +638,15 @@ const NAME_CHARS = /^[A-Za-z0-9_.]*$/;
  * value must match `^effected\.<segment>\.[a-z0-9_.]+$`, and each key at a call site must be a member of the registry
  * (`Attr.member`) or a literal in {@link SEMCONV}. A kit key written as a string literal, a literal outside the
  * allowlist, a bare name, an `Attr` member the registry lacks and keys the scanner cannot read are each reported.
+ *
+ * With `metrics`: an instrument name must be a string literal, start `effected.<segment>.`, match
+ * {@link METRIC_NAME}, be used once in the kit, and be declared in `packages/<pkg>/src/internal/metrics.ts`.
  */
 export function violations(
 	sites: ReadonlyArray<SpanSite>,
 	attributes: ReadonlyArray<AttributeSite> = [],
 	registries: ReadonlyMap<string, Registry> = new Map(),
+	metrics: ReadonlyArray<MetricSite> = [],
 ): ReadonlyArray<string> {
 	const out: Array<string> = [];
 	const byName = new Map<string, Array<SpanSite>>();
@@ -644,8 +726,72 @@ export function violations(
 				);
 		}
 	}
+	out.push(...metricViolations(metrics));
 	return out;
 }
+
+/** The shape of a metric name: `effected`, then two or more lowercase snake_case segments. */
+export const METRIC_NAME = /^effected\.[a-z0-9_]+(\.[a-z0-9_]+)+$/;
+
+/** The naming-rule violations of the metric instruments, one line each. */
+const metricViolations = (metrics: ReadonlyArray<MetricSite>): ReadonlyArray<string> => {
+	const out: Array<string> = [];
+	const byName = new Map<string, Array<MetricSite>>();
+	for (const site of metrics) {
+		const where = `${site.file}:${site.line}`;
+		const home = `packages/${site.pkg}/src/internal/metrics.ts`;
+		if (site.file !== home)
+			out.push(`${where}: Metric.${site.kind} declared outside ${home}: declare every instrument there`);
+		if (site.name === undefined) {
+			out.push(`${where}: non-literal metric name: an instrument name must be a string literal`);
+			continue;
+		}
+		const prefix = `effected.${telemetrySegment(site.pkg)}.`;
+		if (!site.name.startsWith(prefix)) out.push(`${where}: metric "${site.name}" must start with "${prefix}"`);
+		if (!METRIC_NAME.test(site.name)) out.push(`${where}: metric "${site.name}" must match ${METRIC_NAME.source}`);
+		const same = byName.get(site.name);
+		if (same === undefined) byName.set(site.name, [site]);
+		else same.push(site);
+	}
+	for (const [name, same] of byName) {
+		if (same.length < 2) continue;
+		const first = same[0] as MetricSite;
+		out.push(
+			`${first.file}:${first.line}: duplicate metric name "${name}" at ${same.map((s) => `${s.file}:${s.line}`).join(", ")}`,
+		);
+	}
+	return out;
+};
+
+/** A table cell holding free text: pipes escaped so they cannot break the table. */
+const cell = (text: string): string => text.replaceAll("|", "\\|");
+
+/** The metrics section of an index file: a table of the instruments sorted by name, or nothing without one. */
+const metricTable = (metrics: ReadonlyArray<MetricSite>): ReadonlyArray<string> => {
+	if (metrics.length === 0) return [];
+	const rows = [...metrics]
+		.sort((a, b) => {
+			const an = a.name ?? "";
+			const bn = b.name ?? "";
+			if (an !== bn) return an < bn ? -1 : 1;
+			if (a.file !== b.file) return a.file < b.file ? -1 : 1;
+			return a.line - b.line;
+		})
+		.map(
+			(m) =>
+				`| \`${m.name ?? "(non-literal)"}\` | ${m.kind} | ${m.unit === undefined ? "" : `\`${m.unit}\``} | ${cell(m.description ?? "")} | \`${m.file}\` |`,
+		);
+	return [
+		"## Metrics",
+		"",
+		"The metric instruments this package declares in `src/internal/metrics.ts`.",
+		"",
+		"| Name | Kind | Unit | Description | File |",
+		"| --- | --- | --- | --- | --- |",
+		...rows,
+		"",
+	];
+};
 
 /** The sort key of a site: name, then file, then line. */
 const compareSites = (a: SpanSite, b: SpanSite): number => {
@@ -706,7 +852,7 @@ const exemptTable = (exempt: ReadonlyArray<AttributeSite>): ReadonlyArray<string
 								? 1
 								: 0,
 		)
-		.map((r) => `| \`${r.file}\` | \`${r.key}\` | ${r.reason.replaceAll("|", "\\|")} |`);
+		.map((r) => `| \`${r.file}\` | \`${r.key}\` | ${cell(r.reason)} |`);
 	if (rows.length === 0) return [];
 	return [
 		"## Exempt sites",
@@ -720,12 +866,16 @@ const exemptTable = (exempt: ReadonlyArray<AttributeSite>): ReadonlyArray<string
 	];
 };
 
-/** The index file of one package: a heading, one table of name, level and file and, with a registry, one of its keys and, with exempt sites, a table of them; sorted and byte-deterministic. */
+/**
+ * The index file of one package: a heading, one table of name, level and file and, with a registry, one of its keys,
+ * with exempt sites a table of them and with instruments a table of those; sorted and byte-deterministic.
+ */
 export function render(
 	pkg: string,
 	sites: ReadonlyArray<SpanSite>,
 	registry?: Registry,
 	exempt: ReadonlyArray<AttributeSite> = [],
+	metrics: ReadonlyArray<MetricSite> = [],
 ): string {
 	const rows = [...sites]
 		.sort(compareSites)
@@ -740,6 +890,7 @@ export function render(
 			: ["| Name | Level | File |", "| --- | --- | --- |", ...rows, ""]),
 		...attributeTable(registry),
 		...exemptTable(exempt),
+		...metricTable(metrics),
 	].join("\n");
 }
 
@@ -756,6 +907,7 @@ export interface RepositoryScan {
 	readonly registries: ReadonlyMap<string, Registry>;
 	/** A tracked `src/internal/telemetry.ts` that yields no registry: its package would otherwise leave the rules. */
 	readonly registryProblems: ReadonlyArray<string>;
+	readonly metrics: ReadonlyArray<MetricSite>;
 }
 
 /** Every span site, attribute site and registry in the tracked `packages/<pkg>/src` files under `root`. */
@@ -769,11 +921,13 @@ export function scanAll(root: string): RepositoryScan {
 	const attributes: Array<AttributeSite> = [];
 	const registries = new Map<string, Registry>();
 	const registryProblems: Array<string> = [];
+	const metrics: Array<MetricSite> = [];
 	for (const path of listed.split("\0")) {
 		if (!/\.(ts|tsx|mts)$/.test(path)) continue;
 		const pkg = path.split("/")[1];
 		if (pkg === undefined || SKIPPED_PACKAGES.has(pkg)) continue;
 		const text = readFileSync(join(root, path), "utf8");
+		metrics.push(...scanMetrics(pkg, path, text));
 		if (path === `packages/${pkg}/src/internal/telemetry.ts`) {
 			const { registry, problem } = classifyTelemetryFile(pkg, path, text);
 			if (registry !== undefined) registries.set(pkg, registry);
@@ -783,14 +937,15 @@ export function scanAll(root: string): RepositoryScan {
 		sites.push(...scanSpans(pkg, path, text));
 		attributes.push(...scanAttributes(pkg, path, text));
 	}
-	return { sites, attributes, registries, registryProblems };
+	return { sites, attributes, registries, registryProblems, metrics };
 }
 
-/** The rendered index, keyed by file name, for every package with a span, a registry or an exempt site. */
+/** The rendered index, keyed by file name, for every package with a span, a registry, an exempt site or an instrument. */
 export function renderAll(
 	sites: ReadonlyArray<SpanSite>,
 	registries: ReadonlyMap<string, Registry> = new Map(),
 	attributes: ReadonlyArray<AttributeSite> = [],
+	metrics: ReadonlyArray<MetricSite> = [],
 ): ReadonlyMap<string, string> {
 	const byPkg = new Map<string, Array<SpanSite>>();
 	for (const site of sites) {
@@ -800,6 +955,7 @@ export function renderAll(
 	}
 	for (const pkg of registries.keys()) if (!byPkg.has(pkg)) byPkg.set(pkg, []);
 	for (const site of attributes) if (site.exempt !== undefined && !byPkg.has(site.pkg)) byPkg.set(site.pkg, []);
+	for (const site of metrics) if (!byPkg.has(site.pkg)) byPkg.set(site.pkg, []);
 	const out = new Map<string, string>();
 	for (const [pkg, same] of [...byPkg].sort(([a], [b]) => (a < b ? -1 : 1)))
 		out.set(
@@ -809,6 +965,7 @@ export function renderAll(
 				same,
 				registries.get(pkg),
 				attributes.filter((a) => a.pkg === pkg && a.exempt !== undefined),
+				metrics.filter((m) => m.pkg === pkg),
 			),
 		);
 	return out;
@@ -820,10 +977,10 @@ const DEFAULT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export function checkRepository(root: string): RepositoryScan & { readonly problems: ReadonlyArray<string> } {
 	const dir = join(root, OUT_DIR);
 	const scan = scanAll(root);
-	const rendered = renderAll(scan.sites, scan.registries, scan.attributes);
+	const rendered = renderAll(scan.sites, scan.registries, scan.attributes, scan.metrics);
 	const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
 	const problems: Array<string> = [
-		...violations(scan.sites, scan.attributes, scan.registries),
+		...violations(scan.sites, scan.attributes, scan.registries, scan.metrics),
 		...scan.registryProblems,
 	];
 	for (const [file, body] of rendered) {
@@ -839,8 +996,8 @@ export function checkRepository(root: string): RepositoryScan & { readonly probl
 /** Writes every index file for the repository at `root` and removes the stale ones; answers what it wrote. */
 export function generateRepository(root: string): { readonly files: number; readonly sites: number } {
 	const dir = join(root, OUT_DIR);
-	const { sites, registries, attributes } = scanAll(root);
-	const rendered = renderAll(sites, registries, attributes);
+	const { sites, registries, attributes, metrics } = scanAll(root);
+	const rendered = renderAll(sites, registries, attributes, metrics);
 	const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
 	mkdirSync(dir, { recursive: true });
 	for (const [file, body] of rendered) writeFileSync(join(dir, file), body);
