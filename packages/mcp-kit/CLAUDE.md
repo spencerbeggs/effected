@@ -127,7 +127,10 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `discover`, `listTools`, `lis
   layer starts building, or after its release, it does nothing. It joins
   a flush already in flight, runs on `Effect.runPromiseExit` so it never
   rejects, and logs a failure once on stderr. It never releases the layer:
-  the server keeps serving while the guard waits. The helper takes the
+  the server keeps serving while the guard waits. One helper serves one
+  server: a second build of its `layer` (concurrent, in a second memo map,
+  or after the release) dies naming `McpTelemetry.make`, because a shared
+  build would be disposed under the second server and drop its spans. The helper takes the
   flush as an effect because `src/` may not import an exporter
   (`__test__/telemetry-imports.test.ts` at the root); the application
   pre-provides the exporter's `HttpClient`.
@@ -191,7 +194,8 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `discover`, `listTools`, `lis
   the only server. That is what failed 35 of the harness and toolkit tests
   when it was tried (tool calls stopped resolving). Its own
   `ManagedRuntime`, `Effect.provide(layer, { local: true })` or its own
-  process isolate a server too. This is core's behaviour with or without
+  process isolate a server too. Servers isolated this way each need their
+  own `McpTelemetry.make`. This is core's behaviour with or without
   the guard. `McpHarness.make` builds with a fresh memo map
   (`Layer.buildWithMemoMap(…, Layer.makeMemoMapUnsafe(), scope)`) for this
   reason, so a harness never shares an ambient server's protocol.

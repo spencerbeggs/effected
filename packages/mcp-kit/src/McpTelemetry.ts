@@ -1,5 +1,8 @@
 import { Effect, Layer, ManagedRuntime, References } from "effect";
 
+const SECOND_SERVER =
+	"McpTelemetry: this helper's layer was built a second time. One helper serves one server: call McpTelemetry.make once per server.";
+
 /**
  * Options for {@link McpTelemetry.make}.
  *
@@ -24,8 +27,8 @@ export interface McpTelemetryOptions<ROut, E> {
  * @remarks
  * A server under `McpGuard.run` ends one of two ways. A normal shutdown (stdin closed, or a signal) closes the
  * server's scope, which releases a telemetry layer in it and drains its exporter. A guard exit (a crash the policy
- * exits on, or a startup failure) runs no finalizer: the guard calls `McpGuardedServer.beforeExit`, a plain
- * `() => Promise<void>`, and exits. Both must reach the same exporter, because a second build is a second exporter
+ * exits on, or a startup failure after `load` has resolved) runs no finalizer: the guard calls
+ * `McpGuardedServer.beforeExit`, a plain `() => Promise<void>`, and exits. Both must reach the same exporter, because a second build is a second exporter
  * whose flush drains nothing the server's spans went to.
  *
  * {@link McpTelemetry.make} builds the layer once, on the first build of {@link McpTelemetry.layer}, and hands both
@@ -42,23 +45,36 @@ export interface McpTelemetryOptions<ROut, E> {
  * `Logger.consoleJson`, `Logger.consoleLogFmt` and `Logger.consoleStructured` write through `console.log` whatever
  * `LogToStderr` says.
  *
- * Bind the result to a `const` once, at module level, and give it one server.
+ * One helper serves one server: bind the result to a `const` once, at module level. A second build of
+ * {@link McpTelemetry.layer}, while the first is open (in a second memo map, as `Layer.fresh` or a second harness
+ * makes) or after it was released, dies with a defect that says to call {@link McpTelemetry.make} once per server.
  *
  * @example
  * ```ts
+ * import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
+ * import * as NodeStdio from "@effect/platform-node/NodeStdio"
  * import { McpStdio, McpTelemetry } from "@effected/mcp-kit"
+ * import { McpGuard } from "@effected/mcp-kit/guard"
+ * import type { Effect } from "effect"
+ * import { Layer } from "effect"
  *
- * // `Telemetry` is the application's exporter layer, its HttpClient already provided; `flush` is the
- * // application's own effect, written with that exporter's flusher.
- * export const telemetry = McpTelemetry.make({ layer: Telemetry, flush })
+ * // The application's own: its exporter layer, with the exporter's HttpClient provided; the effect that
+ * // flushes it, written with that exporter's flusher; and its tool registrations.
+ * declare const Telemetry: Layer.Layer<never>
+ * declare const flush: Effect.Effect<void>
+ * declare const Tools: Layer.Layer<never>
  *
- * export const Main = McpStdio.layer({ name: "my-server", version: "1.0.0", registrations: Tools }).pipe(
+ * const telemetry = McpTelemetry.make({ layer: Telemetry, flush })
+ * const Main = McpStdio.layer({ name: "my-server", version: "1.0.0", registrations: Tools }).pipe(
  *   Layer.provide(NodeStdio.layer),
  *   Layer.provide(telemetry.layer),
  * )
  *
- * // In the bin's `McpGuard.run` load:
- * // return { layer: Main, runMain: NodeRuntime.runMain, beforeExit: telemetry.beforeExit }
+ * await McpGuard.run({
+ *   label: "my-server",
+ *   host: process,
+ *   load: async () => ({ layer: Main, runMain: NodeRuntime.runMain, beforeExit: telemetry.beforeExit }),
+ * })
  * ```
  *
  * @public
@@ -68,9 +84,9 @@ export class McpTelemetry<ROut, E> {
 	 * The shared telemetry build, as a layer for the server: provide it beneath `McpStdio.layer`.
 	 *
 	 * @remarks
-	 * Its first build builds the telemetry layer, and a build failure fails it with the layer's own error. Closing
-	 * that build's scope releases the telemetry layer, which drains the exporter, and runs only once: a release that
-	 * fails is logged at `Debug` on stderr and never fails the scope.
+	 * Its one build builds the telemetry layer, and a build failure fails it with the layer's own error. Closing that
+	 * build's scope releases the telemetry layer, which drains the exporter: a release that fails is logged at `Debug`
+	 * on stderr and never fails the scope. Any other build of it dies, as {@link McpTelemetry} describes.
 	 */
 	readonly layer: Layer.Layer<ROut, E>;
 
@@ -107,8 +123,8 @@ export class McpTelemetry<ROut, E> {
 		let state: "idle" | "started" | "released" = "idle";
 		let inFlight: Promise<void> | undefined;
 
+		// Only the one acquire that succeeds registers this release, so it runs once.
 		const release = Effect.suspend(() => {
-			if (state === "released") return Effect.void;
 			state = "released";
 			return runtime.disposeEffect;
 		}).pipe(
@@ -119,7 +135,9 @@ export class McpTelemetry<ROut, E> {
 		const layer = Layer.effectContext(
 			Effect.acquireRelease(
 				Effect.suspend(() => {
-					if (state === "idle") state = "started";
+					// A second server would share this build, and the first release would stop its exporter under it.
+					if (state !== "idle") return Effect.die(new Error(SECOND_SERVER));
+					state = "started";
 					return runtime.contextEffect;
 				}),
 				() => release,

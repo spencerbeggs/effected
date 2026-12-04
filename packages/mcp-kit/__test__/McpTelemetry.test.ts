@@ -1,5 +1,5 @@
 import { assert, describe, it, vi } from "@effect/vitest";
-import { Console, Context, Deferred, Effect, Exit, Layer, Schema, Scope, Tracer } from "effect";
+import { Cause, Console, Context, Deferred, Effect, Exit, Fiber, Layer, Schema, Scope, Tracer } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Otlp, OtlpExporter } from "effect/observability";
@@ -23,6 +23,10 @@ interface DoubleOptions {
 	readonly warn?: boolean;
 	/** Fail the build. */
 	readonly failBuild?: boolean;
+	/** Signal `entered` once the build starts, then hold it until `gate` completes. */
+	readonly holdBuild?: { readonly entered: Deferred.Deferred<void>; readonly gate: Deferred.Deferred<void> };
+	/** Fork a fiber from the build that logs a warning, then completes `logged`. */
+	readonly forkedWarning?: Deferred.Deferred<void>;
 }
 
 /** A telemetry layer double: a capturing tracer and an exporter that counts its builds, flushes and releases. */
@@ -43,6 +47,16 @@ const makeDouble = (options: DoubleOptions = {}) => {
 		Exporter,
 		Effect.gen(function* () {
 			state.builds++;
+			if (options.holdBuild !== undefined) {
+				yield* Deferred.succeed(options.holdBuild.entered, undefined);
+				yield* Deferred.await(options.holdBuild.gate);
+			}
+			if (options.forkedWarning !== undefined) {
+				const logged = options.forkedWarning;
+				yield* Effect.forkScoped(
+					Effect.logWarning("telemetry double: worker").pipe(Effect.andThen(Deferred.succeed(logged, undefined))),
+				);
+			}
 			if (options.warn === true) yield* Effect.logWarning("telemetry double: building");
 			if (options.failBuild === true) return yield* Effect.fail("collector unreachable");
 			yield* Effect.addFinalizer(() =>
@@ -103,6 +117,17 @@ const withConsoleSpies = <A, E, R>(
 				spies.error.mockRestore();
 			}),
 	);
+
+/** The exit is a defect, not a typed failure, whose message tells the reader to call `McpTelemetry.make` per server. */
+const assertDiesNamingMake = (exit: Exit.Exit<unknown, unknown>): void => {
+	if (Exit.isSuccess(exit)) {
+		assert.fail("expected the second build to die");
+		return;
+	}
+	assert.isTrue(Cause.hasDies(exit.cause));
+	assert.isFalse(Cause.hasFails(exit.cause));
+	assert.include(String(Cause.squash(exit.cause)), "McpTelemetry.make");
+};
 
 /** Builds the helper's server layer in a scope of its own, and closes it after `use`. */
 const withServerLayer = <ROut, E, A, E2, R>(
@@ -309,6 +334,79 @@ describe("McpTelemetry", () => {
 			});
 			const exit = yield* Effect.exit(withServerLayer(telemetry.layer, Effect.void));
 			assert.isTrue(Exit.isSuccess(exit));
+		}),
+	);
+
+	it.effect("beforeExit during the build waits for it, then flushes the one build", () =>
+		Effect.gen(function* () {
+			const entered = yield* Deferred.make<void>();
+			const gate = yield* Deferred.make<void>();
+			const finished = yield* Deferred.make<void>();
+			const { state, layer } = makeDouble({ holdBuild: { entered, gate } });
+			const telemetry = McpTelemetry.make({ layer, flush: flushExporter });
+			const server = yield* Effect.forkChild(withServerLayer(telemetry.layer, Deferred.await(finished)));
+			yield* Deferred.await(entered);
+			const flushed = telemetry.beforeExit();
+			assert.strictEqual(state.flushes, 0);
+			yield* Deferred.succeed(gate, undefined);
+			yield* Effect.promise(() => flushed);
+			assert.strictEqual(state.builds, 1);
+			assert.strictEqual(state.flushes, 1);
+			yield* Deferred.succeed(finished, undefined);
+			yield* Fiber.join(server);
+			assert.strictEqual(state.releases, 1);
+		}),
+	);
+
+	it.effect("a log from a fiber the telemetry layer forks goes to stderr, never stdout", () =>
+		withConsoleSpies((spies) =>
+			Effect.gen(function* () {
+				const logged = yield* Deferred.make<void>();
+				const { layer } = makeDouble({ forkedWarning: logged });
+				const telemetry = McpTelemetry.make({ layer, flush: flushExporter });
+				yield* withServerLayer(telemetry.layer, Deferred.await(logged));
+				assert.deepStrictEqual(spies.stdout, []);
+				assert.include(spies.stderr.join("\n"), "telemetry double: worker");
+			}),
+		),
+	);
+
+	it.effect("a second server building at the same time dies, naming McpTelemetry.make, and the first is kept", () =>
+		Effect.gen(function* () {
+			const { state, layer } = makeDouble();
+			const telemetry = McpTelemetry.make({ layer, flush: flushExporter });
+			yield* withServerLayer(
+				telemetry.layer,
+				Effect.gen(function* () {
+					// A second memo map, as Layer.fresh or a second harness gives.
+					const second = yield* Effect.exit(
+						Effect.scoped(
+							Effect.flatMap(Effect.scope, (scope) =>
+								Layer.buildWithMemoMap(telemetry.layer, Layer.makeMemoMapUnsafe(), scope),
+							),
+						),
+					);
+					assertDiesNamingMake(second);
+					assert.strictEqual(state.builds, 1);
+					assert.strictEqual(state.releases, 0);
+					yield* Effect.promise(telemetry.beforeExit);
+					assert.strictEqual(state.flushes, 1);
+				}),
+			);
+			assert.strictEqual(state.builds, 1);
+			assert.strictEqual(state.releases, 1);
+		}),
+	);
+
+	it.effect("a server building after the first one's release dies, naming McpTelemetry.make", () =>
+		Effect.gen(function* () {
+			const { state, layer } = makeDouble();
+			const telemetry = McpTelemetry.make({ layer, flush: flushExporter });
+			yield* withServerLayer(telemetry.layer, Effect.void);
+			const second = yield* Effect.exit(withServerLayer(telemetry.layer, Effect.void));
+			assertDiesNamingMake(second);
+			assert.strictEqual(state.builds, 1);
+			assert.strictEqual(state.releases, 1);
 		}),
 	);
 
