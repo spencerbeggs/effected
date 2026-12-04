@@ -3,6 +3,7 @@ import { Digest } from "effect/crypto";
 import { ImageCacheKeyError } from "./ImageCacheKeyError.js";
 import { canonicalJson } from "./internal/canonical.js";
 import { DIGEST_PATTERN } from "./internal/digest.js";
+import { Attr } from "./internal/telemetry.js";
 
 /**
  * Options for {@link ImageCacheKey.fromParams}.
@@ -57,7 +58,9 @@ export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")(
 			);
 			return ImageCacheKey.make({ digest: hex, salt: options.salt, namespace: options.namespace });
 		}).pipe(
-			Effect.withSpan("effected.images.ImageCacheKey.fromParams", { attributes: { namespace: options.namespace } }),
+			Effect.withSpan("effected.images.ImageCacheKey.fromParams", {
+				attributes: { [Attr.namespace]: options.namespace },
+			}),
 		);
 	}
 }

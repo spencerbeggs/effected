@@ -7,6 +7,7 @@ import type { ImageBackendError } from "./ImageBackendError.js";
 import type { ImageCacheKey } from "./ImageCacheKey.js";
 import { ImageFacts } from "./ImageFacts.js";
 import { ImageGenerateError } from "./ImageGenerateError.js";
+import { Attr } from "./internal/telemetry.js";
 
 /**
  * Options for {@link ImageCacheShape.getOrGenerate}.
@@ -97,12 +98,12 @@ export class ImageCache extends Context.Service<ImageCache, ImageCacheShape>()("
 					if (Option.isSome(stored)) {
 						const facts = ImageFacts.fromBytesResult(stored.value.value);
 						if (Result.isSuccess(facts) && accepted(facts.success, accept)) {
-							yield* Effect.annotateCurrentSpan({ hit: true, format: facts.success.format });
+							yield* Effect.annotateCurrentSpan({ [Attr.hit]: true, [Attr.format]: facts.success.format });
 							return { bytes: stored.value.value, facts: facts.success, hit: true };
 						}
 					}
 					// Annotated as soon as each fact is known, so a miss that fails later still carries it.
-					yield* Effect.annotateCurrentSpan("hit", false);
+					yield* Effect.annotateCurrentSpan(Attr.hit, false);
 					const bytes = yield* generate();
 					if (bytes.byteLength === 0) return yield* new ImageGenerateError({ reason: "empty" });
 					const parsed = ImageFacts.fromBytesResult(bytes);
@@ -110,7 +111,7 @@ export class ImageCache extends Context.Service<ImageCache, ImageCacheShape>()("
 						return yield* new ImageGenerateError({ reason: "unparseable", cause: parsed.failure });
 					}
 					const facts = parsed.success;
-					yield* Effect.annotateCurrentSpan("format", facts.format);
+					yield* Effect.annotateCurrentSpan(Attr.format, facts.format);
 					if (!accepted(facts, accept)) {
 						return yield* new ImageGenerateError({
 							reason: "rejected-format",
@@ -121,7 +122,9 @@ export class ImageCache extends Context.Service<ImageCache, ImageCacheShape>()("
 					yield* backend.set({ key: key.digest, value: bytes, contentType: facts.mimeType, tags: [key.namespace] });
 					return { bytes, facts, hit: false };
 				}).pipe(
-					Effect.withSpan("effected.images.ImageCache.getOrGenerate", { attributes: { namespace: key.namespace } }),
+					Effect.withSpan("effected.images.ImageCache.getOrGenerate", {
+						attributes: { [Attr.namespace]: key.namespace },
+					}),
 				);
 			return { getOrGenerate };
 		}),
