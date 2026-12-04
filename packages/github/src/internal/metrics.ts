@@ -114,9 +114,14 @@ export const observeAttempt =
 /** The status of a response. */
 const readStatus = (response: HttpClientResponse.HttpClientResponse): AttemptStatus => response.status;
 
-/** The status of the response a client failure carries, as from a status-filtered client, else `"no-response"`. */
+/**
+ * The status of the response a status-filtered client refused, else `"no-response"`: a body that failed to read is
+ * no complete response, whatever its status line said.
+ */
 const failureResponseStatus = (error: unknown): AttemptStatus =>
-	HttpClientError.isHttpClientError(error) && error.response !== undefined ? error.response.status : "no-response";
+	HttpClientError.isHttpClientError(error) && error.reason._tag === "StatusCodeError" && error.response !== undefined
+		? error.response.status
+		: "no-response";
 
 /**
  * A client that counts and times every request attempt it sends.

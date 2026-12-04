@@ -179,6 +179,57 @@ describe("GitHubClient outbound HTTP metrics", () => {
 			}),
 		),
 	);
+	it.effect("counts an attempt cancelled mid-body as cancelled, timing the body read", () =>
+		isolated(
+			Effect.gen(function* () {
+				const hanging = hangingFetch("body");
+				const fiber = yield* Effect.forkChild(
+					Effect.exit(
+						withClient(hanging.fetch, (client) =>
+							client.request("GET /repos/{owner}/{repo}", REPO).pipe(Effect.timeout("2 seconds")),
+						),
+					),
+				);
+				yield* Deferred.await(hanging.started);
+				yield* TestClock.adjust("2 seconds");
+				const exit = yield* Fiber.join(fiber);
+				assert.strictEqual(exit._tag, "Failure", "the timeout still fails the request");
+				assert.strictEqual(hanging.bodyCancelled(), 1, "the body read was aborted");
+				assert.deepStrictEqual(yield* series("effected.github.http.requests"), [requests("GET", "cancelled", 1)]);
+				const state = yield* histogram("effected.github.http.duration");
+				assert.strictEqual(state.count, 1);
+				assert.strictEqual(state.sum, 2);
+			}),
+		),
+	);
+
+	it.effect("counts an attempt whose body read fails as error, and still classifies its status", () =>
+		isolated(
+			Effect.gen(function* () {
+				const broken: typeof globalThis.fetch = async () =>
+					new Response(
+						new ReadableStream<Uint8Array>({ pull: (controller) => controller.error(new TypeError("terminated")) }),
+						{ status: 404, headers: { "content-type": "application/json" } },
+					);
+				const error = yield* Effect.flip(
+					withClient(broken, (client) => client.request("GET /repos/{owner}/{repo}", REPO)),
+				);
+				assert.strictEqual(error.kind, "notFound", "octokit still reads the 404 it was answered");
+				assert.deepStrictEqual(yield* series("effected.github.http.requests"), [requests("GET", "error", 1)]);
+			}),
+		),
+	);
+
+	it.effect("counts a bodiless 204 as 2xx, once", () =>
+		isolated(
+			Effect.gen(function* () {
+				yield* withClient(scripted([{ status: 204 }]), (client) =>
+					client.request("DELETE /repos/{owner}/{repo}", REPO),
+				);
+				assert.deepStrictEqual(yield* series("effected.github.http.requests"), [requests("DELETE", "2xx", 1)]);
+			}),
+		),
+	);
 });
 
 describe("github metric tag values", () => {

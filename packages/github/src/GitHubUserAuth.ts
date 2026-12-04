@@ -698,9 +698,10 @@ const makeUserAuth = (
 
 		// One call: the request and its whole body inside the timeout.
 		//
-		// The body is read inside the same effect as the request, so the one
-		// interrupt a timeout delivers covers both, and core aborts the request
-		// whichever it lands in. A failure keeps nothing of the client's error
+		// The client reads the body inside the counted attempt, and `text`
+		// returns that cached read, so the one interrupt a timeout delivers
+		// covers headers and body, core aborts the request whichever it lands
+		// in, and the attempt counts as cancelled. A failure keeps nothing of the client's error
 		// but its reason tag: that error holds the request, body and Basic
 		// credential included.
 		const send = (

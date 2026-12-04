@@ -88,4 +88,37 @@ describe("GitHubUserAuth outbound HTTP metrics", () => {
 			}),
 		),
 	);
+
+	it.effect("counts a call its timeout interrupts mid-body as cancelled, timing the body read", () =>
+		isolated(
+			Effect.gen(function* () {
+				const hanging = hangingFetch("body");
+				const fiber = yield* Effect.forkChild(Effect.exit(refresh.pipe(Effect.provide(layerOver(hanging.fetch)))));
+				yield* Deferred.await(hanging.started);
+				yield* TestClock.adjust("3 seconds");
+				const exit = yield* Fiber.join(fiber);
+				assert.strictEqual(exit._tag, "Failure", "the timeout still fails the call");
+				assert.strictEqual(hanging.bodyCancelled(), 1, "the body read was aborted");
+				assert.deepStrictEqual(yield* series("effected.github.http.requests"), [requests("POST", "cancelled", 1)]);
+				const state = yield* histogram("effected.github.http.duration");
+				assert.strictEqual(state.count, 1);
+				assert.strictEqual(state.sum, 3);
+			}),
+		),
+	);
+
+	it.effect("counts a call whose body read fails as error", () =>
+		isolated(
+			Effect.gen(function* () {
+				const broken: typeof globalThis.fetch = async () =>
+					new Response(
+						new ReadableStream<Uint8Array>({ pull: (controller) => controller.error(new TypeError("terminated")) }),
+						{ status: 200, headers: { "content-type": "application/json" } },
+					);
+				const exit = yield* Effect.exit(refresh.pipe(Effect.provide(layerOver(broken))));
+				assert.strictEqual(exit._tag, "Failure");
+				assert.deepStrictEqual(yield* series("effected.github.http.requests"), [requests("POST", "error", 1)]);
+			}),
+		),
+	);
 });

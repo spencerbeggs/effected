@@ -27,25 +27,37 @@ import { instrument } from "./metrics.js";
  */
 
 /**
- * The client every request goes through, without redirect following: no trace headers, each attempt counted, and a
- * status-filtered failure read back as its response.
+ * The client every request goes through, without redirect following: no trace headers, each attempt counted with its
+ * body, and a failure that carries a response read back as that response.
+ *
+ * @remarks
+ * The body is read whole inside the counted region, so an attempt's duration covers the body and an attempt cancelled
+ * mid-body is `cancelled`. A body that fails to read fails the attempt there, counted `error` since no complete
+ * response arrived, then is answered as its response: core caches `arrayBuffer` per response, so the later read by
+ * octokit's adapter or the OAuth flow sees the same failure (a `DecodeError`) it always did, and never reads twice.
  */
 export const githubClient = (client: HttpClient.HttpClient): HttpClient.HttpClient =>
 	HttpClient.transformResponse(
 		instrument(
 			HttpClient.transform(client, (effect) =>
-				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+				Effect.tap(
+					Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+					(response) => response.arrayBuffer,
+				),
 			),
 		),
-		recoverStatusFailure,
+		recoverResponse,
 	);
 
-/** A failure that carries a response (a status-filtered client's refusal) answers that response instead. */
-const recoverStatusFailure = (
+/**
+ * A failure that carries a response answers that response instead: a status-filtered client's refusal, or a body that
+ * failed to read, whose cached failure the next body read returns.
+ */
+const recoverResponse = (
 	effect: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError>,
 ): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> =>
 	Effect.catch(effect, (error) =>
-		error.reason._tag === "StatusCodeError" && error.response !== undefined
+		(error.reason._tag === "StatusCodeError" || error.reason._tag === "DecodeError") && error.response !== undefined
 			? Effect.succeed(error.response)
 			: Effect.fail(error),
 	);
@@ -138,9 +150,9 @@ const toRequest = (
  * The response `fetch` would have answered, body buffered.
  *
  * @remarks
- * octokit reads every body whole (`text` or `arrayBuffer`), so buffering it here loses nothing, and reading it inside
- * the same effect keeps an abort covering the body as well as the headers. A body that fails mid-read answers empty:
- * octokit swallows a body-read failure and reads `""` (or an empty buffer) either way.
+ * octokit reads every body whole (`text` or `arrayBuffer`), so buffering it loses nothing. {@link githubClient} has
+ * already read it, inside the counted attempt, so this reads core's cached buffer. A body that failed mid-read answers
+ * empty: octokit swallows a body-read failure and reads `""` (or an empty buffer) either way.
  */
 const toResponse = (
 	response: HttpClientResponse.HttpClientResponse,
@@ -198,7 +210,8 @@ export const fetchOver = (client: HttpClient.HttpClient): ((context: Context.Con
 				return Promise.reject(error);
 			}
 			const redirect = init?.redirect ?? "follow";
-			// Core aborts the request when a body read is interrupted, so one interrupt covers headers and body.
+			// The client reads the body before it answers, and core aborts the request when that read is interrupted,
+			// so one interrupt covers headers and body.
 			const program = Effect.flatMap((redirect === "follow" ? followed : plain).execute(request), toResponse);
 			const fiber = Effect.runForkWith(context)(program, signal === undefined ? undefined : { signal });
 			let done!: () => void;
