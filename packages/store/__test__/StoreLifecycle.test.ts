@@ -138,18 +138,20 @@ interface LogRecord {
 	readonly message: string;
 	readonly level: string;
 	readonly annotations: Record<string, unknown>;
+	readonly cause: Cause.Cause<unknown>;
 }
 
 /** Run `effect` with every Debug-and-above record captured, annotations included. */
 const captureLogs = <A, E>(effect: Effect.Effect<A, E>) =>
 	Effect.gen(function* () {
 		const records: Array<LogRecord> = [];
-		const capture = Logger.make<unknown, void>(({ message, logLevel, fiber }) => {
+		const capture = Logger.make<unknown, void>(({ message, logLevel, fiber, cause }) => {
 			const text = Array.isArray(message) ? message.map(String).join(" ") : String(message);
 			records.push({
 				message: text,
 				level: logLevel,
 				annotations: { ...fiber.getRef(References.CurrentLogAnnotations) },
+				cause,
 			});
 		});
 		const exit = yield* Effect.exit(effect).pipe(
@@ -168,11 +170,7 @@ describe("migration log records (effect/sql's shape)", () => {
 			assert.isTrue(Exit.isSuccess(exit));
 			const running = records.filter((record) => record.message === "Running migration");
 			assert.deepStrictEqual(
-				running.map((record) => [
-					record.level,
-					record.annotations[Attr.migrationId],
-					record.annotations[Attr.migrationName],
-				]),
+				running.map((record) => [record.level, record.annotations.migration_id, record.annotations.migration_name]),
 				[
 					["Debug", "1", "initial"],
 					["Debug", "2", "test_artifacts"],
@@ -180,8 +178,8 @@ describe("migration log records (effect/sql's shape)", () => {
 			);
 			const complete = records.filter((record) => record.message === "Migrations complete");
 			assert.strictEqual(complete.length, 1);
-			assert.strictEqual(complete[0]?.annotations[Attr.latestMigrationId], "2");
-			assert.strictEqual(complete[0]?.annotations[Attr.latestMigrationName], "test_artifacts");
+			assert.strictEqual(complete[0]?.annotations.latest_migration_id, "2");
+			assert.strictEqual(complete[0]?.annotations.latest_migration_name, "test_artifacts");
 		}),
 	);
 
@@ -224,7 +222,7 @@ describe("migration log records (effect/sql's shape)", () => {
 			assert.deepStrictEqual(
 				records
 					.filter((record) => record.message === "Running migration")
-					.map((record) => record.annotations[Attr.migrationId]),
+					.map((record) => record.annotations.migration_id),
 				["2"],
 			);
 		}),
@@ -258,6 +256,23 @@ const deleteReferencedParent = Effect.gen(function* () {
 	yield* store.client`INSERT INTO parents (id) VALUES (1)`;
 	yield* store.client`INSERT INTO children (id, parent_id) VALUES (1, 1)`;
 	return yield* Effect.exit(store.client`DELETE FROM parents WHERE id = 1`);
+});
+
+describe("the degraded cache log", () => {
+	it.effect("carries the cause as the logged value and only the failure type as an annotation", () =>
+		Effect.gen(function* () {
+			const failure = new CacheError({ operation: "setup", cause: "boom" });
+			const { records } = yield* captureLogs(
+				Effect.provide(Effect.void, Cache.degrading(Layer.effect(Cache, Effect.fail(failure)))),
+			);
+			const degraded = records.find((record) => record.message.startsWith("Cache construction failed"));
+			assert.isDefined(degraded);
+			assert.strictEqual(degraded?.level, "Warn");
+			assert.isTrue(Cause.hasFails(degraded?.cause ?? Cause.empty));
+			assert.strictEqual(degraded?.annotations["error.type"], "CacheError");
+			assert.isUndefined(degraded?.annotations.cause);
+		}),
+	);
 });
 
 describe("onConnect", () => {

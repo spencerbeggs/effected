@@ -448,8 +448,10 @@ const make = (
 				yield* Effect.logDebug("Adopted migrator ledger").pipe(
 					Effect.annotateLogs(Attr.migratorTable, foreign),
 					Effect.annotateLogs(Attr.adoptedCount, String(adopted.length)),
-					Effect.annotateLogs(Attr.latestMigrationId, String(last?.id)),
-					Effect.annotateLogs(Attr.latestMigrationName, String(last?.name)),
+					// span-index-allow: key shared with effect/sql's Migrator log record so a consumer moving over loses nothing
+					Effect.annotateLogs("latest_migration_id", String(last?.id)),
+					// span-index-allow: key shared with effect/sql's Migrator log record so a consumer moving over loses nothing
+					Effect.annotateLogs("latest_migration_name", String(last?.name)),
 				);
 			}
 		}

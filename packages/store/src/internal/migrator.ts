@@ -280,8 +280,10 @@ export const runPending = (
 		yield* top === undefined
 			? Effect.logDebug("Migrations complete")
 			: Effect.logDebug("Migrations complete").pipe(
-					Effect.annotateLogs(Attr.latestMigrationId, String(top.id)),
-					Effect.annotateLogs(Attr.latestMigrationName, top.name),
+					// span-index-allow: key shared with effect/sql's Migrator log record so a consumer moving over loses nothing
+					Effect.annotateLogs("latest_migration_id", String(top.id)),
+					// span-index-allow: key shared with effect/sql's Migrator log record so a consumer moving over loses nothing
+					Effect.annotateLogs("latest_migration_name", top.name),
 				);
 		return result;
 	});
@@ -339,16 +341,20 @@ export const applyPending = (
 									yield* clearTombstone(sql, history.meta, migration.id).pipe(Effect.mapError(ledgerFailure));
 								}
 								yield* Effect.logDebug("Imported migration").pipe(
-									Effect.annotateLogs(Attr.migrationId, String(migration.id)),
-									Effect.annotateLogs(Attr.migrationName, migration.name),
+									// span-index-allow: key shared with effect/sql's Migrator log record so a consumer moving over loses nothing
+									Effect.annotateLogs("migration_id", String(migration.id)),
+									// span-index-allow: key shared with effect/sql's Migrator log record so a consumer moving over loses nothing
+									Effect.annotateLogs("migration_name", migration.name),
 								);
 								return false;
 							}
 						}
 						// effect/sql's Migrator record, message and annotation keys alike.
 						yield* Effect.logDebug("Running migration").pipe(
-							Effect.annotateLogs(Attr.migrationId, String(migration.id)),
-							Effect.annotateLogs(Attr.migrationName, migration.name),
+							// span-index-allow: key shared with effect/sql's Migrator log record so a consumer moving over loses nothing
+							Effect.annotateLogs("migration_id", String(migration.id)),
+							// span-index-allow: key shared with effect/sql's Migrator log record so a consumer moving over loses nothing
+							Effect.annotateLogs("migration_name", migration.name),
 						);
 						yield* migration.up(sql).pipe(Effect.mapError((cause) => migrationFailure("up", migration, cause)));
 						const appliedAt = DateTime.formatIso(yield* DateTime.now);
