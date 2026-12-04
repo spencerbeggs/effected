@@ -9,6 +9,7 @@ import { Config, Context, Effect, Layer, Option, Redacted, Schema } from "effect
 import { FetchHttpClient, HttpClient } from "effect/http";
 import type { HttpFailure } from "./internal/http.js";
 import { paginate } from "./internal/http.js";
+import { Attr } from "./internal/telemetry.js";
 
 // ── Errors ───────────────────────────────────────────────────────────────────
 
@@ -309,11 +310,11 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 
 			return {
 				listTags: Effect.fn("effected.runtimes.GitHubClient.listTags")(function* (owner, repo, options) {
-					yield* Effect.annotateCurrentSpan({ owner, repo });
+					yield* Effect.annotateCurrentSpan({ [Attr.githubOwner]: owner, [Attr.githubRepo]: repo });
 					return yield* list(owner, repo, "tags", TagList, options);
 				}),
 				listReleases: Effect.fn("effected.runtimes.GitHubClient.listReleases")(function* (owner, repo, options) {
-					yield* Effect.annotateCurrentSpan({ owner, repo });
+					yield* Effect.annotateCurrentSpan({ [Attr.githubOwner]: owner, [Attr.githubRepo]: repo });
 					return yield* list(owner, repo, "releases", ReleaseList, options);
 				}),
 			};

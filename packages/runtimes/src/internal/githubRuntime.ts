@@ -18,6 +18,7 @@ import { buildReleases, fetchGitHubReleases } from "./feeds.js";
 import { once } from "./once.js";
 import * as ReleaseIndex from "./releaseIndex.js";
 import { resolveWith } from "./resolve.js";
+import { Attr } from "./telemetry.js";
 import type { RawRelease } from "./types.js";
 
 /** Options accepted by the Bun and Deno resolvers. Neither has phases or LTS. */
@@ -95,7 +96,7 @@ export const build = <Self, R extends { readonly version: SemVer }, E extends Fr
 				resolve: traceResolve(function* (options?: GitHubRuntimeOptions) {
 					yield* populate;
 					const range = options?.range ?? "*";
-					yield* Effect.annotateCurrentSpan({ runtime, range });
+					yield* Effect.annotateCurrentSpan({ [Attr.runtime]: runtime, [Attr.versionRange]: range });
 
 					return yield* resolveWith({
 						index,
