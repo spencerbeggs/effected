@@ -11,6 +11,7 @@ import { httpFileTransfer } from "./internal/blobTransport.js";
 import { digestFileHex } from "./internal/digest.js";
 import { isWindowsRunner } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
+import { Attr } from "./internal/telemetry.js";
 import { CONFLICT, field, isOk, stringField, twirpCall, twirpFailureFields } from "./internal/twirp.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
@@ -373,7 +374,7 @@ const make = (
 				rootDirectory: string,
 				options?: UploadOptions,
 			) {
-				yield* Effect.annotateCurrentSpan({ name });
+				yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });
 				if (files.length === 0) {
 					return yield* Effect.fail(
 						new ArtifactError({ reason: "invalidOptions", artifact: name, detail: "no files were given to upload" }),
@@ -463,7 +464,7 @@ const make = (
 			}),
 
 			get: Effect.fn("effected.github_actions.Artifact.get")(function* (name: string) {
-				yield* Effect.annotateCurrentSpan({ name });
+				yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });
 				const all = yield* listAll(name);
 				return Option.fromNullishOr(all.find((item) => item.name === name));
 			}),
@@ -473,7 +474,7 @@ const make = (
 				options?: DownloadOptions,
 			) {
 				const label = String(artifactId);
-				yield* Effect.annotateCurrentSpan({ artifactId });
+				yield* Effect.annotateCurrentSpan({ [Attr.artifactId]: artifactId });
 				// The signed-url RPC takes a NAME, and a caller holds an id — so the
 				// listing is how the two are reconciled, not an extra round trip that
 				// could be optimized away.
@@ -516,7 +517,7 @@ const make = (
 			}),
 
 			delete: Effect.fn("effected.github_actions.Artifact.delete")(function* (name: string) {
-				yield* Effect.annotateCurrentSpan({ name });
+				yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });
 				const all = yield* listAll(name);
 				const found = all.find((item) => item.name === name);
 				if (found === undefined) {

@@ -23,6 +23,7 @@ import { ChildProcessSpawner, CommandLine } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import type { StepFrame, StepOutcome } from "./internal/stepLog.js";
 import * as StepLog from "./internal/stepLog.js";
+import { Attr } from "./internal/telemetry.js";
 
 /** How long `command` keeps reading after the child exits. */
 const COMMAND_DRAIN = Duration.seconds(10);
@@ -588,6 +589,7 @@ const make = Effect.gen(function* () {
 			Console.log(WorkflowCommand.notice(message, properties)),
 
 		annotated: <A, E, R>(properties: AnnotationProperties, effect: Effect.Effect<A, E, R>) =>
+			// span-index-allow: caller-supplied annotation properties (file, line, title) that this logger reads back by name
 			Effect.annotateLogs(effect, annotationRecord(properties)),
 	} satisfies ActionLoggerShape;
 });

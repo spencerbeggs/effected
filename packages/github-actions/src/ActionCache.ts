@@ -12,6 +12,7 @@ import { CACHE_SERVICE, finalizeUpload, lookupDownload, reserveUpload } from "./
 import { sha256Hex } from "./internal/digest.js";
 import { isWindowsRunner } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
+import { Attr } from "./internal/telemetry.js";
 import { twirpCall, twirpFailureFields } from "./internal/twirp.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
@@ -376,7 +377,7 @@ const make = (
 				key: string | CacheKey,
 			) {
 				const { primary } = ladder(key, undefined);
-				yield* Effect.annotateCurrentSpan({ key: primary });
+				yield* Effect.annotateCurrentSpan({ [Attr.cacheKey]: primary });
 				if (paths.length === 0) {
 					return yield* Effect.fail(
 						new ActionCacheError({ reason: "archiveFailed", key: primary, detail: "no paths were given to cache" }),
@@ -431,7 +432,7 @@ const make = (
 				restoreKeys?: ReadonlyArray<string>,
 			) {
 				const { primary, fallbacks } = ladder(key, restoreKeys);
-				yield* Effect.annotateCurrentSpan({ key: primary });
+				yield* Effect.annotateCurrentSpan({ [Attr.cacheKey]: primary });
 				const hit = yield* lookupDownload(cacheService(primary), primary, fallbacks, versionOf(paths));
 				if (Option.isNone(hit)) {
 					return Option.none<string>();

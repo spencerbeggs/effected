@@ -2,6 +2,7 @@ import type { WorkloadCredential } from "@effected/npm";
 import { workloadCredential } from "@effected/npm";
 import { Effect } from "effect";
 import type { ActionOutputs } from "./ActionOutputs.js";
+import { Attr } from "./internal/telemetry.js";
 import type { OidcTokenError } from "./OidcTokenIssuer.js";
 import { OidcTokenIssuer } from "./OidcTokenIssuer.js";
 import { Secret } from "./Secret.js";
@@ -74,7 +75,7 @@ export class ActionsRegistryCredential {
 		"effected.github_actions.ActionsRegistryCredential.workload",
 	)(function* (options: { readonly audience: string; readonly prefix: string }) {
 		// The audience is safe to annotate; neither token value ever is.
-		yield* Effect.annotateCurrentSpan({ audience: options.audience });
+		yield* Effect.annotateCurrentSpan({ [Attr.audience]: options.audience });
 		const issuer = yield* OidcTokenIssuer;
 		const identityToken = yield* issuer.token(options.audience);
 		// The live issuer already masked this at issuance; masking again costs one

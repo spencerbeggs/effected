@@ -1,5 +1,6 @@
 import { Clock, Context, Duration, Effect, Latch, Layer, Ref, Schema, Semaphore } from "effect";
 import { CheckState } from "./CheckState.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { ManagedDocument } from "./ManagedDocument.js";
 
@@ -410,7 +411,7 @@ export class CheckDocument extends Context.Service<CheckDocument, CheckDocumentS
 						// newer run.
 						const existing = maxStampOf(document.regions);
 						if (existing !== undefined && !CheckDocumentStamp.isAtLeastAsRecent(stamp, existing)) {
-							yield* Effect.annotateCurrentSpan("outcome", "stale");
+							yield* Effect.annotateCurrentSpan(Attr.outcome, "stale");
 							// Once stale, every later pass of this run is stale too — the
 							// stamp is a per-run constant. INFO on the transition only;
 							// repeats (the debounced pass plus an explicit flush is the

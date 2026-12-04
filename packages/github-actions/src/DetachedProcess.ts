@@ -5,6 +5,7 @@ import { Effect, Schedule, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { isErrno } from "./internal/fsProbe.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
 /**
@@ -338,7 +339,7 @@ export class DetachedProcess {
 			catch: (cause) => new DetachedSpawnFailedError({ cause }),
 		});
 
-		yield* Effect.annotateCurrentSpan({ pid });
+		yield* Effect.annotateCurrentSpan({ [Attr.processId]: pid });
 		// Core's nominal constructor: no runtime check, which is correct here
 		// because the operating system just handed us the number.
 		return ChildProcessSpawner.ProcessId(pid);
@@ -429,7 +430,7 @@ export class DetachedProcess {
 		pid: number,
 		signal: NodeJS.Signals = "SIGTERM",
 	) {
-		yield* Effect.annotateCurrentSpan({ pid });
+		yield* Effect.annotateCurrentSpan({ [Attr.processId]: pid });
 		if (!Number.isInteger(pid) || pid <= 0) {
 			return yield* Effect.fail(new InvalidPidError({ pid }));
 		}

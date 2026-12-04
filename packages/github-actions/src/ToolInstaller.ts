@@ -9,6 +9,7 @@ import { tarExtractCommand, unzipCommand } from "./internal/archiveCommands.js";
 import { isErrno, typeAt } from "./internal/fsProbe.js";
 import { isWindowsRunner, runnerArch, toolCacheRoot } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
 /**
@@ -430,7 +431,7 @@ const make = Effect.gen(function* () {
 		tool: string,
 		version: string,
 	) {
-		yield* Effect.annotateCurrentSpan({ tool, version });
+		yield* Effect.annotateCurrentSpan({ [Attr.toolName]: tool, [Attr.toolVersion]: version });
 		return yield* staged(tool, (staging) =>
 			fs.copyFile(source, path.join(staging, name)).pipe(
 				Effect.mapError((cause) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause })),
@@ -473,7 +474,7 @@ const make = Effect.gen(function* () {
 			tool: string,
 			version: string,
 		) {
-			yield* Effect.annotateCurrentSpan({ tool, version });
+			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: tool, [Attr.toolVersion]: version });
 			return yield* staged(tool, (staging) =>
 				moveIntoStaging(source, staging).pipe(
 					Effect.mapError((cause) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause })),
@@ -487,7 +488,7 @@ const make = Effect.gen(function* () {
 		provisionFile: Effect.fn("effected.github_actions.ToolInstaller.provisionFile")(function* (
 			options: ProvisionFileOptions,
 		) {
-			yield* Effect.annotateCurrentSpan({ tool: options.tool, version: options.version });
+			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: options.tool, [Attr.toolVersion]: options.version });
 			const cached = yield* find(options.tool, options.version);
 			if (Option.isSome(cached)) {
 				// The hit is validated, per find's shared-cache warning: the entry may
