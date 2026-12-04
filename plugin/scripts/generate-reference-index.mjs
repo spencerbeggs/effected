@@ -35,7 +35,7 @@ if (!fs.existsSync(path.join(root, "SKILL.md")) || !fs.existsSync(refs)) {
 }
 
 // Generated or version-keyed trees, each named by one row of its own elsewhere.
-const SKIP = new Set(["constructs", "ledger"]);
+const SKIP = new Set(["constructs", "ledger", "spans"]);
 const walk = (dir) =>
 	fs
 		.readdirSync(dir, { withFileTypes: true })

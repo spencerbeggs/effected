@@ -696,11 +696,11 @@
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "packages/github-actions/src/DetachedProcess.ts:320-326",
+			"anchor": "packages/github-actions/src/DetachedProcess.ts:323-329",
 			"source": "repo:packages/github-actions/src/DetachedProcess.ts",
 			"symbols": {
-				"320": "A `ChildProcess` with no `error` listener",
-				"326": "child.on(\"error\", () => {})"
+				"323": "A `ChildProcess` with no `error` listener",
+				"329": "child.on(\"error\", () => {})"
 			},
 			"comment": true
 		},

@@ -81,7 +81,7 @@ setup() {
 
 @test "effected-packages names every page that is not a package reference in its SKILL.md" {
 	# Its package references are pinned row by row in effected-packages-index.bats
-	# and its constructs/ tables are generated; every other page needs a row here.
+	# and its constructs/ and spans/ tables are generated; every other page needs a row here.
 	run node "$INDEX" effected-packages --router-only --unnamed
 	local unnamed
 	unnamed="$(grep -vE '^references/[a-z0-9-]+\.md$' <<<"$output" || true)"
