@@ -29,9 +29,17 @@ const chain = (sites: { readonly app: string; readonly kit: string }): Frame => 
 	const root: Frame = { name: "sync", stack: at(sites.app), parent: undefined };
 	const rootDef: Frame = { name: "sync (definition)", stack: at(sites.app), parent: undefined };
 	const sync: Frame = { ...root, parent: rootDef };
-	const discoverDef: Frame = { name: "ConfigFile.discover (definition)", stack: at(sites.kit), parent: sync };
+	const discoverDef: Frame = {
+		name: "effected.config_file.ConfigFile.discover (definition)",
+		stack: at(sites.kit),
+		parent: sync,
+	};
 	// The program calls discover, so the call site is the program's: it is judged by its definition, in the kit.
-	const discover: Frame = { name: "ConfigFile.discover", stack: at(sites.app), parent: discoverDef };
+	const discover: Frame = {
+		name: "effected.config_file.ConfigFile.discover",
+		stack: at(sites.app),
+		parent: discoverDef,
+	};
 	const loadDef: Frame = {
 		name: "effected.config_file.ConfigFile.loadFrom (definition)",
 		stack: at(sites.kit),
@@ -53,7 +61,7 @@ describe("CliFailure.toDoc: the span trail", () => {
 	it("all is every span, outermost first, as before", () => {
 		assert.strictEqual(
 			trail(chain({ app: APP, kit: KIT }), { spans: "all" }),
-			"in: sync > ConfigFile.discover > effected.config_file.ConfigFile.loadFrom",
+			"in: sync > effected.config_file.ConfigFile.discover > effected.config_file.ConfigFile.loadFrom",
 		);
 	});
 

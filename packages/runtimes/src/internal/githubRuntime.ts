@@ -43,8 +43,8 @@ export interface GitHubRuntimeSpec<Self, R extends { readonly version: SemVer }>
 	readonly runtime: "bun" | "deno";
 	readonly owner: string;
 	readonly repo: string;
-	/** Wraps the resolve effect in the resolver's own span: each resolver is a distinct public operation, named by its own literal. */
-	readonly traceResolve: <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+	/** The resolver's own `Effect.fn(name)`: each resolver is a distinct public operation, named by its own literal. */
+	readonly traceResolve: Effect.fn.Traced;
 	readonly defaults: ReadonlyArray<RawRelease>;
 	readonly make: (fields: { readonly version: SemVer; readonly date: DateTime.Utc }) => R;
 }
@@ -92,25 +92,22 @@ export const build = <Self, R extends { readonly version: SemVer }, E extends Fr
 			const populate = yield* once(strategy(index, live, offline));
 
 			return {
-				resolve: (options?: GitHubRuntimeOptions) =>
-					traceResolve(
-						Effect.gen(function* () {
-							yield* populate;
-							const range = options?.range ?? "*";
-							yield* Effect.annotateCurrentSpan({ runtime, range });
+				resolve: traceResolve(function* (options?: GitHubRuntimeOptions) {
+					yield* populate;
+					const range = options?.range ?? "*";
+					yield* Effect.annotateCurrentSpan({ runtime, range });
 
-							return yield* resolveWith({
-								index,
-								runtime,
-								constraint: range,
-								increments: options?.increments ?? "latest",
-								defaultVersion: options?.defaultVersion,
-								defaultsToLts: false,
-								refine: (releases) => releases,
-								pickLts: () => Option.none(),
-							});
-						}),
-					),
+					return yield* resolveWith({
+						index,
+						runtime,
+						constraint: range,
+						increments: options?.increments ?? "latest",
+						defaultVersion: options?.defaultVersion,
+						defaultsToLts: false,
+						refine: (releases) => releases,
+						pickLts: () => Option.none(),
+					});
+				}),
 			};
 		}),
 	);

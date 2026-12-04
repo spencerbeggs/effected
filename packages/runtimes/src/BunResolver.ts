@@ -142,7 +142,7 @@ function mk<E extends FreshnessError, RIn>(
 			runtime: "bun",
 			owner: "oven-sh",
 			repo: "bun",
-			traceResolve: Effect.withSpan("effected.runtimes.BunResolver.resolve"),
+			traceResolve: Effect.fn("effected.runtimes.BunResolver.resolve"),
 			defaults: bunDefaults,
 			make: (fields) => BunRelease.make(fields),
 		},

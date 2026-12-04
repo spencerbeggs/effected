@@ -142,7 +142,7 @@ function mk<E extends FreshnessError, RIn>(
 			runtime: "deno",
 			owner: "denoland",
 			repo: "deno",
-			traceResolve: Effect.withSpan("effected.runtimes.DenoResolver.resolve"),
+			traceResolve: Effect.fn("effected.runtimes.DenoResolver.resolve"),
 			defaults: denoDefaults,
 			make: (fields) => DenoRelease.make(fields),
 		},
