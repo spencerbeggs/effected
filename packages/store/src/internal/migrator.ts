@@ -1,6 +1,7 @@
 import { DateTime, Effect, Result, Schema, SchemaIssue } from "effect";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
+import { Attr } from "./telemetry.js";
 
 // The migration-ledger engine shared by `Store` (user migrations over
 // `_store_migrations`) and `Cache` (its fixed schema over `_cache_migrations`).
@@ -279,8 +280,8 @@ export const runPending = (
 		yield* top === undefined
 			? Effect.logDebug("Migrations complete")
 			: Effect.logDebug("Migrations complete").pipe(
-					Effect.annotateLogs("latest_migration_id", String(top.id)),
-					Effect.annotateLogs("latest_migration_name", top.name),
+					Effect.annotateLogs(Attr.latestMigrationId, String(top.id)),
+					Effect.annotateLogs(Attr.latestMigrationName, top.name),
 				);
 		return result;
 	});
@@ -338,16 +339,16 @@ export const applyPending = (
 									yield* clearTombstone(sql, history.meta, migration.id).pipe(Effect.mapError(ledgerFailure));
 								}
 								yield* Effect.logDebug("Imported migration").pipe(
-									Effect.annotateLogs("migration_id", String(migration.id)),
-									Effect.annotateLogs("migration_name", migration.name),
+									Effect.annotateLogs(Attr.migrationId, String(migration.id)),
+									Effect.annotateLogs(Attr.migrationName, migration.name),
 								);
 								return false;
 							}
 						}
 						// effect/sql's Migrator record, message and annotation keys alike.
 						yield* Effect.logDebug("Running migration").pipe(
-							Effect.annotateLogs("migration_id", String(migration.id)),
-							Effect.annotateLogs("migration_name", migration.name),
+							Effect.annotateLogs(Attr.migrationId, String(migration.id)),
+							Effect.annotateLogs(Attr.migrationName, migration.name),
 						);
 						yield* migration.up(sql).pipe(Effect.mapError((cause) => migrationFailure("up", migration, cause)));
 						const appliedAt = DateTime.formatIso(yield* DateTime.now);
@@ -545,8 +546,8 @@ export const syncMirror = (
 								if (history !== undefined) yield* clearTombstone(sql, history.meta, row.id);
 							}
 							yield* Effect.logDebug("Imported migrator ledger rows").pipe(
-								Effect.annotateLogs("migrator_table", mirror),
-								Effect.annotateLogs("imported_count", String(toImport.length)),
+								Effect.annotateLogs(Attr.migratorTable, mirror),
+								Effect.annotateLogs(Attr.importedCount, String(toImport.length)),
 							);
 						}
 

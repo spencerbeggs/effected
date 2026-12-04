@@ -10,6 +10,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import type { StoreMigration, StoreShape } from "../src/index.js";
 import { Cache, CacheError, Store, StoreError } from "../src/index.js";
+import { Attr } from "../src/internal/telemetry.js";
 
 const dir = mkdtempSync(join(tmpdir(), "effected-store-lifecycle-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -167,7 +168,11 @@ describe("migration log records (effect/sql's shape)", () => {
 			assert.isTrue(Exit.isSuccess(exit));
 			const running = records.filter((record) => record.message === "Running migration");
 			assert.deepStrictEqual(
-				running.map((record) => [record.level, record.annotations.migration_id, record.annotations.migration_name]),
+				running.map((record) => [
+					record.level,
+					record.annotations[Attr.migrationId],
+					record.annotations[Attr.migrationName],
+				]),
 				[
 					["Debug", "1", "initial"],
 					["Debug", "2", "test_artifacts"],
@@ -175,8 +180,8 @@ describe("migration log records (effect/sql's shape)", () => {
 			);
 			const complete = records.filter((record) => record.message === "Migrations complete");
 			assert.strictEqual(complete.length, 1);
-			assert.strictEqual(complete[0]?.annotations.latest_migration_id, "2");
-			assert.strictEqual(complete[0]?.annotations.latest_migration_name, "test_artifacts");
+			assert.strictEqual(complete[0]?.annotations[Attr.latestMigrationId], "2");
+			assert.strictEqual(complete[0]?.annotations[Attr.latestMigrationName], "test_artifacts");
 		}),
 	);
 
@@ -213,13 +218,13 @@ describe("migration log records (effect/sql's shape)", () => {
 			assert.isTrue(Exit.isSuccess(exit));
 			const adopted = records.find((record) => record.message === "Adopted migrator ledger");
 			assert.isDefined(adopted);
-			assert.strictEqual(adopted?.annotations.adopted_count, "1");
-			assert.strictEqual(adopted?.annotations.migrator_table, "effect_sql_migrations");
+			assert.strictEqual(adopted?.annotations[Attr.adoptedCount], "1");
+			assert.strictEqual(adopted?.annotations[Attr.migratorTable], "effect_sql_migrations");
 			// Only the migration above the adopted history actually ran.
 			assert.deepStrictEqual(
 				records
 					.filter((record) => record.message === "Running migration")
-					.map((record) => record.annotations.migration_id),
+					.map((record) => record.annotations[Attr.migrationId]),
 				["2"],
 			);
 		}),

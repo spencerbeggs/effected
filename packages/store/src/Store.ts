@@ -16,6 +16,7 @@ import {
 	validateMigrations,
 } from "./internal/migrator.js";
 import { mapSetupError, walCheckpointOnClose, withOnConnect } from "./internal/sqlite.js";
+import { Attr } from "./internal/telemetry.js";
 
 /**
  * A single user-defined migration, applied in ascending `id` order.
@@ -445,10 +446,10 @@ const make = (
 			if (adopted.length > 0) {
 				const last = adopted[adopted.length - 1];
 				yield* Effect.logDebug("Adopted migrator ledger").pipe(
-					Effect.annotateLogs("migrator_table", foreign),
-					Effect.annotateLogs("adopted_count", String(adopted.length)),
-					Effect.annotateLogs("latest_migration_id", String(last?.id)),
-					Effect.annotateLogs("latest_migration_name", String(last?.name)),
+					Effect.annotateLogs(Attr.migratorTable, foreign),
+					Effect.annotateLogs(Attr.adoptedCount, String(adopted.length)),
+					Effect.annotateLogs(Attr.latestMigrationId, String(last?.id)),
+					Effect.annotateLogs(Attr.latestMigrationName, String(last?.name)),
 				);
 			}
 		}
