@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T05:28:26Z
+  at: 2026-12-05T05:50:21Z
 x-okfit-integrity:
   generated:
-    body: edccc6b4700723b4
+    body: f3a77d5d8d49857b
 ---
 
 # git
@@ -1161,8 +1161,12 @@ the files:
    `CheckoutExpectationError` with `caughtBy: "switch"` (a second
    comparison fills in the other paths, since git names the first only),
    any other path is `CheckoutWouldOverwriteError`.
-5. The lock is released and an ordinary `checkout [--detach] [-B <branch>]
-   <ref>`, which finds nothing to write, moves `HEAD` and the branch.
+5. The lock is released and an ordinary `checkout`, which finds nothing to
+   write, moves `HEAD` and the branch. With `detach` or `branch` it is given
+   the commit resolved in step 1. Without them it is given `ref`, so `HEAD`
+   attaches to a branch, and `ref` is resolved again first: when it no
+   longer names that commit the call fails with the files switched and
+   `HEAD` not moved, rather than following the name.
 
 Merging from the expected tree rather than forcing is what decides the
 paths the caller did not name: they behave as in a plain checkout (carried

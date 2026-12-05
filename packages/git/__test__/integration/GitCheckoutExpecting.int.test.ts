@@ -7,6 +7,7 @@
 // after the member's own comparison has finished. Whatever refuses then is git's own check inside that process.
 // Nothing reaches the network.
 
+import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
@@ -304,6 +305,34 @@ describe("Git.checkoutExpecting (real git)", () => {
 			assert.strictEqual(armed.length, 0);
 			assert.strictEqual(repo.read("a.txt"), "target\n");
 		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect(
+		"a ref that moves during the call is not followed: by name it is refused, onto a branch the verified commit lands",
+		() =>
+			Effect.gen(function* () {
+				const git = yield* Git;
+				const moveTgt = (checkout: string, to: string) =>
+					execFileSync("git", ["-C", checkout, "update-ref", "refs/heads/tgt", to], { stdio: "ignore" });
+
+				const byName = yield* cloned();
+				armed.push(() => moveTgt(byName.checkout, byName.head));
+				const error = yield* Effect.flip(git.checkoutExpecting(byName.checkout, "tgt", []));
+				assert.strictEqual(armed.length, 0);
+				assert.strictEqual(error._tag, "GitCommandError");
+				if (error._tag === "GitCommandError") assert.include(error.display, "HEAD was not moved");
+				// The files are the verified commit's, and HEAD did not follow the name to where it now points.
+				assert.strictEqual(byName.read("a.txt"), "target\n");
+				assert.strictEqual(Option.getOrUndefined(yield* git.currentBranch(byName.checkout)), "main");
+
+				const onto = yield* cloned();
+				armed.push(() => moveTgt(onto.checkout, onto.head));
+				yield* git.checkoutExpecting(onto.checkout, "tgt", [], { branch: "work" });
+				assert.strictEqual(armed.length, 0);
+				assert.strictEqual(yield* git.revParse(onto.checkout, "HEAD"), onto.target);
+				assert.strictEqual(Option.getOrUndefined(yield* git.currentBranch(onto.checkout)), "work");
+				assert.strictEqual(yield* onto.status(), "");
+			}).pipe(Effect.provide(FixtureLayer)),
 	);
 
 	it.effect("a path expected to hold nothing: restored when absent, refused when something is or appears there", () =>

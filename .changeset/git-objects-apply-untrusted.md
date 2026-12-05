@@ -12,7 +12,7 @@
 
 ### `wouldOverwrite` reports more paths by default
 
-`Git.wouldOverwrite` now also reports a path whose parent is an untracked or ignored file, and a modified submodule. `OverwriteEntry.reason` gains three literals: `"submodule-modified"`, `"untracked-parent"` and `"ignored-parent"`, so an exhaustive `switch` over `reason` needs the new cases.
+`Git.wouldOverwrite` now also reports an untracked or ignored directory above a path the target adds (an ignored `dist/` when the target tracks `dist/index.js`), a parent of a removed path that is no longer a directory (`kind-change`), and a modified submodule. `OverwriteEntry.reason` gains three literals: `"submodule-modified"`, `"untracked-parent"` and `"ignored-parent"`, so an exhaustive `switch` over `reason` needs the new cases.
 
 **Migration:** pass `{ untrackedParents: false }` or `{ submodules: false }` to keep the narrower report.
 

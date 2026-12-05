@@ -73,6 +73,8 @@ const expectTag = <T extends BoundedResult["_tag"]>(
 
 /** A child that outlives every test but not the run: a test that fails must not leave it behind for good. */
 const SLEEP = "setTimeout(() => {}, 120000)";
+/** Marks the child ready. The path arrives as an argument (`process.argv[1]` under `node -e`), never as script text. */
+const READY = 'require("node:fs").writeFileSync(process.argv[1], "");';
 
 describe("runBounded: a child that ends on its own", () => {
 	it("exit 0 is Exited with the captured stdout and stderr", async () => {
@@ -155,8 +157,8 @@ describe("runBounded: the deadline", () => {
 		await withTemp(async (dir) => {
 			const ready = join(dir, "ready");
 			const { host, timers } = makeHost({ manualTimers: true });
-			const script = `process.on("SIGTERM", () => { require("node:fs").writeFileSync(${JSON.stringify(`${ready}.term`)}, ""); }); require("node:fs").writeFileSync(${JSON.stringify(ready)}, ""); ${SLEEP}`;
-			const running = runBounded(node, ["-e", script], { timeoutMs: 5000, graceMs: 700, host });
+			const script = `process.on("SIGTERM", () => { require("node:fs").writeFileSync(process.argv[1] + ".term", ""); }); ${READY} ${SLEEP}`;
+			const running = runBounded(node, ["-e", script, ready], { timeoutMs: 5000, graceMs: 700, host });
 			assert.deepStrictEqual(
 				timers.map((timer) => timer.ms),
 				[5000],
@@ -186,8 +188,8 @@ describe("runBounded: the deadline", () => {
 		await withTemp(async (dir) => {
 			const ready = join(dir, "ready");
 			const { host, timers } = makeHost({ manualTimers: true });
-			const script = `process.on("SIGTERM", () => process.exit(7)); require("node:fs").writeFileSync(${JSON.stringify(ready)}, ""); ${SLEEP}`;
-			const running = runBounded(node, ["-e", script], { timeoutMs: 5000, host });
+			const script = `process.on("SIGTERM", () => process.exit(7)); ${READY} ${SLEEP}`;
+			const running = runBounded(node, ["-e", script, ready], { timeoutMs: 5000, host });
 			await appears(ready);
 			timers[0]?.fire();
 			const result = expectTag(await running, "TimedOut");
@@ -205,8 +207,8 @@ describe("runBounded: the deadline", () => {
 			const { host, timers } = makeHost({ manualTimers: true });
 			// The grandchild inherits the stdout pipe, so the run closes only when BOTH are gone. The child ignores
 			// nothing; were the signal sent to it alone, the grandchild would hold the pipe and this test would hang.
-			const script = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(SLEEP)}], { stdio: "inherit" }); require("node:fs").writeFileSync(${JSON.stringify(ready)}, ""); ${SLEEP}`;
-			const running = runBounded(node, ["-e", script], { timeoutMs: 5000, graceMs: NEVER, host });
+			const script = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(SLEEP)}], { stdio: "inherit" }); ${READY} ${SLEEP}`;
+			const running = runBounded(node, ["-e", script, ready], { timeoutMs: 5000, graceMs: NEVER, host });
 			await appears(ready);
 			timers[0]?.fire();
 			const result = expectTag(await running, "TimedOut");
@@ -221,8 +223,8 @@ describe("runBounded: the deadline", () => {
 			const { host, timers } = makeHost({ manualTimers: true });
 			// The grandchild leaves the group (detached) and keeps the pipe; it ends itself once the pipe is destroyed.
 			const grandchild = `process.stdout.on("error", () => process.exit(0)); setInterval(() => process.stdout.write("."), 20); setTimeout(() => process.exit(0), 120000)`;
-			const script = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "inherit", detached: true }).unref(); require("node:fs").writeFileSync(${JSON.stringify(ready)}, ""); ${SLEEP}`;
-			const running = runBounded(node, ["-e", script], { timeoutMs: 5000, graceMs: 700, host });
+			const script = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "inherit", detached: true }).unref(); ${READY} ${SLEEP}`;
+			const running = runBounded(node, ["-e", script, ready], { timeoutMs: 5000, graceMs: 700, host });
 			await appears(ready);
 			timers[0]?.fire();
 			timers[1]?.fire();
@@ -411,8 +413,8 @@ describe("runBounded: the parent's own signals", () => {
 		await withTemp(async (dir) => {
 			const ready = join(dir, "ready");
 			const { host, emitter, raised } = makeHost();
-			const script = `process.on("SIGTERM", () => { require("node:fs").writeFileSync(${JSON.stringify(`${ready}.term`)}, ""); }); require("node:fs").writeFileSync(${JSON.stringify(ready)}, ""); ${SLEEP}`;
-			const running = runBounded(node, ["-e", script], { timeoutMs: NEVER, graceMs: NEVER, host });
+			const script = `process.on("SIGTERM", () => { require("node:fs").writeFileSync(process.argv[1] + ".term", ""); }); ${READY} ${SLEEP}`;
+			const running = runBounded(node, ["-e", script, ready], { timeoutMs: NEVER, graceMs: NEVER, host });
 			await appears(ready);
 			emitter.emit("SIGINT");
 			await appears(`${ready}.term`);

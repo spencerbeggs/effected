@@ -8684,7 +8684,8 @@ const make = (
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const top = yield* repoRoot(cwd);
-		// The commit is resolved once: every later step names it by id, so a ref that moves meanwhile changes nothing.
+		// The commit is resolved once and the switch names it by id. Only the last step can need the name again, and it
+		// checks that the name still means this commit.
 		const resolved = yield* objectInfo(top, `${ref}^{commit}`);
 		if (Option.isNone(resolved)) return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
 		const commit = resolved.value.oid;
@@ -8897,9 +8898,29 @@ const make = (
 			}),
 		);
 		// The work tree and the index now hold the target; an ordinary checkout, which finds nothing left to write,
-		// moves `HEAD` and the branch and records the move in the reflog as any checkout does.
+		// moves `HEAD` and the branch and records the move in the reflog as any checkout does. Detached or onto
+		// `branch` it is given the commit that was verified. Onto `ref` itself it has to be given the name, so the
+		// name is resolved again first: a ref that moved during the call is refused here rather than followed.
+		const byName = !detach && branch === undefined;
+		if (byName) {
+			const again = yield* objectInfo(top, `${ref}^{commit}`);
+			if (Option.isNone(again) || again.value.oid !== commit) {
+				const detail = `the work tree and the index were switched to ${commit}, but HEAD was not moved: ${ref} no longer names that commit`;
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: GitCommand.checkout(ref, false, {}).redactedArgs,
+						cwd,
+						stderr: "",
+						detail,
+						displayDetail:
+							"the work tree and the index were switched, but HEAD was not moved: the ref moved during the call",
+					}),
+				);
+			}
+		}
 		const moved = yield* runFor(
-			GitCommand.checkout(ref, detach, branch !== undefined ? { branch } : {}),
+			GitCommand.checkout(byName ? ref : commit, detach, branch !== undefined ? { branch } : {}),
 			top,
 			"generic",
 		);
@@ -9710,8 +9731,11 @@ export interface GitShape {
 	 * path it is about to replace and refuses when one no longer matches the stat data just recorded
 	 * (`caughtBy: "switch"`), or when an untracked file has appeared where nothing was expected. Only when git
 	 * refuses nothing is the real index replaced, by rename. Last, an ordinary
-	 * `git checkout [--detach] [-B <branch>] <ref>`, which finds nothing left to write, moves `HEAD` and the
-	 * branch, writes the reflog and runs the `post-checkout` hook as any checkout does.
+	 * `git checkout`, which finds nothing left to write, moves `HEAD` and the branch, writes the reflog and runs
+	 * the `post-checkout` hook as any checkout does. With `detach` or `branch` it is given the commit `ref` named
+	 * when the call began. Without them it is given `ref` itself, so that `HEAD` attaches to a branch, and `ref`
+	 * is resolved again first: if it no longer names that commit the call fails with the work tree and the index
+	 * switched and `HEAD` not moved. A ref moved between that last resolve and the checkout is still followed.
 	 *
 	 * **What is detected** (probed against git 2.56). Before the comparison: any difference in content, a deleted
 	 * file, a file where a link was expected or the reverse, a directory in the file's place, and the executable
