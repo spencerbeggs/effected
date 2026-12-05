@@ -2,6 +2,7 @@ import type { BotIdentity, GitHubAppShape, PermissionLevel, RetryPolicy } from "
 import { GitHubApp, GitHubClient, InstallationToken, TokenPermissions } from "@effected/github";
 import type { Redacted } from "effect";
 import { DateTime, Duration, Effect, Exit, Layer, Option, Result, Schema } from "effect";
+import type { HttpClient } from "effect/http";
 import type { ActionStateError } from "./ActionState.js";
 import { ActionState } from "./ActionState.js";
 import { Secret } from "./Secret.js";
@@ -80,8 +81,6 @@ export interface ClientLayerOptions extends ReadOptions {
 	readonly baseUrl?: string | undefined;
 	/** Appended to octokit's own user agent. */
 	readonly userAgent?: string | undefined;
-	/** A replacement for the global `fetch`. */
-	readonly fetch?: typeof globalThis.fetch | undefined;
 }
 
 /**
@@ -200,7 +199,9 @@ export class GitHubToken {
 	 * remembered: `GITHUB_STATE` is plaintext by protocol, and the runner's log
 	 * filter is the only defense available.
 	 */
-	static readonly provision = Effect.fn("GitHubToken.provision")(function* (options: ProvisionOptions) {
+	static readonly provision = Effect.fn("effected.github_actions.GitHubToken.provision")(function* (
+		options: ProvisionOptions,
+	) {
 		const app = yield* GitHubApp;
 		const state = yield* ActionState;
 		const key = options.stateKey ?? DEFAULT_KEY;
@@ -243,7 +244,7 @@ export class GitHubToken {
 	 * no explanation — the hardest failure in this lifecycle to diagnose from a
 	 * workflow log.
 	 */
-	static readonly read = Effect.fn("GitHubToken.read")(function* (options: ReadOptions = {}) {
+	static readonly read = Effect.fn("effected.github_actions.GitHubToken.read")(function* (options: ReadOptions = {}) {
 		const state = yield* ActionState;
 		const token = yield* state.get(options.stateKey ?? DEFAULT_KEY, InstallationToken);
 		const now = yield* DateTime.now;
@@ -262,7 +263,9 @@ export class GitHubToken {
 	 * Pure once the token is in hand — the identity fields travel with it — so
 	 * this costs one state read and no request.
 	 */
-	static readonly botIdentity = Effect.fn("GitHubToken.botIdentity")(function* (options: ReadOptions = {}) {
+	static readonly botIdentity = Effect.fn("effected.github_actions.GitHubToken.botIdentity")(function* (
+		options: ReadOptions = {},
+	) {
 		return (yield* GitHubToken.read(options)).botIdentity() satisfies BotIdentity;
 	});
 
@@ -278,10 +281,14 @@ export class GitHubToken {
 	 * A parameterized layer factory mints a fresh layer per call and layers
 	 * memoize by reference — bind it to a `const` rather than calling it at each
 	 * composition site.
+	 *
+	 * The client sends through the action's `HttpClient`, which
+	 * `ActionRuntime.layer` provides, so `Action.run`'s `layer` option takes it
+	 * with no further wiring.
 	 */
 	static readonly clientLayer = (
 		options: ClientLayerOptions = {},
-	): Layer.Layer<GitHubClient, ActionStateError | GitHubTokenError, ActionState> =>
+	): Layer.Layer<GitHubClient, ActionStateError | GitHubTokenError, ActionState | HttpClient.HttpClient> =>
 		Layer.unwrap(
 			Effect.map(GitHubToken.read(options), (token) =>
 				GitHubClient.layerFromToken({
@@ -289,7 +296,6 @@ export class GitHubToken {
 					...(options.retry === undefined ? {} : { retry: options.retry }),
 					...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
 					...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
-					...(options.fetch === undefined ? {} : { fetch: options.fetch }),
 				}),
 			),
 		);
@@ -307,7 +313,9 @@ export class GitHubToken {
 	 * accepting it, so the request would fail and the only thing it could
 	 * accomplish is turning a successful run into a failed one.
 	 */
-	static readonly dispose = Effect.fn("GitHubToken.dispose")(function* (options: ReadOptions = {}) {
+	static readonly dispose = Effect.fn("effected.github_actions.GitHubToken.dispose")(function* (
+		options: ReadOptions = {},
+	) {
 		const app = yield* GitHubApp;
 		const state = yield* ActionState;
 		const found = yield* state.getOptional(options.stateKey ?? DEFAULT_KEY, InstallationToken);

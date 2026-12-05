@@ -9,11 +9,11 @@ tags:
   - architecture
   - bundle
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-11-30T23:32:47Z
+  by: "okfit/claude-code"
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 8dddd68a412e100e
+    body: 122c05eda0f40e9a
 ---
 
 # github-actions
@@ -215,9 +215,28 @@ partial coverage reads as signal to whoever is tracing. Annotations are
 stable identifiers only (a cache or blob key, a tool and version, a pid,
 an input or output name), never a value, a secret or a payload, since this
 package handles tokens by definition and a span annotation is the easiest
-place to leak one. The pure modules carry no spans. The package emits
-Effect logs and ships the `Logger` that renders them as workflow commands;
-it composes no OpenTelemetry itself.
+place to leak one. The pure modules carry no spans. Spans are
+`effected.github_actions.<Module>.<operation>` (the hyphen becomes an
+underscore) and keys come from the `Attr` registry; `ActionLogger.annotated`'s
+caller-supplied keys are a documented span-index exemption. The package
+emits Effect logs and ships the `Logger` that renders them as workflow
+commands; as a carrier it may log at any level, and it imports no exporter.
+Child processes the package waits on (`ActionLogger.command`, and the
+internal spawn helper behind `ActionCache`, `Artifact` and `ToolInstaller`) count in `effected.github_actions.spawn.count`
+and `effected.github_actions.spawn.duration`; `DetachedProcess` and
+`PackageManagerInstaller` do not (see
+[uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
+
+Telemetry enters through `Action.run`'s `layer` option, which holds the
+application's tracer and exporter. `Action.run` builds that layer's scope
+itself, runs the program, writes the failure report (the `::error::` line
+and the exit code) inside the scope, then closes the scope with the run's
+real exit, so an exporter's flush sees every span and a finalizer that
+branches on the exit sees a failure. A release that fails prints one
+`::warning::` and leaves the exit code unchanged; telemetry must never fail
+a run. GitHub API clients (`GitHubToken.clientLayer`, `Checkout.checkout`)
+send through the runtime's `HttpClient`, which `ActionRuntime.layer`
+already provides; `ClientLayerOptions` has no `fetch` option.
 
 `ActionLogger` structures the log the runner shows, as the step log: `phase`
 writes a plain bold heading, `step` holds a unit of work's detail behind a

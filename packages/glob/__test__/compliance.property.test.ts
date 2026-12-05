@@ -1,3 +1,4 @@
+// @module-tag property
 // The engine compliance gate's oracle properties: generated patterns,
 // candidates and option bags sampling the full dialect, where every run must
 // agree with the real upstream minimatch (the exact-pinned oracle

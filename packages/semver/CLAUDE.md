@@ -51,7 +51,7 @@ primitives). Outside `index.ts`, modules import explicitly — no barrels.
   `SemVer.of(1, 2, 3)` is the positional convenience form.
 - **Errors** are `Schema.TaggedError` with a `message` getter derived from
   structured fields; never store a preformatted message.
-- **`Effect.fn("Name.op")` spans on fallible public boundaries only** — `parse`
+- **`Effect.fn("effected.semver.Name.op")` spans on fallible public boundaries only** — `parse`
   statics, `Range.intersect`, every fallible `VersionCache` method.
 - **String-level validity lives on the class too**: `SemVer.isValid` /
   `SemVer.isPinnable` (booleans) and `SemVer.ExactVersionString` /

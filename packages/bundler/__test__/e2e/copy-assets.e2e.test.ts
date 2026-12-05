@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * `copy` and `meta.localPaths` end to end through the real tsdown and API Extractor, from the package's own
  * `effected.toml`, for a package with two publish groups: the assets land in each group's `pkg/`, the emitted pattern

@@ -8,7 +8,7 @@ import { RetryPolicy } from "../src/Resilience.js";
 import { PageOptions } from "../src/Rest.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
-import { linkNext, scriptedFetch } from "./fixtures.js";
+import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
 import { defectMessage, harness } from "./harness.js";
 
 const drive = <A, E>(replies: ReadonlyArray<Reply>, use: (app: AuthenticatedApp["Service"]) => Effect.Effect<A, E>) =>
@@ -244,8 +244,8 @@ layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp over GitHubApp.appCl
 					Layer.provide(
 						GitHubApp.appClientLayer(
 							{ appId: "Iv1.app", privateKey: Redacted.make(privateKey) },
-							{ fetch: script.fetch, retry: RetryPolicy.none },
-						),
+							{ retry: RetryPolicy.none },
+						).pipe(Layer.provide(fetchClient(script.fetch))),
 					),
 				),
 			);

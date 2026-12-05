@@ -1,3 +1,4 @@
+// @module-tag int
 // Untrusted mode with `repositoryConfig: "pin"`: the allow-list dropped for a repository that is the caller's to
 // read, every pin kept. Real git, one scoped temp directory per test. An ordinary checkout's config reads under the
 // mode; program keys are pinned and their marker-writing scripts never run; what no pin reaches is still refused.

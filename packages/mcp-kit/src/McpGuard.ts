@@ -55,6 +55,31 @@ export interface McpGuardedServer<ROut, E> {
 	readonly runMain: (effect: Effect.Effect<never, Error>, options: { readonly teardown: Runtime.Teardown }) => void;
 	/** Formats a reported error from here on; the guard's own dependency-free formatter until then. */
 	readonly format?: ((error: unknown) => string) | undefined;
+	/**
+	 * Flushes telemetry before a guard exit. Pass a function that runs the exporter's flusher.
+	 *
+	 * @remarks
+	 * A guard exit (a crash the policy exits on, or a startup failure after
+	 * `load` has resolved) ends the process without running the server's
+	 * finalizers, so a telemetry layer in
+	 * `layer` never gets to export what it buffered. The guard awaits this
+	 * first, bounded by 2 seconds: a function that throws, rejects or never
+	 * settles still exits, and a second crash while it runs exits at once. It
+	 * is plain host code, not an Effect, because the Effect runtime may be what
+	 * crashed. A normal shutdown (stdin closed, or a signal) does not call it:
+	 * that closes the server's scope, which finalizes the telemetry layer
+	 * itself.
+	 *
+	 * @example
+	 * ```ts
+	 * load: async () => {
+	 *   const { Main, flush } = await import("./server.js");
+	 *   // `flush` is the application's own: it forces its exporter to send what it holds.
+	 *   return { layer: Main, runMain: NodeRuntime.runMain, beforeExit: flush };
+	 * }
+	 * ```
+	 */
+	readonly beforeExit?: (() => Promise<void>) | undefined;
 }
 
 /**
@@ -152,7 +177,10 @@ export interface InjectCrash {
  *   let the event loop drain and exit 0 with no server.
  * - Installing an `unhandledRejection` listener switches off Node's default
  *   of throwing on one, so `"log"` really does keep the process running.
- * - An exit from a guard skips Effect's finalizers and the teardown.
+ * - An exit from a guard skips Effect's finalizers and the teardown. The
+ *   server's {@link McpGuardedServer.beforeExit} runs first, bounded by 2
+ *   seconds, so buffered telemetry can be flushed. It is registered only
+ *   once `load()` has resolved, so a `load()` that rejects runs no hook.
  * - Keeping on serving after a crash works because the platform `runMain`
  *   holds the process open while the server fiber lives.
  * - A layer that fails to build is still reported by `McpStdio.launch`.
@@ -202,6 +230,7 @@ export class McpGuard {
 			load: async (guard) => {
 				const server = await options.load();
 				if (server.format !== undefined) guard.useFormat(server.format);
+				if (server.beforeExit !== undefined) guard.useBeforeExit(server.beforeExit);
 				const { launchGuarded } = await import("./internal/guardLaunch.js");
 				launchGuarded(server, guard.markConnected);
 			},

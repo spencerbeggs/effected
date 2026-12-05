@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD052 `reference-links-images`, held to markdownlint's own MD052 over the
 // upstream fixture corpus (LF and CRLF), the reference grid (see
 // `referenceGrid`) and label shapes, and over inputs its settings change.

@@ -2,6 +2,7 @@ import { Clock, Duration, Effect, Schema } from "effect";
 import type { Signature } from "effect/crypto";
 import { Jwks as CoreJwks, Jwt as CoreJwt } from "effect/jose";
 import { asymmetricAlgorithms, keySetFor, kidOf, makeState, toJwtError, toleranceSeconds } from "./internal/jose.js";
+import { observeVerification } from "./internal/metrics.js";
 import type { JoseHeader } from "./Jws.js";
 import { Jws } from "./Jws.js";
 import { JwtError } from "./JwtError.js";
@@ -130,7 +131,7 @@ const verify = <S extends Schema.Constraint, R = never>(
 			);
 		}
 		return verified.claims;
-	}).pipe(Effect.withSpan("Jwt.verify"));
+	}).pipe(Effect.withSpan("effected.jwt.Jwt.verify"), observeVerification);
 
 /**
  * Sign and verify JWTs (RFC 7519): a {@link (Jws:class)} whose payload is

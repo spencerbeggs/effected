@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How parsing a file of exports grows with its length. `ShellExports.test.ts` holds what it parses to.
 
 import { assert, describe, it } from "@effect/vitest";

@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * Token position-fidelity conformance (#129).
  *

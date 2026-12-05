@@ -168,7 +168,7 @@ export class EffectedConfigFile {
 	 *
 	 * @param options - `cwd` is the package directory; `root` skips workspace discovery.
 	 */
-	static readonly load = Effect.fn("EffectedConfigFile.load")(function* (options: {
+	static readonly load = Effect.fn("effected.bundler.EffectedConfigFile.load")(function* (options: {
 		readonly cwd: string;
 		readonly root?: string;
 	}) {

@@ -1,3 +1,4 @@
+// @module-tag int
 // Real git and a real filesystem: checkout's credential layout written into a
 // fresh repository, read back through git's own include resolution, then
 // removed. Each test builds its own mkdtemp root (workspace, RUNNER_TEMP, HOME).

@@ -107,7 +107,7 @@ export const Sha256Digest: Schema.brand<Schema.String, "Sha256Digest"> & Sha256D
 	{
 		isValid: (value: string): boolean => SHA256_RE.test(normalizeDigest(value)),
 		parseResult,
-		parse: Effect.fn("Sha256Digest.parse")((value: string) => Effect.fromResult(parseResult(value))),
+		parse: Effect.fn("effected.sbom.Sha256Digest.parse")((value: string) => Effect.fromResult(parseResult(value))),
 	} satisfies Sha256DigestStatics,
 );
 

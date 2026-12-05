@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How PendingChangesets.readSync grows on a root holding a long run of separators. `PendingChangesets.test.ts`
 // holds what it answers.
 

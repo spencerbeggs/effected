@@ -1,3 +1,4 @@
+// @module-tag int
 // Proves Git.commitsThatAdd against real repositories and against its oracle,
 // @changesets/git's getCommitsThatAddFiles, run on the same repositories.
 //

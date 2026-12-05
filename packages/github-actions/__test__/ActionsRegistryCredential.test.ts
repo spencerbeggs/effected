@@ -1,7 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ActionsOidcClaims } from "@effected/github";
+import { SpanCapture } from "@effected/testing";
 import { Effect, Layer, Redacted } from "effect";
 import { ActionOutputs, ActionsRegistryCredential, OidcTokenError, OidcTokenIssuer } from "../src/index.js";
+import { Attr } from "../src/internal/telemetry.js";
 
 const CLAIMS = ActionsOidcClaims.make({
 	iss: "https://token.actions.githubusercontent.com",
@@ -58,6 +60,19 @@ describe("OidcTokenIssuer.recording", () => {
 
 describe("ActionsRegistryCredential.workload", () => {
 	const options = { audience: "https://registry.example", prefix: "pnpr_workload_" } as const;
+
+	it.effect("annotates the span with the audience under the registry key", () =>
+		Effect.gen(function* () {
+			const issuer = OidcTokenIssuer.recording(CLAIMS);
+			const outputs = ActionOutputs.recording();
+			const { spans } = yield* SpanCapture.run(
+				ActionsRegistryCredential.workload(options).pipe(Effect.provide(Layer.mergeAll(issuer.layer, outputs.layer))),
+			);
+			const span = spans.find((s) => s.name === "effected.github_actions.ActionsRegistryCredential.workload");
+			assert.strictEqual(span?.attributes.get(Attr.audience), "https://registry.example");
+			assert.isFalse(span?.attributes.has("audience"), "the old bare key is gone");
+		}),
+	);
 
 	it.effect(
 		"mints for the audience verbatim, masks the bare token and then the prefixed value, and returns them redacted",

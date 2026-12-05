@@ -80,7 +80,7 @@ routing index, not the catalogue.
   on the run, never with `assert.throws` around the call. A value member
   (`GitHubRepository.settings`) is the dying effect itself and the double
   still builds without it. Build a partial double from the member table, not
-  from a stack trace. The octokit `fetch`-hook harness that exercises the
+  from a stack trace. The scripted-`fetch` harness that exercises the
   real client end to end belongs to [testing actions](testing.md).
 
 ## REST calendar versioning
@@ -152,7 +152,7 @@ Verified against the live API:
   [GitHub App tokens](github-app-tokens.md).
 - Check runs and PR comments as a reporting workflow (as opposed to the raw
   member catalogue) → [action reporting](reporting.md).
-- The octokit `fetch`-hook test harness → [testing actions](testing.md).
+- The scripted-`fetch` test harness → [testing actions](testing.md).
 - Attestation upload as part of a sign/SBOM pipeline →
   [supply-chain attestation](supply-chain-attestation.md).
 

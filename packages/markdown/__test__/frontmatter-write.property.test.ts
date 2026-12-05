@@ -1,3 +1,4 @@
+// @module-tag property
 // Round-trip properties for the typed frontmatter write seam
 // (`MarkdownFrontmatter.setToString`): set, re-parse and decode recovers the
 // data, and the content after the block survives byte-identical. The unit

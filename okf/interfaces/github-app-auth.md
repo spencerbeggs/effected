@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-21T21:26:51Z
+  at: 2026-12-04T22:19:25Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 8ffe356e5bf3953d
+    body: e75a9d68112d768d
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -86,7 +86,13 @@ failure carrying the `JwtError` as its cause.
 application provides `Signature.layerWebCrypto` over
 `SecureRandom.layerWebCrypto` once at its edge. The layer captures the
 service when it is built, so the `GitHubApp` methods and the client's
-re-signing keep `R = never`. The App JWT's wire shape is pinned by test:
+re-signing keep `R = never`. The same four, and
+`GitHubApp.cachedClientLayer`,
+also require the application's `HttpClient.HttpClient`: every request,
+token mints included, goes through it (see
+[github sends through HttpClient](../decisions/github-httpclient-transport.md)),
+and `GitHubAppOptions` has no `fetch` option. The App JWT's wire shape is
+pinned by test:
 header `{"alg":"RS256","typ":"JWT"}`, claims `iat`, `exp`, `iss` in that order.
 
 ## Three client layers

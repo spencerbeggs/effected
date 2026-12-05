@@ -29,11 +29,11 @@ Two working areas, both **gitignored and disposable**:
 - `__test__/*.test.ts` — test-shaped probes with `@effect/vitest`. Run from
   the repo root (from `scratchpad/` vitest does not load the root config and
   `--project` finds no projects):
-  `pnpm exec vitest run --project scratchpad --coverage.enabled=false`, or the
+  `pnpm exec vitest run --project scratchpad`, or the
   vitest-agent `run_tests` tool. Results persist to the vitest-agent database
-  like any package's. The flag keeps concurrent agents off the shared
-  coverage directory; a project-scoped run with coverage on skips the global
-  thresholds (`Coverage thresholds skipped: partial run`). Read both the Tests
+  like any package's. A run collects coverage only with `--coverage`; leave it
+  off, which also keeps concurrent agents off the shared coverage directory.
+  Read both the Tests
   line and the exit code: a filter that matches nothing prints
   `Tests: 0/0 passed` and exits 1. The
   vitest-agent reporter owns the TERMINAL output (summary line only;

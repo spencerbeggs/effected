@@ -8,6 +8,7 @@
 import { PackageJsonFormat } from "@effected/package-json";
 import { Walker } from "@effected/walker";
 import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
+import { Attr } from "./internal/telemetry.js";
 import type { WorkspaceMarker } from "./WorkspaceMarker.js";
 import { WorkspaceRootMatch, probedMarkers } from "./WorkspaceMarker.js";
 
@@ -182,7 +183,7 @@ const locateIn = (
 				}),
 			);
 		}
-		yield* Effect.logDebug("Workspace root found").pipe(Effect.annotateLogs("workspace.root", found.value));
+		yield* Effect.logDebug("Workspace root found").pipe(Effect.annotateLogs(Attr.rootMarker, matched));
 		return WorkspaceRootMatch.make({ root: found.value, marker: matched, path: path.join(found.value, matched) });
 	});
 
@@ -255,7 +256,10 @@ export class WorkspaceRoot extends Context.Service<WorkspaceRoot, WorkspaceRootS
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
 
-			const find = Effect.fn("WorkspaceRoot.find")(function* (cwd: string, options?: FindWorkspaceRootOptions) {
+			const find = Effect.fn("effected.workspaces.WorkspaceRoot.find")(function* (
+				cwd: string,
+				options?: FindWorkspaceRootOptions,
+			) {
 				return (yield* locateIn(cwd, options)).root;
 			});
 
@@ -308,7 +312,7 @@ export class WorkspaceRoot extends Context.Service<WorkspaceRoot, WorkspaceRootS
 		cwd: string,
 		options?: FindWorkspaceRootOptions,
 	) => Effect.Effect<WorkspaceRootMatch, WorkspaceRootNotFoundError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"WorkspaceRoot.locate",
+		"effected.workspaces.WorkspaceRoot.locate",
 	)(function* (cwd: string, options?: FindWorkspaceRootOptions) {
 		return yield* locateIn(cwd, options);
 	});

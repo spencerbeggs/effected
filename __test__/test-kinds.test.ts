@@ -294,6 +294,35 @@ export const offences = (
 	return found;
 };
 
+/** The kinds a file's suffix names, each of which is also a tag `vitest.config.ts` defines. */
+const KIND_TAGS = ["e2e", "int", "hostile", "parity", "corpus", "property"] as const;
+
+/** The marker Vitest reads a file-level tag from, in two halves so this file carries none. */
+const MARKER = `@module-${"tag"}`;
+
+/**
+ * Where a file's name and its file-level tag lines disagree: a kind suffix with no matching line, or a kind tag on a
+ * file not named for it.
+ */
+export const missingKindTags = (
+	files: ReadonlyArray<string>,
+	read: (file: string) => string,
+): ReadonlyArray<string> => {
+	const found: Array<string> = [];
+	for (const file of files) {
+		if (!isTestFile(file)) continue;
+		const tags = new Set([...read(file).matchAll(/(?:\/\/|\*)\s*@module-tag\s+([\w\-/]+)\b/g)].map((m) => m[1]));
+		for (const kind of KIND_TAGS) {
+			const named = new RegExp(`\\.${kind}\\.test\\.tsx?$`).test(file);
+			if (named && !tags.has(kind)) {
+				found.push(`${file}: named .${kind}.test but has no \`// ${MARKER} ${kind}\` line`);
+			}
+			if (!named && tags.has(kind)) found.push(`${file}: carries ${MARKER} ${kind} but is not named .${kind}.test`);
+		}
+	}
+	return found;
+};
+
 /** Every tracked or untracked-but-unignored TypeScript file under a package's `__test__/`. */
 const governedFiles = (): ReadonlyArray<string> =>
 	execFileSync(
@@ -452,6 +481,24 @@ describe("a test file's name says its kind, and no test reads a clock to bound a
 				`${file} is allowed a clock it no longer reads; remove it from ALLOWED_CLOCKS`,
 			);
 		}
+	});
+
+	// Nothing tags a file by its name: a test carries a tag, and so its timeout and retries, because its file says so.
+	// Vitest reads the line anywhere in the file, in a string too, so this file spells the marker in two halves.
+	it("holds each kind suffix to its @module-tag line, and a tag to its suffix", () => {
+		const missing = missingKindTags(governedFiles(), (file) => readFileSync(join(ROOT, file), "utf8"));
+		assert.deepStrictEqual(missing, []);
+		assert.deepStrictEqual(
+			missingKindTags(
+				["packages/a/__test__/x.e2e.test.ts", "packages/a/__test__/y.test.ts", "packages/a/__test__/z.int.test.ts"],
+				(file) => `// ${MARKER} ${file.endsWith("z.int.test.ts") ? "int" : "hostile"}\n`,
+			),
+			[
+				`packages/a/__test__/x.e2e.test.ts: named .e2e.test but has no \`// ${MARKER} e2e\` line`,
+				`packages/a/__test__/x.e2e.test.ts: carries ${MARKER} hostile but is not named .hostile.test`,
+				`packages/a/__test__/y.test.ts: carries ${MARKER} hostile but is not named .hostile.test`,
+			],
+		);
 	});
 
 	// A scan of every test file in the repository: seconds alone, and longer beside a thousand other test files on a

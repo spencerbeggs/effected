@@ -10,6 +10,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import type { StoreMigration, StoreShape } from "../src/index.js";
 import { Cache, CacheError, Store, StoreError } from "../src/index.js";
+import { Attr } from "../src/internal/telemetry.js";
 
 const dir = mkdtempSync(join(tmpdir(), "effected-store-lifecycle-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -137,18 +138,20 @@ interface LogRecord {
 	readonly message: string;
 	readonly level: string;
 	readonly annotations: Record<string, unknown>;
+	readonly cause: Cause.Cause<unknown>;
 }
 
 /** Run `effect` with every Debug-and-above record captured, annotations included. */
 const captureLogs = <A, E>(effect: Effect.Effect<A, E>) =>
 	Effect.gen(function* () {
 		const records: Array<LogRecord> = [];
-		const capture = Logger.make<unknown, void>(({ message, logLevel, fiber }) => {
+		const capture = Logger.make<unknown, void>(({ message, logLevel, fiber, cause }) => {
 			const text = Array.isArray(message) ? message.map(String).join(" ") : String(message);
 			records.push({
 				message: text,
 				level: logLevel,
 				annotations: { ...fiber.getRef(References.CurrentLogAnnotations) },
+				cause,
 			});
 		});
 		const exit = yield* Effect.exit(effect).pipe(
@@ -213,8 +216,8 @@ describe("migration log records (effect/sql's shape)", () => {
 			assert.isTrue(Exit.isSuccess(exit));
 			const adopted = records.find((record) => record.message === "Adopted migrator ledger");
 			assert.isDefined(adopted);
-			assert.strictEqual(adopted?.annotations.adopted_count, "1");
-			assert.strictEqual(adopted?.annotations.migrator_table, "effect_sql_migrations");
+			assert.strictEqual(adopted?.annotations[Attr.adoptedCount], "1");
+			assert.strictEqual(adopted?.annotations[Attr.migratorTable], "effect_sql_migrations");
 			// Only the migration above the adopted history actually ran.
 			assert.deepStrictEqual(
 				records
@@ -253,6 +256,23 @@ const deleteReferencedParent = Effect.gen(function* () {
 	yield* store.client`INSERT INTO parents (id) VALUES (1)`;
 	yield* store.client`INSERT INTO children (id, parent_id) VALUES (1, 1)`;
 	return yield* Effect.exit(store.client`DELETE FROM parents WHERE id = 1`);
+});
+
+describe("the degraded cache log", () => {
+	it.effect("carries the cause as the logged value and only the failure type as an annotation", () =>
+		Effect.gen(function* () {
+			const failure = new CacheError({ operation: "setup", cause: "boom" });
+			const { records } = yield* captureLogs(
+				Effect.provide(Effect.void, Cache.degrading(Layer.effect(Cache, Effect.fail(failure)))),
+			);
+			const degraded = records.find((record) => record.message.startsWith("Cache construction failed"));
+			assert.isDefined(degraded);
+			assert.strictEqual(degraded?.level, "Warn");
+			assert.isTrue(Cause.hasFails(degraded?.cause ?? Cause.empty));
+			assert.strictEqual(degraded?.annotations["error.type"], "CacheError");
+			assert.isUndefined(degraded?.annotations.cause);
+		}),
+	);
 });
 
 describe("onConnect", () => {

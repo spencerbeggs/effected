@@ -116,7 +116,7 @@ export class Fingerprint {
 	 * lowercase hex characters.
 	 */
 	static readonly of: (value: unknown) => Effect.Effect<string, FingerprintError, Digest.Digest> = Effect.fn(
-		"Fingerprint.of",
+		"effected.crypto.Fingerprint.of",
 	)(function* (value: unknown) {
 		const text = yield* Effect.fromResult(canonicalText(value));
 		const digest = yield* Digest.Digest;

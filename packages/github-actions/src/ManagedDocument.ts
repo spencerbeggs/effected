@@ -187,7 +187,7 @@ export class ManagedDocument extends Schema.Class<ManagedDocument>("ManagedDocum
 	 * Defined in terms of {@link ManagedDocument.parseResult} — synchronous
 	 * callers can use that variant directly.
 	 */
-	static readonly parse = Effect.fn("ManagedDocument.parse")((source: ManagedDocumentSource) =>
+	static readonly parse = Effect.fn("effected.github_actions.ManagedDocument.parse")((source: ManagedDocumentSource) =>
 		Effect.fromResult(ManagedDocument.parseResult(source)),
 	);
 

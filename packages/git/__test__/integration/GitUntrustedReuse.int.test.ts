@@ -1,3 +1,4 @@
+// @module-tag int
 // Untrusted mode's opt-in discovery reuse (`untrusted: { reuse: "scope" }`) against a REAL git, counted with
 // GitFixture.recordSpawns. A discovery read is one of the three spawns the mode runs before a member: the config
 // listing (`--show-scope`), the work-tree root (`--show-toplevel`) and the root's `.gitmodules` (`--get-regexp`, or

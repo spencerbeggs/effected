@@ -1,3 +1,4 @@
+// @module-tag e2e
 // `@effected/walker/node-sync` over a real filesystem: the sync walk against
 // real `node:fs`, including a real symlink loop under followSymlinks and a real
 // nested-package boundary.

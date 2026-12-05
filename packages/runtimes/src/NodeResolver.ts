@@ -10,6 +10,7 @@ import { once } from "./internal/once.js";
 import * as ReleaseIndex from "./internal/releaseIndex.js";
 import { resolveWith } from "./internal/resolve.js";
 import { populateAuto, populateFresh, populateOffline } from "./internal/strategy.js";
+import { Attr } from "./internal/telemetry.js";
 import type { NodeRelease } from "./NodeRelease.js";
 import type { InvalidScheduleDateError } from "./NodeSchedule.js";
 import { NodePhase, NodeSchedule } from "./NodeSchedule.js";
@@ -212,14 +213,14 @@ function build<E extends FreshnessError, RIn>(
 			const populate = yield* once(strategy(index, live, offline));
 
 			return {
-				resolve: Effect.fn("NodeResolver.resolve")(function* (options?: NodeResolverOptions) {
+				resolve: Effect.fn("effected.runtimes.NodeResolver.resolve")(function* (options?: NodeResolverOptions) {
 					yield* populate;
 					const range = options?.range ?? "*";
 					const phases = options?.phases ?? DEFAULT_PHASES;
 					const now = options?.date ?? (yield* DateTime.now);
 					const schedule = yield* Ref.get(scheduleRef);
 
-					yield* Effect.annotateCurrentSpan({ runtime: "node", range });
+					yield* Effect.annotateCurrentSpan({ [Attr.runtime]: "node", [Attr.versionRange]: range });
 
 					return yield* resolveWith({
 						index,

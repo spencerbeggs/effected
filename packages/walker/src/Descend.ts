@@ -14,6 +14,7 @@ import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import type { DescendRequest, LstatAnswer, ReadAnswer, StatAnswer } from "./internal/descendMachine.js";
 import { descendMachine, failureOf } from "./internal/descendMachine.js";
+import { observeWalk } from "./internal/metrics.js";
 
 /**
  * Options for `descend`.
@@ -350,9 +351,10 @@ const kindOf = (info: FileSystem.File.Info): "File" | "Directory" | "Other" =>
  * through `Path`. Every rule lives in the machine; the sync driver in
  * `DescendSync.ts` answers the same requests from a synchronous port.
  */
-const walk = (
+const walkCounting = (
 	pattern: GlobPattern,
 	options: DescendAnyOptions,
+	visited: { entries: number },
 ): Effect.Effect<
 	{
 		readonly entries: ReadonlyArray<DescendEntry>;
@@ -398,7 +400,13 @@ const walk = (
 				case "RealPath":
 					return read(fs.realPath(request.path));
 				case "ReadDirectory":
-					return read(fs.readDirectory(request.path));
+					return read(fs.readDirectory(request.path)).pipe(
+						Effect.tap((answer) =>
+							Effect.sync(() => {
+								if (answer._tag === "Ok") visited.entries += answer.value.length;
+							}),
+						),
+					);
 				case "ReadLink":
 					// The link's own target text; a link that cannot be read answers nothing.
 					return fs.readLink(request.path).pipe(Effect.orElseSucceed((): string | undefined => undefined));
@@ -420,15 +428,28 @@ const walk = (
 		return { entries: result.entries, unreadable: result.unreadable, links: result.links };
 	});
 
+/**
+ * One top-level walk, observed once: the entries its directory reads returned are counted as they come, and the
+ * count is recorded when the walk completes.
+ */
+const walk = (pattern: GlobPattern, options: DescendAnyOptions) =>
+	Effect.suspend(() => {
+		const visited = { entries: 0 };
+		return walkCounting(pattern, options, visited).pipe(observeWalk(() => visited.entries));
+	});
+
 /** Not exported — `descend`'s overloads below carry the public documentation. */
-const descendImpl = Effect.fn("Walker.descend")(function* (pattern: GlobPattern, options: DescendAnyOptions) {
+const descendImpl = Effect.fn("effected.walker.Walker.descend")(function* (
+	pattern: GlobPattern,
+	options: DescendAnyOptions,
+) {
 	const { entries, unreadable, links } = yield* walk(pattern, options);
 	const matches = entries.map((entry) => entry.path);
 	return options.onUnreadable === "record" ? ({ matches, unreadable, links } satisfies DescendResult) : matches;
 });
 
 /** Not exported — `descendEntries`' overloads below carry the public documentation. */
-const descendEntriesImpl = Effect.fn("Walker.descendEntries")(function* (
+const descendEntriesImpl = Effect.fn("effected.walker.Walker.descendEntries")(function* (
 	pattern: GlobPattern,
 	options: DescendAnyOptions,
 ) {

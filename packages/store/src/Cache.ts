@@ -4,6 +4,7 @@ import { Cause, Context, DateTime, Effect, Layer, Option, PubSub, Schema } from 
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import { bytesToUtf8, utf8ToBytes } from "./Bytes.js";
+import { recordLookup } from "./internal/metrics.js";
 import type { MigratorMigration } from "./internal/migrator.js";
 import { ensureLedger, failureCause, runPending } from "./internal/migrator.js";
 import { mapSetupError, walCheckpointOnClose, withOnConnect } from "./internal/sqlite.js";
@@ -513,7 +514,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 		const isExpired = (expiresAt: string | null, now: DateTime.Utc): boolean =>
 			expiresAt !== null && DateTime.isLessThanOrEqualTo(DateTime.makeUnsafe(expiresAt), now);
 
-		const get = Effect.fn("Cache.get")(function* (key: string) {
+		const get = Effect.fn("effected.store.Cache.get")(function* (key: string) {
 			return yield* wrap(
 				"get",
 				key,
@@ -527,21 +528,24 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					const row = rows[0];
 					if (row === undefined) {
 						yield* emit({ _tag: "Miss", key });
+						yield* recordLookup(false);
 						return Option.none<CacheEntry>();
 					}
 					const now = yield* DateTime.now;
 					if (isExpired(row.expires_at, now)) {
 						yield* expire(key);
 						yield* emit({ _tag: "Miss", key });
+						yield* recordLookup(false);
 						return Option.none<CacheEntry>();
 					}
 					yield* emit({ _tag: "Hit", key });
+					yield* recordLookup(true);
 					return Option.some(toEntry(row));
 				}),
 			);
 		});
 
-		const set = Effect.fn("Cache.set")(function* (params: {
+		const set = Effect.fn("effected.store.Cache.set")(function* (params: {
 			readonly key: string;
 			readonly value: Uint8Array;
 			readonly contentType?: string;
@@ -596,7 +600,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 			);
 		});
 
-		const has = Effect.fn("Cache.has")(function* (key: string) {
+		const has = Effect.fn("effected.store.Cache.has")(function* (key: string) {
 			return yield* wrap(
 				"has",
 				key,
@@ -634,7 +638,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					sizeBytes: row.size_bytes,
 				}),
 			);
-		}).pipe(wrap("entries"), Effect.withSpan("Cache.entries"));
+		}).pipe(wrap("entries"), Effect.withSpan("effected.store.Cache.entries"));
 
 		const invalidate = <E = never, R = never>(
 			key: string,
@@ -659,7 +663,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					Effect.tap((removed) => (removed ? emit({ _tag: "Invalidated", key }) : Effect.void)),
 					Effect.asVoid,
 					mapSqlError("invalidate", key),
-					Effect.withSpan("Cache.invalidate"),
+					Effect.withSpan("effected.store.Cache.invalidate"),
 				);
 
 		const invalidateByTag = <E = never, R = never>(
@@ -689,7 +693,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				.pipe(
 					Effect.tap((result) => emit({ _tag: "InvalidatedByTag", tag, count: result.count, keys: result.keys })),
 					mapSqlError("invalidateByTag"),
-					Effect.withSpan("Cache.invalidateByTag"),
+					Effect.withSpan("effected.store.Cache.invalidateByTag"),
 				);
 
 		const invalidateAll = <E = never, R = never>(
@@ -710,7 +714,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				.pipe(
 					Effect.tap((result) => emit({ _tag: "InvalidatedAll", count: result.count, keys: result.keys })),
 					mapSqlError("invalidateAll"),
-					Effect.withSpan("Cache.invalidateAll"),
+					Effect.withSpan("effected.store.Cache.invalidateAll"),
 				);
 
 		const prune = <E = never, R = never>(
@@ -737,7 +741,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				.pipe(
 					Effect.tap((result) => emit({ _tag: "Pruned", count: result.count, keys: result.keys })),
 					mapSqlError("prune"),
-					Effect.withSpan("Cache.prune"),
+					Effect.withSpan("effected.store.Cache.prune"),
 				);
 
 		return {
@@ -787,8 +791,16 @@ const propagateInterrupt = <A, E>(cause: Cause.Cause<E>): Layer.Layer<A> => {
 
 const makeDegraded = (cause: Cause.Cause<unknown>): Effect.Effect<CacheShape> =>
 	Effect.gen(function* () {
-		yield* Effect.logWarning("Cache construction failed; degrading to a no-op cache").pipe(
-			Effect.annotateLogs({ cause: Cause.pretty(cause) }),
+		// The cause is the logged value, so the app's logger renders it; the annotation carries only the failure's type.
+		const failure = Cause.squash(cause);
+		const errorType =
+			typeof failure === "object" && failure !== null && "_tag" in failure && typeof failure._tag === "string"
+				? failure._tag
+				: failure instanceof Error
+					? failure.name
+					: "unknown";
+		yield* Effect.logWarning("Cache construction failed; degrading to a no-op cache", cause).pipe(
+			Effect.annotateLogs("error.type", errorType),
 		);
 		const pubsub = yield* PubSub.unbounded<CacheEvent>();
 		const nothingRemoved: CacheRemovalResult = { count: 0, keys: [] };

@@ -1,3 +1,4 @@
+// @module-tag int
 // Untrusted mode against repository config that names programs git runs later: include directives in the
 // repository's own config (refused outright) and merge drivers (pinned). Real git, hostile fixtures under one scoped
 // temp directory per test. Every vector is a marker-writing script: absent under `untrusted: true` and, as the

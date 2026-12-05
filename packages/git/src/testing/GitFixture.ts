@@ -638,7 +638,7 @@ const parseTrace = (trace: string, text: string): Effect.Effect<ReadonlyArray<Gi
 		});
 	});
 
-const recordSpawns = Effect.fn("GitFixture.recordSpawns")(function* <A, E, R>(
+const recordSpawns = Effect.fn("effected.git.GitFixture.recordSpawns")(function* <A, E, R>(
 	effect: Effect.Effect<A, E, R>,
 	options: RecordSpawnsOptions = {},
 ) {
@@ -736,7 +736,7 @@ const inside = (path: Path.Path, root: string, relative: string): Effect.Effect<
 };
 
 /** `GitFixture.makeRemote`, whose overloads narrow the answer to `NetworkRemote` under `network: true`. */
-const makeRemote = Effect.fn("GitFixture.makeRemote")(function* (
+const makeRemote = Effect.fn("effected.git.GitFixture.makeRemote")(function* (
 	dir: string,
 	files: Readonly<Record<string, string | Uint8Array>>,
 	options: MakeRemoteOptions = {},
@@ -788,11 +788,11 @@ const makeRemote = Effect.fn("GitFixture.makeRemote")(function* (
 
 	const lane = yield* Semaphore.make(1);
 
-	const head = Effect.fn("LocalRemote.head")(function* (branch = "main") {
+	const head = Effect.fn("effected.git.LocalRemote.head")(function* (branch = "main") {
 		return yield* run(gitOut(bare, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]));
 	});
 
-	const push = Effect.fn("LocalRemote.push")(function* (
+	const push = Effect.fn("effected.git.LocalRemote.push")(function* (
 		more: Readonly<Record<string, string | Uint8Array>>,
 		message: string,
 		pushOptions: LocalRemotePushOptions = {},
@@ -1134,7 +1134,7 @@ export class GitFixture {
 		args: ReadonlyArray<string>,
 		options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
 	) => Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =
-		Effect.fn("GitFixture.git")(gitOut);
+		Effect.fn("effected.git.GitFixture.git")(gitOut);
 
 	/**
 	 * Runs `effect` and records every git process its `Git` members spawn, git's own child processes included, through

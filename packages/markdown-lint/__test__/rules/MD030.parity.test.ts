@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD030 `list-marker-space`, held to markdownlint's own MD030 over the
 // upstream fixture corpus (LF and CRLF) and over inputs each setting
 // changes. The spaces after a marker are micromark's

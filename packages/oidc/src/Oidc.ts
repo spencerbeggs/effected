@@ -2,6 +2,26 @@ import { JwksResolver, Jws, Jwt, JwtError } from "@effected/jwt";
 import type { Duration } from "effect";
 import { Effect, Schema } from "effect";
 import type { Signature } from "effect/crypto";
+import { Attr } from "./internal/telemetry.js";
+
+/**
+ * The issuer as a span attribute: userinfo, query and fragment removed.
+ *
+ * @remarks
+ * Local, because this package depends on no URL redaction helper. A value `URL` cannot parse, or one with no host,
+ * is not recorded.
+ */
+const redactIssuer = (raw: string): string => {
+	if (!URL.canParse(raw)) return "(unparsable)";
+	const url = new URL(raw);
+	// An opaque path (`x:u:tok@h/p`) parses with no host and keeps the whole value as its path, credential included.
+	if (url.host === "") return "(unparsable)";
+	url.username = "";
+	url.password = "";
+	url.search = "";
+	url.hash = "";
+	return url.href;
+};
 
 /**
  * Options for {@link (Oidc:class).verify}.
@@ -32,7 +52,7 @@ export interface OidcVerifyOptions<S extends Schema.Constraint> {
 const audiences = (audience: string | ReadonlyArray<string>): ReadonlyArray<string> =>
 	typeof audience === "string" ? [audience] : audience;
 
-const decodeUnverified = Effect.fn("Oidc.decodeUnverified")(function* <S extends Schema.Constraint>(
+const decodeUnverified = Effect.fn("effected.oidc.Oidc.decodeUnverified")(function* <S extends Schema.Constraint>(
 	token: string,
 	claims: S,
 ) {
@@ -44,12 +64,15 @@ const decodeUnverified = Effect.fn("Oidc.decodeUnverified")(function* <S extends
 	);
 });
 
-const verify = Effect.fn("Oidc.verify")(function* <S extends Schema.Constraint>(
+const verify = Effect.fn("effected.oidc.Oidc.verify")(function* <S extends Schema.Constraint>(
 	token: string,
 	options: OidcVerifyOptions<S>,
 ) {
 	const expected = audiences(options.audience);
-	yield* Effect.annotateCurrentSpan({ issuer: options.issuer, audience: expected.join(" ") });
+	yield* Effect.annotateCurrentSpan({
+		[Attr.issuer]: redactIssuer(options.issuer),
+		[Attr.audience]: expected.join(" "),
+	});
 	// An empty audience, or an empty string among several, would accept a
 	// token minted for no particular relying party; refused before the token
 	// is even split, so no key is ever fetched for it.

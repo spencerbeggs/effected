@@ -12,6 +12,7 @@ import { CACHE_SERVICE, finalizeUpload, lookupDownload, reserveUpload } from "./
 import { sha256Hex } from "./internal/digest.js";
 import { isWindowsRunner } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
+import { Attr } from "./internal/telemetry.js";
 import { twirpCall, twirpFailureFields } from "./internal/twirp.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
@@ -155,7 +156,11 @@ const make = (
 	| ChildProcessSpawner.ChildProcessSpawner
 > =>
 	Effect.gen(function* () {
-		const http = yield* HttpClient.HttpClient;
+		// Trace context stays inside the process: `b3` and `traceparent` would hand the cache backend and its blob store this run's trace and span
+		// ids on every request. The client span is still recorded locally.
+		const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+		);
 		const fs = yield* FileSystem.FileSystem;
 		// The signed-url transport, unless a test supplied its own.
 		const transfer = custom ?? httpFileTransfer(http, fs);
@@ -371,9 +376,12 @@ const make = (
 			});
 
 		return {
-			save: Effect.fn("ActionCache.save")(function* (paths: ReadonlyArray<string>, key: string | CacheKey) {
+			save: Effect.fn("effected.github_actions.ActionCache.save")(function* (
+				paths: ReadonlyArray<string>,
+				key: string | CacheKey,
+			) {
 				const { primary } = ladder(key, undefined);
-				yield* Effect.annotateCurrentSpan({ key: primary });
+				yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
 				if (paths.length === 0) {
 					return yield* Effect.fail(
 						new ActionCacheError({ reason: "archiveFailed", key: primary, detail: "no paths were given to cache" }),
@@ -422,13 +430,13 @@ const make = (
 				);
 			}),
 
-			restore: Effect.fn("ActionCache.restore")(function* (
+			restore: Effect.fn("effected.github_actions.ActionCache.restore")(function* (
 				paths: ReadonlyArray<string>,
 				key: string | CacheKey,
 				restoreKeys?: ReadonlyArray<string>,
 			) {
 				const { primary, fallbacks } = ladder(key, restoreKeys);
-				yield* Effect.annotateCurrentSpan({ key: primary });
+				yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
 				const hit = yield* lookupDownload(cacheService(primary), primary, fallbacks, versionOf(paths));
 				if (Option.isNone(hit)) {
 					return Option.none<string>();

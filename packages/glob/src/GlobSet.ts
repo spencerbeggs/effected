@@ -268,7 +268,7 @@ export class GlobSet extends Schema.Class<GlobSet>("GlobSet")(
 	 * can use that variant directly. Same semantics, same errors; this form
 	 * adds only the `GlobSet.compile` tracing span.
 	 */
-	static readonly compile = Effect.fn("GlobSet.compile")(function* (patterns: ReadonlyArray<string>) {
+	static readonly compile = Effect.fn("effected.glob.GlobSet.compile")(function* (patterns: ReadonlyArray<string>) {
 		return yield* Effect.fromResult(GlobSet.compileResult(patterns));
 	});
 

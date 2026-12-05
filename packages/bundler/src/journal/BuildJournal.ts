@@ -159,37 +159,37 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 		issues: typeof BuildIssuesSchema.Type,
 		cwd: string,
 		sizes?: ReadonlyArray<GroupSize>,
-	) => Effect.Effect<void, AppendError, BuildJournal | IssueJournal | Path.Path> = Effect.fn("BuildJournal.record")(
-		function* (issues: typeof BuildIssuesSchema.Type, cwd: string, sizes?: ReadonlyArray<GroupSize>) {
-			const path = yield* Path.Path;
-			const builds = yield* BuildJournal;
-			const journal = yield* IssueJournal;
-			const scope = { scope: issues.package };
-			for (const diagnostic of [...issues.errors, ...issues.warnings]) {
-				yield* journal.append(
-					"issue",
-					{ package: issues.package, generatedAt: issues.generatedAt, ...diagnostic },
-					scope,
-				);
-			}
-			yield* builds.append(
-				"build",
-				{
-					package: issues.package,
-					cwd,
-					generatedAt: issues.generatedAt,
-					buildOk: issues.buildOk,
-					...(issues.failure !== undefined ? { failure: issues.failure } : {}),
-					errors: issues.errors.length,
-					warnings: issues.warnings.length,
-					suppressed: issues.suppressed.length,
-					issuesPath: path.join(cwd, "dist", issues.target, "issues.json"),
-					...(sizes !== undefined ? { sizes } : {}),
-				},
+	) => Effect.Effect<void, AppendError, BuildJournal | IssueJournal | Path.Path> = Effect.fn(
+		"effected.bundler.BuildJournal.record",
+	)(function* (issues: typeof BuildIssuesSchema.Type, cwd: string, sizes?: ReadonlyArray<GroupSize>) {
+		const path = yield* Path.Path;
+		const builds = yield* BuildJournal;
+		const journal = yield* IssueJournal;
+		const scope = { scope: issues.package };
+		for (const diagnostic of [...issues.errors, ...issues.warnings]) {
+			yield* journal.append(
+				"issue",
+				{ package: issues.package, generatedAt: issues.generatedAt, ...diagnostic },
 				scope,
 			);
-		},
-	);
+		}
+		yield* builds.append(
+			"build",
+			{
+				package: issues.package,
+				cwd,
+				generatedAt: issues.generatedAt,
+				buildOk: issues.buildOk,
+				...(issues.failure !== undefined ? { failure: issues.failure } : {}),
+				errors: issues.errors.length,
+				warnings: issues.warnings.length,
+				suppressed: issues.suppressed.length,
+				issuesPath: path.join(cwd, "dist", issues.target, "issues.json"),
+				...(sizes !== undefined ? { sizes } : {}),
+			},
+			scope,
+		);
+	});
 
 	/**
 	 * Appends one finished action build.
@@ -202,10 +202,12 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 		readonly at: string;
 		readonly verdict: "ok" | "failed";
 		readonly sizes: ReadonlyArray<GroupSize>;
-	}) => Effect.Effect<void, AppendError, BuildJournal> = Effect.fn("BuildJournal.recordAction")(function* (input) {
-		const builds = yield* BuildJournal;
-		yield* builds.append("action", input, { scope: input.package });
-	});
+	}) => Effect.Effect<void, AppendError, BuildJournal> = Effect.fn("effected.bundler.BuildJournal.recordAction")(
+		function* (input) {
+			const builds = yield* BuildJournal;
+			yield* builds.append("action", input, { scope: input.package });
+		},
+	);
 
 	/**
 	 * The sizes of the package's last successful build of one kind: the last `build` line with `buildOk` and sizes,
@@ -221,20 +223,20 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 	static readonly previous: (
 		packageName: string,
 		kind: "build" | "action",
-	) => Effect.Effect<Option.Option<ReadonlyArray<GroupSize>>, never, BuildJournal> = Effect.fn("BuildJournal.previous")(
-		function* (packageName: string, kind: "build" | "action") {
-			const builds = yield* BuildJournal;
-			return yield* builds.query({ events: [kind], scopes: [packageName] }).pipe(
-				Stream.runFold(
-					() => Option.none<ReadonlyArray<GroupSize>>(),
-					(last, envelope) => {
-						const data = envelope.data;
-						if ("verdict" in data) return data.verdict === "ok" ? Option.some(data.sizes) : last;
-						return data.buildOk && data.sizes !== undefined ? Option.some(data.sizes) : last;
-					},
-				),
-				Effect.catchCause(() => Effect.succeed(Option.none<ReadonlyArray<GroupSize>>())),
-			);
-		},
-	);
+	) => Effect.Effect<Option.Option<ReadonlyArray<GroupSize>>, never, BuildJournal> = Effect.fn(
+		"effected.bundler.BuildJournal.previous",
+	)(function* (packageName: string, kind: "build" | "action") {
+		const builds = yield* BuildJournal;
+		return yield* builds.query({ events: [kind], scopes: [packageName] }).pipe(
+			Stream.runFold(
+				() => Option.none<ReadonlyArray<GroupSize>>(),
+				(last, envelope) => {
+					const data = envelope.data;
+					if ("verdict" in data) return data.verdict === "ok" ? Option.some(data.sizes) : last;
+					return data.buildOk && data.sizes !== undefined ? Option.some(data.sizes) : last;
+				},
+			),
+			Effect.catchCause(() => Effect.succeed(Option.none<ReadonlyArray<GroupSize>>())),
+		);
+	});
 }

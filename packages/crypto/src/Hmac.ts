@@ -5,6 +5,7 @@ import { Mac } from "effect/crypto";
 import { messageBytes, secretBytes } from "./internal/bytes.js";
 import { decodeBytes, encodeBytes } from "./internal/encoding.js";
 import { hmacBytes, macAlgorithm } from "./internal/hmac.js";
+import { Attr } from "./internal/telemetry.js";
 
 /**
  * The hash an HMAC is computed over.
@@ -123,8 +124,8 @@ export interface HmacVerifyStringOptions extends HmacInput {
  */
 export type HmacVerifyOptions = HmacVerifyBytesOptions | HmacVerifyStringOptions;
 
-const signAny = Effect.fn("Hmac.sign")(function* (options: HmacSignOptions) {
-	yield* Effect.annotateCurrentSpan("algorithm", options.algorithm);
+const signAny = Effect.fn("effected.crypto.Hmac.sign")(function* (options: HmacSignOptions) {
+	yield* Effect.annotateCurrentSpan(Attr.algorithm, options.algorithm);
 	const mac = yield* hmacBytes(options.algorithm, secretBytes(options.key), messageBytes(options.message));
 	return encodeBytes(mac, options.encoding ?? "bytes");
 });
@@ -135,8 +136,8 @@ function sign(options: HmacSignOptions): Effect.Effect<Uint8Array | string, Cryp
 	return signAny(options);
 }
 
-const verify = Effect.fn("Hmac.verify")(function* (options: HmacVerifyOptions) {
-	yield* Effect.annotateCurrentSpan("algorithm", options.algorithm);
+const verify = Effect.fn("effected.crypto.Hmac.verify")(function* (options: HmacVerifyOptions) {
+	yield* Effect.annotateCurrentSpan(Attr.algorithm, options.algorithm);
 	// The key first: an empty key fails whatever the signature looks like.
 	const key = yield* Mac.key(macAlgorithm(options.algorithm), secretBytes(options.key));
 	// A signature that does not decode is a wrong signature, not an error.

@@ -115,7 +115,10 @@ export class NpmHttpClient {
 }
 
 /** Reads every transport file, then acquires the routing dispatcher for the layer's scope. */
-const makeDispatcher = Effect.fn("NpmHttpClient.layer")(function* (config: NpmConfig, options: NpmHttpClientOptions) {
+const makeDispatcher = Effect.fn("effected.npm.NpmHttpClient.layer")(function* (
+	config: NpmConfig,
+	options: NpmHttpClientOptions,
+) {
 	const env = options.env ?? {};
 	const packageManager: PackageManagerRules = options.packageManager ?? "npm";
 	if (hasUnusableProxy(config, env, packageManager)) {

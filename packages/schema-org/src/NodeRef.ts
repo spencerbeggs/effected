@@ -125,7 +125,7 @@ export class NodeRef extends Schema.Class<NodeRef>("NodeRef")({
 	 * The `Effect` twin of {@link NodeRef.toCheckedResult}, derived from it so the
 	 * two cannot drift.
 	 */
-	static readonly toChecked = Effect.fn("NodeRef.toChecked")((id: string) =>
+	static readonly toChecked = Effect.fn("effected.schema_org.NodeRef.toChecked")((id: string) =>
 		Effect.fromResult(NodeRef.toCheckedResult(id)),
 	);
 

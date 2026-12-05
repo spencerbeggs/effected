@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import type { PageOptions } from "./Rest.js";
@@ -133,9 +134,9 @@ const recordOf = (raw: { id: number | bigint; body?: string | null; html_url: st
 	CommentRecord.make({ id: numericId(raw.id), body: raw.body ?? "", url: raw.html_url });
 
 const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
-	const create = Effect.fn("PullRequestComment.create")(function* (issueNumber: number, body: string) {
+	const create = Effect.fn("effected.github.PullRequestComment.create")(function* (issueNumber: number, body: string) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, issueNumber });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.issueNumber]: issueNumber });
 		const created = yield* client.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", {
 			owner,
 			repo,
@@ -145,13 +146,18 @@ const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
 		return recordOf(created);
 	});
 
-	const find = Effect.fn("PullRequestComment.find")(function* (
+	const find = Effect.fn("effected.github.PullRequestComment.find")(function* (
 		issueNumber: number,
 		marker: CommentMarker,
 		options?: { readonly page?: PageOptions | undefined },
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, issueNumber, marker: marker.key });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.issueNumber]: issueNumber,
+			[Attr.marker]: marker.key,
+		});
 		const comments = yield* client.paginate(
 			"GET /repos/{owner}/{repo}/issues/{issue_number}/comments",
 			{ owner, repo, issue_number: issueNumber },
@@ -165,7 +171,7 @@ const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
 		create,
 		find,
 
-		upsert: Effect.fn("PullRequestComment.upsert")(function* (
+		upsert: Effect.fn("effected.github.PullRequestComment.upsert")(function* (
 			issueNumber: number,
 			marker: CommentMarker,
 			body: string,
@@ -185,9 +191,9 @@ const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
 			return recordOf(updated);
 		}),
 
-		delete: Effect.fn("PullRequestComment.delete")(function* (commentId: number) {
+		delete: Effect.fn("effected.github.PullRequestComment.delete")(function* (commentId: number) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, commentId });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.commentId]: commentId });
 			yield* client.request("DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}", {
 				owner,
 				repo,

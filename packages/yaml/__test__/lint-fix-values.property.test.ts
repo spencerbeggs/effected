@@ -1,3 +1,4 @@
+// @module-tag property
 // A lint fix is a style edit: applying it must never change what the document
 // parses to. The fixed cases, one per fix that once broke it, are in
 // `lint-fix-values.test.ts`.

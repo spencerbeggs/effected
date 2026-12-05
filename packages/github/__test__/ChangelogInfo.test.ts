@@ -5,7 +5,7 @@ import { GitHubClient } from "../src/GitHubClient.js";
 import { Repo } from "../src/Repo.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import type { Reply } from "./fixtures.js";
-import { scriptedFetch } from "./fixtures.js";
+import { fetchClient, scriptedFetch } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";
 
 /**
@@ -525,10 +525,9 @@ describe("ChangelogInfo on GitHub Enterprise Server", () => {
 							Layer.mergeAll(
 								GitHubClient.layerFromToken({
 									token: Redacted.make("ghs_test"),
-									fetch: script.fetch,
 									retry: RetryPolicy.none,
 									baseUrl: "https://ghe.example/api/v3",
-								}),
+								}).pipe(Layer.provide(fetchClient(script.fetch))),
 								Repo.layer(REPO),
 							),
 						),

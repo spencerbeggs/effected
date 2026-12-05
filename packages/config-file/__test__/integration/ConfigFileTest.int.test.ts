@@ -1,3 +1,4 @@
+// @module-tag int
 import * as nodeFs from "node:fs/promises";
 import * as nodePath from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";

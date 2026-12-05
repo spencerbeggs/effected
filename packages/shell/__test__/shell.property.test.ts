@@ -1,3 +1,4 @@
+// @module-tag property
 // Structural invariants over random shell-dense strings: the parse is total and
 // every span it reports tiles the source. Split from the hostile file so its run
 // count reads Depth: the ordinary count on every run, ten times that at full depth.

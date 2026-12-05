@@ -8,6 +8,7 @@ import { typeAt } from "./internal/fsProbe.js";
 import { PNPM_EXE_PREFIX, detectMusl, isNodeScript, pnpmExeTarget, strongestSri } from "./internal/pnpmExe.js";
 import { isWindowsRunner, runnerArch } from "./internal/runner.js";
 import { cmdShim, gitBashShim, posixShim } from "./internal/shim.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import type { ToolInstallerError } from "./ToolInstaller.js";
 import { ToolInstaller } from "./ToolInstaller.js";
@@ -1021,12 +1022,12 @@ const make = Effect.gen(function* () {
 			return PackageManagerPin.make({ name: pin.name, version: pin.version, integrity: option });
 		});
 
-	const install = Effect.fn("PackageManagerInstaller.install")(function* (
+	const install = Effect.fn("effected.github_actions.PackageManagerInstaller.install")(function* (
 		pin: PackageManagerPin,
 		options?: PackageManagerInstallOptions,
 	) {
 		const version = pin.version.toString();
-		yield* Effect.annotateCurrentSpan({ name: pin.name, version });
+		yield* Effect.annotateCurrentSpan({ [Attr.packageManagerName]: pin.name, [Attr.packageManagerVersion]: version });
 
 		// Settle ONE effective pin: the `integrity` option folded into the pin
 		// (see PackageManagerInstallOptions.integrity for the rules). Everything

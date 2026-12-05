@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { originOf, uploadChannelOf, uploadsBaseUrlFor } from "./internal/uploads.js";
 import { Repo } from "./Repo.js";
@@ -219,9 +220,9 @@ const assetOf = (raw: { id: number; name: string; browser_download_url: string; 
 	ReleaseAsset.make({ id: raw.id, name: raw.name, url: raw.browser_download_url, size: raw.size });
 
 const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
-	const getByTag = Effect.fn("GitHubRelease.getByTag")(function* (tag: string) {
+	const getByTag = Effect.fn("effected.github.GitHubRelease.getByTag")(function* (tag: string) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, tag });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: tag });
 		const raw = yield* client.request("GET /repos/{owner}/{repo}/releases/tags/{tag}", { owner, repo, tag });
 		return project(raw);
 	});
@@ -229,7 +230,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 	return {
 		getByTag,
 
-		create: Effect.fn("GitHubRelease.create")(function* (input: {
+		create: Effect.fn("effected.github.GitHubRelease.create")(function* (input: {
 			readonly tag: string;
 			readonly name?: string | undefined;
 			readonly body?: string | undefined;
@@ -238,7 +239,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			readonly generateReleaseNotes?: boolean | undefined;
 		}) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, tag: input.tag });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: input.tag });
 			const created = yield* client.request("POST /repos/{owner}/{repo}/releases", {
 				owner,
 				repo,
@@ -252,21 +253,23 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			return project(created);
 		}),
 
-		getByTagOption: Effect.fn("GitHubRelease.getByTagOption")(function* (tag: string) {
+		getByTagOption: Effect.fn("effected.github.GitHubRelease.getByTagOption")(function* (tag: string) {
 			return yield* getByTag(tag).pipe(
 				Effect.map(Option.some),
 				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<ReleaseInfo>())),
 			);
 		}),
 
-		list: Effect.fn("GitHubRelease.list")(function* (options?: { readonly page?: PageOptions | undefined }) {
+		list: Effect.fn("effected.github.GitHubRelease.list")(function* (options?: {
+			readonly page?: PageOptions | undefined;
+		}) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 			const raw = yield* client.paginate("GET /repos/{owner}/{repo}/releases", { owner, repo }, options?.page);
 			return raw.map(project);
 		}),
 
-		update: Effect.fn("GitHubRelease.update")(function* (
+		update: Effect.fn("effected.github.GitHubRelease.update")(function* (
 			id: number,
 			patch: {
 				readonly name?: string | undefined;
@@ -276,7 +279,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			},
 		) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, id });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.releaseId]: id });
 			const updated = yield* client.request("PATCH /repos/{owner}/{repo}/releases/{release_id}", {
 				owner,
 				repo,
@@ -289,7 +292,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			return project(updated);
 		}),
 
-		uploadAsset: Effect.fn("GitHubRelease.uploadAsset")(function* (
+		uploadAsset: Effect.fn("effected.github.GitHubRelease.uploadAsset")(function* (
 			release: ReleaseInfo,
 			asset: {
 				readonly name: string;
@@ -299,7 +302,12 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			},
 		) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, release: release.id, asset: asset.name });
+			yield* Effect.annotateCurrentSpan({
+				[Attr.owner]: owner,
+				[Attr.repo]: repo,
+				[Attr.releaseId]: release.id,
+				[Attr.assetName]: asset.name,
+			});
 			// The host comes from the client's CONFIGURED base, never from the
 			// release: `uploadUrl` is response data, and the token rides with the
 			// request. It only has to agree with the derived host.
@@ -347,12 +355,12 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			return assetOf(raw);
 		}),
 
-		listAssets: Effect.fn("GitHubRelease.listAssets")(function* (
+		listAssets: Effect.fn("effected.github.GitHubRelease.listAssets")(function* (
 			id: number,
 			options?: { readonly page?: PageOptions | undefined },
 		) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, id });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.releaseId]: id });
 			// Paginated, and the caller's budget is forwarded.
 			const raw = yield* client.paginate(
 				"GET /repos/{owner}/{repo}/releases/{release_id}/assets",

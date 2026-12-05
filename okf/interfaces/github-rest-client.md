@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-28T20:20:25Z
+  at: 2026-12-04T22:19:25Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 512806020b8c6d47
+    body: 0b0b0d3ea3810618
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -120,7 +120,8 @@ as the path, and a `data` key replaces the whole body. `@octokit/request`
 then reads `request.fetch` and `request.hook` off the merged options. An open
 settings map spread beside `owner` and `repo` could therefore send the
 authenticated PATCH to another host with the token attached (the auth hook
-adds it to every request), swap its fetch, replace its body, or have an
+adds it to every request), swap the `fetch` the transport supplies per
+request, replace its body, or have an
 `owner` / `repo` key silently overwritten while it was reported sent.
 
 So `updateSettings` and `applySettings` send `{ owner, repo, data: body }`
@@ -321,7 +322,11 @@ which is an effect-valued property — so the whole shape stays mock-optional
 and stubbable from a partial record.
 
 Layer variants: from an explicit token, and from the ambient config
-provider. The config variant reads a redacted token and fails with
+provider. Both require the application's `HttpClient.HttpClient` in `R`:
+octokit sends over an internal `fetch` adapter built on that client, and
+the instance's own default `fetch` always rejects, so no request can reach
+the global `fetch`. There is no `fetch` option. The config variant reads a
+redacted token and fails with
 `ConfigError` — an honest "no token is configured" rather than a
 wire-failure type. The layer is then testable by providing a provider, is
 not Actions-coupled, and lets a consumer let the config error sit in the

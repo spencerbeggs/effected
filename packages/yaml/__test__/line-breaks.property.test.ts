@@ -1,3 +1,4 @@
+// @module-tag property
 // YAML 1.2 §5.4: a line break (`b-break`) is `\r\n`, `\r` or `\n`, and every
 // one of them breaks a line the same way, so a document parses to one value
 // under each. The fixed cases are in `line-breaks.test.ts`.

@@ -5,6 +5,7 @@ import { Effect, Schedule, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { isErrno } from "./internal/fsProbe.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
 /**
@@ -302,7 +303,9 @@ export class DetachedProcess {
 	 * holds a duplicate, so the log keeps filling after the action's process
 	 * exits, which is the entire point.
 	 */
-	static readonly spawn = Effect.fn("DetachedProcess.spawn")(function* (options: DetachedSpawnOptions) {
+	static readonly spawn = Effect.fn("effected.github_actions.DetachedProcess.spawn")(function* (
+		options: DetachedSpawnOptions,
+	) {
 		const descriptor = yield* Effect.try({
 			try: () => openSync(options.logFile, "a"),
 			catch: (cause) => new DetachedLogUnavailableError({ path: options.logFile, cause }),
@@ -336,7 +339,7 @@ export class DetachedProcess {
 			catch: (cause) => new DetachedSpawnFailedError({ cause }),
 		});
 
-		yield* Effect.annotateCurrentSpan({ pid });
+		yield* Effect.annotateCurrentSpan({ [Attr.processId]: pid });
 		// Core's nominal constructor: no runtime check, which is correct here
 		// because the operating system just handed us the number.
 		return ChildProcessSpawner.ProcessId(pid);
@@ -355,7 +358,7 @@ export class DetachedProcess {
 	 * yet, and silently retrying the first is how a misconfigured probe becomes a
 	 * timeout six seconds later with nothing to show for it.
 	 */
-	static readonly awaitReady = Effect.fn("DetachedProcess.awaitReady")(function* <E, R>(
+	static readonly awaitReady = Effect.fn("effected.github_actions.DetachedProcess.awaitReady")(function* <E, R>(
 		probe: Effect.Effect<boolean, E, R>,
 		options?: ReadinessOptions,
 	) {
@@ -401,6 +404,8 @@ export class DetachedProcess {
 		HttpClient.get(url).pipe(
 			Effect.map((response) => response.status >= 200 && response.status < 300),
 			Effect.catch(() => Effect.succeed(false)),
+			// A readiness probe carries no trace context to the process it probes.
+			Effect.provideService(HttpClient.TracerPropagationEnabled, false),
 		);
 
 	/**
@@ -423,8 +428,11 @@ export class DetachedProcess {
 	 * Returns `false` for a process that is already gone, because a `post` phase
 	 * finding its child already dead is the normal ending, not a failure.
 	 */
-	static readonly reap = Effect.fn("DetachedProcess.reap")(function* (pid: number, signal: NodeJS.Signals = "SIGTERM") {
-		yield* Effect.annotateCurrentSpan({ pid });
+	static readonly reap = Effect.fn("effected.github_actions.DetachedProcess.reap")(function* (
+		pid: number,
+		signal: NodeJS.Signals = "SIGTERM",
+	) {
+		yield* Effect.annotateCurrentSpan({ [Attr.processId]: pid });
 		if (!Number.isInteger(pid) || pid <= 0) {
 			return yield* Effect.fail(new InvalidPidError({ pid }));
 		}

@@ -3,6 +3,8 @@ import { Context, DateTime, Effect, Layer, Option, Redacted, Schema } from "effe
 import type { HttpClientError } from "effect/http";
 import { HttpClient } from "effect/http";
 import { IntegrityHash } from "./IntegrityHash.js";
+import { instrument } from "./internal/metrics.js";
+import { Attr } from "./internal/telemetry.js";
 import type { RegistryCredential } from "./RegistryCredential.js";
 import { classifyRegistry } from "./RegistryKind.js";
 
@@ -381,7 +383,15 @@ const make = Effect.fnUntraced(function* () {
 	// consumer provides, the same rule `PackageTarball` applies. A client that
 	// already follows redirects (fetch by default) never returns a 3xx, so this
 	// adds nothing there.
-	const client = HttpClient.followRedirects(yield* HttpClient.HttpClient);
+	// Instrumented inside the redirect walk, so each hop counts as one attempt.
+	// The registry may be a third party: `b3` and `traceparent` would hand it this process's trace and span ids.
+	const client = HttpClient.followRedirects(
+		instrument(
+			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+			),
+		),
+	);
 
 	/**
 	 * Fetches and decodes one registry document, mapping absence to `None`.
@@ -528,15 +538,15 @@ const make = Effect.fnUntraced(function* () {
 				);
 	};
 
-	const version = Effect.fn("NpmRegistry.version")(function* (
+	const version = Effect.fn("effected.npm.NpmRegistry.version")(function* (
 		name: string,
 		versionNumber: string,
 		target?: RegistryTarget,
 	) {
 		yield* Effect.annotateCurrentSpan({
-			package: name,
-			version: versionNumber,
-			registry: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
+			[Attr.packageName]: name,
+			[Attr.packageVersion]: versionNumber,
+			[Attr.registry]: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
 		});
 		const document = yield* versionDocument(VersionDocument, name, versionNumber, target);
 		return Option.map(document, (found) =>
@@ -549,15 +559,15 @@ const make = Effect.fnUntraced(function* () {
 		);
 	});
 
-	const manifest = Effect.fn("NpmRegistry.manifest")(function* (
+	const manifest = Effect.fn("effected.npm.NpmRegistry.manifest")(function* (
 		name: string,
 		versionNumber: string,
 		target?: RegistryTarget,
 	) {
 		yield* Effect.annotateCurrentSpan({
-			package: name,
-			version: versionNumber,
-			registry: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
+			[Attr.packageName]: name,
+			[Attr.packageVersion]: versionNumber,
+			[Attr.registry]: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
 		});
 		const document = yield* versionDocument(ManifestDocument, name, versionNumber, target);
 		return Option.map(document, ({ engines, ...fields }) =>
@@ -565,28 +575,31 @@ const make = Effect.fnUntraced(function* () {
 		);
 	});
 
-	const versions = Effect.fn("NpmRegistry.versions")(function* (name: string, target?: RegistryTarget) {
+	const versions = Effect.fn("effected.npm.NpmRegistry.versions")(function* (name: string, target?: RegistryTarget) {
 		yield* Effect.annotateCurrentSpan({
-			package: name,
-			registry: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
+			[Attr.packageName]: name,
+			[Attr.registry]: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
 		});
 		const document = yield* packument(name, target);
 		return Option.map(document, (found): ReadonlyArray<string> => Object.keys(found.versions ?? {}));
 	});
 
-	const distTags = Effect.fn("NpmRegistry.distTags")(function* (name: string, target?: RegistryTarget) {
+	const distTags = Effect.fn("effected.npm.NpmRegistry.distTags")(function* (name: string, target?: RegistryTarget) {
 		yield* Effect.annotateCurrentSpan({
-			package: name,
-			registry: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
+			[Attr.packageName]: name,
+			[Attr.registry]: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
 		});
 		const document = yield* packument(name, target);
 		return Option.map(document, (found): Record<string, string> => ({ ...(found["dist-tags"] ?? {}) }));
 	});
 
-	const publishTimes = Effect.fn("NpmRegistry.publishTimes")(function* (name: string, target?: RegistryTarget) {
+	const publishTimes = Effect.fn("effected.npm.NpmRegistry.publishTimes")(function* (
+		name: string,
+		target?: RegistryTarget,
+	) {
 		yield* Effect.annotateCurrentSpan({
-			package: name,
-			registry: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
+			[Attr.packageName]: name,
+			[Attr.registry]: HttpRedaction.url(target?.registry ?? DEFAULT_REGISTRY),
 		});
 		const document = yield* packument(name, target);
 		return Option.map(document, (found): ReadonlyArray<PublishTime> => {

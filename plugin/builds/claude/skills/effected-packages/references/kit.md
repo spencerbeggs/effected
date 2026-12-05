@@ -164,7 +164,12 @@ re-exports it.
   imports and starts the server over whatever transport, and calls
   `guard.markConnected()` once it is serving (an LSP from its listening
   callback; `McpGuard.run` from `McpStdio.launch`'s `onReady`) and
-  `guard.useFormat(fn)` to upgrade the dependency-free formatter. Policy
+  `guard.useFormat(fn)` to upgrade the dependency-free formatter.
+  `guard.useBeforeExit(fn)` sets a plain `() => Promise<void>` (last call
+  wins, a telemetry flush) that every exit the guard makes awaits, bounded
+  by 2 seconds, before `exit(1)`; a failure or the timeout is one stderr
+  line, and a second crash meanwhile exits at once. An exit the guard does
+  not make (stdin closed, a signal) closes the server's scope instead. Policy
   (`ProcessGuardPolicy`): `onUncaught: "exit" | "exitBeforeConnect"`,
   `onRejection: "exit" | "exitBeforeConnect" | "log"`, both defaulting to
   `"exit"`. A rejected `load` is `<label>: startup failed: …` and exit 1 under

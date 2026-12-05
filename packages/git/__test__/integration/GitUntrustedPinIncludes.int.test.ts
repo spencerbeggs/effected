@@ -1,3 +1,4 @@
+// @module-tag int
 // Untrusted mode with `repositoryConfig: "pin"` follows the repository's include directives instead of refusing them:
 // every file a local or worktree include names is read whatever its condition says, and its keys are pinned as if the
 // repository's own config listed them. Real git, one scoped temp directory per test. Each escape is a marker-writing

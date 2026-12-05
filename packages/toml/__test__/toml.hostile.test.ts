@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How the cost of the hostile inputs in `hostile.test.ts` grows. That file holds what each returns; this one holds
 // that four times the input costs about four times the CPU time, where a quadratic scan costs sixteen.
 

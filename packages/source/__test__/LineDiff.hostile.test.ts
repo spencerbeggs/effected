@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How diffing grows when no line is shared, the worst case for a diff. `LineDiff.test.ts` holds what it computes.
 
 import { describe, it } from "@effect/vitest";

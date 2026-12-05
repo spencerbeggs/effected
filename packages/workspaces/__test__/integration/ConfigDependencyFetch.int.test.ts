@@ -1,3 +1,4 @@
+// @module-tag int
 // effected#842: a diff across a config-dependency bump, where the BASE side
 // declares a version this checkout never installed.
 //

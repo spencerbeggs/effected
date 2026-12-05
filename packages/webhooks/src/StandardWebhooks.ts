@@ -51,7 +51,10 @@ const v1Signatures = (header: string): ReadonlyArray<string> =>
 		.filter((parts) => parts.length >= 2 && parts[0] === "v1")
 		.map((parts) => parts.slice(1).join(","));
 
-const verify = Effect.fn("StandardWebhooks.verify")(function* (request: WebhookRequest, options?: FreshnessOptions) {
+const verify = Effect.fn("effected.webhooks.StandardWebhooks.verify")(function* (
+	request: WebhookRequest,
+	options?: FreshnessOptions,
+) {
 	const signature = pick(request, ["svix-signature", "webhook-signature"]);
 	if (signature === undefined) return yield* reject(PRESET, "missing_signature");
 	const id = pick(request, ["svix-id", "webhook-id"]);

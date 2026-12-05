@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-26T04:27:59Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 1fcaad4112ab2f6f
+    body: ef0cda4f0f84f8ec
 ---
 
 # store
@@ -353,9 +353,15 @@ path is responsible for ensuring the directory exists first.
 
 ## Observability
 
-Every public fallible method is a named `Effect.fn` span. `store.client`
-is a value, not an operation, so it carries no span. No metrics, no
-hot-path logging — the package stays telemetry-agnostic. The `SqlClient`
+Every public fallible method is a named `Effect.fn` span
+(`effected.store.<Module>.<operation>`). `store.client` is a value, not an
+operation, so it carries no span. One metric, `effected.store.cache.lookups`,
+counts `Cache` lookups tagged `hit` (`true` only for a live entry; absent and
+expired are both a miss). No hot-path logging: the one warning is a `Cache`
+that failed to construct and degrades to a no-op. The migration log keys
+(`migration_id`, `migration_name` and their `latest_` pair) keep effect/sql's
+`Migrator` names under a documented span-index exemption. The package picks
+no exporter. The `SqlClient`
 layer beneath annotates statement spans, so store spans nest over driver
 spans for free.
 

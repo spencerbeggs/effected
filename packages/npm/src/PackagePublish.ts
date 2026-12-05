@@ -5,6 +5,7 @@ import { Digest } from "effect/crypto";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { IntegrityHash } from "./IntegrityHash.js";
 import { classifyPublishAuth, publishFailureOutput } from "./internal/npmLog.js";
+import { Attr } from "./internal/telemetry.js";
 import { NpmExecutor } from "./NpmExecutor.js";
 import { PublishError } from "./PublishError.js";
 import type { PublishCredential } from "./RegistryCredential.js";
@@ -431,19 +432,21 @@ const make = Effect.fnUntraced(function* () {
 			}),
 		);
 
-	const setupAuth = Effect.fn("PackagePublish.setupAuth")(function* (options: {
+	const setupAuth = Effect.fn("effected.npm.PackagePublish.setupAuth")(function* (options: {
 		readonly registry: string;
 		readonly credential: PublishCredential;
 		readonly npmrcPath: string;
 	}) {
 		yield* Effect.annotateCurrentSpan({
-			registry: HttpRedaction.url(options.registry),
-			npmrc: options.npmrcPath,
+			[Attr.registry]: HttpRedaction.url(options.registry),
+			[Attr.npmrcPath]: options.npmrcPath,
 			// The KIND (and a workload's audience) is safe to annotate and worth
 			// annotating; the value is not.
-			credential: options.credential.kind,
-			...(options.credential.kind === "workload" ? { audience: options.credential.audience } : {}),
+			[Attr.credentialKind]: options.credential.kind,
 		});
+		if (options.credential.kind === "workload") {
+			yield* Effect.annotateCurrentSpan(Attr.audience, options.credential.audience);
+		}
 		// Only an absent file is an empty npmrc. Any other read failure (permission
 		// denied, a directory in the way) means a file exists that we cannot read;
 		// treating it as empty would overwrite it and drop its prior config lines.
@@ -481,8 +484,8 @@ const make = Effect.fnUntraced(function* () {
 			);
 	});
 
-	const pack = Effect.fn("PackagePublish.pack")(function* (packageDir: string, options?: PackOptions) {
-		yield* Effect.annotateCurrentSpan({ packageDir });
+	const pack = Effect.fn("effected.npm.PackagePublish.pack")(function* (packageDir: string, options?: PackOptions) {
+		yield* Effect.annotateCurrentSpan({ [Attr.packageDir]: packageDir });
 		const output = yield* npm(["pack", "--json"], {
 			executor: options?.executor ?? NpmExecutor.ambient,
 			cwd: packageDir,
@@ -520,11 +523,14 @@ const make = Effect.fnUntraced(function* () {
 		});
 	});
 
-	const publishTarball = Effect.fn("PackagePublish.publishTarball")(function* (
+	const publishTarball = Effect.fn("effected.npm.PackagePublish.publishTarball")(function* (
 		tarballPath: string,
 		options: PublishOptions,
 	) {
-		yield* Effect.annotateCurrentSpan({ tarball: tarballPath, registry: HttpRedaction.url(options.registry) });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.tarballPath]: tarballPath,
+			[Attr.registry]: HttpRedaction.url(options.registry),
+		});
 		const tokenAuth = options.tokenAuth === true;
 		// Provenance is an npm-registry feature. Passing `--provenance` to GitHub
 		// Packages or a custom registry fails the publish outright, so a caller
@@ -579,8 +585,8 @@ const make = Effect.fnUntraced(function* () {
 		} satisfies PublishOutcome;
 	});
 
-	const dryRun = Effect.fn("PackagePublish.dryRun")(function* (packageDir: string, options?: PackOptions) {
-		yield* Effect.annotateCurrentSpan({ packageDir });
+	const dryRun = Effect.fn("effected.npm.PackagePublish.dryRun")(function* (packageDir: string, options?: PackOptions) {
+		yield* Effect.annotateCurrentSpan({ [Attr.packageDir]: packageDir });
 		const output = yield* npm(["pack", "--dry-run", "--json"], {
 			executor: options?.executor ?? NpmExecutor.ambient,
 			cwd: packageDir,

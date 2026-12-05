@@ -176,7 +176,7 @@ export class Manifest extends Schema.Class<Manifest>("Manifest")({
 	 * {@link ManifestDecodeError} when a dependency field is not a
 	 * string→string record, or the input is not a record at all
 	 */
-	static readonly decode = Effect.fn("Manifest.decode")(function* (input: unknown) {
+	static readonly decode = Effect.fn("effected.npm.Manifest.decode")(function* (input: unknown) {
 		return yield* Schema.decodeUnknownEffect(Manifest.schema)(input).pipe(
 			Effect.catchTag("SchemaError", (cause) => new ManifestDecodeError({ cause })),
 		);
@@ -243,7 +243,7 @@ export class Manifest extends Schema.Class<Manifest>("Manifest")({
 // The resolution walk behind `Manifest.resolve`, module-private so the
 // instance method carries a named span (`Effect.fn` wraps functions; the
 // method delegates — the Package.ts house pattern).
-const resolveManifest = Effect.fn("Manifest.resolve")(function* (manifest: Manifest) {
+const resolveManifest = Effect.fn("effected.npm.Manifest.resolve")(function* (manifest: Manifest) {
 	const catalogs = yield* CatalogResolver;
 	const workspaces = yield* WorkspaceResolver;
 	// Only the fields present on the input land on the output — an optionalKey

@@ -1052,7 +1052,7 @@ export class GitRemote {
 		that: GitRemoteForm,
 		options?: GitRemoteLocalOptions,
 	) => Effect.Effect<boolean, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"GitRemote.sameLocal",
+		"effected.git.GitRemote.sameLocal",
 	)(function* (self: GitRemoteForm, that: GitRemoteForm, options?: GitRemoteLocalOptions) {
 		if (Option.isNone(GitRemote.localPath(self)) || Option.isNone(GitRemote.localPath(that))) return false;
 		const fs = yield* FileSystem.FileSystem;

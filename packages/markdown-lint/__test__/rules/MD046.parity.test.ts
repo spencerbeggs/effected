@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD046 `code-block-style`, held to markdownlint's own MD046 over the
 // upstream fixture corpus (LF and CRLF) and over inputs its setting changes.
 

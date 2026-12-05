@@ -9,6 +9,7 @@ import { tarExtractCommand, unzipCommand } from "./internal/archiveCommands.js";
 import { isErrno, typeAt } from "./internal/fsProbe.js";
 import { isWindowsRunner, runnerArch, toolCacheRoot } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
 /**
@@ -243,7 +244,11 @@ const make = Effect.gen(function* () {
 	const env = yield* ActionEnvironment;
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
-	const http = yield* HttpClient.HttpClient;
+	// Trace context stays inside the process: `b3` and `traceparent` would hand a download host this run's trace and span
+	// ids on every request. The client span is still recorded locally.
+	const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+		Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+	);
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
 	// Resolved once, at construction (`internal/runner.ts` says why not at import).
@@ -369,7 +374,10 @@ const make = Effect.gen(function* () {
 			),
 		);
 
-	const download = Effect.fn("ToolInstaller.download")(function* (url: string, options?: ToolDownloadOptions) {
+	const download = Effect.fn("effected.github_actions.ToolInstaller.download")(function* (
+		url: string,
+		options?: ToolDownloadOptions,
+	) {
 		// The url is kept on every error redacted: a signed download url carries
 		// its credential in userinfo or the query string.
 		const subject = HttpRedaction.url(url);
@@ -421,13 +429,13 @@ const make = Effect.gen(function* () {
 			type === "Directory" ? Option.some(cachePath(tool, version)) : Option.none(),
 		);
 
-	const cacheFile = Effect.fn("ToolInstaller.cacheFile")(function* (
+	const cacheFile = Effect.fn("effected.github_actions.ToolInstaller.cacheFile")(function* (
 		source: string,
 		name: string,
 		tool: string,
 		version: string,
 	) {
-		yield* Effect.annotateCurrentSpan({ tool, version });
+		yield* Effect.annotateCurrentSpan({ [Attr.toolName]: tool, [Attr.toolVersion]: version });
 		return yield* staged(tool, (staging) =>
 			fs.copyFile(source, path.join(staging, name)).pipe(
 				Effect.mapError((cause) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause })),
@@ -443,13 +451,19 @@ const make = Effect.gen(function* () {
 
 		download,
 
-		extractTar: Effect.fn("ToolInstaller.extractTar")(function* (archive: string, options?: ExtractOptions) {
+		extractTar: Effect.fn("effected.github_actions.ToolInstaller.extractTar")(function* (
+			archive: string,
+			options?: ExtractOptions,
+		) {
 			const destination = yield* destinationFor(options);
 			yield* extractWith(tarExtractCommand({ archive, destination, flags: options?.flags }), archive);
 			return destination;
 		}),
 
-		extractZip: Effect.fn("ToolInstaller.extractZip")(function* (archive: string, options?: ExtractOptions) {
+		extractZip: Effect.fn("effected.github_actions.ToolInstaller.extractZip")(function* (
+			archive: string,
+			options?: ExtractOptions,
+		) {
 			const destination = yield* destinationFor(options);
 			// The platform comes from `RUNNER_OS` rather than `process.platform`,
 			// which is both the runner's own answer and the only version of this
@@ -459,8 +473,12 @@ const make = Effect.gen(function* () {
 			return destination;
 		}),
 
-		cacheDir: Effect.fn("ToolInstaller.cacheDir")(function* (source: string, tool: string, version: string) {
-			yield* Effect.annotateCurrentSpan({ tool, version });
+		cacheDir: Effect.fn("effected.github_actions.ToolInstaller.cacheDir")(function* (
+			source: string,
+			tool: string,
+			version: string,
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: tool, [Attr.toolVersion]: version });
 			return yield* staged(tool, (staging) =>
 				moveIntoStaging(source, staging).pipe(
 					Effect.mapError((cause) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause })),
@@ -471,8 +489,10 @@ const make = Effect.gen(function* () {
 
 		cacheFile,
 
-		provisionFile: Effect.fn("ToolInstaller.provisionFile")(function* (options: ProvisionFileOptions) {
-			yield* Effect.annotateCurrentSpan({ tool: options.tool, version: options.version });
+		provisionFile: Effect.fn("effected.github_actions.ToolInstaller.provisionFile")(function* (
+			options: ProvisionFileOptions,
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: options.tool, [Attr.toolVersion]: options.version });
 			const cached = yield* find(options.tool, options.version);
 			if (Option.isSome(cached)) {
 				// The hit is validated, per find's shared-cache warning: the entry may

@@ -1,3 +1,4 @@
+// @module-tag property
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Schema } from "effect";

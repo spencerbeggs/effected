@@ -1132,6 +1132,7 @@
 		"McpProbe": "smoke-test a built mcp bin, initialize then clean exit",
 		"McpProcess": "drive a spawned mcp bin, read json-rpc lines, wait for a stderr report with a timeout, never hang on exit",
 		"McpStdio": "serve mcp over stdio, keep stdout the json-rpc wire, exit 0 on stdin close",
+		"McpTelemetry": "telemetry exporter flush before crash exit, share one tracer layer with guard, mcp otel",
 		"McpTestFailure": "mcp test client failure, stream ended, server stopped, timed out",
 		"McpToolAudit": "lint served tools list, closed inputs, titles, hints, object-rooted outputs",
 		"McpToolkit": "name every unknown tool argument in one InvalidParams, strict by default, meet declared tool dependencies from a layer built once for the server lifetime",

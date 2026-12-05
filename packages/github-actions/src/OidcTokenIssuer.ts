@@ -151,7 +151,11 @@ export interface OidcTokenIssuerShape {
 
 const make = Effect.gen(function* () {
 	const env = yield* ActionEnvironment;
-	const http = yield* HttpClient.HttpClient;
+	// Trace context stays inside the process: `b3` and `traceparent` would hand the token endpoint this run's trace and span
+	// ids on every request. The client span is still recorded locally.
+	const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+		Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+	);
 	const outputs = yield* ActionOutputs;
 
 	const required = (name: string): Effect.Effect<string, OidcTokenError> =>
@@ -172,7 +176,7 @@ const make = Effect.gen(function* () {
 	 * it, once per token, before anything downstream can decode, fail on or
 	 * declassify it. The `ActionOutputs` is the one the layer was built with.
 	 */
-	const issue = Effect.fn("OidcTokenIssuer.token")(function* (audience?: string) {
+	const issue = Effect.fn("effected.github_actions.OidcTokenIssuer.token")(function* (audience?: string) {
 		const bearer = yield* required(REQUEST_TOKEN);
 		const base = yield* required(REQUEST_URL);
 		// The runner's URL already carries a query string, so the audience is
@@ -202,7 +206,7 @@ const make = Effect.gen(function* () {
 
 	return {
 		token: (audience?: string) => Effect.map(issue(audience), Redacted.make),
-		claims: Effect.fn("OidcTokenIssuer.claims")(function* (audience?: string) {
+		claims: Effect.fn("effected.github_actions.OidcTokenIssuer.claims")(function* (audience?: string) {
 			return yield* readClaims(yield* issue(audience));
 		}),
 	} satisfies OidcTokenIssuerShape;

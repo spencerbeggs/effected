@@ -23,7 +23,7 @@ export class StepSummary {
 	 * and never fails the run it is reporting on.
 	 */
 	static readonly append: (markdown: string) => Effect.Effect<boolean, never, FileSystem.FileSystem> = Effect.fn(
-		"StepSummary.append",
+		"effected.engine.StepSummary.append",
 	)(function* (markdown: string) {
 		const fs = yield* FileSystem.FileSystem;
 		return yield* Effect.gen(function* () {

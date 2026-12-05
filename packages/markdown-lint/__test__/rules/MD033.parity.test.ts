@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD033 `no-inline-html`, held to markdownlint's own MD033 over the upstream
 // fixture corpus (LF and CRLF) and over inputs each setting changes.
 

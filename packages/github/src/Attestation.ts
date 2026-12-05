@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
@@ -115,9 +116,9 @@ export class Attestation extends Context.Service<Attestation, AttestationShape>(
 const dies = unstubbed("Attestation.makeTest");
 
 const make = (client: GitHubClient["Service"]): AttestationShape => ({
-	upload: Effect.fn("Attestation.upload")(function* (bundle: unknown) {
+	upload: Effect.fn("effected.github.Attestation.upload")(function* (bundle: unknown) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		const stored = yield* client.requestDecoded(
 			"POST /repos/{owner}/{repo}/attestations",
 			{ owner, repo, bundle, headers: { "x-github-api-version": API_VERSION } },
@@ -129,13 +130,13 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 		});
 	}),
 
-	listForSubject: Effect.fn("Attestation.listForSubject")(function* (
+	listForSubject: Effect.fn("effected.github.Attestation.listForSubject")(function* (
 		sha256: string,
 		options?: { readonly predicateType?: string | undefined },
 	) {
 		const { owner, repo } = yield* Repo;
 		const digest = sha256.startsWith("sha256:") ? sha256 : `sha256:${sha256}`;
-		yield* Effect.annotateCurrentSpan({ owner, repo, digest });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.digest]: digest });
 		const listed = yield* client
 			.requestDecoded(
 				"GET /repos/{owner}/{repo}/attestations/{subject_digest}",

@@ -1,3 +1,4 @@
+// @module-tag hostile
 // Hostile input: the parse must return for every string, never throw, and
 // stay linear in the input length. Nesting depth lives on explicit stacks, so
 // a megabyte of openers is one pass, not a stack overflow or a quadratic scan.

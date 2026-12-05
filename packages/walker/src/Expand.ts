@@ -129,7 +129,7 @@ export const compileAndExpand: (
 	pattern: string,
 	options: CompileAndExpandOptions,
 ) => Effect.Effect<ReadonlyArray<string>, GlobExpansionError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-	"Walker.compileAndExpand",
+	"effected.walker.Walker.compileAndExpand",
 )(function* (pattern: string, options: CompileAndExpandOptions) {
 	// compileResult is the pure primitive; there is no reason to cross an Effect
 	// boundary twice just to reach it.

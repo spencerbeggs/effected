@@ -1,3 +1,4 @@
+// @module-tag property
 // Codec round-trips: the model is API for serialization consumers (workspaces
 // snapshots), so encode∘decode identity is contract, not incidental.
 //

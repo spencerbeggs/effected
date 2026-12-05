@@ -1,3 +1,4 @@
+// @module-tag property
 // The smol-toml differential oracle: property tests cross-checking the engine
 // against the reference implementation (smol-toml 1.7.0, exact-pinned), plus
 // a corpus-wide differential over every toml-test valid file. This is the

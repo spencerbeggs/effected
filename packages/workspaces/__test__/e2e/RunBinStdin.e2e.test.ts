@@ -1,3 +1,4 @@
+// @module-tag e2e
 // runBin / runCarrierBin stdin against a REAL spawned bin that echoes what it
 // reads. A hand-made consumer over a temp directory: no package manager runs.
 

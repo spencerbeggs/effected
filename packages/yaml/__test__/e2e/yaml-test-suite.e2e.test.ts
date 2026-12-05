@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * Official yaml-test-suite compliance tests.
  *

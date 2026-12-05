@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How splitting a stack frame grows on a long run of tabs before an unclosed parenthesis. `splitFrame.test.ts`
 // holds what it returns.
 

@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD009 `no-trailing-spaces`, held to markdownlint's own MD009 over the
 // upstream fixture corpus (LF and CRLF) and over inputs each setting changes.
 

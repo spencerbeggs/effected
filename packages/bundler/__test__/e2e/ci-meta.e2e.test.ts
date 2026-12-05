@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * A CI build whose API Extractor pass fails on a CI-fatal message, through the real tsdown, tsgo and API Extractor
  * (#1317). The build still fails, but its `issues.json` records what a local build of the same tree records: every

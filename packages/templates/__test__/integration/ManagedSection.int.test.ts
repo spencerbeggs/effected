@@ -1,3 +1,4 @@
+// @module-tag int
 // Integration: the real Node filesystem, against real files in a temp dir.
 //
 // The unit suite runs on an in-memory double that CONSTRUCTS the platform

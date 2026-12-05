@@ -303,7 +303,7 @@ export class PackageManagerDetector extends Context.Service<PackageManagerDetect
 				return Option.some(parsed);
 			});
 
-		const detect = Effect.fn("PackageManagerDetector.detect")(function* (root: string) {
+		const detect = Effect.fn("effected.workspaces.PackageManagerDetector.detect")(function* (root: string) {
 			const manifest = yield* manifestOf(root);
 			// Every marker's presence, gathered up front so the shared decision
 			// stays pure; `has` already reads an unreadable marker as absent.

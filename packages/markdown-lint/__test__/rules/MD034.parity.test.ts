@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD034 `no-bare-urls`, held to markdownlint's own MD034 over the upstream
 // fixture corpus (LF and CRLF), the link grid (see `linkGrid`) and the
 // literal-autolink grid (see `autolinkGrid`). markdownlint reports micromark's

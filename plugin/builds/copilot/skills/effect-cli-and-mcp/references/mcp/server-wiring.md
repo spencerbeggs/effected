@@ -439,6 +439,10 @@ await McpGuard.run({
 })
 ~~~
 
+A server that exports telemetry also returns `beforeExit` from `load`: the guard runs it, bounded at 2 seconds, before a
+crash exit, which skips every finalizer. Build both the server's telemetry layer and that `beforeExit` with
+`McpTelemetry.make`, as [telemetry in an MCP server](../../../telemetry/references/mcp.md) shows.
+
 Both policy fields default to `"exit"`. `injectCrash: { at, kind }` raises
 an `"uncaughtException"` or an `"unhandledRejection"` for an end-to-end test
 of the guards; wire it to an environment variable only the test sets, and

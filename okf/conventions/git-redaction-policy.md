@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T17:19:40Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 3b955a672528868c
+    body: 4a49d0a35e8d10f2
 ---
 
 # Every git constructor and error path carries the redaction mask
@@ -23,8 +23,15 @@ before shipping.
 **The mask lives on the pure constructor.** Every `GitCommand` constructor
 returns a `GitInvocation { command, redactedArgs, scrub }`; the constructor
 is the one place that knows which of its own positionals are sensitive.
-Two mask kinds exist: a config value (`configSet`) is replaced wholesale by
-`<redacted>`; a URL positional is redacted by form. Every remote-accepting
+Three mask kinds exist: a config value (`configSet`, `configAdd`) is
+replaced wholesale by `<redacted>`; a URL positional is redacted by form;
+and a config key or section name is a `"key"` argument, masked by the
+backstop below token by token (in `redactedArgs`, so in
+`GitCommandError.args` and its message, and in the stderr scrub), because a key such as `url.<base>.insteadOf` can embed a
+credential URL. Every config constructor tags its key or section that way:
+`configSet`, `configAdd`, `configGet`, `configGetBool`, `configGetAll`,
+`configUnset`, `configRemoveSection` and `configRenameSection` (both
+names). Every remote-accepting
 constructor rides the URL mask — `clone`, `fetch`, `fetchUnshallow`, `lsRemote`,
 `push`, `pull`, `remoteAdd`, `remoteSetUrl`, `submoduleAdd` and
 `submoduleSetUrl`. A new constructor taking a remote or URL positional must
@@ -75,7 +82,10 @@ serializer could surface. **Classification reads the raw stream**; only
 the stored copy is masked.
 
 **Span annotations carry stable identifiers only** — `cwd`, refs, keys,
-paths, remote names — never config values and never URLs.
+paths, remote names — never config values and never URLs. A config key or
+section (`effected.git.config_key`, `effected.git.config_section`) passes
+through the same backstop before it is recorded, so a credential embedded
+in it never reaches a span or the Debug transcript.
 
 Both halves of this policy — error redaction and span discipline — are
 what a new method must satisfy before it ships. Re-check this convention

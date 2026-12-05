@@ -76,7 +76,7 @@ export class PackageLockDocument extends Schema.Class<PackageLockDocument>("Pack
 	 *   `LockfileDocumentError` with `reason` `"syntax"`, `"version"` or
 	 *   `"shape"`.
 	 */
-	static readonly parse = Effect.fn("PackageLockDocument.parse")(function* (content: string) {
+	static readonly parse = Effect.fn("effected.npm.PackageLockDocument.parse")(function* (content: string) {
 		const raw = yield* Effect.try({
 			try: () => JSON.parse(content) as unknown,
 			catch: (cause) => LockfileDocumentError.make({ format: "npm", reason: "syntax", cause }),

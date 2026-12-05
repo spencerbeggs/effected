@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How ShellScript.allCommands grows on hostile nesting, fan-out and overlap. `ShellScript.test.ts` holds what the
 // walk returns; this file holds that its cost stays linear in the input for a fixed cap.
 

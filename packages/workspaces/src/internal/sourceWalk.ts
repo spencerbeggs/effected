@@ -36,7 +36,9 @@ export interface WalkOptions {
  * walks nothing. A dangling symlink under the root is skipped, having nothing
  * to read; any other entry that cannot be read fails the walk.
  */
-export const walkSources = Effect.fn("walkSources")(function* (options: WalkOptions) {
+export const walkSources = Effect.fn("effected.workspaces.sourceWalk.walkSources", { level: "Debug" })(function* (
+	options: WalkOptions,
+) {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	const posix = (relative: string): string => relative.split(path.sep).join("/");

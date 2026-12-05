@@ -2,13 +2,17 @@ import { Octokit } from "@octokit/core";
 import { composePaginateRest } from "@octokit/plugin-paginate-rest";
 import type { OctokitResponse } from "@octokit/types";
 import { Clock, Effect, Option, Redacted, Ref } from "effect";
+import type { HttpClient } from "effect/http";
 import { GitHubError, readRateLimitHeaders } from "../GitHubError.js";
 import { GitHubGraphQLError } from "../GraphQL.js";
 import type { RetryPolicy, RetryableFailure } from "../Resilience.js";
 import { RateLimitSnapshot } from "../Resilience.js";
 import type { ExpandRoute } from "./confinement.js";
 import { rawRequestRefusal, refusedRequest, reservedParamReason, routeReason } from "./confinement.js";
+import { fetchOver } from "./http.js";
+import { recordRetry, routeMethod } from "./metrics.js";
 import type { PageSource } from "./paginate.js";
+import { Attr } from "./telemetry.js";
 import { DOTCOM_API_BASE_URL, originOf } from "./uploads.js";
 
 /**
@@ -36,7 +40,8 @@ export interface TransportOptions {
 	readonly retry: RetryPolicy;
 	readonly baseUrl?: string | undefined;
 	readonly userAgent?: string | undefined;
-	readonly fetch?: typeof globalThis.fetch | undefined;
+	/** The application's client: every request octokit makes goes through it. */
+	readonly client: HttpClient.HttpClient;
 	/** The `x-github-api-version` every request carries unless the call sets its own. */
 	readonly apiVersion: string;
 }
@@ -107,6 +112,10 @@ const SILENT_LOG = {
  * `log` is silenced. Retries log through `Effect.logDebug`, and an application
  * maps Effect's logs to whatever its runtime wants, so no GitHub Actions
  * knowledge lives in this client.
+ *
+ * The instance's own `fetch` refuses: every call supplies a per-request one
+ * over the application's `HttpClient` (see `attempt`), so a path that forgot to
+ * would fail loudly rather than reach the global `fetch` behind the client.
  */
 const makeOctokit = (options: TransportOptions): Octokit => {
 	const octokit = new Octokit({
@@ -115,7 +124,7 @@ const makeOctokit = (options: TransportOptions): Octokit => {
 		...(options.token !== undefined ? { auth: Redacted.value(options.token) } : {}),
 		...(options.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
 		...(options.userAgent !== undefined ? { userAgent: options.userAgent } : {}),
-		...(options.fetch !== undefined ? { request: { fetch: options.fetch } } : {}),
+		request: { fetch: unboundFetch },
 		log: SILENT_LOG,
 	});
 	// octokit's constructor takes no default headers, so the pin rides a
@@ -128,6 +137,10 @@ const makeOctokit = (options: TransportOptions): Octokit => {
 	});
 	return octokit;
 };
+
+/** The instance default `fetch`: never reached, since every request carries its own. */
+const unboundFetch: typeof globalThis.fetch = () =>
+	Promise.reject(new Error("@effected/github: a request was sent without the HttpClient-backed fetch"));
 
 let dotcomExpand: ExpandRoute | undefined;
 
@@ -162,42 +175,56 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			return parsed === undefined ? Effect.void : Ref.set(snapshot, Option.some(RateLimitSnapshot.make(parsed)));
 		};
 
+		const fetchFor = fetchOver(options.client);
+
 		/**
 		 * Run one promise-producing call, classifying whatever it throws.
 		 *
 		 * @remarks
-		 * The `AbortSignal` `Effect.tryPromise` supplies is threaded into octokit's
-		 * `request.signal`, so interrupting the fiber aborts the in-flight HTTP
-		 * request rather than leaving it running unobserved.
+		 * Each call gets a `fetch` over the application's `HttpClient`, bound to
+		 * this fiber's context (its span, clock and metric registry), and the
+		 * `AbortSignal` `Effect.tryPromise` supplies, both threaded into octokit's
+		 * per-request `request` option. Interrupting the fiber aborts the
+		 * signal, which interrupts the request; the attempt then waits for every
+		 * request it started to end, so nothing it sent is left running.
 		 */
 		const attempt = <A, E>(
-			call: (signal: AbortSignal) => Promise<A>,
+			call: (request: RequestOptions) => Promise<A>,
 			classify: (error: unknown, nowMillis: number) => E,
 		): Effect.Effect<A, E> =>
-			// The thrown value is classified two lines down, where the clock and the headers are read.
-			// @effect-diagnostics-next-line unknownInEffectCatch:off
-			Effect.tryPromise({ try: call, catch: (error) => error }).pipe(
-				Effect.catch((error) =>
-					Effect.gen(function* () {
-						const now = yield* Clock.currentTimeMillis;
-						yield* record(readThrownHeaders(error));
-						return yield* Effect.fail(classify(error, now));
-					}),
-				),
-			);
+			Effect.flatMap(Effect.context<never>(), (context) => {
+				const { fetch, settle } = fetchFor(context);
+				// The thrown value is classified two lines down, where the clock and the headers are read.
+				// @effect-diagnostics-next-line unknownInEffectCatch:off
+				return Effect.tryPromise({ try: (signal) => call({ signal, fetch }), catch: (error) => error }).pipe(
+					Effect.onInterrupt(() => settle),
+					Effect.catch((error) =>
+						Effect.gen(function* () {
+							const now = yield* Clock.currentTimeMillis;
+							yield* record(readThrownHeaders(error));
+							return yield* Effect.fail(classify(error, now));
+						}),
+					),
+				);
+			});
 
 		const withRetry = <A, E extends RetryableFailure>(
 			operation: string,
+			method: string,
 			effect: Effect.Effect<A, E>,
 		): Effect.Effect<A, E> =>
-			effect.pipe(
-				Effect.tapError((error) =>
-					policy.retries(error)
-						? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ operation }))
-						: Effect.void,
-				),
-				Effect.retry(policy.schedule<E>()),
-			);
+			Effect.suspend(() => {
+				// Each run after the first is a retry this client performs.
+				let runs = 0;
+				return Effect.suspend(() => (runs++ === 0 ? effect : Effect.andThen(recordRetry(method), effect))).pipe(
+					Effect.tapError((error) =>
+						policy.retries(error)
+							? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ [Attr.operation]: operation }))
+							: Effect.void,
+					),
+					Effect.retry(policy.schedule<E>()),
+				);
+			});
 
 		const apiOrigin = originOf(options.baseUrl ?? DOTCOM_API_BASE_URL);
 
@@ -206,14 +233,17 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		const expand: ExpandRoute = (route, params) => octokit.request.endpoint(route, params);
 		const refused = refusedRequest;
 
-		const send = <A>(operation: string, route: string, params: Record<string, unknown>) =>
-			withRetry(
+		const send = <A>(operation: string, route: string, params: Record<string, unknown>) => {
+			const method = routeMethod(route);
+			return withRetry(
 				operation,
+				method,
 				attempt(
-					(signal) => octokit.request(route, withSignal(params, signal)) as Promise<OctokitResponse<A>>,
+					(request) => octokit.request(route, withRequest(params, request)) as Promise<OctokitResponse<A>>,
 					(error, now) => GitHubError.fromOctokit(operation, error, now),
 				).pipe(Effect.tap((response) => record(response.headers))),
 			);
+		};
 
 		const request = <A>(operation: string, route: string, params: Record<string, unknown>) =>
 			Effect.suspend(() => {
@@ -245,18 +275,19 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			// refuses a page on any origin but the configured one before sending.
 			//
 			// The iterator also drops every request option but `method`, `url` and
-			// `headers`, so the fiber's `AbortSignal` would never reach a page
-			// request and an interrupted walk would leave its HTTP request running.
-			// `attempt` hands each `next()` its own signal; `onApiHost` reads it
-			// back and merges it into the page it sends.
+			// `headers`, so the fiber's `AbortSignal` and the HttpClient-backed
+			// `fetch` would never reach a page request. `attempt` hands each
+			// `next()` its own; `onApiHost` reads them back and merges them into
+			// the page it sends.
 			const reason = rawRequestRefusal(expand, route, params, apiOrigin);
 			if (reason !== undefined) return { next: Effect.fail(refused(operation, reason)) };
-			let signal: AbortSignal | undefined;
+			const method = routeMethod(route);
+			let current: RequestOptions | undefined;
 			const onApiHost = Object.assign(
 				(page: Record<string, unknown> & { readonly url: string }) => {
 					const origin = originOf(page.url);
 					return origin === apiOrigin
-						? octokit.request((signal === undefined ? page : withSignal(page, signal)) as never)
+						? octokit.request((current === undefined ? page : withRequest(page, current)) as never)
 						: Promise.reject(new CrossOriginPage(origin, apiOrigin));
 				},
 				{ endpoint: (parameters: Record<string, unknown>) => octokit.request.endpoint(route as never, parameters) },
@@ -272,10 +303,11 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 						? Effect.succeed(Option.none<ReadonlyArray<A>>())
 						: withRetry(
 								operation,
+								method,
 								attempt(
-									(pageSignal) => {
+									(request) => {
 										// `next()` calls `onApiHost` synchronously, before its first await.
-										signal = pageSignal;
+										current = request;
 										return iterator.next();
 									},
 									(error, now) =>
@@ -306,8 +338,9 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		) =>
 			withRetry(
 				operation,
+				"POST",
 				attempt(
-					(signal) =>
+					(request) =>
 						octokit
 							.request("POST /graphql", {
 								...(graphqlUrl !== undefined ? { url: graphqlUrl } : {}),
@@ -320,7 +353,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 								// call, token attached, to that host. Inside `data` no key is
 								// ever read as an option.
 								data: Object.keys(variables).length > 0 ? { query: document, variables } : { query: document },
-								request: { signal },
+								request,
 							})
 							.then((response) => readGraphQLResponse(response)),
 					(error, now) => GitHubGraphQLError.fromThrowable(operation, error, now),
@@ -384,10 +417,16 @@ class CrossOriginPage extends Error {
 	}
 }
 
-/** Merge our abort signal into octokit's per-request options without clobbering them. */
-const withSignal = (params: Record<string, unknown>, signal: AbortSignal): Record<string, unknown> => {
+/** The per-request octokit options an attempt supplies: its abort signal and the `fetch` over the client. */
+interface RequestOptions {
+	readonly signal: AbortSignal;
+	readonly fetch: typeof globalThis.fetch;
+}
+
+/** Merge an attempt's signal and `fetch` into octokit's per-request options without clobbering them. */
+const withRequest = (params: Record<string, unknown>, request: RequestOptions): Record<string, unknown> => {
 	const existing = typeof params.request === "object" && params.request !== null ? params.request : {};
-	return { ...params, request: { ...existing, signal } };
+	return { ...params, request: { ...existing, ...request } };
 };
 
 /** Response headers off a throwable, when it carried any. */

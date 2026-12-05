@@ -229,7 +229,7 @@ export class Range extends Schema.Class<Range>("Range")({
 	 * @param options - how the range treats prereleases; see {@link RangeOptions}
 	 * @returns the parsed {@link Range}. Fails with {@link InvalidRangeError}.
 	 */
-	static readonly parse = Effect.fn("Range.parse")((input: string, options?: RangeOptions) =>
+	static readonly parse = Effect.fn("effected.semver.Range.parse")((input: string, options?: RangeOptions) =>
 		Effect.fromResult(Range.parseResult(input, options)),
 	);
 
@@ -316,8 +316,8 @@ export class Range extends Schema.Class<Range>("Range")({
 	 * @param options - how the range treats prereleases; see {@link RangeOptions}
 	 * @returns the comparator sets. Fails with {@link InvalidRangeError}.
 	 */
-	static readonly writtenSets = Effect.fn("Range.writtenSets")((input: string, options?: RangeOptions) =>
-		Effect.fromResult(Range.writtenSetsResult(input, options)),
+	static readonly writtenSets = Effect.fn("effected.semver.Range.writtenSets")(
+		(input: string, options?: RangeOptions) => Effect.fromResult(Range.writtenSetsResult(input, options)),
 	);
 
 	// ── Matching statics (dual) ─────────────────────────────────────────
@@ -468,7 +468,9 @@ export class Range extends Schema.Class<Range>("Range")({
 		(self: Range, that: Range): Effect.Effect<Range, UnsatisfiableConstraintError>;
 	} = Fn.dual(
 		2,
-		Effect.fn("Range.intersect")((self: Range, that: Range) => Effect.fromResult(Range.intersectResult(self, that))),
+		Effect.fn("effected.semver.Range.intersect")((self: Range, that: Range) =>
+			Effect.fromResult(Range.intersectResult(self, that)),
+		),
 	);
 
 	/**

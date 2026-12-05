@@ -77,7 +77,7 @@ const pluginOf = (path: string, value: unknown): Effect.Effect<Plugin, PluginLoa
  *
  * @public
  */
-export const loadPlugins = Effect.fn("loadPlugins")(function* (options: {
+export const loadPlugins = Effect.fn("effected.bundler.plugins.loadPlugins")(function* (options: {
 	readonly cwd: string;
 	readonly modules: ReadonlyArray<string>;
 	readonly importModule?: (path: string) => Promise<unknown>;

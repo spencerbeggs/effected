@@ -39,6 +39,7 @@ import { inlineCatalogs, merge, normalize, rangeOf } from "./internal/catalogs.j
 import { isStringRecord } from "./internal/guards.js";
 import { importerVersionsOf } from "./internal/importerVersions.js";
 import { findLayerRoot } from "./internal/layerRoot.js";
+import { Attr } from "./internal/telemetry.js";
 import { configDependenciesOf, inlinePeerDependencyRules } from "./internal/workspaceYaml.js";
 import type { LockfileReadFailure } from "./LockfileReader.js";
 import { LockfileReader } from "./LockfileReader.js";
@@ -99,7 +100,9 @@ export class CatalogSet extends Schema.Class<CatalogSet>("CatalogSet")({
 	 *
 	 * @param text - The raw YAML text.
 	 */
-	static readonly fromWorkspaceYaml = Effect.fn("CatalogSet.fromWorkspaceYaml")(function* (text: string) {
+	static readonly fromWorkspaceYaml = Effect.fn("effected.workspaces.CatalogSet.fromWorkspaceYaml")(function* (
+		text: string,
+	) {
 		const document = yield* Yaml.parse(text).pipe(
 			Effect.mapError((cause) => new CatalogAssemblyError({ source: "manifest", path: "pnpm-workspace.yaml", cause })),
 		);
@@ -169,15 +172,17 @@ export class CatalogSet extends Schema.Class<CatalogSet>("CatalogSet")({
 	 *
 	 * @param text - The raw root `package.json` text.
 	 */
-	static readonly fromManifestWorkspaces = Effect.fn("CatalogSet.fromManifestWorkspaces")(function* (text: string) {
-		// The cause is the PackageJsonSyntaxError, whose message carries the
-		// SyntaxError's JSON position — this error's message splices it in.
-		const manifest = yield* Effect.fromResult(PackageJsonFormat.parseObjectResult(text)).pipe(
-			Effect.mapError((cause) => new CatalogAssemblyError({ source: "manifest", path: "package.json", cause })),
-		);
-		const blocks = yield* manifestCatalogBlocks(manifest.workspaces);
-		return CatalogSet.fromBunBlocks(blocks);
-	});
+	static readonly fromManifestWorkspaces = Effect.fn("effected.workspaces.CatalogSet.fromManifestWorkspaces")(
+		function* (text: string) {
+			// The cause is the PackageJsonSyntaxError, whose message carries the
+			// SyntaxError's JSON position — this error's message splices it in.
+			const manifest = yield* Effect.fromResult(PackageJsonFormat.parseObjectResult(text)).pipe(
+				Effect.mapError((cause) => new CatalogAssemblyError({ source: "manifest", path: "package.json", cause })),
+			);
+			const blocks = yield* manifestCatalogBlocks(manifest.workspaces);
+			return CatalogSet.fromBunBlocks(blocks);
+		},
+	);
 
 	/** Merge sets. Later sets win per dependency within a catalog. */
 	static merge(...sets: ReadonlyArray<CatalogSet>): CatalogSet {
@@ -792,9 +797,8 @@ export class WorkspaceCatalogs extends Context.Service<WorkspaceCatalogs, Worksp
 				const releaseAgeGate = ReleaseAgeGate.combine(inlineGate, hookGate);
 				yield* Effect.logDebug("Catalogs assembled").pipe(
 					Effect.annotateLogs({
-						"workspace.root": root,
-						"workspace.catalogs": Object.keys(assembled.entries).join(","),
-						"workspace.releaseAgeMinutes": releaseAgeGate.ageMinutes,
+						[Attr.catalogCount]: Object.keys(assembled.entries).length,
+						[Attr.releaseAgeMinutes]: releaseAgeGate.ageMinutes,
 					}),
 				);
 				return { catalogs: assembled, releaseAgeGate, importerVersions, peerDependencyRules, hookReplays };
@@ -808,25 +812,25 @@ export class WorkspaceCatalogs extends Context.Service<WorkspaceCatalogs, Worksp
 			);
 
 			return {
-				set: Effect.fn("WorkspaceCatalogs.set")(function* () {
+				set: Effect.fn("effected.workspaces.WorkspaceCatalogs.set")(function* () {
 					return (yield* memo).catalogs;
 				}),
-				resolveSpecifier: Effect.fn("WorkspaceCatalogs.resolveSpecifier")(function* (
+				resolveSpecifier: Effect.fn("effected.workspaces.WorkspaceCatalogs.resolveSpecifier")(function* (
 					dependency: string,
 					specifier: string,
 				) {
 					return (yield* memo).catalogs.resolveSpecifier(dependency, specifier);
 				}),
-				peerDependencyRules: Effect.fn("WorkspaceCatalogs.peerDependencyRules")(function* () {
+				peerDependencyRules: Effect.fn("effected.workspaces.WorkspaceCatalogs.peerDependencyRules")(function* () {
 					return (yield* memo).peerDependencyRules;
 				}),
-				releaseAgeGate: Effect.fn("WorkspaceCatalogs.releaseAgeGate")(function* () {
+				releaseAgeGate: Effect.fn("effected.workspaces.WorkspaceCatalogs.releaseAgeGate")(function* () {
 					return (yield* memo).releaseAgeGate;
 				}),
-				importerVersions: Effect.fn("WorkspaceCatalogs.importerVersions")(function* () {
+				importerVersions: Effect.fn("effected.workspaces.WorkspaceCatalogs.importerVersions")(function* () {
 					return (yield* memo).importerVersions;
 				}),
-				hookReplays: Effect.fn("WorkspaceCatalogs.hookReplays")(function* () {
+				hookReplays: Effect.fn("effected.workspaces.WorkspaceCatalogs.hookReplays")(function* () {
 					return (yield* memo).hookReplays;
 				}),
 				// Infallible bookkeeping, not a fallible boundary — no span. The next

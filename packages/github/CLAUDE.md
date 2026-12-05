@@ -43,8 +43,10 @@ Durable knowledge lives in the bundle, not here. Start at
   class warnings — never widen it.
 - Tests: `@effect/vitest`, `it.effect`, `assert.*` — never `expect`; in
   `__test__/`, run root-relative with `--coverage.enabled=false` for a
-  subset. Tests drive the real client through octokit's `fetch` option
-  (`__test__/fixtures.ts`); every service ships `makeTest` / `layerTest`.
+  subset. Tests drive the real client through `fetchClient` in
+  `__test__/fixtures.ts` (core's `FetchHttpClient.layer` over a scripted
+  `fetch`): every live layer requires `HttpClient` and there is no `fetch`
+  option; every service ships `makeTest` / `layerTest`.
 - Read `__test__/reachability.test.ts` before adding any import between
   `src/` modules or any dependency: it pins the import graph the bundle's
   reachability table describes, that every `src/` module is re-exported from

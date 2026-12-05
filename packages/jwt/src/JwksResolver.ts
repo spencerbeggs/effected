@@ -5,9 +5,11 @@ import { HttpClient } from "effect/http";
 import { Jwks as CoreJwks } from "effect/jose";
 import { concat, fatalUtf8 } from "./internal/bytes.js";
 import { finiteMillis } from "./internal/duration.js";
-import { isAcceptedIssuer, isLocalIssuer, protocolOf } from "./internal/issuer.js";
+import { isAcceptedIssuer, isLocalIssuer, issuerAttribute, protocolOf } from "./internal/issuer.js";
 import { isAsymmetricAlgorithm, kidOf, toCoreKeySet, toJwtError, unsupportedAlgorithm } from "./internal/jose.js";
+import { instrument } from "./internal/metrics.js";
 import { kidLimit, quote } from "./internal/quote.js";
+import { Attr } from "./internal/telemetry.js";
 import { Jwks } from "./Jwk.js";
 import type { CachedJwks } from "./JwksStore.js";
 import { JwksStore } from "./JwksStore.js";
@@ -218,7 +220,15 @@ const positiveMillis = (name: string, input: Duration.Input): Effect.Effect<numb
 
 const make = (options: JwksResolverOptions) =>
 	Effect.gen(function* () {
-		const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+		// Instrumented before the status filter, so a refused status still counts by its class. The issuer is a third
+		// party: `b3` and `traceparent` would hand it this process's trace and span ids, so none are sent.
+		const client = HttpClient.filterStatusOk(
+			instrument(
+				HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+					Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+				),
+			),
+		);
 		const store = yield* JwksStore;
 		const ttlMillis = yield* positiveMillis("ttl", options.ttl ?? Duration.hours(1));
 		const ttl = Duration.millis(ttlMillis);
@@ -283,14 +293,17 @@ const make = (options: JwksResolverOptions) =>
 						`the JWKS holds ${raw.keys.length} keys but no supported keys (RSA, P-256/384/521 EC or Ed25519)`,
 					);
 				}
-				yield* Effect.annotateCurrentSpan({ "jwt.jwks.keys": jwks.keys.length, "jwt.jwks.dropped": dropped });
+				yield* Effect.annotateCurrentSpan({ [Attr.keyCount]: jwks.keys.length, [Attr.droppedKeyCount]: dropped });
 				return jwks;
 			}).pipe(
 				Effect.timeoutOrElse({
 					duration: Duration.millis(fetchTimeoutMillis),
 					orElse: () => Effect.fail(fetchFailed(`the JWKS was not fetched within ${fetchTimeoutMillis} ms`)),
 				}),
-				Effect.withSpan("JwksResolver.fetch", { attributes: { "jwt.issuer": issuer } }),
+				Effect.withSpan("effected.jwt.JwksResolver.fetch", {
+					level: "Debug",
+					attributes: { [Attr.issuer]: issuerAttribute(issuer) },
+				}),
 			);
 
 		// The header's `kid` is attacker-chosen and is read before any signature
@@ -404,7 +417,7 @@ const make = (options: JwksResolverOptions) =>
 				return Option.isSome(fresh) ? fresh.value : yield* unknownKid(header);
 			});
 
-		const key = Effect.fn("JwksResolver.key")(function* (issuer: string, header: JoseHeader) {
+		const key = Effect.fn("effected.jwt.JwksResolver.key")(function* (issuer: string, header: JoseHeader) {
 			if (!isAsymmetricAlgorithm(header.alg)) {
 				return yield* unsupportedAlgorithm(
 					`the token claims ${quote(header.alg)}, which is not an asymmetric algorithm`,

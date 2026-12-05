@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD027 `no-multiple-space-blockquote`, held to markdownlint's own MD027 over
 // the upstream fixture corpus (LF and CRLF) and over inputs its setting
 // changes. markdownlint reports a `linePrefix` token right after a

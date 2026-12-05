@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
+import { SpanCapture } from "@effected/testing";
 import { Effect, Layer, Logger, PlatformError, References } from "effect";
 import { Git } from "../src/Git.js";
+import { Attr } from "../src/internal/telemetry.js";
 import type { ScriptResult } from "./fixtures.js";
 import { GitOverMemory, scripted } from "./fixtures.js";
 
@@ -37,6 +39,109 @@ const capture = <A, E>(
 };
 
 describe("Git transcript", () => {
+	it.effect("a span carries registry keys and never the url", () =>
+		Effect.gen(function* () {
+			const { spans } = yield* SpanCapture.run(
+				Effect.flatMap(Git, (git) => git.remoteAdd(cwd, "origin", "https://u:tok@h/o/r")),
+			).pipe(Effect.provide(GitOverMemory.pipe(Layer.provide(scripted(() => ({}))))));
+			const span = spans.find((s) => s.name === "effected.git.Git.remoteAdd");
+			assert.strictEqual(span?.attributes.get(Attr.cwd), cwd);
+			assert.strictEqual(span?.attributes.get(Attr.remoteName), "origin");
+			assert.isFalse(span?.attributes.has("cwd"), "the old bare key is gone");
+			assert.notInclude(JSON.stringify([...(span?.attributes ?? [])]), "tok");
+		}),
+	);
+
+	it.effect("config key and section spans never carry a url credential", () =>
+		Effect.gen(function* () {
+			const key = "url.https://u:tok@h/.insteadOf";
+			const { spans } = yield* SpanCapture.run(
+				Effect.flatMap(Git, (git) =>
+					Effect.andThen(git.configGet(cwd, key), git.configRemoveSection(cwd, "url.https://u:tok@h/")),
+				),
+			).pipe(Effect.provide(GitOverMemory.pipe(Layer.provide(scripted(() => ({}))))));
+			const get = spans.find((s) => s.name === "effected.git.Git.configGet");
+			const section = spans.find((s) => s.name === "effected.git.Git.configRemoveSection");
+			assert.isDefined(get);
+			assert.isDefined(section);
+			assert.include(String(get?.attributes.get(Attr.configKey)), ".insteadOf");
+			assert.include(String(section?.attributes.get(Attr.configSection)), "h/");
+			assert.notInclude(JSON.stringify([...(get?.attributes ?? []), ...(section?.attributes ?? [])]), "tok");
+		}),
+	);
+
+	it.effect("a credential with a space in its userinfo is masked whole, in the span and in the error args", () =>
+		Effect.gen(function* () {
+			const key = "url.https://user:hunter two@h/.insteadOf";
+			const section = "url.https://user:hunter two@h/";
+			const { spans } = yield* SpanCapture.run(
+				Effect.flatMap(Git, (git) =>
+					Effect.andThen(git.configGet(cwd, key), git.configRenameSection(cwd, section, section)),
+				),
+			).pipe(Effect.provide(GitOverMemory.pipe(Layer.provide(scripted(() => ({}))))));
+			const attributes = JSON.stringify(
+				spans
+					.filter((s) => s.name === "effected.git.Git.configGet" || s.name === "effected.git.Git.configRenameSection")
+					.flatMap((s) => [...s.attributes]),
+			);
+			assert.include(attributes, ".insteadOf");
+			assert.include(attributes, "h/");
+			assert.notInclude(attributes, "hunter");
+			assert.notInclude(attributes, "two");
+
+			const layer = GitOverMemory.pipe(Layer.provide(scripted(() => ({ exit: 128, stderr: "fatal: bad config" }))));
+			const errors = yield* Effect.all([
+				Effect.flip(Effect.flatMap(Git, (git) => git.configUnset(cwd, key))),
+				Effect.flip(Effect.flatMap(Git, (git) => git.configRemoveSection(cwd, section))),
+			]).pipe(Effect.provide(layer));
+			for (const error of errors) {
+				assert.strictEqual(error._tag, "GitCommandError");
+				const args = (error as { args: ReadonlyArray<string> }).args.join("\n");
+				assert.include(args, "url.");
+				assert.notInclude(args, "hunter");
+				assert.notInclude(args, "two");
+			}
+		}),
+	);
+
+	it.effect("the Debug transcript never carries a url credential from a config key", () =>
+		Effect.gen(function* () {
+			const { entries } = yield* capture(
+				Effect.flatMap(Git, (git) => git.configGet(cwd, "url.https://u:tok@h/.insteadOf")),
+				() => ({}),
+				"Debug",
+			);
+			assert.notInclude(JSON.stringify(entries), "tok");
+		}),
+	);
+
+	it.effect("a failed config operation never carries a url credential from its key or section in the error", () =>
+		Effect.gen(function* () {
+			const key = "url.https://u:tok@h/.insteadOf";
+			const section = "url.https://u:tok@h/";
+			const stderr = `fatal: bad config ${key}`;
+			const layer = GitOverMemory.pipe(Layer.provide(scripted(() => ({ exit: 128, stderr }))));
+			const errors = yield* Effect.all([
+				Effect.flip(Effect.flatMap(Git, (git) => git.configUnset(cwd, key))),
+				Effect.flip(Effect.flatMap(Git, (git) => git.configRemoveSection(cwd, section))),
+				Effect.flip(Effect.flatMap(Git, (git) => git.configRenameSection(cwd, section, "other"))),
+				Effect.flip(Effect.flatMap(Git, (git) => git.configSet(cwd, key, "v"))),
+			]).pipe(Effect.provide(layer));
+			assert.strictEqual(errors.length, 4);
+			for (const error of errors) {
+				assert.strictEqual(error._tag, "GitCommandError");
+				const rendered = [
+					JSON.stringify(error),
+					String(error),
+					error.message,
+					...(error as { args: ReadonlyArray<string> }).args,
+				].join("\n");
+				assert.notInclude(rendered, "tok");
+				assert.include(rendered, "url.");
+			}
+		}),
+	);
+
 	it.effect("each invocation logs its redacted argv at Debug", () =>
 		Effect.gen(function* () {
 			const { entries } = yield* capture(
@@ -49,9 +154,9 @@ describe("Git transcript", () => {
 			assert.include(debug[0]?.text, "<redacted>");
 			assert.notInclude(debug[0]?.text, "tok");
 			assert.isTrue(debug[0]?.text.startsWith("git ") ?? false);
-			assert.strictEqual(debug[0]?.annotations["git.cwd"], cwd);
-			assert.strictEqual(debug[0]?.annotations["git.exitCode"], 0);
-			assert.isNumber(debug[0]?.annotations["git.durationMs"]);
+			assert.strictEqual(debug[0]?.annotations[Attr.cwd], cwd);
+			assert.strictEqual(debug[0]?.annotations[Attr.exitCode], 0);
+			assert.isNumber(debug[0]?.annotations[Attr.durationMs]);
 		}),
 	);
 
@@ -65,7 +170,7 @@ describe("Git transcript", () => {
 			assert.strictEqual(entries.length, 1);
 			assert.include(entries[0]?.text, "stderr:");
 			assert.notInclude(entries[0]?.text, "tok");
-			assert.strictEqual(entries[0]?.annotations["git.exitCode"], 128);
+			assert.strictEqual(entries[0]?.annotations[Attr.exitCode], 128);
 		}),
 	);
 
@@ -137,7 +242,7 @@ describe("Git transcript", () => {
 				"Debug",
 			);
 			assert.strictEqual(entries.length, 1);
-			assert.strictEqual(entries[0]?.annotations["git.exitCode"], "spawn-failed");
+			assert.strictEqual(entries[0]?.annotations[Attr.exitCode], "spawn-failed");
 		}),
 	);
 

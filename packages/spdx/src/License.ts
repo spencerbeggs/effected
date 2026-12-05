@@ -154,7 +154,9 @@ export class License extends Schema.Class<License>("License")({
 	 * {@link InvalidSpdxExpressionError} when `id` is neither a catalog member
 	 * nor a valid reference.
 	 */
-	static readonly parse = Effect.fn("License.parse")((id: string) => Effect.fromResult(License.parseResult(id)));
+	static readonly parse = Effect.fn("effected.spdx.License.parse")((id: string) =>
+		Effect.fromResult(License.parseResult(id)),
+	);
 
 	/**
 	 * Construct a {@link License} directly from already-typed parts:

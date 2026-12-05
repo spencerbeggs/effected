@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD059 `descriptive-link-text`, held to markdownlint's own MD059 over the
 // upstream fixture corpus (LF and CRLF), the link grid (see `linkGrid`) and
 // link-text shapes, and over inputs its setting changes. A link's text is its

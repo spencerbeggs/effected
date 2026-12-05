@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { GitHubAppShape } from "@effected/github";
 import { AppIdentity, GitHubApp, GitHubAppError, GitHubClient, InstallationToken } from "@effected/github";
 import { DateTime, Duration, Effect, Layer, Option, Redacted, Schema } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { ActionOutputs, ActionState, ActionStateError, GitHubToken, GitHubTokenError } from "../src/index.js";
 
@@ -272,18 +273,27 @@ describe("GitHubToken", () => {
 				const harness = persisted("2026-07-25T13:00:00.000Z");
 				yield* TestClock.setTime(NOW);
 				yield* harness.seed;
-				const seen: Array<string | null> = [];
-				const fetch: typeof globalThis.fetch = async (_input, init) => {
-					seen.push(new Headers(init?.headers).get("authorization"));
-					return new Response(JSON.stringify({ login: "acme" }), {
-						status: 200,
-						headers: { "content-type": "application/json" },
-					});
-				};
+				const seen: Array<string | undefined> = [];
+				// The action's HttpClient, as `ActionRuntime.layer` provides one.
+				const http = Layer.succeed(
+					HttpClient.HttpClient,
+					HttpClient.make((request) =>
+						Effect.sync(() => {
+							seen.push(request.headers.authorization);
+							return HttpClientResponse.fromWeb(
+								request,
+								new Response(JSON.stringify({ login: "acme" }), {
+									status: 200,
+									headers: { "content-type": "application/json" },
+								}),
+							);
+						}),
+					),
+				);
 				// Built through `GitHubClient.layerFromToken`, not through `GitHubApp`:
 				// the App path links a JWT signer and needs the private key, which a
 				// later phase neither has nor should have.
-				const client = GitHubToken.clientLayer({ fetch }).pipe(Layer.provide(harness.layer));
+				const client = GitHubToken.clientLayer().pipe(Layer.provide(Layer.merge(harness.layer, http)));
 				yield* Effect.gen(function* () {
 					const github = yield* GitHubClient;
 					yield* github.request("GET /users/{username}", { username: "acme" });

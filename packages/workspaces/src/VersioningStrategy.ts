@@ -165,7 +165,9 @@ export class VersioningStrategy extends Schema.Class<VersioningStrategy>("Versio
 	 * `PublishabilityDetector.layerNpm`) in `R`, and fails with
 	 * `WorkspaceDiscoveryFailure` when discovery does.
 	 */
-	static readonly detect = Effect.fn("VersioningStrategy.detect")(function* (options?: VersioningDetectOptions) {
+	static readonly detect = Effect.fn("effected.workspaces.VersioningStrategy.detect")(function* (
+		options?: VersioningDetectOptions,
+	) {
 		const discovery = yield* WorkspaceDiscovery;
 		const publishability = yield* PublishabilityDetector;
 

@@ -165,7 +165,7 @@ export class AtomicDirectory {
 		root: string,
 		files: AtomicDirectoryFiles,
 	) => Effect.Effect<void, AtomicDirectoryError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"AtomicDirectory.write",
+		"effected.files.AtomicDirectory.write",
 	)(function* (root: string, files: AtomicDirectoryFiles) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;

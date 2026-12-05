@@ -165,7 +165,7 @@ export class ChangesetConfig extends Schema.Class<ChangesetConfig>("ChangesetCon
 	 *
 	 * @param root - The repository root.
 	 */
-	static readonly read = Effect.fn("ChangesetConfig.read")(function* (root: string) {
+	static readonly read = Effect.fn("effected.changesets.ChangesetConfig.read")(function* (root: string) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const dir = path.join(root, ".changeset");

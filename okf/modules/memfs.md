@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T02:24:02Z
+  at: 2026-12-05T00:13:51Z
 x-okfit-integrity:
   generated:
-    body: ebcdcb743bc62788
+    body: 695ecdcc3c63ec42
 ---
 
 # @effected/memfs
@@ -332,8 +332,9 @@ or `Effect`; both take `(volume, { faults?, pathStyle? })`.
 - `syncFileSystem(volume)` — `exists`, `readFile`, `readDirectory` (with
   `withFileTypes`, the same literal dirents as the promises `readdir`),
   `isDirectory`, `stat`, `lstat`, `realPath`, `readLink`. `realPath` is
-  the JS `realpathSync`: the canonical path, link targets joined
-  lexically, throwing `ENOENT`, `ENOTDIR` or `ELOOP` from the `lstat` or
+  the JS `realpathSync`: the canonical path, `..` applied to the prefix
+  resolved so far and link targets appended unfolded (folded lexically
+  under `pathStyle: "win32"`), throwing `ENOENT`, `ENOTDIR` or `ELOOP` from the `lstat` or
   `stat` it failed in, naming that prefix ([ledger entry 18](#adaptation-ledger)).
   `readLink` is `readlinkSync`: the stored target text verbatim, the parent
   reached through links and the final link not followed, throwing `EINVAL`
@@ -456,7 +457,9 @@ It is synchronous because its caller is a suite building a volume at
   `realpathSync.native` (answers nothing for a dangling link, so
   `sub/out -> up/../nope` beside `sub/up -> ..` fell to a lexical check
   that read it as inside — the security-review finding the integration test
-  pins) nor the JS `realpathSync` (joins link targets lexically) is enough.
+  pins) nor the JS `realpathSync` (it answers only where the whole path
+  resolves, and folded link targets lexically before node 26.14.0) is
+  enough.
 - **Modes, mtimes, size.** Modes are copied only with `modes: true`,
   because a checkout's bits follow the host's umask; mtimes never are.
   `maxFileBytes` (16 MiB by default) throws `EFBIG`. A FIFO, socket or
@@ -716,8 +719,8 @@ authoritative list.
     folded one. Every mutation of an *existing* entry keys on the **stored**
     name. Rules, each measured on a case-insensitive APFS host:
     - **`realPath` keeps the queried spelling**, because the real adapter
-      wraps JS `fs.realpath`, which walks lexically and never canonicalizes
-      case (unlike `realpathSync.native`). Only a link's target text
+      wraps JS `fs.realpath`, which builds the answer from the queried
+      components and never canonicalizes case (unlike `realpathSync.native`). Only a link's target text
       supplies its own spelling.
     - **`rename`**: the no-op guard compares the queried source leaf (a
       byte-identical rename keeps the stored spelling); a case-only rename
@@ -844,14 +847,14 @@ authoritative list.
     - The ports' `walk` checks `.` as it checked `..`. `stat`, `lstat`,
       `readFile` and `readdir` of `file.txt/.` (and `to-file/.`) fail
       ENOTDIR, where they answered the file.
-    - `realPath`, on both the engine and the sync port, folds the path
-      lexically first (`lexicallyNormalized`). node's `fs.realpath` and the
-      JS `realpathSync` run `path.resolve` before resolving a link, so
-      `file/..` is the directory holding `file` and `missing/..` is never
-      visited. Both answered ENOTDIR/ENOENT before. The kernel's
-      `realpathSync.native` is not the reference: it resolves `..`
-      physically, so on macOS `file.txt/x/..` is ENOTDIR, `link/..` is the
-      link target's parent and `missing/..` is ENOENT.
+    - `realPath` keeps the JS `fs.realpath` walk ([ledger entry
+      18](#adaptation-ledger)), never the kernel's `realpathSync.native`.
+      This entry first folded the path lexically, as node's POSIX walk
+      did through node 26.13; node 26.14.0 rewrote it to walk `.` and
+      `..` over the resolved prefix, so `file/x/..` is ENOTDIR and
+      `missing/..` ENOENT again, while `file/..` still succeeds (`..`
+      makes no syscall). `internal/lexical.ts` now serves only the win32
+      port, whose node walk still folds lexically.
     `ErrnoParityContract.ts` carries the engine cases against both
     implementations, and `integration/ports.int.test.ts` the port cases and
     a `realPath` oracle against the JS `realpathSync`. A `.` or `..` leaf
@@ -877,15 +880,23 @@ authoritative list.
       own mount answers `EXDEV`; the differential suite runs only the
       mount-independent shapes and `RenameRoot.test.ts` the rest.
     - `realPath`, engine and sync port alike, is node's JS `realpath` walk
-      (`internal/resolve.ts`, one implementation over any literal tree):
-      `lstat` per prefix, a PHYSICAL `stat` of each link, its target
-      joined LEXICALLY and the walk restarted. So `a -> sub/../b`, `sub` a
-      link elsewhere, answers the `b` beside `a`, and fails `ENOENT` unless
-      both that `b` and the physical target exist. A port failure names the
-      failing prefix and syscall, never the caller's path, and under
-      `pathStyle: "win32"` that prefix is respelled. The win32 half is read
-      from node 26's own `fs.realpathSync` source; no Windows host has run
-      it.
+      (`internal/resolve.ts` `realPathOf`, one implementation over any
+      literal tree), read from node 26.14.0's `lib/fs.js` and host-run on
+      macOS. POSIX: no up-front `path.resolve`; `.` and empty components
+      are skipped, `..` takes the parent of the link-free prefix with no
+      syscall, every other component is `lstat`ed at that prefix, a link
+      gets a PHYSICAL `stat` and its target is prepended to the rest
+      (absolute) or appended to the link's directory UNFOLDED, and the
+      walk restarts from the root. So `link/..` is the target's parent and
+      `a -> sub/../b`, `sub` a link to `deep/inner`, answers `deep/b`.
+      win32 (`realPathOf(tree, path, true)`, the `pathStyle: "win32"` sync
+      port): the path and each joined target are folded lexically first,
+      so `a` answers the `b` beside it; its physical `stat` of a link is
+      still the POSIX resolver's, which a Windows kernel might answer
+      lexically. A port failure names the failing prefix and syscall,
+      never the caller's path, and under `pathStyle: "win32"` that prefix
+      is respelled. The win32 half is read from node's own
+      `fs.realpathSync` source; no Windows host has run it.
     - Kept divergence: Linux `rm -r dir/..` empties the directory holding
       `dir` and answers success; memfs keeps macOS's `EINVAL`.
 19. **Special entries** (#1437) — fenced `KIT EXTENSION (special entries)`

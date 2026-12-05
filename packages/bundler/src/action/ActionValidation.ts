@@ -258,7 +258,7 @@ export class ActionValidation {
 		cwd: string,
 		options: ActionValidationRunOptions,
 	) => Effect.Effect<ValidationResult, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"ActionValidation.validate",
+		"effected.bundler.ActionValidation.validate",
 	)(function* (config: ActionConfig, cwd: string, options: ActionValidationRunOptions) {
 		const entryErrors = yield* checkEntries(config, cwd);
 		const { maxBundleSize } = config.validation;

@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD001 `heading-increment`, held to markdownlint's own MD001 over the
 // upstream fixture corpus (LF and CRLF) and over inputs its setting changes.
 

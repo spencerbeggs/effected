@@ -1,3 +1,4 @@
+// @module-tag int
 // The members okfit's `bundles mount` builds on, against a REAL git binary, a
 // real filesystem and local bare repositories, through
 // @effect/platform-node's NodeServices.layer. Unit coverage, including the

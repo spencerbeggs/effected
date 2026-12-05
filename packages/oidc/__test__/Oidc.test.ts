@@ -1,9 +1,10 @@
 import { assert, layer } from "@effect/vitest";
 import { TestIssuer } from "@effected/jwt/testing";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Tracer } from "effect";
 import type { Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
 import { IdTokenClaims, Oidc } from "../src/index.js";
+import { Attr } from "../src/internal/telemetry.js";
 import { CryptoLive } from "./crypto.js";
 
 const ISSUER = "https://accounts.example.com";
@@ -18,6 +19,27 @@ const withIssuer = <A, E>(use: (issuer: Issuer) => Effect.Effect<A, E, Signature
 		yield* TestClock.setTime(NOW_MILLIS);
 		const issuer = yield* TestIssuer.make({ issuer: ISSUER });
 		return yield* use(issuer);
+	});
+
+/** The attributes of every span that ended in `effect`, by span name. */
+const spanAttributes = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+	Effect.suspend(() => {
+		const spans: Array<{ readonly name: string; readonly attributes: ReadonlyMap<string, unknown> }> = [];
+		const tracer = Tracer.make({
+			span: (options) => {
+				const span = new Tracer.NativeSpan(options);
+				const end = span.end.bind(span);
+				span.end = (endTime, exit) => {
+					end(endTime, exit);
+					spans.push({ name: span.name, attributes: new Map(span.attributes) });
+				};
+				return span;
+			},
+		});
+		return Effect.exit(effect).pipe(
+			Effect.withTracer(tracer),
+			Effect.map(() => spans),
+		);
 	});
 
 const ID_TOKEN = {
@@ -189,6 +211,42 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify", (it) => {
 				assert.strictEqual(claims.exp, NOW - 30);
 				const error = yield* Effect.flip(run("0 seconds"));
 				assert.strictEqual(error.reason, "expired");
+			}),
+		),
+	);
+});
+
+layer(CryptoLive, { buildPerTest: true })("Oidc.verify span attributes", (it) => {
+	it.effect("records the issuer without userinfo, query or fragment", () =>
+		withIssuer((issuer) =>
+			Effect.gen(function* () {
+				const token = yield* issuer.sign({ ...ID_TOKEN });
+				const spans = yield* spanAttributes(
+					Oidc.verify(token, {
+						issuer: "https://u:tok@issuer.example/x?y=1#f",
+						audience: "client-1",
+						claims: IdTokenClaims,
+					}).pipe(Effect.provide(issuer.resolverLayer)),
+				);
+				const verify = spans.find((span) => span.name === "effected.oidc.Oidc.verify");
+				assert.strictEqual(verify?.attributes.get(Attr.issuer), "https://issuer.example/x");
+			}),
+		),
+	);
+
+	it.effect("records an issuer with no host, such as an opaque path holding a credential, as unparsable", () =>
+		withIssuer((issuer) =>
+			Effect.gen(function* () {
+				const token = yield* issuer.sign({ ...ID_TOKEN });
+				const spans = yield* spanAttributes(
+					Effect.exit(
+						Oidc.verify(token, { issuer: "x:u:tok@h/p", audience: "client-1", claims: IdTokenClaims }).pipe(
+							Effect.provide(issuer.resolverLayer),
+						),
+					),
+				);
+				const verify = spans.find((span) => span.name === "effected.oidc.Oidc.verify");
+				assert.strictEqual(verify?.attributes.get(Attr.issuer), "(unparsable)");
 			}),
 		),
 	);

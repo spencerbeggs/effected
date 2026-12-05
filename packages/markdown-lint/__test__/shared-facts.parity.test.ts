@@ -1,3 +1,4 @@
+// @module-tag parity
 // The rules share document facts computed once per lint (code-block lines,
 // math blocks, containers, headings, HTML text tokens). Each differential test
 // runs one rule alone, so it cannot see one rule's read of a shared fact

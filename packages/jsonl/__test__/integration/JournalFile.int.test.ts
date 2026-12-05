@@ -1,3 +1,4 @@
+// @module-tag int
 // JournalFile against real files: the sync, runtime-free reads on `./node`.
 //
 // Real disk rather than memfs because the reader is `node:fs` itself, and the

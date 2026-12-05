@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How the front matter reader grows on the inputs @changesets/parse's own
 // mdRegex backtracks quadratically on: a long run of whitespace or newlines
 // with no closing fence. `frontMatter.test.ts` holds what it answers.

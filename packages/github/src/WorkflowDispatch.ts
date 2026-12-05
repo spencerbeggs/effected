@@ -2,6 +2,7 @@ import { Context, DateTime, Duration, Effect, Layer, Option, Schedule, Schema } 
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import { PageOptions } from "./Rest.js";
@@ -267,13 +268,18 @@ const decodeDispatchedRun = Schema.decodeUnknownEffect(DispatchedRun);
 const RUN_DETAILS_BY_DEFAULT = "2026-03-10";
 
 const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
-	const dispatch = Effect.fn("WorkflowDispatch.dispatch")(function* (
+	const dispatch = Effect.fn("effected.github.WorkflowDispatch.dispatch")(function* (
 		workflow: string,
 		ref: string,
 		inputs?: Record<string, string>,
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, workflow, ref });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.workflow]: workflow,
+			[Attr.ref]: ref,
+		});
 		yield* client.request("POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches", {
 			owner,
 			repo,
@@ -283,13 +289,18 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 		});
 	});
 
-	const dispatchWithRun = Effect.fn("WorkflowDispatch.dispatchWithRun")(function* (
+	const dispatchWithRun = Effect.fn("effected.github.WorkflowDispatch.dispatchWithRun")(function* (
 		workflow: string,
 		ref: string,
 		inputs?: Record<string, string>,
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, workflow, ref });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.workflow]: workflow,
+			[Attr.ref]: ref,
+		});
 		const data: unknown = yield* client.request(
 			"POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches",
 			{
@@ -325,9 +336,9 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 		return Option.some(run);
 	});
 
-	const runStatus = Effect.fn("WorkflowDispatch.runStatus")(function* (runId: number) {
+	const runStatus = Effect.fn("effected.github.WorkflowDispatch.runStatus")(function* (runId: number) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, runId });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.runId]: runId });
 		const raw = yield* client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}", {
 			owner,
 			repo,
@@ -336,9 +347,9 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 		return statusOf(raw);
 	});
 
-	const list = Effect.fn("WorkflowDispatch.list")(function* () {
+	const list = Effect.fn("effected.github.WorkflowDispatch.list")(function* () {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		// Paginated. A single `request` returns one page, so a repository with more
 		// workflows than a page holds would silently report a subset — and the
 		// symptom is a length that disagrees with GitHub's own total_count.
@@ -353,9 +364,9 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 		);
 	});
 
-	const cancelRun = Effect.fn("WorkflowDispatch.cancelRun")(function* (runId: number) {
+	const cancelRun = Effect.fn("effected.github.WorkflowDispatch.cancelRun")(function* (runId: number) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, runId });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.runId]: runId });
 		return yield* client
 			.request("POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel", { owner, repo, run_id: runId })
 			.pipe(
@@ -375,7 +386,7 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 		cancelRun,
 		list: list(),
 
-		dispatchAndWait: Effect.fn("WorkflowDispatch.dispatchAndWait")(function* (
+		dispatchAndWait: Effect.fn("effected.github.WorkflowDispatch.dispatchAndWait")(function* (
 			workflow: string,
 			ref: string,
 			options?: { readonly inputs?: Record<string, string> | undefined; readonly poll?: PollOptions | undefined },
@@ -384,7 +395,13 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 			const interval = options?.poll?.interval ?? DEFAULT_INTERVAL;
 			const timeout = options?.poll?.timeout ?? DEFAULT_TIMEOUT;
 			const attempts = Math.max(1, Math.ceil(Duration.toMillis(timeout) / Duration.toMillis(interval)));
-			yield* Effect.annotateCurrentSpan({ owner, repo, workflow, ref, attempts });
+			yield* Effect.annotateCurrentSpan({
+				[Attr.owner]: owner,
+				[Attr.repo]: repo,
+				[Attr.workflow]: workflow,
+				[Attr.ref]: ref,
+				[Attr.attempts]: attempts,
+			});
 
 			// `dispatchedAt` is read before the dispatch so that, on the 204 fallback
 			// where the run has to be found by when it was created, a run created in

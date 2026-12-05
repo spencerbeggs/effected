@@ -24,11 +24,11 @@ sources:
     resource: https://github.com/savvy-web/build/blob/main/intake/src/VendorRoute.ts
     title: "InboundRequest and the verification-failure status mapping"
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-11-07T01:50:02Z
+  by: "okfit/claude-code"
+  at: 2026-12-04T22:52:08Z
 x-okfit-integrity:
   generated:
-    body: 4afaeab3f315d6f1
+    body: bf259aecb8b76f10
 ---
 
 # `@effected/webhooks`
@@ -90,7 +90,7 @@ The signature is checked before the timestamp, in every preset. A stale delivery
 
 ## Observability
 
-One named span per preset `verify`, annotated with the preset and the outcome reason; never the secret, the signature or the body. `SharedSecret.attest` and `SharedSecret.verifyAttested` have their own spans, and `verifyAttested` also records which step decided (`webhook.verified_by`: `secret` or `attestation`).
+One named span per preset `verify`, annotated with the preset and the outcome (`valid`, or the failure reason: the metric's values); never the secret, the signature or the body. `SharedSecret.attest` and `SharedSecret.verifyAttested` have their own spans, and `verifyAttested` also records which step decided (`effected.webhooks.verified_by`: `secret` or `attestation`). Keys come from the `Attr` registry. One metric, `effected.webhooks.verify.outcomes`, counts verifications by `outcome`: `valid`, a `WebhookVerificationError` reason, or `other`.
 
 ## Testing
 

@@ -1,3 +1,4 @@
+// @module-tag int
 import * as nodeFs from "node:fs/promises";
 import * as nodeOs from "node:os";
 import * as nodePath from "node:path";

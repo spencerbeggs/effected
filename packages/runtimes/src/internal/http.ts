@@ -12,6 +12,7 @@ import { Duration, Effect, Schedule } from "effect";
 import { HttpClient } from "effect/http";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { DEFAULT_MAX_PAGES, DEFAULT_PER_PAGE, PAGE_CEILING } from "./limits.js";
+import { instrument, recordRetry } from "./metrics.js";
 
 /**
  * A transport failure, before the facade gives it a class.
@@ -95,7 +96,13 @@ export const getJson = <A, I>(
 	headers: Readonly<Record<string, string>> = {},
 ): Effect.Effect<A, HttpFailure, HttpClient.HttpClient> =>
 	Effect.gen(function* () {
-		const client = yield* HttpClient.HttpClient;
+		// Every request the engine sends is one `getJson`: the HTTP instruments count each attempt here. The feed hosts
+		// are third parties: `b3` and `traceparent` would hand them this process's trace and span ids, so none are sent.
+		const client = instrument(
+			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+			),
+		);
 
 		const response = yield* client
 			.get(url, { headers })
@@ -142,13 +149,17 @@ const rateLimitBackoff: Schedule.Schedule<HttpFailure, HttpFailure> = Schedule.e
  * caller's quota.
  */
 export const retryOnRateLimit = <A, R>(effect: Effect.Effect<A, HttpFailure, R>): Effect.Effect<A, HttpFailure, R> =>
-	effect.pipe(
-		Effect.retry({
-			schedule: rateLimitBackoff,
-			times: 3,
-			while: (failure: HttpFailure) => failure._kind === "rateLimit",
-		}),
-	);
+	Effect.suspend(() => {
+		// Each run after the first is a retry; `getJson` sends only GETs.
+		let runs = 0;
+		return Effect.suspend(() => (runs++ === 0 ? effect : Effect.andThen(recordRetry("GET"), effect))).pipe(
+			Effect.retry({
+				schedule: rateLimitBackoff,
+				times: 3,
+				while: (failure: HttpFailure) => failure._kind === "rateLimit",
+			}),
+		);
+	});
 
 /**
  * Options accepted by a paginated listing.

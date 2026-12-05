@@ -197,7 +197,7 @@ export class TsconfigLoader {
 	 * untranslated. No `extends` resolution — {@link TsconfigLoader.resolve}
 	 * drives that.
 	 */
-	static readonly load = Effect.fn("TsconfigLoader.load")(function* (configPath: string) {
+	static readonly load = Effect.fn("effected.tsconfig_json.TsconfigLoader.load")(function* (configPath: string) {
 		const path = yield* Path.Path;
 		return yield* loadAbs(normalizeSlashes(path.resolve(configPath)));
 	});
@@ -214,7 +214,7 @@ export class TsconfigLoader {
 	 * carrying that file's path), `TsconfigExtendsError` (a broken chain), or
 	 * a `PlatformError` from IO — never a defect.
 	 */
-	static readonly resolve = Effect.fn("TsconfigLoader.resolve")(function* (configPath: string) {
+	static readonly resolve = Effect.fn("effected.tsconfig_json.TsconfigLoader.resolve")(function* (configPath: string) {
 		const path = yield* Path.Path;
 		const topAbs = normalizeSlashes(path.resolve(configPath));
 		const layers = yield* collect(topAbs, []);
@@ -237,7 +237,9 @@ export class TsconfigLoader {
 	 * {@link TsconfigLoader.resolve} for the common "just give me the
 	 * effective options" query. Same pipeline, same typed failures.
 	 */
-	static readonly compilerOptions = Effect.fn("TsconfigLoader.compilerOptions")(function* (configPath: string) {
+	static readonly compilerOptions = Effect.fn("effected.tsconfig_json.TsconfigLoader.compilerOptions")(function* (
+		configPath: string,
+	) {
 		const resolved = yield* TsconfigLoader.resolve(configPath);
 		return resolved.compilerOptions satisfies CompilerOptions.Type;
 	});

@@ -1,3 +1,4 @@
+// @module-tag parity
 // The fixes of several rules applied together, held to markdownlint's own
 // applyFixes over the upstream fixture corpus (as written, CRLF and bare CR):
 // all the ported rules at once, and pairs whose fixes meet on one line.

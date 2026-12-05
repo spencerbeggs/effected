@@ -1,3 +1,4 @@
+// @module-tag e2e
 // The built bin over real stdio and a real package: a copy of `packages/jsonc`, under this package's `dist` because its
 // `catalog:` and `workspace:` specifiers need the real workspace above it. tsdown and API Extractor run in the server's
 // process, so what they print must not reach the wire. The root `globalSetup` rebuilds `dist/prod` before every run.

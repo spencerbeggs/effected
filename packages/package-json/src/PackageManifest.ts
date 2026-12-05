@@ -93,7 +93,7 @@ export class PackageManifest extends Schema.Class<PackageManifest>("PackageManif
 	 * @returns an Effect resolving to the decoded `PackageManifest`, failing with
 	 * {@link PackageDecodeError} when a present field does not satisfy its codec
 	 */
-	static readonly decode = Effect.fn("PackageManifest.decode")(function* (input: unknown) {
+	static readonly decode = Effect.fn("effected.package_json.PackageManifest.decode")(function* (input: unknown) {
 		return yield* Schema.decodeUnknownEffect(PackageManifest.schema)(input).pipe(
 			Effect.catchTag("SchemaError", (cause) => new PackageDecodeError({ cause })),
 		);

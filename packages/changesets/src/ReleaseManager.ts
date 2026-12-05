@@ -18,7 +18,10 @@ export interface ReleaseManagerDetectOptions {
 	readonly platform?: string;
 }
 
-const detect = Effect.fn("ReleaseManager.detect")(function* (root: string, options?: ReleaseManagerDetectOptions) {
+const detect = Effect.fn("effected.changesets.ReleaseManager.detect")(function* (
+	root: string,
+	options?: ReleaseManagerDetectOptions,
+) {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	const settings = yield* PnpmSettings.load({

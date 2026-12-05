@@ -38,6 +38,7 @@ import {
 	Predicate,
 	Schema,
 } from "effect";
+import { observeBuild } from "../internal/metrics.js";
 import type { BuildLockHolder, BuildLockOptions, BuildLockTimeoutError } from "./BuildLock.js";
 import { acquireBuildLock, buildLockPath } from "./BuildLock.js";
 import { BuildRunResult } from "./BuildRunResult.js";
@@ -224,7 +225,7 @@ export class BuildRun {
 		| BuildLockTimeoutError
 		| PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
-	> = Effect.fn("BuildRun.run")(function* (input: BuildRunInput, deps: BuildRunDeps) {
+	> = Effect.fn("effected.engine.BuildRun.run")(function* (input: BuildRunInput, deps: BuildRunDeps) {
 		const pathService = yield* Path.Path;
 		const cwd = pathService.resolve(deps.cwd);
 		// A front end's drawing must never end a build.
@@ -312,5 +313,5 @@ export class BuildRun {
 			wallMs,
 			...(Option.isSome(previous) ? { previous: previous.value } : {}),
 		});
-	});
+	}, observeBuild);
 }

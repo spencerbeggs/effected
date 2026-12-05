@@ -568,7 +568,7 @@ export class Mdast {
 	 * @returns An `Effect` that succeeds with the decoded {@link Root}, or
 	 *   fails with {@link MdastDecodeError}.
 	 */
-	static readonly fromMdast = Effect.fn("Mdast.fromMdast")((input: unknown) =>
+	static readonly fromMdast = Effect.fn("effected.markdown.Mdast.fromMdast")((input: unknown) =>
 		Effect.fromResult(Mdast.fromMdastResult(input)),
 	);
 

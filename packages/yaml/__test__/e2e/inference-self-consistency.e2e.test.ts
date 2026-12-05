@@ -1,3 +1,4 @@
+// @module-tag e2e
 // The #345 dogfood pin: strict-mode config inference over our OWN
 // stringifier's emitted output must resolve without conflict — unanimous
 // evidence out of our own emit, or the stringifier is inconsistent with

@@ -182,7 +182,7 @@ export class ConfigDependencySpec extends Schema.Class<ConfigDependencySpec>("Co
 	 * @returns the parsed {@link ConfigDependencySpec}. Fails with
 	 * {@link InvalidConfigDependencySpecError} when `input` is not a valid spec.
 	 */
-	static readonly parse = Effect.fn("ConfigDependencySpec.parse")((input: string) =>
+	static readonly parse = Effect.fn("effected.workspaces.ConfigDependencySpec.parse")((input: string) =>
 		Effect.fromResult(ConfigDependencySpec.parseResult(input)),
 	);
 

@@ -1,59 +1,352 @@
 ---
 type: Convention
 title: Observability standards
-description: Named spans by default, structured logging at operation boundaries, and the division of responsibility between libraries (instrument) and applications (configure telemetry backends).
+description: Kit libraries emit spans, metrics and debug logs through Effect core's primitives under the effected.<segment> prefix and never export; the application owns the tracer, exporter, sampling and trace level, and a scanner and two root tests enforce the rules.
 status: stable
 stale_after: "2027-03-13T00:00:00Z"
 tags:
   - architecture
+  - observability
 sources:
   - id: effect-effect
     resource: ../../.repos/effect/packages/effect/src/Effect.ts
-  - id: semver-src
-    resource: ../../packages/semver/src/SemVer.ts
+  - id: effect-tracer
+    resource: ../../.repos/effect/packages/effect/src/Tracer.ts
+  - id: effect-metric
+    resource: ../../.repos/effect/packages/effect/src/Metric.ts
+  - id: effect-http-client
+    resource: ../../.repos/effect/packages/effect/src/http/HttpClient.ts
+  - id: span-index
+    resource: ../../lib/scripts/span-index.ts
+  - id: span-index-test
+    resource: ../../__test__/span-index.test.ts
+  - id: telemetry-imports
+    resource: ../../__test__/telemetry-imports.test.ts
+  - id: library-log-levels
+    resource: ../../__test__/library-log-levels.test.ts
+  - id: github-metrics
+    resource: ../../packages/github/src/internal/metrics.ts
+  - id: span-capture
+    resource: ../../packages/testing/src/SpanCapture.ts
+  - id: owner-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-23T22:03:44Z
+  at: 2026-12-04T23:10:15Z
 x-okfit-integrity:
   generated:
-    body: 795723f199c623e6
+    body: 17bf6afb5f9f8de6
 ---
 
 # Observability standards
 
-- Business and library operations are defined with
-  `Effect.fn("operationName")(function* () { ... })` — named spans, stack
-  frames, and tracing structure by default.[^effect-effect] Anonymous
-  `Effect.gen` everywhere loses tracing structure. `@effected/semver`'s
-  `SemVer.parse`, `Range.parse` and `Range.intersect` are all named this
-  way.[^semver-src] Use meaningful operation names (`loadUser`,
-  `parseRange`), never `helper`, `run` or `process`.
-- `Effect.withSpan` for nested sub-operations inside a larger operation;
-  `Effect.annotateCurrentSpan({ domainId })` for stable identifiers — no
-  large payloads or secrets in an annotation.[^effect-effect]
-- Log with `Effect.log` / `logInfo` / `logDebug` / `logWarning` /
-  `logError` at operation boundaries with structured values, not
-  interpolated strings, and not inside every helper.
-- `Effect.fnUntraced` only with a measured overhead justification — it is
-  rare and low-level, not a default performance optimization.
+A kit library instruments; an application decides whether any of it is
+collected. Libraries call Effect core's primitives directly: there is no
+shared telemetry runtime package and no wrapper around `Effect.fn` or
+`Effect.withSpan`.[^owner-ruling]
 
-## Division of responsibility
+## Responsibility
 
-Libraries in this repo instrument with `Effect.fn` / `withSpan` / log /
-metrics and stay telemetry-agnostic; applications compose
-`@effect/opentelemetry` layers (`NodeSdk.layer` and similar) once at the
-top level. `@effected` libraries never construct or configure OTel SDK
-objects themselves — doing so would bind every consumer to one telemetry
-backend regardless of what the application actually wants.
+| Concern | Library | Application |
+| :-- | :-- | :-- |
+| Spans | Public fallible boundaries, IO boundaries, phases of IO-bearing operations | Root span, business operations |
+| Attributes | Low-cardinality facts about the operation | Resource attributes: service name, version, environment |
+| Metrics | The families below | Business and SLO metrics |
+| Logs | Debug and trace, plus actionable warnings | Level, format, destination |
+| Export | Never | Tracer layer, exporter, sampling, trace level |
 
-Metrics belong at meaningful boundaries — requests, jobs, retries,
-external calls — not per-helper; a metric on every internal function call
-adds noise without adding a decision point anyone can act on.
+The exporter enters at the carrier that starts the process. Binding a
+library to one telemetry backend would bind every consumer to it, whatever
+the application wants. `kit` and `app` start no process and take no
+exporter. The carriers take the application's layer:
 
-[^effect-effect]: `.repos/effect/packages/effect/src/Effect.ts` —
-    `fn`/`fnUntraced` (named-span constructors), `withSpan` and
-    `annotateCurrentSpan`.
-[^semver-src]: `packages/semver/src/SemVer.ts:228` —
-    `Effect.fn("SemVer.parse")`; the same pattern recurs in
-    `packages/semver/src/Range.ts` and
-    `packages/semver/src/Comparator.ts`.
+- `cli-kit`: `CliRuntime.main`'s `telemetry` option, built over the
+  platform and released after the failure report; `CliEnv`'s
+  `trace: { level?, envVar? }` sets `Tracer.MinimumTraceLevel` for the
+  program.
+- `mcp-kit`: `McpTelemetry.make({ layer, flush })` returns `{ layer,
+  beforeExit }`, one build shared by the server's layer and
+  `McpGuardedServer.beforeExit`, which the crash guard runs (bounded by 2
+  seconds) before it exits. See the
+  [stdout gotcha](../gotchas/mcp-telemetry-stdout.md) for why the helper
+  exists.
+- `github-actions`: `Action.run`'s `layer` option. `Action.run` holds that
+  layer's scope itself and closes it after the failure report, with the
+  run's real exit; a release that fails prints one `::warning::` and leaves
+  the exit code unchanged.
+
+When the application's layer fails to release, no carrier changes the exit
+code: `cli-kit` and `mcp-kit` log the failure at `Debug` on stderr, and the
+action prints one `::warning::`.
+
+## Dependency rule
+
+- Allowed in a library's `src/`: `Effect.fn`, `Effect.withSpan`,
+  `Effect.annotateCurrentSpan`, `Effect.annotateLogs`, `Effect.logDebug`,
+  `Effect.logTrace`, `Metric.*`, and the types of
+  `Tracer`.[^effect-effect][^effect-metric]
+- Forbidden in every package's `src/`: any import of `effect/observability`,
+  `@effect/opentelemetry` or `@opentelemetry/*`. The carriers obey it too:
+  they take the application's layer rather than import an exporter.
+- Installing a tracer or its level, or overriding sampling
+  (`Layer.setTracer`, `withTracer(`, any provide of `Tracer.Tracer` or
+  `Tracer.MinimumTraceLevel` in any form, a `sampled:` span option) is
+  allowed only in the carriers (`cli-kit`, `mcp-kit`, `github-actions`)
+  and the private test kit.[^telemetry-imports]
+- Both rules are a source scan over `packages/*/src`, not a `package.json`
+  check: `effect/observability` is a subpath of `effect`, so no manifest
+  shows it.
+- Tests assert on spans through `SpanCapture.run` from `@effected/testing`,
+  which runs an effect under a capturing tracer and returns its exit with
+  every span that ended.[^span-capture]
+
+## Span names
+
+- Shape: `effected.<segment>.<Module>.<operation>`, four dot-separated
+  parts, for example `effected.workspaces.WorkspaceDiscovery.listPackages`.
+- `<segment>` is the package directory name with every hyphen replaced by
+  an underscore: `effected.cli_kit.`, `effected.github_actions.`. The same
+  segment prefixes attribute keys and metric names, so one spelling is
+  valid in all three.[^span-index]
+- `<Module>` and `<operation>` are the code identifiers, verbatim. For an
+  internal function the module is the owning module or file
+  (`effected.workspaces.sourceWalk.walkSources`).
+- Stutter is accepted where the module shares the package's name:
+  `effected.yaml.Yaml.parse`.
+- A phase or detail span is a span of its own, named for the function that
+  does that phase, not a fifth segment appended to its parent's name:
+  `effected.engine.Runner.syncFile` and `effected.engine.Runner.syncCatalog`
+  run under `effected.engine.Runner.run`.
+- Names are static string literals, unique across the kit. Variable parts
+  go in attributes.
+- The `effected` tool's own spans carry their package segment like every
+  other: a `cli` span is `effected.cli.SchemaValidate.runValidate`.
+- Use meaningful operation names (`listPackages`, `getPackage`), never
+  `helper`, `run` or `process` on their own.
+- The prefix marks the kit boundary. Application code built on the kit
+  names its spans `Module.operation`, without it.
+
+## Span levels
+
+- A public boundary span takes the default level, `Info`, which is core's
+  `CurrentTraceLevel` default.[^effect-tracer] A public member stays at
+  `Info` even when it is always called nested, so a direct caller's span is
+  never hidden.[^owner-ruling]
+- A phase or other detail span declares `level: "Debug"`. Both
+  `Effect.fn(name, options)` and `Effect.withSpan(name, options)` accept it
+  through their span options.[^effect-effect][^effect-tracer] Seven do
+  today, among them `effected.jwt.JwksResolver.fetch` and
+  `effected.github.ChangelogInfo.batch`; the span index lists every level.
+- Verbosity is core's `Tracer.MinimumTraceLevel`. It defaults to `All`, so
+  every span is on by default; an application raises the threshold to
+  quieten the kit. A span below the threshold is still created, and its
+  sampling decision is forced to false.[^effect-tracer] The kit owns no
+  verbosity setting of its own.
+
+## Granularity
+
+Gets a span:
+
+- Every public fallible Effect boundary. Coverage is uniform: if one method
+  of a service is traced, all are.
+- Every IO boundary: file read or write, network call, subprocess, cache
+  fall-through.
+- Each phase of an IO-bearing operation that can hold a meaningful share of
+  its time, at `Debug`.
+- Loading plugins: one span around the whole set
+  (`effected.bundler.plugins.loadPlugins`), at the default level because
+  `loadPlugins` is public, with no span per plugin.
+
+Never gets a span:
+
+- A sync `Result` twin, or anything inside a sync engine (see the
+  [sync-primitive policy](sync-primitive-policy.md)).
+- Per-item work in a loop.
+- A pure helper.
+
+One top-level kit call produces no more than about 20 spans, however large
+its input. A hot path called thousands of times gets one span around the
+batch and a histogram for the per-call figure.
+
+Every kit package that sends through Effect's `HttpClient` (`github`,
+`github-actions`, `jwt`, `npm`, `runtimes`, `s3`) also emits core's own
+HTTP client span for each attempt, named by `HttpClient.SpanNameGenerator`
+(the method, then the URL template when one is known). Those spans are
+core's, not the kit's: they sit outside the 20-span budget and the
+`effected.` naming, and the application turns them off with core's
+`HttpClient.TracerDisabledWhen`.[^effect-http-client][^owner-ruling]
+
+None of those packages sends trace context. Each turns core's
+`HttpClient.TracerPropagationEnabled` off on every request it sends, so no
+`traceparent` or `b3` header carries the process's trace and span ids to a
+third-party host. The client span is still recorded
+locally.[^effect-http-client]
+
+Define a traced operation with `Effect.fn("effected.<segment>.<Module>.<operation>")(function* () { ... })`
+rather than a function returning an anonymous `Effect.gen`, which loses
+the tracing structure. Where a boundary wants stack frames and no span
+(a pure helper or per-item step), call bare `Effect.fn(body)`, which
+captures a stack-frame boundary without creating a span.[^effect-effect]
+Use `Effect.fnUntraced` only with a measured overhead justification: it is
+rare and low-level, not a default performance optimization.
+
+## Attributes
+
+- Kit keys are `effected.<segment>.<key>` in snake_case, for example
+  `effected.github.issue_number`. The same keys annotate logs.
+- Each package declares its keys once, in an `Attr` registry in its own
+  `src/internal/telemetry.ts`. Call sites reference `Attr.<member>`, so a
+  typo is a compile error. No registry is shared across packages, and a
+  package with no attribute site needs none.[^span-index]
+- Where an OpenTelemetry semantic convention covers the fact, use its name
+  unprefixed. The scanner accepts only the keys on its allowlist
+  (`SEMCONV`): `http.request.method`, `http.response.status_code`,
+  `server.address`, `url.template`, `file.path`, `file.size`,
+  `error.type` and `process.exit.code`.
+- A pre-existing wire field that cannot move takes a documented exemption:
+  a `// span-index-allow: <reason>` line comment directly above the site.
+  The reason is mandatory and the span index lists every exempt site. It is
+  for caller-supplied or package-internal control keys only: today
+  `cli-kit`'s NDJSON `component` field, `kit`'s `stream`, `store`'s
+  migration keys shared with effect/sql's `Migrator`, and
+  `github-actions`' `ActionLogger.annotated`.
+- No `effected.package.version` attribute: the span name already carries
+  the package.
+- On failure, `error.type` is the tagged error's tag.
+
+## Metrics
+
+| Family | Instruments | Packages |
+| :-- | :-- | :-- |
+| Outbound HTTP | `http.requests` counter, `http.duration` histogram, `http.retries` counter where the client retries | `github`, `npm`, `s3`, `runtimes`, `jwt`; retries in `github` and `runtimes` |
+| Caches | `cache.lookups` counter, tagged `hit` | `store`, `images` |
+| Subprocesses | `spawn.count` counter, `spawn.duration` histogram | `commands`, `git`, `github-actions` |
+| Filesystem traversal | `walk.entries` histogram per top-level walk | `walker` |
+| Builds | `build.duration` histogram, `build.issues` counter by severity | `engine` |
+| Verification | `verify.outcomes` counter | `webhooks`, `jwt` |
+
+- Declare every instrument once, as a module-level constant in the
+  package's `src/internal/metrics.ts`, named
+  `effected.<segment>.<measure>` in lowercase snake_case segments and
+  unique across the kit. The scanner rejects one declared anywhere else and
+  indexes each with its kind, unit and description.[^span-index]
+- Effect's `Metric` has no unit option. Put the UCUM unit in the
+  constructor's static `attributes` as `unit` (`s`, `{request}`), where
+  core's OTLP exporter reads it, and never in the name.[^github-metrics]
+- Tag keys are plain snake_case (`status_class`, `exit_class`, `hit`,
+  `outcome`, `severity`) or a semantic-convention key
+  (`http.request.method`), never namespaced: the instrument name already
+  carries the package. Each instrument takes a fixed key set and every
+  value comes from a closed set, about 100 combinations at most:
+  - `http.request.method`: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`,
+    `DELETE`, `OPTIONS`, else `_OTHER`;
+  - `status_class`: `2xx`, `3xx`, `4xx`, `5xx`, `error` (no complete
+    response, or a status outside 200 to 599) and `cancelled` (the attempt
+    was interrupted, a timeout included);
+  - `exit_class`: `zero`, `nonzero`, `signal`, `cancelled`.
+- `http.duration` does not mean the same in every package. In `npm`, `s3`,
+  `runtimes` and `jwt` it runs from sending an attempt until its response
+  headers arrive, so a cancel while the caller reads the body is already
+  counted by status class. In `github` the body is read inside the counted
+  region, so the duration includes it and a cancel mid-body is
+  `cancelled`. The failure rule differs too: `github` counts a failure by
+  its status only for a status error, and the other four count any failure
+  that carries a response by that response's status. See
+  [the github transport decision](../decisions/github-httpclient-transport.md).
+- Never tag a URL, route, path, key, owner, token or status code number.
+- Histograms declare explicit boundaries. Record through an exit handler,
+  or a plain update that cannot fail, so recording cannot fail, delay an
+  interrupt or change the operation's types. The two cache sites record
+  inline.[^effect-metric]
+- Not instrumented, by choice: `oidc`, `shell`, `glob`, `bundler`,
+  `runtimes`' cache, `github-actions`' direct HTTP (the cache and artifact
+  backends, tool downloads and the OIDC token request, which emit only
+  core's HTTP client span), and cache entry gauges. Format parsers carry no metric
+  family.[^owner-ruling] Some subprocess paths are uncounted too: see
+  [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md).
+- A metric belongs at a boundary someone can act on, never on every
+  internal call.
+
+## Logs
+
+- Library code logs at debug or trace, with structured values rather than
+  interpolated strings. A warning is allowed for misuse the caller can fix,
+  or for a degradation an operator can act on while the operation carries
+  on (a cache that falls back to no cache, a bundled snapshot used in place
+  of a fetch).[^owner-ruling]
+- Errors go through the typed error channel, not a log.
+- Log annotation keys are the span attribute keys, from the same registry.
+- The tool packages, the plugin and the carriers are applications for this
+  rule and may log at any level: `cli`, `engine`, `mcp`, `plugin`,
+  `cli-kit`, `mcp-kit` and `github-actions`. Any other exception is one
+  file in the test's `ALLOWED` list with its reason: today `lsp`'s
+  `LspStdio.ts` (the language server's own launch-failure report) and
+  `kit`'s `StdoutDivert.ts` (re-emits diverted output at the
+  caller's level).[^library-log-levels]
+
+## Data safety
+
+- Never record document text, file contents, environment values, config
+  values, tokens or headers.
+- Record a path as the caller gave it. Never resolve a path to absolute
+  for telemetry: a library does not know the project root, so it cannot
+  relativize.
+- Strip userinfo, query strings and fragments from URLs. Prefer
+  `url.template`.
+- Error attributes carry the tag and a fixed message.
+
+## Enforcement
+
+- `pnpm spans:generate` runs the scanner in `lib/scripts/span-index.ts`
+  and writes one index file per package under
+  `plugin/skills/effected-packages/references/spans/<pkg>.md`: span names
+  and levels, attribute keys with their registry members, exempt sites and
+  metric instruments. It is the reference for dashboards and alerts; never
+  hand-edit it.[^span-index]
+- `pnpm spans:check` exits 1 on any naming, attribute or metric violation,
+  or when a regeneration differs from the committed index. The root
+  `__test__/span-index.test.ts` runs the same check over the
+  repository.[^span-index-test]
+- `__test__/telemetry-imports.test.ts` enforces the dependency rule and
+  `__test__/library-log-levels.test.ts` the log levels, both over tracked
+  `packages/*/src` files.[^telemetry-imports][^library-log-levels]
+- The scanner is a hand-written lexer and has blind spots it does not
+  report (attributes on `Layer.withSpan` or `Stream.withSpan`,
+  `span.attribute(...)`, an aliased `Effect` or `Metric`); review covers
+  them.
+
+## Stability
+
+Span names, attribute keys and metric names are public surface. Before
+1.0, renaming or removing one is a minor bump with an upgrade-ledger entry
+(see the [ledger entry model](../models/renovate-ledger-entry.md)). Adding
+one is a minor. A refactor with identical telemetry output is a patch.
+
+[^effect-effect]: `.repos/effect/packages/effect/src/Effect.ts` — `fn`
+    (named and bare forms, span options), `fnUntraced`, `withSpan`,
+    `annotateCurrentSpan`, `annotateLogs`, `logDebug` and `logTrace`.
+[^effect-tracer]: `.repos/effect/packages/effect/src/Tracer.ts` —
+    `SpanOptionsNoTrace.level`, `CurrentTraceLevel` (default `Info`) and
+    `MinimumTraceLevel` (default `All`, forces sampling false below it).
+[^effect-metric]: `.repos/effect/packages/effect/src/Metric.ts` — the
+    counter, gauge and histogram constructors.
+[^effect-http-client]: `.repos/effect/packages/effect/src/http/HttpClient.ts`
+    — the client span, `SpanNameGenerator`, `TracerDisabledWhen` and
+    `TracerPropagationEnabled`.
+[^span-index]: `lib/scripts/span-index.ts` — the scanner: the naming rule,
+    `telemetrySegment`, the `Attr` registry and `SEMCONV` checks, the
+    `span-index-allow` exemption, the metrics rules and the index renderer.
+[^span-index-test]: `__test__/span-index.test.ts`
+[^telemetry-imports]: `__test__/telemetry-imports.test.ts`
+[^library-log-levels]: `__test__/library-log-levels.test.ts` —
+    `APPLICATION_PACKAGES` and `ALLOWED`.
+[^github-metrics]: `packages/github/src/internal/metrics.ts` — the HTTP
+    instruments, the `unit` attribute and the closed tag values.
+[^span-capture]: `packages/testing/src/SpanCapture.ts`
+[^owner-ruling]: conversation with the repository owner, 2026-12-04 —
+    the approved kit telemetry design, its follow-up ruling dropping the
+    parser metrics family, and the branch's rulings on hyphenated segments,
+    nested public spans at `Info`, operator-actionable warnings and core's
+    HTTP client span.

@@ -123,6 +123,7 @@ test code that uses it.
 | :-- | :-- |
 | `references/<package>.md`, one per row above | About to import from a package, design against its services, or test code that uses it |
 | `references/constructs/<package>.md`, one per package | Searching by intent for a construct: the generated index, one row per export |
+| `references/spans/<package>.md`, one per package | Building a dashboard or alert on kit spans or metrics, or checking a span name, level or attribute key: the generated span index |
 | [package-table.md](references/using-the-kit/package-table.md) | Choosing between packages by what each contains and when to reach for it, with every tier note |
 | [facts.md](references/using-the-kit/facts.md) | Choosing dependencies, wiring platform layers, a subpath entrypoint, optional peers, or a package's shipped test layers |
 | [running-commands.md](references/commands/running-commands.md) | Running a subprocess, capturing output and exit code, finding a CLI tool, the project's launcher, or redacting a secret |

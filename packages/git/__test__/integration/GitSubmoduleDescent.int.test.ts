@@ -1,3 +1,4 @@
+// @module-tag int
 // What a superproject member runs inside a submodule, against a REAL git. The
 // submodule's own config defines a `core.fsmonitor`, a clean filter its
 // `.gitattributes` assigns to `f`, and a `post-index-change` hook, each

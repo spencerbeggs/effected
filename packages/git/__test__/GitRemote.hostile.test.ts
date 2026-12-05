@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How GitRemote.parse grows on hostile input. `GitRemote.test.ts` holds that each shape returns.
 
 import { describe, it } from "@effect/vitest";

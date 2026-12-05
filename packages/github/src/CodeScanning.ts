@@ -1,6 +1,7 @@
 import { Context, Effect, Layer } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import type * as Rest from "./Rest.js";
@@ -136,9 +137,9 @@ void _everySetupKeyIsListed;
  * would make a scoped `Repo.provide` silently do nothing.
  */
 const make = (client: GitHubClient["Service"]): CodeScanningShape => {
-	const configure = Effect.fn("CodeScanning.configure")(function* (setup: CodeScanningSetup) {
+	const configure = Effect.fn("effected.github.CodeScanning.configure")(function* (setup: CodeScanningSetup) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		// Only the keys the caller set are sent. Copying the whole object would
 		// send `undefined` for every key they omitted, which clears settings
@@ -159,9 +160,9 @@ const make = (client: GitHubClient["Service"]): CodeScanningShape => {
 		} as Rest.Params<"PATCH /repos/{owner}/{repo}/code-scanning/default-setup">);
 	});
 
-	const languages = Effect.fn("CodeScanning.languages")(function* () {
+	const languages = Effect.fn("effected.github.CodeScanning.languages")(function* () {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		const detected = yield* client.request("GET /repos/{owner}/{repo}/languages", { owner, repo });
 		return Object.keys(detected);

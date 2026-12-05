@@ -118,7 +118,7 @@ const failOnVerdict = (result: SchemaRunResult) => {
  * them. The report is emitted first and the failure follows, so a run that
  * fails has still said why.
  */
-export const execute = Effect.fn("effected.schema.execute")(function* (
+export const execute = Effect.fn("effected.cli.SchemaExecute.execute")(function* (
 	mode: "build" | "check",
 	input: ExecuteInput,
 	deps: SchemaCommandDeps,

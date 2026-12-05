@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD056 `table-column-count`, held to markdownlint's own MD056 over the
 // upstream fixture corpus (LF and CRLF) and the table grid (see
 // `tableGrid`). A row's cells are counted from its raw line as micromark

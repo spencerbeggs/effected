@@ -29,10 +29,10 @@ sources:
     resource: ../../packages/commands/src/LocalExec.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T22:24:55Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 54780f1a88f81e5d
+    body: 871daf33211c401d
 ---
 
 # @effected/commands
@@ -662,9 +662,15 @@ and
 Named `Effect.fn` spans on every public fallible boundary, stable
 identifiers only in annotations — the executable name, argc, the resulting
 exit code, the tool name and resolved source — and never argv values and
-never captured output, since argv is where secrets appear. No metrics: a
-library should not decide cardinality for the consumer paying the bill. No
-logging inside the combinators.
+never captured output, since argv is where secrets appear. Keys are
+`effected.commands.*` from the `Attr` registry. Two metrics from
+`src/internal/metrics.ts`, `effected.commands.spawn.count` (tagged
+`exit_class`: `zero`, `nonzero`, `signal`, `cancelled`) and
+`effected.commands.spawn.duration`, record each process the collecting
+`Run` members wait on; `Run.stream`, `Run.detach` and a spawn that fails to
+start record nothing (see
+[uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
+No logging inside the combinators.
 
 ## Testing
 

@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { assert, layer } from "@effect/vitest";
-import { Duration, Effect, Redacted } from "effect";
+import { Duration, Effect, Layer, Redacted } from "effect";
 import { CryptoError, Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
 import { GitHubApp } from "../src/GitHubApp.js";
@@ -9,7 +9,7 @@ import { GitHubError } from "../src/GitHubError.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
-import { scriptedFetch } from "./fixtures.js";
+import { fetchClient, scriptedFetch } from "./fixtures.js";
 
 const { privateKey } = generateKeyPairSync("rsa", {
 	modulusLength: 2048,
@@ -45,8 +45,8 @@ const withAppClient = <A, E>(
 			Effect.flatMap(GitHubClient, (client) => use(client, script)),
 			GitHubApp.appClientLayer(
 				{ ...CREDENTIALS, ...(options.privateKey !== undefined ? { privateKey: options.privateKey } : {}) },
-				{ fetch: script.fetch, retry: options.retry ?? "off" },
-			),
+				{ retry: options.retry ?? "off" },
+			).pipe(Layer.provide(fetchClient(script.fetch))),
 		);
 	});
 
@@ -121,7 +121,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 			yield* TestClock.setTime(NOW_MILLIS);
 			yield* Effect.provide(
 				Effect.flatMap(GitHubClient, (client) => client.request("GET /app/hook/deliveries", {})),
-				GitHubApp.appClientLayer(CREDENTIALS, { fetch: script.fetch, retry: "off" }),
+				GitHubApp.appClientLayer(CREDENTIALS, { retry: "off" }).pipe(Layer.provide(fetchClient(script.fetch))),
 			);
 			assert.strictEqual(script.count(), 1, "only the request itself; nothing on release");
 		}),

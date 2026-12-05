@@ -274,6 +274,8 @@ sync.readFile("C:\\repo\\absent.json");
 
 Only the spelling is translated. Errors carry the caller's own spelling in `path` and the message, and fault handlers receive the arguments as given. The volume stays POSIX: drive letters are not case-folded, UNC paths are not modelled, and the `FileSystem` service is unaffected. Two edges follow from that: a drive-relative `C:foo` has no root to map and stays the relative volume path `C:foo`, and a UNC `\\server\share` becomes `//server/share`, a volume path under `/server`. A respelled error is rebuilt from its `code` and `syscall`, so any other field the original carried is dropped.
 
+`realPath` is the one member whose answer is a path, so it answers in win32 spelling (`C:\repo\link` resolves to `C:\repo\target`). It also follows node's win32 `realpath` in folding `.` and `..` lexically, in the path and in each link target: `C:\repo\link\..` is `C:\repo` wherever `link` points. The default POSIX port walks them as node's POSIX `realpath` does instead: `..` takes the parent of the path resolved so far, so `/repo/link/..` is the parent of the link's target and `/repo/missing/..` throws `ENOENT`.
+
 This is deliberately not a general escape hatch from the `FileSystem` service. Code that calls `node:fs` directly still does not see the volume; only code that accepts an injected port does. Where the call site can be changed, taking `FileSystem` from the environment remains the better answer, and it buys typed errors and the rest of the service's contract along the way.
 
 ## The promises port

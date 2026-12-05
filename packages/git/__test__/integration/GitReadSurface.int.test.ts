@@ -1,3 +1,4 @@
+// @module-tag int
 // okfit's round-4 asks against a REAL git, a real filesystem and local repositories, through
 // @effect/platform-node's NodeServices.layer: the platform resolved by `Git.layer` (no per-call provide under
 // untrusted mode), the missing `config.worktree`, index flags and ignored files, `gitDir`, cone-mode canonical

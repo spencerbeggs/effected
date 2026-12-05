@@ -1,3 +1,4 @@
+// @module-tag e2e
 // Ported from @savvy-web/github-action-builder __test__/integration/default-minify.int.test.ts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

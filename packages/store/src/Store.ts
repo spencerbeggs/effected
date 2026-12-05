@@ -16,6 +16,7 @@ import {
 	validateMigrations,
 } from "./internal/migrator.js";
 import { mapSetupError, walCheckpointOnClose, withOnConnect } from "./internal/sqlite.js";
+import { Attr } from "./internal/telemetry.js";
 
 /**
  * A single user-defined migration, applied in ascending `id` order.
@@ -440,14 +441,16 @@ const make = (
 			const foreign = adoptFrom;
 			const adopted = yield* adoptForeignLedger(sql, LEDGER_TABLE, META_TABLE, foreign, options.migrations).pipe(
 				Effect.mapError(materializeAdopt),
-				Effect.withSpan("Store.adoptMigratorLedger"),
+				Effect.withSpan("effected.store.Store.adoptMigratorLedger"),
 			);
 			if (adopted.length > 0) {
 				const last = adopted[adopted.length - 1];
 				yield* Effect.logDebug("Adopted migrator ledger").pipe(
-					Effect.annotateLogs("migrator_table", foreign),
-					Effect.annotateLogs("adopted_count", String(adopted.length)),
+					Effect.annotateLogs(Attr.migratorTable, foreign),
+					Effect.annotateLogs(Attr.adoptedCount, String(adopted.length)),
+					// span-index-allow: key shared with effect/sql's Migrator log record so a consumer moving over loses nothing
 					Effect.annotateLogs("latest_migration_id", String(last?.id)),
+					// span-index-allow: key shared with effect/sql's Migrator log record so a consumer moving over loses nothing
 					Effect.annotateLogs("latest_migration_name", String(last?.name)),
 				);
 			}
@@ -478,10 +481,10 @@ const make = (
 
 		const migrate = runPending(sql, LEDGER_TABLE, options.migrations, mirror, history).pipe(
 			Effect.mapError(materialize("migrate")),
-			Effect.withSpan("Store.migrate"),
+			Effect.withSpan("effected.store.Store.migrate"),
 		);
 
-		const rollback = Effect.fn("Store.rollback")(function* (toId: number) {
+		const rollback = Effect.fn("effected.store.Store.rollback")(function* (toId: number) {
 			if (!Number.isInteger(toId) || toId < 0) {
 				return yield* Effect.die(new Error(`Store.rollback: toId must be a non-negative integer, received ${toId}`));
 			}
@@ -494,7 +497,7 @@ const make = (
 		const status = statusOf(sql, LEDGER_TABLE, options.migrations).pipe(
 			Effect.mapError((failure) => new StoreError({ operation: "status", cause: failureCause(failure) })),
 			Effect.map((records) => records.map(toStatus)),
-			Effect.withSpan("Store.status"),
+			Effect.withSpan("effected.store.Store.status"),
 		);
 
 		return { client: sql, migrate, rollback, status } satisfies StoreShape;
@@ -526,7 +529,7 @@ const fromMigratorRecord = (
 	return migrations.sort(byId);
 };
 
-const migrateOnce = Effect.fn("Store.migrateOnce")(function* (options: StoreSqliteOptions) {
+const migrateOnce = Effect.fn("effected.store.Store.migrateOnce")(function* (options: StoreSqliteOptions) {
 	if (isEphemeralFilename(options.filename)) {
 		return yield* Effect.die(
 			new Error(

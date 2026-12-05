@@ -18,6 +18,7 @@ import { buildReleases, fetchGitHubReleases } from "./feeds.js";
 import { once } from "./once.js";
 import * as ReleaseIndex from "./releaseIndex.js";
 import { resolveWith } from "./resolve.js";
+import { Attr } from "./telemetry.js";
 import type { RawRelease } from "./types.js";
 
 /** Options accepted by the Bun and Deno resolvers. Neither has phases or LTS. */
@@ -43,7 +44,8 @@ export interface GitHubRuntimeSpec<Self, R extends { readonly version: SemVer }>
 	readonly runtime: "bun" | "deno";
 	readonly owner: string;
 	readonly repo: string;
-	readonly spanName: string;
+	/** The resolver's own `Effect.fn(name)`: each resolver is a distinct public operation, named by its own literal. */
+	readonly traceResolve: Effect.fn.Traced;
 	readonly defaults: ReadonlyArray<RawRelease>;
 	readonly make: (fields: { readonly version: SemVer; readonly date: DateTime.Utc }) => R;
 }
@@ -71,7 +73,7 @@ export const build = <Self, R extends { readonly version: SemVer }, E extends Fr
 		offline: Effect.Effect<ReadonlyArray<R>>,
 	) => Effect.Effect<void, E, RIn>,
 ): Layer.Layer<Self, never, RIn> => {
-	const { tag, runtime, owner, repo, spanName, defaults, make } = spec;
+	const { tag, runtime, owner, repo, traceResolve, defaults, make } = spec;
 
 	return Layer.effect(
 		tag,
@@ -91,10 +93,10 @@ export const build = <Self, R extends { readonly version: SemVer }, E extends Fr
 			const populate = yield* once(strategy(index, live, offline));
 
 			return {
-				resolve: Effect.fn(spanName)(function* (options?: GitHubRuntimeOptions) {
+				resolve: traceResolve(function* (options?: GitHubRuntimeOptions) {
 					yield* populate;
 					const range = options?.range ?? "*";
-					yield* Effect.annotateCurrentSpan({ runtime, range });
+					yield* Effect.annotateCurrentSpan({ [Attr.runtime]: runtime, [Attr.versionRange]: range });
 
 					return yield* resolveWith({
 						index,

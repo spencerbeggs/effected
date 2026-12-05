@@ -1,3 +1,4 @@
+// @module-tag e2e
 // The built bin over a real action: a copy of the bundler's `default-minify` fixture, whose `main` reads no input, so the
 // load check stays on. The copy gains the `package.json` and `effected.toml` a build needs. It sits under this package's
 // `dist`, the same place the package-build e2e uses, and the root `globalSetup` rebuilds `dist/prod` before every run.

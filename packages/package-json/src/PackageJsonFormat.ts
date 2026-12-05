@@ -254,7 +254,7 @@ export class PackageJsonFormat {
 	 * );
 	 * ```
 	 */
-	static readonly parseObject = Effect.fn("PackageJsonFormat.parseObject")((text: string) =>
+	static readonly parseObject = Effect.fn("effected.package_json.PackageJsonFormat.parseObject")((text: string) =>
 		Effect.fromResult(PackageJsonFormat.parseObjectResult(text)),
 	);
 
@@ -433,7 +433,7 @@ export class PackageJsonFormat {
 	 * @returns the edits to apply via `JsoncEdit.applyAll` — or use
 	 *   {@link PackageJsonFormat.modifyToString} for the applied text in one step
 	 */
-	static readonly modify = Effect.fn("PackageJsonFormat.modify")(
+	static readonly modify = Effect.fn("effected.package_json.PackageJsonFormat.modify")(
 		(source: string, path: JsoncPath, value: unknown, options?: PackageModifyOptions) =>
 			Effect.fromResult(PackageJsonFormat.modifyResult(source, path, value, options)),
 	);
@@ -494,7 +494,7 @@ export class PackageJsonFormat {
 	 * ); // only the packageManager value changes; every other byte survives
 	 * ```
 	 */
-	static readonly modifyToString = Effect.fn("PackageJsonFormat.modifyToString")(
+	static readonly modifyToString = Effect.fn("effected.package_json.PackageJsonFormat.modifyToString")(
 		(source: string, path: JsoncPath, value: unknown, options?: PackageModifyOptions) =>
 			Effect.fromResult(PackageJsonFormat.modifyToStringResult(source, path, value, options)),
 	);

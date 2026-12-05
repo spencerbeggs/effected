@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { WorkflowCommand } from "@effected/github-commands";
-import { Cause, Effect, Exit, Layer, LogLevel, Option, References, Result } from "effect";
+import { Cause, Effect, Exit, Layer, LogLevel, Option, References, Result, Scope } from "effect";
 import type { Digest, Mac, SecureRandom, Signature } from "effect/crypto";
 import type { HttpClient } from "effect/http";
 import { FetchHttpClient } from "effect/http";
@@ -117,6 +117,20 @@ export interface ActionRunOptions<R> {
 	 * @remarks
 	 * It may require anything {@link ActionRuntime.layer} provides — which is
 	 * what makes `{ layer: ActionCache.layer }` compile with no further wiring.
+	 *
+	 * This is also where an action injects telemetry: a layer that installs a
+	 * tracer, and an exporter whose finalizer flushes it, is the application's own
+	 * value and goes here. It is built before the program runs and released only
+	 * after the program's spans have ended and a failure has been reported (the
+	 * `::error::` line and the exit code), so the flush sees every span, and
+	 * always before the returned promise resolves. Its finalizers are handed
+	 * the run's exit. A failure to build it is reported like any action
+	 * failure. A finalizer that fails is reported as one `::warning::` and leaves
+	 * the exit code unchanged. A layer that adds
+	 * a `Logger` must merge with the existing loggers (`Logger.layer` with
+	 * `mergeWithExisting: true`) rather than replace them, or the workflow-command
+	 * rendering is lost. Set the trace level with core's `Tracer.MinimumTraceLevel`
+	 * in the same layer; `Action.run` leaves it alone.
 	 */
 	readonly layer?: Layer.Layer<R, never, ActionServices> | undefined;
 	/**
@@ -187,6 +201,18 @@ const describeError = (error: unknown): string => {
 		return `[${String(tagged._tag)}]${detail}`;
 	}
 	return error instanceof Error ? `[${error.name}]: ${error.message}` : `[unknown]: ${String(error)}`;
+};
+
+/**
+ * The warning text for a run layer whose release failed. Describing the cause runs the failure's own `toString` or
+ * `message`, which can throw; a throw falls back to a fixed text, so the warning can never fail the run.
+ */
+const releaseFailure = (cause: Cause.Cause<unknown>): string => {
+	try {
+		return `Releasing the run layer failed: ${describeCause(cause)}`;
+	} catch {
+		return "Releasing the run layer failed, and its cause could not be described";
+	}
 };
 
 /**
@@ -263,31 +289,56 @@ export class Action {
 					// the environment snapshot is taken once rather than twice.
 					Layer.mergeAll(ActionRuntime.layer, Layer.provide(extra, ActionRuntime.layer));
 
-		// Inside the provide, so the level read is the one the composed runtime —
-		// including a caller's `layer` — actually installed.
+		// Inside the provided context, so the level read is the one the composed
+		// runtime — including a caller's `layer` — actually installed.
 		const leveled = options.stepDebugLogLevel === false ? program : withStepDebugLogLevel(program);
 
-		const runnable = leveled.pipe(
-			Effect.provide(composed as Layer.Layer<ActionServices | R>),
-			Effect.exit,
-			Effect.flatMap((exit) =>
-				Exit.isSuccess(exit)
-					? Effect.void
-					: Effect.sync(() => {
-							// Written with the workflow-command renderer rather than through
-							// the `Logger`, because this runs after the program — and after
-							// whatever went wrong with it.
-							const detail = Cause.pretty(exit.cause);
-							if (detail.trim() !== "") {
-								console.log(WorkflowCommand.render("debug", {}, detail));
-							}
-							console.log(WorkflowCommand.render("error", {}, `Action failed: ${describeCause(exit.cause)}`));
-							process.exitCode = 1;
-						}),
-			),
+		// The layer's scope is held open by hand rather than closed by
+		// `Effect.provide`, because a caller's `layer` is where telemetry is
+		// injected and its finalizer is an exporter's flush. That flush must run
+		// after the program's spans have ended AND after the failure is reported
+		// (the `::error::` line and the exit code), so the report is written inside
+		// the scope and the scope closes last, handed the exit of the build and the
+		// program so a finalizer that branches on it still sees the failure. A
+		// finalizer that fails is reported as one `::warning::` and nothing more:
+		// it must not turn a successful action into a failed one.
+		const runnable = Effect.acquireUseRelease(
+			Scope.make(),
+			(scope) =>
+				Layer.buildWithScope(composed as Layer.Layer<ActionServices | R>, scope).pipe(
+					Effect.flatMap((context) => Effect.provideContext(leveled, context)),
+					Effect.exit,
+					Effect.flatMap((exit) =>
+						(Exit.isSuccess(exit)
+							? Effect.void
+							: Effect.sync(() => {
+									// Written with the workflow-command renderer rather than through
+									// the `Logger`, because this runs after the program — and after
+									// whatever went wrong with it.
+									const detail = Cause.pretty(exit.cause);
+									if (detail.trim() !== "") {
+										console.log(WorkflowCommand.render("debug", {}, detail));
+									}
+									console.log(WorkflowCommand.render("error", {}, `Action failed: ${describeCause(exit.cause)}`));
+									process.exitCode = 1;
+								})
+						).pipe(Effect.as(exit)),
+					),
+				),
+			(scope, ran) =>
+				Scope.close(scope, Exit.isSuccess(ran) ? ran.value : ran).pipe(
+					Effect.exit,
+					Effect.flatMap((closed) =>
+						Exit.isFailure(closed) && !Cause.hasInterruptsOnly(closed.cause)
+							? Effect.sync(() => {
+									console.log(WorkflowCommand.render("warning", {}, releaseFailure(closed.cause)));
+								})
+							: Effect.void,
+					),
+				),
 		);
 
-		return Effect.runPromise(runnable).catch(() => {
+		return Effect.runPromise(Effect.asVoid(runnable)).catch(() => {
 			// The last resort. If rendering the failure itself failed, the step must
 			// still fail: a green step for a crashed action is the worst outcome
 			// available here.

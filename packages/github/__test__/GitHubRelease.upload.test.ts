@@ -12,7 +12,7 @@ import { Repo } from "../src/Repo.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
-import { scriptedFetch } from "./fixtures.js";
+import { fetchClient, scriptedFetch } from "./fixtures.js";
 import { REPO } from "./harness.js";
 
 // The token's destination is the whole point of these tests, so every one of
@@ -39,10 +39,9 @@ const GHES_UPLOAD_URL = "https://ghe.example/api/uploads/repos/acme/widget/relea
 const clientLayer = (script: ScriptedFetch, options: Partial<GitHubClientOptions> = {}) =>
 	GitHubClient.layerFromToken({
 		token: Redacted.make("ghs_secret"),
-		fetch: script.fetch,
 		retry: RetryPolicy.none,
 		...options,
-	});
+	}).pipe(Layer.provide(fetchClient(script.fetch)));
 
 const upload = <E, R>(release: ReleaseInfo, client: Layer.Layer<GitHubClient, E, R>) =>
 	Effect.flatMap(GitHubRelease, (releases) =>
@@ -163,15 +162,14 @@ layer(CryptoLive, { buildPerTest: true })("GitHubRelease.uploadAsset under GitHu
 	const installationLayer = (script: ScriptedFetch, baseUrl?: string) =>
 		GitHubApp.clientLayer(
 			{ ...CREDENTIALS, installationId: 42 },
-			{ fetch: script.fetch, retry: RetryPolicy.none, ...(baseUrl === undefined ? {} : { baseUrl }) },
-		);
+			{ retry: RetryPolicy.none, ...(baseUrl === undefined ? {} : { baseUrl }) },
+		).pipe(Layer.provide(fetchClient(script.fetch)));
 
 	const appLayer = (script: ScriptedFetch, baseUrl?: string) =>
 		GitHubApp.appClientLayer(CREDENTIALS, {
-			fetch: script.fetch,
 			retry: RetryPolicy.none,
 			...(baseUrl === undefined ? {} : { baseUrl }),
-		});
+		}).pipe(Layer.provide(fetchClient(script.fetch)));
 
 	/** The recorded call that POSTed the asset; exactly one must exist. */
 	const uploadCall = (script: ScriptedFetch) => {

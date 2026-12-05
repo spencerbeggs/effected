@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * An exe-only package, built end to end through the real tsdown and `@tsdown/exe`: the config decoded from its own
  * `effected.toml`, and the compiled binary run. It skips, saying why, on a host the fixture does not declare, and when

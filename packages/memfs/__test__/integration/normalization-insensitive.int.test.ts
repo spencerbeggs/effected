@@ -1,3 +1,4 @@
+// @module-tag int
 // The oracle for the normalization-insensitive contract: the same suite the memory engine runs, against the real
 // filesystem through @effect/platform-node. It runs where the temp directory sits on a volume that treats NFC and
 // NFD spellings as one name (APFS does; ext4 and NTFS do not), and skips elsewhere, which is the honest outcome.

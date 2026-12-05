@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T19:41:32Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 5163b33c6e27db73
+    body: e4f713d59f15e202
 ---
 
 # @effected/engine
@@ -49,3 +49,15 @@ x-okfit-integrity:
 - `typescript` and `@types/node` are peers, `typescript` at the literal range [the carrier](plugin.md#boundaries) records, nightlies excluded, because this package depends on [the bundler](bundler.md) directly and is published: installed alone it would otherwise leave the bundler's two required peers unmet ([the rule](../conventions/typescript-stays-in-the-bundler.md)). It imports nothing from either.
 - New logic both front ends need goes here, never in a front end. The carrier [plugin](plugin.md) holds nothing but bin shims and one re-export.
 - Package-local rules live in the package's `CLAUDE.md`.
+
+## Observability
+
+Spans are `effected.engine.<Module>.<operation>`; `Runner.syncFile` and
+`Runner.syncCatalog` are `Debug` detail spans under `Runner.run`. Each
+`BuildRun.run` records one `effected.engine.build.duration` observation,
+tagged `outcome` (`ok`, `failed` for a failed verdict, a run that could not
+finish or a defect, `cancelled` for an interruption), and adds its final
+report's issues to `effected.engine.build.issues` by `severity` (`error`,
+`warning`, `suppressed`), from `src/internal/metrics.ts`. Action builds are
+not counted. The engine is a tool package, so it may log at any level; it
+picks no exporter.

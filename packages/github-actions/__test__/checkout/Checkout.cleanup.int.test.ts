@@ -1,3 +1,4 @@
+// @module-tag int
 // `"job"` checkout followed by `Checkout.cleanup`, over real git and a real
 // filesystem against local `file://` remotes. State is carried from the checkout
 // to the cleanup by an `ActionState` double that stores what was saved.
@@ -12,6 +13,7 @@ import { afterAll, afterEach, assert, beforeAll, describe, it } from "@effect/vi
 import { Git } from "@effected/git";
 import { GitHubClient, GitHubError } from "@effected/github";
 import { Deferred, Effect, Exit, Fiber, Layer, LogLevel, Logger, Option, Redacted, Schedule } from "effect";
+import { HttpClient } from "effect/http";
 import { ActionEnvironment } from "../../src/ActionEnvironment.js";
 import { ActionLogger } from "../../src/ActionLogger.js";
 import { ActionOutputs } from "../../src/ActionOutputs.js";
@@ -134,6 +136,11 @@ const layerFor = (w: Workspace, state?: Layer.Layer<ActionState>) =>
 			}),
 		ActionLogger.layerSilent,
 		// The client a checkout builds from its token: the object format lookup answers 404, and nothing reaches the network.
+		// The API client is stubbed below, so a request that reaches HTTP is a wiring bug.
+		Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make(() => Effect.die(new Error("checkout test: no HTTP"))),
+		),
 		Layer.succeed(CheckoutApiClient, () =>
 			Effect.succeed(
 				GitHubClient.makeTest({

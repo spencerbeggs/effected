@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD051 `link-fragments`, held to markdownlint's own MD051 over the upstream
 // fixture corpus (LF and CRLF), the link grid (see `linkGrid`), the fragment
 // grid (see `fragmentGrid`) and anchor shapes, and over inputs its settings

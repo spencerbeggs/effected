@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-31T18:50:20Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 96f6ee9fe2a3e6ac
+    body: 4ea98c6bf7526dc9
 ---
 
 # Sync-primitive policy
@@ -42,7 +42,7 @@ see [where the policy stops](#where-the-policy-stops).
 
 ```ts
 static parseResult(text: string): Result.Result<A, E> { /* the engine */ }
-static readonly parse = Effect.fn("X.parse")((text: string) =>
+static readonly parse = Effect.fn("effected.<segment>.X.parse")((text: string) =>
   Effect.fromResult(X.parseResult(text)),
 );
 ```
@@ -52,6 +52,10 @@ additive — the `Effect` signature is unchanged, so no consumer breaks. The
 span is preserved, so observability is not traded away. And the two forms
 cannot drift, because one is defined in terms of the other rather than
 re-deriving the engine.
+
+The sync `Result` twin carries no instrumentation of any kind — no span,
+metric or log; all of it lives on the `Effect` form (see the
+[observability standards](observability-standards.md)).
 
 The derivation direction is the load-bearing half. A package that ships both
 forms over two independent copies of the engine has satisfied the letter of

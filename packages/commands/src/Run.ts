@@ -2,6 +2,8 @@ import type { Duration } from "effect";
 import { Effect, Function as Fn, PlatformError, Redacted, Result, Schema, Stdio, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { OutputTooLarge, collectBounded, collectBoundedBytes } from "./internal/capture.js";
+import { observeExit, spawnStart } from "./internal/metrics.js";
+import { Attr } from "./internal/telemetry.js";
 import { REDACTED, Redaction } from "./Redaction.js";
 
 /**
@@ -289,6 +291,7 @@ const drain = <Out>(
 	Effect.scoped(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+			const start = yield* spawnStart;
 			const handle = yield* spawner.spawn(command);
 			const limit = options?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
 			const out = tee === undefined ? handle.stdout : Stream.tapSink(handle.stdout, tee.stdout());
@@ -298,7 +301,7 @@ const drain = <Out>(
 			// buffer fills — the child blocks writing to a full pipe while the
 			// reader that would drain it is still waiting on the other stream.
 			const [stdout, stderr, exitCode] = yield* Effect.all(
-				[collectStdout(out, limit), collectBounded(err, limit), handle.exitCode],
+				[collectStdout(out, limit), collectBounded(err, limit), observeExit(handle, start)],
 				{ concurrency: "unbounded" },
 			);
 			return { stdout, stderr, exitCode: Number(exitCode) };
@@ -366,11 +369,24 @@ const requireZero = (
 ): Effect.Effect<CommandOutput, CommandFailedError> =>
 	output.succeeded ? Effect.succeed(output) : Effect.fail(CommandFailedError.nonZero(command, output, options?.redact));
 
-/** Span attributes: what ran and how many arguments — never the arguments. */
-const annotate = (command: ChildProcess.Command): Effect.Effect<void> => {
-	const described = describeCommand(command);
-	return Effect.annotateCurrentSpan({ command: described.command, argc: described.args.length });
+/**
+ * The command a span records: the program name, or a fixed `(shell)` for a shell string, whose command is the whole
+ * script (arguments, and any secret in them, included).
+ */
+const spanCommand = (command: ChildProcess.Command): string => {
+	if (ChildProcess.isStandardCommand(command)) {
+		const shell = command.options.shell;
+		return shell !== undefined && shell !== false ? "(shell)" : command.command;
+	}
+	return `${spanCommand(command.left)} | ${spanCommand(command.right)}`;
 };
+
+/** Span attributes: what ran and how many arguments — never the arguments. */
+const annotate = (command: ChildProcess.Command): Effect.Effect<void> =>
+	Effect.annotateCurrentSpan({
+		[Attr.command]: spanCommand(command),
+		[Attr.argumentCount]: describeCommand(command).args.length,
+	});
 
 /**
  * Structured running of core `ChildProcess.Command` values.
@@ -446,7 +462,10 @@ export class Run {
 	 * against an unconfigured call therefore needs only the two arms above;
 	 * handling the full union there is defensive, not required.
 	 */
-	static readonly collect = Effect.fn("Run.collect")(function* (command: ChildProcess.Command, options?: RunOptions) {
+	static readonly collect = Effect.fn("effected.commands.Run.collect")(function* (
+		command: ChildProcess.Command,
+		options?: RunOptions,
+	) {
 		yield* annotate(command);
 		return yield* collectClassified(command, options, undefined);
 	});
@@ -462,7 +481,7 @@ export class Run {
 	 * (EPIPE when the host's own stdout is a closed pipe) is classified there
 	 * too, even though the child started and ran.
 	 */
-	static readonly collectTee = Effect.fn("Run.collectTee")(function* (
+	static readonly collectTee = Effect.fn("effected.commands.Run.collectTee")(function* (
 		command: ChildProcess.Command,
 		options?: RunOptions,
 	) {
@@ -494,7 +513,10 @@ export class Run {
 	 * it. A command whose stdout can carry a secret should not be read this
 	 * way.
 	 */
-	static readonly bytes = Effect.fn("Run.bytes")(function* (command: ChildProcess.Command, options?: RunOptions) {
+	static readonly bytes = Effect.fn("effected.commands.Run.bytes")(function* (
+		command: ChildProcess.Command,
+		options?: RunOptions,
+	) {
 		yield* annotate(command);
 		const drained = yield* classify(command, options, drain(command, options, undefined, collectBoundedBytes));
 		if (drained.exitCode !== 0) {
@@ -523,7 +545,10 @@ export class Run {
 	 * silently eat), use {@link Run.collect} and read its {@link CommandOutput}'s
 	 * untrimmed `stdout` instead.
 	 */
-	static readonly text = Effect.fn("Run.text")(function* (command: ChildProcess.Command, options?: RunOptions) {
+	static readonly text = Effect.fn("effected.commands.Run.text")(function* (
+		command: ChildProcess.Command,
+		options?: RunOptions,
+	) {
 		yield* annotate(command);
 		const output = yield* collectClassified(command, options, undefined);
 		const checked = yield* requireZero(command, output, options);
@@ -538,7 +563,10 @@ export class Run {
 	 * A non-zero exit is a typed failure here — {@link CommandFailedError} —
 	 * matching {@link Run.text} and {@link Run.json}.
 	 */
-	static readonly lines = Effect.fn("Run.lines")(function* (command: ChildProcess.Command, options?: RunOptions) {
+	static readonly lines = Effect.fn("effected.commands.Run.lines")(function* (
+		command: ChildProcess.Command,
+		options?: RunOptions,
+	) {
 		yield* annotate(command);
 		const output = yield* collectClassified(command, options, undefined);
 		const checked = yield* requireZero(command, output, options);
@@ -562,7 +590,7 @@ export class Run {
 	 * of noise around it and of a non-zero exit — use {@link Run.jsonLine}
 	 * instead.
 	 */
-	static readonly json = Effect.fn("Run.json")(function* <A, I>(
+	static readonly json = Effect.fn("effected.commands.Run.json")(function* <A, I>(
 		command: ChildProcess.Command,
 		schema: Schema.Codec<A, I>,
 		options?: RunOptions,
@@ -624,7 +652,7 @@ export class Run {
 	 * all (carrying the last non-empty line's parse error). A spawn failure or
 	 * an opted-in timeout still fails with {@link CommandFailedError}.
 	 */
-	static readonly jsonLine = Effect.fn("Run.jsonLine")(function* <A, I>(
+	static readonly jsonLine = Effect.fn("effected.commands.Run.jsonLine")(function* <A, I>(
 		command: ChildProcess.Command,
 		schema: Schema.Codec<A, I>,
 		options?: RunOptions,
@@ -688,7 +716,10 @@ export class Run {
 	 * remarks for the split against {@link Run.text}, {@link Run.lines} and
 	 * {@link Run.json}.
 	 */
-	static readonly exitCode = Effect.fn("Run.exitCode")(function* (command: ChildProcess.Command, options?: RunOptions) {
+	static readonly exitCode = Effect.fn("effected.commands.Run.exitCode")(function* (
+		command: ChildProcess.Command,
+		options?: RunOptions,
+	) {
 		yield* annotate(command);
 		const output = yield* collectClassified(command, options, undefined);
 		return output.exitCode;
@@ -698,7 +729,10 @@ export class Run {
 	 * Runs `command` and resolves with whether it exited zero, collapsing a
 	 * spawn or other classified failure to `false` rather than propagating it.
 	 */
-	static readonly succeeds = Effect.fn("Run.succeeds")(function* (command: ChildProcess.Command, options?: RunOptions) {
+	static readonly succeeds = Effect.fn("effected.commands.Run.succeeds")(function* (
+		command: ChildProcess.Command,
+		options?: RunOptions,
+	) {
 		yield* annotate(command);
 		return yield* collectClassified(command, options, undefined).pipe(
 			Effect.map((output) => output.succeeded),
@@ -727,7 +761,7 @@ export class Run {
 	 * unref'd child, and reversing that order kills it with the scope instead.
 	 * Fails with {@link CommandFailedError} if the process never starts.
 	 */
-	static readonly detach = Effect.fn("Run.detach")(function* (command: ChildProcess.Command) {
+	static readonly detach = Effect.fn("effected.commands.Run.detach")(function* (command: ChildProcess.Command) {
 		yield* annotate(command);
 		return yield* Effect.scoped(
 			Effect.gen(function* () {

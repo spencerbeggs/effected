@@ -127,7 +127,7 @@ export class Sbom {
 	 * that wants one creates it, so the failure mode stays "the path you gave me
 	 * is not writable" rather than "something was created somewhere".
 	 */
-	static readonly write = Effect.fn("Sbom.write")(function* (
+	static readonly write = Effect.fn("effected.sbom.Sbom.write")(function* (
 		document: SbomDocument,
 		path: string,
 		options?: SbomJsonOptions,

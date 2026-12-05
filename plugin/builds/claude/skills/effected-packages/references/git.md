@@ -124,8 +124,9 @@ its own list. It is a copy; changing it changes nothing the service does.
   design. Option forms: `clean` takes a double force (nested repositories),
   `branchDelete` a remote form, `submoduleUpdate` `force`/`depth`/`protocolVersion`.
 - **The transcript** — every spawn emits one `Effect.logDebug` entry, invisible at
-  the default level: `git <redacted argv>` annotated with `git.cwd`,
-  `git.exitCode` and `git.durationMs`, then `stdout:`/`stderr:` sections cut at
+  the default level: `git <redacted argv>` annotated with the directory, exit
+  code and duration under the package's `effected.git.*` keys
+  ([spans/git.md](spans/git.md) lists them), then `stdout:`/`stderr:` sections cut at
   4000 characters and scrubbed of secrets and credential-shaped text. A
   `git config` invocation's stdout is never logged, only its size. Under an
   `ActionLogger.step` it is the step's detail.

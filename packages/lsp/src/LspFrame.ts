@@ -288,7 +288,7 @@ export class LspFrame {
 	}
 
 	/** The `Effect` form of {@link LspFrame.decodeResult}, behind the `LspFrame.decode` span. */
-	static readonly decode = Effect.fn("LspFrame.decode")((bytes: Uint8Array, offset?: number) =>
+	static readonly decode = Effect.fn("effected.lsp.LspFrame.decode")((bytes: Uint8Array, offset?: number) =>
 		Effect.fromResult(decodeResult(bytes, offset)),
 	);
 
@@ -305,7 +305,7 @@ export class LspFrame {
 	}
 
 	/** The `Effect` form of {@link LspFrame.decodeAllResult}, behind the `LspFrame.decodeAll` span. */
-	static readonly decodeAll = Effect.fn("LspFrame.decodeAll")((input: Uint8Array | string) =>
+	static readonly decodeAll = Effect.fn("effected.lsp.LspFrame.decodeAll")((input: Uint8Array | string) =>
 		Effect.fromResult(decodeAllResult(input)),
 	);
 

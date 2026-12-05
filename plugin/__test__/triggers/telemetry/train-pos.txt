@@ -1,0 +1,6 @@
+add OpenTelemetry tracing to my CLI built on @effected/cli-kit
+export traces from our MCP server to an OTLP collector
+wire an OTLP exporter into my GitHub Action that runs on Action.run
+which spans and metrics does the @effected kit emit, I want a Grafana dashboard
+the traces from my kit-based tool are too noisy, how do I turn the detail down
+my MCP server crashed and the spans it buffered never reached the collector

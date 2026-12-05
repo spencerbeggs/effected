@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD014 `commands-show-output`, held to markdownlint's own MD014 over the
 // upstream fixture corpus (LF and CRLF). A code block's lines are micromark's
 // `codeFlowValue` tokens: each line past its containers and the block's own

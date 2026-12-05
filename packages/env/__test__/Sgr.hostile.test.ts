@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How Sgr.strip grows on a parameter run that never ends in `m`. `Sgr.test.ts` holds what it returns.
 
 import { describe, it } from "@effect/vitest";

@@ -1,6 +1,7 @@
 import { Context, Effect, Layer } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
@@ -154,9 +155,9 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 			),
 		);
 
-	const set = Effect.fn("RepositoryVariable.set")(function* (name: string, value: string) {
+	const set = Effect.fn("effected.github.RepositoryVariable.set")(function* (name: string, value: string) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, variable: name });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.variableName]: name });
 
 		if (yield* exists("GET /repos/{owner}/{repo}/actions/variables/{name}", { owner, repo, name })) {
 			yield* client.request("PATCH /repos/{owner}/{repo}/actions/variables/{name}", { owner, repo, name, value });
@@ -166,28 +167,33 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 		yield* client.request("POST /repos/{owner}/{repo}/actions/variables", { owner, repo, name, value });
 	});
 
-	const list = Effect.fn("RepositoryVariable.list")(function* () {
+	const list = Effect.fn("effected.github.RepositoryVariable.list")(function* () {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		const variables = yield* client.paginate("GET /repos/{owner}/{repo}/actions/variables", { owner, repo });
 		return variables.map((variable): VariableInfo => ({ name: variable.name, value: variable.value }));
 	});
 
-	const delete_ = Effect.fn("RepositoryVariable.delete")(function* (name: string) {
+	const delete_ = Effect.fn("effected.github.RepositoryVariable.delete")(function* (name: string) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, variable: name });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.variableName]: name });
 
 		yield* client.request("DELETE /repos/{owner}/{repo}/actions/variables/{name}", { owner, repo, name });
 	});
 
-	const setForEnvironment = Effect.fn("RepositoryVariable.setForEnvironment")(function* (
+	const setForEnvironment = Effect.fn("effected.github.RepositoryVariable.setForEnvironment")(function* (
 		environment: string,
 		name: string,
 		value: string,
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, environment, variable: name });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.environment]: environment,
+			[Attr.variableName]: name,
+		});
 
 		const present = yield* client
 			.request("GET /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}", {
@@ -226,9 +232,11 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 		});
 	});
 
-	const listForEnvironment = Effect.fn("RepositoryVariable.listForEnvironment")(function* (environment: string) {
+	const listForEnvironment = Effect.fn("effected.github.RepositoryVariable.listForEnvironment")(function* (
+		environment: string,
+	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, environment });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.environment]: environment });
 
 		const variables = yield* client.paginate("GET /repos/{owner}/{repo}/environments/{environment_name}/variables", {
 			owner,
@@ -238,12 +246,17 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 		return variables.map((variable): VariableInfo => ({ name: variable.name, value: variable.value }));
 	});
 
-	const deleteForEnvironment = Effect.fn("RepositoryVariable.deleteForEnvironment")(function* (
+	const deleteForEnvironment = Effect.fn("effected.github.RepositoryVariable.deleteForEnvironment")(function* (
 		environment: string,
 		name: string,
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, environment, variable: name });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.environment]: environment,
+			[Attr.variableName]: name,
+		});
 
 		yield* client.request("DELETE /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}", {
 			owner,

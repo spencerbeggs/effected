@@ -1,3 +1,4 @@
+// @module-tag int
 // Git.wouldOverwrite against a REAL git and the host's own filesystem: each test commits a target on top of a seeded
 // clone, moves the checkout back, puts something in the target's way, and asks what a forced move would destroy.
 // Where it matters, the test then makes the forced move and shows the loss is real. Nothing reaches the network.

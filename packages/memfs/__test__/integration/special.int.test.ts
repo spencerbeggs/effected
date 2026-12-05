@@ -1,3 +1,4 @@
+// @module-tag int
 // Differential oracle for special entries: a real unix socket under
 // os.tmpdir() against a `MemoryFileSystem.special("Socket")` seed, through
 // @effect/platform-node's `FileSystem` and through `node:fs` against the sync

@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How ConfigMerge.deep grows when two keys reach the same child at every level. `ConfigMerge.test.ts` holds what
 // it merges to.
 

@@ -229,7 +229,7 @@ export class MarkdownlintConfigFile {
 	 * `extends`. An `extends` path is relative to the extending file's
 	 * directory, or absolute.
 	 */
-	static readonly read = Effect.fn("MarkdownlintConfigFile.read")(function* (path: string) {
+	static readonly read = Effect.fn("effected.markdown_lint.MarkdownlintConfigFile.read")(function* (path: string) {
 		const paths = yield* Path.Path;
 		const resolved = yield* readChain(paths.resolve(path), []);
 		return resolved.config;
@@ -242,7 +242,7 @@ export class MarkdownlintConfigFile {
 	 * files is recorded in `skipped` and passed over. With no config found,
 	 * `config` is `{}`. A `filePath` outside the root fails `unreadable`.
 	 */
-	static readonly resolve = Effect.fn("MarkdownlintConfigFile.resolve")(function* (
+	static readonly resolve = Effect.fn("effected.markdown_lint.MarkdownlintConfigFile.resolve")(function* (
 		filePath: string,
 		options: { readonly root: string },
 	) {

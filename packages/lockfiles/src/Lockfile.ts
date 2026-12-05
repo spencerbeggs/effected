@@ -208,7 +208,7 @@ export class Lockfile extends Schema.Class<Lockfile>("Lockfile")({
 	 *   could be located in the stream — see that error for why a
 	 *   multi-document `pnpm-lock.yaml` needs it).
 	 */
-	static readonly parse = Effect.fn("Lockfile.parse")(function* (
+	static readonly parse = Effect.fn("effected.lockfiles.Lockfile.parse")(function* (
 		content: string,
 		options: { readonly format: LockfileFormat; readonly configOnly?: boolean | undefined },
 	) {

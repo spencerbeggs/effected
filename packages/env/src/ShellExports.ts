@@ -546,7 +546,7 @@ export class ShellExports {
 	 *
 	 * @param text - the file's text
 	 */
-	static readonly parse = Effect.fn("ShellExports.parse")((text: string) =>
+	static readonly parse = Effect.fn("effected.env.ShellExports.parse")((text: string) =>
 		Effect.fromResult(ShellExports.parseResult(text)),
 	);
 

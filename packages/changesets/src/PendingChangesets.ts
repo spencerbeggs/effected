@@ -225,7 +225,7 @@ export class PendingChangesets {
 	 *
 	 * @param root - The repository root.
 	 */
-	static readonly read = Effect.fn("PendingChangesets.read")(function* (root: string) {
+	static readonly read = Effect.fn("effected.changesets.PendingChangesets.read")(function* (root: string) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const dir = path.join(root, ".changeset");
@@ -299,7 +299,9 @@ export class PendingChangesets {
 	 *
 	 * @param root - The repository root.
 	 */
-	static readonly readSettled = Effect.fn("PendingChangesets.readSettled")(function* (root: string) {
+	static readonly readSettled = Effect.fn("effected.changesets.PendingChangesets.readSettled")(function* (
+		root: string,
+	) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const dir = path.join(root, ".changeset");

@@ -421,15 +421,15 @@ export class AppDirs extends Context.Service<AppDirs, AppDirsShape>()("@effected
 					runtimeDir === undefined
 						? Effect.succeed(Option.none<string>())
 						: Effect.map(makeDir("runtime", runtimeDir), Option.some)
-				).pipe(Effect.withSpan("AppDirs.ensureRuntime"));
+				).pipe(Effect.withSpan("effected.xdg.AppDirs.ensureRuntime"));
 
 				return {
 					namespace: options.namespace,
 					dirs,
-					ensureConfig: makeDir("config", dirs.config).pipe(Effect.withSpan("AppDirs.ensureConfig")),
-					ensureData: makeDir("data", dirs.data).pipe(Effect.withSpan("AppDirs.ensureData")),
-					ensureCache: makeDir("cache", dirs.cache).pipe(Effect.withSpan("AppDirs.ensureCache")),
-					ensureState: makeDir("state", dirs.state).pipe(Effect.withSpan("AppDirs.ensureState")),
+					ensureConfig: makeDir("config", dirs.config).pipe(Effect.withSpan("effected.xdg.AppDirs.ensureConfig")),
+					ensureData: makeDir("data", dirs.data).pipe(Effect.withSpan("effected.xdg.AppDirs.ensureData")),
+					ensureCache: makeDir("cache", dirs.cache).pipe(Effect.withSpan("effected.xdg.AppDirs.ensureCache")),
+					ensureState: makeDir("state", dirs.state).pipe(Effect.withSpan("effected.xdg.AppDirs.ensureState")),
 					ensureRuntime,
 					ensure: Effect.gen(function* () {
 						yield* makeDir("config", dirs.config);
@@ -438,7 +438,7 @@ export class AppDirs extends Context.Service<AppDirs, AppDirsShape>()("@effected
 						yield* makeDir("state", dirs.state);
 						if (dirs.runtime !== undefined) yield* makeDir("runtime", dirs.runtime);
 						return dirs;
-					}).pipe(Effect.withSpan("AppDirs.ensure")),
+					}).pipe(Effect.withSpan("effected.xdg.AppDirs.ensure")),
 				} satisfies AppDirsShape;
 			}),
 		);

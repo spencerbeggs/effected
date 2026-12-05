@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * Three settings end to end through the real tsdown, from the package's own `effected.toml`: an `outSubdir` override
  * shipping a framework runtime one file per source (the role `@savvy-web/rspress-builder`'s `runtime: true` played),

@@ -1,0 +1,936 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { assert, describe, it } from "vitest";
+import {
+	SEMCONV,
+	checkRepository,
+	classifyTelemetryFile,
+	generateRepository,
+	readRegistry,
+	render,
+	renderAll,
+	scanAttributes,
+	scanMetrics,
+	scanSpans,
+	telemetrySegment,
+	violations,
+} from "../lib/scripts/span-index.js";
+
+/**
+ * The span scanner and index generator (kit telemetry, task 5).
+ *
+ * @remarks
+ * The scanner is a small lexer, so these fixtures pin what it must read (multi-line calls, levels) and what it must
+ * ignore (comments, strings, bare function-first `Effect.fn`).
+ */
+describe("scanSpans", () => {
+	it("reads an Effect.fn name at the Info level", () => {
+		const sites = scanSpans(
+			"yaml",
+			"src/Yaml.ts",
+			`const parse = Effect.fn("effected.yaml.Yaml.parse")(function* () {});`,
+		);
+		assert.strictEqual(sites.length, 1);
+		assert.deepStrictEqual(sites[0], {
+			pkg: "yaml",
+			file: "src/Yaml.ts",
+			line: 1,
+			name: "effected.yaml.Yaml.parse",
+			level: "Info",
+		});
+	});
+
+	it("reads a level from the options argument", () => {
+		const sites = scanSpans(
+			"bundler",
+			"src/Build.ts",
+			`x.pipe(Effect.withSpan("effected.bundler.Build.run.emit", { level: "Debug" }));`,
+		);
+		assert.strictEqual(sites.length, 1);
+		assert.strictEqual(sites[0]?.level, "Debug");
+		assert.strictEqual(sites[0]?.name, "effected.bundler.Build.run.emit");
+	});
+
+	it("reads a Trace level from Effect.fn options", () => {
+		const sites = scanSpans("a", "f.ts", `Effect.fn("effected.a.A.b", { level: 'Trace' })`);
+		assert.strictEqual(sites[0]?.level, "Trace");
+	});
+
+	it("yields name undefined for a template literal and for an identifier", () => {
+		const sites = scanSpans("x", "src/X.ts", "Effect.fn(`effected.x.$" + "{n}`)\n\nx.pipe(Effect.withSpan(name))");
+		assert.strictEqual(sites.length, 2);
+		assert.strictEqual(sites[0]?.name, undefined);
+		assert.strictEqual(sites[0]?.line, 1);
+		assert.strictEqual(sites[1]?.name, undefined);
+		assert.strictEqual(sites[1]?.line, 3);
+		const found = violations(sites);
+		assert.strictEqual(found.length, 2);
+		assert.include(found[0], "src/X.ts:1");
+		assert.include(found[1], "src/X.ts:3");
+	});
+
+	it("reads a multi-line call with the name on the next line", () => {
+		const text = ["const f = Effect.fn(", '\t"effected.m.M.f",', '\t{ level: "Debug" },', ")(function* () {});"].join(
+			"\n",
+		);
+		const sites = scanSpans("m", "src/M.ts", text);
+		assert.strictEqual(sites.length, 1);
+		assert.strictEqual(sites[0]?.name, "effected.m.M.f");
+		assert.strictEqual(sites[0]?.level, "Debug");
+		assert.strictEqual(sites[0]?.line, 1);
+	});
+
+	it("ignores a call inside a line comment, a block comment and a string", () => {
+		const text = [
+			`// Effect.fn("effected.c.C.a")`,
+			`/* Effect.withSpan("effected.c.C.b") */`,
+			`const s = 'Effect.fn("effected.c.C.c")';`,
+			`const t = "Effect.fn(\\"effected.c.C.d\\")";`,
+			'const u = `Effect.fn("effected.c.C.e")`;',
+		].join("\n");
+		assert.deepStrictEqual(scanSpans("c", "src/C.ts", text), []);
+	});
+
+	it("reads a call inside a template literal expression", () => {
+		const sites = scanSpans("t", "src/T.ts", "const s = `a $" + '{Effect.fn("effected.t.T.a")} b`;');
+		assert.strictEqual(sites.length, 1);
+	});
+
+	it("skips function-first and object-first Effect.fn and Effect.fnUntraced", () => {
+		const text = [
+			"Effect.fn(function* () {})",
+			"Effect.fn((a) => a)",
+			"Effect.fn({ x: 1 })",
+			"Effect.fn(async () => 1)",
+			"Effect.fn(function () {})",
+			`Effect.fnUntraced("effected.u.U.a")`,
+			`Effect.fnUntraced(function* () {})`,
+		].join("\n");
+		assert.deepStrictEqual(scanSpans("u", "src/U.ts", text), []);
+	});
+
+	it("reads withSpanScoped, makeSpan and useSpan", () => {
+		const text = [
+			`Effect.withSpanScoped("effected.s.S.a")`,
+			`Effect.makeSpan("effected.s.S.b")`,
+			`Effect.useSpan("effected.s.S.c", f)`,
+		].join("\n");
+		const names = scanSpans("s", "src/S.ts", text).map((site) => site.name);
+		assert.deepStrictEqual(names, ["effected.s.S.a", "effected.s.S.b", "effected.s.S.c"]);
+	});
+
+	it("does not mistake a longer identifier for Effect", () => {
+		assert.deepStrictEqual(scanSpans("e", "src/E.ts", `MyEffect.fn("effected.e.E.a")`), []);
+	});
+
+	it("survives a regex literal holding a quote", () => {
+		const text = [`const r = /["']/g;`, `Effect.fn("effected.r.R.a")`].join("\n");
+		assert.strictEqual(scanSpans("r", "src/R.ts", text).length, 1);
+	});
+});
+
+describe("violations", () => {
+	const site = (name: string | undefined, pkg = "yaml", line = 1) =>
+		({ pkg, file: "src/F.ts", line, name, level: "Info" }) as const;
+
+	it("accepts a well-formed name", () => {
+		assert.deepStrictEqual(violations([site("effected.yaml.Yaml.parse")]), []);
+	});
+
+	it("reports a missing package prefix", () => {
+		const found = violations([site("Yaml.parse")]);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "effected.yaml.");
+		assert.include(found[0], "src/F.ts:1");
+	});
+
+	it("reports a name used at two sites", () => {
+		const found = violations([
+			site("effected.yaml.Yaml.parse", "yaml", 1),
+			site("effected.yaml.Yaml.parse", "yaml", 9),
+		]);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "duplicate");
+	});
+
+	it("reports one name used in two different packages", () => {
+		const found = violations([
+			site("effected.yaml.Shared.run", "yaml", 3),
+			site("effected.yaml.Shared.run", "toml", 7),
+		]);
+		assert.isTrue(found.some((line) => line.includes("duplicate") && line.includes("effected.yaml.Shared.run")));
+	});
+
+	it("maps a hyphenated package to an underscore segment", () => {
+		assert.strictEqual(telemetrySegment("cli-kit"), "cli_kit");
+		assert.deepStrictEqual(violations([site("effected.cli_kit.CliRuntime.main", "cli-kit")]), []);
+		assert.isAbove(violations([site("effected.cli-kit.CliRuntime.main", "cli-kit")]).length, 0);
+	});
+
+	it("reports a character outside the allowed set", () => {
+		const found = violations([site("effected.yaml.Yaml-parse")]);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "character");
+	});
+});
+
+describe("render", () => {
+	const sites = [
+		{ pkg: "yaml", file: "src/B.ts", line: 4, name: "effected.yaml.B.run", level: "Debug" },
+		{ pkg: "yaml", file: "src/A.ts", line: 2, name: "effected.yaml.A.run", level: "Info" },
+	] as const;
+
+	it("is byte-deterministic regardless of input order", () => {
+		assert.strictEqual(render("yaml", sites), render("yaml", [...sites].reverse()));
+	});
+
+	it("renders a heading, a sorted compact table and a trailing newline", () => {
+		const out = render("yaml", sites);
+		assert.match(out, /^# /);
+		assert.isTrue(out.endsWith("\n"));
+		assert.isFalse(out.includes("\r"));
+		assert.isBelow(out.indexOf("effected.yaml.A.run"), out.indexOf("effected.yaml.B.run"));
+		assert.include(out, "| Name | Level | File |");
+	});
+});
+
+describe("scanAttributes", () => {
+	const keys = (text: string) => scanAttributes("github", "src/G.ts", text).map((site) => site.key);
+
+	it("reads a registry member, a computed member, a string literal and a shorthand key", () => {
+		const text = [
+			"Effect.annotateCurrentSpan(Attr.owner, owner);",
+			`Effect.annotateCurrentSpan("http.request.method", "GET");`,
+			"Effect.annotateCurrentSpan({ [Attr.repo]: repo, 'file.path': p, owner, name: n });",
+		].join("\n");
+		assert.deepStrictEqual(keys(text), [
+			{ kind: "member", member: "owner" },
+			{ kind: "literal", value: "http.request.method" },
+			{ kind: "member", member: "repo" },
+			{ kind: "literal", value: "file.path" },
+			{ kind: "identifier", name: "owner" },
+			{ kind: "identifier", name: "name" },
+		]);
+	});
+
+	it("reads a multi-line object, a nested value and a trailing comma, with the line of each key", () => {
+		const text = [
+			"Effect.annotateCurrentSpan({",
+			"\t[Attr.a]: f({ x: 1, y: [2, 3] }),",
+			"\t// a comment, with a comma",
+			'\t"b": `t,$' + "{u}`,",
+			"});",
+		].join("\n");
+		const sites = scanAttributes("github", "src/G.ts", text);
+		assert.deepStrictEqual(
+			sites.map((s) => [s.key, s.line]),
+			[
+				[{ kind: "member", member: "a" }, 2],
+				[{ kind: "literal", value: "b" }, 4],
+			],
+		);
+	});
+
+	it("reads annotateLogs and annotateSpans in the key/value, record and data-first forms", () => {
+		const text = [
+			"x.pipe(Effect.annotateLogs(Attr.a, 1));",
+			"x.pipe(Effect.annotateLogs({ [Attr.b]: 1 }));",
+			"Effect.annotateLogs(self, Attr.c, 1);",
+			"Effect.annotateSpans(self, { [Attr.d]: 1 });",
+			`Effect.annotateSpans("e", 1);`,
+		].join("\n");
+		assert.deepStrictEqual(keys(text), [
+			{ kind: "member", member: "a" },
+			{ kind: "member", member: "b" },
+			{ kind: "member", member: "c" },
+			{ kind: "member", member: "d" },
+			{ kind: "literal", value: "e" },
+		]);
+	});
+
+	it("reports a spread, a variable and a computed non-member as unreadable", () => {
+		const text = [
+			"Effect.annotateCurrentSpan({ ...base, [Attr.a]: 1 });",
+			"Effect.annotateCurrentSpan(fields);",
+			"Effect.annotateLogs(effect, annotationRecord(properties));",
+			"Effect.annotateCurrentSpan({ [dynamic]: 1 });",
+		].join("\n");
+		assert.deepStrictEqual(keys(text), [
+			{ kind: "unreadable" },
+			{ kind: "member", member: "a" },
+			{ kind: "unreadable" },
+			{ kind: "unreadable" },
+			{ kind: "unreadable" },
+		]);
+	});
+
+	it("reads the attributes object in the options of Effect.fn and Effect.withSpan", () => {
+		const text = [
+			`Effect.fn("effected.g.G.a", { attributes: { [Attr.a]: 1, "error.type": e } })`,
+			`x.pipe(Effect.withSpan("effected.g.G.b", { level: "Debug", attributes: more }))`,
+			`Effect.fn("effected.g.G.c", { level: "Debug" })`,
+			"Effect.fn(function* () {})",
+		].join("\n");
+		assert.deepStrictEqual(keys(text), [
+			{ kind: "member", member: "a" },
+			{ kind: "literal", value: "error.type" },
+			{ kind: "unreadable" },
+		]);
+	});
+
+	it("ignores an annotate call inside a comment, a string and a longer identifier", () => {
+		const text = [
+			"// Effect.annotateCurrentSpan({ a: 1 })",
+			`const s = "Effect.annotateLogs('a', 1)";`,
+			"MyEffect.annotateCurrentSpan({ a: 1 });",
+		].join("\n");
+		assert.deepStrictEqual(scanAttributes("github", "src/G.ts", text), []);
+	});
+
+	it("does not change what scanSpans reads", () => {
+		const text = `Effect.annotateCurrentSpan({ a: 1 });\nEffect.fn("effected.g.G.a")`;
+		assert.strictEqual(scanSpans("g", "src/G.ts", text).length, 1);
+	});
+});
+
+describe("scanAttributes span options never skipped silently", () => {
+	const keys = (text: string) => scanAttributes("github", "src/G.ts", text).map((site) => site.key);
+	const unreadable = [{ kind: "unreadable" }];
+
+	it("reports options passed as a variable", () => {
+		assert.deepStrictEqual(keys(`Effect.fn("effected.github.A.b", opts)`), unreadable);
+	});
+
+	it("reports a spread inside the options object", () => {
+		assert.deepStrictEqual(keys(`x.pipe(Effect.withSpan("effected.github.A.b", { ...opts }))`), unreadable);
+	});
+
+	it("reports a shorthand attributes property", () => {
+		assert.deepStrictEqual(
+			keys(`const attributes = { bad: 1 };\nEffect.fn("effected.github.A.b", { attributes, level: "Debug" })`),
+			unreadable,
+		);
+	});
+
+	it("reads a quoted attributes key", () => {
+		assert.deepStrictEqual(keys(`Effect.withSpan("effected.github.A.b", { "attributes": { bad: 1, [Attr.a]: 2 } })`), [
+			{ kind: "identifier", name: "bad" },
+			{ kind: "member", member: "a" },
+		]);
+	});
+
+	it("does not flag options that are absent, level-only or data-first", () => {
+		const text = [
+			`Effect.fn("effected.github.A.a")`,
+			`Effect.withSpan("effected.github.A.b", { level: "Debug" })`,
+			`Effect.withSpan(effect, "effected.github.A.c")`,
+		].join("\n");
+		assert.deepStrictEqual(keys(text), []);
+	});
+
+	it("reads annotateLogsScoped like annotateCurrentSpan", () => {
+		assert.deepStrictEqual(keys(`Effect.annotateLogsScoped({ [Attr.a]: 1, b })`), [
+			{ kind: "member", member: "a" },
+			{ kind: "identifier", name: "b" },
+		]);
+		assert.deepStrictEqual(keys(`Effect.annotateLogsScoped(Attr.c, 1)`), [{ kind: "member", member: "c" }]);
+	});
+});
+
+describe("readRegistry", () => {
+	it("reads every member and value of the exported Attr object, skipping comments", () => {
+		const text = [
+			"/** Span attribute and log annotation keys this package emits. */",
+			"export const Attr = {",
+			"\t/** The owner. */",
+			'\towner: "effected.github.owner",',
+			"\t// the repo",
+			"\t'repo': 'effected.github.repo',",
+			"} as const;",
+		].join("\n");
+		const registry = readRegistry("github", "packages/github/src/internal/telemetry.ts", text);
+		assert.deepStrictEqual(
+			registry?.entries.map((e) => [e.member, e.value, e.line]),
+			[
+				["owner", "effected.github.owner", 4],
+				["repo", "effected.github.repo", 6],
+			],
+		);
+	});
+
+	it("answers undefined when the text exports no Attr", () => {
+		assert.isUndefined(readRegistry("github", "f.ts", "export const Other = {} as const;"));
+	});
+
+	it("reads only an Attr that is real code, not one in a doc comment", () => {
+		const text = [
+			"/**",
+			" * ```ts",
+			' * export const Attr = { fake: "effected.github.fake" } as const;',
+			" * ```",
+			" */",
+			"export const Attr = {",
+			'\treal: "effected.github.real",',
+			"} as const;",
+		].join("\n");
+		const registry = readRegistry("github", "f.ts", text);
+		assert.deepStrictEqual(
+			registry?.entries.map((e) => e.member),
+			["real"],
+		);
+	});
+
+	it("marks a value that does not end at its string as malformed", () => {
+		const registry = readRegistry(
+			"github",
+			"f.ts",
+			[
+				"export const Attr = {",
+				'\ta: "effected.github.a" + suffix,',
+				'\tb: "effected.github.b", // fine',
+				'\tc: "effected.github.c" /* fine */,',
+				"} as const;",
+			].join("\n"),
+		);
+		assert.deepStrictEqual(
+			registry?.entries.map((e) => e.value),
+			[undefined, "effected.github.b", "effected.github.c"],
+		);
+	});
+});
+
+describe("classifyTelemetryFile", () => {
+	it("answers the registry of a readable file", () => {
+		const out = classifyTelemetryFile(
+			"github",
+			"p/telemetry.ts",
+			'export const Attr = { a: "effected.github.a" } as const;',
+		);
+		assert.strictEqual(out.registry?.entries.length, 1);
+		assert.isUndefined(out.problem);
+	});
+
+	it("reports a file whose Attr the scanner cannot read, so the package cannot drop out of the rules", () => {
+		const out = classifyTelemetryFile(
+			"github",
+			"packages/github/src/internal/telemetry.ts",
+			'export const Attr = Object.freeze({ a: "effected.github.a" });',
+		);
+		assert.isUndefined(out.registry);
+		assert.include(out.problem, "packages/github/src/internal/telemetry.ts");
+		assert.include(out.problem, "registry");
+	});
+});
+
+describe("attribute violations", () => {
+	const registry = readRegistry(
+		"github",
+		"packages/github/src/internal/telemetry.ts",
+		'export const Attr = { owner: "effected.github.owner" } as const;',
+	);
+	const registries = new Map(registry === undefined ? [] : [["github", registry] as const]);
+	const check = (text: string, pkg = "github") =>
+		violations([], scanAttributes(pkg, `packages/${pkg}/src/G.ts`, text), registries);
+
+	it("accepts a registry member and a SEMCONV literal", () => {
+		assert.deepStrictEqual(check(`Effect.annotateCurrentSpan({ [Attr.owner]: o, "http.request.method": "GET" })`), []);
+		assert.isTrue(SEMCONV.has("http.request.method"));
+		for (const key of [
+			"http.response.status_code",
+			"server.address",
+			"url.template",
+			"file.path",
+			"file.size",
+			"error.type",
+			"process.exit.code",
+		])
+			assert.isTrue(SEMCONV.has(key), key);
+	});
+
+	it("reports a kit key written as a string literal", () => {
+		const found = check(`Effect.annotateCurrentSpan("effected.github.owner", o)`);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "packages/github/src/G.ts:1");
+		assert.include(found[0], "string literal");
+	});
+
+	it("reports an unprefixed literal and a bare name outside the allowlist", () => {
+		const found = check(`Effect.annotateCurrentSpan({ "route": r, owner })`);
+		assert.strictEqual(found.length, 2);
+		assert.include(found[0], '"route"');
+		assert.include(found[1], '"owner"');
+	});
+
+	it("reports a member the registry does not have", () => {
+		const found = check(`Effect.annotateCurrentSpan(Attr.missing, 1)`);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "Attr.missing");
+	});
+
+	it("reports unreadable attribute keys as their own kind", () => {
+		const found = check(`Effect.annotateCurrentSpan({ ...base })`);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "unreadable attribute keys");
+	});
+
+	it("reports a registry value that does not match the package pattern", () => {
+		const bad = readRegistry(
+			"github",
+			"packages/github/src/internal/telemetry.ts",
+			[
+				"export const Attr = {",
+				'\tok: "effected.github.issue_number",',
+				'\twrongPkg: "effected.git.issue_number",',
+				'\tupper: "effected.github.IssueNumber",',
+				'\tbare: "issue_number",',
+				"} as const;",
+			].join("\n"),
+		);
+		const found = violations([], [], new Map(bad === undefined ? [] : [["github", bad] as const]));
+		assert.strictEqual(found.length, 3);
+		assert.include(found[0], "telemetry.ts:3");
+	});
+
+	it("reports a registry value reused by a second member", () => {
+		const dup = readRegistry(
+			"github",
+			"packages/github/src/internal/telemetry.ts",
+			[
+				"export const Attr = {",
+				'\ta: "effected.github.same",',
+				'\tb: "effected.github.other",',
+				'\tc: "effected.github.same",',
+				"} as const;",
+			].join("\n"),
+		);
+		const found = violations([], [], new Map(dup === undefined ? [] : [["github", dup] as const]));
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "telemetry.ts:4");
+		assert.include(found[0], "Attr.a");
+	});
+
+	it("reports a package that has attribute sites and no registry, once", () => {
+		const found = check(`Effect.annotateCurrentSpan({ cwd })\nEffect.annotateCurrentSpan({ other })`, "git");
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "packages/git/src/G.ts:1");
+		assert.include(found[0], "no src/internal/telemetry.ts");
+	});
+
+	it("needs no registry for a package whose only attribute sites are exempt", () => {
+		const exempt = '// span-index-allow: the logger\'s own output field\nEffect.annotateLogs(self, "component", name)';
+		assert.deepStrictEqual(check(exempt, "cli-kit"), []);
+		const noReason = '// span-index-allow:\nEffect.annotateLogs(self, "component", name)';
+		assert.include(check(noReason, "cli-kit").join("\n"), "needs a reason");
+	});
+
+	it("needs no registry for a package with no attribute sites", () => {
+		assert.deepStrictEqual(check(`Effect.fn("effected.git.X.y")(function* () {})`, "git"), []);
+	});
+});
+
+describe("render attributes", () => {
+	it("adds a table of registry keys sorted by key, byte-deterministic", () => {
+		const registry = readRegistry(
+			"github",
+			"f.ts",
+			'export const Attr = { zeta: "effected.github.a_first", alpha: "effected.github.z_last" } as const;',
+		);
+		const sites = [{ pkg: "github", file: "src/A.ts", line: 2, name: "effected.github.A.run", level: "Info" }] as const;
+		const out = render("github", sites, registry);
+		assert.include(out, "| Key | Registry member |");
+		assert.include(out, "| `effected.github.a_first` | `Attr.zeta` |");
+		assert.isBelow(out.indexOf("a_first"), out.indexOf("z_last"));
+		assert.strictEqual(out, render("github", sites, registry));
+		assert.isFalse(render("github", sites).includes("Registry member"));
+	});
+});
+
+describe("attribute exemption", () => {
+	const registry = readRegistry(
+		"github",
+		"packages/github/src/internal/telemetry.ts",
+		'export const Attr = { owner: "effected.github.owner" } as const;',
+	);
+	const registries = new Map(registry === undefined ? [] : [["github", registry] as const]);
+	const scan = (lines: ReadonlyArray<string>) => scanAttributes("github", "packages/github/src/G.ts", lines.join("\n"));
+	const check = (lines: ReadonlyArray<string>) => violations([], scan(lines), registries);
+
+	it("exempts the one site on the next line when a reason is given", () => {
+		const lines = ["// span-index-allow: caller-supplied control keys", "Effect.annotateLogs(effect, record(p));"];
+		assert.strictEqual(scan(lines)[0]?.exempt, "caller-supplied control keys");
+		assert.deepStrictEqual(check(lines), []);
+	});
+
+	it("reports an exemption comment with no reason as a violation", () => {
+		for (const comment of ["// span-index-allow:", "// span-index-allow:   "]) {
+			const found = check([comment, "Effect.annotateLogs(effect, record(p));"]);
+			assert.strictEqual(found.length, 1);
+			assert.include(found[0], "packages/github/src/G.ts:2");
+			assert.include(found[0], "span-index-allow needs a reason");
+		}
+	});
+
+	it("does not exempt a site two lines below the comment", () => {
+		const found = check(["// span-index-allow: reason", "", "Effect.annotateLogs(effect, record(p));"]);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "unreadable attribute keys");
+	});
+
+	it("exempts only the site directly below, not a later one", () => {
+		const found = check([
+			"// span-index-allow: reason",
+			"Effect.annotateLogs(effect, record(p));",
+			"Effect.annotateLogs(effect, record(q));",
+		]);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "G.ts:3");
+	});
+
+	it("renders the exempt sites in the index, sorted and byte-deterministic", () => {
+		const attributes = [
+			...scanAttributes(
+				"github",
+				"packages/github/src/B.ts",
+				"// span-index-allow: second\nEffect.annotateLogs(e, r(p));",
+			),
+			...scanAttributes(
+				"github",
+				"packages/github/src/A.ts",
+				"// span-index-allow: first\nEffect.annotateLogs(e, r(p));",
+			),
+		];
+		const sites = [{ pkg: "github", file: "src/A.ts", line: 2, name: "effected.github.A.run", level: "Info" }] as const;
+		const out = renderAll(sites, registries, attributes).get("github.md") ?? "";
+		assert.include(out, "## Exempt sites");
+		assert.include(out, "| File | Key | Reason |");
+		assert.isBelow(out.indexOf("A.ts` | `(computed)` | first"), out.indexOf("B.ts` | `(computed)` | second"));
+		assert.strictEqual(out, renderAll([...sites], registries, [...attributes].reverse()).get("github.md"));
+		assert.isFalse((renderAll(sites, registries).get("github.md") ?? "").includes("Exempt sites"));
+	});
+});
+
+describe("exempt sites table", () => {
+	const exempt = (file: string, text: string) =>
+		scanAttributes("github", file, text).filter((site) => site.exempt !== undefined);
+
+	it("shows the key of each site, sorted file then key, so the rows differ", () => {
+		const attributes = [
+			...exempt("packages/github/src/A.ts", "// span-index-allow: r\nEffect.annotateLogs({ zeta, [Attr.alpha]: 1 });"),
+			...exempt("packages/github/src/A.ts", '// span-index-allow: r\nEffect.annotateCurrentSpan("file.path", p);'),
+		];
+		const out = renderAll([], new Map(), attributes).get("github.md") ?? "";
+		const rows = out.split("\n").filter((line) => line.startsWith("| `packages/github/src/A.ts`"));
+		assert.deepStrictEqual(rows, [
+			"| `packages/github/src/A.ts` | `Attr.alpha` | r |",
+			"| `packages/github/src/A.ts` | `file.path` | r |",
+			"| `packages/github/src/A.ts` | `zeta` | r |",
+		]);
+	});
+
+	it("escapes a pipe in a reason so it cannot break the table", () => {
+		const attributes = exempt("packages/github/src/A.ts", "// span-index-allow: a | b\nEffect.annotateLogs(e, r(p));");
+		const out = renderAll([], new Map(), attributes).get("github.md") ?? "";
+		assert.include(out, "| a \\| b |");
+	});
+});
+
+describe("index files for a package without spans", () => {
+	const sites = [] as const;
+	const registry = readRegistry("kit", "f.ts", 'export const Attr = { a: "effected.kit.a" } as const;');
+	const attributes = scanAttributes(
+		"cli-kit",
+		"packages/cli-kit/src/L.ts",
+		"// span-index-allow: control\nEffect.annotateLogs(e, r(p));",
+	);
+
+	it("emits a file for exempt sites alone", () => {
+		const out = renderAll(sites, new Map(), attributes).get("cli-kit.md") ?? "";
+		assert.include(out, "# Spans in @effected/cli-kit");
+		assert.include(out, "## Exempt sites");
+	});
+
+	it("emits a file for a registry alone, and none for a package with neither", () => {
+		const files = renderAll(sites, new Map(registry === undefined ? [] : [["kit", registry] as const]), []);
+		assert.deepStrictEqual([...files.keys()], ["kit.md"]);
+		assert.isFalse(renderAll(sites, new Map(), []).size > 0);
+	});
+
+	describe("on disk", () => {
+		const make = (): string => {
+			const root = mkdtempSync(join(tmpdir(), "span-index-"));
+			const put = (rel: string, body: string) => {
+				mkdirSync(dirname(join(root, rel)), { recursive: true });
+				writeFileSync(join(root, rel), body);
+			};
+			execFileSync("git", ["init", "-q"], { cwd: root });
+			put("packages/kit/src/internal/telemetry.ts", 'export const Attr = { a: "effected.kit.a" } as const;\n');
+			put("packages/kit/src/L.ts", "// span-index-allow: control\nEffect.annotateLogs(e, r(p));\n");
+			execFileSync("git", ["add", "-A"], { cwd: root });
+			return root;
+		};
+		const index = "plugin/skills/effected-packages/references/spans/kit.md";
+
+		it("generate writes the file, check passes, then reports it stale and generate removes it once the package loses everything", () => {
+			const root = make();
+			try {
+				generateRepository(root);
+				assert.isTrue(existsSync(join(root, index)));
+				assert.deepStrictEqual(checkRepository(root).problems, []);
+				rmSync(join(root, "packages/kit/src/L.ts"));
+				rmSync(join(root, "packages/kit/src/internal/telemetry.ts"));
+				execFileSync("git", ["add", "-A"], { cwd: root });
+				assert.isTrue(checkRepository(root).problems.some((p) => p.includes("kit.md: stale")));
+				generateRepository(root);
+				assert.isFalse(existsSync(join(root, index)));
+				assert.deepStrictEqual(checkRepository(root).problems, []);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("check reports a missing file for a package that gains an exemption", () => {
+			const root = make();
+			try {
+				assert.isTrue(checkRepository(root).problems.some((p) => p.includes("kit.md: missing")));
+				assert.strictEqual(
+					readFileSync(join(root, "packages/kit/src/L.ts"), "utf8").includes("span-index-allow"),
+					true,
+				);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+	});
+});
+
+describe("scanMetrics", () => {
+	const file = "packages/s3/src/internal/metrics.ts";
+
+	it("reads a description holding the other quote character, and an escaped one of its own", () => {
+		const [site] = scanMetrics(
+			"s3",
+			"packages/s3/src/internal/metrics.ts",
+			`Metric.counter("effected.s3.a.b", { description: "the store's \\"retry\\" count", attributes: { unit: '{it\\'s}' } });`,
+		);
+		assert.strictEqual(site?.description, `the store's "retry" count`);
+		assert.strictEqual(site?.unit, "{it's}");
+	});
+
+	it("reads a template description with a bare dollar sign and skips one with a substitution", () => {
+		const read = (literal: string) =>
+			scanMetrics(
+				"s3",
+				"packages/s3/src/internal/metrics.ts",
+				`Metric.counter("effected.s3.a.b", { description: ${literal} });`,
+			)[0]?.description;
+		assert.strictEqual(read("`costs $5`"), "costs $5");
+		assert.isUndefined(read(`\`costs $\{price}\``));
+	});
+
+	it("reads the name, kind, unit and description of each constructor", () => {
+		const text = [
+			'export const requests = Metric.counter("effected.s3.http.requests", {',
+			'\tdescription: "Outbound HTTP request attempts",',
+			'\tattributes: { unit: "{request}" },',
+			"\tincremental: true,",
+			"});",
+			"export const duration = Metric.histogram(",
+			"\t'effected.s3.http.duration',",
+			"\t{ description: 'Attempt duration', attributes: { unit: 's' }, boundaries: BOUNDS },",
+			");",
+			'export const entries = Metric.gauge("effected.s3.cache.entries");',
+		].join("\n");
+		assert.deepStrictEqual(scanMetrics("s3", file, text), [
+			{
+				pkg: "s3",
+				file,
+				line: 1,
+				name: "effected.s3.http.requests",
+				kind: "counter",
+				unit: "{request}",
+				description: "Outbound HTTP request attempts",
+			},
+			{
+				pkg: "s3",
+				file,
+				line: 6,
+				name: "effected.s3.http.duration",
+				kind: "histogram",
+				unit: "s",
+				description: "Attempt duration",
+			},
+			{ pkg: "s3", file, line: 10, name: "effected.s3.cache.entries", kind: "gauge" },
+		]);
+	});
+
+	it("reads frequency, summary and timer, and a non-literal name as undefined", () => {
+		const text = [
+			'Metric.frequency("effected.s3.a")',
+			'Metric.summary("effected.s3.b", { maxAge: "1 minute", maxSize: 10, quantiles: [0.5] })',
+			'Metric.timer("effected.s3.c")',
+			"Metric.counter(name)",
+			"Metric.counter(`effected.s3.$" + "{x}`)",
+		].join("\n");
+		const sites = scanMetrics("s3", file, text);
+		assert.deepStrictEqual(
+			sites.map((site) => [site.kind, site.name]),
+			[
+				["frequency", "effected.s3.a"],
+				["summary", "effected.s3.b"],
+				["timer", "effected.s3.c"],
+				["counter", undefined],
+				["counter", undefined],
+			],
+		);
+	});
+
+	it("ignores comments, strings, other members and a longer identifier", () => {
+		const text = [
+			'// Metric.counter("effected.s3.a")',
+			"const s = 'Metric.counter(\"effected.s3.b\")';",
+			"Metric.update(requests, 1);",
+			'Metric.withAttributes(requests, { status_class: "2xx" });',
+			'MyMetric.counter("effected.s3.c");',
+			"const t: Metric.Counter<number> = x;",
+		].join("\n");
+		assert.deepStrictEqual(scanMetrics("s3", file, text), []);
+	});
+
+	it("does not read a metric's attributes option as span attribute keys", () => {
+		const text = 'Metric.counter("effected.s3.a", { attributes: { unit: "{request}" } })';
+		assert.deepStrictEqual(scanAttributes("s3", file, text), []);
+	});
+});
+
+describe("metric violations", () => {
+	const metric = (name: string | undefined, pkg = "s3", file = `packages/${pkg}/src/internal/metrics.ts`, line = 1) =>
+		({ pkg, file, line, name, kind: "counter" }) as const;
+	const check = (...metrics: ReadonlyArray<ReturnType<typeof metric>>) => violations([], [], new Map(), metrics);
+
+	it("accepts a well-formed name in the package's metrics module", () => {
+		assert.deepStrictEqual(check(metric("effected.s3.http.requests")), []);
+		assert.deepStrictEqual(check(metric("effected.github_actions.cache.lookups", "github-actions")), []);
+	});
+
+	it("reports a name outside the package prefix", () => {
+		const found = check(metric("effected.git.http.requests"));
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], '"effected.s3."');
+		assert.include(found[0], "packages/s3/src/internal/metrics.ts:1");
+	});
+
+	it("reports a name that breaks the lowercase dotted pattern", () => {
+		for (const name of [
+			"effected.s3.httpRequests",
+			"effected.s3",
+			"effected.s3.http-requests",
+			"effected.s3.http..x",
+		]) {
+			const found = check(metric(name));
+			assert.isTrue(
+				found.some((line) => line.includes("must match")),
+				name,
+			);
+		}
+	});
+
+	it("reports a non-literal name", () => {
+		const found = check(metric(undefined));
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "non-literal metric name");
+	});
+
+	it("reports a duplicate name, across packages too, naming both files", () => {
+		const found = check(
+			metric("effected.s3.http.requests", "s3", undefined, 1),
+			metric("effected.s3.http.requests", "npm", undefined, 9),
+		);
+		const duplicates = found.filter((line) => line.includes("duplicate metric name"));
+		assert.strictEqual(duplicates.length, 1);
+		assert.include(duplicates[0], "packages/s3/src/internal/metrics.ts:1");
+		assert.include(duplicates[0], "packages/npm/src/internal/metrics.ts:9");
+	});
+
+	it("reports an instrument declared outside src/internal/metrics.ts", () => {
+		const found = check(metric("effected.s3.http.requests", "s3", "packages/s3/src/S3Client.ts", 12));
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], "packages/s3/src/S3Client.ts:12");
+		assert.include(found[0], "src/internal/metrics.ts");
+	});
+});
+
+describe("render metrics", () => {
+	const metrics = [
+		{
+			pkg: "s3",
+			file: "packages/s3/src/internal/metrics.ts",
+			line: 9,
+			name: "effected.s3.http.retries",
+			kind: "counter",
+			unit: "{retry}",
+			description: "Retries | performed",
+		},
+		{
+			pkg: "s3",
+			file: "packages/s3/src/internal/metrics.ts",
+			line: 3,
+			name: "effected.s3.http.duration",
+			kind: "histogram",
+			unit: "s",
+		},
+	] as const;
+
+	it("escapes a pipe in the unit cell", () => {
+		const out = renderAll(
+			[],
+			new Map(),
+			[],
+			[
+				{
+					pkg: "s3",
+					file: "packages/s3/src/internal/metrics.ts",
+					line: 1,
+					name: "effected.s3.a.b",
+					kind: "counter",
+					unit: "a|b",
+				},
+			],
+		);
+		const text = [...out.values()].join("\n");
+		assert.include(text, "a\\|b");
+	});
+
+	it("adds a sorted Metrics table, byte-deterministic, with pipes escaped", () => {
+		const out = render("s3", [], undefined, [], metrics);
+		assert.include(out, "## Metrics");
+		assert.include(out, "| Name | Kind | Unit | Description | File |");
+		assert.include(out, "| `effected.s3.http.duration` | histogram | `s` |  | `packages/s3/src/internal/metrics.ts` |");
+		assert.include(out, "Retries \\| performed");
+		assert.isBelow(out.indexOf("http.duration"), out.indexOf("http.retries"));
+		assert.strictEqual(out, render("s3", [], undefined, [], [...metrics].reverse()));
+		assert.isFalse(render("s3", []).includes("## Metrics"));
+	});
+
+	it("emits an index file for a package with metrics and no spans", () => {
+		const files = renderAll([], new Map(), [], metrics);
+		assert.deepStrictEqual([...files.keys()], ["s3.md"]);
+		assert.include(files.get("s3.md"), "This package declares no tracing spans.");
+		assert.include(files.get("s3.md"), "## Metrics");
+	});
+});
+
+describe("the repository", () => {
+	it("has no span problems and a committed index that matches", () => {
+		const { sites, problems } = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
+		assert.isAbove(sites.length, 500, "the scan found the kit's spans");
+		assert.deepStrictEqual(problems, []);
+	});
+
+	it("has a registry for github that its index lists", () => {
+		const { registries } = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
+		assert.isAbove(registries.get("github")?.entries.length ?? 0, 5);
+	});
+});

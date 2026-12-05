@@ -1,3 +1,4 @@
+// @module-tag property
 // The visitor walk against an independent recursive pre-order on generated
 // markdown. The fixed cases and the corpus walk are in `visitor.test.ts`.
 

@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Redacted, Result } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { encryptSecret } from "./internal/crypto.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
@@ -174,13 +175,18 @@ const seal = (route: string, publicKey: string, value: Redacted.Redacted<string>
 	});
 
 const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
-	const set = Effect.fn("RepositorySecret.set")(function* (
+	const set = Effect.fn("effected.github.RepositorySecret.set")(function* (
 		name: string,
 		value: Redacted.Redacted<string>,
 		scope: SecretScope = "actions",
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, scope, secret: name });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.scope]: scope,
+			[Attr.secretName]: name,
+		});
 
 		const routes = ROUTES[scope];
 		const publicKey = yield* client.request(routes.publicKey, { owner, repo });
@@ -196,9 +202,9 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 		});
 	});
 
-	const list = Effect.fn("RepositorySecret.list")(function* (scope: SecretScope = "actions") {
+	const list = Effect.fn("effected.github.RepositorySecret.list")(function* (scope: SecretScope = "actions") {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, scope });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.scope]: scope });
 
 		// Paginated: the array on one page is a page, not the count. A repository
 		// with more secrets than a page holds would otherwise report a truncated
@@ -207,20 +213,33 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 		return secrets.map((secret): SecretInfo => ({ name: secret.name }));
 	});
 
-	const delete_ = Effect.fn("RepositorySecret.delete")(function* (name: string, scope: SecretScope = "actions") {
+	const delete_ = Effect.fn("effected.github.RepositorySecret.delete")(function* (
+		name: string,
+		scope: SecretScope = "actions",
+	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, scope, secret: name });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.scope]: scope,
+			[Attr.secretName]: name,
+		});
 
 		yield* client.request(ROUTES[scope].remove, { owner, repo, secret_name: name });
 	});
 
-	const setForEnvironment = Effect.fn("RepositorySecret.setForEnvironment")(function* (
+	const setForEnvironment = Effect.fn("effected.github.RepositorySecret.setForEnvironment")(function* (
 		environment: string,
 		name: string,
 		value: Redacted.Redacted<string>,
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, environment, secret: name });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.environment]: environment,
+			[Attr.secretName]: name,
+		});
 
 		const publicKey = yield* client.request(
 			"GET /repos/{owner}/{repo}/environments/{environment_name}/secrets/public-key",
@@ -241,9 +260,11 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 		});
 	});
 
-	const listForEnvironment = Effect.fn("RepositorySecret.listForEnvironment")(function* (environment: string) {
+	const listForEnvironment = Effect.fn("effected.github.RepositorySecret.listForEnvironment")(function* (
+		environment: string,
+	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, environment });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.environment]: environment });
 
 		const secrets = yield* client.paginate("GET /repos/{owner}/{repo}/environments/{environment_name}/secrets", {
 			owner,
@@ -253,12 +274,17 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 		return secrets.map((secret): SecretInfo => ({ name: secret.name }));
 	});
 
-	const deleteForEnvironment = Effect.fn("RepositorySecret.deleteForEnvironment")(function* (
+	const deleteForEnvironment = Effect.fn("effected.github.RepositorySecret.deleteForEnvironment")(function* (
 		environment: string,
 		name: string,
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, environment, secret: name });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.environment]: environment,
+			[Attr.secretName]: name,
+		});
 
 		yield* client.request("DELETE /repos/{owner}/{repo}/environments/{environment_name}/secrets/{secret_name}", {
 			owner,

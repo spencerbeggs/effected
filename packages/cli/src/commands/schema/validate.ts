@@ -25,7 +25,7 @@ export interface ValidateInput {
 }
 
 /** Run one `validate`. */
-export const runValidate = Effect.fn("effected.schema.validate")(function* (
+export const runValidate = Effect.fn("effected.cli.SchemaValidate.runValidate")(function* (
 	input: ValidateInput,
 	deps: SchemaCommandDeps,
 ) {

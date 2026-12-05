@@ -227,7 +227,9 @@ export function isValidExpression(input: string): boolean {
 	return Result.isSuccess(parseResult(input));
 }
 
-const parseEffect = Effect.fn("SpdxExpression.parse")((input: string) => Effect.fromResult(parseResult(input)));
+const parseEffect = Effect.fn("effected.spdx.SpdxExpression.parse")((input: string) =>
+	Effect.fromResult(parseResult(input)),
+);
 
 const FromString: Schema.Codec<SpdxExpression, string> = Schema.String.pipe(
 	Schema.decodeTo(

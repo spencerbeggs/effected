@@ -1,3 +1,4 @@
+// @module-tag int
 // The call recorder over the real disk (#1471): `layerSpied` over
 // @effect/platform-node's NodeFileSystem, in an os.tmpdir() fixture with a
 // real symlink, records the paths a program touched — and the same program

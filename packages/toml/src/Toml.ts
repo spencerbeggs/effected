@@ -241,7 +241,9 @@ export class Toml {
 	 * @returns An `Effect` that succeeds with the decoded value, or fails with
 	 *   {@link TomlParseError}.
 	 */
-	static readonly parse = Effect.fn("Toml.parse")((text: string) => Effect.fromResult(Toml.parseResult(text)));
+	static readonly parse = Effect.fn("effected.toml.Toml.parse")((text: string) =>
+		Effect.fromResult(Toml.parseResult(text)),
+	);
 
 	/**
 	 * Stringify a plain JavaScript value as a canonical TOML document,
@@ -296,8 +298,8 @@ export class Toml {
 	 * @returns An `Effect` that succeeds with the TOML text, or fails with
 	 *   {@link TomlStringifyError}.
 	 */
-	static readonly stringify = Effect.fn("Toml.stringify")((value: unknown, options?: TomlStringifyOptions) =>
-		Effect.fromResult(Toml.stringifyResult(value, options)),
+	static readonly stringify = Effect.fn("effected.toml.Toml.stringify")(
+		(value: unknown, options?: TomlStringifyOptions) => Effect.fromResult(Toml.stringifyResult(value, options)),
 	);
 
 	/**

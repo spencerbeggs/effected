@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD023 `heading-start-left`, held to markdownlint's own MD023 over the
 // upstream fixture corpus (LF and CRLF). The rule has no settings.
 

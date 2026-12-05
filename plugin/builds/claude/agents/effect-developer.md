@@ -180,7 +180,8 @@ and altitude, and say in your report that it ran inline.
 + **Observability**: instrument public *fallible* boundaries only; libraries
   stay telemetry-agnostic (apps compose an exporter at the edge: core's `Otlp`
   layers, or the optional `@effect/opentelemetry` bridge).
-  See the observability page.
+  See the observability page. To wire an exporter into a CLI, an MCP server or
+  a GitHub Action on the kit, load the `telemetry` skill first.
 + **API surface**: write every Schema class factory inline; no internal type
   on a `@public` method signature. In repos that gate on API Extractor,
   suppress the synthesized `_base` forgotten-export in the build config for a

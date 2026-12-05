@@ -1,3 +1,4 @@
+// @module-tag property
 // The differential oracle suite: our parser plus the test-only HTML writer,
 // against commonmark.js 0.31.2 — the reference implementation this engine is
 // a port of — over the full 652-example spec corpus and generated

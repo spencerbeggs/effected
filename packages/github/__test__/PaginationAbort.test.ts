@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Fiber, Redacted, Stream } from "effect";
+import { Effect, Fiber, Layer, Redacted, Stream } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import type { Reply } from "./fixtures.js";
-import { linkNext } from "./fixtures.js";
+import { fetchClient, linkNext } from "./fixtures.js";
 
 // Interrupting a read must abort the HTTP request it has in flight, not leave
 // it running unobserved. octokit's paginator drops every request option but
@@ -63,9 +63,8 @@ const interruptWhenHung = <A, E>(
 		Effect.provide(
 			GitHubClient.layerFromToken({
 				token: Redacted.make("ghs_secret"),
-				fetch: script.fetch,
 				retry: RetryPolicy.none,
-			}),
+			}).pipe(Layer.provide(fetchClient(script.fetch))),
 		),
 	);
 

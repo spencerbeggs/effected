@@ -114,22 +114,22 @@ export const confineReal: (
 	base: string,
 	candidate: string,
 	options?: ConfineOptions,
-) => Effect.Effect<string, PathEscapeError, FileSystem.FileSystem | Path.Path> = Effect.fn("Walker.confineReal")(
-	function* (base: string, candidate: string, options?: ConfineOptions) {
-		const path = yield* Path.Path;
-		const outcome = yield* runUpward(
-			confineRealMachine<PlatformError.PlatformError>(
-				"Walker.confineReal",
-				base,
-				candidate,
-				path,
-				false,
-				options?.allowBase,
-			),
-		);
-		return yield* Effect.fromResult(toResult(candidate, outcome));
-	},
-);
+) => Effect.Effect<string, PathEscapeError, FileSystem.FileSystem | Path.Path> = Effect.fn(
+	"effected.walker.Walker.confineReal",
+)(function* (base: string, candidate: string, options?: ConfineOptions) {
+	const path = yield* Path.Path;
+	const outcome = yield* runUpward(
+		confineRealMachine<PlatformError.PlatformError>(
+			"Walker.confineReal",
+			base,
+			candidate,
+			path,
+			false,
+			options?.allowBase,
+		),
+	);
+	return yield* Effect.fromResult(toResult(candidate, outcome));
+});
 
 /**
  * {@link confineReal}, synchronously, over a caller-supplied port.
@@ -229,7 +229,7 @@ export const relativeWithin: (
 	absolute: string,
 	options?: RelativeWithinOptions,
 ) => Effect.Effect<Option.Option<string>, never, FileSystem.FileSystem | Path.Path> = Effect.fn(
-	"Walker.relativeWithin",
+	"effected.walker.Walker.relativeWithin",
 )(function* (base: string, absolute: string, options?: RelativeWithinOptions) {
 	const path = yield* Path.Path;
 	const outcome = yield* runUpward(

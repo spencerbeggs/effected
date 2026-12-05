@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD043 `required-headings`, held to markdownlint's own MD043 over the
 // upstream fixture corpus (LF and CRLF), whose required-headings fixtures set
 // `headings` in their own configuration comments, and over inputs each

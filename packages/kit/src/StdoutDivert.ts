@@ -341,9 +341,9 @@ export class StdoutDivert {
 					Effect.suspend(() => {
 						diversion.restore();
 						const text = withoutTrailingNewlines(buffer.drain());
-						return text.length === 0
-							? Effect.void
-							: Effect.logWithLevel(options?.logLevel ?? "Info")(text).pipe(Effect.annotateLogs("stream", "stdout"));
+						if (text.length === 0) return Effect.void;
+						// span-index-allow: the diversion's own documented log field (stream: "stdout"), not kit telemetry
+						return Effect.logWithLevel(options?.logLevel ?? "Info")(text).pipe(Effect.annotateLogs("stream", "stdout"));
 					}),
 			),
 			({ diversion }) => diversion,

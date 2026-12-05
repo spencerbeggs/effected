@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD058 `blanks-around-tables`, held to markdownlint's own MD058 over the
 // upstream fixture corpus (LF and CRLF), the table grid (see `tableGrid`)
 // and table edges: a table on the document's first and last lines, in nested

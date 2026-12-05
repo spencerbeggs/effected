@@ -1,3 +1,4 @@
+// @module-tag int
 // GitFixture against a REAL git, a real filesystem and NodeServices.layer: makeRemote seeds a bare repository,
 // push and head move it, scope close removes it, and GitFixture.layer hands the isolated environment to Git's
 // live layer, a file:// submodule add included (the protocol.file.allow gotcha). Every test builds what it writes

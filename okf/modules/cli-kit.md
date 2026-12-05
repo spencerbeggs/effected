@@ -8,10 +8,10 @@ resource: ../../packages/cli-kit
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T01:09:21Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 624fe60383957157
+    body: 44af56376ce432cf
 ---
 
 # @effected/cli-kit
@@ -353,8 +353,28 @@ and must not wrap them. A renderer that fails has a defect, not a domain error
 
 **No spans.** Rendering a string and writing a line are not operations an
 operator traces, and a span around a logger write would appear in every log
-line's own trace. The package stays telemetry-agnostic, like every library
-in the kit.
+line's own trace. `CliLog`'s NDJSON `component` field keeps its name under a
+documented span-index exemption: it is the application's log field, read
+back by the pretty line.
+
+As a carrier, the package is where a CLI's telemetry enters, and it imports
+no exporter itself:
+
+- `MainOptions.telemetry` takes the application's tracer and exporter
+  layer. `CliRuntime.main` builds it once per run, over the platform (in
+  the platform's one build), in a scope of its own outside failure
+  reporting and inside the logger, and releases it after the program has
+  finished and any failure has been reported, so the exporter's final flush
+  sees every span. A build failure is reported as a program failure is; a
+  release failure is logged at `Debug` and changes nothing.
+- `CliEnv`'s `trace: { level?, envVar? }` sets core's
+  `Tracer.MinimumTraceLevel` for the program; `envVar` names a variable
+  read through `Config` with `log.envVar`'s spellings, and `level` beats it.
+  Unset, the ambient level stays in force, one set by the telemetry layer
+  included. Only `CliRuntime.main` reads it.
+
+The rules are the
+[observability standards](../conventions/observability-standards.md).
 
 ## Testing
 

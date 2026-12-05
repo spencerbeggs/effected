@@ -34,6 +34,7 @@ import { matchesFrame } from "../Slice.js";
 import { canMerge, shallowMerge } from "./merge.js";
 import type { LinePage } from "./tail.js";
 import { probeBomBytes, readLinePages, readTailUntil } from "./tail.js";
+import { Attr } from "./telemetry.js";
 
 /**
  * Options for one append.
@@ -516,7 +517,11 @@ export const makeEngine = (
 				);
 				yield* publishAfter(link, [...before, Result.succeed(envelope), ...after]);
 				return envelope;
-			}).pipe(Effect.withSpan(`${id}.append`, { attributes: { event } }));
+			}).pipe(
+				Effect.withSpan("effected.jsonl.Journal.append", {
+					attributes: { [Attr.eventTag]: event, [Attr.journalId]: id },
+				}),
+			);
 
 		/**
 		 * The historical read, one array of items per page. The region is fixed
@@ -672,8 +677,13 @@ export const makeEngine = (
 			// O_APPEND creates the file and writes nothing; an existing file is
 			// untouched. Never "touch" with a zero-byte `writeAll` — that reports
 			// `WriteZero` on a file it just created.
-			create: Effect.scoped(fs.open(path, { flag: "a" })).pipe(Effect.asVoid, Effect.withSpan(`${id}.create`)),
-			remove: fs.remove(path, { force: true }).pipe(Effect.withSpan(`${id}.remove`)),
+			create: Effect.scoped(fs.open(path, { flag: "a" })).pipe(
+				Effect.asVoid,
+				Effect.withSpan("effected.jsonl.Journal.create", { attributes: { [Attr.journalId]: id } }),
+			),
+			remove: fs
+				.remove(path, { force: true })
+				.pipe(Effect.withSpan("effected.jsonl.Journal.remove", { attributes: { [Attr.journalId]: id } })),
 		};
 
 		// A missing file is legal: construction never fails on one, including one

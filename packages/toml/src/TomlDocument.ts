@@ -113,7 +113,7 @@ export class TomlDocument extends Schema.Class<TomlDocument>("TomlDocument")({
 	 * @returns An `Effect` that succeeds with the {@link TomlDocument}, or fails
 	 *   with {@link TomlParseError}.
 	 */
-	static readonly parse = Effect.fn("TomlDocument.parse")((text: string) =>
+	static readonly parse = Effect.fn("effected.toml.TomlDocument.parse")((text: string) =>
 		Effect.fromResult(TomlDocument.parseResult(text)),
 	);
 

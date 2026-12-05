@@ -1,3 +1,4 @@
+// @module-tag int
 // Real git and a real filesystem: the whole checkout sequence against local
 // `file://` bare remotes. The remotes are built once; every test checks out
 // into its own mkdtemp workspace with its own RUNNER_TEMP and HOME.
@@ -15,6 +16,7 @@ import type { GitHubClientShape } from "@effected/github";
 import { GitHubClient, GitHubError } from "@effected/github";
 import type { Duration, FileSystem, Path } from "effect";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Option, Redacted, Schedule } from "effect";
+import { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment } from "../../src/ActionEnvironment.js";
 import { ActionLogger } from "../../src/ActionLogger.js";
@@ -209,6 +211,11 @@ const layerFor = (w: Workspace, faults: Faults = {}) =>
 				save: (key, value) => Effect.sync(() => void w.saved.push({ key, value })),
 			}),
 		ActionLogger.layerSilent,
+		// The API client is stubbed below, so a request that reaches HTTP is a wiring bug.
+		Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make(() => Effect.die(new Error("checkout test: no HTTP"))),
+		),
 		Layer.succeed(CheckoutApiClient, (options) =>
 			Effect.sync(() => {
 				faults.builds?.push({ token: Redacted.value(options.token), baseUrl: options.baseUrl });

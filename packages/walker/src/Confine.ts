@@ -254,7 +254,7 @@ export const confineRelative: (
 	base: string,
 	candidate: string,
 	options?: ConfineOptions,
-) => Effect.Effect<string, PathEscapeError> = Effect.fn("Walker.confineRelative")(
+) => Effect.Effect<string, PathEscapeError> = Effect.fn("effected.walker.Walker.confineRelative")(
 	(base: string, candidate: string, options?: ConfineOptions) =>
 		Effect.fromResult(confineRelativeResult(base, candidate, options)),
 );

@@ -1,3 +1,4 @@
+// @module-tag int
 // Proves the Checkout-support surface of the Git service (init, version,
 // configAdd, ...) against a REAL git binary and a real filesystem. Later tasks
 // extend this file.

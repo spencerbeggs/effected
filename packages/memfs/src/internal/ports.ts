@@ -119,10 +119,11 @@ const pathAnswers: ReadonlySet<string> = new Set(["realPath"]);
 // Every other member's error names the caller's path, in the caller's spelling.
 // A path-ANSWERING member's error names the path it failed at instead: node's
 // win32 `realpathSync` (read from node 26's own `fs.realpathSync` source) runs
-// the same walk as on POSIX over `path.resolve(p)`, so a failing `lstat` or
-// `stat` reports the backslashed PREFIX it built, a link's target included —
-// never the caller's path (#1339; #1328 is the POSIX half). The prefix is
-// respelled back like an answer.
+// the same walk as on POSIX over `path.resolve(p)` — folding a link's target
+// with `path.resolve` too, where POSIX keeps its `..` for the walk — so a
+// failing `lstat` or `stat` reports the backslashed PREFIX it built, a link's
+// target included — never the caller's path (#1339; #1328 is the POSIX half).
+// The prefix is respelled back like an answer.
 const respell = (error: unknown, path: string, failedAt?: (volumePath: string) => string): unknown => {
 	const e = error as { code?: unknown; syscall?: unknown; path?: unknown } | null;
 	if (e === null || typeof e !== "object" || typeof e.code !== "string" || typeof e.syscall !== "string") return error;
@@ -183,7 +184,10 @@ const readBytes = (volume: MemoryFileSystemVolume, path: string): Uint8Array => 
 // `open` for readFile (`read` when the target is a directory), `scandir` for
 // readDirectory, `stat`/`lstat` for the stat pair, and for realPath the
 // `lstat` or `stat` the JS `realpathSync` failed in, and `readlink` for readLink.
-export const makeSyncFileSystem = (volume: MemoryFileSystemVolume): MemoryFileSystemSyncFileSystem => {
+// `lexical` selects node's win32 `realpath` walk, which folds `.` and `..`
+// lexically; the default is the POSIX one, which applies them to the resolved
+// prefix (./resolve.js). A `pathStyle: "win32"` port is built with it on.
+export const makeSyncFileSystem = (volume: MemoryFileSystemVolume, lexical = false): MemoryFileSystemSyncFileSystem => {
 	// `readdirSync`: the directory is reached through links; with
 	// `withFileTypes` its entries are reported literally — a link is a link,
 	// as node's dirents are.
@@ -217,7 +221,7 @@ export const makeSyncFileSystem = (volume: MemoryFileSystemVolume): MemoryFileSy
 		stat: (path) => statOf(volume, path, "stat", true),
 		lstat: (path) => statOf(volume, path, "lstat", false),
 		realPath: (path) => {
-			const r = realPathOf(volume, path);
+			const r = realPathOf(volume, path, lexical);
 			if ("code" in r) throw nodeErrno(r.code, r.syscall, r.path);
 			return r.path;
 		},

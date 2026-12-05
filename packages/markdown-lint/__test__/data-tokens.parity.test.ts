@@ -1,3 +1,4 @@
+// @module-tag parity
 // The shared `data`-token splitter (`textTokens`, src/internal/inline.ts), held token for token to markdownlint's
 // own `data` tokens (line, column, text) over a grid of the places micromark cuts them (see `dataTokenGrid`). MD036
 // and MD044 read inline text through it.

@@ -417,7 +417,7 @@ export class Changelog {
 	 * @param options - The workspace's packages, the config, the commits and
 	 * the module's options.
 	 */
-	static readonly entry = Effect.fn("Changelog.entry")(function* (
+	static readonly entry = Effect.fn("effected.changesets.Changelog.entry")(function* (
 		plan: ReleasePlan,
 		release: PlannedRelease,
 		functions: ChangelogFunctions,

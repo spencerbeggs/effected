@@ -1,3 +1,4 @@
+// @module-tag int
 // Proves how Git.lsRemote's `patterns` match, against a real repository and
 // against @changesets/git's remoteTagExists, whose 4.0.2 fix (changesets#2387)
 // is this trap: git matches a pattern against the END of a refname at a `/`,

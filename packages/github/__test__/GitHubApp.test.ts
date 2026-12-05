@@ -1,7 +1,7 @@
 import { generateKeyPairSync, verify } from "node:crypto";
 import { assert, layer } from "@effect/vitest";
 import { JwtError } from "@effected/jwt";
-import { DateTime, Duration, Effect, Option, Redacted, Schema } from "effect";
+import { DateTime, Duration, Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
 import { AppIdentity, BotIdentity, BotUser, GitHubApp, Installation, InstallationToken } from "../src/GitHubApp.js";
@@ -9,7 +9,7 @@ import { GitHubClient } from "../src/GitHubClient.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
-import { scriptedFetch } from "./fixtures.js";
+import { fetchClient, scriptedFetch } from "./fixtures.js";
 import { defectMessage } from "./harness.js";
 
 /**
@@ -45,7 +45,7 @@ const withApp = <A, E>(
 		const script = scriptedFetch(replies);
 		return yield* Effect.provide(
 			Effect.flatMap(GitHubApp, (app) => use(app, script)),
-			GitHubApp.layerWith({ fetch: script.fetch, retry: NO_RETRY }),
+			GitHubApp.layerWith({ retry: NO_RETRY }).pipe(Layer.provide(fetchClient(script.fetch))),
 		);
 	});
 
@@ -402,7 +402,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 			const script = scriptedFetch(replies);
 			return yield* Effect.provide(
 				Effect.flatMap(GitHubClient, (client) => use(client, script)),
-				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { fetch: script.fetch, retry: NO_RETRY }),
+				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
+					Layer.provide(fetchClient(script.fetch)),
+				),
 			);
 		});
 
@@ -427,8 +429,8 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 				),
 				GitHubApp.clientLayer(
 					{ ...CREDENTIALS, installationId: 42 },
-					{ fetch: script.fetch, retry: NO_RETRY, apiVersion: "2022-11-28" },
-				),
+					{ retry: NO_RETRY, apiVersion: "2022-11-28" },
+				).pipe(Layer.provide(fetchClient(script.fetch))),
 			);
 			// The mint (as the app) and the read (as the installation) both carry it.
 			assert.strictEqual(script.calls[0]?.headers["x-github-api-version"], "2022-11-28");
@@ -443,16 +445,15 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 				yield* Effect.exit(
 					Effect.provide(
 						Effect.map(GitHubClient, (client) => client.apiVersion),
-						GitHubApp.clientLayer(
-							{ ...CREDENTIALS, installationId: 42 },
-							{ fetch: script.fetch, retry: NO_RETRY, apiVersion: "next" },
+						GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY, apiVersion: "next" }).pipe(
+							Layer.provide(fetchClient(script.fetch)),
 						),
 					),
 				),
 				yield* Effect.exit(
 					Effect.provide(
 						Effect.map(GitHubApp, () => undefined),
-						GitHubApp.layerWith({ fetch: script.fetch, apiVersion: "next" }),
+						GitHubApp.layerWith({ apiVersion: "next" }).pipe(Layer.provide(fetchClient(script.fetch))),
 					),
 				),
 			];
@@ -468,8 +469,8 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 				Effect.map(GitHubClient, (client) => client.apiVersion),
 				GitHubApp.clientLayer(
 					{ ...CREDENTIALS, installationId: 42 },
-					{ fetch: script.fetch, retry: NO_RETRY, apiVersion: "2022-11-28" },
-				),
+					{ retry: NO_RETRY, apiVersion: "2022-11-28" },
+				).pipe(Layer.provide(fetchClient(script.fetch))),
 			);
 			assert.strictEqual(version, "2022-11-28");
 		}),
@@ -482,7 +483,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 				Effect.flatMap(GitHubClient, (client) =>
 					client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 				),
-				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { fetch: script.fetch, retry: NO_RETRY }),
+				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
+					Layer.provide(fetchClient(script.fetch)),
+				),
 			);
 			const last = script.calls[script.count() - 1];
 			assert.strictEqual(last?.method, "DELETE", "the layer must not leave live credentials behind");
@@ -508,7 +511,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 					yield* TestClock.adjust(Duration.seconds(1));
 					yield* client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" });
 				}),
-				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { fetch: script.fetch, retry: NO_RETRY }),
+				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
+					Layer.provide(fetchClient(script.fetch)),
+				),
 			);
 			assert.strictEqual(
 				script.calls[1]?.method,
@@ -557,7 +562,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 					assert.deepStrictEqual(revoked, ["ghs_1"], "only the spent token is revoked while the layer is open");
 					assert.deepStrictEqual(used, ["ghs_2", "ghs_2", "ghs_2"], "no request uses a revoked token");
 				}),
-				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { fetch, retry: NO_RETRY }),
+				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
+					Layer.provide(fetchClient(fetch)),
+				),
 			);
 			assert.deepStrictEqual(revoked, ["ghs_1", "ghs_2"], "release revokes the last token");
 		}),
@@ -571,7 +578,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 					Effect.flatMap(GitHubClient, (client) =>
 						client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 					),
-					GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { fetch: script.fetch, retry: NO_RETRY }),
+					GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
+						Layer.provide(fetchClient(script.fetch)),
+					),
 				),
 			);
 			// At construction the caller gets the App error, which says what is

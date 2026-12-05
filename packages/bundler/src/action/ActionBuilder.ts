@@ -171,7 +171,7 @@ export class ActionBuilder {
 	static readonly build: (
 		options: ActionBuilderOptions,
 	) => Effect.Effect<ActionBuildResult, ActionBuilderError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"ActionBuilder.build",
+		"effected.bundler.ActionBuilder.build",
 	)(function* (options: ActionBuilderOptions) {
 		const { config, cwd } = options;
 		const fs = yield* FileSystem.FileSystem;

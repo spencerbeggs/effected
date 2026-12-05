@@ -869,7 +869,7 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 	 * @param options - `snapshot` plans a snapshot release, as
 	 * {@link ReleasePlan.assemble} describes.
 	 */
-	static readonly read = Effect.fn("ReleasePlan.read")(function* (
+	static readonly read = Effect.fn("effected.changesets.ReleasePlan.read")(function* (
 		directory: string,
 		options?: { readonly snapshot?: ReleaseSnapshot | undefined },
 	) {
@@ -887,7 +887,7 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 	 * {@link ReleasePlan.assemble} describes.
 	 * @returns a {@link ReleaseContext}. It fails as {@link ReleasePlan.read} does.
 	 */
-	static readonly readWithContext = Effect.fn("ReleasePlan.readWithContext")(function* (
+	static readonly readWithContext = Effect.fn("effected.changesets.ReleasePlan.readWithContext")(function* (
 		directory: string,
 		options?: { readonly snapshot?: ReleaseSnapshot | undefined },
 	) {

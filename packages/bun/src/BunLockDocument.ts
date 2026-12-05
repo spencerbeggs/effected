@@ -54,7 +54,7 @@ export class BunLockDocument extends Schema.Class<BunLockDocument>("BunLockDocum
 	 *   `LockfileDocumentError` with `reason: "syntax"` (not well-formed
 	 *   JSONC, `line` from the first diagnostic) or `reason: "shape"`.
 	 */
-	static readonly parse = Effect.fn("BunLockDocument.parse")(function* (content: string) {
+	static readonly parse = Effect.fn("effected.bun.BunLockDocument.parse")(function* (content: string) {
 		const parsed = yield* Jsonc.parse(content).pipe(
 			Effect.mapError((cause) => {
 				const line = cause.errors[0]?.line;

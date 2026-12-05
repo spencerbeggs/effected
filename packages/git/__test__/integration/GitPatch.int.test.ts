@@ -1,3 +1,4 @@
+// @module-tag int
 // Git.workTreePatch, Git.apply and Git.commit's sign option against a REAL git, a real filesystem and
 // NodeServices.layer. Each test builds what it writes in its own scoped temp directory: a seeded bare remote, a
 // clone of it to edit, and a linked worktree to replay into. Nothing reaches the network, and no signing key is

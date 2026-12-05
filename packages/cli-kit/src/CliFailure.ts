@@ -58,7 +58,7 @@ export interface CliFailureOptions {
 	 * Which spans the `in: outer › inner` trail after a failure names. `app`, the default, leaves out the spans the kit
 	 * and Effect define themselves: a span whose definition site (an `Effect.fn`'s, or where the span was opened) is a
 	 * file under `node_modules/@effected/` or `node_modules/effect/`. A config that fails to decode under
-	 * `@effected/config-file` then reports no `ConfigFile.loadFrom` trail, while the program's own spans stay. `all`
+	 * `@effected/config-file` then reports no `effected.config_file.ConfigFile.loadFrom` trail, while the program's own spans stay. `all`
 	 * shows every span, and `off` drops the trail. Under either, an `Effect.fn` call and its definition are one entry,
 	 * `name`, never `name (definition) › name`.
 	 *

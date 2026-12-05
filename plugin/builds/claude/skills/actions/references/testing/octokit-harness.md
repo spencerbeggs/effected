@@ -6,9 +6,10 @@ a real subprocess) versus an in-memory double.
 
 ## The octokit harness — drive the REAL client, not a double of it
 
-`@effected/github` tests never stub `GitHubClient`. They replace octokit's
-documented `fetch` option so the real request path — route interpolation,
-retry, classification, Link-header pagination — executes end to end:
+`@effected/github` tests never stub `GitHubClient`. They provide the
+application's `HttpClient` as core's `FetchHttpClient.layer` over a scripted
+`fetch`, so the real request path — route interpolation, retry,
+classification, Link-header pagination — executes end to end:
 
 ```ts
 export const harness = (replies: ReadonlyArray<Reply>): Harness => {
@@ -16,9 +17,12 @@ export const harness = (replies: ReadonlyArray<Reply>): Harness => {
   const base = Layer.mergeAll(
     GitHubClient.layerFromToken({
       token: Redacted.make("ghs_test"),
-      fetch: script.fetch,
       retry: RetryPolicy.none,
-    }),
+    }).pipe(
+      Layer.provide(
+        FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, script.fetch))),
+      ),
+    ),
     Repo.layer(REPO),
   );
   return { script, base };
@@ -29,9 +33,10 @@ Two facts cost real debugging time before the harness accounted for them:
 
 - **A hand-built `Response` has `url === ""`.** octokit's paginator
   constructs a `URL` from the response's own `url` for any payload
-  carrying a total-count field, which throws on an empty string —
-  classified `kind: "transport"`, naming neither octokit nor the
-  paginator. Define the `url` property explicitly on the fake response.
+  carrying a total-count field. The client's response falls back to the
+  request URL, so the harness is safe; a fake that bypasses
+  `FetchHttpClient` and answers a web `Response` directly must define
+  `url` itself.
 - **octokit percent-encodes path parameters.** A ref like `heads/main`
   goes out as `heads%2Fmain`. Assert against the harness's decoded
   recorded path, never the raw `url` field.

@@ -151,7 +151,7 @@ export class PersistLocal {
 		target: ResolvedPersist,
 		options: { readonly cwd: string; readonly distDir: string },
 	) => Effect.Effect<PersistLocalResult, PersistLocalError | ActionYmlPathError, FileSystem.FileSystem | Path.Path> =
-		Effect.fn("PersistLocal.persist")(function* (
+		Effect.fn("effected.bundler.PersistLocal.persist")(function* (
 			target: ResolvedPersist,
 			options: { readonly cwd: string; readonly distDir: string },
 		) {

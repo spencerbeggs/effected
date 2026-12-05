@@ -12,3 +12,5 @@ export type { GrowthOptions, GrowthResult } from "./Growth.js";
 export { Growth } from "./Growth.js";
 export type { SourceProcessOptions, SourceProcessResult } from "./SourceProcess.js";
 export { SourceProcess } from "./SourceProcess.js";
+export type { CapturedSpan } from "./SpanCapture.js";
+export { SpanCapture } from "./SpanCapture.js";

@@ -29,11 +29,23 @@ const chain = (sites: { readonly app: string; readonly kit: string }): Frame => 
 	const root: Frame = { name: "sync", stack: at(sites.app), parent: undefined };
 	const rootDef: Frame = { name: "sync (definition)", stack: at(sites.app), parent: undefined };
 	const sync: Frame = { ...root, parent: rootDef };
-	const discoverDef: Frame = { name: "ConfigFile.discover (definition)", stack: at(sites.kit), parent: sync };
+	const discoverDef: Frame = {
+		name: "effected.config_file.ConfigFile.discover (definition)",
+		stack: at(sites.kit),
+		parent: sync,
+	};
 	// The program calls discover, so the call site is the program's: it is judged by its definition, in the kit.
-	const discover: Frame = { name: "ConfigFile.discover", stack: at(sites.app), parent: discoverDef };
-	const loadDef: Frame = { name: "ConfigFile.loadFrom (definition)", stack: at(sites.kit), parent: discover };
-	return { name: "ConfigFile.loadFrom", stack: at(sites.kit), parent: loadDef };
+	const discover: Frame = {
+		name: "effected.config_file.ConfigFile.discover",
+		stack: at(sites.app),
+		parent: discoverDef,
+	};
+	const loadDef: Frame = {
+		name: "effected.config_file.ConfigFile.loadFrom (definition)",
+		stack: at(sites.kit),
+		parent: discover,
+	};
+	return { name: "effected.config_file.ConfigFile.loadFrom", stack: at(sites.kit), parent: loadDef };
 };
 
 const failedUnder = (frame: Frame) =>
@@ -49,7 +61,7 @@ describe("CliFailure.toDoc: the span trail", () => {
 	it("all is every span, outermost first, as before", () => {
 		assert.strictEqual(
 			trail(chain({ app: APP, kit: KIT }), { spans: "all" }),
-			"in: sync > ConfigFile.discover > ConfigFile.loadFrom",
+			"in: sync > effected.config_file.ConfigFile.discover > effected.config_file.ConfigFile.loadFrom",
 		);
 	});
 
@@ -85,9 +97,9 @@ describe("CliFailure.toDoc: the span trail", () => {
 	});
 
 	it("app leaves no in: line when every span is the kit's", () => {
-		const kitOnly: Frame = { name: "ConfigFile.loadFrom", stack: at(KIT), parent: undefined };
+		const kitOnly: Frame = { name: "effected.config_file.ConfigFile.loadFrom", stack: at(KIT), parent: undefined };
 		assert.strictEqual(trail(kitOnly), "");
-		assert.strictEqual(trail(kitOnly, { spans: "all" }), "in: ConfigFile.loadFrom");
+		assert.strictEqual(trail(kitOnly, { spans: "all" }), "in: effected.config_file.ConfigFile.loadFrom");
 	});
 
 	it("a call and its definition are one entry under all and app alike; a lone definition stays as it is", () => {
@@ -139,8 +151,12 @@ describe("CliFailure.toDoc: the running program's own package (appModule)", () =
 	const companion = (sites: { readonly loader: string; readonly kit: string }): Frame => {
 		const loadDef: Frame = { name: "ConfigLoader.load (definition)", stack: at(sites.loader), parent: undefined };
 		const load: Frame = { name: "ConfigLoader.load", stack: at(sites.loader), parent: loadDef };
-		const decodeDef: Frame = { name: "ConfigFile.loadFrom (definition)", stack: at(sites.kit), parent: load };
-		return { name: "ConfigFile.loadFrom", stack: at(sites.kit), parent: decodeDef };
+		const decodeDef: Frame = {
+			name: "effected.config_file.ConfigFile.loadFrom (definition)",
+			stack: at(sites.kit),
+			parent: load,
+		};
+		return { name: "effected.config_file.ConfigFile.loadFrom", stack: at(sites.kit), parent: decodeDef };
 	};
 
 	it("keeps a kit companion's own spans and still drops the kit packages it uses", () => {
@@ -198,8 +214,12 @@ describe("CliFailure.toDoc: appModule on Windows paths", () => {
 	const companion = (loader: string, kit: string): Frame => {
 		const loadDef: Frame = { name: "ConfigLoader.load (definition)", stack: raw(loader), parent: undefined };
 		const load: Frame = { name: "ConfigLoader.load", stack: raw(loader), parent: loadDef };
-		const decodeDef: Frame = { name: "ConfigFile.loadFrom (definition)", stack: raw(kit), parent: load };
-		return { name: "ConfigFile.loadFrom", stack: raw(kit), parent: decodeDef };
+		const decodeDef: Frame = {
+			name: "effected.config_file.ConfigFile.loadFrom (definition)",
+			stack: raw(kit),
+			parent: load,
+		};
+		return { name: "effected.config_file.ConfigFile.loadFrom", stack: raw(kit), parent: decodeDef };
 	};
 	const LOADER = `${ROOT}\\@effected\\schemastore-cli\\dist\\ConfigLoader.js:30:9`;
 	const KIT = `${ROOT}\\@effected\\config-file\\dist\\ConfigFile.js:41:7`;
@@ -312,7 +332,11 @@ describe("CliRuntime.main's env.spans", () => {
 			assert.include(byDefault, "in: sync");
 			assert.notInclude(byDefault, "(definition)");
 			assert.notInclude(byDefault, "ConfigFile");
-			assert.include(yield* runTool("all"), "ConfigFile.loadFrom", "control: all keeps the kit's spans");
+			assert.include(
+				yield* runTool("all"),
+				"effected.config_file.ConfigFile.loadFrom",
+				"control: all keeps the kit's spans",
+			);
 			const off = yield* runTool("off");
 			assert.include(off, "Config validation failed");
 			assert.notInclude(off, "in: ");
@@ -326,7 +350,11 @@ describe("CliRuntime.main's env.spans", () => {
 				undefined,
 				`file://${KIT.replace(/dist\/ConfigFile\.js:41:7$/, "dist/bin.js")}`,
 			);
-			assert.include(kept, "ConfigFile.loadFrom", "the bin's own package is config-file's here, so its spans stay");
+			assert.include(
+				kept,
+				"effected.config_file.ConfigFile.loadFrom",
+				"the bin's own package is config-file's here, so its spans stay",
+			);
 			const dropped = yield* runTool(undefined);
 			assert.notInclude(dropped, "ConfigFile", "control: without appModule they are left out");
 		}),
@@ -336,7 +364,7 @@ describe("CliRuntime.main's env.spans", () => {
 		Effect.gen(function* () {
 			const variable = (value?: string) => ({ spansEnvVar: "TOOL_SPANS", ...(value === undefined ? {} : { value }) });
 			const all = yield* runTool(undefined, undefined, undefined, variable("ALL"));
-			assert.include(all, "ConfigFile.loadFrom", "TOOL_SPANS=ALL shows the kit's spans");
+			assert.include(all, "effected.config_file.ConfigFile.loadFrom", "TOOL_SPANS=ALL shows the kit's spans");
 			const off = yield* runTool(undefined, undefined, undefined, variable("off"));
 			assert.notInclude(off, "in: ");
 			const unset = yield* runTool(undefined, undefined, undefined, variable());
@@ -414,7 +442,7 @@ describe("CliRuntime.main's env.spans", () => {
 				defaults.some((line) => line.startsWith("in: ")),
 				"the run's off",
 			);
-			assert.isTrue(all.some((line) => line.includes("ConfigFile.loadFrom")));
+			assert.isTrue(all.some((line) => line.includes("effected.config_file.ConfigFile.loadFrom")));
 			assert.isTrue(app.some((line) => line === "in: sync"));
 			assert.notMatch(app[0] ?? "", /^\[FAIL\]/, "status: false still applies beside spans");
 		}),

@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/testing"
-description: The workspace's private, never-published test kit — Depth, Corpus, Growth and SourceProcess, the four primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime.
+description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess and SpanCapture, the five primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/testing
@@ -29,26 +29,29 @@ sources:
     resource: ../../turbo.json
   - id: memfs-seed-test
     resource: ../../packages/memfs/__test__/integration/node-directory-seed.hostile.test.ts
+  - id: span-capture-ts
+    resource: ../../packages/testing/src/SpanCapture.ts
   - id: owner-design
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T02:24:02Z
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 12996237a415320a
+    body: 48921e8ccb255633
 ---
 
 # @effected/testing
 
 `@effected/testing` is the workspace's private test kit, at
-`packages/testing`. It holds four primitives the kit's own test files
-share — `Depth`, `Corpus`, `Growth` and `SourceProcess` — so that how much
-input a test reads, which part of a corpus it runs, how a scaling claim is
-measured, and how a real child process runs a fixture over the sources are
-each decided in one place instead of once per
+`packages/testing`. It holds five primitives the kit's own test files
+share — `Depth`, `Corpus`, `Growth`, `SourceProcess` and `SpanCapture` —
+so that how much input a test reads, which part of a corpus it runs, how a
+scaling claim is measured, how a real child process runs a fixture over the
+sources, and how a test reads the spans an effect emitted are each decided
+in one place instead of once per
 package.[^owner-design]
 
 Which run a test file lands in is
@@ -141,6 +144,20 @@ It requires `ChildProcessSpawner` in `R`, so the test provides
 `@effect/platform-node` is a devDependency for its own test only. It
 replaced two copies of `register-ts.mjs` and their spawn helpers, in
 `@effected/kit` and `@effected/cli-kit` (#1509 follow-up).
+
+### SpanCapture
+
+`SpanCapture.run(effect)` runs an effect under a capturing tracer and
+answers `{ exit, spans }`: the effect's exit and a `CapturedSpan` for every
+span that ended, in end order, with its `name`, its parent span's name
+(`Option.none()` for a root or external parent), `sampled` (core's
+decision, so it reflects `Tracer.MinimumTraceLevel`), `attributes` and
+`failed`.[^span-capture-ts] A span that never ends is not captured, and
+`failed` is true for a failure, a defect and an interruption alike. It is
+how a package test asserts the span names, levels and attributes the
+[observability standards](../conventions/observability-standards.md)
+require; the root telemetry-imports test lets this package install a
+tracer for exactly that reason.
 
 ### Depth
 
@@ -282,6 +299,8 @@ collide; the artifacts do not.
     `build` task's `inputs`.
 [^memfs-seed-test]: `packages/memfs/__test__/integration/node-directory-seed.hostile.test.ts`
     — the hand-written ratio and the comment that gives the reason.
+[^span-capture-ts]: `packages/testing/src/SpanCapture.ts` — `run` and
+    `CapturedSpan`.
 [^owner-design]: The design the repository owner approved for the test
     kit on 2026-11-24: the package's name, its private status, and the
     three primitives it holds.

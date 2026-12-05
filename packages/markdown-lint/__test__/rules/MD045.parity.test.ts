@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD045 `no-alt-text`, held to markdownlint's own MD045 over the upstream
 // fixture corpus (LF and CRLF) and over hand-written inputs.
 

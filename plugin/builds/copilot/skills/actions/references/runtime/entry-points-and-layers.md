@@ -54,7 +54,7 @@ before the runner does. `NodeServices` carries
 `NodeCrypto.layerSecureRandom` and `NodeCrypto.layerSignature` for
 `Digest.Digest`, `Mac.Mac`, `SecureRandom.SecureRandom` and
 `Signature.Signature` (all from `effect/crypto`; `GitHubApp.layer` needs the
-last) — so every member resolves
+last, and the `HttpClient` the runtime also provides) — so every member resolves
 for free inside `ActionServices`, with no separate
 `@effect/platform-node` mention at the call site.
 
@@ -194,7 +194,7 @@ mutant is type-level: narrowing `ActionRunOptions`'s third parameter back to
 `ActionRunOptions.layer` fixes `E` at `never` — the extra layer's *own*
 construction cannot fail. Two layers in this package legitimately can:
 
-- `GitHubToken.clientLayer(options?)` — `Layer<GitHubClient, ActionStateError | GitHubTokenError, ActionState>`.
+- `GitHubToken.clientLayer(options?)` — `Layer<GitHubClient, ActionStateError | GitHubTokenError, ActionState | HttpClient>`; `ActionRuntime.layer` provides both requirements.
 - `Repo.layerFromConfig(options?)` — `Layer<Repo, Config.ConfigError | InvalidRepoRefError>`.
 
 Both need `Layer.orDie` (or explicit handling) before they can be passed to

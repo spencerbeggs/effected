@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Option, Result } from "effect";
 import * as Base64 from "effect/encoding/Base64";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
@@ -88,12 +89,17 @@ export class GitHubContent extends Context.Service<GitHubContent, GitHubContentS
 const dies = unstubbed("GitHubContent.makeTest");
 
 const make = (client: GitHubClient["Service"]): GitHubContentShape => {
-	const getFile = Effect.fn("GitHubContent.getFile")(function* (
+	const getFile = Effect.fn("effected.github.GitHubContent.getFile")(function* (
 		path: string,
 		options?: { readonly ref?: string | undefined },
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, path, ref: options?.ref ?? "" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.path]: path,
+			[Attr.ref]: options?.ref ?? "",
+		});
 		const content = yield* client.request("GET /repos/{owner}/{repo}/contents/{path}", {
 			owner,
 			repo,
@@ -135,7 +141,7 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 
 	return {
 		getFile,
-		getFileOption: Effect.fn("GitHubContent.getFileOption")(function* (
+		getFileOption: Effect.fn("effected.github.GitHubContent.getFileOption")(function* (
 			path: string,
 			options?: { readonly ref?: string | undefined },
 		) {

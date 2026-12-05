@@ -1,3 +1,4 @@
+// @module-tag e2e
 // Ported from @savvy-web/github-action-builder __test__/integration/cjs-node-interop.int.test.ts.
 import { join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";

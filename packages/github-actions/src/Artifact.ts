@@ -11,6 +11,7 @@ import { httpFileTransfer } from "./internal/blobTransport.js";
 import { digestFileHex } from "./internal/digest.js";
 import { isWindowsRunner } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
+import { Attr } from "./internal/telemetry.js";
 import { CONFLICT, field, isOk, stringField, twirpCall, twirpFailureFields } from "./internal/twirp.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
@@ -226,7 +227,11 @@ const make = (
 	| ChildProcessSpawner.ChildProcessSpawner
 > =>
 	Effect.gen(function* () {
-		const http = yield* HttpClient.HttpClient;
+		// Trace context stays inside the process: `b3` and `traceparent` would hand the artifact backend and its blob store this run's trace and span
+		// ids on every request. The client span is still recorded locally.
+		const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+		);
 		const fs = yield* FileSystem.FileSystem;
 		// The signed-url transport, unless a test supplied its own.
 		const transfer = custom ?? httpFileTransfer(http, fs);
@@ -367,13 +372,13 @@ const make = (
 			archive(unzipCommand({ windows, source, destination }), artifact);
 
 		return {
-			upload: Effect.fn("Artifact.upload")(function* (
+			upload: Effect.fn("effected.github_actions.Artifact.upload")(function* (
 				name: string,
 				files: ReadonlyArray<string>,
 				rootDirectory: string,
 				options?: UploadOptions,
 			) {
-				yield* Effect.annotateCurrentSpan({ name });
+				yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });
 				if (files.length === 0) {
 					return yield* Effect.fail(
 						new ArtifactError({ reason: "invalidOptions", artifact: name, detail: "no files were given to upload" }),
@@ -458,19 +463,22 @@ const make = (
 				);
 			}),
 
-			list: Effect.fn("Artifact.list")(function* () {
+			list: Effect.fn("effected.github_actions.Artifact.list")(function* () {
 				return yield* listAll("*");
 			}),
 
-			get: Effect.fn("Artifact.get")(function* (name: string) {
-				yield* Effect.annotateCurrentSpan({ name });
+			get: Effect.fn("effected.github_actions.Artifact.get")(function* (name: string) {
+				yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });
 				const all = yield* listAll(name);
 				return Option.fromNullishOr(all.find((item) => item.name === name));
 			}),
 
-			download: Effect.fn("Artifact.download")(function* (artifactId: number, options?: DownloadOptions) {
+			download: Effect.fn("effected.github_actions.Artifact.download")(function* (
+				artifactId: number,
+				options?: DownloadOptions,
+			) {
 				const label = String(artifactId);
-				yield* Effect.annotateCurrentSpan({ artifactId });
+				yield* Effect.annotateCurrentSpan({ [Attr.artifactId]: artifactId });
 				// The signed-url RPC takes a NAME, and a caller holds an id — so the
 				// listing is how the two are reconciled, not an extra round trip that
 				// could be optimized away.
@@ -512,8 +520,8 @@ const make = (
 				return { downloadPath } satisfies DownloadResult;
 			}),
 
-			delete: Effect.fn("Artifact.delete")(function* (name: string) {
-				yield* Effect.annotateCurrentSpan({ name });
+			delete: Effect.fn("effected.github_actions.Artifact.delete")(function* (name: string) {
+				yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });
 				const all = yield* listAll(name);
 				const found = all.find((item) => item.name === name);
 				if (found === undefined) {

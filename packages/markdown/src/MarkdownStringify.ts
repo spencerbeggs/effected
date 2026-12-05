@@ -153,6 +153,6 @@ export const stringifyResult = (
 export const stringify: (
 	node: Root | FlowContent,
 	options?: MarkdownStringifyOptions,
-) => Effect.Effect<string, MarkdownStringifyError> = Effect.fn("Markdown.stringify")(
+) => Effect.Effect<string, MarkdownStringifyError> = Effect.fn("effected.markdown.Markdown.stringify")(
 	(node: Root | FlowContent, options?: MarkdownStringifyOptions) => Effect.fromResult(stringifyResult(node, options)),
 );

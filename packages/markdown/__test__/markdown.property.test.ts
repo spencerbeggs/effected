@@ -1,3 +1,4 @@
+// @module-tag property
 // The two invariants of the `Markdown` facade that hold for EVERY input —
 // parse never throws, and every position is inside the source — over
 // generated Unicode-hostile text. The fixed-input cases are in

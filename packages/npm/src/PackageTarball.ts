@@ -7,6 +7,7 @@ import * as Base64 from "effect/encoding/Base64";
 import { HttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { IntegrityHash } from "./IntegrityHash.js";
+import { instrument } from "./internal/metrics.js";
 import { MAX_ARCHIVE_BYTES, gunzip, tarEntryText } from "./internal/tarEntry.js";
 import type { PublishedVersion, RegistryTarget } from "./NpmRegistry.js";
 import { DEFAULT_REGISTRY, NpmRegistry, RegistryReadError } from "./NpmRegistry.js";
@@ -160,10 +161,18 @@ const make = Effect.fnUntraced(function* () {
 	// and `cookie`) holds for every client a consumer provides. A client that
 	// already follows redirects (fetch by default) never returns a 3xx, so this
 	// adds nothing there.
-	const http = HttpClient.followRedirects(yield* HttpClient.HttpClient);
+	// Instrumented inside the redirect walk, so each hop counts as one attempt.
+	// The registry may be a third party: `b3` and `traceparent` would hand it this process's trace and span ids.
+	const http = HttpClient.followRedirects(
+		instrument(
+			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+			),
+		),
+	);
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-	const extract = Effect.fn("PackageTarball.extract")(function* (
+	const extract = Effect.fn("effected.npm.PackageTarball.extract")(function* (
 		published: PublishedVersion,
 		options?: PackageTarballExtractOptions,
 	) {
@@ -268,7 +277,7 @@ const make = Effect.fnUntraced(function* () {
  *
  * @internal
  */
-export const changelogWithin = Effect.fn("PackageTarball.changelog")(function* (
+export const changelogWithin = Effect.fn("effected.npm.PackageTarball.changelog")(function* (
 	max: number,
 	target: RegistryTarget,
 	name: string,
@@ -288,7 +297,15 @@ export const changelogWithin = Effect.fn("PackageTarball.changelog")(function* (
 			return false;
 		}
 	})();
-	const http = HttpClient.followRedirects(yield* HttpClient.HttpClient);
+	// Instrumented inside the redirect walk, so each hop counts as one attempt.
+	// The registry may be a third party: `b3` and `traceparent` would hand it this process's trace and span ids.
+	const http = HttpClient.followRedirects(
+		instrument(
+			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
+			),
+		),
+	);
 	const response = yield* http
 		.get(url.value, { headers: sameOrigin ? authorizationHeader(target.credential) : {} })
 		.pipe(Effect.mapError((cause) => fail("transport", { cause: HttpRedaction.cause(cause) })));

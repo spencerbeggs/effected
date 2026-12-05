@@ -1,3 +1,4 @@
+// @module-tag int
 // Untrusted-repository mode against a REAL git, a real filesystem and local
 // repositories, through @effect/platform-node's NodeServices.layer. Each vector
 // is a repository whose own config makes a command write a marker file; every

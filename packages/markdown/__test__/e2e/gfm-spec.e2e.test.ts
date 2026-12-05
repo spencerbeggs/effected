@@ -1,3 +1,4 @@
+// @module-tag e2e
 // The GFM conformance harness, over both vendored corpora.
 //
 // Same shape as `commonmark-spec.e2e.test.ts`: our tree, rendered by the

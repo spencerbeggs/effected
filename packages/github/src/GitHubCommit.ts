@@ -3,6 +3,7 @@ import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import type { PageOptions } from "./Rest.js";
@@ -221,20 +222,20 @@ export const fileOf = (raw: RawFile): CommitFile =>
 	});
 
 const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
-	get: Effect.fn("GitHubCommit.get")(function* (ref: string) {
+	get: Effect.fn("effected.github.GitHubCommit.get")(function* (ref: string) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, ref });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.ref]: ref });
 		const commit = yield* client.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref });
 		return summarize(commit);
 	}),
 
-	list: Effect.fn("GitHubCommit.list")(function* (options?: {
+	list: Effect.fn("effected.github.GitHubCommit.list")(function* (options?: {
 		readonly ref?: string | undefined;
 		readonly path?: string | undefined;
 		readonly page?: PageOptions | undefined;
 	}) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, ref: options?.ref ?? "" });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.ref]: options?.ref ?? "" });
 		const commits = yield* client.paginate(
 			"GET /repos/{owner}/{repo}/commits",
 			{
@@ -248,9 +249,9 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 		return commits.map(summarize);
 	}),
 
-	compare: Effect.fn("GitHubCommit.compare")(function* (base: string, head: string) {
+	compare: Effect.fn("effected.github.GitHubCommit.compare")(function* (base: string, head: string) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, base, head });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.base]: base, [Attr.head]: head });
 		const comparison = yield* client.request("GET /repos/{owner}/{repo}/compare/{basehead}", {
 			owner,
 			repo,
@@ -265,12 +266,12 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 		});
 	}),
 
-	changedFiles: Effect.fn("GitHubCommit.changedFiles")(function* (
+	changedFiles: Effect.fn("effected.github.GitHubCommit.changedFiles")(function* (
 		ref: string,
 		options?: { readonly page?: PageOptions | undefined },
 	) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, ref });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.ref]: ref });
 		// This endpoint pages by FILE, not by commit — 300 per page, up to 3000 —
 		// so octokit does not list it as a paginating route at all: its payload is
 		// a commit object, not an array. The traversal is therefore a custom

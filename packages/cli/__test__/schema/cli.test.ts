@@ -285,7 +285,7 @@ describe("effected schema", () => {
 			);
 			assert.include(report(err), `${BASIC_ID}: contract at 1.0 needs a version bump → suggest 1.1`);
 			assert.include(report(err), "--force");
-			assert.match(report(err), /^in: .*effected\.schema\.execute/m);
+			assert.match(report(err), /^in: .*effected\.cli\.SchemaExecute\.execute/m);
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Wider, BASIC_ID));
 			assert.isTrue(has(out, "✗ basic", "contract", "drift", "needs a version bump, suggest 1.1"), text(out));
 			assert.isTrue(has(out, "error", BASIC, "basic: contract change at 1.0, needs a version bump"), text(out));

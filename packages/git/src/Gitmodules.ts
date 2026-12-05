@@ -262,7 +262,7 @@ export class Gitmodules extends Schema.Class<Gitmodules>("Gitmodules")({
 	 * Defined in terms of {@link Gitmodules.parseResult} — synchronous callers
 	 * can use that variant directly.
 	 */
-	static readonly parse = Effect.fn("Gitmodules.parse")((text: string) =>
+	static readonly parse = Effect.fn("effected.git.Gitmodules.parse")((text: string) =>
 		Effect.fromResult(Gitmodules.parseResult(text)),
 	);
 

@@ -1,3 +1,4 @@
+// @module-tag hostile
 // Task 4, the engine compliance gate (part 2): the hostile-input suite.
 // Every case asserts a typed guard trip or total boolean AND completes inside
 // the default test timeout — the timeout is the hang detector. Malformed or

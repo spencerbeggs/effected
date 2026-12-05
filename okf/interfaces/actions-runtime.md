@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-20T22:40:26Z
+  at: 2026-12-04T22:19:25Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 9ed04e9321ad30c0
+    body: 1a053eecacff32ad
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -50,6 +50,18 @@ requirements travel upward instead of being sub-provided redundantly. The
 composition inside is `provideMerge`, not a flat merge, because state
 needs outputs (it masks before it persists) and outputs needs the
 environment.
+
+The layer option is also where an action's telemetry enters (a tracer and
+an exporter whose finalizer flushes it). `Action.run` builds the layer in a
+scope it holds itself rather than through `Effect.provide`: the program
+runs, the failure report (the `::error::` line and the exit code) is
+written inside that scope, and the scope closes last, handed the run's real
+exit, before the returned promise resolves. So the flush sees every span,
+and a finalizer that branches on the exit sees a failure. A finalizer that
+fails is reported as one `::warning::` line and leaves the exit code
+unchanged. A layer that adds a `Logger` must merge with the existing
+loggers, and the trace level is set in the same layer with core's
+`Tracer.MinimumTraceLevel`; `Action.run` leaves it alone.
 
 Failure rendering is one error line carrying tag and message, plus the
 exit code, with the full pretty-printed cause behind the runner's own
@@ -203,7 +215,9 @@ masks **before** the spawn via `Secret.forChildEnv`.
 
 Five phase-oriented statics over [`github`](../modules/github.md)'s App
 service: provision a token in `pre`, build a client layer from the
-persisted token in `main`, read it, project a bot identity, dispose in
+persisted token in `main` (`GitHubToken.clientLayer`, which requires the
+`HttpClient` the runtime layer provides; its `ClientLayerOptions` add
+`retry`, `baseUrl` and `userAgent` to the read options, and no `fetch`), read it, project a bot identity, dispose in
 `post`. Failed provisioning revokes (an `acquireUseRelease` whose release
 arm revokes on any failure), so a retried failing `pre` does not leave
 unreferenced write tokens behind. The token is masked before it is

@@ -446,7 +446,8 @@ export class Conformance {
 	 * so the two cannot drift. Nothing here is asynchronous and nothing does
 	 * IO, so the `Effect` carries only the span and the error channel.
 	 */
-	static readonly validate = Effect.fn("Conformance.validate")((graph: JsonLdDocument, options?: ConformanceOptions) =>
-		Effect.fromResult(Conformance.validateResult(graph, options)),
+	static readonly validate = Effect.fn("effected.schema_org.Conformance.validate")(
+		(graph: JsonLdDocument, options?: ConformanceOptions) =>
+			Effect.fromResult(Conformance.validateResult(graph, options)),
 	);
 }

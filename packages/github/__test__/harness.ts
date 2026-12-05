@@ -4,7 +4,7 @@ import { GitHubClient } from "../src/GitHubClient.js";
 import { Repo, RepoRef } from "../src/Repo.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
-import { scriptedFetch } from "./fixtures.js";
+import { fetchClient, scriptedFetch } from "./fixtures.js";
 
 /**
  * The message of the defect `exit` died with, or `undefined` when it did not
@@ -41,10 +41,9 @@ export const harness = (replies: ReadonlyArray<Reply>, options: { readonly apiVe
 	const base = Layer.mergeAll(
 		GitHubClient.layerFromToken({
 			token: Redacted.make("ghs_test"),
-			fetch: script.fetch,
 			retry: RetryPolicy.none,
 			...(options.apiVersion !== undefined ? { apiVersion: options.apiVersion } : {}),
-		}),
+		}).pipe(Layer.provide(fetchClient(script.fetch))),
 		Repo.layer(REPO),
 	);
 	return { script, base };

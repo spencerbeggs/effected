@@ -1,3 +1,4 @@
+// @module-tag parity
 // Images nest inside image labels as deep as the input, and micromark reads every level's label as inline content.
 // The kit's image carries its alt as a string, so the readers re-parse each level's label in turn (see
 // `imageLabelNodes` and `referenceData`). Each level here holds a finding for every rule that reads image labels, so

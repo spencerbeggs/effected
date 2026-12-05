@@ -91,7 +91,7 @@ export class PnpmLockDocument extends Schema.Class<PnpmLockDocument>("PnpmLockDo
 	 * @returns The decoded {@link PnpmLockDocument}, or a
 	 *   `LockfileDocumentError`.
 	 */
-	static readonly parse = Effect.fn("PnpmLockDocument.parse")(function* (content: string) {
+	static readonly parse = Effect.fn("effected.pnpm.PnpmLockDocument.parse")(function* (content: string) {
 		const { main, documents } = yield* splitPnpmStream(content);
 		if (main === undefined) return yield* framingFailure("noLockfileDocument", documents);
 		yield* gatePnpmVersion(main);

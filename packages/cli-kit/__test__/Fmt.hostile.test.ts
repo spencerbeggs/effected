@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How Fmt's scans grow on hostile input. `Fmt.test.ts` holds what they return.
 
 import { describe, it } from "@effect/vitest";

@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD054 `link-image-style`, held to markdownlint's own MD054 over the
 // upstream fixture corpus (LF and CRLF), the link grid (see `linkGrid`), the
 // reference grid (see `referenceGrid`) and the link-style grid (see

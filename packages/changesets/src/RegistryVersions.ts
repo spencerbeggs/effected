@@ -64,7 +64,10 @@ export class RegistryVersions extends Context.Service<RegistryVersions, Registry
 			Effect.gen(function* () {
 				const registry = yield* NpmRegistry;
 				return {
-					published: Effect.fn("RegistryVersions.published")(function* (name: string, version: string) {
+					published: Effect.fn("effected.changesets.RegistryVersions.published")(function* (
+						name: string,
+						version: string,
+					) {
 						const versions = yield* registry.versions(name, config.targetFor(name));
 						return Option.isSome(versions) && versions.value.includes(version);
 					}),

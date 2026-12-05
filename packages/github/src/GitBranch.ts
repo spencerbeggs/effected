@@ -3,6 +3,7 @@ import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import type { GitHubGraphQLError } from "./GraphQL.js";
 import { GraphQLDocument } from "./GraphQL.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
@@ -186,10 +187,10 @@ const rejectEmpty = (operation: string, name: string): Effect.Effect<string, Git
  * call and nothing else.
  */
 const make = (client: GitHubClient["Service"]): GitBranchShape => {
-	const create = Effect.fn("GitBranch.create")(function* (branch: string, sha: string) {
+	const create = Effect.fn("effected.github.GitBranch.create")(function* (branch: string, sha: string) {
 		const { owner, repo } = yield* Repo;
 		const short = yield* rejectEmpty("GitBranch.create", branch);
-		yield* Effect.annotateCurrentSpan({ owner, repo, branch: short });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.branch]: short });
 		yield* client.request("POST /repos/{owner}/{repo}/git/refs", {
 			owner,
 			repo,
@@ -198,10 +199,10 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 		});
 	});
 
-	const reset = Effect.fn("GitBranch.reset")(function* (branch: string, sha: string) {
+	const reset = Effect.fn("effected.github.GitBranch.reset")(function* (branch: string, sha: string) {
 		const { owner, repo } = yield* Repo;
 		const short = yield* rejectEmpty("GitBranch.reset", branch);
-		yield* Effect.annotateCurrentSpan({ owner, repo, branch: short });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.branch]: short });
 		yield* client.request("PATCH /repos/{owner}/{repo}/git/refs/{ref}", {
 			owner,
 			repo,
@@ -211,9 +212,9 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 		});
 	});
 
-	const upsert = Effect.fn("GitBranch.upsert")(function* (branch: string, sha: string) {
+	const upsert = Effect.fn("effected.github.GitBranch.upsert")(function* (branch: string, sha: string) {
 		const short = yield* rejectEmpty("GitBranch.upsert", branch);
-		yield* Effect.annotateCurrentSpan({ branch: short });
+		yield* Effect.annotateCurrentSpan({ [Attr.branch]: short });
 		return yield* create(short, sha).pipe(
 			Effect.as<BranchOutcome>("created"),
 			// The whole point of a structural `alreadyExists`: a concurrent creator
@@ -234,8 +235,8 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 			});
 		});
 
-	const shaOption = Effect.fn("GitBranch.shaOption")(function* (branch: string) {
-		yield* Effect.annotateCurrentSpan({ branch });
+	const shaOption = Effect.fn("effected.github.GitBranch.shaOption")(function* (branch: string) {
+		yield* Effect.annotateCurrentSpan({ [Attr.branch]: branch });
 		return yield* readRef("GitBranch.shaOption", branch).pipe(
 			Effect.map((ref) => Option.some(ref.object.sha)),
 			Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<string>())),
@@ -246,24 +247,24 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 		create,
 		upsert,
 		reset,
-		exists: Effect.fn("GitBranch.exists")(function* (branch: string) {
-			yield* Effect.annotateCurrentSpan({ branch });
+		exists: Effect.fn("effected.github.GitBranch.exists")(function* (branch: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.branch]: branch });
 			return yield* Effect.map(shaOption(branch), Option.isSome);
 		}),
-		sha: Effect.fn("GitBranch.sha")(function* (branch: string) {
-			yield* Effect.annotateCurrentSpan({ branch });
+		sha: Effect.fn("effected.github.GitBranch.sha")(function* (branch: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.branch]: branch });
 			const ref = yield* readRef("GitBranch.sha", branch);
 			return ref.object.sha;
 		}),
 		shaOption,
-		createLinked: Effect.fn("GitBranch.createLinked")(function* (input: {
+		createLinked: Effect.fn("effected.github.GitBranch.createLinked")(function* (input: {
 			readonly issueNodeId: string;
 			readonly repositoryNodeId: string;
 			readonly name: string;
 			readonly sha: string;
 		}) {
 			const short = shortName(input.name);
-			yield* Effect.annotateCurrentSpan({ branch: short });
+			yield* Effect.annotateCurrentSpan({ [Attr.branch]: short });
 			yield* client.graphql(CreateLinkedBranch, {
 				issueId: input.issueNodeId,
 				repositoryId: input.repositoryNodeId,
@@ -271,10 +272,10 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 				oid: input.sha,
 			});
 		}),
-		delete: Effect.fn("GitBranch.delete")(function* (branch: string) {
+		delete: Effect.fn("effected.github.GitBranch.delete")(function* (branch: string) {
 			const { owner, repo } = yield* Repo;
 			const short = yield* rejectEmpty("GitBranch.delete", branch);
-			yield* Effect.annotateCurrentSpan({ owner, repo, branch: short });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.branch]: short });
 			yield* client.request("DELETE /repos/{owner}/{repo}/git/refs/{ref}", {
 				owner,
 				repo,

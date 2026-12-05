@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD020 `no-missing-space-closed-atx`, held to markdownlint's own MD020 over
 // the upstream fixture corpus (LF and CRLF). A line rule: `#Heading#` parses
 // as a paragraph, so no heading node exists to read. The rule has no settings.

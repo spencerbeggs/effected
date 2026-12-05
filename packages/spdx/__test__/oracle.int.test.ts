@@ -1,3 +1,4 @@
+// @module-tag int
 import { assert, describe, it } from "@effect/vitest";
 import spdxParse from "spdx-expression-parse";
 import { ACTIVE_LICENSE_IDS } from "../src/internal/licenseIds.js";

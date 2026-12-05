@@ -834,7 +834,7 @@ correctly-reported failure for the very case that produced it. Only the
 reporter's `unhandledErrors` field showed it.
 
 The fix there was a documented no-op listener at the point the parent
-deliberately lets go of the child (`packages/github-actions/src/DetachedProcess.ts:320-326`);
+deliberately lets go of the child (`packages/github-actions/src/DetachedProcess.ts:323-329`);
 the durable lesson is the reading habit. **A run with `unhandledErrors`
 non-empty is not a clean run**, whatever the Tests line says — treat it exactly
 like `0 tests passed`: a signal the reporter is telling you something the pass

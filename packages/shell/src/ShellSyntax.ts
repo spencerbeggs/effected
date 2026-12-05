@@ -68,7 +68,7 @@ export class ShellSyntax {
 	 * @param input - The command string.
 	 * @returns An effect succeeding with the parsed script.
 	 */
-	static readonly parseEffect: (input: string) => Effect.Effect<ShellScript> = Effect.fn("ShellSyntax.parseEffect")(
-		(input: string) => Effect.sync(() => ShellSyntax.parse(input)),
-	);
+	static readonly parseEffect: (input: string) => Effect.Effect<ShellScript> = Effect.fn(
+		"effected.shell.ShellSyntax.parseEffect",
+	)((input: string) => Effect.sync(() => ShellSyntax.parse(input)));
 }

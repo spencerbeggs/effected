@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD040 `fenced-code-language`, held to markdownlint's own MD040 over the
 // upstream fixture corpus (LF and CRLF) and over inputs each setting changes.
 

@@ -2,6 +2,7 @@ import { SemVer } from "@effected/semver";
 import { Context, Effect, Layer, Option, Result, Schema, Stream } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import type { PageOptions } from "./Rest.js";
@@ -173,10 +174,10 @@ const rejectEmpty = (operation: string, tag: string): Effect.Effect<string, GitH
 };
 
 const make = (client: GitHubClient["Service"]): GitTagShape => {
-	const create = Effect.fn("GitTag.create")(function* (tag: string, sha: string) {
+	const create = Effect.fn("effected.github.GitTag.create")(function* (tag: string, sha: string) {
 		const { owner, repo } = yield* Repo;
 		const short = yield* rejectEmpty("GitTag.create", tag);
-		yield* Effect.annotateCurrentSpan({ owner, repo, tag: short });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: short });
 		yield* client.request("POST /repos/{owner}/{repo}/git/refs", {
 			owner,
 			repo,
@@ -204,12 +205,16 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			),
 		);
 
-	const list = Effect.fn("GitTag.list")(function* (options?: {
+	const list = Effect.fn("effected.github.GitTag.list")(function* (options?: {
 		readonly prefix?: string | undefined;
 		readonly page?: PageOptions | undefined;
 	}) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, prefix: options?.prefix ?? "" });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.tagPrefix]: options?.prefix ?? "",
+		});
 		const tags = yield* Stream.runCollect(listStream(options));
 		// GitHub has no server-side ref-prefix filter for this endpoint, so the
 		// filter is client-side by necessity — which is exactly why latestSemver
@@ -222,15 +227,15 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 
 	return {
 		create,
-		upsert: Effect.fn("GitTag.upsert")(function* (tag: string, sha: string) {
+		upsert: Effect.fn("effected.github.GitTag.upsert")(function* (tag: string, sha: string) {
 			const short = yield* rejectEmpty("GitTag.upsert", tag);
-			yield* Effect.annotateCurrentSpan({ tag: short });
+			yield* Effect.annotateCurrentSpan({ [Attr.tag]: short });
 			yield* create(short, sha).pipe(Effect.catchIf(GitHubError.hasKind("alreadyExists"), () => reset(short, sha)));
 		}),
-		delete: Effect.fn("GitTag.delete")(function* (tag: string) {
+		delete: Effect.fn("effected.github.GitTag.delete")(function* (tag: string) {
 			const { owner, repo } = yield* Repo;
 			const short = yield* rejectEmpty("GitTag.delete", tag);
-			yield* Effect.annotateCurrentSpan({ owner, repo, tag: short });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: short });
 			yield* client.request("DELETE /repos/{owner}/{repo}/git/refs/{ref}", {
 				owner,
 				repo,
@@ -238,10 +243,10 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			});
 		}),
 		list,
-		resolve: Effect.fn("GitTag.resolve")(function* (tag: string) {
+		resolve: Effect.fn("effected.github.GitTag.resolve")(function* (tag: string) {
 			const { owner, repo } = yield* Repo;
 			const short = yield* rejectEmpty("GitTag.resolve", tag);
-			yield* Effect.annotateCurrentSpan({ owner, repo, tag: short });
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: short });
 			const ref = yield* client.request("GET /repos/{owner}/{repo}/git/ref/{ref}", {
 				owner,
 				repo,
@@ -270,9 +275,13 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			}
 			return sha;
 		}),
-		latestSemver: Effect.fn("GitTag.latestSemver")(function* (options?: LatestSemverOptions) {
+		latestSemver: Effect.fn("effected.github.GitTag.latestSemver")(function* (options?: LatestSemverOptions) {
 			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ owner, repo, prefix: options?.prefix ?? "" });
+			yield* Effect.annotateCurrentSpan({
+				[Attr.owner]: owner,
+				[Attr.repo]: repo,
+				[Attr.tagPrefix]: options?.prefix ?? "",
+			});
 			const extract = options?.extract ?? versionFromTag;
 			let best: SemverTag | undefined;
 			// One pass, no Effect per candidate: parsing and comparison are both

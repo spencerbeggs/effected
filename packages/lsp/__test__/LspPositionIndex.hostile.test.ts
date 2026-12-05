@@ -1,3 +1,4 @@
+// @module-tag hostile
 // An LSP server converts every diagnostic of a document through one index. A lookup that rescanned its line would
 // make a minified one-line file quadratic in its diagnostics; the checkpoints keep each lookup O(log n), so one build
 // plus a lookup per hundred characters stays linear in the text.

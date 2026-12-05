@@ -1,3 +1,4 @@
+// @module-tag hostile
 // The cmark pathological suite: the linear-time guarantee.
 //
 // Markdown's DoS vector is quadratic emphasis and link blowup, which the

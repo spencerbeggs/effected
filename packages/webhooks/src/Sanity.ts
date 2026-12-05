@@ -19,7 +19,10 @@ export interface SanityVerified {
 	readonly timestamp: DateTime.Utc;
 }
 
-const verify = Effect.fn("Sanity.verify")(function* (request: WebhookRequest, options?: FreshnessOptions) {
+const verify = Effect.fn("effected.webhooks.Sanity.verify")(function* (
+	request: WebhookRequest,
+	options?: FreshnessOptions,
+) {
 	const header = readHeader(request, "sanity-webhook-signature");
 	if (header === undefined) return yield* reject(PRESET, "missing_signature");
 	const match = SIGNATURE.exec(header);

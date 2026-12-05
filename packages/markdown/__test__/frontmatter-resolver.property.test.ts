@@ -1,3 +1,4 @@
+// @module-tag property
 // Property coverage for the frontmatter $schema declaration grammar: any string
 // classifies to exactly one shape, and the X[.Y[.Z]] integers-only version
 // grammar round-trips. The unit coverage is in `frontmatter-resolver.test.ts`.

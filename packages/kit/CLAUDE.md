@@ -125,15 +125,19 @@ graph AND the built `dist/prod/npm/pkg/guard.js` graph to `guard` +
 `ProcessGuard` with zero packages; `@effected/mcp-kit`'s own entrypoint test
 re-checks the installed copy, because `McpGuard.ts` statically imports it.
 The host is structural (`on`/`emit`/`stderr`/`exit`), so the purity rule
-holds: `process` is passed in by the caller. `setTimeout` (for
-`injectCrash`) is the only global used.
+holds: `process` is passed in by the caller. `setTimeout` and
+`clearTimeout` (for `injectCrash`, and the 2 second `useBeforeExit` bound
+when the host passes no `setTimer`) are the only globals used.
 
 `ProcessGuard.run` launches nothing. The caller's `load(guard)` starts the
 server and calls `guard.markConnected()` once it is serving (a plain
 callback, so a non-Effect LSP and `McpGuard`'s `McpStdio.launch` `onReady`
 use the same shape) and `guard.useFormat(fn)` to upgrade the fallback
-formatter. Report wording is `McpGuard`'s, unchanged, because `McpGuard.run`
-is now this guard plus an MCP launch.
+formatter. `guard.useBeforeExit(fn)` sets a plain `() => Promise<void>`
+(last call wins) that every guard-made exit awaits, bounded by 2 seconds,
+before `exit(1)`; a second crash while it is pending exits at once. Report
+wording is `McpGuard`'s, unchanged, because `McpGuard.run` is now this
+guard plus an MCP launch.
 
 ## Test and build
 

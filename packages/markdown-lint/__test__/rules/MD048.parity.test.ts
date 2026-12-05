@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD048 `code-fence-style`, held to markdownlint's own MD048 over the
 // upstream fixture corpus (LF and CRLF) and over inputs its setting changes.
 

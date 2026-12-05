@@ -35,6 +35,7 @@
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/memfs": "workspace:*",
+		"@effected/testing": "workspace:*",
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"tsx": "catalog:effected",

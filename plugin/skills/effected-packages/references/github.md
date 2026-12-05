@@ -27,7 +27,7 @@ import type { RepositoryPatch, RestParams } from "@effected/github";
 
 Single entrypoint; no subpaths. Nothing here needs a platform package —
 authentication is a `Redacted<string>` token or App credentials, and the
-transport is `fetch`.
+transport is the application's `HttpClient` (`FetchHttpClient.layer` at the edge).
 
 ## Feature surface
 
@@ -77,10 +77,9 @@ tempted to reach for `as`.
   body field named `url` (a webhook config) goes inside `data`. The client
   doubles (`makeTest`, `layerTest`, `layerFixture`) refuse the same calls with
   the same error, held to github.com's API host. **Interrupting any call
-  (`request`, `paginate`, `paginateStream`, `graphql`) aborts its fetch, body
-  read included, and is not retried, so `Effect.timeout` around a call is
-  safe**; a `fetch` option that ignores its signal frees the caller while the
-  request runs on. `RestData<R>`,
+  (`request`, `paginate`, `paginateStream`, `graphql`) interrupts its request on
+  the application's `HttpClient`, body read included, and is not retried, so
+  `Effect.timeout` around a call is safe**. `RestData<R>`,
   `RestResponse<R>`, `RestRoute`, `RestPaginatingRoute` and `RestItem<R>` are the
   rest of the type vocabulary.
 - **A route outside the generated map goes through `requestDecoded(route,
@@ -96,8 +95,10 @@ tempted to reach for `as`.
 - **`GitHubClient`** — `Context.Service` with `request`, `requestDecoded`,
   `paginate` (array), `paginateStream` (`Stream`), `graphql`, and
   `rateLimit: Effect<Option<RateLimitSnapshot>>`. Layers:
-  `layerFromToken({ token: Redacted, retry?, baseUrl?, userAgent?, fetch?, apiVersion? })`
-  — every request pins `x-github-api-version` (`apiVersion`, default
+  `layerFromToken({ token: Redacted, retry?, baseUrl?, userAgent?, apiVersion? })`
+  — every layer requires the application's `HttpClient.HttpClient` in `R`
+  (`FetchHttpClient.layer` at the edge; `ActionRuntime.layer` already provides
+  one): a plain client, with no base URL, credential or retry of its own. Every request pins `x-github-api-version` (`apiVersion`, default
   `"2026-03-10"`, must be `YYYY-MM-DD`; a per-call header wins; read back as
   `client.apiVersion`). **A GitHub Enterprise Server older than the default
   must set `apiVersion`.** The route types describe GitHub's oldest
@@ -144,9 +145,10 @@ tempted to reach for `as`.
   is `{ appId, privateKey: Redacted } & { installationId?, owner? }`;
   `InstallationToken` carries `permissions`, `isExpired(nowMillis, skew?)` and
   `botIdentity()`. `GitHubApp.layer` / `layerWith` and the App client layers
-  below require core's `Signature` in `R`: provide
-  `Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))`
-  from `effect/crypto` once at the edge (the methods themselves need nothing).
+  below require core's `Signature` and the application's `HttpClient` in `R`:
+  provide `Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))`
+  from `effect/crypto` and `FetchHttpClient.layer` once at the edge (the
+  methods themselves need nothing).
   Three client layers:
   - **`GitHubApp.clientLayer(request, options?)`** — authenticated as an
     installation; mints on build, re-mints a minute before expiry, revokes on
@@ -206,9 +208,11 @@ tempted to reach for `as`.
   as a user. `Context.Service` with `exchange({ code, codeVerifier?, redirectUri? })`
   → `GitHubUserTokens`, `refresh({ refreshToken })` → `ExpiringUserTokens` and
   `revokeGrant({ accessToken })` → `void`, each failing `GitHubUserAuthError`. It
-  speaks to `fetch` directly, never through `GitHubClient`, so a Worker that only
-  signs users in links neither octokit nor the JWT signer.
-  `GitHubUserAuth.layer({ clientId, clientSecret, fetch?, tokenUrl?, apiUrl?,
+  sends through the application's `HttpClient` (required in `R`), never through
+  `GitHubClient`, so a Worker that only signs users in links neither octokit nor
+  the JWT signer. A network failure is `GitHubUserAuthTemporary` whose `cause` is a
+  credential-free `TransportFailure` (a fixed message and a reason tag).
+  `GitHubUserAuth.layer({ clientId, clientSecret, tokenUrl?, apiUrl?,
   apiVersion?, userAgent?, timeout? })` takes the secret as `Redacted` (`timeout`
   defaults to ten seconds; the URLs are for GitHub Enterprise Server); doubles are
   `makeTest` and `layerTest`. `GitHubUserTokens` is the union of

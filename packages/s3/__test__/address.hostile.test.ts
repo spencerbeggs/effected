@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How resolving an address grows on a long run of trailing slashes. `address.test.ts` holds what it resolves to.
 
 import { describe, it } from "@effect/vitest";

@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD039 `no-space-in-links`, held to markdownlint's own MD039 over the
 // upstream fixture corpus (LF and CRLF), the link grid (see `linkGrid`) and
 // label-padding shapes. A link's label text is micromark's `labelText`: the

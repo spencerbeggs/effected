@@ -127,7 +127,7 @@ export interface SigstoreSignerShape {
 }
 
 const make = (identity: IdentityTokenShape, options: SigstoreSignerOptions): SigstoreSignerShape => ({
-	sign: Effect.fn("SigstoreSigner.sign")(function* (statement: InTotoStatement) {
+	sign: Effect.fn("effected.sbom.SigstoreSigner.sign")(function* (statement: InTotoStatement) {
 		const token = yield* identity
 			.token(SIGSTORE_OIDC_AUDIENCE)
 			.pipe(Effect.mapError((cause) => new SigningError({ kind: "identity", cause })));

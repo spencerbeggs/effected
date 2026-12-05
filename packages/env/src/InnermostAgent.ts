@@ -4,6 +4,7 @@ import { AGENT_PROGRAMS } from "./internal/agentSession.js";
 import { readEnv } from "./internal/envRecord.js";
 import type { ProcessEntry } from "./internal/processTable.js";
 import { findAncestor, procTable, psTable } from "./internal/processTable.js";
+import { Attr } from "./internal/telemetry.js";
 import type { AgentHost } from "./RuntimeEnv.js";
 import { CurrentRuntimeEnv } from "./RuntimeEnv.js";
 
@@ -59,7 +60,7 @@ export interface InnermostAgentShape {
  * @example
  * ```ts
  * import { CurrentRuntimeEnv, InnermostAgent } from "@effected/env"
- * import { NodeServices } from "@effect/platform-node"
+ * import * as NodeServices from "@effect/platform-node/NodeServices"
  * import { Effect, Layer, Option } from "effect"
  *
  * const program = Effect.gen(function* () {
@@ -123,7 +124,9 @@ export class InnermostAgent extends Context.Service<InnermostAgent, InnermostAge
 					if (agents.length <= 1) return fromEnvironment();
 					const found = yield* walk;
 					return Option.isSome(found) ? found : fromEnvironment();
-				}).pipe(Effect.withSpan("InnermostAgent.resolve", { attributes: { agents: agents.length } })),
+				}).pipe(
+					Effect.withSpan("effected.env.InnermostAgent.resolve", { attributes: { [Attr.agentCount]: agents.length } }),
+				),
 			);
 			return { resolve };
 		}),

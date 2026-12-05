@@ -1,0 +1,7 @@
+add a debug log line to my Effect service
+format log output as JSON in my Effect program
+write tests for my Effect service
+build a command-line tool on effect/cli with subcommands
+set an output from my GitHub Action
+add Effect.withSpan to my service's public methods
+add a request counter metric to my Effect library

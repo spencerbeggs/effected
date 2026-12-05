@@ -33,7 +33,10 @@ const parse = (header: string): { readonly t: string | undefined; readonly v1: R
 	return { t, v1 };
 };
 
-const verify = Effect.fn("Stripe.verify")(function* (request: WebhookRequest, options?: FreshnessOptions) {
+const verify = Effect.fn("effected.webhooks.Stripe.verify")(function* (
+	request: WebhookRequest,
+	options?: FreshnessOptions,
+) {
 	const header = readHeader(request, "stripe-signature");
 	if (header === undefined) return yield* reject(PRESET, "missing_signature");
 	const { t, v1 } = parse(header);

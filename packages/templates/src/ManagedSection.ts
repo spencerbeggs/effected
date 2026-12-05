@@ -1,6 +1,7 @@
 import { AtomicFile } from "@effected/files";
 import type { Option, PlatformError } from "effect";
 import { Context, Effect, FileSystem, Layer, Path, Schema } from "effect";
+import { Attr } from "./internal/telemetry.js";
 import type { Section, SectionId } from "./Section.js";
 import type { SectionRenderError } from "./SectionDialect.js";
 import { SectionDialect } from "./SectionDialect.js";
@@ -193,11 +194,11 @@ const make = (
 				),
 			);
 
-		const syncAll: ManagedSectionShape["syncAll"] = Effect.fn("ManagedSection.syncAll")(function* (
+		const syncAll: ManagedSectionShape["syncAll"] = Effect.fn("effected.templates.ManagedSection.syncAll")(function* (
 			path: string,
 			sections: ReadonlyArray<Section>,
 		) {
-			yield* Effect.annotateCurrentSpan({ path, sections: sections.length });
+			yield* Effect.annotateCurrentSpan({ [Attr.path]: path, [Attr.sectionCount]: sections.length });
 			const document = yield* load(path);
 			const reconciled = yield* Effect.fromResult(document.reconcile(sections));
 			// Writing an identical file churns mtimes and makes every sync look
@@ -209,26 +210,26 @@ const make = (
 		});
 
 		return {
-			read: Effect.fn("ManagedSection.read")(function* (path: string, id: SectionId) {
-				yield* Effect.annotateCurrentSpan({ path, key: id.key });
+			read: Effect.fn("effected.templates.ManagedSection.read")(function* (path: string, id: SectionId) {
+				yield* Effect.annotateCurrentSpan({ [Attr.path]: path, [Attr.sectionKey]: id.key });
 				return (yield* load(path)).read(id);
 			}),
 
-			readAll: Effect.fn("ManagedSection.readAll")(function* (path: string) {
-				yield* Effect.annotateCurrentSpan({ path });
+			readAll: Effect.fn("effected.templates.ManagedSection.readAll")(function* (path: string) {
+				yield* Effect.annotateCurrentSpan({ [Attr.path]: path });
 				return (yield* load(path)).sections.map((placed) => placed.section);
 			}),
 
-			isManaged: Effect.fn("ManagedSection.isManaged")(function* (path: string, id: SectionId) {
-				yield* Effect.annotateCurrentSpan({ path, key: id.key });
+			isManaged: Effect.fn("effected.templates.ManagedSection.isManaged")(function* (path: string, id: SectionId) {
+				yield* Effect.annotateCurrentSpan({ [Attr.path]: path, [Attr.sectionKey]: id.key });
 				return (yield* load(path)).has(id);
 			}),
 
 			// `sync` IS `syncAll` with one element: with a single declared section
 			// there is nothing to reorder, so the two agree exactly. A second
 			// implementation would be a second ordering rule waiting to drift.
-			sync: Effect.fn("ManagedSection.sync")(function* (path: string, section: Section) {
-				yield* Effect.annotateCurrentSpan({ path, key: section.key });
+			sync: Effect.fn("effected.templates.ManagedSection.sync")(function* (path: string, section: Section) {
+				yield* Effect.annotateCurrentSpan({ [Attr.path]: path, [Attr.sectionKey]: section.key });
 				const outcomes = yield* syncAll(path, [section]);
 				// syncAll returns one outcome per declared section.
 				return outcomes[0] as SyncOutcome;
@@ -236,19 +237,22 @@ const make = (
 
 			syncAll,
 
-			check: Effect.fn("ManagedSection.check")(function* (path: string, section: Section) {
-				yield* Effect.annotateCurrentSpan({ path, key: section.key });
+			check: Effect.fn("effected.templates.ManagedSection.check")(function* (path: string, section: Section) {
+				yield* Effect.annotateCurrentSpan({ [Attr.path]: path, [Attr.sectionKey]: section.key });
 				return (yield* load(path)).check(section);
 			}),
 
-			checkAll: Effect.fn("ManagedSection.checkAll")(function* (path: string, sections: ReadonlyArray<Section>) {
-				yield* Effect.annotateCurrentSpan({ path, sections: sections.length });
+			checkAll: Effect.fn("effected.templates.ManagedSection.checkAll")(function* (
+				path: string,
+				sections: ReadonlyArray<Section>,
+			) {
+				yield* Effect.annotateCurrentSpan({ [Attr.path]: path, [Attr.sectionCount]: sections.length });
 				const document = yield* load(path);
 				return sections.map((section) => document.check(section));
 			}),
 
-			remove: Effect.fn("ManagedSection.remove")(function* (path: string, id: SectionId) {
-				yield* Effect.annotateCurrentSpan({ path, key: id.key });
+			remove: Effect.fn("effected.templates.ManagedSection.remove")(function* (path: string, id: SectionId) {
+				yield* Effect.annotateCurrentSpan({ [Attr.path]: path, [Attr.sectionKey]: id.key });
 				const document = yield* load(path);
 				const next = document.remove(id);
 				if (next._tag === "None") {

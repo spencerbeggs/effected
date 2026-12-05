@@ -399,7 +399,7 @@ describe("PackageTarball credentials stay Redacted", () => {
 			assert.isAbove(lines.length, 0, "the logger saw the debug line, so it was really installed");
 			assert.include(
 				spans.map((span) => span.name),
-				"PackageTarball.extract",
+				"effected.npm.PackageTarball.extract",
 			);
 			assert.isAbove(spans.length, 1, "the client span was recorded too");
 			for (const line of lines) assert.notInclude(line, REGISTRY_TOKEN);

@@ -3,7 +3,7 @@ import { CommandNeutralizer } from "@effected/github-commands";
 import type { Distribution } from "@effected/kit";
 import { withDistribution, withDistributionVersion } from "@effected/kit";
 import type { FileSystem, Path, Stdio, Terminal } from "effect";
-import { Cause, Effect, Layer, Logger, MutableRef, Option, Runtime } from "effect";
+import { Cause, Effect, Layer, Logger, MutableRef, Option, Runtime, Scope, Tracer } from "effect";
 import type { Command, Flag, GlobalFlag } from "effect/cli";
 import { CliError, CliOutput } from "effect/cli";
 import { Cancelled } from "./Cancelled.js";
@@ -31,6 +31,7 @@ import { routeHelpOnUsageError, usageErrorsToStderr } from "./internal/HelpRouti
 import { failureText, tagOf } from "./internal/inspect.js";
 import { isExitCode } from "./internal/isExitCode.js";
 import { TrustedLine } from "./internal/logSafety.js";
+import { readTraceLevel } from "./internal/traceLevel.js";
 import { withUsageErrorRender } from "./internal/usageErrorRender.js";
 import { NotInteractive } from "./NotInteractive.js";
 
@@ -303,6 +304,40 @@ export interface MainOptions<RP, EP> extends ReportFailuresOptions {
 	 */
 	readonly logger?: Layer.Layer<never> | undefined;
 	/**
+	 * The application's telemetry layer: a tracer, and any exporter behind it. Built over the platform. Nothing by
+	 * default, so no span leaves the process.
+	 *
+	 * @remarks
+	 * This is the one place a program on `main` installs its tracer: an `Otlp` layer from `effect/observability`, say,
+	 * or an `@effect/opentelemetry` SDK layer. The kit's libraries emit their spans through core's ambient tracer and
+	 * pick no exporter, so they report wherever this layer sends them.
+	 *
+	 * The layer is built once per run, before the program and the environment services, over `platform`: what it needs
+	 * (an exporter's `HttpClient`, say) the platform must provide, and the types say so when it does not. That build
+	 * shares the platform's one build with the program and the logger: `platform` is not built a second time. It is
+	 * released when the program has finished and its failure, if any, has been reported, and before `main`'s effect
+	 * completes, so the exporter's shutdown (its final flush) runs before the runtime tears the process down, and every
+	 * span the program opened, a failing one included, has ended by then. The platform is released after it.
+	 *
+	 * It sits inside the logger: a telemetry layer that adds a logger must merge with the CLI's own
+	 * (`Logger.layer(loggers, { mergeWithExisting: true })`), or it replaces it. The program and the failure report
+	 * then log to both.
+	 *
+	 * A failure building it (an unreachable collector, or the platform failing beneath it) is reported as a program's
+	 * failure is, through the same `render` and exit codes (`exitCodes` by tag included), and the program does not run.
+	 * A failure while releasing it changes nothing about the run's output or its exit code: it is logged at `Debug` and
+	 * dropped. The layer is released when the program is interrupted, too.
+	 *
+	 * Which spans it is told of as sampled is the program's `Tracer.MinimumTraceLevel`. A level this layer sets is left
+	 * in force unless `env.trace` sets one, which wins.
+	 *
+	 * ```ts
+	 * const platform = Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer) // the exporter's HttpClient
+	 * CliRuntime.main(program, { platform, telemetry: Otlp.layerJson({ baseUrl, resource }) })
+	 * ```
+	 */
+	readonly telemetry?: Layer.Layer<never, unknown, NoInfer<RP>> | undefined;
+	/**
 	 * Provide the environment services, built by {@link CliEnv.layer}, inside failure reporting, where the platform
 	 * sits, together with `CliColor.formatterLayer` so help text follows the same colour decision.
 	 *
@@ -415,6 +450,31 @@ const withCarrier = <A, E, R>(program: Effect.Effect<A, E, R>, distribution: Dis
 				formatVersion: withDistributionVersion(Option.some(distribution))(formatter.formatVersion),
 			}));
 };
+
+/**
+ * The effect with the telemetry layer built in a scope of its own around it, which closes when it finishes.
+ *
+ * @remarks
+ * A build failure goes through `report`, as a program failure does; the effect itself was already reported. The
+ * scope's close cannot change the exit: a release that fails (an exporter's shutdown dying) is logged at `Debug` and
+ * dropped. The built context carries the memo map the platform was built in, so the platform `main` provides inside
+ * reuses that build.
+ */
+const withTelemetry =
+	(telemetry: Layer.Layer<never, unknown>, report: ReturnType<typeof CliRuntime.reportFailures>) =>
+	<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E | Error, R> =>
+		Effect.acquireUseRelease(
+			Scope.make(),
+			(scope) =>
+				Layer.buildWithScope(telemetry, scope).pipe(
+					report,
+					Effect.flatMap((context) => Effect.provideContext(effect, context)),
+				),
+			(scope, exit) =>
+				Scope.close(scope, exit).pipe(
+					Effect.catchCause((cause) => Effect.logDebug("CliRuntime.main: releasing the telemetry layer failed", cause)),
+				),
+		);
 
 /** The last line of defence of a failure report: the error's text, sanitised and neutralized, whatever else broke. */
 const lastResort = (error: unknown): ReadonlyArray<string> =>
@@ -679,6 +739,10 @@ export class CliRuntime {
 	 * - With the `env` option, `CliEnv.layer` and `CliColor.formatterLayer` are
 	 *   provided beside the platform, inside failure reporting, so the program can
 	 *   read the audience, terminal, theme and `CliInteractive`.
+	 * - With the `telemetry` option, the tracer layer is built **outside** failure
+	 *   reporting and **inside** the logger, and released before `main`'s effect
+	 *   completes, so a failing program's spans end and its report is written
+	 *   before the exporter's final flush.
 	 *
 	 * You still call your platform's runner.
 	 *
@@ -738,6 +802,15 @@ export class CliRuntime {
 		// Bound once, so the logger and the program below share one build of it (layers memoize by reference).
 		const env = options.env === undefined ? undefined : CliEnv.layer(options.env);
 		const envLog = options.env?.log;
+		// A configuration warning (an invalid `spansEnvVar` or `trace.envVar` value), delivered as `log.envVar`'s is:
+		// through a plain `CliLogger` alone, whatever the diagnostics level, never into the `CliLog` sink.
+		const warnPlain = (message: string) =>
+			Effect.logWarning(message).pipe(
+				Effect.provideService(
+					Logger.CurrentLoggers,
+					new Set<Logger.Logger<unknown, unknown>>([makeCliLogger(envLog?.logger)]),
+				),
+			);
 		const logger =
 			options.logger ??
 			(env === undefined || envLog === undefined
@@ -775,18 +848,9 @@ export class CliRuntime {
 						// Records how a failure is rendered, from the services this layer provides, for the report outside it.
 						Layer.effectDiscard(
 							Effect.gen(function* () {
-								// `env.spans` beats `env.spansEnvVar`, as `log.level` beats `log.envVar`; a bad value warns once,
-								// delivered as `log.envVar`'s is: through a plain `CliLogger` alone, whatever the diagnostics level,
-								// never into the `CliLog` sink.
+								// `env.spans` beats `env.spansEnvVar`, as `log.level` beats `log.envVar`; a bad value warns once.
 								const { spans, invalid } = yield* readSpans(options.env?.spans, options.env?.spansEnvVar);
-								if (invalid !== undefined) {
-									yield* Effect.logWarning(invalid).pipe(
-										Effect.provideService(
-											Logger.CurrentLoggers,
-											new Set<Logger.Logger<unknown, unknown>>([makeCliLogger(envLog?.logger)]),
-										),
-									);
-								}
+								if (invalid !== undefined) yield* warnPlain(invalid);
 								yield* refreshFailureTarget(undefined, {
 									stackFrames: options.env?.stackFrames,
 									spans,
@@ -796,9 +860,15 @@ export class CliRuntime {
 						),
 					).pipe(Layer.provideMerge(env));
 
+		const report = CliRuntime.reportFailures(options);
+		// Built over the platform it shares with the program: the build runs first, so the platform's provide inside reuses it.
+		const telemetry = options.telemetry === undefined ? undefined : Layer.provide(options.telemetry, options.platform);
 		// The carrier, when the bin says how it was installed: provided to the program, and named by `--version`.
 		const carried = options.distribution === undefined ? program : withCarrier(program, options.distribution);
 		const run = Effect.gen(function* () {
+			// `env.trace.level` beats `env.trace.envVar`, as `log.level` beats `log.envVar`; a bad value warns once.
+			const trace = yield* readTraceLevel(options.env?.trace?.level, options.env?.trace?.envVar);
+			if (trace.invalid !== undefined) yield* warnPlain(trace.invalid);
 			// Inside the platform provide, so the rerouting sees the platform's own Formatter.
 			// The usage-error hold sits inside the stderr routing, so with no document it presents through that routing.
 			const rendered =
@@ -809,9 +879,12 @@ export class CliRuntime {
 							options.renderUsageError,
 							usageErrorsToStderr(options.env?.formatter, options.env?.helpFlags),
 						);
-			yield* options.helpOnUsageError === "stderr"
-				? routeHelpOnUsageError(rendered, options.env?.formatter, options.env?.helpFlags)
-				: rendered;
+			const routed =
+				options.helpOnUsageError === "stderr"
+					? routeHelpOnUsageError(rendered, options.env?.formatter, options.env?.helpFlags)
+					: rendered;
+			// Only a configured level is provided: unset, the ambient one (a telemetry layer's, say) stays in force.
+			yield* trace.level === undefined ? routed : Effect.provideService(routed, Tracer.MinimumTraceLevel, trace.level);
 			const exit = yield* CliExit;
 			const code = MutableRef.get(exit.code);
 			// CliExit.set validates, but the cell is a public MutableRef a program
@@ -829,7 +902,10 @@ export class CliRuntime {
 			Effect.provide(CliExit.layer),
 			Effect.provide(inside),
 			Effect.provide(options.platform),
-			CliRuntime.reportFailures(options),
+			report,
+			// Outside failure reporting, so the failing program's spans have ended and its report is written before the
+			// exporter flushes; inside the logger, so a logger the telemetry layer adds merges with the CLI's.
+			(reported) => (telemetry === undefined ? reported : withTelemetry(telemetry, report)(reported)),
 			Effect.provide(logger),
 		) as Effect.Effect<void, Error, unknown>;
 		// One cell per run, outside failure reporting, which the environment layer fills from inside it.

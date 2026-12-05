@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD011 `no-reversed-links`, held to markdownlint's own MD011 over the
 // upstream fixture corpus (LF and CRLF), the link grid (see `linkGrid`) and
 // reversed-link shapes. A raw-line rule: markdownlint's pattern over each

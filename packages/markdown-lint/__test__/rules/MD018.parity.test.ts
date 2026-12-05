@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD018 `no-missing-space-atx`, held to markdownlint's own MD018 over the
 // upstream fixture corpus (LF and CRLF). A line rule: `#Heading` is a
 // paragraph to both parsers. The rule has no settings.

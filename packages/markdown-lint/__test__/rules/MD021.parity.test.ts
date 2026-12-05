@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD021 `no-multiple-space-closed-atx`, held to markdownlint's own MD021 over
 // the upstream fixture corpus (LF and CRLF). The whitespace inside a closed
 // ATX heading's hashes, micromark's `whitespace` tokens beside its two

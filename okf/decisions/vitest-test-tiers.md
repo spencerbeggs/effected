@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
-description: "EFFECTED_TEST_TIER takes fast, slow, hostile and full. fast (ci:test, coverage and thresholds) excludes SLOW_TESTS and every .hostile.test.ts file at discovery; slow (ci:test:slow) and hostile (ci:test:hostile), coverage off, each run in a job of its own beside the Silk workflow, hostile on every pull request and slow only on the release pull request; full (ci:test:full) runs the .parity, .corpus and .property files at full depth on the release pull request. A file's kind is its suffix, and an unset tier runs everything but the hostile files. A tier builds only the packages its tests read built output from, and in the fast tier a project's files share a process."
+description: "EFFECTED_TEST_TIER takes fast, slow, hostile and full. fast (ci:test, coverage and thresholds) excludes SLOW_TESTS and every .hostile.test.ts file through each project's exclude; slow (ci:test:slow) and hostile (ci:test:hostile), coverage off, each run in a job of its own beside the Silk workflow, hostile on every pull request and slow only on the release pull request; full (ci:test:full) runs the .parity, .corpus and .property files at full depth on the release pull request. A file's kind is its suffix, and an unset tier runs everything but the hostile files. A tier builds only the packages its tests read built output from, and in the fast tier a project's files share a process."
 status: stable
 tags:
   - testing
@@ -34,10 +34,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-02T21:23:16Z
+  at: 2026-12-05T00:14:40Z
 x-okfit-integrity:
   generated:
-    body: a1a2566890d62194
+    body: 200a67bc03b94bf8
   verified:
     by: human:spencer
     at: 2026-12-03T02:31:25Z
@@ -69,10 +69,10 @@ Two things then grew past that split. The step reached 38 minutes with 87% of th
 
 ## Decision
 
-`EFFECTED_TEST_TIER` selects a run. It takes `fast`, `slow`, `hostile` and `full`; any other value is refused, the empty string too, so a workflow expression that expands to nothing never reads as a local run (#1424). `lib/scripts/test-tiers.ts` holds the rules and `vitest.config.ts` wires them to project discovery.[^test-tiers]
+`EFFECTED_TEST_TIER` selects a run. It takes `fast`, `slow`, `hostile` and `full`; any other value is refused, the empty string too, so a workflow expression that expands to nothing never reads as a local run (#1424). `lib/scripts/test-tiers.ts` holds the rules and `vitest.config.ts` wires them to the projects it lists.[^test-tiers]
 
-- **`fast`** — what `pnpm ci:test` runs, with coverage and its thresholds. Each project excludes its `SLOW_TESTS` files and every hostile file (`**/*.hostile.test.{ts,tsx}`) from **discovery**, through `test.exclude`. The depth-aware files run here at sample depth.
-- **`slow`** — what `pnpm ci:test:slow` runs, with `--coverage.enabled=false`. Each project includes only its `SLOW_TESTS` files, and a project with none is dropped.[^root-package-json]
+- **`fast`** — what `pnpm ci:test` runs, with coverage and its thresholds. Each project excludes its `SLOW_TESTS` files and every hostile file (`**/*.hostile.test.{ts,tsx}`) from **collection**, through its own `test.exclude`. The depth-aware files run here at sample depth.
+- **`slow`** — what `pnpm ci:test:slow` runs, with coverage off. Each project includes only its `SLOW_TESTS` files, and a project with none is dropped.[^root-package-json]
 - **`hostile`** — what `pnpm ci:test:hostile` runs, coverage off, with `fileParallelism: false`. It includes every `*.hostile.test.ts` file, selected by suffix, and a project with none is dropped. These files bound how work grows with its input, and a growth ratio needs the runner to itself: run in parallel with the other slow files, they failed two of four Slow Tests runs, each just past its bound (#1387).
 - **`full`** — what `pnpm ci:test:full` runs, coverage off. Each project includes only its depth-aware files, the ones named `.parity.test.ts`, `.corpus.test.ts` or `.property.test.ts`, and gets `EFFECTED_TEST_DEPTH=full` in its test environment.
 - **Unset** — every local run — runs everything **except the hostile files**, at sample depth. `pnpm test:hostile` runs the hostile tier and `pnpm test:full` the full tier, each with coverage off.[^root-package-json]
@@ -89,7 +89,7 @@ Every other placement comes from the file's name, and the root `__test__/test-ki
 
 `vitest.config.ts` gives every hostile file the `hostile` tag, which carries a 60-second test timeout. A growth check repeats its workload until it can be timed, which can outlast vitest's five-second default; the bound is the ratio, and the timeout only stops a reintroduced exponential from hanging the run.
 
-The tag reaches a file only because the config passes `discoverStrategy: strategy` to `AgentPlugin(...)` as well as to `AgentPlugin.discover(strategy)`.[^vitest-config] `discover` only builds the projects. The transform that tags each test file reads the plugin's own `discoverStrategy` option, which defaults to a fresh default strategy that knows nothing of the file-name kinds. Without the option no hostile file was tagged, every test in one kept the five-second default, and a check failed on a slow run for a reason that was not its ratio. `Growth.hostile.test.ts` pins it: a test in a hostile file must have a timeout of 60,000 ms.[^growth-control]
+The tag reaches a file only because the file says so: each hostile file carries a `// @module-tag hostile` line, and nothing tags a file by its name.[^vitest-config] Without the line every test in the file keeps the five-second default, and a check fails on a slow run for a reason that is not its ratio. `__test__/test-kinds.test.ts` holds each kind suffix (`e2e`, `int`, `hostile`, `parity`, `corpus`, `property`) to its tag line, and a tag line to its suffix. `Growth.hostile.test.ts` pins it: a test in a hostile file must have a timeout of 60,000 ms.[^growth-control]
 
 ### Where each tier runs
 
@@ -117,9 +117,9 @@ A process per test file is vitest's default, and it was 38% of the fast tier's w
 
 A test that passes only because an earlier file left state behind is the cost of sharing. The fast tier passed with its file order shuffled under two seeds when the rule was set; a project whose tests come to depend on a fresh process joins `NEEDS_FRESH_PROCESS`.
 
-## Why discovery, not a tag filter
+## Why exclusion, not a tag filter
 
-`@vitest-agent/plugin` treats a tag-filtered run (`--tags-filter`) as a partial run and neutralizes the coverage thresholds (`Coverage thresholds skipped: partial run`). A fast tier selected by tag would therefore lose its coverage gate without failing. Excluding the files from discovery keeps the fast run a full run, so its thresholds still apply. The config does tag files by kind (`hostile`, which carries the timeout, and `parity`, `corpus` and `property`), but no tier is selected by a tag.
+`@vitest-agent/plugin` treats a tag-filtered run (`--tags-filter`) as a partial run and neutralizes the coverage thresholds (`Coverage thresholds skipped: partial run`). A fast tier selected by tag would therefore lose its coverage gate without failing. Excluding the files from each project keeps the fast run a full run, so its thresholds still apply. The config does define a tag per kind (`hostile`, which carries the timeout, and `parity`, `corpus` and `property`), but no tier is selected by a tag.
 
 The same reasoning shapes the depth axis. The parity corpus was not moved to a tier of its own: the files stay in the fast run and read fewer inputs there, so each rule's hand-written inputs still run on every pull request under coverage.
 
@@ -142,7 +142,7 @@ The full tier is the exception, and deliberately: it proves parity over a whole 
 - **A path list for the timing files.** It worked while there were three. A list cannot stop a new growth check being written in a file that runs beside others; a suffix that a structural test enforces can.
 - **A nightly full run, or filing an issue when one fails.** The owner chose the release-pull-request gate plus dispatch.[^owner-design]
 
-[^vitest-config]: `vitest.config.ts` — `SLOW_TESTS`, the `hostile` tag and its timeout, `discoverStrategy: strategy`, `fileParallelism: false` under the hostile tier, and the per-project `exclude`/`include`/`env` in `buildProject`.
+[^vitest-config]: `vitest.config.ts` — `SLOW_TESTS`, the `hostile` tag and its timeout, `fileParallelism: false` under the hostile tier, and the per-project `exclude`/`include`/`env` in `project`.
 [^test-tiers]: `lib/scripts/test-tiers.ts` — `TIERS`, `HOSTILE_GLOB`, `DEPTH_SUFFIXES`, `parseTier`, `parseDepth`, `validateLists`, `projectSelection`, `NEEDS_FRESH_PROCESS` and `isolatesFiles`.
 [^slow-tests-yml]: `.github/workflows/slow-tests.yml` — the `Slow Tests` job and its header comment.
 [^full-tests-yml]: `.github/workflows/full-tests.yml` — the `Full Tests` job, its `if:` and its header comment.
@@ -150,6 +150,6 @@ The full tier is the exception, and deliberately: it proves parity over a whole 
 [^test-kinds-test]: `__test__/test-kinds.test.ts` — the four rules and `ALLOWED_CLOCKS`.
 [^growth-control]: `packages/testing/__test__/Growth.hostile.test.ts` — "gives a test in a hostile file a one-minute timeout".
 [^owner-design]: The design the repository owner approved on 2026-11-24: the full run gates the release pull request and runs on dispatch, with no nightly schedule.
-[^root-package-json]: `package.json` — `ci:test` sets `EFFECTED_TEST_TIER=fast`; `ci:test:slow`, `ci:test:hostile`, `ci:test:full`, `test:hostile` and `test:full` each set their tier with `--coverage.enabled=false`, and each `ci:test*` script first builds its tier's packages through `lib/scripts/test-builds.ts`.
+[^root-package-json]: `package.json` — `ci:test` sets `EFFECTED_TEST_TIER=fast`; `ci:test:slow`, `ci:test:hostile`, `ci:test:full`, `test:hostile` and `test:full` each set their tier and collect no coverage, which only `ci:test` and `test:coverage` ask for with `--coverage`, and each `ci:test*` script first builds its tier's packages through `lib/scripts/test-builds.ts`.
 [^test-builds]: `lib/scripts/test-builds.ts` — `READS_OWN_BUILD`, `READS_OTHER_BUILDS`, `selectionOf`, `buildFilters` and `buildCommand`.
 [^vitest-setup]: `vitest.setup.ts` — the pre-test build, scoped to the run's selected files, and `EFFECTED_TEST_NO_BUILD`.

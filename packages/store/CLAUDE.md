@@ -90,7 +90,7 @@ The line between failure and defect is the package's sharpest rule, and v3 got i
 
 ## Observability
 
-Every public fallible method is a named span (`Store.migrate`, `Cache.get`, …), uniform per the house ceiling-and-floor rule. `store.client` is a value, not an operation — no span. No metrics, no logging in the hot path. The `SqlClient` layer beneath already annotates statement spans, so store spans nest over driver spans for free.
+Every public fallible method is a named span (`effected.store.Store.migrate`, `effected.store.Cache.get`, …), uniform per the house ceiling-and-floor rule. `store.client` is a value, not an operation — no span. One metric, `effected.store.cache.lookups` (tagged `hit`, in `src/internal/metrics.ts`); no logging in the hot path. The `SqlClient` layer beneath already annotates statement spans, so store spans nest over driver spans for free.
 
 ## Testing and building
 

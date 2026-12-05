@@ -39,7 +39,7 @@ cut across packages.
 - **`@effected/github` deliberately omits `@octokit/rest` and
   `@octokit/auth-app`.** The former is a second spelling of the endpoint types;
   the latter makes ~492 KB of OAuth machinery reachable just to mint installation
-  tokens, and the user OAuth web flow is `GitHubUserAuth` over plain `fetch`. Do
+  tokens, and the user OAuth web flow is `GitHubUserAuth` over the application's `HttpClient`. Do
   not reintroduce either.
 - **`@effected/memfs` has zero `@effected/*` edges — by law, not accident** —
   so ANY kit package may devDepend on it for tests without creating a cycle

@@ -6,6 +6,7 @@ import type { PlatformError, Scope } from "effect";
 import { Cause, Context, Duration, Effect, FileSystem, Option, Path, Random, Redacted, Schedule, Schema } from "effect";
 import type { SecureRandom } from "effect/crypto";
 import { Base64 } from "effect/encoding";
+import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import type { ActionEnvironmentError } from "../../ActionEnvironment.js";
 import { ActionEnvironment } from "../../ActionEnvironment.js";
@@ -56,13 +57,16 @@ export const CheckoutRetry = Context.Reference<Schedule.Schedule<unknown, unknow
 
 /**
  * Builds the API client a checkout uses from its own token and API base: a
- * live {@link GitHubClient.layerFromToken} client by default; a test replaces
- * it to stay off the network.
+ * live {@link GitHubClient.layerFromToken} client over the action's
+ * `HttpClient` by default; a test replaces it to stay off the network.
  *
  * @internal
  */
 export const CheckoutApiClient = Context.Reference<
-	(options: { readonly token: Redacted.Redacted<string>; readonly baseUrl: string }) => Effect.Effect<GitHubClientShape>
+	(options: {
+		readonly token: Redacted.Redacted<string>;
+		readonly baseUrl: string;
+	}) => Effect.Effect<GitHubClientShape, never, HttpClient.HttpClient>
 >("@effected/github-actions/CheckoutApiClient", {
 	defaultValue: () => (options) =>
 		Effect.provide(
@@ -118,7 +122,8 @@ type SourceRequirements =
 	| ActionEnvironment
 	| ActionOutputs
 	| ActionState
-	| ActionLogger;
+	| ActionLogger
+	| HttpClient.HttpClient;
 
 /**
  * The state keys `"job"` checkouts saved, per `ActionState` service (one per action run), each with the path whose
@@ -169,7 +174,10 @@ const tokenOf = (settings: Settings): Option.Option<Redacted.Redacted<string>> =
  * server's API base, as checkout always uses; the ambient one only when the
  * checkout has no token.
  */
-const apiClient = (settings: Settings, apiUrl: string): Effect.Effect<Option.Option<GitHubClientShape>> => {
+const apiClient = (
+	settings: Settings,
+	apiUrl: string,
+): Effect.Effect<Option.Option<GitHubClientShape>, never, HttpClient.HttpClient> => {
 	const token = tokenOf(settings);
 	if (Option.isNone(token)) return Effect.serviceOption(GitHubClient);
 	return Effect.flatMap(CheckoutApiClient, (build) =>

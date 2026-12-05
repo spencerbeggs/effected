@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How the globstar section walk grows when every section fails. `globstar.test.ts` holds the answers.
 
 import { assert, describe, it } from "@effect/vitest";

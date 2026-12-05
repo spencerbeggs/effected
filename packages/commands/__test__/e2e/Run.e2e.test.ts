@@ -1,3 +1,4 @@
+// @module-tag e2e
 // Real processes, through @effect/platform-node's real ChildProcessSpawner.
 //
 // Everything here exercises behavior a mocked spawner cannot reproduce: OS pipe

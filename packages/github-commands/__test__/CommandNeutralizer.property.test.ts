@@ -1,3 +1,4 @@
+// @module-tag property
 // Every string up to a length over the characters that make or break a workflow command, judged by the independent
 // oracle. `CommandNeutralizer.test.ts` holds the named cases.
 

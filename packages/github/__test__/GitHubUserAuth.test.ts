@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, DateTime, Deferred, Effect, Exit, Fiber, Layer, Redacted, Schema } from "effect";
 import { Base64 } from "effect/encoding";
+import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import type { GitHubUserAuthError, GitHubUserAuthOptions } from "../src/GitHubUserAuth.js";
 import {
@@ -12,11 +13,12 @@ import {
 	NonExpiringUserTokens,
 } from "../src/GitHubUserAuth.js";
 import type { Reply } from "./fixtures.js";
-import { hangingFetch, scriptedFetch } from "./fixtures.js";
+import { fetchClient, hangingFetch, scriptedFetch } from "./fixtures.js";
 
 /**
- * `GitHubUserAuth` driven through a scripted `fetch`: the real request
- * building, classification and scrubbing, against canned GitHub replies.
+ * `GitHubUserAuth` driven through a fetch-backed `HttpClient` over a scripted
+ * `fetch`: the real request building, classification and scrubbing, against
+ * canned GitHub replies.
  */
 
 const CLIENT_ID = "Iv23liClientId";
@@ -48,15 +50,15 @@ const tokenBody = {
 	token_type: "bearer",
 };
 
-const options = (
-	fetch: typeof globalThis.fetch,
-	extra: Partial<GitHubUserAuthOptions> = {},
-): GitHubUserAuthOptions => ({
+const options = (extra: Partial<GitHubUserAuthOptions> = {}): GitHubUserAuthOptions => ({
 	clientId: CLIENT_ID,
 	clientSecret: Redacted.make(CLIENT_SECRET),
-	fetch,
 	...extra,
 });
+
+/** The live layer over a fetch-backed application client whose transport is `fetch`. */
+const layerOver = (fetch: typeof globalThis.fetch, extra: Partial<GitHubUserAuthOptions> = {}) =>
+	GitHubUserAuth.layer(options(extra)).pipe(Layer.provide(fetchClient(fetch)));
 
 /** Run `body` against a layer over `replies`, handing it the recorder. */
 const withReplies = <A, E>(
@@ -65,7 +67,7 @@ const withReplies = <A, E>(
 	extra: Partial<GitHubUserAuthOptions> = {},
 ): Effect.Effect<A, E> => {
 	const recorder = scriptedFetch(replies);
-	return body(recorder).pipe(Effect.provide(GitHubUserAuth.layer(options(recorder.fetch, extra))));
+	return body(recorder).pipe(Effect.provide(layerOver(recorder.fetch, extra)));
 };
 
 const exchange = Effect.flatMap(GitHubUserAuth, (auth) =>
@@ -82,7 +84,7 @@ describe("GitHubUserAuth.exchange", () => {
 		Effect.gen(function* () {
 			yield* TestClock.setTime(NOW);
 			const recorder = scriptedFetch([{ status: 200, body: tokenBody }]);
-			const tokens = yield* exchange.pipe(Effect.provide(GitHubUserAuth.layer(options(recorder.fetch))));
+			const tokens = yield* exchange.pipe(Effect.provide(layerOver(recorder.fetch)));
 			const call = recorder.calls[0];
 			assert.strictEqual(recorder.count(), 1);
 			assert.strictEqual(call?.method, "POST");
@@ -176,7 +178,7 @@ describe("GitHubUserAuth.exchange", () => {
 			for (const body of ["<html>oops</html>", {}, { access_token: "" }, { ...tokenBody, expires_in: -1 }]) {
 				const fetch: typeof globalThis.fetch = () =>
 					Promise.resolve(new Response(typeof body === "string" ? body : JSON.stringify(body), { status: 200 }));
-				const error = yield* Effect.flip(exchange.pipe(Effect.provide(GitHubUserAuth.layer(options(fetch)))));
+				const error = yield* Effect.flip(exchange.pipe(Effect.provide(layerOver(fetch))));
 				assert.strictEqual(error._tag, "GitHubUserAuthTemporary", JSON.stringify(body));
 				if (error._tag === "GitHubUserAuthTemporary") assert.strictEqual(error.kind, "malformed");
 			}
@@ -350,11 +352,11 @@ describe("GitHubUserAuth.refresh", () => {
 		),
 	);
 
-	it.effect("a network throw is temporary, keeping a scrubbed copy as the cause", () =>
+	it.effect("a network throw is temporary, keeping a fresh credential-free error as the cause", () =>
 		Effect.gen(function* () {
 			const original = new TypeError(`fetch failed for client_secret=${CLIENT_SECRET}&refresh_token=${REFRESH}`);
 			const fetch: typeof globalThis.fetch = () => Promise.reject(original);
-			const error = yield* Effect.flip(refresh.pipe(Effect.provide(GitHubUserAuth.layer(options(fetch)))));
+			const error = yield* Effect.flip(refresh.pipe(Effect.provide(layerOver(fetch))));
 			assert.instanceOf(error, GitHubUserAuthTemporary);
 			if (error._tag !== "GitHubUserAuthTemporary") return;
 			assert.strictEqual(error.kind, "network");
@@ -362,8 +364,11 @@ describe("GitHubUserAuth.refresh", () => {
 			const cause = error.cause;
 			assert.instanceOf(cause, Error);
 			assert.notStrictEqual(cause, original, "the original is never kept");
-			assert.strictEqual((cause as Error).name, "TypeError");
-			assert.include((cause as Error).message, "fetch failed");
+			// Not the client's HttpClientError either: that holds the request, form body and all.
+			assert.strictEqual((cause as Error).name, "TransportFailure");
+			assert.strictEqual((cause as { reason?: unknown }).reason, "TransportError");
+			assert.strictEqual((cause as Error).message, "GitHub request failed (TransportError)");
+			assert.isUndefined((cause as Error).cause);
 			assert.notInclude((cause as Error).message, CLIENT_SECRET);
 			assert.notInclude((cause as Error).message, REFRESH);
 		}),
@@ -380,12 +385,13 @@ describe("GitHubUserAuth.refresh", () => {
 						{ status: 200 },
 					),
 				);
-			const error = yield* Effect.flip(refresh.pipe(Effect.provide(GitHubUserAuth.layer(options(fetch)))));
+			const error = yield* Effect.flip(refresh.pipe(Effect.provide(layerOver(fetch))));
 			assert.instanceOf(error, GitHubUserAuthTemporary);
 			if (error._tag !== "GitHubUserAuthTemporary") return;
 			assert.strictEqual(error.kind, "network");
 			assert.strictEqual(error.status, 200);
 			assert.instanceOf(error.cause, Error);
+			assert.strictEqual((error.cause as { reason?: unknown }).reason, "DecodeError");
 			assert.notInclude((error.cause as Error).message, REFRESH);
 		}),
 	);
@@ -404,7 +410,7 @@ describe("GitHubUserAuth.refresh", () => {
 		Effect.gen(function* () {
 			const hanging = hangingFetch("request");
 			const fiber = yield* refresh.pipe(
-				Effect.provide(GitHubUserAuth.layer(options(hanging.fetch, { timeout: "3 seconds" }))),
+				Effect.provide(layerOver(hanging.fetch, { timeout: "3 seconds" })),
 				Effect.flip,
 				Effect.forkChild,
 			);
@@ -421,7 +427,7 @@ describe("GitHubUserAuth.refresh", () => {
 		Effect.gen(function* () {
 			const hanging = hangingFetch("body");
 			const fiber = yield* refresh.pipe(
-				Effect.provide(GitHubUserAuth.layer(options(hanging.fetch, { timeout: "3 seconds" }))),
+				Effect.provide(layerOver(hanging.fetch, { timeout: "3 seconds" })),
 				Effect.flip,
 				Effect.forkChild,
 			);
@@ -562,6 +568,26 @@ describe("GitHubUserAuth.revokeGrant", () => {
 	);
 });
 
+describe("an application client that filters statuses", () => {
+	it.effect("still classifies the refusal it carried: a revoke's 422 is final, reconnect", () =>
+		Effect.gen(function* () {
+			const filtered = Layer.effect(
+				HttpClient.HttpClient,
+				Effect.map(HttpClient.HttpClient, HttpClient.filterStatusOk),
+			).pipe(
+				Layer.provide(fetchClient(scriptedFetch([{ status: 422, body: { message: "Validation Failed" } }]).fetch)),
+			);
+			const error = yield* Effect.flip(
+				revoke.pipe(Effect.provide(GitHubUserAuth.layer(options()).pipe(Layer.provide(filtered)))),
+			);
+			assert.instanceOf(error, GitHubUserAuthFinal);
+			if (error._tag !== "GitHubUserAuthFinal") return;
+			assert.strictEqual(error.status, 422);
+			assert.strictEqual(error.remedy, "reconnect");
+		}),
+	);
+});
+
 describe("no credential reaches an error", () => {
 	/** Every rendering a logger, a serializer or a failure report could produce. */
 	const renderings = (error: GitHubUserAuthError): ReadonlyArray<string> => [
@@ -569,10 +595,22 @@ describe("no credential reaches an error", () => {
 		String(error),
 		JSON.stringify(error),
 		Cause.pretty(Cause.fail(error)),
-		error._tag === "GitHubUserAuthTemporary" && error.cause instanceof Error
-			? `${error.cause.message}\n${error.cause.stack ?? ""}\n${JSON.stringify(error.cause)}`
-			: "",
+		...causeChain(error).map(
+			(cause) =>
+				`${String(cause)}\n${cause instanceof Error ? `${cause.message}\n${cause.stack ?? ""}` : ""}\n${JSON.stringify(cause)}\n${JSON.stringify(Object.entries(cause as object))}`,
+		),
 	];
+
+	/** Every value reachable through `cause` links from `error`, the error itself excluded. */
+	const causeChain = (error: unknown): ReadonlyArray<unknown> => {
+		const chain: Array<unknown> = [];
+		let next = (error as { cause?: unknown }).cause;
+		while (next !== undefined && next !== null && chain.length < 8) {
+			chain.push(next);
+			next = typeof next === "object" ? (next as { cause?: unknown }).cause : undefined;
+		}
+		return chain;
+	};
 
 	/**
 	 * What must never show: every credential the call itself carried, and every
@@ -582,7 +620,7 @@ describe("no credential reaches an error", () => {
 	const forbidden: Record<GitHubUserAuthError["operation"], ReadonlyArray<string>> = {
 		exchange: [CLIENT_SECRET, CODE, VERIFIER, ACCESS, REFRESH, NEW_REFRESH],
 		refresh: [CLIENT_SECRET, ACCESS, REFRESH, NEW_REFRESH],
-		revokeGrant: [CLIENT_SECRET, ACCESS, REFRESH, NEW_REFRESH],
+		revokeGrant: [CLIENT_SECRET, ACCESS, REFRESH, NEW_REFRESH, Base64.encode(`${CLIENT_ID}:${CLIENT_SECRET}`)],
 	};
 
 	const leaks = (error: GitHubUserAuthError): ReadonlyArray<string> =>
@@ -612,9 +650,12 @@ describe("no credential reaches an error", () => {
 			};
 			const bodyReader: typeof globalThis.fetch = () =>
 				Promise.resolve(
-					Object.assign(new Response(null, { status: 200 }), {
-						text: () => Promise.reject(new Error(`stream broke near ${CLIENT_SECRET}`)),
-					}),
+					new Response(
+						new ReadableStream({
+							pull: (controller) => controller.error(new Error(`stream broke near ${CLIENT_SECRET}`)),
+						}),
+						{ status: 200 },
+					),
 				);
 			const scripted = (reply: Reply) => scriptedFetch([reply]).fetch;
 			const fetches: ReadonlyArray<typeof globalThis.fetch> = [
@@ -629,7 +670,7 @@ describe("no credential reaches an error", () => {
 			];
 			let checked = 0;
 			for (const fetch of fetches) {
-				const layer = GitHubUserAuth.layer(options(fetch));
+				const layer = layerOver(fetch);
 				for (const operation of [exchange, refresh, revoke] as const) {
 					const exit = yield* Effect.exit(
 						Effect.provide(operation as Effect.Effect<unknown, GitHubUserAuthError, GitHubUserAuth>, layer),
@@ -652,9 +693,7 @@ describe("no credential reaches an error", () => {
 describe("wiring and doubles", () => {
 	const dies = (extra: Partial<GitHubUserAuthOptions>, needle: string) =>
 		Effect.gen(function* () {
-			const exit = yield* Effect.exit(
-				Effect.provide(GitHubUserAuth, GitHubUserAuth.layer(options(scriptedFetch([]).fetch, extra))),
-			);
+			const exit = yield* Effect.exit(Effect.provide(GitHubUserAuth, layerOver(scriptedFetch([]).fetch, extra)));
 			assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), `expected a defect for ${needle}`);
 			if (Exit.isFailure(exit)) assert.include(Cause.pretty(exit.cause), needle);
 		});

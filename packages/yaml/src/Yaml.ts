@@ -481,7 +481,7 @@ export class Yaml {
 	 * @returns An `Effect` that succeeds with the decoded value, or fails with
 	 *   the aggregate {@link YamlParseError}.
 	 */
-	static readonly parse = Effect.fn("Yaml.parse")((text: string, options?: YamlParseOptions) =>
+	static readonly parse = Effect.fn("effected.yaml.Yaml.parse")((text: string, options?: YamlParseOptions) =>
 		Effect.fromResult(Yaml.parseResult(text, options)),
 	);
 
@@ -504,7 +504,7 @@ export class Yaml {
 	 * @returns An `Effect` that succeeds with one value per document, or fails
 	 *   with the aggregate {@link YamlParseError}.
 	 */
-	static readonly parseAll = Effect.fn("Yaml.parseAll")((text: string, options?: YamlParseOptions) =>
+	static readonly parseAll = Effect.fn("effected.yaml.Yaml.parseAll")((text: string, options?: YamlParseOptions) =>
 		Effect.fromResult(Yaml.parseAllResult(text, options)),
 	);
 
@@ -534,8 +534,8 @@ export class Yaml {
 	 * @returns An `Effect` that succeeds with the YAML text, or fails with
 	 *   {@link YamlStringifyError}.
 	 */
-	static readonly stringify = Effect.fn("Yaml.stringify")((value: unknown, options?: YamlStringifyOptions) =>
-		Effect.fromResult(stringifyResultImpl(value, options)),
+	static readonly stringify = Effect.fn("effected.yaml.Yaml.stringify")(
+		(value: unknown, options?: YamlStringifyOptions) => Effect.fromResult(stringifyResultImpl(value, options)),
 	);
 
 	/**

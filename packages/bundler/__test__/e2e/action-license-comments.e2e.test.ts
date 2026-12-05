@@ -1,3 +1,4 @@
+// @module-tag e2e
 // Ported from @savvy-web/github-action-builder __test__/integration/license-comments.int.test.ts.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";

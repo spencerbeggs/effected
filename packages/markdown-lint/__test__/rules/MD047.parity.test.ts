@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD047 `single-trailing-newline`, held to markdownlint's own MD047 over the
 // upstream fixture corpus (LF and CRLF). The rule has no settings.
 

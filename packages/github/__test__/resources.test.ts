@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { SpanCapture } from "@effected/testing";
 import { Effect, Layer, Option } from "effect";
 import { FileContent, FileDeletion, GitCommit } from "../src/GitCommit.js";
 import type { GitHubClient } from "../src/GitHubClient.js";
@@ -6,6 +7,7 @@ import { GitHubCommit } from "../src/GitHubCommit.js";
 import { GitHubContent } from "../src/GitHubContent.js";
 import { GitHubRepository } from "../src/GitHubRepository.js";
 import { GitTag, versionFromTag } from "../src/GitTag.js";
+import { Attr } from "../src/internal/telemetry.js";
 import type { Repo } from "../src/Repo.js";
 import { PageOptions } from "../src/Rest.js";
 import type { Reply } from "./fixtures.js";
@@ -45,6 +47,21 @@ describe("GitCommit", () => {
 			assert.strictEqual(value.treeSha, "t1");
 			assert.deepStrictEqual([...value.parents], ["p1", "p2"]);
 			assert.include(script.calls[0]?.path ?? "", "/git/commits/c1");
+		}),
+	);
+
+	it.effect("annotates its span with registry keys", () =>
+		Effect.gen(function* () {
+			const { value } = yield* drive(
+				[{ status: 200, body: { sha: "c1", tree: { sha: "t1" }, parents: [] } }],
+				GitCommit,
+				GitCommit,
+				(commit) => SpanCapture.run(commit.get("c1")),
+			);
+			const span = value.spans.find((s) => s.name === "effected.github.GitCommit.get");
+			assert.strictEqual(span?.attributes.get(Attr.sha), "c1");
+			assert.isTrue(span?.attributes.has(Attr.owner));
+			assert.isFalse(span?.attributes.has("sha"), "the old bare key is gone");
 		}),
 	);
 

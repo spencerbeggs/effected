@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { assert, describe, it } from "@effect/vitest";
+import { SpanCapture } from "@effected/testing";
 import { Cause, DateTime, Effect, Exit, Layer, Option, Redacted, Stream } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
+import { Attr } from "../src/internal/telemetry.js";
 import type { S3ClientShape } from "../src/S3Client.js";
 import { S3Client } from "../src/S3Client.js";
 import type { S3InvalidRequestReason } from "../src/S3Error.js";
@@ -37,6 +39,29 @@ const only = (store: FakeS3): SeenRequest => {
 	if (request === undefined) throw new Error("no request");
 	return request;
 };
+
+describe("S3Client span attributes", () => {
+	it.effect("put and list record the bucket and the key and prefix lengths, never the key text", () =>
+		withStore((s3) =>
+			Effect.gen(function* () {
+				const put = yield* SpanCapture.run(s3.put("raw/a.json", "{}"));
+				const putSpan = put.spans.find((span) => span.name === "effected.s3.S3Client.put");
+				assert.strictEqual(putSpan?.attributes.get(Attr.bucket), "archive");
+				assert.strictEqual(putSpan?.attributes.get(Attr.keyLength), "raw/a.json".length);
+				assert.isFalse(putSpan?.attributes.has("key"), "the old bare key is gone");
+				assert.isFalse(
+					[...(putSpan?.attributes.values() ?? [])].includes("raw/a.json"),
+					"the key text is not recorded",
+				);
+
+				const list = yield* SpanCapture.run(s3.list({ prefix: "raw/" }));
+				const listSpan = list.spans.find((span) => span.name === "effected.s3.S3Client.list");
+				assert.strictEqual(listSpan?.attributes.get(Attr.prefixLength), 4);
+				assert.isFalse([...(listSpan?.attributes.values() ?? [])].includes("raw/"), "the prefix text is not recorded");
+			}),
+		),
+	);
+});
 
 describe("S3Client.put", () => {
 	it.effect("writes the object, signs every header it sends, and answers the ETag and version", () =>

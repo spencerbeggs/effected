@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
+import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
@@ -196,9 +197,9 @@ const treeEntry = (change: FileChange) =>
 			{ path: change.path, mode: "100644" as const, type: "blob" as const, sha: null };
 
 const make = (client: GitHubClient["Service"]): GitCommitShape => {
-	const get = Effect.fn("GitCommit.get")(function* (sha: string) {
+	const get = Effect.fn("effected.github.GitCommit.get")(function* (sha: string) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, sha });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.sha]: sha });
 		const commit = yield* client.request("GET /repos/{owner}/{repo}/git/commits/{commit_sha}", {
 			owner,
 			repo,
@@ -211,12 +212,16 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		});
 	});
 
-	const createTree = Effect.fn("GitCommit.createTree")(function* (options: {
+	const createTree = Effect.fn("effected.github.GitCommit.createTree")(function* (options: {
 		readonly changes: ReadonlyArray<FileChange>;
 		readonly baseTree?: string | undefined;
 	}) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, changes: options.changes.length });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.changeCount]: options.changes.length,
+		});
 		const tree = yield* client.request("POST /repos/{owner}/{repo}/git/trees", {
 			owner,
 			repo,
@@ -226,13 +231,13 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		return tree.sha;
 	});
 
-	const createRaw = Effect.fn("GitCommit.createCommit")(function* (options: {
+	const createRaw = Effect.fn("effected.github.GitCommit.createCommit")(function* (options: {
 		readonly message: string;
 		readonly tree: string;
 		readonly parents: ReadonlyArray<string>;
 	}) {
 		const { owner, repo } = yield* Repo;
-		yield* Effect.annotateCurrentSpan({ owner, repo, tree: options.tree });
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.treeSha]: options.tree });
 		const commit = yield* client.request("POST /repos/{owner}/{repo}/git/commits", {
 			owner,
 			repo,
@@ -245,14 +250,19 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		return { sha: commit.sha, htmlUrl: commit.html_url as string | undefined };
 	});
 
-	const commitFilesRaw = Effect.fn("GitCommit.commitFiles")(function* (options: {
+	const commitFilesRaw = Effect.fn("effected.github.GitCommit.commitFiles")(function* (options: {
 		readonly branch: string;
 		readonly message: string;
 		readonly changes: ReadonlyArray<FileChange>;
 	}) {
 		const { owner, repo } = yield* Repo;
 		const short = options.branch.replace(/^refs\/heads\//, "").replace(/^heads\//, "");
-		yield* Effect.annotateCurrentSpan({ owner, repo, branch: short, changes: options.changes.length });
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.branch]: short,
+			[Attr.changeCount]: options.changes.length,
+		});
 		const ref = yield* client.request("GET /repos/{owner}/{repo}/git/ref/{ref}", {
 			owner,
 			repo,

@@ -7,11 +7,11 @@ x-okfit-kind: package
 resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-12-03T01:17:20Z
+  by: "okfit/claude-code"
+  at: 2026-12-04T22:19:25Z
 x-okfit-integrity:
   generated:
-    body: 309d94d3f4542561
+    body: 67d7ee9d86840c6a
 ---
 
 # @effected/github
@@ -112,7 +112,7 @@ The tree-shakability invariant is measured:
 | the App service or any of its client layers | the above plus the JWT signer | the sealed-box primitives |
 | the Actions OIDC verifier (`ActionsOidc`) | `@effected/oidc` and `@effected/jwt`, nothing else | all octokit, the sealed-box primitives |
 | the installation token store seam (`InstallationTokenStore`) | nothing but `effect` | the JWT signer, all octokit |
-| the OAuth user flow (`GitHubUserAuth`) | `effect` and `@effected/crypto` (for `HttpRedaction`) | all octokit, the JWT signer, the sealed-box primitives |
+| the OAuth user flow (`GitHubUserAuth`) | `effect` (with `effect/http` and `effect/encoding`) and `@effected/crypto` (for `HttpRedaction`) | all octokit, the JWT signer, the sealed-box primitives |
 | `RepositorySecret` | the above plus the in-house sealed-box primitives (no package) | the JWT signer |
 | the pure classes | nothing but `effect` (the GraphQL and REST error classes also reach `@effected/crypto`) | all octokit |
 
@@ -140,8 +140,9 @@ This invariant gets a test rather than a promise:
 `packages/github/__test__/reachability.test.ts` walks the runtime import
 graph of `src` statically (type-only imports skipped, since they are erased),
 asserting the token-only client does not reach the JWT signer and that the
-App module does, that `GitHubUserAuth` reaches exactly `effect` and
-`@effected/crypto`, that `ActionsOidc` reaches `@effected/oidc` and
+App module does, that `GitHubUserAuth` reaches exactly `effect`,
+`effect/encoding`, `effect/http` and `@effected/crypto`, that `ActionsOidc`
+reaches `@effected/oidc` and
 `@effected/jwt` but not octokit, that `InstallationTokenStore` reaches nothing but `effect` (neither
 the signer nor the App module), and that `RepositorySecret` reaches the
 sealed-box primitives while no other resource service does. Each "does not reach"
@@ -259,15 +260,16 @@ flow an app uses to act as a user: `exchange` (code plus PKCE verifier),
 `refresh` and `revokeGrant`. None of the three fit `GitHubClient`: the token
 endpoint is on the web host (`https://github.com/login/oauth/access_token`),
 and the grant revoke (`DELETE /applications/{client_id}/grant`) authenticates
-as the OAuth client with HTTP Basic. So the service calls an injectable
-`fetch` directly, with both URLs overridable for GitHub Enterprise Server, and
-its module imports no octokit. It takes the default api-version from
+as the OAuth client with HTTP Basic. So the service sends through the
+application's `HttpClient` directly (`GitHubUserAuth.layer` requires it in
+`R`), with both URLs overridable for GitHub Enterprise Server, and its module
+imports no octokit. It takes the default api-version from
 `src/internal/apiVersion.ts`, an import-free module `GitHubClient` reads too,
 which is what lets it share the constant without linking octokit.
 
 The module is a pure core under a thin IO shell. `classifyTokenReply`,
 `classifyRevokeReply` and `toTokens` decide every outcome from a status and a
-body; `send` is the only code that touches `fetch`. The classification order
+body; `send` is the only code that touches the client. The classification order
 is load-bearing: a 5xx, 429 or 408 is temporary whatever its body says; an
 `error` body is a refusal whatever the status says, because GitHub refuses a
 code or refresh token with HTTP 200; a 403 whose REST `message` names a rate
@@ -317,16 +319,16 @@ No credential reaches an error. Every description and every kept cause goes
 through a scrub that replaces the call's own client secret, code, verifier,
 tokens and Basic credential, then any GitHub-prefixed token shape (`ghu_`,
 `ghr_`, `github_pat_`, …), then `HttpRedaction.text`. The cause of a network
-failure is a rebuilt copy of what `fetch` threw, never the original, because
-a custom `fetch` can put the request body in its error. Token-reply decoding
-uses `Schema.decodeUnknownOption` and drops the failure, since a `SchemaError`
-over a token reply would carry the token. The timeout (ten seconds by default)
-covers the request and the whole body, aborts the `fetch` through its signal,
-and fails as `kind: "timeout"`. `send` reads the body inside the same
-`Effect.tryPromise` as the request on purpose: core aborts a `tryPromise`
-signal only while that effect is pending, so a second `tryPromise` for
-`response.text()` would leave a timeout during the body read abandoning the
-request with its connection open. The `hangingFetch("body")` test pins it.
+failure is a fresh `TransportFailure` carrying only the client error's reason
+tag and a fixed message, never the `HttpClientError` itself, because that
+error holds the request, Basic credential and body included. Token-reply
+decoding uses `Schema.decodeUnknownOption` and drops the failure, since a
+`SchemaError` over a token reply would carry the token. The timeout (ten
+seconds by default) covers the request and the whole body, interrupts the
+attempt so core aborts the request, and fails as `kind: "timeout"`. The
+package's client reads the body inside the counted attempt and `text`
+returns that cached read, so one interrupt covers headers and body alike;
+the `hangingFetch("body")` metrics test pins it.
 
 ## The api-version pin
 
@@ -427,9 +429,11 @@ runnable anywhere.
   once; a value member (`GitHubRepository.settings`, `WorkflowDispatch.list`)
   holds the dying effect itself and names itself as read, so building the
   double never dies.
-- Tests drive the real client through octokit's documented `fetch` option
-  (`packages/github/__test__/fixtures.ts`), not a double of this package's
-  own service, so classification, header capture, retry and
+- Tests drive the real client through core's `FetchHttpClient.layer` over a
+  scripted `fetch` (`fetchClient` in `packages/github/__test__/fixtures.ts`),
+  the `HttpClient` an application provides at its edge, not a double of this
+  package's own service, so the adapter octokit sends through,
+  classification, header capture, retry and
   link-following pagination are all genuinely exercised. A hand-built
   response has an empty URL, and octokit's paginator constructs a URL from
   it for any payload carrying a total count, so the harness must define
@@ -479,10 +483,21 @@ Named spans on every public fallible boundary, with stable identifiers only
 in annotations — the route, the coordinate, the resulting status, the page
 count, the failure kind — and never a token, a private key, a request or
 response body, or GraphQL variables (which routinely carry node ids and
-comment bodies). Retries log at debug, one line per retry, and that is the
-only logging in the package. There are no metrics: the spans are there for a
-consumer to derive counters from, at whatever cardinality the consumer
-chooses.
+comment bodies). Span names are `effected.github.<Module>.<operation>` and
+attribute keys come from the `Attr` registry in `src/internal/telemetry.ts`.
+Retries log at debug, one line per retry, and that is the only logging in the
+package.
+
+Every request, octokit's and `GitHubUserAuth`'s alike, goes through one
+transport, `src/internal/http.ts`: the application's `HttpClient` (every live
+client, App and user-auth layer requires it in `R`), with octokit sending
+over an internal `fetch` adapter built on it. That transport is the one place the HTTP metrics count:
+`effected.github.http.requests` (by method and status class),
+`effected.github.http.duration` and `effected.github.http.retries`, each
+attempt's body read inside the measured region. It sends no trace context to
+GitHub, but core's own HTTP client span still records under the package's
+span. Why it is built this way:
+[github sends through HttpClient](../decisions/github-httpclient-transport.md).
 
 Build through `pnpm build --filter @effected/github`. Naming third-party
 generic types on a public signature is fine — API Extractor resolves a

@@ -12,6 +12,7 @@ export {
 	type McpStdioOptions,
 	type McpStdioRegistrationServices,
 } from "./McpStdio.js";
+export { McpTelemetry, type McpTelemetryOptions } from "./McpTelemetry.js";
 export {
 	McpToolkit,
 	type McpToolkitOptions,

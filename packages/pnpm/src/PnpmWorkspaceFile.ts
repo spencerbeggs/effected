@@ -522,7 +522,7 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 	}
 
 	/** {@link PnpmWorkspaceFile.parseResult} as an Effect, behind a `PnpmWorkspaceFile.parse` span. */
-	static readonly parse = Effect.fn("PnpmWorkspaceFile.parse")((text: string) =>
+	static readonly parse = Effect.fn("effected.pnpm.PnpmWorkspaceFile.parse")((text: string) =>
 		Effect.fromResult(PnpmWorkspaceFile.parseResult(text)),
 	);
 

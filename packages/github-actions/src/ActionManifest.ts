@@ -416,7 +416,7 @@ export class ActionManifest extends Schema.Class<ActionManifest>("ActionManifest
 	 * {@link ActionManifestReadError}, carrying the path; a malformed manifest is
 	 * {@link ActionManifestDecodeError}.
 	 */
-	static readonly read = Effect.fn("ActionManifest.read")(function* (path: string) {
+	static readonly read = Effect.fn("effected.github_actions.ActionManifest.read")(function* (path: string) {
 		const fs = yield* FileSystem.FileSystem;
 		const source = yield* fs
 			.readFileString(path)

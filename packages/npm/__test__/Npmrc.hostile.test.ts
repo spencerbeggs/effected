@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How parseNpmrc grows on long input. `Npmrc.test.ts` holds what it parses to.
 
 import { describe, it } from "@effect/vitest";

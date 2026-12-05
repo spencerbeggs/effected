@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How SourceBoundary.check grows on a long run of whitespace after a binding's `=`. `SourceBoundary.test.ts` holds
 // what it reports.
 

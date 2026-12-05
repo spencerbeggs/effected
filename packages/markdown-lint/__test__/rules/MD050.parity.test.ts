@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD050 `strong-style`, held to markdownlint's own MD050 over the upstream
 // fixture corpus (LF and CRLF), over a grid of emphasis shapes (see
 // `emphasisStyleGrid`) and over inputs its setting changes.

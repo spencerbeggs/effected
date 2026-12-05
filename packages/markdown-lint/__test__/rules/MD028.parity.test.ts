@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD028 `no-blanks-blockquote`, held to markdownlint's own MD028 over the
 // upstream fixture corpus (LF and CRLF). markdownlint reports the blank lines
 // between a blockquote and a sibling blockquote that follows with nothing

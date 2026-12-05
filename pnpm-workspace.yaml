@@ -318,10 +318,10 @@ catalogs:
     tsx: 4.23.15
     typescript: 7.1.0-beta
 configDependencies:
-  "@okfit/pnpm-plugin-okfit": 0.1.3
+  "@okfit/pnpm-plugin-okfit": 0.1.4
   "@savvy-web/pnpm-plugin-silk": 0.57.3
   "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.4
-  "@vitest-agent/pnpm-plugin-vitest-agent": 0.1.7
+  "@vitest-agent/pnpm-plugin-vitest-agent": 1.0.0
 loglevel: info
 minimumReleaseAgeExclude:
   - "@effect/*"

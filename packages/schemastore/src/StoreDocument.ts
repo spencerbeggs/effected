@@ -544,7 +544,7 @@ export class StoreDocument extends Schema.Class<StoreDocument>("StoreDocument")(
 	 * `StoreDocument.fromSchema` span. Defined in terms of the `Result`
 	 * primitive — synchronous callers can use that variant directly.
 	 */
-	static readonly fromSchema = Effect.fn("StoreDocument.fromSchema")(
+	static readonly fromSchema = Effect.fn("effected.schemastore.StoreDocument.fromSchema")(
 		(
 			source: Schema.Constraint,
 			options: StoreDocumentOptions,

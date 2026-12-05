@@ -44,14 +44,15 @@ that ships `./guard`.
 ## Exports
 
 `@effected/mcp-kit` (`src/index.ts`): `McpStdio` (`protocols`, `layer`, `launch`,
-`teardown`), `McpToolkit` (`layer`), `ToolFailure` (`fields`, `message`,
+`teardown`), `McpTelemetry` (`make`; instances carry `layer` and
+`beforeExit`), `McpToolkit` (`layer`), `ToolFailure` (`fields`, `message`,
 `truncate`, `ECHO_LIMIT`, `ENGINE_ECHO_LIMIT`), `ToolInputSchema`
 (`unknownKeys`, `formatUnknownKeys`, `objectRooted`), `ToolOutputSchema`
 (`objectRooted`), `ToolRefusal` (`refuse`), `ToolOutcome` (`ok`, `error`,
 `envelope`, `failure`, `catchAsEnvelope`, `isFailure`), `ToolReplay`
 (`marker`, `success`, `storeKey`, `wrap`), plus the `ToolOutcomeEnvelopeOptions`, `ToolOutcomeErrorInput`,
 `ToolOutcomeFailure`, `ToolOutcomeFailures`, `ToolReplayOptions`, `ToolReplayStore`,
-`McpStdioOptions`, `McpStdioRegistrationServices`, `McpLaunchOptions`, `McpToolkitOptions`, `UnionHandlerOptions`, `UnionTool`,
+`McpStdioOptions`, `McpStdioRegistrationServices`, `McpLaunchOptions`, `McpTelemetryOptions`, `McpToolkitOptions`, `UnionHandlerOptions`, `UnionTool`,
 `UnionToolOptions`, `UnknownKeysLevel` and `FormatUnknownKeysOptions`
 types. `McpToolkit` also carries `unionTool`, `unionHandler` and `provideLifetime`.
 
@@ -62,7 +63,9 @@ types. `McpToolkit` also carries `unionTool`, `unionHandler` and `provideLifetim
 be listening before `effect` or the server graph evaluates. `McpGuard.run`
 is `ProcessGuard.run` (listeners, policy, `startup failed`, `injectCrash`,
 formatter) with an MCP launch in its `load`: it hands the loaded `format`
-to `guard.useFormat` and `guard.markConnected` to `McpStdio.launch`'s
+to `guard.useFormat`, the loaded `beforeExit` (a telemetry flush the guard
+awaits, bounded by 2 seconds, before a guard exit) to
+`guard.useBeforeExit`, and `guard.markConnected` to `McpStdio.launch`'s
 `onReady`. Behaviour belongs in the engine, not here. The server half
 lives in `src/internal/guardLaunch.ts` behind a dynamic `import()`;
 `entrypoints.test.ts` pins the graph (and walks the installed
@@ -113,6 +116,24 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `discover`, `listTools`, `lis
   `Layer.provideMerge`, not `Layer.provide` — so every layer composed WITH
   it logs to stderr too, not only the wiring `McpStdio.layer` builds
   internally.
+- **`McpTelemetry.make` builds the application's telemetry layer once, in
+  a `ManagedRuntime`, and shares it two ways**: `layer` (an
+  `acquireRelease` over the runtime's context, released by the server's
+  scope) and `beforeExit` for `McpGuardedServer`. The runtime builds on a
+  root fiber outside `McpStdio.launch`, so the layer gets `LogToStderr`
+  by `Layer.provideMerge` (the build, and the flush through the built
+  context); without it an exporter's warnings land on stdout (the stdout
+  test's mutation caught it). `beforeExit` never builds: before the
+  layer starts building, or after its release, it does nothing. It joins
+  a flush already in flight, runs on `Effect.runPromiseExit` so it never
+  rejects, and logs a failure once on stderr. It never releases the layer:
+  the server keeps serving while the guard waits. One helper serves one
+  server: a second build of its `layer` (concurrent, in a second memo map,
+  or after the release) dies naming `McpTelemetry.make`, because a shared
+  build would be disposed under the second server and drop its spans. The helper takes the
+  flush as an effect because `src/` may not import an exporter
+  (`__test__/telemetry-imports.test.ts` at the root); the application
+  pre-provides the exporter's `HttpClient`.
 - **`LogToStderr` does not reach `Logger.consoleJson`, `consoleLogFmt` or
   `consoleStructured`.** All three are `Logger.withConsoleLog(format)`,
   which calls `console.log` unconditionally (vendored
@@ -173,7 +194,8 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `discover`, `listTools`, `lis
   the only server. That is what failed 35 of the harness and toolkit tests
   when it was tried (tool calls stopped resolving). Its own
   `ManagedRuntime`, `Effect.provide(layer, { local: true })` or its own
-  process isolate a server too. This is core's behaviour with or without
+  process isolate a server too. Servers isolated this way each need their
+  own `McpTelemetry.make`. This is core's behaviour with or without
   the guard. `McpHarness.make` builds with a fresh memo map
   (`Layer.buildWithMemoMap(…, Layer.makeMemoMapUnsafe(), scope)`) for this
   reason, so a harness never shares an ambient server's protocol.

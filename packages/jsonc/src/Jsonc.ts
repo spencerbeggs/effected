@@ -342,7 +342,7 @@ export class Jsonc {
 	 * @returns An `Effect` that succeeds with the decoded value, or fails with
 	 *   the aggregate {@link JsoncParseError}.
 	 */
-	static readonly parse = Effect.fn("Jsonc.parse")((text: string, options?: JsoncParseOptions) =>
+	static readonly parse = Effect.fn("effected.jsonc.Jsonc.parse")((text: string, options?: JsoncParseOptions) =>
 		Effect.fromResult(Jsonc.parseResult(text, options)),
 	);
 
@@ -409,7 +409,7 @@ export class Jsonc {
 	 *   `Option.none()` for empty input), or fails with the aggregate
 	 *   {@link JsoncParseError}.
 	 */
-	static readonly parseTree = Effect.fn("Jsonc.parseTree")((text: string, options?: JsoncParseOptions) =>
+	static readonly parseTree = Effect.fn("effected.jsonc.Jsonc.parseTree")((text: string, options?: JsoncParseOptions) =>
 		Effect.fromResult(Jsonc.parseTreeResult(text, options)),
 	);
 
@@ -510,8 +510,8 @@ export class Jsonc {
 	 * @returns An `Effect` that succeeds with the JSON text, or fails with a
 	 *   {@link JsoncStringifyError}.
 	 */
-	static readonly stringify = Effect.fn("Jsonc.stringify")((value: unknown, options?: JsoncStringifyOptions) =>
-		Effect.fromResult(Jsonc.stringifyResult(value, options)),
+	static readonly stringify = Effect.fn("effected.jsonc.Jsonc.stringify")(
+		(value: unknown, options?: JsoncStringifyOptions) => Effect.fromResult(Jsonc.stringifyResult(value, options)),
 	);
 
 	/**

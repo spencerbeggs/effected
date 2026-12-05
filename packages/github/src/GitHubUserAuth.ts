@@ -1,7 +1,9 @@
 import { HttpRedaction } from "@effected/crypto";
 import { Clock, Context, DateTime, Duration, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { Base64 } from "effect/encoding";
+import { HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import { API_VERSION_PATTERN, DEFAULT_API_VERSION } from "./internal/apiVersion.js";
+import { TransportFailure, failureReason, githubClient } from "./internal/http.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
 /**
@@ -180,7 +182,7 @@ export class GitHubUserAuthFinal extends Schema.TaggedError<GitHubUserAuthFinal>
  * @remarks
  * `kind` is the reason:
  *
- * - `"network"` — `fetch` threw, or the body could not be read;
+ * - `"network"` — the request got no response, or its body could not be read;
  * - `"timeout"` — no complete answer within the layer's `timeout`;
  * - `"status"` — GitHub answered 5xx, 429 or 408, or a 403 whose message
  *   names a rate limit or "abuse detection" (GitHub's primary REST rate
@@ -201,10 +203,10 @@ export class GitHubUserAuthFinal extends Schema.TaggedError<GitHubUserAuthFinal>
  * `remedy: "reconnect"`. That is the expected consequence, not a second
  * fault: the user authorizes again.
  *
- * `cause` is a copy of what `fetch` threw, rebuilt with its message, stack
- * and primitive fields scrubbed of this call's credentials, never the
- * original: a custom `fetch` can put the request (and so the client secret)
- * in its error.
+ * `cause` is a fresh error with a fixed message and the HTTP client
+ * failure's reason tag (`TransportError`, `DecodeError`, …), never the
+ * client's error itself: that error holds the request, whose body carries the
+ * client secret and whose headers carry the Basic credential.
  *
  * @public
  */
@@ -215,7 +217,7 @@ export class GitHubUserAuthTemporary extends Schema.TaggedError<GitHubUserAuthTe
 	kind: Schema.Literals(["network", "timeout", "status", "malformed"]),
 	/** The HTTP status, when a response arrived. */
 	status: Schema.optionalKey(Schema.Int),
-	/** A credential-free copy of what `fetch` threw, for `network`. */
+	/** A credential-free error naming why no response was read, for `network`. */
 	cause: Schema.optionalKey(Schema.Defect()),
 }) {
 	override get message(): string {
@@ -250,15 +252,6 @@ export interface GitHubUserAuthOptions {
 	readonly clientId: string;
 	/** The app's OAuth client secret. */
 	readonly clientSecret: Redacted.Redacted<string>;
-	/**
-	 * A replacement for the global `fetch`, for Workers, proxies and tests —
-	 * the same shape as `GitHubClientOptions.fetch`.
-	 *
-	 * @remarks
-	 * It receives an `AbortSignal` on every call, aborted when the call times
-	 * out or the caller is interrupted.
-	 */
-	readonly fetch?: typeof globalThis.fetch | undefined;
 	/**
 	 * The token endpoint. Defaults to
 	 * `https://github.com/login/oauth/access_token`; a GitHub Enterprise Server
@@ -358,8 +351,9 @@ export interface GitHubUserAuthShape {
  * None of these calls go through `GitHubClient`: the token endpoint lives on
  * the web host rather than the REST host, and the revoke authenticates as the
  * app's OAuth client with HTTP Basic rather than with a bearer token. So the
- * service speaks to `fetch` directly, and this module imports neither octokit
- * nor the JWT signer — a Worker that only signs users in links neither.
+ * service sends through the application's `HttpClient` directly, and this
+ * module imports neither octokit nor the JWT signer — a Worker that only signs
+ * users in links neither.
  *
  * Every failure is one of two errors, and the split is the point:
  * {@link GitHubUserAuthFinal} when GitHub refused (read its `remedy` before
@@ -373,12 +367,14 @@ export interface GitHubUserAuthShape {
  * @example
  * ```ts
  * import { GitHubUserAuth } from "@effected/github";
- * import { Effect, Redacted } from "effect";
+ * import { Effect, Layer, Redacted } from "effect";
+ * import { FetchHttpClient } from "effect/http";
  *
+ * // The application provides the HTTP client once, at the edge.
  * const UserAuth = GitHubUserAuth.layer({
  *   clientId: "Iv23liExample",
  *   clientSecret: Redacted.make("app-client-secret"),
- * });
+ * }).pipe(Layer.provide(FetchHttpClient.layer));
  *
  * const signIn = (code: string, codeVerifier: string) =>
  *   Effect.gen(function* () {
@@ -395,18 +391,33 @@ export class GitHubUserAuth extends Context.Service<GitHubUserAuth, GitHubUserAu
 	"@effected/github/GitHubUserAuth",
 ) {
 	/**
-	 * The live service over `fetch`.
+	 * The live service over the application's `HttpClient`.
 	 *
 	 * @remarks
 	 * Parameterized, so **bind the result to a `const`** and reuse it: each
 	 * call mints a fresh layer, and layers are memoized by reference.
+	 *
+	 * The client is read once, when the layer builds. Provide a plain one, such as
+	 * `FetchHttpClient.layer`: no base URL, no credential of its own and no
+	 * retries, since the service classifies every status itself and a retried
+	 * refresh would spend the single-use refresh token twice. The service sends no
+	 * trace context to GitHub and follows redirects (dropping the credential on a
+	 * hop to another origin). A client that fails on a status
+	 * (`HttpClient.filterStatusOk`) is tolerated: the refusal is read back as the
+	 * response it carried.
+	 *
+	 * Each request also produces core's HTTP client span, under the service's own
+	 * span; an application turns it off with core's
+	 * `HttpClient.TracerDisabledWhen`. With a client that does not follow
+	 * redirects itself, each redirect hop counts as an attempt in the HTTP
+	 * metrics.
 	 *
 	 * Bad wiring — an empty client id, a URL that does not parse or is not
 	 * `http(s)`, an api-version that is not `YYYY-MM-DD`, a timeout that is not
 	 * finite and positive — dies while the layer builds, with a defect naming
 	 * the option.
 	 */
-	static readonly layer = (options: GitHubUserAuthOptions): Layer.Layer<GitHubUserAuth> =>
+	static readonly layer = (options: GitHubUserAuthOptions): Layer.Layer<GitHubUserAuth, never, HttpClient.HttpClient> =>
 		Layer.effect(GitHubUserAuth, makeUserAuth(options));
 
 	/** An in-memory double; an unstubbed member dies when run, naming itself. */
@@ -430,7 +441,6 @@ const DEFAULT_TIMEOUT = Duration.seconds(10);
 const DEFAULT_SKEW = Duration.seconds(60);
 const REDACTED = "REDACTED";
 const MAX_DESCRIPTION = 500;
-const MAX_CAUSE_DEPTH = 4;
 
 const isSpent = (expiresAtMillis: number, nowMillis: number, skew: Duration.Duration): boolean =>
 	expiresAtMillis - Duration.toMillis(skew) <= nowMillis;
@@ -465,37 +475,6 @@ const scrub = (text: string, secrets: ReadonlyArray<string>): string => {
 		if (secret.length >= 4) out = out.split(secret).join(REDACTED);
 	}
 	return HttpRedaction.text(out.replace(GITHUB_TOKEN, REDACTED));
-};
-
-/** A copy of a thrown value with nothing a credential could hide in left unscrubbed. */
-const scrubCause = (thrown: unknown, secrets: ReadonlyArray<string>, depth = 0): Error => {
-	if (!(thrown instanceof Error)) {
-		return new Error(scrub(typeof thrown === "string" ? thrown : Object.prototype.toString.call(thrown), secrets));
-	}
-	const copy = new Error(scrub(thrown.message, secrets));
-	copy.name = scrub(thrown.name, secrets);
-	if (thrown.stack !== undefined) copy.stack = scrub(thrown.stack, secrets);
-	for (const [key, value] of Object.entries(thrown)) {
-		if (key === "message" || key === "stack" || key === "cause" || key === "name") continue;
-		const kept =
-			typeof value === "string"
-				? scrub(value, secrets)
-				: typeof value === "number" || typeof value === "boolean"
-					? value
-					: undefined;
-		if (kept !== undefined) {
-			Object.defineProperty(copy, key, { value: kept, enumerable: true, writable: true, configurable: true });
-		}
-	}
-	if (thrown.cause !== undefined && depth < MAX_CAUSE_DEPTH) {
-		Object.defineProperty(copy, "cause", {
-			value: scrubCause(thrown.cause, secrets, depth + 1),
-			enumerable: false,
-			writable: true,
-			configurable: true,
-		});
-	}
-	return copy;
 };
 
 /** `JSON.parse` that answers `undefined` rather than throwing. */
@@ -574,7 +553,7 @@ const final = (
 const temporary = (
 	operation: GitHubUserAuthOperation,
 	kind: GitHubUserAuthTemporary["kind"],
-	extra: { readonly status?: number; readonly cause?: Error } = {},
+	extra: { readonly status?: number; readonly cause?: TransportFailure } = {},
 ): GitHubUserAuthTemporary => new GitHubUserAuthTemporary({ operation, kind, ...extra });
 
 /**
@@ -672,7 +651,7 @@ const classifyRevokeReply = (
 };
 
 // ---------------------------------------------------------------------------
-// Effectful edge: one `fetch` per call.
+// Effectful edge: one HTTP request per call.
 // ---------------------------------------------------------------------------
 
 interface Reply {
@@ -701,15 +680,18 @@ const trimTrailingSlashes = (value: string): string => {
 	return value.slice(0, end);
 };
 
-const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserAuthShape> =>
+const makeUserAuth = (
+	options: GitHubUserAuthOptions,
+): Effect.Effect<GitHubUserAuthShape, never, HttpClient.HttpClient> =>
 	Effect.gen(function* () {
 		if (options.clientId.length === 0) return yield* wiring("the clientId option must not be empty");
 		const tokenUrl = yield* validUrl("tokenUrl", options.tokenUrl ?? DEFAULT_TOKEN_URL);
 		const apiUrl = yield* validUrl("apiUrl", options.apiUrl ?? DEFAULT_API_URL);
 		const apiVersion = options.apiVersion ?? DEFAULT_API_VERSION;
 		if (!API_VERSION_PATTERN.test(apiVersion)) {
+			const got = JSON.stringify(apiVersion);
 			return yield* wiring(
-				`the apiVersion option must be a calendar version like "${DEFAULT_API_VERSION}" (YYYY-MM-DD), got ${JSON.stringify(apiVersion)}`,
+				`the apiVersion option must be a calendar version like "${DEFAULT_API_VERSION}" (YYYY-MM-DD), got ${got}`,
 			);
 		}
 		const timeout = options.timeout === undefined ? Option.some(DEFAULT_TIMEOUT) : Duration.fromInput(options.timeout);
@@ -719,38 +701,38 @@ const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserA
 		const ceiling = timeout.value;
 		const { clientId, clientSecret } = options;
 		const userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
-		const doFetch: typeof globalThis.fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+		const http = HttpClient.followRedirects(githubClient(yield* HttpClient.HttpClient));
 
-		// One call: the request and its whole body inside the timeout, the
-		// thrown value scrubbed before it is kept.
+		// One call: the request and its whole body inside the timeout.
 		//
-		// The body is read inside the SAME `tryPromise` as the request, so the
-		// one signal core aborts on an interrupt covers both. Core aborts a
-		// `tryPromise` signal only while that effect is pending; a second
-		// `tryPromise` for `response.text()` would leave a timeout during the
-		// body read abandoning the request with its connection still open.
+		// The client reads the body inside the counted attempt, and `text`
+		// returns that cached read, so the one interrupt a timeout delivers
+		// covers headers and body, core aborts the request whichever it lands
+		// in, and the attempt counts as cancelled. A failure keeps nothing of the client's error
+		// but its reason tag: that error holds the request, body and Basic
+		// credential included.
 		const send = (
 			operation: GitHubUserAuthOperation,
-			url: string,
-			init: RequestInit,
-			secrets: ReadonlyArray<string>,
+			request: HttpClientRequest.HttpClientRequest,
 		): Effect.Effect<Reply, GitHubUserAuthTemporary> =>
 			Effect.gen(function* () {
 				// The status once headers arrive, so a body-read failure still reports it.
 				let status: number | undefined;
-				const reply = yield* Effect.tryPromise({
-					try: async (signal): Promise<Reply> => {
-						const response = await doFetch(url, { ...init, signal });
+				const reply = yield* http.execute(request).pipe(
+					Effect.flatMap((response) => {
 						status = response.status;
-						return { status: response.status, text: await response.text() };
-					},
-					catch: (thrown) =>
-						temporary(operation, "network", {
-							...(status === undefined ? {} : { status }),
-							cause: scrubCause(thrown, secrets),
-						}),
-				});
-				yield* Effect.annotateCurrentSpan({ status: reply.status });
+						return Effect.map(response.text, (text): Reply => ({ status: response.status, text }));
+					}),
+					Effect.catchCause((cause) =>
+						Effect.fail(
+							temporary(operation, "network", {
+								...(status === undefined ? {} : { status }),
+								cause: new TransportFailure(failureReason(cause)),
+							}),
+						),
+					),
+				);
+				yield* Effect.annotateCurrentSpan({ "http.response.status_code": reply.status });
 				return reply;
 			}).pipe(
 				Effect.timeoutOrElse({
@@ -766,17 +748,10 @@ const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserA
 		): Effect.Effect<TokenReply, GitHubUserAuthError> =>
 			send(
 				operation,
-				tokenUrl,
-				{
-					method: "POST",
-					headers: {
-						accept: "application/json",
-						"content-type": "application/x-www-form-urlencoded",
-						"user-agent": userAgent,
-					},
-					body: new URLSearchParams(fields).toString(),
-				},
-				secrets,
+				HttpClientRequest.post(tokenUrl, {
+					headers: { accept: "application/json", "user-agent": userAgent },
+					body: HttpBody.text(new URLSearchParams(fields).toString(), "application/x-www-form-urlencoded"),
+				}),
 			).pipe(
 				Effect.flatMap((reply) => {
 					const outcome = classifyTokenReply(operation, reply.status, reply.text, secrets);
@@ -786,7 +761,7 @@ const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserA
 				}),
 			);
 
-		const exchange = Effect.fn("GitHubUserAuth.exchange")(function* (request: UserAuthExchangeRequest) {
+		const exchange = Effect.fn("effected.github.GitHubUserAuth.exchange")(function* (request: UserAuthExchangeRequest) {
 			const secret = Redacted.value(clientSecret);
 			const secrets = [secret, request.code, ...(request.codeVerifier === undefined ? [] : [request.codeVerifier])];
 			const reply = yield* postToken(
@@ -805,7 +780,7 @@ const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserA
 			return tokens;
 		});
 
-		const refresh = Effect.fn("GitHubUserAuth.refresh")(function* (request: UserAuthRefreshRequest) {
+		const refresh = Effect.fn("effected.github.GitHubUserAuth.refresh")(function* (request: UserAuthRefreshRequest) {
 			const secret = Redacted.value(clientSecret);
 			const refreshToken = Redacted.value(request.refreshToken);
 			const reply = yield* postToken(
@@ -827,25 +802,23 @@ const makeUserAuth = (options: GitHubUserAuthOptions): Effect.Effect<GitHubUserA
 			return tokens;
 		});
 
-		const revokeGrant = Effect.fn("GitHubUserAuth.revokeGrant")(function* (request: UserAuthRevokeRequest) {
+		const revokeGrant = Effect.fn("effected.github.GitHubUserAuth.revokeGrant")(function* (
+			request: UserAuthRevokeRequest,
+		) {
 			const secret = Redacted.value(clientSecret);
 			const accessToken = Redacted.value(request.accessToken);
 			const basic = Base64.encode(`${clientId}:${secret}`);
 			const reply = yield* send(
 				"revokeGrant",
-				`${apiUrl}/applications/${encodeURIComponent(clientId)}/grant`,
-				{
-					method: "DELETE",
+				HttpClientRequest.delete(`${apiUrl}/applications/${encodeURIComponent(clientId)}/grant`, {
 					headers: {
 						authorization: `Basic ${basic}`,
 						accept: "application/vnd.github+json",
-						"content-type": "application/json",
 						"x-github-api-version": apiVersion,
 						"user-agent": userAgent,
 					},
-					body: JSON.stringify({ access_token: accessToken }),
-				},
-				[secret, accessToken, basic],
+					body: HttpBody.text(JSON.stringify({ access_token: accessToken }), "application/json"),
+				}),
 			);
 			const failure = classifyRevokeReply(reply.status, reply.text, [secret, accessToken, basic]);
 			if (failure !== undefined) return yield* Effect.fail(failure);

@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How placeholder expansion grows on hostile input. `pnpmNpmrcPlaceholders.test.ts` holds what each expands to.
 
 import { describe, it } from "@effect/vitest";

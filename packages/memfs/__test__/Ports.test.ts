@@ -905,6 +905,51 @@ describe('port pathStyle: "win32"', () => {
 		}),
 	);
 
+	// node's POSIX `realpathSync` applies `..` to the prefix resolved so far and
+	// appends a relative link target unfolded; its win32 one folds the path and
+	// every target with `path.resolve` first (node 26.14.0's `lib/fs.js`). Both
+	// files `b` and `deep/b` exist, so each walk's own answer is reachable.
+	const dots = MemoryFileSystem.makeHandle({
+		"/C:/repo/file.txt": "",
+		"/C:/repo/b": "",
+		"/C:/repo/deep/b": "",
+		"/C:/repo/deep/inner/x": "",
+		"/C:/repo/link": MemoryFileSystem.symlink("/C:/repo/deep/inner"),
+		"/C:/repo/sub": MemoryFileSystem.symlink("deep/inner"),
+		"/C:/repo/a": MemoryFileSystem.symlink("sub/../b"),
+	});
+
+	it.effect("posix realPath walks `..` over the resolved path, failing on a missing step", () =>
+		Effect.gen(function* () {
+			const { volume } = yield* dots;
+			const sync = MemoryFileSystem.syncFileSystem(volume);
+			assert.strictEqual(sync.realPath("/C:/repo/link/.."), "/C:/repo/deep");
+			assert.strictEqual(sync.realPath("/C:/repo/a"), "/C:/repo/deep/b");
+			assert.strictEqual(sync.realPath("/C:/repo/file.txt/.."), "/C:/repo");
+			assert.strictEqual(sync.realPath("/C:/repo/file.txt/."), "/C:/repo/file.txt");
+			assert.deepInclude(
+				thrown(() => sync.realPath("/C:/repo/missing/..")),
+				{ code: "ENOENT", syscall: "lstat", path: "/C:/repo/missing" },
+			);
+			assert.deepInclude(
+				thrown(() => sync.realPath("/C:/repo/file.txt/x/..")),
+				{ code: "ENOTDIR", syscall: "lstat", path: "/C:/repo/file.txt/x" },
+			);
+		}),
+	);
+
+	it.effect("win32 realPath folds `..` lexically, in the path and in a link target", () =>
+		Effect.gen(function* () {
+			const { volume } = yield* dots;
+			const sync = MemoryFileSystem.syncFileSystem(volume, { pathStyle: "win32" });
+			assert.strictEqual(sync.realPath("C:\\repo\\link\\.."), "C:\\repo");
+			assert.strictEqual(sync.realPath("C:\\repo\\a"), "C:\\repo\\b");
+			assert.strictEqual(sync.realPath("C:\\repo\\file.txt\\.."), "C:\\repo");
+			assert.strictEqual(sync.realPath("C:\\repo\\missing\\.."), "C:\\repo");
+			assert.strictEqual(sync.realPath("C:\\repo\\file.txt\\x\\.."), "C:\\repo\\file.txt");
+		}),
+	);
+
 	it.effect("edges: a drive-relative path stays relative, a UNC path lands under the server directory", () =>
 		Effect.gen(function* () {
 			const { volume } = yield* MemoryFileSystem.makeHandle({

@@ -85,7 +85,7 @@ export class ActionsProvenance {
 	static readonly capture: (
 		audience?: string,
 	) => Effect.Effect<SlsaProvenance, OidcTokenError, OidcTokenIssuer | ActionEnvironment> = Effect.fn(
-		"ActionsProvenance.capture",
+		"effected.github_actions.ActionsProvenance.capture",
 	)(function* (audience?: string) {
 		const issuer = yield* OidcTokenIssuer;
 		const env = yield* ActionEnvironment;
