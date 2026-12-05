@@ -1,3 +1,4 @@
+// @module-tag int
 // Real git and a real filesystem: the whole checkout sequence against local
 // `file://` bare remotes. The remotes are built once; every test checks out
 // into its own mkdtemp workspace with its own RUNNER_TEMP and HOME.

@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * The action spike: can rolldown bundle a real GitHub Action's entries, one self-contained file each?
  *

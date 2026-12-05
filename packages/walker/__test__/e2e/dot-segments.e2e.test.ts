@@ -1,3 +1,4 @@
+// @module-tag e2e
 // `.` and `..` in a pattern's literal segments, over a real filesystem (#1290). A kernel resolves them
 // physically: `f.js/..` is ENOTDIR, and `link/e/..` reaches through the link it names. A walk joins paths,
 // which folds them lexically, so the walk must only ever answer through a spelling a real filesystem

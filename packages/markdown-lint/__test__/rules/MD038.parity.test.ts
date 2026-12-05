@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD038 `no-space-in-code`, held to markdownlint's own MD038 over the upstream
 // fixture corpus (LF and CRLF) and over a grid of code spans (see
 // `codeSpanGrid`). The rule reads a code span the way micromark tokenizes it,

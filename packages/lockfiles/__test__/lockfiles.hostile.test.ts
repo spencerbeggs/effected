@@ -1,3 +1,4 @@
+// @module-tag hostile
 // The hostility suite: malformed and adversarial input must exit through the
 // typed LockfileParseError — correct stage, never a defect, never prototype
 // pollution, never a stack overflow. The text-parsing engines are delegated

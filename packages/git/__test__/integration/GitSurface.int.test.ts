@@ -1,3 +1,4 @@
+// @module-tag int
 // Proves the Task 3-6 surface additions (nameStatus, the promoted working-tree
 // primitives, the quiet probes, commitInfo/status, and the mutating tier)
 // against a REAL git binary and a real filesystem, through

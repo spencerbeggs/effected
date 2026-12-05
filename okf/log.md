@@ -3,6 +3,9 @@
 ## 2026-12-05
 
 * Updated @effected/memfs
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
+* Updated scratchpad
+* Updated workspace
 
 ## 2026-12-04
 

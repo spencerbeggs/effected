@@ -1,3 +1,4 @@
+// @module-tag property
 // The round-trip property for the frontmatter schema composition seam
 // (`MarkdownFrontmatter.schema`). The unit coverage is in
 // `frontmatter-schema.test.ts`.

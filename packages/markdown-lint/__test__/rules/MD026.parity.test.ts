@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD026 `no-trailing-punctuation`, held to markdownlint's own MD026 over the
 // upstream fixture corpus (LF and CRLF) and over inputs its setting changes.
 

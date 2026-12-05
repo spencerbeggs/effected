@@ -1,3 +1,4 @@
+// @module-tag parity
 // GitRef held to the REAL `git check-ref-format`, over generated names. The
 // oracle is the installed git: a disagreement is a GitRef bug unless git's
 // own rules moved, in which case refs.c settles it and GitRef follows.

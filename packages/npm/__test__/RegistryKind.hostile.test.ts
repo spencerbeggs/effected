@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How registryHost grows on a pathological path. `RegistryKind.test.ts` holds what it answers.
 
 import { assert, describe, it } from "@effect/vitest";

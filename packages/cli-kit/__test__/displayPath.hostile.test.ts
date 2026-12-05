@@ -1,3 +1,4 @@
+// @module-tag hostile
 // `relativeTo` without a `Path` trims the caller's root of trailing separators. An unanchored `/[\\/]+$/` retries
 // from every separator in a run that is not at the end, which is quadratic on a long run inside the root: 200,000
 // separators took tens of seconds. `displayPath.test.ts` holds what the trim returns.

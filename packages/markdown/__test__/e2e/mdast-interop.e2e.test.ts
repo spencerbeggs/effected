@@ -1,3 +1,4 @@
+// @module-tag e2e
 // The mdast interop harness: parse each vendored fixture's markdown with
 // this package's parser, project through Mdast.toMdast, and deep-equal the
 // reference tree mdast-util-from-markdown@2.0.3 produced for the same

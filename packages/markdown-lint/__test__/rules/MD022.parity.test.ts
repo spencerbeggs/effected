@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD022 `blanks-around-headings`, held to markdownlint's own MD022 over the
 // upstream fixture corpus (LF and CRLF) and over inputs each setting changes.
 

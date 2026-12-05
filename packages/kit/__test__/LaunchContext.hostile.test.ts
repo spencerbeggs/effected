@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How LaunchContext.isUnsubstituted grows on a long run of unclosed openers. `LaunchContext.test.ts` holds what it
 // answers.
 

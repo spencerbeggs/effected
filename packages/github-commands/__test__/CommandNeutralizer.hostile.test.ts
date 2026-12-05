@@ -1,3 +1,4 @@
+// @module-tag hostile
 // Matching is linear, so a hostile line cannot stall the job that logs it: a backtracking pattern takes years on
 // these lengths. `CommandNeutralizer.test.ts` holds what each line is turned into.
 

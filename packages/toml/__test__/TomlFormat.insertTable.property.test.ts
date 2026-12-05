@@ -1,3 +1,4 @@
+// @module-tag property
 // Properties of TomlFormat.insertTable over generated documents: a document
 // is a stringified random value with comment and blank lines sprinkled
 // between its lines, so the attached-comment rule is exercised too. For a new

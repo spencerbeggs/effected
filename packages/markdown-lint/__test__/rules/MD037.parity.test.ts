@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD037 `no-space-in-emphasis`, held to markdownlint's own MD037 over the
 // upstream fixture corpus (LF and CRLF) and over a grid of emphasis-marker
 // shapes (see `emphasisGrid`). markdownlint pairs the marker runs micromark

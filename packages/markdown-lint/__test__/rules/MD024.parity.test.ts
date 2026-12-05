@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD024 `no-duplicate-heading`, held to markdownlint's own MD024 over the
 // upstream fixture corpus (LF and CRLF) and over inputs its setting changes.
 

@@ -1,3 +1,4 @@
+// @module-tag int
 // workTreeState, submoduleState and mergeFastForward against a REAL git, a
 // real filesystem and local repositories, through NodeServices.layer. Pins the
 // porcelain v2 `--branch` header grammar (`# branch.oid`, `# branch.head`,

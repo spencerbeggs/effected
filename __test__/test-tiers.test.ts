@@ -15,7 +15,7 @@ import {
  * The run each `EFFECTED_TEST_TIER` selects, derived from file names (#1415).
  *
  * @remarks
- * `vitest.config.ts` only wires these functions to the plugin's project discovery, so the rules are pinned here:
+ * `vitest.config.ts` only wires these functions to the projects it lists, so the rules are pinned here:
  * which files a tier includes or excludes, which projects it drops, and which mistakes stop the config loading.
  */
 describe("the tier and depth variables", () => {

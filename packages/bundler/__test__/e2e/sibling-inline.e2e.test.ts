@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * `bundledPackages` naming a workspace sibling, through the real tsdown, tsgo and API Extractor: the sibling's built
  * declarations are inlined as a registry package's would be, and a sibling with no build fails before any pass.

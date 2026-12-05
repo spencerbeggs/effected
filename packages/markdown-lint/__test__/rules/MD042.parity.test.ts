@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD042 `no-empty-links`, held to markdownlint's own MD042 over the upstream
 // fixture corpus (LF and CRLF), the link grid (see `linkGrid`) and empty-link
 // shapes. A link is empty when its destination is nothing or `#`, read as

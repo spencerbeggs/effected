@@ -1,3 +1,4 @@
+// @module-tag e2e
 import { resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it, layer } from "@effect/vitest";

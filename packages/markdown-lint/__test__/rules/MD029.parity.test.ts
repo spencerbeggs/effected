@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD029 `ol-prefix`, held to markdownlint's own MD029 over the upstream
 // fixture corpus (LF and CRLF) and over inputs its setting changes. An
 // ordered list's style is inferred from its first two numbers unless set; a

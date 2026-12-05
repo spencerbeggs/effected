@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How ToolFailure.message grows on a reason holding a long run of clause separators that does not reach the end:
 // the input an unanchored `/\s*[,;:]+$/` backtracked quadratically on. `ToolFailure.test.ts` holds what it answers.
 

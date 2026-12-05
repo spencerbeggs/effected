@@ -1,3 +1,4 @@
+// @module-tag hostile
 // Serialization cost against the design doc's ~17µs/node Schema-construction
 // flag: stringify builds strings, not Schema nodes, so the flag must not bind
 // here. `stringify-roundtrip.e2e.test.ts` holds what stringify emits.

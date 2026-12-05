@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD055 `table-pipe-style`, held to markdownlint's own MD055 over the
 // upstream fixture corpus (LF and CRLF) and the table grid (see `tableGrid`),
 // under each style. A row's leading and trailing pipes are read from its raw

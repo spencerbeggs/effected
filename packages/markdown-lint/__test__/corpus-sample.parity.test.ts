@@ -1,3 +1,4 @@
+// @module-tag parity
 // The committed corpus sample (helpers/corpus-sample.ts) is what a pull request run compares on, so it is held
 // here: at every depth it must not be vacuous, and at full depth it must still cover every rule markdownlint
 // reports anywhere in the corpus. A fixture the sample names and the corpus lacks never gets this far:

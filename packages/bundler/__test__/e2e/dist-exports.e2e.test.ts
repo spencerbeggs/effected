@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * An export written as the built path, `./dist/foo.js`, through the real tsdown pass (#1259): the entry pass builds it
  * from `./src/foo.ts` and names the output after the export key, and the emitted manifest must point at that file, not

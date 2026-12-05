@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD005 `list-indent`, held to markdownlint's own MD005 over the upstream
 // fixture corpus (LF and CRLF). A list item's prefix is micromark's
 // `listItemPrefix` token: its marker and the whitespace after it. The rule

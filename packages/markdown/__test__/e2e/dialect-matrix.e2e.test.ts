@@ -1,3 +1,4 @@
+// @module-tag e2e
 // The dialect matrix: all 652 CommonMark spec examples, parsed and rendered
 // under BOTH dialects, with the full-stack output compared across them.
 //

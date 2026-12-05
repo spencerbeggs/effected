@@ -1,3 +1,4 @@
+// @module-tag int
 // Git.workTreePatch's include roots and the change reads' renames option against a REAL git, a real filesystem
 // and NodeServices.layer. Each test builds its own scoped temp directory: a seeded bare remote and a clone of it to
 // edit. Nothing reaches the network.

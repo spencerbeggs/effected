@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD019 `no-multiple-space-atx`, held to markdownlint's own MD019 over the
 // upstream fixture corpus (LF and CRLF). The rule has no settings.
 

@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How asciiTrim grows on a long whitespace run. `asciiTrim.test.ts` holds what it returns.
 
 import { describe, it } from "@effect/vitest";

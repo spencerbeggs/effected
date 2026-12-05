@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How trimming a table cell grows on a long run of line breaks or spaces. `Render.tableCell.test.ts` holds what
 // the trim leaves.
 

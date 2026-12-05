@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How resolving a subpath grows with the number of pattern keys. `PackageExports.test.ts` holds what it resolves to.
 
 import { describe, it } from "@effect/vitest";

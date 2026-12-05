@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD031 `blanks-around-fences`, held to markdownlint's own MD031 over the
 // upstream fixture corpus (LF and CRLF) and over inputs each setting changes.
 

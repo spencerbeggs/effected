@@ -1,3 +1,4 @@
+// @module-tag int
 // GitFixture.makeRemote's network option and GitFixture.layerWith against a REAL git: a remote with an
 // https://example.invalid address, rewritten by a fixture-owned user-scope config to its bare repository, cloned and
 // fetched under strict untrusted mode. Nothing reaches the network: example.invalid never resolves, and the fixture

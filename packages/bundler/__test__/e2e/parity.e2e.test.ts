@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * Byte parity with the previous bundler: `Bundler.build` over `packages/jsonc`'s source must emit what
  * `@savvy-web/bundler` 2.7.4 emitted, normalizing nothing. See `__test__/fixtures/parity/README.md`.

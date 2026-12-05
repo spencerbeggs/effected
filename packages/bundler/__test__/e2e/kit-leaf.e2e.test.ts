@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * The source-sibling spike: can the kit build with its `@effected/*` siblings resolved to source, with no sibling
  * `dist` anywhere?

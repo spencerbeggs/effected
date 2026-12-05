@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD004 `ul-style`, held to markdownlint's own MD004 over the upstream
 // fixture corpus (LF and CRLF) and over inputs each setting changes.
 

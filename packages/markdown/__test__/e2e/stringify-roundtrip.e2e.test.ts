@@ -1,3 +1,4 @@
+// @module-tag e2e
 // The re-parse equivalence property — what "canonical stringify" means
 // operationally: for EVERY vendored conformance example, parsing the
 // example, stringifying the tree and parsing the emission again must yield a

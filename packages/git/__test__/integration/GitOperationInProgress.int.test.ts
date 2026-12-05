@@ -1,3 +1,4 @@
+// @module-tag int
 // Git.operationInProgress against a REAL git: a linked worktree and a
 // repository that is itself a submodule (both keep their state files away from
 // `<top>/.git`), the sequencer state a resolved multi-commit cherry-pick or

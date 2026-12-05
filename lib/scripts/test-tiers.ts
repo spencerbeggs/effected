@@ -3,7 +3,7 @@
  *
  * @remarks
  * `EFFECTED_TEST_TIER` selects a run and `EFFECTED_TEST_DEPTH` selects how much input a depth-aware test reads.
- * `vitest.config.ts` wires these functions to project discovery; the rules live here so they can be tested.
+ * `vitest.config.ts` wires these functions to the projects it lists; the rules live here so they can be tested.
  *
  * - No tier (a local run): every file but the hostile ones, which need the runner to themselves.
  * - `fast` (`ci:test`, coverage on): the same, minus the slow files. Files leave by `exclude`, never by a tag

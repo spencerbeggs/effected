@@ -1,3 +1,4 @@
+// @module-tag int
 // Gitmodules.resolveUrl held to the REAL `git submodule init`, which runs git's
 // own relative_url (remote.c) and writes the result to submodule.<name>.url.
 // One superproject holds a gitlink at `s`; each row writes `.gitmodules`' url,

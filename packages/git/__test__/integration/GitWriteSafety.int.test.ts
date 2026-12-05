@@ -1,3 +1,4 @@
+// @module-tag int
 // The write-safe untrusted subset, the transport defaults, the in-progress
 // operation and followState against a REAL git, a real filesystem and local
 // repositories, through @effect/platform-node's NodeServices.layer.

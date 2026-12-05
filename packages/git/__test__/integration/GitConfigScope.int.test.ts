@@ -1,3 +1,4 @@
+// @module-tag int
 // Git.configListWithScope against a REAL git: a user-scope config that `[include]`s and `[includeIf]`s files, read
 // with includes followed and each entry's scope, beside a checkout's own local config. The user-scope file is the
 // fixture's `globalConfig`, written in each test's temp directory; nothing reads the host's config.

@@ -1,3 +1,4 @@
+// @module-tag e2e
 // The built bin over a real package: a copy of `packages/jsonc`, with real tsdown, tsgo and API Extractor. The copy sits
 // under this package's `dist` because its `catalog:` and `workspace:` specifiers need the real workspace above it. The
 // root `globalSetup` rebuilds `dist/prod` before every run, so the bin is this tree's.

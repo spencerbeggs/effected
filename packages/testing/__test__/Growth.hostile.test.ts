@@ -1,3 +1,4 @@
+// @module-tag hostile
 // The positive control for every growth check in the kit. These run in the hostile tier on every pull request, on
 // the same runner as the real checks: when that runner cannot tell a linear workload from a quadratic one, this file
 // fails and says so, instead of a parser's check failing (or passing) for a reason that is not the parser.

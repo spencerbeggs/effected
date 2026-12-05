@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How HttpRedaction.text grows on adversarial input. `HttpRedaction.test.ts` holds what it redacts.
 
 import { describe, it } from "@effect/vitest";

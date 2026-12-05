@@ -1,3 +1,4 @@
+// @module-tag e2e
 // The built bin over real stdio: stdout is the JSON-RPC wire, and a config is arbitrary code running in the server's
 // process, so what it prints must not reach the wire. An in-process harness cannot see this, because `console.log`
 // there goes to the test runner. The root `globalSetup` rebuilds `dist/prod` before every run, so the bin is this tree's.

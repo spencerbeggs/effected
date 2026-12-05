@@ -1,3 +1,4 @@
+// @module-tag int
 // Untrusted mode's reuse scope against a branch-dependent `.gitmodules`: the work tree's `.gitmodules` feeds the
 // overrides (a `submodule.<name>.ignore` pin for every submodule it names), and a checkout outside the kit changes it
 // inside an open `reuse: "scope"` block. A cached spawn must carry the overrides the current `.gitmodules` calls for,

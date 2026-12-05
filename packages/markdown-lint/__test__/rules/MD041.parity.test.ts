@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD041 `first-line-heading`, held to markdownlint's own MD041 over the
 // upstream fixture corpus (LF and CRLF) and over inputs each setting changes.
 

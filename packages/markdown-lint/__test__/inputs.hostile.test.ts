@@ -1,3 +1,4 @@
+// @module-tag hostile
 // Inputs that once made a lint with every rule superlinear, each held to
 // linear growth: four times the input costs about four times the CPU time. The shared document facts were recomputed by every
 // rule, the container and fence readers walked the whole tree per line or

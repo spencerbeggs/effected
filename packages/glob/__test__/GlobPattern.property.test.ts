@@ -1,3 +1,4 @@
+// @module-tag property
 // The GlobPattern public module against upstream minimatch, through compile
 // and matches, on generated patterns and candidates.
 

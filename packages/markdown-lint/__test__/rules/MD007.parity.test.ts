@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD007 `ul-indent`, held to markdownlint's own MD007 over the upstream
 // fixture corpus (LF and CRLF) and over inputs each setting changes. An
 // unordered list's nesting counts the unordered lists around it, up to a

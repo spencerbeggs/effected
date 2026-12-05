@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD032 `blanks-around-lists`, held to markdownlint's own MD032 over the
 // upstream fixture corpus (LF and CRLF) and over hand-written inputs.
 

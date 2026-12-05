@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * A package that carries a dependency inside its build, end to end through the real tsdown: the inlined package keeps
  * its own version where the build's `define` would write the bundling package's, a string that spells the expression

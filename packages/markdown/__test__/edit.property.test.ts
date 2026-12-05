@@ -1,3 +1,4 @@
+// @module-tag property
 // applyAll's splice semantics on generated disjoint edits: a batch equals the
 // same edits applied one at a time from the highest offset down. The fixed
 // cases and the overlap posture are in `edit.test.ts`.

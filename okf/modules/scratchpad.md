@@ -13,10 +13,10 @@ sources:
     resource: ../../scratchpad/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T02:02:17Z
+  at: 2026-12-05T00:14:40Z
 x-okfit-integrity:
   generated:
-    body: eefe659755fb6bff
+    body: d826e98e3b925b3f
 ---
 
 # scratchpad
@@ -50,8 +50,8 @@ project runs through the root vitest install, and adding one locally
 would only invite version skew.
 
 Three exclusions make it a "ghost": listed in the `ignore` array of
-`.changeset/config.json` alongside `docs`; skipped by the vitest discover
-strategy when `CI` is set; and `scratchpad/**` is in the root coverage
+`.changeset/config.json` alongside `docs`; left out of the vitest config's
+project list when `CI` is set; and `scratchpad/**` is in the root coverage
 `exclude`. The manifest itself is committed — a fully gitignored
 workspace member would cause lockfile importer churn on fresh clones —
 only the probe working areas are gitignored.
@@ -102,13 +102,13 @@ artifact mode can go stale.
   tsx — bare Node cannot resolve the workspace TS setup).
 - **Test-shaped probes**: `__test__/*.test.ts` with `@effect/vitest`
   (`assert.*`, never `expect`). The standard `__test__/` shape means the
-  stock discover strategy picks it up as an ordinary project, so probes
+  root vitest config lists it as an ordinary project, so probes
   run through the root vitest CLI and the vitest-agent MCP `run_tests`,
   with persisted results and history. The documented invocation is `pnpm
-  exec vitest run --project scratchpad --coverage.enabled=false`, from the
+  exec vitest run --project scratchpad`, from the
   repo root — from inside `scratchpad/` vitest does not load the root config
-  and `--project` matches nothing. A project-scoped run with coverage on
-  skips the global thresholds as a partial run; read both the Tests line and
+  and `--project` matches nothing. A run collects coverage only with
+  `--coverage`, which a probe run never needs; read both the Tests line and
   the exit code, since a filter that matches nothing prints
   `Tests: 0/0 passed` and exits 1. The seeded `probe.test.ts`
   demonstrates both shapes: `it.effect` for Effect-typed probes and plain

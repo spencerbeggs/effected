@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD044 `proper-names`, held to markdownlint's own MD044 over the upstream
 // fixture corpus (LF and CRLF), whose proper-names fixtures set `names` in
 // their own configuration comments, and over a grid of names in every place a

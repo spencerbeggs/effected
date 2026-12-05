@@ -1,3 +1,4 @@
+// @module-tag parity
 // MD035 `hr-style`, held to markdownlint's own MD035 over the upstream
 // fixture corpus (LF and CRLF) and over inputs its setting changes. A
 // thematic break's text is micromark's `thematicBreak` token: from its first

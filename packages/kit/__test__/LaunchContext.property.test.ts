@@ -1,3 +1,4 @@
+// @module-tag property
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the arbitraries mix in unsubstituted ${...} launch placeholders, and a literal placeholder is what the properties exercise
 import { describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";

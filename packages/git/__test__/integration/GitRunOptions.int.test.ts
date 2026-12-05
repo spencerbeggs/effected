@@ -1,3 +1,4 @@
+// @module-tag int
 // Proves Git.withRunOptions against a REAL git: `config` reaches git as
 // GIT_CONFIG_COUNT entries and `env` can redirect the global config file.
 

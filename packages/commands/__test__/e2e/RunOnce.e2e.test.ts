@@ -1,3 +1,4 @@
+// @module-tag e2e
 // RunOnce's Node bindings against real processes and a real filesystem: the
 // cross-process race the protocol exists for, signal-0 liveness against a real
 // live and a real dead pid, and nodeRunSync's file-backed capture surviving

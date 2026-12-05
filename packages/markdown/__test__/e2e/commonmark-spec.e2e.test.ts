@@ -1,3 +1,4 @@
+// @module-tag e2e
 // The CommonMark 0.31.2 conformance harness.
 //
 // One test per spec example: our tree, rendered by the test-only HTML writer

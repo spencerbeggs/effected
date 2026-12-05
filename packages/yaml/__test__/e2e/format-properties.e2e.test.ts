@@ -1,3 +1,4 @@
+// @module-tag e2e
 /**
  * Format properties over the full yaml-test-suite corpus.
  *

@@ -1,3 +1,4 @@
+// @module-tag e2e
 // Agent and CI runs load neither Ink nor React. The `package build` and `action build` e2es hold the same for their
 // commands, each on the build it already runs. `vi.mock` cannot show this, because it cannot intercept a dependency
 // vitest externalizes and `@effected/cli-kit` resolves to built output, so the built bin runs in a child process

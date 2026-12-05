@@ -1,3 +1,4 @@
+// @module-tag int
 // `"job"` checkout followed by `Checkout.cleanup`, over real git and a real
 // filesystem against local `file://` remotes. State is carried from the checkout
 // to the cleanup by an `ActionState` double that stores what was saved.

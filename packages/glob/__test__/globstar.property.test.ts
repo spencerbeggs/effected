@@ -1,3 +1,4 @@
+// @module-tag property
 // Generated rows with more than one `**`, and `partial` under `**`, checked
 // against a reference matcher and the oracle. The fixed rows minimatch 10.2.x
 // got wrong are in `globstar.test.ts`.

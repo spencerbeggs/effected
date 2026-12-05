@@ -1,3 +1,4 @@
+// @module-tag int
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/meta/generate.selfref.int.test.ts on 2026-11-06
 /**
  * Real API Extractor regression guard for systems#771: Run B (the per-module diagnostics pass) must
