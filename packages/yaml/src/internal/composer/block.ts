@@ -221,6 +221,11 @@ export function flattenBlockMapChildren(
 	let sawNewlineSincePending = false;
 	let afterValueSep = false;
 	let lastValueSepOffset = -1;
+	// An explicit entry (`? key`) whose value indicator has not arrived, and
+	// whether the last `:` was that indicator: the one that opens the line
+	// after a `?` entry, as against the separator of an implicit key.
+	let awaitingExplicitValue = false;
+	let lastValueSepIsExplicitValue = false;
 	let lastKeyColumn = externalKeyColumn ?? -1;
 	let lastKeyOffset = externalKeyOffset ?? -1;
 	// Whether `lastKeyColumn` originated from an externally-provided first key
@@ -324,6 +329,24 @@ export function flattenBlockMapChildren(
 				// matching `:` at the same column as `?`; if no such `:`
 				// exists, the rest of the mapping scope is the key.
 				const qCol = lineCol(state.text, child.offset).column;
+				// YAML 1.2.2 8.2.2: the value of an implicit key that shares its
+				// line is a flow node or a scalar, so a block mapping cannot
+				// open there (`a: ? b`, `: ? :`). After the `:` that opens the
+				// value line of an explicit entry it can: that is the compact
+				// form (`? a\n: ? b\n  : c`).
+				if (
+					lastValueSepOffset >= 0 &&
+					!lastValueSepIsExplicitValue &&
+					sameLine(state.text, lastValueSepOffset, child.offset)
+				) {
+					state.errors.push({
+						code: "UnexpectedToken",
+						message: "Explicit key on same line as an implicit key's value indicator",
+						offset: child.offset,
+						length: child.length,
+					});
+				}
+				awaitingExplicitValue = true;
 				pendingExplicitKeyCol = qCol;
 				afterValueSep = false;
 				// Detect inline-implicit-map keys (M2N8/00, M2N8/01): when
@@ -370,6 +393,8 @@ export function flattenBlockMapChildren(
 				items.push({ kind: "value-sep", offset: child.offset });
 				afterValueSep = true;
 				lastValueSepOffset = child.offset;
+				lastValueSepIsExplicitValue = awaitingExplicitValue && !hasNonWhitespaceBeforeOnLine(state.text, child.offset);
+				awaitingExplicitValue = false;
 			}
 			// Check for sequence entry on same line as value-sep (5U3A: `key: - a`).
 			// Only flag for implicit key mappings (has a key scalar on the same line
@@ -1328,7 +1353,11 @@ function scanExplicitKeyShape(
 		if (!c) continue;
 		if (c.type === "whitespace" && c.source === ":") {
 			const cCol = lineCol(text, c.offset).column;
-			if (cCol === qCol) {
+			// The value indicator of an explicit entry opens its line. A `:` that
+			// merely lands on the `?` column behind other content (`:  :` against
+			// `: :`) is a separator inside that line: how many spaces precede it
+			// must not decide the structure.
+			if (cCol === qCol && !hasNonWhitespaceBeforeOnLine(text, c.offset)) {
 				return { kind: "terminated", matchIdx: j };
 			}
 			// Only count as an inline-implicit-map indicator if it's on the

@@ -47,6 +47,10 @@ const dependencies = (pkg: string): Readonly<Record<string, string>> =>
 		}
 	).dependencies;
 
+/** The specifiers a built file imports statically. */
+const importsOf = (file: string) =>
+	[...readFileSync(file, "utf8").matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
+
 describe("@effected/plugin's root entry", () => {
 	it("defineSchemastore is schemastore's defineConfig", () => {
 		assert.strictEqual(defineSchemastore, defineConfig);
@@ -138,7 +142,7 @@ console.log(JSON.stringify([SchemastoreVersion.current, SchemastoreVersion.of(ho
 		assert.strictEqual(config.value, version);
 	});
 
-	it("the emitted manifest installs only what the files still import, and peers effect for the root's types", () => {
+	it("the emitted manifest installs only what the files still import, and peers effect, never depends on it", () => {
 		const manifest = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8")) as {
 			readonly dependencies: Readonly<Record<string, string>>;
 			readonly peerDependencies: Readonly<Record<string, string>>;
@@ -168,10 +172,80 @@ console.log(JSON.stringify([SchemastoreVersion.current, SchemastoreVersion.of(ho
 		for (const optional of ["@resvg/resvg-js", "effect", "satori"]) {
 			assert.isTrue(manifest.peerDependenciesMeta[optional]?.optional, optional);
 		}
+		// effect is a peer alone: as a dependency the carrier would install its own copy, and ./testing would run on that
+		// one instead of the consumer's. The source manifest holds it as a devDependency, for the build to inline.
 		// The declarations import effect, which the peer resolves; schemastore's are inlined.
-		const declarations = readFileSync(join(PKG, "index.d.ts"), "utf8");
-		const imported = [...declarations.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
-		assert.deepStrictEqual(imported, ["effect"]);
+		assert.deepStrictEqual(importsOf(join(PKG, "index.d.ts")), ["effect"]);
+	});
+
+	// The test helpers install a tracer and read a metric registry, which only see the program under test when both run
+	// on one copy of effect. So this entry, alone in the package, imports effect and holds none of it.
+	describe("the ./testing entry", () => {
+		const TESTING = join(PKG, "testing.js");
+
+		it("is exported, with its declarations", () => {
+			const manifest = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8")) as {
+				readonly exports: Readonly<Record<string, unknown>>;
+			};
+			assert.deepStrictEqual(manifest.exports["./testing"], {
+				types: "./testing.d.ts",
+				import: "./testing.js",
+				default: "./testing.js",
+			});
+		});
+
+		it("imports effect and node:assert, and its declarations import effect alone", () => {
+			assert.deepStrictEqual(importsOf(TESTING), ["node:assert/strict", "effect"]);
+			assert.deepStrictEqual(importsOf(join(PKG, "testing.d.ts")), ["effect"]);
+			// The private test kit is inlined: nothing installs it.
+			assert.notInclude(readFileSync(TESTING, "utf8"), '@effected/testing"');
+			assert.notInclude(readFileSync(join(PKG, "testing.d.ts"), "utf8"), '@effected/testing"');
+		});
+
+		it("control: a chunk of the package does hold effect's own code", () => {
+			const holders = builtFiles(PKG).filter((file) =>
+				/\bNativeSpan = class\b|\bclass NativeSpan\b/.test(readFileSync(file, "utf8")),
+			);
+			assert.isNotEmpty(holders);
+			assert.notInclude(holders, TESTING);
+		});
+
+		it("loads no other file of the package, and resolves only effect outside it", () => {
+			const modules = record("testing", TESTING);
+			const files = modules
+				.filter((url) => url.startsWith("file:") && !url.includes("/tsx/"))
+				.map((url) => fileURLToPath(url));
+			assert.deepStrictEqual(
+				files.filter((file) => file.startsWith(`${PKG}/`)),
+				[TESTING],
+				"the entry is one file, so it shares no chunk with the copy of effect the bins run on",
+			);
+			const outside = files.filter((file) => !file.startsWith(`${PKG}/`));
+			assert.isNotEmpty(outside, "the walk saw effect resolve");
+			assert.deepStrictEqual(
+				outside.filter((file) => !/\/node_modules\/effect\//.test(file)),
+				[],
+			);
+			assert.deepStrictEqual(markersIn(files.filter((file) => file.startsWith(`${PKG}/`))), []);
+		});
+
+		it("captures a span and a metric of a program built with the importer's own effect", () => {
+			const script = `import { MetricSnapshot, SpanCapture } from ${JSON.stringify(pathToFileURL(TESTING).href)};
+import { Effect, Metric } from ${JSON.stringify(import.meta.resolve("effect"))};
+const jobs = Metric.counter("probe.jobs");
+const program = Effect.andThen(Metric.update(jobs, 1), Effect.fail("boom")).pipe(Effect.withSpan("Probe.run"));
+const { spans } = await Effect.runPromise(SpanCapture.run(program));
+const series = await Effect.runPromise(MetricSnapshot.isolated(Effect.andThen(Metric.update(jobs, 2), MetricSnapshot.series("probe.jobs"))));
+console.log(JSON.stringify([spans.map((span) => [span.name, span.outcome]), series.map((entry) => entry.state.count)]));`;
+			const child = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
+				cwd: PLUGIN,
+				encoding: "utf8",
+				env: { PATH: process.env.PATH ?? "" },
+				timeout: 60_000,
+			});
+			assert.strictEqual(child.status, 0, child.stderr);
+			assert.deepStrictEqual(JSON.parse(child.stdout), [[["Probe.run", "failure"]], [2]]);
+		});
 	});
 
 	it("the notices of what the build inlined ship with it", () => {

@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
+import { trackedFiles } from "./support/tracked-files.js";
 
 /**
  * A kit library logs at debug or trace and reports a failure through its typed error channel; only an application
@@ -53,17 +53,9 @@ function offendingLines(text: string): readonly number[] {
 	return hits;
 }
 
-/** Tracked library source files. */
+/** Tracked library source files still on disk. */
 function libraryFiles(): readonly string[] {
-	const out = execFileSync("git", ["ls-files", "-z", "--", ":(glob)packages/*/src/**"], {
-		cwd: ROOT,
-		encoding: "utf8",
-		maxBuffer: 64 * 1024 * 1024,
-	});
-	return out
-		.split("\0")
-		.filter(Boolean)
-		.filter((file) => /\.(?:ts|tsx|mts)$/.test(file));
+	return trackedFiles(ROOT, [":(glob)packages/*/src/**"]).filter((file) => /\.(?:ts|tsx|mts)$/.test(file));
 }
 
 describe("library source logs at debug or trace", () => {

@@ -100,6 +100,9 @@ interface HarnessParts {
 	readonly sendRaw: (message: unknown) => Effect.Effect<void>;
 	readonly awaitOutboundMethod: (method: string) => Effect.Effect<JsonRpcMessage, McpTestFailure>;
 	readonly sentSoFar: Effect.Effect<ReadonlyArray<unknown>>;
+	readonly receivedSoFar: Effect.Effect<ReadonlyArray<JsonRpcMessage>>;
+	readonly settle: Effect.Effect<void, McpTestFailure>;
+	readonly receivedCount: (method: string) => Effect.Effect<number, McpTestFailure>;
 	readonly stderrSoFar: Effect.Effect<string>;
 	readonly consoleLogSoFar: Effect.Effect<ReadonlyArray<string>>;
 	readonly close: Effect.Effect<void>;
@@ -232,6 +235,53 @@ export class McpHarness {
 	readonly awaitOutboundMethod: (method: string) => Effect.Effect<JsonRpcMessage, McpTestFailure>;
 	/** Every frame written to the server's stdin so far, in order, as the JSON-parsed bytes written (a snapshot the caller's later mutations cannot reach): requests, notifications and `sendRaw` values. */
 	readonly sentSoFar: Effect.Effect<ReadonlyArray<unknown>>;
+	/**
+	 * Every frame the server has sent on its own so far, in order: its notifications and its requests to the client,
+	 * never a response to a request of this harness. A snapshot, and reading it consumes nothing.
+	 *
+	 * @remarks
+	 * It is separate from {@link McpHarness.awaitOutboundMethod}: a frame that call has returned is still listed
+	 * here, and a frame listed here can still be awaited. It holds what has arrived, which may be less than what the
+	 * server is about to send: run {@link McpHarness.settle} first, or use {@link McpHarness.receivedCount}.
+	 */
+	readonly receivedSoFar: Effect.Effect<ReadonlyArray<JsonRpcMessage>>;
+	/**
+	 * Waits until the server has written what it had already started to send. Use it before asserting on
+	 * {@link McpHarness.receivedSoFar}, above all before asserting that something was NOT sent.
+	 *
+	 * @remarks
+	 * It reads no clock and never sleeps. It sends `ping` requests one at a time and returns after two in a row came
+	 * back with no new server-initiated frame before them. A response is written after the frames the server wrote
+	 * before it, and every one of those is recorded by the time the response is returned, so each ping is a barrier:
+	 * a notification the server had queued when the ping was sent is ahead of the ping's answer.
+	 *
+	 * What it cannot see is work the server starts later of its own accord: a timer, a fiber waiting on IO, a
+	 * handler still running. Wait for that work's own signal first (the response of the request that causes it, or
+	 * {@link McpHarness.awaitOutboundMethod} for its first frame), then settle.
+	 *
+	 * The pings appear in {@link McpHarness.sentSoFar}. It fails with `ServerStopped` when the server stops. `ping`
+	 * is answered before `initialize`, so it can run at any point of a session.
+	 */
+	readonly settle: Effect.Effect<void, McpTestFailure>;
+	/**
+	 * How many frames with this method the server has sent on its own since the harness was made, counted after
+	 * {@link McpHarness.settle}. The count is cumulative, and consumes nothing: assert the total, or the difference
+	 * between two calls.
+	 *
+	 * @example
+	 * ```ts
+	 * import type { McpHarness } from "@effected/mcp-kit/testing";
+	 * import { Effect } from "effect";
+	 *
+	 * declare const harness: McpHarness;
+	 *
+	 * const program = Effect.gen(function* () {
+	 * 	yield* harness.callTool("add_note", { id: "a" });
+	 * 	return yield* harness.receivedCount("notifications/resources/list_changed"); // 1
+	 * });
+	 * ```
+	 */
+	readonly receivedCount: (method: string) => Effect.Effect<number, McpTestFailure>;
 	/** Everything written to stderr, plus every captured log line. */
 	readonly stderrSoFar: Effect.Effect<string>;
 	/**
@@ -273,6 +323,9 @@ export class McpHarness {
 		this.sendRaw = parts.sendRaw;
 		this.awaitOutboundMethod = parts.awaitOutboundMethod;
 		this.sentSoFar = parts.sentSoFar;
+		this.receivedSoFar = parts.receivedSoFar;
+		this.settle = parts.settle;
+		this.receivedCount = parts.receivedCount;
 		this.stderrSoFar = parts.stderrSoFar;
 		this.consoleLogSoFar = parts.consoleLogSoFar;
 		this.close = parts.close;
@@ -292,6 +345,8 @@ export class McpHarness {
 			const stdout = yield* Queue.unbounded<string | Uint8Array, Cause.Done>();
 			const inbound = yield* Queue.unbounded<JsonRpcMessage>();
 			const retained: Array<JsonRpcMessage> = [];
+			// Every server-initiated frame, kept for `receivedSoFar`: `inbound` and `retained` are consumed by waits.
+			const received: Array<JsonRpcMessage> = [];
 			const waiters = new Map<string, Deferred.Deferred<JsonRpcMessage>>();
 			const stderr: Array<string> = [];
 			const consoleLog: Array<string> = [];
@@ -361,6 +416,7 @@ export class McpHarness {
 						return Effect.asVoid(Deferred.succeed(waiter, parsed));
 					}
 				}
+				if (typeof parsed.method === "string") received.push(parsed);
 				return Effect.asVoid(Queue.offer(inbound, parsed));
 			};
 			const router = yield* Stream.fromQueue(stdout).pipe(
@@ -489,6 +545,18 @@ export class McpHarness {
 					);
 				});
 
+			// Two quiet round trips in a row: the frames a ping overtook are recorded before its response is returned.
+			const settle = Effect.gen(function* () {
+				let quiet = 0;
+				while (quiet < 2) {
+					const before = received.length;
+					yield* request("ping");
+					quiet = received.length === before ? quiet + 1 : 0;
+				}
+			});
+			const receivedCount = (method: string) =>
+				Effect.map(settle, () => received.filter((message) => message.method === method).length);
+
 			return new McpHarness({
 				protocol,
 				initialize,
@@ -504,6 +572,9 @@ export class McpHarness {
 				sendRaw,
 				awaitOutboundMethod,
 				sentSoFar: Effect.sync(() => [...sent]),
+				receivedSoFar: Effect.sync(() => [...received]),
+				settle,
+				receivedCount,
 				stderrSoFar: Effect.sync(() => stderr.join("")),
 				consoleLogSoFar: Effect.sync(() => [...consoleLog]),
 				close: Effect.asVoid(Queue.end(stdin)),

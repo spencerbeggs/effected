@@ -1,0 +1,6 @@
+#:schema https://raw.githubusercontent.com/spencerbeggs/effected/main/schemas/1.0/config.json
+
+# Built only for its declarations, which @effected/plugin's ./testing entry inlines. Nothing publishes from here, so
+# there is no API model to write.
+[package.build]
+meta = false

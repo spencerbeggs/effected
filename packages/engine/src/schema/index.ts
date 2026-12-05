@@ -4,6 +4,17 @@
  * @packageDocumentation
  */
 
+// What `SchemaRun.run` and `SchemaValidate.run` fail with from the library, so a front end names them through the
+// engine.
+export type {
+	CanonicalJsonError,
+	InstanceValidatorError,
+	SchemaConversionError,
+	SchemaFileReadError,
+	SchemaFileWriteError,
+	SchemaValidatorError,
+	UndeclaredAnnotationKeyError,
+} from "@effected/schemastore";
 export { AjvInstanceValidator } from "./AjvInstanceValidator.js";
 export { AjvValidator } from "./AjvValidator.js";
 export {

@@ -91,6 +91,9 @@ describe("the tests that read built output", () => {
 		const caught = matches.filter(
 			(file) => !NOT_A_BUILD_READ.has(file) && !without.has(nameOf(file.split("/")[1] as string)),
 		);
-		assert.deepStrictEqual(caught, ["packages/git/__test__/testing-declarations.test.ts"]);
+		assert.deepStrictEqual(caught, [
+			"packages/git/__test__/conflict-marker.test.ts",
+			"packages/git/__test__/testing-declarations.test.ts",
+		]);
 	});
 });

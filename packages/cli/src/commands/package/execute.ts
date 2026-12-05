@@ -3,13 +3,15 @@
 // through `PackageCommandDeps`, so nothing here reads them.
 
 import { CliRuntime } from "@effected/cli-kit";
-import type { BuildProgress, BuildRunDeps } from "@effected/engine/build";
+import type { AppendError, BuildProgress, BuildRunDeps, NotAnActionError } from "@effected/engine/build";
+import type { PlatformError } from "effect";
 import { Console, Effect, Option, Schema } from "effect";
 import { fromPackage, initialPackage, reducePackage } from "../../render/from/package.js";
 import { directoryName } from "../../render/paths.js";
 import { runLive } from "../live.js";
-import type { Output } from "../output.js";
+import type { CommandServices, ConflictingLevelError, Output } from "../output.js";
 import { emit, resolveOutput } from "../output.js";
+import type { WatchUnderCiError } from "../watch.js";
 import { refuseUnderCi, reportAndContinue, triggerLine } from "../watch.js";
 import { BuildFailedError, PackageConfigError, PackageRunError } from "./errors.js";
 
@@ -20,6 +22,22 @@ import { BuildFailedError, PackageConfigError, PackageRunError } from "./errors.
  * @public
  */
 export type PackageCommandDeps = Omit<BuildRunDeps, "onProgress">;
+
+/**
+ * What `effected package` fails with: the three exit codes of a build, the two usage refusals, and what the engine's
+ * run leaves unmapped, which is a build journal that refused a line (its `PlatformError` is exit `3`) and the watch
+ * target's `NotAnActionError`, which a package target never raises.
+ *
+ * @public
+ */
+export type PackageCommandError =
+	| BuildFailedError
+	| PackageConfigError
+	| PackageRunError
+	| ConflictingLevelError
+	| WatchUnderCiError
+	| Exclude<AppendError, PlatformError.PlatformError>
+	| NotAnActionError;
 
 /** The parsed flags of `package build`. */
 export interface ExecuteInput {
@@ -120,7 +138,7 @@ const runOnce = Effect.fn("effected.cli.PackageExecute.runOnce", { level: "Debug
 export const execute = Effect.fn("effected.cli.PackageExecute.execute")(function* (
 	input: ExecuteInput,
 	deps: PackageCommandDeps,
-) {
+): Effect.fn.Return<void, PackageCommandError, CommandServices> {
 	const output = yield* resolveOutput(input);
 	if (!input.watch) return yield* runOnce(input, deps, output);
 

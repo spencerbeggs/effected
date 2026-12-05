@@ -2,6 +2,7 @@ import type { Audience, TerminalEnv } from "@effected/env";
 import { Console, Effect } from "effect";
 import type { CliLinks } from "./CliLinks.js";
 import type { CliTheme } from "./CliTheme.js";
+import type { EscapePolicy, InvisiblePolicy, SanitizeOptions, SpacePolicy } from "./Fmt.js";
 import { autoFormat } from "./internal/autoFormat.js";
 import { totalOf, visibleCountersOf } from "./internal/counts.js";
 import { Render } from "./Render.js";
@@ -26,11 +27,22 @@ export interface StatusRef {
 /**
  * Where a link points: a URL, or a file with an optional position.
  *
+ * @remarks
+ * A file with a `base` is a path under that directory: the link goes to `file` resolved under `base` (as
+ * {@link CliPath.resolve} joins them, so a `base` of `/` gives no double slash), and wherever the target is written
+ * as text it is that resolved path through the context's `displayPath`. A `file` that is not at or under `base`,
+ * because it is absolute elsewhere or climbs out with `..`, has no link, and its label is written alone.
+ *
+ * The target itself is plain data: `file` and `base` are stored as given, and it is the `target` of a `CliLinks`
+ * layer that joins and confines them. Code that maps a target to a URL itself (a custom `CliLinksShape`, a
+ * `RenderContext.link`) is handed `{ file, base }` unresolved and unconfined, and calls {@link CliLinks.fileOf} for
+ * the confined file.
+ *
  * @public
  */
 export type LinkTarget =
 	| { readonly url: string }
-	| { readonly file: string; readonly line?: number; readonly col?: number };
+	| { readonly file: string; readonly base?: string; readonly line?: number; readonly col?: number };
 
 /**
  * Content that flows inside a line.
@@ -47,8 +59,14 @@ export type LinkTarget =
  * @public
  */
 export type Inline =
-	| { readonly _tag: "Text"; readonly value: string; readonly token?: TokenName | Style }
-	| { readonly _tag: "Code"; readonly value: string }
+	| {
+			readonly _tag: "Text";
+			readonly value: string;
+			readonly token?: TokenName | Style;
+			/** The treatment of invisible characters {@link Doc.invisible} gave this text; unset, the context's. */
+			readonly invisible?: InvisiblePolicy;
+	  }
+	| { readonly _tag: "Code"; readonly value: string; readonly invisible?: InvisiblePolicy }
 	| {
 			readonly _tag: "Link";
 			readonly target: LinkTarget;
@@ -60,10 +78,10 @@ export type Inline =
 			readonly suffix?: boolean;
 	  }
 	| { readonly _tag: "StatusMark"; readonly name: string; readonly def: StatusDef }
-	| { readonly _tag: "Path"; readonly segments: ReadonlyArray<string> }
+	| { readonly _tag: "Path"; readonly segments: ReadonlyArray<string>; readonly invisible?: InvisiblePolicy }
 	| { readonly _tag: "Strong"; readonly content: ReadonlyArray<Inline> }
 	| { readonly _tag: "Emphasis"; readonly content: ReadonlyArray<Inline> }
-	| { readonly _tag: "File"; readonly path: string };
+	| { readonly _tag: "File"; readonly path: string; readonly invisible?: InvisiblePolicy };
 
 /**
  * A node of a {@link TreeNode} tree: a label and its children.
@@ -172,8 +190,23 @@ export type Block =
 			readonly kind: "note" | "tip" | "important" | "warning" | "caution";
 			readonly body: ReadonlyArray<Block>;
 	  }
-	| { readonly _tag: "CodeBlock"; readonly lang?: string; readonly text: string }
-	| { readonly _tag: "Diff"; readonly expected: string; readonly received: string; readonly cap?: number }
+	| {
+			readonly _tag: "CodeBlock";
+			readonly lang?: string;
+			readonly text: string;
+			readonly invisible?: InvisiblePolicy;
+			readonly escapes?: EscapePolicy;
+			readonly spaces?: SpacePolicy;
+	  }
+	| {
+			readonly _tag: "Diff";
+			readonly expected: string;
+			readonly received: string;
+			readonly cap?: number;
+			readonly invisible?: InvisiblePolicy;
+			readonly escapes?: EscapePolicy;
+			readonly spaces?: SpacePolicy;
+	  }
 	| { readonly _tag: "Section"; readonly title?: ReadonlyArray<Inline>; readonly children: ReadonlyArray<Block> }
 	| {
 			readonly _tag: "Counts";
@@ -206,8 +239,23 @@ export type Block =
 			readonly truncate?: boolean;
 			readonly wrap?: boolean;
 	  }
-	| { readonly _tag: "DiffText"; readonly text: string; readonly cap?: number; readonly truncate?: boolean }
-	| { readonly _tag: "Verbatim"; readonly text: string; readonly indent?: number }
+	| {
+			readonly _tag: "DiffText";
+			readonly text: string;
+			readonly cap?: number;
+			readonly truncate?: boolean;
+			readonly invisible?: InvisiblePolicy;
+			readonly escapes?: EscapePolicy;
+			readonly spaces?: SpacePolicy;
+	  }
+	| {
+			readonly _tag: "Verbatim";
+			readonly text: string;
+			readonly indent?: number;
+			readonly invisible?: InvisiblePolicy;
+			readonly escapes?: EscapePolicy;
+			readonly spaces?: SpacePolicy;
+	  }
 	| ({ readonly _tag: "Annotation"; readonly message: string } & AnnotationOptions);
 
 /**
@@ -402,6 +450,31 @@ const inlineOne = (part: string | Inline): Inline => (typeof part === "string" ?
 const inlines = (input: InlineInput): ReadonlyArray<Inline> =>
 	frozenArray(isList(input) ? input.map(inlineOne) : [inlineOne(input)]);
 
+/** `inline` with `policy` on every text-bearing node in it, a node that already carries one left as it is. */
+const withInvisible = (policy: InvisiblePolicy, inline: Inline): Inline => {
+	switch (inline._tag) {
+		case "Text":
+		case "Code":
+		case "Path":
+		case "File":
+			return inline.invisible === undefined ? freeze({ ...inline, invisible: policy }) : inline;
+		case "Link":
+			return freeze({ ...inline, label: frozenArray(inline.label.map((part) => withInvisible(policy, part))) });
+		case "Strong":
+		case "Emphasis":
+			return freeze({ ...inline, content: frozenArray(inline.content.map((part) => withInvisible(policy, part))) });
+		case "StatusMark":
+			return inline;
+	}
+};
+
+/** The choices a raw-text block was given, to spread into its node: only the ones that were. */
+const treatmentFields = (options: SanitizeOptions | undefined) => ({
+	...(options?.invisible === undefined ? {} : { invisible: options.invisible }),
+	...(options?.escapes === undefined ? {} : { escapes: options.escapes }),
+	...(options?.spaces === undefined ? {} : { spaces: options.spaces }),
+});
+
 const overflowOf =
 	(overflow: (hidden: number) => InlineInput): ((hidden: number) => ReadonlyArray<Inline>) =>
 	(hidden) =>
@@ -442,6 +515,15 @@ export interface DocPrintOptions {
 	readonly displayPath?: ((absolute: string) => string) | undefined;
 	/** The display columns to lay out at, replacing the audience's default; see `Render.context`. */
 	readonly width?: number | undefined;
+	/**
+	 * The treatment of invisible and reordering characters for the whole document, where a node does not choose its
+	 * own; see `RenderContext.invisible`. Unset, prose removes them and a diff reveals them.
+	 */
+	readonly invisible?: InvisiblePolicy | undefined;
+	/** Whether escape sequences are removed or revealed in the whole document; see `RenderContext.escapes`. */
+	readonly escapes?: EscapePolicy | undefined;
+	/** Whether space look-alikes are kept or revealed in the whole document; see `RenderContext.spaces`. */
+	readonly spaces?: SpacePolicy | undefined;
 }
 
 /**
@@ -478,6 +560,24 @@ export class Doc {
 	/**
 	 * A run of text.
 	 *
+	 * @remarks
+	 * The renderers sanitise it as `Fmt.sanitize` does, and so does every other string that enters a document
+	 * (a code span, a heading, a table cell, a path, a link's label and target): escape sequences and control
+	 * characters are removed, a tab becomes a space, and so is everything a reader cannot see or that reorders what a
+	 * reader sees. Bidi embeddings, overrides and isolates (U+202E, U+2066 and the rest), zero-width and other
+	 * invisible characters (U+200B, U+FEFF, a soft hyphen) and TAG characters (U+E0000 to U+E007F) are not
+	 * written, by any renderer, unless the program chooses otherwise: {@link Doc.invisible} gives one node its own
+	 * treatment (`"keep"` for text the program vouches for, `"reveal"` to show each as a `<U+202E>` marker), and the
+	 * render context's `invisible` sets it for a whole document. What does its work is kept: the joiners of an emoji sequence and of Persian or Indic
+	 * spelling, an emoji selector, a bidi mark in right-to-left prose, and private-use glyphs. `Fmt.sanitize`
+	 * lists every class.
+	 *
+	 * Text from a source the program does not control needs no cleaning first to be safe to show. That covers what
+	 * the renderers draw: a screen's own components and a widget's `aside` pane draw what they are given and stay
+	 * the caller's to pass through `Fmt.sanitize`. For one line handed to an agent or a JSON consumer outside a
+	 * document, `UntrustedText.line` from `@effected/kit` is the stronger form: it also removes private-use code
+	 * points, folds line breaks and caps the length.
+	 *
 	 * @param value - the text
 	 * @param token - a semantic token or a style to paint it with
 	 */
@@ -497,7 +597,7 @@ export class Doc {
 	/**
 	 * A link to a URL or a file position.
 	 *
-	 * @param target - `{ url }` or `{ file, line?, col? }`
+	 * @param target - `{ url }` or `{ file, base?, line?, col? }`
 	 * @param label - what the link says; when omitted, the bare URL or file path, which leaves out `line` and `col`
 	 * @param options - `suffix`, whether the target follows the label where the link cannot be followed
 	 */
@@ -506,7 +606,7 @@ export class Doc {
 	 * A link when there is a target, and its label alone when there is none: a string label as a `Text`, any other
 	 * inline as itself.
 	 *
-	 * @param target - `{ url }`, `{ file, line?, col? }`, or `undefined` for no link
+	 * @param target - `{ url }`, `{ file, base?, line?, col? }`, or `undefined` for no link
 	 * @param label - what the link says
 	 * @param options - `suffix`, whether the target follows the label where the link cannot be followed
 	 */
@@ -561,6 +661,38 @@ export class Doc {
 	 */
 	static file(path: string): InlineOf<"File"> {
 		return freeze({ _tag: "File", path });
+	}
+
+	/**
+	 * Content with its own treatment of invisible and reordering characters, whatever the render context says: the
+	 * one place a program says "this text is mine" (`"keep"`), or asks for the characters to be shown (`"reveal"`).
+	 *
+	 * @remarks
+	 * The treatment is put on every text-bearing node of the content: text, code, a file, a path, and those inside a
+	 * link's label, strong or emphasis. The result goes wherever inline content goes (a paragraph, a heading, a table
+	 * cell, a list line, a tree label, a link's label), so one wrapper covers them all and a reviewer finds every
+	 * exemption by searching for `Doc.invisible("keep"`. A node that already carries a treatment keeps it, so the
+	 * innermost wrapper wins. The raw-text blocks take the same choice as an option instead: {@link Doc.diffText},
+	 * {@link Doc.diff}, {@link Doc.verbatim} and {@link Doc.codeBlock}. Those blocks, and the render context, also
+	 * take `escapes` and `spaces`; inline content takes those two from the context alone.
+	 *
+	 * - `"keep"` writes bidi controls, zero-width, TAG and every other invisible character as given. Escape
+	 *   sequences and control characters are still removed and a tab is still a space: `"keep"` exempts the invisible
+	 *   and reordering classes and nothing else. An unclosed override or isolate then acts to the end of its line,
+	 *   on the cells and text the kit draws after it too, and a cut can leave one unclosed.
+	 * - `"reveal"` writes each such character as a marker, `<U+202E>`, painted `warning` and bold by `ansi`.
+	 * - `"remove"` is the default for prose, spelled out against a context that says otherwise.
+	 *
+	 * A link's target, a status glyph and a GitHub annotation are not content and always remove. A right-to-left
+	 * program needs no wrapper for its letters, joiners or direction marks, which the default keeps; it needs
+	 * `"keep"` for a string that relies on bidi isolates or embeddings, which the default removes even in a balanced
+	 * pair (inside a right-to-left isolate, Latin words and numbers are drawn in another order than they are stored).
+	 *
+	 * @param policy - the treatment
+	 * @param content - any number of strings, inlines or arrays of them, in order
+	 */
+	static invisible(policy: InvisiblePolicy, ...content: Array<InlineInput>): ReadonlyArray<Inline> {
+		return frozenArray(content.flatMap((part) => inlines(part)).map((part) => withInvisible(policy, part)));
 	}
 
 	/**
@@ -678,24 +810,49 @@ export class Doc {
 	 *
 	 * @param text - the text
 	 * @param lang - its language, for a renderer that fences it
+	 * @param options - `invisible`, `escapes` and `spaces`, the treatment of invisible characters, escape
+	 *   sequences and space look-alikes; the context's by default
 	 */
-	static codeBlock(text: string, lang?: string): BlockOf<"CodeBlock"> {
-		return freeze({ _tag: "CodeBlock", ...(lang === undefined ? {} : { lang }), text });
+	static codeBlock(text: string, lang?: string, options?: SanitizeOptions): BlockOf<"CodeBlock"> {
+		return freeze({ _tag: "CodeBlock", ...(lang === undefined ? {} : { lang }), text, ...treatmentFields(options) });
 	}
 
 	/**
 	 * Expected against received text.
 	 *
+	 * @remarks
+	 * Invisible and reordering characters and space look-alikes are revealed by default, as in
+	 * {@link Doc.diffText}: two sides that differ only by one would otherwise be drawn alike. Do not clean either
+	 * side first, which removes what would have been shown. Escape sequences are removed whole unless
+	 * `escapes: "reveal"` is passed. Each side is split at a line feed or a CR LF line end, so `cap` counts the lines
+	 * drawn. A line-end style is not a difference the block shows: a side with CR LF line ends is drawn like one with
+	 * line feeds, and one carriage return at the very end of a side is read as what is left of a CR LF line end and
+	 * dropped, as in {@link Doc.diffText}. Any other carriage return is marked `<U+000D>`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Doc, Render } from "@effected/cli-kit";
+	 *
+	 * // A renderer takes a document or one block; `Render.contextOf` builds a context without the services.
+	 * Render.plain(Doc.diff("a\nb", "a\nc"), Render.contextOf({ audience: "human", width: 80 }));
+	 * ```
+	 *
 	 * @param expected - the expected text
 	 * @param received - the received text
-	 * @param options - `cap` limits the lines shown
+	 * @param options - `cap` limits the lines shown; `invisible`, `escapes` and `spaces`, the treatment of
+	 *   invisible characters, escape sequences and space look-alikes
 	 */
-	static diff(expected: string, received: string, options?: { readonly cap?: number }): BlockOf<"Diff"> {
+	static diff(
+		expected: string,
+		received: string,
+		options?: { readonly cap?: number } & SanitizeOptions,
+	): BlockOf<"Diff"> {
 		return freeze({
 			_tag: "Diff",
 			expected,
 			received,
 			...(options?.cap === undefined ? {} : { cap: options.cap }),
+			...treatmentFields(options),
 		});
 	}
 
@@ -901,18 +1058,71 @@ export class Doc {
 	 * A trailing line break ends the last line, as in a unified diff file, and adds no blank line after it: `"a\n"` is
 	 * one line. To end on a blank line, end the text with two line breaks.
 	 *
+	 * Sanitized as `Fmt.sanitize` does it, with one difference from prose: a diff reveals. Escape sequences and
+	 * control characters go, a tab becomes a space and line breaks split the lines, and each bidi embedding,
+	 * override or isolate (U+202E, U+2066 and the rest), zero-width or other invisible character (U+200B, U+FEFF),
+	 * TAG character (U+E0000 to U+E007F), stray joiner, line separator, filler or lone surrogate is written as a
+	 * marker, `<U+202E>`, in every renderer. Two lines that differ by one such character would otherwise be drawn
+	 * alike, and a person approving the diff would not see why the line changed. `ansi` paints a marker bold in the
+	 * `warning` colour, apart from the line's own `+` or `-` colour; with colour off, and in plain, markdown and the
+	 * GitHub log, the ASCII marker stands alone. A marker is never cut in half by `truncate`. A line that says
+	 * `<U+202E>` in its own text reads like a marker where nothing is painted.
+	 *
+	 * Where a diff reveals it also marks the space look-alikes (`<U+00A0>` for a no-break space, `<U+3000>`, the
+	 * typographic spaces), so a line that swapped a space for one does not read as unchanged; `spaces: "keep"` turns
+	 * that off, and prose never marks them. A carriage return that is not part of a CR LF line end is marked
+	 * `<U+000D>` and starts no line: the lines drawn are the lines the text has, split at a line feed or a CR LF, so
+	 * a count of those, and `cap`, hold whatever a line contains.
+	 *
+	 * One carriage return at the very end of the text is the exception: it is read as what is left of a CR LF line
+	 * end and dropped, neither marked nor drawn as a space. So a caller that takes the final line break off a CR LF
+	 * patch by removing the line feed alone (`patch.replace(/\n$/, "")`) gets a clean last line. Remove the line feed
+	 * alone, or nothing: removing `\r?\n` from a patch whose last line ends in a carriage return of its own
+	 * (`"x\r\r\n"`) leaves that one at the end, where it is dropped unseen. A second carriage return there, and one
+	 * anywhere else, is still marked.
+	 *
+	 * **Slice a patch at line feeds alone.** A caller that shows part of a patch splits it with `split("\n")` and
+	 * joins the lines it keeps with `"\n"`, which gives back the text it had. Splitting at `/\r?\n/` takes the
+	 * carriage return of every CR LF line end with it, so a line that ended in a carriage return of its own before
+	 * its CR LF (`"x\r\r\ny"`) is left ending in one, and joining with `"\n"` then pairs that one with the line
+	 * feed: it reads as a line end and its `<U+000D>` marker is gone.
+	 *
+	 * **Escape sequences are still removed whole, even here**, because a test runner's diff carries colour of its
+	 * own. A view that exists to show tampering passes `escapes: "reveal"`: a sequence then reads `<U+001B>[31m`,
+	 * its ESC marked and the rest as text, and nothing of it acts.
+	 *
+	 * **Do not clean the text before handing it to a diff.** `Fmt.sanitize`, `UntrustedText` or a pass of your own
+	 * removes exactly what the diff would have shown, and the reader sees two lines alike.
+	 *
+	 * `invisible: "remove"` draws the diff as prose is drawn, nothing hidden shown; `"keep"` writes the characters
+	 * as given, for a diff of the program's own text. The render context's `invisible`, `escapes` and `spaces` set
+	 * the same for every node that does not choose. Indentation and every ordinary space are kept under each. A
+	 * screen's own components and a widget's `aside` pane are not a renderer: a diff drawn there by hand is the
+	 * caller's to pass through `Fmt.sanitize`.
+	 *
 	 * @param unified - the diff
-	 * @param options - `cap`, the most lines shown; `truncate`, to cut each line to the width
+	 * @param options - `cap`, the most lines shown; `truncate`, to cut each line to the width; `invisible`, the
+	 *   treatment of invisible characters, `"reveal"` unless the context says otherwise; `escapes`, `"remove"` by
+	 *   default; `spaces`, `"reveal"` where the diff reveals
+	 *
+	 * @example
+	 * ```ts
+	 * import { Doc, Render } from "@effected/cli-kit";
+	 *
+	 * // A renderer takes a document or one block; `Render.contextOf` builds a context without the services.
+	 * Render.plain(Doc.diffText("-old\n+new\n"), Render.contextOf({ audience: "human", width: 80 }));
+	 * ```
 	 */
 	static diffText(
 		unified: string,
-		options?: { readonly cap?: number; readonly truncate?: boolean },
+		options?: { readonly cap?: number; readonly truncate?: boolean } & SanitizeOptions,
 	): BlockOf<"DiffText"> {
 		return freeze({
 			_tag: "DiffText",
 			text: unified,
 			...(options?.cap === undefined ? {} : { cap: options.cap }),
 			...(options?.truncate === undefined ? {} : { truncate: options.truncate }),
+			...treatmentFields(options),
 		});
 	}
 
@@ -926,10 +1136,17 @@ export class Doc {
 	 * the width, or cuts with `truncate`, and `verbatim` does neither.
 	 *
 	 * @param text - the lines
-	 * @param options - `indent`, the spaces in front of every line; none by default
+	 * @param options - `indent`, the spaces in front of every line, none by default; `invisible`, `escapes` and
+	 *   `spaces`, the treatment of invisible characters, escape sequences and space look-alikes, the context's by
+	 *   default
 	 */
-	static verbatim(text: string, options?: { readonly indent?: number }): BlockOf<"Verbatim"> {
-		return freeze({ _tag: "Verbatim", text, ...(options?.indent === undefined ? {} : { indent: options.indent }) });
+	static verbatim(text: string, options?: { readonly indent?: number } & SanitizeOptions): BlockOf<"Verbatim"> {
+		return freeze({
+			_tag: "Verbatim",
+			text,
+			...(options?.indent === undefined ? {} : { indent: options.indent }),
+			...treatmentFields(options),
+		});
 	}
 
 	/**
@@ -1005,11 +1222,11 @@ export class Doc {
 	 * document's top-level collapsible renders as plain text rather than as a second `::group::`, which would end
 	 * the open one at the runner.
 	 *
-	 * @param doc - the document
+	 * @param doc - the document, or one block of one
 	 * @param options - the stream and the format
 	 */
 	static readonly print = (
-		doc: Document,
+		doc: Document | Block,
 		options?: DocPrintOptions,
 	): Effect.Effect<void, never, CliTheme | TerminalEnv | Audience | CliLinks> =>
 		Effect.gen(function* () {
@@ -1017,6 +1234,9 @@ export class Doc {
 			const ctx = yield* Render.context(stream, {
 				...(options?.displayPath === undefined ? {} : { displayPath: options.displayPath }),
 				...(options?.width === undefined ? {} : { width: options.width }),
+				...(options?.invisible === undefined ? {} : { invisible: options.invisible }),
+				...(options?.escapes === undefined ? {} : { escapes: options.escapes }),
+				...(options?.spaces === undefined ? {} : { spaces: options.spaces }),
 			});
 			const requested = options?.format ?? "auto";
 			const format = requested === "auto" ? yield* autoFormat(ctx.audience) : requested;

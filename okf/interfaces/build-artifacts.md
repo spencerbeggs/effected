@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/engine/src/build/ActionRun.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T18:34:21Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: 8926f36a8064f0b4
+    body: 777e1144040444bf
 ---
 
 # The build artifacts: dist/prod, targets.json, issues.json and the journals
@@ -100,7 +100,7 @@ A group is one distinct published name, from `publishConfig.targets`; with none 
 - Parallel builds may record at once: each line is one `O_APPEND` write.
 - **A cache hit adds no line,** since no build ran. A run refused before the build finishes, such as a config failing `ConfigValidationError`, adds none either, and neither does an `action build --check`.
 - **`sizes` is one `{ group, bytes, gzip }` per target group** on a `build` line, summed over the group's `js`, `dts`, `loose` and `exe` files with the meta pass left out. On an `action` line it is one per built entry, with `group` holding the entry's name. A `build` line written before sizes were recorded has none and still decodes.
-- **The reader of `sizes` is the next build's report.** Before appending its own line, a build reads the package's last successful line of its own kind (`BuildJournal.previous`: the last `build` line with `buildOk` and sizes, or the last `action` line whose verdict is `ok`) and answers it as the result's `previous`, which [the command](build-commands.md#what-a-run-prints) prints as a size change. With no such line there is no `previous` and no change is printed. The read never fails: a journal that cannot be read, or holds a line that does not decode, answers none.
+- **The reader of `sizes` is the next build's report.** Before appending its own line, a build reads the package's last successful line of its own kind (`BuildJournal.previous`: the last `build` line with `buildOk` and sizes, or the last `action` line whose verdict is `ok`) and answers it as the result's `previous`, which [the command](build-commands.md#what-a-run-prints) prints as a size change. With no such line there is no `previous` and no change is printed. The read never fails: a line that does not decode is skipped, and a journal that is missing or cannot be read answers none. An `action build --check` reads through `BuildJournal.layerReadAt`, which creates neither the journal nor its directory, so a check in a tree that never built leaves no `.cache/effected` behind and prints no change.
 - An action build writes no `issues.jsonl` lines.
 
 The engine records these after the bundler returns, not the bundler itself. **A journal that cannot be appended to fails a package build's run, and never an action build's:** an action's line only feeds a size comparison, so a read or append that fails is dropped with a debug log.[^build-run][^action-run]
@@ -129,7 +129,7 @@ An [`effected action build`](build-commands.md#effected-action-build) writes a d
 [^issues]: `packages/bundler/src/report/issues-artifact.ts`: `BuildIssues`, `BuildIssuesSchema` and the atomic write.
 [^targets-binding]: `packages/bundler/src/targets/binding.ts`: where `targets.json` lands.
 [^targets-config]: `packages/bundler/src/targets/config.ts`: `TargetResolution`, `ResolvedGroup` and `ResolvedTarget`.
-[^journal]: `packages/bundler/src/journal/BuildJournal.ts`: both journals, `layerAt` and `record`.
+[^journal]: `packages/bundler/src/journal/BuildJournal.ts`: both journals, `layerAt`, `layerReadAt` and `record`.
 [^generate]: `packages/bundler/src/meta/generate.ts`: the meta bundle and its conditional members.
 [^action-bundle]: `packages/bundler/src/action/ActionBundle.ts`: the entries and `dist/package.json`.
 [^build-run]: `packages/engine/src/build/BuildRun.ts`: the freshness rule and the journal record.

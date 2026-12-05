@@ -21,7 +21,7 @@ import {
 import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner, CommandLine } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
-import { observeExit, spawnStart } from "./internal/metrics.js";
+import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import type { StepFrame, StepOutcome } from "./internal/stepLog.js";
 import * as StepLog from "./internal/stepLog.js";
 
@@ -732,7 +732,7 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 				const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 				yield* Effect.logInfo(`$ ${options?.display ?? commandLine(command)}`);
 				const start = yield* spawnStart;
-				const handle = yield* spawner.spawn(command);
+				const handle = yield* observeSpawn(spawner.spawn(command));
 				let stdout = "";
 				let stderr = "";
 				const logLines = (stream: Stream.Stream<string, PlatformError.PlatformError>) =>

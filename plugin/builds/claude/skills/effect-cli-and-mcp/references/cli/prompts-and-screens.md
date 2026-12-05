@@ -187,8 +187,8 @@ Most widgets are a pure `init`/`step` reducer, a `keys` table, a `View` and a re
 | --- | --- | --- |
 | `Select` | the chosen `value` | `{ message, choices: [{ label, value, detail?, disabled? }], initial?, height? }`; `initial` is an **index** into `choices` (the first enabled choice at or after it), not a value; disabled choices are skipped |
 | `TextInput` | `string` | `{ message, initial?, placeholder?, validate?, mask? }`; `validate` returns an error message or `undefined`, checked on submit: an invalid submit redraws the message and does not resolve. `mask: true` (or a mask string) draws one `•` per grapheme instead of the text, so a pasted secret is never drawn; `mask: (value) => boolean` leaves an address readable while typed and masks from the first render the predicate answers `true`, then latches until the value is cleared, so editing a pasted token never reveals the rest; match the giveaway anywhere (`/gh[pousr]_\|github_pat_/`), never as a prefix, or `op://v/` plus a pasted token is never masked; `validate` and the result still get the real text. Pair it with `CliUi.run(screen, { clear: true })` to leave not even the mask in the scrollback. A `validate` message is drawn unmasked, so never echo the value in it. The cursor moves and deletes by grapheme |
-| `MultiSelect` | `ReadonlyArray<A>`, in section order | `{ message, sections: [{ title, items: [{ key, label, value, detail?, selected? }] }], height? }`; keys unique across sections; submitting with nothing selected resolves `[]`, not a cancel |
-| `Confirm` | `{ confirmed, toggles }` | `{ message, initial?, toggles?: [{ key, label, value }] }`; the answer starts at **no**; `toggles` is partial by key |
+| `MultiSelect` | `ReadonlyArray<A>`, in section order | `{ message, sections: [{ title, items: [{ key, label, value, detail?, selected? }], group?, id? }], height?: number \| "fill", footer?, onFooterDrawn?, aside? }`; keys unique across sections, or among the sections sharing an `id`; submitting with nothing selected resolves `[]`, not a cancel |
+| `Confirm` | `{ confirmed, toggles }` | `{ message, detail?, onDetailDrawn?, requireDetail?, initial?, toggles?: [{ key, label, value }] }`; the answer starts at **no**; `toggles` is partial by key |
 | `Toggle`, `Tabs` | — | components for your own screen; `Tabs` cycles with Tab and Shift-Tab and jumps with digits |
 | `Viewport` | — | a pure reducer over a window of rows that never draws more lines than fit |
 
@@ -202,7 +202,18 @@ Behaviour that surprises a first screen:
 
 ### `Confirm`: the default, the toggles, and a boolean flag
 
-`Confirm.screen` resolves a `ConfirmResult`: `{ confirmed: boolean, toggles }`. `y` and `n` set the answer, `←` and `→` flip it, `↑` and `↓` move to the toggle rows, space flips the highlighted toggle, enter submits. **Enter alone answers no**, unless `initial: true` says otherwise.
+`Confirm.screen` resolves a `ConfirmResult`: `{ confirmed: boolean, toggles }`. `detail` is the lines of what is being confirmed, drawn between the question and the answer row: put there what a one-line `message` would cut, never on stdout before the screen. They do not scroll; when the terminal is too short for all of them the last one shown is a `N more not shown` line, and the answer row, the toggles and the help stay on screen. `onDetailDrawn({ shown, more })` reports how many were drawn, as `MultiSelect`'s `onFooterDrawn` does, and `Confirm.detailFit(total, rows, toggles?)` is the rule. `y` and `n` set the answer, `←` and `→` flip it, `↑` and `↓` move to the toggle rows, space flips the highlighted toggle, enter submits. **Enter alone answers no**, unless `initial: true` says otherwise.
+
+**When the detail is what a person approves, pass `requireDetail: true`.** Without it a person can answer yes while lines are cut, and printing the cut lines after the answer is not showing them first. With it, a detail that does not fit scrolls instead of ending in a count: `u` and `d` (and page up and page down) move it a page, `↑` and `↓` a line when the confirm has no toggles, and the line under it reads `lines 1-5 of 30, d for more`. Until every line has been drawn the answer is no whatever `initial` says, the answer row reads `→  Yes  [No]  yes after line 30 is shown`, and `y`, `←` and `→` do nothing; no, enter and cancel always work, so enter then answers no. Once every line has been drawn, `initial` takes effect and yes can be chosen. Seen stays seen: scrolling back up, or a resize that cuts the detail again after it was drawn whole, does not take yes away. A detail that fits draws the same frame with or without the option, and `onDetailDrawn` then reports the window in view with its `first` line. A run that cannot prompt never mounts the screen, so the option changes nothing there.
+
+```ts
+import { CliUi, Confirm } from "@effected/cli-kit/ui"
+
+export const attest = (lines: ReadonlyArray<string>) =>
+  CliUi.prompt(Confirm.screen({ message: `Attest ${lines.length} concept(s)?`, detail: lines, requireDetail: true, initial: true }))
+```
+
+A caller that collected `onDetailDrawn`'s count to print the cut lines after a yes drops that code: a yes now means every line was on screen.
 
 ```ts
 import { CliUi, Confirm } from "@effected/cli-kit/ui"
@@ -239,7 +250,34 @@ const yes = Flag.Boolean("yes").pipe(
 
 `--yes` skips the prompt; omitted, an interactive run asks and a non-interactive run answers `otherwise`, which is the mapped type (`false`), not a `ConfirmResult`. Esc is still the one `Cancelled`. A mapped screen goes wherever a screen goes: `CliUi.run`, `CliUi.prompt`, `CliUi.fallback`, and around (or inside) a `CliUi.lazy` one.
 
-Every string a widget draws from data is sanitised and its line breaks folded to spaces before it is measured, so data cannot paint colour, plant a hyperlink, or add a row the layout did not count.
+Every string a widget draws from data is sanitised and its line breaks folded to spaces before it is measured, so data cannot paint colour, plant a hyperlink, or add a row the layout did not count. Sanitising is `Fmt.sanitize`: it removes escape sequences, control characters, bidi controls, zero-width characters and TAG characters, and keeps emoji sequences, joiners that spell a word and private-use glyphs. A widget row is never exempt: no prop keeps or reveals those characters (a document can, with `Doc.invisible`), and a right-to-left label needs none, since its letters, joiners and direction marks are drawn as given. That covers the rows a widget draws. A pane you draw yourself, such as `aside`, is yours: pass text you do not control (a file name from a checkout, another party's message, a diff a person approves) through `Fmt.sanitize` before you put it in a `Text`.
+
+### `MultiSelect`: groups, pinned lines and a pane
+
+- **`group` is a second level of heading.** Consecutive sections naming one `group` are drawn under it once, their titles indented, and when the list scrolls the group heading is drawn again with the section title. `a` still toggles one section.
+- **`id` scopes a section's item keys.** Keys are unique across every section with no `id`, and among the sections sharing one. Give each source of rows its own `id` when two sources may use one key, instead of joining the source into each key.
+- **A line that must stay on screen goes in `footer`, not in a section with no items.** `footer` lines are drawn muted between the list and the key help; the cursor never stops on one and the list never scrolls one away. They take at most a quarter of `useTerminalSize().rows`, rounded down and one line at least, which is one row fewer than the terminal's height (5 lines on a 24-row terminal), and a cut ends in a `N more not shown` line. A section with no items is only a header that scrolls with the list: it shows while the list is at its first item when it leads, or on its last when it ends it.
+- **Ask the view how many footer lines it drew, never restate its rule.** `onFooterDrawn: ({ shown, more }) => ...` is called once the first frame is drawn and again whenever a resize changes either number, so the last call describes the frame the screen closed on, a cancel included. Keep the last value in a variable outside the screen and read it after `CliUi.run` returns or fails, for example to print on stderr the `footer.slice(shown)` the screen cut. `MultiSelect.footerFit(total, rows)` is the same rule as a pure function of `useTerminalSize().rows`, for a test or a component of your own.
+- **`height: "fill"` gives the list every line the terminal has left**, with or without an `aside`. A number is a cap, 10 by default. Either way PageUp and PageDown move by the lines the list is drawn in, so never pass a large number to fill the terminal.
+- **`aside` draws a pane for the highlighted item, and the view owns the layout.** `aside: (item, { columns, rows }) => <Preview ... />` is called on every render with the highlighted item and the room it has. From 100 usable columns the pane is beside the list (the list keeps 45% of the width) and both are as tall as the list's room; on a narrower terminal it is under the list, which keeps at most half the room; when a narrow terminal leaves under four lines the pane is left out. The room is what `height` allows (10 lines by default), so pass `height: "fill"` to use the terminal. The pane is clipped to its size and its box keeps that height however little it draws, so the footer and the key help do not jump as the highlight moves; expect blank rows under a short pane. It is not called for an empty list, and is display-only: bind no keys in it, since every key is the list's. The item's `detail` line is drawn with or without a pane, directly under the list and above a pane that is under it, and text the pane draws from data is yours to sanitise.
+- **Draw a check mark of your own from `useGlyphs()`**: `glyphs.checked` and `glyphs.unchecked` are the marks `MultiSelect` and `Toggle` draw (`◉` and `◯`, or `[x]` and `[ ]` under ASCII glyphs).
+
+```ts
+import { CliUi, MultiSelect } from "@effected/cli-kit/ui"
+
+const pick = CliUi.prompt(
+  MultiSelect.screen({
+    message: "Verify which?",
+    sections: [
+      { group: "docs (verifying as ada)", id: "docs", title: "Decision", items: [{ key: "adr-1", label: "adr-1  draft", value: "docs:adr-1" }] },
+      { group: "docs (verifying as ada)", id: "docs", title: "Module", items: [{ key: "cli", label: "cli  stable", value: "docs:cli" }] },
+      { group: "notes (verifying as ada)", id: "notes", title: "Decision", items: [{ key: "adr-1", label: "adr-1  draft", value: "notes:adr-1" }] },
+    ],
+    footer: ["wiki: you are not an attester of this bundle"],
+  }),
+  { otherwise: [] },
+)
+```
 
 ## Writing a screen
 
@@ -316,7 +354,7 @@ const filePicker: Screen<string> = ({ resolve }) => {
 export default filePicker
 ```
 
-A row is `{ _tag: "Item", key }` (selectable, its `key` unique) or `{ _tag: "Header", label }` (drawn, never selected, and kept at the top of the window while its items scroll). `Tabs` reads Tab, Shift-Tab, the left and right arrows (up and down for a column) and digits, so give it `isFocused: false` while a `TextInput` beside it is being typed into.
+A row is `{ _tag: "Item", key }` (selectable, its `key` unique) or `{ _tag: "Header", label, depth? }` (drawn, never selected, and kept at the top of the window while its items scroll). `depth` nests headers: 0, the default, is outermost, and the header kept on top is drawn under each header of a smaller depth that encloses it. A header is a row, so it scrolls: one with no items under it shows only while the window is at the first item (when it leads the list) or on the last (when it ends it). Draw a line that must stay on screen outside the viewport and count it in `reserved`. `Tabs` reads Tab, Shift-Tab, the left and right arrows (up and down for a column) and digits, so give it `isFocused: false` while a `TextInput` beside it is being typed into.
 
 - **Keys are data.** `KeyTable.make(bindings)` is the one source for dispatch and for the help line (`KeyHelp`, merged with `KeyTable.root`'s Esc and Ctrl-C); the first binding for a key wins. `useKeys(table, dispatch, { isActive? })` is one Ink `useInput`. `UiKey` is the kit's key model: `Named` keys (`up`, `enter`, `escape`, `space`, `tab`, `shift+tab`, `pageup`, `ctrl+c`, …) or a `Char`. A binding with `hidden: true` stays bound but leaves the help line.
 - **Step from current state.** Ink hands every key of one stdin read to the handler **before React re-renders**, so a handler reading render-closure state processes a pasted or fast-typed burst against a stale value. Use a functional update, a reducer or a ref, and test it with `CliUiTest`'s `chunk`, which sends several keys in one read.

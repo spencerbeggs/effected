@@ -1,5 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Fiber, Layer, Metric, PlatformError, Sink, Stream } from "effect";
+import type { ScriptResult } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands";
+import { MetricSnapshot } from "@effected/testing";
+import { Effect, Fiber } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { ActionLogger } from "../src/index.js";
@@ -13,20 +16,7 @@ import { spawnOnce } from "../src/internal/spawn.js";
  * Every test provides a fresh `Metric.MetricRegistry`: the default registry is one process-wide map, so a value read
  * from it would carry every earlier test's updates. The spawners are fakes; nothing here starts a process.
  */
-const isolated = <A, E, R>(self: Effect.Effect<A, E, R>) =>
-	Effect.provideService(self, Metric.MetricRegistry, new Map());
-
-const series = (id: string) =>
-	Effect.map(Metric.snapshot, (all) =>
-		all.filter((entry) => entry.id === id).map((entry) => ({ attributes: entry.attributes, state: entry.state })),
-	);
-
-const histogram = (id: string) =>
-	Effect.map(Metric.snapshot, (all) => {
-		const entry = all.find((candidate) => candidate.id === id);
-		if (entry === undefined || entry.type !== "Histogram") return assert.fail(`no histogram ${id}`);
-		return entry.state;
-	});
+const { isolated, series, histogram } = MetricSnapshot;
 
 const spawns = (exitClass: string, count: number) => ({
 	attributes: { unit: "{process}", exit_class: exitClass },
@@ -35,46 +25,18 @@ const spawns = (exitClass: string, count: number) => ({
 
 const command = ChildProcess.make("tool", ["--flag", "secret"]);
 
-type Ending = "zero" | "nonzero" | "signal" | "hang";
+type Ending = "zero" | "nonzero" | "signal" | "hang" | "missing";
 
-/** A fake spawner whose one process ends as scripted. */
-const spawner = (ending: Ending) =>
-	Layer.succeed(
-		ChildProcessSpawner.ChildProcessSpawner,
-		ChildProcessSpawner.make(() =>
-			Effect.succeed(
-				ChildProcessSpawner.makeHandle({
-					pid: ChildProcessSpawner.ProcessId(1),
-					exitCode:
-						ending === "hang"
-							? Effect.never
-							: ending === "signal"
-								? Effect.fail(
-										PlatformError.systemError({ _tag: "Unknown", module: "ChildProcess", method: "exitCode" }),
-									)
-								: Effect.succeed(ChildProcessSpawner.ExitCode(ending === "zero" ? 0 : 3)),
-					exitStatus:
-						ending === "hang"
-							? Effect.never
-							: ending === "signal"
-								? Effect.succeed({ _tag: "Signaled" as const, signal: "SIGKILL" as const })
-								: Effect.succeed({
-										_tag: "Exited" as const,
-										code: ChildProcessSpawner.ExitCode(ending === "zero" ? 0 : 3),
-									}),
-					isRunning: Effect.succeed(false),
-					kill: () => Effect.void,
-					stdin: Sink.drain,
-					stdout: Stream.empty,
-					stderr: Stream.empty,
-					all: Stream.empty,
-					getInputFd: () => Sink.drain,
-					getOutputFd: () => Stream.empty,
-					unref: Effect.succeed(Effect.void),
-				}),
-			),
-		),
-	);
+const endings: Record<Ending, ScriptResult> = {
+	zero: {},
+	nonzero: { exit: 3 },
+	signal: { signal: "SIGKILL" },
+	hang: { hang: true },
+	missing: ScriptedSpawner.notFound("tool"),
+};
+
+/** A scripted spawner whose one spawn ends as named. */
+const spawner = (ending: Ending) => ScriptedSpawner.make(() => endings[ending]).layer;
 
 const once = (ending: Ending) =>
 	Effect.gen(function* () {
@@ -127,6 +89,16 @@ describe("spawnOnce spawn metrics", () => {
 			}),
 		),
 	);
+
+	it.effect("counts a spawn that produced no process as spawn_failed, and records no duration", () =>
+		isolated(
+			Effect.gen(function* () {
+				assert.strictEqual((yield* Effect.flip(once("missing")))._tag, "PlatformError");
+				assert.deepStrictEqual(yield* series("effected.github_actions.spawn.count"), [spawns("spawn_failed", 1)]);
+				assert.deepStrictEqual(yield* series("effected.github_actions.spawn.duration"), []);
+			}),
+		),
+	);
 });
 
 describe("ActionLogger.command spawn metrics", () => {
@@ -167,6 +139,16 @@ describe("ActionLogger.command spawn metrics", () => {
 				yield* TestClock.adjust("5 seconds");
 				yield* Fiber.join(fiber);
 				assert.deepStrictEqual(yield* series("effected.github_actions.spawn.count"), [spawns("cancelled", 1)]);
+			}),
+		),
+	);
+
+	it.effect("counts a spawn that produced no process as spawn_failed, and records no duration", () =>
+		isolated(
+			Effect.gen(function* () {
+				assert.strictEqual((yield* Effect.flip(logged("missing")))._tag, "PlatformError");
+				assert.deepStrictEqual(yield* series("effected.github_actions.spawn.count"), [spawns("spawn_failed", 1)]);
+				assert.deepStrictEqual(yield* series("effected.github_actions.spawn.duration"), []);
 			}),
 		),
 	);

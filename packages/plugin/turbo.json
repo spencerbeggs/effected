@@ -3,7 +3,7 @@
 	"extends": ["//"],
 	"tasks": {
 		"build": {
-			"dependsOn": ["^build", "types:check"]
+			"dependsOn": ["^build", "types:check:src"]
 		}
 	}
 }

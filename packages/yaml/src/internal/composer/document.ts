@@ -262,8 +262,7 @@ export function composeDocument(
 	// content node.
 	let afterMarkerComment: string | undefined;
 
-	// Whether this document has a `---` marker — used to determine if
-	// metadata (tag/anchor) applies to the root mapping or the first key.
+	// Whether this document has a `---` marker.
 	const hasDocStart = children.some((c) => c.type === "whitespace" && c.source === "---");
 
 	let i = 0;
@@ -288,6 +287,19 @@ export function composeDocument(
 			clearMeta(meta);
 		}
 		sawNewlineSinceMeta = false;
+	};
+	// The properties ahead of a block mapping's first key, split between the
+	// two nodes. A node's properties precede its content (YAML 1.2.2 6.9), and
+	// a block mapping's content starts on the line of its first key: a
+	// property a line break separates from the key is the MAPPING's, one on
+	// the key's line is the KEY's. A `---` marker is part of neither node, so
+	// it decides nothing (`---\n&x a: 1` anchors the key, as `&x a: 1` does).
+	const splitMapAndKeyMeta = (): { mapMeta: NodeMeta | undefined; keyMeta: NodeMeta | undefined } => {
+		commitMetaAcrossNewline();
+		return {
+			mapMeta: hasMeta(outerMeta) ? { ...outerMeta } : undefined,
+			keyMeta: hasMeta(meta) ? { ...meta } : undefined,
+		};
 	};
 
 	while (i < children.length) {
@@ -428,23 +440,7 @@ export function composeDocument(
 						});
 					}
 				}
-				// Resolve which meta attaches to the root map vs. the first key.
-				// - If outer meta exists (collected across a newline), it belongs to
-				//   the map. The current `meta` belongs to the key.
-				// - Otherwise, with `hasDocStart`, the current meta is map-level
-				//   (preserves prior behavior — no key-level metadata possible).
-				// - Otherwise, the current meta belongs to the key.
-				let mapMeta: NodeMeta | undefined;
-				let keyMeta: NodeMeta | undefined;
-				if (hasMeta(outerMeta)) {
-					mapMeta = { ...outerMeta };
-					keyMeta = hasMeta(meta) ? { ...meta } : undefined;
-				} else if (hasDocStart && hasMeta(meta)) {
-					mapMeta = { ...meta };
-					keyMeta = undefined;
-				} else {
-					keyMeta = hasMeta(meta) ? { ...meta } : undefined;
-				}
+				const { mapMeta, keyMeta } = splitMapAndKeyMeta();
 				const key = makeScalar(child, state, keyMeta);
 				clearMeta(meta);
 				clearMeta(outerMeta);
@@ -455,17 +451,7 @@ export function composeDocument(
 			}
 			// Check if followed by ":" (value-sep) — flat mapping without block-map wrapper
 			if (hasValueSepAfter(children, i + 1)) {
-				let mapMeta: NodeMeta | undefined;
-				let keyMeta: NodeMeta | undefined;
-				if (hasMeta(outerMeta)) {
-					mapMeta = { ...outerMeta };
-					keyMeta = hasMeta(meta) ? { ...meta } : undefined;
-				} else if (hasDocStart && hasMeta(meta)) {
-					mapMeta = { ...meta };
-					keyMeta = undefined;
-				} else {
-					keyMeta = hasMeta(meta) ? { ...meta } : undefined;
-				}
+				const { mapMeta, keyMeta } = splitMapAndKeyMeta();
 				const key = makeScalar(child, state, keyMeta);
 				clearMeta(meta);
 				clearMeta(outerMeta);
@@ -544,10 +530,17 @@ export function composeDocument(
 		}
 
 		if (child.type === "block-map") {
-			// Outer meta belongs to the map; remaining `meta` would belong to the
-			// first key inside, but block-map's own children carry that context.
+			// A mapping that opens on a bare `:` has an EMPTY first key, which
+			// takes the properties on its line (`&x : 1` anchors the key) and
+			// sits after the last of them. Every other opening (`? key`) carries
+			// its own key context, and all the properties are the mapping's.
+			const opensOnValueIndicator = child.children?.[0]?.type === "whitespace" && child.children[0].source === ":";
 			const combined = combineMeta();
-			contents = composeBlockMap(child, state, undefined, hasMeta(combined) ? combined : undefined);
+			const { mapMeta, keyMeta } = opensOnValueIndicator
+				? splitMapAndKeyMeta()
+				: { mapMeta: hasMeta(combined) ? combined : undefined, keyMeta: undefined };
+			const emptyKey = keyMeta !== undefined ? makeEmptyScalar(keyMeta, child.offset, state) : undefined;
+			contents = composeBlockMap(child, state, emptyKey, mapMeta);
 			clearMeta(meta);
 			clearMeta(outerMeta);
 			sawNewlineSinceMeta = false;
@@ -577,9 +570,8 @@ export function composeDocument(
 			const flowIsKey = !!nextAfterFlowMap0 && nextAfterFlowMap0.type === "block-map";
 			let flowMeta: NodeMeta | undefined;
 			let mapMeta: NodeMeta | undefined;
-			if (flowIsKey && hasMeta(outerMeta)) {
-				mapMeta = { ...outerMeta };
-				flowMeta = hasMeta(meta) ? { ...meta } : undefined;
+			if (flowIsKey) {
+				({ mapMeta, keyMeta: flowMeta } = splitMapAndKeyMeta());
 			} else {
 				const combined = combineMeta();
 				flowMeta = hasMeta(combined) ? combined : undefined;
@@ -606,9 +598,8 @@ export function composeDocument(
 			const flowIsKey = !!nextAfterFlowSeq0 && nextAfterFlowSeq0.type === "block-map";
 			let flowMeta: NodeMeta | undefined;
 			let mapMeta: NodeMeta | undefined;
-			if (flowIsKey && hasMeta(outerMeta)) {
-				mapMeta = { ...outerMeta };
-				flowMeta = hasMeta(meta) ? { ...meta } : undefined;
+			if (flowIsKey) {
+				({ mapMeta, keyMeta: flowMeta } = splitMapAndKeyMeta());
 			} else {
 				const combined = combineMeta();
 				flowMeta = hasMeta(combined) ? combined : undefined;

@@ -95,6 +95,11 @@ const sync = Effect.fn("User.sync")(function* (id: string) {
 //                    giant payloads, secrets, or noisy transient data
 ```
 
+**The tracer has two spellings.** `References.Tracer` and
+`References.DisablePropagation` are the `Tracer` module's own values exported a
+second time, so a scan for tracer use greps both `Tracer.` and `References.`
+([fiber-local-state.md](idioms/fiber-local-state.md) lists the aliases).
+
 ## Structured logging
 
 `Effect.log`, `logTrace`, `logDebug`, `logInfo`, `logWarning`, `logError`,
@@ -206,7 +211,8 @@ the SDK itself.
   written.
 - **Core's `HttpClient` sends `b3` and `traceparent` on every request**: turn
   `HttpClient.TracerPropagationEnabled` off for a client that talks to a third
-  party.
+  party. `HttpClient.TracerDisabledWhen` drops the client span for the requests
+  a predicate matches, and `HttpClient.SpanNameGenerator` names it.
 - **Never flush or shut down an exporter from business code.** The layers own
   batching and shutdown. A carrier's crash hook is not business code: an MCP
   server's guard flushes before it exits, as

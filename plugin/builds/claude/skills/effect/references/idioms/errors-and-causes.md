@@ -105,6 +105,36 @@ expect its own error class among the `Die` reasons. Filter it out by class when
 "the other defects" is what you mean, and look for it in `Die` reasons too when
 asking "was this cancelled".
 
+## A dying finalizer under `Effect.provide` turns a success into a defect
+
+`Effect.provide(effect, layer)` builds the layer in a scope of its own and
+closes that scope when `effect` finishes. The close is part of the provided
+effect, so a layer finalizer that dies replaces the result:
+
+```ts
+const Flushing = Layer.effectDiscard(
+  Effect.addFinalizer(() => Effect.die(new Error("flush failed"))),
+)
+
+Effect.provide(Effect.succeed(1), Flushing)
+// Exit: Failure, one Die(Error: flush failed). The 1 is gone.
+```
+
+A typed failure under the same layer is demoted to a `Die` as well, by the rule
+above. A finalizer cannot fail in the typed channel, so dying is the only way
+it can do this. It matters most for a layer you did not write and provide
+around a whole program, such as an exporter that flushes on close: one failed
+flush turns a successful run into a crash. Three shapes keep the result:
+
+- **Guard the finalizer** where you own it: end it with
+  `Effect.catchCause(() => Effect.void)`, or log the cause there. Under
+  `Effect.provide` the program then succeeds with its own value.
+- **Own the scope** where you do not: `Layer.buildWithScope(layer, scope)`,
+  run the program with the built context, then read the exit of
+  `Scope.close(scope, exit)` apart from the program's exit.
+- **`ManagedRuntime` already separates them.** `runtime.runPromise(effect)`
+  succeeds and the runtime's `disposeEffect` carries the finalizer's defect.
+
 ## Probing `catchCause` — the obvious experiment lies
 
 `Effect.catchCause`'s handler **does not run** when a fiber suspended in

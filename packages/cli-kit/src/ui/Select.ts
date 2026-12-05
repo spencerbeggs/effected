@@ -248,7 +248,7 @@ export class Select {
 		const { ink, react } = inkModules();
 		const glyphs = useGlyphs();
 		const theme = useTheme();
-		const { columns } = useTerminalSize();
+		const { columns, rows: terminalRows } = useTerminalSize();
 		const cancel = useScreenCancel();
 		const [state, setState] = react.useState(() =>
 			init(props.choices, {
@@ -264,9 +264,16 @@ export class Select {
 			const choice = state.choices[state.viewport.cursor];
 			if (submitted && choice !== undefined) onSubmit(choice.value);
 		}, [submitted]);
+		// The most lines the list may take, from the option alone: the state's own height is the page, below.
+		const cap = Viewport.init(0, props.height ?? 10).height;
+		// The lines the list is drawn in, read by the key handler when a key arrives: a page is what is on screen,
+		// not the height asked for, which a short terminal does not have.
+		const drawn = react.useRef(cap);
+		drawn.current = Viewport.window(cap, terminalRows, RESERVED);
 		useKeys(KEYS, (action) => {
 			if (action === "cancel") cancel("escape");
-			else setState((current) => step(current, action));
+			else
+				setState((current) => step({ ...current, viewport: Viewport.resize(current.viewport, drawn.current) }, action));
 		});
 		const rows: ReadonlyArray<ViewportRow> = props.choices.map((_, index) => ({ _tag: "Item", key: String(index) }));
 		const blank = " ".repeat(Fmt.width(glyphs.arrow));
@@ -291,7 +298,12 @@ export class Select {
 				{ token: "emphasis" },
 				Fmt.truncate(lineText(props.message), columns, { ellipsis: glyphs.ellipsis }),
 			),
-			react.createElement(Viewport.View, { rows, state: state.viewport, renderRow, reserved: RESERVED }),
+			react.createElement(Viewport.View, {
+				rows,
+				state: { ...state.viewport, height: cap },
+				renderRow,
+				reserved: RESERVED,
+			}),
 			detail === undefined
 				? null
 				: react.createElement(

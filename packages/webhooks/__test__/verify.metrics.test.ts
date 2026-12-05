@@ -1,5 +1,6 @@
 import { assert, layer } from "@effect/vitest";
-import { Effect, Metric } from "effect";
+import { MetricSnapshot } from "@effected/testing";
+import { Effect } from "effect";
 import { GitHub } from "../src/GitHub.js";
 import { StandardWebhooks } from "../src/StandardWebhooks.js";
 import { Stripe } from "../src/Stripe.js";
@@ -13,16 +14,12 @@ import { MacLive, bytes, hmac, request } from "./helpers.js";
  * Every test provides a fresh `Metric.MetricRegistry`: the default registry is one process-wide map, so a value read
  * from it would carry every earlier test's updates.
  */
-const isolated = <A, E, R>(self: Effect.Effect<A, E, R>) =>
-	Effect.provideService(self, Metric.MetricRegistry, new Map());
+const { isolated } = MetricSnapshot;
 
 const ID = "effected.webhooks.verify.outcomes";
 
-const outcomes = Effect.map(Metric.snapshot, (all) =>
-	all
-		.filter((entry) => entry.id === ID)
-		.map((entry) => ({ attributes: entry.attributes, state: entry.state }))
-		.sort((a, b) => String(a.attributes?.outcome).localeCompare(String(b.attributes?.outcome))),
+const outcomes = Effect.map(MetricSnapshot.series(ID), (all) =>
+	[...all].sort((a, b) => String(a.attributes?.outcome).localeCompare(String(b.attributes?.outcome))),
 );
 
 const counted = (outcome: string, count: number) => ({

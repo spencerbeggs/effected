@@ -10,26 +10,32 @@ import { Result, Schema } from "effect";
 import type { YamlRule } from "../src/index.js";
 import { YamlEdit, YamlLint, YamlLintConfig, YamlLintDiagnostic, YamlParseError } from "../src/index.js";
 
-/** A rule flagging every scalar token `TODO` with a fix rewriting it to `DONE`. */
-const todoRule: YamlRule = {
-	id: "no-todo",
+/** A rule flagging every scalar token `TODO` with a fix rewriting it to `content`. */
+const rewriteTodo = (id: string, content: string): YamlRule => ({
+	id,
 	check: (ctx) =>
 		ctx.tokens
 			.filter((t) => t.kind === "scalar" && t.text === "TODO")
 			.map(
 				(t) =>
 					new YamlLintDiagnostic({
-						rule: "no-todo",
+						rule: id,
 						severity: "error",
 						message: "TODO is not allowed",
 						offset: t.offset,
 						length: t.length,
 						line: t.line,
 						character: t.character,
-						fix: YamlEdit.make({ offset: t.offset, length: t.length, content: "DONE" }),
+						fix: YamlEdit.make({ offset: t.offset, length: t.length, content }),
 					}),
 			),
-};
+});
+
+/** Its fix rewrites `TODO` to `DONE`: a change of value, which `fix` withholds. */
+const todoRule = rewriteTodo("no-todo", "DONE");
+
+/** Its fix quotes `TODO`: a change of style, which `fix` applies. */
+const quoteRule = rewriteTodo("quote-todo", '"TODO"');
 
 describe("YamlLintConfig", () => {
 	it("accepts bare severities, off, and opaque options for custom rules", () => {
@@ -186,54 +192,40 @@ describe("YamlLint.run", () => {
 
 describe("YamlLint.fix", () => {
 	const config = YamlLintConfig.make({ rules: { "no-todo": "error" } });
+	const quoteConfig = YamlLintConfig.make({ rules: { "quote-todo": "error" } });
 
 	it("applies surgical fixes through YamlEdit.applyAll", () => {
-		const result = YamlLint.fix("a: TODO\nb: TODO\n", [todoRule], config);
+		const result = YamlLint.fix("a: TODO\nb: TODO\n", [quoteRule], quoteConfig);
 		assert.isTrue(Result.isSuccess(result));
 		if (Result.isSuccess(result)) {
-			assert.strictEqual(result.success, "a: DONE\nb: DONE\n");
+			assert.strictEqual(result.success, 'a: "TODO"\nb: "TODO"\n');
 		}
 	});
 
 	it("preserves comments — the fix is surgical, never a reformat", () => {
-		const result = YamlLint.fix("# header\na: TODO # trailing\n", [todoRule], config);
+		const result = YamlLint.fix("# header\na: TODO # trailing\n", [quoteRule], quoteConfig);
 		assert.isTrue(Result.isSuccess(result));
 		if (Result.isSuccess(result)) {
-			assert.strictEqual(result.success, "# header\na: DONE # trailing\n");
+			assert.strictEqual(result.success, '# header\na: "TODO" # trailing\n');
 		}
+	});
+
+	it("withholds a custom rule's fix that changes the value, and keeps reporting it", () => {
+		const text = "a: TODO\nb: TODO\n";
+		const result = YamlLint.fix(text, [todoRule], config);
+		assert.deepStrictEqual(result, Result.succeed(text));
+		assert.strictEqual(YamlLint.run(text, [todoRule], config).length, 2);
 	});
 
 	it("drops the later of two overlapping fixes (earlier wins)", () => {
 		// Two rules flag the same span: the first fix is applied, the second
 		// dropped rather than throwing applyAll's overlap defect.
-		const rival: YamlRule = {
-			id: "rival",
-			check: (ctx) =>
-				ctx.tokens
-					.filter((t) => t.kind === "scalar" && t.text === "TODO")
-					.map(
-						(t) =>
-							new YamlLintDiagnostic({
-								rule: "rival",
-								severity: "error",
-								message: "rival fix",
-								offset: t.offset,
-								length: t.length,
-								line: t.line,
-								character: t.character,
-								fix: YamlEdit.make({ offset: t.offset, length: t.length, content: "RIVAL" }),
-							}),
-					),
-		};
 		const result = YamlLint.fix(
 			"a: TODO\n",
-			[todoRule, rival],
-			YamlLintConfig.make({ rules: { "no-todo": "error", rival: "error" } }),
+			[quoteRule, rewriteTodo("rival", "'TODO'")],
+			YamlLintConfig.make({ rules: { "quote-todo": "error", rival: "error" } }),
 		);
-		assert.isTrue(Result.isSuccess(result));
-		if (Result.isSuccess(result)) {
-			assert.match(result.success, /^a: (DONE|RIVAL)\n$/);
-		}
+		assert.deepStrictEqual(result, Result.succeed('a: "TODO"\n'));
 	});
 
 	it("drops the later of two zero-length fixes at the same offset (deterministic)", () => {

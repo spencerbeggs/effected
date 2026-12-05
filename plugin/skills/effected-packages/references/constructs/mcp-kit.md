@@ -21,6 +21,9 @@
 | `McpProbeResult` | Interface | What `McpProbe.initialize` observed. | from `@effected/mcp-kit/testing` |
 | `McpProcess` | Class | A spawned MCP server bin a test writes to while it runs. | from `@effected/mcp-kit/testing` — drive a spawned mcp bin, read json-rpc lines, wait for a stderr report with a timeout, never hang on exit |
 | `McpProcessStderrUntilOptions` | Interface | Options for `McpProcess.stderrUntil`. | from `@effected/mcp-kit/testing` |
+| `McpResourceEntry` | Interface | One resource of a `McpResourceSet`: what `resources/list` shows for it, and how a read gets its content. | |
+| `McpResourceSet` | Class | A set of MCP resources that changes while the server runs: hand it the resources that should exist now, and it brings the server in line with them. | reconcile mcp resources that change at runtime, add retitle remove a resource, hide a deleted resource, send list changed once |
+| `McpResourceSetChange` | Interface | What one `McpResourceSet.reconcile` did, as the URIs in each class, each in the order the caller gave them (`removed` in the order they were first listed). | |
 | `McpStdio` | Class | Serve an MCP server over stdio without ever writing a log line or a failure report onto stdout, which is the JSON-RPC wire. | serve mcp over stdio, keep stdout the json-rpc wire, exit 0 on stdin close |
 | `McpStdioOptions` | Interface | Options for `McpStdio.layer`. | |
 | `McpStdioRegistrationServices` | TypeAlias | The services a registration layer needs that `McpStdio.layer` does not supply: everything but `McpServer` and `Stdio` (which the layer requires itself), with each request-level marker but `McpServer.McpRequest<"Requires", Scope>`, which the transport discharges. | |

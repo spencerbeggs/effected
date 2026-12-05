@@ -37,5 +37,5 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 
 | Name | Kind | Unit | Description | File |
 | --- | --- | --- | --- | --- |
-| `effected.commands.spawn.count` | counter | `{process}` | Child processes that ended, by exit class | `packages/commands/src/internal/metrics.ts` |
+| `effected.commands.spawn.count` | counter | `{process}` | Child process spawns, by exit class | `packages/commands/src/internal/metrics.ts` |
 | `effected.commands.spawn.duration` | histogram | `s` | Duration of one child process, from spawn to its end | `packages/commands/src/internal/metrics.ts` |

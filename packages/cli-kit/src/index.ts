@@ -74,6 +74,7 @@ export {
 } from "./CliLog.js";
 export { CliLogger, type CliLoggerOptions } from "./CliLogger.js";
 export { CliMessage, type CliMessageOptions } from "./CliMessage.js";
+export { CliPath, type CliPathOptions, type CliPathRelativeOptions, type CliPathShownOptions } from "./CliPath.js";
 export {
 	CliPrompt,
 	type CliPromptFallbackOptions,
@@ -123,9 +124,13 @@ export {
 export {
 	type DurationWordsOptions,
 	type DurationWordsUnit,
+	type EscapePolicy,
 	Fmt,
+	type InvisiblePolicy,
 	type PadOptions,
 	type PercentOptions,
+	type SanitizeOptions,
+	type SpacePolicy,
 	type SuggestOptions,
 	type TruncateOptions,
 } from "./Fmt.js";

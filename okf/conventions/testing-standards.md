@@ -17,6 +17,8 @@ sources:
     resource: ../../CLAUDE.md
   - id: vitest-setup
     resource: ../../vitest.setup.ts
+  - id: test-builds
+    resource: ../../lib/scripts/test-builds.ts
   - id: no-process-env-mutation-test
     resource: ../../__test__/no-process-env-mutation.test.ts
   - id: vitest-config
@@ -29,10 +31,10 @@ sources:
     resource: ../../packages/npm/__test__/RegistryKind.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T00:11:59Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: 92d566de89b7b124
+    body: 484777258313c6d8
 ---
 
 # Testing standards
@@ -263,6 +265,31 @@ concurrent runs. Two consequences for diagnosis:
   its build, and the `run_tests` MCP tool, which cannot pass
   `EFFECTED_TEST_NO_BUILD`, needs no workaround. A watch run, or a run whose
   paths are unknown, builds the whole list.
+- **Outside CI the setup's build runs no typecheck.** `pnpm build` runs
+  each build behind `types:check:src`, the typecheck of the package's sources,
+  and that typecheck chains over `^types:check:src` through every workspace
+  dependency, devDependencies included.
+  `@effected/kit` tests against `@effected/workspaces`, which depends on
+  `@effected/git`, so building kit for a run of kit's tests typechecked twenty
+  packages, git's sources among them, and a type error mid-edit in git's
+  sources failed kit's run (#1538). A type error in a test file reaches no
+  build either way: `types:check:src` reads no `__test__` file. The setup
+  asks turbo for the build's plan
+  and runs every task in it but the `types:check:src` ones, by task id under
+  `--only`: for kit that is `@effected/kit#build` alone. Tasks a build really
+  depends on stay, in order: the plugin's dependencies' builds, the bundler's
+  `schema:build`. A test run is therefore not a typecheck; `pnpm typecheck`,
+  `pnpm build` and the pre-commit hook are. Under `CI` the chain is kept, so
+  the setup's builds are cache hits on the ones `ci:test` just made. The two
+  forms hash differently, so a local test run and a `pnpm build` of the same
+  source each build once.[^test-builds]
+- **A failed pre-test build says so.** The run prints a report that names the
+  build, the task that failed as `package#task` with its directory and exit
+  code, the turbo command, at most the last 40 lines of what the task printed
+  and the escape below. The agent console prints `Tests: 0/0 passed` after it,
+  because no test was collected; that line beside the report is the failed
+  build, not an empty selection. The report is also the thrown error's
+  message, which is what the `run_tests` MCP tool returns.[^test-builds]
 - **`EFFECTED_TEST_NO_BUILD=1` is for measuring the build list.** If a selected
   run's build still fails on a package your tests do not read, build the
   package they do read with `pnpm build --filter <pkg>`, run with
@@ -298,6 +325,11 @@ property that was never in doubt.
 [^vitest-setup]: `vitest.setup.ts` — pins
     `VITEST_AGENT_RUNSCRIPT_BUILT_RECENTLY_MS` to 1 ms before
     `AgentPlugin.runScript`, with the reproduction recorded in the comment.
+[^test-builds]: `lib/scripts/test-builds.ts` — `buildTasksOf` and
+    `buildOnlyCommand` (the plan without its `types:check:src` tasks),
+    `preBuildFailure` and `REPORT_BOUNDS` (the report), and the `--pre-test`
+    mode `vitest.setup.ts` runs the build through;
+    `__test__/test-builds.test.ts` pins each.
 [^no-process-env-mutation-test]: `__test__/no-process-env-mutation.test.ts`
     — the token-level scan for assignments and mutating calls on `process.env`.
 [^vitest-config]: `vitest.config.ts` — `SLOW_TESTS` and the check that

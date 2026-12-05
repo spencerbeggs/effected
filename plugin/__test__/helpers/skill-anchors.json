@@ -2337,6 +2337,78 @@
 				"82": "skipIf:",
 				"83": "runIf:"
 			}
+		},
+		{
+			"file": "effect/references/idioms/fiber-local-state.md",
+			"anchor": "References.ts:22",
+			"source": "effect:References.ts",
+			"symbols": {
+				"22": "import { CurrentTraceLevel, DisablePropagation, MinimumTraceLevel, type SpanLink, Tracer } from \"./Tracer.ts\""
+			}
+		},
+		{
+			"file": "effect/references/observability/otlp-export.md",
+			"anchor": "http/HttpClient.ts:2299",
+			"source": "effect:http/HttpClient.ts",
+			"symbols": {
+				"2299": "export const TracerDisabledWhen = Context.Reference<"
+			}
+		},
+		{
+			"file": "effect/references/observability/otlp-export.md",
+			"anchor": "`:2342`",
+			"source": "effect:http/HttpClient.ts",
+			"symbols": {
+				"2342": "export const TracerPropagationEnabled = Context.Reference<boolean>"
+			}
+		},
+		{
+			"file": "effect/references/observability/otlp-export.md",
+			"anchor": "`:2361`",
+			"source": "effect:http/HttpClient.ts",
+			"symbols": {
+				"2361": "export const SpanNameGenerator = Context.Reference<"
+			}
+		},
+		{
+			"file": "effect/references/services-layers/edge-cases.md",
+			"anchor": "Layer.ts:56",
+			"source": "effect:Layer.ts",
+			"symbols": {
+				"56": "export interface Layer<in ROut, out E = never, out RIn = never>"
+			}
+		},
+		{
+			"file": "effect-testing/references/metrics.md",
+			"anchor": "Metric.ts:1666",
+			"source": "effect:Metric.ts",
+			"symbols": {
+				"1666": "export const MetricRegistry: Context.Reference<MetricRegistry>"
+			}
+		},
+		{
+			"file": "effect-testing/references/metrics.md",
+			"anchor": "Metric.ts:1443",
+			"source": "effect:Metric.ts",
+			"symbols": {
+				"1443": "export interface SnapshotProto<T extends Type, State>"
+			}
+		},
+		{
+			"file": "effect-testing/references/metrics.md",
+			"anchor": "Metric.ts:1146",
+			"source": "effect:Metric.ts",
+			"symbols": {
+				"1146": "export type AttributeSet = Readonly<Record<string, string>>"
+			}
+		},
+		{
+			"file": "effect-testing/references/metrics.md",
+			"anchor": "observability/OtlpMetrics.ts:153",
+			"source": "effect:observability/OtlpMetrics.ts",
+			"symbols": {
+				"153": "const unit = toUcumUnit(state.attributes?.unit ?? state.attributes?.time_unit)"
+			}
 		}
 	],
 	"ignore": [

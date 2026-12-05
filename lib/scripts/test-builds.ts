@@ -16,9 +16,24 @@
  * A run builds only for the projects it selects: `vitest.setup.ts` passes the selected test files, so a type error
  * mid-edit in one listed package no longer fails the build, and so the run, for a package with no edge to it. Run as
  * a script, for CI, it builds a tier's whole list through turbo: `tsx lib/scripts/test-builds.ts fast`.
+ *
+ * Outside CI the pre-test build leaves out the `types:check:src` tasks turbo chains in front of each build (#1538).
+ * That chain follows `^types:check:src` through every workspace dependency, devDependencies included:
+ * `@effected/kit` tests against `@effected/workspaces`, which depends on `@effected/git`, so a run of kit's tests
+ * typechecked git's sources, and those of twenty packages in all, to build one. The gate reads no test file, so a
+ * sibling's broken test no longer reaches it, but a sibling's source mid-edit still does. A test reads the built
+ * output, and the build reads no sibling's typecheck. Every other task in the build's graph still runs, in order: the plugin's build
+ * depends on its dependencies' builds and the bundler's on its `schema:build`. CI keeps the chain, so the setup's
+ * builds there are cache hits on the ones the script made a moment earlier.
+ *
+ * The same script is what `vitest.setup.ts` runs the build through: `--pre-test <report file> <mode> <command...>`
+ * runs the command with its output captured and, when it fails, writes `preBuildFailure`'s bounded report to the
+ * file for the setup to throw.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Tier } from "./test-tiers.js";
@@ -90,14 +105,55 @@ export const buildFilters = (tier: Tier | undefined, selection?: Selection): Rea
 	return closure ? [`--filter=${PACKED_INSTALL_CLOSURE}`, ...own] : own;
 };
 
+/** How turbo reports a build: the output of a failed task alone, with no prefix on its lines. */
+const LOG_FLAGS = ["--output-logs=errors-only", "--log-prefix=none"] as const;
+
 /** The whole build command for `tier` and `selection`, as arguments to `pnpm exec`. */
 export const buildCommand = (tier: Tier | undefined, selection?: Selection): ReadonlyArray<string> => [
 	"turbo",
 	"run",
 	"build",
 	...buildFilters(tier, selection),
-	"--output-logs=errors-only",
-	"--log-prefix=none",
+	...LOG_FLAGS,
+];
+
+/**
+ * The task a build runs behind as a gate: the typecheck of what the package ships, which the build reads nothing
+ * from. It is the task `turbo.json`'s `build` names in `dependsOn`; the full `types:check`, which adds the tests,
+ * is in no build's graph.
+ */
+export const GATE_TASK = "types:check:src";
+
+/**
+ * The tasks of a build command's graph that are not the typecheck gate, as `package#task` ids, from the command's
+ * `--dry=json` plan.
+ *
+ * @remarks
+ * Read from turbo's own plan, never from a list kept here, so a task a build comes to depend on is in the run the
+ * day `turbo.json` names it. Throws when `plan` is not a turbo plan.
+ */
+export const buildTasksOf = (plan: unknown): ReadonlyArray<string> => {
+	const tasks = (plan as { readonly tasks?: unknown } | null)?.tasks;
+	if (!Array.isArray(tasks)) throw new Error("not a turbo dry-run plan: it has no tasks");
+	return tasks
+		.filter((each: { readonly task?: unknown }) => each.task !== GATE_TASK)
+		.map((each: { readonly taskId?: unknown }) => {
+			if (typeof each.taskId !== "string") throw new Error("not a turbo dry-run plan: a task has no taskId");
+			return each.taskId;
+		})
+		.sort();
+};
+
+/**
+ * The command that runs `taskIds` and nothing they do not name, as arguments to `pnpm exec`. Under `--only` turbo
+ * keeps the order between two tasks that are both named and drops every task that is not.
+ */
+export const buildOnlyCommand = (taskIds: ReadonlyArray<string>): ReadonlyArray<string> => [
+	"turbo",
+	"run",
+	...taskIds,
+	"--only",
+	...LOG_FLAGS,
 ];
 
 /** Reads the `name` of the package in `dir`, or `undefined` when it has no readable manifest. */
@@ -131,11 +187,227 @@ export const selectionOf = (
 	return { projects: [...projects].sort(), packedInstall: selectsPackedInstall };
 };
 
+/** A turbo task that failed: `package#task`, with the directory it ran in and its exit code when turbo said. */
+export interface FailedTask {
+	readonly package: string;
+	readonly task: string;
+	readonly dir?: string;
+	readonly exit?: number;
+}
+
+/** One finished run of a pre-test build command. */
+export interface BuildRun {
+	/** The command, as arguments to `pnpm exec`. */
+	readonly command: ReadonlyArray<string>;
+	/** The exit code, or `null` when the command never exited: it could not start, or a signal ended it. */
+	readonly status: number | null;
+	readonly stdout: string;
+	readonly stderr: string;
+	/** The repo root, to print a task's directory relative to it. */
+	readonly root?: string;
+}
+
+/** The bounds of a failure report: the tasks it names, the diagnostic lines it keeps, and the width of each. */
+export const REPORT_BOUNDS = { tasks: 4, lines: 40, columns: 240 } as const;
+
+/** The variable that turns the pre-test build off, and its only sanctioned use outside a measurement. */
+const ESCAPE: ReadonlyArray<string> = [
+	"When the task that failed is in a package your tests do not read, build the packages they do read",
+	"(`pnpm build --filter <pkg>`), rerun with EFFECTED_TEST_NO_BUILD=1, and say in your report that you did",
+	"(okf/conventions/testing-standards.md). Otherwise fix the task: the tests would read a build that is not there.",
+];
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the escape character is what an ANSI sequence starts with.
+const ANSI = /\u001B\[[0-9;]*[A-Za-z]/g;
+
+/** `text` as lines, with colour codes and trailing whitespace removed. */
+const linesOf = (text: string): ReadonlyArray<string> =>
+	text
+		.replace(ANSI, "")
+		.split(/\r?\n/)
+		.map((line) => line.trimEnd());
+
+/** `line`, cut to `columns` with an ellipsis when it is longer. */
+const clip = (line: string, columns: number): string =>
+	line.length > columns ? `${line.slice(0, columns - 1)}\u2026` : line;
+
+/** turbo's line for a task whose command failed: `pkg#task:  ERROR  command (dir) <command> exited (code)`. */
+const TASK_ERROR = /^(\S+)#(\S+):\s+ERROR\s+command \((.*?)\) .*exited \((\d+)\)$/;
+
+/** A `pkg#task` entry of the `Failed:` block of turbo's run summary. */
+const SUMMARY_FAILED = /^\s*(?:Failed:)?\s+(\S+)#(\S+)$/;
+
+/**
+ * The tasks a failed turbo run names as failed: from the error line turbo writes for each on stderr, or, when it
+ * wrote none, from the `Failed:` block of its summary. Empty when turbo failed before it ran a task.
+ */
+export const failedTasks = (stdout: string, stderr: string): ReadonlyArray<FailedTask> => {
+	const tasks = new Map<string, FailedTask>();
+	for (const line of linesOf(stderr)) {
+		const match = TASK_ERROR.exec(line.trimStart());
+		if (match === null) continue;
+		const [, name, task, dir, exit] = match as unknown as [string, string, string, string, string];
+		tasks.set(`${name}#${task}`, { package: name, task, dir, exit: Number(exit) });
+	}
+	if (tasks.size > 0) return [...tasks.values()];
+	const lines = linesOf(stdout);
+	const start = lines.findIndex((line) => /^\s*Failed:\s/.test(line));
+	if (start === -1) return [];
+	for (const line of lines.slice(start)) {
+		const match = SUMMARY_FAILED.exec(line);
+		if (match === null) break;
+		const [, name, task] = match as unknown as [string, string, string];
+		tasks.set(`${name}#${task}`, { package: name, task });
+	}
+	return [...tasks.values()];
+};
+
+/**
+ * What the failed tasks printed: turbo's stdout between its header and its run summary, which under
+ * `--output-logs=errors-only` is the output of the failed tasks alone. Falls back to stderr when that is empty,
+ * which is the case when turbo itself failed.
+ */
+const diagnosticsOf = (stdout: string, stderr: string): ReadonlyArray<string> => {
+	const lines = linesOf(stdout);
+	const summary = lines.findLastIndex((line) => /^\s*Tasks:\s+\d+ successful/.test(line));
+	const header = lines.findLastIndex((line) => /^\s*\u2022 /.test(line));
+	const body = lines
+		.slice(header + 1, summary === -1 ? lines.length : summary)
+		.filter((line) => line !== "" && !/^cache (?:miss|hit)/.test(line));
+	return body.length > 0 ? body : linesOf(stderr).filter((line) => line !== "");
+};
+
+/**
+ * The report of a failed pre-test build: that it is the build and not a test, which task of which package failed,
+ * the command, the tail of the failed tasks' output, and the supported way to run without the build.
+ *
+ * @remarks
+ * Bounded by `REPORT_BOUNDS` whatever the build printed, so a typecheck with a thousand errors costs a reader the
+ * same forty lines.
+ */
+export const preBuildFailure = (run: BuildRun): string => {
+	const failed = failedTasks(run.stdout, run.stderr);
+	const describe = (task: FailedTask): string => {
+		const inside = task.dir === undefined || run.root === undefined ? undefined : relative(run.root, task.dir);
+		const dir = inside === undefined || inside.startsWith("..") ? task.dir : inside.split(sep).join("/");
+		const detail = [...(dir ? [dir] : []), ...(task.exit === undefined ? [] : [`exit ${task.exit}`])];
+		return `${task.package}#${task.task}${detail.length > 0 ? ` (${detail.join(", ")})` : ""}`;
+	};
+	const named = failed.slice(0, REPORT_BOUNDS.tasks).map((task) => `  Failed task: ${describe(task)}`);
+	const unnamed = failed.length - named.length;
+	const diagnostics = diagnosticsOf(run.stdout, run.stderr);
+	const tail = diagnostics.slice(-REPORT_BOUNDS.lines).map((line) => clip(line, REPORT_BOUNDS.columns));
+	return [
+		"The pre-test build failed, so no test ran: a `Tests: 0/0 passed` line beside this report is this failure, not",
+		"an empty selection. It is the build vitest.setup.ts runs before the tests, for the packages whose tests read",
+		"built output, and it is not a test failure.",
+		"",
+		...(failed.length === 0
+			? [`  Failed task: none named; the command ${run.status === null ? "never exited" : `exited ${run.status}`}`]
+			: named),
+		...(unnamed > 0 ? [`  and ${unnamed} more`] : []),
+		`  Command: ${clip(`pnpm exec ${run.command.join(" ")}`, 2 * REPORT_BOUNDS.columns)}`,
+		"",
+		...(tail.length === 0
+			? ["The command printed nothing."]
+			: [
+					tail.length === diagnostics.length
+						? "Its output:"
+						: `The last ${tail.length} of the ${diagnostics.length} lines of its output:`,
+					...tail.map((line) => `  ${line}`),
+				]),
+		"",
+		...ESCAPE,
+	].join("\n");
+};
+
+/** How the pre-test build runs: behind the typecheck gate, as `pnpm build` does, or the gate's tasks left out. */
+export type PreTestMode = "gated" | "ungated";
+
+/**
+ * Where the report of a failed pre-test run of `command` in `root` is written: one file per command and mode, in the
+ * temporary directory.
+ *
+ * @remarks
+ * Named for the command and nothing else, because `AgentPlugin.runScript` keys its lock on the command line: a path
+ * that differed between two concurrent runs would give each its own lock and let their builds race.
+ */
+export const reportFileOf = (root: string, mode: PreTestMode, command: ReadonlyArray<string>): string => {
+	const key = createHash("sha256")
+		.update([root, mode, ...command].join("\n"))
+		.digest("hex")
+		.slice(0, 16);
+	return join(tmpdir(), `effected-pre-test-build-${key}.txt`);
+};
+
+/** The arguments, to `pnpm exec`, that run `command` through this script's `--pre-test` mode. */
+export const preTestCommand = (
+	root: string,
+	mode: PreTestMode,
+	command: ReadonlyArray<string>,
+): ReadonlyArray<string> => [
+	"tsx",
+	join(root, "lib", "scripts", "test-builds.ts"),
+	"--pre-test",
+	reportFileOf(root, mode, command),
+	mode,
+	...command,
+];
+
+/** Runs `command` under `pnpm exec` with its output captured. */
+const capture = (command: ReadonlyArray<string>): BuildRun => {
+	const ran = spawnSync("pnpm", ["exec", ...command], {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "pipe"],
+		maxBuffer: 256 * 1024 * 1024,
+	});
+	const stderr = ran.error === undefined ? ran.stderr : `${ran.stderr ?? ""}\n${ran.error.message}`;
+	const root = resolve(fileURLToPath(import.meta.url), "..", "..", "..");
+	return { command, status: ran.status, stdout: ran.stdout ?? "", stderr, root };
+};
+
+/**
+ * Runs `command`, or in the `ungated` mode the tasks of its plan that are not the typecheck gate, and writes the
+ * failure report to `reportFile` when the run fails. Prints nothing: `AgentPlugin.runScript` echoes whatever a
+ * failed command printed, and the report is the setup's to print.
+ */
+const runPreTest = (reportFile: string, mode: PreTestMode, command: ReadonlyArray<string>): number => {
+	rmSync(reportFile, { force: true });
+	const fail = (run: BuildRun): number => {
+		writeFileSync(reportFile, preBuildFailure(run));
+		return 1;
+	};
+	if (mode === "gated") {
+		const built = capture(command);
+		return built.status === 0 ? 0 : fail(built);
+	}
+	const planned = capture([...command, "--dry=json"]);
+	if (planned.status !== 0) return fail(planned);
+	let tasks: ReadonlyArray<string>;
+	try {
+		tasks = buildTasksOf(JSON.parse(planned.stdout));
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		return fail({ ...planned, stdout: "", stderr: `The plan of the build could not be read: ${reason}` });
+	}
+	if (tasks.length === 0) return 0;
+	const built = capture(buildOnlyCommand(tasks));
+	return built.status === 0 ? 0 : fail(built);
+};
+
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {
 	try {
-		const tier = parseTier(process.argv[2]);
-		const built = spawnSync("pnpm", ["exec", ...buildCommand(tier)], { stdio: "inherit" });
-		process.exitCode = built.status ?? 1;
+		const [first, reportFile, mode, ...command] = process.argv.slice(2);
+		if (first === "--pre-test") {
+			if (reportFile === undefined || (mode !== "gated" && mode !== "ungated") || command.length === 0) {
+				throw new Error("usage: test-builds.ts --pre-test <report file> <gated|ungated> <command...>");
+			}
+			process.exitCode = runPreTest(reportFile, mode, command);
+		} else {
+			const tier = parseTier(first);
+			const built = spawnSync("pnpm", ["exec", ...buildCommand(tier)], { stdio: "inherit" });
+			process.exitCode = built.status ?? 1;
+		}
 	} catch (error) {
 		process.stderr.write(`test-builds: ${error instanceof Error ? error.message : String(error)}\n`);
 		process.exitCode = 1;

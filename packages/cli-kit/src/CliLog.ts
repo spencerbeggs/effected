@@ -56,7 +56,7 @@ const indentOf = (indent: number | string | undefined): string => {
 	// Floored and capped: `indent: 1e12` would make `repeat` throw a RangeError inside the log call.
 	if (typeof indent === "number")
 		return Number.isFinite(indent) && indent > 0 ? " ".repeat(Math.min(MAX_INDENT, Math.floor(indent))) : "";
-	return sanitize(indent).replace(/\r\n|\r|\n/g, "");
+	return sanitize(indent.replace(/[\r\n]/g, ""));
 };
 
 /**
@@ -261,7 +261,8 @@ const actionsDecision =
  * plain lines (without escapes unless stderr is a colour terminal); pass `format: "json"` for machine-readable logs.
  *
  * The text a program logs is sanitised before anything is painted in the pretty line (the message, the component and an
- * error's cause lose their escape sequences and control characters), and under GitHub Actions, where
+ * error's cause lose their escape sequences, control characters and invisible or reordering characters, as
+ * `Fmt.sanitize` removes them), and under GitHub Actions, where
  * `CurrentRuntimeEnv` in the logging fiber's context says so, a line the runner would read as a workflow command is
  * neutralized. An NDJSON record is not safe merely because `JSON.stringify` escapes control characters: the runner's
  * legacy parser reads `##[` anywhere in a line, so under Actions it is written as the JSON escape `#\u0023[`, which

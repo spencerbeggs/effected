@@ -14,6 +14,10 @@ export interface GlyphSet {
 	readonly bullet: string;
 	/** A directional arrow. */
 	readonly arrow: string;
+	/** The mark of a selected row or a toggle that is on. The same width as `unchecked`, so rows align. */
+	readonly checked: string;
+	/** The mark of an unselected row or a toggle that is off. */
+	readonly unchecked: string;
 	/** The separator between the segments of a breadcrumb or path: one for people, one for agents. */
 	readonly pathSeparator: { readonly human: string; readonly agent: string };
 	/** How long a spinner frame is shown, in milliseconds. */
@@ -66,6 +70,8 @@ export class Glyphs {
 		spinner: Object.freeze(["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]),
 		bullet: "•",
 		arrow: "→",
+		checked: "◉",
+		unchecked: "◯",
 		pathSeparator: Object.freeze({ human: "›", agent: " > " }),
 		spinnerIntervalMs: 80,
 		tree: Object.freeze({ branch: "├─ ", last: "└─ ", pipe: "│  ", blank: "   " }),
@@ -93,6 +99,8 @@ export class Glyphs {
 		spinner: Object.freeze(["-", "\\", "|", "/"]),
 		bullet: "*",
 		arrow: "->",
+		checked: "[x]",
+		unchecked: "[ ]",
 		pathSeparator: Object.freeze({ human: ">", agent: " > " }),
 		spinnerIntervalMs: 80,
 		tree: Object.freeze({ branch: "|-- ", last: "\\-- ", pipe: "|   ", blank: "    " }),

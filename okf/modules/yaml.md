@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T01:09:21Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: 0639fd84cd81b5a5
+    body: 3fad9aabbd188ef1
 ---
 
 # @effected/yaml
@@ -123,11 +123,14 @@ two more: the parsed value of a document holding a bare `\r` (now its LF
 twin's), and the tokens, lint lines and lint findings of such a document,
 which were all on line 0 and now break at each `\r`. A document with no bare
 `\r` parses, tokenizes and lints exactly as before. The value-preservation
-property in `__test__/lint-fix-values.test.ts` pins the fix half.
+property in `__test__/lint-fix-values.property.test.ts` pins the fix half.
 
-Lint fixes never change the parsed value; where one would, the rule
-declines and reports the finding without a fix. The rulings and the
-property that pins them are in
+Lint fixes never change the parsed value, and `YamlLint.fix` guarantees
+it by construction. Where a fix would, the rule declines and reports the
+finding without one; behind the rules, `fix` composes its output again and
+withholds any fix that changed it, a custom rule's included, and
+`YamlLint.fixReport` names what was withheld and why. The rulings, the
+backstop's parse bound and the property that pins them are in
 [the lint interface](../interfaces/yaml-lint.md#autofix-surgical-and-comment-safe).
 
 ## Module layout
@@ -157,7 +160,7 @@ re-exports; nothing else is public.
 - `YamlLintRule.ts` — the lint model: `LintContext`, `LintLine`, `YamlRule`,
   `YamlLintSeverity`, `YamlLintDiagnostic`.
 - `YamlLint.ts` — the lint config and facade: `YamlLintRuleSetting`,
-  `YamlLintConfig` and `YamlLint.run` / `.fix` / `.builtins`.
+  `YamlLintConfig` and `YamlLint.run` / `.fix` / `.fixReport` / `.builtins`.
 - `internal/` — the engine: lexer, CST parser and visitor, the `composer/`
   directory split along its seams (including `composer/comments.ts`), the
   stringifier, the folder, the differ, equality, requoting, the raw-document

@@ -27,6 +27,29 @@ const config = YamlLintConfig.make({
 // YAML-shaped alphabet that holds all three line breaks.
 const BASE = ["a", "b", "1", ":", "-", " ", "  ", "#", LF, CR, CRLF] as const;
 const RICH = [...BASE, "? ", '"', "'", "[", "]", "{", "}", ",", "&x", "*x", "!t", "...", "---", ">", "|"] as const;
+// Node properties sit one space from a `:` far too rarely in RICH to find a
+// fix that fuses them (`- &x : 1` to `- &x: 1`, the anchor `x:`). This
+// alphabet is mostly anchors, aliases, tags, colons and the spaces between
+// them.
+const PROPERTIES = [
+	"a",
+	"1",
+	":",
+	" :",
+	": ",
+	" ",
+	"- ",
+	"? ",
+	"&x",
+	"*x",
+	"!t",
+	"&x?",
+	"[",
+	"]",
+	"{",
+	"}",
+	LF,
+] as const;
 
 const documentOf = (alphabet: ReadonlyArray<string>, maxLength: number) =>
 	Arbitrary.array(Arbitrary.schema(Schema.Literals(alphabet as [string, ...Array<string>])), { maxLength }).pipe(
@@ -53,5 +76,12 @@ describe("YamlLint.fix — property", () => {
 		[documentOf(RICH, 16)],
 		keepsValue,
 		{ arbitrary: { runs: Depth.pick({ sample: 4_000, full: 40_000 }), size: 16 } },
+	);
+
+	it.prop(
+		"applying every fix never changes the parsed value, around anchors, aliases and tags",
+		[documentOf(PROPERTIES, 12)],
+		keepsValue,
+		{ arbitrary: { runs: Depth.pick({ sample: 4_000, full: 40_000 }), size: 12 } },
 	);
 });

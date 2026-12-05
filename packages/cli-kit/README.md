@@ -124,10 +124,11 @@ Colour follows Node's precedence, per stream: `FORCE_COLOR` decides first and be
 - **`CliMessage`**: `success`, `info`, `warning`, `failure` and `status(vocab, name, text)`. One themed line each, through `Console` rather than the logger, so no log level silences them. Warnings and failures go to stderr.
 - **`Doc` and `Render`**: a document IR (headings, paragraphs, lists, tables, trees, counts, count tables, collapsibles, callouts, code blocks, diffs, GitHub annotations) and pure `plain`, `ansi`, `markdown` and `githubLog` renderers. `Doc.print` picks the renderer for the audience, and lays out at the terminal's width only when the stream is a terminal: piped output (`tool | grep`) never wraps. `Doc.line(content, { wrap: false })` keeps one line whole at any width, glyph and colour included. `Render.contextOf` renders outside Effect, for example markdown for a step summary.
 - **`CliTheme`, `Token`, `Status`, `Glyphs`**: semantic tokens (`success`, `failure`, `warning`, `info`, `error`, `muted`, `accent`, `emphasis`), an extendable status vocabulary with glyphs and ranks, and Unicode or ASCII glyph sets. Override tokens with `env.theme`.
-- **`CliLinks`**: file links that open in VS Code (`vscode://file/…`) or as `file://` URLs, as OSC 8 hyperlinks where the terminal renders them, never for an agent.
+- **`CliLinks`**: file links that open in VS Code (`vscode://file/…`) or as `file://` URLs, as OSC 8 hyperlinks where the terminal renders them, never for an agent. A target `{ file, base }` links a file under a directory.
+- **`CliPath`**: a path as a report shows it (`shown`: relative under a directory, `.` for it, as given outside it), the forward-slash relative path as data (`relative`), and a path under a base (`resolve`), as plain synchronous functions.
 - **`Fmt`**: `sanitize`, `width`, `truncate`, `duration`, `percent` and `plural`.
 
-Every string that enters a document or a message is sanitised: escape sequences and control characters are removed, so data cannot paint the terminal or plant a link.
+Every string that enters a document or a message is sanitised: escape sequences and control characters are removed, so data cannot paint the terminal or plant a link, and so are bidi controls, zero-width and TAG characters, so data cannot reorder a line or hide text in it. Emoji sequences, joiners that spell a word and private-use glyphs are kept.
 
 ## Failures and exit codes
 

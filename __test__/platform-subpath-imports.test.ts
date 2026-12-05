@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
+import { trackedFiles } from "./support/tracked-files.js";
 
 /**
  * `@effect/platform-node` declares `redis` as a required peer and its root entry re-exports `NodeRedis`, so a
@@ -30,16 +30,9 @@ function rootImportLines(text: string): readonly number[] {
 	return hits;
 }
 
-/** Tracked files the rule governs: package code and tests, repo scripts, and the plugin's teaching text. */
+/** Tracked files, still on disk, the rule governs: package code and tests, repo scripts, the plugin's teaching text. */
 function governedFiles(): readonly string[] {
-	const out = execFileSync(
-		"git",
-		["ls-files", "-z", "--", "packages", "lib", "plugin/skills", "plugin/agents", "__test__"],
-		{ cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-	);
-	return out
-		.split("\0")
-		.filter(Boolean)
+	return trackedFiles(ROOT, ["packages", "lib", "plugin/skills", "plugin/agents", "__test__"])
 		.filter((file) => /\.(?:[cm]?[jt]sx?|md)$/.test(file))
 		.filter((file) => !file.endsWith("CHANGELOG.md"))
 		.filter((file) => !file.endsWith("platform-subpath-imports.test.ts"));

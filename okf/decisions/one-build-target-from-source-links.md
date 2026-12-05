@@ -16,10 +16,10 @@ sources:
     title: "Decisions this plan takes, items 1 and 3"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T23:49:47Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: a42fef08f5a08fcc
+    body: 8a29fb111995f472
   verified:
     by: human:spencer
     at: 2026-11-08T18:25:54Z
@@ -40,9 +40,24 @@ The pipeline had two targets running the same passes, and the dev target existed
 - **One target.** There is no `dist/dev`. With no `publishConfig.directory` and no `linkDirectory`, every workspace link points at the package root, which is all the dev build ever did.
 - **Source manifests keep `"exports": { ".": "./src/index.ts" }`** as they do today. tsgo, vitest, rolldown and API Extractor's bundled TypeScript 6 resolve a `.ts` export target natively, so none of them needs a setting.[^plan]
 - **[`dist/prod/<group>/{pkg,meta}`, `dist/prod/targets.json` and `dist/prod/issues.json`](../interfaces/build-artifacts.md) stayed byte-stable through the switch.** The kit's own releases run through `silk-release-action`, which hardcodes `dist/prod`, and tsdoctor reads the meta directory.
-- **Turbo `build` depends on `types:check` and not on `^build`**, so the kit builds in parallel. The spike took this path for the declaration pass: it held from source at 1.03 times the `dist/dev` time, and API Extractor held for cli-kit under `ci: true` and was byte-identical across the kit under `ci: false`, so neither showed a need for the `paths` fallback or `^build`. The numbers and their limits are in [the module's spike section](../modules/bundler.md#source-sibling-spike).[^plan] **The one exception is a consumer that inlines a sibling's types:** tsgo cannot declare a sibling's source, so `bundledPackages` naming one reads the sibling's built declarations through a `paths` map, and that package's own `turbo.json` adds `dependsOn: ["^build"]`. No kit package does this, and the build names the sibling when its declarations are absent.
+- **Turbo `build` depends on a typecheck (`types:check:src`, below) and not on `^build`**, so the kit builds in parallel. The spike took this path for the declaration pass: it held from source at 1.03 times the `dist/dev` time, and API Extractor held for cli-kit under `ci: true` and was byte-identical across the kit under `ci: false`, so neither showed a need for the `paths` fallback or `^build`. The numbers and their limits are in [the module's spike section](../modules/bundler.md#source-sibling-spike).[^plan] **The one exception is a consumer that inlines a sibling's types:** tsgo cannot declare a sibling's source, so `bundledPackages` naming one reads the sibling's built declarations through a `paths` map, and that package's own `turbo.json` adds `dependsOn: ["^build"]`. No kit package does this, and the build names the sibling when its declarations are absent.
 
-**`types:check` depends on `^types:check`.** Linked source means a package's typecheck reads its siblings' files, but turbo hashes only a task's own package. Without the chain, a sibling's signature change replays a cached pass, and `build` inherits the gap through its own dependency. The chain moves each task's hash with every sibling it depends on, and it builds nothing, so `build` still needs no `^build`.
+**The typecheck a build waits on depends on its dependencies' own.** Linked source means a package's typecheck reads its siblings' files, but turbo hashes only a task's own package. Without the chain, a sibling's signature change replays a cached pass, and `build` inherits the gap through its own dependency. The chain moves each task's hash with every sibling it depends on, and it builds nothing, so `build` still needs no `^build`.
+
+## Two typechecks, and the build waits on the source one
+
+The gate was first the whole `types:check`, sources and tests, chained over `^types:check`. A type error in one package's test file then failed the build of every package that depends on it, though no build reads a test. The gate is now split:
+
+- **`types:check:src`** is `effect-tsgo tsc --noEmit -p tsconfig.src.json`: the package's program without `__test__`, which is what it ships and what its build reads (`src`, `lib` and the root config files). `build` depends on it, and it depends on `^types:check:src`, so it is the task that carries the chain above. Each package's `tsconfig.src.json` extends its own `tsconfig.json` and then `lib/configs/tsconfig.src.json`, which replaces the excludes and names a build info file of its own (`dist/.tsbuildinfo.src`), so the two typechecks never overwrite each other's incremental state.
+- **`types:check`** is unchanged: the whole program under the same compiler and rules. `pnpm typecheck`, the commit hook and CI run it. It depends on its own `types:check:src` and on `^types:check:src`.
+
+**The full typecheck depends on the source task of its dependencies, not on their full typecheck.** It reads their sources through the links and never their tests, so the source task's hash is exactly what it must move with. Depending on `^types:check` would be correct too, and looser: a sibling's test edit would miss this package's cache, and a sibling's broken test would stop this package's typecheck from running. The edge onto its own `types:check:src` reports a source error once, from the source task, where two independent tasks would print it twice.
+
+**Neither `build` nor `types:check:src` hashes `__test__`.** Both name `!__test__/**` in their inputs, so a test edit moves no build's hash, in the package or in a dependent. Both hash `lib/configs/tsconfig.src.json`, and both typechecks hash the presets under `packages/plugin/public/tsconfig`.
+
+**The cost is a second typecheck of the sources in a run that asks for the full one.** `pnpm typecheck` over the whole workspace is 113 tasks where it was 57, and about 14 s cold where the 57 take about 7 s, measured on one machine on 2026-12-05. A tests-only program would not save it: a typecheck of a test checks every source file the test imports, and the source program alone costs about 85 to 90 percent of the full one (0.50 s of 0.57 s for `semver`, 0.70 s of 0.82 s for `git`). A build's own graph is the same size as before, 56 gate tasks.
+
+**Every package's source config is the same file.** `__test__/typecheck-gate.test.ts` holds each `tsconfig.src.json` to the standard two-line `extends` and pins the task graph above. The source program is stricter than the full one in one way: a type a package's exports infer must be nameable through what its sources import, where the full program can also name it through a test's import. `cli` found this: its commands inferred `@effected/jsonl` and `@effected/schemastore` errors that only its tests imported (TS2883), and its published `makeRootCommand` was `any`. Its commands are now annotated, naming those errors through `@effected/engine`, which re-exports them as types.
 
 ## Alternatives rejected
 

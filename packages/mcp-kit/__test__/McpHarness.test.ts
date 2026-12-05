@@ -451,6 +451,76 @@ describe("McpHarness", () => {
 	);
 });
 
+describe("McpHarness received frames", () => {
+	const TOOLS_CHANGED = "notifications/tools/list_changed";
+
+	it.effect("receivedSoFar lists a server notification without consuming it, and never a response", () =>
+		Effect.gen(function* () {
+			const harness = yield* McpHarness.make(fixtureServer());
+			yield* harness.initialize;
+			assert.strictEqual(yield* harness.receivedCount(TOOLS_CHANGED), 0);
+			yield* harness.callTool("grow");
+			yield* harness.settle;
+			const received = yield* harness.receivedSoFar;
+			assert.deepStrictEqual(
+				received.map((message) => message.method),
+				[TOOLS_CHANGED],
+			);
+			// Reading it took nothing from the wait, and the wait takes nothing from it.
+			const awaited = yield* harness.awaitOutboundMethod(TOOLS_CHANGED);
+			assert.deepStrictEqual(awaited, received[0]);
+			assert.strictEqual(yield* harness.receivedCount(TOOLS_CHANGED), 1);
+			assert.strictEqual((yield* harness.receivedSoFar).length, 1);
+		}),
+	);
+
+	it.effect("receivedCount is cumulative and counts one method only", () =>
+		Effect.gen(function* () {
+			const harness = yield* McpHarness.make(fixtureServer());
+			yield* harness.initialize;
+			yield* harness.callTool("grow");
+			assert.strictEqual(yield* harness.receivedCount(TOOLS_CHANGED), 1);
+			yield* harness.callTool("grow");
+			assert.strictEqual(yield* harness.receivedCount(TOOLS_CHANGED), 2);
+			assert.strictEqual(yield* harness.receivedCount("notifications/resources/list_changed"), 0);
+		}),
+	);
+
+	it.effect("receivedSoFar is a snapshot the caller cannot write through", () =>
+		Effect.gen(function* () {
+			const harness = yield* McpHarness.make(fixtureServer());
+			yield* harness.initialize;
+			yield* harness.callTool("grow");
+			yield* harness.settle;
+			((yield* harness.receivedSoFar) as Array<unknown>).length = 0;
+			assert.strictEqual((yield* harness.receivedSoFar).length, 1);
+		}),
+	);
+
+	it.effect("settle works before initialize, sends pings, and fails once the server has stopped", () =>
+		Effect.gen(function* () {
+			const harness = yield* McpHarness.make(fixtureServer());
+			yield* harness.settle;
+			const pings = (yield* harness.sentSoFar).filter((frame) => (frame as { method?: string }).method === "ping");
+			assert.strictEqual(pings.length, 2);
+			yield* harness.stop;
+			const failure = yield* Effect.flip(harness.settle);
+			assert.strictEqual(failure.reason, "ServerStopped");
+		}),
+	);
+
+	for (const protocol of PROTOCOLS) {
+		it.effect(`${protocol.protocolVersion}: settle returns`, () =>
+			Effect.gen(function* () {
+				const harness = yield* McpHarness.make(fixtureServer(), { protocol });
+				yield* harness.initialize;
+				yield* harness.settle;
+				assert.strictEqual(yield* harness.receivedCount("never/sent"), 0);
+			}),
+		);
+	}
+});
+
 describe("McpHarness beside an ambient stdio server", () => {
 	it.live("a harness made inside an Effect.provide of another McpStdio server still serves its own", () =>
 		Effect.gen(function* () {

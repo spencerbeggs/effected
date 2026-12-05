@@ -1,7 +1,7 @@
 ---
 type: Limitation
 title: Some subprocess paths record no spawn metric
-description: "The spawn.count and spawn.duration metrics count only processes the kit waits on through its observed exit; Run.stream, Run.detach, a spawn that fails to start, and github-actions' DetachedProcess and PackageManagerInstaller record nothing."
+description: "The spawn.count and spawn.duration metrics count only the spawns the kit starts and waits on through its observed spawn and exit; Run.stream, Run.detach, and github-actions' DetachedProcess and PackageManagerInstaller record nothing."
 status: draft
 x-okfit-bounds: ../modules/commands.md
 tags:
@@ -17,10 +17,10 @@ sources:
     resource: ../../packages/github-actions/src/PackageManagerInstaller.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T23:04:43Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: 43dc719ab8bba935
+    body: 8ee3832d5bbc9386
 ---
 
 # Some subprocess paths record no spawn metric
@@ -29,47 +29,62 @@ x-okfit-integrity:
 
 `commands`, `git` and `github-actions` count child processes in
 `effected.<segment>.spawn.count` (tagged `exit_class`) and
-`effected.<segment>.spawn.duration` through one helper, `observeExit`,
-which wraps the wait for a spawned process's exit code. A process the kit
-never waits on that way is not counted:[^commands-metrics]
+`effected.<segment>.spawn.duration` through two helpers each package
+copies: `observeSpawn`, which wraps the spawn and counts a typed failure to
+start as `spawn_failed`, and `observeExit`, which wraps the wait for the
+process's exit code and counts `zero`, `nonzero`, `signal` or
+`cancelled`. The sites are `commands`' collecting `Run` members, `git`'s
+runner (its availability probe included), and `github-actions`'
+`ActionLogger.command` and `spawnOnce`. A process started any other way is
+not counted, whether it runs or fails to start:[^commands-metrics]
 
 - `Run.stream` in `commands`, which reads lines through the spawner's
   `streamLines`, and `Run.detach`, which unrefs the child and returns its
   pid.[^commands-run]
-- A spawn that fails to start (a missing executable): the failure happens
-  before there is a handle to observe, and `observeExit` counts only an
-  exit code, a signal or an interruption.
 - In `github-actions`, `DetachedProcess`, which spawns through
   `node:child_process` directly, and `PackageManagerInstaller`'s
   `npm --version` probe, which uses the spawner's `string`
   helper.[^gha-detached][^gha-installer]
 
-`observeExit` assumes a handle's `exitStatus` settles with its
-`exitCode`, so reading the status after a failed exit code never waits.
-How an output failure counts differs by package: `commands`' `Run` and
-`git`'s runner wait for the exit beside collecting the output, so a failure
-there (in `commands`, an output-size failure from `maxOutputBytes`; `git`
-sets no size limit, so only a failed stream read) interrupts the wait and is
-counted `cancelled`, while `github-actions`' `spawnOnce` drains the output
-before it waits and counts nothing.
+Three things about the counted paths are narrower than the names suggest:
+
+- `spawn_failed` records no duration. `spawn.duration` carries no
+  `exit_class` tag and times a process from spawn to its end, so its count
+  is the processes that ended and `spawn.count`'s total exceeds it by the
+  `spawn_failed` series. A spawn that is interrupted, or dies as a defect,
+  before it yields a handle is not counted at all.
+- An output failure has no class of its own. `commands`' `Run` and `git`'s
+  runner wait for the exit beside collecting the output, so a failure there
+  (in `commands`, an output-size failure from `maxOutputBytes`; `git` sets
+  no size limit, so only a failed stream read) interrupts a wait already
+  under way and is counted `cancelled`, the bucket a caller's timeout or
+  interrupt lands in. `github-actions`' `spawnOnce` drains the output before
+  it waits, so a failed read there counts nothing.
+- `observeExit` assumes a handle's `exitStatus` settles with its
+  `exitCode`, so reading the status after a failed exit code never waits.
 
 ## Symptom
 
 A dashboard built on `spawn.count` under-reports: a streamed or detached
-process, or a command that never started, leaves no series, and a run of
-`ENOENT` failures shows as no activity rather than as failures.
+process leaves no series whether it ran or never started, and an
+output-size failure in `commands` is indistinguishable from a cancel by the
+metric alone (the span's error, a `CommandOutputError` of kind `tooLarge`,
+tells them apart).
 
 ## Why it is acceptable, and the fix
 
-The counted paths are the ones that end with an observable exit, which is
+The counted paths are the ones the kit both starts and waits on, which is
 what `exit_class` describes. Counting the rest would take a wrapper on each
-path: an exit observer on the stream's end for `Run.stream`, no exit at all
-for a detached child, and a new `exit_class` value (say `spawn_failed`)
-for a process that never started, which is an owner call on the tag's
-closed value set.
+path: an exit observer on the stream's end for `Run.stream`, and a spawn
+through the observed seam for the `npm --version` probe. `Run.detach` could
+count a failed start through `observeSpawn`, but a detached child has no
+exit to count, so its failures would have no successes beside them; it is
+left uncounted rather than half counted. A class for an output-size failure
+would be a value only `commands` can emit, which is an owner call on the
+tag's closed value set.
 
 [^commands-metrics]: `packages/commands/src/internal/metrics.ts` —
-    `observeExit` and its classes.
+    `observeSpawn`, `observeExit` and their classes.
 [^commands-run]: `packages/commands/src/Run.ts` — `stream` and `detach`.
 [^gha-detached]: `packages/github-actions/src/DetachedProcess.ts`
 [^gha-installer]: `packages/github-actions/src/PackageManagerInstaller.ts`

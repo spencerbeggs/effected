@@ -89,16 +89,22 @@ export const colonSpacing: YamlRule = {
 					valueColumn,
 				);
 			if (shiftBefore > 0) {
-				// The space is only spacing when what precedes it is the entry's
-				// KEY, a plain or quoted scalar ending right there. Anything else
-				// needs it: `- :` deleted to `-:` is the plain key `-`, `a: :` to
-				// `a::` the key `a:`, and an alias, anchor or tag absorbs a `:`
-				// into its name. There the finding stands and the fix declines.
+				// The space is only spacing when what precedes it is the TEXT of
+				// the entry's key, a plain or quoted scalar ending right there.
+				// Anything else needs it: `- :` deleted to `-:` is the plain key
+				// `-`, `a: :` to `a::` the key `a:`, and an alias, anchor or tag
+				// absorbs a `:` into its name. An EMPTY key has no text: the
+				// composer places it at the end of the anchor or tag that
+				// decorates it (`- &x : 1`), so a key scalar ending here proves
+				// nothing unless it has length. There the finding stands and the
+				// fix declines.
 				const keyEnd = i + 1;
 				const safe =
 					moveSafe &&
 					(maxBefore === 0
-						? composedScalars(ctx).some((scalar) => scalar.end === keyEnd && scalar.role === "key")
+						? composedScalars(ctx).some(
+								(scalar) => scalar.end === keyEnd && scalar.end > scalar.offset && scalar.role === "key",
+							)
 						: true);
 				out.push(
 					new YamlLintDiagnostic({

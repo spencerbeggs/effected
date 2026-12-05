@@ -174,17 +174,25 @@ seconds is wall-clock time until proven otherwise.
 `TestEnv` installs `TestConsole`, and Effect's default logger writes through the
 same ref, so a spy on the real `console.log` captures **nothing** and a
 `Console.*` audit misses `Effect.log*`. **A test whose only assertions are
-negative is the vacuous-pass shape**. Add a positive sibling. Before you assert
-on output, load [test-console.md](./references/test-console.md) for the immune
-emit paths, a `ManagedRuntime` among them.
+negative is the vacuous-pass shape**. Add a positive sibling.
+
+**Code run on a `ManagedRuntime`, or through `Effect.runPromise` inside the
+test, bypasses the test console.** It runs on a root fiber of its own, so its
+output goes to the real console and `TestConsole.logLines` never sees it.
+Assert on it with a spy on the real `console` method. Before you assert on
+output, load [test-console.md](./references/test-console.md) for the immune
+emit paths.
 
 ## Testing metrics
 
 - Give each test its own registry: `Effect.provideService(program, Metric.MetricRegistry, new Map())`.
   Everything that provides none shares the default registry. Counts leak between tests through it.
-- Read values with `Metric.snapshot` inside that same provide. Match an entry by its `id`.
-- Attribute values are strings: assert `"true"`, not `true`. The effect skill's
-  [observability page](../effect/references/observability.md#metrics) has the rest.
+- Read values with `Metric.snapshot` inside that same provide. It returns one entry per attribute set, so filter by
+  `id` and compare the whole list.
+- Attribute values are strings, and the unit is the `unit` attribute: assert `"true"`, not `true`, and include `unit`.
+
+Before you assert on a counter, a gauge or a histogram, load [metrics.md](./references/metrics.md): a snapshot taken
+too early, or one `find` over a metric with two series, passes while it checks nothing.
 
 ## A test that cannot fail is worse than no test — mutate the edges
 
@@ -208,6 +216,10 @@ A green suite proves nothing about a property no test can observe. Before you cl
   `set -o pipefail`. Read [running-the-suite.md](./references/running-the-suite.md) when a run's output and exit code
   disagree.
 - **Test a sync facade over the same fixture as its Effect form.** A `*Sync` function is a separate code path.
+- **Build a hostile-text fixture from code points, never from typed escapes.** An agent's editing tools can turn a
+  `\uXXXX` escape into the literal character, so write `String.fromCodePoint(0x1b)` or generate the fixture with a
+  script, then check the bytes: `LC_ALL=C grep -n '[^[:print:][:space:]]' <file>` prints nothing for a clean file
+  ([false-greens.md](./references/false-greens.md)).
 - **Every other false green has a probe in [false-greens.md](./references/false-greens.md).** Read it when a green run
   surprises you, or before you test a `PubSub`, a timeout, a forked fiber, a spy or a concurrency window.
 
@@ -232,6 +244,7 @@ This skill names every page. Each holds the detail behind a rule above.
 | [property-testing.md](references/property-testing.md) | Writing or debugging a property test |
 | [testclock.md](references/testclock.md) | The code under test sleeps, retries, times out, polls or reads the time, or a test hangs for exactly the timeout |
 | [test-console.md](references/test-console.md) | Asserting on console or log output, or a "no output" test passes too easily |
+| [metrics.md](references/metrics.md) | Asserting on a counter, a gauge or a histogram, or a metric value carries over from another test |
 | [mutation-testing.md](references/mutation-testing.md) | Claiming a suite proves a property, or a search came back empty |
 | [structural-checks.md](references/structural-checks.md) | Asserting over source text, imports or exports |
 | [running-the-suite.md](references/running-the-suite.md) | A run says `0/0`, its exit code disagrees with its summary, or a test ignores an edit to built output |

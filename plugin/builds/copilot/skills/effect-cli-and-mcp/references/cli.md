@@ -48,6 +48,7 @@ exist.
 | `CliMessage` | `@effected/cli-kit` | a one-line themed outcome ("created 3 files") that no log level silences |
 | `CliLog.status`, `CliTheme.forAudience` | `@effected/cli-kit` | a status glyph that keeps its colour on the log channel; painting your own lines by the kit's audience rule |
 | `Doc`, `Render`, `Fmt`, `CliLinks` | `@effected/cli-kit` | building a report once and rendering it plain for agents, ANSI for people, markdown, or a GitHub Actions log |
+| `CliPath` | `@effected/cli-kit` | showing a path relative to the working directory, or the forward-slash relative path for JSON or an annotation, without `Path` in `R` and without a hand-written `path.relative` and separator swap |
 | `CliFormat.flag`, `CliFormat.print`, `CliFormat.printJson` | `@effected/cli-kit` | a `--format` flag (`auto`, a renderer by name, or `json`; plus `aliases` such as `{ human: "auto" }`, and `custom` formats the command renders itself) and the one print that honours it: the report built once as a `Doc`, the data once as a value. `print` takes no custom format, so branch on it first; `printJson` alone for a CLI that keeps its own `--json` |
 | `CliFailure` | `@effected/cli-kit` | drawing a failure as a document, or letting an error draw itself (`CliDoc`); its `in:` span trail (`spans`, `appModule`) |
 | `CliLog` | `@effected/cli-kit` | opt-in diagnostics: a level variable, NDJSON for agents and CI, a file sink, components |

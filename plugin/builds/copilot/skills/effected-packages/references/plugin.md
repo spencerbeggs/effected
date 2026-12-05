@@ -24,7 +24,8 @@ catalog round or `effect` override reaches the tool. What it still installs is t
 build toolchain (`tsdown`, `rolldown`, API Extractor and their kin), `jiti`, Ink and
 React. `typescript` is a peer (`7.1.0-beta || 7.1.1-rc || >=7.1.0 <8`), which the
 build needs, `@effect/tsgo` is a peer, which `types:check` runs as
-`effect-tsgo tsc`, and `effect` an optional one, for the types of the config surface.
+`effect-tsgo tsc`, and `effect` an optional one, for the types of the config surface
+and for `@effected/plugin/testing`, which runs on your project's `effect`.
 Do not install `@effected/cli`, `@effected/mcp` or `@effected/engine`
 directly. `@effected/mcp` alone also works when only the MCP tools are wanted.
 
@@ -76,7 +77,87 @@ Consuming `@effected/plugin` from the registry runs a built bin and needs none o
   `action.json` is the one for a GitHub Action: `bundler` resolution and `noEmit`, no `incremental`
   and no build-info file under `dist/` (the bundle is the shipped artifact).
 - **`PLUGIN_VERSION`** — the package's own version, replaced at build.
+- **`@effected/plugin/testing`** — `SpanCapture` and `MetricSnapshot`, the test helpers for
+  a program's spans and metrics (below).
 
 Nothing else belongs here; shared logic lives in `@effected/engine`.
+
+## Test helpers: `@effected/plugin/testing`
+
+```ts
+import { MetricSnapshot, SpanCapture } from "@effected/plugin/testing";
+```
+
+Assert the spans and metrics a program emits. Never hand-write a `Tracer.make`
+or a registry helper for this.
+
+- **`SpanCapture.run(effect)`** — `Effect<{ exit, spans }, never, R>`. Runs the
+  effect under a fresh capturing tracer and never fails: `exit` is the effect's
+  own exit, `spans` every span it started, in start order (a parent before its
+  children). Each call captures on its own.
+- **`SpanCapture.layer`** — `Layer<SpanCapture>`. Installs the tracer and
+  provides the service: `yield* SpanCapture` gives `spans` (an effect, a fresh
+  snapshot per read) and `find(name)` (the first span of that name, as an
+  `Option`). Use it to read a span that is still open or to capture across
+  several effects. Provide it per test: shared by a suite, it accumulates every
+  test's spans.
+- **`CapturedSpan`** — `name`, `parent` (the parent span's name as an `Option`,
+  none for a root or an external parent), `sampled` (core's decision, so it
+  reflects `Tracer.MinimumTraceLevel` and the span's `level`), `attributes` (a
+  `ReadonlyMap`) and `outcome`.
+- **`SpanOutcome`** — `"success"`, `"failure"` (a typed failure), `"defect"`,
+  `"interrupt"`, or `"unended"` for a span nothing has ended. A span is recorded
+  when it starts, so an unended one is still there. An exit holding several
+  reasons reads as the first of failure, defect and interrupt it holds.
+- **`MetricSnapshot.isolated(effect)`** — runs the effect against a fresh, empty
+  `Metric.MetricRegistry`, a new one on every run. Wrap the whole test body, the
+  code under test and the read together.
+- **`MetricSnapshot.series(id)`** — every series of one instrument, in
+  registration order, each `{ attributes, state }` (`MetricSeries`). An
+  instrument nothing updated yields `[]`.
+- **`MetricSnapshot.histogram(id)`** — the state of the histogram's first
+  series. It fails the test when the instrument has no series or is not a
+  histogram.
+
+```ts
+import { assert, it } from "@effect/vitest";
+import { SpanCapture } from "@effected/plugin/testing";
+import { Effect, Option } from "effect";
+
+it.effect("records the failing step under its parent", () =>
+  Effect.gen(function* () {
+    const { spans } = yield* SpanCapture.run(
+      Effect.fail("boom").pipe(Effect.withSpan("Jobs.step"), Effect.withSpan("Jobs.run")),
+    );
+    assert.deepStrictEqual(
+      spans.map((span) => [span.name, span.parent, span.outcome]),
+      [
+        ["Jobs.run", Option.none(), "failure"],
+        ["Jobs.step", Option.some("Jobs.run"), "failure"],
+      ],
+    );
+  }),
+);
+```
+
+Both `SpanCapture` forms replace the tracer for the program under test, so
+nothing is exported while a capture is installed. The `telemetry` skill's
+reading page has a test that asserts spans and metrics together.
+
+**The entry runs on your `effect`, never the copy inside the tool.** A capturing
+tracer and a metric registry see only the `effect` that made them, so
+`@effected/plugin/testing` imports `effect` as a package and the plugin installs
+none: it peers `effect` optionally. The rules:
+
+- **Declare `effect` in the package whose tests import the helpers.** That
+  package imports `effect` itself, so it already does.
+- **A pnpm workspace with the plugin as a root devDependency needs nothing
+  more while the workspace holds one `effect` version.** pnpm gives the plugin
+  the `effect` a workspace package declares, even when the root declares none.
+- **When workspace packages hold different `effect` versions, also declare
+  `@effected/plugin` in each package that imports `@effected/plugin/testing`.**
+  pnpm then installs the plugin once per `effect`, each on its package's copy.
+  With the plugin at the root alone, the helpers get one of the versions, and a
+  package on another one runs them on a second copy of `effect`.
 
 The package ships `THIRD_PARTY_LICENSES.txt`, the notices of everything built into it.

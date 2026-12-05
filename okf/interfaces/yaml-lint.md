@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlLint.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-28T19:27:35Z
+  at: 2026-12-05T23:09:08Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:11.119Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 829101ecb4577d16
+    body: 38d1b522491ddc7a
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -80,7 +80,9 @@ The system is four verbs over one document, two of which predate it:
   position.
 - **format** — `YamlFormat.formatToString` (canonical emit).
 - **fix** — `YamlLint.fix` → `Result<string, YamlParseError>`, applying
-  surgical rule edits.
+  surgical rule edits, and `YamlLint.fixReport` →
+  `Result<YamlLintFixReport, YamlParseError>`, the same run with the
+  findings it applied and the fixes it withheld.
 
 Autofix is deliberately *not* `format` — see [autofix](#autofix-surgical-and-comment-safe).
 
@@ -232,13 +234,21 @@ same-offset clause is not redundant with overlap: two zero-length
 insertions at one position do not overlap yet would apply in arbitrary
 order, so the tie is broken by the same total order everything else uses.
 A dropped fix is still **reported** by `run`; only its application is
-skipped, and a second `fix` pass applies it.
+skipped, and a second `fix` pass applies it. `fixReport` lists it under
+`withheld` with the reason `"overlap"`.
 
-**A fix never changes the parsed value.** It is a style edit, so applying
-it must leave `Yaml.parseAll` answering exactly as before. Where a rule
-cannot fix a finding without changing the value it **declines**: it
-reports the finding and omits `fix`. Two sources of value-changing fixes
-shaped the rules:
+**A fix never changes the parsed value, and `fix` guarantees it by
+construction.** A fix is a style edit, so applying it must leave
+`Yaml.parseAll` answering exactly as before. Two lines hold that. The
+first is the rules: where a rule cannot fix a finding without changing the
+value it **declines**, reporting the finding and omitting `fix`. The second
+is `fix` itself, which [composes its output again](#the-re-composition-backstop)
+and withholds whatever fix changed it, so a case no rule foresaw still
+keeps its value. Keep both: the rules' checks cost nothing extra and settle
+the common case, and a rule that declines says so in its own finding, where
+the backstop can only withhold after the fact.
+
+Two sources of value-changing fixes shaped the rules:
 
 - **The lexer and the composer disagree.** Tokens are the lexer's view, and
   it mints indicators and comments on lines the composer folds into a
@@ -257,18 +267,90 @@ shaped the rules:
   decline when a later line of the entry starts in the window the content
   moves across (`laterLineInWindow`): `-   a: 1\n    b: 2` keeps its
   spaces. `colon-spacing` also declines to delete the space before a colon
-  unless a composed key scalar ends there, because after a `-`, another `:`
-  or an alias the space is separation (`- : 1` is not `-: 1`).
+  unless a composed key scalar with text ends there, because after a `-`,
+  another `:`, an alias, or the anchor or tag of an empty key the space is
+  separation (`- : 1` is not `-: 1`, and `- &x : 1` is not `- &x: 1`, whose
+  anchor is `x:`). An empty key is a zero-length scalar the composer places
+  at the end of its anchor or tag, so the scalar must have length to count.
 
-`__test__/lint-fix-values.test.ts` holds the property over every built-in
-rule, with every rule on, for documents from a YAML-shaped alphabet holding
-`\n`, `\r\n` and a bare `\r`, plus a second alphabet with flow, block
-scalar, anchor, tag and marker indicators. A fuzz of up to 30 pieces, held
+`__test__/lint-fix-values.property.test.ts` holds the property over every
+built-in rule, with every rule on, for documents from a YAML-shaped alphabet
+holding `\n`, `\r\n` and a bare `\r`, plus a second alphabet with flow,
+block scalar, anchor, tag and marker indicators and a third made mostly of
+anchors, aliases, tags, colons and the spaces between them; the fixed cases,
+one per fix that once broke it, are in `__test__/lint-fix-values.test.ts`.
+A fuzz of up to 30 pieces, held
 to documents yaml 2.9 accepts (LF only, since yaml 2.9 reads a bare `\r` as
 content), finds no value change across 188,783 fixed documents, where the
-rules as they stood before these rulings changed 0.38% of them. What
-remains is confined to inputs yaml 2.9 rejects and the composer accepts
-leniently, a few in 100,000; those are composer matters, not fix matters.
+rules as they stood before these rulings changed 0.38% of them. What the
+rules' checks still let through is confined to inputs yaml 2.9 rejects and
+the composer accepts leniently, a few in 100,000 (`" - :\na  :"`, where
+deleting the spaces before the second colon merges two keys into one). The
+backstop withholds those.
+
+### The re-composition backstop
+
+`YamlLint.fix` composes the fixed text and compares it with the input. What
+it compares is the **composition**, `compositionOf` in `YamlLint.ts`:
+
+- every document of the stream, in order (the rules see the first
+  document; the comparison sees all of them);
+- each node's kind, its anchor and its tag, a scalar's resolved value with
+  its type (`1` is not `"1"`), a mapping's pairs in order, an alias's name;
+- the diagnostics that make `Yaml.parseAll` fail: fatal codes, stream-level
+  ones included, and duplicate keys.
+
+Positions, comments, quoting style and document markers are not compared:
+those are what a style fix is for. Equal compositions give `Yaml.parseAll`
+the same answer, the same values or a failure both times, so the
+composition is at least as strict as the parsed value the property checks.
+It is stricter where the value cannot see: `- &x : 1` to `- &x: 1` renames
+an anchor, and a tag's name never reaches the value. A fixed text that no
+longer parses always differs.
+
+**When the fixes together change the composition, only the fixes
+responsible are withheld.** `settleFixes` tries the whole set first. If
+that fails it halves the set and tries each half on top of what it has
+already kept, down to single fixes. Every trial applies a subset of the
+original edits to the *original* text through `YamlEdit.applyAll`, so no
+offset is ever re-derived against edited text, and the set it keeps is
+always one a trial verified. A half is not tried when its outcome is
+known: once the left half is kept whole, the right half on top of it is
+the set that just failed.
+
+**The work is bounded.** For `n` non-overlapping fixes, `fix` composes the
+input once more and then spends at most `min(2n - 1, 128)` trials, each one
+composition of the whole text: one trial when no fix changes the value,
+about `1 + 2 * d * log2(n)` when `d` fixes do. No fix means no extra
+composition at all. The cap (`MAX_FIX_TRIALS`) is what keeps a text built
+so that every fix changes the value linear rather than quadratic; past it
+the fixes not yet tried are withheld unverified. Kept fixes are still
+verified, so the guarantee does not depend on the budget.
+`__test__/lint-fix-guard.hostile.test.ts` holds the growth checks.
+
+**A withheld fix does not vanish.** Its finding stays reported by `run`, on
+the input and on the fixed text. `fixReport` returns
+`{ text, applied, withheld }`, where `applied` is the findings whose fix
+went in and each `withheld` entry is the finding with a reason:
+
+| Reason | Meaning |
+| --- | --- |
+| `"overlap"` | it overlaps, or starts at the same offset as, an earlier fix |
+| `"value-change"` | applying it on top of the fixes kept changes the composition |
+| `"unverified"` | the trial budget ran out before it was tried |
+
+**A custom rule's fix is held to the same rule.** A rule whose fix rewrites
+a scalar's value (`TODO` to `DONE`) reports its finding and has its fix
+withheld as `"value-change"`; requoting the scalar is a style edit and
+applies. A rule that means to change content is not a lint fix: apply its
+edits with `YamlEdit.applyAll`.
+
+**An input `Yaml.parseAll` rejects is still guarded when `fix` accepts it.**
+`fix` refuses only a fatal error in the first document. A duplicate key, or
+a fatal error in a later document, fails `Yaml.parseAll` and yet is fixed:
+there the composition still compares every node, so a fix cannot change
+what a lenient reader sees, and cannot turn the failure into a success or
+into a different failure.
 
 **`fix` fails with `YamlParseError` when the input carries a fatal parse
 error.** A document the engine cannot compose has no trustworthy offsets to
@@ -277,7 +359,7 @@ that input, because reporting is exactly what parse-validity is for.
 
 ## The facade
 
-`YamlLint` is a class of statics: `run` and `fix`, the `builtins` catalog,
+`YamlLint` is a class of statics: `run`, `fix` and `fixReport`, the `builtins` catalog,
 and the config-inference surface (`observe`, `resolveStrict`,
 `resolveLenient`, `inferStrict`, `inferLenient`). Custom usage is array
 concatenation, nothing more:

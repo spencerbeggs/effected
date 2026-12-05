@@ -68,5 +68,5 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 
 | Name | Kind | Unit | Description | File |
 | --- | --- | --- | --- | --- |
-| `effected.github_actions.spawn.count` | counter | `{process}` | Child processes that ended, by exit class | `packages/github-actions/src/internal/metrics.ts` |
+| `effected.github_actions.spawn.count` | counter | `{process}` | Child process spawns, by exit class | `packages/github-actions/src/internal/metrics.ts` |
 | `effected.github_actions.spawn.duration` | histogram | `s` | Duration of one child process, from spawn to its end | `packages/github-actions/src/internal/metrics.ts` |

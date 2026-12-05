@@ -60,6 +60,7 @@ describe("entrypoint boundary", () => {
 			"CliLog",
 			"CliLogger",
 			"CliMessage",
+			"CliPath",
 			"CliPrompt",
 			"CliRuntime",
 			"CliTheme",

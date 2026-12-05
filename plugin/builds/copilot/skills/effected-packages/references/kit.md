@@ -40,7 +40,7 @@ import {
 import { ProcessGuard } from "@effected/kit/guard";
 ```
 
-Two entrypoints. `@effected/kit/guard` has **no runtime import at all** —
+`@effected/kit/guard` has **no runtime import at all** —
 not even `effect` — so a server's `main.ts` can import it statically and its
 listeners are installed before anything else evaluates. The main entry never
 re-exports it.
@@ -97,9 +97,9 @@ re-exports it.
   reason, an LSP diagnostic. `JSON.stringify` escapes neither a bidi control
   nor a TAG character, so reach for it wherever you quote such text. Pure,
   synchronous, never throws, linear in the text, and assumes no terminal
-  (`@effected/cli-kit`'s `Fmt.sanitize` is the terminal form and removes
-  none of these).
-  - `UntrustedText.line(text, { limit? })` — prose as one plain line:
+  (`@effected/cli-kit`'s `Fmt.sanitize` is the terminal form: it removes
+  escape sequences and then applies `block`).
+  - `UntrustedText.line(text, { limit?, whitespace? })` — prose as one plain line:
     invisible, bidi and TAG characters removed, controls, line breaks and
     blank fillers (U+2800, the Hangul fillers) to a space, white space
     collapsed and trimmed, then cut to `limit` UTF-16 code units
@@ -111,6 +111,41 @@ re-exports it.
     a character with an emoji form, so emoji sequences and Persian or Indic
     spelling survive. A subdivision flag loses its TAGs and becomes the
     black flag. A lone surrogate becomes U+FFFD.
+  - `whitespace: "preserve"` (the default is `"collapse"`) is `line` for a
+    row padded into columns: a picker row, a table line. Every space is
+    kept and neither end is trimmed. Each other white-space character,
+    control, line break and blank filler becomes one space, one for one,
+    so pad with spaces, never tabs. Everything `line` removes is still
+    removed, and the cap covers the whole row and keeps the spaces before
+    its `…`. Do not split a row on spaces and clean each word.
+  - `UntrustedText.block(text, { invisible? })` — text shown as several lines: a table, a
+    diff, a block of output. `invisible` is `"remove"` (the default,
+    described here), `"reveal"` (each character the default would remove or
+    replace becomes a marker, `<U+202E>`; `UntrustedText.revealed(text)`
+    returns the pieces with each marker apart, `UntrustedText.marker(cp)`
+    writes one) or `"keep"` (for text you wrote: only control characters are
+    handled). `line` takes `invisible: "reveal"` too and counts the markers
+    in its cap. Bidi isolates are removed by the default even as a balanced
+    pair: use `"keep"` for your own strings that need them. It removes what a reader cannot see or what
+    reorders the text (bidi embeddings, overrides and isolates, TAG,
+    zero-width and other invisible characters, stray joiners and variation
+    selectors, controls other than tab, line feed and a CR LF line end) and
+    keeps the layout: nothing is collapsed, trimmed or cut. A carriage
+    return that is not before a line feed is never layout (a terminal draws
+    what follows it over the start of the line): it becomes a space, or
+    `<U+000D>` under reveal. Two more options each reveal one class under
+    any `invisible`: `escapes: "reveal"` marks every control character, so
+    an escape sequence reads `<U+001B>[31m`, and `spaces: "reveal"` marks
+    the space look-alikes (U+00A0, U+3000, U+1680, U+2000 to U+200A, U+202F,
+    U+205F), which are otherwise kept. `revealed(text, options)` takes the
+    same options. U+2028, U+2029,
+    vertical tab, form feed, U+0085 and the Hangul fillers become a space,
+    and a lone surrogate or a noncharacter becomes U+FFFD. It keeps what
+    `line` removes on purpose: private-use code points (a patched font's
+    icons), the braille blank U+2800 (the workflow-command neutralizer's
+    marker), and a bidi mark on a line with right-to-left letters. It does
+    not remove an escape sequence as a unit; on a terminal use
+    `Fmt.sanitize`, which does and then applies `block`.
   - `UntrustedText.verbatim(text)` — a path, a name or an id the reader
     passes back: only line breaks, C0 and C1 controls, bidi controls and
     TAG characters removed, to nothing. No collapsing, trimming or cut, so
@@ -119,7 +154,7 @@ re-exports it.
   - Predicates over a code point, for your own scan: `isControl`,
     `isLineBreak`, `isBidiControl`, `isTag`, `isInvisible`,
     `isBlankFiller`, `isJoiner`, `isPresentationSelector`.
-  - Neither form escapes Markdown, HTML or shell syntax.
+  - No form escapes Markdown, HTML or shell syntax.
 - **`LaunchContext`** — a static-only class resolving where a tool launched by
   an agent host should treat as its project:
   - `LaunchContext.projectDir(input: ProjectDirInput): string` — the first
@@ -299,6 +334,11 @@ error (exit `64` under `CliRuntime.main`) and the handler never runs; with
 no argument, or with a literal `${CLAUDE_PROJECT_DIR}` the host left
 unexpanded, it falls through to `MY_TOOL_PROJECT_DIR`, then
 `CLAUDE_PROJECT_DIR`, then the working directory.
+
+## Testing spans
+
+The kit ships no span capture of its own. `SpanCapture` and `MetricSnapshot` come from
+`@effected/plugin/testing` ([plugin](./plugin.md#test-helpers-effectedplugintesting)).
 
 ## Gotchas
 

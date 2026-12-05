@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { MetricSnapshot } from "@effected/testing";
 import { Deferred, Effect, Fiber, Layer, Metric, Redacted } from "effect";
 import { TestClock } from "effect/testing";
 import { GitHubUserAuth } from "../src/GitHubUserAuth.js";
@@ -12,20 +13,7 @@ import { fetchClient, hangingFetch, scriptedFetch } from "./fixtures.js";
  * Every test provides a fresh `Metric.MetricRegistry`: the default registry is one process-wide map, so a value read
  * from it would carry every earlier test's updates. The token endpoint, client id and tokens are never tags.
  */
-const isolated = <A, E, R>(self: Effect.Effect<A, E, R>) =>
-	Effect.provideService(self, Metric.MetricRegistry, new Map());
-
-const series = (id: string) =>
-	Effect.map(Metric.snapshot, (all) =>
-		all.filter((entry) => entry.id === id).map((entry) => ({ attributes: entry.attributes, state: entry.state })),
-	);
-
-const histogram = (id: string) =>
-	Effect.map(Metric.snapshot, (all) => {
-		const entry = all.find((candidate) => candidate.id === id);
-		if (entry === undefined || entry.type !== "Histogram") return assert.fail(`no histogram ${id}`);
-		return entry.state;
-	});
+const { isolated, series, histogram } = MetricSnapshot;
 
 const requests = (method: string, statusClass: string, count: number) => ({
 	attributes: { unit: "{request}", "http.request.method": method, status_class: statusClass },

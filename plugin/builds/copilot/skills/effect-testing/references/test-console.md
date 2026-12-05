@@ -32,4 +32,5 @@ a new root fiber. Its context is the runtime's own layer, never the test's
 (`ManagedRuntime.ts`, `runPromise`). Code run that way, such as a guard or a
 helper that owns a runtime, writes to the real console. `TestConsole.logLines`
 stays empty while that output happens. Assert on it with a spy on the real
-`console` method, restored in a finalizer.
+`console` method, restored in a finalizer. `Effect.runPromise(effect)` called
+inside a test body starts a root fiber the same way and escapes the same way.

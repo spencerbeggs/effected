@@ -129,6 +129,39 @@ saying so. Probed (control `Effect.catchAll` failed to compile; the bare
 two-element chain failed on its second element; the annotated chain compiled
 clean).
 
+## An option that accepts any layer is `Layer.Layer<never, E, R>`
+
+`Layer` declares its first parameter `in`: `interface Layer<in ROut, out E, out
+RIn>` (`Layer.ts:56`). A layer is assignable to a type that names **fewer**
+services than it provides, so a layer of `Foo | Bar` is a `Layer.Layer<Foo>`,
+and every layer is a `Layer.Layer<never>`. `never` is the widest output type
+and `unknown` the narrowest:
+
+```ts
+interface Options {
+  // any layer whose construction cannot fail and needs nothing
+  readonly telemetry?: Layer.Layer<never>
+  // any layer at all that needs at most an HttpClient
+  readonly extra?: Layer.Layer<never, unknown, HttpClient.HttpClient>
+}
+
+const options: Options = { telemetry: Layer.succeed(Foo, impl) } // compiles
+
+// @ts-expect-error a layer of Foo is not a layer of unknown
+const wrong: Layer.Layer<unknown> = Layer.succeed(Foo, impl)
+```
+
+`E` and `RIn` are covariant, so widen those the usual way: `unknown` for any
+error, a union for the requirements you are prepared to supply.
+
+**The widened type discharges nothing.** `Effect.provide(effect, layer)` with
+`layer: Layer.Layer<never>` leaves `effect`'s requirements as they were, because
+the type no longer says what the layer provides. That fits a layer whose
+services are read through a `Context.Reference` or looked up optionally, such
+as a tracer, a logger set or a metrics exporter, which is `never` in `R` anyway.
+Where the caller's layer must satisfy a requirement, name it instead:
+`Layer.Layer<Foo, E, R>` accepts every layer that provides at least `Foo`.
+
 ## A "takes your key over shape X" parameter accepts wider shapes
 
 A factory that provides a consumer-defined key — `layerAs(tag, options)`,

@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T05:50:21Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: f3a77d5d8d49857b
+    body: 252b5909b17f42ec
 ---
 
 # git
@@ -509,7 +509,18 @@ pathspec-filtered, returns the entries a compiled
 [`glob`](glob.md) set filters; `refExists` answers a non-resolving ref as
 `false`, never an error; `mergeBase` and `changedFiles` are the
 committed-range primitives `ChangeDetector` runs on; `revParse`
-normalizes refs for snapshot cache keys. Working-tree primitives
+normalizes refs for snapshot cache keys, and fails `UnknownRefError` for a
+name git cannot resolve to exactly one object (#1581): `rev-parse --verify`
+answers a missing ref, `<ref>^{commit}` of one, a path missing at a ref and
+a peel the object cannot satisfy alike with `fatal: Needed a single
+revision` (probed, git 2.56), none of the shared unknown-ref phrases, so the
+member runs on its own `"verify"` classify kind. The phrase stays out of
+the shared list because git's script commands run `rev-parse --verify`
+themselves: on a member with no unknown-ref arm it would die as an
+unexpected classification instead of failing `GitCommandError`. `revParse`
+is the only member that runs `rev-parse --verify`; `checkoutExpecting`
+resolves `<ref>^{commit}` through `objectInfo` (`cat-file --batch-check`),
+which answers a missing name on stdout. Working-tree primitives
 (`unstagedChanges`, `stagedChanges`, `untrackedFiles`) are public service
 methods in their own right, with `workingChanges` composing them as a
 deduplicated union that takes no ref, so `UnknownRefError` cannot arise
@@ -1220,6 +1231,25 @@ its `kind`, since seven `=` is also a Markdown heading underline. The
 pure `ConflictMarker.scan` (`ConflictMarker.ts`) reads the same rule from
 a text, and the member classifies grep's lines with the same function.
 
+**`@effected/git/conflict-marker` is that scan with no dependency (#1581).**
+`src/conflict-marker.ts` is a third entry point whose module graph imports
+nothing, neither `effect` nor a node built-in, so a script that runs before
+anything is installed (okfit's pre-commit hook kept its own copy) can load
+the built file. It exports `scanConflictMarkers(text)`, answering plain
+`ConflictMarkerLine { line, kind }` objects, `conflictMarkerKind(line)` for
+a caller already reading line by line (`undefined` for no marker: the entry
+cannot name `Option`), and the `ConflictMarkerKind` union. There is one
+implementation: `ConflictMarker.scan` maps the plain objects through
+`ConflictMarker.make`, and `Git.conflictMarkers` classifies grep's lines
+with `conflictMarkerKind` from the same module. The function names avoid the
+`ConflictMarker` class's own, and the entry is not re-exported from the
+root. Never add an import to that file: `__test__/conflict-marker.test.ts`
+walks the built entry's graph and expects no specifier at all (control: the
+class module's two), and loads it under `node` in a directory where
+`effect` does not resolve (control: the class module fails there). The
+published manifest still declares the `effect` peer, so the promise is about
+what the entry loads, not about what a package manager installs beside it.
+
 `push` takes `expect: { ref, sha }`, an explicit lease spelled
 `--force-with-lease=<ref>:<sha>` in place of the bare flag (`sha` left
 out requires that the ref not exist). The bare lease measures against a
@@ -1851,8 +1881,10 @@ and the parsed-result models, `TreeIdentity` and `UpstreamBranch`
 included), `GitRemote.ts` (the pure remote-address parser, a pure module
 inside the boundary package), `GitFile.ts` (the pure gitfile parser,
 likewise), `GitRef.ts` (the pure ref-name validator, likewise),
-`GitPatch.ts` (the pure patch-header reader, likewise), `ConflictMarker.ts`
-(the pure conflict-marker scan, likewise), `GitConfig.ts` (the lossless document
+`GitPatch.ts` (the pure patch-header reader, likewise), `conflict-marker.ts`
+(the conflict-marker scan as plain functions, the dependency-free
+`./conflict-marker` entry), `ConflictMarker.ts` (the schema class over that
+scan), `GitConfig.ts` (the lossless document
 model and surgical editor), `Gitmodules.ts` (the typed `.gitmodules`
 view), `internal/redact.ts` (the form-independent credential backstop and
 the exact-secret maskers), `internal/redactRemote.ts` (the one
@@ -1875,7 +1907,9 @@ Named spans on each `Git` method, annotated with stable identifiers under
 or section is recorded with any embedded credential masked. The only log is
 the Debug transcript above. Every spawn that exits or is cancelled counts in
 `effected.git.spawn.count` (tagged `exit_class`) and
-`effected.git.spawn.duration`, from `src/internal/metrics.ts`; the
+`effected.git.spawn.duration`, from `src/internal/metrics.ts`; a spawn that
+produces no process (git missing from `PATH`, the availability probe
+included) counts as `spawn_failed` and records no duration. The
 [observability standards](../conventions/observability-standards.md) give
 the rules. The stable-identifiers-only rule is half of [the redaction
 policy](../conventions/git-redaction-policy.md).
@@ -1954,6 +1988,8 @@ subsection, holding only `url."<url>".insteadOf = <networkUrl>` and
 `GitFixture.layerWith({ globalConfig?, allowProtocol? })` is
 `Git.layerRunOptions(runOptionsWith(options))`, so a suite no longer builds
 that layer by hand. `GitFixture.layer` keeps `GIT_CONFIG_GLOBAL=/dev/null`.
+`layerWith` alone also takes `beforeSpawn` (`GitFixtureLayerOptions`, the
+spawn seam below).
 Strict untrusted mode then clones `networkUrl`, and the transport is still
 `file`. Without the layer the same clone fails `transport 'https' not
 allowed`. The file's `protocol.file.allow` line is redundant under the
@@ -2025,6 +2061,31 @@ and the `_base` rule restated; `__test__/testing-declarations.test.ts` pins what
 that suppression could hide. `GitFixture.layer`'s TSDoc shows
 `Git.layerRunOptions(GitFixture.runOptions)` as the intended spelling when the
 options are merged with a suite's own.
+
+**The spawn seam (#1581).** `GitFixture.layerWith({ beforeSpawn })` runs
+`beforeSpawn(argv)`, an `Effect<void>`, just before each git process a
+`Git` member starts, for a test of compare-then-act code: a file written or
+a ref moved after the member compared and before it acts, with no timing.
+It travels as an internal `Context.Reference` (`CurrentBeforeSpawn` in
+`internal/spawnTrace.ts`, unset by default, the `CurrentSpawnTrace`
+precedent) that `spawnClassified` reads at the one spawn choke point, so it
+needs no wrapped `ChildProcessSpawner`: it works beside any `Git.layer`,
+and provided to one test's program over a `Git` built once for the suite,
+where a spawner wrapper has to sit under `Git.layer` at construction. It
+runs before the run's clock starts, so the transcript's duration and the
+timeout measure git alone. `argv` is what the process is started with
+after `git`, unredacted, the runner's `-c` pairs first (match with
+`includes`, not `argv[0]`); untrusted mode's discovery reads are called
+too, `GitFixture.git`'s own spawns never. The option returns an Effect
+rather than `void`: a returned Effect cannot be dropped unrun, the step can
+use a `FileSystem` already in hand or wait on a latch, and a synchronous
+step is one `Effect.sync`. Its error channel is `never`, so a failing step
+is a defect of the member's call. It is on `GitFixtureLayerOptions`, which
+extends `GitFixtureOptions`, and not on `runOptionsWith`'s options, since
+plain run options cannot carry it; a nested `layerWith` replaces the outer
+effect. `GitCheckoutExpecting.int.test.ts` runs on it (its armed write
+before `read-tree -m -u`), and `GitFixture.int.test.ts` pins the order, the
+argv and the defect.
 
 `GitFixture.faults(handlers)` answers a `GitFaults { wrap, layer }`: a `Git`
 with chosen members replaced by fault handlers (`GitFaultHandlers`, keyed by

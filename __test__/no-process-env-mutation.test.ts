@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +5,7 @@ import { SyntaxKind, computeLineStarts } from "typescript/ast";
 import { assert, describe, it } from "vitest";
 import type { Token } from "./support/tokenize.js";
 import { tokenize } from "./support/tokenize.js";
+import { trackedFiles } from "./support/tracked-files.js";
 
 /**
  * Test suites never mutate `process.env` by hand (#1379).
@@ -146,15 +146,9 @@ const envMutationLines = (text: string): ReadonlyArray<number> => {
 	return [...hits].sort((a, b) => a - b);
 };
 
-/** Every tracked test file under `packages/*\/__test__/`. */
+/** Every tracked test file under `packages/*\/__test__/` that is still on disk. */
 const governedFiles = (): ReadonlyArray<string> =>
-	execFileSync("git", ["ls-files", "-z", "--", ":(glob)packages/*/__test__/**"], {
-		cwd: ROOT,
-		encoding: "utf8",
-		maxBuffer: 64 * 1024 * 1024,
-	})
-		.split("\0")
-		.filter((file) => /\.(?:[cm]?[jt]sx?)$/.test(file));
+	trackedFiles(ROOT, [":(glob)packages/*/__test__/**"]).filter((file) => /\.(?:[cm]?[jt]sx?)$/.test(file));
 
 describe("test suites never mutate process.env", () => {
 	// biome-ignore-start lint/suspicious/noTemplateCurlyInString: the fixtures are SOURCE TEXT holding template substitutions for the scanner to read

@@ -516,6 +516,34 @@ describe("Git", () => {
 			}),
 		);
 
+		it.effect("rev-parse --verify's 'Needed a single revision' yields UnknownRefError from revParse", () =>
+			Effect.gen(function* () {
+				const program = Effect.gen(function* () {
+					const git = yield* Git;
+					return yield* git.revParse(cwd, "nonexistent");
+				});
+				const failure = yield* Effect.flip(
+					run(program, () => ({ stderr: "fatal: Needed a single revision\n", exit: 128 })),
+				);
+				assert.instanceOf(failure, UnknownRefError);
+			}),
+		);
+
+		// The phrase is read for the `rev-parse --verify` invocation alone: git's script commands run that command
+		// themselves, so the same line on another member's stderr stays the generic failure.
+		it.effect("'Needed a single revision' from another member stays a GitCommandError", () =>
+			Effect.gen(function* () {
+				const program = Effect.gen(function* () {
+					const git = yield* Git;
+					return yield* git.mergeBase(cwd, "main", "nonexistent");
+				});
+				const failure = yield* Effect.flip(
+					run(program, () => ({ stderr: "fatal: Needed a single revision\n", exit: 128 })),
+				);
+				assert.instanceOf(failure, GitCommandError);
+			}),
+		);
+
 		it.effect("stderr 'bad revision' yields UnknownRefError", () =>
 			Effect.gen(function* () {
 				const program = Effect.gen(function* () {

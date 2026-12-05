@@ -13,6 +13,27 @@
 * Updated @effected/mcp-kit
 * Updated git
 * Updated walker
+* Updated @effected/bundler
+* Updated @effected/cli
+* Updated @effected/cli-kit
+* Updated @effected/engine
+* Updated @effected/plugin
+* Updated @effected/testing
+* Updated @effected/yaml
+* Updated @effected/yaml lint system
+* Updated A root workspace:* devDependency puts its whole closure into turbo's global hash
+* Updated Add a workspace package
+* Updated Build logs are two append-only journals at the workspace root, derived from a cached per-package issues.json
+* Updated Build through turbo
+* Updated Every package carries the same manifest shape and file set
+* Updated Git failure classification happens once, in one private function
+* Updated Observability standards
+* Updated Some subprocess paths record no spawn metric
+* Updated Testing standards
+* Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
+* Updated The kit has one build target, and workspace links point at package roots
+* Updated github-actions
+* Updated types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
 
 ## 2026-12-04
 

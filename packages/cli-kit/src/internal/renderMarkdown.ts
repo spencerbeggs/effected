@@ -3,10 +3,11 @@ import { Fmt, sanitize } from "../Fmt.js";
 import type { RenderContext } from "../Render.js";
 import { counterLabel, countsTableOf, totalOf, visibleCountersOf } from "./counts.js";
 import type { Span } from "./layout.js";
-import { flatten } from "./layout.js";
+import { flatten, treatmentOf } from "./layout.js";
 import { isAllowedLinkUrl } from "./linkScheme.js";
 import { DRIVE, encodePath, fileUrlPath } from "./linkTarget.js";
-import { capOf, isAnnotation, showsSuffix, targetText, textLines } from "./renderDoc.js";
+import { linkedFile } from "./paths.js";
+import { capOf, diffInput, isAnnotation, showsSuffix, targetText, textLines } from "./renderDoc.js";
 
 type Lines = ReadonlyArray<string>;
 
@@ -94,17 +95,20 @@ const linkUrl = (target: LinkTarget, ctx: RenderContext): string | undefined => 
 		const url = target.url.trim();
 		return isAllowedLinkUrl(url) ? url : undefined;
 	}
+	// A file with a `base` is the file under it; one that is not under it has no URL.
+	const file = linkedFile(target);
+	if (file === undefined) return undefined;
 	if (ctx.linkBase !== undefined) {
 		// A repository URL in place of `file://`: the display path under the base, with the line as GitHub's anchor. A
 		// display path that is absolute or climbs out with `..` is not under the base, so it has no URL form.
-		const display = sanitize(ctx.displayPath(target.file)).replace(/\\/g, "/");
+		const display = sanitize(ctx.displayPath(file)).replace(/\\/g, "/");
 		if (display.startsWith("/") || DRIVE.test(display) || display.split("/").includes("..")) return undefined;
 		const url = `${ctx.linkBase}${encodePath(display)}${target.line === undefined ? "" : `#L${target.line}`}`;
 		return isAllowedLinkUrl(url) ? url : undefined;
 	}
 	// The same builder as `CliLinks`, so a drive path links the same way here; a UNC or relative path has no link.
-	if (!target.file.startsWith("/") && !DRIVE.test(target.file)) return undefined;
-	const path = fileUrlPath(target.file);
+	if (!file.startsWith("/") && !DRIVE.test(file)) return undefined;
+	const path = fileUrlPath(file);
 	return path === undefined ? undefined : `file://${path}`;
 };
 
@@ -259,7 +263,7 @@ const countsMd = (walk: Walk, block: Extract<Block, { readonly _tag: "Counts" }>
 	const duration = block.durationMs === undefined ? "" : Fmt.duration(block.durationMs);
 	const suffix = block.suffix === undefined ? "" : inlineMd(block.suffix, ctx, "line").trim();
 	const name = (counter: (typeof visible)[number], count?: number): string =>
-		escapeText(sanitize(counterLabel(counter, count)).replace(/\r\n|\r|\n/g, " "));
+		escapeText(sanitize(counterLabel(counter, count), treatmentOf(ctx)).replace(/\r\n|\r|\n/g, " "));
 	// A share headline's label reads by the total it is a share of: "1/3 repos".
 	const headlineName = (counter: (typeof visible)[number], index: number): string =>
 		index === 0 && block.share !== false ? name(counter, total) : name(counter);
@@ -433,12 +437,13 @@ const blockMd = (walk: Walk, block: Block, depth: number, compact = false): Line
 					.trim()
 					.split(/\s+/)[0]
 					?.replace(/`/g, "") ?? "";
-			return fenced(block.text === "" ? [] : textLines(block.text), info);
+			return fenced(block.text === "" ? [] : textLines(block.text, treatmentOf(ctx, block)), info);
 		}
 		case "Diff": {
 			const cap = capOf(block.cap);
+			const policy = treatmentOf(ctx, block, true);
 			const side = (marker: string, text: string): Lines => {
-				const lines = textLines(text);
+				const lines = textLines(diffInput(text), policy);
 				const shown = cap === undefined ? lines : lines.slice(0, cap);
 				const hidden = lines.length - shown.length;
 				return [
@@ -462,7 +467,10 @@ const blockMd = (walk: Walk, block: Block, depth: number, compact = false): Line
 		case "Verbatim": {
 			// Fenced, so the indentation survives: markdown would drop it from text, or read four spaces as code.
 			const indent = " ".repeat(Math.max(0, Math.floor(block.indent ?? 0)));
-			return fenced(block.text === "" ? [] : textLines(block.text).map((line) => `${indent}${line}`), "");
+			return fenced(
+				block.text === "" ? [] : textLines(block.text, treatmentOf(ctx, block)).map((line) => `${indent}${line}`),
+				"",
+			);
 		}
 		case "Annotation":
 			return [];
@@ -483,7 +491,8 @@ const blockMd = (walk: Walk, block: Block, depth: number, compact = false): Line
 			return flowLines(inlineMd(block.content, ctx, "line"));
 		case "DiffText": {
 			const cap = capOf(block.cap);
-			const lines = block.text === "" ? [] : textLines(block.text);
+			const text = diffInput(block.text);
+			const lines = text === "" ? [] : textLines(text, treatmentOf(ctx, block, true));
 			const shown = cap === undefined ? lines : lines.slice(0, cap);
 			const hidden = lines.length - shown.length;
 			return fenced([...shown, ...(hidden > 0 ? [`${ctx.glyphs.ellipsis} ${hidden} more lines`] : [])], "diff");

@@ -540,3 +540,77 @@ describe("LocalRemote.advance and GitFixture.gitBytes (real git)", () => {
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });
+
+describe("GitFixture.layerWith beforeSpawn (real git)", () => {
+	it.effect("runs before each process a Git member starts, with its arguments, and the process sees what it did", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			yield* GitFixture.git(dir, ["init", "-q"]);
+			const seen: Array<ReadonlyArray<string>> = [];
+			const beforeSpawn = (argv: ReadonlyArray<string>) =>
+				Effect.sync(() => {
+					seen.push(argv);
+				}).pipe(
+					Effect.andThen(
+						argv.includes("ls-files")
+							? Effect.orDie(fs.writeFileString(path.join(dir, "late.txt"), "late\n"))
+							: Effect.void,
+					),
+				);
+			const git = yield* Git;
+			// The file did not exist when the member was called: the listing process started after the step wrote it.
+			const untracked = yield* git.untrackedFiles(dir).pipe(Effect.provide(GitFixture.layerWith({ beforeSpawn })));
+			assert.deepStrictEqual([...untracked], ["late.txt"]);
+			assert.strictEqual(seen.length, 1);
+			assert.include(seen[0], "ls-files");
+
+			// The fixture's own git calls are not a member's, and a call outside the layer's reach is not in it.
+			yield* GitFixture.git(dir, ["status", "--porcelain"]).pipe(Effect.provide(GitFixture.layerWith({ beforeSpawn })));
+			yield* git.untrackedFiles(dir);
+			assert.strictEqual(seen.length, 1);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("is given the -c pairs the service adds in front of the subcommand, and every process of the member", () =>
+		Effect.gen(function* () {
+			const dir = yield* tempDir;
+			yield* GitFixture.git(dir, ["init", "-q"]);
+			const seen: Array<ReadonlyArray<string>> = [];
+			const beforeSpawn = (argv: ReadonlyArray<string>) =>
+				Effect.sync(() => {
+					seen.push(argv);
+				});
+			const git = yield* Git;
+			yield* Git.withRunOptions(git.lsFiles(dir), { untrusted: true }).pipe(
+				Effect.provide(GitFixture.layerWith({ beforeSpawn })),
+			);
+			const own = seen.filter((argv) => argv.includes("ls-files"));
+			assert.strictEqual(own.length, 1);
+			assert.strictEqual(own[0]?.[0], "-c");
+			// Untrusted mode's discovery reads are processes of the member too.
+			assert.isAbove(seen.length, 1);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a failure in the step is a defect of the member's call, and the process never starts", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			yield* GitFixture.git(dir, ["init", "-q"]);
+			yield* fs.writeFileString(path.join(dir, "a.txt"), "a\n");
+			const git = yield* Git;
+			const exit = yield* git
+				.add(dir, ["."])
+				.pipe(Effect.provide(GitFixture.layerWith({ beforeSpawn: () => Effect.die("the step failed") })), Effect.exit);
+			assert.isTrue(Exit.isFailure(exit));
+			if (Exit.isFailure(exit)) assert.isTrue(Cause.hasDies(exit.cause));
+			assert.strictEqual(yield* GitFixture.git(dir, ["ls-files"]), "");
+			// Control: the same call with no step stages the file.
+			yield* git.add(dir, ["."]);
+			assert.strictEqual(yield* GitFixture.git(dir, ["ls-files"]), "a.txt");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});

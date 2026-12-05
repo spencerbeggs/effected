@@ -1,8 +1,16 @@
+import { readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { AgentPlugin } from "@vitest-agent/plugin";
 import type { TestProject } from "vitest/node";
-import type { Selection } from "./lib/scripts/test-builds.js";
-import { buildCommand, buildFilters, selectionOf } from "./lib/scripts/test-builds.js";
+import type { PreTestMode, Selection } from "./lib/scripts/test-builds.js";
+import {
+	buildCommand,
+	buildFilters,
+	preBuildFailure,
+	preTestCommand,
+	reportFileOf,
+	selectionOf,
+} from "./lib/scripts/test-builds.js";
 import { parseTier } from "./lib/scripts/test-tiers.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -16,6 +24,36 @@ const selectionFor = (project: TestProject): Selection | undefined => {
 	if (project.vitest.config.watch) return undefined;
 	const files = project.vitest.state?.getPaths?.() ?? [];
 	return files.length === 0 ? undefined : selectionOf(files, ROOT);
+};
+
+/**
+ * The error a failed pre-test build is reported as: the report the build script left, or, when it left none because
+ * the script itself failed, one made from what `runScript` captured.
+ *
+ * @remarks
+ * The message is the whole report, for a caller that shows a setup error's message and nothing else, and the stack
+ * is dropped: its frames are this file's and vitest's.
+ */
+const preBuildError = (mode: PreTestMode, command: ReadonlyArray<string>, failure: unknown): Error => {
+	const reportFile = reportFileOf(ROOT, mode, command);
+	let report: string;
+	try {
+		report = readFileSync(reportFile, "utf8");
+		rmSync(reportFile, { force: true });
+	} catch {
+		const captured = (failure ?? {}) as { exitCode?: number; stdout?: string; stderr?: string };
+		report = preBuildFailure({
+			command,
+			status: captured.exitCode ?? null,
+			stdout: captured.stdout ?? "",
+			stderr: captured.stderr ?? String(failure),
+			root: ROOT,
+		});
+	}
+	const error = new Error(report);
+	error.name = "PreTestBuildFailed";
+	error.stack = `${error.name}: ${report}`;
+	return error;
 };
 
 export function setup(project: TestProject) {
@@ -37,5 +75,22 @@ export function setup(project: TestProject) {
 	const tier = parseTier(process.env.EFFECTED_TEST_TIER);
 	const selection = selectionFor(project);
 	if (buildFilters(tier, selection).length === 0) return;
-	AgentPlugin.runScript(`pnpm exec ${buildCommand(tier, selection).join(" ")}`);
+	// Outside CI the source typecheck tasks (types:check:src) turbo chains in front of each build are left out. The
+	// chain follows every workspace dependency, devDependencies included, so a run of kit's tests typechecked git,
+	// which kit only meets through a test dependency, and failed on git's edit in progress (#1538). CI keeps the chain: its builds are
+	// then cache hits on the ones `ci:test` made a moment earlier.
+	const mode: PreTestMode = process.env.CI ? "gated" : "ungated";
+	const command = buildCommand(tier, selection);
+	try {
+		// Through the build script, which captures the output and leaves a bounded report of a failure. `runScript`
+		// would otherwise echo up to a megabyte of each stream and throw an error that names neither the package nor
+		// the task. An argv, so no shell reads the report path.
+		AgentPlugin.runScript(["pnpm", "exec", ...preTestCommand(ROOT, mode, command)]);
+	} catch (failure) {
+		const error = preBuildError(mode, command, failure);
+		// Written as well as thrown. The agent console prints nothing of an error a global setup throws, only
+		// `Tests: 0/0 passed`, so the thrown report alone would never be read; a human's console prints it twice.
+		process.stderr.write(`\n${error.message}\n\n`);
+		throw error;
+	}
 }

@@ -18,9 +18,9 @@ const DURATION_BOUNDARIES = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5
 /** The tag keys of the spawn instruments. */
 const Tag = { exitClass: "exit_class" } as const;
 
-/** One process that reached an end, by how it ended. */
+/** One spawn, by how its process ended or that it never started. */
 export const spawnCount = Metric.counter("effected.github_actions.spawn.count", {
-	description: "Child processes that ended, by exit class",
+	description: "Child process spawns, by exit class",
 	attributes: { unit: "{process}" },
 	incremental: true,
 });
@@ -33,13 +33,31 @@ export const spawnDuration = Metric.histogram("effected.github_actions.spawn.dur
 });
 
 /**
- * How a process ended. `zero` and `nonzero` are an exit code, `signal` a signal that really ended it, and `cancelled`
- * a wait interrupted before any exit status existed.
+ * How a spawn ended. `zero` and `nonzero` are an exit code, `signal` a signal that really ended the process,
+ * `cancelled` a wait interrupted before any exit status existed, and `spawn_failed` a spawn that produced no process.
  */
-export type ExitClass = "zero" | "nonzero" | "signal" | "cancelled";
+export type ExitClass = "zero" | "nonzero" | "signal" | "cancelled" | "spawn_failed";
 
 /** The instant a spawn begins, read from `Clock`. */
 export const spawnStart: Effect.Effect<bigint> = Clock.currentTimeNanos;
+
+/**
+ * Starts a process, counting a spawn that produces none.
+ *
+ * @remarks
+ * Behaves as `spawn` does: same handle, same typed failure, same interruption and requirements. A typed failure (a
+ * missing executable, a permission refusal) is counted once as `spawn_failed`. An interrupted spawn and a defect are
+ * not counted. No duration is recorded: `spawnDuration` times a process from spawn to its end, it carries no
+ * `exit_class` tag, and a spawn that failed has no process to time, so its near-zero sample would only drag the
+ * histogram down. The histogram's count is therefore the processes that ended, and the counter's total exceeds it by
+ * the `spawn_failed` series.
+ */
+export const observeSpawn = <E, R>(
+	spawn: Effect.Effect<ChildProcessSpawner.ChildProcessHandle, E, R>,
+): Effect.Effect<ChildProcessSpawner.ChildProcessHandle, E, R> =>
+	Effect.tapError(spawn, () =>
+		Metric.update(Metric.withAttributes(spawnCount, { [Tag.exitClass]: "spawn_failed" satisfies ExitClass }), 1),
+	);
 
 /**
  * Awaits a process's exit code, counting and timing how it ended.

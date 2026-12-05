@@ -63,7 +63,7 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   the formatter in effect, coloured or custom, never replaces it) and
   `withDistribution` (provides `CurrentDistribution` from a nullable value).
   `@effected/cli-kit`'s `MainOptions.distribution` is built on both.
-- `src/UntrustedText.ts` — `UntrustedText` (`line`, `verbatim`, `LINE_LIMIT`,
+- `src/UntrustedText.ts` — `UntrustedText` (`line`, `block`, `verbatim`, `LINE_LIMIT`,
   the code-point predicates) and `UntrustedTextLineOptions`: another party's
   text made safe for an agent or a JSON consumer, with no terminal assumed.
   `line` is prose as one capped line; `verbatim` is a path or an id and
@@ -76,8 +76,38 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   would otherwise keep a joiner beside it), and white space collapses last.
   Every pattern is a one-character class or a one-character lookaround; the
   cut strips its tail with a backward scan, never a pattern anchored at the
-  end. Tests spell every character as a code point number. `mcp-kit`'s
-  `ToolFailure.line` is `line` with the echo cap.
+  end. `whitespace: "preserve"` swaps only the last pass (each non-U+0020
+  white-space character to one space, no trim) and keeps the spaces before
+  a cut's ellipsis. Tests spell every character as a code point number.
+  `mcp-kit`'s `ToolFailure.line` is `line` with the echo cap.
+  `block` is the multi-line form and what `@effected/cli-kit`'s `Fmt.sanitize`
+  applies after its ANSI strip: same tables, no collapse, no cap. It keeps
+  private-use code points and U+2800 (the workflow-command neutralizer's
+  marker: turning it to a space would re-arm a neutralized line), replaces a
+  noncharacter with U+FFFD rather than removing it, and keeps a bidi mark only
+  on a line with a right-to-left letter. Controls are REMOVED there, not
+  spaced, so its joiner pass runs after them; the bidi-mark pass is last and
+  per line.
+  `block(text, { invisible })` takes `"remove"` (default), `"reveal"` or
+  `"keep"`; `line` takes `"remove"` or `"reveal"`. Reveal runs the SAME passes
+  with a marker (`UntrustedText.marker(cp)`, `<U+202E>`) as the replacement,
+  so it marks what the default removes or replaces (space and U+FFFD cases
+  included); `keep` is the control rule alone. `revealed(text)` returns the
+  pieces (`UntrustedTextSpan`, a marker has `codePoint`), which is how
+  `cli-kit` paints markers and tells one from a typed `<U+202E>`: it brackets
+  each marker with U+FDD0/U+FDD1, which the first pass has already marked in
+  the text itself. `line`'s cut moves back to a marker's start, AFTER the
+  grapheme step (a combining mark after `>` pulls the cut into the marker).
+  Bidi isolates are never kept by the default, balanced or not.
+  **A carriage return is a line end only directly before a line feed.** Any
+  other one is a space (remove, keep) or `<U+000D>` (reveal): the pass runs
+  AFTER the removals, so CR and LF with only removed characters between them
+  are a line end, and before the per-line bidi pass. `PLAIN`, the fast path,
+  admits `\r` only as `\r\n`. `escapes: "reveal"` marks every control under
+  any `invisible` (a pre-pass; this module strips no sequence as a unit, so a
+  sequence reads `<U+001B>[31m`), and `spaces: "reveal"` marks the `Zs` code
+  points other than U+0020. Under `keep`, `revealed` scans for markers
+  directly instead of bracketing: kept text can hold U+FDD0/U+FDD1.
 - `src/LaunchContext.ts` — `LaunchContext` (`usable`, `resolve`,
   `projectDir`, `isUnsubstituted`), `ProjectDirInput` and `ResolveInput`:
   resolves launch-supplied locations from caller-supplied `argv`/`env`/`cwd`
@@ -150,7 +180,11 @@ callback, so a non-Effect LSP and `McpGuard`'s `McpStdio.launch` `onReady`
 use the same shape) and `guard.useFormat(fn)` to upgrade the fallback
 formatter. `guard.useBeforeExit(fn)` sets a plain `() => Promise<void>`
 (last call wins) that every guard-made exit awaits, bounded by 2 seconds,
-before `exit(1)`; a second crash while it is pending exits at once. Report
+before `exit(1)`; a second crash while it is pending exits at once.
+`__test__/ProcessGuard.beforeExit.clock.test.ts` drives the bound with
+`TestClock` through a `setTimer` that sleeps on the test's clock: a hook
+that settles after the bound exits once and reports once, and a
+`useBeforeExit` made while a hook runs neither restarts it nor runs. Report
 wording is `McpGuard`'s, unchanged, because `McpGuard.run` is now this
 guard plus an MCP launch.
 

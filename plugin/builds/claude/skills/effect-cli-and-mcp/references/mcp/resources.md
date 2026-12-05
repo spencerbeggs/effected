@@ -167,3 +167,14 @@ one `McpServer.resource` layer per item from `Layer.empty`; on a load
 failure, `tapError(Effect.logError)` then `orElseSucceed(() => Layer.empty)`
 so the rest of the server — its tools included — still comes up even when
 the resource collection itself failed to load.
+
+That shape fits a set that is fixed for the life of the server. When the set
+changes while the server runs (files or records that are added, retitled or
+deleted), use `McpResourceSet` from `@effected/mcp-kit` instead of keeping
+your own record: build it once with `McpResourceSet.make()` in the
+registrations layer, and call `set.reconcile(desired)` with the whole desired
+set whenever it may have changed. It registers what is new, re-registers what
+changed, serialises concurrent calls and announces the change. A resource that
+left the set leaves `resources/list` and reads as a URI that was never
+registered, because the set registers behind `McpServer.visibility`; core
+has no call that removes a registration.

@@ -28,8 +28,9 @@ export interface CliMessageOptions {
  * and the text and never colour, even when the theme has colour. `success` and `info` go to stdout, `warning`
  * and `failure` to stderr.
  *
- * The text is whatever the caller supplies, so it is sanitised: escape sequences and control characters are removed
- * (a line break is kept as one, a tab becomes a space), as in a document. Under GitHub Actions, where
+ * The text is whatever the caller supplies, so it is sanitised as `Fmt.sanitize` does: escape sequences, control
+ * characters and characters a reader cannot see or that reorder the line (bidi controls, zero-width and TAG
+ * characters) are removed, a line break is kept as one and a tab becomes a space, as in a document. Under GitHub Actions, where
  * `CurrentRuntimeEnv` says so, a line the runner would read as a workflow command is neutralized as well. The glyph
  * comes from the vocabulary, sanitised too (`Status.glyph`), so a glyph built from data cannot inject an escape either.
  *

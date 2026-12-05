@@ -399,14 +399,16 @@ describe("Render.githubLog: annotations (okfit's trial)", () => {
 					assert.isFalse(hasLegacyCommand(out), JSON.stringify(out));
 					const decoded = decode(out);
 					assert.strictEqual(decoded?.level, "warning", out);
-					// The text is intact but for the markers, and the kit's own command is not neutralized.
+					// The text is intact but for the markers and what the sanitiser removes, and the kit's own command is
+					// not neutralized.
 					const field =
 						"title" in rest
 							? decoded?.properties["title"]
 							: "file" in rest
 								? decoded?.properties["file"]
 								: decoded?.message;
-					assert.strictEqual(field?.replaceAll(MARKER, ""), text);
+					// A zero-width space between the hashes is removed with every other invisible character.
+					assert.strictEqual(field?.replaceAll(MARKER, ""), text.replaceAll(String.fromCodePoint(0x200b), ""));
 				}
 			}
 		}),

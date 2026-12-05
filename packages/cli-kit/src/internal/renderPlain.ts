@@ -19,7 +19,10 @@ export const plainInline = (inlines: ReadonlyArray<Inline>, ctx: RenderContext):
 		do {
 			const span = flat[i] as Span;
 			label += span.text;
-			out.push({ text: span.code === true ? `\`${span.text}\`` : span.text });
+			out.push({
+				text: span.code === true ? `\`${span.text}\`` : span.text,
+				...(span.marker === true ? { marker: true as const } : {}),
+			});
 			i++;
 		} while (link !== undefined && i < flat.length && (flat[i] as Span).link === link);
 		if (link !== undefined) {

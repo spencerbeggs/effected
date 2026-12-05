@@ -5,7 +5,7 @@
 	"tasks": {
 		"build": {
 			"cache": true,
-			"dependsOn": ["types:check"],
+			"dependsOn": ["types:check:src"],
 			"env": ["CI", "GITHUB_ACTIONS"],
 			"inputs": [
 				"$TURBO_DEFAULT$",
@@ -13,6 +13,7 @@
 				"$TURBO_ROOT$/pnpm-workspace.yaml",
 				"$TURBO_ROOT$/pnpm-lock.yaml",
 				"$TURBO_ROOT$/tsconfig.json",
+				"$TURBO_ROOT$/lib/configs/tsconfig.src.json",
 				"$TURBO_ROOT$/packages/bun/src/**",
 				"$TURBO_ROOT$/packages/bundler/src/**",
 				"$TURBO_ROOT$/packages/changesets/src/**",
@@ -67,7 +68,8 @@
 				"*.cts",
 				"public/**/*",
 				"lib/**/*",
-				"src/**/*"
+				"src/**/*",
+				"!__test__/**"
 			],
 			"outputLogs": "full",
 			"outputs": ["dist/**"]
@@ -82,9 +84,10 @@
 		},
 		"types:check": {
 			"cache": true,
-			"dependsOn": ["^types:check"],
+			"dependsOn": ["types:check:src", "^types:check:src"],
 			"inputs": [
 				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/packages/plugin/public/tsconfig/**",
 				"*.ts",
 				"*.mts",
 				"*.cts",
@@ -103,6 +106,29 @@
 			],
 			"outputLogs": "errors-only",
 			"outputs": ["dist/.tsbuildinfo.lib"]
+		},
+		"types:check:src": {
+			"cache": true,
+			"dependsOn": ["^types:check:src"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/lib/configs/tsconfig.src.json",
+				"$TURBO_ROOT$/packages/plugin/public/tsconfig/**",
+				"*.ts",
+				"*.mts",
+				"*.cts",
+				"src/**/*.ts",
+				"src/**/*.tsx",
+				"src/**/*.mts",
+				"src/**/*.cts",
+				"lib/**/*.ts",
+				"lib/**/*.tsx",
+				"lib/**/*.mts",
+				"lib/**/*.cts",
+				"!__test__/**"
+			],
+			"outputLogs": "errors-only",
+			"outputs": ["dist/.tsbuildinfo.src"]
 		}
 	}
 }

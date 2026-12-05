@@ -25,7 +25,9 @@
 		"./package.json": "./package.json"
 	},
 	"scripts": {
-		"types:check": "effect-tsgo tsc --noEmit"
+		"build": "effected package build",
+		"types:check": "effect-tsgo tsc --noEmit",
+		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
@@ -33,6 +35,9 @@
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"typescript": "catalog:effected"
+	},
+	"peerDependencies": {
+		"effect": "catalog:effected:peers"
 	},
 	"engines": {
 		"node": ">=24.11.0"

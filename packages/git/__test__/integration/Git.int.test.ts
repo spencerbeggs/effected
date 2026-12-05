@@ -292,6 +292,24 @@ describe("Git — real repository integration", () => {
 		),
 	);
 
+	// `rev-parse --verify` answers every name it cannot resolve with one line, `fatal: Needed a single revision`,
+	// which is none of the phrases the other commands print for a missing ref.
+	for (const ref of ["no-such-ref", "no-such-ref^{commit}", "HEAD:no-such-file", "HEAD^{tag}"]) {
+		it.effect(`revParse of ${ref} fails with UnknownRefError`, () =>
+			run(
+				Effect.gen(function* () {
+					const git = yield* Git;
+					const failure = yield* Effect.flip(git.revParse(fixture.dir, ref));
+					assert.instanceOf(failure, UnknownRefError);
+					if (failure instanceof UnknownRefError) {
+						assert.strictEqual(failure.ref, ref);
+						assert.strictEqual(failure.cwd, fixture.dir);
+					}
+				}),
+			),
+		);
+	}
+
 	// Pins content fidelity for a large single-stream blob (stdout only) — it
 	// is NOT the concurrency guard. All of big.txt's ~1.5MiB lands on stdout,
 	// which is index 0 of runCollected's Effect.all array, so a sequential

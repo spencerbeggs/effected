@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: 122c05eda0f40e9a
+    body: 2964da2f9f3d2b47
 ---
 
 # github-actions
@@ -223,8 +223,9 @@ emits Effect logs and ships the `Logger` that renders them as workflow
 commands; as a carrier it may log at any level, and it imports no exporter.
 Child processes the package waits on (`ActionLogger.command`, and the
 internal spawn helper behind `ActionCache`, `Artifact` and `ToolInstaller`) count in `effected.github_actions.spawn.count`
-and `effected.github_actions.spawn.duration`; `DetachedProcess` and
-`PackageManagerInstaller` do not (see
+and `effected.github_actions.spawn.duration`, and a spawn of theirs that
+produces no process counts as `spawn_failed` with no duration;
+`DetachedProcess` and `PackageManagerInstaller` count nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
 
 Telemetry enters through `Action.run`'s `layer` option, which holds the

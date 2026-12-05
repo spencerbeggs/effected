@@ -11,6 +11,8 @@ export {
 	BuildResult,
 	ValidationResult,
 } from "@effected/bundler";
+// What `BuildRun.run` fails with when the build journal cannot be written, so a front end names it through the engine.
+export type { AppendError } from "@effected/jsonl";
 export {
 	ActionInit,
 	type ActionInitDeps,

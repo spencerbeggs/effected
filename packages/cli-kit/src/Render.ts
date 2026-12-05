@@ -5,7 +5,8 @@ import { Context, Effect } from "effect";
 import type { CliLinksShape } from "./CliLinks.js";
 import { CliLinks } from "./CliLinks.js";
 import { CliTheme } from "./CliTheme.js";
-import type { Document, LinkTarget } from "./Doc.js";
+import type { Block, Document, LinkTarget } from "./Doc.js";
+import type { EscapePolicy, InvisiblePolicy, SpacePolicy } from "./Fmt.js";
 import type { GlyphSet } from "./Glyphs.js";
 import { Glyphs } from "./Glyphs.js";
 import { paintStyle } from "./internal/ansi.js";
@@ -93,6 +94,29 @@ export interface RenderContext {
 	 * where the document is printed, as `Doc.print` does.
 	 */
 	readonly groupDepth?: number | undefined;
+	/**
+	 * What the renderers do with a character a reader cannot see or that reorders what a reader sees, in every node
+	 * that does not choose for itself (`Doc.invisible`, or the `invisible` option of a raw-text block). Unset, prose
+	 * removes them and a diff (`Doc.diff`, `Doc.diffText`) reveals them as `<U+202E>` markers.
+	 *
+	 * @remarks
+	 * `"keep"` is for a program that only ever prints text it wrote: every node is then drawn with its bidi controls
+	 * and invisible characters as given, a diff included. Escape sequences and control characters are removed under
+	 * every treatment. A link's target, a status glyph and a GitHub annotation always remove.
+	 */
+	readonly invisible?: InvisiblePolicy | undefined;
+	/**
+	 * Whether an escape sequence is removed as a unit (`"remove"`, the default) or revealed (`"reveal"`: its control
+	 * characters as markers, the rest as text, `<U+001B>[31m`), in every node that does not choose for itself. See
+	 * `SanitizeOptions.escapes`.
+	 */
+	readonly escapes?: EscapePolicy | undefined;
+	/**
+	 * Whether a space look-alike (U+00A0, U+3000 and the rest) is kept or written as a marker, in every node that
+	 * does not choose for itself. Unset, it is kept, except in a diff that reveals, which marks it. See
+	 * `SanitizeOptions.spaces`.
+	 */
+	readonly spaces?: SpacePolicy | undefined;
 }
 
 /**
@@ -120,6 +144,12 @@ export interface RenderContextOfOptions {
 	/**
 	 * Hyperlinks: `off` (the default) leaves every label unlinked; a `CliLinksShape`, such as a `CliLinks` service's
 	 * value, makes OSC 8 hyperlinks through {@link CliLinks.linker}, for any audience but an agent.
+	 *
+	 * @remarks
+	 * A shape written by hand is called with each target as the document holds it: a `{ file, base }` target arrives
+	 * with `file` neither resolved under `base` nor checked against it. Only the `target` of a `CliLinks` layer
+	 * confines a file to its base; a custom one calls {@link CliLinks.fileOf} to do the same, and gives no URL when
+	 * that is `None`.
 	 */
 	readonly links?: "off" | CliLinksShape | undefined;
 	/**
@@ -131,11 +161,20 @@ export interface RenderContextOfOptions {
 	readonly linkBase?: string | undefined;
 	/** See {@link RenderContext.groupDepth}; unset (no group open) by default. */
 	readonly groupDepth?: number | undefined;
+	/** See {@link RenderContext.invisible}; unset by default, so prose removes and a diff reveals. */
+	readonly invisible?: InvisiblePolicy | undefined;
+	/** See {@link RenderContext.escapes}; unset by default, so escape sequences are removed. */
+	readonly escapes?: EscapePolicy | undefined;
+	/** See {@link RenderContext.spaces}; unset by default, so only a diff that reveals marks a space look-alike. */
+	readonly spaces?: SpacePolicy | undefined;
 }
 
 /** A renderer's text, with workflow commands neutralized when the context says the runner is reading it. */
 const guarded = (text: string, ctx: RenderContext): string =>
 	ctx.neutralizeWorkflowCommands === true ? CommandNeutralizer.text(text) : text;
+
+/** A renderer's input as a document: one block is a document of that block. */
+const documentOf = (doc: Document | Block): Document => ("_tag" in doc ? [doc] : doc);
 
 /**
  * Options for {@link Render.context}.
@@ -151,6 +190,12 @@ export interface RenderContextOptions {
 	readonly width?: number | undefined;
 	/** Turns an absolute path into its display form, for example relative to the working directory; the identity by default. */
 	readonly displayPath?: ((absolute: string) => string) | undefined;
+	/** See {@link RenderContext.invisible}; unset by default, so prose removes and a diff reveals. */
+	readonly invisible?: InvisiblePolicy | undefined;
+	/** See {@link RenderContext.escapes}; unset by default, so escape sequences are removed. */
+	readonly escapes?: EscapePolicy | undefined;
+	/** See {@link RenderContext.spaces}; unset by default, so only a diff that reveals marks a space look-alike. */
+	readonly spaces?: SpacePolicy | undefined;
 }
 
 /**
@@ -219,6 +264,9 @@ export class Render {
 			return {
 				...(underActions ? { neutralizeWorkflowCommands: true } : {}),
 				...(groupDepth > 0 ? { groupDepth } : {}),
+				...(options?.invisible === undefined ? {} : { invisible: options.invisible }),
+				...(options?.escapes === undefined ? {} : { escapes: options.escapes }),
+				...(options?.spaces === undefined ? {} : { spaces: options.spaces }),
 				// A pipe or a file has no width to honour: wrapping at a guessed 80 only splits a line someone greps.
 				width:
 					options?.width ??
@@ -243,6 +291,10 @@ export class Render {
 	 * Unicode glyphs, unbounded width and the identity `displayPath`, so a context built from an audience alone renders
 	 * with no escape of any kind. A colour level paints with the default token styles. An `agent` is colourless and
 	 * unlinked whatever `color` and `links` say, as in {@link Render.context}.
+	 *
+	 * `links` is trusted as given: a custom shape's `target` receives a `{ file, base }` target unresolved and
+	 * unconfined, and what it returns is written as the link (less control characters and a disallowed scheme). See
+	 * {@link RenderContextOfOptions.links} and {@link CliLinks.fileOf}.
 	 *
 	 * @param options - the audience, and the colour, glyphs, width, path display, links, neutralizing, link base and
 	 *   open group depth
@@ -273,6 +325,9 @@ export class Render {
 					: {}),
 			...(options.linkBase === undefined ? {} : { linkBase: options.linkBase }),
 			...(options.groupDepth === undefined ? {} : { groupDepth: options.groupDepth }),
+			...(options.invisible === undefined ? {} : { invisible: options.invisible }),
+			...(options.escapes === undefined ? {} : { escapes: options.escapes }),
+			...(options.spaces === undefined ? {} : { spaces: options.spaces }),
 		};
 	};
 
@@ -306,10 +361,11 @@ export class Render {
 	 *   meeting at `|` above and below the header and at the end, and cells joined with ` | `.
 	 * - Top-level blocks are consecutive lines; a section separates its title and children with blank lines.
 	 *
-	 * @param doc - the document
+	 * @param doc - the document, or one block of one
 	 * @param ctx - where the output is going
 	 */
-	static readonly plain = (doc: Document, ctx: RenderContext): string => guarded(renderPlain(doc, ctx), ctx);
+	static readonly plain = (doc: Document | Block, ctx: RenderContext): string =>
+		guarded(renderPlain(documentOf(doc), ctx), ctx);
 
 	/**
 	 * Render a document for a person: the same layout as {@link Render.plain}, painted and linked.
@@ -336,10 +392,11 @@ export class Render {
 	 * box drawing costs two columns of every row for nothing a rule and the padding do not already say, and it
 	 * cannot be matched to plain text.
 	 *
-	 * @param doc - the document
+	 * @param doc - the document, or one block of one
 	 * @param ctx - where the output is going
 	 */
-	static readonly ansi = (doc: Document, ctx: RenderContext): string => guarded(renderAnsi(doc, ctx), ctx);
+	static readonly ansi = (doc: Document | Block, ctx: RenderContext): string =>
+		guarded(renderAnsi(documentOf(doc), ctx), ctx);
 
 	/**
 	 * Render a document as GitHub-flavoured markdown, for a step summary or a file.
@@ -387,10 +444,11 @@ export class Render {
 	 * - A compact list item joins its parts with no blank line, putting a hard break where two paragraphs would merge.
 	 *   A row of counts names its duration column `duration`.
 	 *
-	 * @param doc - the document
+	 * @param doc - the document, or one block of one
 	 * @param ctx - where the output is going; its glyph set, audience and `displayPath` are used
 	 */
-	static readonly markdown = (doc: Document, ctx: RenderContext): string => guarded(renderMarkdown(doc, ctx), ctx);
+	static readonly markdown = (doc: Document | Block, ctx: RenderContext): string =>
+		guarded(renderMarkdown(documentOf(doc), ctx), ctx);
 
 	/**
 	 * Render a document for a GitHub Actions log.
@@ -424,8 +482,9 @@ export class Render {
 	 * that check, as the runner splits them. There is no ANSI and `paint` and `link` are never called, and the audience
 	 * is treated as `agent`, as `plain` does.
 	 *
-	 * @param doc - the document
+	 * @param doc - the document, or one block of one
 	 * @param ctx - where the output is going; the width, glyph set and `displayPath` are used as plain uses them
 	 */
-	static readonly githubLog = (doc: Document, ctx: RenderContext): string => renderGithubLog(doc, ctx);
+	static readonly githubLog = (doc: Document | Block, ctx: RenderContext): string =>
+		renderGithubLog(documentOf(doc), ctx);
 }

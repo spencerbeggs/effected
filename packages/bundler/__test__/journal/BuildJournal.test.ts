@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { JournalWatcher } from "@effected/jsonl";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Exit, FileSystem, Layer, Option, Stream } from "effect";
+import { Effect, FileSystem, Layer, Option, PlatformError, Stream } from "effect";
 import { BuildJournal, IssueJournal } from "../../src/journal/BuildJournal.js";
 import type { BuildIssues, PlainDiagnostic } from "../../src/report/issues-artifact.js";
 
@@ -254,20 +254,81 @@ describe("BuildJournal sizes and action builds", () => {
 		}),
 	);
 
-	it.effect("previous does not fail when a line of the journal does not decode", () =>
+	it.effect("previous skips the lines of a damaged journal and returns the last successful build around them", () =>
 		Effect.gen(function* () {
 			const fs = yield* volume();
-			const exit = yield* Effect.exit(
-				provideAll(fs)(
-					Effect.gen(function* () {
-						yield* BuildJournal.record(issuesOf(), "/repo/packages/a", sizes);
-						const files = yield* FileSystem.FileSystem;
-						yield* files.writeFileString(BUILD_PATH, `${textOf(fs, BUILD_PATH)}{"not":"an envelope"\n`);
-						return yield* BuildJournal.previous("@scope/a", "build");
-					}),
-				),
+			const later = [{ group: "npm", bytes: 90_000, gzip: 25_000 }];
+			// Unparseable JSON, JSON that is no envelope, an event the registry lacks, and a build line whose data is wrong.
+			const damage = [
+				'{"not":"an envelope"',
+				'{"not":"an envelope"}',
+				'{"at":"2026-11-06T12:00:00.000Z","event":"other","scope":"@scope/a","data":{}}',
+				'{"at":"2026-11-06T12:00:00.000Z","event":"build","scope":"@scope/a","data":{"buildOk":true,"sizes":"big"}}',
+			]
+				.map((line) => `${line}\n`)
+				.join("");
+			const [damaged, after] = yield* provideAll(fs)(
+				Effect.gen(function* () {
+					yield* BuildJournal.record(issuesOf(), "/repo/packages/a", sizes);
+					const files = yield* FileSystem.FileSystem;
+					yield* files.writeFileString(BUILD_PATH, `${textOf(fs, BUILD_PATH)}${damage}`);
+					const damaged = yield* BuildJournal.previous("@scope/a", "build");
+					// The damage is a hole, not an end: a line appended after it is still read.
+					yield* BuildJournal.record(issuesOf(), "/repo/packages/a", later);
+					return [damaged, yield* BuildJournal.previous("@scope/a", "build")] as const;
+				}),
 			);
-			assert.isTrue(Exit.isSuccess(exit));
+			assert.deepStrictEqual(Option.getOrUndefined(damaged), sizes);
+			assert.deepStrictEqual(Option.getOrUndefined(after), later);
+		}),
+	);
+
+	it.effect("previous over a journal holding nothing but damage returns none", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			const previous = yield* provideAll(fs)(
+				Effect.gen(function* () {
+					const files = yield* FileSystem.FileSystem;
+					yield* files.writeFileString(BUILD_PATH, '{"not":"an envelope"\nnot json at all\n');
+					return yield* BuildJournal.previous("@scope/a", "build");
+				}),
+			);
+			assert.isTrue(Option.isNone(previous));
+		}),
+	);
+
+	it.effect("previous over a journal that cannot be read returns none", () =>
+		Effect.gen(function* () {
+			let denied = false;
+			const fs = yield* MemoryFileSystem.makeHandle(
+				{ [`${ROOT}/package.json`]: "{}" },
+				{
+					faults: {
+						open: (path) =>
+							denied && path === BUILD_PATH
+								? Effect.fail(
+										PlatformError.systemError({
+											_tag: "PermissionDenied",
+											module: "FileSystem",
+											method: "open",
+											pathOrDescriptor: path,
+										}),
+									)
+								: undefined,
+					},
+				},
+			);
+			const [readable, unreadable] = yield* provideAll(fs)(
+				Effect.gen(function* () {
+					yield* BuildJournal.record(issuesOf(), "/repo/packages/a", sizes);
+					// The control: the same journal answers its sizes until the read is refused.
+					const readable = yield* BuildJournal.previous("@scope/a", "build");
+					denied = true;
+					return [readable, yield* BuildJournal.previous("@scope/a", "build")] as const;
+				}),
+			);
+			assert.deepStrictEqual(Option.getOrUndefined(readable), sizes);
+			assert.isTrue(Option.isNone(unreadable));
 		}),
 	);
 
@@ -335,6 +396,73 @@ describe("BuildJournal sizes and action builds", () => {
 			);
 			assert.deepStrictEqual(Option.getOrUndefined(build), sizes);
 			assert.isTrue(Option.isNone(action));
+		}),
+	);
+});
+
+describe("BuildJournal.layerReadAt", () => {
+	const sizes = [{ group: "npm", bytes: 84_200, gzip: 24_500 }];
+	const readAt = BuildJournal.layerReadAt(ROOT);
+
+	it.effect("with no journal, previous answers none and neither the file nor its directory is created", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			const before = fs.volume.paths();
+			const previous = yield* BuildJournal.previous("@scope/a", "build").pipe(
+				Effect.provide(readAt),
+				Effect.provide(idleWatcher),
+				Effect.provide(fs.layer),
+			);
+			assert.isTrue(Option.isNone(previous));
+			assert.deepStrictEqual(fs.volume.paths(), before);
+			assert.isFalse(fs.volume.has(`${ROOT}/.cache`));
+		}),
+	);
+
+	it.effect("the control: layerAt over the same tree creates the directory and the file", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			yield* BuildJournal.previous("@scope/a", "build").pipe(
+				Effect.provide(BuildJournal.layerAt(ROOT)),
+				Effect.provide(idleWatcher),
+				Effect.provide(fs.layer),
+			);
+			assert.isTrue(fs.volume.has(`${ROOT}/.cache/effected`));
+			assert.strictEqual(fs.volume.text(BUILD_PATH), "");
+		}),
+	);
+
+	it.effect("with no journal, an append fails JournalNotFound and still creates nothing", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			const error = yield* BuildJournal.recordAction({
+				package: "@scope/a",
+				cwd: "/repo/packages/a",
+				at: "2026-12-03T14:02:11.000Z",
+				verdict: "ok",
+				sizes,
+			}).pipe(Effect.flip, Effect.provide(readAt), Effect.provide(idleWatcher), Effect.provide(fs.layer));
+			assert.strictEqual(error._tag, "JournalNotFound");
+			assert.isFalse(fs.volume.has(`${ROOT}/.cache`));
+		}),
+	);
+
+	it.effect("reads the sizes a writer recorded, and leaves the journal's bytes as they were", () =>
+		Effect.gen(function* () {
+			const fs = yield* volume();
+			yield* BuildJournal.record(issuesOf(), "/repo/packages/a", sizes).pipe(
+				Effect.provide(journalsAt),
+				Effect.provide(idleWatcher),
+				Effect.provide(fs.layer),
+			);
+			const written = textOf(fs, BUILD_PATH);
+			const previous = yield* BuildJournal.previous("@scope/a", "build").pipe(
+				Effect.provide(readAt),
+				Effect.provide(idleWatcher),
+				Effect.provide(fs.layer),
+			);
+			assert.deepStrictEqual(Option.getOrUndefined(previous), sizes);
+			assert.strictEqual(textOf(fs, BUILD_PATH), written);
 		}),
 	);
 });

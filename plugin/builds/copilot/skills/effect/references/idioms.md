@@ -236,8 +236,9 @@ program.pipe(Effect.provideService(Verbose, true))
 Built-in refs live in `References`. **There is no
 `References.CurrentConcurrency`** — concurrency is the `{ concurrency }` option.
 Before you read a built-in reference by a remembered name, load
-[fiber-local-state.md](./idioms/fiber-local-state.md) for the twelve that
-exist.
+[fiber-local-state.md](./idioms/fiber-local-state.md) for the names that
+exist. `References` also exports the tracer under a second name
+(`References.Tracer`), so a scan for `Tracer.` alone misses uses of it.
 
 ## Runtime and entrypoints
 
@@ -286,5 +287,5 @@ plain `Layer.Layer<TestConsole>` (`testing/TestConsole.ts:330`), so
 - [timeouts-and-interruption.md](./idioms/timeouts-and-interruption.md) — the three timeout forms, the package-owned-ceiling exception, and `HttpClient`/`tryPromise` cancellation. Load when: adding a timeout, a cancellation or an `AbortSignal`.
 - [polling-and-retry.md](./idioms/polling-and-retry.md) — the `Effect.repeat`/`Effect.retry` options object and its three traps. Load when: writing a poll, a backoff, or anything with `Effect.sleep` in a loop.
 - [scopes-and-fibers.md](./idioms/scopes-and-fibers.md) — the clear-and-close race, `makeTempDirectoryScoped`'s dying release, a helper's forked child, and keep-alive. Load when: a scope lives in a `Ref`, a temp directory may be removed early, or a helper forks a fiber.
-- [fiber-local-state.md](./idioms/fiber-local-state.md) — `Differ`'s survival, the twelve `References`, and no `CurrentConcurrency`. Load when: reading or overriding a built-in fiber reference.
+- [fiber-local-state.md](./idioms/fiber-local-state.md) — `Differ`'s survival, the `References` that exist, the tracer and scheduler names it exports a second time, and no `CurrentConcurrency`. Load when: reading or overriding a built-in fiber reference.
 - [runtime-and-entrypoints.md](./idioms/runtime-and-entrypoints.md) — the run functions, `Effect.runForkWith`, the subpath-import rule and `ManagedRuntime`. Load when: writing a `main`, a Promise-host boundary, or several entrypoints over one layer graph.

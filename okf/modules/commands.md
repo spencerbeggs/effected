@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/commands/src/LocalExec.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T05:28:26Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: 93a6fd3c8159afaf
+    body: 632ebb045a094d94
 ---
 
 # @effected/commands
@@ -687,7 +687,9 @@ convenient".
 
 `ScriptedSpawner` is a public scripted double of core's
 `ChildProcessSpawner` — `make(script)` returns a layer plus the spawn log,
-with statics building the two common spawn-failure `PlatformError`s. It is
+with statics building the two common spawn-failure `PlatformError`s, and a
+`signal` field on a scripted result for a process a signal ended (`Signaled`
+from `exitStatus`, a failed `exitCode`, as a platform backend reports one). It is
 not an exception to the one rule: it implements nothing for production, it
 *provides* core's own contract from a caller's script, the test-side
 analogue of `makeTest` on a service. The spawn log records whether `unref`
@@ -752,10 +754,11 @@ exit code, the tool name and resolved source — and never argv values and
 never captured output, since argv is where secrets appear. Keys are
 `effected.commands.*` from the `Attr` registry. Two metrics from
 `src/internal/metrics.ts`, `effected.commands.spawn.count` (tagged
-`exit_class`: `zero`, `nonzero`, `signal`, `cancelled`) and
+`exit_class`: `zero`, `nonzero`, `signal`, `cancelled`, `spawn_failed`) and
 `effected.commands.spawn.duration`, record each process the collecting
-`Run` members wait on; `Run.stream`, `Run.detach` and a spawn that fails to
-start record nothing (see
+`Run` members wait on. A spawn that produces no process (a missing
+executable, a permission refusal) counts as `spawn_failed` and records no
+duration; `Run.stream` and `Run.detach` record nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
 No logging inside the combinators.
 
