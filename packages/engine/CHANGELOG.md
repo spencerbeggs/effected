@@ -1,5 +1,37 @@
 # @effected/engine
 
+## 0.24.0
+
+### Breaking Changes
+
+#### Span names carry the `effected.engine` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.engine.Module.operation`: `ActionInit.write` is now `effected.engine.ActionInit.write`. The per-item `Runner.syncFile` and `Runner.syncCatalog` spans now declare the `Debug` level.
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span by name must use the new name.
+
+### Features
+
+- New metrics `effected.engine.build.duration` (seconds per build run, tagged `outcome`: `ok`, `failed` or `cancelled`) and `effected.engine.build.issues` (issues in a run's final report, tagged `severity`: `error`, `warning` or `suppressed`) [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.9.1 | 0.10.0 |
+| @effected/files | dependency | updated | 0.9.0 | 0.10.0 |
+| @effected/jsonc | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/jsonl | dependency | updated | 0.21.0 | 0.22.0 |
+| @effected/kit | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/schemastore | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/workspaces | dependency | updated | 0.50.0 | 0.51.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.23.1
 
 ### Dependencies

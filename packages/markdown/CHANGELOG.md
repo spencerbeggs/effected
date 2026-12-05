@@ -1,5 +1,29 @@
 # @effected/markdown
 
+## 0.37.0
+
+### Breaking Changes
+
+#### Span names carry the `effected.markdown` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.markdown.Module.operation`: `Markdown.parse` is now `effected.markdown.Markdown.parse`. The new names are unique across the kit, so a trace shows which package a span came from.
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span by name must use the new name. Prefix each old name with `effected.markdown.`; nothing else in the name changed. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jsonc | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/toml | dependency | updated | 0.23.0 | 0.24.0 |
+| @effected/yaml | dependency | updated | 0.32.0 | 0.33.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.36.0
 
 ### Breaking Changes

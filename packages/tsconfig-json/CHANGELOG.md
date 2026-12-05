@@ -1,5 +1,29 @@
 # @effected/tsconfig-json
 
+## 0.28.0
+
+### Breaking Changes
+
+#### Span names carry the `effected.tsconfig_json` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.tsconfig_json.Module.operation`: `TsconfigLoader.load` is now `effected.tsconfig_json.TsconfigLoader.load`. The new names are unique across the kit, so a trace shows which package a span came from.
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span by name must use the new name. Prefix each old name with `effected.tsconfig_json.`; nothing else in the name changed. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/jsonc | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/walker | dependency | updated | 0.34.0 | 0.35.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.27.0
 
 ### Breaking Changes

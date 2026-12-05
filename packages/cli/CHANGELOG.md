@@ -1,5 +1,44 @@
 # @effected/cli
 
+## 0.37.0
+
+### Breaking Changes
+
+#### Span names carry the `effected.cli` prefix
+
+- The `effected` tool's command spans are renamed to the kit-wide `effected.<package>.<Module>.<operation>` form:
+
+| Old name | New name |
+| :-- | :-- |
+| `effected.action.init` | `effected.cli.ActionExecuteInit.executeInit` |
+| `effected.action.execute` | `effected.cli.ActionExecute.execute` |
+| `effected.action.runOnce` | `effected.cli.ActionExecute.runOnce` |
+| `effected.package.execute` | `effected.cli.PackageExecute.execute` |
+| `effected.package.runOnce` | `effected.cli.PackageExecute.runOnce` |
+| `effected.schema.execute` | `effected.cli.SchemaExecute.execute` |
+| `effected.schema.validate` | `effected.cli.SchemaValidate.runValidate` |
+
+- The two `runOnce` spans now declare the `Debug` level, so a trace level of `Info` or above leaves them unsampled.
+
+- **Migration:** update any dashboard, alert or test that matches the old names. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/engine | dependency | updated | 0.23.1 | 0.24.0 |
+| @effected/env | dependency | updated | 0.14.0 | 0.15.0 |
+| @effected/glob | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/kit | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/walker | dependency | updated | 0.34.0 | 0.35.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.36.1
 
 ### Dependencies

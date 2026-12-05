@@ -1,5 +1,31 @@
 # @effected/walker
 
+## 0.35.0
+
+### Breaking Changes
+
+#### Span names carry the `effected.walker` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.walker.Module.operation`: `Walker.confineRelative` is now `effected.walker.Walker.confineRelative`.
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span by name must use the new name.
+
+### Features
+
+- New metric `effected.walker.walk.entries`, the directory entries one top-level walk visited [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.24.0 | 0.25.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.34.0
 
 ### Breaking Changes

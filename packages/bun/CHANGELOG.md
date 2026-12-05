@@ -1,5 +1,29 @@
 # @effected/bun
 
+## 0.3.0
+
+### Breaking Changes
+
+#### Span names carry the `effected.bun` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.bun.Module.operation`: `BunLockDocument.parse` is now `effected.bun.BunLockDocument.parse`. The new names are unique across the kit, so a trace shows which package a span came from.
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span by name must use the new name. Prefix each old name with `effected.bun.`; nothing else in the name changed. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jsonc | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/npm | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/semver | dependency | updated | 0.25.0 | 0.26.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.2.0
 
 ### Breaking Changes

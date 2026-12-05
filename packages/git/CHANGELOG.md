@@ -1,5 +1,57 @@
 # @effected/git
 
+## 0.41.0
+
+### Breaking Changes
+
+#### Span names and attribute keys carry the `effected.git` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.git.Module.operation`: `Git.show` is now `effected.git.Git.show`. Every span attribute moves to an `effected.git.<snake_case>` key, and several generic names became specific ones:
+
+- `name` is `branch_name`, `remote_name` or `tag_name`, by operation; `path` is `submodule_path`, `worktree_path` or `path`
+
+- `a`/`b` (and `left`/`right`) are `left_ref`/`right_ref`; `source` is `source_ref` or `source_path`; `index` is `stash_index` or `update_index`; `directory` is `clone_directory` or `directories`
+
+- Lists are recorded as counts: `path_count`, `pattern_count`, `refspec_count`, `include_count`, `exclude_count`
+
+- A submodule's `branch` is `effected.git.submodule_branch`
+
+- The `remote` attribute on the default-branch and remote-URL spans is dropped, since a remote argument may be a URL with credentials
+
+- The command transcript's log annotations `git.cwd`, `git.exitCode` and `git.durationMs` are now `effected.git.cwd`, `effected.git.exit_code` and `effected.git.duration_ms`.
+
+- **Migration:** dashboards, alerts, sampling rules, tests and log queries that match a span name or read an attribute or annotation by key must use the new names. The plugin's span index lists every key.
+
+### Features
+
+- New metrics `effected.git.spawn.count` (git processes that ended, tagged `exit_class`) and `effected.git.spawn.duration` (seconds from spawn to end) [#1569][#1569]
+
+### Bug Fixes
+
+#### Security: credentials in config keys are masked
+
+- A git config key or section can embed a URL with credentials, as in `url.https://user:token@host/.insteadOf`. Such userinfo is now masked everywhere the package records a config key or section:
+
+- span attributes of the config operations (`configGet`, `configGetAll`, `configSet`, `configUnset`, `configRemoveSection`, `configRenameSection` and the rest)
+
+- `GitCommandError.args`, its message and its captured stderr
+
+- `GitInvocation.redactedArgs`
+
+- Masking covers the whole key, so userinfo containing whitespace is masked too. The key keeps its shape (scheme, host and `.insteadOf` stay readable). Upgrade if your application stores credentials in `url.*` config keys and exports traces, logs or error reports. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.9.0 | 0.10.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.40.0
 
 ### Breaking Changes

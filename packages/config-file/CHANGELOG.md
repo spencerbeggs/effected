@@ -1,5 +1,36 @@
 # @effected/config-file
 
+## 0.37.0
+
+### Breaking Changes
+
+#### Span names and attribute keys carry the `effected.config_file` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.config_file.Module.operation`: `ConfigFile.loadFrom` is now `effected.config_file.ConfigFile.loadFrom`. Span attributes and log annotations move to `effected.config_file.<snake_case>` keys, or to an unprefixed OpenTelemetry semantic-convention key where one fits.
+
+- `ConfigFile.read`'s `path` attribute is now the semantic-convention key `file.path`
+
+- `readAll`'s `paths` list is replaced by a count, `effected.config_file.path_count`
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span name or read an attribute or log annotation by key must use the new names. Prefix each old span name with the package segment shown above. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.9.0 | 0.10.0 |
+| @effected/glob | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/jsonc | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/toml | dependency | updated | 0.23.0 | 0.24.0 |
+| @effected/walker | dependency | updated | 0.34.0 | 0.35.0 |
+| @effected/yaml | dependency | updated | 0.32.0 | 0.33.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.36.0
 
 ### Breaking Changes
