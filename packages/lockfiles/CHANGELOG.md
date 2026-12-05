@@ -1,5 +1,31 @@
 # @effected/lockfiles
 
+## 0.30.0
+
+### Breaking Changes
+
+#### Span names carry the `effected.lockfiles` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.lockfiles.Module.operation`: `Lockfile.parse` is now `effected.lockfiles.Lockfile.parse`. The new names are unique across the kit, so a trace shows which package a span came from.
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span by name must use the new name. Prefix each old name with `effected.lockfiles.`; nothing else in the name changed. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.2.0 | 0.3.0 |
+| @effected/glob | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/npm | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/pnpm | dependency | updated | 0.3.0 | 0.4.0 |
+| @effected/semver | dependency | updated | 0.25.0 | 0.26.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.29.0
 
 ### Breaking Changes

@@ -1,5 +1,34 @@
 # @effected/changesets
 
+## 0.15.0
+
+### Breaking Changes
+
+#### Span names carry the `effected.changesets` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.changesets.Module.operation`: `Changelog.entry` is now `effected.changesets.Changelog.entry`. The new names are unique across the kit, so a trace shows which package a span came from.
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span by name must use the new name. Prefix each old name with `effected.changesets.`; nothing else in the name changed. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/markdown | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/markdown-lint | dependency | updated | 0.4.0 | 0.5.0 |
+| @effected/npm | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/pnpm | dependency | updated | 0.3.0 | 0.4.0 |
+| @effected/semver | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/workspaces | dependency | updated | 0.50.0 | 0.51.0 |
+| @effected/yaml | dependency | updated | 0.32.0 | 0.33.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.14.0
 
 ### Breaking Changes

@@ -1,5 +1,31 @@
 # @effected/pnpm
 
+## 0.4.0
+
+### Breaking Changes
+
+#### Span names carry the `effected.pnpm` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.pnpm.Module.operation`: `OverrideKey.parse` is now `effected.pnpm.OverrideKey.parse`. The new names are unique across the kit, so a trace shows which package a span came from.
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span by name must use the new name. Prefix each old name with `effected.pnpm.`; nothing else in the name changed. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/npm | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/semver | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/walker | dependency | updated | 0.34.0 | 0.35.0 |
+| @effected/yaml | dependency | updated | 0.32.0 | 0.33.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.3.0
 
 ### Breaking Changes

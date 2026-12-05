@@ -1,5 +1,42 @@
 # @effected/bundler
 
+## 0.10.0
+
+### Breaking Changes
+
+#### Span names carry the `effected.bundler` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.bundler.Module.operation`: `Bundler.build` is now `effected.bundler.Bundler.build`. The new names are unique across the kit, so a trace shows which package a span came from.
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span by name must use the new name. Prefix each old name with `effected.bundler.`; nothing else in the name changed. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.14.0 | 0.15.0 |
+| @effected/config-file | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/env | dependency | updated | 0.14.0 | 0.15.0 |
+| @effected/files | dependency | updated | 0.9.0 | 0.10.0 |
+| @effected/glob | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/images | dependency | updated | 0.11.0 | 0.12.0 |
+| @effected/jsonc | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/jsonl | dependency | updated | 0.21.0 | 0.22.0 |
+| @effected/npm | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/package-json | dependency | updated | 0.34.0 | 0.35.0 |
+| @effected/semver | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/toml | dependency | updated | 0.23.0 | 0.24.0 |
+| @effected/tsconfig-json | dependency | updated | 0.27.0 | 0.28.0 |
+| @effected/walker | dependency | updated | 0.34.0 | 0.35.0 |
+| @effected/workspaces | dependency | updated | 0.50.0 | 0.51.0 |
+| @effected/yaml | dependency | updated | 0.32.0 | 0.33.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.9.1
 
 ### Dependencies

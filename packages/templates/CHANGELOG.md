@@ -1,5 +1,33 @@
 # @effected/templates
 
+## 0.23.0
+
+### Breaking Changes
+
+#### Span names and attribute keys carry the `effected.templates` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.templates.Module.operation`: `ManagedSection.syncAll` is now `effected.templates.ManagedSection.syncAll`. Span attributes and log annotations move to `effected.templates.<snake_case>` keys, or to an unprefixed OpenTelemetry semantic-convention key where one fits.
+
+| Old key | New key |
+| :-- | :-- |
+| `path` | `effected.templates.path` |
+| `key` | `effected.templates.section_key` |
+| `sections` | `effected.templates.section_count` |
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span name or read an attribute or log annotation by key must use the new names. Prefix each old span name with the package segment shown above. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.9.0 | 0.10.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.22.0
 
 ### Breaking Changes

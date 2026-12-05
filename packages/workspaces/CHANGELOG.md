@@ -1,5 +1,49 @@
 # @effected/workspaces
 
+## 0.51.0
+
+### Breaking Changes
+
+#### Span names and attribute keys carry the `effected.workspaces` prefix
+
+- Every span this package emits is renamed from `Module.operation` to `effected.workspaces.Module.operation`: `ChangeDetector.changedFiles` is now `effected.workspaces.ChangeDetector.changedFiles`. Span attributes and log annotations move to `effected.workspaces.<snake_case>` keys, or to an unprefixed OpenTelemetry semantic-convention key where one fits.
+
+| Old key | New key |
+| :-- | :-- |
+| `workspace.root` (root lookup) | `effected.workspaces.root_marker`: the matched marker file name, not the absolute path |
+| `workspace.root` (discovery, catalogs) | dropped |
+| `workspace.files.count` | `effected.workspaces.file_count` |
+| `workspace.packages.count` | `effected.workspaces.package_count` |
+| `workspace.catalogs` (a list of names) | `effected.workspaces.catalog_count` |
+| `workspace.releaseAgeMinutes` | `effected.workspaces.release_age_minutes` |
+
+- The internal source-walk span `effected.workspaces.sourceWalk.walkSources` now declares the `Debug` level.
+
+- **Migration:** dashboards, alerts, sampling rules and tests that match a span name or read an attribute or log annotation by key must use the new names. Prefix each old span name with the package segment shown above. [#1569][#1569]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.2.0 | 0.3.0 |
+| @effected/commands | dependency | updated | 0.23.0 | 0.24.0 |
+| @effected/git | dependency | updated | 0.40.0 | 0.41.0 |
+| @effected/glob | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/jsonc | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/lockfiles | dependency | updated | 0.29.0 | 0.30.0 |
+| @effected/npm | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/package-json | dependency | updated | 0.34.0 | 0.35.0 |
+| @effected/pnpm | dependency | updated | 0.3.0 | 0.4.0 |
+| @effected/semver | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/walker | dependency | updated | 0.34.0 | 0.35.0 |
+| @effected/yaml | dependency | updated | 0.32.0 | 0.33.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1569]: https://github.com/spencerbeggs/effected/pull/1569
+
 ## 0.50.0
 
 ### Breaking Changes
