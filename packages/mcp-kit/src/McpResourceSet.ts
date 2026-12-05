@@ -161,7 +161,7 @@ export class McpResourceSet<R = never> {
 	 * later one is used. See {@link McpResourceSet} for what each class of entry gets and what is announced.
 	 *
 	 * An interrupted reconcile leaves the set consistent: a registration that did not finish is made again by the next
-	 * reconcile.
+	 * reconcile, and so is an announcement that was not sent.
 	 *
 	 * @param desired - every resource the set should list from now on
 	 */
@@ -235,7 +235,15 @@ export class McpResourceSet<R = never> {
 					) as Effect.Effect<void, never, McpServer.McpServer>;
 				});
 
+			// Whether a change of what is listed still has to be announced: set while planning, cleared once it is sent, so
+			// a reconcile interrupted in between leaves the announcement to the next one.
+			let owed = false;
 			const announce = Effect.suspend(() => server.notifications["notifications/resources/list_changed"]({})).pipe(
+				Effect.tap(() =>
+					Effect.sync(() => {
+						owed = false;
+					}),
+				),
 				Effect.ignore,
 			);
 
@@ -273,7 +281,8 @@ export class McpResourceSet<R = never> {
 							unannounced = true;
 						}
 					}
-					if (unannounced) work.push(announce);
+					if (unannounced) owed = true;
+					if (owed) work.push(announce);
 					// Together, so core merges every announcement of this reconcile into one notification.
 					return Effect.all(work, { concurrency: "unbounded", discard: true }).pipe(
 						Effect.provide(gate.layer),

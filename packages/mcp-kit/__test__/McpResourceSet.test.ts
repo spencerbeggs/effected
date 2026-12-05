@@ -299,6 +299,38 @@ describe("McpResourceSet.reconcile", () => {
 		}),
 	);
 
+	it.effect("an announcement an interrupted reconcile did not send is sent by the next one", () =>
+		Effect.gen(function* () {
+			const { harness, server } = yield* serve();
+			const reached = yield* Deferred.make<void>();
+			let blocked = false;
+			const stalling: McpServer.McpServer["Service"] = {
+				...server,
+				notifications: {
+					...server.notifications,
+					[LIST_CHANGED]: (params) =>
+						blocked
+							? Effect.andThen(Deferred.succeed(reached, undefined), Effect.never)
+							: server.notifications[LIST_CHANGED](params),
+				},
+			};
+			const set = yield* McpResourceSet.make().pipe(Effect.provideService(McpServer.McpServer, stalling));
+			yield* set.reconcile(notes(["a", "b"]));
+			const before = yield* listChanges(harness);
+			blocked = true;
+			const fiber = yield* Effect.forkChild(set.reconcile(notes(["a"])));
+			yield* Deferred.await(reached);
+			yield* Fiber.interrupt(fiber);
+			blocked = false;
+			assert.deepStrictEqual(yield* listedUris(harness), uris(["a"]));
+			assert.strictEqual(yield* listChanges(harness), before, "control: the interrupted reconcile announced nothing");
+			assert.deepStrictEqual(yield* set.reconcile(notes(["a"])), change({ unchanged: uris(["a"]) }));
+			assert.strictEqual(yield* listChanges(harness), before + 1);
+			yield* set.reconcile(notes(["a"]));
+			assert.strictEqual(yield* listChanges(harness), before + 1, "it is sent once");
+		}),
+	);
+
 	it.effect("two entries with one URI count once, and the later one is used", () =>
 		Effect.gen(function* () {
 			const { harness, set } = yield* serve();

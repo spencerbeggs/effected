@@ -21,6 +21,8 @@ A lock file holding a JSON record with a numeric `pid` and `at` but no `token`, 
 - **`AtomicFileLockBusyError.holder` is now set** for such a record, where it was absent.
 - A lock file that holds no such record (empty, not JSON, or a tokenless record whose `pid` is `0` or not an integer) is judged by modification time as before, and nothing is probed for it.
 
-Where the search finds a lock path that another program also writes (the project's own older code, a script, a second tool), read what that program writes. If it writes `{ pid, at }`, make sure `at` is epoch milliseconds and is rewritten whenever the lock is refreshed, and set `staleAfter` above the longest hold. A test that plants such a record and expects `AtomicFileLockBusyError` with no `holder`, or a takeover by modification time, must expect the new rule.
+Where the search finds a lock path that another program also writes (the project's own older code, a script, a second tool), read what that program writes. If it writes `{ pid, at }`, make sure `at` is epoch milliseconds (an `at` in seconds is read as seconds while that makes the lock live) and is rewritten whenever the lock is refreshed, and set `staleAfter` above the longest hold. A test that plants such a record and expects `AtomicFileLockBusyError` with no `holder`, or a takeover by modification time, must expect the new rule.
 
 Check `AtomicFileWithLockOptions` in the installed package's `.d.ts`.
+
+If that program can hold the lock from another host or container over a shared directory, make it record `host`: a record with no `host` has its process id probed on this host, and a holder that is not found there loses its lock while it runs.

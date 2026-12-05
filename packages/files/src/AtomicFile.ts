@@ -1968,7 +1968,9 @@ export class AtomicFile {
 	 *   `false` for it.
 	 *
 	 * These rules read the lock's record, whether this package wrote it or another tool wrote a `{ pid, at }` record
-	 * with no token. A lock file that holds no such record (empty, or not that JSON) is judged by its modification
+	 * with no token. Another tool's `at` is taken as milliseconds, or as seconds when only that reading makes the lock
+	 * live. Its process id is probed on this host when it records no host, so a holder on another host or in another
+	 * container that shares the directory must record its `host`, or its lock is taken over while it runs. A lock file that holds no such record (empty, or not that JSON) is judged by its modification
 	 * time under the first two rules, and no process is probed for it. Without `owner` nothing is probed, so a dead
 	 * holder's lock is held until it ages out.
 	 *
@@ -2588,6 +2590,14 @@ const staleAt = (at: number, now: number, limits: StaleLimits): boolean =>
 	now - at > limits.staleAfter || at - now > limits.clockSkew;
 
 /**
+ * Whether a lock record is stale by its age. Another tool's record (no `token`) may date itself in seconds, which read
+ * as milliseconds is decades old, so it is stale only when it is stale read both ways. Only a time near the start of
+ * 1970 reads as live in seconds, so this never keeps a stale millisecond record.
+ */
+const staleRecord = (held: Held, now: number, limits: StaleLimits): boolean =>
+	staleAt(held.at, now, limits) && (held.token !== undefined || staleAt(held.at * 1000, now, limits));
+
+/**
  * Whether the holder a lock records is known to be gone: only with an owner to ask, for a process id that names one
  * process, recorded on this host or with no host on either side. A probe that throws settles nothing.
  */
@@ -2704,7 +2714,7 @@ const withLockWith = <A, E, R>(
 				const now = yield* Clock.currentTimeMillis;
 				const held = found.truncated ? undefined : parseHeld(found.bytes);
 				if (held !== undefined) {
-					if (staleAt(held.at, now, limits) || holderGone(held, owner)) {
+					if (staleRecord(held, now, limits) || holderGone(held, owner)) {
 						return { _tag: "Stale", raw: found.bytes } as const satisfies LockVerdict;
 					}
 					const { token: _theirs, ...holder } = held;

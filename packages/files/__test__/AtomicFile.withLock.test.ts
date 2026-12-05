@@ -514,6 +514,25 @@ describe("AtomicFile.withLock", () => {
 				),
 			);
 
+			it.effect("an `at` in seconds holds it while the lock is recent, and goes stale by the same limit", () => {
+				const NOW = 1_700_000_000_000;
+				return Effect.gen(function* () {
+					yield* TestClock.setTime(NOW);
+					const error = yield* Effect.flip(take({}));
+					assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+					yield* TestClock.setTime(NOW + 15 * MINUTE + 1);
+					assert.strictEqual((yield* take({})).pid, 0);
+				}).pipe(Effect.provide(seeded({ [LOCK]: foreign({ pid: 999, at: NOW / 1000 }) })));
+			});
+
+			it.effect("control: this package's own record is read in milliseconds only", () => {
+				const NOW = 1_700_000_000_000;
+				return Effect.gen(function* () {
+					yield* TestClock.setTime(NOW);
+					assert.strictEqual((yield* take({})).pid, 0);
+				}).pipe(Effect.provide(seeded({ [LOCK]: foreign({ pid: 999, at: NOW / 1000, token: "theirs" }) })));
+			});
+
 			it.effect("one that names another host is never probed, so only its age decides", () => {
 				const asked: Array<number> = [];
 				const probing: AtomicFileLockOwner = {
