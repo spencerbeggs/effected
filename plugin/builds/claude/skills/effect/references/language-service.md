@@ -40,6 +40,8 @@ Three facts decide how you change it:
 
 Plain `tsc` ignores the entry, so a config that carries it still typechecks where `@effect/tsgo` is not installed.
 
+**Prove the rules are on with a control outside the tests.** Write a statement such as `Effect.log("x");` on a line of its own in a `src` file and run the typecheck: it must report `effect(floatingEffect)`. The same line under `__test__/`, or in a `*.test.ts` file, reports nothing under the kit's profile, because the profile turns that rule off there. A silent control in a test file says nothing about whether the rules run.
+
 ## Typecheck with it
 
 ```jsonc

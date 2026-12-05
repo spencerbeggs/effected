@@ -2,7 +2,7 @@ import type { Duration } from "effect";
 import { Effect, Function as Fn, PlatformError, Redacted, Result, Schema, Stdio, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { OutputTooLarge, collectBounded, collectBoundedBytes } from "./internal/capture.js";
-import { observeExit, spawnStart } from "./internal/metrics.js";
+import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
 import { REDACTED, Redaction } from "./Redaction.js";
 
@@ -292,7 +292,7 @@ const drain = <Out>(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 			const start = yield* spawnStart;
-			const handle = yield* spawner.spawn(command);
+			const handle = yield* observeSpawn(spawner.spawn(command));
 			const limit = options?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
 			const out = tee === undefined ? handle.stdout : Stream.tapSink(handle.stdout, tee.stdout());
 			const err = tee === undefined ? handle.stderr : Stream.tapSink(handle.stderr, tee.stderr());

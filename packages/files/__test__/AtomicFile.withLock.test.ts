@@ -447,6 +447,248 @@ describe("AtomicFile.withLock", () => {
 				assert.strictEqual(volume.text(LOCK), theirs);
 			}).pipe(Effect.provide(seeded(WORK)));
 		});
+
+		describe("a record with no token, as another tool writes it", () => {
+			/** A lock record with no token. */
+			const foreign = (record: Record<string, unknown>) => JSON.stringify(record);
+
+			it.effect("its holder not running, it is taken over at once", () =>
+				Effect.gen(function* () {
+					const mine = yield* take();
+					assert.strictEqual(mine.pid, 100);
+					assert.strictEqual(mine.at, 0);
+					assert.deepStrictEqual(yield* left, []);
+				}).pipe(Effect.provide(seeded({ [LOCK]: foreign({ pid: 999, at: 0 }) }))),
+			);
+
+			it.effect("its holder running, it fails busy naming the pid and the time, and is left alone", () => {
+				const theirs = foreign({ pid: 200, at: 7 });
+				return Effect.gen(function* () {
+					const error = yield* Effect.flip(take());
+					assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+					if (error._tag !== "AtomicFileLockBusyError") return;
+					assert.deepStrictEqual(error.holder, { pid: 200, at: 7 });
+					const volume = yield* MemoryFileSystem.Volume;
+					assert.strictEqual(volume.text(LOCK), theirs);
+					assert.deepStrictEqual(yield* left, ["settle.lock"]);
+				}).pipe(Effect.provide(seeded({ [LOCK]: theirs })));
+			});
+
+			it.effect("a host it records is reported", () =>
+				Effect.gen(function* () {
+					const error = yield* Effect.flip(take());
+					assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+					if (error._tag !== "AtomicFileLockBusyError") return;
+					assert.deepStrictEqual(error.holder, { pid: 200, host: "here", at: 0 });
+				}).pipe(Effect.provide(seeded({ [LOCK]: foreign({ pid: 200, host: "here", at: 0 }) }))),
+			);
+
+			it.effect("without an owner it goes stale by its `at`, not by a newer modification time", () =>
+				Effect.gen(function* () {
+					yield* TestClock.setTime(15 * MINUTE);
+					const error = yield* Effect.flip(take({}));
+					assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+					if (error._tag !== "AtomicFileLockBusyError") return;
+					assert.deepStrictEqual(error.holder, { pid: 999, at: 0 });
+					yield* TestClock.setTime(15 * MINUTE + 1);
+					assert.strictEqual((yield* take({})).pid, 0);
+					assert.deepStrictEqual(yield* left, []);
+				}).pipe(
+					Effect.provide(
+						seeded({ [LOCK]: MemoryFileSystem.file(foreign({ pid: 999, at: 0 }), { mtime: 15 * MINUTE }) }),
+					),
+				),
+			);
+
+			it.effect("a recent `at` holds it whatever the file's modification time", () =>
+				Effect.gen(function* () {
+					yield* TestClock.setTime(20 * MINUTE);
+					const error = yield* Effect.flip(take());
+					assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+					if (error._tag !== "AtomicFileLockBusyError") return;
+					assert.deepStrictEqual(error.holder, { pid: 200, at: 10 * MINUTE });
+				}).pipe(
+					Effect.provide(
+						seeded({ [LOCK]: MemoryFileSystem.file(foreign({ pid: 200, at: 10 * MINUTE }), { mtime: 0 }) }),
+					),
+				),
+			);
+
+			it.effect("one that names another host is never probed, so only its age decides", () => {
+				const asked: Array<number> = [];
+				const probing: AtomicFileLockOwner = {
+					pid: 100,
+					host: "here",
+					isAlive: (pid) => {
+						asked.push(pid);
+						return false;
+					},
+				};
+				return Effect.gen(function* () {
+					const error = yield* Effect.flip(take({ owner: probing }));
+					assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+					if (error._tag !== "AtomicFileLockBusyError") return;
+					assert.deepStrictEqual(error.holder, { pid: 999, host: "elsewhere", at: 0 });
+					assert.deepStrictEqual(asked, []);
+					yield* TestClock.setTime(15 * MINUTE + 1);
+					assert.strictEqual((yield* take({ owner: probing })).pid, 100);
+					assert.deepStrictEqual(asked, []);
+				}).pipe(Effect.provide(seeded({ [LOCK]: foreign({ pid: 999, host: "elsewhere", at: 0 }) })));
+			});
+
+			it.effect("one with no host is probed with its pid", () => {
+				const asked: Array<number> = [];
+				return Effect.gen(function* () {
+					yield* take({
+						owner: {
+							pid: 100,
+							host: "here",
+							isAlive: (pid) => {
+								asked.push(pid);
+								return false;
+							},
+						},
+					});
+					// Once at the first look, once more under the takeover guard.
+					assert.deepStrictEqual(asked, [999, 999]);
+				}).pipe(Effect.provide(seeded({ [LOCK]: foreign({ pid: 999, at: 0 }) })));
+			});
+
+			// Each is dated to be stale by its content at once (pid 999 is gone, and `at` is 0 where it is a number), under
+			// a modification time that holds it for 15 minutes more: only the modification-time rule gives these answers.
+			for (const [name, text] of [
+				["pid 0", foreign({ pid: 0, at: 0 })],
+				["a negative pid", foreign({ pid: -1, at: 0 })],
+				["a fractional pid", foreign({ pid: 1.5, at: 0 })],
+				["a pid past the safe integers", foreign({ pid: 2 ** 53, at: 0 })],
+				["a pid that is a string", foreign({ pid: "999", at: 0 })],
+				["no pid", foreign({ at: 0 })],
+				["an at that is a string", foreign({ pid: 999, at: "0" })],
+				["no at", foreign({ pid: 999 })],
+				["an at that is not finite", '{"pid":999,"at":1e999}'],
+				["a host that is not a string", foreign({ pid: 999, host: 5, at: 0 })],
+				["a token that is not a string, on a pid that names no process", foreign({ pid: 0, at: 0, token: 5 })],
+				["an array", "[999,0]"],
+			] as const) {
+				it.effect(`${name} is not a record: the modification time decides and nothing is probed`, () => {
+					let probed = false;
+					const probing: AtomicFileLockOwner = {
+						pid: 100,
+						host: "here",
+						isAlive: () => {
+							probed = true;
+							return false;
+						},
+					};
+					return Effect.gen(function* () {
+						yield* TestClock.setTime(30 * MINUTE);
+						const error = yield* Effect.flip(take({ owner: probing }));
+						assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+						if (error._tag !== "AtomicFileLockBusyError") return;
+						assert.isUndefined(error.holder);
+						assert.isFalse(probed);
+						yield* TestClock.setTime(30 * MINUTE + 1);
+						assert.strictEqual((yield* take({ owner: probing })).pid, 100);
+						assert.isFalse(probed);
+						assert.deepStrictEqual(yield* left, []);
+					}).pipe(Effect.provide(seeded({ [LOCK]: MemoryFileSystem.file(text, { mtime: 15 * MINUTE }) })));
+				});
+			}
+
+			it.effect("a token that is not a string leaves a record judged as one with no token", () =>
+				Effect.gen(function* () {
+					const error = yield* Effect.flip(take());
+					assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+					if (error._tag !== "AtomicFileLockBusyError") return;
+					assert.deepStrictEqual(error.holder, { pid: 200, at: 0 });
+				}).pipe(Effect.provide(seeded({ [LOCK]: foreign({ pid: 200, at: 0, token: 5 }) }))),
+			);
+
+			it.effect("one that replaces this call's lock while it runs is left alone on release", () => {
+				const theirs = foreign({ pid: 200, at: 0 });
+				return Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					yield* AtomicFile.withLock(LOCK, Effect.andThen(fs.remove(LOCK), fs.writeFileString(LOCK, theirs)), {
+						owner: owner(),
+					});
+					const volume = yield* MemoryFileSystem.Volume;
+					assert.strictEqual(volume.text(LOCK), theirs);
+					assert.deepStrictEqual(yield* left, ["settle.lock"]);
+				}).pipe(Effect.provide(seeded(WORK)));
+			});
+
+			it.effect("a stale one replaced by another before the rename is put back, not removed", () => {
+				const fresh = foreign({ pid: 200, at: 1 });
+				return Effect.gen(function* () {
+					const error = yield* Effect.flip(take());
+					assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+					const volume = yield* MemoryFileSystem.Volume;
+					assert.strictEqual(volume.text(LOCK), fresh);
+					assert.deepStrictEqual(yield* left, ["settle.lock"]);
+				}).pipe(
+					Effect.provide(
+						// Between the taker's last look and its rename, another tool replaces the stale record with its own.
+						seeded({ [LOCK]: foreign({ pid: 999, at: 0 }) }, (base) => ({
+							rename: (from, to) =>
+								from === LOCK
+									? base
+											.remove(LOCK)
+											.pipe(Effect.andThen(base.writeFileString(LOCK, fresh)), Effect.andThen(base.rename(from, to)))
+									: undefined,
+						})),
+					),
+				);
+			});
+
+			it.effect("a stale one replaced by another before the taker's second look is left alone", () => {
+				const fresh = foreign({ pid: 200, at: 1 });
+				let swapped = false;
+				return Effect.gen(function* () {
+					const error = yield* Effect.flip(take());
+					assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+					const volume = yield* MemoryFileSystem.Volume;
+					assert.strictEqual(volume.text(LOCK), fresh);
+					assert.deepStrictEqual(yield* left, ["settle.lock"]);
+				}).pipe(
+					Effect.provide(
+						// The guard's own create is the moment another tool replaces the stale record with a live one.
+						seeded({ [LOCK]: foreign({ pid: 999, at: 0 }) }, (base) => ({
+							link: (from, to) => {
+								if (to !== GUARD || swapped) return undefined;
+								swapped = true;
+								return base.writeFileString(LOCK, fresh).pipe(Effect.andThen(base.link(from, to)));
+							},
+						})),
+					),
+				);
+			});
+		});
+
+		describe("a record with a token is judged as before", () => {
+			it.effect("by its `at`, not by a newer modification time", () =>
+				Effect.gen(function* () {
+					yield* TestClock.setTime(15 * MINUTE + 1);
+					assert.strictEqual((yield* take()).pid, 100);
+				}).pipe(
+					Effect.provide(
+						seeded({
+							[LOCK]: MemoryFileSystem.file(held({ pid: 200, host: "here", at: 0 }), { mtime: 15 * MINUTE }),
+						}),
+					),
+				),
+			);
+
+			it.effect("one taken without an owner records pid 0, is reported, and is never probed", () =>
+				Effect.gen(function* () {
+					const error = yield* Effect.flip(take({ owner: { pid: 100, isAlive: () => false } }));
+					assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+					if (error._tag !== "AtomicFileLockBusyError") return;
+					assert.deepStrictEqual(error.holder, { pid: 0, at: 0 });
+					yield* TestClock.setTime(15 * MINUTE + 1);
+					assert.strictEqual((yield* take()).pid, 100);
+				}).pipe(Effect.provide(seeded({ [LOCK]: held({ pid: 0, at: 0 }) }))),
+			);
+		});
 	});
 
 	describe("an entry that is not a lock file", () => {

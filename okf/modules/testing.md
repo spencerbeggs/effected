@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/testing"
-description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess and SpanCapture, the five primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime.
+description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture and MetricSnapshot, the six primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture and MetricSnapshot reach consumers inlined into @effected/plugin/testing.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/testing
@@ -31,26 +31,36 @@ sources:
     resource: ../../packages/memfs/__test__/integration/node-directory-seed.hostile.test.ts
   - id: span-capture-ts
     resource: ../../packages/testing/src/SpanCapture.ts
+  - id: metric-snapshot-ts
+    resource: ../../packages/testing/src/MetricSnapshot.ts
+  - id: effected-toml
+    resource: ../../packages/testing/effected.toml
+  - id: testing-turbo-json
+    resource: ../../packages/testing/turbo.json
+  - id: plugin-effected-toml
+    resource: ../../packages/plugin/effected.toml
   - id: owner-design
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: 48921e8ccb255633
+    body: 91acb551c3be96e5
 ---
 
 # @effected/testing
 
 `@effected/testing` is the workspace's private test kit, at
-`packages/testing`. It holds five primitives the kit's own test files
-share — `Depth`, `Corpus`, `Growth`, `SourceProcess` and `SpanCapture` —
+`packages/testing`. It holds six primitives the kit's own test files
+share — `Depth`, `Corpus`, `Growth`, `SourceProcess`, `SpanCapture` and
+`MetricSnapshot` —
 so that how much input a test reads, which part of a corpus it runs, how a
 scaling claim is measured, how a real child process runs a fixture over the
-sources, and how a test reads the spans an effect emitted are each decided
+sources, and how a test reads the spans and the metrics an effect emitted
+are each decided
 in one place instead of once per
 package.[^owner-design]
 
@@ -70,25 +80,52 @@ that keeps this package off npm. Three things follow:
 - It is not a member of the published `effected` catalog.
 - It is not one of the kit's publishable packages, so it does not count
   toward the roster in [the Project concept](../project.md).
-- It is workspace-only test support. It may publish later; nothing today
-  depends on that.[^owner-design]
+- It is workspace-only test support, and the package itself stays off
+  npm.[^owner-design]
 
-It has a `types:check` script and its own tests, and no
-build.[^package-json] Workspace links resolve to a sibling's `src/`, so a
-package that depends on it never needs anything built first.
+Two of its primitives do reach consumers, inside another package:
+[`@effected/plugin`](plugin.md)'s `./testing` entry re-exports `SpanCapture`
+and `MetricSnapshot`, and the plugin's build inlines their code and
+declarations. There is one implementation of each, here, and
+`@effected/plugin/testing` is its only public door. `Depth`, `Corpus`,
+`Growth` and `SourceProcess` are not re-exported.
 
-Because nothing bundles it, `turbo.json`'s `build` inputs exclude
-`packages/testing/**`.[^turbo-json] The `build` task hashes every
-package's `src/**`, so without the exclusion an edit to the test kit
-changed every package's build hash and the pre-test build rebuilt them
-all. Revisit the exclusion if the package ever publishes.
+## A build, for its declarations only
+
+It has the two typecheck scripts, its own tests, and a `build`
+script.[^package-json] The build exists for one reader: the plugin's
+`./testing` partition lists this package in `bundledPackages`, and a
+bundled workspace sibling's declarations are inlined from the sibling's
+built `index.d.ts`, not from its source.[^plugin-effected-toml] With no
+`publishConfig` the build writes the default single npm group and a
+private manifest. `effected.toml` sets `meta = false`, because nothing
+publishes from here and there is no API model to write.[^effected-toml]
+Every other dependent still resolves the workspace link to `src/` and
+needs nothing built.
+
+`effect` is a peer here as well as a devDependency. The bundler keeps
+external what a manifest declares and inlines the rest, so with `effect` a
+devDependency alone this package's built declarations inlined all of
+`effect`'s types, and the plugin's `testing.d.ts` inherited them as
+forgotten exports. As a peer, the built declarations import `effect`.
+
+The root `turbo.json`'s `build` inputs exclude `packages/testing/**`, so an
+edit to the test kit does not change every package's build
+hash.[^turbo-json] That exclusion would also hide this package's sources
+from its own build and from the plugin's, and a negated pattern wins over
+any positive one added beside it. So `packages/testing/turbo.json`
+replaces the `build` task's `inputs` wholesale with the root list less the
+exclusion.[^testing-turbo-json] The plugin's `build` runs `^build`, which
+orders this package's build first and puts its hash in the plugin's.
 
 ## Zero @effected dependencies
 
 **No `@effected/*` edge of any kind — runtime, peer or
-dev.**[^package-claude-md] A package whose tests need the kit takes it as
-a devDependency (`workspace:*`), and each package's `types:check` chains
-over `^types:check` ([the workspace](workspace.md)), so that graph must
+dev.**[^package-claude-md] The edge to the plugin runs the other way: the
+plugin devDepends on this package, never the reverse, and a devDependency
+is the only kind the layering allows into an unconstrained package. A package whose tests need the kit takes it as
+a devDependency (`workspace:*`), and each package's `types:check:src` chains
+over `^types:check:src` ([the workspace](workspace.md)), so that graph must
 stay acyclic. Any edge from the test kit back into the kit closes a
 cycle through whichever package it names.
 
@@ -147,17 +184,64 @@ replaced two copies of `register-ts.mjs` and their spawn helpers, in
 
 ### SpanCapture
 
-`SpanCapture.run(effect)` runs an effect under a capturing tracer and
-answers `{ exit, spans }`: the effect's exit and a `CapturedSpan` for every
-span that ended, in end order, with its `name`, its parent span's name
-(`Option.none()` for a root or external parent), `sampled` (core's
-decision, so it reflects `Tracer.MinimumTraceLevel`), `attributes` and
-`failed`.[^span-capture-ts] A span that never ends is not captured, and
-`failed` is true for a failure, a defect and an interruption alike. It is
-how a package test asserts the span names, levels and attributes the
+`SpanCapture` is a capturing tracer in two forms.[^span-capture-ts]
+`SpanCapture.run(effect)` runs an effect under a fresh capture and answers
+`{ exit, spans }`, never failing: the effect's own exit and a
+`CapturedSpan` for every span it started, in start order, so a parent
+comes before its children. `SpanCapture.layer` installs the tracer and
+provides the service, whose `spans` and `find(name)` read the capture
+while the program still runs.
+
+A `CapturedSpan` has its `name`, its parent span's name (`Option.none()`
+for a root or external parent), `sampled` (core's decision, so it reflects
+`Tracer.MinimumTraceLevel`), `attributes` and `outcome`: `"success"`,
+`"failure"`, `"defect"`, `"interrupt"`, or `"unended"` for a span nothing
+has ended.
+
+- **It reads, and patches nothing.** The tracer hands core a `NativeSpan`
+  and keeps it; a read maps each kept span's `status` and attributes. That
+  is what makes an unended span observable.
+- **`run` does not go through `layer`.** Each call builds its own capture,
+  so two runs in one test cannot share spans through layer memoization.
+- **The service key is `@effected/testing/SpanCapture`.** It names where
+  the implementation lives, and a consumer never writes it.
+
+It is how a package test asserts the span names, levels and attributes the
 [observability standards](../conventions/observability-standards.md)
 require; the root telemetry-imports test lets this package install a
-tracer for exactly that reason.
+tracer for exactly that reason. It is also the published one: a consumer
+imports it from `@effected/plugin/testing`, so its TSDoc is written for
+that reader and its examples import from there.
+
+### MetricSnapshot
+
+`MetricSnapshot` reads the metrics an effect recorded, so a package test
+asserts the instruments the
+[observability standards](../conventions/observability-standards.md)
+require. It imports `effect` alone.
+
+- `MetricSnapshot.isolated(effect)` runs the effect against a fresh, empty
+  `Metric.MetricRegistry`. The default registry is one process-wide map, so
+  a value read from it carries every earlier test's updates. Each run of
+  the wrapped effect gets its own registry, and the reads must run inside
+  the wrap too.
+- `MetricSnapshot.series(id)` answers every series of one instrument, in
+  snapshot order, as `{ attributes, state }`, and `[]` when there is none.
+- `MetricSnapshot.histogram(id)` answers the histogram state of the
+  instrument's first series. It throws through `node:assert/strict`,
+  failing the test, when the instrument has no series or is not a
+  histogram.
+
+It is published through `@effected/plugin/testing` too.[^metric-snapshot-ts]
+The `node:assert/strict` import survives into the plugin's built entry as
+a Node builtin, which costs a consumer nothing.
+
+It replaced a copy of these three in sixteen `*.metrics.test.ts` files
+(#1573). Three shapes stay local to their files because one file each
+uses them: `@effected/walker` maps `series` to attributes alone,
+`@effected/jwt` and `@effected/webhooks` sort `series` by the `outcome`
+attribute, and `@effected/engine` reads one histogram per `outcome`
+series.
 
 ### Depth
 
@@ -277,12 +361,14 @@ Several kit packages export a `./testing` subpath, for example
 `@effected/cli-kit/testing` ([cli-kit](cli-kit.md)). Those are
 **consumer-facing** test helpers for the package that exports them: they
 publish with it and a downstream application imports them.
-`@effected/testing` is the opposite on both counts — it serves this
-workspace's own tests and never publishes.[^package-claude-md] The names
-collide; the artifacts do not.
+`@effected/testing` serves this workspace's own tests and never
+publishes.[^package-claude-md] The names collide; the artifacts do not.
+`@effected/plugin/testing` is the one such subpath whose code comes from
+here.
 
 [^package-json]: `packages/testing/package.json` — `"private": true`, no
-    `publishConfig`, a `types:check` script and no `build` script.
+    `publishConfig`, `types:check` and `build` scripts, and `effect` as a
+    peer.
 [^package-claude-md]: `packages/testing/CLAUDE.md` — the zero-edges rule,
     the no-assertion-library rule and the distinction from the
     `./testing` subpaths.
@@ -299,8 +385,15 @@ collide; the artifacts do not.
     `build` task's `inputs`.
 [^memfs-seed-test]: `packages/memfs/__test__/integration/node-directory-seed.hostile.test.ts`
     — the hand-written ratio and the comment that gives the reason.
-[^span-capture-ts]: `packages/testing/src/SpanCapture.ts` — `run` and
-    `CapturedSpan`.
+[^span-capture-ts]: `packages/testing/src/SpanCapture.ts` — `run`, `layer`,
+    `CapturedSpan` and `SpanOutcome`.
+[^metric-snapshot-ts]: `packages/testing/src/MetricSnapshot.ts` —
+    `isolated`, `series` and `histogram`.
+[^effected-toml]: `packages/testing/effected.toml` — `meta = false`.
+[^testing-turbo-json]: `packages/testing/turbo.json` — the `build` task's
+    `inputs`.
+[^plugin-effected-toml]: `packages/plugin/effected.toml` — the `./testing`
+    override and its `bundledPackages`.
 [^owner-design]: The design the repository owner approved for the test
     kit on 2026-11-24: the package's name, its private status, and the
     three primitives it holds.

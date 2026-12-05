@@ -93,6 +93,16 @@ const AppLayer = Layer.mergeAll(DomainLayer, HttpLayer).pipe(Layer.provide(Telem
 
   The kit's example is `@effected/github-actions`' S3 `BlobStore`, which signs
   requests to a third-party object store and sends it no trace context.
+- **The client span has three switches**, each a `Context.Reference` on
+  `HttpClient` (`http/HttpClient.ts:2299`, `:2342`, `:2361`), set with
+  `Effect.provideService` around a request or `Layer.succeed` for a program:
+  - `HttpClient.TracerDisabledWhen` is a predicate over the request, false by
+    default. A request it matches gets no client span and no trace headers.
+  - `HttpClient.TracerPropagationEnabled` is a boolean, true by default. Off,
+    the span is still recorded and the request carries no `b3` or `traceparent`.
+  - `HttpClient.SpanNameGenerator` is a function of the request that names the
+    span. By default the name is the method, such as `POST`, or the method and
+    the URL template when the client has one.
 
 ## `@effect/opentelemetry` (optional SDK bridge)
 

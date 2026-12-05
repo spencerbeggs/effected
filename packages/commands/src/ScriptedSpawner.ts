@@ -12,6 +12,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
  * is not valid UTF-8. Setting
  * `hang: true` makes the handle's `exitCode` never resolve, which exercises a
  * caller-supplied timeout (pair it with `TestClock` from `effect/testing`).
+ * Setting `signal` scripts a process a signal ended, as a platform backend
+ * reports one: `exitStatus` resolves to `Signaled` with that signal and
+ * `exitCode` fails with a `PlatformError`, so `exit` is ignored. Both streams
+ * still serve their scripted output first. `hang` wins over `signal`.
  * Returning a `PlatformError` instead fails the spawn itself — the shape of an
  * absent executable ({@link ScriptedSpawner.notFound}) or a permission failure
  * ({@link ScriptedSpawner.permissionDenied}).
@@ -23,6 +27,7 @@ export type ScriptResult =
 			readonly stdout?: string | Uint8Array;
 			readonly stderr?: string | Uint8Array;
 			readonly exit?: number;
+			readonly signal?: ChildProcess.Signal;
 			readonly hang?: boolean;
 	  }
 	| PlatformError.PlatformError;
@@ -159,8 +164,10 @@ export class ScriptedSpawner {
 	 * The handle a completed run serves reports `pid` `4242`, `isRunning`
 	 * `false`, and drains `stdin`; `exitCode` resolves to the scripted `exit`
 	 * (or never, under `hang: true`), and `exitStatus` to the same code as an
-	 * `Exited` status: a scripted run never ends on a signal. Running the handle's `unref` — as
-	 * `Run.detach` does — flips the record's `unrefed` flag.
+	 * `Exited` status. Under `signal`, `exitStatus` resolves to a `Signaled`
+	 * status and `exitCode` fails with an `Unknown` `PlatformError` naming the
+	 * signal. Running the handle's `unref` — as `Run.detach` does — flips the
+	 * record's `unrefed` flag.
 	 */
 	static readonly make = (script: SpawnScript): ScriptedSpawner => {
 		const spawns: Array<SpawnRecord> = [];
@@ -192,13 +199,31 @@ export class ScriptedSpawner {
 					if (result instanceof PlatformError.PlatformError) {
 						return Effect.fail(result);
 					}
-					const exitCode =
-						result.hang === true ? Effect.never : Effect.succeed(ChildProcessSpawner.ExitCode(result.exit ?? 0));
+					const exitStatus: Effect.Effect<ChildProcessSpawner.ExitStatus> =
+						result.hang === true
+							? Effect.never
+							: Effect.succeed(
+									result.signal === undefined
+										? { _tag: "Exited", code: ChildProcessSpawner.ExitCode(result.exit ?? 0) }
+										: { _tag: "Signaled", signal: result.signal },
+								);
 					return Effect.succeed(
 						ChildProcessSpawner.makeHandle({
 							pid: ChildProcessSpawner.ProcessId(4242),
-							exitCode,
-							exitStatus: Effect.map(exitCode, (code): ChildProcessSpawner.ExitStatus => ({ _tag: "Exited", code })),
+							// Core's backends derive the code from the status and fail it on a signal.
+							exitCode: Effect.flatMap(exitStatus, (status) =>
+								status._tag === "Exited"
+									? Effect.succeed(status.code)
+									: Effect.fail(
+											PlatformError.systemError({
+												_tag: "Unknown",
+												module: "ChildProcess",
+												method: "exitCode",
+												description: `Process interrupted due to receipt of signal: '${status.signal}'`,
+											}),
+										),
+							),
+							exitStatus,
 							isRunning: Effect.succeed(false),
 							kill: () => Effect.void,
 							stdin: Sink.drain,

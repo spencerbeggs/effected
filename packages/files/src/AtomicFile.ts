@@ -535,6 +535,13 @@ export interface AtomicFileUpdateCreateOptions extends AtomicFileUpdateOptions {
 	readonly mayCreate: true;
 }
 
+/**
+ * Whether `cause` is a confinement refusal: the `PermissionDenied` this package raises itself (`module: "AtomicFile"`)
+ * and nothing the filesystem raised. `refuse` is the only place one is built.
+ */
+const refused = (cause: PlatformError.PlatformError): boolean =>
+	cause.reason._tag === "PermissionDenied" && cause.reason.module === "AtomicFile";
+
 /** A step error's message: its summary, then the cause's text when it has any. */
 const withCause = (head: string, cause: unknown): string => {
 	const detail = causeMessage(cause);
@@ -668,6 +675,17 @@ export class AtomicFileStepError extends Schema.TaggedError<AtomicFileStepError>
 		const at = this.innerOperation === undefined ? "" : ` at ${this.innerOperation}`;
 		return withCause(`atomic file update ${this.operation} failed${at} for ${JSON.stringify(this.path)}`, this.cause);
 	}
+
+	/**
+	 * Whether this failure is a confinement refusal: `confineTo` refused the path, and no filesystem call failed.
+	 *
+	 * @remarks
+	 * A refusal of the lock path is `operation: "lock"`, one of the read `"read"` and one of the write `"write"`, the
+	 * last two with `innerOperation: "confine"`. The answer is {@link AtomicFile.isConfinementRefusal} of `cause`.
+	 */
+	get isConfinementRefusal(): boolean {
+		return refused(this.cause);
+	}
 }
 
 /**
@@ -796,6 +814,18 @@ export class AtomicFileWriteError extends Schema.TaggedError<AtomicFileWriteErro
 	override get message(): string {
 		return withCause(`atomic file write failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
 	}
+
+	/**
+	 * Whether this failure is a confinement refusal: `confineTo` refused the path, and no filesystem call failed.
+	 *
+	 * @remarks
+	 * `true` only with `operation: "confine"`, and not for every such failure: that step also covers the calls the
+	 * check makes, so a root that does not exist is `"confine"` with a `NotFound` cause and answers `false`. The
+	 * answer is {@link AtomicFile.isConfinementRefusal} of `cause`.
+	 */
+	get isConfinementRefusal(): boolean {
+		return refused(this.cause);
+	}
 }
 
 /**
@@ -838,6 +868,18 @@ export class AtomicFileReadError extends Schema.TaggedError<AtomicFileReadError>
 }) {
 	override get message(): string {
 		return withCause(`atomic file read failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
+	}
+
+	/**
+	 * Whether this failure is a confinement refusal: `confineTo` refused the path, and no filesystem call failed.
+	 *
+	 * @remarks
+	 * `true` only with `operation: "confine"`, and not for every such failure: that step also covers the calls the
+	 * check makes, so a root that does not exist is `"confine"` with a `NotFound` cause and answers `false`. The
+	 * answer is {@link AtomicFile.isConfinementRefusal} of `cause`.
+	 */
+	get isConfinementRefusal(): boolean {
+		return refused(this.cause);
 	}
 }
 
@@ -904,6 +946,18 @@ export class AtomicFileCreateError extends Schema.TaggedError<AtomicFileCreateEr
 }) {
 	override get message(): string {
 		return withCause(`atomic file create failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
+	}
+
+	/**
+	 * Whether this failure is a confinement refusal: `confineTo` refused the path, and no filesystem call failed.
+	 *
+	 * @remarks
+	 * `true` only with `operation: "confine"`, and not for every such failure, since that step also covers the calls
+	 * the check makes. A link at the target is not a refusal here: it fails {@link AtomicFileExistsError}. The answer
+	 * is {@link AtomicFile.isConfinementRefusal} of `cause`.
+	 */
+	get isConfinementRefusal(): boolean {
+		return refused(this.cause);
 	}
 }
 
@@ -1007,6 +1061,17 @@ export class AtomicFileBytesError extends Schema.TaggedError<AtomicFileBytesErro
 	override get message(): string {
 		return withCause(`bounded file read failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
 	}
+
+	/**
+	 * Whether this failure is a confinement refusal: `confineTo` refused the path, and no filesystem call failed.
+	 *
+	 * @remarks
+	 * `true` only with `operation: "confine"`, and not for every such failure, since that step also covers the calls
+	 * the check makes. The answer is {@link AtomicFile.isConfinementRefusal} of `cause`.
+	 */
+	get isConfinementRefusal(): boolean {
+		return refused(this.cause);
+	}
 }
 
 /**
@@ -1071,10 +1136,18 @@ export interface AtomicFileLockOwner {
 /**
  * What a lock file records about its holder, as {@link AtomicFileLockBusyError} reports it.
  *
+ * @remarks
+ * It is read from any lock file judged by its content, as {@link AtomicFileWithLockOptions.staleAfter} defines it:
+ * this package's own record, or another tool's `{ pid, at }` record with no token. A lock file judged by its
+ * modification time records no holder.
+ *
  * @public
  */
 export interface AtomicFileLockHolder {
-	/** The holder's process id, or `0` when it took the lock without an {@link AtomicFileLockOwner}. */
+	/**
+	 * The holder's process id, or `0` when it took the lock through this package without an
+	 * {@link AtomicFileLockOwner}. Another tool's record always names a positive safe integer.
+	 */
 	readonly pid: number;
 	/** The holder's host name, when it recorded one. */
 	readonly host?: string;
@@ -1096,6 +1169,11 @@ export interface AtomicFileWithLockOptions {
 	/**
 	 * This process's identity and the probe for another holder's. Unset, the lock records process id `0` and no
 	 * holder is ever probed, so a lock goes stale by `staleAfter` and `clockSkew` alone.
+	 *
+	 * @remarks
+	 * The probe is asked about the process id of any lock record (see `staleAfter`), this package's own or another
+	 * tool's, when the record names this host or no host and its process id is a positive safe integer. A record that
+	 * names another host is never probed, and neither is a lock file that holds no record.
 	 */
 	readonly owner?: AtomicFileLockOwner;
 	/**
@@ -1104,8 +1182,14 @@ export interface AtomicFileWithLockOptions {
 	 * @remarks
 	 * The age is the time since the lock was taken, read from `Clock`; there is no heartbeat. So a holder that is
 	 * still running after this long loses the lock to the next caller and is not told: set it above the longest the
-	 * work can take, or to `Duration.infinity` to rely on the `owner` probe alone. A lock file that does not parse as
-	 * one of this package's is judged by its modification time instead.
+	 * work can take, or to `Duration.infinity` to rely on the `owner` probe alone.
+	 *
+	 * A lock file is judged by its content when it holds a lock record: a JSON object with a numeric `pid`, a finite
+	 * numeric `at` (epoch milliseconds) and, when it has one, a string `host`. The age is then counted from `at`.
+	 * This package's own record also carries a `token`. A record without one, as another tool writes it, is judged
+	 * the same way when its `pid` is a positive safe integer. Every other lock file (empty, not JSON, longer than a
+	 * record, or a record without a `token` whose `pid` is not a positive safe integer) is judged by the file's
+	 * modification time instead, and its holder is never probed.
 	 */
 	readonly staleAfter?: Duration.Input;
 	/**
@@ -1135,8 +1219,8 @@ export interface AtomicFileWithLockOptions {
  * {@link AtomicFile.withLock} could not take its lock: another holder has it and it is not stale.
  *
  * @remarks
- * The effect did not run. `holder` is what the lock file records, absent when the file is not one this package
- * wrote, or when a rival took the lock or was taking a stale one over at the same moment.
+ * The effect did not run. `holder` is what the lock file records, absent when the file holds no lock record and was
+ * judged by its modification time, or when a rival took the lock or was taking a stale one over at the same moment.
  *
  * @public
  */
@@ -1192,6 +1276,18 @@ export class AtomicFileLockError extends Schema.TaggedError<AtomicFileLockError>
 	override get message(): string {
 		return withCause(`file lock ${this.operation} failed for ${JSON.stringify(this.lock)}`, this.cause);
 	}
+
+	/**
+	 * Whether this failure is a confinement refusal: `confineTo` refused the path, and no filesystem call failed.
+	 *
+	 * @remarks
+	 * `true` only with `operation: "confine"`, and not for every such failure, since that step also covers the calls
+	 * the check makes. A link at the lock path is not a refusal here: it fails {@link AtomicFileLockConflictError}.
+	 * The answer is {@link AtomicFile.isConfinementRefusal} of `cause`.
+	 */
+	get isConfinementRefusal(): boolean {
+		return refused(this.cause);
+	}
 }
 
 /**
@@ -1214,6 +1310,27 @@ export type AtomicFileWithLockError = AtomicFileLockBusyError | AtomicFileLockCo
  */
 export class AtomicFile {
 	private constructor() {}
+
+	/**
+	 * Whether a `PlatformError` is a confinement refusal: `confineTo` refused the path, and no filesystem call failed.
+	 *
+	 * @remarks
+	 * Every entry point that takes `confineTo` refuses with the same error: a `PlatformError` whose reason is a
+	 * `SystemError` tagged `PermissionDenied` with `module: "AtomicFile"`. This is that test, so a caller does not
+	 * match the `operation` or the `module` text by hand. Pass it the error {@link AtomicFile.makeParents} fails with,
+	 * or the `cause` of any of this package's step errors, each of which answers the same question as its own
+	 * `isConfinementRefusal`: {@link AtomicFileWriteError}, {@link AtomicFileReadError}, {@link AtomicFileCreateError},
+	 * {@link AtomicFileBytesError}, {@link AtomicFileLockError} and {@link AtomicFileStepError}.
+	 *
+	 * `operation: "confine"` on those errors is wider than a refusal: it also names a failed call inside the check,
+	 * such as the `realPath` of a root that does not exist. A `PermissionDenied` the filesystem itself raised carries
+	 * another `module` and answers `false`. Which rule refused is not on the error:
+	 * {@link AtomicFile.checkConfined} and {@link AtomicFile.checkReadable} answer it as data.
+	 *
+	 * @param error - The `PlatformError` to test.
+	 * @returns `true` for a confinement refusal.
+	 */
+	static readonly isConfinementRefusal = (error: PlatformError.PlatformError): boolean => refused(error);
 
 	/**
 	 * Replace `target` with `content` so that a crash leaves the old content or
@@ -1850,8 +1967,10 @@ export class AtomicFile {
 	 * - `owner` is given, the lock records a process id on this host (or no host), and `owner.isAlive` answers
 	 *   `false` for it.
 	 *
-	 * A lock file this package did not write (empty, or not its JSON) is judged by its modification time under the
-	 * first two rules. Without `owner` nothing is probed, so a dead holder's lock is held until it ages out.
+	 * These rules read the lock's record, whether this package wrote it or another tool wrote a `{ pid, at }` record
+	 * with no token. A lock file that holds no such record (empty, or not that JSON) is judged by its modification
+	 * time under the first two rules, and no process is probed for it. Without `owner` nothing is probed, so a dead
+	 * holder's lock is held until it ages out.
 	 *
 	 * **Takeover lets one taker win.** Takers first create a guard file, `<lock>.takeover`, exclusively, so one at a
 	 * time proceeds; a guard whose own holder is stale by the same rules is removed. Under the guard the lock is
@@ -2429,12 +2548,19 @@ const createWith = (
 /** The most of a lock file that is read: this package's own is far shorter, and a longer one is not a lock it wrote. */
 const LOCK_BYTES = 4096;
 
-/** A lock file's content, as this package writes it. */
+/**
+ * A lock file's record. `token` is present on a record this package wrote and absent on one another tool wrote, which
+ * is therefore never any call's own.
+ */
 interface Held extends AtomicFileLockHolder {
-	readonly token: string;
+	readonly token?: string;
 }
 
-/** A lock file's bytes as the holder they record, or `undefined` when they are not a lock this package wrote. */
+/**
+ * A lock file's bytes as the holder they record, or `undefined` when they are not a lock record: JSON with a numeric
+ * `pid`, a finite `at` and, when present, a string `host`. A record without a string `token` is another tool's, and
+ * counts only when its `pid` names one process (a positive safe integer); this package's own may record `0`.
+ */
 const parseHeld = (bytes: Uint8Array): Held | undefined => {
 	let value: unknown;
 	try {
@@ -2444,11 +2570,11 @@ const parseHeld = (bytes: Uint8Array): Held | undefined => {
 	}
 	if (typeof value !== "object" || value === null) return undefined;
 	const { pid, host, at, token } = value as Record<string, unknown>;
-	if (typeof pid !== "number" || typeof at !== "number" || !Number.isFinite(at) || typeof token !== "string") {
-		return undefined;
-	}
+	if (typeof pid !== "number" || typeof at !== "number" || !Number.isFinite(at)) return undefined;
 	if (host !== undefined && typeof host !== "string") return undefined;
-	return host === undefined ? { pid, at, token } : { pid, host, at, token };
+	const holder: AtomicFileLockHolder = host === undefined ? { pid, at } : { pid, host, at };
+	if (typeof token === "string") return { ...holder, token };
+	return Number.isSafeInteger(pid) && pid > 0 ? holder : undefined;
 };
 
 /** How long a lock may be held, and how far ahead it may be dated, in milliseconds. */
@@ -2569,7 +2695,7 @@ const withLockWith = <A, E, R>(
 				),
 			);
 
-		/** Judge what `entry` holds, by its record or, for a file that is not this package's, by its modification time. */
+		/** Judge what `entry` holds, by its record or, for a file that holds no record, by its modification time. */
 		const inspect = (entry: string, operation: "inspect" | "takeover") =>
 			Effect.gen(function* () {
 				const read = yield* readLock(entry, operation);
@@ -2590,7 +2716,10 @@ const withLockWith = <A, E, R>(
 					: ({ _tag: "Live", holder: undefined } as const satisfies LockVerdict);
 			});
 
-		/** Remove `entry` if it still carries this call's token; a failure is ignored. */
+		/**
+		 * Remove `entry` if it still carries this call's token; a failure is ignored. `token` is always a string, so a
+		 * record with no token never matches it.
+		 */
 		const releaseMine = (entry: string) =>
 			readLock(entry, "inspect").pipe(
 				Effect.flatMap((read) =>

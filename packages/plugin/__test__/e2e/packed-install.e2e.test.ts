@@ -15,6 +15,7 @@ import { Context, Duration, Effect, FileSystem, Layer, Redacted } from "effect";
 import effectPackage from "effect/package.json" with { type: "json" };
 import { ChildProcess } from "effect/process";
 import pluginPackage from "../../package.json" with { type: "json" };
+import { commandFailure } from "../utils/command-failure.js";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
 const CARRIER = "@effected/plugin";
@@ -306,8 +307,120 @@ const pnpmWorkspace = (
 				timeout: "3 minutes",
 			});
 		const install = yield* pnpm(["install", "--config.ignore-scripts=true"], directory);
-		assert.isTrue(install.succeeded, `${name} install: ${install.stdout}\n${install.stderr}`);
+		assert.strictEqual(install.exitCode, 0, commandFailure(`${name}: pnpm install`, install));
 		return yield* pnpm(["exec", "effected", "--version"], `${directory}/packages/app`);
+	});
+
+const TESTING_PROBE = resolve(import.meta.dirname, "fixtures/testing-probe.mjs");
+
+interface TestingProbe {
+	readonly ok: boolean;
+	readonly spans?: ReadonlyArray<readonly [string, string]>;
+	readonly counts?: ReadonlyArray<number>;
+	readonly effect?: string;
+	readonly sameCopy?: boolean;
+	readonly code?: string;
+	readonly message?: string;
+}
+
+/** What a consumer's own code gets from `@effected/plugin/testing`, run from `cwd` under plain Node. */
+const testingProbe = (cwd: string, env: Record<string, string>) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		yield* fs.makeDirectory(cwd, { recursive: true });
+		yield* fs.writeFileString(`${cwd}/testing-probe.mjs`, yield* fs.readFileString(TESTING_PROBE));
+		const ran = yield* Run.collect(
+			ChildProcess.make(process.execPath, ["testing-probe.mjs"], { cwd, env, extendEnv: false, stdin: "ignore" }),
+			{ timeout: "30 seconds" },
+		);
+		assert.strictEqual(ran.exitCode, 0, commandFailure("testing-probe.mjs", ran));
+		return JSON.parse(ran.stdout) as TestingProbe;
+	});
+
+/** The helpers ran on the consumer's own `effect`: one copy, and the span and the count of a program built with it. */
+const assertCaptured = (probe: TestingProbe, label: string) => {
+	assert.isTrue(probe.ok, `${label}: ${probe.code} ${probe.message}`);
+	assert.isTrue(probe.sameCopy, `${label}: the helpers and the consumer resolved two copies of effect`);
+	assert.deepStrictEqual(
+		probe.spans,
+		[
+			["Probe.run", "failure"],
+			["Probe.step", "failure"],
+		],
+		label,
+	);
+	assert.deepStrictEqual(probe.counts, [2], label);
+};
+
+/**
+ * Where a pnpm workspace declares `effect` and the carrier, for a test in the leaf `packages/app` that imports
+ * `@effected/plugin/testing`. The leaf always declares `effect`: it is what the test imports.
+ */
+interface TestingLayout {
+	readonly name: string;
+	/** The root declares the carrier always; whether it also declares `effect`. */
+	readonly rootEffect: boolean;
+	/** Whether the leaf declares the carrier too. */
+	readonly leafCarrier: boolean;
+}
+
+const TESTING_LAYOUTS: ReadonlyArray<TestingLayout> = [
+	{ name: "testing-root-effect", rootEffect: true, leafCarrier: false },
+	{ name: "testing-leaf-effect-only", rootEffect: false, leafCarrier: false },
+	{ name: "testing-leaf-carrier", rootEffect: false, leafCarrier: true },
+];
+
+/** A pnpm workspace with the carrier as a root devDependency, probed from its leaf. */
+const testingWorkspace = (result: PackedInstallResult, consumer: InstalledConsumer, layout: TestingLayout) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const directory = `${result.scratch}/${layout.name}`;
+		const tarball = (pkg: string) => `file:${result.tarballs[pkg]}`;
+		const overrides = Object.fromEntries(
+			Object.keys(result.tarballs)
+				.filter((pkg) => pkg !== CARRIER)
+				.map((pkg) => [pkg, tarball(pkg)]),
+		);
+		const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+		yield* fs.makeDirectory(`${directory}/packages/app`, { recursive: true });
+		yield* fs.writeFileString(
+			`${directory}/package.json`,
+			json({
+				name: layout.name,
+				version: "0.0.0",
+				private: true,
+				devEngines: { packageManager: { name: "pnpm", version: consumer.managerVersion, onFail: "ignore" } },
+				devDependencies: { [CARRIER]: tarball(CARRIER), ...(layout.rootEffect ? { effect: CONSUMER_EFFECT } : {}) },
+			}),
+		);
+		// JSON is valid YAML.
+		yield* fs.writeFileString(
+			`${directory}/pnpm-workspace.yaml`,
+			json({ packages: ["packages/*"], minimumReleaseAge: 0, overrides }),
+		);
+		yield* fs.writeFileString(
+			`${directory}/packages/app/package.json`,
+			json({
+				name: "app",
+				version: "0.0.0",
+				private: true,
+				type: "module",
+				dependencies: { effect: CONSUMER_EFFECT },
+				...(layout.leafCarrier ? { devDependencies: { [CARRIER]: tarball(CARRIER) } } : {}),
+			}),
+		);
+		const env = consumer.env === undefined ? PackedInstall.scrubEnv(RUN.env) : Redacted.value(consumer.env);
+		const install = yield* Run.collect(
+			ChildProcess.make("pnpm", ["install", "--config.ignore-scripts=true"], {
+				cwd: directory,
+				env,
+				extendEnv: false,
+				stdin: "ignore",
+			}),
+			{ timeout: "3 minutes" },
+		);
+		assert.strictEqual(install.exitCode, 0, commandFailure(`${layout.name}: pnpm install`, install));
+		return yield* testingProbe(`${directory}/packages/app`, env);
 	});
 
 class SchemaInstall extends Context.Service<SchemaInstall, PackedInstallResult>()("test/SchemaInstall") {}
@@ -396,7 +509,9 @@ const staleSchemastore = (result: PackedInstallResult) =>
 		assert.isDefined(tarball, "@effected/schemastore was packed");
 		const tar = (args: ReadonlyArray<string>) =>
 			Run.collect(ChildProcess.make("tar", args, { stdin: "ignore" }), { timeout: "30 seconds" }).pipe(
-				Effect.tap((output) => Effect.sync(() => assert.isTrue(output.succeeded, output.stderr))),
+				Effect.tap((output) =>
+					Effect.sync(() => assert.strictEqual(output.exitCode, 0, commandFailure(`tar ${args.join(" ")}`, output))),
+				),
 			);
 		yield* fs.makeDirectory(directory, { recursive: true });
 		yield* tar(["-xzf", `${tarball}`, "-C", directory]);
@@ -470,7 +585,8 @@ const mismatchedConsumer = (result: PackedInstallResult, consumer: InstalledCons
 			ChildProcess.make(consumer.manager, args, { cwd: directory, env, extendEnv: false, stdin: "ignore" }),
 			{ timeout: "3 minutes" },
 		);
-		assert.isTrue(install.succeeded, `${consumer.manager} install: ${install.stdout}\n${install.stderr}`);
+		const ran = `mismatched: ${consumer.manager} ${args.join(" ")}`;
+		assert.strictEqual(install.exitCode, 0, commandFailure(ran, install));
 		return InstalledConsumer.make({ ...consumer, directory });
 	});
 
@@ -625,6 +741,43 @@ describe.skipIf(!RUNNABLE)("packed install (@effected/plugin)", () => {
 					}
 				}).pipe(Effect.timeout(SCHEMA_CASE)),
 			vitestGuard(SCHEMA_CASE),
+		);
+
+		it.effect(
+			"@effected/plugin/testing runs on the consumer's own effect, apart from the copy inside the carrier",
+			() =>
+				Effect.gen(function* () {
+					const result = yield* SchemaInstall;
+					assert.isAbove(result.consumers.length, 0);
+					for (const consumer of result.consumers) {
+						const env = consumer.env === undefined ? PackedInstall.scrubEnv(RUN.env) : Redacted.value(consumer.env);
+						const probe = yield* testingProbe(`${consumer.directory}/testing`, env);
+						assertCaptured(probe, consumer.manager);
+						assert.strictEqual(probe.effect, CONSUMER_EFFECT, consumer.manager);
+					}
+				}).pipe(Effect.timeout(SCHEMA_CASE)),
+			vitestGuard(SCHEMA_CASE),
+		);
+
+		// The carrier peers effect optionally, and a root devDependency resolves its peers at the root. pnpm still binds
+		// the peer to the effect a leaf declares when the root declares none, so all three layouts run on one copy.
+		it.effect(
+			"a pnpm workspace with the carrier at the root: a leaf's test reaches the helpers on the leaf's effect",
+			() =>
+				Effect.gen(function* () {
+					const result = yield* SchemaInstall;
+					const pnpm = result.consumers.find((consumer) => consumer.manager === "pnpm");
+					if (pnpm === undefined) {
+						yield* Effect.log("pnpm unavailable: the workspace layouts were not proven here; CI requires it");
+						return;
+					}
+					for (const layout of TESTING_LAYOUTS) {
+						const probe = yield* testingWorkspace(result, pnpm, layout);
+						assertCaptured(probe, layout.name);
+						assert.strictEqual(probe.effect, CONSUMER_EFFECT, layout.name);
+					}
+				}).pipe(Effect.timeout(MISMATCH_CASE)),
+			vitestGuard(MISMATCH_CASE),
 		);
 
 		it.effect(

@@ -1,5 +1,5 @@
 /**
- * Private test support for the effected workspace: test depth, corpus sampling, growth measurement and real child processes over the package sources.
+ * Private test support for the effected workspace: test depth, corpus sampling, growth measurement, span and metric capture and real child processes over the package sources.
  *
  * @packageDocumentation
  */
@@ -10,7 +10,9 @@ export type { TestDepth } from "./Depth.js";
 export { Depth } from "./Depth.js";
 export type { GrowthOptions, GrowthResult } from "./Growth.js";
 export { Growth } from "./Growth.js";
+export type { MetricSeries } from "./MetricSnapshot.js";
+export { MetricSnapshot } from "./MetricSnapshot.js";
 export type { SourceProcessOptions, SourceProcessResult } from "./SourceProcess.js";
 export { SourceProcess } from "./SourceProcess.js";
-export type { CapturedSpan } from "./SpanCapture.js";
+export type { CapturedSpan, SpanCaptureShape, SpanOutcome } from "./SpanCapture.js";
 export { SpanCapture } from "./SpanCapture.js";

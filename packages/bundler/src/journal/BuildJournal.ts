@@ -117,14 +117,6 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 	config: { path: BUILD_JOURNAL_PATH },
 }) {
 	/**
-	 * Where the journal of the workspace at `root` is, whether or not it exists yet.
-	 *
-	 * @param root - The workspace root.
-	 */
-	static readonly pathAt = (root: string): Effect.Effect<string, never, Path.Path> =>
-		Effect.map(Effect.service(Path.Path), (path) => path.join(root, BUILD_JOURNAL_PATH));
-
-	/**
 	 * The journal at `<root>/.cache/effected/build.jsonl`, with its directory and file created.
 	 *
 	 * @remarks
@@ -140,6 +132,27 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 			journalPathAt(root, BUILD_JOURNAL_PATH).pipe(
 				Effect.flatMap((path) => BuildJournal.make({ path })),
 				Effect.tap((journal) => journal.create),
+			),
+		);
+
+	/**
+	 * The journal at `<root>/.cache/effected/build.jsonl` as it is, creating neither the file nor its directory: the
+	 * layer of a reader that must write nothing.
+	 *
+	 * @remarks
+	 * With no journal there, {@link BuildJournal.previous} answers none, and {@link BuildJournal.record} and
+	 * {@link BuildJournal.recordAction} fail `JournalNotFound`. Nothing stops an append to a journal that exists: use
+	 * {@link BuildJournal.layerAt} to write. Every call is a fresh layer: bind it to one const.
+	 *
+	 * @param root - The workspace root.
+	 */
+	static readonly layerReadAt = (
+		root: string,
+	): Layer.Layer<BuildJournal, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path | JournalWatcher> =>
+		Layer.effect(
+			BuildJournal,
+			Effect.flatMap(Effect.service(Path.Path), (path) =>
+				BuildJournal.make({ path: path.join(root, BUILD_JOURNAL_PATH) }),
 			),
 		);
 
@@ -214,8 +227,8 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 	 * or the last `action` line whose verdict is `ok`.
 	 *
 	 * @remarks
-	 * It never fails. A line that does not decode is skipped, and a journal that cannot be read answers none: a size
-	 * comparison is not worth a build.
+	 * It never fails. A line that does not decode is skipped, and a journal that is missing or cannot be read answers
+	 * none: a size comparison is not worth a build. Over {@link BuildJournal.layerReadAt} the read creates nothing.
 	 *
 	 * @param packageName - The package the lines are scoped by.
 	 * @param kind - Which event to read.

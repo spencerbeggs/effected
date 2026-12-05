@@ -28,13 +28,15 @@
 	},
 	"scripts": {
 		"build": "effected package build",
-		"types:check": "effect-tsgo tsc --noEmit"
+		"types:check": "effect-tsgo tsc --noEmit",
+		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/memfs": "workspace:*",
 		"@effected/store": "workspace:*",
+		"@effected/testing": "workspace:*",
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"typescript": "catalog:effected"

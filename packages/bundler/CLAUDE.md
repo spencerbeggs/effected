@@ -21,7 +21,7 @@ Load when changing the public API, a load-bearing output, or the seams.
 - `changesets/`: optimistic next versions through `@effected/changesets`.
 - `exe/`: single-executable builds.
 - `report/`: the collector and `issues.json`.
-- `journal/`: `BuildJournal` and `IssueJournal`, the workspace root's `.cache/effected/*.jsonl`. `layerAt(root)` creates the directory and the file, because `Journal.append` refuses a missing file. A record derives from `issues.json`, and the engine writes it, not `Bundler.build`. A `build` line carries optional `sizes` (one `GroupSize` per target group) and an `action` line carries each entry's; `BuildJournal.previous` reads the last successful one of a kind, for a front end's size delta.
+- `journal/`: `BuildJournal` and `IssueJournal`, the workspace root's `.cache/effected/*.jsonl`. `layerAt(root)` creates the directory and the file, because `Journal.append` refuses a missing file; `BuildJournal.layerReadAt(root)` opens the journal as it is and creates neither, for a reader that must write nothing (an `action build --check`). A record derives from `issues.json`, and the engine writes it, not `Bundler.build`. A `build` line carries optional `sizes` (one `GroupSize` per target group) and an `action` line carries each entry's; `BuildJournal.previous` reads the last successful one of a kind, for a front end's size delta, and answers none over a missing journal.
 - `public/assets/`: the Open Graph card's font, copied to the package root.
 - `action/`: GitHub Action builds. `ActionBuilder` orders `ActionValidation`, `ActionBundle` and `PersistLocal`; `ActionYml` is the schema of `action.yml`. `import-check.ts` is the post-build load check.
 

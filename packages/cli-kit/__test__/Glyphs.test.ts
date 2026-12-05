@@ -34,6 +34,17 @@ describe("Glyphs", () => {
 		assert.strictEqual(Glyphs.ascii.spinnerIntervalMs, 80);
 	});
 
+	it("carries the checked and unchecked marks, one width per set, ascii only in the ascii set", () => {
+		assert.strictEqual(Glyphs.unicode.checked, "◉");
+		assert.strictEqual(Glyphs.unicode.unchecked, "◯");
+		assert.strictEqual(Glyphs.ascii.checked, "[x]");
+		assert.strictEqual(Glyphs.ascii.unchecked, "[ ]");
+		for (const set of [Glyphs.unicode, Glyphs.ascii]) {
+			assert.strictEqual(displayWidth(set.checked), displayWidth(set.unchecked), `${set.kind} marks align`);
+		}
+		for (const ch of Glyphs.ascii.checked + Glyphs.ascii.unchecked) assert.isBelow(ch.codePointAt(0) ?? 0, 128);
+	});
+
 	it("the ascii separators are ascii only", () => {
 		for (const ch of Glyphs.ascii.pathSeparator.human + Glyphs.ascii.pathSeparator.agent) {
 			assert.isBelow(ch.codePointAt(0) ?? 0, 128);

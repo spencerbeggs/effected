@@ -101,6 +101,12 @@ instead of a service.
 `Layer<ROut, E, RIn>` — `ROut` services produced, `E` construction failures,
 `RIn` dependencies required to build.
 
+**`ROut` is contravariant, so the type that accepts any layer is
+`Layer.Layer<never, E, R>`**, never `Layer.Layer<unknown>`. Before you type an
+option or a parameter that takes a caller's layer, load
+[edge-cases.md](./services-layers/edge-cases.md): the widened type also
+discharges no requirement.
+
 - **`Layer.succeed(Service)(impl)`** — a pure, already-built value.
 - **`Layer.effect(Service)(effect)`** — effectful construction that may depend
   on other services **and/or own a scoped resource**. It strips `Scope` from
@@ -279,4 +285,4 @@ breaks every existing `Layer.mock` call site, far from the cause.
 - [service-design.md](./services-layers/service-design.md) — `Layer.mock`'s `PartialEffectful` split and the no-plain-members rule, `dual` on pure classes, the value-only service, layer statics in the dependency's module, and swappable contracts. Load when: designing a service shape, adding a member to one, or a contract has several implementations.
 - [memoization.md](./services-layers/memoization.md) — the `MemoMap` nesting rule, the resource-count probes, the symptoms, the discipline, and `Layer.fresh` with a per-run cell worked through. Load when: a resource is built twice, state splits in two, or a layer holds per-run state.
 - [platform-capabilities.md](./services-layers/platform-capabilities.md) — which contracts core declares, what `NodeServices.layer` provides, the `@stability unstable` note, and the require-in-R rules. Load when: a library needs IO, a subprocess, a terminal or crypto.
-- [edge-cases.md](./services-layers/edge-cases.md) — split graphs and counting copies in a bundle, sync facades, heterogeneous requirement unions, and a key over a wider shape with the `NoInfer` form. Load when: "service not provided" in a graph that provides it, a sync facade, a collection of generic values, or a factory that takes a consumer's key.
+- [edge-cases.md](./services-layers/edge-cases.md) — split graphs and counting copies in a bundle, sync facades, heterogeneous requirement unions, an option typed to accept any layer, and a key over a wider shape with the `NoInfer` form. Load when: "service not provided" in a graph that provides it, a sync facade, a collection of generic values, an option or parameter that takes a caller's layer, or a factory that takes a consumer's key.

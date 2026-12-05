@@ -5,6 +5,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults, MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
+import type { FileSystem, Path } from "effect";
 import { Effect, PlatformError } from "effect";
 import type { AtomicFileReadStep, AtomicFileWriteStep } from "../src/index.js";
 import { AtomicFile, AtomicFileReadError, AtomicFileWriteError } from "../src/index.js";
@@ -278,4 +279,149 @@ describe("AtomicFile.readText failures name their step", () => {
 			);
 		});
 	});
+});
+
+describe("isConfinementRefusal tells a refusal from every other failure", () => {
+	const ROOT = "/work";
+	const OUTSIDE = "/elsewhere/config.json";
+	const seed: MemoryFileSystemSeed = { [TARGET]: "old", [OUTSIDE]: "theirs" };
+	const provided = (faults?: MemoryFileSystemFaults) =>
+		Effect.provide(MemoryFileSystem.layerWithPath(seed, faults === undefined ? {} : { faults }));
+	/** The filesystem's own refusal: the same tag as a confinement refusal, from another module. */
+	const denied = PlatformError.systemError({
+		_tag: "PermissionDenied",
+		module: "FileSystem",
+		method: "access",
+		pathOrDescriptor: TARGET,
+	});
+
+	it.effect("a refused confined write is one, by the getter and by the predicate on its cause", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(AtomicFile.write(OUTSIDE, "new", { confineTo: ROOT }));
+			assert.strictEqual(error.operation, "confine");
+			assert.isTrue(error.isConfinementRefusal);
+			assert.isTrue(AtomicFile.isConfinementRefusal(error.cause));
+		}).pipe(provided()),
+	);
+
+	it.effect("a refused confined read is one", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(AtomicFile.readText(OUTSIDE, { confineTo: ROOT }));
+			assert.strictEqual(error.operation, "confine");
+			assert.isTrue(error.isConfinementRefusal);
+			assert.isTrue(AtomicFile.isConfinementRefusal(error.cause));
+		}).pipe(provided()),
+	);
+
+	it.effect("a refused read under links: resolve is one", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(AtomicFile.readText(OUTSIDE, { confineTo: ROOT, links: "resolve" }));
+			assert.isTrue(error.isConfinementRefusal);
+		}).pipe(provided()),
+	);
+
+	it.effect("a failed call inside the check is `confine` and is not a refusal", () =>
+		Effect.gen(function* () {
+			const write = yield* Effect.flip(AtomicFile.write("/absent/config.json", "new", { confineTo: "/absent" }));
+			assert.strictEqual(write.operation, "confine");
+			assert.strictEqual(write.cause.reason._tag, "NotFound");
+			assert.isFalse(write.isConfinementRefusal);
+			const read = yield* Effect.flip(AtomicFile.readText("/absent/config.json", { confineTo: "/absent" }));
+			assert.strictEqual(read.operation, "confine");
+			assert.isFalse(read.isConfinementRefusal);
+		}).pipe(provided()),
+	);
+
+	it.effect("an ordinary write failure is not one, the filesystem's own PermissionDenied included", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(AtomicFile.write(TARGET, "new", { confineTo: ROOT }));
+			assert.strictEqual(error.operation, "access");
+			assert.strictEqual(error.cause, denied);
+			assert.isFalse(error.isConfinementRefusal);
+			assert.isFalse(AtomicFile.isConfinementRefusal(error.cause));
+		}).pipe(provided({ access: () => Effect.fail(denied) })),
+	);
+
+	it.effect("an ordinary read failure is not one", () =>
+		Effect.gen(function* () {
+			const absent = yield* Effect.flip(AtomicFile.readText("/work/absent.json", { confineTo: ROOT }));
+			assert.strictEqual(absent.operation, "read");
+			assert.isFalse(absent.isConfinementRefusal);
+			const invalid = yield* Effect.flip(AtomicFile.readText("/work/binary", { confineTo: ROOT }));
+			// The decode failure is this package's own error too, and still not a refusal.
+			assert.strictEqual(invalid.operation, "decode");
+			assert.isFalse(invalid.isConfinementRefusal);
+		}).pipe(
+			Effect.provide(MemoryFileSystem.layerWithPath({ ...seed, "/work/binary": new Uint8Array([0xff, 0xfe, 0x00]) })),
+		),
+	);
+
+	it.effect("unwrapping to the cause keeps a PlatformError channel, and the predicate still answers", () =>
+		Effect.gen(function* () {
+			// The annotations are the assertion: a caller that publishes PlatformError keeps it by failing with the cause.
+			const mapped: Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =
+				AtomicFile.write(OUTSIDE, "new", { confineTo: ROOT }).pipe(Effect.mapError((error) => error.cause));
+			const caught: Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =
+				AtomicFile.write(OUTSIDE, "new", { confineTo: ROOT }).pipe(
+					Effect.catchTag("AtomicFileWriteError", (error) => Effect.fail(error.cause)),
+				);
+			for (const unwrapped of [mapped, caught]) {
+				const cause = yield* Effect.flip(unwrapped);
+				assert.strictEqual(cause._tag, "PlatformError");
+				assert.strictEqual(cause.reason._tag, "PermissionDenied");
+				assert.isTrue(AtomicFile.isConfinementRefusal(cause));
+			}
+		}).pipe(provided()),
+	);
+
+	it.effect("makeParents' PlatformError answers through the predicate", () =>
+		Effect.gen(function* () {
+			const refusal = yield* Effect.flip(AtomicFile.makeParents("/elsewhere/a/b.json", { confineTo: ROOT }));
+			assert.isTrue(AtomicFile.isConfinementRefusal(refusal));
+			const missing = yield* Effect.flip(AtomicFile.makeParents("/absent/a/b.json", { confineTo: "/absent" }));
+			assert.isFalse(AtomicFile.isConfinementRefusal(missing));
+		}).pipe(provided()),
+	);
+
+	it.effect("create, readBytes, withLock and update refusals are ones", () =>
+		Effect.gen(function* () {
+			const created = yield* Effect.flip(AtomicFile.create("/elsewhere/new.json", "x", { confineTo: ROOT }));
+			assert.strictEqual(created._tag, "AtomicFileCreateError");
+			if (created._tag === "AtomicFileCreateError") assert.isTrue(created.isConfinementRefusal);
+
+			const bytes = yield* Effect.flip(AtomicFile.readBytes(OUTSIDE, { maxBytes: 8, confineTo: ROOT }));
+			assert.strictEqual(bytes._tag, "AtomicFileBytesError");
+			if (bytes._tag === "AtomicFileBytesError") assert.isTrue(bytes.isConfinementRefusal);
+
+			const locked = yield* Effect.flip(AtomicFile.withLock("/elsewhere/x.lock", Effect.void, { confineTo: ROOT }));
+			assert.strictEqual(locked._tag, "AtomicFileLockError");
+			if (locked._tag === "AtomicFileLockError") assert.isTrue(locked.isConfinementRefusal);
+
+			const updated = yield* Effect.flip(
+				AtomicFile.update(OUTSIDE, (text) => Effect.succeed(text), { confineTo: ROOT }),
+			);
+			assert.strictEqual(updated._tag, "AtomicFileStepError");
+			if (updated._tag === "AtomicFileStepError") assert.isTrue(updated.isConfinementRefusal);
+		}).pipe(provided()),
+	);
+
+	it.effect("create, readBytes and update failures that are not refusals are not ones", () =>
+		Effect.gen(function* () {
+			const created = yield* Effect.flip(AtomicFile.create("/work/gone/new.json", "x"));
+			assert.strictEqual(created._tag, "AtomicFileCreateError");
+			if (created._tag === "AtomicFileCreateError") assert.isFalse(created.isConfinementRefusal);
+
+			const bytes = yield* Effect.flip(AtomicFile.readBytes("/work/absent.json", { maxBytes: 8 }));
+			assert.strictEqual(bytes._tag, "AtomicFileBytesError");
+			if (bytes._tag === "AtomicFileBytesError") assert.isFalse(bytes.isConfinementRefusal);
+
+			const locked = yield* Effect.flip(AtomicFile.withLock("/work/gone/x.lock", Effect.void));
+			assert.strictEqual(locked._tag, "AtomicFileLockError");
+			if (locked._tag === "AtomicFileLockError") assert.isFalse(locked.isConfinementRefusal);
+
+			const updated = yield* Effect.flip(AtomicFile.update("/work/gone/config.json", (text) => Effect.succeed(text)));
+			assert.strictEqual(updated._tag, "AtomicFileStepError");
+			if (updated._tag === "AtomicFileStepError") assert.isFalse(updated.isConfinementRefusal);
+		}).pipe(provided()),
+	);
 });

@@ -72,13 +72,18 @@ describe("widget text from data is sanitised and drawn on one line", () => {
 	for (const [name, screen] of screens) {
 		it.effect(`${name}: no escape at colour none, no OSC 8 at truecolor, newlines folded`, () =>
 			Effect.gen(function* () {
-				const none = yield* CliUiTest.render(screen, { color: "none", columns: 120 });
-				const plain = yield* none.rawFrame;
+				// One screen at a time: each frame is read in its own scope, so the second mount does not wait on the first
+				// and read an empty frame.
+				const rawAt = (color: "none" | "truecolor") =>
+					Effect.scoped(Effect.flatMap(CliUiTest.render(screen, { color, columns: 120 }), (handle) => handle.rawFrame));
+				const plain = yield* rawAt("none");
 				assert.notInclude(plain, ESC, "no escape byte at colour none");
 				assertFolded(plain);
-				const coloured = yield* CliUiTest.render(screen, { color: "truecolor", columns: 120 });
-				assert.notInclude(yield* coloured.rawFrame, OSC8, "no hyperlink planted by data at any level");
-			}).pipe(Effect.scoped),
+				const painted = yield* rawAt("truecolor");
+				assert.include(painted, "SECOND", "control: the coloured frame was drawn");
+				assert.include(painted, ESC, "control: it is painted");
+				assert.notInclude(painted, OSC8, "no hyperlink planted by data at any level");
+			}),
 		);
 	}
 

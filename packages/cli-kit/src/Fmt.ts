@@ -1,8 +1,9 @@
 import type {
 	DurationWordsOptions as KitDurationWordsOptions,
 	DurationWordsUnit as KitDurationWordsUnit,
+	UntrustedTextSpan,
 } from "@effected/kit";
-import { DurationWords, ErrorText } from "@effected/kit";
+import { DurationWords, ErrorText, UntrustedText } from "@effected/kit";
 import { EditDistance } from "@effected/source";
 import { Duration, Option } from "effect";
 import { displayWidth, graphemes, isEscapeOnly, stripAnsi } from "./internal/displayWidth.js";
@@ -71,13 +72,76 @@ export type DurationWordsUnit = KitDurationWordsUnit;
  */
 export type DurationWordsOptions = KitDurationWordsOptions;
 
-// biome-ignore lint/suspicious/noControlCharactersInRegex: the point is to match control characters
-const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
+/**
+ * What happens to a character a reader cannot see, or that reorders what a reader sees.
+ *
+ * - `"remove"`: it is removed, or becomes a space or U+FFFD. The default everywhere but a diff.
+ * - `"reveal"`: it is written as a marker, `<U+202E>`, so a reader sees it was there. The default of a diff.
+ * - `"keep"`: it is written as given, for text the program vouches for. Escape sequences and control characters
+ *   are still removed.
+ *
+ * @public
+ */
+export type InvisiblePolicy = "remove" | "reveal" | "keep";
 
 /**
- * Text made safe to lay out and print: complete ANSI and OSC sequences removed, every remaining control character
- * removed (a stray ESC, BEL, BS, DEL, the C1 range) except line feed and carriage return, and a tab turned into a
- * space.
+ * What happens to an escape sequence: `"remove"`, the default, takes a complete ANSI or OSC sequence out as a unit;
+ * `"reveal"` writes the control characters of it as markers and leaves the rest as the visible text it is,
+ * `<U+001B>[31m`.
+ *
+ * @public
+ */
+export type EscapePolicy = "remove" | "reveal";
+
+/**
+ * What happens to a space that is not U+0020 and draws like one (U+00A0, U+3000, U+1680, U+2000 to U+200A, U+202F,
+ * U+205F): `"keep"`, the default everywhere but a diff that reveals, or `"reveal"`, a marker each, `<U+00A0>`.
+ *
+ * @public
+ */
+export type SpacePolicy = "keep" | "reveal";
+
+/**
+ * Options for {@link Fmt.sanitize}, and the three choices every surface that sanitises text takes: a raw-text
+ * `Doc` block, the render context and `Doc.print`.
+ *
+ * @public
+ */
+export interface SanitizeOptions {
+	/** What happens to an invisible or reordering character; `"remove"` by default. See {@link InvisiblePolicy}. */
+	readonly invisible?: InvisiblePolicy | undefined;
+	/**
+	 * What happens to an escape sequence and to any other control character; `"remove"` by default.
+	 *
+	 * @remarks
+	 * With `"reveal"` no sequence is removed as a unit. Every C0 and C1 control but line feed and a carriage return
+	 * before a line feed is written as a marker, whatever `invisible` says, and the other characters of a sequence
+	 * stay as text: `ESC [ 3 1 m` reads `<U+001B>[31m`, and an OSC hyperlink reads
+	 * `<U+001B>]8;;https://…<U+0007>`, its terminator marked too. Nothing of the sequence is hidden and none of it
+	 * can act: no ESC is left. It is for a view that shows tampering, where a diff that added a colour change must
+	 * show it. A test runner's diff carries colour of its own, which is why the default removes.
+	 */
+	readonly escapes?: EscapePolicy | undefined;
+	/**
+	 * What happens to a space look-alike; `"keep"` by default, and `"reveal"` by default in `Doc.diff` and
+	 * `Doc.diffText` where they reveal. See {@link SpacePolicy}.
+	 *
+	 * @remarks
+	 * They are visible layout, so `invisible` never touches them: `"remove"` keeps them, and `"reveal"` marks them
+	 * only with this option. With it, a line that swapped a space for a no-break space reads `a<U+00A0>b` and not
+	 * the same as the line it replaced.
+	 */
+	readonly spaces?: SpacePolicy | undefined;
+}
+
+/** What the default does first: complete escape sequences removed, a tab a space. With escapes revealed, the tab alone. */
+const prepared = (input: string, options: SanitizeOptions | undefined): string =>
+	(options?.escapes === "reveal" ? input : stripAnsi(input)).replace(/\t/g, " ");
+
+/**
+ * Text made safe to lay out and print: complete ANSI and OSC sequences removed, a tab turned into a space, and then
+ * `UntrustedText.block` under the chosen treatment, which handles every other control character and every character
+ * a reader cannot see or that reorders what a reader sees.
  *
  * @remarks
  * Stripping complete sequences is not enough on its own: a lone ESC survives it, and so does whatever would
@@ -87,7 +151,17 @@ const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
  *
  * @internal
  */
-export const sanitize = (input: string): string => stripAnsi(input).replace(/\t/g, " ").replace(CONTROL, "");
+export const sanitize = (input: string, options?: SanitizeOptions): string =>
+	UntrustedText.block(prepared(input, options), options);
+
+/**
+ * {@link sanitize} in pieces: kept text and each marker apart, so a renderer paints the markers. `invisible` is
+ * `"remove"` when not given, as for `sanitize`.
+ *
+ * @internal
+ */
+export const sanitizeRevealed = (input: string, options: SanitizeOptions): ReadonlyArray<UntrustedTextSpan> =>
+	UntrustedText.revealed(prepared(input, options), { ...options, invisible: options.invisible ?? "remove" });
 
 /**
  * Small, pure formatting primitives for terminal output.
@@ -98,22 +172,89 @@ export class Fmt {
 	private constructor() {}
 
 	/**
-	 * Text made safe to lay out and print, exactly as the renderers make it: complete ANSI and OSC sequences removed,
-	 * every other control character removed (a stray ESC, BEL, BS, DEL, the C1 range) except line feed and carriage
-	 * return, and a tab turned into a space.
+	 * Text made safe to lay out and print, exactly as the renderers make it: escape sequences and control characters
+	 * removed, a tab turned into a space, and every character a reader cannot see, or that reorders what a reader
+	 * sees, removed unless `options.invisible` says to reveal or keep it.
 	 *
 	 * @remarks
 	 * For a `render` or any other text a program builds by hand from data it does not control: an error message, a
-	 * file name, a value from the environment. Line breaks are kept, so split on them if the text must be one line.
+	 * file name, a value from the environment. Everything this package draws (a document, a message, a log line, the
+	 * failure report, a shown path, a widget's rows) has been through it. No space is collapsed or trimmed.
 	 *
-	 * It is for a terminal, and removes escape sequences and control characters only: bidi controls, TAG characters
-	 * and other invisible characters are kept. For text that goes to an agent or a JSON consumer instead, use
-	 * `UntrustedText` from `@effected/kit`. Its control class is the one removed here, less tab, line feed and
-	 * carriage return.
+	 * Two control characters stay: a line feed, and a carriage return directly before a line feed (a CR LF line
+	 * end). So the result can hold several lines: split it on `/\r?\n/` if the text must be one. A carriage return
+	 * anywhere else is not a line end and becomes a space, because a terminal that meets one moves to the start of
+	 * the line and draws what follows over what came before. Every other control is removed or, for the odd line
+	 * breaks below, becomes a space.
+	 *
+	 * Two steps. Complete ANSI and OSC sequences go first, as {@link Fmt.stripAnsi} removes them, and a tab becomes a
+	 * space. The rest is `UntrustedText.block` from `@effected/kit`, whose documentation gives the reason for each
+	 * class:
+	 *
+	 * - **removed**: every C0 and C1 control but the ones named here (a stray ESC, BEL, BS, DEL), the bidi
+	 *   embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069), TAG characters (U+E0000 to U+E007F),
+	 *   zero-width space, word joiner, U+FEFF, soft hyphen and every other invisible format character, and every
+	 *   variation selector but an emoji or text selector directly after a character that has an emoji form;
+	 * - **a space each**: a tab, a carriage return that is not before a line feed, vertical tab, form feed, next
+	 *   line (U+0085), the line and paragraph separators (U+2028, U+2029) and the Hangul fillers. One space for each
+	 *   character: a run of three such separators is three spaces, not one space and not a line break, so collapse
+	 *   runs before sanitising if the text needs them collapsed;
+	 * - **U+FFFD**: a lone surrogate and a noncharacter;
+	 * - **kept where they do their work**: a zero-width joiner or non-joiner between letters outside ASCII, marks or
+	 *   pictographs (an emoji family, Persian and Indic spelling), and a left-to-right, right-to-left or Arabic letter
+	 *   mark on a line that has a right-to-left letter;
+	 * - **kept**: private-use code points, which are glyphs a program writes on purpose (a patched font's icons), and
+	 *   the braille blank U+2800, which draws one blank cell and is what keeps a neutralized workflow command
+	 *   neutralized.
+	 *
+	 * {@link Fmt.width} of the result is what a terminal draws: nothing left in it has a width terminals disagree on
+	 * for being invisible. Applying it twice gives what applying it once gives.
+	 *
+	 * Sanitise first and neutralize workflow commands last, as the renderers do: removing an escape sequence can
+	 * join two colons that stood apart.
+	 *
+	 * That is the default treatment, `invisible: "remove"`. The two others:
+	 *
+	 * - `"reveal"` writes each character the default would remove or replace as a marker, `<U+202E>` (four to six
+	 *   upper-case hexadecimal digits; `<U+000B>`, `<U+E0041>`, a lone surrogate `<U+D83D>`), the ones that would
+	 *   become a space or U+FFFD included. What the default keeps is not marked. A marker is ASCII, so it counts its
+	 *   own columns in {@link Fmt.width} and reorders nothing. It is not escaped: text that already reads
+	 *   `<U+202E>` looks the same in the string, and only a renderer, which paints the markers, shows the
+	 *   difference. Complete escape sequences are still removed as units, never marked.
+	 * - `"keep"` is for text the program wrote itself. It exempts the invisible and reordering classes and nothing
+	 *   else: escape sequences and control characters are still removed, a tab is still a space, and vertical tab,
+	 *   form feed and next line still become a space. An override or an unclosed isolate in kept text acts on
+	 *   whatever is drawn after it on the line, and cutting the text can leave one unclosed.
+	 *
+	 * Two more choices each name one class and combine with any `invisible`:
+	 *
+	 * - `escapes: "reveal"` removes no escape sequence as a unit. Every control character but a line end is written
+	 *   as a marker and the rest of a sequence stays as text, `<U+001B>[31m`, so a view that shows tampering shows a
+	 *   colour change or a hyperlink someone added. The default, `"remove"`, takes complete sequences out whole,
+	 *   under `invisible: "reveal"` too.
+	 * - `spaces: "reveal"` writes each space that is not U+0020 and draws like one (a no-break space, U+3000, the
+	 *   typographic spaces) as a marker, `<U+00A0>`. The default, `"keep"`, leaves them: they are visible layout and
+	 *   `invisible` never touches them.
+	 *
+	 * Under each combination a second pass changes nothing, and text `CommandNeutralizer` passed stays neutralized.
+	 * With `escapes: "reveal"` that holds for text with escape sequences in it too, since nothing is taken out from
+	 * between two characters.
+	 *
+	 * Bidi isolates are removed by the default even as a balanced pair on a right-to-left line (a pair still draws
+	 * the Latin words and numbers inside it in an order they are not stored in). Right-to-left text keeps its
+	 * letters, joiners and direction marks; a program whose own strings rely on isolates uses `"keep"` for them.
+	 *
+	 * In a document, choose the treatment for one node with `Doc.invisible` or for a whole render with the context's
+	 * `invisible`, instead of calling this. A `.map(Fmt.sanitize)` passes the index as the options: write
+	 * `.map((text) => Fmt.sanitize(text))`. For one line handed to an agent or a JSON consumer, use
+	 * `UntrustedText.line` from `@effected/kit`, which also removes private-use code points and the braille blank,
+	 * folds line breaks and caps the length.
 	 *
 	 * @param text - the text
+	 * @param options - `invisible`, the treatment: `"remove"` by default, `"reveal"` or `"keep"`; `escapes`,
+	 *   `"remove"` or `"reveal"`; `spaces`, `"keep"` or `"reveal"`
 	 */
-	static readonly sanitize: (text: string) => string = sanitize;
+	static readonly sanitize: (text: string, options?: SanitizeOptions) => string = sanitize;
 
 	/**
 	 * The display width of `text` in terminal columns: wide East Asian characters and emoji count two,

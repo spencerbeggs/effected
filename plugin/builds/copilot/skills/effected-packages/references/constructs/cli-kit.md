@@ -33,7 +33,7 @@
 | `CliFormatPrintOptions` | Interface | Options for `CliFormat.print`. | |
 | `CliHelpFlags` | Interface | How subcommand help renders flags the command does not own, as core's `CliOutput.defaultFormatter` takes them. | |
 | `CliInteractive` | Class | Whether this run may prompt a person: a human audience, with a terminal on both standard input and standard output, and a `TERM` that is not `dumb`. | may this run prompt a person, human audience on a tty, not TERM=dumb |
-| `CliLinks` | Class | Editor-aware links for file targets: where a link to a file opens. | open file links in vscode or as file urls, osc 8, never for agents |
+| `CliLinks` | Class | Editor-aware links for file targets: where a link to a file opens. | open file links in vscode or as file urls, osc 8, never for agents, confine a file to its base directory in a custom link target |
 | `CliLinksLinkerOptions` | Interface | The options of `CliLinks.linker`. | |
 | `CliLinksOptions` | Interface | Options for `CliLinks.layer`. | |
 | `CliLinksShape` | Interface | The shape of the `CliLinks` service: the mode decided, and the URL a link target becomes. | |
@@ -46,6 +46,10 @@
 | `CliLoggerOptions` | Interface | How a log record is turned into a line. | |
 | `CliMessage` | Class | One-line status messages: a glyph and some text, themed for a person and plain for an agent. | print one themed success, info, warning or failure line no log level silences |
 | `CliMessageOptions` | Interface | Options for `CliMessage.status`. | |
+| `CliPath` | Class | Paths as a report shows and links them: relative to a directory for the reader, absolute for the link. | show a path relative to a directory or cwd, forward-slash relative path, join a base and a relative path, sync pure string functions without Path, windows and posix separators |
+| `CliPathOptions` | Interface | How `CliPath` reads the separators of the paths it is given. | |
+| `CliPathRelativeOptions` | Interface | The options of `CliPath.relative` and `CliPath.shown`. | |
+| `CliPathShownOptions` | Interface | The options of `CliPath.shown`. | |
 | `CliPrompt` | Class | Prompts that know whether there is a person to ask. | prompt for a missing flag or argument only when interactive, else a default |
 | `CliPromptFallbackOptions` | TypeAlias | Options for `CliPrompt.fallback`. | |
 | `CliPromptTarget` | TypeAlias | Which missing parameter a fallback stands in for, so a non-interactive run can fail with core's own error. | |
@@ -72,7 +76,7 @@
 | `Column` | Interface | One column of a table. | |
 | `ConfigIssueRenderer` | Class | Turns a `@effected/config-file` `ConfigValidationError` into one line per rejected value. | render a @effected/config-file validation error into human-readable lines |
 | `ConfigIssueSource` | Interface | What `ConfigIssueRenderer.render` reads: anything that may carry an `issue` tree. | |
-| `Confirm` | Class | A yes/no question, optionally with extra on/off rows beneath it: a pure reducer, its key table, a view and a ready-made screen. | from `@effected/cli-kit/ui` — yes or no question screen with extra toggles |
+| `Confirm` | Class | A yes/no question, optionally with extra on/off rows beneath it: a pure reducer, its key table, a view and a ready-made screen. | from `@effected/cli-kit/ui` — yes or no question screen with extra toggles, detail lines, how many detail lines were drawn or cut |
 | `ConfirmAction` | TypeAlias | What a key does in a `Confirm`. | from `@effected/cli-kit/ui` |
 | `ConfirmInitOptions` | Interface | Options for `Confirm.init`. | from `@effected/cli-kit/ui` |
 | `ConfirmResult` | Interface | What a `Confirm` resolves with: the answer, and every toggle by key. | from `@effected/cli-kit/ui` |
@@ -87,7 +91,7 @@
 | `CountsTableOptions` | Interface | The options of `Doc.countsTable`. | |
 | `DetachedLive` | Interface | A live view running outside Effect, from `CliUi.liveDetached`. | from `@effected/cli-kit/ui` |
 | `DetachedLiveOptions` | Interface | Options for `CliUi.liveDetached`: those of `CliUi.live`, with the events given as a `PubSub` or a stream, and the render given directly or as an effect that makes it. | from `@effected/cli-kit/ui` |
-| `Doc` | Class | Constructors for the document IR, and two helpers a renderer shares. | build a report once as a document: tables, trees, lists, counts, diffs, callouts |
+| `Doc` | Class | Constructors for the document IR, and two helpers a renderer shares. | build a report once as a document: tables, trees, lists, counts, diffs, callouts, mark text as trusted or reveal invisible characters per node |
 | `DocPrintOptions` | Interface | Options for `Doc.print`. | |
 | `DocView` | Function | The kit's document IR (`Doc`) drawn as Ink rows, laid out by the kit's own renderers, so a live view and a static report show a document the same way. | from `@effected/cli-kit/ui` — draw a document inside an ink tree, byte for byte like the static output |
 | `DocViewProps` | Interface | Props of `DocView`. | from `@effected/cli-kit/ui` |
@@ -96,8 +100,9 @@
 | `DurationWordsOptions` | TypeAlias | Options for `Fmt.durationWords`: `@effected/kit`'s `DurationWordsOptions`. | |
 | `DurationWordsUnit` | TypeAlias | A unit `Fmt.durationWords` can write, largest first: `@effected/kit`'s `DurationWordsUnit`. | |
 | `EditorLinks` | TypeAlias | Whether file links open in an editor. | |
+| `EscapePolicy` | TypeAlias | What happens to an escape sequence: `"remove"`, the default, takes a complete ANSI or OSC sequence out as a unit; `"reveal"` writes the control characters of it as markers and leaves the rest as the visible text it is, `<U+001B>[31m`. | |
 | `FailureDetails` | Interface | What `render` is told about a failure beyond the squashed error. | |
-| `Fmt` | Class | Small, pure formatting primitives for terminal output. | sanitize escapes, display width, truncate, durations (compact or in words, "2 hours 30 minutes"), plural, did-you-mean suggestions, error text |
+| `Fmt` | Class | Small, pure formatting primitives for terminal output. | sanitize escapes, bidi controls and invisible characters out of terminal text, or reveal them as <U+202E> markers or keep them for trusted text, display width, truncate, durations (compact or in words, "2 hours 30 minutes"), plural, did-you-mean suggestions, error text |
 | `GithubAnnotation` | Class | GitHub Actions annotations, as workflow commands. | format a GitHub Actions error or warning annotation for a file and line |
 | `GithubAnnotationProperties` | Interface | What an annotation says about where it points and what it is called. | |
 | `GlyphSelectOptions` | Interface | Options for `Glyphs.select`. | |
@@ -107,6 +112,7 @@
 | `Inline` | TypeAlias | Content that flows inside a line. | |
 | `InlineInput` | TypeAlias | What a constructor accepts for content: a string, one `Inline`, or an array of either. | |
 | `InlineOf` | TypeAlias | The inline node with a given `_tag`, so a constructor can return its precise type. | |
+| `InvisiblePolicy` | TypeAlias | What happens to a character a reader cannot see, or that reorders what a reader sees. | |
 | `KeyHelp` | Function | A one-line footer naming every visible binding of the given tables, then the root keys: `↑/↓ move · space toggle · enter continue · esc cancel`. | from `@effected/cli-kit/ui` — one-line key help footer from key tables, cut to the terminal width |
 | `KeyHelpProps` | Interface | Props of `KeyHelp`. | from `@effected/cli-kit/ui` |
 | `KeyHelpRow` | Interface | One entry of a key table's help: the key labels and what they do. | from `@effected/cli-kit/ui` |
@@ -119,8 +125,9 @@
 | `LiveHandle` | Interface | The handle of a live view. | from `@effected/cli-kit/ui` |
 | `LiveOptions` | Interface | Options for `CliUi.live`. | from `@effected/cli-kit/ui` |
 | `MainOptions` | Interface | Options for `CliRuntime.main`. | |
-| `MultiSelect` | Class | Several choices from sectioned lists: a pure reducer, its key table, a view and a ready-made screen. | from `@effected/cli-kit/ui` — checkbox list screen in sections, pick several values |
+| `MultiSelect` | Class | Several choices from sectioned lists: a pure reducer, its key table, a view and a ready-made screen. | from `@effected/cli-kit/ui` — checkbox list screen in sections, pick several values, pinned footer lines, how many footer lines were drawn or cut, preview pane, fill the terminal height |
 | `MultiSelectAction` | TypeAlias | What a key does in a `MultiSelect`. | from `@effected/cli-kit/ui` |
+| `MultiSelectAsideSize` | Interface | The room a `MultiSelect` gives its `aside` pane, in terminal cells. The pane is clipped to it. | from `@effected/cli-kit/ui` |
 | `MultiSelectInitOptions` | Interface | Options for `MultiSelect.init`. | from `@effected/cli-kit/ui` |
 | `MultiSelectItem` | Interface | One item of a `MultiSelect` section. | from `@effected/cli-kit/ui` |
 | `MultiSelectScreenOptions` | Interface | Options for `MultiSelect.screen`. | from `@effected/cli-kit/ui` |
@@ -132,6 +139,7 @@
 | `OverflowOptions` | Interface | The cap and overflow options of a list or table. | |
 | `PadOptions` | Interface | Options for `Fmt.pad`. | |
 | `PercentOptions` | Interface | Options for `Fmt.percent`. | |
+| `PinnedFit` | Interface | How many lines of a pinned block are drawn, and how many are left out. | from `@effected/cli-kit/ui` |
 | `Render` | Class | Pure renderers of a document: `(doc, context) => string`. | render a document as plain text, ansi, markdown or a GitHub Actions log, collapsible rendered plain inside an open log group |
 | `RenderContext` | Interface | Everything a renderer needs to know about where its output is going. | |
 | `RenderContextOfOptions` | Interface | Options for `Render.contextOf`. | |
@@ -144,6 +152,7 @@
 | `RunOptions` | Interface | How `CliTest.run` spawns a bin. | from `@effected/cli-kit/testing` |
 | `RunResult` | Interface | What a spawned bin did, as data: a non-zero exit is a result, not a failure. | from `@effected/cli-kit/testing` |
 | `Sandbox` | Interface | A hermetic temp directory minted by `CliTest.sandbox`, removed when its scope closes. | from `@effected/cli-kit/testing` |
+| `SanitizeOptions` | Interface | Options for `Fmt.sanitize`, and the three choices every surface that sanitises text takes: a raw-text `Doc` block, the render context and `Doc.print`. | |
 | `SchemaIssueRenderer` | Class | Turns a `SchemaIssue` tree into lines a user can act on. | turn a schema decode failure issue tree into lines a user can act on |
 | `Screen` | TypeAlias | A screen: given its control, the React element to mount, or a promise of one. | from `@effected/cli-kit/ui` |
 | `ScreenControl` | Interface | How a screen ends: with a result, or cancelled for a reason. | from `@effected/cli-kit/ui` |
@@ -154,6 +163,7 @@
 | `SelectScreenOptions` | Interface | Options for `Select.screen`. | from `@effected/cli-kit/ui` |
 | `SelectState` | Interface | Where a `Select` is: its choices, the viewport over them, and whether one was submitted. | from `@effected/cli-kit/ui` |
 | `SelectViewProps` | Interface | Props of `Select.View`. | from `@effected/cli-kit/ui` |
+| `SpacePolicy` | TypeAlias | What happens to a space that is not U+0020 and draws like one (U+00A0, U+3000, U+1680, U+2000 to U+200A, U+202F, U+205F): `"keep"`, the default everywhere but a diff that reveals, or `"reveal"`, a marker each, `<U+00A0>`. | |
 | `SpawnedBin` | Interface | A bin `CliTest.spawn` started and has not waited for: its output as it arrives, a way to signal it, and its exit. | from `@effected/cli-kit/testing` |
 | `Status` | Class | An open vocabulary of statuses. | typed status vocabulary with glyphs, colours and severity rank, extend it, pick the worst |
 | `StatusDef` | Interface | How one status looks: a Unicode glyph, an ASCII fallback, a token and a rank. | |
@@ -191,7 +201,7 @@
 | `UiStreamsShape` | Interface | The streams a screen mounts on: Node streams, because Ink's stream contract is Node's. | from `@effected/cli-kit/ui` |
 | `UsageErrorDetails` | Interface | What `renderUsageError`'s `render` is told about a usage error: the errors, the command path, and the readers for a global setting (`setting`) and a local flag (`flag`). | |
 | `UseKeysOptions` | Interface | Options for `useKeys`. | from `@effected/cli-kit/ui` |
-| `Viewport` | Class | A scrolling list: a pure reducer over a window of items, its key table, and a view that draws the window. | from `@effected/cli-kit/ui` — scroll a window of rows that never overflows the terminal, sticky section headers |
+| `Viewport` | Class | A scrolling list: a pure reducer over a window of items, its key table, and a view that draws the window. | from `@effected/cli-kit/ui` — scroll a window of rows that never overflows the terminal, sticky section headers, how many lines are visible, page by the visible window |
 | `ViewportMove` | TypeAlias | A move through a viewport. | from `@effected/cli-kit/ui` |
 | `ViewportRow` | TypeAlias | A row a viewport shows: a section header, or an item. Only items are selectable. An item's `key` is its React key in the view, so keys must be unique within one list: `Viewport.View` dies on a repeat. | from `@effected/cli-kit/ui` |
 | `ViewportState` | Interface | Where a viewport is: the selected item, the first item in view, how many items fit, and how many there are. | from `@effected/cli-kit/ui` |

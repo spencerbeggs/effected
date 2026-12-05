@@ -11,11 +11,47 @@ It also owns how a program's output is written for whoever is reading it: the
 document IR (`Doc`, plain frozen nodes), the pure renderers over a
 `RenderContext` (`Render.plain`, `ansi`, `markdown`, `githubLog`, and
 `Render.context(stream)` to build one from the services), `Doc.print`,
-`GithubAnnotation`, editor-aware `CliLinks`, and `CliFailure`, which is how the
-default failure report is drawn. An agent is never written an escape of any
+`GithubAnnotation`, editor-aware `CliLinks` (a `{ file, base }` target links a
+file under a directory, confined to it by the layer's own `target` alone:
+a custom `target` calls `CliLinks.fileOf`), `CliPath` (`shown`, `relative`,
+`resolve`: string-pure path display, no `Path` in `R`, never throwing) and
+`CliFailure`, which is how the default failure report is drawn. An agent is never written an escape of any
 kind. Every string that enters a document is sanitised: escape sequences and
 control characters are removed, a tab becomes a space, and line breaks are kept
-as breaks. A status vocabulary's glyphs are sanitised too, at one source
+as breaks. Characters a reader cannot see or that reorder a line (bidi
+embeddings, overrides and isolates, zero-width, TAG, stray selectors) are
+removed too: `Fmt.sanitize` is the ANSI strip, the tab rule, then
+`@effected/kit`'s `UntrustedText.block`, the one implementation both packages
+share. It keeps private-use glyphs, working joiners and selectors, a bidi mark
+on a right-to-left line, and U+2800, the neutralizer's marker (sanitise first,
+neutralize last; `Fmt.sanitize.classes.test.ts` pins that no single character
+it changes re-arms a neutralized command). The treatment is a choice:
+`InvisiblePolicy` is `"remove"` (the default), `"reveal"` (an ASCII marker
+`<U+202E>` per character, bold `warning` in `ansi`) or `"keep"` (the
+invisible and bidi classes as given; escapes and controls still removed). It
+is chosen per node with `Doc.invisible(policy, ...content)` or the `invisible`
+option of `Doc.diff`, `diffText`, `verbatim` and `codeBlock`, per render with
+`RenderContext.invisible` (`Render.context`, `Render.contextOf`, `Doc.print`),
+and per call with `Fmt.sanitize(text, { invisible })`; the node wins over the
+context. **A diff reveals by default** (`Doc.diff`, `Doc.diffText`); prose
+removes. A marker is one `Span` with `marker: true` (`internal/layout.ts`): one
+cell, never cut or wrapped inside. Link targets, status glyphs, annotations
+and widget rows (`lineText`) always remove. Bidi isolates are removed even as
+a balanced pair on a right-to-left line; `Doc.invisibleChoice.test.ts` and
+`Fmt.sanitize.property.test.ts` hold the treatments. Two more choices ride
+with `invisible` on the same surfaces (`SanitizeOptions`; resolved per node by
+`treatmentOf` in `internal/layout.ts`): `escapes: "reveal"` skips the ANSI
+strip and marks every control (`<U+001B>[31m`), default remove even in a
+diff; `spaces: "reveal"` marks the space look-alikes, default keep, and
+reveal in a diff that reveals. **A carriage return is a line end only before
+a line feed**: any other is a space (or `<U+000D>` revealed), so `a\rb` cannot
+overwrite a line and raw-text blocks split at `/\r?\n/` alone
+(`renderDoc.ts` `LINE_END`); a diff alone drops one carriage return at the
+very end of its text, the rest of a CR LF line end (`diffInput`); a site that deletes line breaks (a link target,
+`CliPath.shown`, a log indent) strips `[\r\n]` BEFORE sanitising.
+`CliPath.shown(..., { strict: true })` adds the `UntrustedText.line`
+treatment. `Doc.treatmentOptions.test.ts` holds these. A screen's own
+components and an `aside` pane stay the caller's to sanitise. A status vocabulary's glyphs are sanitised too, at one source
 (`Status.glyph`, which a theme's `status`, `CliMessage`, `CliLog.status` and
 `Doc` all draw through), so a glyph built from data cannot inject an escape
 on a trusted line; a theme's glyph set (separators, ellipsis) is configuration.

@@ -36,6 +36,7 @@ under a real clock at 5 s or more; a forked fiber's failure never observed
 unless joined; `McpServer` replacing a resource by URI, so `resources/list`
 cannot prove a single registration; a state read made while building the
 argument to `Semaphore.withPermits`, before the permit is taken; a spawner double that cannot see the processes git starts itself;
+a fake service that records a `Context.Reference`, which proves the value was provided and not that the real service reads it;
 a hand-built stream handed to Node's `Console` that writes nothing.
 
 **Test the sync facade over the same fixture as the Effect form.** A `*Sync`
@@ -966,6 +967,76 @@ flag) before trusting a green. A suite that cannot exercise your change cannot
 fail in response to it, which is the same defect as a mutant that cannot be
 pinned, one level up.
 
+## A fake that records a `Context.Reference` proves it was provided, not honoured
+
+A `Context.Reference` carries a default and never appears in `R`, so nothing
+makes a service read it: the type checker cannot tell a service that honours a
+Reference from one that ignores it. A test that swaps in a fake service, has
+the fake read the Reference and asserts on what it recorded proves one thing:
+the caller provided the value around the call. It says nothing about the real
+service, which the test never ran.
+
+```ts
+import { assert, it } from "@effect/vitest";
+import { Context, Effect, Layer } from "effect";
+
+const Trusted = Context.Reference<boolean>("app/Trusted", { defaultValue: () => false });
+
+class Settings extends Context.Service<Settings, { readonly get: (key: string) => Effect.Effect<string> }>()(
+  "app/Settings",
+) {}
+
+// The real service. It never reads `Trusted`.
+const layer = Layer.succeed(Settings, { get: (key) => Effect.succeed(`local:${key}`) });
+
+const actor = Effect.gen(function* () {
+  const settings = yield* Settings;
+  return yield* settings.get("actor");
+});
+
+// GREEN, and the real service still ignores the Reference.
+it.effect("reads the actor as trusted", () =>
+  Effect.gen(function* () {
+    const seen: Array<boolean> = [];
+    const fake = Layer.succeed(Settings, {
+      get: (key) =>
+        Effect.gen(function* () {
+          seen.push(yield* Trusted);
+          return `fake:${key}`;
+        }),
+    });
+    yield* actor.pipe(Effect.provideService(Trusted, true), Effect.provide(fake));
+    assert.deepStrictEqual(seen, [true]);
+  }),
+);
+```
+
+The fake is the only thing in that test that reads `Trusted`, so the assertion
+is about the fake. The same shape hides behind `References.MinimumLogLevel`,
+a trust or dry-run flag, a redaction setting: any Reference a caller sets for
+a service to act on.
+
+The test that proves the service honours the Reference runs the real service,
+or the real function that reads the Reference, twice: once under the provided
+value and once without it, the control. It asserts on what the service did,
+and the two runs must differ.
+
+```ts
+it.effect("a trusted read answers differently from an untrusted one", () =>
+  Effect.gen(function* () {
+    const untrusted = yield* actor.pipe(Effect.provide(layer));
+    const trusted = yield* actor.pipe(Effect.provideService(Trusted, true), Effect.provide(layer));
+    // RED against the service above, which is the point: it ignores `Trusted`.
+    assert.notStrictEqual(trusted, untrusted);
+  }),
+);
+```
+
+Keep the recording fake only for what it does prove, that a call site provides
+the value, and name the test for that. When the real service is too heavy to
+run, run its reader: the one function that takes the Reference off the fiber
+and turns it into behaviour.
+
 ## A memfs layer re-seeds on every `Effect.provide`
 
 Layer memoization is per-build, not per-value. A test that runs the code under
@@ -1019,14 +1090,29 @@ same test green on both is the evidence.
 
 ## A control character typed into an edit is not the escape you wrote
 
-Tool-call text is JSON, so a `\uXXXX` in the text of an edit decodes before the
-file is written: the test file receives the literal character, not the six
-characters `\uXXXX`. A lone surrogate written that way breaks the vitest
-transform, and an invisible character (a zero-width space, a bidi control, a
-braille blank) lands in the source where no reviewer can see it. Write such
-characters with `String.fromCodePoint(0x200b)` or `String.fromCharCode(0xd800)`,
-or keep a raw-byte corpus as a file under `__test__/fixtures/`, which Biome
-does not lint. Then read the file back and confirm the escape survived as code.
+An agent's editing tools take their text as JSON, so a `\uXXXX` in the text
+of an edit can decode before the file is written: the test file receives the
+literal character, not the six characters `\uXXXX`. Which escapes decode is not
+dependable. In one probe a zero-width space written as an escape arrived as the
+character while an ESC written beside it stayed an escape. A lone surrogate
+written that way breaks the vitest transform, and an invisible character (a
+zero-width space, a bidi control, a braille blank) lands in the source where no
+reviewer can see it. A hostile-text fixture is exactly this text, so never type
+one as an escape or a literal:
+
+- **Build each character from its number**: `String.fromCodePoint(0x200b)`,
+  `String.fromCodePoint(0x1b)`, or `String.fromCharCode(0xd800)` for a lone
+  surrogate. The source is plain ASCII digits, which no tool decodes, so this
+  form survives every edit. Name the characters once at the top of the file
+  (`const ESC = String.fromCodePoint(0x1b)`) and interpolate them.
+- **Or write the fixture with a script**, as a raw-byte corpus under
+  `__test__/fixtures/`, which Biome does not lint. The script holds the same
+  numbers and the test reads the file.
+
+Then check the bytes, not the rendering. `LC_ALL=C grep -n '[^[:print:][:space:]]' <test file>`
+lists every line holding a byte outside printable ASCII, and a test file built
+this way prints nothing. Expected output from that command is a character that
+was decoded on the way in.
 
 ## `assert.doesNotThrow`'s second and third arguments are matchers, not labels
 

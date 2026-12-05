@@ -27,7 +27,8 @@
 	},
 	"scripts": {
 		"build": "effected package build",
-		"types:check": "effect-tsgo tsc --noEmit"
+		"types:check": "effect-tsgo tsc --noEmit",
+		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
 	"dependencies": {
 		"@effected/jsonc": "workspace:^",

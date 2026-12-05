@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T23:10:15Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: 17bf6afb5f9f8de6
+    body: f1aae980dac6b463
 ---
 
 # Observability standards
@@ -90,17 +90,29 @@ action prints one `::warning::`.
 - Forbidden in every package's `src/`: any import of `effect/observability`,
   `@effect/opentelemetry` or `@opentelemetry/*`. The carriers obey it too:
   they take the application's layer rather than import an exporter.
-- Installing a tracer or its level, or overriding sampling
-  (`Layer.setTracer`, `withTracer(`, any provide of `Tracer.Tracer` or
-  `Tracer.MinimumTraceLevel` in any form, a `sampled:` span option) is
-  allowed only in the carriers (`cli-kit`, `mcp-kit`, `github-actions`)
-  and the private test kit.[^telemetry-imports]
+- Installing a tracer or its level, or overriding sampling, is allowed
+  only in the carriers (`cli-kit`, `mcp-kit`, `github-actions`) and the
+  private test kit.[^telemetry-imports] The rule reads tokens and flags:
+  - `.setTracer`, and `withTracer` called or reached as a member;
+  - a value use of `Tracer.Tracer` or `Tracer.MinimumTraceLevel`, of
+    core's aliases `References.Tracer` and `References.MinimumTraceLevel`,
+    and of either namespace under a name it was imported as;
+  - a named import of `MinimumTraceLevel` or `Tracer` from `effect/Tracer`
+    or `effect/References`, of `setTracer` from `effect/Layer` or of
+    `withTracer` from `effect/Effect`, unless it is a `type` import;
+  - a `sampled:` span option.
+
+  A type position passes: an annotation, a union or intersection member,
+  and any type argument, as in `Effect.Effect<void, never, Tracer.Tracer>`.
+  The rule does not see a reference written after a `:` as a value (an
+  object literal's property, a ternary's else branch), a re-export or a
+  dynamic `import()`.
 - Both rules are a source scan over `packages/*/src`, not a `package.json`
   check: `effect/observability` is a subpath of `effect`, so no manifest
   shows it.
 - Tests assert on spans through `SpanCapture.run` from `@effected/testing`,
   which runs an effect under a capturing tracer and returns its exit with
-  every span that ended.[^span-capture]
+  every span it started.[^span-capture]
 
 ## Span names
 
@@ -245,7 +257,9 @@ rare and low-level, not a default performance optimization.
   - `status_class`: `2xx`, `3xx`, `4xx`, `5xx`, `error` (no complete
     response, or a status outside 200 to 599) and `cancelled` (the attempt
     was interrupted, a timeout included);
-  - `exit_class`: `zero`, `nonzero`, `signal`, `cancelled`.
+  - `exit_class`: `zero`, `nonzero`, `signal`, `cancelled` and
+    `spawn_failed` (the spawn produced no process; it is counted and never
+    timed, so `spawn.duration`'s count is the processes that ended).
 - `http.duration` does not mean the same in every package. In `npm`, `s3`,
   `runtimes` and `jwt` it runs from sending an attempt until its response
   headers arrive, so a cancel while the caller reads the body is already

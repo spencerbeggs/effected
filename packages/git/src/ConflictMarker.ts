@@ -1,38 +1,9 @@
-// A pure reader for the conflict-marker lines of a text. It runs no git and reads no file.
-//
-// The rule is git's own (`is_conflict_marker` in diff.c, what `git diff --check` reports as a leftover conflict
-// marker): one of `<`, `=`, `>` or `|` exactly seven times at the start of a line, then whitespace or the line's end.
+// The conflict-marker lines of a text as schema-class values. The scan itself is `conflict-marker.ts`, the
+// dependency-free entry point; this module only lifts its plain objects into the class. It runs no git and reads no
+// file.
 
 import { Schema } from "effect";
-
-/** What a conflict-marker line opens, by its character. */
-const MARKER_KINDS = { "<": "ours", "|": "base", "=": "separator", ">": "theirs" } as const;
-const MARKER_SIZE = 7;
-
-const isMarkerSpace = (char: string | undefined): boolean =>
-	char === undefined ||
-	char === " " ||
-	char === "\t" ||
-	char === "\r" ||
-	char === "\n" ||
-	char === "\v" ||
-	char === "\f";
-
-/**
- * Which conflict marker `line` opens with, or `undefined` for a line that opens with none: git's own rule
- * (`is_conflict_marker`, what `git diff --check` reports as a leftover marker), the marker character exactly seven
- * times at the start of the line, then whitespace or the line's end. Eight `<` are not a marker, nor is `=======x`.
- *
- * @internal
- */
-export const conflictMarkerKind = (line: string): ConflictMarker["kind"] | undefined => {
-	const char = line[0];
-	if (char !== "<" && char !== "|" && char !== "=" && char !== ">") return undefined;
-	for (let index = 1; index < MARKER_SIZE; index++) {
-		if (line[index] !== char) return undefined;
-	}
-	return isMarkerSpace(line[MARKER_SIZE]) ? MARKER_KINDS[char] : undefined;
-};
+import { scanConflictMarkers } from "./conflict-marker.js";
 
 /**
  * One conflict-marker line of a text.
@@ -58,7 +29,9 @@ export class ConflictMarker extends Schema.Class<ConflictMarker>("ConflictMarker
 	 *
 	 * @remarks
 	 * Pure: it reads the text it is handed, so it serves a file already in memory or one no repository tracks.
-	 * `Git.conflictMarkers` answers the same lines for a checkout's files without the caller reading them.
+	 * `Git.conflictMarkers` answers the same lines for a checkout's files without the caller reading them, and
+	 * `scanConflictMarkers` from `@effected/git/conflict-marker` answers them as plain objects from an entry point
+	 * that imports nothing, for a script that runs without `effect` installed.
 	 *
 	 * @example
 	 * ```ts
@@ -70,18 +43,6 @@ export class ConflictMarker extends Schema.Class<ConflictMarker>("ConflictMarker
 	 * ```
 	 */
 	static scan(text: string): ReadonlyArray<ConflictMarker> {
-		const found: Array<ConflictMarker> = [];
-		let line = 1;
-		let start = 0;
-		while (start <= text.length) {
-			const feed = text.indexOf("\n", start);
-			const end = feed === -1 ? text.length : feed;
-			const kind = conflictMarkerKind(text.slice(start, Math.min(end, start + MARKER_SIZE + 1)));
-			if (kind !== undefined) found.push(ConflictMarker.make({ line, kind }));
-			if (feed === -1) break;
-			start = feed + 1;
-			line++;
-		}
-		return found;
+		return scanConflictMarkers(text).map((marker) => ConflictMarker.make(marker));
 	}
 }

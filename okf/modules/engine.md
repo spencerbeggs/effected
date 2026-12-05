@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: e4f713d59f15e202
+    body: 96a1f764c4cc752d
 ---
 
 # @effected/engine
@@ -41,6 +41,7 @@ x-okfit-integrity:
   - `BuildWatch` is the loop behind `--watch` on both build commands; the CLI drives it and keeps the rendering and the exit codes. `run` watches the package directory non-recursively and each top-level directory no exclusion covers recursively, re-armed at startup, on every top-level event and after each batch; and, when the package is not the workspace root, `<root>` and `<root>/.config` filtered to `effected.toml`. It builds once with `Initial` after every watcher is installed, then once per batch that has been quiet for the debounce (100 ms by default), with paths filtered against an `exclude` effect re-read before each batch. An exclusion covers its path, what lies under it, and the directories it lives in. One sequential consumer means changes made during a build become exactly one follow-up. `<root>/.config` is watched while it exists, armed at startup and re-armed whenever `<root>` reports it, one at a time; each such report is a change to `effected.toml`. Any watch stream failing or ending fails `run` with a `PlatformError`, except that a top-level directory's or `<root>/.config`'s watch ending once the directory it armed on is gone (missing, or another inode at the path) is its removal; `build`'s own errors propagate. `target` resolves `{ cwd, root }` and refuses a directory with no `package.json`, an undiscoverable root, or (for an action) a config that loads with no `[action]` table; a config that will not load is not refused. `packageExcludes` is `DEFAULT_EXCLUDES` plus each `[package.build.meta] localPaths` directory inside the package, which every build copies the API model into; `actionExcludes` is `DEFAULT_EXCLUDES` plus an enabled `persistLocal.path` inside the package, unless `persist: false` (`--no-persist`, which writes nothing there). Neither fails. The behaviour the commands promise is in [Watching](../interfaces/build-commands.md#watching).
   - `ActionInit` is the scaffold behind [`effected action init`](../interfaces/build-commands.md#effected-action-init) and `action_init`. `plan` is pure and answers an `ActionScaffold`: the files as data, and the packages their source imports. `write` inspects every target and every parent with `lstat` before writing anything: a symbolic link, the wrong kind of entry, an uninspectable entry or an unwritable file is a `ScaffoldConflictError` that `force` never overrides, and an existing regular file is `ScaffoldExistsError` unless `force`. It then creates the directories, confirms each target resolves inside the directory, and writes each through `AtomicFile` with `links: "replace"`; a failure past the checks is `ScaffoldWriteError`, naming the files already written. `run` reads the name and description it was not given from `package.json` and answers an `ActionInitResult`. It edits no `package.json`.
   - The classes a front end needs are re-exported here, so the CLI keeps no bundler dependency.
+- **The error types a run names from a library are re-exported as types**, so a front end annotates what it fails with through the engine alone: `AppendError` (`@effected/jsonl`) from `./build`, and `CanonicalJsonError`, `InstanceValidatorError`, `SchemaConversionError`, `SchemaFileReadError`, `SchemaFileWriteError`, `SchemaValidatorError` and `UndeclaredAnnotationKeyError` (`@effected/schemastore`) from `./schema`.
 
 ## Boundaries
 

@@ -27,7 +27,8 @@
 	},
 	"scripts": {
 		"build": "effected package build",
-		"types:check": "effect-tsgo tsc --noEmit"
+		"types:check": "effect-tsgo tsc --noEmit",
+		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
 	"dependencies": {
 		"@effect/sql-sqlite-node": "catalog:effected"
@@ -35,6 +36,7 @@
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",
 		"@effected/memfs": "workspace:*",
+		"@effected/testing": "workspace:*",
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"typescript": "catalog:effected"

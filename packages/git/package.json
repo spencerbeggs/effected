@@ -23,12 +23,14 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./conflict-marker": "./src/conflict-marker.ts",
 		"./testing": "./src/testing.ts",
 		"./package.json": "./package.json"
 	},
 	"scripts": {
 		"build": "effected package build",
-		"types:check": "effect-tsgo tsc --noEmit"
+		"types:check": "effect-tsgo tsc --noEmit",
+		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
 	"dependencies": {
 		"@effected/files": "workspace:^"
@@ -37,6 +39,7 @@
 		"@changesets/git": "4.0.2",
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
+		"@effected/commands": "workspace:*",
 		"@effected/memfs": "workspace:*",
 		"@effected/testing": "workspace:*",
 		"@types/node": "catalog:effected",

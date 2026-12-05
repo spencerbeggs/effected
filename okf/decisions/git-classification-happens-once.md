@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T19:06:28Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: 9f13da2048e181d7
+    body: bb626b3fb32f2671
   verified:
     by: human:spencer
     at: 2026-12-02T00:23:24Z
@@ -90,6 +90,7 @@ it:
 | `"apply"` | `apply` | an `error: <path>: <why>` line (`patch does not apply`, `already exists in working directory`, `already exists in index`, `does not exist in index`, `does not match index`, and without `--index` `No such file or directory` and `wrong type`), or a quoted-path refusal (`affected file '<p>' is beyond a symbolic link`, `invalid path '<p>'`), is `PatchDoesNotApplyError` with those paths, read FIRST because git refuses the whole patch even when another file printed `with conflicts`; otherwise exit 1 with `' with conflicts.` is `ApplyConflictError`, its paths from the `U <path>` lines; the unknown-ref row is skipped, since a refused path may read like a bad ref |
 | `"commit"` | `commit` without `sign: true` | a signing phrase (`gpg failed to sign the data`, the ssh `user.signingKey` and `defaultKeyCommand` refusals, `failed to get the ssh fingerprint`, `ssh-keygen -Y sign is needed`) is `SigningFailedError` |
 | `"commitSigned"` | `commit` with `sign: true` | the `"commit"` row, plus a bare `failed to write commit object` (an `ssh-keygen` failure prints only its own text before it) unless an object-store write phrase says the store failed |
+| `"verify"` | `revParse` | `Needed a single revision`, what `rev-parse --verify` prints for a ref that names nothing, is `UnknownRefError`; scoped to `revParse` because git's script commands run `rev-parse --verify` themselves, so on a member with no unknown-ref arm the phrase in stderr would become a defect |
 | `"generic"` | everything else | none |
 
 `upstream` makes two spawns on two kinds: `headRef` runs `"quiet"`, so a

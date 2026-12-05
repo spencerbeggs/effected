@@ -126,6 +126,21 @@ describe("ActionRun.run progress and journal", () => {
 		),
 	);
 
+	it.live("a check in a tree that never built creates no journal, no directory and no previous", () =>
+		withAction(GOOD, (cwd) =>
+			Effect.gen(function* () {
+				// Nothing was ever built or persisted here, so the check reports drift and has no earlier size to compare.
+				const checked = yield* run(cwd, { persist: true, check: true });
+				assert.strictEqual(checked.verdict, "failed");
+				assert.isUndefined(checked.previous);
+				assert.isFalse(existsSync(join(cwd, ".cache")));
+				// The control: the same tree's ordinary build is what creates the journal.
+				yield* run(cwd);
+				assert.isTrue(existsSync(join(cwd, ".cache/effected/build.jsonl")));
+			}),
+		),
+	);
+
 	it.live("a failed build appends a line with verdict failed, which previous then skips", () =>
 		withAction({ ...GOOD, "src/main.ts": 'import "./missing.js";\n' }, (cwd) =>
 			Effect.gen(function* () {

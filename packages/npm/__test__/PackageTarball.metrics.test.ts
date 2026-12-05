@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Layer, Metric, Option, Schema } from "effect";
+import { MetricSnapshot } from "@effected/testing";
+import { Effect, Layer, Option, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { NpmRegistry, PackageTarball, PublishedVersion } from "../src/index.js";
@@ -14,13 +15,7 @@ import { scripted } from "./publish-fixtures.js";
  * Every test provides a fresh `Metric.MetricRegistry`. The registry lookup is a stub, so the only request either test
  * sends is the tarball download it is about.
  */
-const isolated = <A, E, R>(self: Effect.Effect<A, E, R>) =>
-	Effect.provideService(self, Metric.MetricRegistry, new Map());
-
-const series = (id: string) =>
-	Effect.map(Metric.snapshot, (all) =>
-		all.filter((entry) => entry.id === id).map((entry) => ({ attributes: entry.attributes, state: entry.state })),
-	);
+const { isolated, series } = MetricSnapshot;
 
 const requests = (method: string, statusClass: string, count: number) => ({
 	attributes: { unit: "{request}", "http.request.method": method, status_class: statusClass },

@@ -18,7 +18,8 @@ import {
 } from "effect";
 import { dual } from "effect/Function";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { ConflictMarker, conflictMarkerKind } from "./ConflictMarker.js";
+import { ConflictMarker } from "./ConflictMarker.js";
+import { conflictMarkerKind } from "./conflict-marker.js";
 import type {
 	GitConfigScope,
 	GitIgnoreSubmodules,
@@ -51,7 +52,7 @@ import { maskCredentialsInText, maskUserinfoAnywhere } from "./internal/redact.j
 import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
 import { runCollected } from "./internal/run.js";
-import { CurrentSpawnTrace, SPAWN_CWD_VAR } from "./internal/spawnTrace.js";
+import { CurrentBeforeSpawn, CurrentSpawnTrace, SPAWN_CWD_VAR } from "./internal/spawnTrace.js";
 import { Attr } from "./internal/telemetry.js";
 
 /** git's own ceiling: a run that has not answered in 30s is not going to. */
@@ -1329,7 +1330,9 @@ type Classified =
  * to sign) also reads a bare `failed to write commit object`, `"refFree"` skips the
  * unknown-ref row (an invocation that names no ref cannot fail on one, so a
  * stderr carrying that text, a path in a message say, stays a generic
- * failure), `"readTree"` reads the path a two-way `read-tree -m -u` refused to overwrite, `"raw"` reads nothing at all: every completed run, whatever its exit
+ * failure), `"verify"` reads `rev-parse --verify`'s one answer for a name it
+ * cannot resolve (`Needed a single revision`) as an unknown ref,
+ * `"readTree"` reads the path a two-way `read-tree -m -u` refused to overwrite, `"raw"` reads nothing at all: every completed run, whatever its exit
  * code, is the three values git answered (`Git.raw`), `"generic"` enables none of
  * them.
  */
@@ -1354,6 +1357,7 @@ type ClassifyKind =
 	| "commit"
 	| "commitSigned"
 	| "readTree"
+	| "verify"
 	| "raw"
 	| "generic";
 
@@ -1371,6 +1375,13 @@ const UNKNOWN_REF_PATTERNS = [
 	// fetch fallback (Effect.orElse) branches on.
 	"couldn't find remote ref",
 ];
+// `rev-parse --verify` answers every name that does not resolve to exactly one
+// object (a missing ref, a missing path at a ref, a peel the object cannot
+// satisfy) with `fatal: Needed a single revision` (probed against git 2.56
+// under LC_ALL=C), none of the phrases above. Scoped to the `"verify"` kind:
+// git's script commands run `rev-parse --verify` themselves, so the line can
+// reach the stderr of a member that names no ref and has no unknown-ref arm.
+const UNVERIFIED_REVISION_PATTERN = "Needed a single revision";
 const ABSENT_AT_REF_PATTERNS = ["does not exist in", "exists on disk, but not in"];
 // Push-rejection shapes (probed against git 2.54 under LC_ALL=C): the remote
 // moved (`fetch first`), the classic wording (`non-fast-forward`), and a
@@ -1801,6 +1812,9 @@ const classify = (
 	if (kind !== "refFree" && kind !== "apply" && matchesAny(stderr, UNKNOWN_REF_PATTERNS)) {
 		return { _tag: "unknownRef" };
 	}
+	if (kind === "verify" && stderr.includes(UNVERIFIED_REVISION_PATTERN)) {
+		return { _tag: "unknownRef" };
+	}
 	if ((kind === "commit" || kind === "commitSigned") && isSigningFailure(stderr, kind === "commitSigned")) {
 		return { _tag: "signingFailed", stderr: scrub(stderr) };
 	}
@@ -2142,7 +2156,7 @@ const spawnClassified = (
 	const configRead = isConfigRead(args);
 	const entry = (started: number, outcome: Collected | PlatformError.PlatformError | "timeout") =>
 		transcript(invocation, cwd, configRead, started, outcome);
-	return Effect.flatMap(Clock.currentTimeMillis, (started) =>
+	const spawned = Effect.flatMap(Clock.currentTimeMillis, (started) =>
 		runCollected(command, context.bytes === true).pipe(
 			Effect.tap((collected) => entry(started, collected)),
 			Effect.map((collected) => classify(cwd, args, collected, kind, maskExact, access)),
@@ -2169,6 +2183,16 @@ const spawnClassified = (
 					),
 			}),
 		),
+	);
+	// Under GitFixture.layerWith's `beforeSpawn` only: the test's own step, run before the process and outside its
+	// clock, so the transcript's duration and the timeout measure git alone.
+	return Effect.flatMap(Effect.service(CurrentBeforeSpawn), (beforeSpawn) =>
+		beforeSpawn === undefined
+			? spawned
+			: Effect.andThen(
+					Effect.suspend(() => beforeSpawn(base.args.map(String))),
+					spawned,
+				),
 	);
 };
 
@@ -5717,7 +5741,7 @@ const make = (
 	const revParse = Effect.fn("effected.git.Git.revParse")(function* (cwd: string, ref: string) {
 		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const classified = yield* runFor(GitCommand.revParse(ref), cwd, "generic");
+		const classified = yield* runFor(GitCommand.revParse(ref), cwd, "verify");
 		switch (classified._tag) {
 			case "success":
 				return classified.output.trim();
@@ -9678,7 +9702,13 @@ export interface GitShape {
 		cwd: string,
 		options?: { readonly relative?: boolean; readonly renames?: boolean },
 	) => Effect.Effect<ReadonlyArray<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
-	/** `git rev-parse --verify <ref>` — resolves `ref` to its full object id, trimmed. */
+	/**
+	 * `git rev-parse --verify <ref>` — resolves `ref` to its full object id, trimmed.
+	 *
+	 * @remarks
+	 * A name git cannot resolve to exactly one object fails `UnknownRefError`: a ref that does not exist, a path
+	 * missing at a ref (`HEAD:no-such-file`) and a peel the object cannot satisfy (`<ref>^{tag}` on a commit) alike.
+	 */
 	readonly revParse: (
 		cwd: string,
 		ref: string,

@@ -1,5 +1,6 @@
 import type { Inline, LinkTarget } from "../Doc.js";
-import { sanitize } from "../Fmt.js";
+import type { EscapePolicy, InvisiblePolicy, SanitizeOptions, SpacePolicy } from "../Fmt.js";
+import { sanitize, sanitizeRevealed } from "../Fmt.js";
 import type { RenderContext } from "../Render.js";
 import type { Style, TokenName } from "../Token.js";
 import { displayWidth, graphemes } from "./displayWidth.js";
@@ -38,23 +39,82 @@ export interface Span {
 	 * the item's lines read as one indented block (a test runner's diff has blank lines).
 	 */
 	readonly hold?: true;
+	/**
+	 * It is one reveal marker, `<U+202E>`, standing for a character the text held. It is never cut or wrapped inside,
+	 * `ansi` paints it bold over its `warning` token, and an ellipsis after it is plain text beside it.
+	 */
+	readonly marker?: true;
 }
+
+/**
+ * The three choices, each resolved: what {@link treatmentOf} returns.
+ *
+ * @internal
+ */
+export interface Treatment {
+	readonly invisible: InvisiblePolicy;
+	readonly escapes: EscapePolicy;
+	readonly spaces: SpacePolicy;
+}
+
+/**
+ * The treatment for one node: each choice the node's own, else the context's, else the default. The default of
+ * `invisible` is `"remove"` for prose and `"reveal"` for a diff; a diff that reveals also reveals space
+ * look-alikes; escapes are removed unless something says otherwise.
+ *
+ * @internal
+ */
+export const treatmentOf = (ctx: RenderContext, own?: SanitizeOptions, diff = false): Treatment => {
+	const invisible = own?.invisible ?? ctx.invisible ?? (diff ? "reveal" : "remove");
+	return {
+		invisible,
+		escapes: own?.escapes ?? ctx.escapes ?? "remove",
+		spaces: own?.spaces ?? ctx.spaces ?? (diff && invisible === "reveal" ? "reveal" : "keep"),
+	};
+};
+
+/** Whether a treatment can write a marker at all: without one, sanitised text is one span. */
+export const marks = (treatment: Treatment): boolean =>
+	treatment.invisible === "reveal" || treatment.escapes === "reveal" || treatment.spaces === "reveal";
+
+/**
+ * Text sanitised under a treatment, as spans: one span when nothing is revealed, and otherwise the kept text and
+ * each marker apart, a marker painted `warning` whatever `token` the text has.
+ *
+ * @internal
+ */
+export const cleanSpans = (text: string, treatment: Treatment, token?: TokenName | Style): ReadonlyArray<Span> => {
+	const plain = (value: string): Span => (token === undefined ? { text: value } : { text: value, token });
+	if (!marks(treatment)) return [plain(sanitize(text, treatment))];
+	return sanitizeRevealed(text, treatment).map((piece) =>
+		piece.codePoint === undefined ? plain(piece.text) : { text: piece.text, token: "warning", marker: true },
+	);
+};
 
 const pathSeparator = (ctx: RenderContext): string =>
 	ctx.audience === "agent" ? ctx.glyphs.pathSeparator.agent : ` ${ctx.glyphs.pathSeparator.human} `;
 
 /** A link target is sanitized like content, and loses its line breaks, which no URL or path holds. */
-const safeTargetText = (text: string): string => sanitize(text).replace(/[\r\n]/g, "");
+// Line breaks go first: a target holds none, and a carriage return left alone would be sanitised to a space.
+const safeTargetText = (text: string): string => sanitize(text.replace(/[\r\n]/g, ""));
 
 const safeTarget = (target: LinkTarget): LinkTarget =>
-	"url" in target ? { url: safeTargetText(target.url) } : { ...target, file: safeTargetText(target.file) };
+	"url" in target
+		? { url: safeTargetText(target.url) }
+		: {
+				...target,
+				file: safeTargetText(target.file),
+				...(target.base === undefined ? {} : { base: safeTargetText(target.base) }),
+			};
 
 const spansOf = (inline: Inline, ctx: RenderContext): ReadonlyArray<Span> => {
 	switch (inline._tag) {
 		case "Text":
-			return [{ text: sanitize(inline.value), ...(inline.token === undefined ? {} : { token: inline.token }) }];
+			return cleanSpans(inline.value, treatmentOf(ctx, inline), inline.token);
 		case "Code":
-			return [{ text: sanitize(inline.value), code: true }];
+			// One span whatever the treatment: a renderer puts its code markers around the span, so a marker inside
+			// code is part of the code's text.
+			return [{ text: sanitize(inline.value, treatmentOf(ctx, inline)), code: true }];
 		case "Link": {
 			// Links do not nest: the outer target wins over one inside the label. The target is sanitized like content,
 			// since a control character in a URL ends an OSC 8 early; one copy is shared by every span of the link.
@@ -71,13 +131,21 @@ const spansOf = (inline: Inline, ctx: RenderContext): ReadonlyArray<Span> => {
 				},
 			];
 		case "Path":
-			return [{ text: inline.segments.map(sanitize).join(pathSeparator(ctx)) }];
+			return [
+				{
+					text: inline.segments.map((segment) => sanitize(segment, treatmentOf(ctx, inline))).join(pathSeparator(ctx)),
+				},
+			];
 		case "Strong":
 			return inline.content.flatMap((part) => spansOf(part, ctx)).map((span) => ({ ...span, strong: true as const }));
 		case "Emphasis":
 			return inline.content.flatMap((part) => spansOf(part, ctx)).map((span) => ({ ...span, em: true as const }));
 		case "File":
-			return [{ text: safeTargetText(ctx.displayPath(inline.path)) }];
+			return [
+				{
+					text: sanitize(ctx.displayPath(inline.path).replace(/[\r\n]/g, ""), treatmentOf(ctx, inline)),
+				},
+			];
 	}
 };
 
@@ -116,7 +184,12 @@ interface Cell {
 }
 
 const cellsOf = (spans: ReadonlyArray<Span>): ReadonlyArray<Cell> =>
-	spans.flatMap((span) => graphemes(span.text).map((grapheme) => ({ grapheme, width: displayWidth(grapheme), span })));
+	spans.flatMap((span) =>
+		// A reveal marker is one cell: it is kept whole or dropped whole, never cut to `<U+20`.
+		span.marker === true
+			? [{ grapheme: span.text, width: displayWidth(span.text), span }]
+			: graphemes(span.text).map((grapheme) => ({ grapheme, width: displayWidth(grapheme), span })),
+	);
 
 /** Rebuild spans from cells, merging a run that came from the same span. */
 const spansFromCells = (cells: ReadonlyArray<Cell>): ReadonlyArray<Span> => {
@@ -177,7 +250,7 @@ export const truncateSpans = (spans: ReadonlyArray<Span>, width: number, ellipsi
 			},
 		];
 	}
-	if (last.code === true) {
+	if (last.code === true || last.marker === true) {
 		return [...out, { text: ellipsis, ...(last.link === undefined ? {} : { link: last.link }) }];
 	}
 	return [...out.slice(0, -1), { ...last, text: last.text + ellipsis }];
@@ -195,7 +268,8 @@ export const truncateSpans = (spans: ReadonlyArray<Span>, width: number, ellipsi
 export const paintSpans = (spans: ReadonlyArray<Span>, ctx: RenderContext): string => {
 	const paint = (span: Span): string => {
 		const toned = span.token === undefined ? span.text : ctx.paint(span.token, span.text);
-		const bold = span.strong === true ? ctx.paint({ bold: true }, toned) : toned;
+		// A reveal marker is bold as well as `warning`, so it stands out of a diff line's own colour.
+		const bold = span.strong === true || span.marker === true ? ctx.paint({ bold: true }, toned) : toned;
 		return span.em === true ? ctx.paint({ italic: true }, bold) : bold;
 	};
 	let out = "";

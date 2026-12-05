@@ -204,7 +204,7 @@ export const guardConsumerLines = (lines: ReadonlyArray<string>): Effect.Effect<
 		// An agent or a CI gets no escape of any kind (the kit's own output for them is already escape-free); only a person
 		// keeps what the consumer wrote.
 		const noEscapes = target.assumed !== true && (target.ctx.audience === "agent" || target.ctx.audience === "ci");
-		const stripped = noEscapes ? lines.map(sanitize) : lines;
+		const stripped = noEscapes ? lines.map((line) => sanitize(line)) : lines;
 		return target.ctx.neutralizeWorkflowCommands === true
 			? stripped.flatMap((line) => CommandNeutralizer.lines(line))
 			: stripped;

@@ -301,6 +301,14 @@ The operating rules:
 - **Read the Tests line every time.** `0 tests passed` or a filter that matched
   no test is a run that never happened; see
   [false-greens.md](./false-greens.md).
+- **A mutant that does not type-check may never reach a test.** Vitest runs a
+  test file without type-checking it, so on its own it would run the mutant.
+  Where the test command type-checks or builds first, the mutant stops that
+  step and the run reports zero tests, with a compiler error above the count
+  and no failing test name. That is not a caught mutant: no assertion ran.
+  Rewrite the mutation so it compiles, or record the type checker as what
+  caught it. See
+  [running-the-suite.md](./running-the-suite.md#a-type-error-under-a-type-checking-test-run-collects-no-tests).
 - **Quote the message when you report the result.** "Mutant caught" with no
   quoted assertion text is an unverified claim; write it down as unverified
   rather than letting it read as established.

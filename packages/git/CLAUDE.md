@@ -17,6 +17,7 @@ Durable knowledge lives in the OKF bundle at the repo root. Start at `okf/module
 - Locating a repository (`repoRoot` is physical, `commonDir` is identity across worktrees, `treeIdentity` + `TreeIdentity.relation` compare trees with no realpath, `upstream` reports a gone upstream) → `okf/modules/git.md`, `okf/decisions/physical-ceiling-is-a-separate-static.md` — Load when: touching `repoRoot`, `commonDir`, `treeIdentity` or `upstream`, or bounding an upward walk by the repository root.
 - Config reads versus writes → `okf/gotchas/git-config-read-without-scope-is-merged.md`, `okf/limitations/git-config-set-refuses-dash-leading-values.md` — Load when: touching `configGet`, `configList` or `configSet`.
 - Integration-suite traps → `okf/gotchas/git-protocol-file-allow-does-not-reach-submodule-clone.md`, `okf/gotchas/git-log-follow-drops-merge-commits.md` — Load when: writing or debugging a fixture under `__test__/integration/`.
+- The dependency-free conflict-marker entry and the fixture's spawn seam (`@effected/git/conflict-marker`, `GitFixture.layerWith({ beforeSpawn })`) → `okf/modules/git.md` — Load when: touching `conflict-marker.ts`, `ConflictMarker.ts`, `CurrentBeforeSpawn`, or staging a write between two of a member's own git processes in a test.
 - Testing standards (the shared-fixture `beforeAll`/`afterAll` lifecycle, `assert.*`, the mock spawner) → `okf/conventions/testing-standards.md` — Load when: writing tests or mocking the spawner.
 
 ## Operating rules
@@ -40,6 +41,9 @@ Durable knowledge lives in the OKF bundle at the repo root. Start at `okf/module
 - Untrusted mode's object-store pins (`GIT_NO_REPLACE_OBJECTS`, `GIT_GRAFT_FILE`, `core.commitGraph=false`) are the whole of that hardening by owner ruling: fix a concrete finding, do not deepen it speculatively.
 - `wouldOverwrite` answers the union of every case it has ever reported; a new case is a new `reason` literal, on by default, with an opt-out only when a caller needs the narrower answer.
 - `checkoutExpecting` never forces: its switch is `read-tree -m -u` from the expected tree, because the merge form is what makes git check each file before it writes. Never add `--reset` or `--force` to that step or to the final `checkout`, and keep every comparison and the switch on `EXPECT_PINS`. It removes only the `index.lock` it created.
+- `src/conflict-marker.ts` (the `./conflict-marker` entry) imports nothing, `effect` and node built-ins included, and holds the one conflict-marker implementation; `ConflictMarker.scan` and `Git.conflictMarkers` are built on it. Never add an import to it.
+- `GitFixture.layerWith`'s `beforeSpawn` travels as `CurrentBeforeSpawn` (`internal/spawnTrace.ts`), read at `spawnClassified` only and unset by default. Never read it anywhere else, and never set it outside `src/testing/`.
+- `"Needed a single revision"` is read on the `"verify"` classify kind only (`revParse`); keep it out of `UNKNOWN_REF_PATTERNS`, since git's script commands run `rev-parse --verify` themselves.
 - Never widen the narrow `_base` suppression in the bundler's default config.
 
 ## Commands

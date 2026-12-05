@@ -1,5 +1,6 @@
 import { assert, layer } from "@effect/vitest";
-import { Duration, Effect, Metric, Schema } from "effect";
+import { MetricSnapshot } from "@effected/testing";
+import { Duration, Effect, Schema } from "effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { TestClock } from "effect/testing";
 import { Jws } from "../src/Jws.js";
@@ -15,16 +16,12 @@ import { CryptoLive } from "./crypto.js";
  * Every test provides a fresh `Metric.MetricRegistry`: the default registry is one process-wide map, so a value read
  * from it would carry every earlier test's updates.
  */
-const isolated = <A, E, R>(self: Effect.Effect<A, E, R>) =>
-	Effect.provideService(self, Metric.MetricRegistry, new Map());
+const { isolated } = MetricSnapshot;
 
 const ID = "effected.jwt.verify.outcomes";
 
-const outcomes = Effect.map(Metric.snapshot, (all) =>
-	all
-		.filter((entry) => entry.id === ID)
-		.map((entry) => ({ attributes: entry.attributes, state: entry.state }))
-		.sort((a, b) => String(a.attributes?.outcome).localeCompare(String(b.attributes?.outcome))),
+const outcomes = Effect.map(MetricSnapshot.series(ID), (all) =>
+	[...all].sort((a, b) => String(a.attributes?.outcome).localeCompare(String(b.attributes?.outcome))),
 );
 
 const counted = (outcome: string, count: number) => ({

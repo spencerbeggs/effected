@@ -2,9 +2,9 @@
 // Git.checkoutExpecting against a REAL git and the host's own filesystem. Each test clones a seeded remote, commits
 // a target on a second branch, moves back, edits the work tree, and switches with the blob ids it read.
 //
-// The write "at the moment of the switch" is injected with no timing: the spawner `Git.layer` is built over is
-// wrapped, and the one armed action runs just before the switching process (`read-tree -m -u`) starts, which is
-// after the member's own comparison has finished. Whatever refuses then is git's own check inside that process.
+// The write "at the moment of the switch" is injected with no timing: `GitFixture.layerWith`'s `beforeSpawn` runs
+// the one armed action just before the switching process (`read-tree -m -u`) starts, which is after the member's
+// own comparison has finished. Whatever refuses then is git's own check inside that process.
 // Nothing reaches the network.
 
 import { execFileSync } from "node:child_process";
@@ -22,36 +22,25 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { CheckoutExpectation } from "../../src/Git.js";
 import { Git } from "../../src/Git.js";
 import { GitFixture } from "../../src/testing.js";
 
 /** Actions to run once, just before the next switching process starts. */
 const armed: Array<() => void> = [];
-/** How many switching processes the wrapped spawner has started. */
+/** How many switching processes `Git` has started. */
 let switches = 0;
 
-const HookedSpawner = Layer.effect(
-	ChildProcessSpawner.ChildProcessSpawner,
-	Effect.map(Effect.service(ChildProcessSpawner.ChildProcessSpawner), (inner) =>
-		ChildProcessSpawner.make((command) =>
-			Effect.suspend(() => {
-				if (ChildProcess.isStandardCommand(command)) {
-					const args = command.args.map(String);
-					if (args.includes("read-tree") && args.includes("-m")) {
-						switches += 1;
-						for (const action of armed.splice(0)) action();
-					}
-				}
-				return inner.spawn(command);
-			}),
-		),
-	),
-).pipe(Layer.provide(NodeServices.layer));
+/** The fixture's own seam: called before each git process a `Git` member starts, with that process's arguments. */
+const beforeSpawn = (argv: ReadonlyArray<string>) =>
+	Effect.sync(() => {
+		if (argv.includes("read-tree") && argv.includes("-m")) {
+			switches += 1;
+			for (const action of armed.splice(0)) action();
+		}
+	});
 
-const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(
-	Layer.provide(HookedSpawner),
+const FixtureLayer = Layer.mergeAll(Git.layer, GitFixture.layerWith({ beforeSpawn })).pipe(
 	Layer.provideMerge(NodeServices.layer),
 );
 

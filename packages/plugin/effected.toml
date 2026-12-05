@@ -10,3 +10,14 @@ bundle = ["@effected/cli", "@effected/mcp", "@effected/schemastore", "effect"]
 bundledPackages = ["@effected/schemastore"]
 # The Open Graph card's font, which the inlined bundler finds beside the file it runs from.
 copy = ["../bundler/public/assets"]
+
+# The ./testing entry runs on the consumer's effect, never the copy inlined above: a capturing tracer and a metric
+# registry see only the effect that created them. Its `bundle` leaves effect out, so effect stays an import here, and
+# repeats the base list, because a package leaves the emitted manifest only when every partition inlines it.
+# @effected/testing is private and a devDependency, so it is inlined without being named; its declarations come from
+# its build.
+[[package.build.overrides]]
+entries = ["./testing"]
+bundleNodeModules = true
+bundle = ["@effected/cli", "@effected/mcp", "@effected/schemastore"]
+bundledPackages = ["@effected/testing"]

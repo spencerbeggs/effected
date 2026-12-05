@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import { Context } from "effect";
 
 /**
@@ -18,3 +19,17 @@ export const SPAWN_CWD_VAR = "EFFECTED_GIT_SPAWN_CWD";
 export const CurrentSpawnTrace = Context.Reference<boolean>("@effected/git/SpawnTrace", {
 	defaultValue: () => false,
 });
+
+/**
+ * The effect to run just before each git process in scope starts, given the arguments the process is started with.
+ * Unset by default; only `GitFixture.layerWith`'s `beforeSpawn` sets it. Package-internal: the option is the public
+ * contract.
+ *
+ * @internal
+ */
+export const CurrentBeforeSpawn = Context.Reference<((argv: ReadonlyArray<string>) => Effect.Effect<void>) | undefined>(
+	"@effected/git/BeforeSpawn",
+	{
+		defaultValue: () => undefined,
+	},
+);

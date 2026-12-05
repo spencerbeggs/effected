@@ -154,7 +154,7 @@ describe("outside GitHub Actions the text is left alone: no marker noise", () =>
 			for (const audience of ["human", "agent", "ci"] as const) {
 				const ctx = contextFor(audience, ci);
 				for (const format of ["plain", "ansi", "markdown"] as const) {
-					const out = Render[format](docOf("x\r::error::y\n##[error]z"), ctx);
+					const out = Render[format](docOf("x\r\n::error::y\n##[error]z"), ctx);
 					assert.notInclude(out, MARK, `${audience} ${ci} ${format}`);
 					assert.isAbove(
 						commandLines(out).length,

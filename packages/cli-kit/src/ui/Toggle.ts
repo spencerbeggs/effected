@@ -27,8 +27,8 @@ export class Toggle {
 	private constructor() {}
 
 	/**
-	 * Draw a toggle row: `◉` on or `◯` off (`[x]` and `[ ]` under ASCII glyphs), then the label, cut to the width with
-	 * the glyph set's ellipsis. A highlighted row starts with the arrow glyph and is painted with the accent token.
+	 * Draw a toggle row: the glyph set's `checked` mark when on or its `unchecked` mark when off (`◉` and `◯`, or `[x]`
+	 * and `[ ]` under ASCII glyphs), then the label, cut to the width with the glyph set's ellipsis. A highlighted row starts with the arrow glyph and is painted with the accent token.
 	 *
 	 * @param props - the label, the value and whether the row is highlighted
 	 */
@@ -36,7 +36,7 @@ export class Toggle {
 		const { ink, react } = inkModules();
 		const glyphs = useGlyphs();
 		const { columns } = useTerminalSize();
-		const check = props.value ? (glyphs.kind === "unicode" ? "◉" : "[x]") : glyphs.kind === "unicode" ? "◯" : "[ ]";
+		const check = props.value ? glyphs.checked : glyphs.unchecked;
 		const lead = props.highlighted ? glyphs.arrow : " ".repeat(Fmt.width(glyphs.arrow));
 		const text = Fmt.truncate(`${lead} ${check} ${lineText(props.label)}`, columns, { ellipsis: glyphs.ellipsis });
 		return props.highlighted

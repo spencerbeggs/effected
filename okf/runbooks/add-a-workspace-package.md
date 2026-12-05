@@ -10,10 +10,10 @@ sources:
     resource: ../../pnpm-workspace.yaml
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-08T23:22:45Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: a5778b6d67aa0efc
+    body: 6116a5431a90883f
 ---
 
 # Add a workspace package
@@ -28,7 +28,8 @@ A new `@effected/X` library is ready to be scaffolded, following
 1. Create `packages/X/{src,__test__}` and every file the manifest
    convention lists, **including a stub `src/index.ts`** — an empty file
    or a single `export {}` is enough, since it only has to resolve. Copy
-   `tsdoc.json` and `LICENSE` verbatim from a sibling; set `name`,
+   `tsdoc.json`, `tsconfig.src.json` and `LICENSE` verbatim from a sibling;
+   set `name`,
    `homepage` and `repository.directory` to `X`.
 
    **Do not stop halfway with a manifest and no entrypoint.** Once
@@ -41,7 +42,7 @@ A new `@effected/X` library is ready to be scaffolded, following
    from the lockfile; confirm the diff is only the new importer, not mass
    `optional: true` deletions.
 3. Write the real modules.
-4. Verify: `pnpm --filter @effected/X run types:check`; `pnpm build --filter @effected/X` with a zero-warning `dist/prod/issues.json`; Biome and tests green.
+4. Verify: `pnpm --filter @effected/X run types:check` (sources and tests; the build waits only on `types:check:src`, which reads no test); `pnpm build --filter @effected/X` with a zero-warning `dist/prod/issues.json`; Biome and tests green.
 
 ## End state
 

@@ -155,6 +155,59 @@ writes and every log line, `consoleLogSoFar` holds anything that went
 through `console.log` — which in a real server is the wire, so asserting it
 empty is the check that no stray log line reached stdout.
 
+### Counting what the server sent on its own
+
+`awaitOutboundMethod(method)` waits for the next server-initiated frame with
+that method and takes it, so it proves "at least one" and cannot prove
+"exactly one" or "none". For those, read without consuming:
+
+- `harness.receivedSoFar` is every frame the server sent on its own so far,
+  in order: its notifications and its requests to the client, never a
+  response. A snapshot, taking nothing from `awaitOutboundMethod`.
+- `harness.settle` waits until the server has written what it had already
+  started to send. It reads no clock: it sends `ping` requests and returns
+  after two in a row came back with no new frame ahead of them. Run it
+  before you assert on `receivedSoFar`, above all before you assert that
+  something was not sent.
+- `harness.receivedCount(method)` is `settle`, then the number of frames with
+  that method since the harness was made. The count is cumulative: assert
+  the total, or the difference between two calls.
+
+~~~ts
+yield* harness.callTool("add_note", { id: "a" })
+assert.strictEqual(yield* harness.receivedCount("notifications/resources/list_changed"), 1)
+yield* harness.callTool("add_note", { id: "a" }) // nothing changed
+assert.strictEqual(yield* harness.receivedCount("notifications/resources/list_changed"), 1)
+~~~
+
+`settle` sees what the server had queued, not work it starts later by
+itself: a timer, a fiber waiting on IO, a handler still running. Wait for
+that work's own signal first (the response of the request that causes it,
+or `awaitOutboundMethod` for its first frame), then settle. Keep a control
+beside an "exactly one" assertion: a case known to send more than one, so
+the count is seen to move. The stateless revision sends no list-change
+notification over stdio, so count on a stateful one.
+
+### A bare `McpServer` in a test must outlive what uses it
+
+A test that needs no wire can run against `McpServer.McpServer.layer` with
+no harness. Provide that layer to the **whole test**, never only to the
+effect that makes the thing under test: the server's notification client
+lives in the layer's scope, so a later call that announces (a resource
+registration, an `McpResourceSet.reconcile`) is interrupted once that scope
+has closed, and the test fails with `All fibers interrupted without error`.
+Wrap it in `Layer.fresh` so tests do not share one registry.
+
+~~~ts
+it.effect("reconciles twice", () =>
+  Effect.gen(function* () {
+    const set = yield* McpResourceSet.make()
+    yield* set.reconcile(first)
+    yield* set.reconcile(second)
+  }).pipe(Effect.provide(Layer.fresh(McpServer.McpServer.layer))),
+)
+~~~
+
 ## The `InvalidParams` protocol matrix
 
 `InvalidParams` moves from a JSON-RPC error to an `isError` tool result only

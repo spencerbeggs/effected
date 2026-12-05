@@ -1,9 +1,12 @@
 // Where a command's output goes and how much of it there is, decided once from the audience, the terminal and the
 // flags, so every command draws the same way in the same place.
 
+import type { CliLinks, CliTheme } from "@effected/cli-kit";
 import { CliInteractive, CliRuntime, Doc, Glyphs, Render } from "@effected/cli-kit";
 import { StepSummary } from "@effected/engine/schema";
+import type { TerminalEnv } from "@effected/env";
 import { Audience } from "@effected/env";
+import type { FileSystem, Path } from "effect";
 import { Console, Effect, Option, Schema } from "effect";
 import { Flag } from "effect/cli";
 import { renderLines } from "../render/Lines.js";
@@ -12,6 +15,20 @@ import { renderSummary } from "../render/Summary.js";
 import { renderDoc } from "../render/ViewDoc.js";
 
 export type { Level, Setting } from "../render/RunView.js";
+
+/**
+ * What every command requires of the program it runs in: the audience, theme, links and terminal it draws for, and the
+ * filesystem and paths the engine works on.
+ *
+ * @public
+ */
+export type CommandServices = Audience | CliLinks | CliTheme | TerminalEnv | FileSystem.FileSystem | Path.Path;
+
+/**
+ * No flags and no arguments: the input of a group, and what any command below the root adds to its subcommands'
+ * context. Core spells it `{}`, which is the same type.
+ */
+export type NoInput = Record<never, never>;
 
 /** What a command needs to know to draw its output. */
 export interface Output {
@@ -34,7 +51,11 @@ export const verboseFlag = Flag.Boolean("verbose").pipe(
 	Flag.withDescription("Add the files, the resolved config, suppressed diagnostics and whole diffs"),
 );
 
-/** `--quiet` and `--verbose` were both given. Exit 64. */
+/**
+ * `--quiet` and `--verbose` were both given. Exit 64.
+ *
+ * @public
+ */
 export class ConflictingLevelError extends Schema.TaggedError<ConflictingLevelError>()("ConflictingLevelError", {}) {
 	override get message(): string {
 		return "--quiet and --verbose cannot be used together";

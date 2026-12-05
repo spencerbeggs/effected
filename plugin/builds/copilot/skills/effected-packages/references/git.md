@@ -25,12 +25,16 @@ import { AheadBehind, FastForwardRefusedError, FollowStateFetched, FollowStateUn
 import type { FollowState, GitConfigScope, GitRemoteCredentials, GitInvocation, GitRecurseSubmodules, GitRefNameOptions, GitRefProblem, GitRunOptions, GitLocateOptions, GitRemoteForm, GitRemoteIdentityOptions, GitRemoteLocalOptions, GitRemoteParseIdentityOptions, GitShape, TreeRelation } from "@effected/git";
 // Test tooling only, never from runtime code:
 import { GitFixture, GitFixtureError } from "@effected/git/testing";
-import type { GitCall, GitFaultHandlers, GitFaults, GitFixtureOptions, GitRecorder, GitSpawn, GitSpawnConfig, LocalRemote, LocalRemotePushOptions, MakeRemoteOptions, RecordSpawnsOptions } from "@effected/git/testing";
+import type { GitCall, GitFaultHandlers, GitFaults, GitFixtureLayerOptions, GitFixtureOptions, GitRecorder, GitSpawn, GitSpawnConfig, LocalRemote, LocalRemotePushOptions, MakeRemoteOptions, RecordSpawnsOptions } from "@effected/git/testing";
+// The conflict-marker scan alone, from an entry that imports nothing (no effect):
+import { conflictMarkerKind, scanConflictMarkers } from "@effected/git/conflict-marker";
+import type { ConflictMarkerKind, ConflictMarkerLine } from "@effected/git/conflict-marker";
 ```
 
 The root entrypoint plus `@effected/git/testing` (the `GitFixture` local-remote
 fixture), which the root never reaches, so a runtime import graph never loads
-test code.
+test code, and `@effected/git/conflict-marker`, whose module graph imports
+nothing at all.
 
 **Platform**: provide `ChildProcessSpawner`, `FileSystem` and `Path` once at
 the edge, under `Git.layer` — `@effect/platform-node`'s `NodeServices.layer`
@@ -58,7 +62,7 @@ build. `GitConfig`/`Gitmodules`, `GitRef` and `GitRemote` (but for
 | --- | --- | --- |
 | Content at a ref | `show` (`Option<string>` — absent-at-ref is `None`, never an error), `lsTree` (`LsTreeEntry[]`, optional pathspec) | NUL-safe parsing |
 | Index | `lsFiles` (`LsFilesEntry[]` from `ls-files --stage -v -z`), `ignoredFiles(cwd, { relative?, directory? })` (`string[]`) | `lsFiles` is the index-side sibling of `lsTree`, the only read that sees a staged-but-uncommitted `160000` gitlink; each entry carries `skipWorktree` (git's `S` tag: outside the sparse selection, or marked by hand) and `assumeUnchanged` (a lower-case tag), both `false` when built without them. `ignoredFiles` is the ignored twin of `untrackedFiles` (`.gitignore`, `info/exclude`, `core.excludesFile`; same `relative` rule): without `directory` a whole ignored tree is listed file by file, with it a wholly ignored directory appears once as `<dir>/`. Neither names a ref, so `UnknownRefError` is not in either's error channel: a `catchTag("UnknownRefError")` on them is a type error |
-| Refs | `refExists` (`false` for an unresolvable OR unknown-syntax ref, never an error), `revParse`, `mergeBase`, `mergeBaseOption` (`Option<string>`), `forEachRef` (`RefEntry[]`), `revList`, `branchList` (`BranchEntry[]`, `current` decodes the `*`), `tagList`, `upstream` (`Option<UpstreamBranch>`), `log` (`CommitLogEntry[]`; `paths`, `follow`, `limit`) | `mergeBase`'s `UnknownRefError.ref` carries the `"a...b"` range, not one side. `mergeBaseOption` is the PROBE sibling — disjoint histories answer `Option.none` instead of failing; an unknown ref still fails. `mergeBase` itself must never grow an `Option`. `upstream` is `None` on a detached `HEAD`, an unborn branch or no configured upstream; `UpstreamBranch` is `{ ref, name, gone, ahead, behind }`, `name` the string `rev-parse --abbrev-ref @{upstream}` answers, and a deleted-and-pruned upstream is still reported with `gone: true` (where `rev-parse @{upstream}` fails) |
+| Refs | `refExists` (`false` for an unresolvable OR unknown-syntax ref, never an error), `revParse` (a name git cannot resolve fails `UnknownRefError`: a missing ref, a path missing at a ref, a peel the object cannot satisfy), `mergeBase`, `mergeBaseOption` (`Option<string>`), `forEachRef` (`RefEntry[]`), `revList`, `branchList` (`BranchEntry[]`, `current` decodes the `*`), `tagList`, `upstream` (`Option<UpstreamBranch>`), `log` (`CommitLogEntry[]`; `paths`, `follow`, `limit`) | `mergeBase`'s `UnknownRefError.ref` carries the `"a...b"` range, not one side. `mergeBaseOption` is the PROBE sibling — disjoint histories answer `Option.none` instead of failing; an unknown ref still fails. `mergeBase` itself must never grow an `Option`. `upstream` is `None` on a detached `HEAD`, an unborn branch or no configured upstream; `UpstreamBranch` is `{ ref, name, gone, ahead, behind }`, `name` the string `rev-parse --abbrev-ref @{upstream}` answers, and a deleted-and-pruned upstream is still reported with `gone: true` (where `rev-parse @{upstream}` fails) |
 | Diffs | `diffFile` (patch text of one file, working tree vs a ref), `changedFiles`, `nameStatus` (`NameStatusEntry[]`), `workingChanges` (deduplicated union of unstaged + staged + untracked; no ref, so never `UnknownRefError`), `unstagedChanges`, `stagedChanges`, `untrackedFiles`, `status` (`StatusEntry[]`; `untrackedFiles: "all" \| "normal" \| "no"`, default `"all"`) | `relative: false` adds `--full-name` to `untrackedFiles` so `workingChanges` unions one path base; `diffFile(cwd, ref, path, { allowMissing?, ignoreRepositoryEnv? })` pins color, external diff, textconv, `a/` `b/` prefixes, relative paths, context and algorithm by flag, answers `""` for an unchanged file, and fails `FileNotFoundError` for a path found neither at the ref nor in the index (`allowMissing: true` answers `""` instead); `status` always passes `--untracked-files`, and a `??` path ending in `/` is a directory (under `"all"`, only an untracked nested repository) — never build a commit from `"normal"` entries |
 | Repo facts | `repoRoot` (PHYSICAL — symlinks resolved), `commonDir` (the absolute, symlink-resolved directory a repo shares with all its linked worktrees; git 2.31+), `gitDir` (the absolute, symlink-resolved repository directory THIS checkout uses: `.git`, `.git/worktrees/<name>` in a linked worktree, `.git/modules/<name>` in a submodule; takes `GitLocateOptions`), `treeIdentity` (`Option<TreeIdentity>` — `{ toplevel, commonDir }` in one spawn; `None` outside a working tree, bare repositories and `.git` included; git 2.31+), `currentBranch` (`None` on detached `HEAD`, never the literal `"HEAD"`), `defaultBranch` (`None` when `origin/HEAD` is unset), `isShallow`, `commitInfo` (`CommitInfo`; raw untrimmed message) | `isShallow` is a dedicated predicate, deliberately not folded into `revParse`. Relate two checkouts with `TreeIdentity.relation(a, b)` (dual) → `"same-tree" \| "sibling-worktree" \| "different-repo"`; `commonDir(a) === commonDir(b)` alone answers "same repository" — `repoRoot` differs per worktree. Both paths are git's physical, true-case answers, so no `realPath` step is needed — but compare them only with other git answers, never with a caller-spelled path. Bound an upward walk by `repoRoot` with `@effected/walker`'s `Walker.ascendWithin`, never `ascend`'s lexical `stopAt`. **Inside a git hook pass `{ ignoreRepositoryEnv: true }`** (`GitLocateOptions`, on `repoRoot`, `commonDir`, `treeIdentity` and `diffFile` only): git exports `GIT_DIR` to a hook, and a child git that inherits it with no `GIT_WORK_TREE` answers `cwd` itself as the toplevel. The option removes the `git rev-parse --local-env-vars` list from the child's environment; it is off by default because staged reads in a hook must keep `GIT_INDEX_FILE` |
 | Config reads | `configGet` (`None` when unset), `configGetAll` (`[]` when unset), `configList` (`ConfigListEntry[]`); `configGet` and `configList` take `{ scope?: GitConfigScope }` (`"local"` / `"global"` / `"system"` / `"worktree"`), `configGetAll` does NOT | **Omitted `scope` means the MERGED read** — repository plus global plus system — so a globally set key shadows what this checkout itself declares; pass `{ scope: "local" }` for the precise read. `configList` additionally takes `file`, and `file` + `scope` together fail typed (git accepts only one source). `configList` splits at the first newline so multi-line values survive. `configList(cwd, { scope: "worktree" })` answers `[]` when `extensions.worktreeConfig` is on and no `config.worktree` exists yet (git creates it on the first worktree-scope write), not a failure |
@@ -142,6 +146,13 @@ These members are in the counts above. Read tier unless marked.
   the files, where `UnmergedPathsError` and `lsFiles` read the index, so it
   finds a path staged with its markers still in place.
   **`ConflictMarker.scan(text)`** is the same rule over a string, pure.
+  **`scanConflictMarkers(text)`** from `@effected/git/conflict-marker` is that
+  scan as a plain function answering plain `{ line, kind }` objects
+  (`ConflictMarkerLine`), with `conflictMarkerKind(line)` for one line
+  (`undefined` for no marker). That entry imports neither `effect` nor a node
+  built-in, so a pre-commit hook or bootstrap script can load its built file
+  where nothing else is installed. Use the class in an Effect program and the
+  function in such a script; both run the one implementation.
 - **`push(cwd, { expect: { ref, sha? } })`** is an explicit lease,
   `--force-with-lease=<ref>:<sha>` (`sha` left out requires that the ref not
   exist). Use it for a URL remote: the bare `forceWithLease: true` measures
@@ -984,6 +995,32 @@ real `git` (2.32 or later) on a POSIX host.
   and the recorder stays empty while an absence assertion passes for the wrong
   reason. Pair every `called(...) === false` with a positive `called` on a
   member the program must reach, so an unwired recorder fails the test.
+- `GitFixture.layerWith({ beforeSpawn })` (`GitFixtureLayerOptions`) is the
+  spawn seam: `beforeSpawn(argv)` is an `Effect<void>` run just before each git
+  process a `Git` member starts, for testing compare-then-act code with no
+  timing (write a file or move a ref after the member compared, before it
+  acts). `argv` is what the process starts with after `git`, unredacted, with
+  the `-c` pairs the service adds first, so match `argv.includes("commit")`,
+  never `argv[0]`. It needs no wrapped spawner: compose it beside `Git.layer`,
+  or provide it to one test's program over a `Git` built once. It is called for
+  untrusted mode's discovery reads too and never for `GitFixture.git`. A
+  failing step is a defect of the member's call, so `Effect.orDie` a
+  `FileSystem` write inside it. Count the calls that matched and assert the
+  count, so a step that never ran fails the test. `runOptionsWith` does not
+  take it, and a nested `layerWith` replaces the outer step.
+
+  ```ts
+  let moved = 0;
+  const beforeSpawn = (argv: ReadonlyArray<string>) =>
+    argv.includes("commit")
+      ? Effect.orDie(fs.writeFileString(path.join(dir, "late.txt"), "late\n")).pipe(
+          Effect.andThen(Effect.sync(() => { moved += 1; })),
+        )
+      : Effect.void;
+  yield* commitIfClean(dir).pipe(Effect.provide(GitFixture.layerWith({ beforeSpawn })));
+  assert.strictEqual(moved, 1);
+  ```
+
 - `GitFixture.faults(handlers)` → `GitFaults` (`{ wrap, layer }`): a `Git`
   with chosen members replaced, for making one member slow, racy or failing
   while every other member runs for real. Each handler (`GitFaultHandlers`,

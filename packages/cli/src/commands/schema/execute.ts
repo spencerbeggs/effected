@@ -4,16 +4,29 @@
 
 import { CliRuntime } from "@effected/cli-kit";
 import type {
+	CanonicalJsonError,
+	CatalogDirError,
 	ConfigNotFoundError,
+	ConflictingFlagsError,
+	FrozenVersionIdMismatchError,
+	FrozenVersionMissingError,
+	SchemaConversionError,
+	SchemaFileReadError,
+	SchemaFileWriteError,
 	SchemaProgress,
 	SchemaRunDeps,
 	SchemaRunResult,
+	SchemaValidatorError,
+	UndeclaredAnnotationKeyError,
 	VersionMismatch,
+	VersionMismatchError,
 } from "@effected/engine/schema";
 import { ConfigLoadError, ConfigLoader, Report, SchemaRun } from "@effected/engine/schema";
+import type { PlatformError } from "effect";
 import { DateTime, Effect, Option } from "effect";
 import { fromSchemaRun, initialSchema, reduceSchema } from "../../render/from/schema.js";
 import { runLive } from "../live.js";
+import type { CommandServices, ConflictingLevelError } from "../output.js";
 import { emit, resolveOutput } from "../output.js";
 import { CatalogMergeError, DriftError, GateError, NoConfigError, StaleError } from "./errors.js";
 
@@ -24,6 +37,33 @@ import { CatalogMergeError, DriftError, GateError, NoConfigError, StaleError } f
  * @public
  */
 export type SchemaCommandDeps = Omit<SchemaRunDeps, "onProgress">;
+
+/**
+ * What `effected schema build` and `check` fail with: the verdicts, a config that is missing or will not load, the
+ * refusals, and what the engine's run leaves unmapped, which is a schema or a file the library could not process.
+ *
+ * @public
+ */
+export type SchemaExecuteError =
+	| GateError
+	| DriftError
+	| StaleError
+	| CatalogMergeError
+	| NoConfigError
+	| ConfigLoadError
+	| ConflictingLevelError
+	| ConflictingFlagsError
+	| VersionMismatchError
+	| FrozenVersionMissingError
+	| FrozenVersionIdMismatchError
+	| CatalogDirError
+	| SchemaConversionError
+	| UndeclaredAnnotationKeyError
+	| SchemaValidatorError
+	| CanonicalJsonError
+	| SchemaFileReadError
+	| SchemaFileWriteError
+	| PlatformError.PlatformError;
 
 /** The parsed flags and argument of `build` and `check`. */
 export interface ExecuteInput {
@@ -122,7 +162,7 @@ export const execute = Effect.fn("effected.cli.SchemaExecute.execute")(function*
 	mode: "build" | "check",
 	input: ExecuteInput,
 	deps: SchemaCommandDeps,
-) {
+): Effect.fn.Return<void, SchemaExecuteError, CommandServices> {
 	const output = yield* resolveOutput(input);
 	const started = yield* DateTime.now;
 

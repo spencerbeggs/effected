@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/semver/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T04:42:29Z
+  at: 2026-12-05T23:09:08Z
 x-okfit-integrity:
   generated:
-    body: 9d5db0015caf070c
+    body: 134587d34d5e45a8
 ---
 
 # Every package carries the same manifest shape and file set
@@ -32,6 +32,7 @@ A package `packages/X` (npm name `@effected/X`) carries these files:
 
 - `package.json` — see [the package.json shape](#packagejson-shape).
 - `tsconfig.json` — `{ "$schema": "https://json.schemastore.org/tsconfig.json", "extends": ["@effected/plugin/tsconfig/ecma.json", "@effected/plugin/tsconfig/effect.json"] }`, identical across every package. The second preset is the Effect language service's rule profile; see [types:check is effect-tsgo tsc](../decisions/effect-language-service.md).
+- `tsconfig.src.json` — `{ "$schema": "https://json.schemastore.org/tsconfig.json", "extends": ["./tsconfig.json", "../../lib/configs/tsconfig.src.json"] }`, identical across every package but `cli`. It is the program `types:check:src` reads: the package's own without `__test__`. `__test__/typecheck-gate.test.ts` fails on a package without it.
 - `tsdoc.json` — copied verbatim from a sibling; the standard `supportForTags` allow-list, identical across packages.
 - `effected.toml` — only when a package has something to say. Most have nothing: the bundler's defaults include the narrow `_base` suppression, and only ten packages carry a file (`cli-kit`, `config-file`, `images`, `jsonl`, `jwt`, `markdown-lint`, `npm`, `plugin`, `pnpm`, `pnpm-plugin-effected`).
 - `LICENSE`, `CLAUDE.md`, `README.md` — copied or authored per-package; `CLAUDE.md` is where the package documents itself, and the root `CLAUDE.md` deliberately does not duplicate it.
@@ -48,7 +49,7 @@ fields:
 - `repository.directory` must be `packages/X` — easy to leave pointing at the copied sibling.
 - `homepage` must be `https://github.com/spencerbeggs/effected/tree/main/packages/X#readme`. The `/tree/main/` segment is load-bearing: the shorter form without it 404s, because GitHub reads a bare `/packages/X` path as a repo route rather than a tree path.
 - `exports`: `{ ".": "./src/index.ts", "./package.json": "./package.json" }` for a single-entrypoint package — see [a second published entrypoint](../decisions/second-published-entrypoint.md) for the two packages that add a subpath.
-- `scripts`: `build` = `effected package build`, `types:check` = `tsc --noEmit`.[^semver-package-json]
+- `scripts`: `build` = `effected package build`, `types:check` = `effect-tsgo tsc --noEmit`, `types:check:src` = `effect-tsgo tsc --noEmit -p tsconfig.src.json`.[^semver-package-json] The build waits on the second, which reads no test ([one build target](../decisions/one-build-target-from-source-links.md#two-typechecks-and-the-build-waits-on-the-source-one)).
 - `devDependencies`: `@effect/vitest` and `effect` at `catalog:effected`; `@types/node` and `typescript` at `catalog:effected` too. Do not add `@effect/tsgo`: it is the workspace root's devDependency, and its `effect-tsgo` bin reaches every package's scripts from there — see [types:check is effect-tsgo tsc](../decisions/effect-language-service.md).
 - `peerDependencies`: `effect` at `catalog:effected:peers` — the peer declaration draws from the `effected:peers` catalog, whose floored range is distinct from the `catalog:effected` install range the `devDependencies` entry uses.
 - Sibling `@effected/*` edges use `workspace:^`, whether dependencies or peers. The one exception is a `devDependency` that satisfies an auto-installed peer, which stays `workspace:*` because it is never published.

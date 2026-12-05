@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Metric } from "effect";
+import { MetricSnapshot } from "@effected/testing";
+import { Duration, Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { Cache } from "../src/index.js";
 
@@ -10,14 +11,7 @@ import { Cache } from "../src/index.js";
  * Every test provides a fresh `Metric.MetricRegistry`: the default registry is one process-wide map, so a value read
  * from it would carry every earlier test's updates.
  */
-const isolated = <A, E, R>(self: Effect.Effect<A, E, R>) =>
-	Effect.provideService(self, Metric.MetricRegistry, new Map());
-
-/** The snapshot entries of one instrument, as attributes and state. */
-const series = (id: string) =>
-	Effect.map(Metric.snapshot, (all) =>
-		all.filter((entry) => entry.id === id).map((entry) => ({ attributes: entry.attributes, state: entry.state })),
-	);
+const { isolated, series } = MetricSnapshot;
 
 const lookups = (hit: boolean, count: number) => ({
 	attributes: { unit: "{lookup}", hit: String(hit) },

@@ -27,10 +27,16 @@ export interface ViewportState {
  * A row a viewport shows: a section header, or an item. Only items are selectable. An item's `key` is its React
  * key in the view, so keys must be unique within one list: `Viewport.View` dies on a repeat.
  *
+ * @remarks
+ * A header's `depth` nests it: 0, the default, is outermost, and a header encloses the rows after it up to the next
+ * header of its own depth or a smaller one. When the header of the first visible item has scrolled off, the view
+ * draws it again on top, under each header that encloses it. Headers that all share one depth never enclose each
+ * other, so only the nearest is drawn again.
+ *
  * @public
  */
 export type ViewportRow =
-	| { readonly _tag: "Header"; readonly label: string }
+	| { readonly _tag: "Header"; readonly label: string; readonly depth?: number }
 	| { readonly _tag: "Item"; readonly key: string };
 
 /**
@@ -112,21 +118,45 @@ const resize = (state: ViewportState, height: number): ViewportState => {
 	return { ...state, height: window, offset: follow(state.cursor, state.offset, window, state.count) };
 };
 
+/** The lines a window of `height` gets on a terminal of `rows` usable rows, `reserved` of them taken: 1 at least. */
+const windowLines = (height: number, rows: number, reserved = 0): number =>
+	Math.max(1, Math.min(height, rows - reserved));
+
+/** The depth of the header at `index`; 0 when it has none. */
+const depthAt = (rows: ReadonlyArray<ViewportRow>, index: number): number => {
+	const row = rows[index];
+	return row?._tag === "Header" ? Math.max(0, row.depth ?? 0) : 0;
+};
+
 /**
- * The rows to draw, as indexes into `rows`, for a window of `budget` lines starting at item `start`: the section
- * header of the first item first (re-emitted when it has scrolled off), then rows in order until the budget is spent.
+ * The headers enclosing the row at `first`, outermost first: the nearest header above it, then each header further
+ * up of a smaller depth than the last one taken. At most `limit` are kept, the nearest ones.
+ */
+const enclosing = (rows: ReadonlyArray<ViewportRow>, first: number, limit: number): ReadonlyArray<number> => {
+	const chain: Array<number> = [];
+	let depth = Number.POSITIVE_INFINITY;
+	for (let index = first - 1; index >= 0 && chain.length < limit && depth > 0; index--) {
+		if (rows[index]?._tag !== "Header") continue;
+		const own = depthAt(rows, index);
+		if (own >= depth) continue;
+		chain.push(index);
+		depth = own;
+	}
+	return chain.reverse();
+};
+
+/**
+ * The rows to draw, as indexes into `rows`, for a window of `budget` lines starting at item `start`: the headers
+ * enclosing the first item first (re-emitted when they have scrolled off), then rows in order until the budget is
+ * spent. A window at the first item starts at the first row instead, so headers above it that enclose nothing (a
+ * section with no items) are drawn too, as long as that leaves a line for the item.
  */
 const linesFrom = (rows: ReadonlyArray<ViewportRow>, items: ReadonlyArray<number>, start: number, budget: number) => {
 	const first = items[start] ?? 0;
-	const lines: Array<number> = [];
-	if (budget > 1) {
-		for (let index = first - 1; index >= 0; index--) {
-			if (rows[index]?._tag === "Header") {
-				lines.push(index);
-				break;
-			}
-		}
-	}
+	const lines: Array<number> =
+		start === 0 && first < budget
+			? Array.from({ length: first }, (_, index) => index)
+			: [...enclosing(rows, first, budget - 1)];
 	for (let index = first; index < rows.length && lines.length < budget; index++) lines.push(index);
 	return lines;
 };
@@ -154,17 +184,20 @@ const slice = (
 	if (items.length === 0) return { lines: rows.slice(0, budget).map((_, index) => index), start: 0, selected: -1 };
 	const cursor = clamp(state.cursor, 0, items.length - 1);
 	const selected = items[cursor] ?? 0;
+	// On the last item the window reaches for the last row, so headers after it (a section with no items) are drawn
+	// too. When they do not all fit, the search below stops with the selected item on top and as many as fit under it.
+	const target = cursor === items.length - 1 ? rows.length - 1 : selected;
 	let start = clamp(previous ?? state.offset, 0, cursor);
 	let lines = linesFrom(rows, items, start, budget);
-	while (!lines.includes(selected) && start < cursor) {
+	while (!lines.includes(target) && start < cursor) {
 		start++;
 		lines = linesFrom(rows, items, start, budget);
 	}
 	// At the end of the list a window can come up short, after the terminal grew or the budget rose: pull the start
-	// back while that fills it and still draws the selected item.
+	// back while that fills it and still draws what the window reaches for.
 	while (lines.length < budget && start > 0) {
 		const earlier = linesFrom(rows, items, start - 1, budget);
-		if (!earlier.includes(selected)) break;
+		if (!earlier.includes(target) || !earlier.includes(selected)) break;
 		start--;
 		lines = earlier;
 	}
@@ -178,7 +211,11 @@ const slice = (
  * The view never draws more lines than fit: its height is `min(state.height, terminal rows - 1 - reserved)`, and
  * every row is clipped to one line of `columns - 1` cells, so a frame never fills the terminal and Ink never clears
  * the screen and scrollback to redraw it. A section header stays visible: when the header of the first visible item
- * has scrolled off, it is drawn again atop the slice.
+ * has scrolled off, it is drawn again atop the slice, under the headers that enclose it (see `ViewportRow`).
+ *
+ * A header is a row of the list, so it scrolls with it. One with no items under it is drawn while the window is at
+ * the first item (when it leads the list) or once the last item is selected (when it ends it), and is gone
+ * otherwise; a line that must stay on screen belongs outside the viewport, in the lines `reserved` counts.
  *
  * @public
  */
@@ -195,7 +232,9 @@ export class Viewport {
 	static readonly init: (count: number, height: number, cursor?: number) => ViewportState = init;
 
 	/**
-	 * Move the cursor, clamped at both ends with no wrap, keeping it in view. A page is the window height.
+	 * Move the cursor, clamped at both ends with no wrap, keeping it in view. A page is the state's `height`, which
+	 * the terminal may not have room for: a screen that pages by what is drawn sets it with {@link Viewport.resize}
+	 * to {@link Viewport.window} before it steps, as `Select` and `MultiSelect` do.
 	 *
 	 * @param state - where the viewport is
 	 * @param move - the move
@@ -209,6 +248,16 @@ export class Viewport {
 	 * @param height - the new height (at least 1)
 	 */
 	static readonly resize: (state: ViewportState, height: number) => ViewportState = resize;
+
+	/**
+	 * How many lines {@link Viewport.View} draws: `height`, or the rows the terminal has left when that is fewer, and
+	 * 1 at least. The view computes its own height with it, so the two cannot disagree.
+	 *
+	 * @param height - the window height asked for, a state's `height`
+	 * @param rows - the usable terminal rows, `useTerminalSize().rows`
+	 * @param reserved - the lines the rest of the screen uses, the view's `reserved`; 0 by default
+	 */
+	static readonly window: (height: number, rows: number, reserved?: number) => number = windowLines;
 
 	/** The keys: ↑/↓ move, pgup/pgdn page, home top, end bottom. */
 	static readonly keys: KeyTable<ViewportMove> = KeyTable.make<ViewportMove>([
@@ -230,7 +279,7 @@ export class Viewport {
 		assertUniqueItemKeys(props.rows);
 		const { ink, react } = inkModules();
 		const size = useTerminalSize();
-		const budget = Math.max(1, Math.min(props.state.height, size.rows - (props.reserved ?? 0)));
+		const budget = windowLines(props.state.height, size.rows, props.reserved);
 		// The window's start is the view's own memory: it depends on the lines headers take, which the reducer
 		// cannot see. Writing it during render is safe because `slice` is a fixpoint on its own output: fed the start
 		// it just returned, with the same rows, state and budget, it returns that start again (the selected item is

@@ -36,6 +36,7 @@ in [design patterns](design-patterns.md).
 | `McpGuard` | `@effected/mcp-kit/guard` | crash guards installed before the server graph loads, with an exit-before-connect policy |
 | `ProcessGuard` | `@effected/kit/guard` | the same guards for a server on another transport (an LSP), which reports `markConnected` itself |
 | `Remediation`, `LaunchContext` | `@effected/kit` | a structured `{ hint, suggestedTool? }` shape, or resolving an agent-launched project directory |
+| `McpResourceSet` | `@effected/mcp-kit` | resources that mirror files or records which change while the server runs: reconcile a desired set instead of keeping your own record |
 | `McpHarness`, `McpProcess`, `McpProbe`, `McpToolAudit` | `@effected/mcp-kit/testing` | testing the server layer in process, a spawned child, a packed install, or auditing what `tools/list` actually serves |
 
 ## Standards

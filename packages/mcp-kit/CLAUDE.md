@@ -46,14 +46,15 @@ that ships `./guard`.
 
 `@effected/mcp-kit` (`src/index.ts`): `McpStdio` (`protocols`, `layer`, `launch`,
 `teardown`), `McpTelemetry` (`make`; instances carry `layer` and
-`beforeExit`), `McpToolkit` (`layer`), `ToolFailure` (`fields`, `message`,
+`beforeExit`), `McpResourceSet` (`make`; instances carry `reconcile` and
+`listed`), `McpToolkit` (`layer`), `ToolFailure` (`fields`, `message`,
 `truncate`, `line`, `ECHO_LIMIT`, `ENGINE_ECHO_LIMIT`), `ToolInputSchema`
 (`unknownKeys`, `formatUnknownKeys`, `objectRooted`), `ToolOutputSchema`
 (`objectRooted`), `ToolRefusal` (`refuse`), `ToolOutcome` (`ok`, `error`,
 `envelope`, `failure`, `catchAsEnvelope`, `isFailure`), `ToolReplay`
 (`marker`, `success`, `storeKey`, `wrap`), plus the `ToolOutcomeEnvelopeOptions`, `ToolOutcomeErrorInput`,
 `ToolOutcomeFailure`, `ToolOutcomeFailures`, `ToolOutcomeSuccessCheck`, `ToolReplayOptions`, `ToolReplayStore`,
-`McpStdioOptions`, `McpStdioRegistrationServices`, `McpLaunchOptions`, `McpTelemetryOptions`, `McpToolkitOptions`, `UnionHandlerOptions`, `UnionTool`,
+`McpResourceEntry`, `McpResourceSetChange`, `McpStdioOptions`, `McpStdioRegistrationServices`, `McpLaunchOptions`, `McpTelemetryOptions`, `McpToolkitOptions`, `UnionHandlerOptions`, `UnionTool`,
 `UnionToolOptions`, `UnknownKeysLevel` and `FormatUnknownKeysOptions`
 types. `McpToolkit` also carries `unionTool`, `unionHandler` and `provideLifetime`.
 
@@ -91,7 +92,7 @@ masked (an interrupt between them orphaned the fiber; the interrupt test
 caught it).
 
 `@effected/mcp-kit/testing` (`src/testing.ts`): `McpHarness` (`make`; instances
-carry `initialize`, `initializeWith`, `sentSoFar`, `discover`, `listTools`, `listResources`, `callTool`, `readResource`, `request`,
+carry `initialize`, `initializeWith`, `sentSoFar`, `receivedSoFar`, `settle`, `receivedCount`, `discover`, `listTools`, `listResources`, `callTool`, `readResource`, `request`,
 `startRequest`, `notify`, `sendRaw`, `awaitOutboundMethod`, `stderrSoFar`,
 `consoleLogSoFar`, `close`, `stop`), `McpProcess` (`spawn`; instances carry `send`,
 `sendRaw`, `nextLine`, `readUntilResponse`, `handshake`, `closeStdin`,
@@ -213,6 +214,12 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `discover`, `listTools`, `lis
   wrote (`Queue.end(stdout)` then `Fiber.await(router)`): a draining server's
   last responses are written just before it stops, and failing the waits
   first raced them (the drain test caught it).
+- **`McpHarness.settle` is a ping barrier, not a clock.** Server-initiated
+  frames are recorded in `route` beside the consumed `inbound` queue, and a
+  response is routed after every line written before it, so a ping's answer
+  proves the frames it overtook are recorded. `settle` pings until two in a
+  row bring no new frame; `receivedCount` settles first. It cannot see work
+  the server starts later by itself, and its TSDoc says so.
 - **Core's stdio server drains at stdin EOF.** In-flight requests still
   answer, then the server stops and the process exits 0 (pinned against a
   spawned process in `McpStdio.test.ts` and in-process in
@@ -300,6 +307,21 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `discover`, `listTools`, `lis
   schema-version check, rows never expire). `ToolReplay.success` is
   `Schema.fieldsAssign(marker)`, which drops the struct's own `.check()`
   refinements: apply checks to its result.
+- **`McpResourceSet` removes by hiding, and batches by running together.**
+  Core cannot unregister a resource, so every resource of a set is
+  registered behind one `McpServer.visibility` gate over the set's own
+  record: a removed URI leaves `resources/list` and reads as core's own
+  unknown resource, on every revision. Core announces `list_changed` per
+  `addResource` and merges announcements made in one scheduler turn;
+  sequential registrations inside a request are NOT merged (the first waits
+  for delivery; the control test pins three for three), so a reconcile runs
+  its registrations and its own announcement with unbounded concurrency.
+  The record is written before core announces, so a client that lists on
+  the announcement sees the entry, and rolled back if the registration does
+  not finish. The registered content looks the held entry up per read,
+  which is how an unchanged entry runs its latest `content`. `make`
+  captures its context for request-level services and caller middleware;
+  the caller's own fiber context wins on a conflict.
 - **`McpHarness` lets `ping` through before `initialize`**: a stateful
   server answers it `{}` (Effect-TS/effect PR #8505). Every other request
   still fails `NotInitialized` unsent.

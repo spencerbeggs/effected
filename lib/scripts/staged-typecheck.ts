@@ -54,7 +54,10 @@ export const owningPackage = (file: string, workspace: Workspace): string | unde
 	return undefined;
 };
 
-/** The `turbo` arguments that typecheck `packages`, each with its dependencies by `types:check`'s `^` edge. */
+/**
+ * The `turbo` arguments that typecheck `packages`, sources and tests, each with its dependencies' sources by
+ * `types:check`'s `^types:check:src` edge.
+ */
 export const packageTypecheckArgs = (packages: ReadonlyArray<string>): ReadonlyArray<string> => [
 	"turbo",
 	"run",

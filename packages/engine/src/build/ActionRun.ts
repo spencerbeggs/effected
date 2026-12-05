@@ -18,8 +18,8 @@ import type {
 import { ActionBuildResult, ActionBuilder, BuildJournal, BuildResult, EffectedConfigFile } from "@effected/bundler";
 import { NodeJournalWatcher } from "@effected/jsonl/node";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import type { PlatformError } from "effect";
-import { DateTime, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
+import type { FileSystem, PlatformError } from "effect";
+import { DateTime, Effect, Layer, Option, Path, Schema } from "effect";
 import { ActionRunResult } from "./ActionRunResult.js";
 import type { BuildRunDeps, NotAPackageError } from "./BuildRun.js";
 import { readPackageName, workspaceRootOf } from "./BuildRun.js";
@@ -94,7 +94,8 @@ const failedResult = (
  * `PersistPathError` (a persist path the bundler refuses).
  *
  * A build that is not a check appends one `action` line to the workspace's build journal, with each entry's size,
- * and the result's `previous` holds the sizes of the package's last successful action build. A check appends nothing.
+ * and the result's `previous` holds the sizes of the package's last successful action build. A check appends nothing
+ * and creates neither the journal nor its directory, so in a tree that never built it has no `previous`.
  * A journal that cannot be read or written is dropped: it only feeds a size comparison.
  *
  * @public
@@ -135,7 +136,10 @@ export class ActionRun {
 			deps.onProgress === undefined
 				? Effect.void
 				: Effect.asVoid(Effect.exit(Effect.suspend(() => deps.onProgress?.(event) ?? Effect.void)));
-		const journal = BuildJournal.layerAt(root).pipe(Layer.provide(deps.journalWatcher ?? NodeJournalWatcher.layer));
+		// A check must write nothing, and opening the journal to write creates it: a check opens it as it is.
+		const journal = (input.check ? BuildJournal.layerReadAt(root) : BuildJournal.layerAt(root)).pipe(
+			Layer.provide(deps.journalWatcher ?? NodeJournalWatcher.layer),
+		);
 		const started = yield* DateTime.now;
 		const at = DateTime.formatIso(started);
 
@@ -163,28 +167,22 @@ export class ActionRun {
 				: [],
 		);
 		// Read before this build's own line is appended. The journal only feeds a size comparison, so it never fails a build.
-		// Opening the journal creates it, and a check writes nothing, so a check reads only a journal that is already there.
-		const fs = yield* FileSystem.FileSystem;
-		const journalExists = yield* fs.exists(yield* BuildJournal.pathAt(root)).pipe(Effect.orElseSucceed(() => false));
-		const previous =
-			input.check && !journalExists
-				? Option.none<ReadonlyArray<GroupSize>>()
-				: yield* Effect.scoped(
-						Effect.gen(function* () {
-							const before = yield* BuildJournal.previous(packageName, "action");
-							if (!input.check) {
-								yield* BuildJournal.recordAction({ package: packageName, cwd, at, verdict: answer.verdict, sizes });
-							}
-							return before;
-						}).pipe(Effect.provide(journal)),
-					).pipe(
-						Effect.catchCause((cause) =>
-							Effect.as(
-								Effect.logDebug("the action build journal was not written", cause),
-								Option.none<ReadonlyArray<GroupSize>>(),
-							),
-						),
-					);
+		const previous = yield* Effect.scoped(
+			Effect.gen(function* () {
+				const before = yield* BuildJournal.previous(packageName, "action");
+				if (!input.check) {
+					yield* BuildJournal.recordAction({ package: packageName, cwd, at, verdict: answer.verdict, sizes });
+				}
+				return before;
+			}).pipe(Effect.provide(journal)),
+		).pipe(
+			Effect.catchCause((cause) =>
+				Effect.as(
+					Effect.logDebug("the action build journal was not written", cause),
+					Option.none<ReadonlyArray<GroupSize>>(),
+				),
+			),
+		);
 		const wallMs = DateTime.toEpochMillis(yield* DateTime.now) - DateTime.toEpochMillis(started);
 		yield* emit({ _tag: "Done", verdict: answer.verdict });
 		return ActionRunResult.make({

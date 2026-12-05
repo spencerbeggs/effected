@@ -31,7 +31,8 @@
 	"scripts": {
 		"build": "effected package build",
 		"corpus:sample": "node __test__/helpers/choose-sample.ts",
-		"types:check": "effect-tsgo tsc --noEmit"
+		"types:check": "effect-tsgo tsc --noEmit",
+		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
 	"dependencies": {
 		"@effected/jsonc": "workspace:^",

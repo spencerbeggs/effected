@@ -5,8 +5,8 @@
 // path, hang, unref observation, and the loud pipeline refusal.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Fiber, Redacted } from "effect";
-import { ChildProcess } from "effect/process";
+import { Cause, Effect, Exit, Fiber, Redacted, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { CommandFailedError, Run } from "../src/Run.js";
 import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
@@ -124,6 +124,42 @@ describe("ScriptedSpawner.make", () => {
 			if (error instanceof CommandFailedError) {
 				assert.strictEqual(error.kind, "timeout");
 			}
+		}),
+	);
+
+	it.effect("signal ends the handle as a backend reports one: Signaled status, failed exitCode, output served", () => {
+		const spawner = ScriptedSpawner.make(() => ({ stdout: "partial\n", signal: "SIGTERM", exit: 7 }));
+		return Effect.scoped(
+			Effect.gen(function* () {
+				const service = yield* ChildProcessSpawner.ChildProcessSpawner;
+				const handle = yield* service.spawn(cmd());
+				assert.deepStrictEqual(yield* handle.exitStatus, { _tag: "Signaled", signal: "SIGTERM" });
+				const error = yield* Effect.flip(handle.exitCode);
+				assert.strictEqual(error._tag, "PlatformError");
+				assert.strictEqual(error.reason._tag, "Unknown");
+				assert.include(error.message, "SIGTERM");
+				assert.strictEqual(yield* Stream.mkString(Stream.decodeText(handle.stdout)), "partial\n");
+				assert.lengthOf(spawner.spawns, 1);
+			}).pipe(Effect.provide(spawner.layer)),
+		);
+	});
+
+	it.effect("without signal, exitStatus is the scripted code as Exited", () =>
+		Effect.scoped(
+			Effect.gen(function* () {
+				const service = yield* ChildProcessSpawner.ChildProcessSpawner;
+				const handle = yield* service.spawn(cmd());
+				assert.deepStrictEqual<unknown>(yield* handle.exitStatus, { _tag: "Exited", code: 7 });
+				assert.strictEqual(Number(yield* handle.exitCode), 7);
+			}).pipe(Effect.provide(ScriptedSpawner.make(() => ({ exit: 7 })).layer)),
+		),
+	);
+
+	it.effect("a signalled run fails Run.collect as a spawn-kind failure", () =>
+		Effect.gen(function* () {
+			const spawner = ScriptedSpawner.make(() => ({ signal: "SIGKILL" }));
+			const error = yield* Effect.flip(Run.collect(cmd()).pipe(Effect.provide(spawner.layer)));
+			assert.instanceOf(error, CommandFailedError);
 		}),
 	);
 

@@ -3,15 +3,45 @@
 // the config's schema names, none of which is what is being validated.
 
 import { CliRuntime } from "@effected/cli-kit";
+import type {
+	ConfigLoadError,
+	InstanceValidatorError,
+	MissingSchemaRefError,
+	PayloadError,
+	SchemaResolutionError,
+	VersionMismatchError,
+} from "@effected/engine/schema";
 import { SchemaValidate, ValidateReport } from "@effected/engine/schema";
+import type { PlatformError } from "effect";
 import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { fromValidate } from "../../render/from/validate.js";
+import type { CommandServices, ConflictingLevelError, NoInput } from "../output.js";
 import { emit, quietFlag, resolveOutput, verboseFlag } from "../output.js";
+import type { NoConfigError } from "./errors.js";
 import { ValidationFailedError } from "./errors.js";
 import type { SchemaCommandDeps } from "./execute.js";
 import { configFailures, warnVersionMismatch } from "./execute.js";
 import { configArgument, formatFlag, ignoreVersionMismatchFlag } from "./flags.js";
+
+/**
+ * What `effected schema validate` fails with: a payload that does not conform, a config that is missing or will not
+ * load, a payload or a schema reference that cannot be read or resolved, and what the engine's run leaves unmapped,
+ * which is a validator that could not run.
+ *
+ * @public
+ */
+export type SchemaValidateError =
+	| ValidationFailedError
+	| NoConfigError
+	| ConfigLoadError
+	| ConflictingLevelError
+	| VersionMismatchError
+	| PayloadError
+	| SchemaResolutionError
+	| MissingSchemaRefError
+	| InstanceValidatorError
+	| PlatformError.PlatformError;
 
 /** The parsed flags and arguments of `validate`. */
 export interface ValidateInput {
@@ -28,7 +58,7 @@ export interface ValidateInput {
 export const runValidate = Effect.fn("effected.cli.SchemaValidate.runValidate")(function* (
 	input: ValidateInput,
 	deps: SchemaCommandDeps,
-) {
+): Effect.fn.Return<void, SchemaValidateError, CommandServices> {
 	const output = yield* resolveOutput(input);
 	const report = yield* SchemaValidate.run(
 		{
@@ -72,7 +102,9 @@ export const runValidate = Effect.fn("effected.cli.SchemaValidate.runValidate")(
  * `effected schema validate`: check a payload against a published schema document, named by `--schema` or the payload's
  * `$schema`: a file path, or an identity the config derives. No network is involved.
  */
-export const makeValidateCommand = (deps: SchemaCommandDeps) =>
+export const makeValidateCommand = (
+	deps: SchemaCommandDeps,
+): Command.Command<"validate", ValidateInput, NoInput, SchemaValidateError, CommandServices> =>
 	Command.make(
 		"validate",
 		{

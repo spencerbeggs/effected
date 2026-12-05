@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { GlobPattern } from "@effected/glob";
-import { Effect, Metric } from "effect";
+import { MetricSnapshot } from "@effected/testing";
+import { Effect } from "effect";
 import { descend, descendEntries } from "../src/Descend.js";
 import { platform } from "./fixtures.js";
 
@@ -11,18 +12,9 @@ import { platform } from "./fixtures.js";
  * Every test provides a fresh `Metric.MetricRegistry`: the default registry is one process-wide map, so a value read
  * from it would carry every earlier test's updates.
  */
-const isolated = <A, E, R>(self: Effect.Effect<A, E, R>) =>
-	Effect.provideService(self, Metric.MetricRegistry, new Map());
+const { isolated, histogram } = MetricSnapshot;
 
-const series = (id: string) =>
-	Effect.map(Metric.snapshot, (all) => all.filter((entry) => entry.id === id).map((entry) => entry.attributes));
-
-const histogram = (id: string) =>
-	Effect.map(Metric.snapshot, (all) => {
-		const entry = all.find((candidate) => candidate.id === id);
-		if (entry === undefined || entry.type !== "Histogram") return assert.fail(`no histogram ${id}`);
-		return entry.state;
-	});
+const series = (id: string) => Effect.map(MetricSnapshot.series(id), (all) => all.map((entry) => entry.attributes));
 
 const ID = "effected.walker.walk.entries";
 

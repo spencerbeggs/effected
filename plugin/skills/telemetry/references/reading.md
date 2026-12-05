@@ -98,7 +98,9 @@ way:
 - `http.request.method` is the uppercase method, or `_OTHER` for a method outside the standard set.
 - `status_class` is `2xx`, `3xx`, `4xx`, `5xx`, `error` (no complete response, or a status outside 200 to 599) or
   `cancelled` (the attempt was interrupted).
-- `exit_class` is `zero`, `nonzero`, `signal` or `cancelled`.
+- `exit_class` is `zero`, `nonzero`, `signal`, `cancelled` or `spawn_failed`. `spawn_failed` is a spawn that produced
+  no process, such as a missing executable. It adds to `spawn.count` and never to `spawn.duration`, so the histogram's
+  count is the processes that ended. A failure ratio over `spawn.count` must name the classes it sums.
 - `hit` is `true` or `false`, and `true` only for a live entry. An absent key and an expired one are both `false`.
 - `outcome` on `effected.jwt.verify.outcomes` is `valid`, `malformed`, `unsupported_algorithm`, `bad_signature`,
   `unknown_key`, `key_unavailable`, `expired`, `not_yet_valid`, `invalid_claims` or `other`.
@@ -130,54 +132,75 @@ The metrics reach your collector only when your telemetry layer exports metrics:
 
 ## Testing what a program emits
 
-Capture spans with a tracer of your own, and isolate metrics with a fresh `Metric.MetricRegistry`. The default registry
-is shared by every context that provides none, so a test that reads it sees other tests' updates.
+Capture spans with `SpanCapture` and read metrics with `MetricSnapshot`, both from `@effected/plugin/testing`. Never
+hand-write a capturing tracer. The entry imports `effect` from your project, so the package whose tests import it
+declares `effect` ([the install rule](../../effected-packages/references/plugin.md#test-helpers-effectedplugintesting)).
 
 ```ts
 import { assert, it } from "@effect/vitest"
-import { Effect, Metric, Tracer } from "effect"
-
-const captureSpans = () => {
-  const ended: Array<{ readonly name: string; readonly sampled: boolean }> = []
-  const tracer = Tracer.make({
-    span: (options) => {
-      const span = new Tracer.NativeSpan(options)
-      const end = span.end.bind(span)
-      span.end = (endTime, exit) => {
-        end(endTime, exit)
-        ended.push({ name: span.name, sampled: span.sampled })
-      }
-      return span
-    },
-  })
-  return { tracer, ended }
-}
+import { MetricSnapshot, SpanCapture } from "@effected/plugin/testing"
+import { Effect, Metric, Option, Tracer } from "effect"
 
 const jobs = Metric.counter("myapp.jobs", { attributes: { unit: "{job}" }, incremental: true })
 
 const runJob = Effect.fn("Jobs.run")(function* () {
   yield* Metric.update(Metric.withAttributes(jobs, { outcome: "ok" }), 1)
+  yield* Effect.annotateCurrentSpan("jobs.count", 1)
   yield* Effect.void.pipe(Effect.withSpan("Jobs.step", { level: "Debug" }))
 })
 
 it.effect("records the job's spans and its counter", () =>
-  Effect.gen(function* () {
-    const { tracer, ended } = captureSpans()
-    const snapshots = yield* Effect.andThen(runJob(), Metric.snapshot).pipe(
-      Effect.withTracer(tracer),
-      Effect.provideService(Tracer.MinimumTraceLevel, "Info"),
-      Effect.provideService(Metric.MetricRegistry, new Map()),
-    )
-    assert.deepStrictEqual(
-      snapshots.map((s) => [s.id, s.attributes]),
-      [["myapp.jobs", { unit: "{job}", outcome: "ok" }]],
-    )
-    assert.deepStrictEqual(ended, [
-      { name: "Jobs.step", sampled: false },
-      { name: "Jobs.run", sampled: true },
-    ])
-  }),
+  MetricSnapshot.isolated(
+    Effect.gen(function* () {
+      const { spans } = yield* SpanCapture.run(runJob()).pipe(
+        Effect.provideService(Tracer.MinimumTraceLevel, "Info"),
+      )
+      assert.deepStrictEqual(yield* MetricSnapshot.series("myapp.jobs"), [
+        { attributes: { unit: "{job}", outcome: "ok" }, state: { count: 1, incremental: true } },
+      ])
+      assert.deepStrictEqual(
+        spans.map((span) => [span.name, span.parent, span.sampled, span.outcome]),
+        [
+          ["Jobs.run", Option.none(), true, "success"],
+          ["Jobs.step", Option.some("Jobs.run"), false, "success"],
+        ],
+      )
+      assert.strictEqual(spans[0]?.attributes.get("jobs.count"), 1)
+    }),
+  ),
 )
 ```
 
-The `Debug` span ends unsampled under `Info`, which is what an exporter would leave out.
+- `MetricSnapshot.isolated(effect)` runs the effect against a fresh, empty metric registry. The default registry is
+  shared by every context that provides none, so a test that reads it sees other tests' updates. Read inside it:
+  `MetricSnapshot.series(id)` is every series of one instrument, each `{ attributes, state }`, and
+  `MetricSnapshot.histogram(id)` is the state of a histogram's first series.
+- `SpanCapture.run(effect)` never fails. It answers `{ exit, spans }`: the effect's own exit, and one `CapturedSpan`
+  for every span the effect started, in start order, so a parent comes before its children.
+- A `CapturedSpan` has `name`, `parent` (the parent span's name as an `Option`, none for a root or an external
+  parent), `sampled`, `attributes` (a `ReadonlyMap`) and `outcome`.
+- `outcome` is `"success"`, `"failure"` (a typed failure), `"defect"`, `"interrupt"`, or `"unended"` for a span nothing
+  ended. Assert the exact one: a span that fails and a span that is interrupted are different facts.
+- The `Debug` span is captured with `sampled: false` under `Info`, which is what an exporter would leave out.
+- Each `run` captures on its own, so two runs in one test never see each other's spans.
+
+To read spans while the program is still running, or to capture across several effects, provide `SpanCapture.layer`
+and read through the service. `spans` is every span so far, and `find(name)` is the first span of that name as an
+`Option`. Each read is a fresh snapshot.
+
+```ts
+it.effect("sees a span that is still open", () =>
+  Effect.gen(function* () {
+    const capture = yield* SpanCapture
+    yield* Effect.gen(function* () {
+      const open = yield* capture.find("Jobs.run")
+      assert.deepStrictEqual(Option.map(open, (span) => span.outcome), Option.some("unended"))
+    }).pipe(Effect.withSpan("Jobs.run"))
+    const ended = yield* capture.find("Jobs.run")
+    assert.deepStrictEqual(Option.map(ended, (span) => span.outcome), Option.some("success"))
+  }).pipe(Effect.provide(SpanCapture.layer)),
+)
+```
+
+Provide the layer per test. A layer shared by a suite accumulates every test's spans. Both forms replace the tracer
+for the program under test, so nothing is exported while a capture is installed.

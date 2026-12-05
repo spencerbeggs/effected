@@ -17,7 +17,8 @@ describe("a table cell's trailing line breaks", () => {
 	it.effect("only trailing breaks are dropped, of every kind, and a cell keeps its first line", () =>
 		Effect.gen(function* () {
 			const ctx = yield* contextOf({ color: "none" });
-			const rows = ["a\r\n\r\n", "a\n\r", "a\r\r\n\n", "a\nb\r\n"].map((cell) => [cell]);
+			// A carriage return that is not before a line feed is a space, not a break, so the third cell ends in one.
+			const rows = ["a\r\n\r\n", "a\n\r\n", "a\r\r\n\n", "a\nb\r\n"].map((cell) => [cell]);
 			assert.strictEqual(
 				Render.plain([Doc.table([{ header: "h" }], rows)], ctx),
 				["h", "--", "a", "a", "a", `a${ctx.glyphs.ellipsis}`].join("\n"),

@@ -11,7 +11,7 @@ import { assert, describe, it } from "vitest";
  * so no `^` edge ties a build to the tool that ran it. The task names the tool's sources as inputs instead: one
  * `$TURBO_ROOT$/packages/<dir>/src/**` entry per package in `@effected/plugin`'s workspace closure, read from the
  * manifests' `dependencies`, `peerDependencies` and `optionalDependencies`. A package's own dependencies already
- * reach its hash through `types:check`'s `^types:check` chain.
+ * reach its hash through its gate, `types:check:src`, and that task's `^types:check:src` chain.
  *
  * A glob over every package's source did the same job with no list, and cost every package's build its cache
  * whenever any package's source changed, the 19 the tool never loads included. This test is what keeps the list

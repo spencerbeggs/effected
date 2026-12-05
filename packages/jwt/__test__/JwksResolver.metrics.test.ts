@@ -1,5 +1,6 @@
 import { assert, describe, it, layer } from "@effect/vitest";
-import { Deferred, Effect, Fiber, Layer, Metric } from "effect";
+import { MetricSnapshot } from "@effected/testing";
+import { Deferred, Effect, Fiber, Layer } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { methodTag, statusClass } from "../src/internal/metrics.js";
@@ -16,22 +17,7 @@ import { CryptoLive } from "./crypto.js";
  * Every test provides a fresh `Metric.MetricRegistry`: the default registry is one process-wide map, so a value read
  * from it would carry every earlier test's updates.
  */
-const isolated = <A, E, R>(self: Effect.Effect<A, E, R>) =>
-	Effect.provideService(self, Metric.MetricRegistry, new Map());
-
-/** The snapshot entries of one instrument, as attributes and state. */
-const series = (id: string) =>
-	Effect.map(Metric.snapshot, (all) =>
-		all.filter((entry) => entry.id === id).map((entry) => ({ attributes: entry.attributes, state: entry.state })),
-	);
-
-/** The state of one histogram series, failing the test when there is none. */
-const histogram = (id: string) =>
-	Effect.map(Metric.snapshot, (all) => {
-		const entry = all.find((candidate) => candidate.id === id);
-		if (entry === undefined || entry.type !== "Histogram") return assert.fail(`no histogram ${id}`);
-		return entry.state;
-	});
+const { isolated, series, histogram } = MetricSnapshot;
 
 const requests = (method: string, statusClass: string, count: number) => ({
 	attributes: { unit: "{request}", "http.request.method": method, status_class: statusClass },

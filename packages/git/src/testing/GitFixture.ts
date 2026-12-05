@@ -8,7 +8,7 @@ import { Git } from "../Git.js";
 import { REPOSITORY_ENV_VARS } from "../internal/repositoryEnv.js";
 import type { Collected } from "../internal/run.js";
 import { runCollected } from "../internal/run.js";
-import { CurrentSpawnTrace, SPAWN_CWD_VAR } from "../internal/spawnTrace.js";
+import { CurrentBeforeSpawn, CurrentSpawnTrace, SPAWN_CWD_VAR } from "../internal/spawnTrace.js";
 
 /**
  * The config every fixture git process runs with, spelled as `GIT_CONFIG_COUNT` entries so it also reaches the
@@ -113,6 +113,29 @@ export interface GitFixtureOptions {
 	 * `RangeError`.
 	 */
 	readonly globalConfig?: string;
+}
+
+/**
+ * Options for `GitFixture.layerWith`: the run options of `GitFixtureOptions`, plus what only a layer can carry.
+ *
+ * @public
+ */
+export interface GitFixtureLayerOptions extends GitFixtureOptions {
+	/**
+	 * An effect to run just before each git process a `Git` member starts, for a test of what happens when something
+	 * changes between two of a member's own processes: a file written, or a ref moved, after the member compared and
+	 * before it acts. The process starts when the effect ends, so no timing is involved. A failure in it is a defect
+	 * of the member's call.
+	 *
+	 * @remarks
+	 * `argv` is what the process is started with after `git` itself, unredacted: the `-c` pairs the service adds
+	 * (untrusted mode's, a member's own pins) come before the subcommand, so match with `argv.includes("read-tree")`
+	 * rather than `argv[0]`. It is called for every process of every member in the layer's reach, untrusted mode's
+	 * discovery reads included, and never for `GitFixture.git`'s own. Count the calls that matched and assert the
+	 * count, so a test whose step never ran fails instead of passing. A `layerWith` provided inside another replaces
+	 * the outer one's effect rather than running after it.
+	 */
+	readonly beforeSpawn?: (argv: ReadonlyArray<string>) => Effect.Effect<void>;
 }
 
 /** The fixture's environment with a user-scope config file, or the fixture's own. Throws on an empty path. */
@@ -1063,8 +1086,10 @@ export class GitFixture {
 	/**
 	 * `Git.layerRunOptions(GitFixture.runOptionsWith(options))`: the fixture's environment with a user-scope config
 	 * file (`globalConfig`) or a wider transport allow-list (`allowProtocol`), as a layer to compose beside
-	 * `Git.layer` in place of `GitFixture.layer`. Each call builds a new layer, so bind it to a name once per suite or
-	 * per test rather than calling it at every provide. Throws a `RangeError` where `runOptionsWith` does.
+	 * `Git.layer` in place of `GitFixture.layer`. With `beforeSpawn` it also runs that effect just before each git
+	 * process a `Git` member starts (see `GitFixtureLayerOptions`). Each call builds a new layer, so bind it to a name
+	 * once per suite or per test rather than calling it at every provide. Throws a `RangeError` where `runOptionsWith`
+	 * does.
 	 *
 	 * @remarks
 	 * `GitFixture.layer` itself keeps `GIT_CONFIG_GLOBAL=/dev/null`; only this layer, with `globalConfig`, points git
@@ -1094,9 +1119,54 @@ export class GitFixture {
 	 *
 	 * Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestLayer)));
 	 * ```
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Effect, FileSystem, Layer, Path } from "effect";
+	 *
+	 * const TestLayer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
+	 *
+	 * // Compare-then-act code under test: commit only when the tree is still clean.
+	 * const commitIfClean = (cwd: string) =>
+	 *   Effect.gen(function* () {
+	 *     const git = yield* Git;
+	 *     const changes = yield* git.workingChanges(cwd);
+	 *     if (changes.length === 0) yield* git.commit(cwd, "release", { allowEmpty: true });
+	 *   });
+	 *
+	 * // Write a file after the comparison, just before the commit process starts.
+	 * const program = Effect.gen(function* () {
+	 *   const fs = yield* FileSystem.FileSystem;
+	 *   const path = yield* Path.Path;
+	 *   const dir = yield* fs.makeTempDirectoryScoped();
+	 *   yield* GitFixture.git(dir, ["init", "-q"]);
+	 *   let ran = 0;
+	 *   const beforeSpawn = (argv: ReadonlyArray<string>) =>
+	 *     argv.includes("commit")
+	 *       ? Effect.orDie(fs.writeFileString(path.join(dir, "late.txt"), "late\n")).pipe(
+	 *           Effect.andThen(
+	 *             Effect.sync(() => {
+	 *               ran += 1;
+	 *             }),
+	 *           ),
+	 *         )
+	 *       : Effect.void;
+	 *   yield* commitIfClean(dir).pipe(Effect.provide(GitFixture.layerWith({ beforeSpawn })));
+	 *   console.log(ran);
+	 *   // => 1
+	 * });
+	 *
+	 * Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestLayer)));
+	 * ```
 	 */
-	static layerWith(options?: GitFixtureOptions): Layer.Layer<never> {
-		return Git.layerRunOptions(fixtureRunOptions(options));
+	static layerWith(options?: GitFixtureLayerOptions): Layer.Layer<never> {
+		const runOptions = Git.layerRunOptions(fixtureRunOptions(options));
+		return options?.beforeSpawn === undefined
+			? runOptions
+			: Layer.merge(runOptions, Layer.succeed(CurrentBeforeSpawn, options.beforeSpawn));
 	}
 
 	/**

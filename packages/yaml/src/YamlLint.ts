@@ -9,7 +9,8 @@
 
 import { LineIndex } from "@effected/source";
 import { Result, Schema } from "effect";
-import { composeFirstDocument } from "./internal/composer/document.js";
+import { composeAllDocuments, composeFirstDocument } from "./internal/composer/document.js";
+import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
 import { builtinOptionsSchemas, builtinRules } from "./internal/rules/catalog.js";
 import { endsWithLineBreak } from "./internal/rules/util.js";
@@ -18,6 +19,8 @@ import { documentFromRaw } from "./YamlDocument.js";
 import { YamlEdit } from "./YamlEdit.js";
 import type { LintContext, LintLine, StyleObservation, YamlLintSeverity, YamlRule } from "./YamlLintRule.js";
 import { YamlLintDiagnostic } from "./YamlLintRule.js";
+import type { YamlNode } from "./YamlNode.js";
+import { YamlAlias, YamlMap, YamlScalar } from "./YamlNode.js";
 import { tokensOf } from "./YamlToken.js";
 
 // ── Config ──────────────────────────────────────────────────────────────────
@@ -470,6 +473,140 @@ export interface YamlLintInference {
 	readonly residual: ReadonlyArray<YamlLintDiagnostic>;
 }
 
+/**
+ * Why {@link YamlLint.fixReport} left a fix out. `"overlap"`: it overlaps, or
+ * starts at the same offset as, a fix earlier in {@link YamlLint.run} order.
+ * `"value-change"`: applying it on top of the fixes already kept changes what
+ * the text composes to. `"unverified"`: the re-parse budget ran out before it
+ * could be checked.
+ *
+ * @public
+ */
+export type YamlLintWithheldReason = "overlap" | "value-change" | "unverified";
+
+/**
+ * A fix {@link YamlLint.fixReport} did not apply: the finding that carries it
+ * (still reported by {@link YamlLint.run}) and the reason.
+ *
+ * @public
+ */
+export interface YamlLintWithheldFix {
+	readonly diagnostic: YamlLintDiagnostic;
+	readonly reason: YamlLintWithheldReason;
+}
+
+/**
+ * What {@link YamlLint.fixReport} did: the fixed `text`, the findings whose
+ * fix was `applied`, and the fixes it `withheld`, each in
+ * {@link YamlLint.run} order.
+ *
+ * @public
+ */
+export interface YamlLintFixReport {
+	readonly text: string;
+	readonly applied: ReadonlyArray<YamlLintDiagnostic>;
+	readonly withheld: ReadonlyArray<YamlLintWithheldFix>;
+}
+
+// ── Fix guard ───────────────────────────────────────────────────────────────
+
+/**
+ * The most trial compositions one `fix` call spends deciding which fixes to
+ * keep. It bounds the work on input built to make every fix change the
+ * value: past it, the fixes not yet checked are withheld as `"unverified"`.
+ */
+const MAX_FIX_TRIALS = 128;
+
+/**
+ * A node as the composer read it, without positions, comments or source
+ * style: kind, anchor, tag and content. A scalar keeps its type beside its
+ * text, so `1` and `"1"`, and `0` and `-0`, stay apart.
+ */
+const nodeShape = (node: YamlNode | null): unknown => {
+	if (node === null) return null;
+	if (node instanceof YamlAlias) return ["alias", node.name];
+	const anchor = node.anchor ?? null;
+	const tag = node.tag ?? null;
+	if (node instanceof YamlScalar) {
+		const value = node.value;
+		return ["scalar", anchor, tag, typeof value, Object.is(value, -0) ? "-0" : String(value)];
+	}
+	if (node instanceof YamlMap) {
+		return ["map", anchor, tag, node.items.map((pair) => [nodeShape(pair.key), nodeShape(pair.value)])];
+	}
+	return ["seq", anchor, tag, node.items.map(nodeShape)];
+};
+
+/**
+ * What `text` composes to, as one comparable string: every document of the
+ * stream in order, each as its {@link nodeShape} beside the diagnostics that
+ * make `Yaml.parseAll` fail (fatal codes and duplicate keys). Two texts with
+ * the same composition give `Yaml.parseAll` the same answer: the same
+ * values, or a failure both times.
+ */
+const compositionOf = (text: string): string => {
+	const { documents, streamErrors } = composeAllDocuments(text, {});
+	const fatalCodes = (records: ReadonlyArray<RawDiagnostic>): ReadonlyArray<string> =>
+		records.filter((record) => isFatalCode(record.code)).map((record) => record.code);
+	return JSON.stringify([
+		fatalCodes(streamErrors),
+		documents.map((document) => [
+			fatalCodes(document.errors),
+			document.warnings.filter((warning) => warning.code === "DuplicateKey").length,
+			nodeShape(document.contents),
+		]),
+	]);
+};
+
+/**
+ * Decide which of `edits` (non-overlapping, in offset order, positioned
+ * against `text`) to keep so the result composes as `text` does. One trial
+ * applies every edit; when that changes the composition the set is halved
+ * and each half tried on top of what is already kept, down to the single
+ * edits that change it. Every trial applies a subset to the ORIGINAL text,
+ * so no position is ever re-derived, and the kept set is always one a trial
+ * verified.
+ *
+ * Trials are at most `min(2n - 1, MAX_FIX_TRIALS)` for `n` edits, and about
+ * `1 + 2 * d * log2(n)` when `d` of them change the value.
+ */
+const settleFixes = (
+	text: string,
+	edits: ReadonlyArray<YamlEdit>,
+): { readonly kept: ReadonlyArray<YamlEdit>; readonly verdicts: ReadonlyArray<YamlLintWithheldReason | "applied"> } => {
+	const verdicts: Array<YamlLintWithheldReason | "applied"> = edits.map(() => "unverified");
+	const original = compositionOf(text);
+	const kept: Array<YamlEdit> = [];
+	let trials = 0;
+	// Answers whether the whole block was kept. `knownUnsafe` skips the trial
+	// for a block already known to change the composition on top of `kept`.
+	const settle = (from: number, to: number, knownUnsafe: boolean): boolean => {
+		if (!knownUnsafe) {
+			if (trials >= MAX_FIX_TRIALS) return false;
+			trials++;
+			const block = edits.slice(from, to);
+			if (compositionOf(YamlEdit.applyAll(text, [...kept, ...block])) === original) {
+				for (let index = from; index < to; index++) {
+					kept.push(edits[index] as YamlEdit);
+					verdicts[index] = "applied";
+				}
+				return true;
+			}
+		}
+		if (to - from === 1) {
+			verdicts[from] = "value-change";
+			return false;
+		}
+		const middle = (from + to) >>> 1;
+		// With the left half kept whole, `kept` plus the right half is the very
+		// set that just failed, so the right half needs no trial of its own.
+		settle(middle, to, settle(from, middle, false));
+		return false;
+	};
+	settle(0, edits.length, false);
+	return { kept, verdicts };
+};
+
 // ── Facade ──────────────────────────────────────────────────────────────────
 
 /** Resolve the effective severity of a configured entry. */
@@ -573,17 +710,15 @@ export class YamlLint {
 	}
 
 	/**
-	 * Run `rules` and apply every non-overlapping surgical fix, returning the
-	 * fixed text. Fails with {@link YamlParseError} when the FIRST document
-	 * of the stream has a fatal parse error — a document the engine cannot
-	 * compose is not safely fixable. The gate matches `Yaml.parse`'s scope:
-	 * later documents of a multi-document stream are not composed (split the
-	 * stream `Yaml.parseAll`-style to lint every document), though token- and
-	 * line-driven fixes still cover the full source. Fixes route exclusively through `YamlEdit.applyAll` (never a
-	 * reformat), so applying them is comment-safe by construction; when two
-	 * fixes overlap — or start at the same offset — the earlier one in
-	 * {@link YamlLint.run} order (position, then rule id) wins and the later
-	 * is dropped (its diagnostic remains reported by {@link YamlLint.run}).
+	 * Run `rules` and apply their surgical fixes, returning the fixed text.
+	 * {@link YamlLint.fixReport} without the report: use that to learn which
+	 * fixes were applied and which were withheld.
+	 *
+	 * A fix never changes what the text composes to. The result gives
+	 * `Yaml.parseAll` the answer the input gives it (the same values in the
+	 * same documents, or a failure both times), with every anchor, alias and
+	 * tag unchanged. A fix that would change it is withheld and its finding
+	 * stays reported by {@link YamlLint.run}.
 	 *
 	 * @param text - The YAML source to fix.
 	 * @param rules - The rules to run, e.g. {@link YamlLint.builtins}.
@@ -597,6 +732,53 @@ export class YamlLint {
 		rules: ReadonlyArray<YamlRule>,
 		config: YamlLintConfig,
 	): Result.Result<string, YamlParseError> {
+		return Result.map(YamlLint.fixReport(text, rules, config), (report) => report.text);
+	}
+
+	/**
+	 * Run `rules`, apply their surgical fixes, and report what was done: the
+	 * fixed text, the findings whose fix was applied, and each fix withheld
+	 * with its reason.
+	 *
+	 * Fails with {@link YamlParseError} when the FIRST document of the stream
+	 * has a fatal parse error — a document the engine cannot compose is not
+	 * safely fixable. The gate matches `Yaml.parse`'s scope: later documents
+	 * of a multi-document stream are not composed for the rules (split the
+	 * stream `Yaml.parseAll`-style to lint every document), though token- and
+	 * line-driven fixes still cover the full source.
+	 *
+	 * Fixes route exclusively through `YamlEdit.applyAll` (never a reformat),
+	 * so applying them is comment-safe by construction. Three things withhold
+	 * a fix, and a withheld fix's finding stays reported by
+	 * {@link YamlLint.run}:
+	 *
+	 * - `"overlap"`: two fixes overlap, or start at the same offset, and the
+	 *   earlier one in {@link YamlLint.run} order (position, then rule id)
+	 *   wins.
+	 * - `"value-change"`: the fixed text is composed again and compared with
+	 *   the input, over every document of the stream: node kinds, scalar
+	 *   values, anchors, aliases and tags, and the diagnostics that make
+	 *   `Yaml.parseAll` fail. Comments, positions and quoting style are not
+	 *   compared. When the fixes together change that, the set is halved until
+	 *   the fixes responsible are found, and only those are withheld. So the
+	 *   result always gives `Yaml.parseAll` the answer the input gives it,
+	 *   whatever a rule's own checks missed.
+	 * - `"unverified"`: finding the fixes responsible is bounded. `n` fixes
+	 *   cost at most `min(2n - 1, 128)` trial compositions, one when no fix
+	 *   changes the value, and a fix not reached within the bound is withheld.
+	 *
+	 * @param text - The YAML source to fix.
+	 * @param rules - The rules to run, e.g. {@link YamlLint.builtins}.
+	 * @param config - The {@link YamlLintConfig} choosing each rule's severity
+	 *   and options.
+	 * @returns A `Result` succeeding with a {@link YamlLintFixReport}, or
+	 *   failing with {@link YamlParseError}.
+	 */
+	static fixReport(
+		text: string,
+		rules: ReadonlyArray<YamlRule>,
+		config: YamlLintConfig,
+	): Result.Result<YamlLintFixReport, YamlParseError> {
 		// One context serves both the fatal-parse gate and the rule loop —
 		// tokenize once, compose once. DuplicateKey is not a fatal code, so the
 		// context's uniqueKeys-disabled compose sees the same fatal set the
@@ -606,7 +788,9 @@ export class YamlLint {
 		if (fatal.length > 0) {
 			return Result.fail(new YamlParseError({ diagnostics: fatal, input: text }));
 		}
-		const fixes: Array<YamlEdit> = [];
+		const candidates: Array<YamlLintDiagnostic> = [];
+		const edits: Array<YamlEdit> = [];
+		const withheld: Array<YamlLintWithheldFix> = [];
 		let lastEnd = -1;
 		let lastOffset = -1;
 		for (const diagnostic of runRules(ctx, rules, config)) {
@@ -614,12 +798,30 @@ export class YamlLint {
 			if (fix === undefined) continue;
 			// Overlapping — and same-offset (two zero-length insertions at one
 			// position would apply in arbitrary order) — earlier fix wins.
-			if (fix.offset < lastEnd || fix.offset === lastOffset) continue;
-			fixes.push(fix);
+			if (fix.offset < lastEnd || fix.offset === lastOffset) {
+				withheld.push({ diagnostic, reason: "overlap" });
+				continue;
+			}
+			candidates.push(diagnostic);
+			edits.push(fix);
 			lastEnd = fix.offset + fix.length;
 			lastOffset = fix.offset;
 		}
-		return Result.succeed(YamlEdit.applyAll(text, fixes));
+		if (edits.length === 0) return Result.succeed({ text, applied: [], withheld });
+		// The rules' own checks keep a fix off content in the common case; the
+		// re-composition here is what makes it a guarantee.
+		const { kept, verdicts } = settleFixes(text, edits);
+		const applied: Array<YamlLintDiagnostic> = [];
+		candidates.forEach((diagnostic, index) => {
+			const verdict = verdicts[index] as YamlLintWithheldReason | "applied";
+			if (verdict === "applied") applied.push(diagnostic);
+			else withheld.push({ diagnostic, reason: verdict });
+		});
+		return Result.succeed({
+			text: YamlEdit.applyAll(text, kept),
+			applied,
+			withheld: withheld.sort((a, b) => byPosition(a.diagnostic, b.diagnostic)),
+		});
 	}
 
 	/**

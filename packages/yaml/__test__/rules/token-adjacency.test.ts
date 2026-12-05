@@ -117,6 +117,46 @@ testRule(builtin("colon-spacing"), [
 		fixed: "a: &x k\n*x : 1\n",
 	},
 	{
+		// An anchor name runs to the next space or flow indicator, so `&x:` is
+		// the anchor `x:` and the mapping is gone: `- &x: 1` is the sequence
+		// `[1]`. The empty key the anchor decorates ends where the anchor does,
+		// which is not a key's text ending there.
+		name: "the space after an anchor on an empty key keeps the anchor name whole: no fix",
+		input: "- &x : 1\n",
+		expected: [{ line: 0, character: 4, messageIncludes: 'before ":"' }],
+		fixed: "- &x : 1\n",
+	},
+	{
+		name: "the space after an anchor on an empty explicit key: no fix",
+		input: "? &x? : 1\n",
+		expected: [{ line: 0, character: 5, messageIncludes: 'before ":"' }],
+		fixed: "? &x? : 1\n",
+	},
+	{
+		name: "the space after an anchor on an empty flow key: no fix",
+		input: "[&x : 1]\n",
+		expected: [{ line: 0, character: 3, messageIncludes: 'before ":"' }],
+		fixed: "[&x : 1]\n",
+	},
+	{
+		// A tag name takes a `:` too: `!t:` is another tag.
+		name: "the space after a tag on an empty key keeps the tag name whole: no fix",
+		input: "- !t : 1\n",
+		expected: [{ line: 0, character: 4, messageIncludes: 'before ":"' }],
+		fixed: "- !t : 1\n",
+	},
+	{
+		// The control: with key text between the property and the colon, the
+		// space is spacing again.
+		name: "an anchored or tagged key with text still fixes",
+		input: "&x a : 1\n!t b : 2\n",
+		expected: [
+			{ line: 0, character: 4, messageIncludes: 'before ":"' },
+			{ line: 1, character: 4, messageIncludes: 'before ":"' },
+		],
+		fixed: "&x a: 1\n!t b: 2\n",
+	},
+	{
 		// The lexer mints a `block-map-value` for this `:`, but the composer
 		// folds the line into the plain scalar `"a - :  b"`: it is content, and
 		// a fix there changed the value. yaml 2.9 rejects this input (an implicit

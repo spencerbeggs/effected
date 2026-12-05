@@ -3,8 +3,9 @@ import { Fmt, sanitize } from "../Fmt.js";
 import type { RenderContext } from "../Render.js";
 import type { Style, TokenName } from "../Token.js";
 import { counterLabel, countsTableOf, totalOf, visibleCountersOf } from "./counts.js";
-import type { Span } from "./layout.js";
-import { truncateSpans, widthOf, wrapSpans } from "./layout.js";
+import type { Span, Treatment } from "./layout.js";
+import { cleanSpans, marks, treatmentOf, truncateSpans, widthOf, wrapSpans } from "./layout.js";
+import { linkedFile } from "./paths.js";
 
 /** One output line as spans; each span keeps its token and link until the line is finished. */
 export type Line = ReadonlyArray<Span>;
@@ -28,10 +29,13 @@ const span = (text: string, token?: Tone): Span => (token === undefined ? { text
 
 const textOf = (line: Line): string => line.map((s) => s.text).join("");
 
-/** A link target as plain text: the URL, or `path:line:col` through `displayPath`; a column needs a line. */
+/**
+ * A link target as plain text: the URL, or `path:line:col` through `displayPath`; a column needs a line. A file with a
+ * `base` is shown resolved under it, and as given when it is not under it.
+ */
 export const targetText = (target: LinkTarget, ctx: RenderContext): string => {
 	if ("url" in target) return sanitize(target.url);
-	const path = sanitize(ctx.displayPath(target.file));
+	const path = sanitize(ctx.displayPath(linkedFile(target) ?? target.file));
 	if (target.line === undefined) return path;
 	return target.col === undefined ? `${path}:${target.line}` : `${path}:${target.line}:${target.col}`;
 };
@@ -78,10 +82,53 @@ const sliceSpans = (spans: ReadonlyArray<Span>, end: number): ReadonlyArray<Span
 	return out;
 };
 
+/**
+ * Where sanitised text is split into lines: a line feed, or a carriage return and a line feed. Sanitising leaves no
+ * other carriage return (one that is not before a line feed is a space, or a marker when revealed), so a line of the
+ * text is a line drawn and a count of the first is a count of the second.
+ */
+const LINE_END = /\r?\n/;
+
+/**
+ * A diff's text without the one carriage return it may end with: what is left of a CR LF line end when a caller
+ * took the line feed off the last line. It is dropped, where any other lone carriage return is marked.
+ */
+export const diffInput = (text: string): string => (text.endsWith("\r") ? text.slice(0, -1) : text);
+
+const withoutTrailingEmpty = <A>(lines: ReadonlyArray<A>, isEmpty: (line: A) => boolean): ReadonlyArray<A> =>
+	lines.length > 1 && isEmpty(lines[lines.length - 1] as A) ? lines.slice(0, -1) : lines;
+
 /** The lines of a raw text, sanitized, without the empty line a trailing break would add. */
-export const textLines = (text: string): ReadonlyArray<string> => {
-	const lines = sanitize(text).split(/\r\n|\r|\n/);
-	return lines.length > 1 && lines[lines.length - 1] === "" ? lines.slice(0, -1) : lines;
+export const textLines = (text: string, treatment: Treatment): ReadonlyArray<string> =>
+	withoutTrailingEmpty(sanitize(text, treatment).split(LINE_END), (line) => line === "");
+
+/**
+ * {@link textLines} as spans, each line's text in `token` and, where the treatment reveals, each marker a span of
+ * its own. A marker holds no line break, so the lines are split inside the text spans alone.
+ */
+const textLineSpans = (text: string, treatment: Treatment, token?: Tone): ReadonlyArray<Line> => {
+	if (!marks(treatment)) return textLines(text, treatment).map((line) => [span(line, token)]);
+	const lines: Array<Array<Span>> = [[]];
+	for (const piece of cleanSpans(text, treatment, token)) {
+		if (piece.marker === true) {
+			(lines[lines.length - 1] as Array<Span>).push(piece);
+			continue;
+		}
+		piece.text.split(LINE_END).forEach((part, index) => {
+			if (index > 0) lines.push([]);
+			if (part !== "") (lines[lines.length - 1] as Array<Span>).push({ ...piece, text: part });
+		});
+	}
+	return withoutTrailingEmpty(lines, (line) => line.length === 0);
+};
+
+/** A line with `lead` in front of it: joined to the first span when that is text, a span in `token` otherwise. */
+const led = (lead: string, line: Line, token?: Tone): Line => {
+	const first = line[0];
+	if (lead === "") return line;
+	return first === undefined || first.marker === true
+		? [span(lead, token), ...line]
+		: [{ ...first, text: `${lead}${first.text}` }, ...line.slice(1)];
 };
 
 /** Join chunks with a separator, skipping empty ones. */
@@ -251,12 +298,13 @@ const diffSide = (
 	token: Tone,
 	text: string,
 	cap: number | undefined,
+	treatment: Treatment,
 ): ReadonlyArray<Line> => {
-	const lines = textLines(text);
+	const lines = textLineSpans(text, treatment, token);
 	const shown = cap === undefined ? lines : lines.slice(0, cap);
 	const hidden = lines.length - shown.length;
 	return [
-		...shown.map((line) => trimLine([span(`${marker} ${line}`, token)])),
+		...shown.map((line) => trimLine(led(`${marker} `, line, token))),
 		...(hidden > 0 ? [[span(`  ${walk.ctx.glyphs.ellipsis} ${hidden} more lines`, "muted")]] : []),
 	];
 };
@@ -286,7 +334,7 @@ const countsLayout = (walk: Walk, block: Extract<Block, { readonly _tag: "Counts
 	const suffix = block.suffix === undefined ? [] : toned(oneLine(inline(walk, block.suffix)), "muted");
 	// A counter's label is one line, like the block's own label: a line break in it would start a line of its own.
 	const nameOf = (counter: (typeof visible)[number], count?: number): string =>
-		sanitize(counterLabel(counter, count)).replace(/\r\n|\r|\n/g, " ");
+		sanitize(counterLabel(counter, count), treatmentOf(walk.ctx)).replace(/\r\n|\r|\n/g, " ");
 	// The first counter is the headline: it shows its share of the total, and its label reads by that total
 	// ("1/3 repos", not "1/3 repo"), as the noun counts the denominator.
 	const counters = visible.map((counter, index): Line => {
@@ -392,12 +440,13 @@ const blockLines = (walk: Walk, block: Block, width: number, compact = false): R
 			return body.length === 0 ? [[head]] : hang(body, [head, span(" ")], [blank(hanging)]);
 		}
 		case "CodeBlock":
-			return textLines(block.text).map((line) => trimLine([span(`    ${line}`)]));
+			return textLineSpans(block.text, treatmentOf(walk.ctx, block)).map((line) => trimLine(led("    ", line)));
 		case "Diff": {
 			const cap = capOf(block.cap);
+			const policy = treatmentOf(walk.ctx, block, true);
 			return [
-				...diffSide(walk, "-", "failure", block.expected, cap),
-				...diffSide(walk, "+", "success", block.received, cap),
+				...diffSide(walk, "-", "failure", diffInput(block.expected), cap, policy),
+				...diffSide(walk, "+", "success", diffInput(block.received), cap, policy),
 			];
 		}
 		case "Section": {
@@ -412,7 +461,7 @@ const blockLines = (walk: Walk, block: Block, width: number, compact = false): R
 		case "Verbatim": {
 			// Kept exactly: sanitized line by line, indented, and never wrapped or cut.
 			const indent = " ".repeat(Math.max(0, Math.floor(block.indent ?? 0)));
-			return textLines(block.text).map((line) => trimLine([span(`${indent}${line}`)]));
+			return textLineSpans(block.text, treatmentOf(walk.ctx, block)).map((line) => trimLine(led(indent, line)));
 		}
 		case "Annotation":
 			return [];
@@ -428,15 +477,23 @@ const blockLines = (walk: Walk, block: Block, width: number, compact = false): R
 			return lineOf(walk, block.content, block, width);
 		case "DiffText": {
 			const cap = capOf(block.cap);
-			const lines = textLines(block.text);
+			// A line is toned by its first character, which is the diff's own: a marker is never first unless the text
+			// itself began with a hidden character, and then the line has no `+` or `-` to read.
+			const tone = (line: Line): Tone | undefined => {
+				const first = line[0];
+				if (first === undefined || first.marker === true) return undefined;
+				return first.text.startsWith("+") ? "success" : first.text.startsWith("-") ? "failure" : undefined;
+			};
+			const lines = textLineSpans(diffInput(block.text), treatmentOf(walk.ctx, block, true)).map((line) => {
+				const token = tone(line);
+				return token === undefined ? line : toned(line, token);
+			});
 			const shown = cap === undefined ? lines : lines.slice(0, cap);
 			const hidden = lines.length - shown.length;
-			const tone = (line: string): Tone | undefined =>
-				line.startsWith("+") ? "success" : line.startsWith("-") ? "failure" : undefined;
 			const cut = (spans: Line): Line =>
 				block.truncate === true ? truncateSpans(spans, width, walk.ctx.glyphs.ellipsis) : spans;
 			return [
-				...shown.map((line) => trimLine(cut([span(line, tone(line))]))),
+				...shown.map((line) => trimLine(cut(line))),
 				...(hidden > 0 ? [[span(`${walk.ctx.glyphs.ellipsis} ${hidden} more lines`, "muted")]] : []),
 			];
 		}

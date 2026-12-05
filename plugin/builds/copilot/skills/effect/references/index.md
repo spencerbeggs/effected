@@ -80,7 +80,7 @@ page.
 ## services-layers
 
 - [services-layers.md](services-layers.md) — Services & Layers (Effect v4). Load when: Defining a service or wiring layers: `Context.Service`, layer construction and composition, providing once, memoization, platform capabilities.
-- [services-layers/edge-cases.md](services-layers/edge-cases.md) — Service and layer edge cases. Load when: "service not provided" in a graph that provides it, a sync facade, a collection of generic values, or a factory that takes a consumer's key.
+- [services-layers/edge-cases.md](services-layers/edge-cases.md) — Service and layer edge cases. Load when: "service not provided" in a graph that provides it, a sync facade, a collection of generic values, an option or parameter that takes a caller's layer, or a factory that takes a consumer's key.
 - [services-layers/layer-statics-and-construction.md](services-layers/layer-statics-and-construction.md) — Layer statics and construction — `this`, import-time reads, and naming. Load when: writing a `layer` static or a `make`, or a suite reports `0 tests passed` after a layer change.
 - [services-layers/memoization.md](services-layers/memoization.md) — Memoization — layers build once, by reference. Load when: a resource is built twice, state splits in two, or a layer holds per-run state.
 - [services-layers/platform-capabilities.md](services-layers/platform-capabilities.md) — Platform capabilities — require in R, never own a backend. Load when: a library needs IO, a subprocess, a terminal or crypto.

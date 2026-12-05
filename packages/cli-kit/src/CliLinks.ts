@@ -7,6 +7,7 @@ import type { LinkTarget } from "./Doc.js";
 import { sanitize } from "./Fmt.js";
 import { isAllowedLinkUrl } from "./internal/linkScheme.js";
 import { DRIVE, UNC, encodeForOsc8, fileUrlPath } from "./internal/linkTarget.js";
+import { linkedFile } from "./internal/paths.js";
 
 /**
  * Whether file links open in an editor.
@@ -34,6 +35,18 @@ export interface CliLinksShape {
 	 * A `{ url }` target is its URL, whatever the mode. A `{ file }` target is `vscode://file/<path>:<line>:<col>` or
 	 * `file://<path>`, with the path URL-encoded; `off` gives it none, and so does a relative path when the layer
 	 * has no working directory to resolve it against. A column needs a line.
+	 *
+	 * A `{ file, base }` target is `file` under `base`, joined as {@link CliPath.resolve} joins them, so a report links
+	 * the paths it shows relative to a directory without building the absolute path itself. A `file` that is not at
+	 * or under `base` (an absolute path elsewhere, a `..` that climbs out) has no URL; a relative `base` is resolved
+	 * against the working directory like any relative file.
+	 *
+	 * That confinement is done here, by the kit's own `target`, and nowhere else: the renderers and
+	 * {@link CliLinks.linker} hand a target over exactly as the document holds it, `file` and `base` neither joined nor
+	 * checked. A hand-written shape (a custom `target` passed as `links` to `Render.contextOf`) therefore receives
+	 * `{ file, base }` raw, and a mapper that writes `file` into a URL as it stands links outside `base` whenever
+	 * `file` is absolute or climbs out. Take the file from {@link CliLinks.fileOf} first, and write no link when it
+	 * is `None`.
 	 */
 	readonly target: (target: LinkTarget) => Option.Option<string>;
 }
@@ -74,7 +87,7 @@ const MODES: ReadonlyArray<EditorLinks> = ["auto", "vscode", "file", "off"];
 const parseSetting = (raw: string): EditorLinks | undefined => MODES.find((mode) => mode === raw.trim().toLowerCase());
 
 /** A URL with its control characters and line breaks removed: none is legal in one, and each could end an OSC 8 early. */
-const cleanUrl = (url: string): string => sanitize(url).replace(/[\r\n]/g, "");
+const cleanUrl = (url: string): string => sanitize(url.replace(/[\r\n]/g, ""));
 
 const makeTarget =
 	(mode: "vscode" | "file" | "off", absolute: (file: string) => string | undefined) =>
@@ -84,7 +97,9 @@ const makeTarget =
 			return url === "" || !isAllowedLinkUrl(url) ? Option.none() : Option.some(url);
 		}
 		if (mode === "off") return Option.none();
-		const resolved = absolute(target.file);
+		// A file with a `base` is resolved under it first, and has no link when it is not at or under it.
+		const file = linkedFile(target);
+		const resolved = file === undefined ? undefined : absolute(file);
 		if (resolved === undefined) return Option.none();
 		const path = fileUrlPath(resolved);
 		if (path === undefined) return Option.none();
@@ -222,6 +237,41 @@ export class CliLinks extends Context.Service<CliLinks, CliLinksShape>()("@effec
 			mode,
 			target: makeTarget(mode, (file) => (file.startsWith("/") || DRIVE.test(file) ? file : undefined)),
 		});
+
+	/**
+	 * The file a `{ file, base }` target names, confined to its base: `file` as it is when the target has no `base`,
+	 * `file` resolved under `base` (as {@link CliPath.resolve} joins them) when it is at or under it, and `None` when
+	 * it is not, because it is absolute elsewhere or climbs out with `..`, or when `base` is a UNC path.
+	 *
+	 * @remarks
+	 * The check every {@link CliLinks} layer's `target` makes before it writes a file URL, for a custom `target` to
+	 * make too. Pure string arithmetic: it reads no filesystem and no working directory, follows no symbolic link, and
+	 * a relative `base` gives a relative result, still to be resolved against a working directory.
+	 *
+	 * @example
+	 * ```ts
+	 * import type { CliLinksShape } from "@effected/cli-kit"
+	 * import { CliLinks } from "@effected/cli-kit"
+	 * import { Option } from "effect"
+	 *
+	 * const links: CliLinksShape = {
+	 * 	mode: "file",
+	 * 	target: (target) =>
+	 * 		"url" in target
+	 * 			? Option.none()
+	 * 			: Option.map(CliLinks.fileOf(target), (file) => `https://docs.example/view?path=${encodeURIComponent(file)}`),
+	 * }
+	 * ```
+	 *
+	 * @param target - the file, and the directory it must stay under
+	 */
+	static readonly fileOf = (target: {
+		readonly file: string;
+		readonly base?: string | undefined;
+	}): Option.Option<string> =>
+		Option.fromUndefinedOr(
+			linkedFile(target.base === undefined ? { file: target.file } : { file: target.file, base: target.base }),
+		);
 
 	/**
 	 * The function that writes a link: a target and a label in, the label out, wrapped in OSC 8 when it should be.

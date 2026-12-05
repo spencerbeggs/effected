@@ -6,6 +6,7 @@
  *
  * @packageDocumentation
  */
+export { type McpResourceEntry, McpResourceSet, type McpResourceSetChange } from "./McpResourceSet.js";
 export {
 	type McpLaunchOptions,
 	McpStdio,

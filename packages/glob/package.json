@@ -28,7 +28,8 @@
 	"scripts": {
 		"build": "effected package build",
 		"differential": "node __test__/differential/run.ts",
-		"types:check": "effect-tsgo tsc --noEmit"
+		"types:check": "effect-tsgo tsc --noEmit",
+		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",

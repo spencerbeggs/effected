@@ -4,6 +4,7 @@ import { BuildReport, TargetGroupReport, flattenIssues, serializeIssues } from "
 import { JournalWatcher } from "@effected/jsonl";
 import type { MemoryFileSystemHandle, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
+import { MetricSnapshot } from "@effected/testing";
 import { Effect, Fiber, Layer, Metric, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import type { BuildRunDeps } from "../../src/build/BuildRun.js";
@@ -17,13 +18,7 @@ import { BuildRun } from "../../src/build/BuildRun.js";
  * from it would carry every earlier test's updates. The bundler runs through the same fake seams `BuildRun.test.ts`
  * uses, so no build tool starts.
  */
-const isolated = <A, E, R>(self: Effect.Effect<A, E, R>) =>
-	Effect.provideService(self, Metric.MetricRegistry, new Map());
-
-const series = (id: string) =>
-	Effect.map(Metric.snapshot, (all) =>
-		all.filter((entry) => entry.id === id).map((entry) => ({ attributes: entry.attributes, state: entry.state })),
-	);
+const { isolated, series } = MetricSnapshot;
 
 const durations = (id: string) =>
 	Effect.map(Metric.snapshot, (all) =>

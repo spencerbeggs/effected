@@ -55,7 +55,12 @@ export type { YamlPath, YamlSegment } from "./YamlEdit.js";
 export { YamlEdit, YamlRange } from "./YamlEdit.js";
 export type { YamlRangeLike } from "./YamlFormat.js";
 export { YamlFormat, YamlFormattingOptions, YamlModificationError } from "./YamlFormat.js";
-export type { YamlLintInference } from "./YamlLint.js";
+export type {
+	YamlLintFixReport,
+	YamlLintInference,
+	YamlLintWithheldFix,
+	YamlLintWithheldReason,
+} from "./YamlLint.js";
 export {
 	StyleConflict,
 	StyleEvidence,

@@ -24,13 +24,13 @@ sources:
     resource: ../../packages/plugin/public/tsconfig/effect.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T04:40:51Z
+  at: 2026-12-05T23:09:08Z
 verified:
   - by: human:spencer
     at: 2026-12-03T04:40:51Z
 x-okfit-integrity:
   generated:
-    body: fa3a42b6e1c8d338
+    body: 6b276edd02b0aa14
   verified:
     by: human:spencer
     at: 2026-12-03T04:40:51Z
@@ -49,7 +49,7 @@ One finding weighed against using `effect-tsgo tsc` as the typecheck: when the i
 
 ## Decision
 
-1. **Every package's `types:check` is `effect-tsgo tsc --noEmit`,** and the build's typecheck gate is that task. One run is the typecheck and the Effect check.
+1. **Every package's `types:check` is `effect-tsgo tsc --noEmit`,** and the build's typecheck gate is the same compiler under the same rule profile over the package's program without `__test__` (`types:check:src`, [one build target](one-build-target-from-source-links.md#two-typechecks-and-the-build-waits-on-the-source-one)). One run is the typecheck and the Effect check.
 2. **The rules are a preset of their own,** `@effected/plugin/tsconfig/effect.json`, which every package's `tsconfig.json` extends after `ecma.json`.[^profile] It is not folded into `ecma.json`, because `plugins` replaces on `extends`. It turns `unstableApiUsage` and `experimentalApiUsage` off, since the kit is built on modules those rules flag; hides suggestions from `tsc`; lets a warning pass and an error fail; and in tests turns off the rules that restate a type error. Its override patterns are rooted (`/**/__test__/**`): an override resolves from the directory of the file that declares it, so a relative pattern in a preset matches no consumer file.
 3. **`@effected/plugin` peers `@effect/tsgo`, and `pnpm-plugin-effected` hoists it** beside `typescript`, so `effect-tsgo` is at a consumer's workspace root.[^plugin-manifest][^catalog-plugin] No kit package lists it; the workspace root does.
 4. **The pair moves together.** `__test__/effect-tsgo-compiler.test.ts` fails when `effect-tsgo tsc -v` does not name the installed `typescript`.[^compiler-test] A TypeScript advance therefore waits for an `@effect/tsgo` release that ships it. That is accepted: the alternative is a gate that changes compiler without a word.
