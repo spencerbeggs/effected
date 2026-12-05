@@ -1,5 +1,14 @@
 # @effected/pnpm
 
+## 0.4.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.37.1 | 0.37.2 |
+| @effected/yaml | dependency | updated | 0.33.0 | 0.34.0 |
+
 ## 0.4.1
 
 ### Dependencies

@@ -1,5 +1,31 @@
 # @effected/plugin
 
+## 0.9.0
+
+### Features
+
+#### `@effected/plugin/testing`
+
+- A new entry exports `SpanCapture` and `MetricSnapshot`, test helpers that capture spans and read the metric registry. They run on the consumer's own `effect`, since a capturing tracer and a metric registry see only the copy that created them.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli | dependency | updated | 0.37.1 | 0.38.0 |
+| @effected/mcp | dependency | updated | 0.21.4 | 0.21.5 |
+| @effected/schemastore | dependency | updated | 0.37.1 | 0.37.2 |
+
+### Maintenance
+
+- `effect` moves from `dependencies` to `devDependencies`; it stays an optional peer [#1591][#1591]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1591]: https://github.com/spencerbeggs/effected/pull/1591
+
 ## 0.8.4
 
 ### Dependencies

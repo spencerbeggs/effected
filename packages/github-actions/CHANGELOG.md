@@ -1,5 +1,27 @@
 # @effected/github-actions
 
+## 0.40.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.42.0 | 0.43.0 |
+| @effected/markdown | dependency | updated | 0.37.0 | 0.38.0 |
+| @effected/npm | dependency | updated | 0.37.1 | 0.37.2 |
+| @effected/templates | dependency | updated | 0.23.1 | 0.23.2 |
+| @effected/yaml | dependency | updated | 0.33.0 | 0.34.0 |
+
+### Maintenance
+
+- The subprocess metric's `exit_class` tag gains `spawn_failed`, counted once for a spawn that produced no process [#1591][#1591]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1591]: https://github.com/spencerbeggs/effected/pull/1591
+
 ## 0.40.1
 
 ### Dependencies

@@ -1,5 +1,31 @@
 # @effected/engine
 
+## 0.25.0
+
+### Features
+
+- `./build` re-exports `AppendError` and `./schema` re-exports `CanonicalJsonError`, `InstanceValidatorError`, `SchemaConversionError`, `SchemaFileReadError`, `SchemaFileWriteError`, `SchemaValidatorError` and `UndeclaredAnnotationKeyError`, the errors `BuildRun.run`, `SchemaRun.run` and `SchemaValidate.run` fail with, so a front end names them through the engine
+
+### Bug Fixes
+
+- An action build with `check` reads the build journal read-only, so a drift check no longer creates `.cache/effected/build.jsonl` [#1591][#1591]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.10.1 | 0.11.0 |
+| @effected/files | dependency | updated | 0.11.0 | 0.12.0 |
+| @effected/kit | dependency | updated | 0.19.0 | 0.20.0 |
+| @effected/schemastore | dependency | updated | 0.37.1 | 0.37.2 |
+| @effected/workspaces | dependency | updated | 0.51.1 | 0.51.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1591]: https://github.com/spencerbeggs/effected/pull/1591
+
 ## 0.24.1
 
 ### Dependencies
