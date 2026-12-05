@@ -250,10 +250,16 @@ export interface MemoryFileSystemSyncFileSystem {
 	readonly lstat: (path: string) => MemoryFileSystemPortStats;
 	/**
 	 * `realpathSync`: the canonical path of `path`, every link in it resolved.
-	 * Like `realpathSync`, `.` and `..` are folded lexically first, so
-	 * `file.txt/..` is the directory holding `file.txt` even though `stat` of
-	 * the same path fails `ENOTDIR`. Throws `ENOENT`/`ENOTDIR`/`ELOOP` from the
-	 * step that failed, as the JS `realpathSync` does: `syscall: "lstat"` for a
+	 * Like `realpathSync`, the path is walked a component at a time: `.` is
+	 * skipped and `..` takes the parent of what is resolved so far, so
+	 * `link/..` is the parent of the link's target and `missing/..` throws
+	 * `ENOENT`, while `file.txt/..` is the directory holding `file.txt` (the
+	 * file exists, and `..` makes no syscall) even though `stat` of the same
+	 * path fails `ENOTDIR`. A relative link target is appended unfolded, so its
+	 * `..` applies after any link before it resolved. Under
+	 * `pathStyle: "win32"` the path and each link target are folded lexically
+	 * first instead, as node's win32 `realpathSync` does. Throws
+	 * `ENOENT`/`ENOTDIR`/`ELOOP` from the step that failed, as the JS `realpathSync` does: `syscall: "lstat"` for a
 	 * component that is missing or under a non-directory, `syscall: "stat"` for
 	 * a symbolic link that does not resolve, and `path` the prefix being
 	 * examined — links before it already resolved, so not always the caller's.
@@ -554,7 +560,9 @@ export interface MemoryFileSystemPortOptions<Faults> {
 	 * replaces the prefix, in which case the target's own spelling wins. A
 	 * drive-less answer stays drive-less (`\out`): the port models no current
 	 * drive. Every other answer (names, dirents, stats, contents) carries no
-	 * path.
+	 * path. That `realPath` folds `.` and `..` lexically, in the path and in
+	 * each link target, as node's win32 `realpath` does, so `C:\repo\link\..`
+	 * is `C:\repo` wherever `link` points.
 	 *
 	 * Edges, by construction of the spelling adapter: a drive-relative path
 	 * such as `C:foo` has no root to map and stays the relative volume path
@@ -1926,7 +1934,7 @@ export class MemoryFileSystem {
 		options?: MemoryFileSystemPortOptions<MemoryFileSystemSyncFaults>,
 	): MemoryFileSystemSyncFileSystem =>
 		withFaults(
-			withPathStyle(makeSyncFileSystem(volume), options?.pathStyle),
+			withPathStyle(makeSyncFileSystem(volume, options?.pathStyle === "win32"), options?.pathStyle),
 			options?.faults as
 				| Partial<Record<keyof MemoryFileSystemSyncFileSystem, (...args: ReadonlyArray<unknown>) => unknown>>
 				| undefined,

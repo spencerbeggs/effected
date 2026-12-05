@@ -103,31 +103,50 @@ export type RealPath =
 	| { readonly path: string }
 	| { readonly code: "ENOENT" | "ENOTDIR" | "ELOOP"; readonly syscall: "lstat" | "stat"; readonly path: string };
 
+const components = (path: string): Array<string> => path.split("/").filter((part) => part !== "" && part !== ".");
+
 /**
  * node's JS `fs.realpath` / `fs.realpathSync` walk (errno fidelity, #1328 and
  * #1339) — the one the platform adapter and the ports mirror, never
- * `.native`. It folds the path lexically, then walks it a component at a
- * time: an `lstat` of the prefix built so far (links before it already
- * resolved), and for a link a PHYSICAL `stat` of that same prefix before
- * `readlink`, the target joined LEXICALLY with the rest (`path.resolve`) and
- * the walk restarted from the root. So `a -> sub/../b` answers the `b` beside
- * `a` even when `sub` is a link elsewhere, and needs the physical target to
- * exist too. A failure is the `lstat` or `stat` it happened in, naming that
+ * `.native`. Probed against node 26.14.0's `lib/fs.js` and host-run on macOS.
+ *
+ * On POSIX (the default) the path is walked a component at a time as given:
+ * `.` and empty components are skipped, `..` takes the parent of the prefix
+ * resolved so far (link-free, so this is the physical parent) with no
+ * syscall, and every other component is `lstat`ed at that prefix. A link gets
+ * a PHYSICAL `stat` of the same prefix, then its target replaces the prefix
+ * (an absolute target) or is appended to the directory holding the link,
+ * unfolded, and the walk restarts from the root over the target and the rest
+ * of the path. So `missing/..` is `ENOENT`, `file/x/..` is `ENOTDIR`,
+ * `file/..` succeeds (`file` itself exists), `link/..` is the parent of the
+ * link's TARGET, and `a -> sub/../b` with `sub` a link answers the `b` beside
+ * `sub`'s target.
+ *
+ * With `lexical: true` the path and every link target joined with the rest of
+ * the path are folded lexically first (`path.resolve`), as node's win32 walk
+ * does: `file/x/..` is the directory holding `file`, and `link/..` the one
+ * holding `link`.
+ *
+ * Either way a failure is the `lstat` or `stat` it happened in, naming that
  * prefix — the path is not the caller's when a link or a deeper component
- * failed. Host-probed identical on macOS and Linux.
+ * failed.
  *
  * @internal
  */
-export const realPathOf = (tree: LiteralTree, path: string): RealPath => {
-	let remaining = lexicallyNormalized(path)
-		.split("/")
-		.filter((part) => part !== "");
+export const realPathOf = (tree: LiteralTree, path: string, lexical = false): RealPath => {
+	const split = (at: string) => components(lexical ? lexicallyNormalized(at) : at);
+	let parts = split(path);
+	let index = 0;
 	let resolved = "";
 	const hard = new Set<string>();
 	let restarts = 0;
-	while (remaining.length > 0) {
-		const base = `${resolved}/${remaining[0]}`;
-		remaining = remaining.slice(1);
+	while (index < parts.length) {
+		const part = parts[index++];
+		if (part === "..") {
+			resolved = resolved.slice(0, Math.max(0, resolved.lastIndexOf("/")));
+			continue;
+		}
+		const base = `${resolved}/${part}`;
 		if (hard.has(base)) {
 			resolved = base;
 			continue;
@@ -151,9 +170,8 @@ export const realPathOf = (tree: LiteralTree, path: string): RealPath => {
 		}
 		const target = tree.readLink(base) ?? "";
 		const joined = target.startsWith("/") ? target : `${resolved}/${target}`;
-		remaining = lexicallyNormalized(`${joined}/${remaining.join("/")}`)
-			.split("/")
-			.filter((part) => part !== "");
+		parts = split(`${joined}/${parts.slice(index).join("/")}`);
+		index = 0;
 		resolved = "";
 	}
 	return { path: resolved === "" ? "/" : resolved };

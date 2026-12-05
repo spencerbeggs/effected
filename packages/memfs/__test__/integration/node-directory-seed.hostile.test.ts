@@ -1,3 +1,4 @@
+// @module-tag hostile
 // How NodeDirectorySeed.read's mountAt trim grows with a long run of slashes. `node-directory-seed.int.test.ts`
 // holds what it answers.
 //

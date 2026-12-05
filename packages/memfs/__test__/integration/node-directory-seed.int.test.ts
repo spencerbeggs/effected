@@ -1,3 +1,4 @@
+// @module-tag int
 // NodeDirectorySeed.read against real fixture trees under os.tmpdir(): what is
 // copied (bytes exactly, empty directories, in-fixture links as links, special
 // files as stat-only entries), and what is refused (links leaving the fixture,

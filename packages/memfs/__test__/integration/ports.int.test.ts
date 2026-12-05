@@ -1,3 +1,4 @@
+// @module-tag int
 // Differential oracle for the sync port: the same tree on a real tmpdir and in
 // memfs, compared call for call. node is the reference; if they disagree the
 // port is wrong, never the expectation.
@@ -35,6 +36,8 @@ beforeAll(() => {
 	symlinkSync(join(host, "nc-b", "x"), join(host, "nc-a"));
 	symlinkSync(join(host, "nc-a"), join(host, "nc-b"));
 	symlinkSync(join(host, "file.txt"), join(host, "to-file"));
+	mkdirSync(join(host, "dir", "sub"));
+	symlinkSync("dir/sub", join(host, "to-sub"));
 });
 afterAll(() => rmSync(host, { recursive: true, force: true }));
 
@@ -116,6 +119,8 @@ const seed = {
 	"/r/nc-a": MemoryFileSystem.symlink("/r/nc-b/x"),
 	"/r/nc-b": MemoryFileSystem.symlink("/r/nc-a"),
 	"/r/to-file": MemoryFileSystem.symlink("/r/file.txt"),
+	"/r/dir/sub": MemoryFileSystem.directory(),
+	"/r/to-sub": MemoryFileSystem.symlink("dir/sub"),
 };
 
 describe("sync port parity with node:fs", () => {
@@ -172,9 +177,9 @@ describe("sync port parity with node:fs", () => {
 			const { volume } = yield* MemoryFileSystem.makeHandle(seed);
 			const sync = MemoryFileSystem.syncFileSystem(volume);
 			// The JS `realpathSync` is the reference: it is what the kit's own Node
-			// binding (`@effected/walker/node-sync`) wires, and it folds `.`/`..`
-			// lexically before resolving. (`.native` is the kernel's and does not:
-			// on macOS `file.txt/x/..` is ENOTDIR there.) It fails in the `lstat` or
+			// binding (`@effected/walker/node-sync`) wires. It walks `.`/`..` over
+			// the prefix resolved so far, so `file.txt/x/..` fails on `file.txt/x`
+			// and `to-dir/..` is the parent of the link's target. It fails in the `lstat` or
 			// `stat` of the prefix it was examining (#1328), so the syscall and the
 			// path are compared too — with the host's REAL prefix (macOS's tmpdir is
 			// itself behind a link) mapped onto "/r".
@@ -195,7 +200,19 @@ describe("sync port parity with node:fs", () => {
 			// Deeper failures, where the failing prefix is not the caller's path:
 			// past a missing or dangling component, and after a link resolved.
 			const deeper = ["nope/x", "dangling/x", "loop-a/x", "bad-link/x", "to-file/x", "to-dir/nope", "to-dir/nope/y"];
-			for (const c of [...cases, ...deeper]) {
+			// `..` past a missing component, a dangling link and a link: after
+			// `to-sub` (-> dir/sub) it ascends from the TARGET, so `to-sub/..` is
+			// `dir`, never the `/r` holding the link (#1284).
+			const dots = [
+				"nope/..",
+				"dangling/..",
+				"to-dir/..",
+				"to-dir/inner.txt/..",
+				"to-sub/..",
+				"to-sub/../inner.txt",
+				"to-sub/../../file.txt",
+			];
+			for (const c of [...cases, ...deeper, ...dots]) {
 				assert.deepStrictEqual(
 					answer(() => sync.realPath(`/r/${c}`)),
 					answer(() => realpathSync(hostPath(c))),

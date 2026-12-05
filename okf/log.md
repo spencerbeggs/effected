@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-05
+
+* Updated @effected/memfs
+
 ## 2026-12-04
 
 * Updated Observability standards

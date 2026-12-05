@@ -90,10 +90,13 @@ const entries = await walker.readDirectory("/ws/repo/src"); // hand `walker` to 
 ```
 
 The sync port answers `realPath` (as the JS `realpathSync` does: every link
-resolved, its target joined lexically, so `a -> sub/../b` is the `b` beside `a`
-even when `sub` is a link; a failure is `ENOENT`/`ENOTDIR`/`ELOOP` from the
-`lstat` or `stat` it failed in, naming that prefix rather than your path), so code that
-canonicalizes through an injected sync port runs on the volume unchanged.
+resolved, and `..` applied to the path resolved so far, so `link/..` is the
+parent of the link's target, `missing/..` throws `ENOENT`, and `a -> sub/../b`
+with `sub` a link lands beside `sub`'s target; a failure is
+`ENOENT`/`ENOTDIR`/`ELOOP` from the `lstat` or `stat` it failed in, naming that
+prefix rather than your path), so code that canonicalizes through an injected
+sync port runs on the volume unchanged. Under `pathStyle: "win32"` it folds `.`
+and `..` lexically first, as node's win32 `realpathSync` does.
 
 Port members are standalone functions, not methods: pass `handle.sync.readFile`
 as a callback without binding. The promises `readFile` has node's overloads —

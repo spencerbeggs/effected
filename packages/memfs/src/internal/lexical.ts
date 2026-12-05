@@ -1,14 +1,13 @@
-// KIT EXTENSION (errno fidelity, #1284). node's JS `fs.realpath` and
-// `fs.realpathSync` — what the platform adapter and the kit's Node bindings
-// call — fold the path lexically (`path.resolve`) before resolving a single
-// link, so `file/..` is the directory holding `file`, `link/..` the directory
-// holding `link`, and a missing parent of a `..` is never visited. The
-// kernel's `realpathSync.native` does NOT: it resolves `..` physically
-// (`link/..` is the link target's parent, `missing/..` is ENOENT), and is not
-// the reference here.
-// Every other path-taking operation walks the path as given, where a `.` or
-// `..` after a non-directory is ENOTDIR. The engine's `realPath` and the
-// ports' `realPath` share this one fold so the two cannot disagree.
+// KIT EXTENSION (errno fidelity, #1284). node's win32 `fs.realpath` and
+// `fs.realpathSync` fold the path lexically (`path.resolve`) before resolving a
+// single link, and fold every link target joined with the rest of the path the
+// same way, so there `file/..` is the directory holding `file`, `link/..` the
+// directory holding `link`, and a missing parent of a `..` is never visited.
+// The POSIX walk does not (node 26.14.0's `lib/fs.js` is the reference): it
+// keeps `.` and `..` and applies `..` to the prefix resolved so far, as
+// realpath(3) does. This fold is the win32 port's alone (./resolve.js,
+// `realPathOf` with `lexical`); every other path-taking operation walks the
+// path as given.
 
 /**
  * `path` with `.`, `..` and repeated or trailing separators folded lexically,

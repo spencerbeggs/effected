@@ -1184,12 +1184,14 @@ const readLink = (volume: Volume) =>
 		);
 	});
 
-// KIT EXTENSION (errno fidelity, #1284, #1339): node's `fs.realpath`, which the
-// platform adapter wraps, folds the path lexically first (./lexical.js), and
-// folds every link TARGET lexically too, after a physical `stat` of the link:
-// the ports' walk (./resolve.js), run here over this state, so the engine and
-// the ports cannot disagree. A path the walk cannot take (empty, or holding a
-// NUL byte) fails in `resolve` as every other method's does.
+// KIT EXTENSION (errno fidelity, #1284, #1339): node's POSIX `fs.realpath`,
+// which the platform adapter wraps: a component-at-a-time walk that applies
+// `..` to the prefix resolved so far, `lstat`s each other component, and
+// restarts over a link's target after a physical `stat` of the link (node
+// 26.14.0's `lib/fs.js`). It is the ports' walk (./resolve.js), run here over
+// this state, so the engine and the ports cannot disagree. A path the walk
+// cannot take (empty, or holding a NUL byte) fails in `resolve` as every other
+// method's does.
 const realPath = (volume: Volume) =>
 	Effect.fnUntraced(function* (path: string) {
 		return yield* volume.withState((state) => {

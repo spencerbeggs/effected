@@ -955,41 +955,67 @@ const cases: ReadonlyArray<Case> = [
 		expect: fail("NotFound", "makeDirectory", "ENOENT"),
 	},
 
-	// realPath is the exception, because node's `fs.realpath` normalizes the
-	// path lexically (`path.resolve`) before it resolves a single link: there,
-	// `file/..` is the directory holding `file`, and a missing parent of a `..`
-	// is never visited.
+	// realPath walks the path as node's POSIX `fs.realpath` does (node 26.14.0's
+	// `lib/fs.js`): `.` is skipped and `..` takes the parent of the prefix
+	// resolved so far with no syscall, so `file/..` succeeds (`file` itself is
+	// only `lstat`ed) while a missing component, or one under a file, fails
+	// before its `..` is reached.
 	...(
 		[
 			[["file", ".."], []],
 			[["file", ".", ".."], []],
-			[["missing", ".."], []],
 			[["file", "."], ["file"]],
-			[["file", "x", ".."], ["file"]],
+			[["dir", "..", "file"], ["file"]],
 		] as const
 	).map(
-		([segments, normalized]): Case => ({
-			name: `realPath ${segments.join("/")} normalizes lexically, as fs.realpath does`,
+		([segments, want]): Case => ({
+			name: `realPath ${segments.join("/")} walks . and .. over the resolved prefix`,
 			run: (fs, p) => fs.realPath(p(...segments)),
 			expect: "success",
-			check: (value, fs, p) => Effect.map(fs.realPath(p(...normalized)), (want) => assert.strictEqual(value, want)),
+			check: (value, fs, p) => Effect.map(fs.realPath(p(...want)), (real) => assert.strictEqual(value, real)),
 		}),
 	),
+	{
+		name: "realPath missing/.. fails on the missing component",
+		run: (fs, p) => fs.realPath(p("missing", "..")),
+		expect: fail("NotFound", "realPath", "ENOENT"),
+	},
+	{
+		name: "realPath dir/../missing/.. fails on the missing component",
+		run: (fs, p) => fs.realPath(p("dir", "..", "missing", "..")),
+		expect: fail("NotFound", "realPath", "ENOENT"),
+	},
+	{
+		name: "realPath file/x/.. fails on the component under a file",
+		run: (fs, p) => fs.realPath(p("file", "x", "..")),
+		expect: fail("BadResource", "realPath", "ENOTDIR"),
+	},
+	// `..` after a link applies to the link's TARGET: the walk restarts over it.
+	{
+		name: "realPath link/.. is the parent of the link's target",
+		run: (fs, p) =>
+			Effect.gen(function* () {
+				yield* fs.makeDirectory(p("deep", "inner"), { recursive: true });
+				yield* fs.symlink("deep/inner", p("sub"));
+				return yield* fs.realPath(p("sub", ".."));
+			}),
+		expect: "success",
+		check: (value, fs, p) => Effect.map(fs.realPath(p("deep")), (real) => assert.strictEqual(value, real)),
+	},
 
-	// A link TARGET is folded lexically too (#1339): fs.realpath joins
-	// `sub/../b` onto the link's directory with `path.resolve`, so `..` undoes
-	// `sub` even though `sub` is itself a link to `deep/inner` — the kernel,
-	// which `readFile` uses, lands on `deep/b`. Before the join it `stat`s the
-	// link, which IS physical: the result needs both to exist.
+	// A relative link TARGET is appended unfolded (#1339): `a -> sub/../b`
+	// walks `sub`, a link to `deep/inner`, and its `..` then leaves `inner`,
+	// landing on `deep/b` — never the `b` beside `a`. The physical `stat` of
+	// `a` before the restart needs the same `deep/b`.
 	...(
 		[
 			["both b files", ["b", "deep/b"], "success"],
-			["only the physical deep/b", ["deep/b"], fail("NotFound", "realPath", "ENOENT")],
+			["only the physical deep/b", ["deep/b"], "success"],
 			["only the lexical b", ["b"], fail("NotFound", "realPath", "ENOENT")],
 		] as const
 	).map(
 		([label, files, outcome]): Case => ({
-			name: `realPath a -> sub/../b, sub a link, with ${label}, folds the target lexically`,
+			name: `realPath a -> sub/../b, sub a link, with ${label}, walks the target physically`,
 			run: (fs, p) =>
 				Effect.gen(function* () {
 					yield* fs.makeDirectory(p("deep", "inner"), { recursive: true });
@@ -999,7 +1025,7 @@ const cases: ReadonlyArray<Case> = [
 					return yield* fs.realPath(p("a"));
 				}),
 			expect: outcome,
-			check: (value, fs, p) => Effect.map(fs.realPath(p("b")), (want) => assert.strictEqual(value, want)),
+			check: (value, fs, p) => Effect.map(fs.realPath(p("deep", "b")), (want) => assert.strictEqual(value, want)),
 		}),
 	),
 

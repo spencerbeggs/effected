@@ -1,3 +1,4 @@
+// @module-tag int
 // The differential oracle: the identical vendored contract suite, run against
 // the REAL filesystem through @effect/platform-node (a devDependency — the
 // `@effected/workspaces` self.int.test.ts precedent). Everything the suite
