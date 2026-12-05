@@ -1,5 +1,23 @@
 # @effected/ai-plugins
 
+## 0.57.1
+
+### Documentation
+
+- The `effect-testing` skill gains four notes, among them that `McpServer` replaces a resource by URI so `resources/list` cannot prove a single registration, and that the argument to `Semaphore.withPermits` is built before the permit is taken
+
+- The package references for `git`, `files`, `kit`, `mcp-kit`, `walker` and `commands` describe the new APIs
+
+- The `upgrade` skill's ledger gains entries 0032 to 0043 for the breaking and behaviour changes in `git`, `mcp-kit`, `github` and `walker`, and for the new surfaces in `git`, `files`, `kit` and `commands` worth adopting, `Git.checkoutExpecting` among them
+
+- Closes #1568. Part of #1561 and #1578. [#1579][#1579]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1579]: https://github.com/spencerbeggs/effected/pull/1579
+
 ## 0.57.0
 
 ### Features

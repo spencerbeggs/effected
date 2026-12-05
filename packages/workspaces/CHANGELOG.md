@@ -1,5 +1,18 @@
 # @effected/workspaces
 
+## 0.51.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/git | dependency | updated | 0.41.0 | 0.42.0 |
+| @effected/npm | dependency | updated | 0.37.0 | 0.37.1 |
+| @effected/package-json | dependency | updated | 0.35.0 | 0.35.1 |
+| @effected/pnpm | dependency | updated | 0.4.0 | 0.4.1 |
+| @effected/walker | dependency | updated | 0.35.0 | 0.36.0 |
+
 ## 0.51.0
 
 ### Breaking Changes

@@ -1,5 +1,21 @@
 # @effected/engine
 
+## 0.19.0
+
+### Features
+
+#### `UntrustedText`
+
+- A new `UntrustedText` module renders text from outside the process into one safe line. `UntrustedText.line` bounds and cleans a value for display, `UntrustedText.verbatim` keeps it exact, and character-class predicates classify the characters it removes.
+
+- Closes #1566, with the `@effected/mcp-kit` change. [#1579][#1579]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1579]: https://github.com/spencerbeggs/effected/pull/1579
+
 ## 0.18.0
 
 ### Breaking Changes

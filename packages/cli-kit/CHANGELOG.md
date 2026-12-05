@@ -1,5 +1,32 @@
 # @effected/cli
 
+## 0.38.0
+
+### Breaking Changes
+
+- Requires `@effected/walker` 0.36.0 (`peerDependencies`: `^0.36.0`), a breaking release from 0.35.0. A consumer still on 0.35.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/walker` to 0.36.0 in the same install as this release. [#1579][#1579]
+
+### Documentation
+
+- The `Fmt.sanitize` TSDoc points at `UntrustedText` from `@effected/kit`; behaviour is unchanged [#1579][#1579]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/env | dependency | updated | 0.15.0 | 0.15.0 |
+| @effected/kit | dependency | updated | 0.18.0 | 0.19.0 |
+| @effected/walker | dependency | updated | 0.35.0 | 0.36.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1579]: https://github.com/spencerbeggs/effected/pull/1579
+
 ## 0.37.0
 
 ### Features
