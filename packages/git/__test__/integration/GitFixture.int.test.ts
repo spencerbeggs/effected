@@ -470,3 +470,73 @@ describe("GitFixture.git env (real git)", () => {
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });
+
+describe("LocalRemote.advance and GitFixture.gitBytes (real git)", () => {
+	it.effect("advance commits on top of a branch another clone pushed, where push is refused", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "README.md": "hello\n" });
+			// The code under test's side: a clone that pushes its own branch, and a commit to main.
+			const clone = path.join(dir, "clone");
+			yield* GitFixture.git(dir, ["clone", "-q", remote.path, clone]);
+			yield* fs.writeFileString(path.join(clone, "pr.txt"), "pr\n");
+			yield* GitFixture.git(clone, ["add", "pr.txt"]);
+			yield* GitFixture.git(clone, ["commit", "-q", "-m", "pr"]);
+			yield* GitFixture.git(clone, ["push", "-q", "origin", "HEAD:refs/heads/pr", "HEAD:refs/heads/main"]);
+			const pushed = yield* GitFixture.git(clone, ["rev-parse", "HEAD"]);
+			assert.strictEqual(yield* remote.head("pr"), pushed);
+			// Control: the fixture's own copy of main is behind, so a plain push is refused as a non-fast-forward.
+			const refused = yield* Effect.flip(remote.push({ "late.txt": "late\n" }, "late"));
+			assert.strictEqual(refused.code, "git-failed");
+			assert.strictEqual(yield* remote.head(), pushed);
+			// The remote moves under the clone: a commit on the branch it pushed, and one on the base it pushed too.
+			const onBranch = yield* remote.advance("pr", { "review.txt": "a person pushed\n" }, "review");
+			assert.strictEqual(yield* remote.head("pr"), onBranch);
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["rev-parse", `${onBranch}~1`]), pushed);
+			const onBase = yield* remote.advance("main", { "base.txt": "base advanced\n" }, "base", {
+				remove: ["README.md"],
+			});
+			assert.strictEqual(yield* remote.head(), onBase);
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["rev-parse", `${onBase}~1`]), pushed);
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["ls-tree", "--name-only", onBase]), "base.txt\npr.txt");
+			// The clone sees both moves on its next fetch.
+			yield* GitFixture.git(clone, ["fetch", "-q", "origin"]);
+			assert.strictEqual(yield* GitFixture.git(clone, ["rev-parse", "origin/pr"]), onBranch);
+			// After an advance, push works on that branch again: the fixture's copy is at the new tip.
+			const next = yield* remote.push({ "more.txt": "more\n" }, "more", { branch: "pr" });
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["rev-parse", `${next}~1`]), onBranch);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("advance fails git-failed for a branch the remote lacks, and empty-commit when nothing changes", () =>
+		Effect.gen(function* () {
+			const dir = yield* tempDir;
+			const remote = yield* GitFixture.makeRemote(dir, { "README.md": "hello\n" });
+			const missing = yield* Effect.flip(remote.advance("nope", { "a.txt": "a\n" }, "a"));
+			assert.strictEqual(missing.code, "git-failed");
+			const empty = yield* Effect.flip(remote.advance("main", { "README.md": "hello\n" }, "same"));
+			assert.strictEqual(empty.code, "empty-commit");
+			assert.strictEqual(empty.branch, "main");
+			assert.strictEqual(yield* remote.head(), remote.seedHead);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("gitBytes answers stdout byte for byte, where git trims the trailing newlines", () =>
+		Effect.gen(function* () {
+			const dir = yield* tempDir;
+			const content = Uint8Array.from([0x61, 0x0a, 0x0a, 0xff, 0x0a, 0x0a]);
+			const remote = yield* GitFixture.makeRemote(dir, { "blob.bin": content, "text.txt": "t\n\n\n" });
+			assert.deepStrictEqual(yield* GitFixture.gitBytes(remote.path, ["cat-file", "blob", "main:blob.bin"]), content);
+			assert.deepStrictEqual(
+				yield* GitFixture.gitBytes(remote.path, ["cat-file", "blob", "main:text.txt"]),
+				new TextEncoder().encode("t\n\n\n"),
+			);
+			// Control: the text variant drops them.
+			assert.strictEqual(yield* GitFixture.git(remote.path, ["cat-file", "blob", "main:text.txt"]), "t");
+			const failed = yield* Effect.flip(GitFixture.gitBytes(remote.path, ["cat-file", "blob", "main:nope"]));
+			assert.strictEqual(failed.code, "git-failed");
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+});

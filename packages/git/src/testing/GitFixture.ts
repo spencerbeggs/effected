@@ -287,6 +287,25 @@ export interface LocalRemote {
 		message: string,
 		options?: LocalRemotePushOptions,
 	) => Effect.Effect<string, GitFixtureError>;
+	/**
+	 * Adds one commit on top of whatever `branch` holds in the bare repository now, whoever pushed it there, and
+	 * returns the new commit's SHA: the "remote moved under us" step (a person pushed to the pull request's branch,
+	 * the base branch advanced). Writes `files` (and deletes `options.remove`) over that tip and commits with
+	 * `message`.
+	 *
+	 * @remarks
+	 * `push` commits on the fixture's own copy of a branch, so it is refused as a non-fast-forward once anything else
+	 * (the code under test, a second clone) has pushed to that branch, and it starts a branch it has not seen from
+	 * `main`. This reads the branch's tip from the bare repository first, so it works after either. Fails
+	 * `GitFixtureError` with code `"git-failed"` when the remote has no such branch, and `"empty-commit"` when the
+	 * commit would change nothing. It shares `push`'s lane: calls on one remote run one at a time.
+	 */
+	readonly advance: (
+		branch: string,
+		files: Readonly<Record<string, string | Uint8Array>>,
+		message: string,
+		options?: { readonly remove?: ReadonlyArray<string> },
+	) => Effect.Effect<string, GitFixtureError>;
 }
 
 /**
@@ -692,26 +711,30 @@ const spawnEnv = (
 				...withGlobalConfig(FIXTURE_ENV, globalConfig, "GitFixture.git"),
 			};
 
-/** One fixture git run, collected; fails only when git cannot be spawned. */
+/** One fixture git run, collected (with `bytes`, stdout also as bytes); fails only when git cannot be spawned. */
 const spawnGit = (
 	cwd: string,
 	args: ReadonlyArray<string>,
 	env?: Readonly<Record<string, string>>,
 	globalConfig?: string,
+	bytes = false,
 ): Effect.Effect<Collected, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
-	runCollected(ChildProcess.make("git", [...args], { cwd, env: spawnEnv(env, globalConfig), extendEnv: true })).pipe(
-		Effect.mapError((cause) => GitFixtureError.make({ code: "io-failed", cwd, args: [...args], cause })),
-	);
+	runCollected(
+		ChildProcess.make("git", [...args], { cwd, env: spawnEnv(env, globalConfig), extendEnv: true }),
+		bytes,
+	).pipe(Effect.mapError((cause) => GitFixtureError.make({ code: "io-failed", cwd, args: [...args], cause })));
 
-/** One fixture git run that must succeed: its stdout without the trailing newline. */
-const gitOut = (
+/** One fixture git run that must succeed, as `read` reads its collected output. */
+const gitRun = <A>(
 	cwd: string,
 	args: ReadonlyArray<string>,
-	options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
-): Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
-	Effect.flatMap(spawnGit(cwd, args, options?.env, options?.globalConfig), (result) =>
+	options: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string } | undefined,
+	bytes: boolean,
+	read: (result: Collected) => A,
+): Effect.Effect<A, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
+	Effect.flatMap(spawnGit(cwd, args, options?.env, options?.globalConfig, bytes), (result) =>
 		result.exitCode === 0
-			? Effect.succeed(result.stdout.trimEnd())
+			? Effect.succeed(read(result))
 			: Effect.fail(
 					GitFixtureError.make({
 						code: "git-failed",
@@ -722,6 +745,22 @@ const gitOut = (
 					}),
 				),
 	);
+
+/** One fixture git run that must succeed: its stdout without the trailing newline. */
+const gitOut = (
+	cwd: string,
+	args: ReadonlyArray<string>,
+	options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
+): Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
+	gitRun(cwd, args, options, false, (result) => result.stdout.trimEnd());
+
+/** One fixture git run that must succeed: its stdout as the bytes git wrote, nothing trimmed. */
+const gitOutBytes = (
+	cwd: string,
+	args: ReadonlyArray<string>,
+	options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
+): Effect.Effect<Uint8Array, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =>
+	gitRun(cwd, args, options, true, (result) => result.bytes ?? new Uint8Array(0));
 
 /**
  * `relative` joined under `root`, or a defect when it is absolute or climbs out: a fixture path is the test author's
@@ -792,18 +831,15 @@ const makeRemote = Effect.fn("effected.git.GitFixture.makeRemote")(function* (
 		return yield* run(gitOut(bare, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]));
 	});
 
-	const push = Effect.fn("effected.git.LocalRemote.push")(function* (
+	/** Commits `more` (less `remove`) on the seed work tree's checked-out `branch` and pushes it: the new tip. */
+	const commitAndPush = Effect.fnUntraced(function* (
+		branch: string,
 		more: Readonly<Record<string, string | Uint8Array>>,
 		message: string,
-		pushOptions: LocalRemotePushOptions = {},
+		remove: ReadonlyArray<string>,
 	) {
-		const branch = pushOptions.branch ?? "main";
-		const exists = yield* run(spawnGit(seed, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`]));
-		yield* run(
-			gitOut(seed, exists.exitCode === 0 ? ["checkout", "-q", branch] : ["checkout", "-q", "-b", branch, "main"]),
-		);
 		yield* writeFiles(more);
-		for (const relative of pushOptions.remove ?? []) {
+		for (const relative of remove) {
 			const target = yield* inside(path, seed, relative);
 			yield* fs
 				.remove(target, { recursive: true, force: true })
@@ -823,12 +859,41 @@ const makeRemote = Effect.fn("effected.git.GitFixture.makeRemote")(function* (
 		return yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
 	});
 
+	const push = Effect.fn("effected.git.LocalRemote.push")(function* (
+		more: Readonly<Record<string, string | Uint8Array>>,
+		message: string,
+		pushOptions: LocalRemotePushOptions = {},
+	) {
+		const branch = pushOptions.branch ?? "main";
+		const exists = yield* run(spawnGit(seed, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`]));
+		yield* run(
+			gitOut(seed, exists.exitCode === 0 ? ["checkout", "-q", branch] : ["checkout", "-q", "-b", branch, "main"]),
+		);
+		return yield* commitAndPush(branch, more, message, pushOptions.remove ?? []);
+	});
+
+	const advance = Effect.fn("effected.git.LocalRemote.advance")(function* (
+		branch: string,
+		more: Readonly<Record<string, string | Uint8Array>>,
+		message: string,
+		advanceOptions: { readonly remove?: ReadonlyArray<string> } = {},
+	) {
+		// The bare repository's tip, not the seed's copy of the branch: anything may have pushed since. A branch the
+		// remote lacks fails the fetch. The seed work tree is clean between calls, so the forced checkout loses nothing.
+		const tracking = `refs/remotes/origin/${branch}`;
+		yield* run(gitOut(seed, ["fetch", "-q", "origin", `+refs/heads/${branch}:${tracking}`]));
+		yield* run(gitOut(seed, ["checkout", "-q", "-f", "-B", branch, tracking]));
+		return yield* commitAndPush(branch, more, message, advanceOptions.remove ?? []);
+	});
+
 	const remote = {
 		url,
 		path: bare,
 		seedHead,
 		head,
 		push: (more, message, pushOptions) => Semaphore.withPermits(lane, 1)(push(more, message, pushOptions)),
+		advance: (branch, more, message, advanceOptions) =>
+			Semaphore.withPermits(lane, 1)(advance(branch, more, message, advanceOptions)),
 	} satisfies LocalRemote;
 	if (options.network !== true) return remote;
 	// git writes the file, so the subsection is quoted and escaped as git's own parser expects, whatever the path.
@@ -1135,6 +1200,27 @@ export class GitFixture {
 		options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
 	) => Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =
 		Effect.fn("effected.git.GitFixture.git")(gitOut);
+
+	/**
+	 * `GitFixture.git` answering stdout as the bytes git wrote: nothing is trimmed and nothing decoded. For a
+	 * byte-exact comparison (`cat-file blob`, a `diff --binary` patch, a file whose trailing newlines matter), where
+	 * `git`'s trimmed text cannot say what was there. Same environment, options and failure.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitFixture } from "@effected/git/testing";
+	 *
+	 * // The blob exactly as stored, trailing newlines included.
+	 * const blob = GitFixture.gitBytes("/work/repo", ["cat-file", "blob", "HEAD:notes.md"]);
+	 * ```
+	 */
+	static readonly gitBytes: (
+		cwd: string,
+		args: ReadonlyArray<string>,
+		options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
+	) => Effect.Effect<Uint8Array, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
+		"effected.git.GitFixture.gitBytes",
+	)(gitOutBytes);
 
 	/**
 	 * Runs `effect` and records every git process its `Git` members spawn, git's own child processes included, through

@@ -8,17 +8,31 @@
 | `AtomicDirectory` | Class | Atomic whole-directory replacement over core `FileSystem`. | replace a directory atomically, stage in a sibling then rename into place, write a file set without a half-written tree |
 | `AtomicDirectoryError` | Class | `AtomicDirectory.write` could not lay down or promote a directory. | handle an atomic directory write failure, validate clear stage write or promote step failed |
 | `AtomicDirectoryFiles` | TypeAlias | The file set `AtomicDirectory.write` lays down: pairs of a path relative to the directory and the file's content. | |
-| `AtomicFile` | Class | Atomic single-file writes over core `FileSystem` and `Path`. | write a file atomically, temp then rename, keep or replace a symlink, keep permissions, read text keeping a BOM for a round trip, locked read-modify-write update without lost edits |
+| `AtomicFile` | Class | Atomic single-file writes over core `FileSystem` and `Path`. | write a file atomically, temp then rename, keep or replace a symlink, keep permissions, read text keeping a BOM for a round trip, locked read-modify-write update without lost edits, create a file only if absent exclusively, hold a lock file with stale takeover by age or dead pid, read capped bytes of a regular file inside a root |
 | `AtomicFileAbsent` | Interface | The answer of `AtomicFile.checkReadable` under `links: "resolve"` for a target that does not exist and would resolve inside the root. | |
+| `AtomicFileBytes` | Interface | The answer of `AtomicFile.readBytes`: at most `maxBytes` of a regular file, undecoded. | |
+| `AtomicFileBytesError` | Class | `AtomicFile.readBytes` failed: `operation` names the step, `path` the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged. | which bounded read step failed, confine stat open or read, file absent, confined byte read refused |
+| `AtomicFileBytesStep` | TypeAlias | The step of `AtomicFile.readBytes` a failure happened in, as `AtomicFileBytesError` names it. | |
 | `AtomicFileChangedError` | Class | `AtomicFile.(update:1)` found the target's bytes changed between its read and its rename. | another writer changed or created the file while an update transformed it, nothing written, retry the update |
 | `AtomicFileConfineOptions` | Interface | Options for `AtomicFile.checkConfined`: the confinement half of `AtomicFileOptions`. | |
 | `AtomicFileConfinement` | TypeAlias | The answer of `AtomicFile.checkConfined` and `AtomicFile.checkReadable`: the write or read would act on `path`, or it would be refused. `checkReadable` under `links: "resolve"` has a third answer for an absent target, `AtomicFileAbsent`. | |
+| `AtomicFileCreateError` | Class | `AtomicFile.create` failed for a reason other than the target existing: `operation` names the step, `path` the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged. | which exclusive create step failed, missing parent directory, no hard links, confinement refusal |
+| `AtomicFileCreateOptions` | Interface | Options for `AtomicFile.create`. | |
+| `AtomicFileCreateStep` | TypeAlias | The step of `AtomicFile.create` a failure happened in, as `AtomicFileCreateError` names it. | |
+| `AtomicFileExistsError` | Class | `AtomicFile.create` found an entry at the target already: a file, a directory, a symbolic link (dangling or not) or any other kind of entry. | exclusive create lost, file or symlink already there, second creator loses the race |
 | `AtomicFileGoneError` | Class | `AtomicFile.(update:1)` found no file to update. | update target absent without mayCreate, or removed before the rename, a deleted file is never recreated |
+| `AtomicFileLockBusyError` | Class | `AtomicFile.withLock` could not take its lock: another holder has it and it is not stale. | lock file held by another running process, who holds it, pid host and time, not stale |
 | `AtomicFileLockConflictError` | Class | `AtomicFile.(update:1)` found an entry at the lock path that is not a lock file: a directory, a symbolic link, a FIFO or any other kind of entry. | lock path holds a directory, symlink or fifo instead of a lock file, update refused, cannot take the lock |
+| `AtomicFileLockError` | Class | A filesystem call inside `AtomicFile.withLock` failed while taking the lock: `operation` says which step, `cause` is the `PlatformError` it failed with, unchanged. | which lock step failed, confine create inspect or takeover, the platform error behind a lock failure |
+| `AtomicFileLockHolder` | Interface | What a lock file records about its holder, as `AtomicFileLockBusyError` reports it. | |
 | `AtomicFileLockOptions` | Interface | Options for the lock `AtomicFile.(update:1)` holds while it reads, transforms and writes. | |
+| `AtomicFileLockOwner` | Interface | Who a lock belongs to and how to ask whether another holder is still running, for `AtomicFile.withLock`. | |
+| `AtomicFileLockStep` | TypeAlias | The step of `AtomicFile.withLock` a filesystem failure happened in. | |
 | `AtomicFileLockedError` | Class | `AtomicFile.(update:1)` could not take its lock: another writer held it for the whole wait. | update lock held by another writer for the whole wait, lock file left by a dead process, stale lock |
+| `AtomicFileNotRegularError` | Class | `AtomicFile.readBytes` found something other than a regular file at the target: a directory, a FIFO, a socket, a device or, where links are not followed, a symbolic link. | refuse to read a fifo, device, socket or directory, not a regular file, never opened |
 | `AtomicFileOptions` | Interface | Options for `AtomicFile.write`. | replace a symlink atomically, follow or replace a symlinked target, untrusted checkout |
 | `AtomicFileParentsOptions` | Interface | Options for `AtomicFile.makeParents`. | |
+| `AtomicFileReadBytesOptions` | Interface | Options for `AtomicFile.readBytes`. | |
 | `AtomicFileReadError` | Class | `AtomicFile.readText` failed: `operation` names the step, `path` the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged. | which read step failed, file absent, invalid utf-8, confined read refused |
 | `AtomicFileReadOptions` | Interface | Options for `AtomicFile.readText`. | |
 | `AtomicFileReadRefusalReason` | TypeAlias | Why a confined read is refused, as `AtomicFile.checkReadable` reports it: every `AtomicFileRefusalReason`, which the default read rule shares with the write, and one of its own. | |
@@ -32,5 +46,7 @@
 | `AtomicFileUpdateExistingOptions` | Interface | Options for the form of `AtomicFile.(update:1)` that updates an existing file: `mayCreate` unset or `false`, so the transform receives the text as a `string`. | |
 | `AtomicFileUpdateOptions` | Interface | Options for `AtomicFile.(update:1)`. | |
 | `AtomicFileUpdateStep` | TypeAlias | The step of `AtomicFile.(update:1)` a filesystem failure happened in. | |
+| `AtomicFileWithLockError` | TypeAlias | Every failure of `AtomicFile.withLock` apart from the effect's own: the lock is held, the lock path holds something that is not a lock file (`AtomicFileLockConflictError`, its `path` the lock as passed and its `lock` the entry found), or a filesystem call failed. | |
+| `AtomicFileWithLockOptions` | Interface | Options for `AtomicFile.withLock`. | |
 | `AtomicFileWriteError` | Class | `AtomicFile.write` failed: `operation` names the step, `path` the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged. | which atomic write step failed, missing parent directory, permission refused, rename lost, confinement refusal |
 | `AtomicFileWriteStep` | TypeAlias | The step of `AtomicFile.write` a failure happened in, as `AtomicFileWriteError` names it. | |

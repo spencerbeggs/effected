@@ -3324,6 +3324,306 @@ describe("Git — remaining tiers (round 2)", () => {
 				() => ({ stderr, exit }),
 			);
 
+		it.effect("apply reads a check that exits 0 with conflict lines as a conflict, and names the paths git kept", () =>
+			Effect.gen(function* () {
+				// `apply --3way --check` prints no `U` lines and exits 0: the per-file lines are all there is.
+				const stderr =
+					"warning: Cannot merge binary files: b in.dat (ours vs. theirs)\nApplied patch to 'b in.dat' with conflicts.\nApplied patch to 'clean.txt' cleanly.\nApplied patch to 'conf.txt' with conflicts.\n";
+				const seen: Array<ReadonlyArray<string>> = [];
+				const would = yield* Effect.flip(
+					run(
+						Effect.flatMap(Git, (git) => git.apply(cwd, "patch", { threeWay: true, check: true, reverse: true })),
+						(args) => {
+							seen.push(args);
+							return { stderr, exit: 0 };
+						},
+					),
+				);
+				assert.deepStrictEqual(seen, [["apply", "--whitespace=nowarn", "--3way", "--check", "-R"]]);
+				assert.instanceOf(would, ApplyConflictError);
+				if (would instanceof ApplyConflictError) {
+					assert.deepStrictEqual(would.paths, ["b in.dat", "conf.txt"]);
+					assert.deepStrictEqual(would.keptOurs, ["b in.dat"]);
+				}
+				// Control: the same exit with no conflict line is a success.
+				yield* applyWith("Applied patch to 'clean.txt' cleanly.\n", 0);
+				// A real conflict with no binary file names none kept.
+				const plain = yield* Effect.flip(applyWith("Applied patch to 'a.txt' with conflicts.\nU a.txt\n", 1));
+				if (plain instanceof ApplyConflictError) assert.deepStrictEqual(plain.keptOurs, []);
+			}),
+		);
+
+		it.effect("applyReport lists the patch's files once, then reads each one's result from the apply", () =>
+			Effect.gen(function* () {
+				const numstat = "1\t1\tconf.txt\0-\t-\tb in.dat\x000\t0\tnl\nname.txt\x002\t0\tnew.txt\0";
+				const reportWith = (apply: ScriptResult, options?: { readonly threeWay?: boolean }) => {
+					const seen: Array<ReadonlyArray<string>> = [];
+					return run(
+						Effect.flatMap(Git, (git) => git.applyReport(cwd, "patch", options)),
+						(args) => {
+							seen.push(args);
+							return args.includes("--numstat") ? { stdout: numstat } : apply;
+						},
+					).pipe(Effect.map((report) => ({ report, seen })));
+				};
+				const flat = (report: { readonly paths: ReadonlyArray<{ readonly path: string; readonly result: string }> }) =>
+					report.paths.map((file) => `${file.path}=${file.result}`);
+
+				const clean = yield* reportWith({ exit: 0 });
+				assert.deepStrictEqual(clean.seen, [
+					["apply", "--numstat", "-z"],
+					["apply", "--whitespace=nowarn"],
+				]);
+				assert.strictEqual(clean.report.outcome, "applied");
+				assert.deepStrictEqual(flat(clean.report), [
+					"conf.txt=clean",
+					"b in.dat=clean",
+					"nl\nname.txt=clean",
+					"new.txt=clean",
+				]);
+				assert.deepStrictEqual(
+					clean.report.paths.map((file) => file.binary),
+					[false, true, false, false],
+				);
+
+				const conflicted = yield* reportWith(
+					{
+						stderr:
+							"warning: Cannot merge binary files: b in.dat (ours vs. theirs)\nApplied patch to 'b in.dat' with conflicts.\nApplied patch to 'conf.txt' with conflicts.\nU b in.dat\nU conf.txt\n",
+						exit: 1,
+					},
+					{ threeWay: true },
+				);
+				assert.strictEqual(conflicted.report.outcome, "conflicted");
+				assert.deepStrictEqual(flat(conflicted.report), [
+					"conf.txt=conflicted",
+					"b in.dat=kept-ours",
+					"nl\nname.txt=clean",
+					"new.txt=clean",
+				]);
+
+				// A path git names that the listing does not hold is still reported, after the listed ones.
+				const refused = yield* reportWith({
+					stderr:
+						"error: patch failed: conf.txt:1\nerror: conf.txt: patch does not apply\nerror: old.txt: No such file or directory\n",
+					exit: 1,
+				});
+				assert.strictEqual(refused.report.outcome, "refused");
+				assert.deepStrictEqual(flat(refused.report), [
+					"conf.txt=rejected",
+					"b in.dat=not-applied",
+					"nl\nname.txt=not-applied",
+					"new.txt=not-applied",
+					"old.txt=rejected",
+				]);
+
+				// An empty patch spawns nothing; a failed listing is the member's failure, before any apply.
+				const spawned: Array<ReadonlyArray<string>> = [];
+				const empty = yield* run(
+					Effect.flatMap(Git, (git) => git.applyReport(cwd, "")),
+					(args) => {
+						spawned.push(args);
+						return { exit: 0 };
+					},
+				);
+				assert.deepStrictEqual([empty.outcome, empty.paths.length, spawned.length], ["applied", 0, 0]);
+				const unparseable = yield* Effect.flip(
+					run(
+						Effect.flatMap(Git, (git) => git.applyReport(cwd, "junk")),
+						(args) => {
+							spawned.push(args);
+							return { stderr: 'error: No valid patches in input (allow with "--allow-empty")\n', exit: 128 };
+						},
+					),
+				);
+				assert.instanceOf(unparseable, GitCommandError);
+				assert.deepStrictEqual(spawned, [["apply", "--numstat", "-z"]]);
+			}),
+		);
+
+		it.effect("objectInfo reads the three answers of a batch check, and fails typed on any other", () =>
+			Effect.gen(function* () {
+				const oid = "a".repeat(40);
+				const infoWith = (object: string, stdout: string) =>
+					run(
+						Effect.flatMap(Git, (git) => git.objectInfo(cwd, object)),
+						() => ({ stdout }),
+					);
+				const found = Option.getOrThrow(yield* infoWith("HEAD", `${oid} commit 171\n`));
+				assert.deepStrictEqual([found.oid, found.type, found.size, found.isCommit], [oid, "commit", 171, true]);
+				assert.isTrue(Option.isNone(yield* infoWith("a b", "a b missing\n")));
+				// A name that itself reads like an answer is still the name git echoed back as missing.
+				assert.isTrue(Option.isNone(yield* infoWith(`${oid} commit 1`, `${oid} commit 1 missing\n`)));
+				const ambiguous = yield* Effect.flip(infoWith("ab", "ab ambiguous\n"));
+				assert.instanceOf(ambiguous, GitCommandError);
+				if (ambiguous instanceof GitCommandError) assert.include(ambiguous.detail ?? "", "ambiguous");
+				for (const answer of ["", "HEAD commit 1\n", `${oid} bogus 1\n`, `${oid} commit x\n`, "other missing\n"]) {
+					assert.instanceOf(yield* Effect.flip(infoWith("HEAD", answer)), GitCommandError, JSON.stringify(answer));
+				}
+			}),
+		);
+
+		it.effect("readObject hashes what it read as the type git reported, and answers only bytes that match", () =>
+			Effect.gen(function* () {
+				const oid = "a".repeat(40);
+				const other = "b".repeat(40);
+				const content = "tree x\n\nmessage\n";
+				const readWith = (id: string, batch: string, hashed: ScriptResult) => {
+					const seen: Array<ReadonlyArray<string>> = [];
+					return run(
+						Effect.flatMap(Git, (git) => git.readObject(cwd, id)),
+						(args) => {
+							seen.push(args);
+							return args.includes("hash-object") ? hashed : { stdout: batch };
+						},
+					).pipe(
+						Effect.result,
+						Effect.map((result) => ({ result, seen })),
+					);
+				};
+				const good = yield* readWith(oid, `${oid} commit ${content.length}\n${content}\n`, { stdout: `${oid}\n` });
+				assert.deepStrictEqual(good.seen, [
+					["--no-replace-objects", "cat-file", "--batch"],
+					["hash-object", "-t", "commit", "--stdin"],
+				]);
+				assert.isTrue(Result.isSuccess(good.result));
+				if (Result.isSuccess(good.result)) {
+					const object = Option.getOrThrow(good.result.success);
+					assert.deepStrictEqual([object.oid, object.type, object.text], [oid, "commit", content]);
+				}
+
+				const forged = yield* readWith(oid, `${oid} commit ${content.length}\n${content}\n`, { stdout: `${other}\n` });
+				assert.isTrue(Result.isFailure(forged.result));
+				if (Result.isFailure(forged.result)) {
+					const error = forged.result.failure;
+					assert.strictEqual(error._tag, "ObjectHashMismatchError");
+					if (error._tag === "ObjectHashMismatchError") {
+						assert.deepStrictEqual([error.oid, error.actual, error.type], [oid, other, "commit"]);
+						assert.include(error.message, other);
+					}
+				}
+
+				// A missing object asks for no hash.
+				const missing = yield* readWith(oid, `${oid} missing\n`, { stdout: `${oid}\n` });
+				assert.deepStrictEqual(missing.result, Result.succeed(Option.none()));
+				assert.strictEqual(missing.seen.length, 1);
+
+				// An answer for another id, a size the bytes do not cover, or a hash git refused: all typed failures.
+				for (const batch of [`${other} commit 3\nabc\n`, `${oid} commit 99\nabc\n`, "garbage"]) {
+					const bad = yield* readWith(oid, batch, { stdout: `${oid}\n` });
+					assert.isTrue(Result.isFailure(bad.result), batch);
+					assert.strictEqual(bad.seen.length, 1, batch);
+				}
+				const refusedHash = yield* readWith(oid, `${oid} commit 3\nabc\n`, {
+					stderr: "fatal: refusing to create malformed object\n",
+					exit: 128,
+				});
+				assert.isTrue(Result.isFailure(refusedHash.result));
+				if (Result.isFailure(refusedHash.result))
+					assert.strictEqual(refusedHash.result.failure._tag, "GitCommandError");
+
+				// Anything but a full id spawns nothing.
+				const refused = yield* readWith("HEAD", "", { stdout: "" });
+				assert.strictEqual(refused.seen.length, 0);
+				assert.isTrue(Result.isFailure(refused.result));
+			}),
+		);
+
+		it.effect(
+			"push with expect sends the explicit lease, reads its rejection as a moved remote, and guards the token",
+			() =>
+				Effect.gen(function* () {
+					const sha = "a".repeat(40);
+					const seen: Array<ReadonlyArray<string>> = [];
+					const pushWith = (expect: { readonly ref: string; readonly sha?: string }, result: ScriptResult) =>
+						run(
+							Effect.flatMap(Git, (git) =>
+								git.push(cwd, {
+									remote: "https://h/r.git",
+									refspec: "HEAD:refs/heads/x",
+									forceWithLease: true,
+									expect,
+								}),
+							),
+							(args) => {
+								seen.push(args);
+								return result;
+							},
+						);
+					yield* pushWith({ ref: "refs/heads/x", sha }, { exit: 0 });
+					assert.deepStrictEqual(seen, [
+						["push", `--force-with-lease=refs/heads/x:${sha}`, "https://h/r.git", "HEAD:refs/heads/x"],
+					]);
+					const stale = yield* Effect.flip(
+						pushWith(
+							{ ref: "refs/heads/x", sha },
+							{ stderr: " ! [rejected]        HEAD -> x (stale info)\nerror: failed to push some refs\n", exit: 1 },
+						),
+					);
+					assert.instanceOf(stale, NonFastForwardError);
+
+					seen.length = 0;
+					for (const expect of [
+						{ ref: "a:b", sha },
+						{ ref: "", sha },
+						{ ref: "a b", sha },
+						{ ref: "a\nb", sha },
+						{ ref: "x", sha: "HEAD" },
+						{ ref: "x", sha: sha.toUpperCase() },
+					]) {
+						const error = yield* Effect.flip(pushWith(expect, { exit: 0 }));
+						assert.instanceOf(error, GitCommandError, JSON.stringify(expect));
+						if (error instanceof GitCommandError) assert.strictEqual(error.kind, "refused");
+					}
+					assert.strictEqual(seen.length, 0);
+				}),
+		);
+
+		it.effect("conflictMarkers reads NUL-delimited grep records, and a silent exit 1 as no marker at all", () =>
+			Effect.gen(function* () {
+				const seen: Array<ReadonlyArray<string>> = [];
+				const found = yield* run(
+					Effect.flatMap(Git, (git) => git.conflictMarkers(cwd)),
+					(args) => {
+						seen.push(args);
+						return args.includes("grep")
+							? { stdout: "a\nb.txt\x002\0<<<<<<< ours\na\nb.txt\x004\0=======\nz.md\x009\0>>>>>>> theirs\n" }
+							: { stdout: "100644 abc 1\ta\nb.txt\x00100644 abc 2\ta\nb.txt\0" };
+					},
+				);
+				assert.deepStrictEqual(
+					found.map((entry) => [
+						entry.path,
+						entry.unmerged,
+						entry.markers.map((marker) => `${marker.line}:${marker.kind}`),
+					]),
+					[
+						["a\nb.txt", true, ["2:ours", "4:separator"]],
+						["z.md", false, ["9:theirs"]],
+					],
+				);
+				assert.strictEqual(seen.length, 2);
+
+				seen.length = 0;
+				const none = yield* run(
+					Effect.flatMap(Git, (git) => git.conflictMarkers(cwd)),
+					(args) => {
+						seen.push(args);
+						return { exit: 1 };
+					},
+				);
+				// No marker: the index is not read at all.
+				assert.deepStrictEqual([none.length, seen.length], [0, 1]);
+				const failed = yield* Effect.flip(
+					run(
+						Effect.flatMap(Git, (git) => git.conflictMarkers(cwd)),
+						() => ({ stderr: "fatal: this operation must be run in a work tree\n", exit: 128 }),
+					),
+				);
+				assert.instanceOf(failed, GitCommandError);
+			}),
+		);
+
 		it.effect("apply reads U lines as the conflicted paths and refusal lines as the refused ones, refusal first", () =>
 			Effect.gen(function* () {
 				const conflict = yield* Effect.flip(

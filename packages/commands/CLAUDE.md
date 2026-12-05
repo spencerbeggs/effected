@@ -3,8 +3,9 @@
 Structured command running and CLI tool discovery over core's
 `ChildProcessSpawner`: **run a command and get a typed result** (`Run`), and
 **find out whether a tool is here and which copy to use** (`ToolDiscovery`),
-plus `RunOnce`, `PrebuiltBinary`, `LocalExec.parse` and, behind
-`./node-sync`, `ModuleResolution`. Boundary tier; `effect` is the only peer.
+plus `RunOnce`, `PrebuiltBinary`, `LocalExec.parse`, behind `./node-sync`,
+`ModuleResolution`, and behind `./node-bounded`, `runBounded` for a plain
+Node program that loads no Effect. Boundary tier; `effect` is the only peer.
 
 Durable knowledge about this package lives in the OKF bundle, not here. Start
 at `okf/modules/commands.md` and load what the task needs:
@@ -54,6 +55,11 @@ at `okf/modules/commands.md` and load what the task needs:
   `okf/modules/commands.md` (prebuilt binaries and launcher argv; anchored
   module resolution) — Load when: touching those modules,
   `src/internal/anchor.ts`, or the `ALIASES` table.
+- `runBounded` and the `./node-bounded` entry (the result union, the
+  signal order, the process group, handing a parent signal back, the
+  built-entry proof that it loads without `effect`) →
+  `okf/modules/commands.md` (a bounded child without Effect) — Load when:
+  touching `src/node-bounded.ts` or its tests.
 - What the signal-0 liveness probe is and is not →
   `okf/limitations/commands-no-process-supervision.md`.
 
@@ -77,6 +83,11 @@ Rules that bite while editing:
   aliases, `prefixes` hands out the canonical table only.
 - **`nodeRunSync` captures to files, not pipes** (no `ENOBUFS`) — keep it
   that way. `src/internal/anchor.ts` is the one `createRequire` call.
+- **`src/node-bounded.ts` imports `node:` built-ins and nothing else**,
+  not even another module of this package: `__test__/entrypoints.test.ts`
+  fails on any other import in the built entry. Its test children end
+  themselves after two minutes, so a failing test leaves nothing behind
+  for good; keep that when adding one.
 - **A type re-exported from both entries must not `{@link}` a symbol only
   `.` exports** — that is an `ae-unresolved-link` on the node-sync report;
   spell it in backticks.

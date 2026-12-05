@@ -159,7 +159,113 @@ describe("McpToolAudit.check fixtures, each wrong in exactly one way", () => {
 			["get_thing: input schema is open at wrapper.b"],
 		],
 	];
-	for (const [label, tool, policy, expected] of cases) {
+	const failure = {
+		type: "object",
+		properties: { ok: { type: "boolean", enum: [false] }, error: { type: "object" } },
+		required: ["ok", "error"],
+	};
+	const okMember = { type: "object", properties: { ok: { type: "boolean", enum: [true] } }, required: ["ok"] };
+	const bare = { type: "object", properties: { name: { type: "string" } }, required: ["name"] };
+	const noOk = (path: string): string =>
+		`get_thing: outputSchema is an ok: false envelope whose success member at ${path} declares no required ok: true, so a client testing !result.ok reads that success as a failure; spread ToolOutcome.ok into the success struct, or name the tool in the policy's successWithoutOk if it was built with that option`;
+	const envelopes: typeof cases = [
+		[
+			"an envelope whose success member carries ok: true is clean — or the envelope cases below prove nothing",
+			{ ...clean, outputSchema: { type: "object", anyOf: [okMember, failure] } },
+			strictest,
+			[],
+		],
+		[
+			"an envelope whose success member has no ok",
+			{ ...clean, outputSchema: { type: "object", anyOf: [bare, failure] } },
+			{ input: "any" },
+			[noOk("anyOf[0]")],
+		],
+		[
+			"a success member that spells ok as const: true passes, and so does a oneOf root",
+			{
+				...clean,
+				outputSchema: { type: "object", oneOf: [{ ...okMember, properties: { ok: { const: true } } }, failure] },
+			},
+			{ input: "any" },
+			[],
+		],
+		[
+			"an ok that is declared but not required",
+			{ ...clean, outputSchema: { type: "object", anyOf: [{ ...okMember, required: [] }, failure] } },
+			{ input: "any" },
+			[noOk("anyOf[0]")],
+		],
+		[
+			"an ok that is a plain boolean, which collides with the failure member's false",
+			{
+				...clean,
+				outputSchema: { type: "object", anyOf: [{ ...okMember, properties: { ok: { type: "boolean" } } }, failure] },
+			},
+			{ input: "any" },
+			[noOk("anyOf[0]")],
+		],
+		[
+			"a named failure member and a named success member are followed through $defs",
+			{
+				...clean,
+				outputSchema: {
+					type: "object",
+					anyOf: [{ $ref: "#/$defs/Found" }, { $ref: "#/$defs/Failure" }],
+					$defs: { Found: bare, Failure: failure },
+				},
+			},
+			{ input: "any" },
+			[noOk("$defs.Found")],
+		],
+		[
+			"each member of a flattened or nested union success is checked on its own",
+			{ ...clean, outputSchema: { type: "object", anyOf: [okMember, { anyOf: [okMember, bare] }, failure] } },
+			{ input: "any" },
+			[noOk("anyOf[1].anyOf[1]")],
+		],
+		[
+			"a tool named in successWithoutOk is not checked",
+			{ ...clean, outputSchema: { type: "object", anyOf: [bare, failure] } },
+			{ input: "any", successWithoutOk: ["get_thing"] },
+			[],
+		],
+		[
+			"naming another tool in successWithoutOk exempts nothing here",
+			{ ...clean, outputSchema: { type: "object", anyOf: [bare, failure] } },
+			{ input: "any", successWithoutOk: ["other"] },
+			[noOk("anyOf[0]")],
+		],
+		[
+			'successWithoutOk: "any" switches the check off',
+			{ ...clean, outputSchema: { type: "object", anyOf: [bare, failure] } },
+			{ input: "any", successWithoutOk: "any" },
+			[],
+		],
+		[
+			"a union with no { ok: false, error } member is not an envelope, whatever its members carry",
+			{
+				...clean,
+				outputSchema: { type: "object", anyOf: [bare, { ...failure, properties: { ok: failure.properties.ok } }] },
+			},
+			{ input: "any" },
+			[],
+		],
+		[
+			"a $ref that names itself is followed once, not forever",
+			{
+				...clean,
+				outputSchema: {
+					type: "object",
+					anyOf: [{ $ref: "#/$defs/Loop" }, failure],
+					$defs: { Loop: { $ref: "#/$defs/Loop" } },
+				},
+			},
+			{ input: "any" },
+			[],
+		],
+	];
+	for (const [label, tool, policy, expected] of [...cases, ...envelopes]) {
 		it(label, () => {
 			assert.deepStrictEqual(McpToolAudit.check([tool], policy), expected);
 		});

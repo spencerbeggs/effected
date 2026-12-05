@@ -29,6 +29,7 @@ import {
   ProcessScope,
   ProcessScopeError,
   Remediation,
+  UntrustedText,
   distributionSuffix,
   withDistribution,
   withDistributionVersion,
@@ -90,6 +91,35 @@ re-exports it.
   cause read). `ErrorText.of(value)`: exactly `causeMessage(value) ??
   describe(value)`, the replacement for a per-site `error instanceof Error ?
   error.message : String(error)`. None is sanitised.
+- **`UntrustedText`** — a static-only class for text another party wrote (a
+  third party's config value, front matter, a file name from a checkout)
+  that you hand to an agent or a JSON consumer: an MCP tool result, a refusal
+  reason, an LSP diagnostic. `JSON.stringify` escapes neither a bidi control
+  nor a TAG character, so reach for it wherever you quote such text. Pure,
+  synchronous, never throws, linear in the text, and assumes no terminal
+  (`@effected/cli-kit`'s `Fmt.sanitize` is the terminal form and removes
+  none of these).
+  - `UntrustedText.line(text, { limit? })` — prose as one plain line:
+    invisible, bidi and TAG characters removed, controls, line breaks and
+    blank fillers (U+2800, the Hangul fillers) to a space, white space
+    collapsed and trimmed, then cut to `limit` UTF-16 code units
+    (`UntrustedText.LINE_LIMIT`, 500, by default) with a last character of
+    `…`. The limit counts the ellipsis. The cut never splits a surrogate
+    pair, and not a grapheme where the runtime has `Intl.Segmenter`. A
+    joiner (ZWJ, ZWNJ) is kept only as a single one between non-ASCII
+    letters, marks or pictographs, and U+FE0F or U+FE0E only directly after
+    a character with an emoji form, so emoji sequences and Persian or Indic
+    spelling survive. A subdivision flag loses its TAGs and becomes the
+    black flag. A lone surrogate becomes U+FFFD.
+  - `UntrustedText.verbatim(text)` — a path, a name or an id the reader
+    passes back: only line breaks, C0 and C1 controls, bidi controls and
+    TAG characters removed, to nothing. No collapsing, trimming or cut, so
+    an unusual real file name still matches. Never put a path through
+    `line`.
+  - Predicates over a code point, for your own scan: `isControl`,
+    `isLineBreak`, `isBidiControl`, `isTag`, `isInvisible`,
+    `isBlankFiller`, `isJoiner`, `isPresentationSelector`.
+  - Neither form escapes Markdown, HTML or shell syntax.
 - **`LaunchContext`** — a static-only class resolving where a tool launched by
   an agent host should treat as its project:
   - `LaunchContext.projectDir(input: ProjectDirInput): string` — the first

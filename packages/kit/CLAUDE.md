@@ -63,6 +63,21 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   the formatter in effect, coloured or custom, never replaces it) and
   `withDistribution` (provides `CurrentDistribution` from a nullable value).
   `@effected/cli-kit`'s `MainOptions.distribution` is built on both.
+- `src/UntrustedText.ts` — `UntrustedText` (`line`, `verbatim`, `LINE_LIMIT`,
+  the code-point predicates) and `UntrustedTextLineOptions`: another party's
+  text made safe for an agent or a JSON consumer, with no terminal assumed.
+  `line` is prose as one capped line; `verbatim` is a path or an id and
+  removes only controls, line breaks, bidi controls and TAGs. The removal
+  class of `line` is built from Unicode properties (`Cf`,
+  `Default_Ignorable_Code_Point`, `Co`, `Noncharacter_Code_Point`) with
+  three carve-outs, and **the pass order is load-bearing for idempotence**:
+  invisibles go first, controls and fillers become spaces before the
+  selector and joiner passes (a Hangul filler is a letter to Unicode and
+  would otherwise keep a joiner beside it), and white space collapses last.
+  Every pattern is a one-character class or a one-character lookaround; the
+  cut strips its tail with a backward scan, never a pattern anchored at the
+  end. Tests spell every character as a code point number. `mcp-kit`'s
+  `ToolFailure.line` is `line` with the echo cap.
 - `src/LaunchContext.ts` — `LaunchContext` (`usable`, `resolve`,
   `projectDir`, `isUnsubstituted`), `ProjectDirInput` and `ResolveInput`:
   resolves launch-supplied locations from caller-supplied `argv`/`env`/`cwd`

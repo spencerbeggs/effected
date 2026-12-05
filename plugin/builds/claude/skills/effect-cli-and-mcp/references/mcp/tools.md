@@ -301,6 +301,19 @@ units) by default, never splitting a UTF-16 surrogate pair. Pass
 itself produced, such as a path — the wider cap is not automatic, and a call
 that omits it gets `ECHO_LIMIT` regardless of where the value came from.
 
+`truncate` caps length and removes nothing, which is right for a value the
+calling agent typed. Text a third party wrote (a value from another
+repository's config file, front matter, a description) goes through
+`ToolFailure.line(value, limit?)` instead: one plain line with invisible,
+bidi and TAG characters removed, capped at `ECHO_LIMIT` with the ellipsis
+counted. `JSON.stringify` escapes neither a bidi control nor a TAG
+character, so without it they reach the agent in a refusal's text and in
+`structuredContent` alike. Nothing applies it for you: `ToolFailure.message`,
+`ToolRefusal.refuse` and a `ToolOutcome` field send what they are given. A
+path or an id the agent passes back must still match the real one, so clean
+it with `UntrustedText.verbatim` from `@effected/kit` (no collapsing, no
+trimming) and cap it with `truncate`.
+
 `failureMode: "return"` does not get structured data through either. Core's
 `registerToolkit` builds every failed call's result with `structuredContent`
 unset and no `_meta` (`ai/McpServer.ts`, the `CallToolResult` built in
@@ -469,11 +482,27 @@ the success channel, so it is data the agent branches on, not text it parses.
   `Union([success, { ok: false, error: Union(errors) }])`, object-rooted with
   `ToolOutputSchema.objectRooted` so the `outputSchema` is served on every
   revision — a bare top-level union success is silently left out of
-  `tools/list`. Spread `ToolOutcome.ok` into each success member so a client
-  can discriminate on `ok`. For a hand-built union success, apply
+  `tools/list`. For a hand-built union success, apply
   `ToolOutputSchema.objectRooted` yourself — only when every member is an
   object shape, since its added `type: "object"` is an unchecked claim about
   each member.
+- **The success member must carry `ok: true`, and `envelope` rejects one
+  that does not.** Spread `...ToolOutcome.ok` into the success struct, and
+  into every member of a union success. Nothing adds it for you, and core's
+  encoder drops any key the schema does not declare: a handler that returns
+  `{ ok: true, … }` against an ok-less schema serves a result with no `ok`,
+  and a client's `if (!result.ok)` reads every success as a failure. The
+  type error prints the fix: ``ToolOutcome.envelope: the success member has
+  no `ok: true`. Spread `...ToolOutcome.ok` into it …``. A schema widened to
+  `Schema.Top` is rejected too; one whose encoded type is `any` compiles,
+  and `McpToolAudit.check` reports it from the served `outputSchema`. Assert
+  `structuredContent.ok === true` on a call through `McpHarness`, never on
+  the handler's own return value.
+- **A result whose shape is fixed elsewhere opts out with
+  `successWithoutOk: true`**, written as a literal in the `envelope` call: a
+  report a CLI also prints, say. A client then recognises a failure by
+  `ok === false` only, so say so in the server's instructions, and name the
+  tool in the audit policy's `successWithoutOk`.
 - **`ToolOutcome.error(tag, fields?)`** is one error's schema: `_tag`,
   `message`, `remediation` (engine's `Remediation`), and your fields. A field
   named `_tag`, `message` or `remediation` is a type error.

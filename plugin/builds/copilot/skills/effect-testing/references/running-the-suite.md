@@ -76,6 +76,13 @@ script, a task dependency or a `globalSetup` build. There, a type error in one
 test file aborts the run before collection: the output is a build failure and
 zero tests, with no failing test name.
 
+Where that compiler runs in a `globalSetup` build under the
+`@vitest-agent/plugin` reporter, the abort prints `Tests: 0/0 passed` and exits
+1: the same two signals as a filter that matched nothing. The reporter's hint
+under it names a wrong directory, a filter and a load-time error, never the
+build. The compiler diagnostic printed above the Tests line is the only thing
+that tells the two apart, so read upward before you touch the filter.
+
 This matters most for a failing-first test whose only failure is a type error,
 such as a call to a property that does not exist yet. The abort is not the usual
 red. Read the compiler diagnostic and confirm it names the line you expect. A
@@ -103,3 +110,10 @@ the repo root fails with `ERR_MODULE_NOT_FOUND`. If a probe genuinely needs a
 file, put it in the repo's sanctioned scratch venue (in this monorepo,
 `scratchpad/`), never in `__test__/`. The zero-collection warning from
 `@vitest-agent/plugin` is a backstop, not the mechanism.
+
+**A `console.log` in a test body does not reach the terminal under the
+`@vitest-agent/plugin` reporter**, from `it.effect` or a plain `it`, passing or
+failing. The reporter owns the terminal and prints its summary only, so a
+test-shaped probe that logs its answer looks like a probe that never ran. Have
+the test write what you need to a file outside the repo (`writeFileSync` to a
+path from an environment variable) and read that back.

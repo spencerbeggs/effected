@@ -5,6 +5,15 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
+| `BoundedExited` | Interface | The child ended on its own with an exit code, zero or not. | from `@effected/commands/node-bounded` |
+| `BoundedHost` | Interface | The process whose signals `runBounded` forwards, and the timer it waits on: the running Node process satisfies it, and a test passes a double. | from `@effected/commands/node-bounded` |
+| `BoundedKilled` | Interface | The child was ended by a signal `runBounded` did not send. | from `@effected/commands/node-bounded` |
+| `BoundedOptions` | Interface | Options of `runBounded`. | from `@effected/commands/node-bounded` |
+| `BoundedOutput` | Interface | The captured output every `BoundedResult` but `SpawnFailed` carries. | from `@effected/commands/node-bounded` |
+| `BoundedResult` | TypeAlias | How a `runBounded` child ended. | from `@effected/commands/node-bounded` |
+| `BoundedSpawnFailed` | Interface | The child never ran: the executable is missing or not executable, an argument was refused, or an option is out of range. | from `@effected/commands/node-bounded` |
+| `BoundedStopped` | Interface | The child was terminated before the deadline: the caller's `AbortSignal` aborted, the parent received one of `parentSignals`, or a stream passed the cap under `onOverflow: "terminate"`. | from `@effected/commands/node-bounded` |
+| `BoundedTimedOut` | Interface | The deadline passed and the child was terminated. | from `@effected/commands/node-bounded` |
 | `CommandFailedError` | Class | A command that could not be run, or that ran and failed. | handle a command that failed to spawn, exited non-zero, or timed out |
 | `CommandOutput` | Class | What one completed run produced. | captured stdout, stderr and exit code from a finished command run |
 | `CommandOutputError` | Class | A command ran, but its output could not be used. | handle a command whose output was not usable json, exceeded byte cap |
@@ -77,3 +86,4 @@
 | `nodeRunOnceHost` | Variable | `RunOnceCommandHost` for the running Node process: `nodeRunOnceFileSystem`, `nodeProcessLiveness`, `Date.now`, an `Atomics.wait` sleep, a 96-bit `crypto.randomBytes` nonce and `nodeRunSync`. Satisfies `RunOnceSyncHost`. | from `@effected/commands/node-sync` — complete node host for synchronous run-once: fs, liveness, clock, sleep, nonce, spawn |
 | `nodeRunSync` | Variable | `SyncRun` over `node:child_process.spawnSync`. | from `@effected/commands/node-sync` — node child_process binding for a synchronous run-once command |
 | `nodeSpawnSync` | Variable | `SyncSpawn` over `node:child_process.spawnSync`. | from `@effected/commands/node-sync` — node child_process binding for synchronous tool probes |
+| `runBounded` | Function | Runs `command` with `args` to completion, never longer than `options.timeoutMs`, and resolves with how it ended. The promise never rejects. | from `@effected/commands/node-bounded` — run a child process on a deadline without the Effect runtime, plain node, timeout then SIGTERM then SIGKILL, cap captured stdout, kill child on parent signal |

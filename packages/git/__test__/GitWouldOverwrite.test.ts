@@ -17,6 +17,8 @@ interface Repo {
 	readonly target: ReadonlyArray<string>;
 	readonly staged?: ReadonlyArray<string>;
 	readonly unstaged?: ReadonlyArray<string>;
+	/** What the unstaged listing adds when it descends into submodules (`--ignore-submodules=none`). */
+	readonly submodules?: ReadonlyArray<string>;
 	readonly untracked?: ReadonlyArray<string>;
 	readonly ignored?: ReadonlyArray<string>;
 	/** `core.precomposeunicode` as written in the config file: `null` is a bare key, left out is unset. */
@@ -36,8 +38,12 @@ const answer = (repo: Repo, seen: Array<ReadonlyArray<string>>) => (args: Readon
 		return repo.head === undefined ? { stderr: "fatal: Not a valid object name HEAD\n", exit: 128 } : { exit: 0 };
 	}
 	if (command === "ls-tree") return { stdout: nul(args.includes("HEAD") ? (repo.head ?? []) : repo.target), exit: 0 };
-	if (command === "diff")
-		return { stdout: nul(args.includes("--cached") ? (repo.staged ?? []) : (repo.unstaged ?? [])), exit: 0 };
+	if (command === "diff") {
+		const unstaged = args.includes("--ignore-submodules=none")
+			? [...(repo.unstaged ?? []), ...(repo.submodules ?? [])]
+			: (repo.unstaged ?? []);
+		return { stdout: nul(args.includes("--cached") ? (repo.staged ?? []) : unstaged), exit: 0 };
+	}
 	if (command === "ls-files")
 		return { stdout: nul(args.includes("--ignored") ? (repo.ignored ?? []) : (repo.untracked ?? [])), exit: 0 };
 	if (command === "config") {
@@ -47,12 +53,17 @@ const answer = (repo: Repo, seen: Array<ReadonlyArray<string>>) => (args: Readon
 	return { stderr: `unscripted: ${args.join(" ")}`, exit: 2 };
 };
 
-const wouldOverwrite = (repo: Repo, seed: MemoryFileSystemSeed, options?: MemoryFileSystemOptions) =>
+const wouldOverwrite = (
+	repo: Repo,
+	seed: MemoryFileSystemSeed,
+	options?: MemoryFileSystemOptions,
+	narrow?: { readonly untrackedParents?: boolean; readonly submodules?: boolean },
+) =>
 	Effect.gen(function* () {
 		const seen: Array<ReadonlyArray<string>> = [];
 		const result = yield* Effect.gen(function* () {
 			const git = yield* Git;
-			return yield* git.wouldOverwrite(TOP, "target");
+			return yield* git.wouldOverwrite(TOP, "target", narrow);
 		}).pipe(
 			Effect.provide(
 				Git.layer.pipe(Layer.provide(Layer.mergeAll(MemoryFileSystem.layerWith(seed, options), Path.layer))),
@@ -76,6 +87,7 @@ describe("Git.wouldOverwrite (scripted)", () => {
 				["cat-file", "-e", "HEAD"],
 				["ls-tree", "-r", "-z", "HEAD"],
 				["diff", "--name-only", "-z", "--no-relative", "--ignore-submodules=all", "--no-renames"],
+				["diff", "--name-only", "-z", "--no-relative", "--ignore-submodules=none", "--no-renames"],
 				["diff", "--name-only", "-z", "--no-relative", "--no-renames", "--cached"],
 				["ls-files", "--others", "--exclude-standard", "-z", "--full-name"],
 				["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--directory", "--full-name"],
@@ -109,9 +121,99 @@ describe("Git.wouldOverwrite (scripted)", () => {
 				{ [`${TOP}/a.txt`]: "a", [`${TOP}/out/b.txt`]: "b" },
 			);
 			assert.isFalse(seen.some((args) => args[0] === "ls-tree" && args.includes("HEAD")));
+			// The ignored directory is named as the parent the move writes into, and the file in it as before.
 			assert.deepStrictEqual(result, [
 				entry({ path: "a.txt", reason: "untracked", found: "file" }),
+				entry({ path: "out", reason: "ignored-parent", found: "directory" }),
 				entry({ path: "out/b.txt", reason: "ignored", found: "file" }),
+			]);
+		}),
+	);
+
+	it.effect("a real directory HEAD does not track above an added path is named once, at its outermost", () =>
+		Effect.gen(function* () {
+			const repo: Repo = {
+				head: [blob("lib/a.txt")],
+				target: [
+					blob("lib/a.txt"),
+					blob("lib/new.txt"),
+					blob("mine/deep/x.txt"),
+					blob("mine/y.txt"),
+					blob("out/z.txt"),
+				],
+				untracked: ["mine/deep/kept.txt"],
+				ignored: ["out/"],
+			};
+			const seed = {
+				[`${TOP}/lib/a.txt`]: "a",
+				[`${TOP}/mine/deep/kept.txt`]: "kept",
+				[`${TOP}/out/o.bin`]: "o",
+			};
+			const { result } = yield* wouldOverwrite(repo, seed);
+			// `lib` is tracked, so writing beside its files is no loss; `mine/deep` is not named beside `mine`.
+			assert.deepStrictEqual(result, [
+				entry({ path: "mine", reason: "untracked-parent", found: "directory" }),
+				entry({ path: "out", reason: "ignored-parent", found: "directory" }),
+			]);
+			assert.deepStrictEqual((yield* wouldOverwrite(repo, seed, undefined, { untrackedParents: false })).result, []);
+		}),
+	);
+
+	it.effect("a submodule the descending listing adds is submodule-modified, and the opt-out drops that read", () =>
+		Effect.gen(function* () {
+			const repo: Repo = {
+				head: [blob("f.txt"), gitlink("sub")],
+				target: [blob("f.txt"), gitlink("sub")],
+				unstaged: ["f.txt"],
+				submodules: ["sub"],
+			};
+			const seed = { [`${TOP}/f.txt`]: "edited", [`${TOP}/sub`]: MemoryFileSystem.directory() };
+			const { result } = yield* wouldOverwrite(repo, seed);
+			assert.deepStrictEqual(result, [
+				entry({ path: "f.txt", reason: "modified" }),
+				entry({ path: "sub", reason: "submodule-modified" }),
+			]);
+			const narrow = yield* wouldOverwrite(repo, seed, undefined, { submodules: false });
+			assert.deepStrictEqual(narrow.result, [entry({ path: "f.txt", reason: "modified" })]);
+			assert.isFalse(narrow.seen.some((args) => args.includes("--ignore-submodules=none")));
+		}),
+	);
+
+	it.effect("a path the target removes: a parent that is no longer a directory, and an unreadable entry", () =>
+		Effect.gen(function* () {
+			const denied = PlatformError.systemError({
+				_tag: "PermissionDenied",
+				module: "FileSystem",
+				method: "lstat",
+				pathOrDescriptor: `${TOP}/locked.txt`,
+			});
+			const { result } = yield* wouldOverwrite(
+				{
+					head: [
+						blob("keep.txt"),
+						blob("dir/gone.txt"),
+						blob("linked/gone.txt"),
+						blob("locked.txt"),
+						blob("clean.txt"),
+					],
+					target: [blob("keep.txt")],
+				},
+				{
+					[`${TOP}/keep.txt`]: "k",
+					// A file where the tracked directory was, and a link where another was.
+					[`${TOP}/dir`]: "now a file",
+					[`${TOP}/away/gone.txt`]: "the user's own",
+					[`${TOP}/linked`]: MemoryFileSystem.symlink("away"),
+					[`${TOP}/locked.txt`]: "l",
+					// Tracked, unchanged and removed by the target: no loss.
+					[`${TOP}/clean.txt`]: "c",
+				},
+				{ faults: { lstat: (path) => (path === `${TOP}/locked.txt` ? Effect.fail(denied) : undefined) } },
+			);
+			assert.deepStrictEqual(result, [
+				entry({ path: "dir", reason: "kind-change", found: "file" }),
+				entry({ path: "linked", reason: "kind-change", found: "symlink" }),
+				entry({ path: "locked.txt", reason: "unreadable" }),
 			]);
 		}),
 	);

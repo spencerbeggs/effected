@@ -1,11 +1,11 @@
 # @effected/git
 
 Typed git over core's `ChildProcessSpawner`: **97 service members in two
-tiers** — a read tier (47 members) that reads a repository's state at any ref
+tiers** — a read tier (56 members) that reads a repository's state at any ref
 without touching the working tree, including the network reads (`lsRemote`,
 `remoteHead`), the index reads (`lsFiles`, `ignoredFiles`) and the checkout-state reads
 (`workTreeState`, `followState`, `submoduleState`, `aheadBehind`,
-`sparseCheckoutList`, `infoExcludeList`), plus a clearly-marked mutating tier (50 members: init,
+`sparseCheckoutList`, `infoExcludeList`), plus a clearly-marked mutating tier (55 members: init,
 clone, checkout/fetch, the restore trio, stash, branches, tags, remotes,
 worktrees, `commit`/`push`/`pull`, the fast-forward-only merge, submodules,
 sparse checkout, `info/exclude`, LFS, config writes and staging) that changes it — nothing serializes concurrent access, so a
@@ -52,7 +52,7 @@ build. `GitConfig`/`Gitmodules`, `GitRef` and `GitRemote` (but for
   explicitly; every failure is one of the typed errors below or a documented
   non-error degradation (`Option.none()`, `false`, `[]`).
 
-### Read tier (47 members)
+### Read tier (56 members)
 
 | Group | Members | Notes |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ build. `GitConfig`/`Gitmodules`, `GitRef` and `GitRemote` (but for
 | Checkout state | `workTreeState` (`WorkTreeState`: one `git status --porcelain=v2 --branch` process plus one `rev-parse --git-path` for the operation state), `followState(cwd, { branch?, offline? })` (`Option<FollowState>`), `aheadBehind(cwd, left, right)` (`AheadBehind`), `submoduleState(cwd, path)` (`Option<SubmoduleState>`), `sparseCheckoutList` (`SparseCheckoutState`), `infoExcludeList` (`string[]`) | **`workTreeState` is the "is it safe to move this checkout" answer**, replacing `currentBranch` + `upstream` + `status` + `aheadBehind` at a decision point: `branch` (absent when detached), `head` (absent on an unborn branch), `upstream?` (`WorkTreeUpstream`: `name`, `gone`, `ahead`, `behind`; a deleted-and-pruned upstream is `gone: true` with zero counts) and the booleans `staged`, `unstaged`, `conflicted`, `untracked`, plus `operation?` (`"merge"`, `"rebase"`, `"cherry-pick"`, `"revert"` or `"bisect"`, the first of git's state files that exists, in `git status`'s order; a `git am` reads `"rebase"`) — a rebase stopped at an `edit` or `break` step is detached and clean, so `operation` is the only field that tells it from a submodule at its pin; `status` is unchanged. **`followState`** answers what the checkout follows on `origin`, no fetch, as a `FollowState` union on its `fetched` tag: `FollowStateFetched` (`fetched: true`, `following` — a branch name, not a ref — `ahead`, `behind`, counted from `HEAD` against `refs/remotes/origin/<following>` as last fetched) or `FollowStateUnfetched` (`fetched: false`, `following`, no counts) when that remote-tracking ref does not exist yet — never invented `0`/`0`; switch on `state.fetched`. The branch comes from `branch`, else `origin/HEAD`, else the checked-out branch, else the remote's own `HEAD` (a network read, the only rung a detached submodule can reach; `offline: true` skips it). It works on a detached `HEAD`; nothing nameable is `None`, and an unborn `HEAD` beside an existing tracking ref still fails `UnknownRefError`. `aheadBehind` counts `ahead` on `left` and `behind` on `right` (`ahead === 0 && behind > 0` is a fast-forward), fails `UnknownRefError` with the `"left...right"` label, and in a shallow clone stops at the shallow boundary — counts taken across a re-fetch with a `depth` are not comparable. `submoduleState` reads the WORKING TREE's `.gitmodules` (`path` relative to the superproject root; `None` when it is not registered there) and answers `entry`, `initialized`, `recorded` (the INDEX gitlink, absent when none), `checkout` (absent when uninitialised), `differs` (git's `+`) and `conflicted` (git's `U`). `sparseCheckoutList` answers sparse checkout off as `{ enabled: false, cone: false, patterns: [] }`, never a failure; in cone mode `patterns` is canonical by **`SparseCheckoutState.canonicalCone(dirs)`** (a public static: trailing `/` stripped, empties and duplicates dropped, every directory inside another listed one dropped — `a/b` under `a`, but not `ab` — sorted by UTF-16 code unit, as git itself reduces the list), so canonicalise the list you are about to set with the same static and compare element by element to skip a reapply that changes nothing, while a non-cone list keeps file order. `infoExcludeList` reads the file `rev-parse --git-path info/exclude` names — the common directory's in a linked worktree, under `.git/modules/` in a submodule — skipping blank lines and `#` comments; a missing file is `[]` |
 | Misc | `stashList` (`StashEntry[]` — array position IS the current stash index), `worktreeList` (`WorktreeEntry[]`), `submoduleStatus` (`SubmoduleStatusEntry[]`), `checkIgnore` (`[]` when nothing is ignored) | |
 
-### Mutating tier (50 members) — nothing serializes concurrent access to the same `cwd`
+### Mutating tier (55 members) — nothing serializes concurrent access to the same `cwd`
 
 Every mutating method's TSDoc opens with the literal word `"Mutating:"`; that
 marker is the only signal a caller gets in an editor. A program reads the same
@@ -90,6 +90,133 @@ its own list. It is a copy; changing it changes nothing the service does.
 | Submodules | `submoduleUpdate`, `submoduleAdd` (`{ url, path, depth?, branch?, name? }`), `submoduleInit`, `submoduleDeinit`, `submoduleSync`, `submoduleSetUrl`, `submoduleSetBranch`, `submoduleAbsorbgitdirs`, `submoduleForeach` | `submoduleAdd`'s `branch` (`-b`) checks out and records the tracked branch; `name` (`--name`) names the `.gitmodules` section and `.git/modules/<name>`, both defaulting to the path; either beginning with `-` is refused typed pre-spawn. `submoduleStatus` and `submoduleState` are the READS; `submoduleForeach` is marked mutating because the shell command it runs can mutate anything |
 | History lookup | `commitsThatAdd(cwd, paths, { deepen? })` (`Option<string>[]` aligned with `paths`) | the commit that added each path (`log --diff-filter=AC --follow`, newest add wins); mutating only with `deepen` (`GitDeepenPolicy { by?, maxRounds?, remote? }`, which fetches); in a shallow clone an unresolved hit fails `ShallowHistoryError` rather than crediting the boundary commit |
 | Index / config / sparse | `add`, `rm`, `mv`, `configSet`, `configUnset`, `configRemoveSection`, `configRenameSection`, `configAdd` (multi-valued `--add`, optionally into a file), `sparseCheckoutSet` (`cone` or `--no-cone`; answers a `SparseCheckoutSetResult`), `sparseCheckoutDisable`, `infoExcludeAdd(cwd, pattern)` (`boolean`), `lfsInstall` (`local`), `lfsFetch` (network) | **`sparseCheckoutSet` never fails for paths git kept**: a tracked file with local changes outside the new patterns and a directory holding untracked files stay on disk with a warning and exit 0, listed as `leftBehind` and `untrackedDirectories` (each ending `/`) — read the result to tell a clean reapply from one that left paths behind. `infoExcludeAdd` is idempotent (`true` when it wrote the line, `false` when an equal line was already there), keeps a BOM and the file's line breaks, creates `info/`, replaces the file atomically through `AtomicFile` (following a link at the file), and refuses a blank, multi-line or `#`-leading pattern (escape it as `\#`) before any IO; nothing serializes two writers of the file. **`configSet` writes repository-LOCAL, always** — it emits no scope flag and offers no `scope` option, deliberately asymmetric with the merged-by-default reads: a read has a defensible "effective value" default and a write does not, and a global write would leak onto a shared machine or CI runner. `configRemoveSection`/`configRenameSection` fail LOUDLY when the section is absent (git exits 128); both default to the local file, so an enumerate-then-remove flow built on a scope-less `configList` reads more broadly than it writes. `configSet` guards `key`, `value` AND `options.file` against a leading `-` (git config has no `--` separator), so a legitimate value starting with `-` cannot be written through it |
+
+### Objects, patches, the forced-move guard and the raw run
+
+These members are in the counts above. Read tier unless marked.
+
+- **`objectInfo(cwd, object)`** → `Option<GitObjectInfo>` (`oid`, `type`,
+  `size`). "Does this object exist, and is it a commit" without reading
+  stderr: a missing object, a missing parent (`<id>^2`) and a failed peel
+  (`<name>^{commit}`) are all `Option.none()`. Use it where you would have
+  run `rev-parse --verify` and caught the failure.
+- **`readObject(cwd, oid)`** → `Option<GitObject>`: the raw bytes of a full
+  object id, hashed again in the repository's own format. Bytes that do not
+  hash to the id fail `ObjectHashMismatchError`, so a `GitObject` proves its
+  own content, which no other git read does (git trusts an object's file
+  name). Neither read answers a `refs/replace/` stand-in.
+- **`hashObject(cwd, content, { type?, write?, path? })`** → the id git
+  gives `content`, and **`hashFile(cwd, path, { write? })`** →
+  `Option<string>`, the blob id the index would record for a file (`None`
+  when nothing is there; a symbolic link is hashed as its target text, never
+  followed). Both write nothing unless `write` is set (mutating only then).
+- **`workTreePatch(cwd, ref, { include?, exclude? })`** → the working tree
+  against `ref` as `Uint8Array` (`git diff --binary --full-index`, untracked
+  files included); **`workTreePatchEntries`** answers `{ patch, entries }`
+  with one `GitPatchEntry` per file, `postimage` being the id of the blob
+  the patch produces. Compare `postimage` with `hashFile` to learn "this
+  file already holds what the patch produces" with nothing applied. Both
+  fail `UnmergedPathsError` on an index with unmerged stages.
+  **`GitPatch.entries(patch)`** is the pure parser behind it, for a patch
+  from anywhere: it reads the per-file headers and never a hunk.
+- **`apply(cwd, patch, { threeWay?, index?, check?, reverse?, builtinMergeDrivers? })`**
+  (mutating) feeds the patch on stdin. It fails `PatchDoesNotApplyError`
+  (nothing written) or, under `threeWay`, `ApplyConflictError` with the
+  conflicted `paths` (everything written, markers included; `keptOurs`
+  names a file git could not merge, such as a binary both sides changed).
+  `check` writes nothing and fails with the same two errors; `check` with
+  `reverse` answers "is this patch already applied here".
+  **`applyReport`** runs the same apply and answers an `ApplyReport` in
+  place of those two errors: one `ApplyPathResult` per file, `clean`,
+  `conflicted`, `kept-ours`, `rejected` or `not-applied` (refused for
+  another file's sake, since git applies all or nothing).
+  `builtinMergeDrivers: true` makes a three-way apply use git's own text
+  merge for every file: each `merge.<name>.driver` the configuration
+  defines, at any scope, is replaced for that one call, so a
+  `.gitattributes` line runs no configured program. Untrusted mode already
+  does this for a driver the repository defines; the option also covers
+  the user's own.
+- **`conflictMarkers(cwd, { paths?, untracked? })`** →
+  `ConflictMarkerEntry[]`: the files still holding conflict marker lines,
+  each line with its `kind`, each file tagged `unmerged` or not. It reads
+  the files, where `UnmergedPathsError` and `lsFiles` read the index, so it
+  finds a path staged with its markers still in place.
+  **`ConflictMarker.scan(text)`** is the same rule over a string, pure.
+- **`push(cwd, { expect: { ref, sha? } })`** is an explicit lease,
+  `--force-with-lease=<ref>:<sha>` (`sha` left out requires that the ref not
+  exist). Use it for a URL remote: the bare `forceWithLease: true` measures
+  against a remote-tracking ref, which a URL remote has none of, so git
+  refuses every such push as `stale info`. A lost lease fails
+  `NonFastForwardError`.
+- **`checkoutExpecting(cwd, ref, expected, { detach?, branch? })`**
+  (mutating) is the guarded form of `checkout(cwd, ref, { force: true })`.
+  Each `CheckoutExpectation` is `{ path, oid, mode? }`: a root-relative path
+  and the blob id you last saw there, which is exactly what `hashFile`
+  answers (`Option.none()` for a path that held nothing). Use it instead of
+  comparing files yourself and then forcing a checkout: your comparison
+  cannot see a write made after it, and this one is made by git inside the
+  process that rewrites the files.
+
+  ```ts
+  const expected = yield* Effect.forEach(paths, (path) =>
+    Effect.map(git.hashFile(cwd, path), (oid) => ({ path, oid })),
+  );
+  yield* git.checkoutExpecting(cwd, commit, expected, { branch: "work" });
+  ```
+
+  - A named path is replaced only while it still holds its blob. Otherwise
+    the call fails `CheckoutExpectationError` (`paths` with `expected` and
+    `found`: `changed`, `missing` or `present`; `caughtBy` is `compare` or
+    `switch`) and nothing moved: files, index, refs and `HEAD` are as they
+    were.
+  - A path you did not name behaves as in a plain checkout, never as under
+    `--force`: carried when the target does not change it, and
+    `CheckoutWouldOverwriteError` (`path`, `reason`: `changed`, `staged` or
+    `untracked`) when it is in the way. Name every path you mean to
+    discard, generated files included.
+  - A named untracked file the target does not hold is compared and left
+    in place. A staged version of a named path is discarded.
+  - Leave `mode` out to hold only the content; pass `"100644"`, `"100755"`
+    or `"120000"` to hold the executable bit or the kind too.
+  - Three windows remain and the TSDoc states them: inside git's own
+    process between its check and its write, a named file deleted after
+    the comparison (the target's content is written there), and a
+    same-size write that restores an old modification time within one
+    second. An untracked file git ignores is overwritten, as in any
+    checkout.
+  - It holds `index.lock` while it works, so a second git process in the
+    checkout fails until it ends. If its last step fails, the files are at
+    the target and `HEAD` is not: the `GitCommandError` says so, and a
+    plain `checkout` of the same ref completes the move.
+  - Both errors carry `display`, a line with no path in it.
+- **`wouldOverwrite(cwd, ref, { untrackedParents?, submodules? })`** →
+  `OverwriteEntry[]`, sorted: what `checkout -f <ref>` or
+  `reset --hard <ref>` would destroy, read without touching anything. Empty
+  means safe. Route on `reason`:
+
+  | `reason` | What is at `path` |
+  | --- | --- |
+  | `modified` | a tracked change, staged or not; a local edit to a file `ref` removes is one |
+  | `submodule-modified` | a submodule whose checked-out commit moved or whose work tree holds changes (under untrusted mode, a moved commit only); `submodules: false` leaves it out |
+  | `untracked`, `ignored` | a file or link in the way of a path `ref` tracks |
+  | `untracked-parent`, `ignored-parent` | a real directory, above a path `ref` adds, that `HEAD` does not track; only the outermost is named. git writes into it without a word, so `untrackedParents: false` leaves it out |
+  | `kind-change` | a file or link where a directory goes, a directory with untracked content where a file goes, or a parent of a removed path that is now a link or a file (`found` says which) |
+  | `fold-collision` | a name the volume finds only under another spelling (`onDisk`) |
+  | `unreadable` | a lookup failed other than by absence; never assumed safe |
+
+  Every lookup is an `lstat` on the host, so no link is followed and the
+  volume's own case and Unicode folding decide.
+- **`raw(cwd, args, { stdin?, network? })`** (mutating) → `GitRawResult`
+  (`stdout`, `stderr`, `exitCode`): one git subcommand this package has no
+  member for, run through the same path as every member, so the pins,
+  `withRunOptions`, untrusted mode, the timeout and redaction all apply. A
+  non-zero exit is an answer, not a failure: read `exitCode`. It fails
+  `GitCommandError` only when git could not be run, timed out, or the call
+  was refused: `args[0]` must be a subcommand name (lowercase letters,
+  digits and `-`), so an option of `git` itself (`-c`, `-C`, `--git-dir`)
+  is refused before any spawn. Pass `network: true` for a subcommand that
+  talks to a remote. Prefer a typed member when one exists: `raw` parses
+  nothing and classifies nothing.
 
 - **`GitShape`** — the exported interface behind `Git`'s tag. Two uses beyond
   the obvious: `Pick<GitShape, "mergeBase" | "nameStatus" | ...>` narrows a
@@ -229,11 +356,20 @@ its own list. It is a copy; changing it changes nothing the service does.
     `lfsInstall`/`lfsFetch`'s git-lfs; an inherited `GIT_ALLOW_PROTOCOL` or
     `GIT_CONFIG_PARAMETERS`; a config changed between its read and the
     command; and `safe.directory` and system config, left alone.
+  - **The object store answers for itself**: the mode sets
+    `GIT_NO_REPLACE_OBJECTS=1`, points `GIT_GRAFT_FILE` at a path that
+    cannot exist and pins `core.commitGraph=false`, on every member. A
+    `refs/replace/` ref, an `info/grafts` line or a forged `commit-graph`
+    file in the repository can otherwise make `revList`, `log`,
+    `mergeBase` and `aheadBehind` answer a history the commits do not
+    hold. A `GIT_GRAFT_FILE` or replace setting of your own is overridden
+    under the mode.
   - **A moved work tree is refused**: a repository's own `core.worktree`
     moves its work tree anywhere, and git reads it before any `-c` pin
     applies, so a checkout or reset would write outside the directory you
     named. Every member fails with a `GitCommandError` of `kind: "refused"`
-    and `reason: "work-tree-moved"` (route on that field), running nothing, when the work tree git found is not the directory
+    and `reason: "work-tree-moved"` (route on that field; the work tree git
+    found is the error's `workTree`, never part of its message), running nothing, when the work tree git found is not the directory
     holding the `.git` it discovered: outside the member's directory
     (`--is-inside-work-tree` answers `false`), or an ancestor of it
     (`core.worktree = ../..`, which a containment check alone admits). The
@@ -347,6 +483,21 @@ const inspect = (checkout: string) =>
   disagree, `"authentication"` beats `"unreachable"` beats `"not-found"`. **No `Git` spawn ever prompts**: credentials,
   askpass and ssh `BatchMode` are pinned off, so a missing credential fails at
   once instead of waiting out the timeout.
+- **`GitCommandError.display`** — a getter: the one line that is safe to
+  show a person or return from a tool. It is built from the structured
+  fields alone (the subcommand word, `exitCode`, `access`, `reason`) or is
+  the member's own fixed sentence, and never holds `stderr`, `cwd`, a path
+  or an argument. `message`, `detail` and `refusal` carry git's stderr and
+  absolute paths: log them, do not print them to a caller you do not
+  trust with them. `SigningFailedError.display` is the same for a signing
+  failure, whose message quotes the signing program.
+
+  ```ts
+  // Log the full failure; hand the caller the display line.
+  Effect.catchTag("GitCommandError", (error) =>
+    Effect.logError(error.message).pipe(Effect.andThen(Effect.fail(error.display))),
+  );
+  ```
 
 ## The pure git-config core
 
@@ -775,11 +926,19 @@ real `git` (2.32 or later) on a POSIX host.
   a bare `<dir>/<name>.git` on `main` seeded with `files`, reached by its
   `file://` `url`; `seedHead`, `head(branch?)`, and `push(files, message,
   { branch?, remove? })`, which commits and pushes and answers the new SHA
-  (concurrent pushes run one at a time). Both the bare repository and its
+  (concurrent pushes run one at a time). `push` commits on the fixture's own
+  copy of the branch, so it is refused once anything else has pushed there.
+  For "the remote moved under us" (a person pushed to the pull request's
+  branch, the base advanced) use `advance(branch, files, message,
+  { remove? })`: it commits on top of whatever the branch holds in the bare
+  repository now and answers the new SHA, failing `"git-failed"` for a
+  branch the remote lacks. Both the bare repository and its
   seed work tree are removed when the scope closes. A file key that is
   absolute or climbs out dies as a defect.
 - `GitFixture.git(cwd, args)` runs fixture setup git under the same
-  environment — never for the code under test. Setup failures are typed
+  environment — never for the code under test. It answers stdout trimmed
+  at the end; `GitFixture.gitBytes(cwd, args)` answers it as the bytes git
+  wrote, for a byte-exact comparison (`cat-file blob`, a binary patch). Setup failures are typed
   `GitFixtureError` (`code`: `"git-failed"`, `"io-failed"`,
   `"empty-commit"` for a push that would change nothing — its message and its
   `branch` field name the branch pushed to — or `"trace-unreadable"` from

@@ -45,7 +45,7 @@ const MEMBERS: ReadonlyArray<MemoryFileSystemFaultMethod> = [
 const stable = (value: unknown) => String(value).replace(/\.effected-[0-9a-z]+\.tmp$/, "TEMP");
 
 /**
- * A layer over `seed` that records each FileSystem call as `member path` (`rename from to`), and each `writeAll` and
+ * A layer over `seed` that records each FileSystem call as `member path` (`rename from to`, `link from to`), and each `writeAll` and
  * `sync` on an opened file, in the order they execute. `faults` adds failures on top.
  */
 const recording = (seed: MemoryFileSystemSeed, faults: MemoryFileSystemFaults = {}) => {
@@ -55,7 +55,9 @@ const recording = (seed: MemoryFileSystemSeed, faults: MemoryFileSystemFaults = 
 			member,
 			(...args: ReadonlyArray<unknown>) =>
 				void calls.push(
-					member === "rename" ? `rename ${stable(args[0])} ${stable(args[1])}` : `${member} ${stable(args[0])}`,
+					member === "rename" || member === "link"
+						? `${member} ${stable(args[0])} ${stable(args[1])}`
+						: `${member} ${stable(args[0])}`,
 				),
 		]),
 	) as MemoryFileSystemSpies;
@@ -462,6 +464,141 @@ describe("AtomicFile.update call order", () => {
 			const error = yield* AtomicFile.update(TARGET, () => Effect.succeed("new")).pipe(Effect.flip);
 			assert.strictEqual(error._tag, "AtomicFileLockConflictError");
 			assert.deepStrictEqual(calls, [`writeFile ${TARGET}.lock`, `lstat ${TARGET}.lock`]);
+		}).pipe(Effect.provide(layer));
+	});
+});
+
+describe("AtomicFile.create call order", () => {
+	it.effect("unconfined: the temp, then the link that publishes it, then removal of the temp", () => {
+		const { calls, layer } = recording({ "/work": MemoryFileSystem.directory() });
+		return Effect.gen(function* () {
+			yield* AtomicFile.create(TARGET, "new");
+			assert.deepStrictEqual(calls, [`open ${TEMP}`, "writeAll", "sync", `link ${TEMP} ${TARGET}`, `remove ${TEMP}`]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("unconfined, with a mode: chmod before the link", () => {
+		const { calls, layer } = recording({ "/work": MemoryFileSystem.directory() });
+		return Effect.gen(function* () {
+			yield* AtomicFile.create(TARGET, "new", { mode: 0o600 });
+			assert.deepStrictEqual(calls, [
+				`open ${TEMP}`,
+				"writeAll",
+				"sync",
+				`chmod ${TEMP}`,
+				`link ${TEMP} ${TARGET}`,
+				`remove ${TEMP}`,
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("confined: the check before the open, before the chmod and before the link", () => {
+		const { calls, layer } = recording({ "/root/sub": MemoryFileSystem.directory() });
+		return Effect.gen(function* () {
+			yield* AtomicFile.create(NESTED, "new", { confineTo: ROOT, mode: 0o600 });
+			assert.deepStrictEqual(calls, [
+				`realPath ${ROOT}`,
+				...check,
+				"open /root/sub/TEMP",
+				"writeAll",
+				"sync",
+				...check,
+				"chmod /root/sub/TEMP",
+				...check,
+				`link /root/sub/TEMP ${NESTED}`,
+				"remove /root/sub/TEMP",
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("an existing target: the same calls, the link refused, the temp removed", () => {
+		const { calls, layer } = recording({ [TARGET]: "old" });
+		return Effect.gen(function* () {
+			const error = yield* AtomicFile.create(TARGET, "new").pipe(Effect.flip);
+			assert.strictEqual(error._tag, "AtomicFileExistsError");
+			assert.deepStrictEqual(calls, [`open ${TEMP}`, "writeAll", "sync", `link ${TEMP} ${TARGET}`, `remove ${TEMP}`]);
+		}).pipe(Effect.provide(layer));
+	});
+});
+
+describe("AtomicFile.readBytes call order", () => {
+	it.effect("unconfined: stat, then open, never readFile", () => {
+		const { calls, layer } = recording({ [TARGET]: "old" });
+		return Effect.gen(function* () {
+			yield* AtomicFile.readBytes(TARGET, { maxBytes: 10 });
+			assert.deepStrictEqual(calls, [`stat ${TARGET}`, `open ${TARGET}`]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("confined: the check, lstat and open of the real target, the check again", () => {
+		const { calls, layer } = recording({ [NESTED]: "old" });
+		return Effect.gen(function* () {
+			yield* AtomicFile.readBytes(NESTED, { maxBytes: 10, confineTo: ROOT });
+			assert.deepStrictEqual(calls, [`realPath ${ROOT}`, ...check, `lstat ${NESTED}`, `open ${NESTED}`, ...check]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect(
+		'links: "resolve": realPath of the root and the target, stat and open of the real path, realPath again',
+		() => {
+			const { calls, layer } = recording({
+				[NESTED]: "old",
+				"/root/alias": MemoryFileSystem.symlink("sub/config.json"),
+			});
+			return Effect.gen(function* () {
+				yield* AtomicFile.readBytes("/root/alias", { maxBytes: 10, confineTo: ROOT, links: "resolve" });
+				assert.deepStrictEqual(calls, [
+					`realPath ${ROOT}`,
+					"realPath /root/alias",
+					`stat ${NESTED}`,
+					`open ${NESTED}`,
+					"realPath /root/alias",
+				]);
+			}).pipe(Effect.provide(layer));
+		},
+	);
+
+	it.effect("a FIFO: the stat alone, and nothing is opened", () => {
+		const { calls, layer } = recording({ [TARGET]: MemoryFileSystem.special("FIFO") });
+		return Effect.gen(function* () {
+			const error = yield* AtomicFile.readBytes(TARGET, { maxBytes: 10 }).pipe(Effect.flip);
+			assert.strictEqual(error._tag, "AtomicFileNotRegularError");
+			assert.deepStrictEqual(calls, [`stat ${TARGET}`]);
+		}).pipe(Effect.provide(layer));
+	});
+});
+
+describe("AtomicFile.withLock call order", () => {
+	const LOCK = "/work/settle.lock";
+
+	it.effect("a free lock: the look, create's calls, the effect, then lstat, open and remove of the lock", () => {
+		const { calls, layer } = recording({ "/work": MemoryFileSystem.directory() });
+		return Effect.gen(function* () {
+			yield* AtomicFile.withLock(
+				LOCK,
+				Effect.sync(() => void calls.push("effect")),
+			);
+			assert.deepStrictEqual(calls, [
+				`lstat ${LOCK}`,
+				`open ${TEMP}`,
+				"writeAll",
+				"sync",
+				`link ${TEMP} ${LOCK}`,
+				`remove ${TEMP}`,
+				"effect",
+				`lstat ${LOCK}`,
+				`open ${LOCK}`,
+				`remove ${LOCK}`,
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("a held lock: lstat and open of the lock to judge it, and no temp", () => {
+		const { calls, layer } = recording({ [LOCK]: JSON.stringify({ pid: 0, at: 0, token: "theirs" }) });
+		return Effect.gen(function* () {
+			const error = yield* AtomicFile.withLock(LOCK, Effect.void).pipe(Effect.flip);
+			assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+			assert.deepStrictEqual(calls, [`lstat ${LOCK}`, `open ${LOCK}`]);
 		}).pipe(Effect.provide(layer));
 	});
 });

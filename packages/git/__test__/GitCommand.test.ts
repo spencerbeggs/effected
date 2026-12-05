@@ -1000,6 +1000,123 @@ describe("GitCommand", () => {
 			]);
 		});
 
+		it("apply adds --check and -R on request, after the flags it already had", () => {
+			assert.deepStrictEqual(GitCommand.apply("x", true, true, true, true).command.args, [
+				"apply",
+				"--whitespace=nowarn",
+				"--3way",
+				"--index",
+				"--check",
+				"-R",
+			]);
+			assert.deepStrictEqual(GitCommand.apply("x", false, false, true).command.args, [
+				"apply",
+				"--whitespace=nowarn",
+				"--check",
+			]);
+			assert.deepStrictEqual(GitCommand.apply("x", false, false, false, true).command.args, [
+				"apply",
+				"--whitespace=nowarn",
+				"-R",
+			]);
+			assertGitCommand(GitCommand.applyNumstat("x"), ["apply", "--numstat", "-z"]);
+			assertGitCommand(GitCommand.applyNumstat("x", true), ["apply", "--numstat", "-z", "-R"]);
+		});
+
+		it("push spells an explicit lease as one --force-with-lease=<ref>:<sha> token, in place of the bare flag", () => {
+			const sha = "a".repeat(40);
+			assertGitCommand(
+				GitCommand.push("origin", "HEAD:refs/heads/x", false, true, false, false, { ref: "refs/heads/x", sha }),
+				["push", `--force-with-lease=refs/heads/x:${sha}`, "origin", "HEAD:refs/heads/x"],
+			);
+			// No sha: the ref must not exist yet.
+			assertGitCommand(
+				GitCommand.push("origin", "HEAD:refs/heads/x", false, false, false, false, { ref: "refs/heads/x" }),
+				["push", "--force-with-lease=refs/heads/x:", "origin", "HEAD:refs/heads/x"],
+			);
+			// A URL remote keeps its credential mask beside the lease.
+			assertGitCommand(
+				GitCommand.push("https://user:tok@host/r.git", undefined, false, false, false, false, { ref: "main", sha }),
+				["push", `--force-with-lease=main:${sha}`, "https://user:tok@host/r.git"],
+				["push", `--force-with-lease=main:${sha}`, "https://<redacted>@host/r.git"],
+			);
+		});
+
+		it("the object reads feed the name on stdin and never read a replace ref", () => {
+			assertGitCommand(GitCommand.objectInfo("--help"), ["--no-replace-objects", "cat-file", "--batch-check"]);
+			assertGitCommand(GitCommand.readObject("a".repeat(40)), ["--no-replace-objects", "cat-file", "--batch"]);
+			assert.isDefined(GitCommand.objectInfo("HEAD").command.options.stdin);
+		});
+
+		it("hashObject and hashFile write only with -w, and keep a path behind --path= or --", () => {
+			assertGitCommand(GitCommand.hashObject("x"), ["hash-object", "-t", "blob", "--stdin"]);
+			assertGitCommand(GitCommand.hashObject("x", "commit", true, "-p.txt"), [
+				"hash-object",
+				"-t",
+				"commit",
+				"-w",
+				"--path=-p.txt",
+				"--stdin",
+			]);
+			assertGitCommand(GitCommand.hashFile("-w"), ["hash-object", "-t", "blob", "--", "-w"]);
+			assertGitCommand(GitCommand.hashFile("f.txt", true), ["hash-object", "-t", "blob", "-w", "--", "f.txt"]);
+		});
+
+		it("the checkoutExpecting steps: entries ride stdin, the refresh reads every entry, the switch is a two-way merge", () => {
+			const info = GitCommand.indexInfo([
+				{ path: "-a b\n.txt", mode: "100755", oid: "a".repeat(40) },
+				{ path: "gone.txt", mode: "0", oid: "0".repeat(40) },
+			]);
+			assertGitCommand(info, ["update-index", "-z", "--index-info"]);
+			assert.isDefined(info.command.options.stdin);
+			assertGitCommand(GitCommand.refreshIndex(), ["update-index", "-q", "--really-refresh"]);
+			assertGitCommand(GitCommand.modifiedFiles(), [
+				"ls-files",
+				"--modified",
+				"--deleted",
+				"-t",
+				"-z",
+				"--full-name",
+				"--",
+				":/",
+			]);
+			assertGitCommand(GitCommand.readTree("HEAD"), ["read-tree", "HEAD"]);
+			assertGitCommand(GitCommand.writeTree(), ["write-tree", "--missing-ok"]);
+			// No --reset and no --force anywhere: the merge form is what makes git check each file before writing it.
+			assertGitCommand(GitCommand.readTreeSwitch("a".repeat(40), "b".repeat(40), "/repo/.git/index"), [
+				"read-tree",
+				"-m",
+				"-u",
+				"--index-output=/repo/.git/index",
+				"a".repeat(40),
+				"b".repeat(40),
+			]);
+		});
+
+		it("conflictMarkers pins every grep setting and matches each path literally from the root", () => {
+			const base = [
+				"-c",
+				"grep.fallbackToNoIndex=false",
+				"grep",
+				"-n",
+				"-z",
+				"-I",
+				"--no-color",
+				"--no-column",
+				"--full-name",
+				"--no-recurse-submodules",
+			];
+			const pattern = ["-E", "-e", "^(<<<<<<<|=======|>>>>>>>|\\|\\|\\|\\|\\|\\|\\|)([[:space:]]|$)", "--"];
+			assertGitCommand(GitCommand.conflictMarkers(), [...base, ...pattern, ":/"]);
+			assertGitCommand(GitCommand.conflictMarkers(["a*.txt", "docs"], true), [
+				...base,
+				"--untracked",
+				...pattern,
+				":(top,literal)a*.txt",
+				":(top,literal)docs",
+			]);
+		});
+
 		it.effect("apply pins --whitespace=nowarn, adds --3way and --index on request, and feeds the patch as bytes", () =>
 			Effect.gen(function* () {
 				const patch = Uint8Array.from([0x64, 0xe9, 0x0a]);

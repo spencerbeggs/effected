@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-05T05:28:26Z
 x-okfit-integrity:
   generated:
-    body: 4146957c07dad155
+    body: 304d4a03f5dee2dd
 ---
 
 # @effected/kit
@@ -71,6 +71,9 @@ object, which loses TSDoc on its members in the built `.d.ts`.
 | `ExclusiveRunOptions`, `ExclusivePromiseOptions<A, E>` | interfaces | The option shapes of `run` and `promise`. |
 | `PathContainment.isWithinLexical(path, root, candidate)` | static function | `(Path.Path, string, string) => boolean`: whether `candidate` is `root` or under it, comparing resolved spellings only (`..` and trailing separators normalised, links not followed). A sibling sharing a prefix is outside. Pure. |
 | `PathContainment.isWithin(root, candidate)` | static function | `Effect<boolean, never, FileSystem \| Path>`: the same question answered from real paths (#1201). The candidate's nearest existing ancestor is resolved with `realPath` and the missing tail appended; a component that is a dangling link is followed to its target (forty hops at most, a loop is outside), so a link out of the root is outside even when its target is absent. Fails closed: only `NotFound` counts as absent, any other failure on a candidate component answers `false`, and the lexical answer stands in only when the root's own real path is `NotFound`. A relative candidate resolves against `root`, in both forms. A point-in-time check. Requires core's `FileSystem` in `R`; the kit owns no backend. Tests use `@effected/memfs` (a devDependency). |
+| `UntrustedText.line(text, options?)` | static function | `(text: string, options?: UntrustedTextLineOptions) => string` (#1566): text another party wrote as one plain line of prose for an agent or a JSON consumer. Pure, synchronous, never throwing, linear in the text, assuming no terminal. Lone surrogates become U+FFFD; every format, default-ignorable, private-use and noncharacter code point and U+FFFC is removed (bidi controls, the whole TAG block, zero-width space, word joiner, U+FEFF, soft hyphen, the interlinear annotation controls, every variation selector but the two presentation selectors), keeping the format characters that draw a glyph (the Arabic number and verse signs); C0 and C1 controls and the blank fillers (U+2800, U+3164, U+115F, U+1160, U+FFA0) become a space; U+FE0F and U+FE0E survive only directly after a character with an emoji form; a joiner (U+200C, U+200D) survives only as a single one between non-ASCII letters, marks or pictographs; white space collapses to one space and the ends are trimmed. The result is cut to `limit` UTF-16 code units (`LINE_LIMIT`, 500, by default; below 1 is 1, `NaN` the default, `Infinity` no cut) with `…` as its last unit, counted in the limit, never splitting a surrogate pair, backing off to a grapheme start through `Intl.Segmenter` over a 64-unit window where the runtime has one, and never leaving a space or a joiner before the ellipsis. Idempotent at any limit. A subdivision flag loses its TAGs on purpose: a well-formed tag sequence cannot be told from one carrying a payload. Unassigned code points are kept, so the result does not depend on how new the runtime's Unicode tables are. |
+| `UntrustedText.verbatim(text)` | static function | `(text: string) => string`: a path, a name or an id that is passed back. Removes only C0 and C1 controls, U+2028, U+2029, the bidi controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) and the TAG block, to nothing. No collapsing, trimming or cut, and joiners, selectors, fillers, private-use code points and lone surrogates stay, so an unusual real file name still matches the file. Idempotent. |
+| `UntrustedText.isControl` / `isLineBreak` / `isBidiControl` / `isTag` / `isInvisible` / `isBlankFiller` / `isJoiner` / `isPresentationSelector` | static predicates | `(codePoint: number) => boolean`: the classes the two forms are built from. `isInvisible` is what `line` removes wherever it stands, read from the runtime's Unicode tables; the rest are range checks. `UntrustedText.test.ts` pins the predicates to both forms over every code point, and `@effected/cli-kit`'s `Fmt.sanitize.classes.test.ts` pins `Fmt.sanitize`'s control class to `isControl` less tab, line feed and carriage return. `Fmt.sanitize` itself is not rebuilt on them: its one class is a literal pattern on a hot path, and it keeps bidi, TAG and invisible characters, which is a terminal decision this module does not make for it. |
 | `ProcessScope.chdir(host, directory)` | static function | `Effect<void, ProcessScopeError, Scope>`. Enters `directory` and returns to the previous working directory when the scope closes. When the previous one cannot be read (deleted, so `cwd()` throws), the change still happens and nothing is restored; a restore that throws is ignored for the same reason. |
 | `ProcessScope.env(env, patch)` | static function | `Effect<void, never, Scope>`. Applies `patch` to an env record and restores every patched key on close. An `undefined` value deletes the key, and a key absent before is deleted again on restore: nothing ever assigns `undefined`, which Node's `process.env` would store as the string `"undefined"`. |
 | `ProcessCwdHost`, `ProcessScopeError` | interface, tagged error | `ProcessCwdHost` is `{ cwd(), chdir(directory) }`, which Node's `process` satisfies. `ProcessScopeError` is `reason: "ChdirFailed"`, `path`, `message`, `cause`; nothing was changed, so nothing is restored. |
@@ -305,6 +308,19 @@ target directly.
   infinity, negative and unreadable input, every `Duration.Input` form, and
   both `RangeError`s). `@effected/cli-kit`'s `Fmt.durationWords.test.ts`
   pins its delegation by identity.
+
+- `UntrustedText`: every character class of both forms by code point number
+  (no invisible literal in the file), the cap at every cut around a
+  surrogate pair and inside a grapheme, the dangling joiner, idempotence,
+  and a grid over every code point pinning the predicates to `line` and
+  `verbatim` (`UntrustedText.test.ts`). `UntrustedText.property.test.ts`
+  generates strings from a hostile alphabet: idempotence at any limit, one
+  well-formed line within the limit, no bidi control or TAG character in
+  the output's JSON, and `verbatim` removing exactly the unsafe code points.
+  `UntrustedText.hostile.test.ts` bounds growth on long runs of joiners,
+  selectors, white space, invisible characters, combining marks and lone
+  surrogates; its white-space check was watched failing at 16x against a
+  trim anchored at the end.
 
 ## See also
 

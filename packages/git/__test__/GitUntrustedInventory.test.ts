@@ -185,9 +185,12 @@ describe("untrusted mode's program-key inventory", () => {
 		Effect.gen(function* () {
 			memberEnvs.length = 0;
 			yield* underMode(ORDINARY);
-			// The environment pins ride every spawn: no lazy fetch, no transport whose policy is user.
+			// The environment pins ride every spawn: no lazy fetch, no transport whose policy is user, no replace
+			// object, and a grafts file that cannot exist.
 			assert.strictEqual(memberEnvs.at(-1)?.GIT_NO_LAZY_FETCH, "1");
 			assert.strictEqual(memberEnvs.at(-1)?.GIT_PROTOCOL_FROM_USER, "0");
+			assert.strictEqual(memberEnvs.at(-1)?.GIT_NO_REPLACE_OBJECTS, "1");
+			assert.strictEqual(memberEnvs.at(-1)?.GIT_GRAFT_FILE, "/dev/null/effected-git-no-grafts");
 			const error = yield* Effect.flip(
 				underMode([...ORDINARY, { scope: "worktree", key: "core.fsmonitor", value: "x" }]),
 			);
@@ -210,9 +213,16 @@ describe("untrusted mode's program-key inventory", () => {
 			if (!(error instanceof GitCommandError)) return;
 			assert.deepStrictEqual(error.keys, ["url.https://<redacted>@github.com/.insteadof"]);
 			assert.notInclude(error.message, "TOKEN");
-			// The message names the refusal and the directory, not the discovery read the caller never ran.
-			assert.match(error.message, /^untrusted mode refuses repository config outside its allow-list: .* \(in .+\)$/);
+			// The message names the refusal and its keys: neither the discovery read the caller never ran, nor the
+			// repository's directory.
+			assert.strictEqual(
+				error.message,
+				"untrusted mode refuses repository config outside its allow-list: url.https://<redacted>@github.com/.insteadof",
+			);
 			assert.notInclude(error.message, "--show-scope");
+			assert.notInclude(error.message, error.cwd);
+			// The display line counts the keys instead of naming them: a key's subsection is free text.
+			assert.strictEqual(error.display, "untrusted mode refuses repository config outside its allow-list (1 key)");
 		}),
 	);
 

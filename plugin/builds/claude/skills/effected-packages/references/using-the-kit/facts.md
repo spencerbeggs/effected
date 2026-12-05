@@ -87,6 +87,8 @@ cut across packages.
   `@effected/memfs/node-sync` (`NodeSyncFileSystem`, a read-only synchronous
   `FileSystem` over the real disk), `@effected/commands/node-sync` and
   `@effected/walker/node-sync` (Node bindings for their sync forms),
+  `@effected/commands/node-bounded` (`runBounded`, a deadline-bounded child
+  process that loads without `effect`),
   `@effected/app/testing` (`AppTest`), `@effected/markdown/stringify` (serialize
   markdown with no parser in the bundle), `@effected/mcp-kit/node` (`StdioCapture`),
   `@effected/cli-kit/testing` (`CliTest`, `TestTerminal`), `@effected/cli-kit/ui`

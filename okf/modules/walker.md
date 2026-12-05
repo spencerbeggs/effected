@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-05T05:28:26Z
 x-okfit-integrity:
   generated:
-    body: 6037840e8933bcb1
+    body: f05c5a3de53ab5ee
 ---
 
 # walker
@@ -524,6 +524,41 @@ above the shared one. The test checks that rule against the oracle rooted at
 125 working directories whose names collide with the fixtures. Throwing is
 the ruling, because a guessed name is the silent wrong answer. `Path` in `R`
 stays the house default wherever the platform should choose POSIX or win32.
+
+**Every member takes POSIX paths only, and a platform path enters through
+`PosixPath.fromPlatform(path, sep)`.** A backslash is a filename character on
+POSIX, so the module reads a Windows path as one segment:
+`relative("C:\\proj", "C:\\proj\\okf")` answered `"../C:\\proj\\okf"`, and
+no POSIX test could see it (#1567). Two rules close that.
+
+- `fromPlatform` takes the platform's separator (`Path.sep`) as an argument,
+  so its answer depends on its arguments and never on the host. Under `"/"`
+  it returns the path unchanged. Under `"\\"` it turns every backslash into
+  `/` and changes nothing else: `C:\proj\okf` is `C:/proj/okf`, a UNC
+  `\\server\share` is `//server/share`, and nothing is normalized. It throws
+  for a drive-relative `C:foo` or a bare `C:`, which only the working
+  directory of that drive can resolve, and for any other `sep`. The
+  separator is a required argument because guessing it from the path's shape
+  would corrupt a POSIX name that holds a backslash.
+- `relative` throws when either path is spelled as a Windows absolute path:
+  a drive letter, a colon and either separator, or two leading backslashes.
+  That includes a converted `C:/proj`, so the relative path between two
+  platform paths comes from `Path.relative` and is converted afterwards. A
+  backslash anywhere else, and a drive-relative `C:foo`, are legal POSIX
+  names and answer as before. A POSIX name that really is spelled like a
+  Windows absolute path needs a leading `./`.
+
+`join`, `normalize`, `dirname`, `basename`, `extname` and `isAbsolute` stay
+total and keep `node:path/posix`'s answer for every string. Consumers call
+them on untrusted text (a link target read from a document), where a throw
+would turn input into a defect, and their POSIX answer for such a string is a
+path that names nothing rather than a wrong place. Never add the guard to
+them. The failure channel is a thrown `Error`, as it already was for
+`relative`: the functions are plain and synchronous, with no `Result` or
+`Effect` form, and a Windows path here is a caller's mistake rather than
+malformed input. The suite holds the conversion to `node:path/win32`: what
+win32 answers, converted, is what `node:path/posix` answers for the same
+paths.
 
 ## Observability
 

@@ -47,7 +47,9 @@ export class ToolRefusal extends Schema.TaggedError<ToolRefusal>()("ToolRefusal"
 	/**
 	 * A refusal for `reason`, with `remediation` folded into its message by
 	 * {@link ToolFailure.message}. `reason` must already truncate any
-	 * caller-supplied value it echoes, with {@link ToolFailure.truncate}.
+	 * caller-supplied value it echoes, with {@link ToolFailure.truncate}, and
+	 * pass any text a third party wrote through {@link ToolFailure.line}: the
+	 * reason is sent as given, and nothing is removed from it here.
 	 *
 	 * @remarks
 	 * Both parts are trimmed, and a reason or hint without terminal punctuation

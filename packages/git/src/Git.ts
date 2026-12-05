@@ -18,6 +18,7 @@ import {
 } from "effect";
 import { dual } from "effect/Function";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ConflictMarker, conflictMarkerKind } from "./ConflictMarker.js";
 import type {
 	GitConfigScope,
 	GitIgnoreSubmodules,
@@ -28,6 +29,7 @@ import type {
 import { GitCommand } from "./GitCommand.js";
 import { GitFile } from "./GitFile.js";
 import { Gitmodules, GitmodulesEntry } from "./Gitmodules.js";
+import { GitPatch, GitPatchEntry } from "./GitPatch.js";
 import { GitRemote } from "./GitRemote.js";
 import type { GitRunOptions, GitUntrustedOptions } from "./GitRunOptions.js";
 import {
@@ -372,11 +374,27 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * `GitRemote.redactText` masks it. Set only with `reason: "repository-config"`.
 	 */
 	keys: Schema.optionalKey(Schema.Array(Schema.String)),
+	/**
+	 * The work tree git found, as git printed it, when untrusted mode refused it. Set only with
+	 * `reason: "work-tree-moved"`. An absolute path: it is kept out of `message`, `detail` and `display`.
+	 */
+	workTree: Schema.optionalKey(Schema.String),
+	/**
+	 * What this package says about the failure with every path, argument value and line of git's text left out: the
+	 * text `display` answers. Every error the `Git` service builds sets it; an error built elsewhere may leave it out,
+	 * and `display` then derives a line from the structured fields.
+	 */
+	displayDetail: Schema.optionalKey(Schema.String),
 }) {
-	/** Renders the invocation and its failure into a one-line message. */
+	/**
+	 * Renders the invocation and its failure into a one-line message. It names the working directory and, when git
+	 * ran, carries git's stderr; an untrusted-mode refusal (`reason` set) is its `detail` alone, with no directory.
+	 * Show `display` instead where the text reaches a model, a log or another user.
+	 */
 	override get message(): string {
-		// The repository-config refusal comes from a discovery read the caller never ran: name the directory, not it.
-		if (this.reason === "repository-config" && this.detail !== undefined) return `${this.detail} (in ${this.cwd})`;
+		// An untrusted-mode refusal comes from a discovery read the caller never ran, in a repository whose path is the
+		// caller's to keep: neither the read nor the directory is named.
+		if (this.reason !== undefined && this.detail !== undefined) return this.detail;
 		return this.detail !== undefined
 			? `git ${this.args.join(" ")} in ${this.cwd}: ${this.detail}`
 			: `git ${this.args.join(" ")} in ${this.cwd} failed (exit ${this.exitCode ?? "?"}): ${this.stderr}`;
@@ -425,7 +443,86 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 		const diagnostics = lines.filter(isGitDiagnostic);
 		return diagnostics.findLast((line) => !isTrailer(line)) ?? diagnostics.at(-1);
 	}
+
+	/**
+	 * A one-line account of the failure that is safe to show: it never holds git's stderr, an absolute path, the
+	 * working directory or an argument's value. `message` is for the developer who ran the call; this is for a model,
+	 * a log line or another user.
+	 *
+	 * @remarks
+	 * It is `displayDetail` when the error carries one, which every error the `Git` service builds does: a fixed
+	 * sentence for a refusal, a spawn failure, a timeout or an answer that could not be used, and
+	 * `git <subcommand> failed (exit <n>)` when git ran and failed, followed by the access reading when `access` is
+	 * set. Otherwise it is derived from `kind`, `reason`, `exitCode`, `access` and the subcommand alone. The
+	 * subcommand is named only when it is a plain lowercase word, so an argument is never echoed. Read `keys`,
+	 * `refusal`, `stderr` and `detail` for the data this leaves out.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // Report a failed fetch to a model without the checkout's path or git's own text.
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   return yield* git.fetch("/work/notes").pipe(
+	 *     Effect.as("fetched"),
+	 *     Effect.catchTag("GitCommandError", (error) => Effect.succeed(error.display)),
+	 *   );
+	 * });
+	 * ```
+	 */
+	get display(): string {
+		return this.displayDetail ?? displayOf(this);
+	}
 }
+
+/**
+ * A subcommand name: a lowercase word, so never an option of `git` itself, a path or a value. `Git.raw` accepts
+ * nothing else as its first argument, and a display line names nothing else of an argv.
+ */
+const isSubcommandName = (word: string | undefined): word is string =>
+	word !== undefined && /^[a-z][a-z0-9-]*$/.test(word);
+
+/** `git <subcommand>` when the argv names a plain one (past leading `-c` pairs), else `git`. */
+const displayCommand = (args: ReadonlyArray<string>): string => {
+	const subcommand = args[subcommandIndex(args)];
+	return isSubcommandName(subcommand) ? `git ${subcommand}` : "git";
+};
+
+/** What an untrusted-mode refusal says with the paths, keys and addresses left out, by `GitCommandError.reason`. */
+const REFUSAL_DISPLAY: Readonly<Record<NonNullable<GitCommandError["reason"]>, string>> = {
+	"work-tree-moved": "untrusted mode refused a repository whose work tree is not the directory holding its .git",
+	"repository-config": "untrusted mode refused the repository's own configuration",
+	"repository-local-remote": "untrusted mode refused a push to a local repository",
+};
+
+/**
+ * The display line of a failure, from its structured fields alone: never `stderr`, `detail`, `cwd` or an argument
+ * past the subcommand word. `GitCommandError.display` answers it for an error that carries no `displayDetail`, and
+ * `classify` stores it for a run git failed.
+ */
+const displayOf = (error: {
+	readonly kind: GitCommandError["kind"];
+	readonly args: ReadonlyArray<string>;
+	readonly exitCode?: number | undefined;
+	readonly access?: GitCommandError["access"];
+	readonly reason?: GitCommandError["reason"];
+}): string => {
+	if (error.reason !== undefined) return REFUSAL_DISPLAY[error.reason];
+	if (error.kind === "refused") return "the call was refused before git ran";
+	const command = displayCommand(error.args);
+	if (error.exitCode === undefined) return `${command} could not be run, or its answer could not be used`;
+	const failed = `${command} failed (exit ${error.exitCode})`;
+	return error.access === undefined ? failed : `${failed}: ${ACCESS_DISPLAY[error.access]}`;
+};
+
+/** What each access reading says in a display line. */
+const ACCESS_DISPLAY: Readonly<Record<NonNullable<GitCommandError["access"]>, string>> = {
+	authentication: "the remote demanded credentials and none were usable",
+	"not-found": "the remote repository was not found",
+	unreachable: "the remote host could not be reached",
+};
 
 /**
  * `cwd` is not inside a git work tree.
@@ -669,6 +766,13 @@ export class OperationInProgressError extends Schema.TaggedError<OperationInProg
  * `paths` are root-relative, in git's sorted order, read from its `U <path>` report. git prints them one per line, unquoted, so a
  * path holding a newline cannot be told apart there; `Git.lsFiles` reads the index's unmerged entries exactly.
  *
+ * `keptOurs` are the paths among them git could not merge at all, a binary file above all
+ * (`Cannot merge binary files`): no marker is written into one, its working copy still holds the checkout's own
+ * content, the patch's side is in the index at stage 3 only, and nothing in the file says so.
+ *
+ * Under `check` nothing is written: the error then says the patch WOULD merge with conflicts in `paths`, and the
+ * working tree and index are untouched.
+ *
  * @public
  */
 export class ApplyConflictError extends Schema.TaggedError<ApplyConflictError>()("ApplyConflictError", {
@@ -676,6 +780,12 @@ export class ApplyConflictError extends Schema.TaggedError<ApplyConflictError>()
 	cwd: Schema.String,
 	/** The paths left with conflict markers, root-relative. */
 	paths: Schema.Array(Schema.String),
+	/**
+	 * The paths of `paths` whose working copy kept the checkout's own content, with no marker written: git could
+	 * not merge them (a binary file). `Git.apply` always sets it; it is optional so an error built without it
+	 * still decodes.
+	 */
+	keptOurs: Schema.optionalKey(Schema.Array(Schema.String)),
 }) {
 	/** Renders the conflicted paths into a one-line message. */
 	override get message(): string {
@@ -712,8 +822,8 @@ export class PatchDoesNotApplyError extends Schema.TaggedError<PatchDoesNotApply
 }
 
 /**
- * `Git.workTreePatch` refused a checkout whose index holds unmerged entries: a merge, rebase, cherry-pick, stash
- * pop or three-way apply stopped with conflicts there, and `paths` are still unresolved.
+ * `Git.workTreePatch` or `Git.checkoutExpecting` refused a checkout whose index holds unmerged entries: a merge,
+ * rebase, cherry-pick, stash pop or three-way apply stopped with conflicts there, and `paths` are still unresolved.
  *
  * @remarks
  * A conflicted file's working copy holds conflict markers, and a patch would carry them as ordinary lines into the
@@ -733,8 +843,270 @@ export class UnmergedPathsError extends Schema.TaggedError<UnmergedPathsError>()
 }) {
 	/** Renders the unresolved paths into a one-line message. */
 	override get message(): string {
-		return `unmerged paths in ${this.cwd}: ${this.paths.join(", ")}; resolve or abort before reading a patch`;
+		return `unmerged paths in ${this.cwd}: ${this.paths.join(", ")}; resolve or abort first`;
 	}
+}
+
+/**
+ * One path `Git.checkoutExpecting` is told about: the blob the caller last saw in the working tree there, which
+ * the switch may replace only while the path still holds it.
+ *
+ * @public
+ */
+export interface CheckoutExpectation {
+	/** The path, relative to the work tree's root. */
+	readonly path: string;
+	/**
+	 * The blob id the working tree is expected to hold at `path`, as `Git.hashFile` answers it (the id `git add`
+	 * would record, a link's being the blob of its target text), or `Option.none()` when nothing is expected there.
+	 */
+	readonly oid: Option.Option<string>;
+	/**
+	 * The entry mode expected with it: a regular file (`"100644"`), an executable one (`"100755"`) or a symbolic
+	 * link (`"120000"`). Left out, it is whatever kind the path has when the member starts, so only the content is
+	 * held to what the caller saw; any later change of kind or executable bit is still caught.
+	 */
+	readonly mode?: "100644" | "100755" | "120000";
+}
+
+/**
+ * `Git.checkoutExpecting` refused the switch: one or more of the paths the caller named no longer hold the blob
+ * the caller expected there. Nothing moved.
+ *
+ * @remarks
+ * The working tree, the index, every ref and `HEAD` are as they were. `caughtBy` says who saw the difference:
+ * `"compare"` is the member's own reading, taken just before the switch (git compared each named file's content
+ * with its expected blob), and then `paths` lists every named path that differs. `"switch"` is git itself, inside
+ * the process that was about to rewrite the files: it found a named path changed since that comparison and
+ * stopped before writing anything. git names only the first such path; the others in `paths` are what a second
+ * comparison found after the refusal, so the list may be shorter than what changed.
+ *
+ * Read the working tree again and decide again. Calling the member a second time with the same expectations
+ * refuses the same way.
+ *
+ * @public
+ */
+export class CheckoutExpectationError extends Schema.TaggedError<CheckoutExpectationError>()(
+	"CheckoutExpectationError",
+	{
+		/** The working directory of the checkout. */
+		cwd: Schema.String,
+		/** The ref the checkout was to switch to. */
+		ref: Schema.String,
+		/** The named paths that differ, root-relative, in the order the caller named them. */
+		paths: Schema.Array(
+			Schema.Struct({
+				/** The path, relative to the work tree's root. */
+				path: Schema.String,
+				/** The blob id the caller expected there; absent when the caller expected nothing there. */
+				expected: Schema.optionalKey(Schema.String),
+				/**
+				 * What is there instead: `"changed"` (other content, another executable bit or another kind of entry),
+				 * `"missing"` (nothing, where a blob was expected) or `"present"` (something, where nothing was expected).
+				 */
+				found: Schema.Literals(["changed", "missing", "present"]),
+			}),
+		),
+		/** Who saw the difference: the member's comparison before the switch, or git in the switching process. */
+		caughtBy: Schema.Literals(["compare", "switch"]),
+	},
+) {
+	/** Renders the differing paths into a one-line message. */
+	override get message(): string {
+		return `${this.cwd} no longer holds what was expected at ${this.paths.map((entry) => `${entry.path} (${entry.found})`).join(", ")}: nothing was switched to ${this.ref}`;
+	}
+
+	/**
+	 * A one-line account that is safe to show: the number of paths, never a path, the working directory or the ref.
+	 * The counterpart of `GitCommandError.display`; read `paths` for the names.
+	 */
+	get display(): string {
+		const count = this.paths.length;
+		return `${count} expected ${count === 1 ? "path" : "paths"} changed before the switch: nothing was switched`;
+	}
+}
+
+/**
+ * `Git.checkoutExpecting` refused the switch: it would overwrite or remove something at a path the caller did not
+ * name. Nothing moved.
+ *
+ * @remarks
+ * The working tree, the index, every ref and `HEAD` are as they were. `reason` says what git found at `path`:
+ * `"changed"` is a tracked file whose working copy differs from the index, `"staged"` an index entry that differs
+ * from both `HEAD` and the target, and `"untracked"` a file or directory git does not track, in the way of a path
+ * the target holds (a named untracked path the target replaces with a directory is reported here too). git stops
+ * at the first such path, so there may be more: `Git.wouldOverwrite` lists them all. Name the path with the blob
+ * it holds to consent to its replacement, or move it away.
+ *
+ * @public
+ */
+export class CheckoutWouldOverwriteError extends Schema.TaggedError<CheckoutWouldOverwriteError>()(
+	"CheckoutWouldOverwriteError",
+	{
+		/** The working directory of the checkout. */
+		cwd: Schema.String,
+		/** The ref the checkout was to switch to. */
+		ref: Schema.String,
+		/** The first path git refused to overwrite, root-relative. */
+		path: Schema.String,
+		/** What git found there: a changed working file, a staged change, or an untracked file in the way. */
+		reason: Schema.Literals(["changed", "staged", "untracked"]),
+	},
+) {
+	/** Renders the blocking path into a one-line message. */
+	override get message(): string {
+		return `switching ${this.cwd} to ${this.ref} would overwrite ${this.path} (${this.reason}), which was not named: nothing was switched`;
+	}
+
+	/**
+	 * A one-line account that is safe to show: the reason, never the path, the working directory or the ref. The
+	 * counterpart of `GitCommandError.display`.
+	 */
+	get display(): string {
+		return `the switch would overwrite a path that was not named (${this.reason}): nothing was switched`;
+	}
+}
+
+/**
+ * `Git.readObject` read an object whose bytes do not hash to the id it was asked for.
+ *
+ * @remarks
+ * git names an object by the hash of `"<type> <size>\0"` followed by its content, and `cat-file`, `log` and
+ * `rev-parse` all trust the name: a loose object file planted under another object's id is read back as that
+ * object. `Git.readObject` hashes what it read again and fails with this error when the two ids differ, so a
+ * caller reading from an object store it does not trust never sees the forged bytes. `actual` is the id the bytes
+ * really hash to.
+ *
+ * @public
+ */
+export class ObjectHashMismatchError extends Schema.TaggedError<ObjectHashMismatchError>()("ObjectHashMismatchError", {
+	/** The working directory the object was read in. */
+	cwd: Schema.String,
+	/** The object id that was asked for. */
+	oid: Schema.String,
+	/** The id the bytes git answered with hash to. */
+	actual: Schema.String,
+	/** The type git reported for the object. */
+	type: Schema.Literals(["commit", "tree", "blob", "tag"]),
+}) {
+	/** Renders the two ids into a one-line message. */
+	override get message(): string {
+		return `object ${this.oid} in ${this.cwd} does not hash to its id: its ${this.type} bytes hash to ${this.actual}`;
+	}
+}
+
+/**
+ * What `Git.objectInfo` answers for a name that resolves: the object's id, type and size.
+ *
+ * @public
+ */
+export class GitObjectInfo extends Schema.Class<GitObjectInfo>("GitObjectInfo")({
+	/** The full object id the name resolved to. */
+	oid: Schema.String,
+	/** The object's type. */
+	type: Schema.Literals(["commit", "tree", "blob", "tag"]),
+	/** The size of the object's content in bytes. */
+	size: Schema.Number,
+}) {
+	/** Whether the object is a commit. */
+	get isCommit(): boolean {
+		return this.type === "commit";
+	}
+}
+
+/**
+ * An object read by `Git.readObject`: its raw content, checked against its id.
+ *
+ * @remarks
+ * `bytes` is the object's content as git stores it, with no decoding: a commit's header lines, a blank line and
+ * its message; a tree's binary entries; a blob's bytes. Holding one is proof that `bytes` hash to `oid` as an
+ * object of `type`, because `Git.readObject` fails rather than answer bytes that do not.
+ *
+ * @public
+ */
+export class GitObject extends Schema.Class<GitObject>("GitObject")({
+	/** The object's full id, the one asked for. */
+	oid: Schema.String,
+	/** The object's type. */
+	type: Schema.Literals(["commit", "tree", "blob", "tag"]),
+	/** The object's raw content. */
+	bytes: Schema.Uint8Array,
+}) {
+	/** `bytes` decoded as UTF-8, a byte that is not valid UTF-8 replaced: a commit's or a tag's text. */
+	get text(): string {
+		return new TextDecoder().decode(this.bytes);
+	}
+}
+
+/**
+ * One file `Git.conflictMarkers` found conflict-marker lines in.
+ *
+ * @public
+ */
+export class ConflictMarkerEntry extends Schema.Class<ConflictMarkerEntry>("ConflictMarkerEntry")({
+	/** The file's path, relative to the work tree's root. */
+	path: Schema.String,
+	/**
+	 * Whether the index still holds the path unmerged. `false` is the case no index read shows: the entry was
+	 * resolved (staged) with the markers still in the file, or the markers were never a merge's.
+	 */
+	unmerged: Schema.Boolean,
+	/** The marker lines, in file order. */
+	markers: Schema.Array(ConflictMarker),
+}) {}
+
+/**
+ * What `Git.applyReport` says happened to one file of a patch.
+ *
+ * @public
+ */
+export class ApplyPathResult extends Schema.Class<ApplyPathResult>("ApplyPathResult")({
+	/** The path the patch leaves the file at (a rename's new name), relative to the work tree's root. */
+	path: Schema.String,
+	/**
+	 * What happened to the file:
+	 *
+	 * - `"clean"`: the patch's change is in the file (applied directly, or merged three-way with no conflict).
+	 * - `"conflicted"`: a three-way merge wrote conflict markers into the file.
+	 * - `"kept-ours"`: git could not merge the file (a binary file) and left the checkout's own content in the
+	 *   working copy, with no marker; the patch's side is in the index at stage 3 only.
+	 * - `"rejected"`: git named the file as the reason it refused the whole patch.
+	 * - `"not-applied"`: the patch was refused for another file, and git applies all or nothing, so this file
+	 *   was not written.
+	 */
+	result: Schema.Literals(["clean", "conflicted", "kept-ours", "rejected", "not-applied"]),
+	/** Whether the patch carries the file as a binary patch. */
+	binary: Schema.Boolean,
+}) {}
+
+/**
+ * The per-file outcome of one `Git.applyReport`.
+ *
+ * @remarks
+ * `outcome` sums the paths up: `"applied"` when every path is `"clean"`; `"conflicted"` when git wrote the patch
+ * and at least one path is `"conflicted"` or `"kept-ours"`; `"refused"` when git wrote nothing, every path being
+ * `"rejected"` or `"not-applied"`. Under `check` nothing is ever written, and the report says what an apply would
+ * do.
+ *
+ * @public
+ */
+export class ApplyReport extends Schema.Class<ApplyReport>("ApplyReport")({
+	/** The outcome for the patch as a whole. */
+	outcome: Schema.Literals(["applied", "conflicted", "refused"]),
+	/** One result per file the patch covers, in the patch's order. */
+	paths: Schema.Array(ApplyPathResult),
+}) {}
+
+/**
+ * What `Git.workTreePatchEntries` answers: a patch and what it holds for each file.
+ *
+ * @public
+ */
+export interface WorkTreePatch {
+	/** The patch, as `Git.workTreePatch` answers it. */
+	readonly patch: Uint8Array;
+	/** One entry per file the patch covers, in its order, each with the id of the blob the patch produces. */
+	readonly entries: ReadonlyArray<GitPatchEntry>;
 }
 
 /**
@@ -767,7 +1139,29 @@ export class SigningFailedError extends Schema.TaggedError<SigningFailedError>()
 	override get message(): string {
 		return `could not sign the commit in ${this.cwd}: ${this.stderr.trim()}`;
 	}
+
+	/**
+	 * A one-line account that is safe to show: never the signing program's text, never the working directory. The
+	 * counterpart of `GitCommandError.display`; read `stderr` for what the program said.
+	 */
+	get display(): string {
+		return "could not sign the commit: the signing program failed or is not set up";
+	}
 }
+
+/**
+ * What one `Git.raw` invocation answered: git ran, whatever it exited with.
+ *
+ * @public
+ */
+export class GitRawResult extends Schema.Class<GitRawResult>("GitRawResult")({
+	/** git's stdout, decoded as UTF-8, exactly as printed. */
+	stdout: Schema.String,
+	/** git's stderr under `LC_ALL=C`, credential-shaped tokens masked as on {@link GitCommandError}. */
+	stderr: Schema.String,
+	/** git's exit code: `0` on success, anything else as the subcommand documents it. */
+	exitCode: Schema.Int,
+}) {}
 
 /**
  * The opt-in policy that lets `Git.commitsThatAdd` deepen a shallow clone.
@@ -840,11 +1234,20 @@ export class NameStatusEntry extends Schema.Class<NameStatusEntry>("NameStatusEn
  * @remarks
  * `reason` says why it is at risk:
  *
- * - `"modified"`: a tracked change, staged or not (a staged new file included), which the move resets.
+ * - `"modified"`: a tracked change, staged or not (a staged new file included), which the move resets. A local
+ *   edit to a file the target removes is one.
+ * - `"submodule-modified"`: a submodule git shows as changed with nothing staged for it: its checked-out commit
+ *   moved, or its work tree holds changes or untracked files. The move does not write inside a submodule, but it
+ *   moves the gitlink those changes were made against.
  * - `"untracked"`: an untracked file, link or other entry at a path the target tracks.
  * - `"ignored"`: the same, but git ignores it (inside an ignored directory included).
+ * - `"untracked-parent"`: a real directory, above a path the target adds, that `HEAD` does not track under exactly
+ *   that name: it is the user's own (untracked content, or nothing git lists), and the move writes into it. Only
+ *   the outermost such directory of a path is named.
+ * - `"ignored-parent"`: the same, but git ignores the directory.
  * - `"kind-change"`: the target puts a directory where an untracked file or link is (at the path or at one of its
- *   parents), or a file, link or submodule where a directory holds content `HEAD` does not track.
+ *   parents), or a file, link or submodule where a directory holds content `HEAD` does not track; or a parent of
+ *   a path the target removes is no longer a directory (a link, which is never followed, or a file).
  * - `"fold-collision"`: the filesystem finds an entry at the path under another spelling, one that matches only
  *   under the volume's case or Unicode folding; `onDisk` is that spelling when the parent's listing shows it.
  * - `"unreadable"`: the entry could not be looked at (a failure other than absence), so it is reported rather than
@@ -853,11 +1256,24 @@ export class NameStatusEntry extends Schema.Class<NameStatusEntry>("NameStatusEn
  * @public
  */
 export class OverwriteEntry extends Schema.Class<OverwriteEntry>("OverwriteEntry")({
-	/** The path, relative to the work tree's root: the one the move writes, or the parent that blocks it. */
+	/** The path, relative to the work tree's root: the one the move writes or removes, or a parent in its way. */
 	path: Schema.String,
 	/** Why the move would destroy what is there. */
-	reason: Schema.Literals(["modified", "untracked", "ignored", "kind-change", "fold-collision", "unreadable"]),
-	/** What `lstat` found at `path`, never following a link; absent for `"modified"` and `"unreadable"`. */
+	reason: Schema.Literals([
+		"modified",
+		"submodule-modified",
+		"untracked",
+		"ignored",
+		"untracked-parent",
+		"ignored-parent",
+		"kind-change",
+		"fold-collision",
+		"unreadable",
+	]),
+	/**
+	 * What `lstat` found at `path`, never following a link; absent for `"modified"`, `"submodule-modified"` and
+	 * `"unreadable"`.
+	 */
 	found: Schema.optionalKey(Schema.Literals(["file", "directory", "symlink", "other"])),
 	/** For `"fold-collision"`, the spelling the filesystem holds, relative to the work tree's root. */
 	onDisk: Schema.optionalKey(Schema.String),
@@ -878,9 +1294,11 @@ type Classified =
 	| { readonly _tag: "mergeConflict" }
 	| { readonly _tag: "dirtyWorktree" }
 	| { readonly _tag: "notFastForward"; readonly histories: FastForwardRefusedError["histories"] }
-	| { readonly _tag: "applyConflict"; readonly paths: ReadonlyArray<string> }
+	| { readonly _tag: "applyConflict"; readonly paths: ReadonlyArray<string>; readonly keptOurs: ReadonlyArray<string> }
 	| { readonly _tag: "patchDoesNotApply"; readonly paths: ReadonlyArray<string> }
 	| { readonly _tag: "signingFailed"; readonly stderr: string }
+	| { readonly _tag: "treeRefusal"; readonly path: string; readonly reason: CheckoutWouldOverwriteError["reason"] }
+	| { readonly _tag: "raw"; readonly stdout: string; readonly stderr: string; readonly exitCode: number }
 	| {
 			readonly _tag: "sparseSet";
 			readonly leftBehind: ReadonlyArray<string>;
@@ -911,7 +1329,9 @@ type Classified =
  * to sign) also reads a bare `failed to write commit object`, `"refFree"` skips the
  * unknown-ref row (an invocation that names no ref cannot fail on one, so a
  * stderr carrying that text, a path in a message say, stays a generic
- * failure), `"generic"` enables none of them.
+ * failure), `"readTree"` reads the path a two-way `read-tree -m -u` refused to overwrite, `"raw"` reads nothing at all: every completed run, whatever its exit
+ * code, is the three values git answered (`Git.raw`), `"generic"` enables none of
+ * them.
  */
 type ClassifyKind =
 	| "clone"
@@ -933,6 +1353,8 @@ type ClassifyKind =
 	| "apply"
 	| "commit"
 	| "commitSigned"
+	| "readTree"
+	| "raw"
 	| "generic";
 
 const NOT_A_REPOSITORY = "not a git repository";
@@ -1040,12 +1462,83 @@ const parseUnmergedPaths = (output: string): ReadonlyArray<string> => {
 	return [...paths];
 };
 
-/** The paths a conflicted three-way `git apply` reported as unmerged, from its `U <path>` lines. */
-const applyConflictedPaths = (stderr: string): ReadonlyArray<string> =>
+// The per-file line of a three-way apply that conflicted (`Applied patch to '<path>' with conflicts.`), printed
+// under `--check` too, where the `U <path>` report is not (nothing is unmerged: nothing was written).
+const APPLY_APPLIED_PREFIX = "Applied patch to '";
+// A file git's merge could not merge at all (ll-merge.c `ll_binary_merge`): it keeps the checkout's side in the
+// working copy and reports the file conflicted, with no marker written.
+const APPLY_BINARY_PREFIX = "warning: Cannot merge binary files: ";
+const APPLY_BINARY_SUFFIX = " (ours vs. theirs)";
+
+/** The text between `prefix` and `suffix` on each line of `stderr` that has both. */
+const linesBetween = (stderr: string, prefix: string, suffix: string): ReadonlyArray<string> =>
 	stderr
 		.split("\n")
-		.filter((line) => line.startsWith(APPLY_UNMERGED_PREFIX))
-		.map((line) => line.slice(APPLY_UNMERGED_PREFIX.length));
+		.filter((line) => line.length >= prefix.length + suffix.length && line.startsWith(prefix) && line.endsWith(suffix))
+		.map((line) => line.slice(prefix.length, line.length - suffix.length));
+
+/**
+ * The paths a conflicted three-way `git apply` reported as unmerged, from its `U <path>` lines; under `--check`,
+ * which prints none, from its `Applied patch to '<path>' with conflicts.` lines.
+ */
+const applyConflictedPaths = (stderr: string): ReadonlyArray<string> => {
+	const unmerged = linesBetween(stderr, APPLY_UNMERGED_PREFIX, "");
+	return unmerged.length > 0 ? unmerged : linesBetween(stderr, APPLY_APPLIED_PREFIX, APPLY_CONFLICT_PATTERN);
+};
+
+/** The paths a three-way `git apply` could not merge and left holding the checkout's side. */
+const applyKeptOursPaths = (stderr: string): ReadonlyArray<string> =>
+	linesBetween(stderr, APPLY_BINARY_PREFIX, APPLY_BINARY_SUFFIX);
+
+// `read-tree -m -u` refusing (unpack-trees.c's plumbing messages, probed against git 2.56 under LC_ALL=C): one
+// `error:` line naming the first path it will not overwrite, after which git writes nothing. A tracked file whose
+// working copy no longer matches its index entry, an index entry that differs from both trees, and an untracked
+// file or directory in the way of a path the new tree holds.
+const TREE_REFUSALS: ReadonlyArray<readonly [string, string, CheckoutWouldOverwriteError["reason"]]> = [
+	["error: Entry '", "' not uptodate. Cannot merge.", "changed"],
+	["error: Entry '", "' would be overwritten by merge. Cannot merge.", "staged"],
+	["error: Untracked working tree file '", "' would be overwritten by merge.", "untracked"],
+	["error: Untracked working tree file '", "' would be removed by merge.", "untracked"],
+	["error: Updating '", "' would lose untracked files in it", "untracked"],
+];
+
+/** The first path a two-way `read-tree -m -u` refused to overwrite, and why, from its `error:` line. */
+const treeRefusal = (
+	stderr: string,
+): { readonly path: string; readonly reason: CheckoutWouldOverwriteError["reason"] } | undefined => {
+	for (const [prefix, suffix, reason] of TREE_REFUSALS) {
+		const path = linesBetween(stderr, prefix, suffix)[0];
+		if (path !== undefined) return { path, reason };
+	}
+	return undefined;
+};
+
+/**
+ * Parses `git ls-files --modified --deleted -t -z`: each path whose working file differs from its index entry,
+ * `"missing"` when git also lists it deleted (`R`), `"changed"` otherwise (`C`).
+ */
+const parseModifiedFiles = (output: string): ReadonlyMap<string, "changed" | "missing"> => {
+	const found = new Map<string, "changed" | "missing">();
+	for (const record of output.split("\0")) {
+		const path = record.slice(2);
+		if (record.startsWith("R ")) found.set(path, "missing");
+		else if (record.startsWith("C ") && !found.has(path)) found.set(path, "changed");
+	}
+	return found;
+};
+
+/**
+ * The config `Git.checkoutExpecting` pins on the spawns that compare the working tree with its private index and
+ * switch it, so git's own up-to-date check is as strict as git can make it whatever the repository says: the
+ * change time and every stat field are compared (`core.trustctime`, `core.checkStat`), no entry is trusted
+ * unread (`core.ignoreStat`), and no file-system monitor answers in place of an `lstat` (`core.fsmonitor`).
+ */
+const EXPECT_PINS: Readonly<Record<string, string>> = {
+	"core.trustctime": "true",
+	"core.checkStat": "default",
+	"core.ignoreStat": "false",
+	"core.fsmonitor": "false",
+};
 
 // A signing failure (gpg-interface.c, probed against git 2.56 under LC_ALL=C):
 // the openpgp and x509 formats report `gpg failed to sign the data` whatever
@@ -1267,12 +1760,23 @@ const classify = (
 			outcome.reason._tag === "NotFound"
 				? "git is not installed (or the working directory does not exist)"
 				: `spawn failed: ${outcome.reason._tag}: ${outcome.message}`;
+		// The platform's own message names the command and may name a path: the display line keeps the reason alone.
+		const displayDetail =
+			outcome.reason._tag === "NotFound"
+				? detail
+				: `${displayCommand(args)} could not be started (${outcome.reason._tag})`;
 		return {
 			_tag: "failure",
-			error: GitCommandError.make({ kind: "failed", args, cwd, stderr: "", detail: scrub(detail) }),
+			error: GitCommandError.make({ kind: "failed", args, cwd, stderr: "", detail: scrub(detail), displayDetail }),
 		};
 	}
 	const { stdout, stderr, exitCode } = outcome;
+	// A raw invocation's answer is the caller's to read: no row applies, and only the stored stderr is masked.
+	if (kind === "raw") return { _tag: "raw", stdout, stderr: scrub(stderr), exitCode };
+	// `apply --3way --check` exits 0 for a patch that would merge with conflicts, saying so on stderr alone.
+	if (exitCode === 0 && kind === "apply" && stderr.includes(APPLY_CONFLICT_PATTERN)) {
+		return { _tag: "applyConflict", paths: applyConflictedPaths(stderr), keptOurs: applyKeptOursPaths(stderr) };
+	}
 	if (exitCode === 0) {
 		return kind === "sparseSet"
 			? { _tag: "sparseSet", ...parseSparseSetWarnings(stderr) }
@@ -1287,8 +1791,12 @@ const classify = (
 			return { _tag: "patchDoesNotApply", paths: refused };
 		}
 		if (exitCode === 1 && stderr.includes(APPLY_CONFLICT_PATTERN)) {
-			return { _tag: "applyConflict", paths: applyConflictedPaths(stderr) };
+			return { _tag: "applyConflict", paths: applyConflictedPaths(stderr), keptOurs: applyKeptOursPaths(stderr) };
 		}
+	}
+	if (kind === "readTree") {
+		const refused = treeRefusal(stderr);
+		if (refused !== undefined) return { _tag: "treeRefusal", ...refused };
 	}
 	if (kind !== "refFree" && kind !== "apply" && matchesAny(stderr, UNKNOWN_REF_PATTERNS)) {
 		return { _tag: "unknownRef" };
@@ -1381,18 +1889,61 @@ const classify = (
 			exitCode,
 			stderr: scrub(stderr),
 			...(refusal !== undefined ? { access: refusal } : {}),
+			displayDetail: displayOf({ kind: "failed", args, exitCode, access: refusal }),
 		}),
 	};
 };
 
 /**
+ * Copies the index file to `copy`, replacing what is there; `false` when there is no index (nothing ever staged).
+ *
+ * The copy keeps the real index's mtime. git trusts an entry's stat data only when the entry is older than the
+ * index file; one as new as it ("racily clean") has its content compared instead (read-cache.c
+ * `is_racy_timestamp`). A copy stamped now would make every such entry look trusted, and a same-size edit made in
+ * the second the index was written would go unseen. Date keeps milliseconds, which only rounds the stamp down: an
+ * entry racy against the real index stays racy against the copy.
+ */
+const copyIndex = (
+	fs: FileSystem.FileSystem,
+	index: string,
+	copy: string,
+): Effect.Effect<boolean, PlatformError.PlatformError> =>
+	fs.stat(index).pipe(
+		Effect.flatMap((info) =>
+			fs.copyFile(index, copy).pipe(
+				Effect.andThen(
+					Option.match(info.mtime, {
+						onNone: () => Effect.void,
+						onSome: (mtime) =>
+							fs.utimes(
+								copy,
+								Option.getOrElse(info.atime, () => mtime),
+								mtime,
+							),
+					}),
+				),
+				Effect.as(true),
+			),
+		),
+		Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.succeed(false) : Effect.fail(error))),
+	);
+
+/**
  * The typed failure for a successful git exit whose answer this package could
  * not use: output it could not parse (an older git, an unexpected locale), or a
  * file the answer named that could not be read or written (`info/exclude`).
- * The redacted argv, no stderr, the `detail` saying what went wrong.
+ * The redacted argv, no stderr, the `detail` saying what went wrong, and `display`, the same account with any path,
+ * quoted answer or platform message left out (`GitCommandError.displayDetail`).
  */
-const unparseableOutput = (invocation: GitInvocation, cwd: string, detail: string): GitCommandError =>
-	new GitCommandError({ kind: "failed", args: invocation.redactedArgs, cwd, stderr: "", detail });
+const unparseableOutput = (invocation: GitInvocation, cwd: string, detail: string, display: string): GitCommandError =>
+	new GitCommandError({
+		kind: "failed",
+		args: invocation.redactedArgs,
+		cwd,
+		stderr: "",
+		detail,
+		displayDetail: display,
+	});
 
 /**
  * Runs an invocation's command in `cwd`, classifies the outcome, and never
@@ -1435,7 +1986,8 @@ const runClassified = (
 			const untrustedEnv = { ...pinned, ...UNTRUSTED_ENV };
 			// A discovery read reads; it never reaches a remote, so no transport pin and no access rows, and its
 			// answer is text whatever the member's own output is.
-			const discoveryContext: SpawnContext = { ...context, access: false, transports: false, bytes: false };
+			const { pins: _memberPins, ...shared } = context;
+			const discoveryContext: SpawnContext = { ...shared, access: false, transports: false, bytes: false };
 			const read: DiscoveryRead = (discovery, discoveryKind) =>
 				spawnClassified(discovery, cwd, discoveryKind, untrustedEnv, discoveryContext, runOptions, DISCOVERY_OVERRIDES);
 			const check = workTreeCheck(context, runOptions);
@@ -1484,6 +2036,12 @@ interface SpawnContext {
 	readonly transports?: boolean;
 	/** Whether stdout is collected as bytes (`Collected.bytes`) rather than decoded text. */
 	readonly bytes?: boolean;
+	/**
+	 * Config a member pins for its own spawn, whatever any config file or run option says: written like the mode's
+	 * overrides and after them (a `-c` pair, or a `GIT_CONFIG_COUNT` entry for a key holding `=`), so it wins over
+	 * both. The discovery reads never carry it.
+	 */
+	readonly pins?: Readonly<Record<string, string>>;
 	readonly ambientProxy: boolean;
 	/** The repository variables the process environment sets, which a spawn inherits unless it unsets them. */
 	readonly ambientRepository: AmbientRepository;
@@ -1553,7 +2111,11 @@ const spawnClassified = (
 		overrides.neutraliseProxy && !context.ambientProxy && runOptions.env?.GIT_PROXY_COMMAND === undefined
 			? { GIT_PROXY_COMMAND: "" }
 			: {};
-	const modeEnv = { ...configEnv(overrides.config, inForce), ...proxy };
+	// A member's own pins ride the same two routes, after the mode's, so they win over them.
+	const pins = Object.entries(context.pins ?? {});
+	const pinArgs = pins.flatMap(([key, value]) => (key.includes("=") ? [] : ["-c", `${key}=${value}`]));
+	const pinConfig = Object.fromEntries(pins.filter(([key]) => key.includes("=")));
+	const modeEnv = { ...configEnv({ ...overrides.config, ...pinConfig }, inForce), ...proxy };
 	const spawnEnv = { ...scoped, ...modeEnv };
 	const duration = runOptions.timeout === undefined ? GIT_TIMEOUT : Duration.fromInputUnsafe(runOptions.timeout);
 	// A run option's `unset` never strips a key the spawn sets itself, so a pin survives it. The locating
@@ -1566,9 +2128,13 @@ const spawnClassified = (
 	const argv = isUntrusted(runOptions.untrusted) ? withoutRecursion(invocation.command.args) : invocation.command.args;
 	const own = withProgramFlag(argv, overrides);
 	const base =
-		overrides.args.length === 0 && own === invocation.command.args
+		overrides.args.length === 0 && pinArgs.length === 0 && own === invocation.command.args
 			? invocation.command
-			: ChildProcess.make(invocation.command.command, [...overrides.args, ...own], invocation.command.options);
+			: ChildProcess.make(
+					invocation.command.command,
+					[...overrides.args, ...pinArgs, ...own],
+					invocation.command.options,
+				);
 	const command =
 		removals.length === 0
 			? ChildProcess.setEnv(ChildProcess.setCwd(base, cwd), spawnEnv)
@@ -1597,6 +2163,7 @@ const spawnClassified = (
 								cwd,
 								stderr: "",
 								detail: `timed out after ${Duration.format(duration)}`,
+								displayDetail: `${displayCommand(args)} timed out after ${Duration.format(duration)}`,
 							}),
 						},
 					),
@@ -1615,9 +2182,20 @@ const spawnClassified = (
  * every transport whose policy is `user` refuse (transport.c
  * `is_transport_allowed`): an unknown remote helper, and `file` unless your
  * config allows it (`protocol.file.allow=always`) or `GIT_ALLOW_PROTOCOL`
- * names it.
+ * names it; `GIT_NO_REPLACE_OBJECTS=1` keeps a `refs/replace/*` ref of the
+ * repository from swapping the commit or tree git reads for another
+ * (replace-object.c); and `GIT_GRAFT_FILE` names a path that cannot exist
+ * (a child of `/dev/null`), so the repository's `info/grafts` never rewrites
+ * a commit's parents (commit.c reads the variable in place of that file, and
+ * a file that cannot be opened is no grafts, with no warning).
  */
-const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_PROTOCOL_FROM_USER: "0" } as const;
+const UNTRUSTED_ENV = {
+	GIT_OPTIONAL_LOCKS: "0",
+	GIT_NO_LAZY_FETCH: "1",
+	GIT_PROTOCOL_FROM_USER: "0",
+	GIT_NO_REPLACE_OBJECTS: "1",
+	GIT_GRAFT_FILE: "/dev/null/effected-git-no-grafts",
+} as const;
 
 /**
  * The overrides untrusted-repository mode always applies, each closing one
@@ -1646,6 +2224,10 @@ const UNTRUSTED_ENV = { GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_PRO
  *   repository's own settings can (`pull.rebase=interactive` makes a pull's
  *   rebase interactive); `:` is the shell's no-op, so git sees the file
  *   unedited.
+ * - `core.commitGraph` makes git answer a commit's parents and generation
+ *   from `objects/info/commit-graph` instead of the commit objects
+ *   (commit-graph.c), a file the repository can plant; `false` reads the
+ *   objects.
  *
  * Every member gets these, read or write: none of them is something a write
  * needs (a hook a caller wants run is the caller's to run).
@@ -1661,6 +2243,7 @@ const UNTRUSTED_FIXED: ReadonlyArray<readonly [string, string]> = [
 	["gc.auto", "0"],
 	["core.editor", ":"],
 	["sequence.editor", ":"],
+	["core.commitGraph", "false"],
 ];
 
 const UNTRUSTED_FIXED_ARGS: ReadonlyArray<string> = UNTRUSTED_FIXED.flatMap(([key, value]) => [
@@ -2184,7 +2767,8 @@ const discoverRoot = (
 > => {
 	const invocation = GitCommand.workTreeRoot();
 	type Found = Result.Result<string | undefined, GitCommandError>;
-	const refuse = (detail: string): Found =>
+	// The work tree git found is the caller's datum (`workTree`), never part of the text: a refusal's message is shown.
+	const refuse = (detail: string, workTree: string): Found =>
 		Result.fail(
 			GitCommandError.make({
 				kind: "refused",
@@ -2193,6 +2777,8 @@ const discoverRoot = (
 				cwd,
 				stderr: "",
 				detail,
+				displayDetail: detail,
+				...(workTree === "" ? {} : { workTree }),
 			}),
 		);
 	return Effect.flatMap(read(invocation, "tree"), (top): Effect.Effect<Found> => {
@@ -2209,7 +2795,8 @@ const discoverRoot = (
 		if (flag === -1 || output.slice(flag + 1) !== "true" || splits.length === 0) {
 			return Effect.succeed(
 				refuse(
-					`untrusted mode: the repository's work tree (${shown}) does not contain the working directory; refusing to run outside it`,
+					"untrusted mode: the repository's work tree does not contain the working directory; refusing to run outside it",
+					shown,
 				),
 			);
 		}
@@ -2218,7 +2805,8 @@ const discoverRoot = (
 			Option.match({
 				onNone: () =>
 					refuse(
-						`untrusted mode: the repository's configuration moved its work tree (${shown}) away from the directory holding its .git; refusing to run there`,
+						"untrusted mode: the repository's configuration moved its work tree away from the directory holding its .git; refusing to run there",
+						shown,
 					),
 				onSome: (at) => Result.succeed(paths.slice(0, at)),
 			}),
@@ -2335,7 +2923,14 @@ const followIncludes = (
 			if (located._tag !== "success") {
 				const detail = "untrusted mode: could not locate the repository's configuration files";
 				return Result.fail(
-					GitCommandError.make({ kind: "failed", args: invocation.redactedArgs, cwd, stderr: "", detail }),
+					GitCommandError.make({
+						kind: "failed",
+						args: invocation.redactedArgs,
+						cwd,
+						stderr: "",
+						detail,
+						displayDetail: detail,
+					}),
 				);
 			}
 			return Result.succeed(located.output.replace(/\r?\n$/, ""));
@@ -2545,7 +3140,9 @@ const followIncludes = (
 			if (listed === undefined || real === undefined || base === undefined) {
 				const detail = `untrusted mode: could not read the repository's ${scope} configuration file`;
 				const args = GitCommand.configListWithScope().redactedArgs;
-				return Result.fail(GitCommandError.make({ kind: "failed", args, cwd, stderr: "", detail }));
+				return Result.fail(
+					GitCommandError.make({ kind: "failed", args, cwd, stderr: "", detail, displayDetail: detail }),
+				);
 			}
 			yield* below(root, listed, 0, new Set([`${real}\0${base}`]), scope);
 		}
@@ -2578,7 +3175,16 @@ const discoverOverrides = (
 		if (listed._tag === "failure") return Result.fail(listed.error);
 		if (listed._tag !== "success") {
 			const detail = "untrusted mode: could not read the configuration";
-			return Result.fail(GitCommandError.make({ kind: "failed", args: listing.redactedArgs, cwd, stderr: "", detail }));
+			return Result.fail(
+				GitCommandError.make({
+					kind: "failed",
+					args: listing.redactedArgs,
+					cwd,
+					stderr: "",
+					detail,
+					displayDetail: detail,
+				}),
+			);
 		}
 		if (Result.isFailure(modules)) return Result.fail(modules.failure);
 		const gitmodules = modules.success.entries;
@@ -2618,6 +3224,11 @@ const discoverOverrides = (
 						mode === "pin"
 							? `untrusted mode refuses repository config its pins cannot neutralise or include directives it cannot follow: ${refused.join(", ")}`
 							: `untrusted mode refuses repository config outside its allow-list: ${refused.join(", ")}`,
+					// A key's subsection is free text (an `includeIf` condition is a path), so the display counts the keys.
+					displayDetail:
+						mode === "pin"
+							? `untrusted mode refuses repository config its pins cannot neutralise or include directives it cannot follow (${refused.length} ${refused.length === 1 ? "key" : "keys"})`
+							: `untrusted mode refuses repository config outside its allow-list (${refused.length} ${refused.length === 1 ? "key" : "keys"})`,
 				}),
 			);
 		}
@@ -2806,6 +3417,7 @@ const mutating =
  */
 const MUTATING_MEMBERS = [
 	"checkout",
+	"checkoutExpecting",
 	"fetch",
 	"fetchAny",
 	"fetchRefspecs",
@@ -2847,6 +3459,10 @@ const MUTATING_MEMBERS = [
 	"tagDelete",
 	"commit",
 	"apply",
+	"applyReport",
+	"raw",
+	"hashObject",
+	"hashFile",
 	"push",
 	"pull",
 	"configUnset",
@@ -4316,6 +4932,78 @@ const isMalformedIncludeRoot = (root: string): boolean => {
 	return segments.some((segment) => segment === "" || segment === "." || segment === "..");
 };
 
+/** The options `Git.apply` and `Git.applyReport` share. */
+interface ApplyOptions {
+	readonly threeWay?: boolean;
+	readonly index?: boolean;
+	readonly check?: boolean;
+	readonly reverse?: boolean;
+	readonly builtinMergeDrivers?: boolean;
+}
+
+/** Whether `text` is a full object id as git prints one: 40 (SHA-1) or 64 (SHA-256) lowercase hex digits. */
+const isObjectId = (text: string): boolean =>
+	(text.length === 40 || text.length === 64) &&
+	[...text].every((char) => (char >= "0" && char <= "9") || (char >= "a" && char <= "f"));
+
+const OBJECT_TYPES: ReadonlySet<string> = new Set(["commit", "tree", "blob", "tag"]);
+
+/** The entry modes `Git.checkoutExpecting` accepts for an expected path: a file, an executable file, a link. */
+const EXPECT_MODES: ReadonlySet<string> = new Set(["100644", "100755", "120000"]);
+
+/** An `<oid> <type> <size>` line of `cat-file --batch` or `--batch-check`, or `undefined` for any other text. */
+const parseObjectHeader = (line: string): GitObjectInfo | undefined => {
+	const parts = line.split(" ");
+	const [oid, type, size] = parts;
+	if (parts.length !== 3 || oid === undefined || type === undefined || size === undefined) return undefined;
+	if (
+		!isObjectId(oid) ||
+		!OBJECT_TYPES.has(type) ||
+		size === "" ||
+		[...size].some((char) => char < "0" || char > "9")
+	) {
+		return undefined;
+	}
+	return GitObjectInfo.make({ oid, type: type as GitObjectInfo["type"], size: Number(size) });
+};
+
+/**
+ * Parses `git apply --numstat -z` output: one `<added>\t<deleted>\t<path>` record per file, NUL-terminated, with
+ * `-\t-` standing for a binary file.
+ */
+const parseApplyNumstat = (output: string): ReadonlyArray<{ readonly path: string; readonly binary: boolean }> =>
+	output.split("\0").flatMap((record) => {
+		const first = record.indexOf("\t");
+		const second = first === -1 ? -1 : record.indexOf("\t", first + 1);
+		return second === -1 ? [] : [{ path: record.slice(second + 1), binary: record.startsWith("-\t-\t") }];
+	});
+
+/**
+ * Parses `git grep -n -z` output for the conflict-marker pattern: one `<path>\0<line>\0<text>\n` record per
+ * matching line. A path is read up to its NUL, so one holding a newline survives.
+ */
+const parseConflictMarkers = (output: string): ReadonlyMap<string, ReadonlyArray<ConflictMarker>> => {
+	const found = new Map<string, Array<ConflictMarker>>();
+	let at = 0;
+	while (at < output.length) {
+		const pathEnd = output.indexOf("\0", at);
+		const lineEnd = pathEnd === -1 ? -1 : output.indexOf("\0", pathEnd + 1);
+		if (pathEnd === -1 || lineEnd === -1) break;
+		const feed = output.indexOf("\n", lineEnd + 1);
+		const textEnd = feed === -1 ? output.length : feed;
+		const line = Number(output.slice(pathEnd + 1, lineEnd));
+		const kind = conflictMarkerKind(output.slice(lineEnd + 1, textEnd));
+		if (Number.isInteger(line) && kind !== undefined) {
+			const path = output.slice(at, pathEnd);
+			const markers = found.get(path) ?? [];
+			markers.push(ConflictMarker.make({ line, kind }));
+			found.set(path, markers);
+		}
+		at = textEnd + 1;
+	}
+	return found;
+};
+
 /** An exclude file's lines with their `\n` or `\r\n` removed and a leading byte order mark dropped. */
 const excludeLines = (text: string): ReadonlyArray<string> => {
 	const body = text.startsWith("\uFEFF") ? text.slice(1) : text;
@@ -4437,6 +5125,7 @@ const rejectOptionLikeRefs = (
 				cwd,
 				stderr: "",
 				detail: `refused a ref argument git would parse as an option: ${JSON.stringify(offending)}`,
+				displayDetail: "refused a ref argument git would parse as an option",
 			}),
 		);
 	}
@@ -4450,6 +5139,7 @@ const rejectOptionLikeRefs = (
 					cwd,
 					stderr: "",
 					detail: "refused a sensitive argument git would parse as an option (value redacted)",
+					displayDetail: "refused a sensitive argument git would parse as an option (value redacted)",
 				}),
 			);
 };
@@ -4478,6 +5168,7 @@ const rejectNonNaturalNumber = (
 					cwd,
 					stderr: "",
 					detail: `refused ${label}: expected a non-negative integer, received ${value}`,
+					displayDetail: `refused ${label}: expected a non-negative integer, received ${value}`,
 				}),
 			);
 
@@ -4492,6 +5183,7 @@ const rejectNonPositiveInteger = (cwd: string, label: string, value: number): Ef
 					cwd,
 					stderr: "",
 					detail: `refused ${label}: expected a positive integer, received ${value}`,
+					displayDetail: `refused ${label}: expected a positive integer, received ${value}`,
 				}),
 			);
 
@@ -4567,19 +5259,20 @@ const make = (
 		kind: ClassifyKind,
 		unset?: ReadonlyArray<string>,
 		transports = false,
+		pins?: Readonly<Record<string, string>>,
 	) =>
 		runClassified(
 			invocation,
 			cwd,
 			kind,
 			BASE_ENV,
-			context({ ...(unset !== undefined ? { unset } : {}), transports }),
+			context({ ...(unset !== undefined ? { unset } : {}), transports, ...(pins !== undefined ? { pins } : {}) }),
 		).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
 	/**
 	 * `runFor` with `env` added beneath the pins (a pin always wins) and, with `bytes`, stdout collected as bytes
-	 * (`Classified` success `bytes`). Only `workTreePatch` needs either: its temporary `GIT_INDEX_FILE`, and a
-	 * patch that may not decode as UTF-8.
+	 * (`Classified` success `bytes`). `workTreePatch` needs both: its temporary `GIT_INDEX_FILE`, and a patch that
+	 * may not decode as UTF-8. `checkoutExpecting` needs the first, with the member's own config `pins`.
 	 */
 	const runWith = (
 		invocation: GitInvocation,
@@ -4587,10 +5280,15 @@ const make = (
 		kind: ClassifyKind,
 		env: Readonly<Record<string, string>>,
 		bytes = false,
+		pins?: Readonly<Record<string, string>>,
 	) =>
-		runClassified(invocation, cwd, kind, { ...env, ...BASE_ENV }, context({ bytes })).pipe(
-			Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-		);
+		runClassified(
+			invocation,
+			cwd,
+			kind,
+			{ ...env, ...BASE_ENV },
+			context({ bytes, ...(pins !== undefined ? { pins } : {}) }),
+		).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
 	/** One `git config --get <key>` at `cwd`; unset and failure both read as `""`. */
 	const readConfig = (cwd: string, key: string) =>
@@ -5050,6 +5748,8 @@ const make = (
 					cwd,
 					stderr: "",
 					detail: "refused checkout with both branch and detach: git cannot create a branch and detach HEAD at once",
+					displayDetail:
+						"refused checkout with both branch and detach: git cannot create a branch and detach HEAD at once",
 				}),
 			);
 		}
@@ -5269,6 +5969,7 @@ const make = (
 					cwd,
 					stderr: "",
 					detail: "refused a fetch with no refspecs",
+					displayDetail: "refused a fetch with no refspecs",
 				}),
 			);
 		}
@@ -5338,7 +6039,14 @@ const make = (
 					}
 					const separator = output.indexOf("\0");
 					if (separator <= 0) {
-						return yield* Effect.fail(unparseableOutput(invocation, cwd, "unparseable adding-commit output"));
+						return yield* Effect.fail(
+							unparseableOutput(
+								invocation,
+								cwd,
+								"unparseable adding-commit output",
+								"unparseable adding-commit output",
+							),
+						);
 					}
 					return Option.some({
 						sha: output.slice(0, separator),
@@ -5468,6 +6176,7 @@ const make = (
 					cwd,
 					stderr: "",
 					detail: "refused: fetch cannot combine unshallow with depth (git rejects the pair)",
+					displayDetail: "refused: fetch cannot combine unshallow with depth (git rejects the pair)",
 				}),
 			);
 		}
@@ -5731,7 +6440,12 @@ const make = (
 		switch (classified._tag) {
 			case "success": {
 				const counts = parseAheadBehind(classified.output);
-				return counts ?? (yield* Effect.fail(unparseableOutput(invocation, cwd, "unparseable rev-list counts")));
+				return (
+					counts ??
+					(yield* Effect.fail(
+						unparseableOutput(invocation, cwd, "unparseable rev-list counts", "unparseable rev-list counts"),
+					))
+				);
 			}
 			case "notARepository":
 				return yield* Effect.fail(new NotARepositoryError({ cwd }));
@@ -5814,7 +6528,9 @@ const make = (
 				"\n",
 			);
 			if (answers.length !== OPERATION_MARKERS.length + 1 || answers.some((answer) => answer === "")) {
-				return yield* Effect.fail(unparseableOutput(invocation, cwd, "unparseable --git-path answers"));
+				return yield* Effect.fail(
+					unparseableOutput(invocation, cwd, "unparseable --git-path answers", "unparseable --git-path answers"),
+				);
 			}
 			// A git before 2.45 knows neither the flag nor reftable, and echoes the flag back.
 			const format = answers[OPERATION_MARKERS.length];
@@ -5832,7 +6548,14 @@ const make = (
 						Effect.catch((error) =>
 							error.reason._tag === "NotFound" || error.reason._tag === "BadResource"
 								? Effect.succeed(Option.none<string>())
-								: Effect.fail(unparseableOutput(invocation, cwd, `could not read ${file}: ${error.message}`)),
+								: Effect.fail(
+										unparseableOutput(
+											invocation,
+											cwd,
+											`could not read ${file}: ${error.message}`,
+											"could not read a file of the repository",
+										),
+									),
 						),
 					);
 					const found = Option.isSome(todo) ? sequencerOperation(todo.value) : undefined;
@@ -5861,7 +6584,14 @@ const make = (
 				const found = yield* fs
 					.exists(file)
 					.pipe(
-						Effect.mapError((error) => unparseableOutput(invocation, cwd, `could not stat ${file}: ${error.message}`)),
+						Effect.mapError((error) =>
+							unparseableOutput(
+								invocation,
+								cwd,
+								`could not stat ${file}: ${error.message}`,
+								"could not stat a file of the repository",
+							),
+						),
 					);
 				if (found) return operation;
 			}
@@ -5898,7 +6628,9 @@ const make = (
 			case "success": {
 				const state = parseWorkTreeState(classified.output);
 				if (state === undefined) {
-					return yield* Effect.fail(unparseableOutput(invocation, cwd, "unparseable porcelain v2 status"));
+					return yield* Effect.fail(
+						unparseableOutput(invocation, cwd, "unparseable porcelain v2 status", "unparseable porcelain v2 status"),
+					);
 				}
 				const found = yield* Effect.fromResult(operation);
 				return found === undefined ? state : WorkTreeState.make({ ...state, operation: found });
@@ -5926,13 +6658,27 @@ const make = (
 			Effect.catch((error) =>
 				error.cause.reason._tag === "NotFound"
 					? Effect.succeed(Option.none<string>())
-					: Effect.fail(unparseableOutput(located, cwd, `could not read ${file}: ${error.cause.message}`)),
+					: Effect.fail(
+							unparseableOutput(
+								located,
+								cwd,
+								`could not read ${file}: ${error.cause.message}`,
+								"could not read a file of the repository",
+							),
+						),
 			),
 		);
 		if (Option.isNone(text)) return Option.none<SubmoduleState>();
 		const parsed = Gitmodules.parseResult(text.value);
 		if (Result.isFailure(parsed)) {
-			return yield* Effect.fail(unparseableOutput(located, cwd, `unparseable ${file}: ${parsed.failure.message}`));
+			return yield* Effect.fail(
+				unparseableOutput(
+					located,
+					cwd,
+					`unparseable ${file}: ${parsed.failure.message}`,
+					"could not parse a file of the repository",
+				),
+			);
 		}
 		// git writes `submodule.<name>.path` without a trailing slash; accept one from the caller.
 		const wanted = withoutTrailingSlashes(path);
@@ -5995,7 +6741,14 @@ const make = (
 			}
 		}
 		if (listed._tag !== "success") {
-			return yield* Effect.fail(unparseableOutput(configInvocation, cwd, "config --list reported no configuration"));
+			return yield* Effect.fail(
+				unparseableOutput(
+					configInvocation,
+					cwd,
+					"config --list reported no configuration",
+					"config --list reported no configuration",
+				),
+			);
 		}
 		// `symbolic-ref --quiet HEAD` names the branch even when it is unborn; a quiet exit 1 is a detached HEAD.
 		const ref = head._tag === "success" ? head.output.replace(/\r?\n$/, "") : undefined;
@@ -6058,7 +6811,14 @@ const make = (
 			// Only git's terminating newline goes: a directory may end in whitespace.
 			const answer = classified.output.endsWith("\n") ? classified.output.slice(0, -1) : classified.output;
 			if (answer === "" || answer.includes("\n")) {
-				return yield* Effect.fail(unparseableOutput(invocation, cwd, `unparseable --git-path answer: ${answer}`));
+				return yield* Effect.fail(
+					unparseableOutput(
+						invocation,
+						cwd,
+						`unparseable --git-path answer: ${answer}`,
+						"unparseable --git-path answer",
+					),
+				);
 			}
 			const path = yield* Path.Path;
 			return { invocation, file: path.resolve(cwd, answer) };
@@ -6071,7 +6831,14 @@ const make = (
 			Effect.catch((error) =>
 				error.cause.reason._tag === "NotFound"
 					? Effect.succeed("")
-					: Effect.fail(unparseableOutput(invocation, cwd, `could not read ${file}: ${error.cause.message}`)),
+					: Effect.fail(
+							unparseableOutput(
+								invocation,
+								cwd,
+								`could not read ${file}: ${error.cause.message}`,
+								"could not read a file of the repository",
+							),
+						),
 			),
 		);
 
@@ -6091,6 +6858,7 @@ const make = (
 					cwd,
 					stderr: "",
 					detail: `refused an exclude pattern that is not one pattern line: ${JSON.stringify(pattern)}`,
+					displayDetail: "refused an exclude pattern that is not one pattern line",
 				}),
 			);
 		}
@@ -6101,7 +6869,14 @@ const make = (
 		const path = yield* Path.Path;
 		yield* fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(
 			Effect.andThen(AtomicFile.write(file, next).pipe(Effect.mapError((error) => error.cause))),
-			Effect.mapError((error) => unparseableOutput(invocation, cwd, `could not write ${file}: ${error.message}`)),
+			Effect.mapError((error) =>
+				unparseableOutput(
+					invocation,
+					cwd,
+					`could not write ${file}: ${error.message}`,
+					"could not write a file of the repository",
+				),
+			),
 		);
 		return true;
 	});
@@ -6238,6 +7013,7 @@ const make = (
 					cwd,
 					stderr: "",
 					detail: `could not parse git version output: ${JSON.stringify(parsed.output.trim())}`,
+					displayDetail: "could not parse git version output",
 				}),
 			);
 		}
@@ -6343,6 +7119,7 @@ const make = (
 							invocation,
 							cwd,
 							`unparseable common-dir output (--path-format needs git 2.31 or later): ${JSON.stringify(answer)}`,
+							"unparseable common-dir output (--path-format needs git 2.31 or later)",
 						),
 					);
 				}
@@ -6368,7 +7145,12 @@ const make = (
 				const answer = classified.output.replace(/\r?\n$/, "");
 				if (answer === "" || answer.includes("\n")) {
 					return yield* Effect.fail(
-						unparseableOutput(invocation, cwd, `unparseable absolute-git-dir output: ${JSON.stringify(answer)}`),
+						unparseableOutput(
+							invocation,
+							cwd,
+							`unparseable absolute-git-dir output: ${JSON.stringify(answer)}`,
+							"unparseable absolute-git-dir output",
+						),
 					);
 				}
 				return answer;
@@ -6397,6 +7179,7 @@ const make = (
 							invocation,
 							cwd,
 							`unparseable tree-identity output (--path-format needs git 2.31 or later): ${JSON.stringify(classified.output)}`,
+							"unparseable tree-identity output (--path-format needs git 2.31 or later)",
 						),
 					);
 				}
@@ -6444,6 +7227,7 @@ const make = (
 							invocation,
 							cwd,
 							`unparseable upstream tracking state: ${JSON.stringify(classified.output)}`,
+							"unparseable upstream tracking state",
 						),
 					);
 				}
@@ -6575,6 +7359,8 @@ const make = (
 					stderr: "",
 					detail:
 						"refused renames: false with follow: --follow walks a path across renames, so it needs rename detection",
+					displayDetail:
+						"refused renames: false with follow: --follow walks a path across renames, so it needs rename detection",
 				}),
 			);
 		}
@@ -6589,6 +7375,7 @@ const make = (
 					cwd,
 					stderr: "",
 					detail: `refused --follow: git follows exactly one path, received ${paths.length}`,
+					displayDetail: `refused --follow: git follows exactly one path, received ${paths.length}`,
 				}),
 			);
 		}
@@ -6597,7 +7384,9 @@ const make = (
 			case "success": {
 				const parsed = parseLog(classified.output);
 				if (Result.isFailure(parsed)) {
-					return yield* Effect.fail(unparseableOutput(invocation, cwd, `unparseable log output: ${parsed.failure}`));
+					return yield* Effect.fail(
+						unparseableOutput(invocation, cwd, `unparseable log output: ${parsed.failure}`, "unparseable log output"),
+					);
 				}
 				return parsed.success;
 			}
@@ -6699,6 +7488,7 @@ const make = (
 					cwd,
 					stderr: "",
 					detail: "refused: submoduleDeinit needs either paths or all: true",
+					displayDetail: "refused: submoduleDeinit needs either paths or all: true",
 				}),
 			);
 		}
@@ -7163,8 +7953,17 @@ const make = (
 			[Attr.excludeCount]: exclude.length,
 		});
 		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const refuse = (args: ReadonlyArray<string>, detail: string) =>
-			Effect.fail(new GitCommandError({ kind: "refused", args, cwd, stderr: "", detail }));
+		const refuse = (args: ReadonlyArray<string>, display: string, quoted?: string) =>
+			Effect.fail(
+				new GitCommandError({
+					kind: "refused",
+					args,
+					cwd,
+					stderr: "",
+					detail: quoted === undefined ? display : `${display}: ${JSON.stringify(quoted)}`,
+					displayDetail: display,
+				}),
+			);
 		if (include !== undefined && include.length === 0) {
 			return yield* refuse(
 				[],
@@ -7175,14 +7974,16 @@ const make = (
 		if (badRoot !== undefined) {
 			return yield* refuse(
 				[badRoot],
-				`refused an include root that is not a plain path relative to the work tree's root: ${JSON.stringify(badRoot)}`,
+				"refused an include root that is not a plain path relative to the work tree's root",
+				badRoot,
 			);
 		}
 		const offending = exclude.find((pattern) => pattern === "" || pattern.includes("\n") || pattern.includes("\0"));
 		if (offending !== undefined) {
 			return yield* refuse(
 				[offending],
-				`refused an exclude pattern that is empty or holds a newline or NUL: ${JSON.stringify(offending)}`,
+				"refused an exclude pattern that is empty or holds a newline or NUL",
+				offending,
 			);
 		}
 		const patch = GitCommand.workTreePatch(ref, exclude, include);
@@ -7193,37 +7994,17 @@ const make = (
 			Effect.gen(function* () {
 				// The copy is the only index git writes: the real one is read once, by the copy, and never opened for
 				// writing, so it stays byte-identical. No index yet (nothing ever staged) is git's empty index.
-				//
-				// The copy keeps the real index's mtime. git trusts an entry's stat data only when the entry is older
-				// than the index file; one as new as it ("racily clean") has its content compared instead (read-cache.c
-				// `is_racy_timestamp`). A copy stamped now would make every such entry look trusted, and a same-size
-				// edit made in the second the index was written would vanish from the patch. Date keeps milliseconds,
-				// which only rounds the stamp down: an entry racy against the real index stays racy against the copy.
 				const copy = yield* fs.makeTempDirectoryScoped({ prefix: "effected-git-index-" }).pipe(
 					Effect.map((directory) => path.join(directory, "index")),
-					Effect.tap((copy) =>
-						fs.stat(index).pipe(
-							Effect.flatMap((info) =>
-								fs.copyFile(index, copy).pipe(
-									Effect.andThen(
-										Option.match(info.mtime, {
-											onNone: () => Effect.void,
-											onSome: (mtime) =>
-												fs.utimes(
-													copy,
-													Option.getOrElse(info.atime, () => mtime),
-													mtime,
-												),
-										}),
-									),
-								),
-							),
-							Effect.catch((error) => (error.reason._tag === "NotFound" ? Effect.void : Effect.fail(error))),
-						),
-					),
+					Effect.tap((copy) => copyIndex(fs, index, copy)),
 					Effect.mapError((error) =>
 						// Named by the read that located the index: the copy is this member's own step, not git's diff.
-						unparseableOutput(located, cwd, `could not copy the index ${index}: ${error.message}`),
+						unparseableOutput(
+							located,
+							cwd,
+							`could not copy the index ${index}: ${error.message}`,
+							"could not copy the index",
+						),
 					),
 				);
 				const env = { GIT_INDEX_FILE: copy };
@@ -7270,7 +8051,13 @@ const make = (
 		);
 	});
 
-	const wouldOverwrite = Effect.fn("effected.git.Git.wouldOverwrite")(function* (cwd: string, ref: string) {
+	const wouldOverwrite = Effect.fn("effected.git.Git.wouldOverwrite")(function* (
+		cwd: string,
+		ref: string,
+		options?: { readonly untrackedParents?: boolean; readonly submodules?: boolean },
+	) {
+		const untrackedParents = options?.untrackedParents ?? true;
+		const submodules = options?.submodules ?? true;
 		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref });
 		yield* rejectOptionLikeRefs(cwd, [ref]);
 		const fs = yield* FileSystem.FileSystem;
@@ -7278,8 +8065,11 @@ const make = (
 		const top = yield* repoRoot(cwd);
 		const target = yield* lsTree(top, ref);
 		const before = (yield* refExists(top, "HEAD")) ? yield* lsTree(top, "HEAD") : [];
-		// The move never touches a submodule's work tree, so changes inside one are not its loss.
+		// Without the submodules: a gitlink's own state is read apart, so it can be named for what it is.
 		const unstaged = yield* unstagedChanges(top, { renames: false, ignoreSubmodules: "all" });
+		// With them: a submodule git shows as changed, because its checked-out commit moved or its work tree holds
+		// changes. The move does not write there, but it moves the gitlink the changes were made against.
+		const withSubmodules = submodules ? yield* unstagedChanges(top, { renames: false, ignoreSubmodules: "none" }) : [];
 		const staged = yield* stagedChanges(top, { renames: false });
 		const untracked = yield* untrackedFiles(top);
 		const ignored = yield* ignoredFiles(top, { directory: true });
@@ -7299,8 +8089,13 @@ const make = (
 			if (!found.has(entry.path)) found.set(entry.path, entry);
 		};
 		for (const rel of [...staged, ...unstaged]) report(OverwriteEntry.make({ path: rel, reason: "modified" }));
+		const plain = new Set(unstaged);
+		for (const rel of withSubmodules) {
+			if (!plain.has(rel)) report(OverwriteEntry.make({ path: rel, reason: "submodule-modified" }));
+		}
 
 		const head = new Map(before.map((entry) => [entry.path, entry]));
+		const targeted = new Set(target.map((entry) => entry.path));
 		const headDirs = new Set(before.flatMap((entry) => parentsOf(entry.path)));
 		// `ignoredFiles` with `directory` lists a wholly ignored directory once, as `<dir>/`.
 		const isIgnored = (rel: string) =>
@@ -7362,6 +8157,30 @@ const make = (
 			}
 		};
 
+		// Each path `HEAD` tracks that the target does not: the move removes it. A local edit to one is already a
+		// tracked change; what is left is what the removal goes through. A parent that is no longer a directory (a
+		// link, a file) is named, and nothing behind it is looked at; so is a path the volume finds only under another
+		// spelling, or cannot read.
+		for (const entry of before) {
+			if (targeted.has(entry.path)) continue;
+			let stopped = false;
+			for (const dir of parentsOf(entry.path)) {
+				const lookup = yield* look(dir);
+				if (lookup._tag === "found" && lookup.kind === "directory") continue;
+				stopped = true;
+				if (lookup._tag === "found") {
+					report(OverwriteEntry.make({ path: dir, reason: "kind-change", found: lookup.kind }));
+				} else {
+					reportBlocked(dir, lookup);
+				}
+				break;
+			}
+			if (stopped || found.has(entry.path)) continue;
+			// Another kind of entry at the path itself is a change git already listed above.
+			const lookup = yield* look(entry.path);
+			if (lookup._tag !== "found") reportBlocked(entry.path, lookup);
+		}
+
 		for (const entry of target) {
 			const tracked = head.get(entry.path);
 			if (tracked !== undefined && tracked.mode === entry.mode && tracked.oid === entry.oid) continue;
@@ -7369,9 +8188,24 @@ const make = (
 			// Each parent the move needs as a directory: a real directory passes; anything else on disk is lost unless
 			// it is the file or link `HEAD` tracks there, which the move replaces with the directory.
 			let stopped = false;
+			let named = false;
 			for (const dir of parentsOf(entry.path)) {
 				const lookup = yield* look(dir);
-				if (lookup._tag === "found" && lookup.kind === "directory") continue;
+				if (lookup._tag === "found" && lookup.kind === "directory") {
+					// A real directory `HEAD` does not track under this name is the user's own: the move writes into it.
+					// Only the outermost one is named; the walk goes on, so what is in the way deeper is still found.
+					if (untrackedParents && !named && !headDirs.has(dir)) {
+						named = true;
+						report(
+							OverwriteEntry.make({
+								path: dir,
+								reason: isIgnored(dir) ? "ignored-parent" : "untracked-parent",
+								found: "directory",
+							}),
+						);
+					}
+					continue;
+				}
 				stopped = true;
 				if (lookup._tag !== "found") {
 					reportBlocked(dir, lookup);
@@ -7415,22 +8249,74 @@ const make = (
 		return [...found.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	});
 
+	/** Annotates the span with an apply's options and answers them in `GitCommand.apply`'s argument order. */
+	const applyFlags = (cwd: string, options: ApplyOptions | undefined) => {
+		const flags = [
+			options?.threeWay ?? false,
+			options?.index ?? false,
+			options?.check ?? false,
+			options?.reverse ?? false,
+		] as const;
+		return Effect.as(
+			Effect.annotateCurrentSpan({
+				[Attr.cwd]: cwd,
+				[Attr.threeWay]: flags[0],
+				[Attr.updateIndex]: flags[1],
+				[Attr.check]: flags[2],
+				[Attr.reverse]: flags[3],
+				[Attr.builtinMergeDrivers]: options?.builtinMergeDrivers ?? false,
+			}),
+			flags,
+		);
+	};
+
+	/**
+	 * The pins `builtinMergeDrivers` puts on an apply's own spawn: every `merge.<name>.driver` the merged
+	 * configuration defines, at any scope, replaced by git's own text merge, so a `.gitattributes` line can route a
+	 * file to no configured program. `undefined` when the option is off or the apply merges nothing (no `threeWay`).
+	 * A driver name cannot be removed by config (a defined name shadows git's built-in ones), so each is replaced.
+	 */
+	const mergeDriverPins = Effect.fnUntraced(function* (member: string, cwd: string, options: ApplyOptions | undefined) {
+		if (options?.builtinMergeDrivers !== true || options.threeWay !== true) return undefined;
+		const listed = yield* runFor(GitCommand.configListWithScope(), cwd, "refFree");
+		switch (listed._tag) {
+			case "success":
+				return Object.fromEntries(
+					parseScopedConfig(listed.output)
+						.filter(
+							(entry) =>
+								entry.key.startsWith("merge.") &&
+								entry.key.endsWith(".driver") &&
+								subsectionOf(entry.key) !== undefined,
+						)
+						.map((entry) => [entry.key, MERGE_DRIVER_NEUTRAL] as const),
+				);
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(listed.error);
+			default:
+				return yield* Effect.die(`${member}: unexpected classification "${listed._tag}"`);
+		}
+	});
+
 	const apply = Effect.fn("effected.git.Git.apply")(function* (
 		cwd: string,
 		patch: Uint8Array | string,
-		options?: { readonly threeWay?: boolean; readonly index?: boolean },
+		options?: ApplyOptions,
 	) {
-		const threeWay = options?.threeWay ?? false;
-		const index = options?.index ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.threeWay]: threeWay, [Attr.updateIndex]: index });
+		const flags = yield* applyFlags(cwd, options);
 		// git refuses an empty patch (`No valid patches in input`); there is nothing to apply.
 		if (patch.length === 0) return undefined;
-		const classified = yield* runFor(GitCommand.apply(patch, threeWay, index), cwd, "apply");
+		const pins = yield* mergeDriverPins("Git.apply", cwd, options);
+		const classified = yield* runFor(GitCommand.apply(patch, ...flags), cwd, "apply", undefined, false, pins);
 		switch (classified._tag) {
 			case "success":
 				return undefined;
 			case "applyConflict":
-				return yield* Effect.fail(new ApplyConflictError({ cwd, paths: classified.paths }));
+				return yield* Effect.fail(
+					new ApplyConflictError({ cwd, paths: classified.paths, keptOurs: classified.keptOurs }),
+				);
 			case "patchDoesNotApply":
 				return yield* Effect.fail(new PatchDoesNotApplyError({ cwd, paths: classified.paths }));
 			case "notARepository":
@@ -7442,6 +8328,688 @@ const make = (
 		}
 	});
 
+	const applyReport = Effect.fn("effected.git.Git.applyReport")(function* (
+		cwd: string,
+		patch: Uint8Array | string,
+		options?: ApplyOptions,
+	) {
+		const flags = yield* applyFlags(cwd, options);
+		if (patch.length === 0) return ApplyReport.make({ outcome: "applied", paths: [] });
+		// The files the patch covers, read from the patch itself: git's own report names only the files it merged.
+		const listed = yield* runFor(GitCommand.applyNumstat(patch, flags[3]), cwd, "apply");
+		switch (listed._tag) {
+			case "success":
+				break;
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(listed.error);
+			default:
+				return yield* Effect.die(`Git.applyReport: unexpected classification "${listed._tag}"`);
+		}
+		const files = parseApplyNumstat(listed.output);
+		const report = (
+			outcome: ApplyReport["outcome"],
+			resultOf: (path: string) => ApplyPathResult["result"],
+			named: ReadonlyArray<string>,
+		) => {
+			const known = new Set(files.map((file) => file.path));
+			return ApplyReport.make({
+				outcome,
+				paths: [
+					...files,
+					// A path git named that the listing spells another way (a deletion, a rename's old name).
+					...named.filter((path) => !known.has(path)).map((path) => ({ path, binary: false })),
+				].map((file) => ApplyPathResult.make({ path: file.path, result: resultOf(file.path), binary: file.binary })),
+			});
+		};
+		const pins = yield* mergeDriverPins("Git.applyReport", cwd, options);
+		const classified = yield* runFor(GitCommand.apply(patch, ...flags), cwd, "apply", undefined, false, pins);
+		switch (classified._tag) {
+			case "success":
+				return report("applied", () => "clean", []);
+			case "applyConflict": {
+				const { paths, keptOurs } = classified;
+				return report(
+					"conflicted",
+					(path) => (keptOurs.includes(path) ? "kept-ours" : paths.includes(path) ? "conflicted" : "clean"),
+					[...paths, ...keptOurs],
+				);
+			}
+			case "patchDoesNotApply": {
+				const { paths } = classified;
+				return report("refused", (path) => (paths.includes(path) ? "rejected" : "not-applied"), paths);
+			}
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.applyReport: unexpected classification "${classified._tag}"`);
+		}
+	});
+
+	const raw = Effect.fn("effected.git.Git.raw")(function* (
+		cwd: string,
+		args: ReadonlyArray<string>,
+		options?: { readonly stdin?: string | Uint8Array; readonly network?: boolean },
+	) {
+		const [subcommand] = args;
+		const network = options?.network ?? false;
+		// Only the subcommand word is annotated: every later argument is the caller's and may be a URL or a path.
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.subcommand]: isSubcommandName(subcommand) ? subcommand : "(refused)",
+			[Attr.network]: network,
+		});
+		const refuse = (display: string) =>
+			Effect.fail(
+				// No argument is echoed: one that is refused here is one nothing has classified as safe to store.
+				new GitCommandError({ kind: "refused", args: [], cwd, stderr: "", detail: display, displayDetail: display }),
+			);
+		// An option before the subcommand is git's own (`-c`, `-C`, `--git-dir`, `--exec-path`, `--config-env`): it
+		// would be read after the pins and could undo any of them.
+		if (!isSubcommandName(subcommand)) {
+			return yield* refuse("refused a raw invocation whose first argument is not a subcommand name");
+		}
+		if (args.some((arg) => arg.includes("\0"))) {
+			return yield* refuse("refused a raw invocation with an argument holding a NUL");
+		}
+		const invocation = GitCommand.raw(args, options?.stdin);
+		// Any argument may be a remote address, so the `ext::` and `fd::` defaults always apply.
+		const classified = yield* network
+			? runForNetwork(invocation, cwd, "raw", false, true)
+			: runFor(invocation, cwd, "raw", undefined, true);
+		switch (classified._tag) {
+			case "raw":
+				yield* Effect.annotateCurrentSpan({ [Attr.exitCode]: classified.exitCode });
+				return GitRawResult.make({
+					stdout: classified.stdout,
+					stderr: classified.stderr,
+					exitCode: classified.exitCode,
+				});
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.raw: unexpected classification "${classified._tag}"`);
+		}
+	});
+
+	const objectInfo = Effect.fn("effected.git.Git.objectInfo")(function* (cwd: string, object: string) {
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: object });
+		const invocation = GitCommand.objectInfo(object);
+		// The name is one line of the batch's input: an empty one, or one holding a line break, would ask something else.
+		if (object === "" || object.includes("\n") || object.includes("\r") || object.includes("\0")) {
+			return yield* Effect.fail(
+				new GitCommandError({
+					kind: "refused",
+					args: invocation.redactedArgs,
+					cwd,
+					stderr: "",
+					detail: `refused an object name that is empty or holds a line break or NUL: ${JSON.stringify(object)}`,
+					displayDetail: "refused an object name that is empty or holds a line break or NUL",
+				}),
+			);
+		}
+		const classified = yield* runFor(invocation, cwd, "refFree");
+		switch (classified._tag) {
+			case "success": {
+				const line = classified.output.endsWith("\n") ? classified.output.slice(0, -1) : classified.output;
+				const info = parseObjectHeader(line);
+				if (info !== undefined) return Option.some(info);
+				if (line === `${object} missing`) return Option.none<GitObjectInfo>();
+				return yield* Effect.fail(
+					unparseableOutput(
+						invocation,
+						cwd,
+						line === `${object} ambiguous`
+							? `the object name is ambiguous: ${JSON.stringify(object)}`
+							: `unparseable cat-file answer: ${JSON.stringify(line.slice(0, 200))}`,
+						line === `${object} ambiguous` ? "the object name is ambiguous" : "unparseable cat-file answer",
+					),
+				);
+			}
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(classified.error);
+			default:
+				return yield* Effect.die(`Git.objectInfo: unexpected classification "${classified._tag}"`);
+		}
+	});
+
+	const readObject = Effect.fn("effected.git.Git.readObject")(function* (cwd: string, oid: string) {
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: oid });
+		const invocation = GitCommand.readObject(oid);
+		// Only a full id can be checked: a ref or an abbreviation names whatever it resolves to.
+		if (!isObjectId(oid)) {
+			return yield* Effect.fail(
+				new GitCommandError({
+					kind: "refused",
+					args: invocation.redactedArgs,
+					cwd,
+					stderr: "",
+					detail: `refused an object id that is not a full lowercase hex id: ${JSON.stringify(oid)}`,
+					displayDetail: "refused an object id that is not a full lowercase hex id",
+				}),
+			);
+		}
+		const read = yield* runWith(invocation, cwd, "refFree", {}, true);
+		switch (read._tag) {
+			case "success":
+				break;
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(read.error);
+			default:
+				return yield* Effect.die(`Git.readObject: unexpected classification "${read._tag}"`);
+		}
+		const answer = read.bytes ?? new Uint8Array(0);
+		const feed = answer.indexOf(0x0a);
+		const header = new TextDecoder().decode(feed === -1 ? answer : answer.subarray(0, feed));
+		if (header === `${oid} missing`) return Option.none<GitObject>();
+		const info = parseObjectHeader(header);
+		if (info === undefined || info.oid !== oid || answer.length < feed + 1 + info.size) {
+			return yield* Effect.fail(
+				unparseableOutput(
+					invocation,
+					cwd,
+					`unparseable cat-file answer: ${JSON.stringify(header.slice(0, 200))}`,
+					"unparseable cat-file answer",
+				),
+			);
+		}
+		const bytes = answer.slice(feed + 1, feed + 1 + info.size);
+		// git names an object by the hash of its type, size and content. Hashing what was read as that type, in the
+		// repository's own object format, is the same computation; nothing is written.
+		const hashed = yield* runFor(GitCommand.hashObject(bytes, info.type), cwd, "refFree");
+		switch (hashed._tag) {
+			case "success": {
+				const actual = hashed.output.trim();
+				if (actual !== oid) {
+					return yield* Effect.fail(new ObjectHashMismatchError({ cwd, oid, actual, type: info.type }));
+				}
+				return Option.some(GitObject.make({ oid, type: info.type, bytes }));
+			}
+			case "notARepository":
+				return yield* Effect.fail(new NotARepositoryError({ cwd }));
+			case "failure":
+				return yield* Effect.fail(hashed.error);
+			default:
+				return yield* Effect.die(`Git.readObject: unexpected classification "${hashed._tag}"`);
+		}
+	});
+
+	/** Runs a `hash-object` invocation and answers the id it printed. */
+	const runHash = (method: string, invocation: GitInvocation, cwd: string) =>
+		Effect.gen(function* () {
+			const classified = yield* runFor(invocation, cwd, "refFree");
+			switch (classified._tag) {
+				case "success": {
+					const oid = classified.output.trim();
+					return isObjectId(oid)
+						? oid
+						: yield* Effect.fail(
+								unparseableOutput(
+									invocation,
+									cwd,
+									`unparseable hash-object answer: ${JSON.stringify(oid.slice(0, 200))}`,
+									"unparseable hash-object answer",
+								),
+							);
+				}
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`${method}: unexpected classification "${classified._tag}"`);
+			}
+		});
+
+	const hashObject = Effect.fn("effected.git.Git.hashObject")(function* (
+		cwd: string,
+		content: Uint8Array | string,
+		options?: {
+			readonly type?: "blob" | "commit" | "tree" | "tag";
+			readonly write?: boolean;
+			readonly path?: string;
+		},
+	) {
+		const type = options?.type ?? "blob";
+		const write = options?.write ?? false;
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.objectType]: type, [Attr.write]: write });
+		return yield* runHash("Git.hashObject", GitCommand.hashObject(content, type, write, options?.path), cwd);
+	});
+
+	const hashFile = Effect.fn("effected.git.Git.hashFile")(function* (
+		cwd: string,
+		path: string,
+		options?: { readonly write?: boolean },
+	) {
+		const write = options?.write ?? false;
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.path]: path, [Attr.write]: write });
+		const invocation = GitCommand.hashFile(path, write);
+		const fs = yield* FileSystem.FileSystem;
+		const paths = yield* Path.Path;
+		const file = paths.resolve(cwd, path);
+		// Never through a link: the index records a link as a blob of its target text, not as the file it points at.
+		type Found =
+			| { readonly _tag: "absent" }
+			| { readonly _tag: "other" }
+			| { readonly _tag: "link"; readonly target: string };
+		const found = yield* fs.lstat(file).pipe(
+			Effect.flatMap(
+				(info): Effect.Effect<Found, PlatformError.PlatformError> =>
+					info.type === "SymbolicLink"
+						? Effect.map(fs.readLink(file), (target) => ({ _tag: "link", target }))
+						: Effect.succeed({ _tag: "other" }),
+			),
+			Effect.catch(
+				(error): Effect.Effect<Found, GitCommandError> =>
+					error.reason._tag === "NotFound"
+						? Effect.succeed({ _tag: "absent" })
+						: Effect.fail(
+								unparseableOutput(
+									invocation,
+									cwd,
+									`could not read ${file}: ${error.message}`,
+									"could not read a file of the repository",
+								),
+							),
+			),
+		);
+		if (found._tag === "absent") return Option.none<string>();
+		return Option.some(
+			yield* runHash(
+				"Git.hashFile",
+				found._tag === "link" ? GitCommand.hashObject(found.target, "blob", write) : invocation,
+				cwd,
+			),
+		);
+	});
+
+	const checkoutExpecting = Effect.fn("effected.git.Git.checkoutExpecting")(function* (
+		cwd: string,
+		ref: string,
+		expected: ReadonlyArray<CheckoutExpectation>,
+		options?: { readonly detach?: boolean; readonly branch?: string },
+	) {
+		const detach = options?.detach ?? false;
+		const branch = options?.branch;
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.ref]: ref,
+			[Attr.detach]: detach,
+			[Attr.pathCount]: expected.length,
+		});
+		yield* rejectOptionLikeRefs(cwd, branch !== undefined ? [ref, branch] : [ref]);
+		const refuse = (display: string, quoted?: string) =>
+			Effect.fail(
+				new GitCommandError({
+					kind: "refused",
+					args: quoted === undefined ? [] : [quoted],
+					cwd,
+					stderr: "",
+					detail: quoted === undefined ? display : `${display}: ${JSON.stringify(quoted)}`,
+					displayDetail: display,
+				}),
+			);
+		if (detach && branch !== undefined) {
+			return yield* refuse(
+				"refused checkout with both branch and detach: git cannot create a branch and detach HEAD at once",
+			);
+		}
+		// Everything a caller supplies is checked before any spawn: a path git would read another way, a path named
+		// twice (two expectations for one file), and an id that is not a full one (an abbreviation names whatever it
+		// resolves to, which is no expectation at all).
+		const named = new Map<string, CheckoutExpectation>();
+		for (const entry of expected) {
+			if (isMalformedIncludeRoot(entry.path) || entry.path.endsWith("/")) {
+				return yield* refuse(
+					"refused an expected path that is not a plain file path relative to the work tree's root",
+					entry.path,
+				);
+			}
+			if (named.has(entry.path)) return yield* refuse("refused a path expected twice", entry.path);
+			if (Option.isSome(entry.oid) && !isObjectId(entry.oid.value)) {
+				return yield* refuse("refused an expected blob id that is not a full lowercase hex id", entry.oid.value);
+			}
+			if (entry.mode !== undefined && !EXPECT_MODES.has(entry.mode)) {
+				return yield* refuse("refused an expected mode that is not 100644, 100755 or 120000", entry.mode);
+			}
+			named.set(entry.path, entry);
+		}
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const top = yield* repoRoot(cwd);
+		// The commit is resolved once and the switch names it by id. Only the last step can need the name again, and it
+		// checks that the name still means this commit.
+		const resolved = yield* objectInfo(top, `${ref}^{commit}`);
+		if (Option.isNone(resolved)) return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+		const commit = resolved.value.oid;
+		const target = new Set((yield* lsTree(top, commit)).map((entry) => entry.path));
+		const { invocation: located, file: index } = yield* gitPathFile(top, "index");
+		const unusable = (detail: string, display: string) => unparseableOutput(located, cwd, detail, display);
+		/** One spawn's outcome as the member's own failure; `treeRefusal` is read by the switch alone. */
+		const settled = (
+			classified: Classified,
+			missingRef = "HEAD",
+		): Effect.Effect<string, GitCommandError | NotARepositoryError | UnknownRefError> => {
+			switch (classified._tag) {
+				case "success":
+					return Effect.succeed(classified.output);
+				case "notARepository":
+					return Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return Effect.fail(new UnknownRefError({ ref: missingRef, cwd }));
+				case "failure":
+					return Effect.fail(classified.error);
+				default:
+					return Effect.die(`Git.checkoutExpecting: unexpected classification "${classified._tag}"`);
+			}
+		};
+		/** What the work tree holds at a named path, never through a link. */
+		const kindOf = (rel: string) =>
+			fs.lstat(path.join(top, rel)).pipe(
+				Effect.map((info) =>
+					info.type === "SymbolicLink"
+						? ("120000" as const)
+						: info.type === "File"
+							? (info.mode & 0o111) !== 0
+								? ("100755" as const)
+								: ("100644" as const)
+							: ("other" as const),
+				),
+				// Nothing there, or a file where a parent directory should be: either way the path holds nothing.
+				Effect.orElseSucceed(() => "absent" as const),
+			);
+		yield* Effect.scoped(
+			Effect.gen(function* () {
+				// git's own lock on the index, taken the way git takes it (an exclusive create of `index.lock`): no other
+				// git process can write the index while it is held, and it doubles as the private index every step below
+				// reads and writes. The real index is replaced only by the switch, by rename, when git refuses nothing.
+				const lock = `${index}.lock`;
+				yield* Effect.acquireRelease(fs.writeFile(lock, new Uint8Array(0), { flag: "wx" }), () =>
+					Effect.ignore(fs.remove(lock)),
+				).pipe(
+					Effect.mapError((error) =>
+						error.reason._tag === "AlreadyExists"
+							? unusable(
+									`the index is locked (${lock} exists): another git process is running in this checkout, or one crashed and left it`,
+									"the index is locked: another git process is running in this checkout, or one crashed and left its lock",
+								)
+							: unusable(`could not lock the index ${index}: ${error.message}`, "could not lock the index"),
+					),
+				);
+				const copied = yield* copyIndex(fs, index, lock).pipe(
+					Effect.mapError((error) =>
+						unusable(`could not copy the index ${index}: ${error.message}`, "could not copy the index"),
+					),
+				);
+				if (!copied) {
+					return yield* Effect.fail(
+						unusable(
+							`the checkout has no index (${index}): check a commit out first`,
+							"the checkout has no index: check a commit out first",
+						),
+					);
+				}
+				const env = { GIT_INDEX_FILE: lock };
+				const staged = parseLsFiles(yield* Effect.flatMap(runWith(GitCommand.lsFiles(), top, "refFree", env), settled));
+				const unmerged = [...new Set(staged.filter((entry) => entry.stage !== 0).map((entry) => entry.path))];
+				if (unmerged.length > 0) return yield* Effect.fail(new UnmergedPathsError({ cwd, paths: unmerged }));
+				const indexed = new Set(staged.map((entry) => entry.path));
+				// Each expectation becomes an index entry git compares the file with, a removal (nothing expected), or,
+				// for a path neither the index nor the target holds, nothing at all: the switch leaves such a file in
+				// place, as any checkout does an untracked one, so it is only compared.
+				const entries: Array<{ readonly path: string; readonly mode: string; readonly oid: string }> = [];
+				const inPlace: Array<{ readonly path: string; readonly oid: string; readonly mode: string | undefined }> = [];
+				const absent: Array<string> = [];
+				for (const [rel, entry] of named) {
+					if (Option.isNone(entry.oid)) {
+						entries.push({ path: rel, mode: "0", oid: "0".repeat(commit.length) });
+						absent.push(rel);
+						continue;
+					}
+					const kind = yield* kindOf(rel);
+					const mode = entry.mode ?? (kind === "absent" || kind === "other" ? "100644" : kind);
+					if (!indexed.has(rel) && !target.has(rel)) {
+						inPlace.push({ path: rel, oid: entry.oid.value, mode: entry.mode });
+						continue;
+					}
+					entries.push({ path: rel, mode, oid: entry.oid.value });
+					// git compares a link with the stored blob of its target (read-cache.c `ce_compare_link`), never by
+					// hashing, so that blob has to exist. Writing the blob of what the link holds now decides nothing: an
+					// id that differs from the expected one is still a difference.
+					if (kind === "120000" && mode === "120000") {
+						yield* hashFile(top, rel, { write: true });
+					}
+				}
+				// `expected`: the tree the caller describes, `HEAD` with each named path as expected. The switch merges
+				// from it, so git treats a named path as its own to replace and every other path as a plain checkout would.
+				const side = yield* fs.makeTempDirectoryScoped({ prefix: "effected-git-index-" }).pipe(
+					Effect.map((directory) => path.join(directory, "index")),
+					Effect.mapError((error) =>
+						unusable(`could not make a temporary index: ${error.message}`, "could not make a temporary index"),
+					),
+				);
+				const sideEnv = { GIT_INDEX_FILE: side };
+				yield* Effect.flatMap(runWith(GitCommand.readTree("HEAD"), top, "generic", sideEnv), settled);
+				if (entries.length > 0) {
+					const info = GitCommand.indexInfo(entries);
+					yield* Effect.flatMap(runWith(info, top, "refFree", sideEnv), settled);
+					yield* Effect.flatMap(runWith(info, top, "refFree", env), settled);
+				}
+				const written = GitCommand.writeTree();
+				const from = (yield* Effect.flatMap(runWith(written, top, "refFree", sideEnv), settled)).trim();
+				if (!isObjectId(from)) {
+					return yield* Effect.fail(
+						unparseableOutput(
+							written,
+							cwd,
+							`unparseable write-tree answer: ${JSON.stringify(from.slice(0, 200))}`,
+							"unparseable write-tree answer",
+						),
+					);
+				}
+				// The comparison: git hashes each named file and records its stat data on the entry only when the content,
+				// the executable bit and the kind are the expected ones. An entry left without them is a difference.
+				const differing = Effect.gen(function* () {
+					yield* Effect.flatMap(runWith(GitCommand.refreshIndex(), top, "refFree", env, false, EXPECT_PINS), settled);
+					const modified = parseModifiedFiles(
+						yield* Effect.flatMap(
+							runWith(GitCommand.modifiedFiles(), top, "refFree", env, false, EXPECT_PINS),
+							settled,
+						),
+					);
+					const found = new Map<string, "changed" | "missing" | "present">();
+					for (const entry of entries) {
+						const reading = entry.mode === "0" ? undefined : modified.get(entry.path);
+						if (reading !== undefined) found.set(entry.path, reading);
+					}
+					for (const rel of absent) {
+						if ((yield* kindOf(rel)) !== "absent") found.set(rel, "present");
+					}
+					for (const entry of inPlace) {
+						const kind = yield* kindOf(entry.path);
+						// A directory or a device has no blob id: it is a difference without asking git.
+						const oid = kind === "other" ? Option.some("") : yield* hashFile(top, entry.path);
+						if (Option.isNone(oid)) found.set(entry.path, "missing");
+						else if (oid.value !== entry.oid || (entry.mode !== undefined && entry.mode !== kind)) {
+							found.set(entry.path, "changed");
+						}
+					}
+					return found;
+				});
+				const mismatch = (
+					found: ReadonlyMap<string, "changed" | "missing" | "present">,
+					caughtBy: CheckoutExpectationError["caughtBy"],
+				) =>
+					new CheckoutExpectationError({
+						cwd,
+						ref,
+						caughtBy,
+						paths: [...named.values()].flatMap((entry) => {
+							const reading = found.get(entry.path);
+							return reading === undefined
+								? []
+								: [
+										{
+											path: entry.path,
+											found: reading,
+											...(Option.isSome(entry.oid) ? { expected: entry.oid.value } : {}),
+										},
+									];
+						}),
+					});
+				const before = yield* differing;
+				if (before.size > 0) return yield* Effect.fail(mismatch(before, "compare"));
+				// The switch: one git process checks every path it is about to replace against the stat data just
+				// recorded, then writes. A named file touched since the comparison no longer matches and git refuses the
+				// whole move; the real index is renamed into place only when it refuses nothing.
+				const switched = yield* runWith(
+					GitCommand.readTreeSwitch(from, commit, index),
+					top,
+					"readTree",
+					env,
+					false,
+					EXPECT_PINS,
+				);
+				if (switched._tag !== "treeRefusal") return yield* settled(switched, ref);
+				const refused = named.get(switched.path);
+				const isNamed =
+					refused !== undefined &&
+					(switched.reason === "changed"
+						? entries.some((entry) => entry.path === switched.path)
+						: switched.reason === "untracked" && Option.isNone(refused.oid));
+				if (!isNamed) {
+					return yield* Effect.fail(
+						new CheckoutWouldOverwriteError({ cwd, ref, path: switched.path, reason: switched.reason }),
+					);
+				}
+				// git named the first path only; a second comparison finds the others it can. It decides nothing.
+				const after = new Map(yield* Effect.orElseSucceed(differing, () => new Map<string, never>()));
+				if (!after.has(switched.path)) {
+					after.set(switched.path, switched.reason === "untracked" ? "present" : "changed");
+				}
+				return yield* Effect.fail(mismatch(after, "switch"));
+			}),
+		);
+		// The work tree and the index now hold the target; an ordinary checkout, which finds nothing left to write,
+		// moves `HEAD` and the branch and records the move in the reflog as any checkout does. Detached or onto
+		// `branch` it is given the commit that was verified. Onto `ref` itself it has to be given the name, so the
+		// name is resolved again first: a ref that moved during the call is refused here rather than followed.
+		const byName = !detach && branch === undefined;
+		if (byName) {
+			const again = yield* objectInfo(top, `${ref}^{commit}`);
+			if (Option.isNone(again) || again.value.oid !== commit) {
+				const detail = `the work tree and the index were switched to ${commit}, but HEAD was not moved: ${ref} no longer names that commit`;
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: GitCommand.checkout(ref, false, {}).redactedArgs,
+						cwd,
+						stderr: "",
+						detail,
+						displayDetail:
+							"the work tree and the index were switched, but HEAD was not moved: the ref moved during the call",
+					}),
+				);
+			}
+		}
+		const moved = yield* runFor(
+			GitCommand.checkout(byName ? ref : commit, detach, branch !== undefined ? { branch } : {}),
+			top,
+			"generic",
+		);
+		if (moved._tag === "failure") {
+			const { error } = moved;
+			return yield* Effect.fail(
+				new GitCommandError({
+					kind: error.kind,
+					args: error.args,
+					cwd,
+					stderr: error.stderr,
+					...(error.exitCode !== undefined ? { exitCode: error.exitCode } : {}),
+					detail: `the work tree and the index were switched, but HEAD was not moved: ${error.detail ?? error.stderr.trim()}`,
+					displayDetail: `the work tree and the index were switched, but HEAD was not moved: ${error.display}`,
+				}),
+			);
+		}
+		yield* settled(moved, ref);
+	});
+
+	const conflictMarkers = Effect.fn("effected.git.Git.conflictMarkers")(function* (
+		cwd: string,
+		options?: { readonly paths?: ReadonlyArray<string>; readonly untracked?: boolean },
+	) {
+		const paths = options?.paths;
+		const untracked = options?.untracked ?? false;
+		yield* Effect.annotateCurrentSpan({
+			[Attr.cwd]: cwd,
+			[Attr.pathCount]: paths === undefined ? "(work tree)" : paths.length,
+			[Attr.untracked]: untracked,
+		});
+		const invocation = GitCommand.conflictMarkers(paths, untracked);
+		const badPath = paths?.find(isMalformedIncludeRoot);
+		if (badPath !== undefined) {
+			return yield* Effect.fail(
+				new GitCommandError({
+					kind: "refused",
+					args: [badPath],
+					cwd,
+					stderr: "",
+					detail: `refused a path that is not a plain path relative to the work tree's root: ${JSON.stringify(badPath)}`,
+					displayDetail: "refused a path that is not a plain path relative to the work tree's root",
+				}),
+			);
+		}
+		// No path names nothing to scan; git would read a pathspec with no positive element as the whole tree.
+		if (paths !== undefined && paths.length === 0) return [];
+		const found = yield* runParsed(
+			"Git.conflictMarkers",
+			invocation,
+			cwd,
+			"working tree",
+			"quiet",
+			parseConflictMarkers,
+			(): ReadonlyMap<string, ReadonlyArray<ConflictMarker>> => new Map(),
+		);
+		if (found.size === 0) return [];
+		const unmerged = new Set(
+			yield* runParsed("Git.conflictMarkers", GitCommand.unmergedFiles(), cwd, "index", "refFree", parseUnmergedPaths),
+		);
+		return [...found].map(([path, markers]) =>
+			ConflictMarkerEntry.make({ path, unmerged: unmerged.has(path), markers }),
+		);
+	});
+
+	const workTreePatchEntries = Effect.fn("effected.git.Git.workTreePatchEntries")(function* (
+		cwd: string,
+		ref: string,
+		options?: { readonly include?: ReadonlyArray<string>; readonly exclude?: ReadonlyArray<string> },
+	) {
+		yield* Effect.annotateCurrentSpan({ [Attr.cwd]: cwd, [Attr.ref]: ref });
+		const patch = yield* workTreePatch(cwd, ref, options);
+		const entries = GitPatch.entries(patch);
+		// git writes no `index` line for a file whose content the patch leaves alone (a mode-only change, a rename
+		// with no edit): the blob it produces is the one `ref` already holds at the path it came from.
+		if (entries.every((entry) => entry.status === "deleted" || entry.postimage !== undefined)) {
+			return { patch, entries } satisfies WorkTreePatch;
+		}
+		const tree = new Map((yield* lsTree(yield* repoRoot(cwd), ref)).map((entry) => [entry.path, entry.oid]));
+		return {
+			patch,
+			entries: entries.map((entry) => {
+				if (entry.status === "deleted" || entry.postimage !== undefined) return entry;
+				const oid = tree.get(entry.oldPath ?? entry.path);
+				return oid === undefined ? entry : GitPatchEntry.make({ ...entry, preimage: oid, postimage: oid });
+			}),
+		} satisfies WorkTreePatch;
+	});
+
 	const push = Effect.fn("effected.git.Git.push")(function* (
 		cwd: string,
 		options?: {
@@ -7449,18 +9017,44 @@ const make = (
 			readonly refspec?: string;
 			readonly force?: boolean;
 			readonly forceWithLease?: boolean;
+			readonly expect?: { readonly ref: string; readonly sha?: string };
 			readonly tags?: boolean;
 			readonly setUpstream?: boolean;
 		},
 	) {
 		const remote = options?.remote ?? "origin";
+		const expect = options?.expect;
 		// The remote is deliberately NOT annotated: it may be a URL.
 		yield* Effect.annotateCurrentSpan({
 			[Attr.cwd]: cwd,
 			[Attr.refspec]: options?.refspec ?? "(current branch)",
-			[Attr.forceWithLease]: options?.forceWithLease ?? false,
+			[Attr.forceWithLease]: expect !== undefined || (options?.forceWithLease ?? false),
 		});
 		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.refspec !== undefined ? [options.refspec] : [])]);
+		// The lease is one `--force-with-lease=<ref>:<sha>` token, which git splits at the first colon: a ref holding
+		// one would move the split, and an expected value that is no full id would be resolved as a local ref.
+		if (expect !== undefined) {
+			const refuse = (display: string, quoted: string) =>
+				Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: GitCommand.push(remote, options?.refspec).redactedArgs,
+						cwd,
+						stderr: "",
+						detail: `${display}: ${JSON.stringify(quoted)}`,
+						displayDetail: display,
+					}),
+				);
+			if (expect.ref === "" || [...expect.ref].some((char) => char === ":" || char <= " " || char === "\x7f")) {
+				return yield* refuse(
+					"refused a lease ref that is empty or holds a colon, a space or a control character",
+					expect.ref,
+				);
+			}
+			if (expect.sha !== undefined && !isObjectId(expect.sha)) {
+				return yield* refuse("refused a lease value that is not a full lowercase hex object id", expect.sha);
+			}
+		}
 		// Under untrusted mode, a local destination the repository chose would run that repository's hooks under its
 		// own config, which git does not let `-c` reach (a local transport's child gets no GIT_CONFIG_PARAMETERS).
 		if (isUntrusted((yield* Effect.service(CurrentRunOptions)).untrusted)) {
@@ -7473,6 +9067,8 @@ const make = (
 						cwd,
 						stderr: "",
 						detail: `untrusted mode refuses a push to ${why}: ${targets.map((target) => GitRemote.redactText(target)).join(", ")}`,
+						// The destinations are addresses, a local path among them: the display says why and names none.
+						displayDetail: `untrusted mode refuses a push to ${why}`,
 					}),
 				);
 			// git resolves the argument first, as push does: a remote by that name (its config, a legacy `remotes/` or
@@ -7541,6 +9137,7 @@ const make = (
 				options?.forceWithLease ?? false,
 				options?.tags ?? false,
 				options?.setUpstream ?? false,
+				expect,
 			),
 			cwd,
 			"push",
@@ -7650,7 +9247,9 @@ const make = (
 		for (const { scope, key, value } of parseScopedConfig(classified.output)) {
 			// A scope this package does not model is a git it was not written against: say so rather than guess.
 			if (!isConfigEntryScope(scope)) {
-				return yield* Effect.fail(unparseableOutput(invocation, cwd, `unknown config scope: ${JSON.stringify(scope)}`));
+				return yield* Effect.fail(
+					unparseableOutput(invocation, cwd, `unknown config scope: ${JSON.stringify(scope)}`, "unknown config scope"),
+				);
 			}
 			entries.push(new ScopedConfigEntry({ scope, key, value }, { disableChecks: true }));
 		}
@@ -7853,6 +9452,7 @@ const make = (
 		workingChanges,
 		revParse,
 		checkout,
+		checkoutExpecting: withPlatform(checkoutExpecting),
 		fetch,
 		fetchAny,
 		fetchRefspecs,
@@ -7929,8 +9529,16 @@ const make = (
 		revList,
 		commit,
 		workTreePatch: withPlatform(workTreePatch),
+		workTreePatchEntries: withPlatform(workTreePatchEntries),
 		wouldOverwrite: withPlatform(wouldOverwrite),
 		apply,
+		applyReport,
+		raw,
+		objectInfo,
+		readObject,
+		hashObject,
+		hashFile: withPlatform(hashFile),
+		conflictMarkers,
 		push,
 		pull,
 		configList,
@@ -8090,6 +9698,115 @@ export interface GitShape {
 		ref: string,
 		options?: { readonly detach?: boolean; readonly force?: boolean; readonly branch?: string },
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * Mutating: switches the working tree, the index and `HEAD` to `ref`, replacing each path of `expected` only
+	 * while it still holds the blob the caller names for it, and refusing with a
+	 * {@link CheckoutExpectationError} that names the paths that differ. The guarded form of
+	 * `checkout(cwd, ref, { force: true })`.
+	 *
+	 * @remarks
+	 * A caller that reads a file, decides it may be replaced and then runs a forced checkout loses whatever is
+	 * written to the file in between. Here git makes that check itself, in the process that rewrites the files.
+	 *
+	 * **What `expected` means.** Each entry names a path relative to the work tree's root and the blob id the
+	 * caller last saw there ({@link GitShape.hashFile} answers it), or `Option.none()` for a path that held
+	 * nothing. Naming a path is consent to its replacement: afterwards it holds what `ref` holds there, or nothing
+	 * when `ref` has no such path and the index tracked it. A named path that neither the index nor `ref` holds (an
+	 * untracked file the target does not touch) is compared and left in place. A staged version of a named path is
+	 * discarded with it. An id that is not a full lowercase hex id, a path that is not a plain file path, a path
+	 * named twice and `branch` together with `detach` are refused before any spawn.
+	 *
+	 * **Paths not named** are treated as a plain `git checkout` treats them, never as `--force` does: a local
+	 * change to a path `ref` does not change is carried across; a changed or staged path `ref` does change, and an
+	 * untracked file in the way of one, refuses the whole move with {@link CheckoutWouldOverwriteError}. An
+	 * untracked file that git ignores is the exception, as in every checkout: git overwrites it without asking.
+	 *
+	 * **How it works.** The member takes git's own index lock (`index.lock`, created exclusively) and uses that
+	 * file as a private copy of the index, so no other git process writes the index meanwhile. It sets each named
+	 * path's entry to the expected blob, then has git compare every entry with its file
+	 * (`update-index --really-refresh`): git hashes the file as `git add` would (clean filters and end-of-line
+	 * conversion applied, so the id is {@link GitShape.hashFile}'s) and records the file's stat data only on a
+	 * match. A named path that does not match fails here (`caughtBy: "compare"`). Then one
+	 * `git read-tree -m -u` merges from the expected tree to `ref`: before it writes anything it `lstat`s every
+	 * path it is about to replace and refuses when one no longer matches the stat data just recorded
+	 * (`caughtBy: "switch"`), or when an untracked file has appeared where nothing was expected. Only when git
+	 * refuses nothing is the real index replaced, by rename. Last, an ordinary
+	 * `git checkout`, which finds nothing left to write, moves `HEAD` and the branch, writes the reflog and runs
+	 * the `post-checkout` hook as any checkout does. With `detach` or `branch` it is given the commit `ref` named
+	 * when the call began. Without them it is given `ref` itself, so that `HEAD` attaches to a branch, and `ref`
+	 * is resolved again first: if it no longer names that commit the call fails with the work tree and the index
+	 * switched and `HEAD` not moved. A ref moved between that last resolve and the checkout is still followed.
+	 *
+	 * **What is detected** (probed against git 2.56). Before the comparison: any difference in content, a deleted
+	 * file, a file where a link was expected or the reverse, a directory in the file's place, and the executable
+	 * bit where `core.fileMode` is on. Between the comparison and git's own check: a write of another size, a
+	 * same-size write at any time (git compares the content again when the file's time is not older than the
+	 * index's), a replacement by rename, a change of kind, a changed executable bit, a retargeted link, and a file
+	 * created where nothing was expected and `ref` holds a path. The comparison pins `core.trustctime=true`,
+	 * `core.checkStat=default`, `core.ignoreStat=false` and `core.fsmonitor=false` on its own spawns, so a
+	 * repository setting cannot loosen it.
+	 *
+	 * **What remains.** Three windows, none of which the caller can close either:
+	 *
+	 * - Inside the switching process, between git's `lstat` of a path and its replacing that path. git checks every
+	 *   path first and writes afterwards, so the window is as long as that one process takes to check the rest of
+	 *   the tree and reach the path. A plain `git checkout` has the same window.
+	 * - A named file DELETED after the comparison is not noticed: git treats a missing file as safe to write, and
+	 *   the path is created with `ref`'s content. No content is lost; the deletion is.
+	 * - A write after the comparison that keeps the file's size and inode, puts its modification time back to a
+	 *   value older than the comparison, and lands in the same wall-clock second as the file's previous change
+	 *   time, is invisible to `lstat` and is overwritten. An ordinary save never does this.
+	 *
+	 * A named path where nothing was expected, which appears as a file git IGNORES, is overwritten as above.
+	 *
+	 * **What is left behind.** Any refusal or failure before the switch leaves the working tree, the index (byte
+	 * for byte), the refs and `HEAD` untouched, and the lock removed. A symbolic link among the expectations
+	 * leaves the blob of its target text in the object database, and the expected tree is written there too: both
+	 * are unreachable objects git prunes. If the last step fails (a branch checked out in another worktree, say),
+	 * the working tree and the index are already at `ref` with `HEAD` where it was: the {@link GitCommandError}
+	 * says so, and `git checkout <ref>` completes the move. A process killed outright can leave `index.lock`
+	 * behind, as a killed git does; every git command then refuses until it is removed.
+	 *
+	 * **Not supported.** A checkout with no index file, an unborn `HEAD` ({@link UnknownRefError}), and an index
+	 * holding unmerged entries ({@link UnmergedPathsError}) are refused. Sparse checkout is honoured as
+	 * `read-tree` honours it. A submodule is never entered: a gitlink that differs moves in the index and the
+	 * submodule's own checkout stays where it was, as with `checkout` without `--recurse-submodules`. Nothing here
+	 * serializes two callers; the index lock makes the second fail.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // Replace two edited files with the target's versions, unless either changed since it was read.
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const paths = ["notes/a.md", "notes/b.md"];
+	 *   const expected = yield* Effect.forEach(paths, (path) =>
+	 *     Effect.map(git.hashFile("/work/notes", path), (oid) => ({ path, oid })),
+	 *   );
+	 *   // ... save what those blobs hold, build the new commit ...
+	 *   return yield* git.checkoutExpecting("/work/notes", "refs/heads/next", expected).pipe(
+	 *     Effect.as("switched"),
+	 *     Effect.catchTag("CheckoutExpectationError", (error) => Effect.succeed(error.display)),
+	 *   );
+	 * });
+	 * ```
+	 */
+	readonly checkoutExpecting: (
+		cwd: string,
+		ref: string,
+		expected: ReadonlyArray<CheckoutExpectation>,
+		options?: { readonly detach?: boolean; readonly branch?: string },
+	) => Effect.Effect<
+		void,
+		| GitCommandError
+		| NotARepositoryError
+		| UnknownRefError
+		| UnmergedPathsError
+		| CheckoutExpectationError
+		| CheckoutWouldOverwriteError
+	>;
 	/**
 	 * Mutating: `git fetch [--depth <n>] [--unshallow] <remote> [tag] <ref>` —
 	 * fetches `options.ref` from `options.remote` (default `origin`) into the
@@ -9862,16 +11579,68 @@ export interface GitShape {
 		options?: { readonly include?: ReadonlyArray<string>; readonly exclude?: ReadonlyArray<string> },
 	) => Effect.Effect<Uint8Array, GitCommandError | NotARepositoryError | UnknownRefError | UnmergedPathsError>;
 	/**
+	 * {@link GitShape.workTreePatch}, answered with one {@link GitPatchEntry} per file the patch covers: its path,
+	 * what happens to it, and the id of the blob the patch produces there (`postimage`).
+	 *
+	 * @remarks
+	 * The arguments, the patch and the failures are `workTreePatch`'s own. The entries are read from the patch's
+	 * headers (the pure `GitPatch.entries`), so each `postimage` is the id git computed for the working file as it
+	 * wrote the patch. Comparing it with {@link GitShape.hashFile} of a file elsewhere says whether that file
+	 * already holds exactly what the patch would write, with nothing applied.
+	 *
+	 * git writes no blob ids for a file whose content the patch leaves alone (a mode-only change, a rename with no
+	 * edit). For those this member reads the tree at `ref` once and fills `preimage` and `postimage` with the blob
+	 * the file already is, so every entry but a deletion carries a `postimage`. A deletion produces no blob and
+	 * has none.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const { entries } = yield* git.workTreePatchEntries("/work/notes", "HEAD");
+	 *   // Which files of another checkout already hold what the patch would write.
+	 *   return yield* Effect.filter(entries, (entry) =>
+	 *     Effect.map(git.hashFile("/tmp/other", entry.path), (id) => Option.getOrUndefined(id) === entry.postimage),
+	 *   );
+	 * });
+	 * ```
+	 */
+	readonly workTreePatchEntries: (
+		cwd: string,
+		ref: string,
+		options?: { readonly include?: ReadonlyArray<string>; readonly exclude?: ReadonlyArray<string> },
+	) => Effect.Effect<WorkTreePatch, GitCommandError | NotARepositoryError | UnknownRefError | UnmergedPathsError>;
+	/**
 	 * What a forced move of the work tree to `ref` (`git checkout -f <ref>`, `git reset --hard <ref>`) would replace or
 	 * remove that cannot be got back from `HEAD`: an {@link OverwriteEntry} per path, sorted by path. Empty means the
 	 * move loses nothing. Paths are relative to the work tree's root wherever `cwd` is in it.
 	 *
 	 * @remarks
 	 * Read without touching anything: `ls-tree` of `HEAD` and of `ref`, the staged and unstaged changes with rename
-	 * detection off, the untracked and ignored listings, then an `lstat` of each path the move would write and of
-	 * its parents, on the host. Every tracked change is reported as `"modified"`, since the move resets them all;
-	 * an unborn `HEAD` tracks nothing, so a staged new file is one too. Changes inside a submodule's work tree are
-	 * not reported (the move does not touch it).
+	 * detection off, the untracked and ignored listings, then an `lstat` of each path the move would write or remove
+	 * and of its parents, on the host. Every tracked change is reported as `"modified"`, since the move resets them
+	 * all; an unborn `HEAD` tracks nothing, so a staged new file is one too.
+	 *
+	 * **What the result names.** Every entry carries a `reason` ({@link OverwriteEntry}), and a path is named once,
+	 * under the first of these that finds it:
+	 *
+	 * 1. A tracked change: `"modified"`, a local edit to a file `ref` removes included.
+	 * 2. A changed submodule: `"submodule-modified"`, for a gitlink whose checked-out commit moved or whose work
+	 *    tree holds changes or untracked files. It costs one more `git diff-files`, which runs git inside each
+	 *    submodule. Under untrusted mode that descent is not made (the mode raises it to `dirty`), so only a
+	 *    submodule whose commit moved is named. `options.submodules: false` leaves the case out, for a caller that
+	 *    counts only what the move itself writes.
+	 * 3. A path `ref` removes: a parent of it that is no longer a directory is a `"kind-change"` (a symbolic link
+	 *    where the tracked directory was, `found: "symlink"`), and the path itself a `"fold-collision"` or
+	 *    `"unreadable"` as for a written path.
+	 * 4. A path `ref` writes (its entry differs from `HEAD`'s): the cases the next paragraph describes, and
+	 *    `"untracked-parent"` or `"ignored-parent"` for the outermost real directory above it that `HEAD` does not
+	 *    track under exactly that name, whatever it holds. git itself checks out into such a directory without a
+	 *    word, so `options.untrackedParents: false` leaves the case out, for a caller that means to write beside
+	 *    the user's own files.
 	 *
 	 * For each path whose entry differs between `HEAD` and `ref` and that `ref` tracks, the filesystem is asked
 	 * rather than the names compared, so the volume's own folding applies. A parent the move needs as a directory
@@ -9913,10 +11682,12 @@ export interface GitShape {
 	readonly wouldOverwrite: (
 		cwd: string,
 		ref: string,
+		options?: { readonly untrackedParents?: boolean; readonly submodules?: boolean },
 	) => Effect.Effect<ReadonlyArray<OverwriteEntry>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
-	 * Mutating: `git apply [--3way] [--index]` — applies `patch` (a {@link GitShape.workTreePatch} answer, or any
-	 * `git diff` output) to the working tree at `cwd`, and with `options.index` to the index as well.
+	 * Mutating: `git apply [--3way] [--index] [--check] [-R]` — applies `patch` (a {@link GitShape.workTreePatch}
+	 * answer, or any `git diff` output) to the working tree at `cwd`, and with `options.index` to the index as well.
+	 * With `options.check` it writes nothing and only answers whether the patch would apply.
 	 *
 	 * @remarks
 	 * git applies a patch all or nothing. A patch some part of which does not apply fails typed as
@@ -9928,19 +11699,299 @@ export interface GitShape {
 	 * stages 1 to 3. A patch git cannot parse is a {@link GitCommandError}; an empty patch applies nothing and
 	 * spawns nothing.
 	 *
+	 * `options.check` (`--check`) asks without writing: success means the patch would apply, and the same two typed
+	 * errors say why it would not, with the working tree and the index untouched either way. With `threeWay` too, a
+	 * patch that would merge with conflicts fails as {@link ApplyConflictError}, though git itself exits 0 for it.
+	 * `options.reverse` (`-R`) applies the patch backwards, undoing it. The two together answer "is this patch
+	 * already applied here": a patch whose reversal would apply is one whose changes the working tree holds.
+	 *
+	 * A file git cannot merge three-way (a binary file both sides changed) is reported conflicted with no marker
+	 * written and the checkout's own content left in place; {@link ApplyConflictError} names those in `keptOurs`.
+	 * {@link GitShape.applyReport} answers one result per file instead of an error.
+	 *
 	 * Run it at the work tree's root: from a subdirectory git skips every path outside it. `apply.whitespace` is
 	 * overridden (`--whitespace=nowarn`), so a patch is never refused or rewritten for its whitespace. The patch rides
 	 * stdin, never argv. It runs under `Git.withRunOptions` like every member, `untrusted: true` included (no
 	 * fsmonitor, no hook, no repository filter or merge driver: a repository-defined driver merges as git's text
 	 * merge).
+	 *
+	 * **`options.builtinMergeDrivers`: no configured merge driver for this call.** A three-way merge runs, through
+	 * the shell, the driver the checkout's `.gitattributes` names for a file (`*.md merge=<name>`) when any config
+	 * scope defines `merge.<name>.driver`. Untrusted mode replaces only a driver the repository's own config defines;
+	 * one your global or system config defines still runs, on whichever files the repository's attributes route to
+	 * it. With this option the apply first reads the merged configuration (`git config --list --show-scope`) and
+	 * pins every `merge.<name>.driver` it lists, at any scope, to git's own text merge (`git merge-file`, the same
+	 * conflict markers) for that one spawn, whatever a config file or run option says. A defined driver name cannot
+	 * be removed by config, so each is replaced rather than dropped: a name that shadows git's `binary` or `union`
+	 * driver merges as text too. It costs that one read, applies only with `threeWay` (nothing else merges), and
+	 * works with or without untrusted mode.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // Replay a patch into a checkout whose .gitattributes is not yours: no merge driver of yours runs on it.
+	 * const replay = (tree: string, patch: Uint8Array) =>
+	 *   Effect.gen(function* () {
+	 *     const git = yield* Git;
+	 *     yield* git.apply(tree, patch, { threeWay: true, builtinMergeDrivers: true });
+	 *   }).pipe(Git.withRunOptions({ untrusted: true }));
+	 * ```
 	 */
 	readonly apply: (
 		cwd: string,
 		patch: Uint8Array | string,
-		options?: { readonly threeWay?: boolean; readonly index?: boolean },
+		options?: {
+			readonly threeWay?: boolean;
+			readonly index?: boolean;
+			readonly check?: boolean;
+			readonly reverse?: boolean;
+			readonly builtinMergeDrivers?: boolean;
+		},
 	) => Effect.Effect<void, GitCommandError | NotARepositoryError | ApplyConflictError | PatchDoesNotApplyError>;
 	/**
-	 * Mutating: `git push [--force | --force-with-lease] [--tags] [--set-upstream] <remote> [<refspec>]`
+	 * Mutating: {@link GitShape.apply} answering what happened to each file of the patch, as a value
+	 * ({@link ApplyReport}) in place of the two typed errors. With `options.check` it writes nothing.
+	 *
+	 * @remarks
+	 * It takes `apply`'s options and runs the same `git apply`, after one `git apply --numstat -z` that lists the
+	 * files the patch covers. Each file is then one of:
+	 *
+	 * - `"clean"`: its change is in the file.
+	 * - `"conflicted"`: under `threeWay`, the merge wrote conflict markers into it.
+	 * - `"kept-ours"`: under `threeWay`, git could not merge it (a binary file both sides changed), reported it
+	 *   conflicted and left the checkout's own content in the working copy with no marker. Nothing in the file
+	 *   says the patch's side is missing; it is in the index at stage 3.
+	 * - `"rejected"`: git named it as a reason for refusing the patch.
+	 * - `"not-applied"`: the patch was refused for another file's sake. git applies all or nothing, so this
+	 *   file was not written, whether or not its own change would have applied.
+	 *
+	 * `ApplyReport.outcome` is `"applied"`, `"conflicted"` or `"refused"` for the patch as a whole, and under
+	 * `"conflicted"` the state is as real as {@link ApplyConflictError} describes. An empty patch is `"applied"`
+	 * with no paths and no spawn. A patch git cannot parse still fails as a {@link GitCommandError}.
+	 *
+	 * The results are read from git's own report, one line per path, so a path holding a newline cannot be told
+	 * apart there (as for {@link ApplyConflictError}); the list of files itself is read NUL-terminated and is exact.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const patch = yield* git.workTreePatch("/work/notes", "HEAD");
+	 *   const report = yield* git.applyReport("/tmp/replay", patch, { threeWay: true });
+	 *   return report.paths.filter((file) => file.result !== "clean").map((file) => `${file.result}: ${file.path}`);
+	 * });
+	 * ```
+	 */
+	readonly applyReport: (
+		cwd: string,
+		patch: Uint8Array | string,
+		options?: {
+			readonly threeWay?: boolean;
+			readonly index?: boolean;
+			readonly check?: boolean;
+			readonly reverse?: boolean;
+			readonly builtinMergeDrivers?: boolean;
+		},
+	) => Effect.Effect<ApplyReport, GitCommandError | NotARepositoryError>;
+	/**
+	 * Mutating: `git <args>` — one git subcommand this service does not wrap, run the way every member is: the same
+	 * environment pins, timeout and `Git.withRunOptions` scope, untrusted mode included. Answers what git printed and
+	 * its exit code ({@link GitRawResult}), whatever that code is.
+	 *
+	 * @remarks
+	 * `args` is the argv after `git`, as an array: `args[0]` is the subcommand, and nothing is joined, split or read
+	 * by a shell. `options.stdin` is fed to git and closed. It exists so a caller that needs one more subcommand
+	 * (`write-tree`, `commit-tree`, `update-ref`, `read-tree`) does not leave the hardened path to run it: a
+	 * subcommand a member already wraps is better run through that member, which parses and classifies its answer.
+	 *
+	 * **What it shares with every member.** The locale, prompt and askpass pins, the run options' `env`, `config`,
+	 * `timeout` and `unset`, and under untrusted mode the work-tree check, the allow-list and every override, as a
+	 * mutating member gets them (the write set, and a reuse scope's cache is cleared after it). `protocol.ext.allow`
+	 * and `protocol.fd.allow` are pinned to `never` by default, since any argument may be a remote address; opt back
+	 * in through run-option `config`. A `fetch` or `pull` argv gets `--no-recurse-submodules` under the mode unless it
+	 * carries a recursion flag, as the fetch members do. `options.network` adds what a member that reaches a remote
+	 * adds: `ssh` pinned to batch mode, so it fails instead of prompting. Leave it off for a local subcommand, which
+	 * would pay two config reads for nothing.
+	 *
+	 * **What it does not do.** It classifies nothing: a non-zero exit is a result to read, never a typed error, so
+	 * `not a git repository` is exit 128 with that text in `stderr`. It fails, as a {@link GitCommandError}, only when
+	 * git did not run or did not finish: a spawn failure, the timeout, an untrusted-mode refusal, or an argv it
+	 * refuses. It refuses, before any spawn, an argv whose first argument is not a subcommand name (a lowercase
+	 * word): an option there is git's own (`-c`, `-C`, `--git-dir`, `--exec-path`), read after the pins, and could
+	 * undo any of them. It refuses an argument holding a NUL. Every other argument is yours: none is checked, so
+	 * validate a value that came from outside, and put it after `--` where the subcommand takes one. The pins hold
+	 * against what the repository configures, not against what you pass (`--upload-pack`, `--exec`, a `!` alias of
+	 * your own).
+	 *
+	 * `stdout` is decoded as UTF-8. `stderr` and the `args` of a failure are stored with credential-shaped tokens
+	 * masked; the argv is never written to a span, only its subcommand.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // Write the index as a tree in a checkout that is not yours, under the same pins as every other call.
+	 * const writeTree = (checkout: string) =>
+	 *   Effect.gen(function* () {
+	 *     const git = yield* Git;
+	 *     const result = yield* git.raw(checkout, ["write-tree"]);
+	 *     if (result.exitCode !== 0) return yield* Effect.fail(`write-tree exited ${result.exitCode}`);
+	 *     return result.stdout.trim();
+	 *   }).pipe(Git.withRunOptions({ untrusted: true }));
+	 * ```
+	 */
+	readonly raw: (
+		cwd: string,
+		args: ReadonlyArray<string>,
+		options?: { readonly stdin?: string | Uint8Array; readonly network?: boolean },
+	) => Effect.Effect<GitRawResult, GitCommandError>;
+	/**
+	 * `git cat-file --batch-check` — whether `object` names an object in the repository, and its id, type and
+	 * size. A name that resolves to nothing is `Option.none()`, never a failure.
+	 *
+	 * @remarks
+	 * `object` is any name git resolves: a full or abbreviated id, a ref, or a revision expression. A peel answers
+	 * "is it a commit" in one read (`<name>^{commit}` is none unless the name leads to a commit), and a parent
+	 * expression answers whether a commit has that parent (`<id>^2` is none for a commit with one parent). The
+	 * name rides stdin, never argv, so a leading `-` is a name like any other; an empty one, or one holding a line
+	 * break or NUL, is refused before any spawn. An abbreviation that matches several objects fails as a
+	 * {@link GitCommandError}.
+	 *
+	 * The object itself is read, never a `refs/replace/` stand-in. git does not check the object's bytes against
+	 * its id here: {@link GitShape.readObject} does.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const info = yield* git.objectInfo("/work/notes", "refs/heads/main");
+	 *   return Option.exists(info, (found) => found.isCommit);
+	 * });
+	 * ```
+	 */
+	readonly objectInfo: (
+		cwd: string,
+		object: string,
+	) => Effect.Effect<Option.Option<GitObjectInfo>, GitCommandError | NotARepositoryError>;
+	/**
+	 * `git cat-file --batch`, then `git hash-object` — the raw bytes of the object `oid` names, proven to hash to
+	 * `oid`. An id the repository holds no object for is `Option.none()`.
+	 *
+	 * @remarks
+	 * git trusts an object's name when it reads one, so a loose object file planted under another id is read back
+	 * as that object by `cat-file`, `log` and `rev-parse` alike. This member hashes the bytes it read again, as the
+	 * type git reported and in the repository's own object format (SHA-1 or SHA-256), and fails with
+	 * {@link ObjectHashMismatchError} when they do not hash to `oid`. A {@link GitObject} is therefore proof of
+	 * its own content, which is what a caller needs before trusting a commit's message, trailers or parents from
+	 * an object store it did not write.
+	 *
+	 * `oid` must be a full lowercase hex id (40 or 64 digits): a ref or an abbreviation is refused before any
+	 * spawn, since it names whatever it resolves to. The object itself is read, never a `refs/replace/` stand-in.
+	 * The second step is git's own hash, with nothing written. git refuses to hash a commit, tree or tag whose
+	 * format is malformed, so such an object fails as a {@link GitCommandError} rather than being answered.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * const program = Effect.fn("message")(function* (commit: string) {
+	 *   const git = yield* Git;
+	 *   const object = yield* git.readObject("/work/notes", commit);
+	 *   return Option.map(
+	 *     Option.filter(object, (found) => found.type === "commit"),
+	 *     (found) => found.text,
+	 *   );
+	 * });
+	 * ```
+	 */
+	readonly readObject: (
+		cwd: string,
+		oid: string,
+	) => Effect.Effect<Option.Option<GitObject>, GitCommandError | NotARepositoryError | ObjectHashMismatchError>;
+	/**
+	 * Mutating: only with `write` — writes the object into the repository's object database; read-only otherwise.
+	 * `git hash-object --stdin` — the id git gives `content` as an object: a blob unless `options.type` says
+	 * otherwise.
+	 *
+	 * @remarks
+	 * The content is hashed exactly as given, with no filter and no end-of-line conversion, unless `options.path`
+	 * is set: git then converts it as it would a file at that path (`.gitattributes`, `core.autocrlf`), and the id
+	 * is the one `git add` would record there. A string is hashed as its UTF-8 bytes. The id is in the
+	 * repository's object format. The content rides stdin.
+	 */
+	readonly hashObject: (
+		cwd: string,
+		content: Uint8Array | string,
+		options?: {
+			readonly type?: "blob" | "commit" | "tree" | "tag";
+			readonly write?: boolean;
+			readonly path?: string;
+		},
+	) => Effect.Effect<string, GitCommandError | NotARepositoryError>;
+	/**
+	 * Mutating: only with `write` — writes the blob into the repository's object database; read-only otherwise.
+	 * `git hash-object -- <path>` — the blob id the index would record for the file at `path`, or `Option.none()`
+	 * when nothing is there.
+	 *
+	 * @remarks
+	 * `path` is relative to `cwd` (or absolute). The file is converted as `git add` would convert it, so the id
+	 * compares with a tree's or an index entry's, and with a patch's postimage id
+	 * ({@link GitShape.workTreePatchEntries}): equal ids mean the working file already holds exactly that blob. A
+	 * symbolic link is never followed: its id is the blob of its target text, as the index records a link. A
+	 * directory fails as a {@link GitCommandError}.
+	 */
+	readonly hashFile: (
+		cwd: string,
+		path: string,
+		options?: { readonly write?: boolean },
+	) => Effect.Effect<Option.Option<string>, GitCommandError | NotARepositoryError>;
+	/**
+	 * `git grep` for conflict-marker lines — every tracked file of the working tree that holds a line opening with a
+	 * conflict marker, with the lines ({@link ConflictMarkerEntry}), in path order.
+	 *
+	 * @remarks
+	 * {@link UnmergedPathsError} and {@link GitShape.lsFiles} read the index, which forgets a conflict the moment
+	 * its path is staged. This reads the files: a path resolved with its markers still in place is reported with
+	 * `unmerged: false`, and one the index still holds unmerged with `unmerged: true`.
+	 *
+	 * A marker line is git's own: `<`, `=`, `>` or `|` exactly seven times at the start of a line, then whitespace
+	 * or the line's end (the pure `ConflictMarker.scan` reads the same rule from a text). Each line carries its
+	 * `kind`, because a line of seven `=` is also an ordinary heading underline in Markdown: a caller counting
+	 * unresolved conflicts in prose counts the `"ours"` and `"theirs"` lines. Binary files are skipped, and so are
+	 * submodules. `options.untracked` also reads the untracked files git does not ignore. `options.paths` narrows
+	 * the scan to those files or directories, each a plain path relative to the work tree's root, matched literally;
+	 * an empty list scans nothing.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const found = yield* git.conflictMarkers("/work/notes");
+	 *   return found
+	 *     .filter((entry) => entry.markers.some((marker) => marker.kind === "ours" || marker.kind === "theirs"))
+	 *     .map((entry) => entry.path);
+	 * });
+	 * ```
+	 */
+	readonly conflictMarkers: (
+		cwd: string,
+		options?: { readonly paths?: ReadonlyArray<string>; readonly untracked?: boolean },
+	) => Effect.Effect<ReadonlyArray<ConflictMarkerEntry>, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * Mutating: `git push [--force | --force-with-lease[=<ref>:<sha>]] [--tags] [--set-upstream] <remote> [<refspec>]`
 	 * — updates remote refs.
 	 *
 	 * A rejected push — the remote moved (`fetch first` /
@@ -9949,6 +12000,19 @@ export interface GitShape {
 	 * a fetch-then-retry fallback branches on. Every other failure stays
 	 * {@link GitCommandError}. `remote` may be a URL; an embedded credential
 	 * never surfaces in an error value.
+	 *
+	 * `options.expect` is an explicit lease, `--force-with-lease=<ref>:<sha>`:
+	 * the push goes through only if the remote ref `ref` still holds `sha`, or,
+	 * with `sha` left out, only if the remote has no such ref yet. The bare
+	 * `forceWithLease` measures against a remote-tracking ref, which a URL
+	 * remote has none of, so git refuses every such push as stale; `expect`
+	 * needs no tracking ref and works against a URL. It takes the place of
+	 * `forceWithLease` when both are set. `ref` is the remote ref as the
+	 * refspec's destination names it (`refs/heads/topic`); `sha` must be a full
+	 * lowercase hex object id, which the local repository need not hold. A
+	 * `ref` holding a colon, a space or a control character, or a `sha` that is
+	 * no full id, is refused before any spawn. A lease the remote does not meet
+	 * fails as {@link NonFastForwardError}, like any other.
 	 *
 	 * Under untrusted mode, a push to a remote NAME first asks git where it
 	 * pushes (`git remote get-url --push --all`), and is refused before it
@@ -9966,6 +12030,7 @@ export interface GitShape {
 			readonly refspec?: string;
 			readonly force?: boolean;
 			readonly forceWithLease?: boolean;
+			readonly expect?: { readonly ref: string; readonly sha?: string };
 			readonly tags?: boolean;
 			readonly setUpstream?: boolean;
 		},
@@ -10582,6 +12647,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		workingChanges: notStubbed("workingChanges"),
 		revParse: notStubbed("revParse"),
 		checkout: notStubbed("checkout"),
+		checkoutExpecting: notStubbed("checkoutExpecting"),
 		fetch: notStubbed("fetch"),
 		fetchAny: notStubbed("fetchAny"),
 		fetchRefspecs: notStubbed("fetchRefspecs"),
@@ -10658,8 +12724,16 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		revList: notStubbed("revList"),
 		commit: notStubbed("commit"),
 		workTreePatch: notStubbed("workTreePatch"),
+		workTreePatchEntries: notStubbed("workTreePatchEntries"),
 		wouldOverwrite: notStubbed("wouldOverwrite"),
 		apply: notStubbed("apply"),
+		applyReport: notStubbed("applyReport"),
+		raw: notStubbed("raw"),
+		objectInfo: notStubbed("objectInfo"),
+		readObject: notStubbed("readObject"),
+		hashObject: notStubbed("hashObject"),
+		hashFile: notStubbed("hashFile"),
+		conflictMarkers: notStubbed("conflictMarkers"),
 		push: notStubbed("push"),
 		pull: notStubbed("pull"),
 		configList: notStubbed("configList"),

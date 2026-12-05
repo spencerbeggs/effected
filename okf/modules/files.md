@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/files"
-description: Atomic file and directory replacement over core FileSystem and Path in R, plus a locked read-modify-write. AtomicFile writes a temp file beside the target, syncs it and renames it into place, so a crash never leaves a truncated user file. A symlinked target is followed by default (a link realPath cannot follow is then written through directly) or replaced with links "replace".
+description: Atomic file and directory replacement over core FileSystem and Path in R, plus a locked read-modify-write, an exclusive create, a lock file with stale takeover and a bounded read of a regular file. AtomicFile writes a temp file beside the target, syncs it and renames it into place, so a crash never leaves a truncated user file. A symlinked target is followed by default (a link realPath cannot follow is then written through directly) or replaced with links "replace".
 status: draft
 x-okfit-kind: package
 resource: ../../packages/files
@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T02:24:02Z
+  at: 2026-12-05T05:28:26Z
 x-okfit-integrity:
   generated:
-    body: c2a20852a51c30e3
+    body: 6196f4db6d1d790f
 ---
 
 # `@effected/files`
@@ -111,6 +111,41 @@ AtomicFile.update<E, R>(target: string, transform: (text: string) => Effect.Effe
 AtomicFile.update<E, R>(target: string, transform: (text: Option.Option<string>) => Effect.Effect<string, E, R>,
   options: AtomicFileUpdateCreateOptions):
   Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path>
+
+interface AtomicFileCreateOptions { readonly confineTo?: string; readonly mode?: number }
+type AtomicFileCreateStep = "confine" | "open" | "write" | "sync" | "chmod" | "link";
+// AtomicFileCreateError { operation: AtomicFileCreateStep, path, cause: PlatformError }, AtomicFileExistsError { path }
+
+AtomicFile.create(target: string, content: string | Uint8Array, options?: AtomicFileCreateOptions):
+  Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError, FileSystem.FileSystem | Path.Path>
+
+interface AtomicFileReadBytesOptions { readonly maxBytes: number; readonly confineTo?: string; readonly links?: "resolve" }
+interface AtomicFileBytes { readonly bytes: Uint8Array; readonly truncated: boolean; readonly size: number }
+type AtomicFileBytesStep = "confine" | "stat" | "open" | "read";
+// AtomicFileBytesError { operation: AtomicFileBytesStep, path, cause: PlatformError },
+// AtomicFileNotRegularError { path, entry: File.Type other than "File" }
+
+AtomicFile.readBytes(target: string, options: AtomicFileReadBytesOptions):
+  Effect.Effect<AtomicFileBytes, AtomicFileBytesError | AtomicFileNotRegularError, FileSystem.FileSystem | Path.Path>
+
+interface AtomicFileLockOwner { readonly pid: number; readonly host?: string; readonly isAlive: (pid: number) => boolean }
+interface AtomicFileLockHolder { readonly pid: number; readonly host?: string; readonly at: number }
+interface AtomicFileWithLockOptions {
+  readonly confineTo?: string;
+  readonly owner?: AtomicFileLockOwner; // unset: pid 0 recorded, nothing probed
+  readonly staleAfter?: Duration.Input; // default 15 minutes
+  readonly clockSkew?: Duration.Input; // default 60 seconds
+  readonly timeout?: Duration.Input; // unset: no wait
+  readonly retry?: Schedule.Schedule<unknown>; // default Schedule.spaced(25 millis), only with timeout
+  readonly mode?: number;
+}
+type AtomicFileLockStep = "confine" | "create" | "inspect" | "takeover";
+type AtomicFileWithLockError = AtomicFileLockBusyError | AtomicFileLockConflictError | AtomicFileLockError;
+// AtomicFileLockBusyError { lock, holder?: AtomicFileLockHolder },
+// AtomicFileLockError { operation: AtomicFileLockStep, lock, cause: PlatformError }
+
+AtomicFile.withLock<A, E, R>(lock: string, effect: Effect.Effect<A, E, R>, options?: AtomicFileWithLockOptions):
+  Effect.Effect<A, E | AtomicFileWithLockError, R | FileSystem.FileSystem | Path.Path>
 ```
 
 ## Rulings
@@ -142,6 +177,44 @@ AtomicFile.update<E, R>(target: string, transform: (text: Option.Option<string>)
 - **The default lock name is lexical.** It is built from the target as passed, not its real path, so two writers reaching one file through a link and its destination take different locks unless both name the same `lock.path`. Unlike the temp name it carries the basename, so a basename within five bytes of the name limit fails the lock's `writeFile`.
 
 The `FileSystem` call order is in its TSDoc and pinned in `__test__/AtomicFile.callOrder.test.ts`; behaviour, faults and races are in `__test__/AtomicFile.update.test.ts`.
+
+## Exclusive create
+
+`AtomicFile.create(target, content, options?)` (#1560) creates a file only if nothing is there. The content is written and synced to a `.effected-<random>.tmp` sibling, and a hard link publishes it under the target's name; the temp is then removed, on every exit.
+
+- **The exclusive step is `link`, not an `O_EXCL` open of the target.** `link(2)` fails when the new name exists and never follows a link there, so of any number of creators one wins, and the file appears whole. An `O_EXCL` open followed by a write shows other processes an empty file first and leaves one after a crash, which is what made okfit's lock reader tolerate a file "this run created but could not fill".
+- **An existing entry is `AtomicFileExistsError { path }`**, whatever it is: a file, a directory, a symbolic link, dangling or not. Under `confineTo`, the check's `linked-target` refusal maps to the same error, so the answer does not depend on confinement.
+- **Every other failure is `AtomicFileCreateError`** with its own step set (`confine`, `open`, `write`, `sync`, `chmod`, `link`). It is not `AtomicFileWriteError` with a new step, because widening `AtomicFileWriteStep` would break a consumer's exhaustive match.
+- **`mode` is given to `open` and set again with `chmod`**, since `open`'s mode is subject to umask. The `chmod` runs only when `mode` is set.
+- **There is no fallback.** A filesystem without hard links fails `operation: "link"`, by the package's rule that a failure never falls back to a non-atomic write.
+
+## Lock file with stale takeover
+
+`AtomicFile.withLock(lock, effect, options?)` (#1560) runs an effect while holding a lock file and replaces okfit's `withCheckoutLock`. It is separate from `update`'s lock, which stays an empty file that is never broken.
+
+- **The lock records its holder.** It is created with `create` and holds `{ pid, host?, at, token }` as JSON: the process id and host from `options.owner`, the time from `Clock.currentTimeMillis`, and a random token. Because `create` is atomic, a reader never sees it half written.
+- **A lock is stale** when it is older than `staleAfter` (15 minutes), dated further ahead than `clockSkew` (60 seconds), or its holder is known to be gone. A file that does not parse as this package's lock is judged by its modification time under the first two rules.
+- **Age wins over a running holder.** There is no heartbeat, so a holder still running after `staleAfter` loses the lock and is not told. A caller sets `staleAfter` above the longest the work can take, or to `Duration.infinity` to rely on the probe alone. This matches okfit's rule.
+- **The process facts are an option, not a service.** The package reads no `process`. `owner` is `{ pid, host?, isAlive }`, structurally the `ProcessLivenessShape` that [`@effected/commands`](commands.md) already declares, so `nodeProcessLiveness` from `@effected/commands/node-sync`, or the value of its `ProcessLiveness` service, is passed as is. Requiring that service in `R` would make `commands` a peer of this package and of every package that depends on it, and declaring a second tag here would re-declare a kit contract. Without `owner` the lock records process id `0` and nothing is probed.
+- **A process id is probed only on its own host.** A lock recorded on another host is judged by age alone, as `RunOnce` does. A process id that is not a positive safe integer is never probed, and a probe that throws settles nothing.
+- **Takeover lets one taker win.** Takers create a guard, `<lock>.takeover`, with `create`; a guard whose own holder is stale is removed and the pass retried. Under the guard the lock is read again and must hold the judged bytes. It is renamed to `<lock>.<token>.stale`, which the filesystem grants to one caller, and read back: if those are not the judged bytes, a new holder created its lock since the last look, so the file is linked back and the call fails busy. Then the stale file is removed and the lock created, exclusively again.
+- **What stays open.** A third caller that creates the lock after a live one was renamed away and before it is linked back holds it alongside its rightful holder. Core `FileSystem` has no compare-and-swap. okfit's guard had the same window; the single guard name and a guard that records its holder are the improvements.
+- **Release checks the token.** The finalizer removes the lock only when it still carries this call's token, so a lock taken over in the meantime is left to its new holder. A failed release is ignored.
+- **No wait by default.** A held lock fails `AtomicFileLockBusyError { lock, holder? }` at once; `timeout` bounds a retry (`retry`, every 25 milliseconds) with `Schedule.upTo`. The look comes before the create, so a held lock costs an `lstat` and a bounded `open` and writes no temp.
+- **The lock has its own scope.** It is held in a `Scope` made for it, so an effect that requires `Scope` keeps its caller's. Each attempt to take the lock is uninterruptible and the wait between attempts is not.
+- **Only a regular file is a lock.** Any other entry at the lock path fails `AtomicFileLockConflictError`, reused from `update` with `path` the lock as passed and `lock` the entry found. Filesystem failures are `AtomicFileLockError { operation, lock, cause }`.
+- **It is advisory and host-local.** It excludes only callers that take it, it is not reentrant, and it assumes hard links and atomic renames.
+
+## Bounded read of a regular file
+
+`AtomicFile.readBytes(target, { maxBytes, confineTo?, links? })` (#1560) is the read for a path that untrusted input names, which okfit wrote twice.
+
+- **Over the cap is an answer.** The read asks for one byte past `maxBytes` and answers `{ bytes, truncated, size }`. okfit's readers treat an oversized file as unreadable, which is `truncated === true`; a scanner that needs only a prefix uses the bytes. An error would serve the first caller and fail the second.
+- **Only a regular file is opened.** The entry is examined with `stat`, or `lstat` when confined without `links`, and anything but a `File` fails `AtomicFileNotRegularError { path, entry }` unopened, so a FIFO cannot block the read. The open handle is then asked the same question before a byte is read.
+- **The window that stays open** is a FIFO swapped in between the check and the `open`: core `FileSystem.open` has no non-blocking flag.
+- **Confinement is `readText`'s code.** `planConfined` runs before and after the read, or `planResolved` and a re-resolve under `links: "resolve"`. Confined without `links`, the `open` passes `noFollow`.
+- **Its error has its own step set** (`confine`, `stat`, `open`, `read`), so `AtomicFileReadStep` does not widen. An absent target is `stat` with `NotFound`.
+- **Bytes are not decoded.** A caller that wants lenient text decodes them itself.
 
 ## The choreography
 
@@ -215,4 +288,4 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## Layout
 
-Two static classes, `AtomicFile` (its writes, `checkConfined`, `checkReadable`, `makeParents`, `readText` and `update`, with `AtomicFileWriteError`, `AtomicFileReadError` and the five update errors) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error's and the three `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.
+Two static classes, `AtomicFile` (its writes, `checkConfined`, `checkReadable`, `makeParents`, `readText`, `readBytes`, `create`, `withLock` and `update`, with `AtomicFileWriteError`, `AtomicFileReadError`, the five update errors, and the create, bytes and lock errors) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error's and the three `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.

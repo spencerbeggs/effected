@@ -74,6 +74,53 @@ const save = (target: string, text: string) =>
 
 `readText`'s steps are `confine`, `read` (an absent file is `NotFound` here, confined or not) and `decode` (bytes that are not UTF-8, `InvalidData`).
 
+## Creating a file only if it is absent
+
+`AtomicFile.create(target, content, options?)` writes the content to a temp file beside the target and publishes it with a hard link, so the file appears whole or not at all and of concurrent creators exactly one succeeds. An existing entry, a symbolic link included, fails `AtomicFileExistsError`; any other failure is `AtomicFileCreateError` with the step in `operation`.
+
+```ts
+import { AtomicFile } from "@effected/files";
+import { Effect } from "effect";
+
+const first = AtomicFile.create("/work/run.marker", "started\n").pipe(
+  Effect.as(true),
+  Effect.catchTag("AtomicFileExistsError", () => Effect.succeed(false)),
+);
+```
+
+## Holding a lock file
+
+`AtomicFile.withLock(lock, effect, options?)` runs an effect while holding a lock file and removes it when the effect ends, by success, failure or interruption. A lock another holder has fails `AtomicFileLockBusyError` at once, or after `timeout` when one is set.
+
+A lock is stale, and is taken over by exactly one caller, when it is older than `staleAfter` (15 minutes by default), dated further ahead of now than `clockSkew` (60 seconds), or its holder is not running. The last rule needs `owner`: this package reads no `process`, so the caller supplies its process id and a liveness probe. `@effected/commands` ships both for Node:
+
+```ts
+import { nodeProcessLiveness } from "@effected/commands/node-sync";
+import { AtomicFile } from "@effected/files";
+import { Effect } from "effect";
+
+const settle = AtomicFile.withLock("/work/repo/.git/settle.lock", Effect.log("settling"), {
+  owner: nodeProcessLiveness,
+});
+```
+
+Without `owner`, a dead holder's lock is held until it ages out. There is no heartbeat: a holder still running after `staleAfter` loses the lock, so set it above the longest the work can take. Time is read from `Clock`.
+
+## Reading a file untrusted input names
+
+`AtomicFile.readBytes(target, { maxBytes, confineTo? })` reads at most `maxBytes` of a regular file and answers the bytes undecoded, with `truncated: true` when the file holds more. A directory, FIFO, socket or device fails `AtomicFileNotRegularError` without being opened, so a FIFO cannot block the read. `confineTo` and `links: "resolve"` confine it as they confine `readText`.
+
+```ts
+import { AtomicFile } from "@effected/files";
+import { Effect } from "effect";
+
+const scan = Effect.gen(function* () {
+  const read = yield* AtomicFile.readBytes("docs/notes.md", { maxBytes: 5 * 1024 * 1024, confineTo: "/work/repo" });
+  if (read.truncated) return undefined; // too large to judge
+  return new TextDecoder().decode(read.bytes);
+});
+```
+
 ## Following or replacing a symlinked target
 
 `AtomicFile.write(target, content, options?)` takes `links`, which decides what a symbolic link at `target` itself means:

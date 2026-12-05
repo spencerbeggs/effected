@@ -1760,6 +1760,10 @@ export class GitCommand {
 	 * @remarks
 	 * `remote` may be a URL as well as a remote name; an embedded `userinfo@`
 	 * credential is masked in {@link GitInvocation.redactedArgs}.
+	 *
+	 * `expect` spells the lease out as `--force-with-lease=<ref>:<sha>`, in place of the bare flag: the remote ref
+	 * `ref` must hold `sha`, or must not exist when `sha` is left out (`--force-with-lease=<ref>:`). The bare flag
+	 * compares against a remote-tracking ref, which a URL remote has none of; the explicit form needs none.
 	 */
 	static readonly push = (
 		remote: string,
@@ -1768,11 +1772,16 @@ export class GitCommand {
 		forceWithLease = false,
 		tags = false,
 		setUpstream = false,
+		expect?: { readonly ref: string; readonly sha?: string },
 	): GitInvocation =>
 		git([
 			"push",
 			...(force ? ["--force"] : []),
-			...(forceWithLease ? ["--force-with-lease"] : []),
+			...(expect !== undefined
+				? [`--force-with-lease=${expect.ref}:${expect.sha ?? ""}`]
+				: forceWithLease
+					? ["--force-with-lease"]
+					: []),
 			...(tags ? ["--tags"] : []),
 			...(setUpstream ? ["--set-upstream"] : []),
 			secretUrl(remote),
@@ -2043,18 +2052,218 @@ export class GitCommand {
 		]);
 
 	/**
-	 * Mutating: `git apply --whitespace=nowarn [--3way] [--index]` — applies the patch fed on stdin to the working
-	 * tree, and with `index` to the index as well. `threeWay` falls back to a three-way merge where the patch does
-	 * not apply as it stands, which implies `--index` (git's rule).
+	 * Mutating: `git apply --whitespace=nowarn [--3way] [--index] [--check] [-R]` — applies the patch fed on stdin to
+	 * the working tree, and with `index` to the index as well. `threeWay` falls back to a three-way merge where the
+	 * patch does not apply as it stands, which implies `--index` (git's rule). `check` writes nothing: git only says
+	 * whether the patch would apply. `reverse` applies the patch backwards (`-R`), undoing it.
 	 *
 	 * @remarks
 	 * `--whitespace=nowarn` is pinned so `apply.whitespace` (`error`, `fix`) neither refuses nor rewrites a patch:
 	 * the patch is replayed exactly. The patch rides stdin as bytes, never argv, so its text cannot become an
 	 * option.
 	 */
-	static readonly apply = (patch: string | Uint8Array, threeWay = false, index = false): GitInvocation =>
-		git(["apply", "--whitespace=nowarn", ...(threeWay ? ["--3way"] : []), ...(index ? ["--index"] : [])], patch);
+	static readonly apply = (
+		patch: string | Uint8Array,
+		threeWay = false,
+		index = false,
+		check = false,
+		reverse = false,
+	): GitInvocation =>
+		git(
+			[
+				"apply",
+				"--whitespace=nowarn",
+				...(threeWay ? ["--3way"] : []),
+				...(index ? ["--index"] : []),
+				...(check ? ["--check"] : []),
+				...(reverse ? ["-R"] : []),
+			],
+			patch,
+		);
+
+	/**
+	 * Mutating: `git <args>` — an argv the caller wrote whole, for a subcommand no other constructor builds, with
+	 * `stdin` fed to it when given. `args[0]` is the subcommand. Nothing is validated here, as on every constructor;
+	 * `Git.raw` refuses an argv whose first argument is not a subcommand name.
+	 *
+	 * @remarks
+	 * Every argument past the subcommand is masked in `redactedArgs` the way a remote address is (a URL's userinfo
+	 * reads `<redacted>@`), since any of them may be one; an argument that holds no credential is stored as written.
+	 */
+	static readonly raw = (args: ReadonlyArray<string>, stdin?: string | Uint8Array): GitInvocation =>
+		git(
+			args.map((arg, index) => (index === 0 ? arg : secretUrl(arg))),
+			stdin,
+		);
+
+	/**
+	 * `git apply --numstat -z [-R]` — the paths the patch fed on stdin covers, one NUL-terminated
+	 * `<added>\t<deleted>\t<path>` record each (`-\t-` for a binary file), applying nothing.
+	 *
+	 * @remarks
+	 * The path is the one the patch leaves behind (a rename's new name, a deletion's own name), or with `reverse`
+	 * the one its reversal does. `-z` prints each path verbatim, so one holding a newline or a quote survives.
+	 */
+	static readonly applyNumstat = (patch: string | Uint8Array, reverse = false): GitInvocation =>
+		git(["apply", "--numstat", "-z", ...(reverse ? ["-R"] : [])], patch);
+
+	/**
+	 * `git --no-replace-objects cat-file --batch-check` fed `object` on stdin — whether `object` names an object,
+	 * and its id, type and size (`<oid> <type> <size>`), or `<object> missing`.
+	 *
+	 * @remarks
+	 * The name rides stdin, never argv, so it cannot become an option, and a name that resolves to nothing is an
+	 * answer rather than a failure. `--no-replace-objects` reads the object itself, never a `refs/replace/` stand-in.
+	 */
+	static readonly objectInfo = (object: string): GitInvocation =>
+		git(["--no-replace-objects", "cat-file", "--batch-check"], `${object}\n`);
+
+	/**
+	 * `git --no-replace-objects cat-file --batch` fed `object` on stdin — the object's `<oid> <type> <size>` line,
+	 * then its raw content and a newline, or `<object> missing`.
+	 *
+	 * @remarks
+	 * The content is the object's bytes as stored, undecoded. git does not check them against the id here; the
+	 * `Git.readObject` member does. `--no-replace-objects` reads the object itself, never a `refs/replace/` stand-in.
+	 */
+	static readonly readObject = (object: string): GitInvocation =>
+		git(["--no-replace-objects", "cat-file", "--batch"], `${object}\n`);
+
+	/**
+	 * Mutating: only with `write`. `git hash-object -t <type> [-w] [--path=<path>] --stdin` — the id git gives the
+	 * content fed on stdin as an object of `type`, written to the object database only with `write`.
+	 *
+	 * @remarks
+	 * Content from stdin is hashed as it is, with no filter and no end-of-line conversion, unless `path` is given:
+	 * git then converts it as it would a file at that path (`.gitattributes`, `core.autocrlf`), so the id is the one
+	 * `git add` would record. git refuses a commit, tree or tag whose format is malformed.
+	 */
+	static readonly hashObject = (
+		content: string | Uint8Array,
+		type: "blob" | "commit" | "tree" | "tag" = "blob",
+		write = false,
+		path?: string,
+	): GitInvocation =>
+		git(
+			[
+				"hash-object",
+				"-t",
+				type,
+				...(write ? ["-w"] : []),
+				...(path !== undefined ? [`--path=${path}`] : []),
+				"--stdin",
+			],
+			content,
+		);
+
+	/**
+	 * Mutating: only with `write`. `git hash-object -t blob [-w] -- <path>` — the blob id of the file at `path`,
+	 * converted as `git add` would convert it, written to the object database only with `write`.
+	 *
+	 * @remarks
+	 * git opens `path` through a symbolic link; `Git.hashFile` hashes a link's target text instead, as the index
+	 * records a link.
+	 */
+	static readonly hashFile = (path: string, write = false): GitInvocation =>
+		git(["hash-object", "-t", "blob", ...(write ? ["-w"] : []), "--", path]);
+
+	/**
+	 * Mutating: writes the index git selects. `git update-index -z --index-info` fed one
+	 * `<mode> <oid>\t<path>` record per entry on stdin, NUL-terminated — sets each path's index entry to that mode
+	 * and object id, or removes it when `mode` is `0` (git then ignores the id, which must still be a full one).
+	 *
+	 * @remarks
+	 * git checks neither that the object exists nor that the working file holds it: the entry carries no stat data
+	 * until {@link GitCommand.refreshIndex} compares the file. Paths are relative to the work tree's root and ride
+	 * stdin, never argv. `Git.checkoutExpecting` runs it against a private copy of the index.
+	 */
+	static readonly indexInfo = (
+		entries: ReadonlyArray<{ readonly path: string; readonly mode: string; readonly oid: string }>,
+	): GitInvocation =>
+		git(
+			["update-index", "-z", "--index-info"],
+			entries.map(({ path, mode, oid }) => `${mode} ${oid}\t${path}\0`).join(""),
+		);
+
+	/**
+	 * Mutating: writes the index git selects. `git update-index -q --really-refresh` — compares every index entry
+	 * with its working file and records the file's stat data on each entry whose content, mode and kind match.
+	 *
+	 * @remarks
+	 * An entry with no stat data is compared by content: git hashes the file as `git add` would (a symbolic link
+	 * is compared with the stored blob of its target, which must exist). `--really-refresh` also reads entries
+	 * marked assume-unchanged; `-q` keeps a differing entry from being an error, so the answer is read with
+	 * {@link GitCommand.modifiedFiles}.
+	 */
+	static readonly refreshIndex = (): GitInvocation => git(["update-index", "-q", "--really-refresh"]);
+
+	/**
+	 * `git ls-files --modified --deleted -t -z --full-name -- :/` — every index entry whose working file differs
+	 * from it (`C <path>`) or is missing (`R <path>`, which git lists as `C` too), NUL-terminated, root-relative.
+	 */
+	static readonly modifiedFiles = (): GitInvocation =>
+		git(["ls-files", "--modified", "--deleted", "-t", "-z", "--full-name", "--", ":/"]);
+
+	/**
+	 * Mutating: writes the index git selects, never the work tree. `git read-tree <tree-ish>` — replaces the
+	 * index's entries with the tree's.
+	 */
+	static readonly readTree = (tree: string): GitInvocation => git(["read-tree", tree]);
+
+	/**
+	 * Mutating: writes tree objects into the object database. `git write-tree --missing-ok` — the id of the tree
+	 * the index git selects describes, without requiring that each entry's blob exists.
+	 */
+	static readonly writeTree = (): GitInvocation => git(["write-tree", "--missing-ok"]);
+
+	/**
+	 * Mutating: `git read-tree -m -u --index-output=<indexOutput> <from> <to>` — a two-way merge of the index git
+	 * selects from the tree `from` to the tree-ish `to`, updating the working tree, with the resulting index
+	 * written to `indexOutput`.
+	 *
+	 * @remarks
+	 * git's own switch between two trees, with no `HEAD` move: every path that differs between `from` and `to` is
+	 * rewritten only when its index entry is `from`'s and its working file still matches that entry's stat data
+	 * (unpack-trees.c `verify_uptodate`), and an untracked file in the way of a path `to` adds refuses the whole
+	 * move before anything is written. git reports the first such path and stops.
+	 */
+	static readonly readTreeSwitch = (from: string, to: string, indexOutput: string): GitInvocation =>
+		git(["read-tree", "-m", "-u", `--index-output=${indexOutput}`, from, to]);
+
+	/**
+	 * `git -c grep.fallbackToNoIndex=false grep -n -z -I --no-color --no-column --full-name --no-recurse-submodules [--untracked] -E -e <marker pattern> -- (:/ | :(top,literal)<path>...)`
+	 * — every line of a tracked file's working copy that opens with a conflict marker: seven `<`, `=`, `>` or `|`,
+	 * then whitespace or the end of the line. One `<path>\0<line>\0<text>\n` record each.
+	 *
+	 * @remarks
+	 * `untracked` also reads the untracked files git does not ignore. `-I` skips binary files. Every flag a `grep.*`
+	 * setting could change is spelled (`--no-column`, `--full-name`, `-E`), and `grep.fallbackToNoIndex` is pinned off
+	 * so a directory outside any repository is refused, not searched. With `paths`, each is a path relative to the
+	 * work tree's root, matched literally: one file, or a directory and everything under it.
+	 */
+	static readonly conflictMarkers = (paths?: ReadonlyArray<string>, untracked = false): GitInvocation =>
+		git([
+			"-c",
+			"grep.fallbackToNoIndex=false",
+			"grep",
+			"-n",
+			"-z",
+			"-I",
+			"--no-color",
+			"--no-column",
+			"--full-name",
+			"--no-recurse-submodules",
+			...(untracked ? ["--untracked"] : []),
+			"-E",
+			"-e",
+			CONFLICT_MARKER_PATTERN,
+			"--",
+			...workTreePathspec([], paths),
+		]);
 }
+
+/** git's own conflict-marker rule as a POSIX extended regexp: the marker character seven times, then whitespace or the line's end. */
+const CONFLICT_MARKER_PATTERN = "^(<<<<<<<|=======|>>>>>>>|\\|\\|\\|\\|\\|\\|\\|)([[:space:]]|$)";
 
 /**
  * The whole work tree as a pathspec, or with `include` only each root matched literally from the work tree's root,
