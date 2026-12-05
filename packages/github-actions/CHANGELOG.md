@@ -1,5 +1,17 @@
 # @effected/github-actions
 
+## 0.40.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.41.0 | 0.42.0 |
+| @effected/github | dependency | updated | 0.37.0 | 0.38.0 |
+| @effected/npm | dependency | updated | 0.37.0 | 0.37.1 |
+| @effected/templates | dependency | updated | 0.23.0 | 0.23.1 |
+| @effected/walker | dependency | updated | 0.35.0 | 0.36.0 |
+
 ## 0.40.0
 
 ### Breaking Changes

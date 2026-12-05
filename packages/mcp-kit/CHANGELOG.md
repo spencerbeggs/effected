@@ -1,5 +1,33 @@
 # @effected/mcp
 
+## 0.20.0
+
+### Breaking Changes
+
+#### `ToolOutcome.envelope` requires `ok: true` on a success member
+
+- A success schema without `ok: true` is now a compile-time error, because a client testing `!result.ok` reads such a success as a failure. `McpToolAudit.check` also reports an envelope whose success member declares no required `ok: true`.
+
+- **Migration:** spread `...ToolOutcome.ok` into each success struct (every member of a union). A tool that deliberately has no `ok` passes `{ successWithoutOk: true }` to `ToolOutcome.envelope`, and the audit policy exempts it with `successWithoutOk: ["tool-name"]` (or `"any"`).
+
+### Features
+
+- `ToolFailure.line` renders untrusted text into one bounded, safe line, over `UntrustedText` from `@effected/kit`
+
+- Closes #1565. Part of #1566. [#1579][#1579]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/kit | dependency | updated | 0.18.0 | 0.19.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1579]: https://github.com/spencerbeggs/effected/pull/1579
+
 ## 0.19.0
 
 ### Breaking Changes

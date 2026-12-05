@@ -1,5 +1,14 @@
 # @effected/pnpm
 
+## 0.4.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.37.0 | 0.37.1 |
+| @effected/walker | dependency | updated | 0.35.0 | 0.36.0 |
+
 ## 0.4.0
 
 ### Breaking Changes
