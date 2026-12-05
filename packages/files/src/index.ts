@@ -14,7 +14,11 @@
  * file's text exactly as on disk, a leading byte order mark kept and
  * optionally confined like a write, so a read,
  * edit and write round trip preserves it; {@link AtomicFile.checkReadable}
- * answers a confined read's check as data. {@link AtomicDirectory.write}
+ * answers a confined read's check as data. {@link AtomicFile.readBytes} is
+ * the bounded read for a path untrusted input names: regular files only, at
+ * most `maxBytes`, as bytes. {@link AtomicFile.create} creates a file only if
+ * nothing is there, and {@link AtomicFile.withLock} runs an effect under a
+ * lock file with stale-lock takeover. {@link AtomicDirectory.write}
  * replaces a whole on-disk directory by staging it in a sibling and renaming
  * it into place.
  *
@@ -25,15 +29,29 @@ export { AtomicDirectory, AtomicDirectoryError, type AtomicDirectoryFiles } from
 export {
 	AtomicFile,
 	type AtomicFileAbsent,
+	type AtomicFileBytes,
+	AtomicFileBytesError,
+	type AtomicFileBytesStep,
 	AtomicFileChangedError,
 	type AtomicFileConfineOptions,
 	type AtomicFileConfinement,
+	AtomicFileCreateError,
+	type AtomicFileCreateOptions,
+	type AtomicFileCreateStep,
+	AtomicFileExistsError,
 	AtomicFileGoneError,
+	AtomicFileLockBusyError,
 	AtomicFileLockConflictError,
+	AtomicFileLockError,
+	type AtomicFileLockHolder,
 	type AtomicFileLockOptions,
+	type AtomicFileLockOwner,
+	type AtomicFileLockStep,
 	AtomicFileLockedError,
+	AtomicFileNotRegularError,
 	type AtomicFileOptions,
 	type AtomicFileParentsOptions,
+	type AtomicFileReadBytesOptions,
 	AtomicFileReadError,
 	type AtomicFileReadOptions,
 	type AtomicFileReadRefusalReason,
@@ -47,6 +65,8 @@ export {
 	type AtomicFileUpdateExistingOptions,
 	type AtomicFileUpdateOptions,
 	type AtomicFileUpdateStep,
+	type AtomicFileWithLockError,
+	type AtomicFileWithLockOptions,
 	AtomicFileWriteError,
 	type AtomicFileWriteStep,
 } from "./AtomicFile.js";

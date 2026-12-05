@@ -464,6 +464,15 @@ document differs by protocol revision) that returns every violation as
 false` on every object node, `"open"` requires none of them to have it, and
 `"any"` skips the input walk entirely.
 
+The sweep also checks every `ok: false` envelope, under any policy. When one
+member of an `outputSchema`'s root union is `{ ok: false, error }`, each
+other member must declare a required `ok` that is exactly `true`; one that
+does not is reported as `outputSchema is an ok: false envelope whose success
+member at anyOf[0] declares no required ok: true, …`. That is the net under
+`ToolOutcome.envelope`'s type error, for a schema the compiler could not see
+through. Name a tool built with `successWithoutOk: true` in the policy's
+`successWithoutOk: ["<tool>"]`; `"any"` there switches the check off.
+
 `"closed"` (and `"open"`) is only as sound as the walk: it follows
 `properties`, `items`, a schema-valued `additionalProperties`,
 `prefixItems`, `anyOf`, `oneOf` and `$defs`, and merges an `allOf` member's

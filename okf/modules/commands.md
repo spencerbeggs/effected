@@ -17,6 +17,10 @@ sources:
     resource: ../../packages/commands/src/ToolDiscoverySync.ts
   - id: node-sync-ts
     resource: ../../packages/commands/src/node-sync.ts
+  - id: node-bounded-ts
+    resource: ../../packages/commands/src/node-bounded.ts
+  - id: node-bounded-test
+    resource: ../../packages/commands/__test__/node-bounded.test.ts
   - id: entrypoints-test
     resource: ../../packages/commands/__test__/entrypoints.test.ts
   - id: run-once-ts
@@ -29,10 +33,10 @@ sources:
     resource: ../../packages/commands/src/LocalExec.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-05T05:28:26Z
 x-okfit-integrity:
   generated:
-    body: 871daf33211c401d
+    body: 93a6fd3c8159afaf
 ---
 
 # @effected/commands
@@ -58,6 +62,11 @@ re-inventing, each on the same no-new-subprocess-vocabulary footing:
 fan-out installed), `LocalExec.parse` (read a launcher argv back), and,
 Node-only behind `./node-sync`, `ModuleResolution` (resolve and load
 someone else's copy of a package, and notice when it is reinstalled).
+
+One export stands outside all of that: `runBounded`, behind
+`./node-bounded`, runs a command on a deadline for a plain Node program
+that does not load Effect at all (see
+[a bounded child without Effect](#a-bounded-child-without-effect)).
 
 The two are one package because `ToolDiscovery` is `Run`'s first consumer:
 discovery is a spawn plus a classification, and splitting them would put a
@@ -105,12 +114,19 @@ inverts — see
 and [the commands-specific rationale](../decisions/commands-workspaces-edge-inverts.md).
 
 - `effect` is the only peer. Zero runtime dependencies, zero
-  `@effected/*` edges, zero `node:` imports on the main entry. Three files
+  `@effected/*` edges, zero `node:` imports on the main entry. Four files
   in `src/` import `node:`: `node-sync.ts` (the `./node-sync` entry),
   `ModuleResolution.ts` and `internal/anchor.ts` (the one `createRequire`
-  call, shared by `ModuleResolution` and `nodePrebuiltHost`). All three are
+  call, shared by `ModuleResolution` and `nodePrebuiltHost`), and
+  `node-bounded.ts` (the `./node-bounded` entry). The first three are
   reachable from `./node-sync` only, which `.` never reaches (see
-  [the sync facade](#the-sync-facade)).
+  [the sync facade](#the-sync-facade)); the fourth is an entry of its own
+  that imports no other module of the package.
+- `./node-bounded` loads without `effect`: its built module imports
+  `node:child_process` and `node:process` and nothing else. `effect` is
+  still this package's required peer, so a consumer that uses only that
+  entry installs `effect` and never loads it (see
+  [a bounded child without Effect](#a-bounded-child-without-effect)).
 - IO arrives through `R`: core's `ChildProcessSpawner` for every run,
   core's `Stdio` for the teeing variant only.
 - `@effect/platform-node` is a devDependency for the e2e suite only —
@@ -180,6 +196,7 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `PrebuiltBinary.ts` | `PrebuiltBinary` (`candidates`, `resolveSync`), `ResolvedPrebuilt`, `PrebuiltBinaryError`, `PrebuiltBinaryReason`, and the `PrebuiltHost` / `PrebuiltTarget` / `PrebuiltBinarySpec` shapes |
 | `ModuleResolution.ts` | `./node-sync` only: anchored `resolve`, `isStale` and `load` |
 | `node-sync.ts` | the `./node-sync` entry: `nodeSpawnSync`, `nodePrebuiltHost`, `nodeProcessLiveness`, `nodeRunOnceFileSystem`, `nodeRunSync`, `nodeRunOnceHost`, and the `ModuleResolution` re-export |
+| `node-bounded.ts` | the `./node-bounded` entry, one self-contained module: `runBounded`, `BoundedOptions`, `BoundedHost` and the `BoundedResult` variants |
 | `internal/anchor.ts` | `./node-sync` only: anchored CommonJS resolution, the one `createRequire` call; not exported |
 | `internal/nodeRunSync.ts` | `nodeRunSync` over injected Node operations, so its cleanup paths are testable; not exported |
 | `internal/toolResolution.ts` | the pure resolution core both discovery surfaces share: name refusal, probe args, the presence rule, version reading, the copy decision; not exported |
@@ -588,6 +605,75 @@ copy is reinstalled underneath it.[^module-resolution-ts]
 `@effected/commands/node-sync` lazily to resolve Ink's own chalk
 ([why](../decisions/ink-colour-via-inks-own-chalk.md)).
 
+## A bounded child without Effect
+
+`runBounded(command, args, options)` from `@effected/commands/node-bounded`
+runs one command to completion under a deadline and resolves, never
+rejects, with how it ended.[^node-bounded-ts] It exists for a program that
+must not load the Effect runtime: a hook, a monitor or a launcher bundled
+as plain Node. okfit's settle monitor hand-rolled it first (#1561). A
+program already on Effect uses `Run` with a `timeout` instead.
+
+It does not break [the one rule](#the-one-rule). It is not a backend for
+core's `ChildProcessSpawner`, it adds no `Command` type and no service, and
+nothing in the package builds on it. It is a plain function over
+`node:child_process` on an entry of its own, the way `nodeSpawnSync` is,
+for the one caller core's contract cannot serve: one with no Effect
+runtime to provide it.
+
+- **The entry is one module with no relative import.** The built
+  `node-bounded.js` imports `node:child_process` and `node:process` only,
+  and its declarations import nothing. `__test__/entrypoints.test.ts`
+  walks the built graph, with the built `./node-sync` and `.` as the
+  control that the walk finds `effect`, then copies the built package to
+  a directory where `effect` cannot be resolved and runs a child through
+  it there, with `./node-sync` failing to load as that
+  control.[^entrypoints-test] Never import another module of this package
+  from it: `ModuleResolution` already puts `effect` behind `./node-sync`.
+- **`effect` stays a required peer of the package.** A consumer that
+  imports only `./node-bounded` still installs `effect` (pnpm installs it
+  automatically; npm does too) and never loads it. A bundled script
+  carries none of it.
+- **The result is a tagged union, and a failure to run is a value.**
+  `Exited` (a code, zero or not), `Killed` (a signal the helper did not
+  send), `TimedOut` (the deadline fired), `Stopped` (the caller's
+  `AbortSignal`, a parent signal, or the output cap under
+  `onOverflow: "terminate"`) and `SpawnFailed` (`ENOENT`, a refused
+  argument, an option out of range). `TimedOut` and `Stopped` carry
+  `escalated` and the child's own `code` or `signal`, since a child that
+  handles `SIGTERM` may still exit cleanly.
+- **`SIGTERM` at the deadline, `SIGKILL` after `graceMs`, then one more
+  `graceMs` to be reaped.** Outside Windows the child is spawned
+  `detached`, so it leads a process group, and both signals go to the
+  group: a grandchild dies with it. A grandchild that left the group and
+  holds the output pipe cannot hold the call: after the last grace
+  period the pipes are destroyed and the call resolves.
+- **The parent's own `SIGTERM` and `SIGINT` stop the child, and the
+  signal is handed back.** A child in its own group is not reached by a
+  terminal's Ctrl-C, so the helper listens while the child runs and
+  removes its listeners when the call resolves. A listener replaces the
+  signal's default action, so if a parent signal arrived and no other
+  listener for it remains, the helper sends that signal to the parent
+  again once the child is gone. A program with no handler still dies by
+  the signal; one with a handler had it called as usual and is left
+  alone. A second parent signal during the grace period sends `SIGKILL`
+  at once. `parentSignals: []` turns all of it off.
+- **Each captured stream keeps at most `maxOutputBytes`** (1 MB by
+  default) and sets `stdoutTruncated` or `stderrTruncated`; the rest is
+  read and dropped so the child never blocks on a full pipe.
+- **Durations are validated, and a deadline past Node's longest timer is
+  clamped.** `setTimeout` fires after one millisecond for a delay over
+  2^31-1, which would turn a very long deadline into an immediate kill.
+- **`host` is the test seam**, in the shape of `@effected/kit`'s
+  `ProcessGuard` host: the process whose signals are heard and re-raised,
+  and an optional `setTimer`. The tests fire the deadline and grace
+  timers by hand once the child reports it is ready, so no test waits on
+  or reads a clock.[^node-bounded-test]
+
+What it does not do: no stdin, no shell, no streaming of output while the
+child runs, no retry, no redaction, and a parent killed with `SIGKILL`
+leaves the child running in its own group.
+
 ## Test doubles
 
 `ToolDiscovery.makeTest` / `layerTest` follow the kit convention: every
@@ -638,7 +724,8 @@ and dying beats a silently wrong answer.
   probing by spawn answers the only question asked without a filesystem
   scan, `PATHEXT` handling or a `FileSystem` requirement.
 - **No process supervision, no readiness polling.** `detach` hands back a
-  pid and stops. The reap half and the poll-until-predicate helper are
+  pid and stops. `runBounded` signals only the child it spawned itself,
+  inside the one call that owns it. The reap half and the poll-until-predicate helper are
   `@effected/github-actions`'. `RunOnce`'s signal-0 liveness probe is not
   supervision: it only asks whether a lock owner exists.
 - **No archive helper.** An honest archive API is not a `tar` wrapper — it
@@ -728,6 +815,12 @@ in backticks.
     `probeFromRun`, which reads a non-zero local exit as absent.
 [^tool-discovery-sync-ts]: `packages/commands/src/ToolDiscoverySync.ts` —
     `makeToolDiscoverySync`, `SyncSpawn`, `ToolSyncResolutionFailure`.
+[^node-bounded-ts]: `packages/commands/src/node-bounded.ts` — `runBounded`
+    and its option and result types; the only imports are
+    `node:child_process` and `node:process`.
+[^node-bounded-test]: `packages/commands/__test__/node-bounded.test.ts` —
+    exit, deadline, escalation, process group, output cap, spawn failure,
+    abort and parent-signal cases over real `node -e` children.
 [^node-sync-ts]: `packages/commands/src/node-sync.ts` — `nodeSpawnSync`.
 [^entrypoints-test]: `packages/commands/__test__/entrypoints.test.ts` — the
     main entry's module graph excludes `node-sync` and every `node:` import,

@@ -11,8 +11,20 @@
 // check the same way. FileSystem and Path arrive through R; this package owns no
 // filesystem backend.
 
-import type { Duration } from "effect";
-import { Effect, FileSystem, Option, Path, PlatformError, Random, Result, Schedule, Schema } from "effect";
+import {
+	Clock,
+	Duration,
+	Effect,
+	FileSystem,
+	Option,
+	Path,
+	PlatformError,
+	Random,
+	Result,
+	Schedule,
+	Schema,
+	Scope,
+} from "effect";
 import { causeMessage } from "./internal/causeMessage.js";
 
 /**
@@ -830,6 +842,368 @@ export class AtomicFileReadError extends Schema.TaggedError<AtomicFileReadError>
 }
 
 /**
+ * Options for {@link AtomicFile.create}.
+ *
+ * @public
+ */
+export interface AtomicFileCreateOptions {
+	/**
+	 * A root the create must stay inside, by {@link AtomicFileOptions.confineTo}'s rule. Unset, the create is not
+	 * confined.
+	 *
+	 * @remarks
+	 * The check runs before the temp is opened, before the `chmod` when `mode` is set, and immediately before the
+	 * `link` that publishes the file. A symbolic link at the target is an existing entry, so it fails
+	 * {@link AtomicFileExistsError}, as it does unconfined; every other refusal fails {@link AtomicFileCreateError}
+	 * with `operation: "confine"` and a `PermissionDenied` cause whose `module` is `"AtomicFile"` and `method` is
+	 * `"create"`.
+	 */
+	readonly confineTo?: string;
+	/**
+	 * The new file's permission bits, such as `0o600`. Unset, the platform's default for a new file applies.
+	 *
+	 * @remarks
+	 * The bits are given to the temp's `open` and set again with `chmod`, since `open`'s mode is subject to umask. A
+	 * value that is not an integer from `0` to `0o7777` is a defect.
+	 */
+	readonly mode?: number;
+}
+
+/**
+ * The step of {@link AtomicFile.create} a failure happened in, as {@link AtomicFileCreateError} names it.
+ *
+ * @remarks
+ * - `"confine"`: under `confineTo`, the root's `realPath` and every run of the confinement check, a refusal included.
+ * - `"open"`: the exclusive create of the temp file beside the target. An absent parent directory is a `NotFound`
+ *   here, a directory the caller may not write is `PermissionDenied`.
+ * - `"write"`, `"sync"`: writing the bytes to the temp, and syncing it.
+ * - `"chmod"`: setting `mode` on the temp.
+ * - `"link"`: the hard link that publishes the temp under the target's name, for any failure other than the target
+ *   existing. A filesystem without hard links fails here.
+ *
+ * @public
+ */
+export type AtomicFileCreateStep = "confine" | "open" | "write" | "sync" | "chmod" | "link";
+
+/**
+ * {@link AtomicFile.create} failed for a reason other than the target existing: `operation` names the step, `path`
+ * the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged.
+ *
+ * @remarks
+ * Nothing was created at the target. An existing target is not this error: it is {@link AtomicFileExistsError}.
+ *
+ * @public
+ */
+export class AtomicFileCreateError extends Schema.TaggedError<AtomicFileCreateError>()("AtomicFileCreateError", {
+	/** The step that failed. */
+	operation: Schema.Literals(["confine", "open", "write", "sync", "chmod", "link"]),
+	/** The file being created, as passed. */
+	path: Schema.String,
+	/** The `PlatformError` the step failed with, unchanged. */
+	cause: Schema.instanceOf(PlatformError.PlatformError),
+}) {
+	override get message(): string {
+		return withCause(`atomic file create failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
+	}
+}
+
+/**
+ * {@link AtomicFile.create} found an entry at the target already: a file, a directory, a symbolic link (dangling or
+ * not) or any other kind of entry.
+ *
+ * @remarks
+ * Nothing was written and the entry is left as found. Of any number of concurrent creators of one path, every one
+ * but the first fails this.
+ *
+ * @public
+ */
+export class AtomicFileExistsError extends Schema.TaggedError<AtomicFileExistsError>()("AtomicFileExistsError", {
+	/** The file that was to be created, as passed. */
+	path: Schema.String,
+}) {
+	override get message(): string {
+		return `${JSON.stringify(this.path)} already exists; nothing was written`;
+	}
+}
+
+/**
+ * Options for {@link AtomicFile.readBytes}.
+ *
+ * @public
+ */
+export interface AtomicFileReadBytesOptions {
+	/**
+	 * The most bytes to read. A file longer than this is read up to the cap and answered with `truncated: true`.
+	 *
+	 * @remarks
+	 * A value that is not a non-negative safe integer is a defect. `0` reads nothing and still answers whether the
+	 * file has content.
+	 */
+	readonly maxBytes: number;
+	/**
+	 * A root the read must stay inside, as {@link AtomicFileReadOptions.confineTo}. Unset, the read is not confined
+	 * and a symbolic link at the target or above it is followed.
+	 */
+	readonly confineTo?: string;
+	/** `"resolve"` judges a confined read by real paths, as {@link AtomicFileReadOptions.links}. */
+	readonly links?: "resolve";
+}
+
+/**
+ * The answer of {@link AtomicFile.readBytes}: at most `maxBytes` of a regular file, undecoded.
+ *
+ * @public
+ */
+export interface AtomicFileBytes {
+	/** The file's first bytes, at most `maxBytes` of them, exactly as on disk: nothing is decoded or validated. */
+	readonly bytes: Uint8Array;
+	/**
+	 * Whether the file holds more than `maxBytes`: `bytes` is then a prefix. A caller that must not act on a partial
+	 * file treats `true` as unreadable.
+	 */
+	readonly truncated: boolean;
+	/**
+	 * The file's size in bytes as its open handle reported it before the read. It can differ from `bytes.length` for
+	 * a truncated file, or one that grew or shrank during the read; `truncated` is judged from the bytes read, not
+	 * from this.
+	 */
+	readonly size: number;
+}
+
+/**
+ * The step of {@link AtomicFile.readBytes} a failure happened in, as {@link AtomicFileBytesError} names it.
+ *
+ * @remarks
+ * - `"confine"`: under `confineTo`, the same calls and refusals as {@link AtomicFileReadStep}'s `"confine"`.
+ * - `"stat"`: the `stat` (or, confined without `links`, `lstat`) that learns what kind of entry the target is, and
+ *   the same question asked of the open handle. An absent target is a `NotFound` here.
+ * - `"open"`: opening the file for reading.
+ * - `"read"`: reading from the open file.
+ *
+ * @public
+ */
+export type AtomicFileBytesStep = "confine" | "stat" | "open" | "read";
+
+/**
+ * {@link AtomicFile.readBytes} failed: `operation` names the step, `path` the target as passed, and `cause` is the
+ * `PlatformError` the step failed with, unchanged.
+ *
+ * @remarks
+ * An absent file is `operation: "stat"` with a `NotFound` cause. A confinement refusal is `"confine"` with a
+ * `PermissionDenied` cause whose `module` is `"AtomicFile"` and `method` is `"readBytes"`, by the rule and with the
+ * descriptions {@link AtomicFile.checkReadable} answers as data. An entry that is not a regular file is not this
+ * error: it is {@link AtomicFileNotRegularError}.
+ *
+ * @public
+ */
+export class AtomicFileBytesError extends Schema.TaggedError<AtomicFileBytesError>()("AtomicFileBytesError", {
+	/** The step that failed. */
+	operation: Schema.Literals(["confine", "stat", "open", "read"]),
+	/** The file being read, as passed. */
+	path: Schema.String,
+	/** The `PlatformError` the step failed with, unchanged. */
+	cause: Schema.instanceOf(PlatformError.PlatformError),
+}) {
+	override get message(): string {
+		return withCause(`bounded file read failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
+	}
+}
+
+/**
+ * {@link AtomicFile.readBytes} found something other than a regular file at the target: a directory, a FIFO, a
+ * socket, a device or, where links are not followed, a symbolic link.
+ *
+ * @remarks
+ * The entry was not opened, so a FIFO did not block the read and a device was not read. `entry` says what was
+ * found.
+ *
+ * @public
+ */
+export class AtomicFileNotRegularError extends Schema.TaggedError<AtomicFileNotRegularError>()(
+	"AtomicFileNotRegularError",
+	{
+		/** The file being read, as passed. */
+		path: Schema.String,
+		/** What the target is instead of a regular file, as `FileSystem.File.Type` names it. */
+		entry: Schema.Literals([
+			"Directory",
+			"SymbolicLink",
+			"BlockDevice",
+			"CharacterDevice",
+			"FIFO",
+			"Socket",
+			"Unknown",
+		]),
+	},
+) {
+	override get message(): string {
+		return `${JSON.stringify(this.path)} is a ${this.entry} entry, not a regular file; nothing was read`;
+	}
+}
+
+/**
+ * Who a lock belongs to and how to ask whether another holder is still running, for {@link AtomicFile.withLock}.
+ *
+ * @remarks
+ * This package reads no `process`, so the caller that owns the process supplies these facts. The shape is the one
+ * `@effected/commands` declares as `ProcessLivenessShape`, so its `nodeProcessLiveness` (from
+ * `@effected/commands/node-sync`) or the value of its `ProcessLiveness` service is passed as is; a caller without
+ * that package passes `{ pid: process.pid, isAlive }` of its own.
+ *
+ * @public
+ */
+export interface AtomicFileLockOwner {
+	/** This process's id, recorded in the lock. */
+	readonly pid: number;
+	/**
+	 * This host's name, recorded in the lock. A lock recorded on another host is never probed with `isAlive`: a
+	 * process id means nothing across hosts, so only its age decides.
+	 */
+	readonly host?: string;
+	/**
+	 * Whether the process `pid` on this host is running. Answer `true` whenever the question cannot be settled (a
+	 * process that exists but belongs to another user, say): `false` makes its lock stale at once. A probe that
+	 * throws counts as `true`.
+	 */
+	readonly isAlive: (pid: number) => boolean;
+}
+
+/**
+ * What a lock file records about its holder, as {@link AtomicFileLockBusyError} reports it.
+ *
+ * @public
+ */
+export interface AtomicFileLockHolder {
+	/** The holder's process id, or `0` when it took the lock without an {@link AtomicFileLockOwner}. */
+	readonly pid: number;
+	/** The holder's host name, when it recorded one. */
+	readonly host?: string;
+	/** When the lock was taken, in epoch milliseconds by the holder's clock. */
+	readonly at: number;
+}
+
+/**
+ * Options for {@link AtomicFile.withLock}.
+ *
+ * @public
+ */
+export interface AtomicFileWithLockOptions {
+	/**
+	 * A root the lock file must stay inside, by {@link AtomicFileOptions.confineTo}'s rule. Unset, the lock is not
+	 * confined.
+	 */
+	readonly confineTo?: string;
+	/**
+	 * This process's identity and the probe for another holder's. Unset, the lock records process id `0` and no
+	 * holder is ever probed, so a lock goes stale by `staleAfter` and `clockSkew` alone.
+	 */
+	readonly owner?: AtomicFileLockOwner;
+	/**
+	 * How old a lock may be before it is stale and may be taken over. Defaults to 15 minutes.
+	 *
+	 * @remarks
+	 * The age is the time since the lock was taken, read from `Clock`; there is no heartbeat. So a holder that is
+	 * still running after this long loses the lock to the next caller and is not told: set it above the longest the
+	 * work can take, or to `Duration.infinity` to rely on the `owner` probe alone. A lock file that does not parse as
+	 * one of this package's is judged by its modification time instead.
+	 */
+	readonly staleAfter?: Duration.Input;
+	/**
+	 * How far ahead of now a lock's time may be before it is stale. Defaults to 60 seconds.
+	 *
+	 * @remarks
+	 * A lock dated in the future was written under a clock that has since moved, or was not written by a holder at
+	 * all, and would otherwise never age. Within the bound it counts as held.
+	 */
+	readonly clockSkew?: Duration.Input;
+	/**
+	 * The longest to wait for a lock another holder has. Unset, there is no wait: a held lock fails
+	 * {@link AtomicFileLockBusyError} at once.
+	 *
+	 * @remarks
+	 * It bounds `retry` by elapsed time (`Schedule.upTo`). The bound is read on the schedule's next step, so the wait
+	 * can run one retry interval past it. The wait reads `Clock` and is interruptible.
+	 */
+	readonly timeout?: Duration.Input;
+	/** When to try again for a held lock while `timeout` allows. Defaults to every 25 milliseconds. */
+	readonly retry?: Schedule.Schedule<unknown>;
+	/** The lock file's permission bits, as {@link AtomicFileCreateOptions.mode}. */
+	readonly mode?: number;
+}
+
+/**
+ * {@link AtomicFile.withLock} could not take its lock: another holder has it and it is not stale.
+ *
+ * @remarks
+ * The effect did not run. `holder` is what the lock file records, absent when the file is not one this package
+ * wrote, or when a rival took the lock or was taking a stale one over at the same moment.
+ *
+ * @public
+ */
+export class AtomicFileLockBusyError extends Schema.TaggedError<AtomicFileLockBusyError>()("AtomicFileLockBusyError", {
+	/** The lock file, as passed. */
+	lock: Schema.String,
+	/** Who holds it, as the lock file records it. */
+	holder: Schema.optionalKey(
+		Schema.Struct({
+			pid: Schema.Number,
+			host: Schema.optionalKey(Schema.String),
+			at: Schema.Number,
+		}),
+	),
+}) {
+	override get message(): string {
+		const who = this.holder === undefined ? "" : ` by process ${this.holder.pid}`;
+		return `${JSON.stringify(this.lock)} is held${who}`;
+	}
+}
+
+/**
+ * The step of {@link AtomicFile.withLock} a filesystem failure happened in.
+ *
+ * @remarks
+ * `"confine"` is the confinement check of the lock path, a refusal included. `"create"` is the exclusive create of
+ * the lock. `"inspect"` is reading a lock that exists to judge it. `"takeover"` is replacing a stale lock: its guard
+ * file, the rename that claims the stale file and the read that verifies it. Releasing the lock never fails: a
+ * failed release is ignored.
+ *
+ * @public
+ */
+export type AtomicFileLockStep = "confine" | "create" | "inspect" | "takeover";
+
+/**
+ * A filesystem call inside {@link AtomicFile.withLock} failed while taking the lock: `operation` says which step,
+ * `cause` is the `PlatformError` it failed with, unchanged.
+ *
+ * @remarks
+ * The effect did not run. A confinement refusal is `operation: "confine"` with a `PermissionDenied` cause whose
+ * `module` is `"AtomicFile"`.
+ *
+ * @public
+ */
+export class AtomicFileLockError extends Schema.TaggedError<AtomicFileLockError>()("AtomicFileLockError", {
+	/** The step that failed. */
+	operation: Schema.Literals(["confine", "create", "inspect", "takeover"]),
+	/** The lock file, as passed. */
+	lock: Schema.String,
+	/** The `PlatformError` the step failed with, unchanged. */
+	cause: Schema.instanceOf(PlatformError.PlatformError),
+}) {
+	override get message(): string {
+		return withCause(`file lock ${this.operation} failed for ${JSON.stringify(this.lock)}`, this.cause);
+	}
+}
+
+/**
+ * Every failure of {@link AtomicFile.withLock} apart from the effect's own: the lock is held, the lock path holds
+ * something that is not a lock file ({@link AtomicFileLockConflictError}, its `path` the lock as passed and its
+ * `lock` the entry found), or a filesystem call failed.
+ *
+ * @public
+ */
+export type AtomicFileWithLockError = AtomicFileLockBusyError | AtomicFileLockConflictError | AtomicFileLockError;
+
+/**
  * Atomic single-file writes over core `FileSystem` and `Path`.
  *
  * @remarks
@@ -1315,6 +1689,229 @@ export class AtomicFile {
 	});
 
 	/**
+	 * Create `target` with `content` only if nothing is there, so that of any number of concurrent creators exactly
+	 * one succeeds and no reader ever sees the file empty or partly written.
+	 *
+	 * @remarks
+	 * The content goes to a temp file named `.effected-<random>.tmp` in the target's directory, is synced, and is
+	 * published under the target's name with a hard link, which the filesystem refuses when the name is taken. The
+	 * temp is then removed, on success and on every failure. So the file appears whole or not at all, where an
+	 * `O_EXCL` open followed by a write shows other processes an empty file first and leaves one behind after a
+	 * crash.
+	 *
+	 * **An existing entry fails {@link AtomicFileExistsError}**, whatever it is: a file, a directory, or a symbolic
+	 * link, which is never followed, so a dangling link creates nothing where it points. Every other failure is an
+	 * {@link AtomicFileCreateError} naming its step (see {@link AtomicFileCreateStep}) with the step's `PlatformError`
+	 * as `cause`.
+	 *
+	 * Parent directories are not created: an absent parent fails `operation: "open"` with a `NotFound` cause. A
+	 * string is written as UTF-8 and bytes are written verbatim.
+	 *
+	 * Limits:
+	 *
+	 * - The filesystem must support hard links. One that does not fails `operation: "link"`; there is no fallback to
+	 *   a non-atomic create.
+	 * - The directory is not synced, so the new name may not survive power loss.
+	 * - A killed process can leave a `.effected-*.tmp` file behind.
+	 * - An interruption that lands after the `link` leaves the file created.
+	 *
+	 * The `FileSystem` calls, in order; `check` is the confinement check {@link AtomicFile.write} documents, and
+	 * `chmod` runs only when `mode` is set:
+	 *
+	 * - Unconfined: `open` of the temp, `writeAll`, `sync`, `chmod`, `link` of the temp to the target, `remove` of
+	 *   the temp.
+	 * - Confined: `realPath(root)`, `check`, `open`, `writeAll`, `sync`, `check`, `chmod`, `check`, `link`, `remove`.
+	 *
+	 * @param target - The file to create.
+	 * @param content - The complete content.
+	 * @param options - The root a confined create must stay inside, and the new file's permission bits.
+	 * @returns An `Effect` that completes once `target` exists holding `content`, or fails with
+	 * {@link AtomicFileExistsError} when an entry is already there, or an {@link AtomicFileCreateError} naming the
+	 * step that failed.
+	 */
+	static readonly create: (
+		target: string,
+		content: string | Uint8Array,
+		options?: AtomicFileCreateOptions,
+	) => Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError, FileSystem.FileSystem | Path.Path> =
+		Effect.fn("effected.files.AtomicFile.create")(
+			(target: string, content: string | Uint8Array, options?: AtomicFileCreateOptions) =>
+				createWith("create", target, content, options),
+		);
+
+	/**
+	 * Read at most `maxBytes` of `target` as bytes, and only if it is a regular file: the read for a path that
+	 * untrusted input names.
+	 *
+	 * @remarks
+	 * Where {@link AtomicFile.readText} reads a whole file and requires valid UTF-8, this read is bounded and
+	 * lenient: it never holds more than `maxBytes` (plus one byte, to learn whether there is more), and the bytes are
+	 * answered as they are, for the caller to decode or scan as it sees fit.
+	 *
+	 * **Over the cap is an answer, not an error.** A longer file is read up to the cap and answered with
+	 * `truncated: true`, so a scanner that only needs a prefix uses it and a caller that must see the whole file
+	 * treats `truncated` as unreadable.
+	 *
+	 * **Only a regular file is opened.** The target is examined first, and a directory, FIFO, socket or device fails
+	 * {@link AtomicFileNotRegularError} without being opened, so a FIFO cannot block the read and a device is never
+	 * read. The open handle is then asked the same question, so an entry swapped in between the two is refused
+	 * before a byte is read. What stays open is that same instant: core `FileSystem` cannot open without blocking,
+	 * so a FIFO swapped in exactly between the check and the `open` still blocks it.
+	 *
+	 * Confinement is {@link AtomicFile.readText}'s, by the same code: `{ confineTo }` refuses a symbolic link at the
+	 * target or at any directory below the root and checks again after the read, and `links: "resolve"` judges by
+	 * real paths instead, resolving the target again after the read. A refusal fails {@link AtomicFileBytesError}
+	 * with `operation: "confine"` and a `PermissionDenied` cause whose `module` is `"AtomicFile"` and `method` is
+	 * `"readBytes"`, with the description {@link AtomicFile.checkReadable} answers for the same path. Confined
+	 * without `links`, the file is opened without following a link at its last component.
+	 *
+	 * An absent target fails `operation: "stat"` with a `NotFound` cause. Invalid options are a defect.
+	 *
+	 * The `FileSystem` calls, in order; an opened file is asked `stat`, then read:
+	 *
+	 * - Unconfined: `stat(target)`, `open(target)`.
+	 * - Confined: `realPath(root)`, the confinement check, `lstat` of the real target, `open` of it, the check
+	 *   again.
+	 * - Confined, `links: "resolve"`: `realPath(root)`, `realPath(target)`, `stat` of that real path, `open` of
+	 *   it, `realPath(target)` again.
+	 *
+	 * @param target - The file to read.
+	 * @param options - The byte cap, and the root a confined read must stay inside.
+	 * @returns An `Effect` of the bytes read, whether the file holds more, and its size, or fails with
+	 * {@link AtomicFileNotRegularError} for anything but a regular file, or an {@link AtomicFileBytesError} naming
+	 * the step that failed.
+	 */
+	static readonly readBytes: (
+		target: string,
+		options: AtomicFileReadBytesOptions,
+	) => Effect.Effect<
+		AtomicFileBytes,
+		AtomicFileBytesError | AtomicFileNotRegularError,
+		FileSystem.FileSystem | Path.Path
+	> = Effect.fn("effected.files.AtomicFile.readBytes")(function* (target: string, options: AtomicFileReadBytesOptions) {
+		const confineTo: unknown = options?.confineTo;
+		const links: unknown = options?.links;
+		const maxBytes: unknown = options?.maxBytes;
+		yield* validateRead("AtomicFile.readBytes", confineTo, links);
+		if (typeof maxBytes !== "number" || !Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+			return yield* Effect.die(
+				new Error(
+					`AtomicFile.readBytes: maxBytes must be a non-negative safe integer, received ${JSON.stringify(maxBytes)}`,
+				),
+			);
+		}
+		const fs = yield* FileSystem.FileSystem;
+		const at = <A, R>(operation: AtomicFileBytesStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+			Effect.mapError(effect, (cause) => AtomicFileBytesError.make({ operation, path: target, cause }));
+		const refuseRead = (description: string) => at("confine", Effect.fail(refuse(target, description, "readBytes")));
+		let read: Capped;
+		if (typeof confineTo === "string" && links === "resolve") {
+			const path = yield* Path.Path;
+			const plan = yield* at("confine", planResolved(fs, path, target, confineTo));
+			if (plan.refusal !== undefined) return yield* refuseRead(plan.refusal.description);
+			if (plan.real === undefined) return yield* at("stat", Effect.fail(plan.notFound));
+			read = yield* readCapped(fs, plan.real, maxBytes, true, at);
+			// A link swapped in between the resolve and the read could have redirected it: resolve again before answering.
+			const again = yield* at("confine", fs.realPath(plan.absolute));
+			if (again !== plan.real) return yield* refuseRead(resolvedAgain(plan.real, again));
+		} else if (typeof confineTo === "string") {
+			const path = yield* Path.Path;
+			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, false));
+			const enforce = at("confine", plan.check).pipe(
+				Effect.flatMap(({ refusal }) => (refusal === undefined ? Effect.void : refuseRead(refusal.description))),
+			);
+			yield* enforce;
+			read = yield* readCapped(fs, plan.final, maxBytes, false, at);
+			// A link swapped in between the check and the read could have redirected it: check again before answering.
+			yield* enforce;
+		} else {
+			read = yield* readCapped(fs, target, maxBytes, true, at);
+		}
+		if (read._tag === "NotRegular") {
+			return yield* AtomicFileNotRegularError.make({ path: target, entry: read.entry });
+		}
+		return { bytes: read.bytes, truncated: read.truncated, size: read.size };
+	});
+
+	/**
+	 * Run `effect` while holding the lock file `lock`, taking over a lock whose holder is gone and releasing it on
+	 * every exit.
+	 *
+	 * @remarks
+	 * The lock is a small file created with {@link AtomicFile.create}, so of any number of callers naming the same
+	 * path exactly one creates it, and it is never seen half written. It records the holder's process id and host
+	 * (from `owner`), the time it was taken (from `Clock`) and a random token. A lock that exists and is not stale
+	 * fails {@link AtomicFileLockBusyError} at once, or after `timeout` when one is set; the effect does not run.
+	 *
+	 * **A lock is stale**, and is taken over, when any of these holds:
+	 *
+	 * - it was taken longer ago than `staleAfter` (15 minutes by default);
+	 * - it is dated further ahead of now than `clockSkew` (60 seconds by default);
+	 * - `owner` is given, the lock records a process id on this host (or no host), and `owner.isAlive` answers
+	 *   `false` for it.
+	 *
+	 * A lock file this package did not write (empty, or not its JSON) is judged by its modification time under the
+	 * first two rules. Without `owner` nothing is probed, so a dead holder's lock is held until it ages out.
+	 *
+	 * **Takeover lets one taker win.** Takers first create a guard file, `<lock>.takeover`, exclusively, so one at a
+	 * time proceeds; a guard whose own holder is stale by the same rules is removed. Under the guard the lock is
+	 * read again and must still hold the very bytes that were judged stale. It is then renamed to a name only this
+	 * call knows, which the filesystem grants to one caller, and read once more: if those are not the judged bytes
+	 * (the stale lock was released and a new holder created its own in that instant) the file is linked back and
+	 * the call fails busy. Only then is the stale file removed and this call's lock created, exclusively again. What
+	 * remains open is a window of a few calls inside that last step: a third caller that creates the lock after a
+	 * live one was renamed away, and before it is linked back, holds it alongside its rightful holder. Core
+	 * `FileSystem` has no compare-and-swap to close it.
+	 *
+	 * **The lock is released when the effect ends**, by success, by any failure or by interruption: a finalizer
+	 * removes the lock file if it still carries this call's token, so a lock that was taken over in the meantime
+	 * (this holder outlived `staleAfter`) is left to its new holder. A failed release is ignored. The wait for a
+	 * held lock is interruptible; each attempt to take it is not, so an interruption cannot leave a lock or a guard
+	 * behind. The effect's own `Scope`, if it needs one, is untouched.
+	 *
+	 * The lock is not reentrant, and it excludes only callers that take it. It is advisory: nothing stops a process
+	 * that does not call this from doing the same work. A holder is not told when its lock is taken over. Keep the
+	 * lock on a host-local filesystem: a process id is only probed on the host that recorded it, and hard links and
+	 * atomic renames are assumed.
+	 *
+	 * Only a regular file is a lock: a directory, a symbolic link (never followed) or any other entry at the lock
+	 * path fails {@link AtomicFileLockConflictError} at once. Under `confineTo` the lock path is checked by a confined
+	 * write's rule before anything is created, and each create checks again.
+	 *
+	 * The `FileSystem` calls when the lock is free, in order: under `confineTo`, `realPath(root)` and the
+	 * confinement check; `lstat` of the lock, which finds nothing; {@link AtomicFile.create}'s calls for the lock;
+	 * the effect; then `lstat` and `open` of the lock to read its token, and `remove` of it. A lock that is held is
+	 * judged from `lstat` and `open` of it alone.
+	 *
+	 * @example
+	 * ```ts
+	 * import { AtomicFile } from "@effected/files";
+	 * import { nodeProcessLiveness } from "@effected/commands/node-sync";
+	 * import { Effect } from "effect";
+	 *
+	 * const settle = AtomicFile.withLock("/work/repo/.git/settle.lock", Effect.log("settling"), {
+	 *   owner: nodeProcessLiveness,
+	 * });
+	 * // provide FileSystem and Path at the edge, e.g. NodeServices.layer
+	 * ```
+	 *
+	 * @typeParam A - The effect's result.
+	 * @typeParam E - The effect's error, passed through unchanged.
+	 * @typeParam R - The effect's requirements.
+	 * @param lock - The lock file. Its directory must exist.
+	 * @param effect - The work to run while the lock is held.
+	 * @param options - The holder's identity, when a lock is stale, how long to wait, and the root to stay inside.
+	 * @returns An `Effect` of the effect's result, or its error, or an {@link AtomicFileWithLockError} when the lock
+	 * could not be taken.
+	 */
+	static readonly withLock = <A, E, R>(
+		lock: string,
+		effect: Effect.Effect<A, E, R>,
+		options?: AtomicFileWithLockOptions,
+	): Effect.Effect<A, E | AtomicFileWithLockError, R | FileSystem.FileSystem | Path.Path> =>
+		withLockWith(lock, effect, options).pipe(Effect.withSpan("effected.files.AtomicFile.withLock"));
+
+	/**
 	 * Read `target`, hand its text to `transform`, and replace the file with the text it returns, holding a lock so
 	 * cooperating writers never lose each other's edits.
 	 *
@@ -1677,6 +2274,398 @@ const updateWith = <E, R>(
 			),
 		);
 	}).pipe(Effect.scoped);
+
+/** What a path holds when it is not a regular file. */
+type NonFile = Exclude<FileSystem.File.Type, "File">;
+
+/** A bounded read's answer: the bytes with what the open handle reported, or the entry that is not a regular file. */
+type Capped =
+	| {
+			readonly _tag: "Bytes";
+			readonly bytes: Uint8Array;
+			readonly truncated: boolean;
+			readonly size: number;
+			readonly mtime: Option.Option<Date>;
+	  }
+	| { readonly _tag: "NotRegular"; readonly entry: NonFile };
+
+/** The least a bounded read asks for at a time, so a file that grows past its reported size is still read in few calls. */
+const READ_CHUNK = 64 * 1024;
+
+/**
+ * Reads at most `maxBytes` of `file`, and only if it is a regular file: `readBytes`' read, and the read of a lock
+ * file. The entry is examined before it is opened (`stat` when `follow`, else `lstat` and an `open` that refuses a
+ * link at the last component), so a FIFO or a device is never opened, and the open handle is examined again before a
+ * byte is read. One byte past the cap is asked for, which is how `truncated` is known without trusting the reported
+ * size. `at` names the step a filesystem failure came from.
+ */
+const readCapped = <E>(
+	fs: FileSystem.FileSystem,
+	file: string,
+	maxBytes: number,
+	follow: boolean,
+	at: <A, R>(
+		operation: "stat" | "open" | "read",
+		effect: Effect.Effect<A, PlatformError.PlatformError, R>,
+	) => Effect.Effect<A, E, R>,
+): Effect.Effect<Capped, E> =>
+	Effect.gen(function* () {
+		const before = yield* at("stat", follow ? fs.stat(file) : fs.lstat(file));
+		if (before.type !== "File") return { _tag: "NotRegular", entry: before.type } as const;
+		return yield* Effect.scoped(
+			Effect.gen(function* () {
+				const handle = yield* at("open", fs.open(file, follow ? { flag: "r" } : { flag: "r", noFollow: true }));
+				const info = yield* at("stat", handle.stat);
+				if (info.type !== "File") return { _tag: "NotRegular", entry: info.type } as const;
+				const size = Number(info.size);
+				const wanted = Math.min(size, maxBytes) + 1;
+				const chunks: Array<Uint8Array> = [];
+				let total = 0;
+				while (total <= maxBytes) {
+					const ask = Math.min(maxBytes + 1 - total, Math.max(wanted - total, READ_CHUNK));
+					const chunk = yield* at("read", handle.readAlloc(ask));
+					if (Option.isNone(chunk) || chunk.value.length === 0) break;
+					chunks.push(chunk.value);
+					total += chunk.value.length;
+				}
+				const bytes = new Uint8Array(Math.min(total, maxBytes));
+				let offset = 0;
+				for (const chunk of chunks) {
+					const part = chunk.subarray(0, bytes.length - offset);
+					bytes.set(part, offset);
+					offset += part.length;
+				}
+				return { _tag: "Bytes", bytes, truncated: total > maxBytes, size, mtime: info.mtime } as const;
+			}),
+		);
+	});
+
+/**
+ * The body of {@link AtomicFile.create}, which a lock's creates share: write a synced temp beside the target and
+ * publish it with a hard link, which fails when the name is taken. The temp is removed on every exit once our `open`
+ * made it. `method` names the entry point in a defect and in a refusal.
+ */
+const createWith = (
+	method: "create" | "withLock",
+	target: string,
+	content: string | Uint8Array,
+	options: AtomicFileCreateOptions | undefined,
+): Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const confineTo: unknown = options?.confineTo;
+		const mode: unknown = options?.mode;
+		yield* validate(`AtomicFile.${method}`, confineTo, undefined);
+		if (mode !== undefined && (typeof mode !== "number" || !Number.isInteger(mode) || mode < 0 || mode > 0o7777)) {
+			return yield* Effect.die(
+				new Error(`AtomicFile.${method}: mode must be an integer from 0 to 0o7777, received ${JSON.stringify(mode)}`),
+			);
+		}
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const at = <A, R>(operation: AtomicFileCreateStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+			Effect.mapError(effect, (cause) => AtomicFileCreateError.make({ operation, path: target, cause }));
+		const exists = AtomicFileExistsError.make({ path: target });
+		const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+
+		let final = target;
+		let confined: Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError> = Effect.void;
+		if (typeof confineTo === "string") {
+			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, false));
+			final = plan.final;
+			// A link at the target is an entry that exists, as it is unconfined, where the hard link refuses it.
+			confined = at("confine", plan.check).pipe(
+				Effect.flatMap(({ refusal }): Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError> => {
+					if (refusal === undefined) return Effect.void;
+					if (refusal.reason === "linked-target") return Effect.fail(exists);
+					return at("confine", Effect.fail(refuse(target, refusal.description, method)));
+				}),
+			);
+		}
+		const suffix = yield* Random.nextIntBetween(0, 0x7fffffff);
+		const temp = path.join(path.dirname(final), `.effected-${suffix.toString(36)}.tmp`);
+
+		// As in the write: the temp is ours to remove only once our open made it, and the removal waits until it is closed.
+		let opened = false;
+		yield* Effect.gen(function* () {
+			yield* confined;
+			yield* Effect.scoped(
+				Effect.gen(function* () {
+					const file = yield* at(
+						"open",
+						fs.open(temp, mode === undefined ? { flag: "wx" } : { flag: "wx", mode }),
+					).pipe(
+						Effect.tap(() =>
+							Effect.sync(() => {
+								opened = true;
+							}),
+						),
+						Effect.uninterruptible,
+					);
+					yield* at("write", file.writeAll(bytes));
+					yield* at("sync", file.sync);
+				}),
+			);
+			if (mode !== undefined) {
+				yield* confined;
+				yield* at("chmod", fs.chmod(temp, mode));
+			}
+			yield* confined;
+			// link(2) never replaces and never follows a link at the new name, so this is the exclusive step.
+			yield* fs
+				.link(temp, final)
+				.pipe(
+					Effect.catch(
+						(error): Effect.Effect<never, AtomicFileCreateError | AtomicFileExistsError> =>
+							error.reason._tag === "AlreadyExists" ? Effect.fail(exists) : at("link", Effect.fail(error)),
+					),
+				);
+		}).pipe(
+			Effect.ensuring(
+				Effect.suspend(() => (opened ? fs.remove(temp, { force: true }).pipe(Effect.ignore) : Effect.void)),
+			),
+		);
+	});
+
+/** The most of a lock file that is read: this package's own is far shorter, and a longer one is not a lock it wrote. */
+const LOCK_BYTES = 4096;
+
+/** A lock file's content, as this package writes it. */
+interface Held extends AtomicFileLockHolder {
+	readonly token: string;
+}
+
+/** A lock file's bytes as the holder they record, or `undefined` when they are not a lock this package wrote. */
+const parseHeld = (bytes: Uint8Array): Held | undefined => {
+	let value: unknown;
+	try {
+		value = JSON.parse(new TextDecoder().decode(bytes));
+	} catch {
+		return undefined;
+	}
+	if (typeof value !== "object" || value === null) return undefined;
+	const { pid, host, at, token } = value as Record<string, unknown>;
+	if (typeof pid !== "number" || typeof at !== "number" || !Number.isFinite(at) || typeof token !== "string") {
+		return undefined;
+	}
+	if (host !== undefined && typeof host !== "string") return undefined;
+	return host === undefined ? { pid, at, token } : { pid, host, at, token };
+};
+
+/** How long a lock may be held, and how far ahead it may be dated, in milliseconds. */
+interface StaleLimits {
+	readonly staleAfter: number;
+	readonly clockSkew: number;
+}
+
+/** Whether a lock taken at `at` is stale at `now`: too old, or dated too far ahead. */
+const staleAt = (at: number, now: number, limits: StaleLimits): boolean =>
+	now - at > limits.staleAfter || at - now > limits.clockSkew;
+
+/**
+ * Whether the holder a lock records is known to be gone: only with an owner to ask, for a process id that names one
+ * process, recorded on this host or with no host on either side. A probe that throws settles nothing.
+ */
+const holderGone = (held: Held, owner: AtomicFileLockOwner | undefined): boolean => {
+	if (owner === undefined || !Number.isSafeInteger(held.pid) || held.pid <= 0) return false;
+	if (held.host !== undefined && owner.host !== undefined && held.host !== owner.host) return false;
+	try {
+		return !owner.isAlive(held.pid);
+	} catch {
+		return false;
+	}
+};
+
+/** What a lock path holds: nothing, a lock that is held, or one that is stale, with the exact bytes that were judged. */
+type LockVerdict =
+	| { readonly _tag: "Gone" }
+	| { readonly _tag: "Live"; readonly holder: AtomicFileLockHolder | undefined }
+	| { readonly _tag: "Stale"; readonly raw: Uint8Array };
+
+/**
+ * The body of {@link AtomicFile.withLock}: take the lock (creating it, or taking a stale one over), run the effect,
+ * and release the lock when the scope that holds it closes. The caller opened the span.
+ */
+const withLockWith = <A, E, R>(
+	lock: string,
+	effect: Effect.Effect<A, E, R>,
+	options: AtomicFileWithLockOptions | undefined,
+): Effect.Effect<A, E | AtomicFileWithLockError, R | FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const confineTo: unknown = options?.confineTo;
+		yield* validate("AtomicFile.withLock", confineTo, undefined);
+		const owner = options?.owner;
+		const limits: StaleLimits = {
+			staleAfter: Duration.toMillis(options?.staleAfter ?? "15 minutes"),
+			clockSkew: Duration.toMillis(options?.clockSkew ?? "60 seconds"),
+		};
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+
+		const inLock = <B, R2>(operation: AtomicFileLockStep, step: Effect.Effect<B, PlatformError.PlatformError, R2>) =>
+			Effect.mapError(step, (cause) => AtomicFileLockError.make({ operation, lock, cause }));
+		const busy = (holder?: AtomicFileLockHolder) =>
+			AtomicFileLockBusyError.make({ lock, ...(holder === undefined ? {} : { holder }) });
+
+		// Under confineTo every later call names the lock by its real path, which the check verified link-free.
+		let file = lock;
+		if (typeof confineTo === "string") {
+			const plan = yield* inLock("confine", planConfined(fs, path, lock, confineTo, false));
+			const { refusal } = yield* inLock("confine", plan.check);
+			if (refusal !== undefined) {
+				// A link at the lock path is the lock path's own entry, not an escape: the same answer as without confineTo.
+				if (refusal.reason === "linked-target") {
+					return yield* AtomicFileLockConflictError.make({ path: lock, lock, entry: "SymbolicLink" });
+				}
+				return yield* inLock("confine", Effect.fail(refuse(lock, refusal.description, "withLock")));
+			}
+			file = plan.final;
+		}
+		const createOptions: AtomicFileCreateOptions = {
+			...(typeof confineTo === "string" ? { confineTo } : {}),
+			...(options?.mode === undefined ? {} : { mode: options.mode }),
+		};
+
+		const draws = yield* Effect.all([
+			Random.nextIntBetween(0, 0x7fffffff),
+			Random.nextIntBetween(0, 0x7fffffff),
+			Random.nextIntBetween(0, 0x7fffffff),
+		]);
+		const token = draws.map((draw) => draw.toString(36)).join("");
+
+		/** Create `entry` exclusively holding this call's record; `false` when something is already there. */
+		const claim = (entry: string, operation: "create" | "takeover") =>
+			Clock.currentTimeMillis.pipe(
+				Effect.flatMap((now) =>
+					createWith(
+						"withLock",
+						entry,
+						JSON.stringify({
+							pid: owner?.pid ?? 0,
+							...(owner?.host === undefined ? {} : { host: owner.host }),
+							at: now,
+							token,
+						}),
+						createOptions,
+					),
+				),
+				Effect.as(true),
+				Effect.catchTag("AtomicFileExistsError", () => Effect.succeed(false)),
+				Effect.mapError((error) =>
+					AtomicFileLockError.make({
+						operation: error.operation === "confine" ? "confine" : operation,
+						lock,
+						cause: error.cause,
+					}),
+				),
+			);
+
+		/** Read `entry` as a lock: `None` when nothing is there, a conflict when it is not a regular file. */
+		const readLock = (entry: string, operation: "inspect" | "takeover") =>
+			inLock(operation, absentAsNone(readCapped(fs, entry, LOCK_BYTES, false, (_step, step) => step))).pipe(
+				Effect.flatMap((read) =>
+					Option.isSome(read) && read.value._tag === "NotRegular"
+						? Effect.fail(AtomicFileLockConflictError.make({ path: lock, lock: entry, entry: read.value.entry }))
+						: Effect.succeed(Option.filter(read, (found) => found._tag === "Bytes")),
+				),
+			);
+
+		/** Judge what `entry` holds, by its record or, for a file that is not this package's, by its modification time. */
+		const inspect = (entry: string, operation: "inspect" | "takeover") =>
+			Effect.gen(function* () {
+				const read = yield* readLock(entry, operation);
+				if (Option.isNone(read)) return { _tag: "Gone" } as const satisfies LockVerdict;
+				const found = read.value;
+				const now = yield* Clock.currentTimeMillis;
+				const held = found.truncated ? undefined : parseHeld(found.bytes);
+				if (held !== undefined) {
+					if (staleAt(held.at, now, limits) || holderGone(held, owner)) {
+						return { _tag: "Stale", raw: found.bytes } as const satisfies LockVerdict;
+					}
+					const { token: _theirs, ...holder } = held;
+					return { _tag: "Live", holder } as const satisfies LockVerdict;
+				}
+				const stale = Option.exists(found.mtime, (modified) => staleAt(modified.getTime(), now, limits));
+				return stale
+					? ({ _tag: "Stale", raw: found.bytes } as const satisfies LockVerdict)
+					: ({ _tag: "Live", holder: undefined } as const satisfies LockVerdict);
+			});
+
+		/** Remove `entry` if it still carries this call's token; a failure is ignored. */
+		const releaseMine = (entry: string) =>
+			readLock(entry, "inspect").pipe(
+				Effect.flatMap((read) =>
+					Option.exists(read, (found) => !found.truncated && parseHeld(found.bytes)?.token === token)
+						? fs.remove(entry, { force: true })
+						: Effect.void,
+				),
+				Effect.ignore,
+			);
+
+		/**
+		 * Take over the stale lock whose bytes are `raw`; `true` when this call now holds the lock. Takers are serialised
+		 * by the guard, the rename hands the stale file to one of them, and the read after the rename catches a lock
+		 * created in the instant since the last look: that one is linked back, never removed.
+		 */
+		const takeOver = (raw: Uint8Array) =>
+			Effect.gen(function* () {
+				const guard = `${file}.takeover`;
+				if (!(yield* claim(guard, "takeover"))) {
+					const verdict = yield* inspect(guard, "takeover");
+					if (verdict._tag === "Live") return yield* busy();
+					// A taker that died holding the guard must not block the lock for good.
+					if (verdict._tag === "Stale") yield* fs.remove(guard, { force: true }).pipe(Effect.ignore);
+					return false;
+				}
+				return yield* Effect.gen(function* () {
+					const again = yield* inspect(file, "takeover");
+					if (again._tag !== "Stale" || !sameBytes(again.raw, raw)) return false;
+					const claimed = `${file}.${token}.stale`;
+					// Gone since the look: its holder released it, or a rival claimed it first.
+					const moved = yield* inLock("takeover", absentAsNone(fs.rename(file, claimed)));
+					if (Option.isNone(moved)) return false;
+					const putBack = fs.link(claimed, file).pipe(Effect.ignore);
+					const discard = fs.remove(claimed, { force: true }).pipe(Effect.ignore);
+					const seen = yield* readLock(claimed, "takeover").pipe(
+						Effect.onError(() => Effect.andThen(putBack, discard)),
+					);
+					const verified = Option.exists(seen, (found) => !found.truncated && sameBytes(found.bytes, raw));
+					if (!verified) yield* putBack;
+					yield* discard;
+					return verified && (yield* claim(file, "create"));
+				}).pipe(Effect.ensuring(releaseMine(guard)));
+			});
+
+		// The look comes first, so a held lock costs two calls and no temp file. A create that loses to a rival since
+		// the look, and a stale guard cleared in one pass and taken in the next, each need another pass, so a few are
+		// allowed; a miss after them is a rival at work.
+		const acquire = Effect.gen(function* () {
+			for (let attempt = 0; attempt < 3; attempt += 1) {
+				const verdict = yield* inspect(file, "inspect");
+				if (verdict._tag === "Live") return yield* busy(verdict.holder);
+				if (verdict._tag === "Gone" ? yield* claim(file, "create") : yield* takeOver(verdict.raw)) return;
+			}
+			return yield* busy();
+		});
+
+		// acquireRelease arms the release in the same uninterruptible step as the attempt that took the lock. The retry sits
+		// outside it, so the wait stays interruptible, and the scope is this call's own, so the effect's is left alone.
+		const held = Effect.acquireRelease(acquire, () => releaseMine(file));
+		const timeout = options?.timeout;
+		const waited =
+			timeout === undefined
+				? held
+				: held.pipe(
+						Effect.retry({
+							schedule: (options?.retry ?? Schedule.spaced("25 millis")).pipe(Schedule.upTo({ duration: timeout })),
+							while: (error) => error._tag === "AtomicFileLockBusyError",
+						}),
+					);
+		return yield* Effect.acquireUseRelease(
+			Scope.make(),
+			(scope) => Effect.andThen(Scope.provide(waited, scope), effect),
+			(scope, exit) => Scope.close(scope, exit),
+		);
+	});
 
 /** The options every entry point rejects as a defect. */
 const validate = (method: string, confineTo: unknown, given: unknown): Effect.Effect<void> => {

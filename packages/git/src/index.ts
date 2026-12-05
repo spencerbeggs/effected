@@ -8,14 +8,21 @@
  * @packageDocumentation
  */
 
+export { ConflictMarker } from "./ConflictMarker.js";
 export {
 	AheadBehind,
 	ApplyConflictError,
+	ApplyPathResult,
+	ApplyReport,
 	BranchEntry,
+	type CheckoutExpectation,
+	CheckoutExpectationError,
+	CheckoutWouldOverwriteError,
 	CommitInfo,
 	CommitLogEntry,
 	ConfigEntryScope,
 	ConfigListEntry,
+	ConflictMarkerEntry,
 	DirtyWorktreeError,
 	FastForwardRefusedError,
 	FileNotFoundError,
@@ -27,6 +34,9 @@ export {
 	type GitDeepenPolicy,
 	type GitDiffFileOptions,
 	type GitLocateOptions,
+	GitObject,
+	GitObjectInfo,
+	GitRawResult,
 	type GitShape,
 	LsFilesEntry,
 	LsRemoteEntry,
@@ -35,6 +45,7 @@ export {
 	NameStatusEntry,
 	NonFastForwardError,
 	NotARepositoryError,
+	ObjectHashMismatchError,
 	OperationInProgressError,
 	OverwriteEntry,
 	PatchDoesNotApplyError,
@@ -55,6 +66,7 @@ export {
 	UnmergedPathsError,
 	UpstreamBranch,
 	type WorkTreeOperation,
+	type WorkTreePatch,
 	WorkTreeState,
 	WorkTreeUpstream,
 	WorktreeEntry,
@@ -83,6 +95,7 @@ export {
 	GitmodulesEntry,
 	type GitmodulesParseError,
 } from "./Gitmodules.js";
+export { GitPatch, GitPatchEntry } from "./GitPatch.js";
 export { GitRef, type GitRefNameOptions, type GitRefProblem } from "./GitRef.js";
 export {
 	GitRemote,

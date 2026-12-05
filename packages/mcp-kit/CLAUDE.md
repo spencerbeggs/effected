@@ -37,7 +37,8 @@ importing it from `src/`.
 
 `@effected/kit` (workspace `^`) and `effect` (`catalog:effected:peers`).
 `Remediation` from `@effected/kit` is the shape `ToolFailure` folds into a
-wire message, and `ProcessGuard` from `@effected/kit/guard` is the whole
+wire message, `UntrustedText` is what `ToolFailure.line` calls (opt-in:
+nothing sanitises a refusal reason or an outcome field automatically), and `ProcessGuard` from `@effected/kit/guard` is the whole
 guard half of `McpGuard.run`. The peer floor must include an engine version
 that ships `./guard`.
 
@@ -46,12 +47,12 @@ that ships `./guard`.
 `@effected/mcp-kit` (`src/index.ts`): `McpStdio` (`protocols`, `layer`, `launch`,
 `teardown`), `McpTelemetry` (`make`; instances carry `layer` and
 `beforeExit`), `McpToolkit` (`layer`), `ToolFailure` (`fields`, `message`,
-`truncate`, `ECHO_LIMIT`, `ENGINE_ECHO_LIMIT`), `ToolInputSchema`
+`truncate`, `line`, `ECHO_LIMIT`, `ENGINE_ECHO_LIMIT`), `ToolInputSchema`
 (`unknownKeys`, `formatUnknownKeys`, `objectRooted`), `ToolOutputSchema`
 (`objectRooted`), `ToolRefusal` (`refuse`), `ToolOutcome` (`ok`, `error`,
 `envelope`, `failure`, `catchAsEnvelope`, `isFailure`), `ToolReplay`
 (`marker`, `success`, `storeKey`, `wrap`), plus the `ToolOutcomeEnvelopeOptions`, `ToolOutcomeErrorInput`,
-`ToolOutcomeFailure`, `ToolOutcomeFailures`, `ToolReplayOptions`, `ToolReplayStore`,
+`ToolOutcomeFailure`, `ToolOutcomeFailures`, `ToolOutcomeSuccessCheck`, `ToolReplayOptions`, `ToolReplayStore`,
 `McpStdioOptions`, `McpStdioRegistrationServices`, `McpLaunchOptions`, `McpTelemetryOptions`, `McpToolkitOptions`, `UnionHandlerOptions`, `UnionTool`,
 `UnionToolOptions`, `UnknownKeysLevel` and `FormatUnknownKeysOptions`
 types. `McpToolkit` also carries `unionTool`, `unionHandler` and `provideLifetime`.
@@ -272,6 +273,20 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `discover`, `listTools`, `lis
   stays in E), so use it inline in the pipe: E is inferred from the piped
   effect. `ToolReplay` skips storing exactly what `ToolOutcome.isFailure`
   accepts.
+- **`ToolOutcome.envelope` rejects a success member without `ok: true`, and
+  injects nothing.** The `success` parameter is
+  `S & ToolOutcomeSuccessCheck<S, O>`: the check reads `S["Encoded"]` and
+  resolves to a string literal carrying the message, which is what the
+  compiler prints. Core's encoder drops a handler's undeclared `ok: true`,
+  so an ok-less success reads as a failure to `if (!result.ok)`. Injecting
+  `ok` was rejected: it would change a served schema behind its author.
+  `successWithoutOk: true` (a literal in the call; `O` is a `const` type
+  parameter) is the opt-out for a shape fixed elsewhere. `McpToolAudit`
+  runs the same rule over the served `outputSchema` by default, for what
+  the type cannot see (`any`, a cast, a hand-built union); its
+  `successWithoutOk` names the opted-out tools. A call from a generic
+  wrapper, where `S` is still a type parameter, leaves the check deferred
+  and is rejected like a `Schema.Top`-typed schema.
 - **`ToolReplay` requires core's `KeyValueStore` in `R` unless `store` is
   given** (never a kit store service). `ToolReplayStore` is just `{ get, set }`,
   a caller-supplied port (`get` answers `undefined`, the `KeyValueStore.get`

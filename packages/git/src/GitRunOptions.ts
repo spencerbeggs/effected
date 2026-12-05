@@ -162,7 +162,7 @@ export interface GitRunOptions {
 	 * applies, so a checkout, a reset or a restore would write into a directory
 	 * you never named. Every member, read or write, fails with a
 	 * `GitCommandError` of `kind: "refused"` and `reason: "work-tree-moved"`
-	 * (its `detail` names the work tree git found), running nothing else, when that work tree is not the
+	 * (its `workTree` names the work tree git found; its `message` and `detail` name no path), running nothing else, when that work tree is not the
 	 * directory holding the `.git` git discovered: when the directory it was
 	 * given does not lie inside the work tree, and when the work tree is an
 	 * ancestor of that directory (`core.worktree = ../..`), which contains it
@@ -341,6 +341,18 @@ export interface GitRunOptions {
 	 * (`protocol.file.allow=always`) or in run-option `config`, or name it in
 	 * `GIT_ALLOW_PROTOCOL`.
 	 *
+	 * **The object store answers for itself.** Three things in a repository
+	 * make git read another commit, tree or parent list than the object a name
+	 * resolves to, with no program involved, so an ancestry check, a
+	 * `write-tree` or a worktree would be answered from planted data. Every
+	 * spawn carries `GIT_NO_REPLACE_OBJECTS=1` (a `refs/replace/*` ref swaps
+	 * one object for another), a `GIT_GRAFT_FILE` naming a path that cannot
+	 * exist (`.git/info/grafts` rewrites a commit's parents; git reads the
+	 * variable in place of that file), and `-c core.commitGraph=false` (a
+	 * planted `objects/info/commit-graph` answers a commit's parents and
+	 * generation without the objects). All three are pins: a value of your own
+	 * for either variable or for the key does not survive them under the mode.
+	 *
 	 * **Every key git runs as a program, and what the mode does with it.**
 	 * From git-config(1), git 2.56 (the inventory a structural test holds to the
 	 * overrides). Pinned keys go back to the value your own config gives the
@@ -352,13 +364,17 @@ export interface GitRunOptions {
 	 *   (false), `protocol.ext.allow` and `protocol.fd.allow` (never),
 	 *   `submodule.recurse` (false), `core.alternateRefsCommand` (yours, else
 	 *   `true`); `GIT_ASKPASS` is empty, which also disables `core.askPass`.
+	 *   `core.commitGraph` (false) is pinned beside them, though it names no
+	 *   program (see "The object store answers for itself").
 	 * - Pinned when the repository sets them: `hook.<name>.enabled=false` for
 	 *   each hook the repository's config defines a `command` or `event` for (a
 	 *   configured hook runs whatever `core.hooksPath` says, hook.c), and a
 	 *   repository's `hook.<name>.enabled` or event-wide `hook.<event>.enabled`
 	 *   back to yours; `filter.<d>.clean`, `smudge` and `process` (emptied,
 	 *   `required` false); `merge.<d>.driver` (git's own text merge,
-	 *   `git merge-file`, with the same conflict markers); `gpg.program`,
+	 *   `git merge-file`, with the same conflict markers; a driver your own config
+	 *   defines still runs, unless the call passes `builtinMergeDrivers` to
+	 *   `Git.apply` or `Git.applyReport`); `gpg.program`,
 	 *   `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` (git's
 	 *   defaults) and `gpg.ssh.defaultKeyCommand` (`false`, which finds no key);
 	 *   `submodule.<name>.update` (a mode,

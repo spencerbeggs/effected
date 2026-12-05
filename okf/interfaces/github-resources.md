@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-03T01:17:20Z
+  at: 2026-12-05T05:28:26Z
 x-okfit-integrity:
   generated:
-    body: 6198e5952f0d3233
+    body: 6ec50aa90a25dc46
 ---
 
 # @effected/github resource services
@@ -125,6 +125,22 @@ members' documentation carries it.
   Whether a pull request has merged is likewise a fact GitHub always
   reports, so it is a real option rather than an optional key, and the
   projection constructs that option rather than decoding one.
+- **A pull request says where its head lives, who opened it and, when the
+  endpoint reports it, how many commits it holds.** `PullRequestInfo.headRepo`
+  is an option of `PullRequestHeadRepo` (`owner`, `name`, `fork`): none when
+  GitHub answers `head.repo: null`, which it does once a fork is deleted.
+  `fork` is the head repository's id differing from the base repository's
+  (GraphQL's `isCrossRepository`), not GitHub's `repository.fork`, which is
+  true for a pull request opened inside a fork from its own branch and false
+  for one from an upstream repository into its fork. `author` is an option of
+  the login, none for a deleted account. Both come from every producer at no
+  extra request, and both default to none in the constructor, so a test
+  double that omits `headRepo` reads as a deleted head repository. `commits`
+  is an optional key: present from the single pull request answers (`get`,
+  `create`, `update`, `upsert`) and absent from `list`,
+  `listAssociatedWithCommit` and `listMergeStates`, whose wire shape has no
+  count; nothing is requested to fill it. A pull request answered without a
+  base repository fails as a decode error.
 - **A commit summary carries its parents**, required — empty for a root
   commit, two or more for a merge — so "which commit did this come from"
   never needs a raw route.

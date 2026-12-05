@@ -705,6 +705,35 @@
 			"comment": true
 		},
 		{
+			"file": "effect-testing/references/false-greens.md",
+			"anchor": "ai/McpServer.ts:1278-1282",
+			"source": "effect:ai/McpServer.ts",
+			"symbols": {
+				"1278": "resources.findIndex(({ resource }) => resource.uri === options.resource.uri)",
+				"1282": "resources[existingIndex] = options"
+			}
+		},
+		{
+			"file": "effect-testing/references/false-greens.md",
+			"anchor": "ai/internal/mcpCore.ts:641-645",
+			"source": "effect:ai/internal/mcpCore.ts",
+			"symbols": {
+				"641": "resourceRegistrations.findIndex(",
+				"645": "resourceRegistrations[index] = registration"
+			}
+		},
+		{
+			"file": "effect-testing/references/false-greens.md",
+			"anchor": "ai/McpServer.ts:1296",
+			"source": "effect:ai/McpServer.ts",
+			"symbols": {
+				"1296": "notifications.client[\"notifications/resources/list_changed\"]({})"
+			},
+			"after": {
+				"1296": "const addResource = ("
+			}
+		},
+		{
 			"file": "effect-testing/references/structural-checks.md",
 			"anchor": "packages/npm/__test__/reachability.test.ts:130-146",
 			"source": "repo:packages/npm/__test__/reachability.test.ts",

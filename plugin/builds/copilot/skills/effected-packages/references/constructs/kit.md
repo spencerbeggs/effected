@@ -37,6 +37,8 @@
 | `StdoutDivertOptions` | Interface | `StdoutDivert.install`'s options. | from `@effected/kit/node` |
 | `StdoutDivertScopedOptions` | Interface | `StdoutDivert.scoped`'s options. | from `@effected/kit/node` |
 | `StdoutSink` | Interface | Anything with a Node-shaped `write`: a stream (Node's `process.stdout` and `process.stderr`, any `Writable`), a `StdoutBuffer`, or a sink of your own. | from `@effected/kit/node` |
+| `UntrustedText` | Class | Text from another party made safe to hand to an agent or a JSON consumer: a tool result, a refusal reason, a diagnostic. | neutralize third-party text for an agent, an mcp tool result or json outside a terminal, strip bidi controls, TAG and invisible characters, one clean capped line of prose, verbatim-safe path or id |
+| `UntrustedTextLineOptions` | Interface | Options for `UntrustedText.line`. | |
 | `distributionSuffix` | Function | The `via <name> <version>` suffix (prefixed with a space) a `--version` line or a startup log line appends, or `""` for a direct install. | render the via name version suffix for a --version line or startup log, empty for a direct install |
 | `withDistribution` | Function | Provides `CurrentDistribution` to `self`: `Option.some` of a carrier, `Option.none()` for `null` or `undefined` (a direct install). | provide the carrier package name and version a tool was installed through |
 | `withDistributionVersion` | Function | Decorates a `--version` line formatter so its line ends with `distributionSuffix`: `formatVersion(name, version)` followed by a space and `via <carrier> <version>` when installed through a carrier, unchanged for a direct install. | append the via carrier suffix to a --version line formatter |

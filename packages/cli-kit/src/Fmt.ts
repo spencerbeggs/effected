@@ -106,6 +106,11 @@ export class Fmt {
 	 * For a `render` or any other text a program builds by hand from data it does not control: an error message, a
 	 * file name, a value from the environment. Line breaks are kept, so split on them if the text must be one line.
 	 *
+	 * It is for a terminal, and removes escape sequences and control characters only: bidi controls, TAG characters
+	 * and other invisible characters are kept. For text that goes to an agent or a JSON consumer instead, use
+	 * `UntrustedText` from `@effected/kit`. Its control class is the one removed here, less tab, line feed and
+	 * carriage return.
+	 *
 	 * @param text - the text
 	 */
 	static readonly sanitize: (text: string) => string = sanitize;

@@ -35,7 +35,7 @@ npm install @effected/commands effect
 pnpm add @effected/commands effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency, and the only dependency of any kind — no `node:child_process` import, no platform package, no parallel command vocabulary.
+Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency, and the only dependency of any kind — no `node:child_process` import on the main entry, no platform package, no parallel command vocabulary.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 
@@ -86,6 +86,7 @@ Effect.runPromise(program.pipe(Effect.provide(AppLayer))).then(console.log);
 - `LocalExec` — the narrow, inverted contract for "how do I run a project-local binary here", implemented by `@effected/workspaces` so a single-package consumer never installs a workspace-detection engine to ask whether `tar` exists. The resulting `ExecContext` carries all three launcher spellings — `apply` for a project-local binary, `applyDlx` for a fetched one, `applyScript` for a `package.json` script (npm's is `npm run --`, since a bare `npm run <script> --flag` claims the flag for npm itself).
 - `Redaction` — value-based secret scrubbing from captured output and argv, with a flag-heuristic backstop for secrets a caller forgot to declare.
 - `Retry` — transience classification (`isTransient`, `transient()`) as vocabulary for core's `Effect.retry`, not a retrying runner.
+- `runBounded` from `@effected/commands/node-bounded` — a bounded child process for a plain Node program that does not load Effect: an argv and a deadline in, `SIGTERM` then `SIGKILL` after a grace period, the child stopped when the parent itself receives `SIGTERM` or `SIGINT`, captured output capped with a truncated flag, and a tagged result (`Exited`, `Killed`, `TimedOut`, `Stopped`, `SpawnFailed`) from a promise that never rejects. The entry imports `node:` built-ins only; `effect` is still installed as the package's peer, and is never loaded by this entry.
 - `ScriptedSpawner` — a public test double that provides core's own `ChildProcessSpawner` from a scripted outcome table, with zero casts required at the call site.
 
 ## License

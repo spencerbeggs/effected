@@ -23,6 +23,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./node-bounded": "./src/node-bounded.ts",
 		"./node-sync": "./src/node-sync.ts",
 		"./package.json": "./package.json"
 	},

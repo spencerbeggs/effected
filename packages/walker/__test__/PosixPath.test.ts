@@ -4,7 +4,7 @@
 // rooted at several working directories, because its contract is "answer
 // exactly when every working directory agrees, throw otherwise".
 
-import { posix } from "node:path";
+import { posix, win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { PosixPath } from "../src/PosixPath.js";
 
@@ -170,5 +170,127 @@ describe("PosixPath.relative", () => {
 	it("one absolute and one relative path throw in either order", () => {
 		assert.throws(() => PosixPath.relative("/a", "b"), /one absolute and one relative/);
 		assert.throws(() => PosixPath.relative("b", "/a"), /one absolute and one relative/);
+	});
+});
+
+// Windows-shaped input. The oracle for the conversion is `node:path/win32`:
+// what win32 answers, converted, must be what POSIX answers for the same
+// `/`-spelled paths.
+describe("PosixPath and Windows paths", () => {
+	it("relative refuses the issue's repro instead of answering a broken path", () => {
+		// Control: this is the silent answer POSIX arithmetic gives for the pair.
+		assert.strictEqual(posix.relative("/w/C:\\proj", "/w/C:\\proj\\okf"), "../C:\\proj\\okf");
+		assert.throws(() => PosixPath.relative("C:\\proj", "C:\\proj\\okf"), /Windows absolute path/);
+	});
+
+	it("relative refuses a drive-absolute or UNC spelling in either position, equal pairs included", () => {
+		const windows = ["C:\\proj", "c:\\", "C:/proj", "z:/", "C:\\proj/okf\\x", "\\\\server\\share\\x", "\\\\"];
+		for (const path of windows) {
+			const label = JSON.stringify(path);
+			assert.throws(() => PosixPath.relative(path, "a"), /Windows absolute path/, label);
+			assert.throws(() => PosixPath.relative("a", path), /Windows absolute path/, label);
+			assert.throws(() => PosixPath.relative("/a", path), /Windows absolute path/, label);
+			assert.throws(() => PosixPath.relative(path, path), /Windows absolute path/, label);
+		}
+	});
+
+	it("relative still answers POSIX names that merely contain a backslash or a colon", () => {
+		const names = ["a\\b", "dir/we\\ird.md", "\\a", "C:foo", "C:", "ab:/c", "1:/c", "a/C:\\x", "./C:\\proj", ":\\a"];
+		let checked = 0;
+		for (const from of names) {
+			for (const to of names) {
+				const expected = cwdFree(from, to);
+				// Every name here is climb-free, so every working directory agrees.
+				assert.isDefined(expected);
+				assert.strictEqual(PosixPath.relative(from, to), expected, `${JSON.stringify(from)} -> ${JSON.stringify(to)}`);
+				checked += 1;
+			}
+		}
+		assert.strictEqual(checked, names.length * names.length);
+		assert.strictEqual(PosixPath.relative("a\\b", "a\\b\\c"), "../a\\b\\c");
+		assert.strictEqual(PosixPath.relative("./C:\\proj", "./C:\\proj\\okf"), "../C:\\proj\\okf");
+		assert.strictEqual(PosixPath.relative("/srv/a\\b", "/srv/c"), "../c");
+	});
+
+	it("the total members stay total over Windows spellings and agree with node:path/posix", () => {
+		for (const path of ["C:\\proj\\okf", "C:/proj/okf", "\\\\server\\share", "C:foo", "a\\b/c"]) {
+			assert.strictEqual(PosixPath.normalize(path), posix.normalize(path));
+			assert.strictEqual(PosixPath.dirname(path), posix.dirname(path));
+			assert.strictEqual(PosixPath.basename(path), posix.basename(path));
+			assert.strictEqual(PosixPath.extname(path), posix.extname(path));
+			assert.strictEqual(PosixPath.isAbsolute(path), posix.isAbsolute(path));
+			assert.strictEqual(PosixPath.join("a", path), posix.join("a", path));
+		}
+	});
+
+	it("fromPlatform under the POSIX separator returns every path unchanged", () => {
+		for (const path of [...PATHS, "a\\b", "C:\\proj\\okf", "\\\\server\\share", "C:foo", "C:"]) {
+			assert.strictEqual(PosixPath.fromPlatform(path, "/"), path);
+		}
+	});
+
+	it("fromPlatform under the win32 separator converts every backslash and nothing else", () => {
+		const cases: ReadonlyArray<readonly [string, string]> = [
+			["C:\\proj\\okf", "C:/proj/okf"],
+			["C:\\proj/okf\\a/b", "C:/proj/okf/a/b"],
+			["c:\\", "c:/"],
+			["C:/proj", "C:/proj"],
+			["\\\\server\\share\\x", "//server/share/x"],
+			["\\\\?\\C:\\x", "//?/C:/x"],
+			["\\repo\\x", "/repo/x"],
+			["src\\a.ts", "src/a.ts"],
+			["..\\..\\a", "../../a"],
+			["a\\\\b\\", "a//b/"],
+			["a/b", "a/b"],
+			["ab:c\\d", "ab:c/d"],
+			["", ""],
+		];
+		for (const [input, expected] of cases) {
+			assert.strictEqual(PosixPath.fromPlatform(input, "\\"), expected, JSON.stringify(input));
+		}
+	});
+
+	it("fromPlatform throws for a drive-relative path and for an unknown separator", () => {
+		for (const path of ["C:foo", "C:", "c:foo\\bar", "Z:..\\x"]) {
+			assert.throws(() => PosixPath.fromPlatform(path, "\\"), /working directory of its drive/, path);
+		}
+		assert.throws(() => PosixPath.fromPlatform("a", ""), /separator must be/);
+		assert.throws(() => PosixPath.fromPlatform("a", ";"), /separator must be/);
+		assert.throws(() => PosixPath.fromPlatform("a", "\\\\"), /separator must be/);
+	});
+
+	it("a win32 answer, converted, is the POSIX answer for the same paths", () => {
+		const relative = PATHS.filter((path) => !path.startsWith("/"));
+		let checked = 0;
+		for (const path of relative) {
+			assert.strictEqual(PosixPath.fromPlatform(win32.normalize(path), win32.sep), posix.normalize(path), path);
+			assert.strictEqual(PosixPath.fromPlatform(posix.normalize(path), posix.sep), posix.normalize(path), path);
+			for (const other of relative) {
+				// The recipe the module documents: the platform's `relative`, then the conversion.
+				const answer = win32.relative(win32.join("C:\\w", path), win32.join("C:\\w", other));
+				assert.strictEqual(
+					PosixPath.fromPlatform(answer, win32.sep),
+					posix.relative(posix.join("/w", path), posix.join("/w", other)),
+					`${JSON.stringify(path)} -> ${JSON.stringify(other)}`,
+				);
+				checked += 1;
+			}
+		}
+		assert.isAbove(checked, 500);
+		assert.strictEqual(
+			PosixPath.fromPlatform(win32.relative("C:\\proj", "C:\\proj\\okf\\index.md"), win32.sep),
+			"okf/index.md",
+		);
+	});
+
+	it("a converted drive-absolute path is refused by relative, a converted UNC path is absolute", () => {
+		const converted = PosixPath.fromPlatform("C:\\proj\\okf", "\\");
+		assert.throws(
+			() => PosixPath.relative(PosixPath.fromPlatform("C:\\proj", "\\"), converted),
+			/Windows absolute path/,
+		);
+		const share = PosixPath.fromPlatform("\\\\server\\share", "\\");
+		assert.isTrue(PosixPath.isAbsolute(share));
+		assert.strictEqual(PosixPath.relative(share, PosixPath.fromPlatform("\\\\server\\share\\a\\b", "\\")), "a/b");
 	});
 });

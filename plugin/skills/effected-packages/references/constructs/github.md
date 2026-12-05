@@ -144,7 +144,8 @@
 | `PullRequestChangelogInfo` | Class | What a changelog line says about one pull request. | pull request author, merge commit and markdown links for a changeset pr override |
 | `PullRequestComment` | Class | Post, update, find and delete comments on a pull request or issue, including a "sticky" comment kept current through a `CommentMarker`. | post or update a sticky marked comment on a pull request |
 | `PullRequestCommentShape` | Interface | Post, update, find and delete comments on a pull request or issue, including a "sticky" comment kept current through a marker. | |
-| `PullRequestInfo` | Class | A pull request, projected to what callers read. | a pull request's number head base sha state and merge status, projected for callers |
+| `PullRequestHeadRepo` | Class | The repository a pull request's head branch lives in. | which repository a pull request's head branch lives in, owner and name, detect a fork or cross-repository head |
+| `PullRequestInfo` | Class | A pull request, projected to what callers read. | a pull request's number head base sha state and merge status, head repository, author login and commit count, projected for callers |
 | `PullRequestMergeState` | Class | Where a pull request stands on its way to merging: the review decision, auto-merge, the merge queue and GitHub's merge state. | where a pull request stands on merging, review decision, auto-merge, merge queue entry, merge state status |
 | `PullRequestRule` | Class | `pull_request`: changes reach a matching ref only through a pull request. | branch ruleset pull request rule, required approving review count, code owner review, allowed merge methods |
 | `PullRequestShape` | Interface | Read, list, create, update, merge and label pull requests, and control auto-merge. | |

@@ -11,6 +11,43 @@
 
 const SLASH = 47; // "/"
 const DOT = 46; // "."
+const BACKSLASH = 92; // "\\"
+const COLON = 58; // ":"
+
+/** Whether `path` opens with a win32 drive designator: an ASCII letter and a colon. */
+const hasDrive = (path: string): boolean => {
+	if (path.length < 2 || path.charCodeAt(1) !== COLON) return false;
+	const letter = path.charCodeAt(0) | 0x20;
+	return letter >= 97 && letter <= 122;
+};
+
+/**
+ * Whether `path` is spelled as a win32 absolute path POSIX arithmetic would
+ * read as a relative name: a drive and a separator (`C:\x`, `C:/x`) or a
+ * backslash UNC prefix (`\\server`). A backslash elsewhere is a legal POSIX
+ * filename character and is never a signal, and nor is a drive-relative
+ * `C:x`, which is an ordinary POSIX name.
+ */
+const isWin32Absolute = (path: string): boolean => {
+	if (hasDrive(path)) {
+		const next = path.charCodeAt(2);
+		return next === SLASH || next === BACKSLASH;
+	}
+	return path.charCodeAt(0) === BACKSLASH && path.charCodeAt(1) === BACKSLASH;
+};
+
+const fromPlatform = (path: string, sep: string): string => {
+	if (sep === "/") return path;
+	if (sep !== "\\") {
+		throw new Error(`PosixPath.fromPlatform: the separator must be "/" or "\\\\", received ${JSON.stringify(sep)}`);
+	}
+	if (hasDrive(path) && !isWin32Absolute(path)) {
+		throw new Error(
+			`PosixPath.fromPlatform: ${JSON.stringify(path)} is relative to the working directory of its drive; resolve it with the Path service first`,
+		);
+	}
+	return path.replace(/\\/g, "/");
+};
 
 /** Resolves `.` and `..` elements in a path with directory names (core's `normalizeStringPosix`). */
 const normalizeString = (path: string, allowAboveRoot: boolean): string => {
@@ -152,6 +189,13 @@ const climbAndRest = (path: string): { readonly climb: number; readonly rest: Re
 };
 
 const relative = (from: string, to: string): string => {
+	for (const path of [from, to]) {
+		if (isWin32Absolute(path)) {
+			throw new Error(
+				`PosixPath.relative: ${JSON.stringify(path)} is a Windows absolute path, which POSIX arithmetic reads as one relative name; ask the Path service for the relative path and convert it with PosixPath.fromPlatform (a POSIX name spelled this way needs a leading "./")`,
+			);
+		}
+	}
 	if (from === to) return "";
 	const fromAbsolute = isAbsolute(from);
 	if (fromAbsolute !== isAbsolute(to)) {
@@ -285,8 +329,8 @@ const extname = (path: string): string => {
 /**
  * POSIX path arithmetic as plain synchronous functions, for pure code that
  * cannot put `Path` in `R` — a link resolver, a graph builder, a config-time
- * hook. Every member is total over strings except `relative`, and none reads
- * the working directory.
+ * hook. Every member reads `/` as the only separator and none reads the
+ * working directory. A platform path goes through `fromPlatform` first.
  *
  * @remarks
  * Ported from the POSIX implementation behind core's `Path.layer`
@@ -304,6 +348,17 @@ const extname = (path: string): string => {
  *   answer would spell a directory above the shared one, throw: there is no
  *   answer without a working directory, and inventing one is the silent wrong
  *   answer this module exists to avoid.
+ *
+ * **Every member takes POSIX paths only.** A backslash is a filename
+ * character here, as it is on POSIX, so a Windows path is read as one segment:
+ * `basename("C:\\proj\\okf")` is the whole string and `isAbsolute` of it is
+ * `false`. No POSIX test can see that mistake. Convert a path that came from
+ * the `Path` service or the filesystem with `PosixPath.fromPlatform`,
+ * and compute a relative path between two platform paths with `Path.relative`
+ * before converting its answer. `relative` refuses a Windows absolute
+ * spelling outright; `join`, `normalize`, `dirname`, `basename`, `extname` and
+ * `isAbsolute` stay total over strings, because they are called on untrusted
+ * text and a throw there would turn input into a defect.
  *
  * The members are static methods that never read `this`, so they pass as
  * callbacks unbound (`paths.map((p) => PosixPath.basename(p))`; `basename`'s
@@ -352,6 +407,45 @@ export class PosixPath {
 	}
 
 	/**
+	 * A platform path in `/`-joined form, given the platform's separator
+	 * (`Path.sep`): the one way a path from the `Path` service or the
+	 * filesystem enters this module.
+	 *
+	 * @remarks
+	 * The answer depends on the arguments alone, never on the host. Under
+	 * `sep` `"/"` the path is returned unchanged, since a backslash is then a
+	 * filename character. Under `"\\"` every backslash becomes `/` and nothing
+	 * else changes: `"src\\a.ts"` is `"src/a.ts"`, `"C:\\proj\\okf"` is
+	 * `"C:/proj/okf"`, `"\\\\server\\share\\x"` is `"//server/share/x"`, and a
+	 * mixed `"C:\\proj/okf"` is `"C:/proj/okf"`. Nothing is normalized.
+	 *
+	 * A converted relative path is an ordinary POSIX path. A converted
+	 * drive-absolute path is a display and serialization form only:
+	 * `isAbsolute` answers `false` for it and `relative` refuses it, so ask
+	 * `Path.relative` for the relative path between two platform paths and
+	 * convert that answer. `normalize` collapses the leading `//` of a
+	 * converted UNC path.
+	 *
+	 * It **throws** for a drive-relative path under `"\\"` (`C:foo`, `C:`),
+	 * which names a place only the working directory of that drive can
+	 * resolve, and for a `sep` that is neither separator.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PosixPath } from "@effected/walker";
+	 * import { Effect, Path } from "effect";
+	 *
+	 * const display = Effect.fn(function* (base: string, target: string) {
+	 * 	const path = yield* Path.Path;
+	 * 	return PosixPath.fromPlatform(path.relative(base, target), path.sep);
+	 * });
+	 * ```
+	 */
+	static fromPlatform(path: string, sep: string): string {
+		return fromPlatform(path, sep);
+	}
+
+	/**
 	 * The relative path from `from` to `to`, `""` when they name the same
 	 * place, computed without the working directory.
 	 *
@@ -365,6 +459,15 @@ export class PosixPath {
 	 * the directory `b` sits in), or a `to` that climbs further and then
 	 * descends (`relative("a", "../b")` is `"../../b"` unless the working
 	 * directory is itself named `b`).
+	 *
+	 * It also throws when either path is spelled as a Windows absolute path:
+	 * a drive letter, a colon and a separator (`"C:\\proj"`, `"C:/proj"`), or
+	 * two leading backslashes (`"\\\\server\\share"`). POSIX reads each as a relative name,
+	 * so `relative("C:\\proj", "C:\\proj\\okf")` would answer
+	 * `"../C:\\proj\\okf"`. A backslash anywhere else is a filename character
+	 * and is answered as one, and so is a drive-relative `C:foo`. A POSIX name
+	 * that really is spelled like a Windows absolute path needs a leading
+	 * `./`.
 	 */
 	static relative(from: string, to: string): string {
 		return relative(from, to);

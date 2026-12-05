@@ -11,6 +11,30 @@ import { Repo } from "./Repo.js";
 import { PageOptions } from "./Rest.js";
 
 /**
+ * The repository a pull request's head branch lives in.
+ *
+ * @remarks
+ * `fork` answers "is the head somewhere other than the base repository?", not
+ * GitHub's `repository.fork`. It is `true` exactly when the head repository's
+ * id differs from the base repository's, which is GraphQL's
+ * `isCrossRepository`. GitHub's own flag says only that a repository was
+ * forked from another one, so it is `true` for a pull request opened inside a
+ * fork from one of that fork's own branches, and `false` for a pull request
+ * from an upstream repository into its fork. Neither of those is what a caller
+ * deciding "is this head branch mine?" is asking.
+ *
+ * @public
+ */
+export class PullRequestHeadRepo extends Schema.Class<PullRequestHeadRepo>("PullRequestHeadRepo")({
+	/** The login of the account that owns the head repository. */
+	owner: Schema.String,
+	/** The head repository's name, without the owner. */
+	name: Schema.String,
+	/** `true` when the head repository is not the base repository. */
+	fork: Schema.Boolean,
+}) {}
+
+/**
  * A pull request, projected to what callers read.
  *
  * @remarks
@@ -73,6 +97,46 @@ export class PullRequestInfo extends Schema.Class<PullRequestInfo>("PullRequestI
 	 * pull request merged as".
 	 */
 	mergeCommitSha: Schema.optionalKey(Schema.String),
+	/**
+	 * The repository the head branch lives in; none when that repository has
+	 * been deleted.
+	 *
+	 * @remarks
+	 * Every read and write that answers a pull request reports it, at no extra
+	 * request. GitHub answers `head.repo: null` once a fork is deleted, and the
+	 * pull request outlives it, so none is a real state and not a gap: treat it
+	 * as "not the base repository".
+	 *
+	 * `head` alone is a branch name and says nothing about where the branch
+	 * lives; check {@link PullRequestHeadRepo.fork} before treating a head as a
+	 * branch of the current repository.
+	 *
+	 * The constructor defaults it to none, so a test double that omits it reads
+	 * as a pull request whose head repository is gone. A double standing in for
+	 * a same-repository pull request must pass it.
+	 */
+	headRepo: Schema.Option(PullRequestHeadRepo).pipe(Schema.withConstructorDefault(Effect.succeed(Option.none()))),
+	/**
+	 * The login of the account that opened the pull request; none when GitHub
+	 * reports no user, as it does for a deleted account (the "ghost" author).
+	 *
+	 * @remarks
+	 * Reported by every read and write that answers a pull request. The
+	 * constructor defaults it to none.
+	 */
+	author: Schema.Option(Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed(Option.none()))),
+	/**
+	 * How many commits the pull request holds; absent when the endpoint that
+	 * answered does not report it.
+	 *
+	 * @remarks
+	 * Present from the single-pull-request answers: `get`, `create`, `update`
+	 * and so `upsert`. **Absent from every list read**: `list`,
+	 * `listAssociatedWithCommit` and `listMergeStates` are answered by GitHub's
+	 * list shape, which carries no count, and no extra request is made to fill
+	 * it. Read the pull request with `get` when the count matters.
+	 */
+	commits: Schema.optionalKey(Schema.Int),
 }) {}
 
 /**
@@ -318,11 +382,10 @@ export interface PullRequestShape {
 	 * round-trips correctly; GitHub's own route ignores an unqualified ref.
 	 *
 	 * **The round trip does not hold for a fork-originated pull request.**
-	 * `PullRequestInfo` projects only the ref and drops the source owner, so
-	 * qualifying it here prefixes the *current* repo's owner and names a branch
-	 * in the wrong account — the filter then matches nothing, silently. When the
-	 * head may live in a fork, pass a qualified `owner:ref` built from the source
-	 * owner rather than from anything this projection carries.
+	 * `PullRequestInfo.head` is only the ref, so qualifying it here prefixes the
+	 * *current* repo's owner and names a branch in the wrong account — the filter
+	 * then matches nothing, silently. When the head may live in a fork, pass a
+	 * qualified `owner:ref` built from `PullRequestInfo.headRepo`'s owner.
 	 *
 	 * **`mergeCommitSha` is absent on every result unless `mergeCommits` is
 	 * `true`.** The REST list no longer carries it, and filling it costs one
@@ -524,14 +587,30 @@ const dies = unstubbed("PullRequest.makeTest");
  * conversion between them. Private on purpose: nothing outside this module
  * should hold a value of this shape.
  */
+interface RawRepo {
+	/** octokit types it `number | bigint`; one JSON parse yields the same type for head and base. */
+	readonly id: number | bigint;
+	readonly name: string;
+	readonly owner: { readonly login: string };
+}
+
 interface RawPull {
 	readonly number: number;
 	readonly node_id: string;
 	readonly html_url: string;
 	readonly title: string;
 	readonly state: string;
-	readonly head: { readonly ref: string; readonly sha: string };
-	readonly base: { readonly ref: string; readonly sha: string };
+	readonly head: {
+		readonly ref: string;
+		readonly sha: string;
+		/** `null` once the head repository (a fork) is deleted, whatever the generated types say. */
+		readonly repo?: RawRepo | null | undefined;
+	};
+	readonly base: { readonly ref: string; readonly sha: string; readonly repo: RawRepo };
+	/** `null` for a deleted account. */
+	readonly user?: { readonly login: string } | null | undefined;
+	/** Only on the single-pull-request shape; the list shape has no count. */
+	readonly commits?: number | undefined;
 	readonly draft?: boolean | undefined;
 	readonly merged?: boolean | undefined;
 	readonly merged_at?: string | null | undefined;
@@ -543,6 +622,7 @@ const project = (raw: RawPull): Effect.Effect<PullRequestInfo, GitHubError> =>
 	Effect.try({
 		try: () => {
 			const merged = raw.merged ?? raw.merged_at != null;
+			const headRepo = raw.head.repo;
 			return PullRequestInfo.make({
 				number: raw.number,
 				nodeId: raw.node_id,
@@ -565,6 +645,20 @@ const project = (raw: RawPull): Effect.Effect<PullRequestInfo, GitHubError> =>
 				// Only for a merged pull request: on an open one an older api-version
 				// reports the speculative test-merge commit, which is not a merge.
 				...(raw.merge_commit_sha != null && merged ? { mergeCommitSha: raw.merge_commit_sha } : {}),
+				headRepo:
+					headRepo == null
+						? Option.none()
+						: Option.some(
+								PullRequestHeadRepo.make({
+									owner: headRepo.owner.login,
+									name: headRepo.name,
+									// By id, not by name: a rename or a transfer changes the name
+									// GitHub reports and never the id.
+									fork: headRepo.id !== raw.base.repo.id,
+								}),
+							),
+				author: raw.user == null ? Option.none() : Option.some(raw.user.login),
+				...(raw.commits !== undefined ? { commits: raw.commits } : {}),
 			});
 		},
 		catch: (error) => GitHubError.decode("PullRequest", "GitHub returned an unexpected pull request", error),

@@ -296,6 +296,16 @@ throws. `__test__/PosixPath.test.ts` holds it to `node:path/posix`, with
 `relative` checked against 125 colliding working directories. Never "fix" a
 throw by assuming a name.
 
+Every member takes POSIX paths only. `fromPlatform(path, sep)` is the way in
+for a platform path: unchanged under `"/"`, every backslash to `/` under
+`"\\"`, throwing for a drive-relative `C:foo` and for any other `sep`. `sep`
+is required: guessing it from the path's shape would corrupt a POSIX name
+holding a backslash. `relative` throws for a Windows absolute spelling (drive,
+colon and either separator, or two leading backslashes), converted `C:/proj`
+included, so two platform paths go through `Path.relative` first and the
+answer is converted. **Never add that guard to the total members**: consumers
+call them on untrusted link text, where a throw is a defect on input.
+
 ## Invariants
 
 - `ascend` is **lexical, not physical**: `Path.dirname` does not resolve

@@ -33,7 +33,9 @@ subprocess with a hard timeout); a stray `process.exitCode` failing the vitest
 **both sides** of a comparison; an `Effect.timeout` guard inert under
 `it.effect` until `TestClock.adjust` passes it, and losing to vitest's default
 under a real clock at 5 s or more; a forked fiber's failure never observed
-unless joined; a spawner double that cannot see the processes git starts itself;
+unless joined; `McpServer` replacing a resource by URI, so `resources/list`
+cannot prove a single registration; a state read made while building the
+argument to `Semaphore.withPermits`, before the permit is taken; a spawner double that cannot see the processes git starts itself;
 a hand-built stream handed to Node's `Console` that writes nothing.
 
 **Test the sync facade over the same fixture as the Effect form.** A `*Sync`
@@ -745,6 +747,51 @@ runs.
 `Effect.sleep` used to stage an interleaving hangs to the vitest timeout rather
 than interleaving. Three-way variants scale the same way — one latch per
 ordering constraint, each named for the constraint it enforces.
+
+## A server that replaces by URI cannot prove a single registration
+
+`McpServer`'s `addResource` replaces a registered resource that has the same
+URI (`ai/McpServer.ts:1278-1282`, and the same in the registry at
+`ai/internal/mcpCore.ts:641-645`). Two resources registered under one URI list
+as one entry, the later registration. A test of the form "two calls finish
+together and the resource is registered once" that asserts on `resources/list`
+therefore passes with the lock removed: the server deduplicates for the code
+under test. Count the registrations instead, through a double of the server
+that yields before it records each call, so a second caller can reach the
+check in the window. `addResource` sends a
+`notifications/resources/list_changed` on every call, a replacement included
+(`ai/McpServer.ts:1296`), so a count of those is the wire-level form of the
+same check.
+
+## The argument to `withPermits` is built before the permit is taken
+
+`semaphore.withPermits(n)(effect)` takes an effect that already exists.
+Effects are lazy, so nothing in that effect runs before the permit; the hazard
+is the plain JavaScript that **builds** the argument. A state read made there
+happens before any permit is taken, and the lock protects nothing:
+
+```ts
+import { Effect, Semaphore } from "effect"
+
+declare const semaphore: Semaphore.Semaphore
+declare const registered: Array<string>
+declare const record: (uri: string) => Effect.Effect<void>
+
+// WRONG: `registered.includes(uri)` runs when `register` is called.
+const registerWrong = (uri: string) =>
+  semaphore.withPermits(1)(registered.includes(uri) ? Effect.void : record(uri))
+
+// RIGHT: the read happens inside the effect, under the permit.
+const register = (uri: string) =>
+  semaphore.withPermits(1)(
+    Effect.suspend(() => (registered.includes(uri) ? Effect.void : record(uri))),
+  )
+```
+
+With a `record` that yields before it writes, two concurrent calls for one URI
+record twice through the first form and once through the second. Wrap the read
+in `Effect.suspend`, or make it a step inside the effect (`Effect.gen`,
+`Effect.sync`).
 
 ## A spy restored in `try`/`finally` inside `Effect.gen` LEAKS
 

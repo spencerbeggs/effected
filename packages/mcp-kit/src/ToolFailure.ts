@@ -1,4 +1,4 @@
-import { Remediation } from "@effected/kit";
+import { Remediation, UntrustedText } from "@effected/kit";
 import { Schema } from "effect";
 
 const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
@@ -39,6 +39,13 @@ const endSentence = (part: string): string => {
  * `message` with {@link ToolFailure.message}, and pass every caller-supplied
  * value through {@link ToolFailure.truncate} before echoing it. For a plain
  * refusal with no fields of its own, `ToolRefusal` is this shape ready-made.
+ *
+ * Text a third party wrote (a value from another repository's config file,
+ * front matter, a description) goes through {@link ToolFailure.line} instead,
+ * and a path or an id from such a source through `UntrustedText.verbatim`
+ * from `@effected/kit`. Nothing here is applied for you: {@link ToolFailure.message}
+ * and `ToolRefusal.refuse` send the reason as its author built it, because
+ * only the author knows which part of it is quoted.
  *
  * Only a declared failure keeps its message: core scrubs an undeclared
  * failure or a defect to "Tool execution failed due to an internal server
@@ -108,10 +115,50 @@ export class ToolFailure {
 	 * `value` cut to `limit` code units with a trailing ellipsis, backing off one
 	 * unit rather than splitting a surrogate pair. A hostile multi-megabyte
 	 * argument is otherwise echoed into the agent's context whole.
+	 *
+	 * @remarks
+	 * It caps length and removes nothing: line breaks, bidi controls and TAG
+	 * characters in `value` reach the agent. That is right for a value the
+	 * calling agent typed, which it has already seen. For text a third party
+	 * wrote, use {@link ToolFailure.line}.
 	 */
 	static readonly truncate = (value: string, limit: number = ToolFailure.ECHO_LIMIT): string => {
 		if (value.length <= limit) return value;
 		const end = limit > 0 && isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit;
 		return `${value.slice(0, end)}…`;
 	};
+
+	/**
+	 * Text a third party wrote, as one plain line for a message or an
+	 * agent-facing field: `UntrustedText.line` from `@effected/kit`, capped at
+	 * `limit` code units.
+	 *
+	 * @remarks
+	 * Invisible, bidi and TAG characters are removed, control characters and
+	 * line breaks become a space, white space is collapsed and trimmed, and a
+	 * longer result is cut and ends with an ellipsis. `JSON.stringify` escapes
+	 * neither a bidi control nor a TAG character, so text quoted from another
+	 * repository's files otherwise carries them to the agent intact, in a
+	 * refusal's message and in `structuredContent` alike. `UntrustedText.line`
+	 * documents what happens to each class of character.
+	 *
+	 * Unlike {@link ToolFailure.truncate}, the limit counts the ellipsis: the
+	 * result is never longer than `limit`.
+	 *
+	 * Opt-in, call by call. It is for prose. A path or an id the agent passes
+	 * back must still match the real one, so clean it with
+	 * `UntrustedText.verbatim`, which collapses and trims nothing, and cap it
+	 * with {@link ToolFailure.truncate}.
+	 *
+	 * @example
+	 * ```ts
+	 * import { UntrustedText } from "@effected/kit";
+	 * import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
+	 *
+	 * const file = ToolFailure.truncate(UntrustedText.verbatim(finding.file), ToolFailure.ENGINE_ECHO_LIMIT)
+	 * ToolRefusal.refuse(`${file}: ${ToolFailure.line(finding.message)}`, { hint: "Fix the file." })
+	 * ```
+	 */
+	static readonly line = (value: string, limit: number = ToolFailure.ECHO_LIMIT): string =>
+		UntrustedText.line(value, { limit });
 }

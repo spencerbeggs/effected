@@ -143,7 +143,12 @@ describe("Git.wouldOverwrite (real git)", () => {
 				}).pipe(Effect.orDie),
 			);
 			yield* write(checkout, { "build/out.txt": "mine\n", "build/other.txt": "kept\n" });
+			// The ignored directory is the user's own, so it is named too; the narrower answer names the file alone.
 			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "build", reason: "ignored-parent", found: "directory" }),
+				entry({ path: "build/out.txt", reason: "ignored", found: "file" }),
+			]);
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target, { untrackedParents: false }), [
 				entry({ path: "build/out.txt", reason: "ignored", found: "file" }),
 			]);
 		}).pipe(Effect.provide(FixtureLayer)),
@@ -275,6 +280,99 @@ describe("Git.wouldOverwrite (real git)", () => {
 			]);
 			const unknown = yield* Effect.flip(git.wouldOverwrite(checkout, "no-such-ref"));
 			assert.instanceOf(unknown, UnknownRefError);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a local edit to a file the target removes is modified, and checkout -f really loses it", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const { checkout, target } = yield* staged((checkout) => removeAll(checkout, "lib/a.txt").pipe(Effect.orDie));
+			yield* write(checkout, { "lib/a.txt": "my edit\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "lib/a.txt", reason: "modified" }),
+			]);
+			yield* GitFixture.git(checkout, ["checkout", "-q", "-f", target]);
+			assert.isFalse(yield* fs.exists(path.join(checkout, "lib/a.txt")));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a removal through a parent replaced by a link names the link, which is never followed", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const { checkout, target } = yield* staged((checkout) => removeAll(checkout, "lib/a.txt").pipe(Effect.orDie));
+			// The tracked directory is now a link to a directory of the user's own, holding a file of the same name.
+			yield* removeAll(checkout, "lib");
+			yield* write(checkout, { "elsewhere/a.txt": "mine\n", "elsewhere/b.txt": "b\n" });
+			yield* fs.symlink(path.join(checkout, "elsewhere"), path.join(checkout, "lib"));
+			const lost = yield* git.wouldOverwrite(checkout, target);
+			assert.deepInclude(lost, entry({ path: "lib", reason: "kind-change", found: "symlink" }));
+			// Nothing behind the link is looked at or named.
+			assert.isUndefined(lost.find((item) => item.path.startsWith("elsewhere")));
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("an untracked directory under a path the target adds is untracked-parent, unless opted out", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout, target } = yield* staged((checkout) =>
+				write(checkout, { "notes/deep/theirs.txt": "theirs\n" }).pipe(Effect.orDie),
+			);
+			// A directory of the user's own that `HEAD` does not track, holding another file: the move writes into it.
+			yield* write(checkout, { "notes/mine.txt": "mine\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "notes", reason: "untracked-parent", found: "directory" }),
+			]);
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target, { untrackedParents: false }), []);
+			// A directory `HEAD` tracks is no such parent: the target adds a file beside tracked ones.
+			const beside = yield* staged((checkout) => write(checkout, { "lib/new.txt": "theirs\n" }).pipe(Effect.orDie));
+			assert.deepStrictEqual(yield* git.wouldOverwrite(beside.checkout, beside.target), []);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("an ignored directory under a path the target adds is ignored-parent", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const { checkout, target } = yield* staged((checkout) =>
+				Effect.gen(function* () {
+					yield* write(checkout, { "build/out/theirs.txt": "theirs\n" });
+					yield* GitFixture.git(checkout, ["add", "-f", "build/out/theirs.txt"]);
+				}).pipe(Effect.orDie),
+			);
+			yield* write(checkout, { "build/mine.o": "mine\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "build", reason: "ignored-parent", found: "directory" }),
+			]);
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target, { untrackedParents: false }), []);
+		}).pipe(Effect.provide(FixtureLayer)),
+	);
+
+	it.effect("a submodule whose work tree holds changes is submodule-modified, unless opted out", () =>
+		Effect.gen(function* () {
+			const git = yield* Git;
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const dir = yield* fs.makeTempDirectoryScoped({ prefix: "git-overwrite-sub-" });
+			const inner = yield* GitFixture.makeRemote(dir, { "in.txt": "in\n" }, { name: "inner" });
+			const outer = yield* GitFixture.makeRemote(dir, SEED, { name: "outer" });
+			const checkout = path.join(dir, "checkout");
+			yield* GitFixture.git(dir, ["clone", "-q", outer.path, checkout]);
+			yield* GitFixture.git(checkout, ["submodule", "add", "-q", inner.url, "sub"]);
+			yield* GitFixture.git(checkout, ["commit", "-qm", "submodule"]);
+			yield* write(checkout, { "f.txt": "theirs\n" });
+			yield* GitFixture.git(checkout, ["commit", "-qam", "target"]);
+			const target = yield* git.revParse(checkout, "HEAD");
+			yield* GitFixture.git(checkout, ["reset", "-q", "--hard", "HEAD~1"]);
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), []);
+			// A change inside the submodule's own work tree, its checked-out commit unmoved.
+			yield* write(checkout, { "sub/in.txt": "edited inside\n" });
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target), [
+				entry({ path: "sub", reason: "submodule-modified" }),
+			]);
+			assert.deepStrictEqual(yield* git.wouldOverwrite(checkout, target, { submodules: false }), []);
 		}).pipe(Effect.provide(FixtureLayer)),
 	);
 });

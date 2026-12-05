@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { UntrustedText } from "@effected/kit";
 import { Schema } from "effect";
 import { ToolFailure } from "../src/index.js";
 
@@ -101,5 +102,51 @@ describe("ToolFailure.fields", () => {
 		assert.instanceOf(error, Error);
 		assert.strictEqual(error.message, 'No thing "x". Check the id. Try list_things.');
 		assert.deepStrictEqual(error.remediation, remediation);
+	});
+});
+
+describe("ToolFailure.line", () => {
+	const c = (...codePoints: ReadonlyArray<number>): string => String.fromCodePoint(...codePoints);
+	const BIDI_OR_TAG = (text: string): boolean =>
+		[...text].some((char) => {
+			const cp = char.codePointAt(0) as number;
+			return (
+				cp === 0x061c ||
+				cp === 0x200e ||
+				cp === 0x200f ||
+				(cp >= 0x202a && cp <= 0x202e) ||
+				(cp >= 0x2066 && cp <= 0x2069) ||
+				(cp >= 0xe0000 && cp <= 0xe007f)
+			);
+		});
+	// A description from another repository's config: a line break, a bidi override and ASCII spelled in TAGs.
+	const hostile = `first line\n  second${c(0x202e)} line${c(0xe0049, 0xe0067, 0xe006e, 0xe006f, 0xe0072, 0xe0065)}`;
+
+	it("is UntrustedText.line: one clean line, with no bidi control or TAG character", () => {
+		assert.strictEqual(ToolFailure.line(hostile), "first line second line");
+		assert.strictEqual(ToolFailure.line(hostile), UntrustedText.line(hostile, { limit: ToolFailure.ECHO_LIMIT }));
+	});
+
+	it("caps at ECHO_LIMIT by default, the ellipsis counted, unlike truncate", () => {
+		const long = "x".repeat(1000);
+		assert.strictEqual(ToolFailure.line(long).length, ToolFailure.ECHO_LIMIT);
+		assert.strictEqual(ToolFailure.truncate(long).length, ToolFailure.ECHO_LIMIT + 1);
+		assert.strictEqual(ToolFailure.line(long, ToolFailure.ENGINE_ECHO_LIMIT).length, 1000);
+		assert.strictEqual(ToolFailure.line(long, 10), `${"x".repeat(9)}${c(0x2026)}`);
+	});
+
+	it("is opt-in: truncate and message leave the same text as it was given (control)", () => {
+		assert.strictEqual(ToolFailure.truncate(hostile), hostile);
+		const raw = ToolFailure.message(`Bad description: ${hostile}`, { hint: "Fix it." });
+		assert.isTrue(BIDI_OR_TAG(JSON.stringify(raw)), "JSON.stringify does not escape them");
+		assert.include(raw, "\n");
+	});
+
+	it("gives a refusal message and a structured field that carry neither, through JSON", () => {
+		const message = ToolFailure.message(`Bad description: ${ToolFailure.line(hostile)}`, { hint: "Fix it." });
+		assert.strictEqual(message, "Bad description: first line second line. Fix it.");
+		const wire = JSON.stringify({ ok: false, error: { _tag: "Bad", message, description: ToolFailure.line(hostile) } });
+		assert.isFalse(BIDI_OR_TAG(wire));
+		assert.notInclude(wire, "\\n");
 	});
 });

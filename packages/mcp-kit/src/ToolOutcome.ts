@@ -12,6 +12,11 @@ import { ToolOutputSchema } from "./ToolOutputSchema.js";
  * `message` is the plain sentence. The hint stays in `remediation`, where it
  * reaches the agent as data; unlike a refusal's message, nothing is folded in.
  *
+ * Every field reaches the agent as written, in `structuredContent`. A field
+ * that quotes text a third party wrote goes through `ToolFailure.line` first,
+ * and a path or an id from such a source through `UntrustedText.verbatim`
+ * from `@effected/kit`.
+ *
  * @public
  */
 export interface ToolOutcomeErrorInput {
@@ -46,7 +51,8 @@ export type ToolOutcomeFailures<Cases> = {
 
 /**
  * {@link ToolOutcome.envelope}'s options: annotations for the `ok: false`
- * member, so a served `outputSchema` can name and describe it.
+ * member, so a served `outputSchema` can name and describe it, and the
+ * declaration that the success member deliberately has no `ok`.
  *
  * @public
  */
@@ -61,7 +67,38 @@ export interface ToolOutcomeEnvelopeOptions {
 	 * that `ok: false` carries an expected error to branch on).
 	 */
 	readonly description?: string;
+	/**
+	 * `true` declares that the success member deliberately carries no
+	 * `ok: true`, and lifts the type error {@link ToolOutcome.envelope} raises
+	 * for one. Use it only for a result whose shape is fixed elsewhere (a report
+	 * another program also prints): a client then recognises a failure by
+	 * `ok === false` and can never test `!result.ok`. Name the same tool in
+	 * `McpToolAudit`'s `successWithoutOk`, which reports it otherwise.
+	 */
+	readonly successWithoutOk?: boolean;
 }
+
+/**
+ * The check {@link ToolOutcome.envelope} applies to its `success` argument:
+ * `unknown` when the member's encoded shape carries `ok: true` or the options
+ * set `successWithoutOk: true`, and otherwise a string literal no schema is
+ * assignable to, which the compiler prints as the error.
+ *
+ * @remarks
+ * It reads the encoded side, since that is what a client receives. A union
+ * passes only when every member carries `ok: true`. A schema whose encoded
+ * type is `any` passes unseen; `McpToolAudit` reports that one from the served
+ * `outputSchema`.
+ *
+ * @public
+ */
+export type ToolOutcomeSuccessCheck<S extends Schema.Top, O extends ToolOutcomeEnvelopeOptions> = O extends {
+	readonly successWithoutOk: true;
+}
+	? unknown
+	: [S["Encoded"]] extends [{ readonly ok: true }]
+		? unknown
+		: "ToolOutcome.envelope: the success member has no `ok: true`. Spread `...ToolOutcome.ok` into it (into every member of a union), or pass `{ successWithoutOk: true }` if it deliberately has none.";
 
 /**
  * The `ok: false` structured-outcome envelope: an expected error an agent
@@ -81,9 +118,12 @@ export interface ToolOutcomeEnvelopeOptions {
  * Both carry {@link ToolFailure.fields} (`message`, `remediation`), so an error
  * can move between channels without reshaping.
  *
- * Success members are not reshaped. Spread {@link ToolOutcome.ok} into each
- * success struct so a client can discriminate on `ok`; a member that
- * discriminates another way (`found: true | false`) stays legal.
+ * Success members are not reshaped, so each must carry `ok: true` itself:
+ * spread {@link ToolOutcome.ok} into each success struct. {@link ToolOutcome.envelope}
+ * rejects a success member without it, because core's encoder drops a
+ * handler's undeclared `ok: true` and a client's `if (!result.ok)` then reads
+ * every success as a failure. A result whose shape is fixed elsewhere opts out
+ * with `successWithoutOk: true`.
  *
  * @example
  * ```ts
@@ -136,14 +176,23 @@ export class ToolOutcome {
 	 * so core serves its `outputSchema` on every protocol revision.
 	 *
 	 * @remarks
+	 * `success` must carry `ok: true` on its encoded side, or the call is a type
+	 * error whose message says so: spread {@link ToolOutcome.ok} into it. Nothing
+	 * is injected, so the served schema is exactly the one written. Pass
+	 * `successWithoutOk: true` for a result that deliberately has no `ok`.
+	 *
 	 * The failure member, its `ok` and its `error` carry default descriptions.
 	 * `options` names the member (`identifier`, served once under `$defs`) or
 	 * replaces its description.
 	 */
-	static readonly envelope = <S extends Schema.Top, const Errors extends ReadonlyArray<Schema.Top>>(
-		success: S,
+	static readonly envelope = <
+		S extends Schema.Top,
+		const Errors extends ReadonlyArray<Schema.Top>,
+		const O extends ToolOutcomeEnvelopeOptions = ToolOutcomeEnvelopeOptions,
+	>(
+		success: S & ToolOutcomeSuccessCheck<S, O>,
 		errors: Errors,
-		options?: ToolOutcomeEnvelopeOptions,
+		options?: O,
 	): Schema.Union<
 		readonly [S, Schema.Struct<{ readonly ok: Schema.Literal<false>; readonly error: Schema.Union<Errors> }>]
 	> =>

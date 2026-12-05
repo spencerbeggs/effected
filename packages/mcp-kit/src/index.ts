@@ -28,6 +28,7 @@ export {
 	type ToolOutcomeErrorInput,
 	type ToolOutcomeFailure,
 	type ToolOutcomeFailures,
+	type ToolOutcomeSuccessCheck,
 } from "./ToolOutcome.js";
 export { ToolOutputSchema } from "./ToolOutputSchema.js";
 export { ToolRefusal } from "./ToolRefusal.js";

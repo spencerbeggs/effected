@@ -18,3 +18,4 @@ export { LaunchContext, type ProjectDirInput, type ResolveInput } from "./Launch
 export { PathContainment } from "./PathContainment.js";
 export { type ProcessCwdHost, ProcessScope, ProcessScopeError } from "./ProcessScope.js";
 export { Remediation } from "./Remediation.js";
+export { UntrustedText, type UntrustedTextLineOptions } from "./UntrustedText.js";

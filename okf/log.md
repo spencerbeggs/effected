@@ -6,6 +6,13 @@
 * Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
 * Updated scratchpad
 * Updated workspace
+* Updated @effected/commands
+* Updated @effected/files
+* Updated @effected/github resource services
+* Updated @effected/kit
+* Updated @effected/mcp-kit
+* Updated git
+* Updated walker
 
 ## 2026-12-04
 

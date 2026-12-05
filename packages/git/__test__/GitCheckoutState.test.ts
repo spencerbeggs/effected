@@ -749,6 +749,7 @@ describe("untrusted-repository mode", () => {
 		"gc.auto=0",
 		"core.editor=:",
 		"sequence.editor=:",
+		"core.commitGraph=false",
 	];
 
 	it.effect("off by default: the member's argv is spawned as built, with no discovery read", () =>
@@ -873,7 +874,14 @@ describe("untrusted-repository mode", () => {
 			assert.instanceOf(error, GitCommandError);
 			assert.strictEqual(error._tag === "GitCommandError" ? error.kind : undefined, "refused");
 			assert.strictEqual(error._tag === "GitCommandError" ? error.reason : undefined, "work-tree-moved");
-			assert.include(error.detail ?? "", "/elsewhere");
+			if (!(error instanceof GitCommandError)) return;
+			// The work tree git found is a field; no text of the refusal carries it or the working directory.
+			assert.strictEqual(error.workTree, "/elsewhere");
+			for (const text of [error.message, error.detail ?? "", error.display]) {
+				assert.notInclude(text, "/elsewhere");
+				assert.notInclude(text, cwd);
+			}
+			assert.include(error.display, "untrusted mode");
 			assert.isUndefined(seen.find((args) => args.includes("add")));
 		}),
 	);

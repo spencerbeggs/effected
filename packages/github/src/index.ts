@@ -194,6 +194,7 @@ export {
 	MergeQueueEntryState,
 	MergeStateStatus,
 	PullRequest,
+	PullRequestHeadRepo,
 	PullRequestInfo,
 	PullRequestMergeState,
 	type PullRequestShape,

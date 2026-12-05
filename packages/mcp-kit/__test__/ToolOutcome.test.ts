@@ -170,6 +170,116 @@ describe("ToolOutcome on the wire", () => {
 	}
 });
 
+// The issue's shape: a success struct that never spread `ToolOutcome.ok`.
+const Bare = Schema.Struct({ name: Schema.String });
+
+describe("ToolOutcome.envelope requires ok: true on the success member", () => {
+	it("a success member without ok, with a boolean ok, or with one ok-less union member is a type error", () => {
+		// @ts-expect-error -- the success struct does not spread ToolOutcome.ok
+		const _bare = ToolOutcome.envelope(Bare, [NotFoundSchema], { identifier: "Named" });
+		// @ts-expect-error -- `ok: boolean` collides with the failure member's `ok: false`
+		const _boolean = ToolOutcome.envelope(Schema.Struct({ ok: Schema.Boolean }), [NotFoundSchema]);
+		// @ts-expect-error -- every member of a union success must carry ok: true
+		const _mixed = ToolOutcome.envelope(Schema.Union([Found, Bare]), [NotFoundSchema]);
+		// @ts-expect-error -- only a literal `successWithoutOk: true` lifts the requirement
+		const _notOptedOut = ToolOutcome.envelope(Bare, [NotFoundSchema], { successWithoutOk: false });
+		for (const schema of [_bare, _boolean, _mixed, _notOptedOut]) assert.isDefined(schema);
+	});
+
+	it("a struct, a class and an all-ok union are accepted, and the envelope's type is unchanged", () => {
+		class FoundClass extends Schema.Class<FoundClass>("FoundClass")({ ...ToolOutcome.ok, name: Schema.String }) {}
+		const _class = ToolOutcome.envelope(FoundClass, [NotFoundSchema]);
+		const _union = ToolOutcome.envelope(Schema.Union([Found, Schema.Struct({ ...ToolOutcome.ok })]), [NotFoundSchema]);
+		const _typed: { readonly ok: true; readonly name: string } | { readonly ok: false } = {} as typeof Result.Type;
+		for (const value of [_class, _union, _typed]) assert.isDefined(value);
+	});
+
+	it("successWithoutOk: true lifts the requirement and changes neither the schema nor its type", () => {
+		const optedOut = ToolOutcome.envelope(Bare, [NotFoundSchema], { successWithoutOk: true });
+		const _typed: { readonly name: string } | { readonly ok: false } = {} as typeof optedOut.Type;
+		assert.isDefined(_typed);
+		assert.deepStrictEqual(Schema.decodeUnknownSync(optedOut)({ name: "a" }), { name: "a" });
+	});
+});
+
+// What the type cannot see through: an `any`-typed schema compiles, so the audit is the net.
+// biome-ignore lint/suspicious/noExplicitAny: the any-typed schema is the case under test
+const Unseen: Schema.Codec<any, any> = Bare;
+const OkTools = Toolkit.make(
+	Tool.make("carries_ok", {
+		description: "A success member that spreads ToolOutcome.ok.",
+		parameters: Schema.Struct({ id: Schema.Number }),
+		success: ToolOutcome.envelope(Found, [NotFoundSchema]),
+	}),
+	Tool.make("unseen", {
+		description: "A success member without ok, typed any so the compiler cannot reject it.",
+		parameters: Schema.Struct({ id: Schema.Number }),
+		success: ToolOutcome.envelope(Unseen, [NotFoundSchema]),
+	}),
+	Tool.make("opted_out", {
+		description: "A success member that deliberately has no ok.",
+		parameters: Schema.Struct({ id: Schema.Number }),
+		success: ToolOutcome.envelope(Bare, [NotFoundSchema], { successWithoutOk: true }),
+	}),
+);
+const miss = (id: number) =>
+	ToolOutcome.failure("GoalNotFound", { id, message: `No goal ${id}.`, remediation: { hint: "List goals first." } });
+const okServer = McpToolkit.layer(OkTools).pipe(
+	Layer.provide(
+		OkTools.toLayer({
+			carries_ok: ({ id }) => Effect.succeed(id === 1 ? { ok: true as const, name: "first" } : miss(id)),
+			// Both handlers return `ok: true`; neither schema declares it.
+			unseen: ({ id }) => Effect.succeed(id === 1 ? { ok: true as const, name: "first" } : miss(id)),
+			opted_out: ({ id }) => Effect.succeed(id === 1 ? { ok: true as const, name: "first" } : miss(id)),
+		}),
+	),
+	Layer.provideMerge(McpStdio.layer({ name: "ok", version: "0.0.0" })),
+);
+
+describe("ToolOutcome ok on the wire", () => {
+	for (const protocol of [McpProtocol.v2025_11_25, McpProtocol.v2025_06_18, McpProtocol.v2026_07_28]) {
+		it.effect(
+			`${protocol.protocolVersion}: the encoded success carries ok: true only when its schema declares it, and the audit reports the one that does not`,
+			() =>
+				Effect.gen(function* () {
+					const harness = yield* McpHarness.make(okServer, { protocol });
+					yield* harness.initialize;
+					const structured = (name: string, id: number) =>
+						Effect.map(
+							harness.callTool(name, { id }),
+							(reply) => (reply.result as ToolResult).structuredContent as { readonly ok?: unknown },
+						);
+
+					const hit = yield* structured("carries_ok", 1);
+					assert.strictEqual(hit.ok, true, "the served success carries the discriminator");
+					assert.deepStrictEqual<unknown>(hit, { ok: true, name: "first" });
+					assert.strictEqual((yield* structured("carries_ok", 7)).ok, false);
+
+					// The defect the type error and the audit exist for: the handler's `ok: true` never reaches the client.
+					assert.deepStrictEqual<unknown>(yield* structured("unseen", 1), { name: "first" });
+					assert.deepStrictEqual<unknown>(yield* structured("opted_out", 1), { name: "first" });
+					assert.strictEqual((yield* structured("opted_out", 7)).ok, false, "a failure is still ok: false");
+
+					const tools = yield* harness.listTools;
+					const finding =
+						"outputSchema is an ok: false envelope whose success member at anyOf[0] declares no required ok: true, so a client testing !result.ok reads that success as a failure; spread ToolOutcome.ok into the success struct, or name the tool in the policy's successWithoutOk if it was built with that option";
+					assert.deepStrictEqual(McpToolAudit.check(tools, { input: "closed", requireOutputSchema: true }), [
+						`unseen: ${finding}`,
+						`opted_out: ${finding}`,
+					]);
+					assert.deepStrictEqual(
+						McpToolAudit.check(tools, {
+							input: "closed",
+							requireOutputSchema: true,
+							successWithoutOk: ["opted_out"],
+						}),
+						[`unseen: ${finding}`],
+					);
+				}),
+		);
+	}
+});
+
 describe("ToolOutcome.isFailure", () => {
 	it("is true only for an object whose ok is exactly false", () => {
 		assert.isTrue(ToolOutcome.isFailure(ToolOutcome.failure("Busy", { message: "m", remediation })));
