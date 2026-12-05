@@ -216,6 +216,18 @@ describe("untrusted mode's program-key inventory", () => {
 		}),
 	);
 
+	it.effect("first layer: a credential holding whitespace in a refused key's subsection is masked too", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				underMode([...ORDINARY, { scope: "local", key: "url.https://u:to ken@h/.insteadof", value: "https://h/" }]),
+			);
+			assert.instanceOf(error, GitCommandError);
+			if (!(error instanceof GitCommandError)) return;
+			assert.deepStrictEqual(error.keys, ["url.https://<redacted>@h/.insteadof"]);
+			assert.notInclude(error.message, "ken");
+		}),
+	);
+
 	it.effect(
 		"first layer: the keys admitted for ordinary checkouts pass, and each value-ruled one refuses a hostile value",
 		() =>

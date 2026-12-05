@@ -2602,7 +2602,9 @@ const discoverOverrides = (
 			mode === "pin"
 				? [...new Set([...pinRefusedRepositoryKeys(listedConfig, included), ...followed.success.unfollowable])].sort()
 				: refusedRepositoryKeys(config);
-		const refused = [...new Set(keys.map(GitRemote.redactText))];
+		// A subsection is free text, so a credential in it may hold whitespace, which the token-wise mask reads as two
+		// words and leaves alone. The backstop masks up to the last `@` first.
+		const refused = [...new Set(keys.map((key) => GitRemote.redactText(maskUserinfoAnywhere(key))))];
 		if (refused.length > 0) {
 			return Result.fail(
 				GitCommandError.make({
