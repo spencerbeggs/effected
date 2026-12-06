@@ -1,9 +1,0 @@
----
-"@effected/config-file": minor
----
-
-## Breaking Changes
-
-- Requires `@effected/yaml` 0.34.0 (`peerDependencies`: `^0.34.0`), a breaking release from 0.33.0. A consumer still on 0.33.0 cannot install this version beside it, so this release leaves its own version line too.
-
-To upgrade, move `@effected/yaml` to 0.34.0 in the same install as this release.

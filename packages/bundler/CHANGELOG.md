@@ -1,5 +1,40 @@
 # @effected/bundler
 
+## 0.11.0
+
+### Breaking Changes
+
+#### `BuildJournal.pathAt` is removed
+
+- The public static `BuildJournal.pathAt` is gone.
+
+- **Migration:** join the workspace root with `.cache/effected/build.jsonl` yourself, or use `BuildJournal.layerAt(root)` or the new `BuildJournal.layerReadAt(root)` instead of asking for the path.
+
+### Features
+
+#### `BuildJournal.layerReadAt`
+
+- `BuildJournal.layerReadAt(root)` is the layer of a reader that must write nothing: it creates neither the journal file nor its directory. With no journal there, `previous` answers none, and `record` and `recordAction` fail `JournalNotFound`. [#1591][#1591]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.15.0 | 0.16.0 |
+| @effected/config-file | dependency | updated | 0.38.0 | 0.39.0 |
+| @effected/env | dependency | updated | 0.15.0 | 0.15.0 |
+| @effected/files | dependency | updated | 0.11.0 | 0.12.0 |
+| @effected/npm | dependency | updated | 0.37.1 | 0.37.2 |
+| @effected/package-json | dependency | updated | 0.35.1 | 0.35.2 |
+| @effected/workspaces | dependency | updated | 0.51.1 | 0.51.2 |
+| @effected/yaml | dependency | updated | 0.33.0 | 0.34.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1591]: https://github.com/spencerbeggs/effected/pull/1591
+
 ## 0.10.1
 
 ### Dependencies

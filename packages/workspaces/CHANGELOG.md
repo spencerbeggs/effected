@@ -1,5 +1,18 @@
 # @effected/workspaces
 
+## 0.51.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/git | dependency | updated | 0.42.0 | 0.43.0 |
+| @effected/npm | dependency | updated | 0.37.1 | 0.37.2 |
+| @effected/package-json | dependency | updated | 0.35.1 | 0.35.2 |
+| @effected/pnpm | dependency | updated | 0.4.1 | 0.4.2 |
+| @effected/yaml | dependency | updated | 0.33.0 | 0.34.0 |
+
 ## 0.51.1
 
 ### Dependencies

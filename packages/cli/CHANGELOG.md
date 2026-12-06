@@ -1,5 +1,28 @@
 # @effected/cli
 
+## 0.38.0
+
+### Features
+
+- `makeRootCommand` now has its real published type, `Command.Command<"effected", AudienceFlagInput, AudienceFlagInput, CommandError, CommandServices>`, where it was `any`
+- The entry exports the error and service types a front end needs: `CommandError`, `CommandServices`, `ActionCommandError`, `PackageCommandError`, `SchemaCommandError`, `SchemaExecuteError` and `SchemaValidateError`, with the `ConflictingLevelError` and `WatchUnderCiError` classes
+- Ten commands carry the kit's command annotations, so they describe themselves to a front end [#1591][#1591]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.38.0 | 0.39.0 |
+| @effected/engine | dependency | updated | 0.24.1 | 0.25.0 |
+| @effected/env | dependency | updated | 0.15.0 | 0.15.0 |
+| @effected/kit | dependency | updated | 0.19.0 | 0.20.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1591]: https://github.com/spencerbeggs/effected/pull/1591
+
 ## 0.37.1
 
 ### Dependencies

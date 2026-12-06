@@ -1,5 +1,29 @@
 # @effected/mcp
 
+## 0.21.0
+
+### Features
+
+#### `McpResourceSet`
+
+- A new `McpResourceSet` keeps a server's MCP resources in step with a desired list. Each `reconcile` adds, changes and removes resources by URI and announces a change to clients only when something changed. `McpResourceEntry` describes one resource (its URI, listing metadata and the effect that produces a read), and `McpResourceSetChange` reports what a reconcile did.
+
+#### `McpHarness` observes what a server sent
+
+- `McpHarness` gains `receivedSoFar`, `receivedCount` and `settle`, so a test can read the messages the server has sent without waiting on a fixed delay. [#1591][#1591]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/kit | dependency | updated | 0.19.0 | 0.20.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1591]: https://github.com/spencerbeggs/effected/pull/1591
+
 ## 0.20.0
 
 ### Breaking Changes
