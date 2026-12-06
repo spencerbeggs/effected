@@ -3,6 +3,8 @@
 ## 2026-12-06
 
 * Updated @effected/mcp-kit
+* Updated @effected/kit
+* Updated Observability standards
 
 ## 2026-12-05
 

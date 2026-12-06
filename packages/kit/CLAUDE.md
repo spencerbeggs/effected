@@ -3,7 +3,9 @@
 Platform-free primitives shared by every front end of an Effect v4 tool:
 distribution identity, remediation, launch context, a one-permit lane for
 process-global work with its scoped restores, transport-neutral process
-crash guards (`./guard`), and process-wide stdout diversion (`./node`).
+crash guards (`./guard`) with a shared telemetry build for their flush, the
+trace level from an environment variable, and process-wide stdout diversion
+(`./node`).
 
 **Design doc:** `@./okf/modules/kit.md` — Load when: changing the public
 surface, adding a new cross-front-end primitive, or deciding whether a
@@ -135,6 +137,22 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   `ProcessGuardOptions` and `ProcessGuardInjection` types: transport-neutral
   crash guards. Exported **only** from the `./guard` subpath
   (`src/guard.ts`), never from `src/index.ts`.
+- `src/ProcessTelemetry.ts` — `ProcessTelemetry` (`make`, instance `layer`
+  and `beforeExit`) and `ProcessTelemetryOptions`: one build of an
+  application's telemetry layer shared by a stdio server's program and
+  `ProcessGuard`'s `useBeforeExit` flush, built on its own `ManagedRuntime`
+  with `LogToStderr`. Carrier-neutral: `@effected/mcp-kit`'s `McpTelemetry`
+  delegates to it, and a Language Server uses it directly. Its failed-flush
+  `Effect.logError` is an `ALLOWED` entry in `__test__/library-log-levels.test.ts`.
+  The full behaviour suite is mcp-kit's `McpTelemetry.test.ts`; kit's own
+  test covers the core contract and the `ProcessGuard` crash flush.
+- `src/TraceLevel.ts` — `TraceLevel` (`parse`, `spellings`, `read`,
+  `layerFromEnv`) and `TraceLevelReading`: the trace level from an
+  environment variable, one meaning for every entry point. `cli-kit`'s
+  `internal/levels.ts` and `internal/traceLevel.ts` delegate here.
+  `layerFromEnv` sets `Tracer.MinimumTraceLevel`, which the root
+  `__test__/telemetry-imports.test.ts` allows in this one file
+  (`TRACER_OWNERS`).
 - `src/StdoutDivert.ts` — `StdoutDivert` (`install`, `scoped`, `buffer`),
   `StdoutBuffer`, plus the `StdoutSink`, `StdoutDivertHost`,
   `StdoutDivertOptions`, `StdoutDivertScopedOptions` and `StdoutDiversion`

@@ -118,8 +118,11 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `receivedSoFar`, `settle`, `r
   `Layer.provideMerge`, not `Layer.provide` — so every layer composed WITH
   it logs to stderr too, not only the wiring `McpStdio.layer` builds
   internally.
-- **`McpTelemetry.make` builds the application's telemetry layer once, in
-  a `ManagedRuntime`, and shares it two ways**: `layer` (an
+- **`McpTelemetry.make` is `@effected/kit`'s `ProcessTelemetry.make`**
+  (it delegates; the implementation, its `ProcessTelemetry:` stderr
+  reports and its defect live in kit, and `McpTelemetry.test.ts` is still
+  the full behaviour suite). It builds the application's telemetry layer once, in
+  a `ManagedRuntime`, and shares it two ways: `layer` (an
   `acquireRelease` over the runtime's context, released by the server's
   scope) and `beforeExit` for `McpGuardedServer`. The runtime builds on a
   root fiber outside `McpStdio.launch`, so the layer gets `LogToStderr`

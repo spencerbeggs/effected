@@ -11,14 +11,24 @@
  * registry in `src/internal/telemetry.ts`. A package with an attribute site and no registry is a violation; a package
  * with no attribute site needs none. A `// span-index-allow: <reason>` line comment directly above a site exempts that
  * one site, for caller-supplied or package-internal control keys; the reason is mandatory and the index lists the
- * exempt sites.
+ * exempt sites. A file that binds its own `Attr` (a declaration, or an import from anywhere but the package's
+ * `telemetry` module) shadows the registry and is a violation.
  *
  * It also indexes the metric instruments a library declares (`Metric.counter`, `Metric.gauge`, `Metric.histogram`,
  * `Metric.frequency`, `Metric.summary`, `Metric.summaryWithTimestamp` and `Metric.timer`: every constructor core ships
- * that takes a name). An instrument name must be a string literal matching `effected.<segment>.<measure>` in lowercase
- * snake_case segments, unique across the kit, and declared in the package's `src/internal/metrics.ts`. The index lists
- * each instrument's kind, unit and description; Effect's `Metric` has no unit option, so the unit is the `unit` key of
- * the constructor's static `attributes`, which is where core's OTLP exporter reads it.
+ * that takes a name). An instrument name must be a quoted string literal matching `effected.<segment>.<measure>` in
+ * lowercase snake_case segments, unique across the kit, and declared in the package's `src/internal/metrics.ts`. The
+ * index lists each instrument's kind, unit and description; Effect's `Metric` has no unit option, so the unit is the
+ * `unit` key of the constructor's static `attributes`, which is where core's OTLP exporter reads it.
+ *
+ * The index also lists each instrument's tag keys and each key's closed value set, read from every
+ * `Metric.withAttributes(instrument, { ... })` site and from any static attribute other than `unit`. A key is a string
+ * literal, a bare name or a computed member of a local `as const` object (`[Tag.statusClass]`); a value is read
+ * through string literals, `satisfies` and `as`, ternaries, a `Set.has(x) ? x : fallback` guard over a literal `Set`,
+ * an annotated declaration or parameter, a local literal-union `type`, `Option.Option<T>` behind `.value`, the success
+ * type of an annotated effect a data-first `Effect.flatMap` callback receives, and the return type (or the returned
+ * expressions) of a local function. What none of those reads is listed in the index as not read statically, with its
+ * source text, never guessed.
  *
  * Metric tag keys are deliberately not held to the span-attribute key rule. They are short unprefixed snake_case names
  * (`status_class`, `hit`, `outcome`) or a semantic-convention key (`http.request.method`), declared next to the
@@ -26,14 +36,22 @@
  * backend multiplies cardinality by every key, so a namespaced key would add length and no information. The scanner
  * polices metric names instead, and never reads `Metric.withAttributes` or a constructor's `attributes` as span keys.
  *
- * Known blind spots, none of which the scanner reports: `Layer.withSpan` and `Stream.withSpan` attributes,
- * `span.attribute(...)` on a span value, a named-import `annotateCurrentSpan` or an aliased `Effect`, a generic call
- * such as `Effect.annotateCurrentSpan<X>(`, and a local `Attr` that shadows the registry. For metrics, an instrument
- * declared through an alias is not indexed: `import * as M from "effect/Metric"`, a named `counter` import, or a
- * destructured `const { counter } = Metric`. Review covers them.
+ * Names and keys are quoted string literals. A template literal is never read as one, even without a substitution:
+ * the scanner would read its raw text where the runtime uses the cooked value, and one spelling keeps every name
+ * greppable. A description or unit is free text, so a substitution-free template is read there, cooked.
+ *
+ * `Effect` and `Metric` are recognised under any name a file imports them as (`import { Effect as E } from "effect"`,
+ * `import * as M from "effect/Metric"`); a named `Metric` constructor import (`import { counter } from
+ * "effect/Metric"`) and a destructured one (`const { counter } = Metric`) are recognised too. Known blind spots, none
+ * of which the scanner reports: `Layer.withSpan` and `Stream.withSpan` attributes, `span.attribute(...)` on a span
+ * value, a named `Effect` member import (`import { withSpan } from "effect/Effect"`), an `Attr` bound as a function
+ * parameter or a destructured name, and an ambiguous two-argument call whose arguments are both expressions
+ * (`Effect.withSpan(a, b)`, `Effect.annotateLogs(a, b)`), whose name or keys are reported as non-literal or
+ * unreadable rather than read. Review covers them.
  *
  * - `generate` writes the index files and removes stale ones.
  * - `check` exits 1 on any naming or attribute violation or when a regeneration differs from the committed files.
+ * - Either takes `--root <dir>` to scan another checkout; the default is this repository.
  *
  * The installed `typescript` is the native port and exports no parser, so the scanner is a small hand-written lexer:
  * it walks the text once, skips comments, strings, template literals (and their `${ }` expressions) and unambiguous
@@ -42,7 +60,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** A span level as `Effect.fn` and `Effect.withSpan` take it in their options. */
@@ -51,18 +69,30 @@ export type SpanLevel = "Info" | "Debug" | "Trace";
 /** The `Metric` constructors the scanner indexes: every one core ships that takes an instrument name. */
 export type MetricKind = "counter" | "gauge" | "histogram" | "frequency" | "summary" | "summaryWithTimestamp" | "timer";
 
+const METRIC_KINDS: ReadonlySet<string> = new Set([
+	"counter",
+	"gauge",
+	"histogram",
+	"frequency",
+	"summary",
+	"summaryWithTimestamp",
+	"timer",
+]);
+
 /** One place a library declares a metric instrument. */
 export interface MetricSite {
 	readonly pkg: string;
 	readonly file: string;
 	readonly line: number;
-	/** The instrument name; `undefined` when the first argument is not a plain string literal. */
+	/** The instrument name; `undefined` when the first argument is not a quoted string literal. */
 	readonly name: string | undefined;
 	readonly kind: MetricKind;
 	/** The string-literal `unit` key of the options, when present. */
 	readonly unit?: string;
 	/** The string-literal `description` of the options, when present. */
 	readonly description?: string;
+	/** The variable the instrument is assigned to (`export const httpRequests = Metric.counter(...)`), when it is. */
+	readonly binding?: string;
 }
 
 /** One place a library declares a span. */
@@ -70,26 +100,53 @@ export interface SpanSite {
 	readonly pkg: string;
 	readonly file: string;
 	readonly line: number;
-	/** The span name; `undefined` when the first argument is not a plain string literal. */
+	/** The span name; `undefined` when it is not a quoted string literal. */
 	readonly name: string | undefined;
-	readonly level: SpanLevel;
+	/** The span level; `undefined` when the options carry a `level` (or are an expression) the scanner cannot read. */
+	readonly level: SpanLevel | undefined;
+}
+
+/** A range of the scanned text: `start` inclusive, `end` exclusive. */
+interface Range {
+	readonly start: number;
+	readonly end: number;
 }
 
 /** The `Effect` members the scanner reads: the ones that open a span from a name, then the ones that annotate. */
-const SPAN_CALL =
-	/\s*\.\s*(fn|withSpan|withSpanScoped|makeSpan|useSpan|annotateCurrentSpan|annotateSpans|annotateLogsScoped|annotateLogs)\s*\(/y;
+const SPAN_MEMBERS: ReadonlySet<string> = new Set([
+	"fn",
+	"withSpan",
+	"withSpanScoped",
+	"makeSpan",
+	"useSpan",
+	"annotateCurrentSpan",
+	"annotateSpans",
+	"annotateLogsScoped",
+	"annotateLogs",
+]);
 
 /** The `Effect` members that attach attributes or log annotations; the lexer finds them with the span calls. */
 const ANNOTATE_CALLS = new Set(["annotateCurrentSpan", "annotateSpans", "annotateLogs", "annotateLogsScoped"]);
-
-const LEVEL = /\blevel\s*:\s*["'](Info|Debug|Trace)["']/;
 
 const isIdentChar = (ch: string | undefined): boolean => ch !== undefined && /[A-Za-z0-9_$]/.test(ch);
 
 const isSpace = (ch: string | undefined): boolean => ch !== undefined && /\s/.test(ch);
 
+/** One identifier in code, with the bracket that encloses it and what came before it. */
+interface Ident {
+	readonly name: string;
+	readonly start: number;
+	readonly end: number;
+	/** The index of the innermost open bracket around it, or -1 at the top level. */
+	readonly open: number;
+	/** The last non-space character before it. */
+	readonly prev: string;
+	/** The word directly before it, or `""` when the previous token is not a word. */
+	readonly prevWord: string;
+}
+
 /** The scanner for one text. */
-const lexer = (text: string, wanted?: (word: string) => boolean) => {
+const lexer = (text: string, wanted: (word: string) => boolean = () => false) => {
 	const lineStarts: Array<number> = [0];
 	for (let i = 0; i < text.length; i++) {
 		if (text[i] === "\n") lineStarts.push(i + 1);
@@ -163,16 +220,24 @@ const lexer = (text: string, wanted?: (word: string) => boolean) => {
 		}
 	};
 
+	/** Whether a `/` after `prev` (or the word `prevWord`) opens a regex literal rather than dividing. */
+	const regexAllowed = (prev: string, prevWord: string): boolean =>
+		prev === "" || "(,=:[!&|?{};+-*%<>~^".includes(prev) || prevWord === "return" || prevWord === "typeof";
+
 	/**
 	 * Walks code from `start` and returns where it stopped.
 	 *
 	 * - `top` runs to the end of the text.
 	 * - `brace` runs to the `}` that closes a template expression, and returns the index after it.
-	 * - `arg` runs to the `,`, `)`, `]` or `}` that ends one argument at depth zero, and returns its index.
+	 * - `arg` runs to the `,`, `;`, `)`, `]` or `}` that ends one argument at depth zero, and returns its index.
 	 *
-	 * Sites are collected in `top` and `brace` only.
+	 * Sites (a wanted word not reached through a `.`) are collected in `top` and `brace` only.
 	 */
-	const walk = (start: number, mode: "top" | "brace" | "arg", sites: Array<{ index: number }>): number => {
+	const walk = (
+		start: number,
+		mode: "top" | "brace" | "arg",
+		sites: Array<{ index: number; word: string }>,
+	): number => {
 		let i = start;
 		let depth = 0;
 		let prev = "";
@@ -197,9 +262,7 @@ const lexer = (text: string, wanted?: (word: string) => boolean) => {
 				continue;
 			}
 			if (ch === "/") {
-				const regexAllowed =
-					prev === "" || "(,=:[!&|?{};+-*%<>~^".includes(prev) || prevWord === "return" || prevWord === "typeof";
-				if (regexAllowed) {
+				if (regexAllowed(prev, prevWord)) {
 					const end = skipRegex(i);
 					if (end !== i + 1) {
 						i = end;
@@ -220,21 +283,14 @@ const lexer = (text: string, wanted?: (word: string) => boolean) => {
 					if (mode === "brace" && ch === "}") return i + 1;
 					if (mode === "arg") return i;
 				} else depth--;
-			} else if (ch === "," && depth === 0 && mode === "arg") {
+			} else if ((ch === "," || ch === ";") && depth === 0 && mode === "arg") {
 				return i;
 			}
 			if (isIdentChar(ch)) {
 				let j = i;
 				while (isIdentChar(text[j])) j++;
 				const word = text.slice(i, j);
-				if (prev !== "." && mode !== "arg") {
-					if (wanted === undefined) {
-						if (word === "Effect") {
-							SPAN_CALL.lastIndex = j;
-							if (SPAN_CALL.exec(text) !== null) sites.push({ index: i });
-						}
-					} else if (wanted(word)) sites.push({ index: i });
-				}
+				if (prev !== "." && mode !== "arg" && wanted(word)) sites.push({ index: i, word });
 				prev = text[j - 1] as string;
 				prevWord = word;
 				i = j;
@@ -250,7 +306,7 @@ const lexer = (text: string, wanted?: (word: string) => boolean) => {
 	};
 
 	/** The index after the template literal that opens at `i`; its expressions are walked for sites. */
-	const skipTemplate = (i: number, sites: Array<{ index: number }>): number => {
+	const skipTemplate = (i: number, sites: Array<{ index: number; word: string }>): number => {
 		let j = i + 1;
 		while (j < text.length) {
 			const ch = text[j];
@@ -266,8 +322,8 @@ const lexer = (text: string, wanted?: (word: string) => boolean) => {
 	 * The comma-separated items of an argument list or an object literal whose body starts at `from` (just past the
 	 * `(` or `{`), as text ranges with the leading trivia skipped. Stops at the closing bracket.
 	 */
-	const items = (from: number): Array<{ start: number; end: number }> => {
-		const out: Array<{ start: number; end: number }> = [];
+	const items = (from: number): Array<Range> => {
+		const out: Array<Range> = [];
 		let i = from;
 		for (;;) {
 			i = skipTrivia(i);
@@ -280,120 +336,1038 @@ const lexer = (text: string, wanted?: (word: string) => boolean) => {
 		}
 	};
 
-	return { lineOf, skipString, skipTrivia, skipTemplate, walk, items };
+	/** The end of one expression starting at `from`, with trailing trivia trimmed. */
+	const expressionEnd = (from: number): number => {
+		let end = walk(from, "arg", []);
+		while (end > from && isSpace(text[end - 1])) end--;
+		return end;
+	};
+
+	/** The index after the type arguments that open at `i` (a `<`), or `undefined` when they do not close. */
+	const skipTypeArgs = (i: number): number | undefined => {
+		let depth = 0;
+		let j = i;
+		while (j < text.length && j < i + 4000) {
+			const ch = text[j];
+			if (ch === '"' || ch === "'") {
+				j = skipString(j);
+				continue;
+			}
+			if (ch === "<") depth++;
+			else if (ch === ">" && text[j - 1] !== "=") {
+				depth--;
+				if (depth === 0) return j + 1;
+			} else if (ch === ";") return undefined;
+			j++;
+		}
+		return undefined;
+	};
+
+	/** After a callee ending at `from`: optional type arguments, then `(`. Answers the index past the `(`. */
+	const callOpen = (from: number): number | undefined => {
+		let i = skipTrivia(from);
+		if (text[i] === "<") {
+			const after = skipTypeArgs(i);
+			if (after === undefined) return undefined;
+			i = skipTrivia(after);
+		}
+		return text[i] === "(" ? i + 1 : undefined;
+	};
+
+	/** After a namespace ending at `from`: `.member`, optional type arguments, then `(`, for a member in `members`. */
+	const memberCall = (from: number, members: ReadonlySet<string>): { member: string; args: number } | undefined => {
+		let i = skipTrivia(from);
+		if (text[i] !== ".") return undefined;
+		i = skipTrivia(i + 1);
+		let j = i;
+		while (isIdentChar(text[j])) j++;
+		const member = text.slice(i, j);
+		if (!members.has(member)) return undefined;
+		const args = callOpen(j);
+		return args === undefined ? undefined : { member, args };
+	};
+
+	let shape: { idents: Array<Ident>; closeOf: Map<number, number>; parentOf: Map<number, number> } | undefined;
+
+	/** Every identifier in code with its enclosing bracket, and every bracket pair; computed once, on first use. */
+	const structure = () => {
+		if (shape !== undefined) return shape;
+		const idents: Array<Ident> = [];
+		const closeOf = new Map<number, number>();
+		const parentOf = new Map<number, number>();
+		const templateOpens = new Set<number>();
+		const stack: Array<number> = [];
+		let prev = "";
+		let prevWord = "";
+		/** Scans template text from `j`; enters an expression (pushing its `{`) or returns past the closing backtick. */
+		const templateText = (from: number): number => {
+			let j = from;
+			while (j < text.length) {
+				const ch = text[j];
+				if (ch === "\\") j += 2;
+				else if (ch === "`") return j + 1;
+				else if (ch === "$" && text[j + 1] === "{") {
+					parentOf.set(j + 1, stack[stack.length - 1] ?? -1);
+					stack.push(j + 1);
+					templateOpens.add(j + 1);
+					return j + 2;
+				} else j++;
+			}
+			return j;
+		};
+		let i = 0;
+		while (i < text.length) {
+			const ch = text[i] as string;
+			const skippedComment = skipComment(i);
+			if (skippedComment !== i) {
+				i = skippedComment;
+				continue;
+			}
+			if (ch === '"' || ch === "'") {
+				i = skipString(i);
+				prev = ch;
+				prevWord = "";
+				continue;
+			}
+			if (ch === "`") {
+				i = templateText(i + 1);
+				prev = "`";
+				prevWord = "";
+				continue;
+			}
+			if (ch === "/" && regexAllowed(prev, prevWord)) {
+				const end = skipRegex(i);
+				if (end !== i + 1) {
+					i = end;
+					prev = "/";
+					prevWord = "";
+					continue;
+				}
+			}
+			if (ch === "(" || ch === "[" || ch === "{") {
+				parentOf.set(i, stack[stack.length - 1] ?? -1);
+				stack.push(i);
+			} else if (ch === ")" || ch === "]" || ch === "}") {
+				const open = stack.pop();
+				if (open !== undefined) {
+					closeOf.set(open, i);
+					if (templateOpens.has(open)) {
+						i = templateText(i + 1);
+						prev = "`";
+						prevWord = "";
+						continue;
+					}
+				}
+			}
+			if (isIdentChar(ch)) {
+				let j = i;
+				while (isIdentChar(text[j])) j++;
+				const name = text.slice(i, j);
+				if (!/^[0-9]/.test(name))
+					idents.push({ name, start: i, end: j, open: stack[stack.length - 1] ?? -1, prev, prevWord });
+				prev = text[j - 1] as string;
+				prevWord = name;
+				i = j;
+				continue;
+			}
+			if (!isSpace(ch)) {
+				prev = ch;
+				prevWord = "";
+			}
+			i++;
+		}
+		shape = { idents, closeOf, parentOf };
+		return shape;
+	};
+
+	return {
+		lineOf,
+		skipString,
+		skipTrivia,
+		skipTemplate,
+		walk,
+		items,
+		expressionEnd,
+		callOpen,
+		memberCall,
+		structure,
+	};
+};
+
+type Lexer = ReturnType<typeof lexer>;
+
+/** `text` with every comment replaced by spaces of the same length, newlines kept; strings and templates untouched. */
+const blankComments = (text: string): string => {
+	const lex = lexer(text);
+	let out = "";
+	let i = 0;
+	while (i < text.length) {
+		const ch = text[i] as string;
+		const comment = (() => {
+			if (ch !== "/") return i;
+			if (text[i + 1] === "/" || text[i + 1] === "*") {
+				return text[i + 1] === "/"
+					? text.indexOf("\n", i) === -1
+						? text.length
+						: text.indexOf("\n", i)
+					: text.indexOf("*/", i + 2) === -1
+						? text.length
+						: text.indexOf("*/", i + 2) + 2;
+			}
+			return i;
+		})();
+		if (comment !== i) {
+			out += text.slice(i, comment).replace(/[^\n]/g, " ");
+			i = comment;
+		} else if (ch === '"' || ch === "'") {
+			const end = lex.skipString(i);
+			out += text.slice(i, end);
+			i = end;
+		} else if (ch === "`") {
+			const end = lex.skipTemplate(i, []);
+			out += text.slice(i, end);
+			i = end;
+		} else {
+			out += ch;
+			i++;
+		}
+	}
+	return out;
+};
+
+/** One import specifier list: `import { a, b as c } from "src"`, value imports only. */
+const importedNames = (code: string): Array<{ imported: string; local: string; source: string; index: number }> => {
+	const out: Array<{ imported: string; local: string; source: string; index: number }> = [];
+	for (const match of code.matchAll(/\bimport\s+(type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
+		if (match[1] !== undefined) continue;
+		for (const raw of (match[2] as string).split(",")) {
+			const spec = raw.trim();
+			if (spec === "" || spec.startsWith("type ")) continue;
+			const parts = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(spec);
+			if (parts === null) continue;
+			out.push({
+				imported: parts[1] as string,
+				local: (parts[2] ?? parts[1]) as string,
+				source: match[3] as string,
+				index: match.index,
+			});
+		}
+	}
+	return out;
+};
+
+/** The local names a text binds a core module to, and the local names of its members imported or destructured. */
+export function moduleNames(
+	text: string,
+	module: "Effect" | "Metric",
+): { readonly namespaces: ReadonlySet<string>; readonly members: ReadonlyMap<string, string> } {
+	const code = blankComments(text);
+	const namespaces = new Set<string>([module]);
+	const members = new Map<string, string>();
+	for (const spec of importedNames(code)) {
+		if (spec.source === "effect" && spec.imported === module) namespaces.add(spec.local);
+		if (spec.source === `effect/${module}`) members.set(spec.local, spec.imported);
+	}
+	for (const match of code.matchAll(/\bimport\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s*["']([^"']+)["']/g))
+		if (match[2] === `effect/${module}`) namespaces.add(match[1] as string);
+	for (const match of code.matchAll(/\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*([A-Za-z_$][\w$]*)\s*[;\n]/g)) {
+		if (!namespaces.has(match[2] as string)) continue;
+		for (const raw of (match[1] as string).split(",")) {
+			const parts = /^\s*([A-Za-z_$][\w$]*)\s*(?::\s*([A-Za-z_$][\w$]*))?\s*$/.exec(raw);
+			if (parts !== null) members.set((parts[2] ?? parts[1]) as string, parts[1] as string);
+		}
+	}
+	return { namespaces, members };
+}
+
+/** The argument ranges of a span call that carry its name and its options. */
+const spanArguments = (
+	text: string,
+	call: string,
+	args: ReadonlyArray<Range>,
+): { readonly name?: Range; readonly options?: Range } => {
+	const quoted = (range: Range | undefined): boolean => range !== undefined && /^["'`]/.test(text[range.start] ?? "");
+	const [a0, a1, a2] = args;
+	if (a0 === undefined) return {};
+	if (call === "useSpan") return args.length >= 3 ? { name: a0, options: a1 } : { name: a0 };
+	if (call === "fn" || call === "makeSpan") return a1 === undefined ? { name: a0 } : { name: a0, options: a1 };
+	// withSpan and withSpanScoped: data-last is (name, options?, traceOptions?), data-first (self, name, options?).
+	if (quoted(a0)) return a1 === undefined ? { name: a0 } : { name: a0, options: a1 };
+	if (a1 === undefined) return { name: a0 };
+	if (quoted(a1) || args.length >= 3) return a2 === undefined ? { name: a1 } : { name: a1, options: a2 };
+	if (text[a1.start] === "{") return { name: a0, options: a1 };
+	// Two expressions: (self, name) or (name, options). Neither reading gives a literal name, so the name is reported.
+	return { name: a0 };
+};
+
+/** The level an options argument sets: `"Info"` when it sets none, `undefined` when it cannot be read. */
+const levelOf = (text: string, lex: Lexer, options: Range | undefined): SpanLevel | undefined => {
+	if (options === undefined) return "Info";
+	if (text[options.start] !== "{") return undefined;
+	for (const item of lex.items(options.start + 1)) {
+		const entry = text.slice(item.start, item.end);
+		if (entry.startsWith("...")) return undefined;
+		const property = /^(?:level|"level"|'level')\s*(:)?/.exec(entry);
+		if (property === null || /^[A-Za-z0-9_$]/.test(entry.slice(property[0].length))) continue;
+		if (property[1] === undefined) return undefined;
+		const value = /^\s*(["'])(Info|Debug|Trace)\1\s*$/.exec(entry.slice(property[0].length));
+		return value === null ? undefined : (value[2] as SpanLevel);
+	}
+	return "Info";
+};
+
+/** A lexer that collects the names a text binds `Effect` to. */
+const effectLexer = (text: string): Lexer => {
+	const { namespaces } = moduleNames(text, "Effect");
+	return lexer(text, (word) => namespaces.has(word));
+};
+
+/** The span and annotation calls of a text: each `<Effect>.<member>(` with its member and its argument ranges. */
+const effectCalls = (text: string, lex: Lexer): Array<{ index: number; call: string; args: Array<Range> }> => {
+	const { namespaces } = moduleNames(text, "Effect");
+	const found: Array<{ index: number; word: string }> = [];
+	lex.walk(0, "top", found);
+	found.sort((a, b) => a.index - b.index);
+	const out: Array<{ index: number; call: string; args: Array<Range> }> = [];
+	for (const { index, word } of found) {
+		if (!namespaces.has(word)) continue;
+		const match = lex.memberCall(index + word.length, SPAN_MEMBERS);
+		if (match === undefined) continue;
+		out.push({ index, call: match.member, args: lex.items(match.args) });
+	}
+	return out;
 };
 
 /**
  * Every span a text declares.
  *
  * @remarks
- * A site is `Effect.<call>(` where the first argument is not a function or an object literal: `Effect.fn(function*`,
- * `Effect.fn((`, `Effect.fn({` and `Effect.fn(async` start a traced function, not a span, and `Effect.fnUntraced` is
- * never a site. The name is the first argument when it is a string literal (or a template without a substitution), and
- * `undefined` for an identifier, a template with a substitution or any other expression. The level is the string-literal
- * `level:` property of the options argument, `"Info"` when absent.
+ * A site is `Effect.<call>(` (type arguments allowed) where the call opens a span: `Effect.fn(function*`, `Effect.fn((`,
+ * `Effect.fn({`, `Effect.fn(<` and `Effect.fn(async` start a traced function, not a span, and `Effect.fnUntraced` is
+ * never a site. The name is read from the argument that carries it: the first, or the second of a data-first
+ * `withSpan` or `withSpanScoped`. It is the quoted string literal there, and `undefined` for a template literal, an
+ * identifier or any other expression. The level is the top-level `level:` property of the options object (`useSpan`'s
+ * options are its middle argument of three): `"Info"` when absent, `undefined` when it is not a literal level or the
+ * options are not an object literal.
  */
 export function scanSpans(pkg: string, file: string, text: string): ReadonlyArray<SpanSite> {
-	const lex = lexer(text);
-	const found: Array<{ index: number }> = [];
-	lex.walk(0, "top", found);
-	found.sort((a, b) => a.index - b.index);
-
+	const lex = effectLexer(text);
 	const sites: Array<SpanSite> = [];
-	for (const { index } of found) {
-		SPAN_CALL.lastIndex = index + "Effect".length;
-		const match = SPAN_CALL.exec(text);
-		if (match === null) continue;
-		const call = match[1] as string;
+	for (const { index, call, args } of effectCalls(text, lex)) {
 		if (ANNOTATE_CALLS.has(call)) continue;
-		const argStart = lex.skipTrivia(SPAN_CALL.lastIndex);
-		const first = text[argStart];
-		if (first === undefined || first === ")") continue;
-		if (call === "fn") {
-			if (first === "(" || first === "{" || first === "<") continue;
-			let end = argStart;
-			while (isIdentChar(text[end])) end++;
-			const word = text.slice(argStart, end);
-			if (word === "function" || word === "async") continue;
-		}
-
-		let name: string | undefined;
-		if (first === '"' || first === "'") {
-			const end = lex.skipString(argStart);
-			const after = text[lex.skipTrivia(end)];
-			if ((after === "," || after === ")") && text[end - 1] === first) name = text.slice(argStart + 1, end - 1);
-		} else if (first === "`") {
-			const end = lex.skipTemplate(argStart, []);
-			const body = text.slice(argStart + 1, end - 1);
-			const after = text[lex.skipTrivia(end)];
-			if ((after === "," || after === ")") && !body.includes("${")) name = body;
-		}
-
-		let level: SpanLevel = "Info";
-		const firstEnd = lex.walk(argStart, "arg", []);
-		if (text[firstEnd] === ",") {
-			const optionsEnd = lex.walk(firstEnd + 1, "arg", []);
-			const found = LEVEL.exec(text.slice(firstEnd + 1, optionsEnd));
-			if (found !== null) level = found[1] as SpanLevel;
-		}
-		sites.push({ pkg, file, line: lex.lineOf(index), name, level });
+		const first = args[0];
+		if (first === undefined) continue;
+		if (call === "fn" && /^(\(|\{|<|function\b|async\b)/.test(text.slice(first.start, first.end))) continue;
+		const shape = spanArguments(text, call, args);
+		const name =
+			shape.name === undefined ? undefined : quotedLiteral(text.slice(shape.name.start, shape.name.end).trim());
+		sites.push({ pkg, file, line: lex.lineOf(index), name, level: levelOf(text, lex, shape.options) });
 	}
 	return sites;
 }
 
-/** The `Metric` constructors, read after the `Metric` identifier. */
-const METRIC_CALL = /\s*\.\s*(counter|gauge|histogram|frequency|summaryWithTimestamp|summary|timer)\s*\(/y;
+/**
+ * The cooked value of the body of a string or template literal: each escape read as the character it stands for, and
+ * a line continuation removed.
+ */
+const cookEscapes = (body: string): string =>
+	body.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|\r\n|[\s\S])/g, (_, sequence: string) => {
+		if (sequence.startsWith("u{")) return String.fromCodePoint(Number.parseInt(sequence.slice(2, -1), 16));
+		if (sequence.length > 1 && (sequence[0] === "u" || sequence[0] === "x"))
+			return String.fromCharCode(Number.parseInt(sequence.slice(1), 16));
+		switch (sequence) {
+			case "n":
+				return "\n";
+			case "r":
+				return "\r";
+			case "t":
+				return "\t";
+			case "b":
+				return "\b";
+			case "f":
+				return "\f";
+			case "v":
+				return "\v";
+			case "0":
+				return "\0";
+			case "\n":
+			case "\r\n":
+			case "\r":
+			case "\u2028":
+			case "\u2029":
+				return "";
+			default:
+				return sequence;
+		}
+	});
 
 /**
  * A string-literal property of an options object; the property name is spliced in.
  *
  * @remarks
- * The literal closes on its own quote character, so it may hold either of the others, and a backslash escape is read
- * as the character it escapes. A template literal with a substitution is not read.
+ * The literal closes on its own quote character, so it may hold either of the others, and every escape is cooked
+ * (`\n` is a newline, `\u0041` an `A`). A template literal is read when it has no substitution.
  */
 const stringProperty = (property: string, text: string): string | undefined => {
 	const found = new RegExp(
-		`\\b${property}\\s*:\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|'((?:[^'\\\\]|\\\\.)*)'|\`((?:[^\`\\\\$]|\\\\.|\\$(?!\\{))*)\`)`,
+		`\\b${property}\\s*:\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|'((?:[^'\\\\]|\\\\.)*)'|\`((?:[^\`\\\\$]|\\\\[\\s\\S]|\\$(?!\\{))*)\`)`,
 	).exec(text);
 	if (found === null) return undefined;
-	return (found[1] ?? found[2] ?? found[3] ?? "").replace(/\\(.)/g, "$1");
+	return cookEscapes(found[1] ?? found[2] ?? found[3] ?? "");
+};
+
+/** The binding an expression starting at `index` is assigned to, as in `export const name = <expression>`. */
+const bindingBefore = (text: string, index: number): string | undefined =>
+	/(?:^|[\s;])(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*$/.exec(
+		text.slice(Math.max(0, index - 300), index),
+	)?.[1];
+
+/** The `Metric` constructor and `withAttributes` calls of a text, under any name the file binds them to. */
+const metricCalls = (text: string, lex: Lexer): Array<{ index: number; member: string; args: Array<Range> }> => {
+	const found: Array<{ index: number; word: string }> = [];
+	lex.walk(0, "top", found);
+	found.sort((a, b) => a.index - b.index);
+	const { namespaces, members } = moduleNames(text, "Metric");
+	const wantedMembers = new Set([...METRIC_KINDS, "withAttributes"]);
+	const out: Array<{ index: number; member: string; args: Array<Range> }> = [];
+	for (const { index, word } of found) {
+		if (namespaces.has(word)) {
+			const match = lex.memberCall(index + word.length, wantedMembers);
+			if (match !== undefined) out.push({ index, member: match.member, args: lex.items(match.args) });
+			continue;
+		}
+		const member = members.get(word);
+		if (member === undefined || !wantedMembers.has(member)) continue;
+		const open = lex.callOpen(index + word.length);
+		if (open !== undefined) out.push({ index, member, args: lex.items(open) });
+	}
+	return out;
+};
+
+/** The words a metric scan looks for: the `Metric` namespaces and member aliases of the text. */
+const metricWanted = (text: string): ((word: string) => boolean) => {
+	const { namespaces, members } = moduleNames(text, "Metric");
+	return (word) => namespaces.has(word) || members.has(word);
 };
 
 /**
  * Every metric instrument a text declares.
  *
  * @remarks
- * A site is `Metric.<constructor>(` in code. The name is the first argument when it is a string literal (or a template
- * without a substitution), else `undefined`. The unit and description are the string-literal `unit:` and
- * `description:` properties of the second argument, when present.
+ * A site is `Metric.<constructor>(` in code, under any namespace name the file imports `Metric` as, or a constructor
+ * imported by name or destructured from `Metric`. The name is the first argument when it is a quoted string literal,
+ * else `undefined`. The unit and description are the string-literal `unit:` and `description:` properties of the
+ * second argument, when present; the binding is the variable the call is assigned to.
  */
 export function scanMetrics(pkg: string, file: string, text: string): ReadonlyArray<MetricSite> {
-	const lex = lexer(text, (word) => word === "Metric");
-	const found: Array<{ index: number }> = [];
-	lex.walk(0, "top", found);
-	found.sort((a, b) => a.index - b.index);
-
+	const lex = lexer(text, metricWanted(text));
 	const sites: Array<MetricSite> = [];
-	for (const { index } of found) {
-		METRIC_CALL.lastIndex = index + "Metric".length;
-		const match = METRIC_CALL.exec(text);
-		if (match === null) continue;
-		const args = lex.items(METRIC_CALL.lastIndex);
+	for (const { index, member, args } of metricCalls(text, lex)) {
+		if (!METRIC_KINDS.has(member)) continue;
 		const first = args[0];
 		if (first === undefined) continue;
-		const name = literalOf(text.slice(first.start, first.end).trim());
+		const name = quotedLiteral(text.slice(first.start, first.end).trim());
 		const options = args[1] === undefined ? "" : text.slice(args[1].start, args[1].end);
 		const unit = stringProperty("unit", options);
 		const description = stringProperty("description", options);
+		const binding = bindingBefore(text, index);
 		sites.push({
 			pkg,
 			file,
 			line: lex.lineOf(index),
 			name,
-			kind: match[1] as MetricKind,
+			kind: member as MetricKind,
 			...(unit !== undefined ? { unit } : {}),
 			...(description !== undefined ? { description } : {}),
+			...(binding !== undefined ? { binding } : {}),
 		});
+	}
+	return sites;
+}
+
+/** The instrument a tag site applies to. */
+export type MetricTarget =
+	/** The constructor's own static attributes: the instrument name. */
+	| { readonly kind: "name"; readonly name: string }
+	/** `Metric.withAttributes(binding, ...)`: the variable holding the instrument. */
+	| { readonly kind: "binding"; readonly binding: string }
+	/** Anything else, with its source text: a data-last call, a non-literal name, an expression. */
+	| { readonly kind: "unreadable"; readonly text: string };
+
+/** One tag key a library sets on a metric instrument, with the values the scanner read for it. */
+export interface MetricTagSite {
+	readonly pkg: string;
+	readonly file: string;
+	readonly line: number;
+	readonly target: MetricTarget;
+	/** The tag key; `undefined` when it is not read statically. */
+	readonly key: string | undefined;
+	/** The key's source text, for the index when the key is not read. */
+	readonly keyText: string;
+	/** The closed values read for the key, in source order. */
+	readonly values: ReadonlyArray<string>;
+	/** The source text of each value expression the scanner could not reduce to literals. */
+	readonly unreadable: ReadonlyArray<string>;
+}
+
+/** Literal values read for an expression or a type, and what could not be read. */
+interface Values {
+	readonly values: ReadonlyArray<string>;
+	readonly unreadable: ReadonlyArray<string>;
+}
+
+const merge = (...all: ReadonlyArray<Values>): Values => {
+	const values: Array<string> = [];
+	const unreadable: Array<string> = [];
+	for (const v of all) {
+		for (const x of v.values) if (!values.includes(x)) values.push(x);
+		for (const x of v.unreadable) if (!unreadable.includes(x)) unreadable.push(x);
+	}
+	return { values, unreadable };
+};
+
+/** Source text as one short line, for the index. */
+const brief = (source: string): string => {
+	const flat = source.replace(/\s+/g, " ").trim();
+	return flat.length > 80 ? `${flat.slice(0, 77)}...` : flat;
+};
+
+const cannotRead = (source: string): Values => ({ values: [], unreadable: [brief(source)] });
+
+/** A declaration the resolver found for an identifier. */
+type Declaration =
+	| { readonly kind: "var"; readonly at: number; readonly type?: Range; readonly init?: Range }
+	| { readonly kind: "param"; readonly at: number; readonly type?: Range; readonly effect?: Range }
+	| { readonly kind: "function"; readonly at: number; readonly params: number };
+
+/**
+ * Reads the closed values of a tag value expression from one file's own declarations.
+ *
+ * @remarks
+ * Every rule reads code the file holds: nothing is imported or type-checked, so whatever a rule cannot reach (a type
+ * from another module, an unannotated variable, a computed string) is answered as unreadable with its text.
+ */
+const resolver = (text: string, lex: Lexer) => {
+	const { idents, closeOf, parentOf } = lex.structure();
+	const MAX_DEPTH = 12;
+
+	/** The index of the first `target` at depth zero in `range` that is not part of a longer operator, or -1. */
+	const topLevel = (range: Range, match: (at: number) => boolean): number => {
+		let depth = 0;
+		let i = range.start;
+		while (i < range.end) {
+			const ch = text[i];
+			if (ch === '"' || ch === "'") {
+				i = lex.skipString(i);
+				continue;
+			}
+			if (ch === "`") {
+				i = lex.skipTemplate(i, []);
+				continue;
+			}
+			if (ch === "(" || ch === "[" || ch === "{") depth++;
+			else if (ch === ")" || ch === "]" || ch === "}") depth--;
+			else if (ch === "<" && /[\w$.]/.test(text[i - 1] ?? "")) {
+				const after = (() => {
+					let d = 0;
+					for (let j = i; j < range.end; j++) {
+						if (text[j] === "<") d++;
+						else if (text[j] === ">" && text[j - 1] !== "=") {
+							d--;
+							if (d === 0) return j + 1;
+						}
+					}
+					return undefined;
+				})();
+				if (after !== undefined && depth === 0 && !match(i)) {
+					i = after;
+					continue;
+				}
+			}
+			if (depth === 0 && match(i)) return i;
+			i++;
+		}
+		return -1;
+	};
+
+	const trimmed = (range: Range): Range => {
+		let { start, end } = range;
+		while (start < end && isSpace(text[start])) start++;
+		while (end > start && isSpace(text[end - 1])) end--;
+		// Outer parentheses that wrap the whole range.
+		while (text[start] === "(" && closeOf.get(start) === end - 1) {
+			start++;
+			end--;
+			while (start < end && isSpace(text[start])) start++;
+			while (end > start && isSpace(text[end - 1])) end--;
+		}
+		return { start, end };
+	};
+
+	/** The whole of `range` as a quoted string literal's cooked value, or `undefined`. */
+	const literalIn = (range: Range): string | undefined => {
+		const quote = text[range.start];
+		if (quote !== '"' && quote !== "'") return undefined;
+		return lex.skipString(range.start) === range.end && text[range.end - 1] === quote
+			? cookEscapes(text.slice(range.start + 1, range.end - 1))
+			: undefined;
+	};
+
+	/** Whether a parameter list opening at `open` belongs to a function (an arrow or a `function`). */
+	const isParameterList = (open: number): boolean => {
+		const close = closeOf.get(open);
+		if (close === undefined) return false;
+		const after = lex.skipTrivia(close + 1);
+		if (text.startsWith("=>", after)) return true;
+		if (text[after] === ":") return true;
+		if (text[after] === "{") {
+			const before = text.slice(Math.max(0, open - 80), open);
+			return /\bfunction\s*\*?\s*[\w$]*\s*(<[^>]*>)?\s*$/.test(before);
+		}
+		return false;
+	};
+
+	/** The end of the body of the function whose parameter list opens at `open`. */
+	const functionBodyEnd = (open: number): number => {
+		const close = closeOf.get(open) ?? open;
+		const scan = text.slice(close + 1, close + 400);
+		const arrow = scan.indexOf("=>");
+		const brace = scan.indexOf("{");
+		let start: number;
+		if (arrow !== -1 && (brace === -1 || arrow < brace || scan.slice(0, arrow).includes(":"))) {
+			start = lex.skipTrivia(close + 1 + arrow + 2);
+		} else if (brace !== -1) start = close + 1 + brace;
+		else return close;
+		if (text[start] === "{") return closeOf.get(start) ?? start;
+		return lex.expressionEnd(start);
+	};
+
+	/** The type annotation that starts at the `:` at `colon`, up to a `=` (not `=>`) or the end of a parameter. */
+	const annotation = (colon: number, stop: "assign" | "param"): Range => {
+		const start = lex.skipTrivia(colon + 1);
+		const end =
+			stop === "param"
+				? lex.expressionEnd(start)
+				: (() => {
+						const at = topLevel(
+							{ start, end: text.length },
+							(i) =>
+								(text[i] === "=" && text[i + 1] !== ">" && text[i + 1] !== "=" && text[i - 1] !== "=") ||
+								text[i] === ";",
+						);
+						return at === -1 ? text.length : at;
+					})();
+		return trimmed({ start, end });
+	};
+
+	/** The declaration of `name` in scope at `use`: the nearest one before it whose scope holds it. */
+	const declarationOf = (name: string, use: number): Declaration | undefined => {
+		let best: Declaration | undefined;
+		for (const id of idents) {
+			if (id.name !== name || id.start >= use || id.prev === ".") continue;
+			const scopeEnd = id.open === -1 ? text.length : (closeOf.get(id.open) ?? text.length);
+			let found: Declaration | undefined;
+			const next = lex.skipTrivia(id.end);
+			if (id.prevWord === "const" || id.prevWord === "let" || id.prevWord === "var") {
+				if (use > scopeEnd) continue;
+				let type: Range | undefined;
+				let at = next;
+				if (text[next] === ":") {
+					type = annotation(next, "assign");
+					at = lex.skipTrivia(type.end);
+				}
+				const init =
+					text[at] === "=" && text[at + 1] !== "="
+						? trimmed({ start: lex.skipTrivia(at + 1), end: lex.expressionEnd(lex.skipTrivia(at + 1)) })
+						: undefined;
+				found = {
+					kind: "var",
+					at: id.start,
+					...(type !== undefined ? { type } : {}),
+					...(init !== undefined ? { init } : {}),
+				};
+			} else if (id.prevWord === "function") {
+				const open = lex.callOpen(id.end);
+				if (open === undefined) continue;
+				found = { kind: "function", at: id.start, params: open - 1 };
+			} else if (
+				id.open !== -1 &&
+				text[id.open] === "(" &&
+				(id.prev === "(" || id.prev === ",") &&
+				[":", ",", ")", "=", "?"].includes(text[next] ?? "") &&
+				isParameterList(id.open)
+			) {
+				if (use < id.end || use > functionBodyEnd(id.open)) continue;
+				if (text[next] === ":") found = { kind: "param", at: id.start, type: annotation(next, "param") };
+				else {
+					// An unannotated callback parameter: the success type of the effect a data-first call passes first.
+					const call = parentOf.get(id.open) ?? -1;
+					const callee =
+						call === -1 ? null : /\.\s*(flatMap|map|tap|andThen)\s*$/.exec(text.slice(Math.max(0, call - 40), call));
+					const args = callee === null ? [] : lex.items(call + 1);
+					const effect = args.length >= 2 && args[1]?.start === id.open ? args[0] : undefined;
+					found = { kind: "param", at: id.start, ...(effect !== undefined ? { effect } : {}) };
+				}
+			}
+			if (found !== undefined && (best === undefined || found.at > best.at)) best = found;
+		}
+		return best;
+	};
+
+	/** The text of the local `type name = ...` declaration, or `undefined`. */
+	const typeAlias = (name: string): Range | undefined => {
+		for (const id of idents) {
+			if (id.name !== name || id.prevWord !== "type" || id.prev === ".") continue;
+			let at = lex.skipTrivia(id.end);
+			if (text[at] === "<") {
+				const close = (() => {
+					let d = 0;
+					for (let j = at; j < text.length; j++) {
+						if (text[j] === "<") d++;
+						else if (text[j] === ">") {
+							d--;
+							if (d === 0) return j + 1;
+						}
+					}
+					return text.length;
+				})();
+				at = lex.skipTrivia(close);
+			}
+			if (text[at] !== "=") continue;
+			const start = lex.skipTrivia(at + 1);
+			return trimmed({ start, end: lex.expressionEnd(start) });
+		}
+		return undefined;
+	};
+
+	/** The type argument list of `Option.Option<T>`, `Effect.Effect<A, ...>` and the like, when `range` is one. */
+	const typeArguments = (range: Range, wrappers: ReadonlyArray<string>): Array<Range> | undefined => {
+		const head = /^([\w$.]+)\s*</.exec(text.slice(range.start, range.end));
+		if (head === null || !wrappers.includes(head[1] as string) || text[range.end - 1] !== ">") return undefined;
+		const open = range.start + head[0].length;
+		const out: Array<Range> = [];
+		let depth = 0;
+		let from = open;
+		for (let i = open; i < range.end - 1; i++) {
+			const ch = text[i];
+			if (ch === "<" || ch === "(" || ch === "[" || ch === "{") depth++;
+			else if ((ch === ">" && text[i - 1] !== "=") || ch === ")" || ch === "]" || ch === "}") depth--;
+			else if (ch === "," && depth === 0) {
+				out.push(trimmed({ start: from, end: i }));
+				from = i + 1;
+			}
+		}
+		out.push(trimmed({ start: from, end: range.end - 1 }));
+		return out;
+	};
+
+	/** The closed values of a type: a union of string literals, through local aliases and `unwrap` wrappers. */
+	const typeValues = (range: Range, depth: number, unwrap?: ReadonlyArray<string>): Values => {
+		const whole = trimmed(range);
+		if (depth > MAX_DEPTH) return cannotRead(text.slice(whole.start, whole.end));
+		if (unwrap !== undefined) {
+			const inner = typeArguments(whole, unwrap)?.[0];
+			return inner === undefined ? cannotRead(text.slice(whole.start, whole.end)) : typeValues(inner, depth + 1);
+		}
+		const members: Array<Range> = [];
+		let from = whole.start;
+		for (;;) {
+			const bar = topLevel(
+				{ start: from, end: whole.end },
+				(i) => text[i] === "|" && text[i + 1] !== "|" && text[i - 1] !== "|",
+			);
+			members.push(trimmed({ start: from, end: bar === -1 ? whole.end : bar }));
+			if (bar === -1) break;
+			from = bar + 1;
+		}
+		return merge(
+			...members
+				.filter((m) => m.end > m.start)
+				.map((member): Values => {
+					const value = literalIn(member);
+					if (value !== undefined) return { values: [value], unreadable: [] };
+					const source = text.slice(member.start, member.end);
+					if (/^[A-Za-z_$][\w$]*$/.test(source)) {
+						const alias = typeAlias(source);
+						if (alias !== undefined) return typeValues(alias, depth + 1);
+					}
+					return cannotRead(source);
+				}),
+		);
+	};
+
+	/** The literal members of a `new Set([...])` a variable is initialised with. */
+	const setValues = (name: string, use: number): Values | undefined => {
+		const declaration = declarationOf(name, use);
+		if (declaration?.kind !== "var" || declaration.init === undefined) return undefined;
+		const init = text.slice(declaration.init.start, declaration.init.end);
+		const head = /^new\s+Set\s*(?:<[^>]*>)?\s*\(\s*\[/.exec(init);
+		if (head === null) return undefined;
+		const open = declaration.init.start + head[0].length - 1;
+		return merge(
+			...lex.items(open + 1).map((item): Values => {
+				const value = literalIn(trimmed(item));
+				return value === undefined ? cannotRead(text.slice(item.start, item.end)) : { values: [value], unreadable: [] };
+			}),
+		);
+	};
+
+	/** The values a local function returns: its closed return type, else its returned expressions. */
+	const returnValues = (declaration: Declaration, depth: number): Values | undefined => {
+		let params: number;
+		if (declaration.kind === "function") params = declaration.params;
+		else if (declaration.kind === "var" && declaration.init !== undefined) {
+			let at = declaration.init.start;
+			if (text.startsWith("async", at)) at = lex.skipTrivia(at + 5);
+			if (text[at] !== "(") return undefined;
+			params = at;
+		} else return undefined;
+		const close = closeOf.get(params);
+		if (close === undefined) return undefined;
+		let at = lex.skipTrivia(close + 1);
+		if (text[at] === ":") {
+			const start = lex.skipTrivia(at + 1);
+			const end = topLevel(
+				{ start, end: text.length },
+				(i) => text.startsWith("=>", i) || (declaration.kind === "function" && text[i] === "{"),
+			);
+			if (end === -1) return undefined;
+			const declared = typeValues({ start, end }, depth + 1);
+			if (declared.unreadable.length === 0 && declared.values.length > 0) return declared;
+			at = end;
+		}
+		if (text.startsWith("=>", at)) at = lex.skipTrivia(at + 2);
+		if (text[at] !== "{") return valuesOf({ start: at, end: lex.expressionEnd(at) }, depth + 1);
+		const bodyClose = closeOf.get(at) ?? at;
+		const returns = idents.filter((id) => id.name === "return" && id.open === at && id.end < bodyClose);
+		if (returns.length === 0) return undefined;
+		return merge(
+			...returns.map((id) => {
+				const start = lex.skipTrivia(id.end);
+				return valuesOf({ start, end: lex.expressionEnd(start) }, depth + 1);
+			}),
+		);
+	};
+
+	/** The closed values of a value expression. */
+	const valuesOf = (range: Range, depth = 0): Values => {
+		const whole = trimmed(range);
+		const source = text.slice(whole.start, whole.end);
+		if (depth > MAX_DEPTH || whole.end <= whole.start) return cannotRead(source);
+		const value = literalIn(whole);
+		if (value !== undefined) return { values: [value], unreadable: [] };
+
+		// `x satisfies T` and `x as T`: the expression when it reads, else the type.
+		const cast = topLevel(whole, (i) => {
+			const before = text[i - 1];
+			return (
+				(text.startsWith("satisfies", i) || text.startsWith("as", i)) &&
+				isSpace(before) &&
+				isSpace(text[i + (text.startsWith("satisfies", i) ? 9 : 2)])
+			);
+		});
+		if (cast !== -1) {
+			const left = valuesOf({ start: whole.start, end: cast }, depth + 1);
+			if (left.unreadable.length === 0) return left;
+			const typeStart = cast + (text.startsWith("satisfies", cast) ? 9 : 2);
+			return typeValues({ start: typeStart, end: whole.end }, depth + 1);
+		}
+
+		// `c ? a : b`, and `S.has(x) ? x : b` over a literal Set.
+		const question = topLevel(
+			whole,
+			(i) => text[i] === "?" && text[i + 1] !== "." && text[i + 1] !== "?" && text[i - 1] !== "?",
+		);
+		if (question !== -1) {
+			let nested = 0;
+			const colon = topLevel({ start: question + 1, end: whole.end }, (i) => {
+				if (text[i] === "?" && text[i + 1] !== "." && text[i + 1] !== "?" && text[i - 1] !== "?") nested++;
+				else if (text[i] === ":") {
+					if (nested === 0) return true;
+					nested--;
+				}
+				return false;
+			});
+			if (colon !== -1) {
+				const condition = text.slice(whole.start, question).trim();
+				const consequent = trimmed({ start: question + 1, end: colon });
+				const alternate = { start: colon + 1, end: whole.end };
+				const guard = /^([A-Za-z_$][\w$]*)\.has\(\s*([A-Za-z_$][\w$]*)\s*\)$/.exec(condition);
+				if (guard !== null && text.slice(consequent.start, consequent.end) === guard[2]) {
+					const members = setValues(guard[1] as string, whole.start);
+					if (members !== undefined) return merge(members, valuesOf(alternate, depth + 1));
+				}
+				return merge(valuesOf(consequent, depth + 1), valuesOf(alternate, depth + 1));
+			}
+		}
+
+		const reference = /^([A-Za-z_$][\w$]*)(\.value)?$/.exec(source);
+		if (reference !== null) {
+			const declaration = declarationOf(reference[1] as string, whole.start);
+			const unwrapOption = reference[2] === undefined ? undefined : ["Option.Option", "Option"];
+			if (declaration?.kind === "var") {
+				if (declaration.type !== undefined) return typeValues(declaration.type, depth + 1, unwrapOption);
+				if (declaration.init !== undefined && unwrapOption === undefined) return valuesOf(declaration.init, depth + 1);
+			} else if (declaration?.kind === "param") {
+				if (declaration.type !== undefined) return typeValues(declaration.type, depth + 1, unwrapOption);
+				if (declaration.effect !== undefined) {
+					const effect = text.slice(declaration.effect.start, declaration.effect.end).trim();
+					const holder = /^[A-Za-z_$][\w$]*$/.test(effect)
+						? declarationOf(effect, declaration.effect.start)
+						: undefined;
+					if (holder?.kind === "var" && holder.type !== undefined) {
+						const success = typeArguments(holder.type, ["Effect.Effect", "Effect"])?.[0];
+						if (success !== undefined) return typeValues(success, depth + 1, unwrapOption);
+					}
+				}
+			}
+			return cannotRead(source);
+		}
+
+		const call = /^([A-Za-z_$][\w$]*)\s*\(/.exec(source);
+		if (call !== null && closeOf.get(whole.start + call[0].length - 1) === whole.end - 1) {
+			const declaration = declarationOf(call[1] as string, whole.start);
+			const returned = declaration === undefined ? undefined : returnValues(declaration, depth + 1);
+			if (returned !== undefined) return returned;
+		}
+		return cannotRead(source);
+	};
+
+	/** The key a computed or literal key expression names: a string literal, or a member of a local `as const` object. */
+	const keyOf = (range: Range): string | undefined => {
+		const whole = trimmed(range);
+		const value = literalIn(whole);
+		if (value !== undefined) return value;
+		const member = /^([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)$/.exec(text.slice(whole.start, whole.end));
+		if (member === null) return undefined;
+		const declaration = declarationOf(member[1] as string, whole.start);
+		if (declaration?.kind !== "var" || declaration.init === undefined || text[declaration.init.start] !== "{")
+			return undefined;
+		for (const item of lex.items(declaration.init.start + 1)) {
+			const entry = text.slice(item.start, item.end);
+			const pair = /^(?:([A-Za-z_$][\w$]*)|(["'])([^"'\\]*)\2)\s*:\s*/.exec(entry);
+			if (pair === null || (pair[1] ?? pair[3]) !== member[2]) continue;
+			return literalIn(trimmed({ start: item.start + pair[0].length, end: item.end }));
+		}
+		return undefined;
+	};
+
+	/** One entry of an object literal: its key and the range of its value. */
+	const entryOf = (item: Range): { key: string | undefined; keyText: string; value: Range } | undefined => {
+		const entry = text.slice(item.start, item.end);
+		if (entry.startsWith("...")) return { key: undefined, keyText: brief(entry), value: item };
+		if (text[item.start] === "[") {
+			const close = closeOf.get(item.start);
+			if (close === undefined) return undefined;
+			const colon = lex.skipTrivia(close + 1);
+			return {
+				key: keyOf({ start: item.start + 1, end: close }),
+				keyText: brief(text.slice(item.start, close + 1)),
+				value: { start: colon + 1, end: item.end },
+			};
+		}
+		if (text[item.start] === '"' || text[item.start] === "'") {
+			const end = lex.skipString(item.start);
+			const colon = lex.skipTrivia(end);
+			return {
+				key: literalIn({ start: item.start, end }),
+				keyText: text.slice(item.start, end),
+				value: { start: colon + 1, end: item.end },
+			};
+		}
+		const name = /^([A-Za-z_$][\w$]*)\s*(:)?/.exec(entry);
+		if (name === null) return { key: undefined, keyText: brief(entry), value: item };
+		const keyEnd = item.start + (name[1] as string).length;
+		return {
+			key: name[1] as string,
+			keyText: name[1] as string,
+			value:
+				name[2] === undefined
+					? { start: item.start, end: keyEnd }
+					: { start: item.start + name[0].length, end: item.end },
+		};
+	};
+
+	return { valuesOf, keyOf, entryOf };
+};
+
+/**
+ * Every tag key a text sets on a metric instrument, with the values read for it.
+ *
+ * @remarks
+ * A site is `Metric.withAttributes(instrument, { ... })` (or the data-last `Metric.withAttributes({ ... })`, whose
+ * instrument is unreadable), one per key, and each static attribute of a constructor other than `unit`. An attributes
+ * argument that is not an object literal is one site with an unreadable key. Values are read by the rules in the
+ * module summary; what they cannot read is kept as source text.
+ */
+export function scanMetricTags(pkg: string, file: string, text: string): ReadonlyArray<MetricTagSite> {
+	const lex = lexer(text, metricWanted(text));
+	const calls = metricCalls(text, lex);
+	if (calls.length === 0) return [];
+	const resolve = resolver(text, lex);
+	const sites: Array<MetricTagSite> = [];
+	const record = (target: MetricTarget, attributes: Range, skipUnit: boolean): void => {
+		if (text[attributes.start] !== "{") {
+			const source = brief(text.slice(attributes.start, attributes.end));
+			sites.push({
+				pkg,
+				file,
+				line: lex.lineOf(attributes.start),
+				target,
+				key: undefined,
+				keyText: source,
+				values: [],
+				unreadable: [],
+			});
+			return;
+		}
+		for (const item of lex.items(attributes.start + 1)) {
+			const entry = resolve.entryOf(item);
+			if (entry === undefined) continue;
+			if (skipUnit && entry.key === "unit") continue;
+			const values = entry.key === undefined ? { values: [], unreadable: [] } : resolve.valuesOf(entry.value);
+			sites.push({
+				pkg,
+				file,
+				line: lex.lineOf(item.start),
+				target,
+				key: entry.key,
+				keyText: entry.keyText,
+				values: values.values,
+				unreadable: values.unreadable,
+			});
+		}
+	};
+	for (const { member, args } of calls) {
+		if (member === "withAttributes") {
+			const [a0, a1] = args;
+			if (a0 === undefined) continue;
+			if (a1 === undefined) {
+				record({ kind: "unreadable", text: "(data-last withAttributes)" }, a0, false);
+				continue;
+			}
+			const instrument = text.slice(a0.start, a0.end).trim();
+			record(
+				/^[A-Za-z_$][\w$]*$/.test(instrument)
+					? { kind: "binding", binding: instrument }
+					: { kind: "unreadable", text: brief(instrument) },
+				a1,
+				false,
+			);
+			continue;
+		}
+		const [a0, a1] = args;
+		if (a0 === undefined || a1 === undefined || text[a1.start] !== "{") continue;
+		for (const item of lex.items(a1.start + 1)) {
+			const property = /^(?:attributes|"attributes"|'attributes')\s*:\s*/.exec(text.slice(item.start, item.end));
+			if (property === null) continue;
+			const name = quotedLiteral(text.slice(a0.start, a0.end).trim());
+			record(
+				name === undefined ? { kind: "unreadable", text: brief(text.slice(a0.start, a0.end)) } : { kind: "name", name },
+				{ start: item.start + property[0].length, end: item.end },
+				true,
+			);
+		}
 	}
 	return sites;
 }
@@ -432,20 +1406,23 @@ const SPAN_OPTION_CALLS = new Set(["fn", "withSpan", "withSpanScoped", "makeSpan
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
+/** Whether an argument is written as a key: a quoted string literal or an `Attr` member. */
+const keyLike = (head: string): boolean => /^["'`]/.test(head) || /^Attr\.[A-Za-z_$][\w$]*$/.test(head);
+
 /**
  * Every attribute and log-annotation key a text writes.
  *
  * @remarks
- * Reads `Effect.annotateCurrentSpan`, `Effect.annotateSpans` and `Effect.annotateLogs` in the key and value form, the
- * record form and (for the last two) the data-first form, plus the `attributes: { ... }` object in the options of a
- * span call. One site per key. A whole argument the scanner cannot read as an object literal or a key, a spread and a
- * computed key that is not an `Attr` member come back as `unreadable`.
+ * Reads `Effect.annotateCurrentSpan` and `Effect.annotateLogsScoped` in the key and value form and the record form, and
+ * `Effect.annotateSpans` and `Effect.annotateLogs` in those and their data-first forms, by arity: one argument is a
+ * record or a key, three are `(self, key, value)`, and two are `(key, value)` when the first is written as a key and
+ * `(self, record)` when the second is an object literal. Any other two-argument call is unreadable. It also reads the
+ * `attributes: { ... }` object in the options of a span call. One site per key. A whole argument the scanner cannot
+ * read as an object literal or a key, a spread and a computed key that is not an `Attr` member come back as
+ * `unreadable`.
  */
 export function scanAttributes(pkg: string, file: string, text: string): ReadonlyArray<AttributeSite> {
-	const lex = lexer(text);
-	const found: Array<{ index: number }> = [];
-	lex.walk(0, "top", found);
-	found.sort((a, b) => a.index - b.index);
+	const lex = effectLexer(text);
 
 	const sites: Array<AttributeSite> = [];
 	const classify = (call: string, start: number, end: number): void => {
@@ -464,38 +1441,35 @@ export function scanAttributes(pkg: string, file: string, text: string): Readonl
 		if (text[start] === "{") objectKeys(call, start);
 		else classify(call, start, end);
 	};
+	const unreadable = (call: string, at: number): void => {
+		sites.push({ pkg, file, line: lex.lineOf(at), call, key: { kind: "unreadable" } });
+	};
 
-	for (const { index } of found) {
-		SPAN_CALL.lastIndex = index + "Effect".length;
-		const match = SPAN_CALL.exec(text);
-		if (match === null) continue;
-		const call = match[1] as string;
-		const args = lex.items(SPAN_CALL.lastIndex);
+	for (const { call, args } of effectCalls(text, lex)) {
 		const first = args[0];
 		if (first === undefined) continue;
+		const head = text.slice(first.start, first.end).trim();
 		if (call === "annotateCurrentSpan" || call === "annotateLogsScoped") {
 			keyOrRecord(call, first.start, first.end);
 		} else if (ANNOTATE_CALLS.has(call)) {
-			const head = text.slice(first.start, first.end).trim();
-			const keyed = head.startsWith("{") || /^["'`]/.test(head) || /^Attr\.[A-Za-z_$]/.test(head) || args.length === 1;
-			const at = keyed ? first : (args[1] ?? first);
-			keyOrRecord(call, at.start, at.end);
+			const second = args[1];
+			if (second === undefined) keyOrRecord(call, first.start, first.end);
+			else if (args.length >= 3) keyOrRecord(call, second.start, second.end);
+			else if (keyLike(head) || head.startsWith("{")) keyOrRecord(call, first.start, first.end);
+			else if (text[second.start] === "{") objectKeys(call, second.start);
+			else unreadable(call, first.start);
 		} else if (SPAN_OPTION_CALLS.has(call)) {
-			const head = text.slice(first.start, first.end).trim();
 			if (call === "fn" && /^(\(|\{|<|function\b|async\b)/.test(head)) continue;
-			// The name comes first, so the options are second. A data-first call puts the effect first, then the name.
-			const options = /^["'`]/.test(head) || args.length < 3 ? args[1] : args[2];
+			const { options } = spanArguments(text, call, args);
 			if (options === undefined) continue;
-			const optionsText = text.slice(options.start, options.end).trim();
-			if (!/^["'`]/.test(head) && /^["'`]/.test(optionsText)) continue;
 			if (text[options.start] !== "{") {
-				sites.push({ pkg, file, line: lex.lineOf(options.start), call: "attributes", key: { kind: "unreadable" } });
+				unreadable("attributes", options.start);
 				continue;
 			}
 			for (const item of lex.items(options.start + 1)) {
 				const entry = text.slice(item.start, item.end);
 				if (entry.startsWith("...")) {
-					sites.push({ pkg, file, line: lex.lineOf(item.start), call: "attributes", key: { kind: "unreadable" } });
+					unreadable("attributes", item.start);
 					continue;
 				}
 				const property = /^(?:attributes|"attributes"|'attributes')\s*(:\s*)?/.exec(entry);
@@ -503,7 +1477,7 @@ export function scanAttributes(pkg: string, file: string, text: string): Readonl
 				if (property[1] === undefined && /^[A-Za-z0-9_$]/.test(entry.slice(property[0].length))) continue;
 				const valueStart = item.start + property[0].length;
 				if (property[1] !== undefined && text[valueStart] === "{") objectKeys("attributes", valueStart);
-				else sites.push({ pkg, file, line: lex.lineOf(valueStart), call: "attributes", key: { kind: "unreadable" } });
+				else unreadable("attributes", valueStart);
 			}
 		}
 	}
@@ -514,21 +1488,56 @@ export function scanAttributes(pkg: string, file: string, text: string): Readonl
 	});
 }
 
-/** The string literal that `expression` is as a whole, or `undefined`. */
-const literalOf = (expression: string): string | undefined => {
+/**
+ * The places a file binds its own `Attr`, shadowing the package's registry, one line each.
+ *
+ * @remarks
+ * A `const`, `let`, `var`, `function`, `class` or `enum` named `Attr`, a namespace or default import named `Attr`, and
+ * a named import bound to `Attr` that is not the `Attr` export of a `telemetry` module. The package's own
+ * `src/internal/telemetry.ts` declares the registry and is never reported. A type-only declaration does not shadow the
+ * value and is not reported.
+ */
+export function scanAttrShadows(pkg: string, file: string, text: string): ReadonlyArray<string> {
+	if (file === `packages/${pkg}/src/internal/telemetry.ts`) return [];
+	const code = blankComments(text);
+	const lex = lexer(text);
+	const out: Array<string> = [];
+	const report = (index: number, how: string): void => {
+		out.push(
+			`${file}:${lex.lineOf(index)}: ${how} shadows the @effected/${pkg} Attr registry: import Attr from src/internal/telemetry.ts and give the local another name`,
+		);
+	};
+	const { idents } = lex.structure();
+	for (const id of idents) {
+		if (id.name !== "Attr" || id.prev === ".") continue;
+		if (["const", "let", "var", "function", "class", "enum"].includes(id.prevWord))
+			report(id.start, `a local ${id.prevWord} Attr`);
+	}
+	for (const spec of importedNames(code))
+		if (spec.local === "Attr" && (spec.imported !== "Attr" || !/(?:^|\/)telemetry(?:\.[cm]?[jt]s)?$/.test(spec.source)))
+			report(spec.index, `an Attr imported from "${spec.source}"`);
+	for (const match of code.matchAll(/\bimport\s+(?:\*\s+as\s+)?Attr\b\s*(?:,[^;]*)?from\s*["']([^"']+)["']/g))
+		report(match.index, `an Attr imported from "${match[1]}"`);
+	return out;
+}
+
+/** The quoted string literal that `expression` is as a whole, cooked, or `undefined`; a template literal never is. */
+const quotedLiteral = (expression: string): string | undefined => {
 	const quote = expression[0];
-	if (quote !== '"' && quote !== "'" && quote !== "`") return undefined;
+	if (quote !== '"' && quote !== "'") return undefined;
 	if (expression.length < 2 || expression[expression.length - 1] !== quote) return undefined;
 	const body = expression.slice(1, -1);
-	if (body.includes(quote) || body.includes("\\") || (quote === "`" && body.includes("${"))) return undefined;
-	return body;
+	if (/[\n\r]/.test(body)) return undefined;
+	// The body may not hold an unescaped closing quote: then the expression is more than one literal.
+	if (new RegExp(`(?:^|[^\\\\])(?:\\\\\\\\)*${quote}`).test(body)) return undefined;
+	return cookEscapes(body);
 };
 
-/** A whole expression read as a key: an `Attr` member or a string literal, else unreadable. */
+/** A whole expression read as a key: an `Attr` member or a quoted string literal, else unreadable. */
 const readKey = (expression: string): AttributeKey => {
 	const member = /^Attr\.([A-Za-z_$][A-Za-z0-9_$]*)$/.exec(expression);
 	if (member !== null) return { kind: "member", member: member[1] as string };
-	const value = literalOf(expression);
+	const value = quotedLiteral(expression);
 	return value === undefined ? { kind: "unreadable" } : { kind: "literal", value };
 };
 
@@ -574,11 +1583,12 @@ const COMMENTS = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
  *
  * @remarks
  * The declaration is searched in real code: the lexer skips comments and strings, so an example in a TSDoc block is
- * not the registry. An entry that is not `member: "key"` followed only by trivia has an `undefined` value.
+ * not the registry. An entry that is not `member: "key"` followed only by trivia has an `undefined` value; a template
+ * literal value is not a `"key"`.
  */
 export function readRegistry(pkg: string, file: string, text: string): Registry | undefined {
 	const lex = lexer(text, (word) => word === "Attr");
-	const found: Array<{ index: number }> = [];
+	const found: Array<{ index: number; word: string }> = [];
 	lex.walk(0, "top", found);
 	for (const { index } of found) {
 		if (!/export\s+const\s+$/.test(text.slice(Math.max(0, index - 40), index))) continue;
@@ -587,7 +1597,7 @@ export function readRegistry(pkg: string, file: string, text: string): Registry 
 		if (open === null) continue;
 		const entries = lex.items(REGISTRY_OPEN.lastIndex).map((item): RegistryEntry => {
 			const entry = text.slice(item.start, item.end).trim();
-			const pair = /^(?:([A-Za-z_$][A-Za-z0-9_$]*)|(["'])([^"'\\]*)\2)\s*:\s*(["'`])([^"'`\\]*)\4/.exec(entry);
+			const pair = /^(?:([A-Za-z_$][A-Za-z0-9_$]*)|(["'])([^"'\\]*)\2)\s*:\s*(["'])([^"'\\]*)\4/.exec(entry);
 			const line = lex.lineOf(item.start);
 			if (pair === null || entry.slice(pair[0].length).replace(COMMENTS, "").trim() !== "")
 				return { member: entry.split(/[:\s]/)[0] ?? "", value: undefined, line };
@@ -642,15 +1652,16 @@ const NAME_CHARS = /^[A-Za-z0-9_.]*$/;
  * The naming-rule and attribute-rule violations, one line each.
  *
  * @remarks
- * A span name must be a string literal, start `effected.<segment>.` where the segment is {@link telemetrySegment} of the
- * package directory, hold only `[A-Za-z0-9_.]` and be used at one site in the kit.
+ * A span name must be a quoted string literal, start `effected.<segment>.` where the segment is
+ * {@link telemetrySegment} of the package directory, hold only `[A-Za-z0-9_.]` and be used at one site in the kit. A
+ * span level must be a literal `Info`, `Debug` or `Trace` in an options object literal.
  *
  * With `attributes` and `registries`: a package with at least one attribute site and no registry is reported once, and each registry
  * value must match `^effected\.<segment>\.[a-z0-9_.]+$`, and each key at a call site must be a member of the registry
  * (`Attr.member`) or a literal in {@link SEMCONV}. A kit key written as a string literal, a literal outside the
  * allowlist, a bare name, an `Attr` member the registry lacks and keys the scanner cannot read are each reported.
  *
- * With `metrics`: an instrument name must be a string literal, start `effected.<segment>.`, match
+ * With `metrics`: an instrument name must be a quoted string literal, start `effected.<segment>.`, match
  * {@link METRIC_NAME}, be used once in the kit, and be declared in `packages/<pkg>/src/internal/metrics.ts`.
  */
 export function violations(
@@ -663,8 +1674,14 @@ export function violations(
 	const byName = new Map<string, Array<SpanSite>>();
 	for (const site of sites) {
 		const where = `${site.file}:${site.line}`;
+		if (site.level === undefined)
+			out.push(
+				`${where}: non-literal level: write the span options as an object literal with level: "Debug" or "Trace"`,
+			);
 		if (site.name === undefined) {
-			out.push(`${where}: non-literal name: a span name must be a string literal`);
+			out.push(
+				`${where}: non-literal name: a span name must be a quoted string literal, not a template or an expression`,
+			);
 			continue;
 		}
 		const prefix = `effected.${telemetrySegment(site.pkg)}.`;
@@ -720,7 +1737,7 @@ export function violations(
 		}
 		if (key.kind === "unreadable") {
 			out.push(
-				`${where}: unreadable attribute keys in ${site.call}: write literal keys or computed Attr members, not a spread, a variable or a call`,
+				`${where}: unreadable attribute keys in ${site.call}: write quoted literal keys or computed Attr members, not a template, a spread, a variable or a call`,
 			);
 		} else if (key.kind === "member") {
 			const registry = registries.get(site.pkg);
@@ -754,7 +1771,9 @@ const metricViolations = (metrics: ReadonlyArray<MetricSite>): ReadonlyArray<str
 		if (site.file !== home)
 			out.push(`${where}: Metric.${site.kind} declared outside ${home}: declare every instrument there`);
 		if (site.name === undefined) {
-			out.push(`${where}: non-literal metric name: an instrument name must be a string literal`);
+			out.push(
+				`${where}: non-literal metric name: an instrument name must be a quoted string literal, not a template or an expression`,
+			);
 			continue;
 		}
 		const prefix = `effected.${telemetrySegment(site.pkg)}.`;
@@ -774,24 +1793,16 @@ const metricViolations = (metrics: ReadonlyArray<MetricSite>): ReadonlyArray<str
 	return out;
 };
 
-/** A table cell holding free text: pipes escaped so they cannot break the table. */
-const cell = (text: string): string => text.replaceAll("|", "\\|");
+/** A table cell holding free text: pipes escaped and line breaks flattened, so neither can break the table. */
+const cell = (text: string): string => text.replaceAll("|", "\\|").replace(/\r\n|[\r\n\u2028\u2029]/g, " ");
 
 /** The metrics section of an index file: a table of the instruments sorted by name, or nothing without one. */
 const metricTable = (metrics: ReadonlyArray<MetricSite>): ReadonlyArray<string> => {
 	if (metrics.length === 0) return [];
-	const rows = [...metrics]
-		.sort((a, b) => {
-			const an = a.name ?? "";
-			const bn = b.name ?? "";
-			if (an !== bn) return an < bn ? -1 : 1;
-			if (a.file !== b.file) return a.file < b.file ? -1 : 1;
-			return a.line - b.line;
-		})
-		.map(
-			(m) =>
-				`| \`${m.name ?? "(non-literal)"}\` | ${m.kind} | ${m.unit === undefined ? "" : `\`${cell(m.unit)}\``} | ${cell(m.description ?? "")} | \`${m.file}\` |`,
-		);
+	const rows = sortMetrics(metrics).map(
+		(m) =>
+			`| \`${m.name ?? "(non-literal)"}\` | ${m.kind} | ${m.unit === undefined ? "" : `\`${cell(m.unit)}\``} | ${cell(m.description ?? "")} | \`${m.file}\` |`,
+	);
 	return [
 		"## Metrics",
 		"",
@@ -799,6 +1810,95 @@ const metricTable = (metrics: ReadonlyArray<MetricSite>): ReadonlyArray<string> 
 		"",
 		"| Name | Kind | Unit | Description | File |",
 		"| --- | --- | --- | --- | --- |",
+		...rows,
+		"",
+	];
+};
+
+const sortMetrics = (metrics: ReadonlyArray<MetricSite>): Array<MetricSite> =>
+	[...metrics].sort((a, b) => {
+		const an = a.name ?? "";
+		const bn = b.name ?? "";
+		if (an !== bn) return an < bn ? -1 : 1;
+		if (a.file !== b.file) return a.file < b.file ? -1 : 1;
+		return a.line - b.line;
+	});
+
+/** A code span for the index. */
+const code = (text: string): string => `\`${cell(text)}\``;
+
+/**
+ * The metric tags section of an index file: one row per instrument and tag key with the key's values, an untagged
+ * instrument as one `(none)` row, and tag sites whose instrument cannot be read listed after them.
+ */
+const metricTagTable = (
+	metrics: ReadonlyArray<MetricSite>,
+	tags: ReadonlyArray<MetricTagSite>,
+): ReadonlyArray<string> => {
+	if (metrics.length === 0 && tags.length === 0) return [];
+	const ordered = [...tags].sort((a, b) => (a.file !== b.file ? (a.file < b.file ? -1 : 1) : a.line - b.line));
+	const byBinding = new Map<string, string>();
+	for (const m of metrics) if (m.binding !== undefined && m.name !== undefined) byBinding.set(m.binding, m.name);
+	const metricOf = (site: MetricTagSite): string | undefined =>
+		site.target.kind === "name"
+			? site.target.name
+			: site.target.kind === "binding"
+				? byBinding.get(site.target.binding)
+				: undefined;
+	const rowsFor = (label: string, sites: ReadonlyArray<MetricTagSite>): Array<string> => {
+		const keys = new Map<string, Values>();
+		for (const site of sites) {
+			const key = site.key === undefined ? `(not read statically: ${site.keyText})` : site.key;
+			keys.set(key, merge(keys.get(key) ?? { values: [], unreadable: [] }, site));
+		}
+		if (keys.size === 0) return [`| ${label} | (none) | |`];
+		return [...keys]
+			.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+			.map(([key, values]) => {
+				const read = values.values.map(code).join(", ");
+				const unread =
+					values.unreadable.length === 0 ? "" : `not read statically: ${values.unreadable.map(code).join(", ")}`;
+				const keyCell = key.startsWith("(not read statically: ") ? cell(key) : code(key);
+				return `| ${label} | ${keyCell} | ${[read, unread].filter((part) => part !== "").join("; ")} |`;
+			});
+	};
+	const rows: Array<string> = [];
+	const named = new Set<string>();
+	for (const m of sortMetrics(metrics)) {
+		if (m.name === undefined || named.has(m.name)) continue;
+		named.add(m.name);
+		rows.push(
+			...rowsFor(
+				code(m.name),
+				ordered.filter((site) => metricOf(site) === m.name),
+			),
+		);
+	}
+	const orphans = ordered.filter((site) => {
+		const name = metricOf(site);
+		return name === undefined || !named.has(name);
+	});
+	const orphanLabels = new Map<string, Array<MetricTagSite>>();
+	for (const site of orphans) {
+		const label =
+			site.target.kind === "binding"
+				? `(not read statically: ${site.target.binding})`
+				: site.target.kind === "unreadable"
+					? `(not read statically: ${site.target.text})`
+					: `(not read statically: ${site.target.name})`;
+		orphanLabels.set(label, [...(orphanLabels.get(label) ?? []), site]);
+	}
+	for (const [label, sites] of [...orphanLabels].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+		rows.push(...rowsFor(`${cell(label)} in \`${sites[0]?.file}\``, sites));
+	return [
+		"## Metric tags",
+		"",
+		"The tag keys each instrument is updated with, and each key's closed value set, read from `Metric.withAttributes`",
+		"and the constructor's static attributes. A value the scanner cannot reduce to literals is listed as not read",
+		"statically, with its source text.",
+		"",
+		"| Metric | Tag key | Values |",
+		"| --- | --- | --- |",
 		...rows,
 		"",
 	];
@@ -842,7 +1942,10 @@ const keyLabel = (key: AttributeKey): string =>
 				? key.name
 				: "(computed)";
 
-/** The exempt sites section of an index file: a table of file, key and reason, sorted, or nothing without an exempt site. */
+/**
+ * The exempt sites section of an index file: a table of file, key and reason, sorted, one row per distinct triple
+ * however many sites share it, or nothing without an exempt site.
+ */
 const exemptTable = (exempt: ReadonlyArray<AttributeSite>): ReadonlyArray<string> => {
 	const rows = exempt
 		.flatMap((s) =>
@@ -863,8 +1966,9 @@ const exemptTable = (exempt: ReadonlyArray<AttributeSite>): ReadonlyArray<string
 								? 1
 								: 0,
 		)
-		.map((r) => `| \`${r.file}\` | \`${r.key}\` | ${cell(r.reason)} |`);
-	if (rows.length === 0) return [];
+		.map((r) => `| \`${r.file}\` | \`${cell(r.key)}\` | ${cell(r.reason)} |`);
+	const distinct = rows.filter((row, i) => row !== rows[i - 1]);
+	if (distinct.length === 0) return [];
 	return [
 		"## Exempt sites",
 		"",
@@ -872,14 +1976,15 @@ const exemptTable = (exempt: ReadonlyArray<AttributeSite>): ReadonlyArray<string
 		"",
 		"| File | Key | Reason |",
 		"| --- | --- | --- |",
-		...rows,
+		...distinct,
 		"",
 	];
 };
 
 /**
  * The index file of one package: a heading, one table of name, level and file and, with a registry, one of its keys,
- * with exempt sites a table of them and with instruments a table of those; sorted and byte-deterministic.
+ * with exempt sites a table of them and with instruments a table of those and one of their tags; sorted and
+ * byte-deterministic.
  */
 export function render(
 	pkg: string,
@@ -887,10 +1992,11 @@ export function render(
 	registry?: Registry,
 	exempt: ReadonlyArray<AttributeSite> = [],
 	metrics: ReadonlyArray<MetricSite> = [],
+	tags: ReadonlyArray<MetricTagSite> = [],
 ): string {
 	const rows = [...sites]
 		.sort(compareSites)
-		.map((s) => `| \`${s.name ?? "(non-literal)"}\` | ${s.level} | \`${s.file}\` |`);
+		.map((s) => `| \`${s.name ?? "(non-literal)"}\` | ${s.level ?? "(non-literal)"} | \`${s.file}\` |`);
 	return [
 		`# Spans in @effected/${pkg}`,
 		"",
@@ -902,6 +2008,7 @@ export function render(
 		...attributeTable(registry),
 		...exemptTable(exempt),
 		...metricTable(metrics),
+		...metricTagTable(metrics, tags),
 	].join("\n");
 }
 
@@ -918,10 +2025,13 @@ export interface RepositoryScan {
 	readonly registries: ReadonlyMap<string, Registry>;
 	/** A tracked `src/internal/telemetry.ts` that yields no registry: its package would otherwise leave the rules. */
 	readonly registryProblems: ReadonlyArray<string>;
+	/** A file that shadows its package's `Attr` registry. */
+	readonly shadowProblems: ReadonlyArray<string>;
 	readonly metrics: ReadonlyArray<MetricSite>;
+	readonly tags: ReadonlyArray<MetricTagSite>;
 }
 
-/** Every span site, attribute site and registry in the tracked `packages/<pkg>/src` files under `root`. */
+/** Every span site, attribute site, registry, instrument and tag site in the tracked `packages/<pkg>/src` files under `root`. */
 export function scanAll(root: string): RepositoryScan {
 	const listed = execFileSync("git", ["ls-files", "-z", "--", ":(glob)packages/*/src/**"], {
 		cwd: root,
@@ -932,13 +2042,16 @@ export function scanAll(root: string): RepositoryScan {
 	const attributes: Array<AttributeSite> = [];
 	const registries = new Map<string, Registry>();
 	const registryProblems: Array<string> = [];
+	const shadowProblems: Array<string> = [];
 	const metrics: Array<MetricSite> = [];
+	const tags: Array<MetricTagSite> = [];
 	for (const path of listed.split("\0")) {
 		if (!/\.(ts|tsx|mts)$/.test(path)) continue;
 		const pkg = path.split("/")[1];
 		if (pkg === undefined || SKIPPED_PACKAGES.has(pkg)) continue;
 		const text = readFileSync(join(root, path), "utf8");
 		metrics.push(...scanMetrics(pkg, path, text));
+		tags.push(...scanMetricTags(pkg, path, text));
 		if (path === `packages/${pkg}/src/internal/telemetry.ts`) {
 			const { registry, problem } = classifyTelemetryFile(pkg, path, text);
 			if (registry !== undefined) registries.set(pkg, registry);
@@ -947,8 +2060,9 @@ export function scanAll(root: string): RepositoryScan {
 		}
 		sites.push(...scanSpans(pkg, path, text));
 		attributes.push(...scanAttributes(pkg, path, text));
+		shadowProblems.push(...scanAttrShadows(pkg, path, text));
 	}
-	return { sites, attributes, registries, registryProblems, metrics };
+	return { sites, attributes, registries, registryProblems, shadowProblems, metrics, tags };
 }
 
 /** The rendered index, keyed by file name, for every package with a span, a registry, an exempt site or an instrument. */
@@ -957,6 +2071,7 @@ export function renderAll(
 	registries: ReadonlyMap<string, Registry> = new Map(),
 	attributes: ReadonlyArray<AttributeSite> = [],
 	metrics: ReadonlyArray<MetricSite> = [],
+	tags: ReadonlyArray<MetricTagSite> = [],
 ): ReadonlyMap<string, string> {
 	const byPkg = new Map<string, Array<SpanSite>>();
 	for (const site of sites) {
@@ -967,6 +2082,7 @@ export function renderAll(
 	for (const pkg of registries.keys()) if (!byPkg.has(pkg)) byPkg.set(pkg, []);
 	for (const site of attributes) if (site.exempt !== undefined && !byPkg.has(site.pkg)) byPkg.set(site.pkg, []);
 	for (const site of metrics) if (!byPkg.has(site.pkg)) byPkg.set(site.pkg, []);
+	for (const site of tags) if (!byPkg.has(site.pkg)) byPkg.set(site.pkg, []);
 	const out = new Map<string, string>();
 	for (const [pkg, same] of [...byPkg].sort(([a], [b]) => (a < b ? -1 : 1)))
 		out.set(
@@ -977,6 +2093,7 @@ export function renderAll(
 				registries.get(pkg),
 				attributes.filter((a) => a.pkg === pkg && a.exempt !== undefined),
 				metrics.filter((m) => m.pkg === pkg),
+				tags.filter((t) => t.pkg === pkg),
 			),
 		);
 	return out;
@@ -988,11 +2105,12 @@ const DEFAULT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export function checkRepository(root: string): RepositoryScan & { readonly problems: ReadonlyArray<string> } {
 	const dir = join(root, OUT_DIR);
 	const scan = scanAll(root);
-	const rendered = renderAll(scan.sites, scan.registries, scan.attributes, scan.metrics);
+	const rendered = renderAll(scan.sites, scan.registries, scan.attributes, scan.metrics, scan.tags);
 	const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
 	const problems: Array<string> = [
 		...violations(scan.sites, scan.attributes, scan.registries, scan.metrics),
 		...scan.registryProblems,
+		...scan.shadowProblems,
 	];
 	for (const [file, body] of rendered) {
 		if (!existing.includes(file)) problems.push(`${OUT_DIR}/${file}: missing; run pnpm spans:generate`);
@@ -1007,8 +2125,8 @@ export function checkRepository(root: string): RepositoryScan & { readonly probl
 /** Writes every index file for the repository at `root` and removes the stale ones; answers what it wrote. */
 export function generateRepository(root: string): { readonly files: number; readonly sites: number } {
 	const dir = join(root, OUT_DIR);
-	const { sites, registries, attributes, metrics } = scanAll(root);
-	const rendered = renderAll(sites, registries, attributes, metrics);
+	const { sites, registries, attributes, metrics, tags } = scanAll(root);
+	const rendered = renderAll(sites, registries, attributes, metrics, tags);
 	const existing = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
 	mkdirSync(dir, { recursive: true });
 	for (const [file, body] of rendered) writeFileSync(join(dir, file), body);
@@ -1017,20 +2135,22 @@ export function generateRepository(root: string): { readonly files: number; read
 }
 
 if (import.meta.main) {
-	const command = process.argv[2];
-	const root = DEFAULT_ROOT;
-	if (command === "generate") {
-		const { files, sites } = generateRepository(root);
+	const [command, ...rest] = process.argv.slice(2);
+	const rootAt = rest.indexOf("--root");
+	const root = rootAt === -1 ? DEFAULT_ROOT : rest[rootAt + 1];
+	const extra = rootAt === -1 ? rest : rest.filter((_, i) => i !== rootAt && i !== rootAt + 1);
+	if (root === undefined || extra.length > 0 || (command !== "generate" && command !== "check")) {
+		console.error("usage: span-index.ts generate | check [--root <dir>]");
+		process.exitCode = 64;
+	} else if (command === "generate") {
+		const { files, sites } = generateRepository(resolve(root));
 		console.log(`wrote ${files} span index files for ${sites} sites`);
-	} else if (command === "check") {
-		const { sites, problems } = checkRepository(root);
+	} else {
+		const { sites, problems } = checkRepository(resolve(root));
 		if (problems.length > 0) {
 			for (const problem of problems) console.error(problem);
 			console.error(`${problems.length} span problem(s) across ${sites.length} sites`);
 			process.exitCode = 1;
 		} else console.log(`${sites.length} spans, no violations, index up to date`);
-	} else {
-		console.error("usage: span-index.ts generate | check");
-		process.exitCode = 64;
 	}
 }

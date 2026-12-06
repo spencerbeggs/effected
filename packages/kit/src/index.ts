@@ -17,7 +17,9 @@ export { Exclusive, type ExclusivePromiseOptions, type ExclusiveRunOptions, Excl
 export { LaunchContext, type ProjectDirInput, type ResolveInput } from "./LaunchContext.js";
 export { PathContainment } from "./PathContainment.js";
 export { type ProcessCwdHost, ProcessScope, ProcessScopeError } from "./ProcessScope.js";
+export { ProcessTelemetry, type ProcessTelemetryOptions } from "./ProcessTelemetry.js";
 export { Remediation } from "./Remediation.js";
+export { TraceLevel, type TraceLevelReading } from "./TraceLevel.js";
 export {
 	UntrustedText,
 	type UntrustedTextBlockOptions,
