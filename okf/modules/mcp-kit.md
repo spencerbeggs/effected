@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-06T20:47:07Z
 x-okfit-integrity:
   generated:
-    body: 457e09a0169b5a59
+    body: eeb8e912107c8a6a
 ---
 
 # @effected/mcp-kit
@@ -227,9 +227,11 @@ the vendored `.repos/effect` and probed against a live stdio server.
   (PR 10579), and from Effect 4.2 answers a non-object value or an object
   that is no JSON-RPC message with a `-32600` and skips a blank line
   (probed 2026-12-02 against a hand-wired `McpServer.layerStdio`). An
-  over-cap line still gets a malformed reply: a defect response with `id`
-  `-32603` and no JSON-RPC error object, where JSON-RPC 2.0 requires a
-  `-32700`. The stdin guard stays for that reply, not to prevent a wedge,
+  over-cap line got a malformed reply until Effect 4.2.1: a defect response
+  with `id` `-32603` and no JSON-RPC error object. From 4.2.1 (PR 11543) it
+  gets a well-formed `-32603` Internal error with `id: null` (probed
+  2026-12-06 on both versions), where JSON-RPC 2.0 asks for a `-32700`. The
+  stdin guard stays for that reply, not to prevent a wedge,
   and it answers every malformed line itself, so none reaches core and none
   is answered twice.
 - **An MCP client could reach core's `@effect/rpc/*` control methods**
