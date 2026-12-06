@@ -58,7 +58,7 @@ is `Param.Boolean(Param.flagKind, name)` with no fallback (`cli/Flag.ts:82`;
 its own docstring at `:74` says *"Omission fails unless the flag is made
 optional or given a fallback"*), and the shared flag parser fails with
 `CliError.MissingOption({ option: name })` the moment the flag is absent from
-the parsed args (`cli/Param.ts:2249`) — the primitive's type never
+the parsed args (`cli/Param.ts:2226`) — the primitive's type never
 enters into it. So a bare `Flag.Boolean("force")` turns every invocation that
 *omits* `--force` into a usage error, which is the opposite of what a
 boolean flag is for. Spell the default:

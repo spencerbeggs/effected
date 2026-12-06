@@ -157,6 +157,8 @@ pnpm build
 
 Work the typed entries first; the compiler confirms them. Then check each package's `dist/prod/issues.json` when the repository builds with `effected package build`: read `buildOk` first, because a crashed build's empty buckets look like a clean one, then treat every `errors` entry and every `warnings` entry marked `ciFatal: true` as a failure. API Extractor findings are warnings locally and errors in CI.
 
+When the repository typechecks with `effect-tsgo` and the kit's rule profile (`@effected/plugin/tsconfig/effect.json`), count the Effect warnings from the compiler, never from a task runner. The profile sets `ignoreEffectWarningsInTscExitCode`, so a run with warnings exits 0, and a passing or cached turbo task can print nothing. In each package directory run `effect-tsgo tsc --noEmit --incremental false --pretty false` directly and read every line ending in `effect(<rule>)`. Then prove the rules run, because no findings and no language service look the same: add a scratch file under one package's `src/` (the profile turns rules off under `__test__/`) holding an effect piped through two `Effect.provide` calls in a row and a bare `Effect.log("x")` statement in an `Effect.gen` body. The same command must print a warning ending `effect(multipleEffectProvide)` and an error ending `effect(floatingEffect)`. If it prints neither, the profile is missing from that `tsconfig.json`'s `extends` or its `plugins` entry was replaced. Delete the scratch file afterwards.
+
 ## Step 7: test
 
 ```bash

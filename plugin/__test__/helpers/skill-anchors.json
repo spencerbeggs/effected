@@ -335,49 +335,49 @@
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "Arbitrary.ts:240",
+			"anchor": "Arbitrary.ts:254",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"240": "export interface CheckOptions"
+				"254": "export interface CheckOptions"
 			}
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "Arbitrary.ts:416",
+			"anchor": "Arbitrary.ts:430",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"416": "export function formatCheckFailure"
+				"430": "export function formatCheckFailure"
 			}
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "internal/arbitrary/schema.ts:1181-1186",
+			"anchor": "internal/arbitrary/schema.ts:1169-1174",
 			"source": "effect:internal/arbitrary/schema.ts",
 			"symbols": {
-				"1181": "pattern?.minimumLength ?? 0, state.size)",
-				"1186": "Math.min(maximum, currentMaximum)"
+				"1169": "pattern?.minimumLength ?? 0, state.size)",
+				"1174": "Math.min(maximum, currentMaximum)"
 			}
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "`:1398-1399`",
+			"anchor": "`:1386-1387`",
 			"source": "effect:internal/arbitrary/schema.ts",
 			"symbols": {
-				"1398": "required + tail.length, limit)",
-				"1399": "Math.min(maximum, currentMaximum)"
+				"1386": "required + tail.length, limit)",
+				"1387": "Math.min(maximum, currentMaximum)"
 			}
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "runner.ts:482,741",
+			"anchor": "runner.ts:472,754",
 			"source": "effect:internal/arbitrary/runner.ts",
 			"symbols": {
-				"482": "natural(options?.size ?? defaults?.size, 10, \"size\")",
-				"741": "natural(options?.size ?? defaults?.size, 10, \"size\")"
+				"472": "natural(options?.size ?? defaults?.size, 10, \"size\")",
+				"754": "natural(options?.size ?? defaults?.size, 10, \"size\")"
 			},
 			"after": {
-				"482": "export const sampleEffect",
-				"741": "export const checkEffect"
+				"472": "export const sampleEffect",
+				"754": "export const checkEffect"
 			}
 		},
 		{
@@ -400,40 +400,37 @@
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "internal/arbitrary/regexp.ts:345,351,833",
+			"anchor": "internal/arbitrary/regexp.ts:322,447,828",
 			"source": "effect:internal/arbitrary/regexp.ts",
 			"symbols": {
-				"345": "if (next === \"=\" || next === \"!\") return undefined",
-				"351": "^        return undefined",
-				"833": "flags.includes(\"i\") || flags.includes(\"m\") || flags.includes(\"v\")"
-			},
-			"after": {
-				"351": "if (this.peek() === \":\") {"
+				"322": "if (peek() === \"?\" && consume(/\\?:|\\?<(?![=!])[^>]*>/y) === null) return undefined",
+				"447": "return isDecimal(token) ? undefined : literal(token)",
+				"828": "if (flags.includes(\"i\") || flags.includes(\"m\") || flags.includes(\"v\")) return undefined"
 			}
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "regexp.ts:836",
+			"anchor": "regexp.ts:257",
 			"source": "effect:internal/arbitrary/regexp.ts",
 			"symbols": {
-				"836": "const restricted = flags.includes(\"u\") ? parsed : restrictCharacterCodePoints(parsed, 0xffff)"
+				"257": "const alphabetMaximum = flags.includes(\"u\") ? maximumCodePoint : 0xffff"
 			}
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "Schema.ts:6948",
+			"anchor": "Schema.ts:6953",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6948": "const canExport = /^[dg]*uy?$/.test(flags)"
+				"6953": "const canExport = /^[dg]*uy?$/.test(flags)"
 			}
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "schema.ts:1149-1150",
+			"anchor": "schema.ts:1137-1138",
 			"source": "effect:internal/arbitrary/schema.ts",
 			"symbols": {
-				"1149": "Regexp.compile(candidate)",
-				"1150": "if (pattern !== undefined) patterns.push(pattern)"
+				"1137": "Regexp.compile(candidate)",
+				"1138": "if (pattern !== undefined) patterns.push(pattern)"
 			}
 		},
 		{
@@ -744,10 +741,10 @@
 		},
 		{
 			"file": "effected-packages/references/mcp-kit.md",
-			"anchor": "McpServer.ts:3628",
+			"anchor": "McpServer.ts:3607",
 			"source": "effect:ai/McpServer.ts",
 			"symbols": {
-				"3628": "built.handle(tool.name as keyof Tools, payload ?? {}, undefined, decodeOptions)"
+				"3607": "built.handle(tool.name as keyof Tools, payload ?? {}, undefined, decodeOptions)"
 			}
 		},
 		{
@@ -805,10 +802,10 @@
 		},
 		{
 			"file": "effect-cli-and-mcp/references/cli/core-framework.md",
-			"anchor": "cli/Param.ts:2249",
+			"anchor": "cli/Param.ts:2226",
 			"source": "effect:cli/Param.ts",
 			"symbols": {
-				"2249": "new CliError.MissingOption({ option: name })"
+				"2226": "new CliError.MissingOption({ option: name })"
 			}
 		},
 		{
@@ -1049,18 +1046,18 @@
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "Schema.ts:9366",
+			"anchor": "Schema.ts:9371",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9366": "export function Defect(options?: ErrorOptions)"
+				"9371": "export function Defect(options?: ErrorOptions)"
 			}
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "Schema.ts:9294",
+			"anchor": "Schema.ts:9299",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9294": "export function ErrorInstance(options?: ErrorOptions)"
+				"9299": "export function ErrorInstance(options?: ErrorOptions)"
 			}
 		},
 		{
@@ -1081,18 +1078,18 @@
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "Schema.ts:11353",
+			"anchor": "Schema.ts:11358",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"11353": "export function Cause<"
+				"11358": "export function Cause<"
 			}
 		},
 		{
 			"file": "effect/references/idioms.md",
-			"anchor": "`:15467`",
+			"anchor": "`:15472`",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"15467": "export function Exit<"
+				"15472": "export function Exit<"
 			}
 		},
 		{
@@ -1308,18 +1305,18 @@
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:17758",
+			"anchor": "Schema.ts:17763",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"17758": "export const TaggedError: {"
+				"17763": "export const TaggedError: {"
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "`:17697`",
+			"anchor": "`:17702`",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"17697": "export const Error: {"
+				"17702": "export const Error: {"
 			},
 			"occurrences": 2
 		},
@@ -1334,10 +1331,10 @@
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:17329",
+			"anchor": "Schema.ts:17334",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"17329": "function makeClass<"
+				"17334": "function makeClass<"
 			}
 		},
 		{
@@ -1376,26 +1373,26 @@
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:9366",
+			"anchor": "Schema.ts:9371",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9366": "export function Defect(options?: ErrorOptions)"
+				"9371": "export function Defect(options?: ErrorOptions)"
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "`:9294`",
+			"anchor": "`:9299`",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9294": "export function ErrorInstance(options?: ErrorOptions)"
+				"9299": "export function ErrorInstance(options?: ErrorOptions)"
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:9831",
+			"anchor": "Schema.ts:9836",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9831": "export function fromJsonString<S extends Constraint>("
+				"9836": "export function fromJsonString<S extends Constraint>("
 			}
 		},
 		{
@@ -1408,19 +1405,19 @@
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:13804,11645",
+			"anchor": "Schema.ts:13809,11650",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"11645": "export const DateTimeUtc: DateTimeUtc = declare(",
-				"13804": "export const Duration: Duration = declare("
+				"11650": "export const DateTimeUtc: DateTimeUtc = declare(",
+				"13809": "export const Duration: Duration = declare("
 			}
 		},
 		{
 			"file": "effect/references/schema.md",
-			"anchor": "Schema.ts:9072",
+			"anchor": "Schema.ts:9077",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"9072": "export function isPropertyNames("
+				"9077": "export function isPropertyNames("
 			}
 		},
 		{
@@ -1460,10 +1457,10 @@
 		},
 		{
 			"file": "effect/references/schema/09-classes-and-opaque-types.md",
-			"anchor": "Schema.ts:18915",
+			"anchor": "Schema.ts:18920",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"18915": "interface Declaration<T, TypeParameters extends ReadonlyArray<Constraint> = readonly []>"
+				"18920": "interface Declaration<T, TypeParameters extends ReadonlyArray<Constraint> = readonly []>"
 			}
 		},
 		{
@@ -1477,26 +1474,18 @@
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:478`",
+			"anchor": "`:492`",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"478": "export function schema<S extends Schema_.Constraint>("
+				"492": "export function schema<S extends Schema_.Constraint>("
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:501`",
+			"anchor": "`:515`",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"501": "export function Constant<const A>(value: A)"
-			}
-		},
-		{
-			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:552`",
-			"source": "effect:Arbitrary.ts",
-			"symbols": {
-				"552": "export const array: <A>(item: Arbitrary<A>"
+				"515": "export function Constant<const A>(value: A)"
 			}
 		},
 		{
@@ -1504,170 +1493,175 @@
 			"anchor": "`:566`",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"566": "export const map: {"
+				"566": "export const array: <A>(item: Arbitrary<A>"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:613`",
+			"anchor": "`:580`",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"613": "export const filterMap: {"
+				"580": "export const map: {"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:645`",
+			"anchor": "`:627`",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"645": "export const flatMap: {"
+				"627": "export const filterMap: {"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:675`",
+			"anchor": "`:659`",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"675": "export function all<"
+				"659": "export const flatMap: {"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:701`",
+			"anchor": "`:689`",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"701": "export function sampleEffect<A>("
+				"689": "export function all<"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:736`",
+			"anchor": "`:715`",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"736": "export function checkEffect<A, E = never, R = never>("
+				"715": "export function sampleEffect<A>("
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:416`",
+			"anchor": "`:750`",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"416": "export function formatCheckFailure<A, E>("
+				"750": "export function checkEffect<A, E = never, R = never>("
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:240`",
+			"anchor": "`:430`",
 			"source": "effect:Arbitrary.ts",
 			"symbols": {
-				"240": "export interface CheckOptions {"
+				"430": "export function formatCheckFailure<A, E>("
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "internal/arbitrary/runner.ts:482,741",
+			"anchor": "`:254`",
+			"source": "effect:Arbitrary.ts",
+			"symbols": {
+				"254": "export interface CheckOptions {"
+			}
+		},
+		{
+			"file": "effect/references/schema/11-generation-and-tooling.md",
+			"anchor": "internal/arbitrary/runner.ts:472,754",
 			"source": "effect:internal/arbitrary/runner.ts",
 			"symbols": {
-				"482": "const size = natural(options?.size ?? defaults?.size, 10, \"size\")",
-				"741": "const size = natural(options?.size ?? defaults?.size, 10, \"size\")"
+				"472": "const size = natural(options?.size ?? defaults?.size, 10, \"size\")",
+				"754": "const size = natural(options?.size ?? defaults?.size, 10, \"size\")"
 			},
 			"after": {
-				"482": "export const sampleEffect",
-				"741": "export const checkEffect"
+				"472": "export const sampleEffect",
+				"754": "export const checkEffect"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "internal/arbitrary/schema.ts:1181-1186",
+			"anchor": "internal/arbitrary/schema.ts:1169-1174",
 			"source": "effect:internal/arbitrary/schema.ts",
 			"symbols": {
-				"1181": "let currentMaximum = Math.max(minimum, pattern?.minimumLength ?? 0, state.size)",
-				"1186": "const upper = Math.min(maximum, currentMaximum)"
+				"1169": "let currentMaximum = Math.max(minimum, pattern?.minimumLength ?? 0, state.size)",
+				"1174": "const upper = Math.min(maximum, currentMaximum)"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:1398-1399`",
+			"anchor": "`:1386-1387`",
 			"source": "effect:internal/arbitrary/schema.ts",
 			"symbols": {
-				"1398": "const currentMaximum = Math.max(minimum, required + tail.length, limit)",
-				"1399": "Math.min(maximum, currentMaximum)"
+				"1386": "const currentMaximum = Math.max(minimum, required + tail.length, limit)",
+				"1387": "Math.min(maximum, currentMaximum)"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "schema.ts:1229",
+			"anchor": "schema.ts:1217",
 			"source": "effect:internal/arbitrary/schema.ts",
 			"symbols": {
-				"1229": "const magnitude = Math.max(1, state.size * state.size)"
+				"1217": "const magnitude = Math.max(1, state.size * state.size)"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:7901`",
+			"anchor": "`:7906`",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"7901": "export const isBetween: (options: {"
+				"7906": "export const isBetween: (options: {"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "Schema.ts:19113",
+			"anchor": "Schema.ts:19118",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"19113": "interface FilterConstraint<T = unknown> extends GenerationConstraint<T>"
+				"19118": "interface FilterConstraint<T = unknown> extends GenerationConstraint<T>"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "regexp.ts:345",
+			"anchor": "regexp.ts:322",
 			"source": "effect:internal/arbitrary/regexp.ts",
 			"symbols": {
-				"345": "if (next === \"=\" || next === \"!\") return undefined"
+				"322": "if (peek() === \"?\" && consume(/\\?:|\\?<(?![=!])[^>]*>/y) === null) return undefined"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "`:351`",
+			"anchor": "regexp.ts:447",
 			"source": "effect:internal/arbitrary/regexp.ts",
 			"symbols": {
-				"351": "^        return undefined"
-			},
-			"after": {
-				"351": "if (this.peek() === \":\") {"
+				"447": "return isDecimal(token) ? undefined : literal(token)"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "regexp.ts:833",
+			"anchor": "regexp.ts:828",
 			"source": "effect:internal/arbitrary/regexp.ts",
 			"symbols": {
-				"833": "if (flags.includes(\"i\") || flags.includes(\"m\") || flags.includes(\"v\")) return undefined"
+				"828": "if (flags.includes(\"i\") || flags.includes(\"m\") || flags.includes(\"v\")) return undefined"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "schema.ts:1149-1150",
+			"anchor": "schema.ts:1137-1138",
 			"source": "effect:internal/arbitrary/schema.ts",
 			"symbols": {
-				"1149": "const pattern = Regexp.compile(candidate)",
-				"1150": "if (pattern !== undefined) patterns.push(pattern)"
+				"1137": "const pattern = Regexp.compile(candidate)",
+				"1138": "if (pattern !== undefined) patterns.push(pattern)"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "regexp.ts:836",
+			"anchor": "regexp.ts:257",
 			"source": "effect:internal/arbitrary/regexp.ts",
 			"symbols": {
-				"836": "const restricted = flags.includes(\"u\") ? parsed : restrictCharacterCodePoints(parsed, 0xffff)"
+				"257": "const alphabetMaximum = flags.includes(\"u\") ? maximumCodePoint : 0xffff"
 			}
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "Schema.ts:6948",
+			"anchor": "Schema.ts:6953",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6948": "const canExport = /^[dg]*uy?$/.test(flags)"
+				"6953": "const canExport = /^[dg]*uy?$/.test(flags)"
 			}
 		},
 		{
@@ -1681,19 +1675,19 @@
 		},
 		{
 			"file": "effect/references/schema/11-generation-and-tooling.md",
-			"anchor": "Schema.ts:19132",
+			"anchor": "Schema.ts:19137",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"19132": "interface Declaration<T, Parameters extends ReadonlyArray<Constraint>>"
+				"19137": "interface Declaration<T, Parameters extends ReadonlyArray<Constraint>>"
 			}
 		},
 		{
 			"file": "effect/references/schema/16-integrations.md",
-			"anchor": "Schema.ts:17920-17987",
+			"anchor": "Schema.ts:17925-17992",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"17920": "export interface ToJsonSchemaOptions extends SchemaRepresentation.ToRepresentationOptions",
-				"17987": "^}"
+				"17925": "export interface ToJsonSchemaOptions extends SchemaRepresentation.ToRepresentationOptions",
+				"17992": "^}"
 			}
 		},
 		{
@@ -1707,10 +1701,10 @@
 		},
 		{
 			"file": "effect/references/schema/house-style.md",
-			"anchor": "Schema.ts:17532",
+			"anchor": "Schema.ts:17537",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"17532": "Passing `disableChecks: true` skips filters and checks, not parsing of types"
+				"17537": "Passing `disableChecks: true` skips filters and checks, not parsing of types"
 			},
 			"comment": true
 		},
@@ -1757,10 +1751,10 @@
 		},
 		{
 			"file": "effect/references/schema/house-style.md",
-			"anchor": "Schema.ts:6815",
+			"anchor": "Schema.ts:6820",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6815": "export const makeFilter: <T>("
+				"6820": "export const makeFilter: <T>("
 			}
 		},
 		{
@@ -1822,31 +1816,28 @@
 		},
 		{
 			"file": "effect/references/schema/house-style.md",
-			"anchor": "internal/arbitrary/regexp.ts:345,351,833",
+			"anchor": "internal/arbitrary/regexp.ts:322,447,828",
 			"source": "effect:internal/arbitrary/regexp.ts",
 			"symbols": {
-				"345": "if (next === \"=\" || next === \"!\") return undefined",
-				"351": "^        return undefined",
-				"833": "if (flags.includes(\"i\") || flags.includes(\"m\") || flags.includes(\"v\")) return undefined"
-			},
-			"after": {
-				"351": "if (this.peek() === \":\") {"
+				"322": "if (peek() === \"?\" && consume(/\\?:|\\?<(?![=!])[^>]*>/y) === null) return undefined",
+				"447": "return isDecimal(token) ? undefined : literal(token)",
+				"828": "if (flags.includes(\"i\") || flags.includes(\"m\") || flags.includes(\"v\")) return undefined"
 			}
 		},
 		{
 			"file": "effect/references/schema/house-style.md",
-			"anchor": "regexp.ts:836",
+			"anchor": "regexp.ts:257",
 			"source": "effect:internal/arbitrary/regexp.ts",
 			"symbols": {
-				"836": "const restricted = flags.includes(\"u\") ? parsed : restrictCharacterCodePoints(parsed, 0xffff)"
+				"257": "const alphabetMaximum = flags.includes(\"u\") ? maximumCodePoint : 0xffff"
 			}
 		},
 		{
 			"file": "effect/references/schema/house-style.md",
-			"anchor": "Schema.ts:6948",
+			"anchor": "Schema.ts:6953",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6948": "const canExport = /^[dg]*uy?$/.test(flags)"
+				"6953": "const canExport = /^[dg]*uy?$/.test(flags)"
 			}
 		},
 		{
@@ -1957,10 +1948,10 @@
 		},
 		{
 			"file": "effect-testing/references/property-testing.md",
-			"anchor": "internal/arbitrary/runner.ts:313",
+			"anchor": "internal/arbitrary/runner.ts:303",
 			"source": "effect:internal/arbitrary/runner.ts",
 			"symbols": {
-				"313": "const upper = Math.min("
+				"303": "const upper = Math.min("
 			}
 		},
 		{
@@ -2052,10 +2043,10 @@
 		},
 		{
 			"file": "effect/references/idioms/platform-error.md",
-			"anchor": "index.ts:519",
+			"anchor": "index.ts:525",
 			"source": "effect:index.ts",
 			"symbols": {
-				"519": "export * as PlatformError from \"./PlatformError.ts\""
+				"525": "export * as PlatformError from \"./PlatformError.ts\""
 			}
 		},
 		{
@@ -2162,26 +2153,26 @@
 		},
 		{
 			"file": "effect/references/schema/classes-and-construction.md",
-			"anchor": "Schema.ts:6324",
+			"anchor": "Schema.ts:6329",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"6324": "export type TaggedStruct<Tag extends SchemaAST.LiteralValue"
+				"6329": "export type TaggedStruct<Tag extends SchemaAST.LiteralValue"
 			}
 		},
 		{
 			"file": "effect/references/schema/classes-and-construction.md",
-			"anchor": "Schema.ts:17577",
+			"anchor": "Schema.ts:17582",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"17577": "export const Class: {"
+				"17582": "export const Class: {"
 			}
 		},
 		{
 			"file": "effect/references/schema/classes-and-construction.md",
-			"anchor": "`:17637`",
+			"anchor": "`:17642`",
 			"source": "effect:Schema.ts",
 			"symbols": {
-				"17637": "export const TaggedClass: {"
+				"17642": "export const TaggedClass: {"
 			}
 		},
 		{

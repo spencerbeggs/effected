@@ -151,10 +151,10 @@ as JSON, which includes a line opening with a U+FEFF anywhere but the start of
 the stream (core's streaming decoder strips a byte-order mark only there), gets
 a `-32700` parse error; a JSON value that is no JSON-RPC message (`null`, `{}`)
 gets `-32600`; a line of spaces or tabs is skipped. The one it gets wrong is a
-line over the 16 Mi-UTF-16-code-unit cap: core answers it with a defect
-response whose `id` is `-32603` and whose `error` is not a JSON-RPC error
-object (probed by hand-wiring `McpServer.layerStdio`), so a client cannot match
-the reply to anything.
+line over the 16 Mi-UTF-16-code-unit cap: core answers it with a well-formed
+`{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"Internal error"}}`
+(probed by hand-wiring `McpServer.layerStdio`), where JSON-RPC 2.0 asks for a
+`-32700` parse error for a line the server cannot read.
 
 `McpStdio.layer` provides the server a `Stdio` wrapped by an internal
 stdin-framing guard that frames stdin exactly as core's decoder does — one streaming UTF-8
