@@ -730,7 +730,8 @@ describe("scanMetrics", () => {
 				`Metric.counter("effected.s3.a.b", { description: ${literal} });`,
 			)[0]?.description;
 		assert.strictEqual(read("`costs $5`"), "costs $5");
-		assert.isUndefined(read(`\`costs $\{price}\``));
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text under test holds a template with a substitution
+		assert.isUndefined(read("`costs ${price}`"));
 	});
 
 	it("reads the name, kind, unit and description of each constructor", () => {

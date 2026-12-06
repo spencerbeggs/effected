@@ -56,6 +56,9 @@ const memberPattern = (namespace: string): RegExp =>
 		"g",
 	);
 
+/** `text` as a pattern that matches it literally: every regular-expression metacharacter, the backslash included, escaped. */
+const escapeRegExp = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+
 /** A `logWithLevel` call whose first argument is a literal Debug or Trace. */
 const DEBUG_LEVEL = /^\s*\(\s*(["'`])(?:Debug|Trace)\1/;
 
@@ -113,7 +116,7 @@ function offendingLines(text: string): readonly number[] {
 	const hits: number[] = [];
 	const { namespaces, members } = effectBindings(code);
 	for (const namespace of namespaces) {
-		for (const match of code.matchAll(memberPattern(namespace.replace(/\$/g, "\\$")))) {
+		for (const match of code.matchAll(memberPattern(escapeRegExp(namespace)))) {
 			const member = match[1] ?? match[3];
 			if (bare.slice(match.index, match.index + namespace.length) !== namespace) continue;
 			if (member === "logWithLevel" && DEBUG_LEVEL.test(code.slice(match.index + match[0].length))) continue;
