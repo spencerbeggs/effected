@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/engine/src/build/ActionRun.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-06T22:20:16Z
 x-okfit-integrity:
   generated:
-    body: 777e1144040444bf
+    body: 7101d11fd9262d12
 ---
 
 # The build artifacts: dist/prod, targets.json, issues.json and the journals
@@ -80,7 +80,7 @@ A group is one distinct published name, from `publishConfig.targets`; with none 
 ```
 
 - `failure` is `{ name?, message }`, present only when `buildOk` is false, with `message` truncated to 2000 characters.
-- Each diagnostic is `{ source, level, text, code?, ciFatal?, file?, line?, column? }`, de-duplicated across groups. `source` is `tsdown`, `rolldown`, `api-extractor`, `meta` or `config`. `ciFatal: true` marks a warning that is an error under CI.
+- Each diagnostic is `{ source, level, text, code?, ciFatal?, file?, line?, column? }`, de-duplicated across groups. `source` is `tsdown`, `rolldown`, `api-extractor`, `meta` or `config`. `ciFatal: true` marks a warning that is an error under CI: `ae-forgotten-export` and `inferred-any-export`.
 - `target` is `prod` from this build. The schema still admits `dev`.
 - **It is written on both terminal paths,** success and failure, by atomic rename, so a concurrent reader sees the previous artifact or the whole new one.
 - **Freshness is a timestamp.** `generatedAt` must postdate your last source edit, because [a turbo cache hit replays a clean log](../gotchas/turbo-cache-hit-replays-clean-log.md) and restores this file with it. A failed artifact write is swallowed so that it cannot mask the build's outcome, and the engine therefore never trusts a file stamped before the build started: it rebuilds the answer as `buildOk: false`.[^build-run]

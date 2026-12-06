@@ -5,6 +5,9 @@
 * Updated @effected/mcp-kit
 * Updated @effected/kit
 * Updated Observability standards
+* Updated @effected/bundler
+* Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
+* Updated ai-plugin
 
 ## 2026-12-05
 

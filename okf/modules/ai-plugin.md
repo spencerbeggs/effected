@@ -19,10 +19,10 @@ sources:
     resource: "npm:pluginfinity"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T23:32:47Z
+  at: 2026-12-06T22:20:16Z
 x-okfit-integrity:
   generated:
-    body: d1fb8d9a7efce722
+    body: da9e754047ae22dd
 ---
 
 # ai-plugin
@@ -230,6 +230,13 @@ Neither Effect agent preloads `effect-cli-and-mcp`. Both bodies send a CLI, MCP 
   change) or a cap of five fix-and-rebuild rounds, and each ends with its
   step 7 report. It covers only packages built with `effected package
   build` and stops on any other toolchain.
+
+Each agent's `tools` is an allowlist on Claude Code: a tool it leaves out is absent, and the agent learns that only
+from a failed call. Every agent lists `Monitor` and `TaskStop`, to follow and end its own long build or test run, and
+`SendMessage` with `ListAgents`, to report to the session that dispatched it. The three broad agents also list `LSP`
+and the plugin's own `effected` server tools; `tsdoc-fixer` keeps its narrower set, `package_build` among them.
+Copilot keeps the tools it can map (`read`, `edit`, `execute`, `web_fetch` and the rest) and drops the others.
+`__test__/agent-tools.bats` pins the lists.
 
 ## The build-diagnostics monitor
 
