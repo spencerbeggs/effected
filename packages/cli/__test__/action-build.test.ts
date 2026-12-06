@@ -183,9 +183,10 @@ describe("effected action build", () => {
 			assert.match(out[0] ?? "", /^effected action build action {2}\d{4}-\d\d-\d\dT/);
 			assert.match(out[1] ?? "", /^\S+ validate {2}action\.yml$/);
 			assert.match(out[2] ?? "", /^\S+ action {2}main \d+ms {2}\d+ B {2}gzip \d+ B$/);
-			assert.match(out[3] ?? "", /^\S+ persist {2}\.github\/actions\/local$/);
-			assert.match(out[4] ?? "", /^\S+ built 1 entry in \d+ms: 0 errors, 0 warnings$/);
-			assert.lengthOf(out, 5);
+			assert.match(out[3] ?? "", /^\S+ import check {2}1 entry loads$/);
+			assert.match(out[4] ?? "", /^\S+ persist {2}\.github\/actions\/local$/);
+			assert.match(out[5] ?? "", /^\S+ built 1 entry in \d+ms: 0 errors, 0 warnings$/);
+			assert.lengthOf(out, 6);
 			assert.include(dist, "main.js");
 			assert.include(local, "main.js");
 		}),

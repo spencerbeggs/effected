@@ -1,14 +1,17 @@
 import type { ManifestSource, OpenGraphImage } from "@effected/manifest";
 import { BUNDLE_MANIFEST_FILENAME, encodeBundleManifest } from "@effected/manifest";
 import { Cause, Effect, Exit, FileSystem, Path } from "effect";
-import { BundleManifestEmitError } from "../errors.js";
+import { BundleManifestEmitError, MetaGenerationError } from "../errors.js";
+import type { DiagnosticInput } from "../report/collector.js";
 import { runApiExtractor } from "./api-extractor.js";
 import type { BundleMetaOptions } from "./bundle-config.js";
 import type { ManifestRepository, ManifestTarget } from "./bundle-manifest.js";
 import { composeBundleManifest, ogImageInfoOf } from "./bundle-manifest.js";
 import { RETIRED_MANIFEST_FILENAME } from "./bundle-source.js";
 import type { NormalizedMeta } from "./config.js";
+import { INFERRED_ANY_EXPORT, findInferredAnyExports, inferredAnyText } from "./inferred-any.js";
 import { mergeApiModels } from "./merge-models.js";
+import { createMessageSuppressor } from "./message-suppressor.js";
 import { resolveOgCacheSalt, writeGeneratedOgImage } from "./og-image.js";
 import { scrubDeclarationMapsUnder } from "./scrub-declaration-maps.js";
 import { resolvePortableTsconfig } from "./tsconfig-resolver.js";
@@ -345,6 +348,52 @@ export const generateMeta: (
 		}
 		if (isMain) mainEntryDidTsdocMetadata = true;
 		perEntryModels.set(entryName, JSON.parse(yield* fs.readFileString(perEntryApiJson)) as Record<string, unknown>);
+	}
+
+	// An export the declaration pass typed `any` where the source wrote none (#1593): tsgo writes `any` for an inferred
+	// type it cannot name and reports nothing, and API Extractor sees only a well-formed `any`. Judged from the
+	// per-module declarations, whose maps lead back to the source that decides whether the `any` was written. Under CI
+	// it is an error and fails the build after every entry has recorded its diagnostics, as `ae-forgotten-export` does;
+	// locally it warns, tagged `ciFatal`. A `suppressWarnings` rule on its code suppresses it, as for any message.
+	if (splitDiagnostics) {
+		const suppressor = createMessageSuppressor(tsdoc.suppressWarnings);
+		const scan = yield* Effect.exit(findInferredAnyExports(aeInputDir));
+		if (Exit.isFailure(scan)) {
+			onMessage?.({
+				source: "meta",
+				level: "warn",
+				code: "inferred-any-check-failed",
+				text: `Could not check the declarations for exports typed any: ${String(Cause.squash(scan.cause))}`,
+			});
+		} else {
+			let fatal = 0;
+			for (const found of scan.value) {
+				const entry: DiagnosticInput = {
+					source: "meta",
+					level: ci === true ? "error" : "warn",
+					code: INFERRED_ANY_EXPORT,
+					text: inferredAnyText(found.name),
+					file: found.file,
+					line: found.line,
+					column: found.column,
+					...(ci === true ? {} : { ciFatal: true }),
+				};
+				if (suppressor.matches(INFERRED_ANY_EXPORT, entry.text)) {
+					onSuppressed?.(entry);
+					continue;
+				}
+				onMessage?.(entry);
+				if (ci === true) fatal += 1;
+			}
+			if (fatal > 0) {
+				firstFailure ??= {
+					error: new MetaGenerationError({
+						entry: aeInputDir,
+						reason: `the declaration pass typed ${fatal} export(s) as any (${INFERRED_ANY_EXPORT})`,
+					}),
+				};
+			}
+		}
 	}
 
 	// The first failed Run A fails the build, unchanged; the intermediates are removed as a passing build removes them.

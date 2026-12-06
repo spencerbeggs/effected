@@ -25,7 +25,7 @@ export {
 	ValidationFailed,
 } from "./action/ActionBuilder.js";
 export type { ActionBundleOptions } from "./action/ActionBundle.js";
-export { ActionBundle, BuildResult, BundleResult, BundleStats } from "./action/ActionBundle.js";
+export { ActionBundle, BuildResult, BundleResult, BundleStats, ImportCheckOutcome } from "./action/ActionBundle.js";
 export type { ActionCheckCompareOptions } from "./action/ActionCheck.js";
 export { ActionCheck, DriftEntry } from "./action/ActionCheck.js";
 export {

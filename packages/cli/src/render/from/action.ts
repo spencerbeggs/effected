@@ -4,7 +4,7 @@ import { Fmt } from "@effected/cli-kit";
 import type { ActionRunProgress, ActionRunResult } from "@effected/engine/build";
 import { formatBytes } from "../format.js";
 import { directoryName, onDisk, shown } from "../paths.js";
-import type { Cell, Group, Issue, Row, RunView, SizeTotal } from "../RunView.js";
+import type { Block, Cell, Group, Issue, Row, RunView, SizeTotal } from "../RunView.js";
 
 const BUILD = "effected action build";
 const commandOf = (check: boolean): string => (check ? `${BUILD} --check` : BUILD);
@@ -30,15 +30,54 @@ export interface FromActionOptions {
 	readonly cwd: string;
 	/** Whether the run was a `--check`. */
 	readonly check: boolean;
-	/** `false` when validation was skipped, which the answer itself does not say. */
+	/**
+	 * `false` when validation was skipped. Read only when the answer predates its own `validated`, which says the same
+	 * and wins.
+	 */
 	readonly validate?: boolean;
 }
+
+type ImportCheck = "passed" | "failed" | "skipped" | "incomplete";
+
+/**
+ * The `import check` step: one row summing every entry's load check, or none when no entry reports one (an answer
+ * that predates it, or every entry failed to bundle). `failed` when any entry failed to load; `skipped` when the check
+ * was off for every entry; an entry the check could only partly follow is counted as a warning.
+ */
+const importCheckStep = (outcomes: ReadonlyArray<ImportCheck>): ReadonlyArray<Group> => {
+	if (outcomes.length === 0) return [];
+	const count = (outcome: ImportCheck) => outcomes.filter((entry) => entry === outcome).length;
+	const [passed, failed, skipped, incomplete] = [
+		count("passed"),
+		count("failed"),
+		count("skipped"),
+		count("incomplete"),
+	];
+	if (skipped === outcomes.length) return [step("import check", "skipped", [{ text: "off", tone: "muted" }])];
+	return [
+		step("import check", failed > 0 ? "failed" : "done", [
+			...(passed > 0 ? [{ text: `${Fmt.plural(passed, "entry", "entries")} ${passed === 1 ? "loads" : "load"}` }] : []),
+			...(failed > 0
+				? [
+						{
+							text: `${Fmt.plural(failed, "entry", "entries")} ${failed === 1 ? "does" : "do"} not load`,
+							tone: "error" as const,
+						},
+					]
+				: []),
+			...(incomplete > 0 ? [{ text: `${incomplete} stopped at a missing external`, tone: "warning" as const }] : []),
+			...(skipped > 0 ? [{ text: `${skipped} skipped`, tone: "muted" as const }] : []),
+		]),
+	];
+};
 
 /**
  * A finished action build, or check, as a view.
  *
  * @remarks
- * The groups are `validate`, a titled `action` group with a row per entry and a total, then `persist` or `check`.
+ * The groups are `validate`, a titled `action` group with a row per entry and a total, `import check`, then
+ * `persist` or `check`. The blocks, drawn at the verbose level, are the resolved config and the files the bundle step
+ * wrote.
  * The total's delta is summed over the entries the last build also had, and left out when that is zero. A group with
  * a failed entry has no total. A failed entry carries no name in the answer, so its row is numbered and its reason is
  * the first line of its error. Under a check the outputs are not linked: they were built into a staging directory
@@ -52,20 +91,20 @@ export const fromAction = (answer: ActionRunResult, options: FromActionOptions):
 	const { validation, build, drift } = answer.result;
 	const failedEntries = build.entries.filter((entry) => !entry.success);
 
-	const validate: ReadonlyArray<Group> =
-		options.validate === false
-			? []
-			: [
-					step("validate", validation.errors.length > 0 ? "failed" : "done", [
-						{ text: "action.yml" },
-						...(validation.errors.length > 0
-							? [{ text: Fmt.plural(validation.errors.length, "error"), tone: "error" as const }]
-							: []),
-						...(validation.warnings.length > 0
-							? [{ text: Fmt.plural(validation.warnings.length, "warning"), tone: "warning" as const }]
-							: []),
-					]),
-				];
+	const validated = answer.result.validated ?? options.validate !== false;
+	const validate: ReadonlyArray<Group> = !validated
+		? []
+		: [
+				step("validate", validation.errors.length > 0 ? "failed" : "done", [
+					{ text: "action.yml" },
+					...(validation.errors.length > 0
+						? [{ text: Fmt.plural(validation.errors.length, "error"), tone: "error" as const }]
+						: []),
+					...(validation.warnings.length > 0
+						? [{ text: Fmt.plural(validation.warnings.length, "warning"), tone: "warning" as const }]
+						: []),
+				]),
+			];
 
 	const built = build.entries.flatMap((entry) => (entry.stats !== undefined ? [entry.stats] : []));
 	const bytes = built.reduce((sum, stats) => sum + stats.size, 0);
@@ -111,6 +150,10 @@ export const fromAction = (answer: ActionRunResult, options: FromActionOptions):
 						...(failedEntries.length === 0 ? { total } : {}),
 					},
 				];
+
+	const loadChecks = importCheckStep(
+		build.entries.flatMap((entry) => (entry.importCheck !== undefined ? [entry.importCheck] : [])),
+	);
 
 	const last: ReadonlyArray<Group> =
 		drift !== undefined
@@ -159,6 +202,34 @@ export const fromAction = (answer: ActionRunResult, options: FromActionOptions):
 		),
 	];
 
+	const { config, files, strict } = answer.result;
+	const list = (name: string, values: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<Cell>> =>
+		values.length > 0 ? [[{ text: name }, { text: values.join(", ") }]] : [];
+	const settings: ReadonlyArray<ReadonlyArray<Cell>> =
+		config === undefined
+			? []
+			: [
+					[{ text: "minify" }, { text: String(config.build.minify) }],
+					[{ text: "sourceMap" }, { text: String(config.build.sourceMap) }],
+					[{ text: "importCheck" }, { text: String(config.build.importCheck) }],
+					...(strict !== undefined ? [[{ text: "strict" }, { text: String(strict) }]] : []),
+					...list("externals", config.build.externals),
+					...list("ignore", config.build.ignore),
+				];
+	const blocks: ReadonlyArray<Block> = [
+		...(settings.length > 0 ? [{ title: "config", rows: settings }] : []),
+		...(files !== undefined && files.length > 0
+			? [
+					{
+						title: "files",
+						rows: files.map(
+							(file): ReadonlyArray<Cell> => [{ text: file, ...(check ? {} : { link: { file: `${cwd}/${file}` } }) }],
+						),
+					},
+				]
+			: []),
+	];
+
 	const errors = issues.filter((issue) => issue.level === "error").length;
 	const warnings = issues.length - errors;
 	const failed = answer.verdict === "failed";
@@ -170,8 +241,8 @@ export const fromAction = (answer: ActionRunResult, options: FromActionOptions):
 		subjectLink: { file: `${cwd}/package.json` },
 		...(answer.at !== undefined ? { timestamp: answer.at } : {}),
 		notices: [],
-		groups: [...validate, ...action, ...last],
-		blocks: [],
+		groups: [...validate, ...action, ...loadChecks, ...last],
+		blocks,
 		issues,
 		suppressed: [],
 		diffs: [],
@@ -224,10 +295,25 @@ const replaceRow = (group: Group, row: Row, next: Row): Group => ({
 });
 
 /**
+ * The `import check` row after an entry's check: running once any entry has reported one, and failed from the first
+ * entry that does not load. The finished answer's own summary replaces it.
+ */
+const withImportCheck = (view: RunView, outcome: ImportCheck | undefined): RunView =>
+	outcome === undefined
+		? view
+		: withRow(view, "import check", "import check", (row, group) =>
+				replaceRow(group, row, {
+					...row,
+					state: row.state === "failed" || outcome === "failed" ? "failed" : "running",
+				}),
+			);
+
+/**
  * The view after one progress event.
  *
  * @remarks
- * `Planned` creates the step rows and an empty `action` group, which `Entries` fills with pending rows. An entry's
+ * `Planned` creates the step rows and an empty `action` group, which `Entries` fills with pending rows, adding a
+ * pending `import check` row when it names any entry to check. An entry's
  * output is named `dist/<entry>.js`, as the bundler writes it. A failed entry takes the group's total away. An event
  * for a step or an entry the view does not have returns the same view, and so does `Done`.
  */
@@ -245,13 +331,16 @@ export const reduceAction = (view: RunView, event: ActionRunProgress): RunView =
 		case "Entries":
 			return {
 				...view,
-				groups: view.groups.map((group) =>
+				groups: view.groups.flatMap((group) =>
 					group.id === "action"
-						? {
-								...group,
-								rows: event.entries.map((name) => ({ id: name, name, state: "pending" as const, cells: [] })),
-							}
-						: group,
+						? [
+								{
+									...group,
+									rows: event.entries.map((name) => ({ id: name, name, state: "pending" as const, cells: [] })),
+								},
+								...((event.importChecked ?? []).length > 0 ? [step("import check", "pending", [])] : []),
+							]
+						: [group],
 				),
 			};
 		case "StepStarted":
@@ -274,7 +363,7 @@ export const reduceAction = (view: RunView, event: ActionRunProgress): RunView =
 		case "EntryStarted":
 			return withRow(view, "action", event.entry, (row, group) => replaceRow(group, row, { ...row, state: "running" }));
 		case "EntryDone":
-			return withRow(view, "action", event.entry, (row, group) => {
+			return withRow(withImportCheck(view, event.importCheck), "action", event.entry, (row, group) => {
 				const { total: before, ...rest } = replaceRow(group, row, {
 					...row,
 					state: event.ok ? "done" : "failed",

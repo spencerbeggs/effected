@@ -1,6 +1,6 @@
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
-import type { ActionConfig } from "../config/ActionConfig.js";
+import { ActionConfig } from "../config/ActionConfig.js";
 import { safely } from "../report/progress.js";
 import { ActionBundle, BuildResult } from "./ActionBundle.js";
 import { ActionCheck, DriftEntry } from "./ActionCheck.js";
@@ -127,6 +127,21 @@ export class ActionBuildResult extends Schema.Class<ActionBuildResult>("ActionBu
 	persistedTo: Schema.optionalKey(Schema.String),
 	/** What differs from the committed build. Present only under check, and empty when nothing does. */
 	drift: Schema.optionalKey(Schema.Array(DriftEntry)),
+	/**
+	 * Whether validation (and with it the bundle size check) ran. `false` when the build was asked not to validate,
+	 * which `validation` alone cannot say: a skipped validation is empty and valid. Absent on a result written before
+	 * it was reported.
+	 */
+	validated: Schema.optionalKey(Schema.Boolean),
+	/** Whether a warning failed the build like an error: `validation.strict`, else whether the run was under CI. */
+	strict: Schema.optionalKey(Schema.Boolean),
+	/** The resolved `[action]` configuration the build ran with, for a verbose report. */
+	config: Schema.optionalKey(ActionConfig),
+	/**
+	 * Every file the bundle step wrote, as `dist/<path>` in sorted order: the bundles, their source maps and the
+	 * `package.json` that marks them ESM. Under check they were written to a staging directory that is gone.
+	 */
+	files: Schema.optionalKey(Schema.Array(Schema.String)),
 }) {}
 
 const realCwd = (cwd: string) =>
@@ -204,6 +219,11 @@ export class ActionBuilder {
 		const outDir = stage ? target.stagingDir : path.join(yield* realCwd(cwd), "dist");
 		const bundleAndPersist = Effect.gen(function* () {
 			const build = yield* ActionBundle.build(config, { cwd, clean: true, outDir, onProgress: options.onProgress });
+			// The bundle step writes one flat directory: each bundle, its map, and the ESM package.json.
+			const files = (yield* fs.readDirectory(outDir).pipe(Effect.orElseSucceed(() => [])))
+				.sort()
+				.map((file) => `dist/${file}`);
+			const reported = { validated: options.validate, strict, config, files };
 			if (!build.success) {
 				return yield* new BuildFailed({
 					message: build.error ?? "One or more entries failed to build",
@@ -257,7 +277,7 @@ export class ActionBuilder {
 						validation,
 					});
 				}
-				return ActionBuildResult.make({ validation, build, persisted: false, drift });
+				return ActionBuildResult.make({ validation, build, persisted: false, drift, ...reported });
 			}
 
 			const persisted = options.persist && config.persistLocal.enabled;
@@ -268,10 +288,10 @@ export class ActionBuilder {
 				);
 				const persistedTo = path.relative(yield* realCwd(cwd), target.outputPath);
 				yield* emit({ _tag: "StepDone", step: "persist", ok: true, detail: persistedTo });
-				return ActionBuildResult.make({ validation, build, persisted, persistedTo });
+				return ActionBuildResult.make({ validation, build, persisted, persistedTo, ...reported });
 			}
 
-			return ActionBuildResult.make({ validation, build, persisted });
+			return ActionBuildResult.make({ validation, build, persisted, ...reported });
 		});
 		// A failed removal must not mask what the build raised.
 		return yield* !stage

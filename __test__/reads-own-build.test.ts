@@ -36,6 +36,7 @@ const NOT_A_BUILD_READ: ReadonlyMap<string, string> = new Map([
 		"packages/bundler/__test__/e2e/ci-meta.e2e.test.ts",
 		"packages/bundler/__test__/e2e/copy-assets.e2e.test.ts",
 		"packages/bundler/__test__/e2e/exe-only.e2e.test.ts",
+		"packages/bundler/__test__/e2e/inferred-any.e2e.test.ts",
 		"packages/bundler/__test__/e2e/kit-leaf.e2e.test.ts",
 		"packages/bundler/__test__/e2e/parity.e2e.test.ts",
 		"packages/bundler/__test__/e2e/runtime-subdir.e2e.test.ts",

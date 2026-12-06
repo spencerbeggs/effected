@@ -56,6 +56,25 @@ describe("ActionBuilder.build", () => {
 		),
 	);
 
+	it.live(
+		"reports that validation ran, its strictness, the resolved config, the files written and each load check",
+		() =>
+			withFiles(ACTION, (cwd) =>
+				Effect.gen(function* () {
+					const config = configOf();
+					const result = yield* ActionBuilder.build({ ...options, cwd, root: cwd, config });
+					assert.strictEqual(result.validated, true);
+					assert.strictEqual(result.strict, false);
+					assert.deepStrictEqual(result.config, config);
+					assert.deepStrictEqual(result.files, ["dist/main.js", "dist/package.json"]);
+					assert.deepStrictEqual(
+						result.build.entries.map((entry) => entry.importCheck),
+						["passed"],
+					);
+				}).pipe(Effect.provide(Live)),
+			),
+	);
+
 	it.live("stops at a validation error, before dist is touched", () =>
 		withFiles({ ...ACTION, "src/main.ts": "", "dist/old.js": "old\n", "action.yml": "name: [unclosed\n" }, (cwd) =>
 			Effect.gen(function* () {
@@ -104,6 +123,7 @@ describe("ActionBuilder.build", () => {
 				assert.deepStrictEqual(result.validation.errors, []);
 				assert.deepStrictEqual(result.validation.warnings, []);
 				assert.isTrue(result.build.success);
+				assert.strictEqual(result.validated, false, "the result says validation was skipped");
 			}).pipe(Effect.provide(Live)),
 		),
 	);
@@ -173,6 +193,7 @@ describe("ActionBuilder.build", () => {
 				if (error instanceof BuildFailed) {
 					assert.strictEqual(error.failedEntries, 1);
 					assert.include(error.build.entries[0]?.error ?? "", "broken at load");
+					assert.strictEqual(error.build.entries[0]?.importCheck, "failed");
 					assert.isTrue(error.validation.valid);
 				}
 				assert.isFalse(existsSync(join(cwd, ".github")), "a failed build does not persist");

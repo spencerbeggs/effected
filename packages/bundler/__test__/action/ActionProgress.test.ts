@@ -59,7 +59,32 @@ describe("ActionBuilder.build progress", () => {
 					"StepDone:persist",
 				]);
 				assert.deepStrictEqual(events[0], { _tag: "Planned", steps: ["validate", "persist"] });
-				assert.deepStrictEqual(events[3], { _tag: "Entries", entries: ["main", "post"] });
+				assert.deepStrictEqual(events[3], {
+					_tag: "Entries",
+					entries: ["main", "post"],
+					importChecked: ["main", "post"],
+				});
+				const done = events.filter((event) => event._tag === "EntryDone");
+				assert.deepStrictEqual(
+					done.map((event) => event.importCheck),
+					["passed", "passed"],
+				);
+			}).pipe(Effect.provide(Live)),
+		),
+	);
+
+	it.live("with the load check off, Entries names no checked entry and each EntryDone says skipped", () =>
+		withFiles(ACTION, (cwd) =>
+			Effect.gen(function* () {
+				const { events, onProgress } = recorder();
+				const config = configOf({ build: { importCheck: false } });
+				yield* ActionBuilder.build({ ...base, cwd, root: cwd, config, onProgress });
+				const entries = events.find((event) => event._tag === "Entries");
+				assert.deepStrictEqual(entries, { _tag: "Entries", entries: ["main", "post"], importChecked: [] });
+				assert.deepStrictEqual(
+					events.flatMap((event) => (event._tag === "EntryDone" ? [event.importCheck] : [])),
+					["skipped", "skipped"],
+				);
 			}).pipe(Effect.provide(Live)),
 		),
 	);
