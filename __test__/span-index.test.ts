@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assert, describe, it } from "vitest";
+import { assert, beforeAll, describe, it } from "vitest";
 import {
 	SEMCONV,
 	checkRepository,
@@ -1365,14 +1365,25 @@ describe("the span-index CLI", () => {
 });
 
 describe("the repository", () => {
+	// One scan of every package's source, about three seconds on an idle machine, shared by both tests. Scanned once
+	// per test, each ran into the default five-second timeout under a loaded full run (#1595).
+	let scanned: ReturnType<typeof checkRepository> | undefined;
+	beforeAll(() => {
+		scanned = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
+	}, 60_000);
+	const repository = (): ReturnType<typeof checkRepository> => {
+		assert.isDefined(scanned, "the repository scan ran");
+		return scanned as ReturnType<typeof checkRepository>;
+	};
+
 	it("has no span problems and a committed index that matches", () => {
-		const { sites, problems } = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
+		const { sites, problems } = repository();
 		assert.isAbove(sites.length, 500, "the scan found the kit's spans");
 		assert.deepStrictEqual(problems, []);
 	});
 
 	it("has a registry for github that its index lists", () => {
-		const { registries } = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
+		const { registries } = repository();
 		assert.isAbove(registries.get("github")?.entries.length ?? 0, 5);
 	});
 });

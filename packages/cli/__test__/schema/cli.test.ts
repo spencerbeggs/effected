@@ -93,7 +93,7 @@ describe("effected schema", () => {
 			assert.isTrue(has(out, "✗ slice", "1 entry", "would write", SLICE), text(out));
 			assert.isTrue(has(out, "✗ merged", "1 entry from 1 slice", "would write", CATALOG), text(out));
 			assert.include(out, "run: effected schema build");
-			assert.match(out.at(-1) ?? "", /^✗ stale in \d+ms: 1 would write, 2 catalog documents would write$/);
+			assert.match(out.at(-1) ?? "", /^✗ stale in [\d.]+m?s: 1 would write, 2 catalog documents would write$/);
 			assert.isFalse(volume.has(BASIC_PATH), "check never writes");
 		}),
 	);
@@ -104,7 +104,7 @@ describe("effected schema", () => {
 			assert.strictEqual(code, 0);
 			assert.include(out, "schemas  (1 unchanged)");
 			assert.include(out, "catalog  (2 unchanged)");
-			assert.match(out.at(-1) ?? "", /^✓ current in \d+ms: 1 unchanged$/);
+			assert.match(out.at(-1) ?? "", /^✓ current in [\d.]+m?s: 1 unchanged$/);
 		}),
 	);
 
@@ -127,7 +127,7 @@ describe("effected schema", () => {
 			const { code, out } = yield* runCli(schema("build"), { deps, seed: builtSeed });
 			assert.strictEqual(code, 0);
 			assert.include(out, "schemas  (1 unchanged)");
-			assert.match(out.at(-1) ?? "", /^✓ built 1 schema in \d+ms: 1 unchanged$/);
+			assert.match(out.at(-1) ?? "", /^✓ built 1 schema in [\d.]+m?s: 1 unchanged$/);
 		}),
 	);
 
@@ -300,7 +300,7 @@ describe("effected schema", () => {
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Config, BASIC_ID));
 			assert.isTrue(has(out, "✓ basic", "contract", "written", BASIC), text(out));
 			assert.isTrue(has(out, "warn", BASIC, "basic: contract drift written under --on-drift=warn"), text(out));
-			assert.match(out.at(-1) ?? "", /^⚠ built 1 schema in \d+ms: 1 written$/);
+			assert.match(out.at(-1) ?? "", /^⚠ built 1 schema in [\d.]+m?s: 1 written$/);
 		}),
 	);
 
@@ -333,7 +333,7 @@ describe("effected schema", () => {
 			const { code, out, err, volume } = yield* runCli(schema("build", "--force"), { deps, seed: driftedSeed });
 			assert.strictEqual(code, 0);
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Config, BASIC_ID));
-			assert.match(out.at(-1) ?? "", /^✓ built 1 schema in \d+ms: 1 written$/);
+			assert.match(out.at(-1) ?? "", /^✓ built 1 schema in [\d.]+m?s: 1 written$/);
 			assert.isTrue(
 				err.some((line) =>
 					line.includes(
@@ -394,7 +394,7 @@ describe("effected schema", () => {
 				out.join("\n"),
 			);
 			// The verdict closes the report, below every diff.
-			assert.match(out.at(-1) ?? "", /^✗ stale in \d+ms: /);
+			assert.match(out.at(-1) ?? "", /^✗ stale in [\d.]+m?s: /);
 		}),
 	);
 
@@ -404,7 +404,7 @@ describe("effected schema", () => {
 				const { code, out } = yield* runCli(schema(command, "--quiet"), { deps, seed: builtSeed });
 				assert.strictEqual(code, 0);
 				assert.lengthOf(out, 1, text(out));
-				assert.match(out[0] ?? "", /^✓ (built 1 schema|current) in \d+ms: 1 unchanged$/);
+				assert.match(out[0] ?? "", /^✓ (built 1 schema|current) in [\d.]+m?s: 1 unchanged$/);
 			}
 		}),
 	);
@@ -415,7 +415,7 @@ describe("effected schema", () => {
 			assert.strictEqual(code, 1);
 			assert.isFalse(has(out, "✗ basic"), text(out));
 			assert.isTrue(has(out, "error", BASIC, "basic: contract change at 1.0"), text(out));
-			assert.match(out.at(-1) ?? "", /^✗ drift in \d+ms: 1 drift$/);
+			assert.match(out.at(-1) ?? "", /^✗ drift in [\d.]+m?s: 1 drift$/);
 		}),
 	);
 

@@ -707,6 +707,39 @@ const exportedBytes = (bin: string, input: Uint8Array): ReadonlyArray<number> | 
 	return result.status === 0 ? [...result.stdout] : undefined;
 };
 
+/**
+ * {@link exportedBytes} for many inputs in one `bin` process: each is sourced in a subshell of its own, so a fatal
+ * error ends only that one and nothing one input sets reaches the next. One spawn per shell, where a spawn per input
+ * took hundreds and timed out under a loaded full run (#1595). Each input answers its bytes, a NUL, its subshell's
+ * status and a NUL; a bash variable cannot hold a NUL, so the split is exact.
+ */
+const exportedBytesAll = (
+	bin: string,
+	inputs: ReadonlyArray<Uint8Array>,
+): ReadonlyArray<ReadonlyArray<number> | undefined> => {
+	const script = inputs
+		.map((input) => `( ${source(sourceFile(input))}; printf %s "$V" ); printf '\\0%d\\0' $?`)
+		.join("\n");
+	const result = spawnSync(bin, ["--norc", "--noprofile", "-c", script], {
+		input: "",
+		cwd: sandbox,
+		env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: sandbox, LC_ALL: "en_US.UTF-8" },
+		timeout: 60_000,
+		maxBuffer: 64 * 1024 * 1024,
+	});
+	assert.strictEqual(result.status, 0, `harness: ${bin} ended ${result.status ?? result.signal}: ${result.stderr}`);
+	const fields: Array<Array<number>> = [[]];
+	for (const byte of result.stdout) {
+		if (byte === 0) fields.push([]);
+		else fields.at(-1)?.push(byte);
+	}
+	return inputs.map((_, index) => {
+		const status = Number(String.fromCharCode(...(fields[index * 2 + 1] ?? [])));
+		assertRead({ status, stderr: result.stderr });
+		return status === 0 ? (fields[index * 2] ?? []) : undefined;
+	});
+};
+
 // Every one-character escape and every \c target bash could be handed, plus byte escapes at their length edges.
 const ESCAPE_BODIES: ReadonlyArray<string> = [
 	...Array.from({ length: 0x7e - 0x21 + 1 }, (_, k) => String.fromCharCode(0x21 + k))
@@ -735,18 +768,22 @@ describe.skipIf(!(hasBash3 && hasBash5))("$'…' escapes mean the same to bash 3
 	});
 
 	it("every escape the dialect accepts exports identically under both, as what parse returns", () => {
-		let accepted = 0;
 		const targets = new Set<string>();
-		for (const body of ESCAPE_BODIES) {
+		const cases = ESCAPE_BODIES.flatMap((body) => {
 			const input = encode(body);
 			const parsed = ShellExports.parseBytesResult(input);
-			if (Result.isFailure(parsed)) continue;
-			accepted++;
+			if (Result.isFailure(parsed)) return [];
 			if (body.startsWith("\\c")) targets.add(body.slice(2, 3));
-			const expected = [...new TextEncoder().encode(parsed.success.V)];
-			assert.deepStrictEqual(exportedBytes(BASH3, input), expected, `bash 3.2 on ${body}`);
-			assert.deepStrictEqual(exportedBytes("bash", input), expected, `bash 5 on ${body}`);
-		}
+			return [{ body, input, expected: [...new TextEncoder().encode(parsed.success.V)] }];
+		});
+		const accepted = cases.length;
+		const inputs = cases.map((entry) => entry.input);
+		const bash3 = exportedBytesAll(BASH3, inputs);
+		const bash5 = exportedBytesAll("bash", inputs);
+		cases.forEach(({ body, expected }, index) => {
+			assert.deepStrictEqual(bash3[index], expected, `bash 3.2 on ${body}`);
+			assert.deepStrictEqual(bash5[index], expected, `bash 5 on ${body}`);
+		});
 		// Every \c target the dialect defines was exercised, and the sweep is not vacuous.
 		assert.deepStrictEqual([...targets].sort(), [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_abcdefghijklmnopqrstuvwxyz"].sort());
 		assert.isAbove(accepted, 120);

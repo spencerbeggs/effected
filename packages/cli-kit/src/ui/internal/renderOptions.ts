@@ -30,6 +30,12 @@ export interface UiRenderOverrides {
 	 * of, if it died (a thunk or a component that threw); the harness marks that screen's capture ended, and crashed.
 	 */
 	readonly onUnmount?: (crash: { readonly defect: unknown } | undefined) => void;
+	/**
+	 * Called by a live view (`CliUi.live`) once its controller has folded a chunk of `events` events and drawn what they
+	 * call for, the draw committed; the harness's `publish` waits for its event's count, so a frame read after it is
+	 * never one the view had yet to draw.
+	 */
+	readonly onFolded?: (events: number) => void;
 }
 
 /**

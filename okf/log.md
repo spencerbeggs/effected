@@ -8,6 +8,7 @@
 * Updated @effected/bundler
 * Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
 * Updated ai-plugin
+* Updated @effected/cli-kit
 
 ## 2026-12-05
 

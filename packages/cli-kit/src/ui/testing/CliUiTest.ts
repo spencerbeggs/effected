@@ -13,7 +13,7 @@ import { CliTheme } from "../../CliTheme.js";
 import type { Style, TokenName } from "../../Token.js";
 import { CliUi } from "../CliUi.js";
 import { holder, holderSlot } from "../internal/Holder.js";
-import { inkModules } from "../internal/ink.js";
+import { inkModules, loadInk } from "../internal/ink.js";
 import { UiRenderOptions } from "../internal/renderOptions.js";
 import { UiStreams } from "../UiStreams.js";
 import { makeFakeStreams } from "./fakeStreams.js";
@@ -485,6 +485,16 @@ const realTime = (poll: () => boolean): Effect.Effect<void> =>
 		return Effect.sync(() => clearInterval(timer));
 	});
 
+/** The longest `CliUiTest.live`'s `publish` waits for the view to fold its event before it waits for quiet. */
+const FOLD_LIMIT_MS = 10_000;
+
+/** Resume once `poll` holds, polled every 2 ms of real time, or once `limitMs` has passed. */
+const realTimeWithin = (poll: () => boolean, limitMs: number): Effect.Effect<void> =>
+	Effect.suspend(() => {
+		const started = Date.now();
+		return realTime(() => poll() || Date.now() - started >= limitMs);
+	});
+
 /**
  * Resume once every timer already due by the wall clock has run.
  *
@@ -590,6 +600,8 @@ const makeTerminal = (
 	const captures: Array<Capture> = [];
 	let lastWrite = 0;
 	let frameDue = false;
+	// The events a live view has folded and drawn, from its controller (`onFolded`).
+	let foldedEvents = 0;
 	// The stdout writes of the current synchronous turn, emptied on the next microtask: where a render's frame lands.
 	let turn: Array<string> = [];
 	/** A chunk read as a frame in `mode`, or `undefined` for one that is not a frame (brackets or moves alone). */
@@ -654,6 +666,9 @@ const makeTerminal = (
 			// render is written within the settle window, for the kit's tests and every consumer's alike.
 			maxFps: 1000,
 			onRender: rendered,
+			onFolded: (events) => {
+				foldedEvents += events;
+			},
 			onMount: (kind) => {
 				const mode = kind === "live" ? "production" : settings.screens;
 				captures.push({ raws: [], mode, ended: false, crash: undefined });
@@ -773,7 +788,7 @@ const makeTerminal = (
 		return { handle, raws, after, surfaced };
 	};
 
-	return { fake, layer, captures, screen, settle };
+	return { fake, layer, captures, screen, settle, folded: (): number => foldedEvents };
 };
 
 /**
@@ -1151,23 +1166,48 @@ export class CliUiTest {
 				},
 				{ screens: "production" },
 			);
+			// The first mount's module load is not part of any frame's wait: on a loaded machine it outlasted the quiet a
+			// `publish` waits for, and the frame read was empty (#1595). A view that is not interactive never loads Ink.
+			if (interactive !== false) yield* loadInk;
+			// The events the view has folded and drawn, as its controller reports them, so `publish` waits for its event to
+			// be drawn before it waits for quiet; and whether the view has ended, which no further event can reach.
+			const folded = terminal.folded;
+			let ended = false;
 			const queue = yield* Queue.unbounded<E, Cause.Done>();
 			const handle = yield* CliUi.live<E, S>({ ...view, events: Stream.fromQueue(queue) }).pipe(
 				Effect.provide(terminal.layer),
 			);
+			yield* Effect.forkScoped(
+				Effect.ensuring(
+					Effect.exit(handle.done),
+					Effect.sync(() => {
+						ended = true;
+					}),
+				),
+			);
+			let published = 0;
 			const raws = (): ReadonlyArray<string> => terminal.captures.flatMap((capture) => capture.raws);
-			const settled = <X>(effect: Effect.Effect<X>): Effect.Effect<void> =>
+			const settled = <X>(effect: Effect.Effect<X>, reached: () => boolean = () => true): Effect.Effect<void> =>
 				Effect.suspend(() => {
 					const before = raws().length;
-					const since = Date.now();
 					return Effect.andThen(
 						effect,
-						terminal.settle(raws, () => false, before, since),
+						// The quiet is counted from when the view has folded and drawn the event, not from the offer: the stream's
+						// pump, the controller and React run apart from the test, and under load they took longer than the quiet,
+						// so the frame read was empty (#1595). Bounded, so a view that stops folding still lets the wait end.
+						Effect.andThen(
+							realTimeWithin(reached, FOLD_LIMIT_MS),
+							Effect.suspend(() => terminal.settle(raws, () => false, before, Date.now())),
+						),
 					);
 				});
 			const last = (): string => raws().at(-1) ?? "";
 			return {
-				publish: (event) => settled(Queue.offer(queue, event)),
+				publish: (event) =>
+					Effect.suspend(() => {
+						const target = ++published;
+						return settled(Queue.offer(queue, event), () => folded() >= target || ended);
+					}),
 				end: Effect.andThen(Queue.end(queue), handle.done),
 				advance: (duration) => settled(TestClock.adjust(duration)),
 				resize: (nextColumns, nextRows) => settled(Effect.sync(() => terminal.fake.resize(nextColumns, nextRows))),

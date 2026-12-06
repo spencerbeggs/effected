@@ -65,7 +65,7 @@ describe("the live progress view", () => {
 			const rows = result.transcript.split("\n").filter((line) => /basic.*would write/.test(line));
 			assert.match(rows.at(-1) ?? "", /^ {2}✗ basic {2}1\.0 {2}created {2}would write {2}schemas\/basic-1\.0\.json$/);
 			assert.notMatch(result.stdout, /basic.*would write/, "the report below the frame has no rows");
-			assert.match(result.stdout, /stale in \d+ms: 1 would write/);
+			assert.match(result.stdout, /stale in [\d.]+m?s: 1 would write/);
 		}),
 	);
 

@@ -157,7 +157,7 @@ describe("effected action build", () => {
 			assert.match(outText, /^effected action build --check action {2}\d{4}-/);
 			assert.match(outText, /^check\n(?: {2}.*\n)* {2}persisted {2}missing {2}dist\/main\.js$/m);
 			assert.include(outText, "\nrebuild and commit: effected action build\n");
-			assert.match(outText, /check failed in \d+ms: \d+ files differ from the committed build$/);
+			assert.match(outText, /check failed in [\d.]+m?s: \d+ files differ from the committed build$/);
 			assert.deepStrictEqual(local, []);
 			assert.notInclude(dist, "main.js");
 		}),
@@ -182,10 +182,10 @@ describe("effected action build", () => {
 			assert.strictEqual(code, 0, errText);
 			assert.match(out[0] ?? "", /^effected action build action {2}\d{4}-\d\d-\d\dT/);
 			assert.match(out[1] ?? "", /^\S+ validate {2}action\.yml$/);
-			assert.match(out[2] ?? "", /^\S+ action {2}main \d+ms {2}\d+ B {2}gzip \d+ B$/);
+			assert.match(out[2] ?? "", /^\S+ action {2}main [\d.]+m?s {2}\d+ B {2}gzip \d+ B$/);
 			assert.match(out[3] ?? "", /^\S+ import check {2}1 entry loads$/);
 			assert.match(out[4] ?? "", /^\S+ persist {2}\.github\/actions\/local$/);
-			assert.match(out[5] ?? "", /^\S+ built 1 entry in \d+ms: 0 errors, 0 warnings$/);
+			assert.match(out[5] ?? "", /^\S+ built 1 entry in [\d.]+m?s: 0 errors, 0 warnings$/);
 			assert.lengthOf(out, 6);
 			assert.include(dist, "main.js");
 			assert.include(local, "main.js");
@@ -210,7 +210,7 @@ describe("effected action build", () => {
 				out.some((line) => /^warn {2}(?:\S+ {2})?ACTION_YML_MISSING {2}action\.yml not found$/.test(line)),
 				out.join("\n"),
 			);
-			assert.match(out.at(-1) ?? "", /built 1 entry in \d+ms: 0 errors, 1 warning$/);
+			assert.match(out.at(-1) ?? "", /built 1 entry in [\d.]+m?s: 0 errors, 1 warning$/);
 		}),
 	);
 
@@ -230,7 +230,7 @@ describe("effected action build", () => {
 			const { code, outText, errText, dist } = yield* cli(["--human"], { ...GOOD, "action.yml": "name: [unclosed\n" });
 			assert.strictEqual(code, 1);
 			assert.match(outText, /^error {2}(?:\S+ {2})?ACTION_YML_SYNTAX_ERROR {2}/m);
-			assert.match(outText, /failed in \d+ms: 1 error, 0 warnings$/);
+			assert.match(outText, /failed in [\d.]+m?s: 1 error, 0 warnings$/);
 			assert.include(errText, "1 validation error");
 			assert.deepStrictEqual(dist, []);
 		}),
@@ -244,7 +244,7 @@ describe("effected action build", () => {
 			});
 			assert.strictEqual(code, 1);
 			assert.include(out, "error  main does not load: TypeError: broken at load");
-			assert.match(out.at(-1) ?? "", /failed in \d+ms: 1 error, 0 warnings$/);
+			assert.match(out.at(-1) ?? "", /failed in [\d.]+m?s: 1 error, 0 warnings$/);
 			assert.include(errText, "1 failed entry");
 		}),
 	);
@@ -367,7 +367,7 @@ describe("effected action build", () => {
 			const text = readFileSync(summary, "utf8");
 			rmSync(summaryDir, { recursive: true, force: true });
 			assert.include(text, "### effected action build: action");
-			assert.match(text, /\| \S+ main \| \d+ms \| dist\/main\.js \| \d+ B \| gzip \d+ B \|/);
+			assert.match(text, /\| \S+ main \| [\d.]+m?s \| dist\/main\.js \| \d+ B \| gzip \d+ B \|/);
 		}),
 	);
 
@@ -376,7 +376,7 @@ describe("effected action build", () => {
 			const { code, out, errText } = yield* cli(["--human", "--quiet", "--no-persist"]);
 			assert.strictEqual(code, 0, errText);
 			assert.lengthOf(out, 1);
-			assert.match(out[0] ?? "", /built 1 entry in \d+ms: 0 errors, 0 warnings$/);
+			assert.match(out[0] ?? "", /built 1 entry in [\d.]+m?s: 0 errors, 0 warnings$/);
 		}),
 	);
 
@@ -400,7 +400,7 @@ describe("effected action build", () => {
 			const { code, out, errText } = yield* cli(["--human", "--verbose", "--no-persist"]);
 			assert.strictEqual(code, 0, errText);
 			assert.match(out[0] ?? "", /^effected action build action/);
-			assert.match(out.at(-1) ?? "", /built 1 entry in \d+ms: 0 errors, 0 warnings$/);
+			assert.match(out.at(-1) ?? "", /built 1 entry in [\d.]+m?s: 0 errors, 0 warnings$/);
 		}),
 	);
 
@@ -436,7 +436,7 @@ describe("effected action build", () => {
 			rmSync(cwd, { recursive: true, force: true });
 			assert.deepStrictEqual([built, checked], [0, 0], out.join("\n"));
 			assert.match(out.at(-2) ?? "", /^\S+ check {2}matches the committed build$/);
-			assert.match(out.at(-1) ?? "", /^\S+ check passed in \d+ms$/);
+			assert.match(out.at(-1) ?? "", /^\S+ check passed in [\d.]+m?s$/);
 		}),
 	);
 });
@@ -571,7 +571,10 @@ describe("effected action build --watch", () => {
 					);
 					const out = lines(TestConsole.logLines);
 					const err = lines(TestConsole.errorLines);
-					const reports = Effect.map(out, (all) => all.filter((line) => /built 1 entry in \d+ms: /.test(line)).length);
+					const reports = Effect.map(
+						out,
+						(all) => all.filter((line) => /built 1 entry in [\d.]+m?s: /.test(line)).length,
+					);
 					const rebuilds = Effect.map(err, (all) => all.filter((line) => line.startsWith("rebuilding:")));
 					const transcript = Effect.map(
 						Effect.all([out, err]),

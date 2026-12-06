@@ -252,14 +252,17 @@ describe("YamlLint.fix re-composes its output and withholds a fix that changes i
 
 	it("stops looking once its re-parse budget is spent, and withholds what it did not reach", () => {
 		// Each document holds one colon fix that changes the value: more
-		// culprits than the budget can single out.
-		const text = ` - :${LF}a  :${LF}---${LF}`.repeat(400);
+		// culprits than the budget can single out. 100 is past the 65 that
+		// 128 trial compositions can bisect; 400 made each trial four times
+		// the work and timed the test out under a loaded full run (#1595).
+		const documents = 100;
+		const text = ` - :${LF}a  :${LF}---${LF}`.repeat(documents);
 		const report = reportOf(text);
 		assert.strictEqual(parsedValue(report.text), parsedValue(text));
 		const reasons = new Set(report.withheld.map((entry) => entry.reason));
 		assert.isTrue(reasons.has("value-change"));
 		assert.isTrue(reasons.has("unverified"));
-		assert.strictEqual(report.applied.length + report.withheld.length, 402);
+		assert.strictEqual(report.applied.length + report.withheld.length, documents + 2);
 		assertStillReported(text, report);
 	});
 });
