@@ -11,3 +11,6 @@
 * Source citations re-anchored to the vendored Effect 4.2.1 tree, including the rewritten regexp arbitrary compiler
 * The effect skill has a page on `effect/reactivity` as a memoized derivation graph (`Atom`, `AtomRegistry`), its one working configuration and its sharp corners, with a "Routing by task" row pointing to it
 * The telemetry skill has a Language Server page: where the layer goes under `LspStdio.launch` and `ProcessGuard`, the shared build through `ProcessTelemetry`, and the trace level from an environment variable through `TraceLevel`
+* The ledger records the kit's new `ProcessTelemetry` and `TraceLevel`, the `McpTelemetry` report prefix, and the bundler's `inferred-any-export` check, which fails a CI build on an export the declaration pass typed `any`
+* Every agent can now run `Monitor` and `TaskStop` to follow and end its own long build or test run, and `ListAgents` beside `SendMessage` to find the session it reports to. The developer, reviewer and action-engineer agents also get `LSP`, more vitest-agent tools and the plugin's own `effected` server tools (`package_build`, `action_build`, `schema_check` and the rest)
+* The effected-tool skill names `inferred-any-export` beside `ae-forgotten-export` as a warning that fails CI
