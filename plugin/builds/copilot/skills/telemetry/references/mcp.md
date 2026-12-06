@@ -14,6 +14,7 @@ How the process ends decides who flushes the exporter:
 | stdin closing, SIGINT or SIGTERM | The server's scope closes and finalizes the telemetry layer, which drains the exporter |
 | A guard exit under `McpGuard.run`: an uncaught exception or unhandled rejection the policy exits on, or a startup failure after `load` has returned | Nothing, unless you pass `beforeExit`: a guard exit skips every finalizer |
 | A `load` that rejects | Nothing: the guard registers `beforeExit` only after `load` returns |
+| A crash the policy only logs: `"log"`, or `"exitBeforeConnect"` once the server is serving | Nothing at the crash, and nothing needs to: the process does not exit, `beforeExit` does not run, and the spans flush when the server later ends by stdin closing or a signal |
 
 `McpTelemetry.make` covers both rows with one build of your telemetry layer. It is `@effected/kit`'s
 `ProcessTelemetry.make`, which a Language Server uses directly ([lsp.md](lsp.md)). Hand it the layer and a `flush` effect

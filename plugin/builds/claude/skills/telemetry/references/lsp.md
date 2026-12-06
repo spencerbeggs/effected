@@ -17,6 +17,7 @@ How the process ends decides who flushes the exporter:
 | The `exit` notification, stdin closing, SIGINT or SIGTERM | The program ends, the scope of its `Effect.provide` closes and releases the telemetry layer, which drains the exporter. `LspStdio.teardown` then ends the process |
 | The program failing (a layer that fails to build, a defect) | The same release: `LspStdio.launch` reports the failure on stderr and the scope still closes |
 | A guard exit under `ProcessGuard.run`: an uncaught exception or unhandled rejection the policy exits on, or a startup failure | Nothing, unless you register `beforeExit` with `guard.useBeforeExit`: a guard exit skips every finalizer |
+| A crash the policy only logs: `"log"`, or `"exitBeforeConnect"` once `markConnected` has run | Nothing at the crash, and nothing needs to: the process does not exit, `beforeExit` does not run, and the spans flush when the server later ends by one of the rows above |
 
 `ProcessTelemetry.make` covers every row with one build of your telemetry layer. It is the helper `McpTelemetry`
 is for an MCP server, without the MCP wiring. Hand it the layer and a `flush` effect you write with your exporter's
@@ -78,7 +79,7 @@ await ProcessGuard.run({
 })
 ```
 
-Register `beforeExit` inside `load`, before the server starts: a crash before the registration flushes nothing.
+Register `beforeExit` inside `load`, before the server starts: a crash before the registration flushes nothing. Under `"exitBeforeConnect"` the guard exits only before `markConnected`, so `beforeExit` covers the boot window alone: a test that crashes the server once it is serving reaches the logged row, never the flush.
 
 `Layer.provideMerge(telemetry.layer)` puts the tracer beneath `AppLayer`, so the spans its own construction emits
 reach the exporter too, and keeps it in the program's context for the handlers. `ProcessTelemetry.make` takes a layer
