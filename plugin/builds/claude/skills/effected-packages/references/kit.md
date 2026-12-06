@@ -28,7 +28,9 @@ import {
   LaunchContext,
   ProcessScope,
   ProcessScopeError,
+  ProcessTelemetry,
   Remediation,
+  TraceLevel,
   UntrustedText,
   distributionSuffix,
   withDistribution,
@@ -246,6 +248,26 @@ re-exports it.
   later tick than `markConnected`, so a test waits for it rather than
   reading stderr once. `@effected/mcp-kit/guard`'s `McpGuard.run` is this guard
   plus an MCP stdio launch.
+- **`ProcessTelemetry`** — `ProcessTelemetry.make({ layer, flush })` shares
+  one build of an application's telemetry layer between a stdio server's
+  program (`.layer`, provided beneath every layer that emits spans) and the
+  crash guard's flush (`.beforeExit`, for `guard.useBeforeExit`). It builds
+  on a runtime of its own with `References.LogToStderr`, so the exporter's
+  logs never reach the wire; `beforeExit` never builds, never releases and
+  never rejects, and a second build of `.layer` dies naming `make`. It is
+  what `@effected/mcp-kit`'s `McpTelemetry.make` delegates to, and what a
+  Language Server on `@effected/lsp` uses directly. Wiring: the telemetry
+  skill's language-server page.
+- **`TraceLevel`** — the trace level from an environment variable, with one
+  meaning across a CLI, an MCP server and a Language Server.
+  `TraceLevel.layerFromEnv(envVar)` is a `Layer<never>` that sets
+  `Tracer.MinimumTraceLevel`, or provides nothing when the variable is unset
+  or empty; a value that is not a level is ignored with one warning on
+  stderr. `TraceLevel.parse(text)` (`Option<LogLevel>`, any case: `all`,
+  `trace`, `debug`, `info`, `warn`/`warning`, `error`, `fatal`, `none`),
+  `TraceLevel.spellings` and `TraceLevel.read(envVar)` (`{ level, invalid }`,
+  both `Option`) are the pieces. `@effected/cli-kit`'s `env.trace.envVar`
+  reads through it.
 
 ## Usage
 

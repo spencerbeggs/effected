@@ -76,6 +76,8 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 OTEL_TRACES_EXPORTER=otlp myto
 - Unset or empty, the ambient level stays, which is core's `All` unless your telemetry layer sets another.
 - A value that is not a level is ignored with one warning.
 - A level from `env.trace` beats a level the telemetry layer sets.
+- The same variable means the same in a server of the same application: `TraceLevel.layerFromEnv` from
+  `@effected/kit` reads it with these spellings and this rule ([mcp.md](mcp.md), [lsp.md](lsp.md)).
 
 `MYTOOL_TRACE_LEVEL=info` drops the kit's `Debug` detail spans from the export. A span below the level is still
 created. It and its children are unsampled, and the exporter leaves them out.

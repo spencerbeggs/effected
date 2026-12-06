@@ -70,3 +70,14 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 | --- | --- | --- | --- | --- |
 | `effected.github_actions.spawn.count` | counter | `{process}` | Child process spawns, by exit class | `packages/github-actions/src/internal/metrics.ts` |
 | `effected.github_actions.spawn.duration` | histogram | `s` | Duration of one child process, from spawn to its end | `packages/github-actions/src/internal/metrics.ts` |
+
+## Metric tags
+
+The tag keys each instrument is updated with, and each key's closed value set, read from `Metric.withAttributes`
+and the constructor's static attributes. A value the scanner cannot reduce to literals is listed as not read
+statically, with its source text.
+
+| Metric | Tag key | Values |
+| --- | --- | --- |
+| `effected.github_actions.spawn.count` | `exit_class` | `spawn_failed`, `zero`, `nonzero`, `signal`, `cancelled` |
+| `effected.github_actions.spawn.duration` | (none) | |

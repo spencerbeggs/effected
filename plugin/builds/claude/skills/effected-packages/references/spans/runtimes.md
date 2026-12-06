@@ -31,3 +31,16 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 | `effected.runtimes.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt, until its response headers arrive | `packages/runtimes/src/internal/metrics.ts` |
 | `effected.runtimes.http.requests` | counter | `{request}` | Outbound HTTP request attempts, by method and status class | `packages/runtimes/src/internal/metrics.ts` |
 | `effected.runtimes.http.retries` | counter | `{retry}` | Outbound HTTP request retries the engine performs, by method | `packages/runtimes/src/internal/metrics.ts` |
+
+## Metric tags
+
+The tag keys each instrument is updated with, and each key's closed value set, read from `Metric.withAttributes`
+and the constructor's static attributes. A value the scanner cannot reduce to literals is listed as not read
+statically, with its source text.
+
+| Metric | Tag key | Values |
+| --- | --- | --- |
+| `effected.runtimes.http.duration` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| `effected.runtimes.http.requests` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| `effected.runtimes.http.requests` | `status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `error`, `cancelled` |
+| `effected.runtimes.http.retries` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |

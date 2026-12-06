@@ -15,7 +15,8 @@ How the process ends decides who flushes the exporter:
 | A guard exit under `McpGuard.run`: an uncaught exception or unhandled rejection the policy exits on, or a startup failure after `load` has returned | Nothing, unless you pass `beforeExit`: a guard exit skips every finalizer |
 | A `load` that rejects | Nothing: the guard registers `beforeExit` only after `load` returns |
 
-`McpTelemetry.make` covers both rows with one build of your telemetry layer. Hand it the layer and a `flush` effect
+`McpTelemetry.make` covers both rows with one build of your telemetry layer. It is `@effected/kit`'s
+`ProcessTelemetry.make`, which a Language Server uses directly ([lsp.md](lsp.md)). Hand it the layer and a `flush` effect
 you write with your exporter's flusher. It returns two things:
 
 - `layer` goes into the server's layer. The server's scope releases it on a normal shutdown, which drains the exporter.
@@ -96,6 +97,10 @@ needs no `beforeExit`. There, `Layer.provide(Telemetry)` in place of `telemetry.
 Put `Tracer.MinimumTraceLevel` in the layer you hand `McpTelemetry.make`, as the example does with `Info`. The helper's
 `layer` provides everything the telemetry layer built, so the level reaches every handler. Leave it out to keep core's
 `All`, which exports the kit's `Debug` detail spans too.
+
+To read the level from an environment variable, put `TraceLevel.layerFromEnv("MY_TRACE_LEVEL")` from `@effected/kit`
+there instead. It takes the spellings `CliRuntime.main` takes for `env.trace.envVar`, so a CLI and a server of one
+application share one variable, and it warns once on stderr for a value that is not a level.
 
 ## Why one build, and why the helper
 

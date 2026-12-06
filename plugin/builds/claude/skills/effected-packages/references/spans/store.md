@@ -39,8 +39,6 @@ Attribute sites exempted by a `span-index-allow` comment: caller-supplied or pac
 | `packages/store/src/internal/migrator.ts` | `latest_migration_id` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
 | `packages/store/src/internal/migrator.ts` | `latest_migration_name` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
 | `packages/store/src/internal/migrator.ts` | `migration_id` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
-| `packages/store/src/internal/migrator.ts` | `migration_id` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
-| `packages/store/src/internal/migrator.ts` | `migration_name` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
 | `packages/store/src/internal/migrator.ts` | `migration_name` | key shared with effect/sql's Migrator log record so a consumer moving over loses nothing |
 
 ## Metrics
@@ -50,3 +48,13 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 | Name | Kind | Unit | Description | File |
 | --- | --- | --- | --- | --- |
 | `effected.store.cache.lookups` | counter | `{lookup}` | Cache lookups, by whether a live entry answered | `packages/store/src/internal/metrics.ts` |
+
+## Metric tags
+
+The tag keys each instrument is updated with, and each key's closed value set, read from `Metric.withAttributes`
+and the constructor's static attributes. A value the scanner cannot reduce to literals is listed as not read
+statically, with its source text.
+
+| Metric | Tag key | Values |
+| --- | --- | --- |
+| `effected.store.cache.lookups` | `hit` | `true`, `false` |

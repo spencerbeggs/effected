@@ -29,3 +29,13 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 | Name | Kind | Unit | Description | File |
 | --- | --- | --- | --- | --- |
 | `effected.images.cache.lookups` | counter | `{lookup}` | Cache lookups, by whether a live entry answered | `packages/images/src/internal/metrics.ts` |
+
+## Metric tags
+
+The tag keys each instrument is updated with, and each key's closed value set, read from `Metric.withAttributes`
+and the constructor's static attributes. A value the scanner cannot reduce to literals is listed as not read
+statically, with its source text.
+
+| Metric | Tag key | Values |
+| --- | --- | --- |
+| `effected.images.cache.lookups` | `hit` | `true`, `false` |
