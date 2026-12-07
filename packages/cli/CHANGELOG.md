@@ -1,5 +1,27 @@
 # @effected/cli
 
+## 0.38.1
+
+### Features
+
+- `effected action build` shows an `import check` row after the entries, summing each entry's load check: how many load, how many do not, how many stopped at a missing external and how many were skipped, or `off` when the check was off for every entry.
+- `--verbose` adds a `config` block (minify, source maps, the load check, strictness, externals and ignored modules) and a `files` block listing every file the build wrote.
+- Whether validation ran is read from the build's answer, so `--format json` and the report agree. [#1598][#1598]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/engine | dependency | updated | 0.25.0 | 0.25.1 |
+| @effected/kit | dependency | updated | 0.20.0 | 0.21.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1598]: https://github.com/spencerbeggs/effected/pull/1598
+
 ## 0.38.0
 
 ### Features
