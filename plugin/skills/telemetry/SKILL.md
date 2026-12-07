@@ -26,7 +26,7 @@ Each carrier that starts a process takes your telemetry layer in one place:
 
 | Carrier | Where the layer goes | Page |
 | :-- | :-- | :-- |
-| `@effected/cli-kit` | `CliRuntime.main(program, { telemetry })` | [cli.md](references/cli.md) |
+| `@effected/cli-kit` | `CliRuntime.main(program, { telemetry })`: a layer, or an effect that answers one, for an exporter loaded only when asked for | [cli.md](references/cli.md) |
 | `@effected/mcp-kit` | `McpTelemetry.make({ layer, flush })`: its `layer` under the server, its `beforeExit` to `McpGuard.run` | [mcp.md](references/mcp.md) |
 | `@effected/lsp` | `ProcessTelemetry.make({ layer, flush })` from `@effected/kit`: its `layer` into the program under `LspStdio.launch`, its `beforeExit` to `guard.useBeforeExit` under `ProcessGuard.run` | [lsp.md](references/lsp.md) |
 | `@effected/github-actions` | `Action.run(program, { layer })` | [actions.md](references/actions.md) |
@@ -53,7 +53,12 @@ level from an environment variable for any entry point.
   it gives the crash guard a flush of the same exporter.
 - **Pass `resource.serviceName` in code.** With neither it nor `OTEL_SERVICE_NAME` set, building the exporter dies.
 - **Keep the carrier's logger.** Core's OTLP logger merges with the loggers already installed. Never pass
-  `loggerMergeWithExisting: false`, which replaces the CLI's, the MCP server's or the action's own logger.
+  `loggerMergeWithExisting: false`, which replaces the CLI's, the MCP server's or the action's own logger. In a stdio
+  server, `McpTelemetry.make` and `ProcessTelemetry.make` build the layer on a runtime of their own, where the installed
+  loggers are Effect's defaults: pass the server's own as their `loggers` option.
+- **Decide what a malformed `OTEL_*` value does.** `Otlp.layerFromConfig` dies when one does not parse, which fails
+  the run or keeps the server from starting. Recover with `Layer.catchCause` to run without export: each carrier page
+  shows how.
 - **End the process through the carrier.** A `process.exit` inside the program skips the release, and the buffered
   spans are lost. In a CLI, exit non-zero with `CliExit.set(code)` and succeed.
 
@@ -88,8 +93,8 @@ level from an environment variable for any entry point.
 
 | Page | Load when |
 | :-- | :-- |
-| [cli.md](references/cli.md) | Wiring telemetry into a CLI on `CliRuntime.main`, or setting a CLI's trace level from an environment variable |
-| [mcp.md](references/mcp.md) | Wiring telemetry into an MCP server, or flushing it before `McpGuard` ends the process after a crash |
+| [cli.md](references/cli.md) | Wiring telemetry into a CLI on `CliRuntime.main`, loading the exporter only when an endpoint is set, counting failed runs by `error.type`, or setting a CLI's trace level from an environment variable |
+| [mcp.md](references/mcp.md) | Wiring telemetry into an MCP server, keeping its own logger beside the OTLP logger, surviving a malformed `OTEL_*` value, or flushing it before `McpGuard` ends the process after a crash |
 | [lsp.md](references/lsp.md) | Wiring telemetry into a Language Server on `@effected/lsp` or any server under `ProcessGuard`, flushing it before the guard ends the process, or reading its trace level from an environment variable |
 | [actions.md](references/actions.md) | Wiring telemetry into a GitHub Action on `Action.run`, or setting an action's trace level |
 | [reading.md](references/reading.md) | Building a dashboard or alert on the kit's spans and metrics, quietening its trace, naming your spans, or testing them |
