@@ -1,0 +1,225 @@
+import { Cause, Context, Effect, Exit, Layer, Logger, Tracer } from "effect";
+
+/**
+ * One error of a failure, as an OTLP exporter would ship it: the input of a {@link TelemetryRedactor}.
+ *
+ * @public
+ */
+export interface TelemetryFailure {
+	/** The error's name, exported as `exception.type`: a tagged error's tag, or `Error`. */
+	readonly name: string;
+	/** The error's message, exported as `exception.message`, and as the span's `status.message` for the first error. */
+	readonly message: string;
+	/** The error's stack trace with its `cause` chain, exported as `exception.stacktrace`. */
+	readonly stack: string;
+	/** The value the effect failed or died with, for a redactor that decides by its type. */
+	readonly original: unknown;
+}
+
+/**
+ * What a {@link TelemetryRedactor} answers for one {@link TelemetryFailure}: the text exported in its place.
+ *
+ * @public
+ */
+export interface TelemetryFailureReplacement {
+	/** The name to export. Omitted, the error's own name is kept. */
+	readonly name?: string;
+	/** The message to export, in full. */
+	readonly message: string;
+	/**
+	 * The stack trace to export. Omitted, the stack is the one line `<name>: <message>`, with no frames and no `cause`
+	 * chain.
+	 */
+	readonly stack?: string;
+}
+
+/**
+ * Rewrites one error of a failure before an exporter reads it. It runs once per error, synchronously, as the span
+ * ends or the cause is logged. A redactor that throws exports the error's name alone, as
+ * {@link TelemetryRedaction.nameOnly} would.
+ *
+ * @public
+ */
+export type TelemetryRedactor = (failure: TelemetryFailure) => TelemetryFailureReplacement;
+
+/**
+ * Options for {@link TelemetryRedaction.layer}.
+ *
+ * @public
+ */
+export interface TelemetryRedactionOptions {
+	/** Rewrites each error of a failure. Defaults to {@link TelemetryRedaction.nameOnly}. */
+	readonly failure?: TelemetryRedactor;
+}
+
+const nameOnly: TelemetryRedactor = (failure) => ({ message: failure.name });
+
+/**
+ * The cause an exporter reads in place of `cause`: every `Fail` and `Die` reason replaced by a plain object holding
+ * only the redacted name, message and stack, and every interrupt kept. A cause with no `Fail` or `Die` reason is
+ * returned as it is.
+ */
+const redactCause = (cause: Cause.Cause<unknown>, redact: TelemetryRedactor): Cause.Cause<unknown> => {
+	if (!cause.reasons.some((reason) => !Cause.isInterruptReason(reason))) return cause;
+	// The same call core's OTLP tracer and logger make, so the redactor sees exactly what would be exported. Each
+	// error is one `Fail` or `Die` reason, in order: interrupts are skipped while any other reason is present.
+	const errors = Cause.prettyErrors(cause, { includeCauseInStack: true });
+	let next = 0;
+	return Cause.fromReasons(
+		cause.reasons.map((reason) => {
+			if (Cause.isInterruptReason(reason)) return reason;
+			const pretty = errors[next++];
+			const original = Cause.isFailReason(reason) ? reason.error : reason.defect;
+			const name = pretty?.name ?? "Error";
+			const failure: TelemetryFailure = {
+				name,
+				message: pretty?.message ?? "",
+				stack: pretty?.stack ?? `${name}: `,
+				original,
+			};
+			let replacement: TelemetryFailureReplacement;
+			try {
+				replacement = redact(failure);
+			} catch {
+				replacement = nameOnly(failure);
+			}
+			const out = replacement.name ?? name;
+			const header = `${out}: ${replacement.message}`;
+			// A plain object with no `cause` and no annotations: core renders an object's own `name`, `message` and
+			// `stack`, and would append a reason's annotated stack frame or an `Error`'s cause chain.
+			const value = {
+				name: out,
+				message: replacement.message,
+				// Core drops a stack's first line unless it is the `<name>: <message>` header.
+				...(replacement.stack === undefined
+					? {}
+					: { stack: replacement.stack.startsWith(header) ? replacement.stack : `${header}\n${replacement.stack}` }),
+			};
+			return Cause.isFailReason(reason) ? Cause.makeFailReason(value) : Cause.makeDieReason(value);
+		}),
+	);
+};
+
+/** A success, and a failure with no `Fail` or `Die` reason (an interrupt only), are returned as they are. */
+const redactExit = (exit: Exit.Exit<unknown, unknown>, redact: TelemetryRedactor): Exit.Exit<unknown, unknown> => {
+	if (Exit.isSuccess(exit)) return exit;
+	const cause = redactCause(exit.cause, redact);
+	return cause === exit.cause ? exit : Exit.failCause(cause);
+};
+
+const redactTracer = (inner: Tracer.Tracer, redact: TelemetryRedactor): Tracer.Tracer =>
+	Tracer.make({
+		span(options) {
+			const span = inner.span(options);
+			// Only `end` is replaced, on the inner span itself. The span the program holds stays the inner tracer's own
+			// object: it is the parent its children record, the tracer exports it through `this`, and its lazy ids,
+			// attributes, events and sampling are the inner tracer's. A wrapper object would be a second identity for
+			// every one of those. `end` runs after the effect's exit is decided, so the rewrite changes only what the
+			// tracer reads from the exit, which for core's OTLP tracer is the status message and the exception events.
+			const end = span.end;
+			span.end = (endTime, exit) => end.call(span, endTime, redactExit(exit, redact));
+			return span;
+		},
+		...(inner.context === undefined
+			? {}
+			: // Called as a member of `inner`, so a hook that reads `this` still sees its own tracer.
+				{ context: (primitive, fiber) => (inner.context as NonNullable<Tracer.Tracer["context"]>)(primitive, fiber) }),
+	});
+
+const redactLogger = (
+	inner: Logger.Logger<unknown, unknown>,
+	redact: TelemetryRedactor,
+): Logger.Logger<unknown, unknown> =>
+	Logger.make((options) => inner.log({ ...options, cause: redactCause(options.cause, redact) }));
+
+/**
+ * Redacts the error detail an application's telemetry layer exports: the message and stack trace of a failed span,
+ * and of a logged cause.
+ *
+ * @remarks
+ * Core's OTLP tracer exports a failed span's first error message as its `status.message`, and one `exception` event
+ * per error with `exception.type`, `exception.message` and `exception.stacktrace`. Core's OTLP logger exports the same
+ * three attributes for a log line that carries a cause. An error message often names an absolute path, such as a
+ * config file or a repository root, and a stack trace names the install location.
+ *
+ * {@link TelemetryRedaction.layer} takes the telemetry layer an application hands its carrier and returns one that
+ * provides the same services, with the tracer and the loggers it installs rewriting each error through a
+ * {@link TelemetryRedactor} before they read it. The result goes wherever the layer went: `CliRuntime.main`'s
+ * `telemetry` option in `@effected/cli-kit`, `McpTelemetry.make` in `@effected/mcp-kit`, or
+ * {@link ProcessTelemetry.make}.
+ *
+ * - A successful span, and one only interrupted, pass through untouched.
+ * - Only the error detail changes. The program's own exit, span names, parents, attributes, events, links, timing and
+ *   sampling are the inner tracer's.
+ * - The loggers rewritten are the ones the layer adds. The carrier's own logger keeps the full cause.
+ * - A log line's message is not rewritten, nor an attribute or an event the program records itself. `CliRuntime.main`'s
+ *   failure report is a log line whose message is the error's message, and it reaches every logger the layer adds,
+ *   so an exporting logger still ships that text.
+ *
+ * @example
+ * ```ts
+ * import { CliRuntime } from "@effected/cli-kit"
+ * import { TelemetryRedaction } from "@effected/kit"
+ * import { type Effect, Layer } from "effect"
+ * import { FetchHttpClient } from "effect/http"
+ * import { Otlp } from "effect/observability"
+ *
+ * declare const program: Effect.Effect<void>
+ *
+ * const Telemetry = TelemetryRedaction.layer(
+ *   Otlp.layerFromConfig({ resource: { serviceName: "my-tool" } }).pipe(Layer.provide(FetchHttpClient.layer)),
+ * )
+ *
+ * CliRuntime.main(program, { telemetry: Telemetry })
+ * ```
+ *
+ * @public
+ */
+export class TelemetryRedaction {
+	private constructor() {}
+
+	/**
+	 * Exports an error's name alone: the message is the name, such as `GitCommandError`, and the stack is the one
+	 * line `GitCommandError: GitCommandError`. The default of {@link TelemetryRedaction.layer}.
+	 */
+	static readonly nameOnly: TelemetryRedactor = nameOnly;
+
+	/**
+	 * A tracer that hands every span's end to `inner` with its failure rewritten by `redact`. For an application that
+	 * holds a tracer rather than a layer; {@link TelemetryRedaction.layer} is built on it.
+	 */
+	static readonly tracer = (inner: Tracer.Tracer, redact: TelemetryRedactor = nameOnly): Tracer.Tracer =>
+		redactTracer(inner, redact);
+
+	/**
+	 * The telemetry layer `telemetry` with its tracer, and every logger it adds, rewriting each error of a failure
+	 * through `options.failure`, {@link TelemetryRedaction.nameOnly} by default. A layer that provides no tracer and
+	 * adds no logger is returned unchanged in effect.
+	 */
+	static readonly layer = <ROut, E, RIn>(
+		telemetry: Layer.Layer<ROut, E, RIn>,
+		options?: TelemetryRedactionOptions,
+	): Layer.Layer<ROut, E, RIn> => {
+		const redact = options?.failure ?? nameOnly;
+		return Layer.unwrap(
+			Effect.gen(function* () {
+				// The loggers already installed where the layer is built. Any other logger in its output, it added.
+				const before = yield* Logger.CurrentLoggers;
+				return Layer.flatMap(telemetry, (context) => {
+					let next = context;
+					if (context.mapUnsafe.has(Tracer.Tracer.key)) {
+						next = Context.add(next, Tracer.Tracer, redactTracer(Context.get(context, Tracer.Tracer), redact));
+					}
+					if (context.mapUnsafe.has(Logger.CurrentLoggers.key)) {
+						const loggers = new Set<Logger.Logger<unknown, unknown>>();
+						for (const logger of Context.get(context, Logger.CurrentLoggers)) {
+							loggers.add(before.has(logger) ? logger : redactLogger(logger, redact));
+						}
+						next = Context.add(next, Logger.CurrentLoggers, loggers);
+					}
+					return Layer.succeedContext(next);
+				});
+			}),
+		);
+	};
+}

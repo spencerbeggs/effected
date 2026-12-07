@@ -3,6 +3,7 @@
 ## 2026-12-07
 
 * Updated @effected/memfs
+* Updated @effected/kit
 
 ## 2026-12-06
 
