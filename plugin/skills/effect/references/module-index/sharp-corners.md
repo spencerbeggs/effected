@@ -16,6 +16,11 @@ detail.
   concurrency key: concurrency is a per-call `{ concurrency }` option.
 - `UndefinedOr` exists for `A | undefined` ergonomics — not every optional
   needs `Option`.
+- **`Option.fromNullable` does not exist.** Lift a nullable value with
+  `Option.fromNullishOr` (`Option.ts`, `fromNullishOr`: `null` and `undefined`
+  both become `None`), or `Option.fromNullOr` / `Option.fromUndefinedOr` to
+  treat only one of them as absent. The wrong name fails the type-check, so
+  read the module, not memory.
 - Testing utilities live in core under `effect/testing/*` — no separate
   test-support package.
 

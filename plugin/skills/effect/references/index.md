@@ -22,7 +22,7 @@ page.
 - [idioms/platform-error.md](idioms/platform-error.md) — `PlatformError` — the error type of core IO. Load when: typing or branching on a `FileSystem`/`Path` failure, or writing an existence check.
 - [idioms/polling-and-retry.md](idioms/polling-and-retry.md) — Polling and retry — `Effect.repeat` and `Effect.retry` options. Load when: writing a poll, a backoff, or anything with `Effect.sleep` in a loop.
 - [idioms/runtime-and-entrypoints.md](idioms/runtime-and-entrypoints.md) — Runtime and entrypoints. Load when: writing a `main`, a Promise-host boundary, or several entrypoints over one layer graph.
-- [idioms/scopes-and-fibers.md](idioms/scopes-and-fibers.md) — Scopes and fibers — the leaks and the lifetimes. Load when: a scope lives in a `Ref`, a temp directory may be removed early, or a helper forks a fiber.
+- [idioms/scopes-and-fibers.md](idioms/scopes-and-fibers.md) — Scopes and fibers — the leaks and the lifetimes. Load when: a scope lives in a `Ref`, an invariant must hold across several `yield*` steps, a temp directory may be removed early, or a helper forks a fiber.
 - [idioms/timeouts-and-interruption.md](idioms/timeouts-and-interruption.md) — Timeouts and interruption. Load when: adding a timeout, a cancellation or an `AbortSignal`.
 - [idioms/yieldable-and-bridges.md](idioms/yieldable-and-bridges.md) — Yieldable values and the bridges for the ones that are not. Load when: yielding an `Option`, `Result`, `Ref`, `Deferred` or `Fiber`, or a `Not a valid effect` defect appears.
 

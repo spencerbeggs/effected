@@ -14,8 +14,9 @@ test's updates too: a counter one test raised to 1 is still 1 in the next.
 is the fresh registry, `MetricSnapshot.series(id)` every series of one
 instrument, and `MetricSnapshot.histogram(id)` the state of a histogram's first
 series ([plugin](../../effected-packages/references/plugin.md#test-helpers-effectedplugintesting)).
-Use it in a project that installs `@effected/plugin`. What it does by hand, and
-why:
+Use it in a project that installs `@effected/plugin`, declared as a devDependency
+of the package whose tests import it, never only hoisted from a workspace root.
+What it does by hand, and why:
 
 Provide a fresh `Map` around the whole test body, the code under test and the
 read together:

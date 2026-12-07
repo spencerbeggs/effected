@@ -27,3 +27,10 @@ index with the router's command.
 | a JWT or OIDC verifier | `TestIssuer` | `@effected/jwt/testing` |
 | an action, the GitHub API, an SBOM signer | the doubles in [testing actions](../../actions/references/testing.md) | `@effected/github-actions`, `@effected/github` |
 | a monorepo's own layering and packed installs | the repo-shape checks | `@effected/workspaces/testing` |
+
+**Declare the package that ships a double in the `package.json` of the package whose tests import it**, as a
+devDependency. In a workspace, a copy hoisted to the root resolves the import without one, so the suite passes locally
+and breaks for anyone who installs that package alone, or after the root drops the hoisted copy. `SpanCapture` and
+`MetricSnapshot` are the common case: add `@effected/plugin` to the testing package's `devDependencies`, beside its
+own `effect`, because a capturing tracer sees only the program that runs on the same copy of `effect`
+([plugin](../../effected-packages/references/plugin.md#test-helpers-effectedplugintesting)).

@@ -231,8 +231,9 @@ A green suite proves nothing about a property no test can observe. Before you cl
 ## House conventions
 
 Tests live in each package's `__test__/` directory. In the kit, write new Effect tests with `assert.*`, never
-`expect`. In a repo with an established `expect` style, follow it. There is no `assert.notDeepStrictEqual`. The rest
-is in [house-conventions.md](./references/house-conventions.md).
+`expect`. In a repo with an established `expect` style, follow it. There is no `assert.notDeepStrictEqual`. A service
+value that holds for the whole test is one `Effect.provideService` piped onto the `Effect.gen` block, not one per
+`yield*`. The rest is in [house-conventions.md](./references/house-conventions.md).
 
 ## Pages
 
@@ -256,4 +257,4 @@ This skill names every page. Each holds the detail behind a rule above.
 | [false-greens.md](references/false-greens.md) | A green run surprises you, or before testing a `PubSub`, a timeout, a forked fiber, a spy or a concurrency window |
 | [migrating-a-repo.md](references/migrating-a-repo.md) | Converting a plain-Vitest repo, installing `@effect/vitest`, or it fails to load with a missing `effect/dist` module |
 | [doubles.md](references/doubles.md) | Choosing a double for a service in `R` that the short table above leaves unclear |
-| [house-conventions.md](references/house-conventions.md) | Writing a test in the kit or a repo on its style: where it lives, `assert` versus `expect`, probes that write no file |
+| [house-conventions.md](references/house-conventions.md) | Writing a test in the kit or a repo on its style: where it lives, `assert` versus `expect`, probes that write no file, `Effect.provideService` on the whole body or one step |

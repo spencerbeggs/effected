@@ -1,6 +1,7 @@
 # House test conventions
 
-Where tests live, which assertion style to write, and two traps in `assert`.
+Where tests live, which assertion style to write, two traps in `assert`, and where
+a test provides a single service value.
 
 - Tests live in each package's `__test__/` directory, never in `src/`. **A probe
   writes no file**: run it with `node --input-type=module -e '<script>'` from
@@ -20,3 +21,24 @@ Where tests live, which assertion style to write, and two traps in `assert`.
 - **A test that cannot fail is worse than no test** — a prototype-pollution
   guard whose payload could never mutate the asserted object, a
   `@ts-expect-error` in a tsconfig-excluded file.
+- **Provide a service value once, on the whole test body.** When one value
+  holds for the whole test (a `ConfigProvider`, a `Console` double, a log level
+  through `References.MinimumLogLevel`), pipe it onto the `Effect.gen` block beside any
+  `Effect.provide`, so the code under test and the reads that check it see the
+  same value:
+
+  ```ts
+  it.effect("reads the port from the environment", () =>
+    Effect.gen(function* () {
+      const port = yield* Config.Number("PORT");
+      assert.strictEqual(port, 8080);
+    }).pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ PORT: "8080" }))),
+  );
+  ```
+
+  Provide it on one `yield*` only when the scope is the point of the test: the
+  same effect run under two values in one test, a value that must not reach
+  the assertions after it, or a `Scope` handed to one `Layer.build`. A value
+  repeated on every `yield*` of a block belongs on the block. Values that the
+  tests of a group share belong in a `layer(...)`
+  ([providing layers](./providing-layers.md)).
