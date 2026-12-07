@@ -106,7 +106,7 @@ catalogs:
     rolldown-plugin-dts: ^0.30.2
     tsdown: ^0.23.7
     tsx: ^4.23.15
-    typescript: 7.1.0-beta
+    typescript: 7.1.0-dev.20261202.1
   effected:peers:
     "@effect/ai-anthropic": ~4.2.0
     "@effect/ai-openai": ~4.2.0
@@ -211,7 +211,7 @@ catalogs:
     rolldown-plugin-dts: ^0.30.0
     tsdown: ^0.23.0
     tsx: ^4.23.15
-    typescript: 7.1.0-beta
+    typescript: 7.1.0-dev.20261202.1
   effected:exact:
     "@effect/ai-anthropic": 4.2.1
     "@effect/ai-openai": 4.2.1
@@ -316,7 +316,7 @@ catalogs:
     rolldown-plugin-dts: 0.30.2
     tsdown: 0.23.7
     tsx: 4.23.15
-    typescript: 7.1.0-beta
+    typescript: 7.1.0-dev.20261202.1
 configDependencies:
   "@okfit/pnpm-plugin-okfit": 0.1.7
   "@savvy-web/pnpm-plugin-silk": 0.57.5
