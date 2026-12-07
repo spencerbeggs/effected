@@ -103,6 +103,11 @@ const OneLineWithEscapes = Schema.Array(
 const Width = Schema.Int.check(Schema.isBetween({ minimum: 12, maximum: 60 }));
 
 const arbitrary = { runs: Depth.pick({ sample: 300, full: 10_000 }), size: 40 };
+/**
+ * At full depth the run counts grow 20 to 33 times, and the slowest property took 3.7 s locally, past the 5 s default
+ * on a CI runner; the timeout scales with the depth.
+ */
+const timeout = Depth.pick({ sample: 5_000, full: 120_000 });
 /** For a property that renders a document under each of the twelve combinations: twelve renders a run. */
 const rendered = { runs: Depth.pick({ sample: 60, full: 1200 }), size: 40 };
 
@@ -144,7 +149,7 @@ describe("Fmt.sanitize: properties of the three treatments", () => {
 			`is idempotent under ${invisible}, escape sequences and their pieces included`,
 			{ pieces: Anything },
 			({ pieces }) => idempotent((text) => Fmt.sanitize(text, { invisible }))(pieces.join("")),
-			{ arbitrary },
+			{ arbitrary, timeout },
 		);
 
 		it(`is idempotent under ${invisible} over the whole corpus`, () => {
@@ -158,7 +163,7 @@ describe("Fmt.sanitize: properties of the three treatments", () => {
 				const joined = `${Fmt.sanitize(left.join(""), { invisible })}${Fmt.sanitize(right.join(""), { invisible })}`;
 				return !hasControl(joined) && Fmt.stripAnsi(joined) === joined;
 			},
-			{ arbitrary },
+			{ arbitrary, timeout },
 		);
 	}
 
@@ -187,7 +192,7 @@ describe("Fmt.sanitize after CommandNeutralizer: no treatment re-arms a workflow
 			`under ${invisible}`,
 			{ pieces: Lines },
 			({ pieces }) => staysNeutral((text) => Fmt.sanitize(text, { invisible }))(pieces.join("")),
-			{ arbitrary },
+			{ arbitrary, timeout },
 		);
 
 		it.prop(
@@ -197,7 +202,7 @@ describe("Fmt.sanitize after CommandNeutralizer: no treatment re-arms a workflow
 				CommandNeutralizer.text(Fmt.sanitize(pieces.join(""), { invisible }))
 					.split(/\r\n|\r|\n/)
 					.every(isNeutral),
-			{ arbitrary },
+			{ arbitrary, timeout },
 		);
 	}
 
@@ -253,7 +258,7 @@ describe("the width of sanitised text is the width the kit lays out with", () =>
 			`under ${invisible}: Fmt.width of the cleaned text, markers counted`,
 			{ pieces: OneLine },
 			({ pieces }) => agrees(Fmt.width)(oneLine(pieces), invisible),
-			{ arbitrary },
+			{ arbitrary, timeout },
 		);
 	}
 
@@ -268,7 +273,7 @@ describe("the width of sanitised text is the width the kit lays out with", () =>
 				Fmt.stripAnsi(Render.ansi(document, colour)) === Render.plain(document, ctx)
 			);
 		},
-		{ arbitrary },
+		{ arbitrary, timeout },
 	);
 
 	it("control: counting characters instead of columns disagrees with the layout", () => {
@@ -298,7 +303,7 @@ describe("a rendered document never cuts a marker", () => {
 			const lines = Render.plain([Doc.diffText(text, { truncate: true })], ctx).split("\n");
 			return lines.every((line) => Fmt.width(line) <= width && !HALF.test(line));
 		},
-		{ arbitrary },
+		{ arbitrary, timeout },
 	);
 
 	it.prop(
@@ -310,7 +315,7 @@ describe("a rendered document never cuts a marker", () => {
 			const lines = Render.plain([Doc.paragraph(Doc.invisible("reveal", text))], ctx).split("\n");
 			return lines.every((line) => !/<[^>]*$/.test(line) && !/^[^<]*>/.test(line.replaceAll(/<U\+[0-9A-F]+>/g, "")));
 		},
-		{ arbitrary },
+		{ arbitrary, timeout },
 	);
 
 	it("control: cutting the revealed string itself, with no marker rule, leaves half a marker", () => {
@@ -337,7 +342,7 @@ describe("Fmt.sanitize: properties of every combination of invisible, escapes an
 		"each is idempotent, escape sequences and their pieces included",
 		{ pieces: Anything },
 		({ pieces }) => ALL_OPTIONS.every((options) => idempotent(cleanWith(options))(pieces.join(""))),
-		{ arbitrary },
+		{ arbitrary, timeout },
 	);
 
 	for (const options of ALL_OPTIONS) {
@@ -364,7 +369,7 @@ describe("Fmt.sanitize: properties of every combination of invisible, escapes an
 				const joined = `${Fmt.sanitize(left.join(""), options)}${Fmt.sanitize(right.join(""), options)}`;
 				return !hasControl(joined) && Fmt.stripAnsi(joined) === joined && !/\r(?!\n)/.test(joined);
 			}),
-		{ arbitrary },
+		{ arbitrary, timeout },
 	);
 
 	it("control: escapes kept as given are a live sequence, which the same check rejects", () => {
@@ -381,7 +386,7 @@ describe("Fmt.sanitize: properties of every combination of invisible, escapes an
 			ALL_OPTIONS.filter((options) => options.escapes === "reveal").every((options) =>
 				neutralLines(Fmt.sanitize(CommandNeutralizer.text(pieces.join("")), options)),
 			),
-		{ arbitrary },
+		{ arbitrary, timeout },
 	);
 
 	it.prop(
@@ -389,7 +394,7 @@ describe("Fmt.sanitize: properties of every combination of invisible, escapes an
 		{ pieces: Anything },
 		({ pieces }) =>
 			ALL_OPTIONS.every((options) => neutralLines(CommandNeutralizer.text(Fmt.sanitize(pieces.join(""), options)))),
-		{ arbitrary },
+		{ arbitrary, timeout },
 	);
 
 	it("control: with escapes removed as units, a sequence between two colons re-arms a command; revealed, it cannot", () => {
@@ -414,7 +419,7 @@ describe("Fmt.sanitize: properties of every combination of invisible, escapes an
 					: lookalikes(out) === lookalikes(Fmt.stripAnsi(text));
 			});
 		},
-		{ arbitrary },
+		{ arbitrary, timeout },
 	);
 
 	it("control: the corpus holds a look-alike, and the default keeps it", () => {
@@ -445,7 +450,7 @@ describe("the width of sanitised text is the width the kit lays out with, for ev
 			const text = oneLine(pieces);
 			return ALL_OPTIONS.every((options) => Fmt.width(Fmt.sanitize(text, options)) === laidOut(text, options));
 		},
-		{ arbitrary: rendered },
+		{ arbitrary: rendered, timeout },
 	);
 
 	it.prop(
@@ -461,7 +466,7 @@ describe("the width of sanitised text is the width the kit lays out with, for ev
 						Render.plain(document, contextOf(options, "none")),
 			);
 		},
-		{ arbitrary: rendered },
+		{ arbitrary: rendered, timeout },
 	);
 
 	it("control: measuring without the options a node was drawn with misses the markers", () => {
@@ -483,6 +488,6 @@ describe("the width of sanitised text is the width the kit lays out with, for ev
 				(line) => Fmt.width(line) <= width && !/<U\+[0-9A-F]{0,6}(?:\.\.\.)?$|<U?(?:\.\.\.)?$/.test(line),
 			);
 		},
-		{ arbitrary: rendered },
+		{ arbitrary: rendered, timeout },
 	);
 });
