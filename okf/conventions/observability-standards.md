@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-07T20:41:25Z
+  at: 2026-12-07T21:09:40Z
 x-okfit-integrity:
   generated:
-    body: b82f192005cedb31
+    body: 8f1b332f8da71695
 ---
 
 # Observability standards
@@ -222,8 +222,10 @@ rare and low-level, not a default performance optimization.
 - Where an OpenTelemetry semantic convention covers the fact, use its name
   unprefixed. The scanner accepts only the keys on its allowlist
   (`SEMCONV`): `http.request.method`, `http.response.status_code`,
-  `server.address`, `url.template`, `file.path`, `file.size`,
-  `error.type` and `process.exit.code`.
+  `server.address`, `url.template`, `file.size`, `error.type` and
+  `process.exit.code`. No key whose value is a filesystem location
+  (`file.path`, `file.directory`, `process.executable.path`) is on it, so
+  `pnpm spans:check` rejects one.
 - A pre-existing wire field that cannot move takes a documented exemption:
   a `// span-index-allow: <reason>` line comment directly above the site.
   The reason is mandatory and the span index lists every exempt site. It is
@@ -328,7 +330,11 @@ rare and low-level, not a default performance optimization.
   application wraps its telemetry layer in `kit`'s
   `TelemetryRedaction.layer`, which rewrites each error before the tracer
   and the loggers the layer adds read it. A log line's own message is not
-  covered.
+  rewritten, so a carrier that logs a report built from a failure reads
+  `TelemetryRedaction.current` and hands those loggers the report of the
+  redacted cause through `TelemetryRedaction.exportAs`: `cli-kit`'s
+  failure report does. A library logs a cause in the cause slot
+  (`Effect.logDebug("text", cause)`), never inside a message object.
 
 ## Enforcement
 

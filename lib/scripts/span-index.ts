@@ -1627,14 +1627,14 @@ export function classifyTelemetryFile(
  *
  * @remarks
  * Any other literal key is a violation: a kit key lives in the package's `Attr` registry. Add a key here only when it is
- * the standard name for that fact.
+ * the standard name for that fact. A key whose value is a filesystem location (`file.path`, `file.directory`,
+ * `process.executable.path`, `process.working_directory`) never belongs here: the kit records none.
  */
 export const SEMCONV: ReadonlySet<string> = new Set([
 	"http.request.method",
 	"http.response.status_code",
 	"server.address",
 	"url.template",
-	"file.path",
 	"file.size",
 	"error.type",
 	"process.exit.code",
