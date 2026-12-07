@@ -1,5 +1,7 @@
 import { Duration, Effect, Exit, Schema } from "effect";
 import type { ConfigCodec } from "./ConfigCodec.js";
+import { ConfigCodecError } from "./ConfigCodec.js";
+import { ConfigMigrationError } from "./ConfigMigration.js";
 import type { CryptoFailure } from "./internal/crypto.js";
 import { IV_LENGTH, decrypt, deriveKey, encrypt, fromBase64, randomIv, toBase64 } from "./internal/crypto.js";
 
@@ -28,6 +30,67 @@ export class ConfigEncryptionError extends Schema.TaggedError<ConfigEncryptionEr
 /** Lift `internal/crypto`'s dependency-free failure into the public error. */
 const toPublic = (failure: CryptoFailure): ConfigEncryptionError =>
 	new ConfigEncryptionError({ phase: failure.phase, cause: failure.cause });
+
+/** The fields of a diagnostic that locate it without quoting the text it points at. */
+const POSITION_KEYS = ["code", "offset", "length", "line", "character"] as const;
+
+/**
+ * Replace an inner failure's `cause` with one that names its kind and keeps
+ * only the positions of its diagnostics.
+ *
+ * The inner codec saw decrypted plaintext, and its failure quotes it: a TOML
+ * diagnostic's message names the offending value, a YAML parse error keeps the
+ * whole input, and a migration step may fail with the document itself. Kept
+ * as is, every secret in a malformed file would reach `cause`, the
+ * `ParseFailed` event and any log that inspects the error. A diagnostic keeps
+ * its code and position, so `ConfigCodecError.diagnostic` and the message
+ * still say where the parse failed; its text is dropped.
+ */
+const redactCause = (cause: unknown): unknown => {
+	const record = typeof cause === "object" && cause !== null ? (cause as Record<string, unknown>) : undefined;
+	const kind = typeof record?._tag === "string" ? record._tag : cause instanceof Error ? cause.name : typeof cause;
+	const list = Array.isArray(record?.diagnostics)
+		? record.diagnostics
+		: Array.isArray(record?.errors)
+			? record.errors
+			: [];
+	const diagnostics = list.flatMap((entry: unknown) => {
+		if (typeof entry !== "object" || entry === null) return [];
+		const source = entry as Record<string, unknown>;
+		const kept: Record<string, unknown> = {};
+		for (const key of POSITION_KEYS) {
+			const value = source[key];
+			if (typeof value === "string" || typeof value === "number") kept[key] = value;
+		}
+		return [kept];
+	});
+	return { _tag: "RedactedCause", kind, diagnostics };
+};
+
+/**
+ * The inner codec's failure with its `cause` redacted, for the kit's own
+ * error classes. A failure of any other type passes through unchanged: the
+ * codec cannot know its shape.
+ */
+const redactInner = <E>(error: E): E => {
+	if (error instanceof ConfigCodecError) {
+		return new ConfigCodecError({
+			codec: error.codec,
+			operation: error.operation,
+			cause: redactCause(error.cause),
+			...(error.path === undefined ? {} : { path: error.path }),
+		}) as E;
+	}
+	if (error instanceof ConfigMigrationError) {
+		return new ConfigMigrationError({
+			version: error.version,
+			name: error.name,
+			phase: error.phase,
+			cause: redactCause(error.cause),
+		}) as E;
+	}
+	return error;
+};
 
 /**
  * Key source union for {@link EncryptedCodec}.
@@ -106,7 +169,17 @@ const keyEffect = (keySource: EncryptedCodecKey): Effect.Effect<CryptoKey, Confi
  *
  * The error channel **widens** to `E | ConfigEncryptionError` rather than
  * flattening — the inner codec's failures stay distinguishable from
- * cryptographic ones. The result plugs straight into `ConfigFile.layer`,
+ * cryptographic ones.
+ *
+ * The inner codec works on decrypted plaintext, and its failures quote it.
+ * A `ConfigCodecError` or `ConfigMigrationError` from it therefore arrives
+ * with its `cause` replaced by `{ _tag: "RedactedCause", kind, diagnostics }`:
+ * `kind` names the original failure, and each diagnostic keeps only its
+ * `code`, `offset`, `length`, `line` and `character`. `codec`, `operation`,
+ * `path`, the migration step's fields, `ConfigCodecError.diagnostic` and the
+ * message are unchanged, so a caller still learns which step failed and
+ * where. A failure of any other type, from a codec of your own, passes
+ * through as it is: keep plaintext out of it yourself. The result plugs straight into `ConfigFile.layer`,
  * `ConfigFile.testLayer` and `ConfigFile.read`, whose error unions widen with
  * it; a `ConfigFile.Service` key names the widened error as its third type
  * argument.
@@ -160,12 +233,12 @@ export function EncryptedCodec<E>(
 				const ciphertext = combined.slice(IV_LENGTH);
 				const plaintext = yield* Effect.mapError(decrypt(key, iv, ciphertext), toPublic);
 
-				return yield* inner.parse(new TextDecoder().decode(plaintext));
+				return yield* Effect.mapError(inner.parse(new TextDecoder().decode(plaintext)), redactInner);
 			}),
 		stringify: (value) =>
 			Effect.gen(function* () {
 				const key = yield* getKey;
-				const serialized = yield* inner.stringify(value);
+				const serialized = yield* Effect.mapError(inner.stringify(value), redactInner);
 
 				const encoded = new TextEncoder().encode(serialized);
 				const iv = yield* Effect.mapError(randomIv, toPublic);

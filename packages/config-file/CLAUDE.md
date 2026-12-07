@@ -295,6 +295,15 @@ Read the comments before touching these; each shape is load-bearing.
   `ParseFailed` event and any inspected or serialized log. `fromBase64`
   rebuilds it as a plain `Error` carrying only the message; a test asserts
   the secret appears in neither `inspect` nor `JSON.stringify` of the error.
+- **Never let an inner codec's failure carry decrypted plaintext out.**
+  Past decryption, `EncryptedCodec` rebuilds a `ConfigCodecError` or
+  `ConfigMigrationError` from the inner codec with `cause` replaced by
+  `{ _tag: "RedactedCause", kind, diagnostics }`, each diagnostic reduced to
+  its code and position. TOML diagnostics quote the offending value, a YAML
+  parse error keeps the whole input, JSONC and migration steps can carry the
+  document. `__test__/EncryptedCodec.redaction.test.ts` pins every codec and a
+  migration step, with a control wherever the unredacted error
+  quotes the secret (JSON's does not today).
 - **The IV stays on `globalThis.crypto.getRandomValues`, never core
   `Crypto.randomBytes` in `R`** — a recorded, security-motivated exception to
   require-in-R: a swappable random source can repeat a GCM nonce
