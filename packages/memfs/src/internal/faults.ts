@@ -2,15 +2,17 @@
 // `makeFaulty`, `layerFaulty` and `options.faults`: handlers run first, and a
 // handler answering `undefined` delegates to the wrapped filesystem.
 
-import { Effect, FileSystem } from "effect";
+import { Deferred, Effect, FileSystem } from "effect";
 import type {
 	MemoryFileSystemFaultMethod,
 	MemoryFileSystemFaults,
 	MemoryFileSystemFaultsFactory,
 	MemoryFileSystemFileFaults,
+	MemoryFileSystemGate,
 	MemoryFileSystemSpies,
 	MemoryFileSystemTransientFault,
 } from "../MemoryFileSystem.js";
+import { callPaths } from "./recorder.js";
 
 // The armed form of a fault: per-method parameter and return typing is erased
 // for storage in the method → handler map (a handler may return an Effect, a
@@ -49,8 +51,29 @@ export const assertKnownFaultKeys = (faults: object, target: object, subject: st
 	}
 };
 
+// KIT EXTENSION (gated faults). A gate never replaces a call: it holds a
+// matching execution (signal `arrived`, await `release`) and then runs the
+// member it intercepts. Its hold budget (`times`) is counted per build, like
+// `failTimes`; its two Deferreds belong to the gate value and are shared.
+type ArmedGate = (method: MemoryFileSystemFaultMethod, args: ReadonlyArray<unknown>) => boolean;
+
+const isGate = (fault: unknown): fault is MemoryFileSystemGate =>
+	typeof fault === "object" && fault !== null && (fault as { _tag?: unknown })._tag === "MemoryFileSystemGate";
+
+const armGate = (gate: MemoryFileSystemGate): ArmedGate => {
+	let remaining = gate.times ?? Number.POSITIVE_INFINITY;
+	return (method, args) => {
+		if (remaining <= 0) return false;
+		const paths = callPaths(method, args);
+		if (gate.path !== undefined && !paths.includes(gate.path)) return false;
+		if (gate.when !== undefined && !gate.when(paths, args)) return false;
+		remaining -= 1;
+		return true;
+	};
+};
+
 // The members `FileSystem.make` derives from the core ones.
-type DerivedMember = "exists" | "glob" | "readFileString" | "sink" | "stream" | "writeFileString";
+export type DerivedMember = "exists" | "glob" | "readFileString" | "sink" | "stream" | "writeFileString";
 
 export const wrapFaulty = (
 	base: FileSystem.FileSystem,
@@ -61,9 +84,20 @@ export const wrapFaulty = (
 	assertKnownFaultKeys(faults, base, "MemoryFileSystem faults");
 	if (spies !== undefined) assertKnownFaultKeys(spies, base, "MemoryFileSystem spies");
 	const armed = new Map<MemoryFileSystemFaultMethod, ArmedHandler>();
+	const gates = new Map<
+		MemoryFileSystemFaultMethod,
+		{ readonly gate: MemoryFileSystemGate; readonly holds: ArmedGate }
+	>();
 	for (const method of Object.keys(faults) as Array<MemoryFileSystemFaultMethod>) {
 		const fault = faults[method];
-		if (fault !== undefined) {
+		if (isGate(fault)) {
+			if (method === "stream" || method === "sink" || method === "watch") {
+				throw new RangeError(
+					`MemoryFileSystem faults: a gate holds an Effect-returning member, and "${method}" is not one (stream and sink run through "open", which a gate can hold)`,
+				);
+			}
+			gates.set(method, { gate: fault, holds: armGate(fault) });
+		} else if (fault !== undefined) {
 			armed.set(method, armFault(fault as ArmedHandler | MemoryFileSystemTransientFault));
 		}
 	}
@@ -88,12 +122,24 @@ export const wrapFaulty = (
 		target: FileSystem.FileSystem[Method],
 	): FileSystem.FileSystem[Method] => {
 		const handler = armed.get(method);
-		if (handler === undefined) {
+		const gated = gates.get(method);
+		if (handler === undefined && gated === undefined) {
 			return target;
 		}
 		const delegate = target as (...args: ReadonlyArray<unknown>) => Effect.Effect<unknown, unknown, unknown>;
+		// A gate holds the real call; a spy beside it (in `handler`) runs first.
+		const proceed = (args: ReadonlyArray<unknown>): Effect.Effect<unknown, unknown, unknown> =>
+			// An open gate holds nothing and signals nothing, and spends none of its `times`.
+			gated === undefined || Deferred.isDoneUnsafe(gated.gate.release) || !gated.holds(method, args)
+				? delegate(...args)
+				: Deferred.succeed(gated.gate.arrived, undefined).pipe(
+						Effect.andThen(Deferred.await(gated.gate.release)),
+						Effect.andThen(() => delegate(...args)),
+					);
 		const intercepted = (...args: ReadonlyArray<unknown>) =>
-			Effect.suspend(() => (handler(...args) ?? delegate(...args)) as Effect.Effect<unknown, unknown, unknown>);
+			Effect.suspend(
+				() => (handler?.(...args) as Effect.Effect<unknown, unknown, unknown> | undefined) ?? proceed(args),
+			);
 		return intercepted as FileSystem.FileSystem[Method];
 	};
 	// `stream`, `sink` and `watch` return Streams/Sinks — lazy by construction

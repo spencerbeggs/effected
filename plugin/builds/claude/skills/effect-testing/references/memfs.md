@@ -264,6 +264,82 @@ sync.readFile("/r/dir/inner.txt"); // "x"
 Never hand-throw `Object.assign(new Error(...), { code })` from a port stub:
 `MemoryFileSystem.errno` builds node's exact error, message and all.
 
+## Recording, holding and forbidding calls
+
+**A recording layer is two calls.** `MemoryFileSystem.recorder()` is a spy on
+every member that keeps `{ method, args, paths }` per execution; hang its
+`spies` on the filesystem with `layerWith(seed, { spies: recorder.spies })`, or
+`MemoryFileSystem.layerSpied(recorder.spies)` over any other `FileSystem` (the
+node adapter included). To run code at each call rather than keep a trace,
+pass `MemoryFileSystem.spiesWith((method, paths, args) => …)` in the same
+place. Write no recording wrapper of your own.
+
+What one call leaves in the trace is pinned in memfs's own suite: a derived
+member records itself, then the core member it runs through, and a core member
+records itself alone, whatever the implementation does beneath it.
+
+| Call | Trace |
+| --- | --- |
+| `readFileString(p)` | `readFileString p`, `readFile p` |
+| `readFile(p)` | `readFile p` (never `open`) |
+| `exists(p)` | `exists p`, `access p` |
+| `writeFileString(p, s)` | `writeFileString p`, `writeFile p` |
+| `stream(p)`, `sink(p)` | `stream p` or `sink p` when called, `open p` when run |
+| `glob(pattern, { root })` | `glob pattern root`, then a `readDirectoryEntries` per directory it lists and a `stat` per symbolic link it meets |
+| `copy`, `realPath`, `makeTempDirectoryScoped`, … | the member alone; a scoped temp directory's removal at scope close is no `remove` |
+
+**Hold a call mid-flight with `MemoryFileSystem.gate`**, never a count of
+`Effect.yieldNow` turns or a faulted `Effect.sleep`. A gate is a fault value:
+register it under the member to hold, and a matching call completes
+`gate.arrived`, waits for `gate.release`, then runs the real member. Options
+narrow what it holds: `path` (a call naming that path), `when(paths, args)`
+(read at each execution, so a flag the test flips arms it after setup) and
+`times` (at most that many calls per build; `times: 1` parks one and lets an
+overlapping second through). A spy on the same member fires on arrival, the
+released call runs through any fault beneath it, and gating `readFile` also
+holds `readFileString`. Only `Effect`-returning members take one: gate `open`
+to hold `stream` or `sink`.
+
+```ts
+import { assert, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Deferred, Effect, Fiber, FileSystem } from "effect";
+
+it.effect("the second read does not wait for the first", () => {
+  const gate = MemoryFileSystem.gate({ path: "/repo/a.txt" });
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const first = yield* Effect.forkChild(fs.readFileString("/repo/a.txt"));
+    yield* Deferred.await(gate.arrived); // the first read is parked now
+    assert.strictEqual(yield* fs.readFileString("/repo/b.txt"), "b");
+    assert.isUndefined(first.pollUnsafe()); // still unfinished
+    yield* Deferred.succeed(gate.release, undefined);
+    assert.strictEqual(yield* Fiber.join(first), "a");
+  }).pipe(
+    Effect.provide(
+      MemoryFileSystem.layerWith({ "/repo/a.txt": "a", "/repo/b.txt": "b" }, { faults: { readFile: gate } }),
+    ),
+  );
+});
+```
+
+`fiber.pollUnsafe()` is how a test asks whether a fiber has finished: there is
+no `Fiber.poll`. It answers the fiber's `Exit`, or `undefined` while it runs
+(the `pollUnsafe` member of the `Fiber` interface in `Fiber.ts`; the migration
+notes map `Fiber.poll` to it). Wrap it in `Effect.sync` when the read must be
+sequenced as an effect. For work you did not fork yourself, complete a
+`Deferred` where it ends and read `Deferred.isDone`.
+
+**Prove a program touches no file with `MemoryFileSystem.layerDying`.** Every
+member, the derived ones and `watch` included, dies with a defect naming the
+member and its paths (`FileSystem.readFileString was called with "/a.txt"`),
+and a defensive `Effect.catch` in the code under test cannot absorb a defect.
+Never use `FileSystem.layerNoop({})` for "touches nothing": `exists` answers
+`false` and `remove` succeeds there, and every other member fails a typed
+`NotFound` that the code may catch, so a program that probes, reads and
+deletes still passes. To allow some members and forbid the rest, fault the
+forbidden ones on a memory volume with `MemoryFileSystem.die(defect)`.
+
 ## Case-insensitive volumes
 
 The default is case-sensitive, so a test for code that must survive default

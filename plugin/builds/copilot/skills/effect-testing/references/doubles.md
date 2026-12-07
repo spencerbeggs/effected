@@ -7,6 +7,9 @@ index with the router's command.
 | Service in `R`, or thing under test | Use | From |
 | --- | --- | --- |
 | `FileSystem` | `MemoryFileSystem.layerWith(seed)` — never `FileSystem.layerNoop` or a `node:fs` stub | `@effected/memfs` ([memfs](./memfs.md)) |
+| a program that must touch no file | `MemoryFileSystem.layerDying`: every member dies naming itself and its paths. Never `FileSystem.layerNoop({})`, whose `exists` answers `false`, whose `remove` succeeds and whose other members fail a catchable `NotFound` ([memfs](./memfs.md#recording-holding-and-forbidding-calls)) | `@effected/memfs` |
+| one `FileSystem` call held mid-flight, to stage an interleaving | `MemoryFileSystem.gate({ path })` as that member's fault: `arrived`, then `release` runs the real member ([memfs](./memfs.md#recording-holding-and-forbidding-calls)) | `@effected/memfs` |
+| every `FileSystem` call recorded | `MemoryFileSystem.recorder()` and `layerSpied(recorder.spies)`, or `options.spies` on a memory volume | `@effected/memfs` |
 | `Path` | `Path.layer` (POSIX) | `effect` |
 | `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }`. Under `@effected/git`'s live layer, script git's real stderr with the exit code (`fatal: Not a valid object name HEAD`, exit 128): the package classifies failures by stderr, so a bare exit code reads as a different error ([why](../../effected-packages/references/git.md#testing-machinery)) | `@effected/commands` |
 | the processes git starts itself (hooks, helpers, submodules), which no spawner double sees | `GitFixture.recordSpawns(effect, { config })` over git's trace2 stream (`GIT_TRACE2_EVENT`) ([false-greens](./false-greens.md)) | `@effected/git/testing` |

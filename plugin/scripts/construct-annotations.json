@@ -470,6 +470,7 @@
 		"withDistribution": "provide the carrier package name and version a tool was installed through",
 		"withDistributionVersion": "append the via carrier suffix to a --version line formatter",
 		"PathContainment": "check a caller-supplied path stays inside a workspace root, refuse path traversal, containment guard",
+		"TelemetryRedaction": "redact error messages and stack traces before otlp export, keep absolute paths out of failed spans and logged causes, wrap a telemetry layer or tracer",
 		"TraceLevel": "trace level from an environment variable, set minimum trace level layer, parse log level spellings, quieter traces",
 		"UntrustedText": "neutralize third-party text for an agent, an mcp tool result or json outside a terminal, strip bidi controls, TAG and invisible characters, one clean capped line of prose, a multi-line block with its layout kept, reveal hidden characters as <U+202E> markers, verbatim-safe path or id",
 		"StdoutBuffer": "keep diverted stdout bytes in memory with their encodings and drain them to text, a buffer sink",
@@ -1139,9 +1140,10 @@
 		"main": "run the effected-mcp server over stdio, the effected-mcp bin entry, a carrier bin shim passes its distribution"
 	},
 	"memfs": {
-		"MemoryFileSystem": "in-memory FileSystem test double, seed files, inject faults, inspect writes, spy on or record calls, case-insensitive volume",
+		"MemoryFileSystem": "in-memory FileSystem test double, seed files, inject faults, inspect writes, spy on or record calls, hold a call at a gate, filesystem that must not be touched, case-insensitive volume",
 		"MemoryFileSystemErrnoError": "node-shaped thrown error, fail a port fault like node:fs",
 		"MemoryFileSystemHandle": "one volume every view, assert after the run, sync setup mutators, fault the ports, emit watch events, count watchers",
+		"MemoryFileSystemGate": "hold one filesystem call at a latch, stage an interleaving, arrived and release deferreds",
 		"MemoryFileSystemFileFaults": "fault an opened file handle, fail writes on one file, decorate the File open returns",
 		"MemoryFileSystemOptions": "seed root, case-insensitive volume, inject faults at build",
 		"MemoryFileSystemPortStats": "stat result for an injected port, file directory symlink checks",

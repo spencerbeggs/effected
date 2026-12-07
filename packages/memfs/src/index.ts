@@ -42,6 +42,8 @@ export {
 	type MemoryFileSystemFaults,
 	type MemoryFileSystemFaultsFactory,
 	type MemoryFileSystemFileFaults,
+	type MemoryFileSystemGate,
+	type MemoryFileSystemGateOptions,
 	type MemoryFileSystemHandle,
 	type MemoryFileSystemOnCall,
 	type MemoryFileSystemOptions,

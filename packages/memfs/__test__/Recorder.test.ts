@@ -4,7 +4,8 @@
 // is integration/recorder.int.test.ts.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, PathFilter } from "effect";
+import type { Scope } from "effect";
+import { Effect, FileSystem, Layer, PathFilter, Stream } from "effect";
 import { MemoryFileSystem } from "../src/index.js";
 
 const seeded = { "/repo/a.txt": "a", "/repo/secret.txt": "s", "/repo/dir/b.txt": "b" };
@@ -146,4 +147,68 @@ describe("MemoryFileSystem.makeSpied / layerSpied", () => {
 			assert.deepStrictEqual(recorder.paths("readFile"), ["/repo/a.txt"]);
 		}).pipe(Effect.provide(Spied));
 	});
+});
+
+// The trace layerSpied leaves for one call of each member, pinned (#1617): a
+// derived member records itself and then the core member `FileSystem.make`
+// runs it through; a core member records itself alone, because what the
+// implementation does beneath it never reaches the wrapper. A read records
+// `readFile`, never `open`: only `stream` and `sink` run through `open`.
+describe("what layerSpied records for one call", () => {
+	const tree = {
+		"/r/a.txt": "a",
+		"/r/sub/b.txt": "b",
+		"/r/link": MemoryFileSystem.symlink("sub"),
+	};
+	const traceOf = (program: (fs: FileSystem.FileSystem) => Effect.Effect<unknown, unknown, Scope.Scope>) => {
+		const recorder = MemoryFileSystem.recorder();
+		const Spied = MemoryFileSystem.layerSpied(recorder.spies).pipe(Layer.provide(MemoryFileSystem.layerWith(tree)));
+		return Effect.gen(function* () {
+			yield* program(yield* FileSystem.FileSystem);
+			return recorder.calls.map((call) => `${call.method} ${call.paths.join(" ")}`.trimEnd());
+		}).pipe(Effect.scoped, Effect.provide(Spied));
+	};
+
+	it.effect("the derived members: themselves, then the core member they run through", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* traceOf((fs) => fs.readFileString("/r/a.txt")), [
+				"readFileString /r/a.txt",
+				"readFile /r/a.txt",
+			]);
+			assert.deepStrictEqual(yield* traceOf((fs) => fs.exists("/r/a.txt")), ["exists /r/a.txt", "access /r/a.txt"]);
+			assert.deepStrictEqual(yield* traceOf((fs) => fs.writeFileString("/r/c.txt", "c")), [
+				"writeFileString /r/c.txt",
+				"writeFile /r/c.txt",
+			]);
+			assert.deepStrictEqual(yield* traceOf((fs) => Stream.runDrain(fs.stream("/r/a.txt"))), [
+				"stream /r/a.txt",
+				"open /r/a.txt",
+			]);
+			assert.deepStrictEqual(
+				yield* traceOf((fs) => Stream.run(Stream.make(new Uint8Array([1])), fs.sink("/r/d.txt"))),
+				["sink /r/d.txt", "open /r/d.txt"],
+			);
+		}),
+	);
+
+	it.effect("glob: itself, a readDirectoryEntries per directory it lists, a stat per link it meets", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* traceOf((fs) => fs.glob("**/*.txt", { root: "/r" })), [
+				"glob **/*.txt /r",
+				"readDirectoryEntries /r",
+				"stat /r/link",
+				"readDirectoryEntries /r/sub",
+			]);
+		}),
+	);
+
+	it.effect("a core member records itself alone, whatever the volume does beneath it", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* traceOf((fs) => fs.readFile("/r/a.txt")), ["readFile /r/a.txt"]);
+			assert.deepStrictEqual(yield* traceOf((fs) => fs.copy("/r/sub", "/r/sub2")), ["copy /r/sub /r/sub2"]);
+			assert.deepStrictEqual(yield* traceOf((fs) => fs.realPath("/r/link")), ["realPath /r/link"]);
+			// The scoped temp directory's removal at scope close is the volume's own, not a `remove` call.
+			assert.deepStrictEqual(yield* traceOf((fs) => fs.makeTempDirectoryScoped()), ["makeTempDirectoryScoped"]);
+		}),
+	);
 });

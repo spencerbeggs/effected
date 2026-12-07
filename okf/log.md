@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-07
+
+* Updated @effected/memfs
+
 ## 2026-12-06
 
 * Updated @effected/mcp-kit
