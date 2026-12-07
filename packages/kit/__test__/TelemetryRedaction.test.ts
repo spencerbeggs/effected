@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OtlpExportedSpan } from "@effected/testing";
 import { OtlpCapture } from "@effected/testing";
-import { Cause, Effect, Exit, Fiber, Layer, Logger, Schema, Tracer } from "effect";
+import { Cause, Effect, Exit, Fiber, Layer, Logger, Option, Schema, Tracer } from "effect";
 import { Otlp, OtlpExporter } from "effect/observability";
 import { ProcessTelemetry } from "../src/ProcessTelemetry.js";
 import type { TelemetryFailure } from "../src/TelemetryRedaction.js";
@@ -201,6 +201,51 @@ describe("TelemetryRedaction", () => {
 			assert.include(local[0], SECRET, "the carrier's own logger keeps the full cause");
 		}),
 	);
+
+	it.effect("current is the layer's redactor inside it and none outside", () =>
+		Effect.gen(function* () {
+			assert.isTrue(Option.isNone(yield* TelemetryRedaction.current));
+			const custom = () => ({ message: "x" });
+			const inside = yield* TelemetryRedaction.current.pipe(
+				Effect.provide(TelemetryRedaction.layer(Layer.empty, { failure: custom })),
+			);
+			assert.deepStrictEqual(inside, Option.some(custom));
+			const byDefault = yield* TelemetryRedaction.current.pipe(Effect.provide(TelemetryRedaction.layer(Layer.empty)));
+			assert.deepStrictEqual(byDefault, Option.some(TelemetryRedaction.nameOnly));
+		}),
+	);
+
+	it.effect("exportAs replaces or drops a line for the loggers the layer added, and never for the ones before it", () =>
+		Effect.gen(function* () {
+			const local: Array<unknown> = [];
+			const added: Array<unknown> = [];
+			const existing = Logger.make((options) => {
+				local.push(options.message);
+			});
+			const extra = Logger.make((options) => {
+				added.push(options.message);
+			});
+			yield* Effect.gen(function* () {
+				yield* Effect.logError(`report ${SECRET}`).pipe(TelemetryRedaction.exportAs(Option.some("report")));
+				yield* Effect.logError(`detail ${SECRET}`).pipe(TelemetryRedaction.exportAs(Option.none()));
+				yield* Effect.logError("plain");
+			}).pipe(
+				Effect.provide(TelemetryRedaction.layer(Logger.layer([extra], { mergeWithExisting: true }))),
+				Effect.provide(Logger.layer([existing])),
+			);
+			assert.deepStrictEqual(added, ["report", ["plain"]]);
+			assert.deepStrictEqual(local, [[`report ${SECRET}`], [`detail ${SECRET}`], ["plain"]]);
+		}),
+	);
+
+	it("cause is the cause the layer exports", () => {
+		const [error] = Cause.prettyErrors(
+			TelemetryRedaction.cause(Cause.fail(RepoError.make({ message: SECRET })), TelemetryRedaction.nameOnly),
+		);
+		assert.strictEqual(error?.message, "RepoError");
+		const interrupted = Cause.interrupt(1);
+		assert.strictEqual(TelemetryRedaction.cause(interrupted, TelemetryRedaction.nameOnly), interrupted);
+	});
 
 	it.effect("a layer with no tracer and no logger provides nothing new", () =>
 		Effect.gen(function* () {

@@ -153,7 +153,8 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   `layerFromEnv` sets `Tracer.MinimumTraceLevel`, which the root
   `__test__/telemetry-imports.test.ts` allows in this one file
   (`TRACER_OWNERS`).
-- `src/TelemetryRedaction.ts` — `TelemetryRedaction` (`layer`, `tracer`, `nameOnly`) and the
+- `src/TelemetryRedaction.ts` — `TelemetryRedaction` (`layer`, `tracer`, `nameOnly`, and `current`, `cause`,
+  `exportAs` for a carrier whose failure report is a log message, which cli-kit's `CliRuntime` uses) and the
   `TelemetryFailure`, `TelemetryFailureReplacement`, `TelemetryRedactor` and `TelemetryRedactionOptions` types: an
   application's telemetry layer with its tracer and the loggers it adds rewriting each error of a failure before
   export (#1611). It replaces only each span's `end`, on the inner span, never the span object. The loggers it wraps

@@ -1,4 +1,4 @@
-import { Cause, Context, Effect, Exit, Layer, Logger, Tracer } from "effect";
+import { Cause, Context, Effect, Exit, Layer, Logger, Option, Tracer } from "effect";
 
 /**
  * One error of a failure, as an OTLP exporter would ship it: the input of a {@link TelemetryRedactor}.
@@ -53,6 +53,23 @@ export interface TelemetryRedactionOptions {
 }
 
 const nameOnly: TelemetryRedactor = (failure) => ({ message: failure.name });
+
+/** The redactor of the `TelemetryRedaction.layer` in force, `undefined` outside one. */
+const CurrentRedactor = Context.Reference<TelemetryRedactor | undefined>(
+	"@effected/kit/TelemetryRedaction/CurrentRedactor",
+	{
+		defaultValue: () => undefined,
+	},
+);
+
+/**
+ * What the loggers `TelemetryRedaction.layer` wrapped log in place of a line's own message: `undefined` for the line's
+ * own, `Option.some(message)` for `message`, `Option.none()` for nothing at all.
+ */
+const ExportedMessage = Context.Reference<Option.Option<unknown> | undefined>(
+	"@effected/kit/TelemetryRedaction/ExportedMessage",
+	{ defaultValue: () => undefined },
+);
 
 /**
  * The cause an exporter reads in place of `cause`: every `Fail` and `Die` reason replaced by a plain object holding
@@ -130,7 +147,15 @@ const redactLogger = (
 	inner: Logger.Logger<unknown, unknown>,
 	redact: TelemetryRedactor,
 ): Logger.Logger<unknown, unknown> =>
-	Logger.make((options) => inner.log({ ...options, cause: redactCause(options.cause, redact) }));
+	Logger.make((options) => {
+		const exported = options.fiber.getRef(ExportedMessage);
+		if (exported !== undefined && Option.isNone(exported)) return;
+		return inner.log({
+			...options,
+			...(exported === undefined ? {} : { message: exported.value }),
+			cause: redactCause(options.cause, redact),
+		});
+	});
 
 /**
  * Redacts the error detail an application's telemetry layer exports: the message and stack trace of a failed span,
@@ -152,25 +177,24 @@ const redactLogger = (
  * - Only the error detail changes. The program's own exit, span names, parents, attributes, events, links, timing and
  *   sampling are the inner tracer's.
  * - The loggers rewritten are the ones the layer adds. The carrier's own logger keeps the full cause.
- * - A log line's message is not rewritten, nor an attribute or an event the program records itself. `CliRuntime.main`'s
- *   failure report is a log line whose message is the error's message, and it reaches every logger the layer adds,
- *   so an exporting logger still ships that text.
+ * - A log line's own message is not rewritten, nor an attribute or an event the program records itself. A carrier
+ *   that logs a report built from a failure says what the layer's loggers get instead, through
+ *   {@link TelemetryRedaction.current} and {@link TelemetryRedaction.exportAs}: `CliRuntime.main` in
+ *   `@effected/cli-kit` hands them its failure report rebuilt from the redacted cause, as one line, while the CLI's own
+ *   output keeps the full report.
  *
  * @example
  * ```ts
  * import { CliRuntime } from "@effected/cli-kit"
  * import { TelemetryRedaction } from "@effected/kit"
- * import { type Effect, Layer } from "effect"
- * import { FetchHttpClient } from "effect/http"
- * import { Otlp } from "effect/observability"
+ * import type { Effect, Layer } from "effect"
  *
  * declare const program: Effect.Effect<void>
+ * declare const platform: Layer.Layer<never>
+ * // The application's exporter: core's `Otlp.layerFromConfig` over an `HttpClient`, say.
+ * declare const exporter: Layer.Layer<never>
  *
- * const Telemetry = TelemetryRedaction.layer(
- *   Otlp.layerFromConfig({ resource: { serviceName: "my-tool" } }).pipe(Layer.provide(FetchHttpClient.layer)),
- * )
- *
- * CliRuntime.main(program, { telemetry: Telemetry })
+ * CliRuntime.main(program, { platform, telemetry: TelemetryRedaction.layer(exporter) })
  * ```
  *
  * @public
@@ -188,6 +212,34 @@ export class TelemetryRedaction {
 	 * A tracer that hands every span's end to `inner` with its failure rewritten by `redact`. For an application that
 	 * holds a tracer rather than a layer; {@link TelemetryRedaction.layer} is built on it.
 	 */
+	/**
+	 * The redactor of the {@link TelemetryRedaction.layer} in force, and `Option.none()` outside one: for a carrier
+	 * that renders a failure into a log line's message, so it can render the redacted cause for the exporting
+	 * loggers.
+	 */
+	static readonly current: Effect.Effect<Option.Option<TelemetryRedactor>> = Effect.map(
+		Effect.service(CurrentRedactor),
+		(redact) => Option.fromUndefinedOr(redact),
+	);
+
+	/**
+	 * `cause` as the layer's tracer and loggers export it: every `Fail` and `Die` reason replaced by the error `redact`
+	 * answers, with no stack frame or `cause` chain beyond what it returns, and every interrupt kept. A cause with no
+	 * `Fail` or `Die` reason is returned as it is.
+	 */
+	static readonly cause = (cause: Cause.Cause<unknown>, redact: TelemetryRedactor): Cause.Cause<unknown> =>
+		redactCause(cause, redact);
+
+	/**
+	 * Within `self`, every log line the layer's loggers receive carries `message` in place of its own, or reaches them
+	 * not at all for `Option.none()`. The loggers already installed where the layer was built see each line as it was
+	 * logged. Outside a {@link TelemetryRedaction.layer} it changes nothing.
+	 */
+	static readonly exportAs =
+		(message: Option.Option<unknown>) =>
+		<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+			Effect.provideService(self, ExportedMessage, message);
+
 	static readonly tracer = (inner: Tracer.Tracer, redact: TelemetryRedactor = nameOnly): Tracer.Tracer =>
 		redactTracer(inner, redact);
 
@@ -206,7 +258,7 @@ export class TelemetryRedaction {
 				// The loggers already installed where the layer is built. Any other logger in its output, it added.
 				const before = yield* Logger.CurrentLoggers;
 				return Layer.flatMap(telemetry, (context) => {
-					let next = context;
+					let next = Context.add(context, CurrentRedactor, redact);
 					if (context.mapUnsafe.has(Tracer.Tracer.key)) {
 						next = Context.add(next, Tracer.Tracer, redactTracer(Context.get(context, Tracer.Tracer), redact));
 					}

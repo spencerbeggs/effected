@@ -1,5 +1,5 @@
 import { assert, describe, it, layer } from "@effect/vitest";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Cause, Effect, Layer, Logger, Option, References, Schema } from "effect";
 import { McpProtocol, Tool, Toolkit } from "effect/ai";
 import { KeyValueStore } from "effect/persistence";
 import type { ToolReplayStore } from "../src/index.js";
@@ -174,6 +174,38 @@ describe("ToolReplay.wrap", () => {
 			assert.deepStrictEqual(yield* create({ requestId: "x" }), { ok: true, id: 1 });
 			assert.deepStrictEqual(yield* create({ requestId: "x" }), { ok: true, id: 2 });
 			assert.strictEqual(runs(), 2);
+		}),
+	);
+
+	it.effect("a failing store logs its cause in the cause slot, annotated with the tool, never inside the message", () =>
+		Effect.gen(function* () {
+			const lines: Array<{ message: unknown; cause: string; tool: unknown }> = [];
+			const logger = Logger.make((options) => {
+				lines.push({
+					message: options.message,
+					cause: Cause.pretty(options.cause),
+					tool: options.fiber.getRef(References.CurrentLogAnnotations)["effected.mcp_kit.tool_name"],
+				});
+			});
+			const { handler } = makeHandler();
+			const create = ToolReplay.wrap({
+				tool: "create",
+				success: Result,
+				key: (params: Params) => Option.fromUndefinedOr(params.requestId),
+				store: { get: () => Effect.fail("down at /secret"), set: () => Effect.fail("down at /secret") },
+			})(handler);
+			yield* create({ requestId: "x" }).pipe(
+				Effect.provide(Logger.layer([logger])),
+				Effect.provideService(References.MinimumLogLevel, "Debug"),
+			);
+			assert.deepStrictEqual(
+				lines.map((line) => line.message),
+				[["ToolReplay lookup failed; treating as a miss"], ["ToolReplay store failed; result not stored"]],
+			);
+			for (const line of lines) {
+				assert.include(line.cause, "down at /secret");
+				assert.strictEqual(line.tool, "create");
+			}
 		}),
 	);
 

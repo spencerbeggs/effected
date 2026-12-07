@@ -207,7 +207,10 @@ export class ToolReplay {
 					const cached = yield* store.get(storeKey).pipe(
 						Effect.flatMap((raw) => (raw === undefined ? Effect.succeedNone : Effect.asSome(decode(raw)))),
 						Effect.tapCause((cause) =>
-							Effect.logDebug("ToolReplay lookup failed; treating as a miss", { tool, cause }),
+							Effect.logDebug("ToolReplay lookup failed; treating as a miss", cause).pipe(
+								// The cause in the cause slot, never inside the message, so an exporter's redaction reaches it.
+								Effect.annotateLogs(Attr.toolName, tool),
+							),
 						),
 						Effect.orElseSucceed(() => Option.none<S["Type"]>()),
 					);
@@ -221,7 +224,9 @@ export class ToolReplay {
 						yield* encode(result).pipe(
 							Effect.flatMap((encoded) => store.set(storeKey, encoded)),
 							Effect.tapCause((cause) =>
-								Effect.logDebug("ToolReplay store failed; result not stored", { tool, cause }),
+								Effect.logDebug("ToolReplay store failed; result not stored", cause).pipe(
+									Effect.annotateLogs(Attr.toolName, tool),
+								),
 							),
 							Effect.ignore,
 						);

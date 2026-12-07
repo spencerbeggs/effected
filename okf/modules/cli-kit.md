@@ -8,10 +8,10 @@ resource: ../../packages/cli-kit
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-06T22:59:22Z
+  at: 2026-12-07T21:09:15Z
 x-okfit-integrity:
   generated:
-    body: 944aebe9d10136b2
+    body: efb54fab4194b7ee
 ---
 
 # @effected/cli-kit
@@ -368,6 +368,13 @@ no exporter itself:
   finished and any failure has been reported, so the exporter's final flush
   sees every span. A build failure is reported as a program failure is; a
   release failure is logged at `Debug` and changes nothing.
+- Wrapped in `kit`'s `TelemetryRedaction.layer`, the loggers that layer
+  added get the failure report rebuilt from the redacted cause (the plain
+  report, no span trail, one line: `[FAIL] RepoError` under `nameOnly`)
+  in place of the report's lines; a consumer `render` is not called
+  again for them. Every other logger, the CLI's stderr included, gets the
+  full report. `reportFailures` reads `TelemetryRedaction.current` and
+  logs through `TelemetryRedaction.exportAs`.
 - `CliEnv`'s `trace: { level?, envVar? }` sets core's
   `Tracer.MinimumTraceLevel` for the program; `envVar` names a variable
   read through `Config` with `log.envVar`'s spellings, and `level` beats it.

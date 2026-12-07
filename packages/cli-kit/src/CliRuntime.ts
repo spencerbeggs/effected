@@ -1,7 +1,7 @@
 import type { Audience, TerminalEnv } from "@effected/env";
 import { CommandNeutralizer } from "@effected/github-commands";
-import type { Distribution } from "@effected/kit";
-import { withDistribution, withDistributionVersion } from "@effected/kit";
+import type { Distribution, TelemetryRedactor } from "@effected/kit";
+import { TelemetryRedaction, withDistribution, withDistributionVersion } from "@effected/kit";
 import type { FileSystem, Path, Stdio, Terminal } from "effect";
 import { Cause, Effect, Layer, Logger, MutableRef, Option, Runtime, Scope, Tracer } from "effect";
 import type { Command, Flag, GlobalFlag } from "effect/cli";
@@ -476,6 +476,19 @@ const withTelemetry =
 				),
 		);
 
+/**
+ * The failure report as `TelemetryRedaction`'s loggers export it: the plain report of the redacted cause, with no span
+ * trail (a span's location names a file), joined into one message. Never throws.
+ */
+const exportedReport = (cause: Cause.Cause<unknown>, redact: TelemetryRedactor): string => {
+	const redacted = TelemetryRedaction.cause(cause, redact);
+	try {
+		return plainFailureLines(redacted, true, "off").join("\n");
+	} catch {
+		return lastResort(Cause.squash(redacted)).join("\n");
+	}
+};
+
 /** The last line of defence of a failure report: the error's text, sanitised and neutralized, whatever else broke. */
 const lastResort = (error: unknown): ReadonlyArray<string> =>
 	CommandNeutralizer.lines(sanitize(failureText(error, "[unprintable failure]")));
@@ -714,9 +727,18 @@ export class CliRuntime {
 								? defaultLines
 								: // A consumer's lines are text the kit did not build: neutralized under Actions, stripped for an agent.
 									yield* guardConsumerLines(toLines(render(error, details)));
-						for (const line of lines) {
+						// Under a `TelemetryRedaction` telemetry layer, the loggers it added get the kit's plain report rebuilt from
+						// the redacted cause, as one line in place of the first, and nothing for the rest: the report names the
+						// error's message, which the redactor exists to keep off the machine. A consumer `render` is not called
+						// again: it expects the program's own error. Every other logger gets the full report.
+						const redact = yield* TelemetryRedaction.current;
+						const exported = Option.map(redact, (redactor) => exportedReport(cause, redactor));
+						for (const [index, line] of lines.entries()) {
 							// Rendered by the kit (or by the consumer's own `render`): not sanitised again by the logger.
-							yield* Effect.logError(line).pipe(Effect.provideService(TrustedLine, true));
+							const logged = Effect.logError(line).pipe(Effect.provideService(TrustedLine, true));
+							yield* Option.isNone(exported)
+								? logged
+								: logged.pipe(TelemetryRedaction.exportAs(index === 0 ? exported : Option.none()));
 						}
 
 						return yield* Effect.fail(CliRuntime.reported(error, exitCode));
