@@ -50,6 +50,7 @@ describe("the built ./testing declarations", () => {
 			["GitFixtureLayerOptions", true],
 			["GitFixtureOptions", true],
 			["GitRecorder", true],
+			["GitRecorderOptions", true],
 			["GitSpawn", true],
 			["GitSpawnConfig", true],
 			["LocalRemote", true],

@@ -15,6 +15,34 @@ const double = Git.makeTest({
 });
 
 describe("GitFixture.recorder", () => {
+	it.effect("members scopes the trace: other members run unwrapped and leave none", () =>
+		Effect.gen(function* () {
+			const recorder = GitFixture.recorder({ members: ["lsFiles"] });
+			const TestGit = recorder.layerTest({
+				remoteUrl: () => Effect.succeed(Option.some("https://example.com/repo.git")),
+				lsFiles: () => Effect.succeed([]),
+			});
+			const url = yield* Effect.gen(function* () {
+				const git = yield* Git;
+				const found = yield* git.remoteUrl("/work");
+				yield* git.lsFiles("/work");
+				yield* git.remoteUrl("/work", { remote: "upstream" });
+				return found;
+			}).pipe(Effect.provide(TestGit));
+			// The unrecorded member still ran its stub.
+			assert.deepStrictEqual(url, Option.some("https://example.com/repo.git"));
+			assert.deepStrictEqual(recorder.calls, [{ member: "lsFiles", args: ["/work"] }]);
+			assert.isTrue(recorder.called("lsFiles"));
+		}),
+	);
+
+	it("members: an empty list, or asking about a member outside it, is a RangeError", () => {
+		assert.throws(() => GitFixture.recorder({ members: [] }), RangeError);
+		const recorder = GitFixture.recorder({ members: ["lsFiles"] });
+		assert.throws(() => recorder.called("remoteUrl"), RangeError);
+		assert.throws(() => recorder.callsTo("remoteUrl"), RangeError);
+	});
+
 	it.effect("layerTest is a counting double: typed stubs with no cast, every call recorded", () =>
 		Effect.gen(function* () {
 			const recorder = GitFixture.recorder();

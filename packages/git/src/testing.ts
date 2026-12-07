@@ -17,6 +17,7 @@ export {
 	type GitFixtureLayerOptions,
 	type GitFixtureOptions,
 	type GitRecorder,
+	type GitRecorderOptions,
 	type GitSpawn,
 	type GitSpawnConfig,
 	type LocalRemote,
