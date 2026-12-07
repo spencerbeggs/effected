@@ -900,6 +900,14 @@ real `git` (2.32 or later) on a POSIX host.
   beside `Git.layer`) hand that environment to `Git`, with git's repository
   variables unset, so a suite run from inside a git hook still answers for
   the fixture's repositories. `Git`'s own pins still win.
+- **The real `Git` layer's processes inherit the test process's environment.**
+  Under `Git.layer` alone they read the developer's global and system config
+  and the default excludes and attributes files, so an `untracked` or
+  `checkIgnore` answer, and a report stored from it, changes from machine to
+  machine. `GitFixture.layer` turns all of them off. `GitFixture.layerIsolated`
+  is the same environment with `HOME` and `XDG_CONFIG_HOME` at a scratch
+  directory it creates and removes with its scope (needs `FileSystem`):
+  `Layer.mergeAll(Git.layer, GitFixture.layerIsolated).pipe(Layer.provideMerge(NodeServices.layer))`.
 - **Strict untrusted mode refuses every fixture remote.** Under
   `untrusted: true` (`repositoryConfig: "refuse"`, the default) a
   repository's own `remote.<name>.url` must be a network address (`https`,
@@ -995,6 +1003,11 @@ real `git` (2.32 or later) on a POSIX host.
   and the recorder stays empty while an absence assertion passes for the wrong
   reason. Pair every `called(...) === false` with a positive `called` on a
   member the program must reach, so an unwired recorder fails the test.
+- `recorder.layerTest(overrides)` is `Git.layerTest(overrides)` with every call
+  recorded: a counting double in one line. Each stub keeps its member's type,
+  so `lsFiles: () => Effect.succeed([])` needs no cast and no stub pushes into
+  an array itself; build a non-empty answer with `LsFilesEntry.make`. An
+  unstubbed member still dies naming itself, after its call is recorded.
 - `GitFixture.layerWith({ beforeSpawn })` (`GitFixtureLayerOptions`) is the
   spawn seam: `beforeSpawn(argv)` is an `Effect<void>` run just before each git
   process a `Git` member starts, for testing compare-then-act code with no

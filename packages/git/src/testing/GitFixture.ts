@@ -371,6 +371,28 @@ export interface GitRecorder {
 	 * A layer value bound once per recorder.
 	 */
 	readonly layer: Layer.Layer<GitService, never, GitService>;
+	/**
+	 * `Git.layerTest(overrides)` with every call recorded: a counting double in one line. Each stub keeps its member's
+	 * own type, so `lsFiles: () => Effect.succeed([])` needs no cast, and the recorder holds the trace, so no stub has to
+	 * push into an array itself. A member left unstubbed still dies naming itself when called, and its call is recorded
+	 * first. Each call builds a new layer over the same trace: bind it to a `const`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Effect } from "effect";
+	 *
+	 * const recorder = GitFixture.recorder();
+	 * const TestGit = recorder.layerTest({
+	 *   repoRoot: (cwd) => Effect.succeed(cwd),
+	 *   lsFiles: () => Effect.succeed([]),
+	 * });
+	 * // after running the program under TestGit:
+	 * console.log(recorder.callsTo("lsFiles"));
+	 * ```
+	 */
+	readonly layerTest: (overrides?: Partial<GitShape>) => Layer.Layer<GitService>;
 	/** A copy of the calls recorded so far, oldest first. */
 	readonly calls: ReadonlyArray<GitCall>;
 	/** The argument lists of the recorded calls to `member`, oldest first; empty when it was not called. */
@@ -402,6 +424,7 @@ const makeRecorder = (): GitRecorder => {
 	return {
 		wrap,
 		layer: Layer.effect(Git, Effect.map(Effect.service(Git), wrap)),
+		layerTest: (overrides = {}) => Layer.succeed(Git, wrap(Git.makeTest(overrides))),
 		get calls() {
 			return [...calls];
 		},
@@ -1082,6 +1105,44 @@ export class GitFixture {
 	 * ```
 	 */
 	static readonly layer: Layer.Layer<never> = Git.layerRunOptions(FIXTURE_RUN_OPTIONS);
+
+	/**
+	 * `GitFixture.layer` with a scratch home: every `Git` member runs under the fixture's environment, with `HOME` and
+	 * `XDG_CONFIG_HOME` pointed at an empty temporary directory the layer creates and removes when its scope closes.
+	 * For a test of code that runs the real `Git` service, so what git reports does not depend on the machine it runs
+	 * on.
+	 *
+	 * @remarks
+	 * The real `Git` layer's processes inherit the test process's environment. Without isolation they read the
+	 * developer's global and system config and the default excludes and attributes files under `XDG_CONFIG_HOME`, so an
+	 * `untracked` or `checkIgnore` result, and any report stored from it, differs between machines.
+	 * `GitFixture.layer` already turns the global and system config off (`GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` at
+	 * `/dev/null`, `GIT_CONFIG_NOSYSTEM=1`) and points `core.excludesFile` and `core.attributesFile` at `/dev/null`;
+	 * this layer also gives git a home with nothing in it, for anything that reads one directly. The fixture's other
+	 * settings apply too: the fixed identity and date, and the `file` transport alone.
+	 *
+	 * Requires `FileSystem` for the directory. A value: provide it once per suite, beside `Git.layer`.
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Layer } from "effect";
+	 *
+	 * const RealGit = Layer.mergeAll(Git.layer, GitFixture.layerIsolated).pipe(Layer.provideMerge(NodeServices.layer));
+	 * ```
+	 */
+	static readonly layerIsolated: Layer.Layer<never, PlatformError.PlatformError, FileSystem.FileSystem> = Layer.unwrap(
+		Effect.map(
+			Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped({ prefix: "git-fixture-home-" })),
+			(home) =>
+				Git.layerRunOptions({
+					env: { ...FIXTURE_RUN_OPTIONS.env, HOME: home, XDG_CONFIG_HOME: home },
+					unset: FIXTURE_RUN_OPTIONS.unset,
+				}),
+		),
+	);
 
 	/**
 	 * `Git.layerRunOptions(GitFixture.runOptionsWith(options))`: the fixture's environment with a user-scope config

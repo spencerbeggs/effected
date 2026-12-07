@@ -3,8 +3,8 @@
 // cause `String` cannot convert.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer, Option, Result, Schema } from "effect";
-import { Git } from "../src/Git.js";
+import { Cause, Effect, Exit, Layer, Option, Result, Schema } from "effect";
+import { Git, LsFilesEntry } from "../src/Git.js";
 import { GitFixture, GitFixtureError } from "../src/testing.js";
 import { SHAPE_FLOOR, shapeMembers } from "./shapeMembers.js";
 
@@ -15,6 +15,42 @@ const double = Git.makeTest({
 });
 
 describe("GitFixture.recorder", () => {
+	it.effect("layerTest is a counting double: typed stubs with no cast, every call recorded", () =>
+		Effect.gen(function* () {
+			const recorder = GitFixture.recorder();
+			const entry = LsFilesEntry.make({ mode: "100644", oid: "0".repeat(40), stage: 0, path: "a.md" });
+			// Each stub is checked against its own member: an empty list and a real entry both type without a cast.
+			const TestGit = recorder.layerTest({
+				repoRoot: (cwd) => Effect.succeed(cwd),
+				submoduleStatus: () => Effect.succeed([]),
+				lsFiles: (_cwd, options) => Effect.succeed(options?.pathspec === undefined ? [entry] : []),
+				checkIgnore: () => Effect.succeed([]),
+			});
+			const found = yield* Effect.gen(function* () {
+				const git = yield* Git;
+				const root = yield* git.repoRoot("/work");
+				yield* git.lsFiles(root, { pathspec: ["docs"] });
+				return yield* git.lsFiles(root);
+			}).pipe(Effect.provide(TestGit));
+			assert.deepStrictEqual(found, [entry]);
+			assert.deepStrictEqual(recorder.callsTo("repoRoot"), [["/work"]]);
+			assert.deepStrictEqual(recorder.callsTo("lsFiles"), [["/work", { pathspec: ["docs"] }], ["/work"]]);
+			assert.isFalse(recorder.called("checkIgnore"));
+		}),
+	);
+
+	it.effect("layerTest records a call to an unstubbed member, which still dies naming it", () =>
+		Effect.gen(function* () {
+			const recorder = GitFixture.recorder();
+			const exit = yield* Effect.exit(
+				Effect.flatMap(Git, (git) => git.currentBranch("/work")).pipe(Effect.provide(recorder.layerTest())),
+			);
+			assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
+			if (Exit.isFailure(exit)) assert.include(Cause.pretty(exit.cause), "currentBranch");
+			assert.deepStrictEqual(recorder.callsTo("currentBranch"), [["/work"]]);
+		}),
+	);
+
 	it.effect("records each call with its arguments when the effect runs, and answers called and callsTo", () =>
 		Effect.gen(function* () {
 			const recorder = GitFixture.recorder();

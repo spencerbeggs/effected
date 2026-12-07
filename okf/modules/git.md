@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-07T20:41:25Z
+  at: 2026-12-07T20:48:31Z
 x-okfit-integrity:
   generated:
-    body: 4dd0c83bb802906e
+    body: b22560e59d821a2c
 ---
 
 # git
@@ -1968,7 +1968,10 @@ for the one suite that speaks to a loopback server: a list of transports
 (`["file", "http"]`), or `"any"`, which sets none and unsets an inherited one,
 so git's own `protocol.<name>.allow` rules apply; an empty entry or one holding
 `:` or whitespace throws a `RangeError`, a wiring mistake. `GitFixture.layer` is `Git.layerRunOptions` over that environment,
-the way a test hands it to `Git.layer`. `GitFixture.makeRemote(dir, files,
+the way a test hands it to `Git.layer`. `GitFixture.layerIsolated` adds a scratch `HOME` and `XDG_CONFIG_HOME`
+(a scoped temporary directory, so it needs `FileSystem`), for a test of code that runs the real `Git` service and must
+not read the machine's config or excludes file (#1617). `GitRecorder.layerTest(overrides)` is `Git.layerTest` with every
+call recorded, so a counting double needs no hand-written recorder and no cast. `GitFixture.makeRemote(dir, files,
 { name })` seeds `<dir>/<name>.git` over `file://` and returns its `url`,
 `path`, `seedHead`, `head(branch)` and a serialized `push(files, message,
 { branch, remove })`; both of its directories are removed when the scope
