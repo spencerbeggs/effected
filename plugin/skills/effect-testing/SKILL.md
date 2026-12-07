@@ -34,7 +34,7 @@ index:
 | a program that must touch no file; one call held mid-flight | `MemoryFileSystem.layerDying`; `MemoryFileSystem.gate({ path })` as a fault | `@effected/memfs` ([memfs](./references/memfs.md)) |
 | `Path` | `Path.layer` (POSIX) | `effect` |
 | `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }` | `@effected/commands` |
-| real `git`, or the processes git starts itself | `GitFixture.layer` (file transport only) and `GitFixture.recordSpawns` | `@effected/git/testing` |
+| real `git`, or the processes git starts itself | `GitFixture.layer` or `GitFixture.layerIsolated` (file transport only, none of the machine's git config) and `GitFixture.recordSpawns` | `@effected/git/testing` |
 | `HttpClient` | `HttpClient.make(…)` in a `Layer.succeed(HttpClient.HttpClient, …)` | `effect/http` |
 | `Config` reads | `ConfigProvider.fromUnknown({ KEY: "value" })`, never `process.env` | `effect` |
 | `Clock`, `Schedule`, timeouts | `TestClock`, already installed by `it.effect` | `effect/testing` |
