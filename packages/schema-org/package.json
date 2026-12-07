@@ -26,7 +26,7 @@
 		"@effect/vitest": "catalog:effected",
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
-		"oxc-parser": "^0.160.0",
+		"oxc-parser": "^0.161.0",
 		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {

@@ -49,7 +49,7 @@
 		"blakejs": "1.2.1",
 		"effect": "catalog:effected",
 		"libsodium-wrappers": "0.8.4",
-		"oxc-parser": "^0.160.0",
+		"oxc-parser": "^0.161.0",
 		"tsx": "catalog:effected",
 		"tweetnacl": "1.0.3",
 		"typescript": "catalog:effected"
