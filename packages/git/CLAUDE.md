@@ -27,6 +27,7 @@ Durable knowledge lives in the OKF bundle at the repo root. Start at `okf/module
 - A `GitCommand` constructor carries argv and a redaction mask only — no `cwd`, no `env`, no validation. Do not put a pin or a guard back onto one; `assertGitCommand` fails at once.
 - A new network-touching member routes through `runForNetwork`; a non-network member never does.
 - `parseNameStatus` and `parseStatus` order their rename tokens opposite each other and must never be merged into one implementation.
+- An integration suite that runs a call under untrusted mode against real git with the allow-list bypassed needs the `vi.mock` of `src/internal/allowList.js` at the top of its own file (the recipe is in `__test__/allowListSeam.ts`'s header): a module mock does not carry across files, and there is no runtime switch. Detail → `okf/modules/git.md`.
 - Do not delete the dual-stream backpressure integration test; it is the sole regression guard for `runCollected`'s `{ concurrency: "unbounded" }`.
 - Never give a member a per-call platform `R` again: a member that reads a file goes through `make`'s `withPlatform` wrapper over the services `Git.layer` resolved. A per-call `R` invites `Effect.provide(context)`, which replaces a `withRunOptions` scope's run options (`untrusted` included) without an error.
 - `@effect/platform-node` is a devDependency for the integration suites only; never in `dependencies` or `peerDependencies`.

@@ -50,3 +50,18 @@ A fiber suspended on `Deferred.await` keeps the process alive without
 `runMain` (from the platform packages) is still the recommendation for
 SIGINT/SIGTERM handling, exit codes, and unhandled-error reporting, but it is
 no longer what keeps the event loop from draining.
+
+## Asking whether a fiber has finished
+
+There is no `Fiber.poll`. To ask without waiting, call the fiber's own member:
+`fiber.pollUnsafe()` answers the fiber's `Exit`, or `undefined` while it is still
+running. To wait for the end, `yield* Fiber.await(fiber)` gives the `Exit` and
+`yield* Fiber.join(fiber)` gives the value or fails with the fiber's error.
+
+- `pollUnsafe` reads the state at the moment of the call. A fiber forked a line
+  earlier has usually not run yet, so in a test let it reach the point in
+  question first: hold it at a latch it signals (a `Deferred` it completes),
+  or yield a few turns with `Effect.yieldNow`, before asserting it is still
+  running.
+- For work you did not fork yourself, have it complete a `Deferred` and read
+  `Deferred.isDone`.

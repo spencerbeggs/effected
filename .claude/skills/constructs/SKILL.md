@@ -39,6 +39,11 @@ intent annotation with the static's verbs and objects, then regenerate.
 3. Author what it lists in `plugin/scripts/construct-annotations.json`
    (shape below). Read the construct's source first — never write intent
    keywords from the name alone.
+   The file is one JSON document every package shares, so two agents in one
+   working tree edit it together, and lint-staged stages a file whose unstaged
+   diff changes during the hook: one agent's annotation can land in the
+   other's commit. When agents share a tree, give the annotations to one of
+   them, or commit the file on its own after both finish.
 4. `node plugin/scripts/generate-constructs.mts generate --only <pkg,...>` —
    rewrites only those packages' committed tables, leaving every other table
    byte-identical. Name every package whose table the change touches,

@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-07T21:09:40Z
+  at: 2026-12-07T21:20:38Z
 x-okfit-integrity:
   generated:
-    body: 8f1b332f8da71695
+    body: 2f89fa63edc95c80
 ---
 
 # Observability standards
@@ -114,7 +114,9 @@ action prints one `::warning::`.
   dynamic `import()`.
 - Both rules are a source scan over `packages/*/src`, not a `package.json`
   check: `effect/observability` is a subpath of `effect`, so no manifest
-  shows it.
+  shows it. The scan reads comments too, so a TSDoc `@example` that imports
+  an exporter fails it: declare the exporter layer in the example
+  (`declare const Telemetry: Layer.Layer<never>`) instead of importing it.
 - Tests assert on spans through `SpanCapture.run` from `@effected/testing`,
   which runs an effect under a capturing tracer and returns its exit with
   every span it started.[^span-capture]
