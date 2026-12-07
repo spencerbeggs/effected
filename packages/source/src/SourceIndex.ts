@@ -54,7 +54,11 @@ export interface SourceIndex {
 	positionAt(offset: number): SourcePosition;
 	/** The offset of a position; see {@link LineIndex.offsetAt}. */
 	offsetAt(position: SourcePosition): number;
-	/** The span of an offset range; see {@link LineIndex.spanOf}. */
+	/**
+	 * The span of an offset range, each end clamped; `rangeOf(spanOf(range))`
+	 * differs from `range` exactly when an end was clamped. See
+	 * {@link LineIndex.spanOf}.
+	 */
 	spanOf(range: SourceRange): SourceSpan;
 	/** The offset range of a span; see {@link LineIndex.rangeOf}. */
 	rangeOf(span: SourceSpan): SourceRange;

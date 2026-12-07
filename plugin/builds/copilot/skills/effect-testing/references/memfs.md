@@ -323,6 +323,42 @@ it.effect("the second read does not wait for the first", () => {
 });
 ```
 
+**Assert concurrency with the gate's own record, not a hand-written slow
+double.** A gate observes every call to its member, held or not:
+`gate.peak` is the most calls in flight at once (each counted from arrival to
+the end of the member it runs, its time parked included), and
+`gate.arrivedWhileHolding` lists each call that arrived while the gate held
+another. `times: 0` holds nothing and only observes. Both belong to the gate
+value and never reset, so build one gate per test.
+
+An empty `arrivedWhileHolding` proves "the second call did not start while the
+first was held" only if the second call ran before the release. A plain
+`Effect.forkChild` may not have started by then, so the empty record passes
+with the lock broken. Fork each call with `{ startImmediately: true }`: the
+fork returns only once the fiber has parked at the gate or blocked on the
+code's own lock, so no `Effect.yieldNow` loop is needed.
+
+```ts
+import { assert, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Deferred, Effect, Fiber, FileSystem, Semaphore } from "effect";
+
+it.effect("two lookups never overlap", () => {
+  const gate = MemoryFileSystem.gate({ times: 1 });
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const lock = yield* Semaphore.make(1);
+    const lookup = lock.withPermits(1)(fs.realPath("/a.txt"));
+    const first = yield* Effect.forkChild(lookup, { startImmediately: true }); // parked at the gate
+    const second = yield* Effect.forkChild(lookup, { startImmediately: true }); // blocked on the lock
+    yield* Deferred.succeed(gate.release, undefined);
+    yield* Fiber.joinAll([first, second]);
+    assert.deepStrictEqual(gate.arrivedWhileHolding, []); // one realPath call without the lock
+    assert.strictEqual(gate.peak, 1); // 2 without the lock
+  }).pipe(Effect.provide(MemoryFileSystem.layerWith({ "/a.txt": "a" }, { faults: { realPath: gate } })));
+});
+```
+
 `fiber.pollUnsafe()` is how a test asks whether a fiber has finished: there is
 no `Fiber.poll`. It answers the fiber's `Exit`, or `undefined` while it runs
 (the `pollUnsafe` member of the `Fiber` interface in `Fiber.ts`; the migration

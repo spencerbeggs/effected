@@ -38,6 +38,7 @@ console.log(index.lineCount); // 3: the text ends in a terminator, so its last l
 ## Gotchas
 
 - **Out-of-range input clamps, as `vscode-languageserver-textdocument` does**: an offset below `0` or past the end reads as the nearest end; an offset inside a `\r\n` (at its `\n`) reads as the end of its line; a `character` past its line reads as the line's end, before the terminator; a `line` past the last reads as `text.length`.
+- **`spanOf` clamps silently, and `rangeOf` is how you see it.** The span is an LSP `Range` with no room for a flag, so a one-character range at the end of the text, or on the `\r` of a `\r\n` (its end falls at the `\n`), comes back zero-width. `index.rangeOf(index.spanOf(range))` is the range the span really names: it equals `range` exactly when neither end clamped. Compare the two before you publish a span that must be visible, and widen it yourself.
 - **A non-integer throws `RangeError`** (`NaN`, `1.5`, `Infinity`): clamping `NaN` would answer "line 0" for a value that was never a position. `spanOf` and `locationOf` also throw on a negative `length`.
 - **Positions are zero-based.** Add 1 to both fields for a person (`line + 1:character + 1`); a unist/mdast `Point` is `{ line: positionAt(o).line + 1, column: positionAt(o).character + 1 }`.
 - **`character` counts UTF-16 code units**, so an emoji is two, and a position can land between the halves of a surrogate pair. There is no code-point or UTF-8 encoding option: every LSP client accepts UTF-16.

@@ -1,5 +1,45 @@
+import type { SourceDiagnostic } from "@effected/source";
 import type { Effect } from "effect";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+	typeof value === "object" && value !== null;
+
+const isIndex = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+/**
+ * The first positioned diagnostic of a parse failure, read structurally from
+ * `cause`: the first entry of a `diagnostics` array (`TomlParseError`,
+ * `YamlParseError`, any codec whose error carries `SourceDiagnostic`s), else of
+ * an `errors` array (`JsoncParseError`, whose details carry no `message`, so the
+ * code stands in for it). An entry missing a string `code` or a non-negative
+ * integer `offset`, `length`, `line` or `character` is no diagnostic.
+ *
+ * Read by shape, never by class, so this root module reaches no format engine.
+ */
+const firstDiagnostic = (cause: unknown): Option.Option<SourceDiagnostic> => {
+	if (!isRecord(cause)) return Option.none();
+	const list = Array.isArray(cause.diagnostics) ? cause.diagnostics : Array.isArray(cause.errors) ? cause.errors : [];
+	const first: unknown = list[0];
+	if (
+		!isRecord(first) ||
+		typeof first.code !== "string" ||
+		!isIndex(first.offset) ||
+		!isIndex(first.length) ||
+		!isIndex(first.line) ||
+		!isIndex(first.character)
+	) {
+		return Option.none();
+	}
+	return Option.some({
+		code: first.code,
+		message: typeof first.message === "string" ? first.message : first.code,
+		offset: first.offset,
+		length: first.length,
+		line: first.line,
+		character: first.character,
+	});
+};
 
 /**
  * Indicates that a codec failed to parse or stringify configuration content.
@@ -16,6 +56,15 @@ import { Schema } from "effect";
  * a message carrying the path would compose into a rendering that prints the
  * same file twice. The doubling is the default outcome, not an unlucky one:
  * the field is the API, and the message is a bare summary.
+ *
+ * A parse failure that carries a position names it: the message is then
+ * `<codec> parse failed: <code> at <line>:<character>`, the first
+ * {@link ConfigCodecError.diagnostic}'s code and its position counted from 1,
+ * as an editor shows it (`toml parse failed: ExpectedValue at 1:5`). It never
+ * carries the diagnostic's own `message`, which can quote the input: under an
+ * `EncryptedCodec` that input is the decrypted plaintext. Read the reason
+ * from `diagnostic`. A failure with no position (the JSON codec, a
+ * stringify) keeps the bare `<codec> <operation> failed`.
  *
  * @public
  */
@@ -38,8 +87,51 @@ export class ConfigCodecError extends Schema.TaggedError<ConfigCodecError>()("Co
 	 */
 	path: Schema.optionalKey(Schema.String),
 }) {
+	/**
+	 * The first positioned diagnostic of a parse failure, as a
+	 * `SourceDiagnostic` from `@effected/source`, or `Option.none()` when the
+	 * failure carries none.
+	 *
+	 * @remarks
+	 * Read from `cause` by shape: the first entry of the `diagnostics` the TOML
+	 * and YAML codecs' parse errors carry, or of the `errors` the JSONC codec's
+	 * carries. A JSONC detail has no message of its own, so its `message` is its
+	 * `code`, and its `line` and `character` count U+2028 and U+2029 as line
+	 * breaks, as `@effected/jsonc` does. The JSON codec reports no position, and
+	 * a stringify failure has no source text, so both answer `none`.
+	 *
+	 * `offset` and `length` are a `SourceRange` over the text the codec parsed.
+	 * That is the file's text for the four built-in codecs; under an
+	 * `EncryptedCodec` it is the decrypted plaintext, never the envelope on
+	 * disk. Turn it into an LSP range with
+	 * `LineIndex.make(text).spanOf(diagnostic)`, and compare
+	 * `index.rangeOf(span)` with the diagnostic to learn whether a range at the
+	 * end of the text or on a `\r\n` was clamped.
+	 *
+	 * @example
+	 * ```ts
+	 * import { TomlCodec } from "@effected/config-file/toml";
+	 * import { LineIndex } from "@effected/source";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * const text = "a = \n";
+	 * const program = TomlCodec.parse(text).pipe(
+	 * 	Effect.catchTag("ConfigCodecError", (error) =>
+	 * 		Effect.succeed(Option.map(error.diagnostic, (diagnostic) => LineIndex.make(text).spanOf(diagnostic))),
+	 * 	),
+	 * );
+	 * ```
+	 */
+	get diagnostic(): Option.Option<SourceDiagnostic> {
+		return this.operation === "parse" ? firstDiagnostic(this.cause) : Option.none();
+	}
+
 	override get message(): string {
-		return `${this.codec} ${this.operation} failed`;
+		const summary = `${this.codec} ${this.operation} failed`;
+		return Option.match(this.diagnostic, {
+			onNone: () => summary,
+			onSome: (d) => `${summary}: ${d.code} at ${d.line + 1}:${d.character + 1}`,
+		});
 	}
 }
 
