@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-07T21:20:38Z
+  at: 2026-12-07T22:50:10Z
 x-okfit-integrity:
   generated:
-    body: 2f89fa63edc95c80
+    body: a21d1c5622742e13
 ---
 
 # Observability standards
@@ -62,14 +62,20 @@ library to one telemetry backend would bind every consumer to it, whatever
 the application wants. `kit` and `app` start no process and take no
 exporter. The carriers take the application's layer:
 
-- `cli-kit`: `CliRuntime.main`'s `telemetry` option, built over the
+- `cli-kit`: `CliRuntime.main`'s `telemetry` option (a layer, or an
+  effect answering one, run only where the layer builds), built over the
   platform and released after the failure report; `CliEnv`'s
   `trace: { level?, envVar? }` sets `Tracer.MinimumTraceLevel` for the
-  program.
+  program. `main` runs the program under one carrier span,
+  `effected.cli_kit.CliRuntime.main`, which a failure ends with
+  `error.type`; it is the only root span the kit opens, and it carries no
+  stack frame, so the failure report's span trail never names it.
 - `mcp-kit`: `McpTelemetry.make({ layer, flush })` returns `{ layer,
   beforeExit }`, one build shared by the server's layer and
   `McpGuardedServer.beforeExit`, which the crash guard runs (bounded by 2
-  seconds) before it exits. See the
+  seconds) before it exits. It builds on a runtime of its own, so its
+  `loggers` option installs the server's loggers beneath the layer, or a
+  merging logger merges with Effect's defaults instead. See the
   [stdout gotcha](../gotchas/mcp-telemetry-stdout.md) for why the helper
   exists.
 - `github-actions`: `Action.run`'s `layer` option. `Action.run` holds that
@@ -225,7 +231,8 @@ rare and low-level, not a default performance optimization.
   unprefixed. The scanner accepts only the keys on its allowlist
   (`SEMCONV`): `http.request.method`, `http.response.status_code`,
   `server.address`, `url.template`, `file.size`, `error.type` and
-  `process.exit.code`. No key whose value is a filesystem location
+  `process.exit.code`. A package whose only keys are these needs no `Attr`
+  registry. No key whose value is a filesystem location
   (`file.path`, `file.directory`, `process.executable.path`) is on it, so
   `pnpm spans:check` rejects one.
 - A pre-existing wire field that cannot move takes a documented exemption:

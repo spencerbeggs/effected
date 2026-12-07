@@ -1,4 +1,4 @@
-import { Effect, Layer, ManagedRuntime, References } from "effect";
+import { Effect, Layer, Logger, ManagedRuntime, References } from "effect";
 
 const SECOND_SERVER =
 	"ProcessTelemetry: this helper's layer was built again after its first build, which is open, released or failed. One helper serves one server and builds once: call make once per server (ProcessTelemetry.make, or McpTelemetry.make in @effected/mcp-kit), and again after a failed build.";
@@ -19,6 +19,20 @@ export interface ProcessTelemetryOptions<ROut, E> {
 	 * write it with the exporter's own flusher.
 	 */
 	readonly flush: Effect.Effect<void, unknown, NoInfer<ROut>>;
+	/**
+	 * The server's own loggers, installed beneath {@link ProcessTelemetryOptions.layer} while it builds. Omitted, the
+	 * layer is built over Effect's default loggers.
+	 *
+	 * @remarks
+	 * The layer is built on a runtime of its own, not inside the server's program, so a logger it adds by merging with
+	 * the loggers already installed (core's OTLP logger does, by default) merges with what that runtime has: Effect's
+	 * default logger and its tracer logger, never the server's. Provided to the program, that set then replaces the
+	 * server's own: a server that installs `Logger.layer([Logger.consolePretty()])` loses its logger once
+	 * `OTEL_LOGS_EXPORTER=otlp` is set, and the tracer logger turns each line logged inside a span into a span event.
+	 * Pass the server's loggers here and the layer's set is those loggers and the ones it adds. A layer that adds no
+	 * logger provides none, so the server's own set stays in force either way.
+	 */
+	readonly loggers?: ReadonlyArray<Logger.Logger<unknown, unknown>> | undefined;
 }
 
 /**
@@ -47,6 +61,9 @@ export interface ProcessTelemetryOptions<ROut, E> {
  * {@link ProcessTelemetry.layer} also provides `LogToStderr` to every layer composed over it. A logger the layer
  * installs itself must write to stderr too: `Logger.consoleJson`, `Logger.consoleLogFmt` and
  * `Logger.consoleStructured` write through `console.log` whatever `LogToStderr` says.
+ *
+ * A logger the layer adds by merging with the installed ones, as core's OTLP logger does, merges with the loggers of
+ * that runtime, Effect's defaults, not the server's: pass the server's own as {@link ProcessTelemetryOptions.loggers}.
  *
  * One helper serves one server: bind the result to a `const` once, at module level. A second build of
  * {@link ProcessTelemetry.layer}, while the first is open (in a second memo map, as `Layer.fresh` or a second harness
@@ -92,9 +109,12 @@ export class ProcessTelemetry<ROut, E> {
 	 * The shared telemetry build, as a layer for the server: provide it beneath everything that emits spans.
 	 *
 	 * @remarks
-	 * Its one build builds the telemetry layer, and a build failure fails it with the layer's own error. Closing that
-	 * build's scope releases the telemetry layer, which drains the exporter: a release that fails is logged at `Debug`
-	 * on stderr and never fails the scope. Any other build of it dies, as {@link ProcessTelemetry} describes.
+	 * Its one build builds the telemetry layer, and a build failure fails it with the layer's own error, or dies with its
+	 * defect, so the server does not start. Core's `Otlp.layerFromConfig` dies when an `OTEL_*` value does not parse: to
+	 * serve without export instead, recover in the layer you pass, with `Layer.catchCause` falling back to
+	 * `OtlpExporter.layerFlusher`. Closing that build's scope releases the telemetry layer, which drains the exporter: a
+	 * release that fails is logged at `Debug` on stderr and never fails the scope. Any other build of it dies, as
+	 * {@link ProcessTelemetry} describes.
 	 */
 	readonly layer: Layer.Layer<ROut, E>;
 
@@ -124,12 +144,16 @@ export class ProcessTelemetry<ROut, E> {
 	/**
 	 * Shares one build of `options.layer` between a server's program and the crash guard's flush.
 	 *
-	 * @param options - the application's telemetry layer, and the effect that flushes its exporter
+	 * @param options - the application's telemetry layer, the effect that flushes its exporter, and the server's own
+	 *   loggers
 	 */
 	static readonly make = <ROut, E>(options: ProcessTelemetryOptions<ROut, E>): ProcessTelemetry<ROut, E> => {
-		// The build runs on a root fiber of its own, outside the server's launch: everything it starts logs to stderr.
+		// The build runs on a root fiber of its own, outside the server's launch: everything it starts logs to stderr, and
+		// a logger it merges with the installed ones merges with the server's, when the caller names them.
+		const telemetry =
+			options.loggers === undefined ? options.layer : Layer.provide(options.layer, Logger.layer(options.loggers));
 		const runtime = ManagedRuntime.make(
-			options.layer.pipe(Layer.provideMerge(Layer.succeed(References.LogToStderr, true))),
+			telemetry.pipe(Layer.provideMerge(Layer.succeed(References.LogToStderr, true))),
 		);
 		let state: "idle" | "started" | "released" = "idle";
 		let inFlight: Promise<void> | undefined;

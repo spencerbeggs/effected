@@ -138,7 +138,8 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `receivedSoFar`, `settle`, `r
   build would be disposed under the second server and drop its spans. The helper takes the
   flush as an effect because `src/` may not import an exporter
   (`__test__/telemetry-imports.test.ts` at the root); the application
-  pre-provides the exporter's `HttpClient`.
+  pre-provides the exporter's `HttpClient`. `McpTelemetryOptions.loggers` passes through to
+  `ProcessTelemetry`'s, which installs the server's loggers beneath the layer while it builds.
 - **`LogToStderr` does not reach `Logger.consoleJson`, `consoleLogFmt` or
   `consoleStructured`.** All three are `Logger.withConsoleLog(format)`,
   which calls `console.log` unconditionally (vendored

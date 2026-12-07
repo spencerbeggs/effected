@@ -141,7 +141,10 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   and `beforeExit`) and `ProcessTelemetryOptions`: one build of an
   application's telemetry layer shared by a stdio server's program and
   `ProcessGuard`'s `useBeforeExit` flush, built on its own `ManagedRuntime`
-  with `LogToStderr`. Carrier-neutral: `@effected/mcp-kit`'s `McpTelemetry`
+  with `LogToStderr`. Its `loggers` option installs the server's own loggers
+  beneath the layer while it builds (`Layer.provide(layer, Logger.layer(loggers))`):
+  without it core's OTLP logger merges with that runtime's Effect defaults and the
+  set replaces the server's logger (#1614). Carrier-neutral: `@effected/mcp-kit`'s `McpTelemetry`
   delegates to it, and a Language Server uses it directly. Its failed-flush
   `Effect.logError` is an `ALLOWED` entry in `__test__/library-log-levels.test.ts`.
   The full behaviour suite is mcp-kit's `McpTelemetry.test.ts`; kit's own

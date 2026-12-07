@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { LogLevel } from "effect";
 import {
 	Cause,
+	Config,
 	ConfigProvider,
 	Console,
 	Context,
@@ -11,11 +12,13 @@ import {
 	Fiber,
 	Layer,
 	Logger,
+	Option,
 	Runtime,
 	Schema,
 	Stdio,
 	Tracer,
 } from "effect";
+import { CliError } from "effect/cli";
 import type { CliEnvOptions } from "../src/CliEnv.js";
 import { CliExit } from "../src/CliExit.js";
 import { CliRuntime } from "../src/CliRuntime.js";
@@ -28,12 +31,24 @@ interface Ended {
 	readonly failed: boolean;
 }
 
+/** The root span `main` runs every program under. */
+const RUN_SPAN = "effected.cli_kit.CliRuntime.main";
+
+/** The run span as the capturing tracer saw it end. */
+interface RunEnded extends Ended {
+	readonly spanId: string;
+	readonly attributes: ReadonlyMap<string, unknown>;
+}
+
 /**
  * A telemetry layer as an application would write one: a tracer, and a finalizer standing in for the exporter's
- * flush, which records how many spans had ended when it ran.
+ * flush, which records how many of the program's spans had ended when it ran. The run span `main` opens is recorded
+ * apart, in `runs`, and the parent of each program span in `parents`.
  */
 const telemetryDouble = (events: Array<string> = []) => {
 	const spans: Array<Ended> = [];
+	const runs: Array<RunEnded> = [];
+	const parents = new Map<string, string | undefined>();
 	const flushes: Array<number> = [];
 	const tracer = Tracer.make({
 		span: (options) => {
@@ -41,7 +56,13 @@ const telemetryDouble = (events: Array<string> = []) => {
 			const end = span.end.bind(span);
 			span.end = (endTime, exit) => {
 				end(endTime, exit);
-				spans.push({ name: span.name, sampled: span.sampled, failed: exit._tag === "Failure" });
+				const ended = { name: span.name, sampled: span.sampled, failed: exit._tag === "Failure" };
+				if (span.name === RUN_SPAN) {
+					runs.push({ ...ended, spanId: span.spanId, attributes: new Map(span.attributes) });
+				} else {
+					spans.push(ended);
+					parents.set(span.name, Option.getOrUndefined(span.parent)?.spanId);
+				}
 			};
 			return span;
 		},
@@ -57,7 +78,7 @@ const telemetryDouble = (events: Array<string> = []) => {
 			),
 		),
 	);
-	return { layer, spans, flushes };
+	return { layer, spans, runs, parents, flushes };
 };
 
 const capturing = () => {
@@ -75,9 +96,9 @@ const codeOf = <A>(exit: Exit.Exit<A, unknown>): number | undefined =>
 
 /** Run `main` over a capturing console and an environment of `vars`; what was written, and the exit. */
 const runMain = <A, E>(
-	program: Effect.Effect<A, E>,
+	program: Effect.Effect<A, E, CliExit>,
 	options: {
-		readonly telemetry?: Layer.Layer<never, unknown>;
+		readonly telemetry?: Layer.Layer<never, unknown> | Effect.Effect<Layer.Layer<never, unknown> | undefined, unknown>;
 		readonly exitCode?: number;
 		readonly exitCodes?: Readonly<Record<string, number>>;
 	},
@@ -470,6 +491,181 @@ describe("CliRuntime.main trace level", () => {
 				telemetry.spans.map(({ sampled }) => sampled),
 				[false, true],
 			);
+		}),
+	);
+});
+
+describe("CliRuntime.main run span", () => {
+	it.effect("a succeeding program runs under the run span, which carries no error.type", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			const { exit } = yield* runMain(Effect.void.pipe(Effect.withSpan("app.run")), { telemetry: telemetry.layer });
+			assert.isTrue(Exit.isSuccess(exit));
+			assert.lengthOf(telemetry.runs, 1);
+			const [run] = telemetry.runs;
+			assert.isFalse(run?.failed);
+			assert.isTrue(run?.sampled);
+			assert.isFalse(run?.attributes.has("error.type"));
+			assert.strictEqual(telemetry.parents.get("app.run"), run?.spanId, "the program's span is the run span's child");
+		}),
+	);
+
+	it.effect("a typed failure ends the run span failed, with error.type the tag and never the message", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			const program = Effect.fail(Boom.make({ message: "the store is gone" })).pipe(Effect.withSpan("app.fail"));
+			yield* runMain(program, { exitCodes: { Boom: 4 }, telemetry: telemetry.layer });
+			const [run] = telemetry.runs;
+			assert.isTrue(run?.failed);
+			assert.strictEqual(run?.attributes.get("error.type"), "Boom");
+			assert.notInclude([...(run?.attributes.values() ?? [])].map(String).join(" "), "the store is gone");
+		}),
+	);
+
+	it.effect("a defect sets error.type to its class name", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			yield* runMain(
+				Effect.sync(() => {
+					throw new TypeError("cannot read the config");
+				}),
+				{ telemetry: telemetry.layer },
+			);
+			assert.strictEqual(telemetry.runs[0]?.attributes.get("error.type"), "TypeError");
+		}),
+	);
+
+	it.effect("a defect that is no object sets error.type to _OTHER", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			yield* runMain(Effect.die("a string"), { telemetry: telemetry.layer });
+			assert.strictEqual(telemetry.runs[0]?.attributes.get("error.type"), "_OTHER");
+		}),
+	);
+
+	it.effect("a findings exit through CliExit is no failure of the run span", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			const { exit } = yield* runMain(CliExit.set(3), { telemetry: telemetry.layer });
+			assert.strictEqual(codeOf(exit), 3);
+			assert.isFalse(telemetry.runs[0]?.failed);
+			assert.isFalse(telemetry.runs[0]?.attributes.has("error.type"));
+		}),
+	);
+
+	it.effect("a bare --help ends the run span as a success, and a usage error sets error.type ShowHelp", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			const help = yield* runMain(Effect.fail(CliError.ShowHelp.make({ commandPath: ["tool"], errors: [] })), {
+				telemetry: telemetry.layer,
+			});
+			assert.strictEqual(codeOf(help.exit), 0, "control: a bare --help exits 0");
+			assert.isFalse(telemetry.runs[0]?.failed);
+			assert.isFalse(telemetry.runs[0]?.attributes.has("error.type"));
+			const usage = CliError.ShowHelp.make({
+				commandPath: ["tool"],
+				errors: [CliError.UnrecognizedOption.make({ option: "--nope", suggestions: [] })],
+			});
+			yield* runMain(Effect.fail(usage), { telemetry: telemetry.layer });
+			assert.isTrue(telemetry.runs[1]?.failed);
+			assert.strictEqual(telemetry.runs[1]?.attributes.get("error.type"), "ShowHelp");
+		}),
+	);
+
+	it.effect("an interrupted program sets no error.type", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			const started = yield* Deferred.make<void>();
+			const program = Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never));
+			const { double } = capturing();
+			const fiber = yield* CliRuntime.main(program, { platform: Layer.empty, telemetry: telemetry.layer }).pipe(
+				Effect.provideService(Console.Console, double),
+				Effect.forkChild,
+			);
+			yield* Deferred.await(started);
+			yield* Fiber.interrupt(fiber);
+			assert.lengthOf(telemetry.runs, 1);
+			assert.isFalse(telemetry.runs[0]?.attributes.has("error.type"));
+		}),
+	);
+
+	it.effect("env.trace applies to the run span too", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			yield* runWithEnv(Effect.void, { trace: { level: "Warn" } }, telemetry.layer);
+			assert.isFalse(telemetry.runs[0]?.sampled);
+		}),
+	);
+
+	it.effect("the failure report's span trail names the program's spans and never the run span", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			const program = Effect.fail(Boom.make({ message: "nope" })).pipe(Effect.withSpan("app.step"));
+			const { err } = yield* runWithEnv(program, { spans: "all" }, telemetry.layer);
+			const report = err.join("\n");
+			assert.include(report, "app.step", "control: the trail is printed");
+			assert.notInclude(report, RUN_SPAN);
+		}),
+	);
+});
+
+describe("CliRuntime.main telemetry as an effect", () => {
+	it.effect("runs only when main runs, and its layer reaches the program", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			let loads = 0;
+			const lazy = Effect.sync(() => {
+				loads += 1;
+				return telemetry.layer;
+			});
+			const main = CliRuntime.main(Effect.void.pipe(Effect.withSpan("app.run")), {
+				platform: Layer.empty,
+				telemetry: lazy,
+			});
+			assert.strictEqual(loads, 0, "building main loads nothing");
+			const { double } = capturing();
+			const exit = yield* main.pipe(Effect.exit, Effect.provideService(Console.Console, double));
+			assert.isTrue(Exit.isSuccess(exit));
+			assert.strictEqual(loads, 1);
+			assert.deepStrictEqual(telemetry.spans, [{ name: "app.run", sampled: true, failed: false }]);
+			assert.deepStrictEqual(telemetry.flushes, [1]);
+		}),
+	);
+
+	it.effect("reads Config from the run's provider, and undefined installs nothing", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			const lazy = Effect.gen(function* () {
+				const endpoint = yield* Config.option(Config.String("OTEL_EXPORTER_OTLP_ENDPOINT"));
+				return Option.isNone(endpoint) ? undefined : telemetry.layer;
+			});
+			const off = yield* runMain(Effect.void.pipe(Effect.withSpan("app.off")), { telemetry: lazy });
+			assert.isTrue(Exit.isSuccess(off.exit));
+			assert.deepStrictEqual(telemetry.spans, [], "no endpoint: no tracer");
+			yield* runMain(
+				Effect.void.pipe(Effect.withSpan("app.on")),
+				{ telemetry: lazy },
+				{
+					OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector.test",
+				},
+			);
+			assert.deepStrictEqual(telemetry.spans, [{ name: "app.on", sampled: true, failed: false }]);
+		}),
+	);
+
+	it.effect("a failing effect is reported as a build failure is, and the program never runs", () =>
+		Effect.gen(function* () {
+			let ran = false;
+			const program = Effect.sync(() => {
+				ran = true;
+			});
+			const { err, exit } = yield* runMain(program, {
+				telemetry: Effect.fail(new Error("cannot load the exporter")),
+				exitCode: 3,
+			});
+			assert.strictEqual(codeOf(exit), 3);
+			assert.strictEqual(err[0], "[FAIL] Error: cannot load the exporter");
+			assert.isFalse(ran);
 		}),
 	);
 });

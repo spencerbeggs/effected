@@ -537,6 +537,15 @@ describe("attribute violations", () => {
 		assert.include(check(noReason, "cli-kit").join("\n"), "needs a reason");
 	});
 
+	it("needs no registry for a package whose only attribute sites are SEMCONV literals", () => {
+		assert.deepStrictEqual(check(`Effect.annotateCurrentSpan("error.type", tag)`, "cli-kit"), []);
+		// Control: a key outside the allowlist in the same package still asks for a registry.
+		assert.include(
+			check(`Effect.annotateCurrentSpan("route", r)`, "cli-kit").join("\n"),
+			"no src/internal/telemetry.ts",
+		);
+	});
+
 	it("needs no registry for a package with no attribute sites", () => {
 		assert.deepStrictEqual(check(`Effect.fn("effected.git.X.y")(function* () {})`, "git"), []);
 	});

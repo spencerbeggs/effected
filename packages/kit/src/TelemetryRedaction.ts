@@ -209,10 +209,6 @@ export class TelemetryRedaction {
 	static readonly nameOnly: TelemetryRedactor = nameOnly;
 
 	/**
-	 * A tracer that hands every span's end to `inner` with its failure rewritten by `redact`. For an application that
-	 * holds a tracer rather than a layer; {@link TelemetryRedaction.layer} is built on it.
-	 */
-	/**
 	 * The redactor of the {@link TelemetryRedaction.layer} in force, and `Option.none()` outside one: for a carrier
 	 * that renders a failure into a log line's message, so it can render the redacted cause for the exporting
 	 * loggers.
@@ -240,6 +236,10 @@ export class TelemetryRedaction {
 		<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
 			Effect.provideService(self, ExportedMessage, message);
 
+	/**
+	 * A tracer that hands every span's end to `inner` with its failure rewritten by `redact`. For an application that
+	 * holds a tracer rather than a layer; {@link TelemetryRedaction.layer} is built on it.
+	 */
 	static readonly tracer = (inner: Tracer.Tracer, redact: TelemetryRedactor = nameOnly): Tracer.Tracer =>
 		redactTracer(inner, redact);
 

@@ -1720,7 +1720,9 @@ export function violations(
 	}
 	const unregistered = new Set<string>();
 	for (const site of attributes) {
-		if (!registries.has(site.pkg) && site.exempt === undefined) {
+		// A semantic-convention key names no kit key, so a package whose only keys are those needs no registry.
+		const semconv = site.key.kind === "literal" && SEMCONV.has(site.key.value);
+		if (!registries.has(site.pkg) && site.exempt === undefined && !semconv) {
 			if (!unregistered.has(site.pkg)) {
 				unregistered.add(site.pkg);
 				out.push(

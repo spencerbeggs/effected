@@ -68,7 +68,12 @@ every renderer, `Doc.print` and a live view's `final` follow).
 `telemetry` is the application's tracer/exporter layer, built over the platform (sharing its one build) in a scope
 of its own, outside `reportFailures` and inside the logger, so a failing program's spans end and its report is
 written before the exporter flushes; a build failure is reported like a program failure, and a failing release
-never changes the exit. `env.trace` (`level`, `envVar`) is provided to the program as core's `Tracer.MinimumTraceLevel`
+never changes the exit. `telemetry` also takes an effect answering the layer or `undefined` (none), run only where the
+layer builds (`Layer.unwrap`), so a dynamic `import()` in it loads the exporter only for a run that asked (#1613).
+The program runs under `effected.cli_kit.CliRuntime.main` (inside `env.trace`'s level, inside the platform), opened
+with `Effect.useSpan` and provided as `Tracer.ParentSpan` alone, with no stack frame, so the failure report's span
+trail never names it. A failure ends it with `error.type` (the `_tag`, else the class name, else `_OTHER`); a bare
+`--help` ends it as a success and fails after it, and `ExitRequested` is raised outside it. `env.trace` (`level`, `envVar`) is provided to the program as core's `Tracer.MinimumTraceLevel`
 only when it resolves a level (it then beats an ambient one); unset leaves the ambient level, and it is read and
 warned about as `spansEnvVar` is.
 `renderUsageError: { command, render }` prints a document (a JSON envelope) on stdout
