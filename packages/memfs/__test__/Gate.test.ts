@@ -4,7 +4,7 @@
 // latches instead of a count of yields.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, Layer, PlatformError } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, Layer, PlatformError, Semaphore } from "effect";
 import type { MemoryFileSystemFaults } from "../src/index.js";
 import { MemoryFileSystem } from "../src/index.js";
 
@@ -182,6 +182,99 @@ describe("MemoryFileSystem.gate", () => {
 			assert.isTrue(Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof RangeError);
 		}),
 	);
+
+	describe("peak and arrivedWhileHolding", () => {
+		// Two realPath lookups behind an optional one-permit lock. Each is forked with
+		// startImmediately, so it runs until it reaches the gate or blocks on the lock
+		// before the fork returns: the second has had its chance before the release.
+		const twoLookups = (serialized: boolean) =>
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const lock = yield* Semaphore.make(1);
+				const lookup = (path: string) => (serialized ? lock.withPermits(1)(fs.realPath(path)) : fs.realPath(path));
+				const first = yield* Effect.forkChild(lookup("/repo/a.txt"), { startImmediately: true });
+				const second = yield* Effect.forkChild(lookup("/repo/b.txt"), { startImmediately: true });
+				return { first, second };
+			});
+
+		it.effect("serialized calls: nothing arrives while the first is held, and the peak is 1", () => {
+			const gate = MemoryFileSystem.gate({ times: 1 });
+			return Effect.gen(function* () {
+				const { first, second } = yield* twoLookups(true);
+				assert.isTrue(yield* Deferred.isDone(gate.arrived));
+				yield* Deferred.succeed(gate.release, undefined);
+				assert.strictEqual(yield* Fiber.join(first), "/repo/a.txt");
+				assert.strictEqual(yield* Fiber.join(second), "/repo/b.txt");
+				assert.deepStrictEqual(gate.arrivedWhileHolding, []);
+				assert.strictEqual(gate.peak, 1);
+			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { realPath: gate } })));
+		});
+
+		it.effect("overlapping calls: the second is recorded as arriving while the first is held", () => {
+			const gate = MemoryFileSystem.gate({ times: 1 });
+			return Effect.gen(function* () {
+				const { first, second } = yield* twoLookups(false);
+				// Past `times`, the second ran through at once, and was recorded as it arrived.
+				assert.strictEqual(yield* Fiber.join(second), "/repo/b.txt");
+				assert.deepStrictEqual(
+					gate.arrivedWhileHolding.map((call) => [call.method, call.paths]),
+					[["realPath", ["/repo/b.txt"]]],
+				);
+				yield* Deferred.succeed(gate.release, undefined);
+				yield* Fiber.join(first);
+				assert.strictEqual(gate.peak, 2);
+			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { realPath: gate } })));
+		});
+
+		it.effect("a call the gate also holds is recorded, and every held call counts toward the peak", () => {
+			const gate = MemoryFileSystem.gate();
+			return Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const fibers = [];
+				for (const path of ["/repo/a.txt", "/repo/b.txt", "/repo/a.txt"]) {
+					fibers.push(yield* Effect.forkChild(fs.stat(path), { startImmediately: true }));
+				}
+				for (const fiber of fibers) assert.isUndefined(fiber.pollUnsafe());
+				yield* Deferred.succeed(gate.release, undefined);
+				yield* Fiber.joinAll(fibers);
+				assert.deepStrictEqual(
+					gate.arrivedWhileHolding.map((call) => call.paths),
+					[["/repo/b.txt"], ["/repo/a.txt"]],
+				);
+				assert.strictEqual(gate.peak, 3);
+			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { stat: gate } })));
+		});
+
+		it.effect("times: 0 holds nothing and still counts: sequential calls peak at 1", () => {
+			const gate = MemoryFileSystem.gate({ times: 0 });
+			return Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				yield* fs.readFileString("/repo/a.txt");
+				yield* fs.readFileString("/repo/b.txt");
+				assert.strictEqual(gate.peak, 1);
+				assert.deepStrictEqual(gate.arrivedWhileHolding, []);
+				assert.isFalse(yield* Deferred.isDone(gate.arrived));
+			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { readFile: gate } })));
+		});
+
+		it.effect("an interrupted held call stops counting, so a later call is not recorded", () => {
+			const gate = MemoryFileSystem.gate({ times: 1 });
+			return Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const held = yield* Effect.forkChild(fs.readFile("/repo/a.txt"), { startImmediately: true });
+				yield* Fiber.interrupt(held);
+				yield* fs.readFile("/repo/b.txt");
+				assert.deepStrictEqual(gate.arrivedWhileHolding, []);
+				assert.strictEqual(gate.peak, 1);
+			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { readFile: gate } })));
+		});
+
+		it("a fresh gate reports nothing", () => {
+			const gate = MemoryFileSystem.gate();
+			assert.strictEqual(gate.peak, 0);
+			assert.deepStrictEqual(gate.arrivedWhileHolding, []);
+		});
+	});
 
 	it("an invalid times is a RangeError", () => {
 		assert.throws(() => MemoryFileSystem.gate({ times: -1 }), RangeError);

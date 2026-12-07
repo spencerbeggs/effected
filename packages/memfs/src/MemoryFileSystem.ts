@@ -4,11 +4,11 @@
 // node-shaped ports (ports.ts), fault injection (faults.ts) and errno
 // (errno.ts) — all extensions beyond the vendored port.
 
-import type { PlatformError } from "effect";
-import { Context, Deferred, Effect, FileSystem, Layer, Path } from "effect";
+import type { Deferred, PlatformError } from "effect";
+import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { dyingFileSystem } from "./internal/dying.js";
 import { ErrnoException, errnoError, nodeErrno } from "./internal/errno.js";
-import { wrapFaulty, wrapFile } from "./internal/faults.js";
+import { makeGate, wrapFaulty, wrapFile } from "./internal/faults.js";
 import {
 	makePromisesFileSystem,
 	makeSyncFileSystem,
@@ -1002,6 +1002,15 @@ export interface MemoryFileSystemTransientFault {
  * every build that uses it and they stay completed. `times` is counted per
  * build, as {@link MemoryFileSystem.failTimes} is.
  *
+ * The gate also observes every call to the member it is registered on,
+ * whether it holds that call or not (a call outside `path` or `when`, past
+ * `times`, or after `release` included): `peak` and `arrivedWhileHolding`
+ * answer the two concurrency questions an interleaving test asks, with no
+ * loop of `Effect.yieldNow` turns and no hand-written slow double. Like the
+ * Deferreds they belong to the gate value, so they add up over every member
+ * and build the gate is registered on, and nothing resets them: build a
+ * fresh gate per test.
+ *
  * @public
  */
 export interface MemoryFileSystemGate {
@@ -1016,6 +1025,22 @@ export interface MemoryFileSystemGate {
 	readonly when: ((paths: ReadonlyArray<string>, args: ReadonlyArray<unknown>) => boolean) | undefined;
 	/** How many matching calls are held per build; every matching call before `release` when absent. */
 	readonly times: number | undefined;
+	/**
+	 * The most calls to the gated member that were in flight at once: each
+	 * counts from the moment it reaches the gate until the member it runs
+	 * finishes, its time parked included. Read it after the calls settle to
+	 * assert a concurrency limit, `1` for calls that must run one at a time.
+	 */
+	readonly peak: number;
+	/**
+	 * A copy of every call to the gated member that arrived while the gate held
+	 * another one, oldest first: the call held first is never here, and a
+	 * later call is, whether the gate then held it too or let it through. Read
+	 * it after `release` to prove that a second call did not start while the
+	 * first was parked: an empty list, which proves it only when the second
+	 * call ran before the release (see {@link MemoryFileSystem.gate}).
+	 */
+	readonly arrivedWhileHolding: ReadonlyArray<MemoryFileSystemCall>;
 }
 
 /**
@@ -1737,13 +1762,24 @@ export class MemoryFileSystem {
 	 * `watch` it is rejected at the type level and with a `RangeError` at
 	 * construction; gate `open`, which `stream` and `sink` run through.
 	 *
+	 * `peak` and `arrivedWhileHolding` report what the gate saw: the most calls
+	 * to its member in flight at once, and each call that arrived while it held
+	 * another. `times: 0` holds nothing, so such a gate only observes. A call
+	 * that has not run yet when the test completes `release` is in neither, so
+	 * an empty `arrivedWhileHolding` proves "did not start while held" only once
+	 * the second call has had its chance: fork it with
+	 * `Effect.forkChild(effect, { startImmediately: true })`, which returns only
+	 * after the fiber reaches the gate or blocks, as the second example does. A
+	 * plain fork may not have started by the release, and the empty record then
+	 * passes with the code under test broken.
+	 *
 	 * Throws a `RangeError` when `times` is negative or not an integer.
 	 *
 	 * @example
 	 * ```ts
 	 * import { assert, it } from "@effect/vitest";
 	 * import { MemoryFileSystem } from "@effected/memfs";
-	 * import { Deferred, Effect, Fiber, FileSystem } from "effect";
+	 * import { Deferred, Effect, Fiber, FileSystem, Semaphore } from "effect";
 	 *
 	 * it.effect("a read parked at the gate has not finished", () => {
 	 *   const gate = MemoryFileSystem.gate({ path: "/a.txt" });
@@ -1756,24 +1792,28 @@ export class MemoryFileSystem {
 	 *     assert.strictEqual(yield* Fiber.join(read), "a");
 	 *   }).pipe(Effect.provide(MemoryFileSystem.layerWith({ "/a.txt": "a" }, { faults: { readFile: gate } })));
 	 * });
+	 *
+	 * it.effect("two lookups never overlap", () => {
+	 *   const gate = MemoryFileSystem.gate({ times: 1 });
+	 *   return Effect.gen(function* () {
+	 *     const fs = yield* FileSystem.FileSystem;
+	 *     const lock = yield* Semaphore.make(1);
+	 *     const lookup = lock.withPermits(1)(fs.realPath("/a.txt"));
+	 *     // Each fork runs until it parks at the gate or blocks on the lock.
+	 *     const first = yield* Effect.forkChild(lookup, { startImmediately: true });
+	 *     const second = yield* Effect.forkChild(lookup, { startImmediately: true });
+	 *     yield* Deferred.succeed(gate.release, undefined);
+	 *     yield* Fiber.joinAll([first, second]);
+	 *     // The second lookup reached realPath only after the first finished.
+	 *     assert.deepStrictEqual(gate.arrivedWhileHolding, []);
+	 *     assert.strictEqual(gate.peak, 1);
+	 *   }).pipe(Effect.provide(MemoryFileSystem.layerWith({ "/a.txt": "a" }, { faults: { realPath: gate } })));
+	 * });
 	 * ```
 	 *
 	 * @param options - Which calls to hold; see {@link MemoryFileSystemGateOptions}.
 	 */
-	static readonly gate = (options?: MemoryFileSystemGateOptions): MemoryFileSystemGate => {
-		const times = options?.times;
-		if (times !== undefined && (!Number.isInteger(times) || times < 0)) {
-			throw new RangeError(`gate: times must be a non-negative integer, got ${String(times)}`);
-		}
-		return {
-			_tag: "MemoryFileSystemGate",
-			arrived: Deferred.makeUnsafe<void>(),
-			release: Deferred.makeUnsafe<void>(),
-			path: options?.path,
-			when: options?.when,
-			times,
-		};
-	};
+	static readonly gate = (options?: MemoryFileSystemGateOptions): MemoryFileSystemGate => makeGate(options);
 
 	/**
 	 * A fault handler that fails its member as a DEFECT (`Effect.die`) rather
