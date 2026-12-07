@@ -300,6 +300,151 @@ describe("SourceBoundary.scan over a virtual tree", () => {
 		);
 	});
 
+	// A workspace whose telemetry module only packages/cli may import.
+	const MEMBERS = {
+		"/ws/packages/cli/src/main.ts": 'import { start } from "@acme/telemetry";\n',
+		"/ws/packages/engine/src/run.ts": 'import { start } from "@acme/telemetry";\nexport const r = start;\n',
+		"/ws/packages/engine/src/inner/ok.ts": "export const ok = 1;\n",
+		"/ws/packages/mcp/src/server.ts": 'const t = await import("@acme/telemetry");\n',
+		"/ws/packages/empty/src/README.md": "no sources here\n",
+	};
+	const MEMBER_ROOTS = ["packages/cli/src", "packages/engine/src", "packages/mcp/src"];
+	const TELEMETRY = [{ forbidImports: ["@acme/telemetry"] }] as const;
+	layer(
+		Layer.mergeAll(MemoryFileSystem.layerWith(MEMBERS), Path.layer),
+		LIVE_CLOCK,
+	)((it) => {
+		it.effect("scans several roots in one pass, reporting files from root and counting each root's files", () =>
+			Effect.gen(function* () {
+				const scan = yield* SourceBoundary.scan({
+					root: "/ws",
+					roots: MEMBER_ROOTS,
+					rules: TELEMETRY,
+					allow: ["packages/cli/src/**"],
+				});
+				assert.deepStrictEqual(scan.files, [
+					"packages/cli/src/main.ts",
+					"packages/engine/src/inner/ok.ts",
+					"packages/engine/src/run.ts",
+					"packages/mcp/src/server.ts",
+				]);
+				assert.deepStrictEqual(
+					scan.roots.map((root) => `${root.root}=${root.fileCount}`),
+					["packages/cli/src=1", "packages/engine/src=2", "packages/mcp/src=1"],
+				);
+				assert.deepStrictEqual(scan.emptyRoots, []);
+				assert.deepStrictEqual(scan.allowed, ["packages/cli/src/main.ts"]);
+				assert.deepStrictEqual(scan.violations, [
+					"packages/engine/src/run.ts:1:23 forbidImports @acme/telemetry",
+					"packages/mcp/src/server.ts:1:24 forbidImports @acme/telemetry",
+				]);
+			}).pipe(Effect.timeout("3 seconds")),
+		);
+
+		it.effect("a root holding no source file is counted 0 and named in emptyRoots", () =>
+			Effect.gen(function* () {
+				const scan = yield* SourceBoundary.scan({
+					root: "/ws",
+					roots: ["packages/engine/src", "packages/empty/src"],
+					rules: TELEMETRY,
+				});
+				assert.deepStrictEqual(
+					scan.roots.map((root) => root.fileCount),
+					[2, 0],
+				);
+				assert.deepStrictEqual(scan.emptyRoots, ["packages/empty/src"]);
+			}).pipe(Effect.timeout("3 seconds")),
+		);
+
+		it.effect("a typo'd root fails the scan rather than counting nothing", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					SourceBoundary.scan({ root: "/ws", roots: ["packages/engin/src"], rules: TELEMETRY }),
+				);
+				assert.strictEqual(error._tag, "PlatformError");
+			}),
+		);
+
+		it.effect("overlapping roots check a file once, while each root counts it", () =>
+			Effect.gen(function* () {
+				const scan = yield* SourceBoundary.scan({
+					root: "/ws",
+					roots: ["packages/engine/src", "packages/engine/src/inner", "/ws/packages/engine/src/"],
+					rules: TELEMETRY,
+				});
+				assert.deepStrictEqual(scan.files, ["packages/engine/src/inner/ok.ts", "packages/engine/src/run.ts"]);
+				assert.deepStrictEqual(
+					scan.roots.map((root) => root.fileCount),
+					[2, 1, 2],
+				);
+				assert.deepStrictEqual(scan.violations, ["packages/engine/src/run.ts:1:23 forbidImports @acme/telemetry"]);
+			}).pipe(Effect.timeout("3 seconds")),
+		);
+
+		it.effect("without roots, the one root is reported with its count", () =>
+			Effect.gen(function* () {
+				const scan = yield* SourceBoundary.scan({ root: "/ws/packages/engine/src", rules: TELEMETRY });
+				assert.deepStrictEqual(
+					scan.roots.map((root) => `${root.root}=${root.fileCount}`),
+					["/ws/packages/engine/src=2"],
+				);
+				assert.deepStrictEqual(scan.files, ["inner/ok.ts", "run.ts"]);
+			}).pipe(Effect.timeout("3 seconds")),
+		);
+
+		it.effect("forbidImports with forms: a member may load the module only by a dynamic import", () =>
+			Effect.gen(function* () {
+				const scan = yield* SourceBoundary.scan({
+					root: "/ws",
+					roots: MEMBER_ROOTS,
+					rules: [{ forbidImports: ["@acme/telemetry"], forms: ["static"] }],
+				});
+				assert.deepStrictEqual(scan.violations, [
+					"packages/cli/src/main.ts:1:23 forbidImports @acme/telemetry",
+					"packages/engine/src/run.ts:1:23 forbidImports @acme/telemetry",
+				]);
+			}).pipe(Effect.timeout("3 seconds")),
+		);
+	});
+
+	layer(
+		MemoryFileSystem.layerDying.pipe(Layer.merge(Path.layer)),
+		LIVE_CLOCK,
+	)((it) => {
+		it.effect("a forbidTokens entry that can never match fails typed before any file is touched", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					SourceBoundary.scan({ root: "/ws", rules: [{ forbidTokens: ['"effect/reactivity"'] }] }),
+				);
+				assert.strictEqual(error._tag, "BoundaryRuleError");
+				if (error._tag === "BoundaryRuleError") {
+					assert.strictEqual(error.entry, '"effect/reactivity"');
+					assert.strictEqual(error.reason, "quoted");
+				} else {
+					assert.fail(`expected BoundaryRuleError, got ${error._tag}`);
+				}
+			}),
+		);
+	});
+
+	layer(
+		Layer.mergeAll(MemoryFileSystem.layerWith(MEMBERS), BackslashPath),
+		LIVE_CLOCK,
+	)((it) => {
+		it.effect("several roots report POSIX paths from root under a backslash Path", () =>
+			Effect.gen(function* () {
+				const scan = yield* SourceBoundary.scan({
+					root: "/ws",
+					roots: ["packages/engine/src"],
+					rules: TELEMETRY,
+					allow: ["packages/engine/src/inner/**"],
+				});
+				assert.deepStrictEqual(scan.files, ["packages/engine/src/inner/ok.ts", "packages/engine/src/run.ts"]);
+				assert.deepStrictEqual(scan.allowed, ["packages/engine/src/inner/ok.ts"]);
+			}).pipe(Effect.timeout("3 seconds")),
+		);
+	});
+
 	layer(
 		Layer.mergeAll(MemoryFileSystem.layerWith(SEED), BackslashPath),
 		LIVE_CLOCK,

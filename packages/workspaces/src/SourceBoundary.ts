@@ -1,8 +1,15 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the shipped fixtures are source text, and a template substitution inside one is the point
 import { GlobSet } from "@effected/glob";
-import { Effect, FileSystem, Schema } from "effect";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import type { LexedSource } from "./internal/sourceText.js";
-import { isIdentifierChar, lex, locate, references, specifierLiterals } from "./internal/sourceText.js";
+import {
+	isIdentifierChar,
+	lex,
+	locate,
+	references,
+	specifierImports,
+	specifierLiterals,
+} from "./internal/sourceText.js";
 import { DEFAULT_EXTENSIONS, walkSources } from "./internal/sourceWalk.js";
 
 /**
@@ -22,10 +29,28 @@ import { DEFAULT_EXTENSIONS, walkSources } from "./internal/sourceWalk.js";
  * reference (`const c = console`, `f(console)`, `console[m]`) is still
  * flagged, since it can reach the stdout methods. Neither console rule flags
  * core's `Console` service. `{ forbidImports }` forbids an import whose specifier
- * equals an entry, is a subpath of one, or starts with an entry's text before a
- * trailing `*` (so `"node:*"` and `"@effect/platform*"` are prefixes).
+ * matches an entry: it equals the entry, is a subpath of it, or starts with the
+ * entry's text before a trailing `*` (so `"node:*"` and `"@effect/platform*"`
+ * are prefixes). `{ allowImports }` is its inverse: it reports every import
+ * whose specifier matches no entry, matched the same way, so
+ * `{ allowImports: ["effect", "./*"] }` lets a folder import only `effect`, its
+ * subpaths and the files beside it (add `"../*"` to reach a parent, which also
+ * reaches out of the folder). Either rule takes `forms`, the
+ * {@link ImportForm}s it applies to, and ignores imports of any other form;
+ * omitted, it applies to every form. So
+ * `{ forbidImports: ["./telemetry.js"], forms: ["static"] }` lets
+ * `./telemetry.js` load only through a dynamic `import()`, and
+ * `forms: ["dynamic"]` forbids the inverse.
+ *
  * `{ forbidTokens }` forbids each entry's exact text wherever it appears in
- * code (see {@link SourceBoundary.check} for how a token is matched).
+ * code (see {@link SourceBoundary.check} for how a token is matched). An entry
+ * does match an object-literal key and a type member: `{ process: 1 }` holds
+ * the token `process`, though the `"process"` rule reads neither as a read.
+ * An entry never matches inside a string literal, a comment, template text or
+ * a regex body, so an entry that holds a quote, a backtick or a comment opener
+ * (`//`, `/*`), or is empty, can never match and is refused with a
+ * {@link BoundaryRuleError}. An import specifier is a string literal:
+ * `{ forbidImports }` is the rule that sees it.
  * `{ forbidImportedNames: { from, names } }` forbids importing any of `names`
  * from the module `from` while leaving its other exports free: a named import
  * (aliased or not, `type`-only included, and a string-literal name such as
@@ -71,10 +96,58 @@ export type BoundaryRule =
 	| "stdout-write"
 	| "console"
 	| "console-stdout"
-	| { readonly forbidImports: ReadonlyArray<string> }
+	| { readonly forbidImports: ReadonlyArray<string>; readonly forms?: ReadonlyArray<ImportForm> | undefined }
+	| { readonly allowImports: ReadonlyArray<string>; readonly forms?: ReadonlyArray<ImportForm> | undefined }
 	| { readonly forbidTokens: ReadonlyArray<string> }
 	| { readonly forbidImportedNames: ForbiddenImportedNames }
 	| { readonly promiseInExclusive: PromiseInExclusiveOptions };
+
+/**
+ * How a module is imported, as the `forms` of an `{ forbidImports }` or
+ * `{ allowImports }` rule names it.
+ *
+ * @remarks
+ * `"static"` is a declaration: `import ... from "x"`, `import "x"`,
+ * `export ... from "x"` (`type`-only forms included) and TypeScript's
+ * `import m = require("x")`. `"dynamic"` is an `import("x")` call with a
+ * literal argument, which includes a type-position `typeof import("x")`.
+ * `"require"` is any other `require("x")` call.
+ *
+ * @public
+ */
+export type ImportForm = "static" | "dynamic" | "require";
+
+/**
+ * A {@link BoundaryRule} entry that can never match, refused before anything
+ * is checked, so a rule that checks nothing never reads as green.
+ *
+ * @public
+ */
+export class BoundaryRuleError extends Schema.TaggedError<BoundaryRuleError>()("BoundaryRuleError", {
+	/** The rule kind the entry belongs to. */
+	rule: Schema.Literals(["forbidTokens"]),
+	/** The refused entry, verbatim. */
+	entry: Schema.String,
+	/**
+	 * `quoted`: it holds a quote or a backtick, and a token never matches inside
+	 * a string or template literal. `comment`: it holds `//` or `/*`, and a token
+	 * never matches inside a comment. `empty`: it is the empty string.
+	 */
+	reason: Schema.Literals(["quoted", "comment", "empty"]),
+}) {
+	/** Names the entry, why it can never match, and the rule to use instead. */
+	override get message(): string {
+		const entry = JSON.stringify(this.entry);
+		switch (this.reason) {
+			case "quoted":
+				return `${this.rule} entry ${entry} holds a quote, and a token never matches inside a string literal, so it can never match. An import specifier is a string literal: forbid the module with { forbidImports } instead`;
+			case "comment":
+				return `${this.rule} entry ${entry} holds a comment opener, and a token never matches inside a comment, so it can never match`;
+			default:
+				return `${this.rule} entry ${entry} is empty and can never match`;
+		}
+	}
+}
 
 /**
  * The names a `{ forbidImportedNames }` rule forbids, and the module they must
@@ -151,6 +224,7 @@ export class Offence extends Schema.Class<Offence>("Offence")({
 		"console",
 		"console-stdout",
 		"forbidImports",
+		"allowImports",
 		"forbidTokens",
 		"forbidImportedNames",
 		"promiseInExclusive",
@@ -170,7 +244,8 @@ export class Offence extends Schema.Class<Offence>("Offence")({
 
 /**
  * The rule an {@link Offence} names: every string {@link BoundaryRule}, plus
- * `"forbidImports"` for any `{ forbidImports }` rule, `"forbidTokens"` for
+ * `"forbidImports"` for any `{ forbidImports }` rule, `"allowImports"` for
+ * any `{ allowImports }` rule, `"forbidTokens"` for
  * any `{ forbidTokens }` rule and `"forbidImportedNames"` for any
  * `{ forbidImportedNames }` rule and `"promiseInExclusive"` for any
  * `{ promiseInExclusive }` rule. These are the keys of
@@ -181,13 +256,31 @@ export class Offence extends Schema.Class<Offence>("Offence")({
 export type OffenceRule = Offence["rule"];
 
 /**
+ * One directory a scan walked, and how many source files it held.
+ *
+ * @public
+ */
+export class ScannedRoot extends Schema.Class<ScannedRoot>("ScannedRoot")({
+	/** The directory as {@link ScanOptions.roots} named it, or {@link ScanOptions.root} when `roots` is omitted. */
+	root: Schema.String,
+	/** The source files found under it, `allow`ed files included. `0` means the root checked nothing. */
+	fileCount: Schema.Number,
+}) {}
+
+/**
  * What a scan read and found.
  *
  * @public
  */
 export class SourceScan extends Schema.Class<SourceScan>("SourceScan")({
-	/** Every source file visited, relative to the root with `/` separators, sorted. Assert it is non-empty. */
+	/**
+	 * Every source file visited, relative to {@link ScanOptions.root} with `/`
+	 * separators, sorted, each once however many roots reached it. Assert it is
+	 * non-empty, or with several roots assert `emptyRoots` is `[]`.
+	 */
 	files: Schema.Array(Schema.String),
+	/** Every directory walked, in the order given, with its file count. */
+	roots: Schema.Array(ScannedRoot),
 	/** The visited files an `allow` glob exempted from every rule. */
 	allowed: Schema.Array(Schema.String),
 	/** Every offence, sorted by file, then line, then column. */
@@ -203,6 +296,11 @@ export class SourceScan extends Schema.Class<SourceScan>("SourceScan")({
 	get violations(): ReadonlyArray<string> {
 		return this.offences.map((offence) => offence.label);
 	}
+
+	/** The roots that held no source file: `[]` means every root checked something. */
+	get emptyRoots(): ReadonlyArray<string> {
+		return this.roots.filter((root) => root.fileCount === 0).map((root) => root.root);
+	}
 }
 
 /**
@@ -211,8 +309,20 @@ export class SourceScan extends Schema.Class<SourceScan>("SourceScan")({
  * @public
  */
 export interface ScanOptions extends ReferenceOptions {
-	/** The directory to scan. */
+	/**
+	 * The directory to scan, and the base every reported file and every `allow`
+	 * and `allowRules` glob is relative to.
+	 */
 	readonly root: string;
+	/**
+	 * Directories to scan instead of the whole of `root`, each relative to
+	 * `root` (or absolute), such as every workspace member's `src`. Files keep
+	 * their path from `root` (`packages/a/src/index.ts`), so one glob can name a
+	 * file under any of them, and `SourceScan.roots` counts each root's files.
+	 * A missing root fails the scan; an empty one is reported in
+	 * `SourceScan.emptyRoots`. A file two roots reach is checked once.
+	 */
+	readonly roots?: ReadonlyArray<string> | undefined;
 	/** The rules every non-allowed file must keep. */
 	readonly rules: ReadonlyArray<BoundaryRule>;
 	/** Globs, relative to `root` with `/` separators, naming files exempt from every rule. */
@@ -481,10 +591,30 @@ const tokenOccurrences = (code: string, token: string): ReadonlyArray<number> =>
 	return found;
 };
 
-const forbids = (entry: string, specifier: string): boolean =>
+/** Whether `specifier` matches an `{ forbidImports }` or `{ allowImports }` entry. */
+const matchesEntry = (entry: string, specifier: string): boolean =>
 	entry.endsWith("*")
 		? specifier.startsWith(entry.slice(0, -1))
 		: specifier === entry || specifier.startsWith(`${entry}/`);
+
+/** The first `{ forbidTokens }` entry in `rules` that can never match, as the error that refuses it. */
+const unmatchableEntry = (rules: ReadonlyArray<BoundaryRule>): BoundaryRuleError | undefined => {
+	for (const rule of rules) {
+		if (typeof rule === "string" || !("forbidTokens" in rule)) continue;
+		for (const entry of rule.forbidTokens) {
+			const reason =
+				entry.length === 0
+					? "empty"
+					: /["'`]/u.test(entry)
+						? "quoted"
+						: entry.includes("//") || entry.includes("/*")
+							? "comment"
+							: undefined;
+			if (reason !== undefined) return BoundaryRuleError.make({ rule: "forbidTokens", entry, reason });
+		}
+	}
+	return undefined;
+};
 
 const isNodeModule = (specifier: string, module: string): boolean =>
 	[module, `node:${module}`].some((name) => specifier === name || specifier.startsWith(`${name}/`));
@@ -857,6 +987,72 @@ const FIXTURES: ReadonlyArray<BoundaryFixture> = [
 		rule: { forbidTokens: ["process.env.__PACKAGE_VERSION__"] },
 		flagged: false,
 	},
+	{
+		name: "forbidTokens: an object-literal key",
+		source: "const o = { process: 1 };",
+		rule: { forbidTokens: ["process"] },
+		flagged: true,
+	},
+	{
+		name: "allowImports: a module outside the list",
+		source: 'import { Effect } from "effect";\nimport { chunk } from "lodash";',
+		rule: { allowImports: ["effect", "./*"] },
+		flagged: true,
+	},
+	{
+		name: "allowImports: a listed module, its subpath and a sibling file",
+		source: 'import { Effect } from "effect";\nimport * as Schema from "effect/Schema";\nimport { a } from "./a.js";',
+		rule: { allowImports: ["effect", "./*"] },
+		flagged: false,
+	},
+	{
+		name: "allowImports: a parent file outside a sibling-only list",
+		source: 'import { a } from "../a.js";',
+		rule: { allowImports: ["./*"] },
+		flagged: true,
+	},
+	{
+		name: "forbidImports: the static form of a static-only rule",
+		source: 'import { start } from "./telemetry.js";',
+		rule: { forbidImports: ["./telemetry.js"], forms: ["static"] },
+		flagged: true,
+	},
+	{
+		name: "forbidImports: a dynamic import under a static-only rule",
+		source: 'const { start } = await import("./telemetry.js");',
+		rule: { forbidImports: ["./telemetry.js"], forms: ["static"] },
+		flagged: false,
+	},
+	{
+		name: "forbidImports: the dynamic form of a dynamic-only rule",
+		source: 'const { start } = await import("./telemetry.js");',
+		rule: { forbidImports: ["./telemetry.js"], forms: ["dynamic"] },
+		flagged: true,
+	},
+	{
+		name: "forbidImports: a static re-export under a dynamic-only rule",
+		source: 'export { start } from "./telemetry.js";',
+		rule: { forbidImports: ["./telemetry.js"], forms: ["dynamic"] },
+		flagged: false,
+	},
+	{
+		name: "forbidImports: an import-equals declaration is static",
+		source: 'import telemetry = require("./telemetry.js");',
+		rule: { forbidImports: ["./telemetry.js"], forms: ["static"] },
+		flagged: true,
+	},
+	{
+		name: "forbidImports: an import-equals declaration is not a require call",
+		source: 'import telemetry = require("./telemetry.js");',
+		rule: { forbidImports: ["./telemetry.js"], forms: ["require"] },
+		flagged: false,
+	},
+	{
+		name: "forbidImports: a require call under a require-only rule",
+		source: 'const telemetry = require("./telemetry.js");',
+		rule: { forbidImports: ["./telemetry.js"], forms: ["require"] },
+		flagged: true,
+	},
 ];
 
 /**
@@ -976,7 +1172,12 @@ export class SourceBoundary {
 	 * token `process.env.X`. A token listed twice is reported once. A token with
 	 * no identifier character at either end (`"=>"`, `"?."`) has no edge guard,
 	 * so it matches inside longer punctuation, and consecutive matches of it can
-	 * overlap.
+	 * overlap. An object-literal key and a type member are code, so a token
+	 * matches them.
+	 *
+	 * Throws a {@link BoundaryRuleError} when a `{ forbidTokens }` entry can
+	 * never match (it holds a quote, a backtick or a comment opener, or is
+	 * empty), before checking anything.
 	 */
 	static readonly check = (
 		file: string,
@@ -984,9 +1185,11 @@ export class SourceBoundary {
 		rules: ReadonlyArray<BoundaryRule>,
 		options?: ReferenceOptions,
 	): ReadonlyArray<Offence> => {
+		const unmatchable = unmatchableEntry(rules);
+		if (unmatchable !== undefined) throw unmatchable;
 		const lexed = lex(text);
 		const at = locate(text);
-		const specifiers = specifierLiterals(lexed);
+		const specifiers = specifierImports(lexed);
 		const found: Array<{ readonly offset: number; readonly rule: Offence["rule"]; readonly detail: string }> = [];
 		for (const rule of rules) {
 			if (rule === "process") {
@@ -994,7 +1197,7 @@ export class SourceBoundary {
 					found.push({ offset, rule, detail: "process" });
 				}
 			} else if (rule === "node:process") {
-				for (const literal of specifiers) {
+				for (const { literal } of specifiers) {
 					if (isNodeModule(literal.value, "process"))
 						found.push({ offset: literal.start, rule, detail: literal.value });
 				}
@@ -1023,9 +1226,17 @@ export class SourceBoundary {
 						found.push({ offset, rule: "forbidTokens", detail: token });
 				}
 			} else {
-				for (const literal of specifiers) {
-					if (rule.forbidImports.some((entry) => forbids(entry, literal.value))) {
-						found.push({ offset: literal.start, rule: "forbidImports", detail: literal.value });
+				const forms = rule.forms === undefined ? undefined : new Set(rule.forms);
+				const allow = "allowImports" in rule;
+				const entries = allow ? rule.allowImports : rule.forbidImports;
+				for (const { literal, form } of specifiers) {
+					if (forms !== undefined && !forms.has(form)) continue;
+					if (entries.some((entry) => matchesEntry(entry, literal.value)) !== allow) {
+						found.push({
+							offset: literal.start,
+							rule: allow ? "allowImports" : "forbidImports",
+							detail: literal.value,
+						});
 					}
 				}
 			}
@@ -1036,9 +1247,12 @@ export class SourceBoundary {
 	};
 
 	/**
-	 * Check every source file under `root` against `rules`.
+	 * Check every source file under `root`, or under each of `roots`, against `rules`.
 	 *
 	 * @remarks
+	 * A `{ forbidTokens }` entry that can never match fails the scan with a
+	 * {@link BoundaryRuleError} before any file is read.
+	 *
 	 * Walks with the shared source walker (`internal/sourceWalk.ts`, which the
 	 * `ImportGraph` checks also use): each real directory is visited once (via
 	 * `realPath`), so a symlink loop terminates and a linked directory is not
@@ -1047,6 +1261,10 @@ export class SourceBoundary {
 	 * what `allow` globs match against. A missing root fails; it never scans
 	 * nothing. A dangling symlink under the root is skipped, having nothing to
 	 * scan; any other entry that cannot be read fails the scan.
+	 *
+	 * With `roots`, each root is walked the same way and its file count lands in
+	 * `SourceScan.roots`; assert `emptyRoots` is `[]` so a root that names an
+	 * empty directory cannot pass vacuously.
 	 *
 	 * @example
 	 * ```ts
@@ -1059,39 +1277,62 @@ export class SourceBoundary {
 	 *   rules: ["process", "node:process", { forbidImports: ["node:*", "@effect/platform*"] }],
 	 * }).pipe(Effect.provide(NodeServices.layer));
 	 * ```
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { SourceBoundary } from "@effected/workspaces/testing";
+	 * import { Effect } from "effect";
+	 *
+	 * // No member but packages/cli imports the telemetry module.
+	 * const scan = SourceBoundary.scan({
+	 *   root: "/repo",
+	 *   roots: ["packages/cli/src", "packages/engine/src", "packages/mcp/src"],
+	 *   rules: [{ forbidImports: ["@acme/telemetry"] }],
+	 *   allow: ["packages/cli/src/**"],
+	 * }).pipe(Effect.provide(NodeServices.layer));
+	 * ```
 	 */
 	static readonly scan = Effect.fn("effected.workspaces.SourceBoundary.scan")(function* (options: ScanOptions) {
 		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const unmatchable = unmatchableEntry(options.rules);
+		if (unmatchable !== undefined) return yield* Effect.fail(unmatchable);
 		const allow = yield* GlobSet.compile(options.allow ?? []);
 		const allowRules = new Map<string, GlobSet>();
 		for (const [rule, patterns] of Object.entries(options.allowRules ?? {})) {
 			if (patterns !== undefined) allowRules.set(rule, yield* GlobSet.compile(patterns));
 		}
-		const walked = yield* walkSources({
-			root: options.root,
-			extensions: options.extensions ?? DEFAULT_EXTENSIONS,
-		});
 		const files: Array<string> = [];
 		const allowed: Array<string> = [];
 		const offences: Array<Offence> = [];
 		const waived: Array<Offence> = [];
-		for (const source of walked) {
-			files.push(source.file);
-			if (allow.matches(source.file)) {
-				allowed.push(source.file);
-				continue;
-			}
-			for (const offence of SourceBoundary.check(
-				source.file,
-				yield* fs.readFileString(source.path),
-				options.rules,
-				options,
-			)) {
-				(allowRules.get(offence.rule)?.matches(source.file) === true ? waived : offences).push(offence);
+		const roots: Array<ScannedRoot> = [];
+		const seen = new Set<string>();
+		for (const root of options.roots ?? [options.root]) {
+			const directory = path.isAbsolute(root) ? root : path.join(options.root, root);
+			// Files stay relative to `root`, so one set of globs covers every root.
+			const prefix = path.relative(options.root, directory).split(path.sep).join("/");
+			const walked = yield* walkSources({ root: directory, extensions: options.extensions ?? DEFAULT_EXTENSIONS });
+			roots.push(ScannedRoot.make({ root, fileCount: walked.length }));
+			for (const source of walked) {
+				const file = prefix === "" ? source.file : `${prefix}/${source.file}`;
+				if (seen.has(file)) continue;
+				seen.add(file);
+				files.push(file);
+				if (allow.matches(file)) {
+					allowed.push(file);
+					continue;
+				}
+				const text = yield* fs.readFileString(source.path);
+				for (const offence of SourceBoundary.check(file, text, options.rules, options)) {
+					(allowRules.get(offence.rule)?.matches(file) === true ? waived : offences).push(offence);
+				}
 			}
 		}
 		return SourceScan.make({
 			files: files.sort(byCodeUnit),
+			roots,
 			allowed: allowed.sort(byCodeUnit),
 			offences: offences.sort(byPosition),
 			waived: waived.sort(byPosition),

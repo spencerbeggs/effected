@@ -56,12 +56,15 @@ export {
 export {
 	type BoundaryFixture,
 	type BoundaryRule,
+	BoundaryRuleError,
 	type ForbiddenImportedNames,
+	type ImportForm,
 	Offence,
 	type OffenceRule,
 	type PromiseInExclusiveOptions,
 	type ReferenceOptions,
 	type ScanOptions,
+	ScannedRoot,
 	SourceBoundary,
 	SourceScan,
 } from "./SourceBoundary.js";

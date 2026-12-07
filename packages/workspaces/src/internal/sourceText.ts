@@ -373,24 +373,74 @@ export const wordEndingAt = (code: string, end: number): string => {
 };
 
 /**
- * The literals that are module specifiers: after `from` or `import`, or the
- * whole first argument of `import(` or `require(` (followed by `)` or `,`, so
- * `import("./x" + name)` is not read as `"./x"`).
+ * How a specifier is imported: `static` for a declaration (`import ... from`,
+ * `import "x"`, `export ... from`, and TypeScript's `import m = require("x")`),
+ * `dynamic` for an `import("x")` call, `require` for a `require("x")` call.
  */
-export const specifierLiterals = (lexed: LexedSource): ReadonlyArray<SourceLiteral> =>
-	lexed.literals.filter((literal) => {
+export type SpecifierForm = "static" | "dynamic" | "require";
+
+/** A module specifier literal and the form that imports it. */
+export interface SpecifierImport {
+	readonly literal: SourceLiteral;
+	readonly form: SpecifierForm;
+}
+
+/** The identifier ending at or before `end` (skipping whitespace) and its start; `word` is `""` when there is none. */
+const wordSpan = (code: string, end: number): { readonly word: string; readonly start: number } => {
+	let j = end;
+	while (j >= 0 && SPACE.test(code[j] ?? "")) j--;
+	let start = j;
+	while (start >= 0 && isIdentifierChar(code[start])) start--;
+	return { word: code.slice(start + 1, j + 1), start: start + 1 };
+};
+
+/**
+ * Whether the `require` ending at `end` is the right side of a TypeScript
+ * import-equals declaration (`import m = require(`, `import type m =
+ * require(`), read backwards so the cost is the declaration's length.
+ */
+const isImportEquals = (code: string, end: number): boolean => {
+	const callee = wordSpan(code, end);
+	let j = callee.start - 1;
+	while (j >= 0 && SPACE.test(code[j] ?? "")) j--;
+	if (code[j] !== "=" || "=!<>+-*/%&|^?".includes(code[j - 1] ?? "")) return false;
+	const binding = wordSpan(code, j - 1);
+	if (binding.word === "" || code[binding.start - 1] === ".") return false;
+	let keyword = wordSpan(code, binding.start - 1);
+	if (keyword.word === "type") keyword = wordSpan(code, keyword.start - 1);
+	return keyword.word === "import" && code[keyword.start - 1] !== ".";
+};
+
+/**
+ * The literals that are module specifiers, with their form: after `from` or
+ * `import`, or the whole first argument of `import(` or `require(` (followed
+ * by `)` or `,`, so `import("./x" + name)` is not read as `"./x"`).
+ */
+export const specifierImports = (lexed: LexedSource): ReadonlyArray<SpecifierImport> => {
+	const found: Array<SpecifierImport> = [];
+	for (const literal of lexed.literals) {
 		let j = literal.start - 1;
 		while (j >= 0 && SPACE.test(lexed.code[j] ?? "")) j--;
 		if (lexed.code[j] === "(") {
 			const callee = wordEndingAt(lexed.code, j - 1);
-			if (callee !== "import" && callee !== "require") return false;
+			if (callee !== "import" && callee !== "require") continue;
 			let k = literal.start + literal.value.length + 2;
 			while (k < lexed.code.length && SPACE.test(lexed.code[k] ?? "")) k++;
-			return lexed.code[k] === ")" || lexed.code[k] === ",";
+			if (lexed.code[k] !== ")" && lexed.code[k] !== ",") continue;
+			const form: SpecifierForm =
+				callee === "import" ? "dynamic" : isImportEquals(lexed.code, j - 1) ? "static" : "require";
+			found.push({ literal, form });
+			continue;
 		}
 		const keyword = wordEndingAt(lexed.code, j);
-		return keyword === "from" || keyword === "import";
-	});
+		if (keyword === "from" || keyword === "import") found.push({ literal, form: "static" });
+	}
+	return found;
+};
+
+/** The literals that are module specifiers, in every form (see {@link specifierImports}). */
+export const specifierLiterals = (lexed: LexedSource): ReadonlyArray<SourceLiteral> =>
+	specifierImports(lexed).map((entry) => entry.literal);
 
 /** A lookup from an offset in `text` to its 1-based line and UTF-16 column. */
 export const locate = (text: string): ((offset: number) => { readonly line: number; readonly column: number }) => {
