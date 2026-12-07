@@ -30,12 +30,9 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | --- | --- |
 | `effected.npm.audience` | `Attr.audience` |
 | `effected.npm.credential_kind` | `Attr.credentialKind` |
-| `effected.npm.npmrc_path` | `Attr.npmrcPath` |
-| `effected.npm.package_dir` | `Attr.packageDir` |
 | `effected.npm.package_name` | `Attr.packageName` |
 | `effected.npm.package_version` | `Attr.packageVersion` |
 | `effected.npm.registry` | `Attr.registry` |
-| `effected.npm.tarball_path` | `Attr.tarballPath` |
 
 ## Metrics
 

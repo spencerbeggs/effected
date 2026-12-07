@@ -6,7 +6,6 @@
  * this object or the semantic-convention allowlist.
  */
 export const Attr = {
-	path: "effected.templates.path",
 	sectionCount: "effected.templates.section_count",
 	sectionKey: "effected.templates.section_key",
 } as const;

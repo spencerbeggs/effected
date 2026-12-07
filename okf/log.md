@@ -4,6 +4,9 @@
 
 * Updated @effected/memfs
 * Updated @effected/kit
+* Updated Every git constructor and error path carries the redaction mask
+* Updated Observability standards
+* Updated git
 
 ## 2026-12-06
 

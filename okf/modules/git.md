@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-07T20:41:25Z
 x-okfit-integrity:
   generated:
-    body: 252b5909b17f42ec
+    body: 4dd0c83bb802906e
 ---
 
 # git
@@ -477,7 +477,7 @@ the cache).
 invisible at the default log level, so a consumer's step log (the
 [step log](../interfaces/actions-step-log.md)) shows it in the fold, the
 failure spill and live output. The message is `git <redacted argv>`,
-annotated with `effected.git.cwd`, `effected.git.exit_code` and
+annotated with `effected.git.exit_code` and
 `effected.git.duration_ms` (from the package's `Attr` registry), followed by
 `stdout:` and `stderr:` sections cut at 4000 characters. Both sections are
 scrubbed of the invocation's secrets and of credential-shaped text, and the
@@ -1903,7 +1903,9 @@ classes, and it recurses nowhere, so no depth cap is needed).
 
 Named spans on each `Git` method, annotated with stable identifiers under
 `effected.git.*` keys from the `Attr` registry in `src/internal/telemetry.ts`
-(`effected.git.cwd`, `effected.git.ref`), never file contents. A config key
+(`effected.git.ref`, a repository-relative `effected.git.path`), never file
+contents and never a filesystem location: the working directory, a clone
+target, a worktree path and a `file` config path are not recorded (#1612). A config key
 or section is recorded with any embedded credential masked. The only log is
 the Debug transcript above. Every spawn that exits or is cancelled counts in
 `effected.git.spawn.count` (tagged `exit_class`) and

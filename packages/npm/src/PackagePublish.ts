@@ -439,7 +439,6 @@ const make = Effect.fnUntraced(function* () {
 	}) {
 		yield* Effect.annotateCurrentSpan({
 			[Attr.registry]: HttpRedaction.url(options.registry),
-			[Attr.npmrcPath]: options.npmrcPath,
 			// The KIND (and a workload's audience) is safe to annotate and worth
 			// annotating; the value is not.
 			[Attr.credentialKind]: options.credential.kind,
@@ -485,7 +484,6 @@ const make = Effect.fnUntraced(function* () {
 	});
 
 	const pack = Effect.fn("effected.npm.PackagePublish.pack")(function* (packageDir: string, options?: PackOptions) {
-		yield* Effect.annotateCurrentSpan({ [Attr.packageDir]: packageDir });
 		const output = yield* npm(["pack", "--json"], {
 			executor: options?.executor ?? NpmExecutor.ambient,
 			cwd: packageDir,
@@ -528,7 +526,6 @@ const make = Effect.fnUntraced(function* () {
 		options: PublishOptions,
 	) {
 		yield* Effect.annotateCurrentSpan({
-			[Attr.tarballPath]: tarballPath,
 			[Attr.registry]: HttpRedaction.url(options.registry),
 		});
 		const tokenAuth = options.tokenAuth === true;
@@ -586,7 +583,6 @@ const make = Effect.fnUntraced(function* () {
 	});
 
 	const dryRun = Effect.fn("effected.npm.PackagePublish.dryRun")(function* (packageDir: string, options?: PackOptions) {
-		yield* Effect.annotateCurrentSpan({ [Attr.packageDir]: packageDir });
 		const output = yield* npm(["pack", "--dry-run", "--json"], {
 			executor: options?.executor ?? NpmExecutor.ambient,
 			cwd: packageDir,

@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-06T21:34:53Z
+  at: 2026-12-07T20:41:25Z
 x-okfit-integrity:
   generated:
-    body: e2d5cb455fc8d123
+    body: b82f192005cedb31
 ---
 
 # Observability standards
@@ -92,9 +92,11 @@ action prints one `::warning::`.
   they take the application's layer rather than import an exporter.
 - Installing a tracer or its level, or overriding sampling, is allowed
   only in the carriers (`cli-kit`, `mcp-kit`, `github-actions`), the
-  private test kit, and one file: `kit`'s `TraceLevel.ts`, whose
+  private test kit, and two files of `kit`: `TraceLevel.ts`, whose
   `TraceLevel.layerFromEnv` sets the level only in a layer the
-  application provides to its own entry point, so the application still
+  application provides to its own entry point, and `TelemetryRedaction.ts`,
+  whose `TelemetryRedaction.layer` wraps the tracer of a telemetry layer
+  the application hands it, so the application still
   decides.[^telemetry-imports] The rule reads tokens and flags:
   - `.setTracer`, and `withTracer` called or reached as a member;
   - a value use of `Tracer.Tracer` or `Tracer.MinimumTraceLevel`, of
@@ -311,12 +313,22 @@ rare and low-level, not a default performance optimization.
 
 - Never record document text, file contents, environment values, config
   values, tokens or headers.
-- Record a path as the caller gave it. Never resolve a path to absolute
-  for telemetry: a library does not know the project root, so it cannot
-  relativize.
+- Never record a filesystem location: a working directory, a file or
+  directory the operation reads or writes, a clone or worktree target. A
+  caller's path is usually absolute, and a library does not know the project
+  root, so it cannot relativize one. A path inside a repository's own tree (a
+  git pathspec, a GitHub content path) is not a location and may be
+  recorded.
 - Strip userinfo, query strings and fragments from URLs. Prefer
   `url.template`.
 - Error attributes carry the tag and a fixed message.
+- Core's OTLP tracer exports a failed span's error message as its status
+  message and the message and stack trace as an `exception` event, and its
+  logger does the same for a logged cause. A library cannot stop that: the
+  application wraps its telemetry layer in `kit`'s
+  `TelemetryRedaction.layer`, which rewrites each error before the tracer
+  and the loggers the layer adds read it. A log line's own message is not
+  covered.
 
 ## Enforcement
 

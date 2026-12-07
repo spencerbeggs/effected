@@ -45,10 +45,37 @@ describe("Git transcript", () => {
 				Effect.flatMap(Git, (git) => git.remoteAdd(cwd, "origin", "https://u:tok@h/o/r")),
 			).pipe(Effect.provide(GitOverMemory.pipe(Layer.provide(scripted(() => ({}))))));
 			const span = spans.find((s) => s.name === "effected.git.Git.remoteAdd");
-			assert.strictEqual(span?.attributes.get(Attr.cwd), cwd);
 			assert.strictEqual(span?.attributes.get(Attr.remoteName), "origin");
+			assert.isFalse(span?.attributes.has("effected.git.cwd"), "the working directory is never recorded");
+			assert.notInclude([...(span?.attributes.values() ?? [])], cwd);
 			assert.isFalse(span?.attributes.has("cwd"), "the old bare key is gone");
 			assert.notInclude(JSON.stringify([...(span?.attributes ?? [])]), "tok");
+		}),
+	);
+
+	it.effect("no span records a filesystem location: the clone target, a worktree or a config file", () =>
+		Effect.gen(function* () {
+			const location = "/Users/someone/private";
+			const { spans } = yield* SpanCapture.run(
+				Effect.flatMap(Git, (git) =>
+					Effect.all([
+						git.clone(cwd, { url: "https://h/o/r", directory: `${location}/clone` }),
+						git.worktreeAdd(cwd, `${location}/worktree`),
+						git.worktreeRemove(cwd, `${location}/worktree`),
+						git.configSet(cwd, "user.name", "someone", { file: `${location}/gitconfig` }),
+					]),
+				),
+			).pipe(Effect.provide(GitOverMemory.pipe(Layer.provide(scripted(() => ({}))))));
+			const names = spans.map((span) => span.name);
+			for (const name of ["clone", "worktreeAdd", "worktreeRemove", "configSet"]) {
+				assert.include(names, `effected.git.Git.${name}`, "control: the span ran");
+			}
+			for (const span of spans) {
+				for (const key of ["cwd", "clone_directory", "worktree_path", "config_file"]) {
+					assert.isFalse(span.attributes.has(`effected.git.${key}`), `${span.name} records effected.git.${key}`);
+				}
+				assert.notInclude(JSON.stringify([...span.attributes]), location, span.name);
+			}
 		}),
 	);
 
@@ -154,7 +181,8 @@ describe("Git transcript", () => {
 			assert.include(debug[0]?.text, "<redacted>");
 			assert.notInclude(debug[0]?.text, "tok");
 			assert.isTrue(debug[0]?.text.startsWith("git ") ?? false);
-			assert.strictEqual(debug[0]?.annotations[Attr.cwd], cwd);
+			assert.isFalse("effected.git.cwd" in (debug[0]?.annotations ?? {}), "the working directory is never annotated");
+			assert.notInclude(Object.values(debug[0]?.annotations ?? {}), cwd);
 			assert.strictEqual(debug[0]?.annotations[Attr.exitCode], 0);
 			assert.isNumber(debug[0]?.annotations[Attr.durationMs]);
 		}),

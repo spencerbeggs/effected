@@ -67,8 +67,12 @@ level from an environment variable for any entry point.
   carrier page says where the level goes. Give every entry point of one application the same trace-level variable.
 - Sample at the collector, or with `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`, never by deleting spans. A
   missing span reads as work that never ran.
-- Never record content, tokens or resolved absolute paths in your own attributes. The kit records none, and an
-  exporter ships every attribute off the machine.
+- Never record content, tokens or filesystem paths in your own attributes. The kit records none, and an exporter ships
+  every attribute off the machine.
+- A failed span exports its error's message as its status message, and the message and stack trace again as an
+  `exception` event; a log line that carries a cause exports them too. Both often name an absolute path. Wrap the
+  layer you hand the carrier in `TelemetryRedaction.layer` from `@effected/kit` to export each error's name alone, or
+  pass `{ failure }` to rewrite the message and stack yourself. A log line's own message is not rewritten.
 - Give the GitHub packages a plain `HttpClient` such as `FetchHttpClient.layer`. They retry by their own policy, so
   a retrying client multiplies the attempts and skews the retry metrics.
 - Keep trace-context headers off third-party hosts. While a tracer is live, core's `HttpClient` sends `traceparent`

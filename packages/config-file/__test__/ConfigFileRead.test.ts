@@ -11,6 +11,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
+import { SpanCapture } from "@effected/testing";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Option, Path, Schema } from "effect";
 import { ConfigCodecError } from "../src/ConfigCodec.js";
@@ -41,6 +42,19 @@ describe("ConfigFile.read", () => {
 			const value = yield* ConfigFile.read("/etc/app.json", { schema: AppShape, codec: JsonCodec });
 			assert.strictEqual(value.port, 1);
 		}).pipe(Effect.provide(platform({ "/etc/app.json": `{"port":1}` }))),
+	);
+
+	it.effect("its span records no file path", () =>
+		Effect.gen(function* () {
+			const { exit, spans } = yield* SpanCapture.run(
+				ConfigFile.read("/app/.apprc", { schema: AppShape, codec: JsonCodec }),
+			);
+			assert.strictEqual(exit._tag, "Success");
+			const span = spans.find((candidate) => candidate.name === "effected.config_file.ConfigFile.read");
+			assert.isDefined(span, "control: the read opened its span");
+			assert.isFalse(span?.attributes.has("file.path"));
+			assert.notInclude([...(span?.attributes.values() ?? [])], "/app/.apprc");
+		}).pipe(Effect.provide(platform({ "/app/.apprc": `{"port":8080}` }))),
 	);
 
 	it.effect("a missing file fails with ConfigFileReadError, carrying the path", () =>

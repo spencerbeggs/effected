@@ -20,6 +20,5 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 
 | Key | Registry member |
 | --- | --- |
-| `effected.templates.path` | `Attr.path` |
 | `effected.templates.section_count` | `Attr.sectionCount` |
 | `effected.templates.section_key` | `Attr.sectionKey` |
