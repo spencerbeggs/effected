@@ -31,6 +31,22 @@ export class BundleStats extends Schema.Class<BundleStats>("BundleStats")({
 }) {}
 
 /**
+ * What an entry's load check found: `passed`, `failed`, `skipped` when `build.importCheck` or the worker's own
+ * `importCheck` turned it off, or `incomplete` when it stopped at a package in `build.externals` that is not installed
+ * and so learned nothing about the bundle past that import.
+ *
+ * @public
+ */
+export const ImportCheckOutcome = Schema.Literals(["passed", "failed", "skipped", "incomplete"]);
+
+/**
+ * The type of {@link (ImportCheckOutcome:variable)}.
+ *
+ * @public
+ */
+export type ImportCheckOutcome = typeof ImportCheckOutcome.Type;
+
+/**
  * How one entry's bundling went.
  *
  * @public
@@ -46,6 +62,11 @@ export class BundleResult extends Schema.Class<BundleResult>("BundleResult")({
 	error: Schema.optionalKey(Schema.String),
 	/** The warnings rolldown logged for this entry, when it logged any. */
 	warnings: Schema.optionalKey(Schema.Array(Schema.String)),
+	/**
+	 * What the entry's load check found. Absent when the entry failed to bundle, so the check never ran, and on a result
+	 * written before the check was reported.
+	 */
+	importCheck: Schema.optionalKey(ImportCheckOutcome),
 }) {}
 
 /**
@@ -114,7 +135,13 @@ const entriesToBuild = Effect.fnUntraced(function* (
 
 /** A bundled entry before its size is read, or the result of an entry that failed. */
 type Bundled =
-	| { readonly _tag: "Bundled"; readonly file: string; readonly started: number; readonly warnings: Array<string> }
+	| {
+			readonly _tag: "Bundled";
+			readonly file: string;
+			readonly started: number;
+			readonly warnings: Array<string>;
+			readonly importCheck: ImportCheckOutcome;
+	  }
 	| { readonly _tag: "Failed"; readonly result: BundleResult };
 
 /**
@@ -173,6 +200,7 @@ const bundleEntry = async (
 		}
 
 		const { file } = out;
+		let checked: ImportCheckOutcome = "skipped";
 		if (importCheck && entry.importCheck) {
 			const verdict = await checkImport(file, { externals, signal });
 			if (verdict.kind === "failed") {
@@ -183,6 +211,7 @@ const bundleEntry = async (
 						entry: entry.name,
 						error: `${entry.name} does not load: ${verdict.message}`,
 						...logged(),
+						importCheck: "failed",
 					}),
 				};
 			}
@@ -191,8 +220,9 @@ const bundleEntry = async (
 					`${verdict.packageName} is in build.externals and is not installed, so the load check stopped there`,
 				);
 			}
+			checked = verdict.kind === "external-missing" ? "incomplete" : "passed";
 		}
-		return { _tag: "Bundled", file, started, warnings };
+		return { _tag: "Bundled", file, started, warnings, importCheck: checked };
 	} catch (cause) {
 		return { _tag: "Failed", result: failedToBundle(entry, cause, warnings) };
 	}
@@ -272,7 +302,13 @@ export class ActionBundle {
 			const cwd = yield* fs.realPath(requested).pipe(Effect.orElseSucceed(() => requested));
 			const dist = options.outDir ?? path.join(cwd, "dist");
 			const entries = yield* entriesToBuild(config, cwd);
-			yield* emit({ _tag: "Entries", entries: entries.map((entry) => entry.name) });
+			yield* emit({
+				_tag: "Entries",
+				entries: entries.map((entry) => entry.name),
+				importChecked: entries
+					.filter((entry) => config.build.importCheck && entry.importCheck)
+					.map((entry) => entry.name),
+			});
 
 			if (options.clean) {
 				yield* fs
@@ -307,6 +343,7 @@ export class ActionBundle {
 											gzip: gzipSync(bytes).length,
 										}),
 										...(bundled.warnings.length > 0 ? { warnings: bundled.warnings } : {}),
+										importCheck: bundled.importCheck,
 									}),
 								),
 								// A bundle that cannot be stat'd fails the entry, as the stat inside the bundling step did.
@@ -326,6 +363,7 @@ export class ActionBundle {
 					bytes: result.stats?.size ?? 0,
 					gzip: result.stats?.gzip ?? 0,
 					ok: result.success,
+					...(result.importCheck !== undefined ? { importCheck: result.importCheck } : {}),
 				});
 			}
 

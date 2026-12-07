@@ -25,12 +25,20 @@ tools:
   - Bash
   - WebFetch
   - WebSearch
+  - Monitor
+  - TaskStop
+  - ListAgents
+  - LSP
   - mcp__plugin_vitest-agent_mcp__run_tests
   - mcp__plugin_vitest-agent_mcp__test_errors
   - mcp__plugin_vitest-agent_mcp__test_history
   - mcp__plugin_vitest-agent_mcp__test_coverage
   - mcp__plugin_vitest-agent_mcp__file_coverage
   - mcp__plugin_vitest-agent_mcp__triage_brief
+  - mcp__plugin_vitest-agent_mcp__test_status
+  - mcp__plugin_vitest-agent_mcp__test_overview
+  - mcp__plugin_vitest-agent_mcp__failure_signature_get
+  - mcp__plugin_vitest-agent_mcp__help
   - mcp__plugin_silk_savvy-mcp__biome_check
   - mcp__plugin_silk_savvy-mcp__turbo_inspect
   - mcp__plugin_silk_savvy-mcp__workspace_info
@@ -45,6 +53,13 @@ tools:
   - mcp__plugin_okfit_mcp__concept_neighbors
   - mcp__plugin_okfit_mcp__stale_report
   - mcp__plugin_okfit_mcp__validate_bundle
+  - mcp__plugin_effected_effected__identity
+  - mcp__plugin_effected_effected__package_build
+  - mcp__plugin_effected_effected__action_build
+  - mcp__plugin_effected_effected__action_init
+  - mcp__plugin_effected_effected__schema_check
+  - mcp__plugin_effected_effected__schema_build
+  - mcp__plugin_effected_effected__schema_validate
 model: inherit
 skills:
   - effect-testing

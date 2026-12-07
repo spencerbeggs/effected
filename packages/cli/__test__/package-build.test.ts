@@ -19,7 +19,7 @@ const SUMMARY_LINE = "built in 0ms: 0 errors, 0 warnings, 0 suppressed";
 const FAILED_LINE = "failed in 0ms: 1 error, 1 warning, 1 suppressed";
 /** The verdict lines of a run's stdout, less their marks. */
 const verdicts = (lines: ReadonlyArray<string>) =>
-	lines.flatMap((line) => line.match(/(?:built|failed) in \d+ms: .*$/)?.[0] ?? []);
+	lines.flatMap((line) => line.match(/(?:built|failed) in [\d.]+m?s: .*$/)?.[0] ?? []);
 
 const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 

@@ -33,3 +33,16 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 | `effected.jwt.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt, until its response headers arrive | `packages/jwt/src/internal/metrics.ts` |
 | `effected.jwt.http.requests` | counter | `{request}` | Outbound HTTP request attempts, by method and status class | `packages/jwt/src/internal/metrics.ts` |
 | `effected.jwt.verify.outcomes` | counter | `{verification}` | JWS and JWT verifications, by outcome | `packages/jwt/src/internal/metrics.ts` |
+
+## Metric tags
+
+The tag keys each instrument is updated with, and each key's closed value set, read from `Metric.withAttributes`
+and the constructor's static attributes. A value the scanner cannot reduce to literals is listed as not read
+statically, with its source text.
+
+| Metric | Tag key | Values |
+| --- | --- | --- |
+| `effected.jwt.http.duration` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| `effected.jwt.http.requests` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| `effected.jwt.http.requests` | `status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `error`, `cancelled` |
+| `effected.jwt.verify.outcomes` | `outcome` | `valid`, `malformed`, `unsupported_algorithm`, `bad_signature`, `unknown_key`, `key_unavailable`, `expired`, `not_yet_valid`, `invalid_claims`, `other` |

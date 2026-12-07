@@ -10,6 +10,13 @@ tools:
   - execute
   - web_fetch
   - web_search
+  - effected/identity
+  - effected/package_build
+  - effected/action_build
+  - effected/action_init
+  - effected/schema_check
+  - effected/schema_build
+  - effected/schema_validate
 skills:
   - effect-testing
   - effect

@@ -179,6 +179,75 @@ describe("fromAction", () => {
 		assert.strictEqual(view.verdict.label, "failed");
 	});
 
+	it("the answer's own validated wins over the option", () => {
+		const view = fromAction(answerOf({ validated: false }), BUILD);
+		assert.strictEqual(view.groups[0]?.id, "action");
+	});
+
+	it("each entry's load check sums into one import check row after the entries", () => {
+		const checked = (outcomes: ReadonlyArray<string>) =>
+			fromAction(
+				answerOf({
+					build: {
+						success: true,
+						entries: outcomes.map((importCheck, index) => ({
+							...entry(`e${index}`, 10, 5, 1),
+							importCheck,
+						})),
+						duration: 1,
+					},
+				}),
+				BUILD,
+			).groups.find((group) => group.id === "import check")?.rows[0];
+		const row = checked(["passed", "passed", "incomplete", "skipped"]);
+		assert.deepStrictEqual(
+			[row?.state, texts(row?.cells ?? [])],
+			["done", ["2 entries load", "1 stopped at a missing external", "1 skipped"]],
+		);
+		assert.deepStrictEqual(
+			[checked(["skipped", "skipped"])?.state, texts(checked(["skipped"])?.cells ?? [])],
+			["skipped", ["off"]],
+		);
+		const ids = fromAction(
+			answerOf({ build: { success: true, entries: [{ ...ENTRIES[0], importCheck: "passed" }], duration: 1 } }),
+			BUILD,
+		).groups.map((group) => group.id);
+		assert.deepStrictEqual(ids, ["validate", "action", "import check", "persist"]);
+		assert.isUndefined(
+			fromAction(answerOf(), BUILD).groups.find((group) => group.id === "import check"),
+			"an answer with no outcome has no row",
+		);
+	});
+
+	it("the verbose blocks are the resolved config and the files written", () => {
+		const view = fromAction(
+			answerOf({
+				strict: true,
+				config: { build: { externals: ["sharp"] } },
+				files: ["dist/main.js", "dist/package.json"],
+			}),
+			BUILD,
+		);
+		assert.deepStrictEqual(
+			view.blocks.map((block) => [block.title, block.rows.map(texts)]),
+			[
+				[
+					"config",
+					[
+						["minify", "true"],
+						["sourceMap", "false"],
+						["importCheck", "true"],
+						["strict", "true"],
+						["externals", "sharp"],
+					],
+				],
+				["files", [["dist/main.js"], ["dist/package.json"]]],
+			],
+		);
+		assert.deepStrictEqual(view.blocks[1]?.rows[0]?.[0]?.link, { file: `${CWD}/dist/main.js` });
+		assert.deepStrictEqual(fromAction(answerOf(), BUILD).blocks, [], "an answer without them draws no block");
+	});
+
 	it("validation that was skipped has no row", () => {
 		const view = fromAction(answerOf(), { ...BUILD, validate: false });
 		assert.strictEqual(view.groups[0]?.id, "action");
@@ -279,6 +348,41 @@ describe("reduceAction", () => {
 			],
 		);
 		assert.isUndefined(view.groups[1]?.total);
+	});
+
+	it("Entries naming checked entries adds a pending import check row, which entry outcomes move on", () => {
+		const planned = fold([
+			{ _tag: "Planned", steps: ["validate", "persist"] },
+			{ _tag: "Entries", entries: ["main", "post"], importChecked: ["main", "post"] },
+		]);
+		assert.deepStrictEqual(
+			planned.groups.map((group) => group.id),
+			["validate", "action", "import check", "persist"],
+		);
+		const state = (list: ReadonlyArray<ActionRunProgress>) =>
+			fold(list).groups.find((group) => group.id === "import check")?.rows[0]?.state;
+		const start: ReadonlyArray<ActionRunProgress> = [
+			{ _tag: "Planned", steps: ["persist"] },
+			{ _tag: "Entries", entries: ["main", "post"], importChecked: ["main", "post"] },
+		];
+		const done = (entryName: string, importCheck: "passed" | "failed"): ActionRunProgress => ({
+			_tag: "EntryDone",
+			entry: entryName,
+			ms: 1,
+			bytes: 1,
+			gzip: 1,
+			ok: importCheck === "passed",
+			importCheck,
+		});
+		assert.strictEqual(state(start), "pending");
+		assert.strictEqual(state([...start, done("main", "passed")]), "running");
+		assert.strictEqual(state([...start, done("main", "failed"), done("post", "passed")]), "failed");
+		assert.isUndefined(
+			fold([
+				{ _tag: "Planned", steps: [] },
+				{ _tag: "Entries", entries: ["main"], importChecked: [] },
+			]).groups.find((group) => group.id === "import check"),
+		);
 	});
 
 	it("a check plans a check row in place of persist, which a pass fills in", () => {

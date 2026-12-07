@@ -1,7 +1,5 @@
-import { Effect, Layer, ManagedRuntime, References } from "effect";
-
-const SECOND_SERVER =
-	"McpTelemetry: this helper's layer was built again after its first build, which is open, released or failed. One helper serves one server and builds once: call McpTelemetry.make once per server, and again after a failed build.";
+import { ProcessTelemetry } from "@effected/kit";
+import type { Effect, Layer } from "effect";
 
 /**
  * Options for {@link McpTelemetry.make}.
@@ -48,7 +46,7 @@ export interface McpTelemetryOptions<ROut, E> {
  * One helper serves one server: bind the result to a `const` once, at module level. A second build of
  * {@link McpTelemetry.layer}, while the first is open (in a second memo map, as `Layer.fresh` or a second harness
  * makes), after it was released, or after it failed, dies with a defect that says to call {@link McpTelemetry.make}
- * once per server. A failed build is not retried and its runtime is not disposed, which is harmless at process scope:
+ * once per server. The carrier-neutral helper is `ProcessTelemetry` in `@effected/kit`, which this delegates to. A failed build is not retried and its runtime is not disposed, which is harmless at process scope:
  * the process is ending.
  *
  * @example
@@ -118,52 +116,14 @@ export class McpTelemetry<ROut, E> {
 	/**
 	 * Shares one build of `options.layer` between an MCP stdio server's layer and the crash guard's flush.
 	 *
+	 * @remarks
+	 * `ProcessTelemetry.make` from `@effected/kit` with the MCP guard's wiring: its reports and its defect are
+	 * `ProcessTelemetry`'s.
+	 *
 	 * @param options - the application's telemetry layer, and the effect that flushes its exporter
 	 */
 	static readonly make = <ROut, E>(options: McpTelemetryOptions<ROut, E>): McpTelemetry<ROut, E> => {
-		// The build runs on a root fiber of its own, outside the server's launch: everything it starts logs to stderr.
-		const runtime = ManagedRuntime.make(
-			options.layer.pipe(Layer.provideMerge(Layer.succeed(References.LogToStderr, true))),
-		);
-		let state: "idle" | "started" | "released" = "idle";
-		let inFlight: Promise<void> | undefined;
-
-		// Only the one acquire that succeeds registers this release, so it runs once.
-		const release = Effect.suspend(() => {
-			state = "released";
-			return runtime.disposeEffect;
-		}).pipe(
-			Effect.catchCause((cause) => Effect.logDebug("McpTelemetry: releasing the telemetry layer failed", cause)),
-			Effect.provideService(References.LogToStderr, true),
-		);
-
-		const layer = Layer.effectContext(
-			Effect.acquireRelease(
-				Effect.suspend(() => {
-					// A second server would share this build, and the first release would stop its exporter under it.
-					if (state !== "idle") return Effect.die(new Error(SECOND_SERVER));
-					state = "started";
-					return runtime.contextEffect;
-				}),
-				() => release,
-			),
-		);
-
-		const flushNow = Effect.suspend(() =>
-			state === "started"
-				? runtime.contextEffect.pipe(Effect.flatMap((context) => Effect.provideContext(options.flush, context)))
-				: Effect.void,
-		).pipe(
-			Effect.catchCause((cause) => Effect.logError("McpTelemetry: flushing telemetry before exit failed", cause)),
-			Effect.provideService(References.LogToStderr, true),
-		);
-
-		// `runPromiseExit` never rejects, and its `then` runs after the assignment, so a settled flush clears the slot.
-		const beforeExit = (): Promise<void> =>
-			(inFlight ??= Effect.runPromiseExit(flushNow).then(() => {
-				inFlight = undefined;
-			}));
-
-		return new McpTelemetry(layer, beforeExit);
+		const shared = ProcessTelemetry.make(options);
+		return new McpTelemetry(shared.layer, shared.beforeExit);
 	};
 }

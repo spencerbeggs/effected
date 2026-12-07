@@ -27,10 +27,10 @@ sources:
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-06T22:20:16Z
 x-okfit-integrity:
   generated:
-    body: 6a77084a9612646a
+    body: 6f2e8d4baade08fe
 ---
 
 # @effected/bundler
@@ -132,7 +132,18 @@ What the result rests on:
 
 Inlining is the other edge: **tsgo declares only the package's own project, so `bundledPackages` naming a sibling inlines the sibling's built declarations rather than its source.** The partition's dts-emit tsconfig maps that sibling, and only that sibling, to `dist/prod/<canonical group>/pkg`, the one case that writes `paths`, and a sibling with no build fails `ConfigValidationError` before any pass. A package inlining a sibling therefore needs `dependsOn: ["^build"]`, the single exception to the no-`^build` verdict. The spike pins both halves, and no kit package sets `bundledPackages`; [vitest-agent](../consumers/vitest-agent.md) does, for its reporter and UI API docs.
 
-The edge this leaves: **a sibling's public function whose return type its entry point does not export gives a consumer's inferred declaration a silent `any` from source**, with no warning, no error and `buildOk: true`. The rolled-up `dist` gave a different wrong answer for the same site, a dangling name or a copied structure. The kit cannot grow such a site while it stays clean: the sibling's own API Extractor gate makes a public function returning an unexported type fatal in CI. A package outside that gate gets no such report.
+The edge this leaves: **a sibling's public function whose return type its entry point does not export gives a consumer's inferred declaration an `any` from source**, which tsgo writes without a diagnostic. The rolled-up `dist` gave a different wrong answer for the same site, a dangling name or a copied structure. The kit is guarded twice: the sibling's own API Extractor gate makes a public function returning an unexported type fatal in CI, and the meta pass reports the consumer's `any` itself, as [an inferred-any export](#exports-the-declaration-pass-typed-any).
+
+## Exports the declaration pass typed any
+
+**When tsgo cannot name an export's inferred type, it declares the export `any` and reports nothing to the build** (TS2883 appears only in a typecheck with `declaration` on). `@effected/cli` once published `export declare const makeRootCommand: any;` from a clean build this way. Issue 1593 added the check, `meta/inferred-any.ts`, which the meta pass runs once per group after its API Extractor runs:
+
+- **It reads the per-module declarations, not the rollup.** Each `.d.ts` under `dist/prod/<group>/declarations` is parsed for a top-level export typed exactly `any`: an exported `const`, `let` or `var` declared `: any`, an exported function returning `any`, or a local declared that way that an `export { … }` clause or `export default` names. API Extractor sees only a well-formed `any`, which is why the check is not an API Extractor message.
+- **The source decides.** The `.d.ts.map` beside the file leads to the source file and line. An export the source annotates `: any`, initializes with an `as any` or `<any>` assertion, or (for a function) annotates as returning `any` is skipped. An export with no map back to a source is reported at its declaration.
+- **Code `inferred-any-export`, source `meta`, naming the export and its source file and line.** Locally it is a warning tagged `ciFatal`. Under `ci: true` it is an error and the build fails with `MetaGenerationError` once every entry has recorded its diagnostics, the same shape as `ae-forgotten-export`. A `suppressWarnings` rule with `messageId = "inferred-any-export"` suppresses it into the `suppressed` bucket. A scan that cannot read the declarations warns `inferred-any-check-failed` and fails nothing.
+- **It runs only with the meta pass.** A build with no meta pass, or `emitDts = false`, gets no such report.
+
+The kit's own gate also catches this class: each package builds after `types:check:src`, a typecheck without `__test__` with `declaration` on, which reports TS2883. A typecheck that includes tests can hide it, because a test importing the package the inferred type names makes the name reachable. The bundler check covers a consumer with no such gate. The full kit built with no `inferred-any-export` on 2026-12-06, and no per-module declaration in it is typed `any`.[^inferred-any-e2e]
 
 ## Action bundle spike
 
@@ -203,3 +214,4 @@ Live-view e2e coverage on a real pty is also a follow-up, because a captured run
 [^issue-1227]: Issue 1227, `plugin: build GitHub Actions through the effected CLI`.
 [^spec]: `docs/superpowers/specs/2026-11-06-bundler-research.md`, sections 1, 2, 5 and 12.
 [^spike]: `packages/bundler/__test__/e2e/kit-leaf.e2e.test.ts`.
+[^inferred-any-e2e]: `packages/bundler/__test__/e2e/inferred-any.e2e.test.ts` and its fixture `__test__/fixtures/inferred-any`.

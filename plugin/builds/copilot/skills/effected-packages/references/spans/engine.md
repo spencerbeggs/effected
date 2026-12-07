@@ -26,3 +26,14 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 | --- | --- | --- | --- | --- |
 | `effected.engine.build.duration` | histogram | `s` | Duration of one build run, by outcome | `packages/engine/src/internal/metrics.ts` |
 | `effected.engine.build.issues` | counter | `{issue}` | Issues in a build run's final report, by severity | `packages/engine/src/internal/metrics.ts` |
+
+## Metric tags
+
+The tag keys each instrument is updated with, and each key's closed value set, read from `Metric.withAttributes`
+and the constructor's static attributes. A value the scanner cannot reduce to literals is listed as not read
+statically, with its source text.
+
+| Metric | Tag key | Values |
+| --- | --- | --- |
+| `effected.engine.build.duration` | `outcome` | `ok`, `failed`, `cancelled` |
+| `effected.engine.build.issues` | `severity` | `error`, `warning`, `suppressed` |

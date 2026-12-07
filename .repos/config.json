@@ -2,7 +2,7 @@
 	"repos": {
 		"effect": {
 			"url": "https://github.com/Effect-TS/effect.git",
-			"ref": "effect@4.2.0",
+			"ref": "effect@4.2.1",
 			"purpose": "Read-only Effect v4 source pinned to the tag matching the effect catalog — the authority on what v4 actually exports, plus the v3→v4 migration notes and the @effect/vitest reference implementation. Tracks the main Effect-TS/effect monorepo (v4 development moved back there on 2026-07-19 when the effect-smol repo was archived); vendored at .repos/effect since the 2026-07-24 rename, matching the path a consuming repo would use.",
 			"sparse": [
 				"packages/effect",
@@ -22,12 +22,6 @@
 				"startHere": "packages/effect/src settles what v4 actually exports (evidence-ladder rung 2); migration/*.md settles v3→v4 renames (rung 1). Before trusting an answer, check the pin matches the installed effect version — node_modules wins on disagreement."
 			},
 			"notes": [
-				{
-					"id": "n-ac1d",
-					"date": "2026-10-22",
-					"ref": "effect@4.0.6",
-					"note": "4.0.5→4.0.6 advance (2026-10-22): two kit breaks. (1) TYPE: FileSystem.make requires lstat (#6428) — memfs volume (resolve with followFinalSymbolicLink:false), NodeSyncFileSystem (lstatSync via a statWith helper mirroring the adapter's statFactory) and the fault wrapper (intercept \"lstat\"; MemoryFileSystemFaultMethod derives from the interface, so an un-intercepted lstat would have been an accepted-but-dead fault key). (2) RUNTIME: when a defect joins a typed failure, the typed failure is DEMOTED to a Die (#9433; probed: fail(Cancelled)+dying finalizer is Fail,Die on 4.0.5 and Die(Cancelled),Die on 4.0.6) — CliUi.run's crash-beats-cancel path collected all Die reasons and so re-carried the cancel; it now excludes Cancelled defects. Also the node adapter maps EPERM→PermissionDenied (was Unknown); memfs errnoTag follows, caught by the node run of ErrnoParityContract. Workarounds: none retired — Effect-TS/effect#8499 (McpServer stdio Eof) still OPEN, StdinFrames guard stays; #8084 remains closed-by-design (note n-5158 removed for the limit; the rule lives in okf/modules/schemastore.md). Not bugs: core TerminalCapabilities lets NO_COLOR beat FORCE_COLOR while @effected/env follows Node (FORCE_COLOR wins); an installed CliOutput.Formatter still wins, so CliRuntime.main help agrees with the kit. Layer memoization of composed layers by identity (#9634) left every kit count unchanged; only a Layer.fresh dependency INSIDE a shared composed layer now builds once. PackedInstall e2e failures on a dev machine are a user-global pnprServer in ~/.config/pnpm/config.yaml hit through the test's dead proxy, not the advance."
-				},
 				{
 					"id": "n-1c0d",
 					"date": "2026-10-28",
@@ -81,6 +75,12 @@
 					"date": "2026-12-03",
 					"ref": "effect@4.2.0",
 					"note": "4.2.0 advance (2026-12-02, from 4.1.7, feat/effect-4.2.0): kit breaks were ChildProcessSpawner.makeHandle needing exitStatus (ScriptedSpawner + ~15 test doubles), FileSystem.glob taking PathFilter.Input (memfs recorder), DirectoryNotEmpty + remove-without-recursive deleting empty dirs (memfs errno/volume follow the adapter), and McpServer serving top-level-string tools with no outputSchema on every revision (mcp-kit audit fixture moved to an array). Kept: mcp-kit's McpStdio stdin guard. Probed: core now answers non-JSON (-32700) and non-JSON-RPC values (-32600) and skips blank lines, but an over-cap line gets a malformed defect reply with id -32603, so the guard still earns its place. No toolchain bridge: okfit/pluginfinity/savvy/vitest-agent/tsdoctor stay on effect 4.1.7 and all ran; one mixed snapshot (@effect/sql-sqlite-node 4.2.0 beside effect 4.1.7 under published @effected/store) loads fine. Not Effect: the packed-install e2e failure was macOS bsdtar writing PAX xattr headers (fixed with --no-xattrs); `pnpm:up --family effect` also moved five build-chain packages, reverted by hand."
+				},
+				{
+					"id": "n-0d3d",
+					"date": "2026-12-06",
+					"ref": "effect@4.2.1",
+					"note": "4.2.0→4.2.1 advance (2026-12-06, feat/effect-4.2.1): patch, ZERO kit source, type or test breaks (build 114/114 uncached clean, typecheck clean, tests 30527/30550 with one load-only jsonl watch timeout that passes 3/3 alone). No workaround dropped. Kept: mcp-kit's McpStdio stdin guard. Probed both versions on a hand-wired McpServer.layerStdio: an over-cap line (17 MiB) got a malformed defect reply (id -32603, Effect Defect object) on 4.2.0 and now gets a well-formed {id:null,error:{code:-32603,message:\"Internal error\"}} (#11543); JSON-RPC wants -32700 there, so the guard stays. McpServer now uses RpcSerialization strict mode (#11563): ordinary paths (handler defect isError, declared failure, -32601, -32602, -32002) are byte-identical on both versions; strict mode also ignores incoming headers/discard/spanId/traceId request fields. Probed: withDecodingDefaultKey/TypeKey keep a PRESENT undefined when the field accepts undefined (was defaulted, #11356); non-Key withDecodingDefault/Type unchanged; no kit field is shaped that way. Schema.toType/toEncoded optionality fix (#11165) is type-only; engine RunReport.ts uses toEncoded and built clean. internal/arbitrary/regexp.ts rewritten (#11525): lookaround/backref/i-m-v-flag rejection and the u-flag alphabet moved (regexp.ts:322/447/828/257), generation outcomes identical (probed: SampleError + UnsupportedPattern both versions); 3 skill pages re-anchored. Exported shapes of every unstable module the kit uses changed only additively (HttpServerResponse.fromWeb raw, Completions.fromCommand options, Xml.attribute/resolveQName). New modules: FiberDiagnostics (experimental), http-api HttpApiClientError. Second effect copy: toolchain closures (silk, rolldown-pnpm-config, pluginfinity, tsdoctor) keep effect 4.2.0 via their own pins; tilde peers accept it, no bridge (patch advance). Ledger round reset to @effected/ai-plugins@0.57.2 on this branch; entries 0001-0007."
 				}
 			]
 		},

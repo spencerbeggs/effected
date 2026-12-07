@@ -27,6 +27,8 @@
 | `ProcessGuardPolicy` | Interface | When a stray exception or rejection ends the process. | from `@effected/kit/guard` |
 | `ProcessScope` | Class | Scoped changes to process-global state, each restored when the enclosing `Scope` closes, on every exit path. | scoped chdir, env var and stream patches restored when the scope closes |
 | `ProcessScopeError` | Class | A `ProcessScope` change could not be made. | changing the working directory or process state failed |
+| `ProcessTelemetry` | Class | One build of an application's telemetry layer, shared by a long-running server and the crash guard's flush. The server may speak any protocol over stdio (a Language Server, an MCP server, a custom JSON-RPC peer) under `ProcessGuard.run` from `@effected/kit/guard`. | telemetry exporter flush before crash exit, share one tracer layer with ProcessGuard, language server lsp otel, keep exporter logs off stdout |
+| `ProcessTelemetryOptions` | Interface | Options for `ProcessTelemetry.make`. | |
 | `ProjectDirInput` | Interface | The parameter shape `LaunchContext.projectDir` takes: `ResolveInput` plus the `cwd` fallback. | |
 | `Remediation` | Variable + TypeAlias | What a caller — usually an agent — should do after a failure. | what a caller, usually an agent, should do after a failure: hint plus optional suggested tool and args |
 | `ResolveInput` | Interface | The parameter shape `LaunchContext.resolve` takes: the process-derived facts a front end resolves once, passed in as values. | |
@@ -37,6 +39,8 @@
 | `StdoutDivertOptions` | Interface | `StdoutDivert.install`'s options. | from `@effected/kit/node` |
 | `StdoutDivertScopedOptions` | Interface | `StdoutDivert.scoped`'s options. | from `@effected/kit/node` |
 | `StdoutSink` | Interface | Anything with a Node-shaped `write`: a stream (Node's `process.stdout` and `process.stderr`, any `Writable`), a `StdoutBuffer`, or a sink of your own. | from `@effected/kit/node` |
+| `TraceLevel` | Class | The trace level from an environment variable: one variable with one meaning across every entry point of an application (a CLI, an MCP server, a Language Server). | trace level from an environment variable, set minimum trace level layer, parse log level spellings, quieter traces |
+| `TraceLevelReading` | Interface | What `TraceLevel.read` found in an environment variable. | |
 | `UntrustedText` | Class | Text from another party made safe to hand to an agent or a JSON consumer: a tool result, a refusal reason, a diagnostic. | neutralize third-party text for an agent, an mcp tool result or json outside a terminal, strip bidi controls, TAG and invisible characters, one clean capped line of prose, a multi-line block with its layout kept, reveal hidden characters as <U+202E> markers, verbatim-safe path or id |
 | `UntrustedTextBlockOptions` | Interface | Options for `UntrustedText.block`. | |
 | `UntrustedTextLineOptions` | Interface | Options for `UntrustedText.line`. | |

@@ -1,3 +1,5 @@
+import type { ImportCheckOutcome } from "./ActionBundle.js";
+
 /**
  * A step of an action build that is not an entry's bundle.
  *
@@ -20,7 +22,12 @@ export type ActionProgress =
 	| { readonly _tag: "Planned"; readonly steps: ReadonlyArray<ActionStep> }
 	| { readonly _tag: "StepStarted"; readonly step: ActionStep }
 	| { readonly _tag: "StepDone"; readonly step: ActionStep; readonly ok: boolean; readonly detail?: string }
-	| { readonly _tag: "Entries"; readonly entries: ReadonlyArray<string> }
+	| {
+			readonly _tag: "Entries";
+			readonly entries: ReadonlyArray<string>;
+			/** The entries whose load check will run after they bundle, in build order. */
+			readonly importChecked?: ReadonlyArray<string>;
+	  }
 	| { readonly _tag: "EntryStarted"; readonly entry: string }
 	| {
 			readonly _tag: "EntryDone";
@@ -29,4 +36,6 @@ export type ActionProgress =
 			readonly bytes: number;
 			readonly gzip: number;
 			readonly ok: boolean;
+			/** What the entry's load check found. Absent when the entry failed to bundle. */
+			readonly importCheck?: ImportCheckOutcome;
 	  };

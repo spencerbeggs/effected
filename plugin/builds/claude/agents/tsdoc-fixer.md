@@ -17,6 +17,9 @@ tools:
   - TodoWrite
   - ToolSearch
   - SendMessage
+  - ListAgents
+  - Monitor
+  - TaskStop
   - TaskCreate
   - TaskUpdate
   - TaskList

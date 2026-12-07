@@ -44,127 +44,127 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 			],
 			packages: {
 				"@effect/ai-anthropic": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/ai-openai": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/ai-openai-compat": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/ai-openrouter": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/atom-react": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/atom-solid": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/atom-vue": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/chat-discord": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/chat-slack": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/chat-teams": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/chat-telegram": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/chat-whatsapp": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/openapi-generator": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/opentelemetry": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/platform-browser": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/platform-bun": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/platform-node": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/platform-node-shared": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-clickhouse": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-d1": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-libsql": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-mssql": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-mysql2": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-pg": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-pglite": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-sqlite-bun": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-sqlite-do": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-sqlite-node": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-sqlite-react-native": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/sql-sqlite-wasm": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/vitest": {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/tsgo": {
@@ -172,7 +172,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "^0.74.0", strategy: "lock-minor" },
 				},
 				effect: {
-					dependency: "4.2.0",
+					dependency: "4.2.1",
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effected/app": {

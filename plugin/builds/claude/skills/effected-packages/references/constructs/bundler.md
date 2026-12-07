@@ -109,6 +109,7 @@
 | `ExtractResult` | Interface | | |
 | `GenerateMetaOptions` | Interface | | |
 | `GroupSize` | Variable + TypeAlias | How big one target group's output was, or under an `action` event one entry's bundle. | bytes and gzip size of one target group or action entry, compare a build's size with the last |
+| `ImportCheckOutcome` | Variable + TypeAlias | What an entry's load check found: `passed`, `failed`, `skipped` when `build.importCheck` or the worker's own `importCheck` turned it off, or `incomplete` when it stopped at a package in `build.externals` that is not installed and so learned nothing about the bundle past that import. | what an action entry's load check found: passed, failed, skipped or incomplete |
 | `IssueJournal` | Class | The per-diagnostic journal: one line per error and warning of a build, in that order, scoped by package name. Suppressed diagnostics stay in `issues.json` and are counted on the build's line. | append one jsonl line per error and warning, per-package diagnostic history |
 | `Json` | TypeAlias | | |
 | `JsxConfig` | Class | JSX transform settings. | jsx transform settings, automatic or classic runtime and import source |

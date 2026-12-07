@@ -29,8 +29,8 @@ The installed declarations decide every shape. Read `@effected/bundler`'s `index
 - **Check that a build ran before you trust its output.** A turbo cache hit replays a clean log and restores the old
   `issues.json`. Its `generatedAt` must postdate your last source edit.
 - **Know which build you ran.** With `CI` or a provider marker such as `GITHUB_ACTIONS` set, an
-  `ae-forgotten-export` fails the build and no API model is written. Locally it is a warning marked
-  `ciFatal: true`. Treat that warning as the CI failure.
+  `ae-forgotten-export` or an `inferred-any-export` fails the build and no API model is written. Locally each is a
+  warning marked `ciFatal: true`. Treat that warning as the CI failure.
 - **Write only the `effected.toml` keys you change.** The document decodes strictly, so a misspelled key fails
   `EffectedConfigError` with its dotted path.
 - **Fix a diagnostic at its cause and rebuild to prove it.** An `ae-*` or `tsdoc-*` code is fixed in a doc comment

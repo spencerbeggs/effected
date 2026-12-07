@@ -112,9 +112,9 @@ describe("the built effected bin", () => {
 		assert.strictEqual(status, 0, stderr);
 		assert.include(readFileSync(log, "utf8"), "/bundler/", "the recorder saw the build");
 		assert.deepStrictEqual(inkLoaded(log), [], "a person in a pipe loads neither Ink nor React");
-		assert.match(stdout, /action {2}main \d+ms {2}\d+ B {2}gzip \d+ B/);
-		assert.match(stdout, /^warn {2}action\.yml {2}ACTION_YML_NO_BRANDING {2}/m);
-		assert.match(stdout, /built 1 entry in \d+ms: 0 errors, 1 warning/);
+		assert.match(stdout, /action {2}main [\d.]+m?s {2}\d+ B {2}gzip \d+ B/, stdout);
+		assert.match(stdout, /^warn {2}action\.yml {2}ACTION_YML_NO_BRANDING {2}/m, stdout);
+		assert.match(stdout, /built 1 entry in [\d.]+m?s: 0 errors, 1 warning/, stdout);
 		assert.isTrue(existsSync(join(cwd, "dist/main.js")));
 		assert.strictEqual(readFileSync(join(cwd, "dist/package.json"), "utf8"), '{ "type": "module" }');
 		assert.isFalse(existsSync(join(cwd, ".github")), "--no-persist copied nothing");

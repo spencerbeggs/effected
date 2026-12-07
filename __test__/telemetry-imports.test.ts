@@ -210,12 +210,15 @@ const FIXTURE_LINE = /^\s*(?:source:\s*)?["'`]/;
 /**
  * Packages that may install a tracer: the carriers that own an entry point, and the private test kit, which is not a
  * library and whose `SpanCapture` exists to install a capturing tracer. The test kit stays under the exporter rule.
+ * One file is exempt on its own: `kit`'s `TraceLevel.ts`, whose `layerFromEnv` sets `MinimumTraceLevel` only in a
+ * layer the application provides to its own entry point, so the application still makes the decision.
  */
 const TRACER_OWNERS = [
 	"packages/cli-kit/src/",
 	"packages/mcp-kit/src/",
 	"packages/github-actions/src/",
 	"packages/testing/src/",
+	"packages/kit/src/TraceLevel.ts",
 ];
 
 /** The lines of `text` that import a telemetry exporter. */

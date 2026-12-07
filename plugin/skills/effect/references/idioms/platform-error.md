@@ -6,7 +6,7 @@ holds its shape, what `fs.exists` already absorbs, and how to construct one.
 ## The type is the doubled name
 
 `effect` re-exports the module **as a namespace**
-(`export * as PlatformError from "./PlatformError.ts"`, index.ts:519) and the
+(`export * as PlatformError from "./PlatformError.ts"`, index.ts:525) and the
 error **class** is declared inside it, so the type you write is
 `PlatformError.PlatformError`:
 

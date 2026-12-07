@@ -93,4 +93,5 @@ grep -i "<intent words>" "${CLAUDE_SKILL_DIR}/references/index.md"
 | [services-layers.md](references/services-layers.md) | Defining a service or wiring layers: `Context.Service`, layer construction and composition, providing once, memoization, platform capabilities |
 | [idioms.md](references/idioms.md) | Generators, typed error recovery, `PlatformError`, yieldables, `Config` inputs, `Cause`, retries and polling, Scope and fibers, fiber-local state, entrypoints |
 | [observability.md](references/observability.md) | Logging, metrics, spans, a custom logger, or OpenTelemetry export at an application's edge |
+| [reactivity.md](references/reactivity.md) | Memoizing derived values with `Atom` and `AtomRegistry`: a derivation graph with early cutoff, its one working configuration, keyed families and inspecting the graph |
 | [untrusted-input.md](references/untrusted-input.md) | Porting or writing a parser, lexer, tree-walker or codec over untrusted text: depth guards, untrusted keys and values, regexps built from input |

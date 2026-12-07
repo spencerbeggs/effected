@@ -1,6 +1,6 @@
 // A real process for CliUi.live.exit.test.ts: an interactive live view on in-memory streams, its tick running, inside a
-// scope that closes after 200 ms. It reports how many frames were drawn when the scope closed and when the process
-// exited: a tick left running (okf/decisions/live-tick-is-a-scoped-schedule.md) would draw more and hold the process open.
+// scope that closes once the tick has drawn several frames. It reports how many frames were drawn when the scope closed
+// and when the process exited: a tick left running (okf/decisions/live-tick-is-a-scoped-schedule.md) would draw more and hold the process open.
 import { writeSync } from "node:fs";
 import { Effect, Queue, Stream } from "effect";
 import { Text } from "ink";
@@ -30,7 +30,11 @@ const program = Effect.scoped(
 			tickMillis: 20,
 		});
 		yield* Queue.offer(queue, "go");
-		yield* Effect.sleep("200 millis");
+		// Keep the scope open until the tick has drawn several frames, not for a fixed 200 ms: the first frame waits on
+		// loading Ink and React under tsx, and on a loaded machine that took most of the window, leaving one frame and a
+		// failed test (#1595). The test's own timeout bounds a view that never draws.
+		while (frames.size < 4) yield* Effect.sleep("20 millis");
+		yield* Effect.sleep("60 millis");
 	}),
 ).pipe(
 	Effect.provideService(UiStreams, fake.streams),

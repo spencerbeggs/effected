@@ -66,6 +66,7 @@ it("the root exports exactly the public surface", () => {
 		"ExeSeaConfig",
 		"ExeTargetConfig",
 		"GroupSize",
+		"ImportCheckOutcome",
 		"IssueJournal",
 		"JsxConfig",
 		"KNOWN_REGISTRY_TYPES",

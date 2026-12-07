@@ -18,3 +18,13 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 | Name | Kind | Unit | Description | File |
 | --- | --- | --- | --- | --- |
 | `effected.walker.walk.entries` | histogram | `{entry}` | Directory entries one top-level walk visited | `packages/walker/src/internal/metrics.ts` |
+
+## Metric tags
+
+The tag keys each instrument is updated with, and each key's closed value set, read from `Metric.withAttributes`
+and the constructor's static attributes. A value the scanner cannot reduce to literals is listed as not read
+statically, with its source text.
+
+| Metric | Tag key | Values |
+| --- | --- | --- |
+| `effected.walker.walk.entries` | (none) | |

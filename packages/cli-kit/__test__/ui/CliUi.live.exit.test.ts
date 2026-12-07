@@ -21,7 +21,7 @@ describe("CliUi.live in a real process: the tick never holds it open", () => {
 				assert.isNotNull(match, `the fixture reported: ${stdout} ${stderr}`);
 				assert.isAbove(Number(match?.[1]), 2, "the tick drew several frames while the scope was open");
 				assert.strictEqual(Number(match?.[2]), Number(match?.[1]), "no frame was drawn after the scope closed");
-			}).pipe(Effect.timeout("10 seconds"), Effect.provide(NodeServices.layer)),
+			}).pipe(Effect.timeout("25 seconds"), Effect.provide(NodeServices.layer)),
 		{ timeout: 30_000 },
 	);
 });

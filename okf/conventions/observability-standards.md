@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-06T21:34:53Z
 x-okfit-integrity:
   generated:
-    body: f1aae980dac6b463
+    body: e2d5cb455fc8d123
 ---
 
 # Observability standards
@@ -91,8 +91,11 @@ action prints one `::warning::`.
   `@effect/opentelemetry` or `@opentelemetry/*`. The carriers obey it too:
   they take the application's layer rather than import an exporter.
 - Installing a tracer or its level, or overriding sampling, is allowed
-  only in the carriers (`cli-kit`, `mcp-kit`, `github-actions`) and the
-  private test kit.[^telemetry-imports] The rule reads tokens and flags:
+  only in the carriers (`cli-kit`, `mcp-kit`, `github-actions`), the
+  private test kit, and one file: `kit`'s `TraceLevel.ts`, whose
+  `TraceLevel.layerFromEnv` sets the level only in a layer the
+  application provides to its own entry point, so the application still
+  decides.[^telemetry-imports] The rule reads tokens and flags:
   - `.setTracer`, and `withTracer` called or reached as a member;
   - a value use of `Tracer.Tracer` or `Tracer.MinimumTraceLevel`, of
     core's aliases `References.Tracer` and `References.MinimumTraceLevel`,
@@ -131,8 +134,10 @@ action prints one `::warning::`.
   does that phase, not a fifth segment appended to its parent's name:
   `effected.engine.Runner.syncFile` and `effected.engine.Runner.syncCatalog`
   run under `effected.engine.Runner.run`.
-- Names are static string literals, unique across the kit. Variable parts
-  go in attributes.
+- Names are quoted string literals, unique across the kit. Variable parts
+  go in attributes. A template literal is rejected even without a
+  substitution: the scanner would read its raw text where the runtime uses
+  the cooked value, and one spelling keeps every name greppable.
 - The `effected` tool's own spans carry their package segment like every
   other: a `cli` span is `effected.cli.SchemaValidate.runValidate`.
 - Use meaningful operation names (`listPackages`, `getPackage`), never
@@ -243,7 +248,8 @@ rare and low-level, not a default performance optimization.
   package's `src/internal/metrics.ts`, named
   `effected.<segment>.<measure>` in lowercase snake_case segments and
   unique across the kit. The scanner rejects one declared anywhere else and
-  indexes each with its kind, unit and description.[^span-index]
+  indexes each with its kind, unit, description, tag keys and each key's
+  closed value set.[^span-index]
 - Effect's `Metric` has no unit option. Put the UCUM unit in the
   constructor's static `attributes` as `unit` (`s`, `{request}`), where
   core's OTLP exporter reads it, and never in the name.[^github-metrics]
@@ -296,9 +302,10 @@ rare and low-level, not a default performance optimization.
   rule and may log at any level: `cli`, `engine`, `mcp`, `plugin`,
   `cli-kit`, `mcp-kit` and `github-actions`. Any other exception is one
   file in the test's `ALLOWED` list with its reason: today `lsp`'s
-  `LspStdio.ts` (the language server's own launch-failure report) and
+  `LspStdio.ts` (the language server's own launch-failure report),
   `kit`'s `StdoutDivert.ts` (re-emits diverted output at the
-  caller's level).[^library-log-levels]
+  caller's level) and `kit`'s `ProcessTelemetry.ts` (a failed crash-exit
+  flush, reported at error because no caller remains).[^library-log-levels]
 
 ## Data safety
 
@@ -316,20 +323,47 @@ rare and low-level, not a default performance optimization.
 - `pnpm spans:generate` runs the scanner in `lib/scripts/span-index.ts`
   and writes one index file per package under
   `plugin/skills/effected-packages/references/spans/<pkg>.md`: span names
-  and levels, attribute keys with their registry members, exempt sites and
-  metric instruments. It is the reference for dashboards and alerts; never
-  hand-edit it.[^span-index]
-- `pnpm spans:check` exits 1 on any naming, attribute or metric violation,
-  or when a regeneration differs from the committed index. The root
-  `__test__/span-index.test.ts` runs the same check over the
-  repository.[^span-index-test]
+  and levels, attribute keys with their registry members, exempt sites (one
+  row per file, key and reason), metric instruments, and each instrument's
+  tag keys with their closed value sets. It is the reference for dashboards
+  and alerts; never hand-edit it.[^span-index]
+- `pnpm spans:check` exits 1 on any naming, level, attribute or metric
+  violation, on a file that shadows its package's `Attr` registry (a local
+  declaration, or an `Attr` imported from anywhere but the package's
+  `telemetry` module), or when a regeneration differs from the committed
+  index; it exits 64 on a usage error. Both commands take `--root <dir>`.
+  The root `__test__/span-index.test.ts` runs the same check over the
+  repository and drives the command itself.[^span-index-test]
+- The scanner reads a span's level only from the options object's own
+  `level` property (`useSpan`'s options are its middle argument of three),
+  and reports a level that is not a literal. It reads type arguments
+  (`Effect.fn<T>(`), the data-first `withSpan`, `withSpanScoped`,
+  `annotateLogs` and `annotateSpans` by arity, `Effect` and `Metric` under
+  any name a file imports them as, and a `Metric` constructor imported by
+  name or destructured. A description is read with its escapes cooked.
+- Tag values are read from the file's own code: literals, `satisfies` and
+  `as`, ternaries, a `Set.has(x) ? x : fallback` guard over a literal
+  `Set`, annotated declarations and parameters, local literal-union types,
+  `Option.Option<T>` behind `.value`, the effect type a data-first
+  `Effect.flatMap` callback receives, and a local function's return type
+  or returned expressions. What none of those reaches is listed in the
+  index as not read statically, with its source text, never guessed:
+  today `webhooks`' `WebhookVerificationError["reason"]`, a type from
+  another module.
 - `__test__/telemetry-imports.test.ts` enforces the dependency rule and
   `__test__/library-log-levels.test.ts` the log levels, both over tracked
-  `packages/*/src` files.[^telemetry-imports][^library-log-levels]
+  `packages/*/src` files.[^telemetry-imports][^library-log-levels] The
+  log-level rule catches a call, a reference passed along
+  (`const log = Effect.logError`), a bracket access (`Effect["logInfo"]`),
+  an aliased `Effect` namespace, and a named import or destructuring of a
+  logging member.
 - The scanner is a hand-written lexer and has blind spots it does not
   report (attributes on `Layer.withSpan` or `Stream.withSpan`,
-  `span.attribute(...)`, an aliased `Effect` or `Metric`); review covers
-  them.
+  `span.attribute(...)`, a named `Effect` member import such as
+  `import { withSpan } from "effect/Effect"`, an `Attr` bound as a
+  parameter or a destructured name, and a two-argument `withSpan` or
+  `annotateLogs` whose arguments are both expressions, whose name or keys
+  it reports as non-literal rather than reads); review covers them.
 
 ## Stability
 
@@ -350,8 +384,9 @@ one is a minor. A refactor with identical telemetry output is a patch.
     — the client span, `SpanNameGenerator`, `TracerDisabledWhen` and
     `TracerPropagationEnabled`.
 [^span-index]: `lib/scripts/span-index.ts` — the scanner: the naming rule,
-    `telemetrySegment`, the `Attr` registry and `SEMCONV` checks, the
-    `span-index-allow` exemption, the metrics rules and the index renderer.
+    `telemetrySegment`, the `Attr` registry, shadow and `SEMCONV` checks, the
+    `span-index-allow` exemption, the metrics rules, the metric tag reader
+    and the index renderer.
 [^span-index-test]: `__test__/span-index.test.ts`
 [^telemetry-imports]: `__test__/telemetry-imports.test.ts`
 [^library-log-levels]: `__test__/library-log-levels.test.ts` —

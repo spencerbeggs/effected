@@ -677,6 +677,7 @@ export const live = <E, S>(
 					}
 				}
 				if (dirty) yield* draw;
+				overrides.onFolded?.(chunk.length);
 			});
 
 		const onTick = (frame: number): Effect.Effect<void> =>

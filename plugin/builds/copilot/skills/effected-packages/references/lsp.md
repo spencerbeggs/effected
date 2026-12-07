@@ -20,6 +20,7 @@ Two entrypoints. `./testing` is a separate module so the test clients never ente
 | `LspFrame.decodeAllResult(input)` / `decodeAll` | decoding a collected stdout (`string` or `Uint8Array`); leftover bytes fail `Truncated` |
 | `LspFrame.decodeStream(stream)` | turning a `Stream` of byte chunks (a child's stdout) into a `Stream` of messages |
 | `LspStdio.launch(program)` + `LspStdio.teardown(process)` | the `main.ts` of an Effect Language Server over stdio: failures reported on stderr, never stdout; the specification's exit code; the process ends on `exit` |
+| `ProcessTelemetry.make({ layer, flush })` from `@effected/kit` | exporting telemetry from the server: its `layer` into the program under `LspStdio.launch`, its `beforeExit` to `guard.useBeforeExit` under `ProcessGuard.run`, with the exporter's logs kept off the wire (the telemetry skill's language-server page) |
 | `LspStdio.exitCode(end)` | the specification's rule on its own: `exit` without `shutdown` is 1, else 0 |
 | `LspUri.toPath(uri, { platform })` / `LspUri.fromPath(path, { platform })` | a `textDocument.uri` to a file-system path (`Option.none()` for `untitled:` and every other non-path URI) and back — instead of `node:url`'s `fileURLToPath`, which throws, and is not available in a worker |
 | `LspProbe.initialize(command, options?)` | the LSP half of a packed-install proof: `initialize` → `initialized` → `shutdown` → `exit`, exit 0 |

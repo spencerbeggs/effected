@@ -1,5 +1,15 @@
 # Log
 
+## 2026-12-06
+
+* Updated @effected/mcp-kit
+* Updated @effected/kit
+* Updated Observability standards
+* Updated @effected/bundler
+* Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
+* Updated ai-plugin
+* Updated @effected/cli-kit
+
 ## 2026-12-05
 
 * Updated @effected/memfs

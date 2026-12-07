@@ -165,6 +165,8 @@ You can assign default values to fields during decoding using:
 
 The "Key" variants use `optionalKey` (the key may be absent but not `undefined`), while the non-"Key" variants use `optional` (the key may be absent **or** `undefined`).
 
+A "Key" variant applies its default only when the key is absent. A key that is present with `undefined` follows the field's own decoding: it fails when the field's schema rejects `undefined`, and stays `undefined` when the schema accepts it (`Schema.UndefinedOr(Schema.String).pipe(Schema.withDecodingDefaultKey(...))` decodes `{ k: undefined }` to `{ k: undefined }`, not to the default). Use a non-"Key" variant when a present `undefined` must also get the default.
+
 The "Type" variants accept a default specified as a `Type` (decoded) value, which is useful when the schema has a transformation and you want to provide the default in the decoded representation.
 
 #### Encoded-Side Defaults

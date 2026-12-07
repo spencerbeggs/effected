@@ -3,16 +3,19 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assert, describe, it } from "vitest";
+import { assert, beforeAll, describe, it } from "vitest";
 import {
 	SEMCONV,
 	checkRepository,
 	classifyTelemetryFile,
 	generateRepository,
+	moduleNames,
 	readRegistry,
 	render,
 	renderAll,
+	scanAttrShadows,
 	scanAttributes,
+	scanMetricTags,
 	scanMetrics,
 	scanSpans,
 	telemetrySegment,
@@ -727,7 +730,8 @@ describe("scanMetrics", () => {
 				`Metric.counter("effected.s3.a.b", { description: ${literal} });`,
 			)[0]?.description;
 		assert.strictEqual(read("`costs $5`"), "costs $5");
-		assert.isUndefined(read(`\`costs $\{price}\``));
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text under test holds a template with a substitution
+		assert.isUndefined(read("`costs ${price}`"));
 	});
 
 	it("reads the name, kind, unit and description of each constructor", () => {
@@ -752,6 +756,7 @@ describe("scanMetrics", () => {
 				kind: "counter",
 				unit: "{request}",
 				description: "Outbound HTTP request attempts",
+				binding: "requests",
 			},
 			{
 				pkg: "s3",
@@ -761,8 +766,9 @@ describe("scanMetrics", () => {
 				kind: "histogram",
 				unit: "s",
 				description: "Attempt duration",
+				binding: "duration",
 			},
-			{ pkg: "s3", file, line: 10, name: "effected.s3.cache.entries", kind: "gauge" },
+			{ pkg: "s3", file, line: 10, name: "effected.s3.cache.entries", kind: "gauge", binding: "entries" },
 		]);
 	});
 
@@ -922,15 +928,463 @@ describe("render metrics", () => {
 	});
 });
 
+describe("scanSpans call shapes (#1574)", () => {
+	const levels = (text: string) => scanSpans("a", "src/A.ts", text).map((site) => [site.name, site.level]);
+
+	it("reads the level only from the options' own level property", () => {
+		assert.deepStrictEqual(levels(`Effect.fn("effected.a.A.b", { attributes: { level: "Debug" } })`), [
+			["effected.a.A.b", "Info"],
+		]);
+		assert.deepStrictEqual(levels(`Effect.fn("effected.a.A.b", { attributes: { x: 1 }, "level": "Trace" })`), [
+			["effected.a.A.b", "Trace"],
+		]);
+		assert.deepStrictEqual(levels(`Effect.fn("effected.a.A.b", { levels: "Debug" })`), [["effected.a.A.b", "Info"]]);
+	});
+
+	it("does not read a level out of useSpan's evaluate function", () => {
+		assert.deepStrictEqual(
+			levels(`Effect.useSpan("effected.a.A.b", (span) => Effect.fn("x", { level: "Debug" }))`).slice(0, 1),
+			[["effected.a.A.b", "Info"]],
+		);
+		assert.deepStrictEqual(levels(`Effect.useSpan("effected.a.A.b", { level: "Debug" }, (span) => work)`), [
+			["effected.a.A.b", "Debug"],
+		]);
+	});
+
+	it("answers an undefined level for a non-literal level or options it cannot read, and reports it", () => {
+		const text = [
+			`Effect.fn("effected.a.A.b", { level })`,
+			`Effect.fn("effected.a.A.c", { level: LEVEL })`,
+			`Effect.fn("effected.a.A.d", options)`,
+			`Effect.fn("effected.a.A.e", { ...base, level: "Debug" })`,
+		].join("\n");
+		const sites = scanSpans("a", "packages/a/src/A.ts", text);
+		assert.deepStrictEqual(
+			sites.map((site) => site.level),
+			[undefined, undefined, undefined, undefined],
+		);
+		const found = violations(sites);
+		assert.strictEqual(found.filter((line) => line.includes("non-literal level")).length, 4);
+	});
+
+	it("reads a generic call", () => {
+		const text = [
+			`Effect.fn<Args>("effected.a.A.b")(function* () {})`,
+			`x.pipe(Effect.withSpan<[string, Map<string, () => number>]>("effected.a.A.c", { level: "Debug" }))`,
+		].join("\n");
+		assert.deepStrictEqual(levels(text), [
+			["effected.a.A.b", "Info"],
+			["effected.a.A.c", "Debug"],
+		]);
+	});
+
+	it("reads the data-first withSpan and withSpanScoped name and options", () => {
+		const text = [
+			`Effect.withSpan(effect, "effected.a.A.b")`,
+			`Effect.withSpan(effect, "effected.a.A.c", { level: "Debug" })`,
+			`Effect.withSpanScoped(work(), "effected.a.A.d", { level: "Trace" })`,
+			`Effect.withSpan("effected.a.A.e", { level: "Debug" }, { captureStackTrace: false })`,
+		].join("\n");
+		assert.deepStrictEqual(levels(text), [
+			["effected.a.A.b", "Info"],
+			["effected.a.A.c", "Debug"],
+			["effected.a.A.d", "Trace"],
+			["effected.a.A.e", "Debug"],
+		]);
+	});
+
+	it("rejects a template literal name even without a substitution", () => {
+		const sites = scanSpans("a", "src/A.ts", "Effect.fn(`effected.a.A.b`)");
+		assert.strictEqual(sites[0]?.name, undefined);
+		assert.include(violations(sites)[0], "quoted string literal");
+	});
+
+	it("follows the name a file imports Effect under", () => {
+		const text = [
+			`import { Effect as Eff } from "effect";`,
+			`import * as Fx from "effect/Effect";`,
+			`Eff.fn("effected.a.A.b")(function* () {});`,
+			`Fx.withSpan(effect, "effected.a.A.c");`,
+		].join("\n");
+		assert.deepStrictEqual(
+			scanSpans("a", "src/A.ts", text).map((site) => site.name),
+			["effected.a.A.b", "effected.a.A.c"],
+		);
+		assert.deepStrictEqual([...moduleNames(text, "Effect").namespaces].sort(), ["Eff", "Effect", "Fx"]);
+	});
+});
+
+describe("scanAttributes call shapes (#1574)", () => {
+	const keys = (text: string) => scanAttributes("github", "src/G.ts", text).map((site) => site.key);
+
+	it("reads useSpan's options only when it has three arguments", () => {
+		assert.deepStrictEqual(keys(`Effect.useSpan("effected.github.A.b", (span) => work(span))`), []);
+		assert.deepStrictEqual(
+			keys(`Effect.useSpan("effected.github.A.b", { attributes: { [Attr.a]: 1 } }, (span) => work(span))`),
+			[{ kind: "member", member: "a" }],
+		);
+	});
+
+	it("reads a data-first withSpan's attributes", () => {
+		assert.deepStrictEqual(keys(`Effect.withSpan(effect, "effected.github.A.b", { attributes: { [Attr.a]: 1 } })`), [
+			{ kind: "member", member: "a" },
+		]);
+	});
+
+	it("reads annotateLogs by arity and reports two expressions it cannot tell apart", () => {
+		assert.deepStrictEqual(keys("Effect.annotateLogs(Attr.a, value)"), [{ kind: "member", member: "a" }]);
+		assert.deepStrictEqual(keys(`Effect.annotateLogs(self, "file.path", p)`), [
+			{ kind: "literal", value: "file.path" },
+		]);
+		assert.deepStrictEqual(keys(`Effect.annotateLogs(keyVariable, "a value")`), [{ kind: "unreadable" }]);
+		assert.deepStrictEqual(keys("Effect.annotateSpans(self, { [Attr.b]: 1 })"), [{ kind: "member", member: "b" }]);
+	});
+
+	it("reads a generic annotate call and rejects a template key", () => {
+		assert.deepStrictEqual(keys("Effect.annotateCurrentSpan<string>(Attr.a, 1)"), [{ kind: "member", member: "a" }]);
+		assert.deepStrictEqual(keys("Effect.annotateCurrentSpan(`file.path`, 1)"), [{ kind: "unreadable" }]);
+	});
+});
+
+describe("scanAttrShadows", () => {
+	const file = "packages/github/src/G.ts";
+
+	it("reports a local declaration and an import that bind Attr", () => {
+		const text = [
+			`import { Attr } from "./other.js";`,
+			`import { Keys as Attr } from "./internal/telemetry.js";`,
+			`import * as Attr from "./attr.js";`,
+			"const Attr = { owner: 'x' } as const;",
+			"function Attr() {}",
+		].join("\n");
+		const found = scanAttrShadows("github", file, text);
+		assert.strictEqual(found.length, 5);
+		assert.include(found[0], "packages/github/src/G.ts:");
+		assert.include(found.join("\n"), "shadows the @effected/github Attr registry");
+	});
+
+	it("accepts the registry import, a type, a member, a comment and the registry file itself", () => {
+		const text = [
+			`import { Attr } from "./internal/telemetry.js";`,
+			`import { Attr as A2 } from "../internal/telemetry.js";`,
+			"type Attr = string;",
+			"// const Attr = {};",
+			"const s = 'const Attr = 1';",
+			"x.Attr = 1;",
+		].join("\n");
+		assert.deepStrictEqual(scanAttrShadows("github", file, text), []);
+		assert.deepStrictEqual(
+			scanAttrShadows("github", "packages/github/src/internal/telemetry.ts", "export const Attr = {} as const;"),
+			[],
+		);
+	});
+});
+
+describe("scanMetrics escapes and aliases (#1574)", () => {
+	const file = "packages/s3/src/internal/metrics.ts";
+
+	it("cooks escapes in a description, and the index flattens a line break", () => {
+		const [site] = scanMetrics(
+			"s3",
+			file,
+			`Metric.counter("effected.s3.a.b", { description: "one\\ntwo \\u0041\\t\\\\" });`,
+		);
+		assert.strictEqual(site?.description, "one\ntwo A\t\\");
+		const out = render("s3", [], undefined, [], site === undefined ? [] : [site]);
+		assert.include(out, "| one two A\t\\ |");
+	});
+
+	it("rejects a template literal metric name", () => {
+		const sites = scanMetrics("s3", file, "Metric.counter(`effected.s3.a.b`)");
+		assert.strictEqual(sites[0]?.name, undefined);
+	});
+
+	it("reads an instrument declared through a namespace alias, a named import or a destructured constructor", () => {
+		const text = [
+			`import * as M from "effect/Metric";`,
+			`import { Metric as Mx } from "effect";`,
+			`import { counter, histogram as hist } from "effect/Metric";`,
+			`const { gauge, timer: t } = Metric;`,
+			`export const a = M.counter("effected.s3.a");`,
+			`export const b = Mx.frequency("effected.s3.b");`,
+			`export const c = counter("effected.s3.c");`,
+			`export const d = hist("effected.s3.d", { boundaries: [1] });`,
+			`export const e = gauge("effected.s3.e");`,
+			`export const f = t("effected.s3.f");`,
+			`const other = notMetric.counter("effected.s3.g");`,
+		].join("\n");
+		assert.deepStrictEqual(
+			scanMetrics("s3", file, text).map((site) => [site.kind, site.name, site.binding]),
+			[
+				["counter", "effected.s3.a", "a"],
+				["frequency", "effected.s3.b", "b"],
+				["counter", "effected.s3.c", "c"],
+				["histogram", "effected.s3.d", "d"],
+				["gauge", "effected.s3.e", "e"],
+				["timer", "effected.s3.f", "f"],
+			],
+		);
+	});
+});
+
+describe("scanMetricTags", () => {
+	const file = "packages/s3/src/internal/metrics.ts";
+	const tags = (text: string) =>
+		scanMetricTags("s3", file, text).map((site) => ({
+			target: site.target,
+			key: site.key,
+			values: site.values,
+			unreadable: site.unreadable,
+		}));
+	const binding = (name: string) => ({ kind: "binding", binding: name }) as const;
+
+	it("reads a computed Tag member, a literal key, a shorthand key, a satisfies value and a ternary", () => {
+		const text = [
+			`const Tag = { exitClass: "exit_class", hit: "hit" } as const;`,
+			`type ExitClass = "zero" | "nonzero";`,
+			'export const spawns = Metric.counter("effected.s3.spawn.count");',
+			`Metric.withAttributes(spawns, { [Tag.exitClass]: "zero" satisfies ExitClass, "kind": k ? "a" : 'b' });`,
+			"const outcome = 'ok';",
+			'Metric.withAttributes(spawns, { outcome, [Tag.hit]: hit ? "true" : "false" });',
+		].join("\n");
+		assert.deepStrictEqual(tags(text), [
+			{ target: binding("spawns"), key: "exit_class", values: ["zero"], unreadable: [] },
+			{ target: binding("spawns"), key: "kind", values: ["a", "b"], unreadable: [] },
+			{ target: binding("spawns"), key: "outcome", values: ["ok"], unreadable: [] },
+			{ target: binding("spawns"), key: "hit", values: ["true", "false"], unreadable: [] },
+		]);
+	});
+
+	it("reads an annotated declaration through a type alias, an inline union parameter and Option behind .value", () => {
+		const text = [
+			`const Tag = { status: "status_class", severity: "severity", outcome: "outcome" } as const;`,
+			"export type StatusClass =",
+			`\t| "2xx"`,
+			`\t| "error";`,
+			'export type Outcome = StatusClass | "other";',
+			"const observe = () => {",
+			`\tconst statusTag: StatusClass = compute();`,
+			"\tconst outcome: Option.Option<Outcome> = read();",
+			"\treturn Metric.withAttributes(requests, { [Tag.status]: statusTag, [Tag.outcome]: outcome.value });",
+			"};",
+			`const count = (severity: "error" | "warning", n: number): Effect.Effect<void> =>`,
+			"\tMetric.update(Metric.withAttributes(issues, { [Tag.severity]: severity }), n);",
+		].join("\n");
+		assert.deepStrictEqual(
+			tags(text).map((site) => [site.key, site.values, site.unreadable]),
+			[
+				["status_class", ["2xx", "error"], []],
+				["outcome", ["2xx", "error", "other"], []],
+				["severity", ["error", "warning"], []],
+			],
+		);
+	});
+
+	it("reads a local function's returns through a literal Set guard, and a flatMap callback's effect type", () => {
+		const text = [
+			`const Tag = { method: "http.request.method", exitClass: "exit_class" } as const;`,
+			`const METHODS: ReadonlySet<string> = new Set(["GET", "POST"]);`,
+			"export const methodTag = (method: string): string => {",
+			"\tconst upper = method.toUpperCase();",
+			`\treturn METHODS.has(upper) ? upper : "_OTHER";`,
+			"};",
+			`type ExitClass = "zero" | "signal";`,
+			"const run = () => {",
+			"\tconst methodValue = methodTag(m);",
+			"\tconst classify: Effect.Effect<Option.Option<ExitClass>> = Effect.succeed(Option.none());",
+			"\treturn Effect.flatMap(classify, (exitClass) =>",
+			"\t\tMetric.update(Metric.withAttributes(requests, { [Tag.method]: methodValue, [Tag.exitClass]: exitClass.value }), 1),",
+			"\t);",
+			"};",
+		].join("\n");
+		assert.deepStrictEqual(
+			tags(text).map((site) => [site.key, site.values, site.unreadable]),
+			[
+				["http.request.method", ["GET", "POST", "_OTHER"], []],
+				["exit_class", ["zero", "signal"], []],
+			],
+		);
+	});
+
+	it("keeps what it cannot read as source text, never a guess", () => {
+		const text = [
+			`const Tag = { outcome: "outcome" } as const;`,
+			`type Outcome = "valid" | Failure["reason"];`,
+			"const o: Outcome = f();",
+			"Metric.withAttributes(verify, { [Tag.outcome]: o, [dynamic]: 1, ...rest, other: String(x) });",
+			"Metric.withAttributes(verify, attrs);",
+			'pipe(counter, Metric.withAttributes({ hit: "true" }));',
+			'Metric.withAttributes(instruments[0], { hit: "true" });',
+		].join("\n");
+		assert.deepStrictEqual(tags(text), [
+			{ target: binding("verify"), key: "outcome", values: ["valid"], unreadable: [`Failure["reason"]`] },
+			{ target: binding("verify"), key: undefined, values: [], unreadable: [] },
+			{ target: binding("verify"), key: undefined, values: [], unreadable: [] },
+			{ target: binding("verify"), key: "other", values: [], unreadable: ["String(x)"] },
+			{ target: binding("verify"), key: undefined, values: [], unreadable: [] },
+			{
+				target: { kind: "unreadable", text: "(data-last withAttributes)" },
+				key: "hit",
+				values: ["true"],
+				unreadable: [],
+			},
+			{ target: { kind: "unreadable", text: "instruments[0]" }, key: "hit", values: ["true"], unreadable: [] },
+		]);
+	});
+
+	it("reads a constructor's static attributes other than unit as constant tags", () => {
+		const text = `export const a = Metric.counter("effected.s3.a.b", { attributes: { unit: "{x}", "region_class": "primary" } });`;
+		assert.deepStrictEqual(tags(text), [
+			{ target: { kind: "name", name: "effected.s3.a.b" }, key: "region_class", values: ["primary"], unreadable: [] },
+		]);
+	});
+
+	it("renders one row per instrument and key, untagged instruments as (none), byte-deterministic", () => {
+		const text = [
+			`const Tag = { method: "http.request.method", status: "status_class" } as const;`,
+			`export const requests = Metric.counter("effected.s3.http.requests");`,
+			`export const duration = Metric.histogram("effected.s3.http.duration");`,
+			`Metric.withAttributes(requests, { [Tag.status]: s ? "2xx" : "error", [Tag.method]: "GET" });`,
+			`Metric.withAttributes(requests, { [Tag.method]: "POST" });`,
+			"Metric.withAttributes(ghost, { [Tag.method]: x });",
+		].join("\n");
+		const metrics = scanMetrics("s3", file, text);
+		const sites = scanMetricTags("s3", file, text);
+		const out = render("s3", [], undefined, [], metrics, sites);
+		const rows = out.split("\n").filter((line) => line.startsWith("| `effected") || line.startsWith("| (not"));
+		assert.deepStrictEqual(rows.slice(-4), [
+			"| `effected.s3.http.duration` | (none) | |",
+			"| `effected.s3.http.requests` | `http.request.method` | `GET`, `POST` |",
+			"| `effected.s3.http.requests` | `status_class` | `2xx`, `error` |",
+			"| (not read statically: ghost) in `packages/s3/src/internal/metrics.ts` | `http.request.method` | not read statically: `x` |",
+		]);
+		assert.include(out, "## Metric tags");
+		assert.strictEqual(out, render("s3", [], undefined, [], [...metrics].reverse(), [...sites].reverse()));
+	});
+});
+
+describe("exempt sites deduplicated (#1574)", () => {
+	it("lists one row for two sites in one file with the same key and reason", () => {
+		const attributes = scanAttributes(
+			"github",
+			"packages/github/src/A.ts",
+			[
+				"// span-index-allow: shared key",
+				`Effect.annotateLogs({ migration_id: a });`,
+				"// span-index-allow: shared key",
+				`Effect.annotateLogs({ migration_id: b });`,
+			].join("\n"),
+		);
+		const out = renderAll([], new Map(), attributes).get("github.md") ?? "";
+		assert.strictEqual(out.split("\n").filter((line) => line.includes("`migration_id`")).length, 1);
+	});
+});
+
+/** A temporary git repository holding `files`, for the whole-repository and CLI tests. */
+const repository = (files: Readonly<Record<string, string>>): string => {
+	const root = mkdtempSync(join(tmpdir(), "span-index-"));
+	for (const [rel, body] of Object.entries(files)) {
+		mkdirSync(dirname(join(root, rel)), { recursive: true });
+		writeFileSync(join(root, rel), body);
+	}
+	execFileSync("git", ["init", "-q"], { cwd: root });
+	execFileSync("git", ["add", "-A"], { cwd: root });
+	return root;
+};
+
+describe("a metric name declared in two packages", () => {
+	it("is a duplicate in the repository check, naming both files", () => {
+		const root = repository({
+			"packages/s3/src/internal/metrics.ts": `export const a = Metric.counter("effected.s3.http.requests");\n`,
+			"packages/npm/src/internal/metrics.ts": `\nexport const b = Metric.counter("effected.s3.http.requests");\n`,
+		});
+		try {
+			const duplicates = checkRepository(root).problems.filter((p) => p.includes("duplicate metric name"));
+			assert.strictEqual(duplicates.length, 1);
+			assert.include(duplicates[0], "packages/npm/src/internal/metrics.ts:2");
+			assert.include(duplicates[0], "packages/s3/src/internal/metrics.ts:1");
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("the span-index CLI", () => {
+	const ROOT = fileURLToPath(new URL("../", import.meta.url));
+	const run = (...args: ReadonlyArray<string>): { status: number; stdout: string; stderr: string } => {
+		try {
+			const stdout = execFileSync(process.execPath, ["--import", "tsx", "lib/scripts/span-index.ts", ...args], {
+				cwd: ROOT,
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "pipe"],
+			});
+			return { status: 0, stdout, stderr: "" };
+		} catch (error) {
+			const failed = error as { status: number; stdout: string; stderr: string };
+			return { status: failed.status, stdout: failed.stdout, stderr: failed.stderr };
+		}
+	};
+
+	it("check exits 1 listing each problem, generate repairs the index, then check exits 0", () => {
+		const root = repository({
+			"packages/kit/src/K.ts": `export const f = Effect.fn("effected.kit.K.f")(function* () {});\n`,
+		});
+		try {
+			const before = run("check", "--root", root);
+			assert.strictEqual(before.status, 1);
+			assert.include(before.stderr, "kit.md: missing; run pnpm spans:generate");
+			assert.include(before.stderr, "1 span problem(s) across 1 sites");
+			const generated = run("generate", "--root", root);
+			assert.strictEqual(generated.status, 0);
+			assert.include(generated.stdout, "wrote 1 span index files for 1 sites");
+			const after = run("check", "--root", root);
+			assert.strictEqual(after.status, 0);
+			assert.include(after.stdout, "1 spans, no violations, index up to date");
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("check exits 1 on a naming violation", () => {
+		const root = repository({ "packages/kit/src/K.ts": `export const f = Effect.fn("Kit.f")(function* () {});\n` });
+		try {
+			const result = run("check", "--root", root);
+			assert.strictEqual(result.status, 1);
+			assert.include(result.stderr, 'packages/kit/src/K.ts:1: "Kit.f" must start with "effected.kit."');
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("exits 64 with the usage for an unknown command, a missing root or an extra argument", () => {
+		for (const args of [["lint"], [], ["check", "--root"], ["check", "extra"]]) {
+			const result = run(...args);
+			assert.strictEqual(result.status, 64, args.join(" "));
+			assert.include(result.stderr, "usage: span-index.ts generate | check [--root <dir>]");
+		}
+	});
+});
+
 describe("the repository", () => {
+	// One scan of every package's source, about three seconds on an idle machine, shared by both tests. Scanned once
+	// per test, each ran into the default five-second timeout under a loaded full run (#1595).
+	let scanned: ReturnType<typeof checkRepository> | undefined;
+	beforeAll(() => {
+		scanned = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
+	}, 60_000);
+	const repository = (): ReturnType<typeof checkRepository> => {
+		assert.isDefined(scanned, "the repository scan ran");
+		return scanned as ReturnType<typeof checkRepository>;
+	};
+
 	it("has no span problems and a committed index that matches", () => {
-		const { sites, problems } = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
+		const { sites, problems } = repository();
 		assert.isAbove(sites.length, 500, "the scan found the kit's spans");
 		assert.deepStrictEqual(problems, []);
 	});
 
 	it("has a registry for github that its index lists", () => {
-		const { registries } = checkRepository(fileURLToPath(new URL("../", import.meta.url)));
+		const { registries } = repository();
 		assert.isAbove(registries.get("github")?.entries.length ?? 0, 5);
 	});
 });
