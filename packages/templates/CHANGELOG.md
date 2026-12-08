@@ -1,5 +1,27 @@
 # @effected/templates
 
+## 0.24.0
+
+### Breaking Changes
+
+#### `ManagedSection` spans no longer record the file path
+
+- The `ManagedSection` spans no longer carry `effected.templates.path`, the path of the file being edited. A filesystem location names the user and the project, and an exporter ships every attribute off the machine. The section key and section count attributes stay.
+
+- **Migration:** a dashboard, alert or trace query that filters or groups on `effected.templates.path` must use another dimension, such as the span name or the section key. Nothing in your code changes. [#1620][#1620]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.12.0 | 0.13.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1620]: https://github.com/spencerbeggs/effected/pull/1620
+
 ## 0.23.2
 
 ### Dependencies

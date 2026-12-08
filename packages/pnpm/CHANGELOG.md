@@ -1,5 +1,25 @@
 # @effected/pnpm
 
+## 0.5.0
+
+### Breaking Changes
+
+- Requires `@effected/npm` 0.38.0 (`peerDependencies`: `^0.38.0`), a breaking release from 0.37.2. A consumer still on 0.37.2 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/npm` to 0.38.0 in the same install as this release. [#1620][#1620]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.37.2 | 0.38.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1620]: https://github.com/spencerbeggs/effected/pull/1620
+
 ## 0.4.2
 
 ### Dependencies
