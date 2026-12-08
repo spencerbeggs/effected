@@ -93,6 +93,60 @@ await McpGuard.run({
 A server launched without the guard, with `NodeRuntime.runMain(McpStdio.launch(Main), { teardown: McpStdio.teardown })`,
 needs no `beforeExit`. There, `Layer.provide(Telemetry)` in place of `telemetry.layer` is enough.
 
+## The server's own logger
+
+The helper builds your layer on a runtime of its own, so a logger the layer adds by merging with the installed ones
+merges with Effect's defaults, never with your server's. Core's OTLP logger merges that way. With
+`OTEL_LOGS_EXPORTER=otlp` set, the layer then provides Effect's default logger, its tracer logger and the OTLP logger,
+and that set replaces a logger your server installs beneath `McpStdio.layer`. Your stderr logger is gone, and the
+tracer logger turns every line logged inside a span into a span event.
+
+Pass your server's loggers as `loggers`. The helper installs them beneath the layer while it builds, so the set the
+layer provides is your loggers and the ones it adds:
+
+```ts
+const ServerLoggers = [Logger.consolePretty()]
+
+export const telemetry = McpTelemetry.make({
+  layer: Telemetry,
+  flush: OtlpExporter.Flusher.use((flusher) => flusher.flush),
+  loggers: ServerLoggers,
+})
+```
+
+A layer that adds no logger, such as `Otlp.layerFromConfig` with no logs exporter configured, provides none, so the
+loggers your server installs itself stay in force either way. Install the same loggers in both places.
+
+## A layer that fails or dies while building
+
+The helper builds your layer once, when the server's layer builds. A build that fails or dies fails the server's
+layer with that error or defect, so the server never serves. `McpStdio.launch` writes the failure to stderr and the
+process exits non-zero. Under `McpGuard.run`, a later `beforeExit` resolves and reports the failed build once on
+stderr. A retried build dies naming `McpTelemetry.make`.
+
+`Otlp.layerFromConfig` dies on one `OTEL_*` value that does not parse: an endpoint that is not a URL, even with no
+`OTEL_<SIGNAL>_EXPORTER` set, or a number variable such as `OTEL_BSP_SCHEDULE_DELAY` that is not a number. To keep
+serving without export, recover in the layer you pass with core's `Layer.catchCause`. The fallback must still provide
+`OtlpExporter.Flusher`, which your `flush` reads:
+
+```ts
+const Telemetry = Otlp.layerFromConfig({
+  resource: { serviceName: "my-server", serviceVersion: VERSION },
+}).pipe(
+  Layer.provide(OtlpSerialization.layerJson),
+  Layer.provide(FetchHttpClient.layer),
+  Layer.catchCause((cause) =>
+    Layer.merge(
+      OtlpExporter.layerFlusher,
+      Layer.effectDiscard(Effect.logWarning("telemetry is off: an OTEL_ variable did not parse", cause)),
+    ),
+  ),
+)
+```
+
+The warning goes to stderr: the helper provides `LogToStderr` to the build. The kit has no option for this fallback,
+because `Layer.catchCause` is the whole of it.
+
 ## The trace level
 
 Put `Tracer.MinimumTraceLevel` in the layer you hand `McpTelemetry.make`, as the example does with `Info`. The helper's

@@ -190,6 +190,15 @@ it.effect("a denied write never lands", () =>
 );
 ```
 
+A permission failure on the real disk is not portable. `chmod 000` denies an
+ordinary user but not root, and CI containers often run as root, so a test
+that relies on it passes on a laptop and fails, or proves nothing, in CI. Inject
+`PermissionDenied` as a fault as above. When a test must stay on the real
+disk, stage a failure that holds for every user, such as a path whose parent
+is a file or input the code under test refuses by its own rules, and skip a
+mode-based case under root (`process.getuid?.() === 0`) instead of letting it
+pass.
+
 `MemoryFileSystem.failTimes(n, error)` fails `n` executions then delegates (so
 `Effect.retry` outlasts it). `MemoryFileSystem.die(defect)` fails a member as a
 **defect**, which a caller's `Effect.catch` cannot absorb — the shape
@@ -263,6 +272,131 @@ sync.readFile("/r/dir/inner.txt"); // "x"
 
 Never hand-throw `Object.assign(new Error(...), { code })` from a port stub:
 `MemoryFileSystem.errno` builds node's exact error, message and all.
+
+## Recording, holding and forbidding calls
+
+**A recording layer is two calls.** `MemoryFileSystem.recorder()` is a spy on
+every member that keeps `{ method, args, paths }` per execution; hang its
+`spies` on the filesystem with `layerWith(seed, { spies: recorder.spies })`, or
+`MemoryFileSystem.layerSpied(recorder.spies)` over any other `FileSystem` (the
+node adapter included). To run code at each call rather than keep a trace,
+pass `MemoryFileSystem.spiesWith((method, paths, args) => …)` in the same
+place. Write no recording wrapper of your own.
+
+What one call leaves in the trace is pinned in memfs's own suite: a derived
+member records itself, then the core member it runs through, and a core member
+records itself alone, whatever the implementation does beneath it.
+
+| Call | Trace |
+| --- | --- |
+| `readFileString(p)` | `readFileString p`, `readFile p` |
+| `readFile(p)` | `readFile p` (never `open`) |
+| `exists(p)` | `exists p`, `access p` |
+| `writeFileString(p, s)` | `writeFileString p`, `writeFile p` |
+| `stream(p)`, `sink(p)` | `stream p` or `sink p` when called, `open p` when run |
+| `glob(pattern, { root })` | `glob pattern root`, then a `readDirectoryEntries` per directory it lists and a `stat` per symbolic link it meets |
+| `copy`, `realPath`, `makeTempDirectoryScoped`, … | the member alone; a scoped temp directory's removal at scope close is no `remove` |
+
+**Hold a call mid-flight with `MemoryFileSystem.gate`**, never a count of
+`Effect.yieldNow` turns or a faulted `Effect.sleep`. A gate is a fault value:
+register it under the member to hold, and a matching call completes
+`gate.arrived`, waits for `gate.release`, then runs the real member. Options
+narrow what it holds: `path` (a call naming that path), `when(paths, args)`
+(read at each execution, so a flag the test flips arms it after setup) and
+`times` (at most that many calls per build; `times: 1` parks one and lets an
+overlapping second through). A spy on the same member fires on arrival, the
+released call runs through any fault beneath it, and gating `readFile` also
+holds `readFileString`. Only `Effect`-returning members take one: gate `open`
+to hold `stream` or `sink`.
+
+```ts
+import { assert, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Deferred, Effect, Fiber, FileSystem } from "effect";
+
+it.effect("the second read does not wait for the first", () => {
+  const gate = MemoryFileSystem.gate({ path: "/repo/a.txt" });
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const first = yield* Effect.forkChild(fs.readFileString("/repo/a.txt"));
+    yield* Deferred.await(gate.arrived); // the first read is parked now
+    assert.strictEqual(yield* fs.readFileString("/repo/b.txt"), "b");
+    assert.isUndefined(first.pollUnsafe()); // still unfinished
+    yield* Deferred.succeed(gate.release, undefined);
+    assert.strictEqual(yield* Fiber.join(first), "a");
+  }).pipe(
+    Effect.provide(
+      MemoryFileSystem.layerWith({ "/repo/a.txt": "a", "/repo/b.txt": "b" }, { faults: { readFile: gate } }),
+    ),
+  );
+});
+```
+
+**Assert concurrency with the gate's own record, not a hand-written slow
+double.** A gate observes every call to its member, held or not:
+`gate.peak` is the most calls in flight at once (each counted from arrival to
+the end of the member it runs, its time parked included), and
+`gate.arrivedWhileHolding` lists each call that arrived while the gate held
+another, and `gate.calls` counts every call that reached the member. The
+record is per call, not per caller: code that calls the member twice adds
+two entries, so assert an exact length only when each caller calls once.
+`times: 0` holds nothing and only observes. All three belong to the gate
+value and never reset, so build one gate per test.
+
+A clean `peak` and an empty `arrivedWhileHolding` also hold when the later
+calls never reached the gated member at all, so assert a floor on
+`gate.calls` beside them. `calls` counts every call to the member on any
+path, so a floor on it cannot show that each of several callers reached
+it. `gate.callsTo(path)` counts one path's calls. Both are live, so read
+one before and after each event to show that the event added at least
+one. For the order or arguments of the calls, keep
+`MemoryFileSystem.recorder()` beside the gate.
+
+An empty `arrivedWhileHolding` proves "the second call did not start while the
+first was held" only if the second call ran before the release. A plain
+`Effect.forkChild` may not have started by then, so the empty record passes
+with the lock broken. Fork each call with `{ startImmediately: true }`: the
+fork returns only once the fiber has parked at the gate or blocked on the
+code's own lock, so no `Effect.yieldNow` loop is needed.
+
+```ts
+import { assert, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Deferred, Effect, Fiber, FileSystem, Semaphore } from "effect";
+
+it.effect("two lookups never overlap", () => {
+  const gate = MemoryFileSystem.gate({ times: 1 });
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const lock = yield* Semaphore.make(1);
+    const lookup = lock.withPermits(1)(fs.realPath("/a.txt"));
+    const first = yield* Effect.forkChild(lookup, { startImmediately: true }); // parked at the gate
+    const second = yield* Effect.forkChild(lookup, { startImmediately: true }); // blocked on the lock
+    yield* Deferred.succeed(gate.release, undefined);
+    yield* Fiber.joinAll([first, second]);
+    assert.deepStrictEqual(gate.arrivedWhileHolding, []); // one realPath call without the lock
+    assert.strictEqual(gate.peak, 1); // 2 without the lock
+    assert.strictEqual(gate.calls, 2); // both lookups did reach realPath
+  }).pipe(Effect.provide(MemoryFileSystem.layerWith({ "/a.txt": "a" }, { faults: { realPath: gate } })));
+});
+```
+
+`fiber.pollUnsafe()` is how a test asks whether a fiber has finished: there is
+no `Fiber.poll`. It answers the fiber's `Exit`, or `undefined` while it runs
+(the `pollUnsafe` member of the `Fiber` interface in `Fiber.ts`; the migration
+notes map `Fiber.poll` to it). Wrap it in `Effect.sync` when the read must be
+sequenced as an effect. For work you did not fork yourself, complete a
+`Deferred` where it ends and read `Deferred.isDone`.
+
+**Prove a program touches no file with `MemoryFileSystem.layerDying`.** Every
+member, the derived ones and `watch` included, dies with a defect naming the
+member and its paths (`FileSystem.readFileString was called with "/a.txt"`),
+and a defensive `Effect.catch` in the code under test cannot absorb a defect.
+Never use `FileSystem.layerNoop({})` for "touches nothing": `exists` answers
+`false` and `remove` succeeds there, and every other member fails a typed
+`NotFound` that the code may catch, so a program that probes, reads and
+deletes still passes. To allow some members and forbid the rest, fault the
+forbidden ones on a memory volume with `MemoryFileSystem.die(defect)`.
 
 ## Case-insensitive volumes
 

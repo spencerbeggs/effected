@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-06T21:34:53Z
+  at: 2026-12-08T17:49:51Z
 x-okfit-integrity:
   generated:
-    body: e2d5cb455fc8d123
+    body: 7fc333cc908e2069
 ---
 
 # Observability standards
@@ -62,14 +62,24 @@ library to one telemetry backend would bind every consumer to it, whatever
 the application wants. `kit` and `app` start no process and take no
 exporter. The carriers take the application's layer:
 
-- `cli-kit`: `CliRuntime.main`'s `telemetry` option, built over the
+- `cli-kit`: `CliRuntime.main`'s `telemetry` option (a layer, or an
+  effect answering one or `undefined` for none, run only where the layer
+  builds, so a dynamic `import()` in it loads the exporter only for a run
+  that asked), built over the
   platform and released after the failure report; `CliEnv`'s
   `trace: { level?, envVar? }` sets `Tracer.MinimumTraceLevel` for the
-  program.
+  program. `main` runs the program under one carrier span,
+  `effected.cli_kit.CliRuntime.main`, which a failure ends with
+  `error.type` (the failure's `_tag`, else its class name, else `_OTHER`,
+  a plain object included, never its message); it is the only root span the kit opens, and it carries no
+  stack frame, so the failure report's span trail never names it.
 - `mcp-kit`: `McpTelemetry.make({ layer, flush })` returns `{ layer,
   beforeExit }`, one build shared by the server's layer and
   `McpGuardedServer.beforeExit`, which the crash guard runs (bounded by 2
-  seconds) before it exits. See the
+  seconds) before it exits. It delegates to `kit`'s `ProcessTelemetry.make`,
+  which a Language Server uses directly. Both build on a runtime of their
+  own, so their `loggers` option installs the server's loggers beneath the layer, or a
+  merging logger merges with Effect's defaults instead. See the
   [stdout gotcha](../gotchas/mcp-telemetry-stdout.md) for why the helper
   exists.
 - `github-actions`: `Action.run`'s `layer` option. `Action.run` holds that
@@ -92,9 +102,11 @@ action prints one `::warning::`.
   they take the application's layer rather than import an exporter.
 - Installing a tracer or its level, or overriding sampling, is allowed
   only in the carriers (`cli-kit`, `mcp-kit`, `github-actions`), the
-  private test kit, and one file: `kit`'s `TraceLevel.ts`, whose
+  private test kit, and two files of `kit`: `TraceLevel.ts`, whose
   `TraceLevel.layerFromEnv` sets the level only in a layer the
-  application provides to its own entry point, so the application still
+  application provides to its own entry point, and `TelemetryRedaction.ts`,
+  whose `TelemetryRedaction.layer` wraps the tracer of a telemetry layer
+  the application hands it, so the application still
   decides.[^telemetry-imports] The rule reads tokens and flags:
   - `.setTracer`, and `withTracer` called or reached as a member;
   - a value use of `Tracer.Tracer` or `Tracer.MinimumTraceLevel`, of
@@ -112,7 +124,9 @@ action prints one `::warning::`.
   dynamic `import()`.
 - Both rules are a source scan over `packages/*/src`, not a `package.json`
   check: `effect/observability` is a subpath of `effect`, so no manifest
-  shows it.
+  shows it. The scan reads comments too, so a TSDoc `@example` that imports
+  an exporter fails it: declare the exporter layer in the example
+  (`declare const Telemetry: Layer.Layer<never>`) instead of importing it.
 - Tests assert on spans through `SpanCapture.run` from `@effected/testing`,
   which runs an effect under a capturing tracer and returns its exit with
   every span it started.[^span-capture]
@@ -220,8 +234,11 @@ rare and low-level, not a default performance optimization.
 - Where an OpenTelemetry semantic convention covers the fact, use its name
   unprefixed. The scanner accepts only the keys on its allowlist
   (`SEMCONV`): `http.request.method`, `http.response.status_code`,
-  `server.address`, `url.template`, `file.path`, `file.size`,
-  `error.type` and `process.exit.code`.
+  `server.address`, `url.template`, `file.size`, `error.type` and
+  `process.exit.code`. A package whose only keys are these needs no `Attr`
+  registry. No key whose value is a filesystem location
+  (`file.path`, `file.directory`, `process.executable.path`) is on it, so
+  `pnpm spans:check` rejects one.
 - A pre-existing wire field that cannot move takes a documented exemption:
   a `// span-index-allow: <reason>` line comment directly above the site.
   The reason is mandatory and the span index lists every exempt site. It is
@@ -311,12 +328,28 @@ rare and low-level, not a default performance optimization.
 
 - Never record document text, file contents, environment values, config
   values, tokens or headers.
-- Record a path as the caller gave it. Never resolve a path to absolute
-  for telemetry: a library does not know the project root, so it cannot
-  relativize.
+- Never record a filesystem location, in a span attribute or a log
+  annotation: a working directory, a file or
+  directory the operation reads or writes, a clone or worktree target. A
+  caller's path is usually absolute, and a library does not know the project
+  root, so it cannot relativize one. A path inside a repository's own tree (a
+  git pathspec, a GitHub content path) is not a location and may be
+  recorded.
 - Strip userinfo, query strings and fragments from URLs. Prefer
   `url.template`.
 - Error attributes carry the tag and a fixed message.
+- Core's OTLP tracer exports a failed span's error message as its status
+  message and the message and stack trace as an `exception` event, and its
+  logger does the same for a logged cause. A library cannot stop that: the
+  application wraps its telemetry layer in `kit`'s
+  `TelemetryRedaction.layer`, which rewrites each error before the tracer,
+  the loggers the layer adds and core's `tracerLogger` (whose span events
+  carry the printed cause) read it. A log line's own message is not
+  rewritten, so a carrier that logs a report built from a failure reads
+  `TelemetryRedaction.current` and hands those loggers the report of the
+  redacted cause through `TelemetryRedaction.exportAs`: `cli-kit`'s
+  failure report does. A library logs a cause in the cause slot
+  (`Effect.logDebug("text", cause)`), never inside a message object.
 
 ## Enforcement
 

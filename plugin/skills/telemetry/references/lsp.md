@@ -88,6 +88,29 @@ with nothing left to provide: give the exporter its `HttpClient` before you hand
 A server run without the guard needs no `beforeExit`: `Layer.provide(Telemetry)` in place of `telemetry.layer` is
 enough, because `LspStdio.launch` already sends a layer built inside the program to stderr.
 
+## The server's own logger and a failed build
+
+The rules are an MCP server's ([mcp.md](mcp.md#the-servers-own-logger)):
+
+- **Pass your server's loggers as `loggers`.** `ProcessTelemetry.make` builds your layer on a runtime of its own, so
+  core's OTLP logger merges with Effect's default loggers there, never with yours. With `OTEL_LOGS_EXPORTER=otlp` set,
+  that set replaces your `Logger.layer([Logger.consolePretty()])`, and the tracer logger turns every line logged
+  inside a span into a span event. `loggers` installs your loggers beneath the layer while it builds.
+- **A layer that fails or dies while building fails the program**, so the server never serves: `LspStdio.launch`
+  reports the failure on stderr. `Otlp.layerFromConfig` dies on one `OTEL_*` value that does not parse. Recover with
+  `Layer.catchCause` falling back to `OtlpExporter.layerFlusher`, as
+  [mcp.md](mcp.md#a-layer-that-fails-or-dies-while-building) shows, to keep serving without export.
+
+```ts
+const ServerLoggers = [Logger.consolePretty()]
+
+export const telemetry = ProcessTelemetry.make({
+  layer: Telemetry,
+  flush: OtlpExporter.Flusher.use((flusher) => flusher.flush),
+  loggers: ServerLoggers,
+})
+```
+
 ## The trace level
 
 `TraceLevel.layerFromEnv("MY_LSP_TRACE_LEVEL")` sets `Tracer.MinimumTraceLevel` from the variable, with the

@@ -371,6 +371,13 @@ other rule here still applies to a real suite built on it:
   (the packed carrier imports a surface the registry lacks), and leaving it
   set is harmless afterwards: with no `file:` override in the workspace it
   installs nothing extra.
+- **Force the first Turborepo run after you link an unreleased build** through
+  a `file:` override, and the first run after each rebuild of the linked
+  directory: `pnpm turbo run build test --force`, or the repository's own
+  task names with `--force`. The linked package's contents are not among a
+  task's hash inputs, so an unforced run hits the cache and replays the
+  builds, type-checks and tests that ran against the registry copy. The
+  replayed log is green and proves nothing about the linked build.
 
 ### A vitest file: sizing the timeout from the closure
 

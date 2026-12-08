@@ -371,6 +371,28 @@ export interface GitRecorder {
 	 * A layer value bound once per recorder.
 	 */
 	readonly layer: Layer.Layer<GitService, never, GitService>;
+	/**
+	 * `Git.layerTest(overrides)` with every call recorded: a counting double in one line. Each stub keeps its member's
+	 * own type, so `lsFiles: () => Effect.succeed([])` needs no cast, and the recorder holds the trace, so no stub has to
+	 * push into an array itself. A member left unstubbed still dies naming itself when called, and its call is recorded
+	 * first. Each call builds a new layer over the same trace: bind it to a `const`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Effect } from "effect";
+	 *
+	 * const recorder = GitFixture.recorder();
+	 * const TestGit = recorder.layerTest({
+	 *   repoRoot: (cwd) => Effect.succeed(cwd),
+	 *   lsFiles: () => Effect.succeed([]),
+	 * });
+	 * // after running the program under TestGit:
+	 * console.log(recorder.callsTo("lsFiles"));
+	 * ```
+	 */
+	readonly layerTest: (overrides?: Partial<GitShape>) => Layer.Layer<GitService>;
 	/** A copy of the calls recorded so far, oldest first. */
 	readonly calls: ReadonlyArray<GitCall>;
 	/** The argument lists of the recorded calls to `member`, oldest first; empty when it was not called. */
@@ -381,14 +403,55 @@ export interface GitRecorder {
 	readonly clear: () => void;
 }
 
-const makeRecorder = (): GitRecorder => {
+/**
+ * Options for `GitFixture.envOver`.
+ *
+ * @public
+ */
+export interface GitEnvOverOptions {
+	/**
+	 * Drop every inherited `GIT_*` variable and every proxy variable (`http_proxy`, `https_proxy`, `all_proxy` and
+	 * `no_proxy`, in any case), not only the listed ones, before `GitFixture.env` is laid over the rest. `false` when
+	 * absent.
+	 */
+	readonly strict?: boolean | undefined;
+}
+
+/** A proxy variable in any case: the ones curl reads. */
+const PROXY_NAME = /^(?:http|https|all|no)_proxy$/i;
+
+/**
+ * Options for `GitFixture.recorder`.
+ *
+ * @public
+ */
+export interface GitRecorderOptions {
+	/**
+	 * Record only these members: every other member runs unwrapped and leaves no trace, so a program's incidental
+	 * reads (a `remoteUrl` lookup, say) need no filtering before an assertion on `calls`. Absent, every member is
+	 * recorded. An empty list throws a `RangeError`, and so does `callsTo` or `called` on a member outside the list,
+	 * which would otherwise answer "not called" for a member the recorder never watched.
+	 */
+	readonly members?: ReadonlyArray<keyof GitShape>;
+}
+
+const makeRecorder = (options?: GitRecorderOptions): GitRecorder => {
+	const scope = options?.members === undefined ? undefined : new Set<string>(options.members);
+	if (scope?.size === 0) throw new RangeError("GitFixture.recorder: members must name at least one member");
+	const watched = (member: keyof GitShape): void => {
+		if (scope !== undefined && !scope.has(member)) {
+			throw new RangeError(
+				`GitFixture.recorder: "${member}" is not among the recorded members (${[...scope].join(", ")})`,
+			);
+		}
+	};
 	const calls: Array<GitCall> = [];
 	const wrap = (inner: GitShape): GitShape => {
 		// Every key of the live shape, not a hand-kept list: a member added to GitShape is wrapped without an edit here.
 		const wrapped: Record<string, unknown> = {};
 		for (const [member, value] of Object.entries(inner)) {
 			wrapped[member] =
-				typeof value === "function"
+				typeof value === "function" && (scope === undefined || scope.has(member))
 					? (...args: ReadonlyArray<unknown>) =>
 							Effect.suspend(() => {
 								calls.push({ member: member as keyof GitShape, args });
@@ -402,11 +465,18 @@ const makeRecorder = (): GitRecorder => {
 	return {
 		wrap,
 		layer: Layer.effect(Git, Effect.map(Effect.service(Git), wrap)),
+		layerTest: (overrides = {}) => Layer.succeed(Git, wrap(Git.makeTest(overrides))),
 		get calls() {
 			return [...calls];
 		},
-		callsTo: (member) => calls.filter((call) => call.member === member).map((call) => call.args),
-		called: (member) => calls.some((call) => call.member === member),
+		callsTo: (member) => {
+			watched(member);
+			return calls.filter((call) => call.member === member).map((call) => call.args);
+		},
+		called: (member) => {
+			watched(member);
+			return calls.some((call) => call.member === member);
+		},
 		clear: () => {
 			calls.length = 0;
 		},
@@ -964,8 +1034,13 @@ export class GitFixture {
 	private constructor() {}
 
 	/**
-	 * The isolated environment every fixture git process runs under, as plain variables: global and system config
-	 * ignored (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), a fixed author and committer identity and date
+	 * The fixture's variables alone, which fix identity as well as isolate: every commit made under them has the
+	 * fixture's author, committer and date. They remove nothing, so spread over `process.env` inside a git hook they
+	 * still inherit its `GIT_DIR` and `GIT_INDEX_FILE`; build a whole environment with
+	 * `GitFixture.envOver(process.env)` instead.
+	 *
+	 * In full, the isolated environment every fixture git process runs under, as plain variables: global and system
+	 * config ignored (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), a fixed author and committer identity and date
 	 * (2001-01-01T00:00:00Z, so a commit's SHA depends on its content alone), prompts off, `LC_ALL=C`, proxies cleared,
 	 * an ssh that reads no host config (`-F /dev/null`) and never prompts, and per-process config through
 	 * `GIT_CONFIG_COUNT`: `protocol.file.allow=always`, no signing, `main` as the initial branch, no detached-head
@@ -979,6 +1054,50 @@ export class GitFixture {
 	 * does not.
 	 */
 	static readonly env: Readonly<Record<string, string>> = FIXTURE_ENV;
+
+	/**
+	 * A whole environment for a git process the test starts itself: `base` with the host variables the fixture's own
+	 * spawns remove taken out, then `GitFixture.env` over it. The removed variables are git's repository variables (a
+	 * hook's `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_PREFIX` and the rest, which `runOptions` and `layerIsolated` unset for
+	 * `Git`'s own spawns too) and the ones that pick another ssh, transport allow-list, editor, pager, template
+	 * directory or exec path. Entries of `base` whose value is `undefined` are dropped, so `process.env` passes as it
+	 * is.
+	 *
+	 * @remarks
+	 * The result carries the fixture's fixed author, committer and date, as `GitFixture.env` does. A test that hands
+	 * the environment to its own spawn, or to code under test that spawns git, gets the same isolation as
+	 * `GitFixture.git`, from inside a hook or not.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { execFileSync } from "node:child_process";
+	 *
+	 * // A hook's GIT_DIR in process.env no longer redirects the setup git.
+	 * execFileSync("git", ["init", "-q", "/tmp/fixture"], { env: GitFixture.envOver(process.env) });
+	 * ```
+	 *
+	 * With `{ strict: true }` every inherited `GIT_*` variable and every proxy variable is dropped too, so no host
+	 * setting of either kind survives unless `GitFixture.env` sets it itself (see `GitEnvOverOptions`).
+	 *
+	 * @param base - The environment to start from, usually `process.env`.
+	 * @param options - Whether to drop every inherited `GIT_*` and proxy variable; see `GitEnvOverOptions`.
+	 */
+	static envOver(
+		base: Readonly<Record<string, string | undefined>>,
+		options?: GitEnvOverOptions,
+	): Record<string, string> {
+		const strict = options?.strict === true;
+		// SPAWN_ENV is the fixture spawns' own: each removed host variable as `undefined`, then FIXTURE_ENV.
+		const kept = strict
+			? Object.fromEntries(Object.entries(base).filter(([name]) => !name.startsWith("GIT_") && !PROXY_NAME.test(name)))
+			: base;
+		const env: Record<string, string> = {};
+		for (const [name, value] of Object.entries({ ...kept, ...SPAWN_ENV })) {
+			if (value !== undefined) env[name] = value;
+		}
+		return env;
+	}
 
 	/**
 	 * `GitFixture.env` as `GitRunOptions`, for `Git.withRunOptions` around one effect, with git's repository variables
@@ -1082,6 +1201,49 @@ export class GitFixture {
 	 * ```
 	 */
 	static readonly layer: Layer.Layer<never> = Git.layerRunOptions(FIXTURE_RUN_OPTIONS);
+
+	/**
+	 * `GitFixture.layer` with a scratch home: every `Git` member runs under the fixture's environment, with `HOME` and
+	 * `XDG_CONFIG_HOME` pointed at an empty temporary directory the layer creates and removes when its scope closes.
+	 * For a test of code that runs the real `Git` service, so what git reports does not depend on the machine it runs
+	 * on.
+	 *
+	 * @remarks
+	 * The real `Git` layer's processes inherit the test process's environment. Without isolation they read the
+	 * developer's global and system config and the default excludes and attributes files under `XDG_CONFIG_HOME`, so an
+	 * `untracked` or `checkIgnore` result, and any report stored from it, differs between machines.
+	 * `GitFixture.layer` already turns the global and system config off (`GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` at
+	 * `/dev/null`, `GIT_CONFIG_NOSYSTEM=1`) and points `core.excludesFile` and `core.attributesFile` at `/dev/null`;
+	 * this layer also gives git a home with nothing in it, for anything that reads one directly.
+	 *
+	 * It applies the whole fixture environment, not only the scratch home: the fixed author, committer and date
+	 * (`GitFixture.env`), and the `file` transport alone (`GIT_ALLOW_PROTOCOL=file`), so a test of code that clones or
+	 * fetches over `https` or `ssh` is refused here. It also unsets git's repository variables (a hook's `GIT_DIR`,
+	 * `GIT_INDEX_FILE`) for every spawn, as `runOptions` does.
+	 *
+	 * Requires `FileSystem` for the directory, and fails with a `PlatformError` when the temporary directory cannot be
+	 * created. A value: provide it once per suite, beside `Git.layer`.
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Layer } from "effect";
+	 *
+	 * const RealGit = Layer.mergeAll(Git.layer, GitFixture.layerIsolated).pipe(Layer.provideMerge(NodeServices.layer));
+	 * ```
+	 */
+	static readonly layerIsolated: Layer.Layer<never, PlatformError.PlatformError, FileSystem.FileSystem> = Layer.unwrap(
+		Effect.map(
+			Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped({ prefix: "git-fixture-home-" })),
+			(home) =>
+				Git.layerRunOptions({
+					env: { ...FIXTURE_RUN_OPTIONS.env, HOME: home, XDG_CONFIG_HOME: home },
+					unset: FIXTURE_RUN_OPTIONS.unset,
+				}),
+		),
+	);
 
 	/**
 	 * `Git.layerRunOptions(GitFixture.runOptionsWith(options))`: the fixture's environment with a user-scope config
@@ -1202,8 +1364,26 @@ export class GitFixture {
 	 * console.log(recorder.called("sparseCheckoutList"), recorder.called("sparseCheckoutSet"));
 	 * // => true false   (for a checkout that was already sparse)
 	 * ```
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * // Only the members the assertion is about: the program's remoteUrl reads leave no trace to filter out.
+	 * const recorder = GitFixture.recorder({ members: ["lsFiles", "checkIgnore"] });
+	 * const TestGit = recorder.layerTest({
+	 *   remoteUrl: () => Effect.succeed(Option.some("https://example.com/repo.git")),
+	 *   lsFiles: () => Effect.succeed([]),
+	 *   checkIgnore: () => Effect.succeed([]),
+	 * });
+	 * // after running the program under TestGit:
+	 * console.log(recorder.calls.map((call) => call.member));
+	 * ```
+	 *
+	 * @param options - Which members to record; every member when absent. See `GitRecorderOptions`.
 	 */
-	static readonly recorder: () => GitRecorder = makeRecorder;
+	static readonly recorder: (options?: GitRecorderOptions) => GitRecorder = makeRecorder;
 
 	/**
 	 * A `Git` service with chosen members replaced: each handler receives the original member and the call's

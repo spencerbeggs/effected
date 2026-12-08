@@ -39,6 +39,11 @@
 | `StdoutDivertOptions` | Interface | `StdoutDivert.install`'s options. | from `@effected/kit/node` |
 | `StdoutDivertScopedOptions` | Interface | `StdoutDivert.scoped`'s options. | from `@effected/kit/node` |
 | `StdoutSink` | Interface | Anything with a Node-shaped `write`: a stream (Node's `process.stdout` and `process.stderr`, any `Writable`), a `StdoutBuffer`, or a sink of your own. | from `@effected/kit/node` |
+| `TelemetryFailure` | Interface | One error of a failure, as an OTLP exporter would ship it: the input of a `TelemetryRedactor`. | |
+| `TelemetryFailureReplacement` | Interface | What a `TelemetryRedactor` answers for one `TelemetryFailure`: the text exported in its place. | |
+| `TelemetryRedaction` | Class | Redacts the error detail an application's telemetry layer exports: the message and stack trace of a failed span, and of a logged cause. | redact error messages and stack traces before otlp export, keep absolute paths out of failed spans and logged causes, wrap a telemetry layer or tracer |
+| `TelemetryRedactionOptions` | Interface | Options for `TelemetryRedaction.layer`. | |
+| `TelemetryRedactor` | TypeAlias | Rewrites one error of a failure before an exporter reads it. It runs once per error, synchronously, as the span ends or the cause is logged. A redactor that throws exports the error's name alone, as `TelemetryRedaction.nameOnly` would. | |
 | `TraceLevel` | Class | The trace level from an environment variable: one variable with one meaning across every entry point of an application (a CLI, an MCP server, a Language Server). | trace level from an environment variable, set minimum trace level layer, parse log level spellings, quieter traces |
 | `TraceLevelReading` | Interface | What `TraceLevel.read` found in an environment variable. | |
 | `UntrustedText` | Class | Text from another party made safe to hand to an agent or a JSON consumer: a tool result, a refusal reason, a diagnostic. | neutralize third-party text for an agent, an mcp tool result or json outside a terminal, strip bidi controls, TAG and invisible characters, one clean capped line of prose, a multi-line block with its layout kept, reveal hidden characters as <U+202E> markers, verbatim-safe path or id |

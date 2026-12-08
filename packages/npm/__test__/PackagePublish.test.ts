@@ -892,14 +892,15 @@ describe("PackagePublish.setupAuth with a workload credential", () => {
 		}),
 	);
 
-	it.effect("annotates the span with the credential kind and audience, and the npmrc path as given", () =>
+	it.effect("annotates the span with the credential kind and audience, and never the npmrc path", () =>
 		Effect.gen(function* () {
 			const h = harness();
 			const { spans } = yield* SpanCapture.run(run(h));
 			const span = spans.find((s) => s.name === "effected.npm.PackagePublish.setupAuth");
 			assert.strictEqual(span?.attributes.get(Attr.credentialKind), "workload");
 			assert.strictEqual(span?.attributes.get(Attr.audience), "https://registry.savvyweb.systems");
-			assert.strictEqual(span?.attributes.get(Attr.npmrcPath), NPMRC);
+			assert.isFalse(span?.attributes.has("effected.npm.npmrc_path"), "a filesystem location is never recorded");
+			assert.notInclude([...(span?.attributes.values() ?? [])], NPMRC);
 			assert.isFalse(span?.attributes.has("credential"), "the old bare key is gone");
 		}),
 	);

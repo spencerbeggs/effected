@@ -1,5 +1,5 @@
 import { ProcessTelemetry } from "@effected/kit";
-import type { Effect, Layer } from "effect";
+import type { Effect, Layer, Logger } from "effect";
 
 /**
  * Options for {@link McpTelemetry.make}.
@@ -17,6 +17,20 @@ export interface McpTelemetryOptions<ROut, E> {
 	 * it with the exporter's own flusher.
 	 */
 	readonly flush: Effect.Effect<void, unknown, NoInfer<ROut>>;
+	/**
+	 * The server's own loggers, installed beneath {@link McpTelemetryOptions.layer} while it builds. Omitted, the layer
+	 * is built over Effect's default loggers.
+	 *
+	 * @remarks
+	 * The layer is built outside the server's launch, so a logger it adds by merging with the loggers already
+	 * installed (core's OTLP logger does, by default) merges with Effect's default logger and its tracer logger, never
+	 * the server's. Provided beneath `McpStdio.layer`, that set then replaces a logger the server installs below it:
+	 * with `OTEL_LOGS_EXPORTER=otlp` set, the server's own stderr logger is gone, and the tracer logger turns each line
+	 * logged inside a span into a span event. Pass the server's loggers here and the layer's set is those loggers and
+	 * the ones it adds. A layer that adds no logger provides none, so the server's own set stays in force either way.
+	 * Every logger must write to stderr: stdout is the wire.
+	 */
+	readonly loggers?: ReadonlyArray<Logger.Logger<unknown, unknown>> | undefined;
 }
 
 /**
@@ -42,6 +56,9 @@ export interface McpTelemetryOptions<ROut, E> {
  * build, to `flush`, and to its own reports. {@link McpTelemetry.layer} also provides `LogToStderr` to every layer
  * composed over it. A logger the layer installs itself must write to stderr too: `Logger.consoleJson`,
  * `Logger.consoleLogFmt` and `Logger.consoleStructured` write through `console.log` whatever `LogToStderr` says.
+ *
+ * A logger the layer adds by merging with the installed ones, as core's OTLP logger does, merges with Effect's default
+ * loggers, not the server's: pass the server's own as {@link McpTelemetryOptions.loggers}.
  *
  * One helper serves one server: bind the result to a `const` once, at module level. A second build of
  * {@link McpTelemetry.layer}, while the first is open (in a second memo map, as `Layer.fresh` or a second harness
@@ -84,9 +101,13 @@ export class McpTelemetry<ROut, E> {
 	 * The shared telemetry build, as a layer for the server: provide it beneath `McpStdio.layer`.
 	 *
 	 * @remarks
-	 * Its one build builds the telemetry layer, and a build failure fails it with the layer's own error. Closing that
-	 * build's scope releases the telemetry layer, which drains the exporter: a release that fails is logged at `Debug`
-	 * on stderr and never fails the scope. Any other build of it dies, as {@link McpTelemetry} describes.
+	 * Its one build builds the telemetry layer, and a build failure fails it with the layer's own error, or dies with its
+	 * defect, so the server does not start: `McpStdio.launch` reports the failure on stderr. Core's
+	 * `Otlp.layerFromConfig` dies when an `OTEL_*` value does not parse: to serve without export instead, recover in the
+	 * layer you pass, with `Layer.catchCause` falling back to `OtlpExporter.layerFlusher`.
+	 *
+	 * Closing that build's scope releases the telemetry layer, which drains the exporter: a release that fails is logged
+	 * at `Debug` on stderr and never fails the scope. Any other build of it dies, as {@link McpTelemetry} describes.
 	 */
 	readonly layer: Layer.Layer<ROut, E>;
 
@@ -120,7 +141,8 @@ export class McpTelemetry<ROut, E> {
 	 * `ProcessTelemetry.make` from `@effected/kit` with the MCP guard's wiring: its reports and its defect are
 	 * `ProcessTelemetry`'s.
 	 *
-	 * @param options - the application's telemetry layer, and the effect that flushes its exporter
+	 * @param options - the application's telemetry layer, the effect that flushes its exporter, and the server's own
+	 *   loggers
 	 */
 	static readonly make = <ROut, E>(options: McpTelemetryOptions<ROut, E>): McpTelemetry<ROut, E> => {
 		const shared = ProcessTelemetry.make(options);

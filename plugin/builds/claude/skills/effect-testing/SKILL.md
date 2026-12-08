@@ -31,9 +31,10 @@ index:
 | Service in `R`, or thing under test | Use | From |
 | --- | --- | --- |
 | `FileSystem` | `MemoryFileSystem.layerWith(seed)`, never `FileSystem.layerNoop` or a `node:fs` stub | `@effected/memfs` ([memfs](./references/memfs.md)) |
+| a program that must touch no file; one call held mid-flight | `MemoryFileSystem.layerDying`; `MemoryFileSystem.gate({ path })` as a fault | `@effected/memfs` ([memfs](./references/memfs.md)) |
 | `Path` | `Path.layer` (POSIX) | `effect` |
 | `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }` | `@effected/commands` |
-| real `git`, or the processes git starts itself | `GitFixture.layer` (file transport only) and `GitFixture.recordSpawns` | `@effected/git/testing` |
+| real `git`, or the processes git starts itself | `GitFixture.layer` or `GitFixture.layerIsolated` (file transport only, none of the machine's git config) and `GitFixture.recordSpawns` | `@effected/git/testing` |
 | `HttpClient` | `HttpClient.make(…)` in a `Layer.succeed(HttpClient.HttpClient, …)` | `effect/http` |
 | `Config` reads | `ConfigProvider.fromUnknown({ KEY: "value" })`, never `process.env` | `effect` |
 | `Clock`, `Schedule`, timeouts | `TestClock`, already installed by `it.effect` | `effect/testing` |
@@ -125,7 +126,8 @@ service is a test `Layer` swapped at this boundary, never inside a test body.
 - **A `FileSystem` double is `@effected/memfs`, never a `layerNoop` stub or a hand-rolled `node:fs` port.** Core ships
   no `FileSystem.layer`, only the deny-by-default `layerNoop` (`FileSystem.ts:864`). Its unstubbed members answer three
   ways, which `makeNoop` (`FileSystem.ts:728`) splits: a typed `NotFound`, a silent success (`exists` answers `false`),
-  and an `Effect.die` (`makeDirectory`, `makeTemp*`) that `Effect.catch` cannot absorb. `Path.layer` (`Path.ts:931`) is
+  and an `Effect.die` (`makeDirectory`, `makeTemp*`) that `Effect.catch` cannot absorb. So it cannot prove a program
+  touches nothing: a probe through `exists` or a `remove` passes it. That proof is `MemoryFileSystem.layerDying`. `Path.layer` (`Path.ts:931`) is
   core's POSIX `Path`, for tests only and never in `src/`.
 - **Every `Effect.provide` of a memfs layer re-seeds a fresh volume.** Assert inside the one provide, or provide a
   pinned `handle.layer`. Read [memfs.md](./references/memfs.md) before any filesystem test.
@@ -164,6 +166,9 @@ in [property-testing.md](./references/property-testing.md):
   `TestClock.layer()` under `it.effect`, or call `TestClock.adjust` under
   `it.live`.
 - **Stage an interleaving with latches, not sleeps**. A *leak* test needs two.
+  Hold a filesystem call at a latch with `MemoryFileSystem.gate`, and assert overlap with its `peak`, `arrivedWhileHolding` and `calls`.
+- **There is no `Fiber.poll`.** `fiber.pollUnsafe()` answers the `Exit`, or
+  `undefined` while the fiber runs.
 
 Before you drive a clock or test anything that sleeps, load
 [testclock.md](./references/testclock.md). A test that hangs for exactly five
@@ -226,8 +231,9 @@ A green suite proves nothing about a property no test can observe. Before you cl
 ## House conventions
 
 Tests live in each package's `__test__/` directory. In the kit, write new Effect tests with `assert.*`, never
-`expect`. In a repo with an established `expect` style, follow it. There is no `assert.notDeepStrictEqual`. The rest
-is in [house-conventions.md](./references/house-conventions.md).
+`expect`. In a repo with an established `expect` style, follow it. There is no `assert.notDeepStrictEqual`. A service
+value that holds for the whole test is one `Effect.provideService` piped onto the `Effect.gen` block, not one per
+`yield*`. The rest is in [house-conventions.md](./references/house-conventions.md).
 
 ## Pages
 
@@ -251,4 +257,4 @@ This skill names every page. Each holds the detail behind a rule above.
 | [false-greens.md](references/false-greens.md) | A green run surprises you, or before testing a `PubSub`, a timeout, a forked fiber, a spy or a concurrency window |
 | [migrating-a-repo.md](references/migrating-a-repo.md) | Converting a plain-Vitest repo, installing `@effect/vitest`, or it fails to load with a missing `effect/dist` module |
 | [doubles.md](references/doubles.md) | Choosing a double for a service in `R` that the short table above leaves unclear |
-| [house-conventions.md](references/house-conventions.md) | Writing a test in the kit or a repo on its style: where it lives, `assert` versus `expect`, probes that write no file |
+| [house-conventions.md](references/house-conventions.md) | Writing a test in the kit or a repo on its style: where it lives, `assert` versus `expect`, probes that write no file, `Effect.provideService` on the whole body or one step |

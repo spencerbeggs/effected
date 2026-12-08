@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-07T20:41:25Z
 x-okfit-integrity:
   generated:
-    body: 4a49d0a35e8d10f2
+    body: 0cb036ccbca83e24
 ---
 
 # Every git constructor and error path carries the redaction mask
@@ -81,8 +81,10 @@ rather than a field so the raw secrets are never an enumerable value a
 serializer could surface. **Classification reads the raw stream**; only
 the stored copy is masked.
 
-**Span annotations carry stable identifiers only** — `cwd`, refs, keys,
-paths, remote names — never config values and never URLs. A config key or
+**Span annotations carry stable identifiers only** — refs, keys,
+repository-relative paths, remote names — never config values, never URLs,
+and never a filesystem location (the working directory, a clone target, a
+worktree path, a `file` config path), which names the user and the project. A config key or
 section (`effected.git.config_key`, `effected.git.config_section`) passes
 through the same backstop before it is recorded, so a credential embedded
 in it never reaches a span or the Debug transcript.

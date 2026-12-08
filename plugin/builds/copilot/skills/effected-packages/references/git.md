@@ -895,11 +895,34 @@ real `git` (2.32 or later) on a POSIX host.
   one holding `:` or whitespace, throws a `RangeError`. Bind the resulting
   layer to a `const` once:
   `Layer.mergeAll(Git.layer, GitFixture.layerWith({ allowProtocol: ["file", "http"] }))`.
+  **`env` is the fixture's variables alone: it fixes identity and date as
+  well as isolating, and it removes nothing**, so `{ ...process.env,
+  ...GitFixture.env }` inside a git hook still carries the hook's `GIT_DIR`
+  and `GIT_INDEX_FILE`, and the setup git answers for the hook's repository.
+- `GitFixture.envOver(base)` — a whole environment for a git process the test
+  starts itself: `base` (usually `process.env`, `undefined` entries dropped)
+  with git's repository variables and the host's ssh, transport, editor,
+  pager, template and exec-path overrides removed, then `GitFixture.env` over
+  it: the same removal `runOptions`, `layer` and `layerIsolated` apply to
+  `Git`'s own spawns. `envOver(base, { strict: true })` also drops every
+  other inherited `GIT_*` variable (`GIT_TRACE`, `GIT_CURL_VERBOSE`) and
+  every proxy variable in any case, keeping only what `GitFixture.env` sets.
 - `GitFixture.runOptions` (for `Git.withRunOptions` around one effect) and
   `GitFixture.layer` (`Git.layerRunOptions(GitFixture.runOptions)`, composed
   beside `Git.layer`) hand that environment to `Git`, with git's repository
   variables unset, so a suite run from inside a git hook still answers for
   the fixture's repositories. `Git`'s own pins still win.
+- **The real `Git` layer's processes inherit the test process's environment.**
+  Under `Git.layer` alone they read the developer's global and system config
+  and the default excludes and attributes files, so an `untracked` or
+  `checkIgnore` answer, and a report stored from it, changes from machine to
+  machine. `GitFixture.layer` turns all of them off. `GitFixture.layerIsolated`
+  is the same environment with `HOME` and `XDG_CONFIG_HOME` at a scratch
+  directory it creates and removes with its scope (needs `FileSystem`, and
+  fails with `PlatformError` when the directory cannot be made):
+  `Layer.mergeAll(Git.layer, GitFixture.layerIsolated).pipe(Layer.provideMerge(NodeServices.layer))`.
+  It carries the whole fixture environment: the fixed identity and date, and
+  the `file` transport alone, so code that clones over `https` is refused.
 - **Strict untrusted mode refuses every fixture remote.** Under
   `untrusted: true` (`repositoryConfig: "refuse"`, the default) a
   repository's own `remote.<name>.url` must be a network address (`https`,
@@ -995,6 +1018,17 @@ real `git` (2.32 or later) on a POSIX host.
   and the recorder stays empty while an absence assertion passes for the wrong
   reason. Pair every `called(...) === false` with a positive `called` on a
   member the program must reach, so an unwired recorder fails the test.
+- `GitFixture.recorder({ members })` (`GitRecorderOptions`) records only the
+  members named; every other member runs unwrapped and leaves no trace, so a
+  program's incidental `remoteUrl` reads need no filtering before an
+  assertion on `calls`. An empty list throws a `RangeError`, and so do
+  `called` and `callsTo` on a member outside it, which would otherwise answer
+  "not called" for a member never watched.
+- `recorder.layerTest(overrides)` is `Git.layerTest(overrides)` with every call
+  recorded: a counting double in one line. Each stub keeps its member's type,
+  so `lsFiles: () => Effect.succeed([])` needs no cast and no stub pushes into
+  an array itself; build a non-empty answer with `LsFilesEntry.make`. An
+  unstubbed member still dies naming itself, after its call is recorded.
 - `GitFixture.layerWith({ beforeSpawn })` (`GitFixtureLayerOptions`) is the
   spawn seam: `beforeSpawn(argv)` is an `Effect<void>` run just before each git
   process a `Git` member starts, for testing compare-then-act code with no

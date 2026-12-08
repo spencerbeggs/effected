@@ -19,6 +19,13 @@ export { PathContainment } from "./PathContainment.js";
 export { type ProcessCwdHost, ProcessScope, ProcessScopeError } from "./ProcessScope.js";
 export { ProcessTelemetry, type ProcessTelemetryOptions } from "./ProcessTelemetry.js";
 export { Remediation } from "./Remediation.js";
+export {
+	type TelemetryFailure,
+	type TelemetryFailureReplacement,
+	TelemetryRedaction,
+	type TelemetryRedactionOptions,
+	type TelemetryRedactor,
+} from "./TelemetryRedaction.js";
 export { TraceLevel, type TraceLevelReading } from "./TraceLevel.js";
 export {
 	UntrustedText,

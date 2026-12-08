@@ -8,9 +8,14 @@ cannot express and a runtime cannot observe — and they fail silently in ways a
 ordinary assertion does not, because the substrate they read is *prose plus
 code*, and prose says everything.
 
-**For `process` reads, `node:` imports, and console or stdout writes, reach
-for `SourceBoundary` from `@effected/workspaces/testing` before hand-rolling
-any of this.** It is a lexer-aware scanner, not a regex over raw text, so it
+**For `process` reads, `node:` imports, an import denylist or allowlist
+(`{ forbidImports }`, `{ allowImports }`, either narrowed to static, dynamic or
+`require` imports by `forms`; a relative specifier's `.` and `..` are
+folded before it is matched, so `./*` does not admit `./../x`), and console or stdout writes, reach for
+`SourceBoundary` from `@effected/workspaces/testing` before hand-rolling any
+of this.** Do not filter `SourceBoundary.importSpecifiers(text)` by hand for an
+allowlist, and do not loop `scan` over workspace members: one `scan` takes
+`roots` and counts each one's files. It is a lexer-aware scanner, not a regex over raw text, so it
 does not need the comment-stripping and specifier-removal machinery below,
 and it ships its own positive-control fixtures (`SourceBoundary.verifyFixtures()`)
 rather than asking every consumer to build one. The hand-rolled guidance in

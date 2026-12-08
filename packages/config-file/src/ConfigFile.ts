@@ -1476,7 +1476,7 @@ export class ConfigFile {
 					Effect.fail(new ConfigValidationError({ path: Option.some(path), issue: error.issue })),
 				),
 			);
-		}).pipe(Effect.withSpan("effected.config_file.ConfigFile.read", { attributes: { "file.path": path } }));
+		}).pipe(Effect.withSpan("effected.config_file.ConfigFile.read"));
 
 	/**
 	 * Read an ordered list of known paths, highest priority first, and combine

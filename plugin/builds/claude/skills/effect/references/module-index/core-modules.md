@@ -79,7 +79,7 @@ first" steps).
 | `NonEmptyIterable` | type-level: `Iterable` branded as having ≥1 element | typing guaranteed-non-empty iterables; rarely imported directly |
 | `Number` | helpers over `number`: parse, math, compare, clamp, aggregate | numeric parsing, safe division, ordering, range checks |
 | `Optic` | lens/prism/optional focus for immutable read/update | reading/updating nested immutable structures without mutation |
-| `Option` | present/absent value `Some`/`None`, plus `Option.gen` | modeling optional values instead of null/undefined |
+| `Option` | present/absent value `Some`/`None`, plus `Option.gen`; from a nullable value with `Option.fromNullishOr` (`null` and `undefined` absent), `fromNullOr` or `fromUndefinedOr`. There is no `Option.fromNullable` | modeling optional values instead of null/undefined |
 | `Order` | comparison functions for ordered values | sorting, min/max, ranges, ordered structures |
 | `Ordering` | the `-1/0/1` comparison result plus combinators | working with the output of an `Order` comparison |
 | `PartitionedSemaphore` | concurrency limiter over shared permits grouped by key | fair bounded concurrency across independent key groups |

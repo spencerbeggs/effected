@@ -1806,6 +1806,52 @@ export class AtomicFile {
 	});
 
 	/**
+	 * Read a file that may not exist: its text, or `Option.none()` when nothing is there.
+	 *
+	 * @remarks
+	 * The read is core `FileSystem.readFileString`, unchanged: a leading byte order mark is dropped and invalid bytes
+	 * decode as `U+FFFD`. Read with {@link AtomicFile.readText} instead when the text will be written back.
+	 *
+	 * Only a `PlatformError` whose reason is tagged `NotFound` becomes `none`, whatever path component was missing.
+	 * Every other failure, `PermissionDenied` or reading a directory included, fails unchanged, so an unreadable
+	 * file is never mistaken for an absent one. A dangling symbolic link reads as absent, as `readFileString` reports
+	 * it.
+	 *
+	 * The one `FileSystem` call is `readFileString(path, encoding)`.
+	 *
+	 * The read opens one span, `effected.files.AtomicFile.readFileStringOption`, at `Debug`, with no attributes: it is
+	 * a file read, which the kit traces, but a single call that a config loader may make on every run. It is recorded at
+	 * core's default level, `All`; an application that sets `Tracer.MinimumTraceLevel` to `Info` or above leaves it
+	 * unsampled.
+	 *
+	 * @example
+	 * ```ts
+	 * import { AtomicFile } from "@effected/files";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * const local = Effect.map(AtomicFile.readFileStringOption("app.local.toml"), Option.getOrElse(() => ""));
+	 * ```
+	 *
+	 * @param path - The file to read.
+	 * @param encoding - The `TextDecoder` encoding; `readFileString`'s default, UTF-8, when omitted.
+	 * @returns An `Effect` of `Option.some(text)`, or `Option.none()` when the file is not found, failing with any
+	 * other `PlatformError` the read raised.
+	 */
+	static readonly readFileStringOption: (
+		path: string,
+		encoding?: string,
+	) => Effect.Effect<Option.Option<string>, PlatformError.PlatformError, FileSystem.FileSystem> = Effect.fn(
+		"effected.files.AtomicFile.readFileStringOption",
+		{ level: "Debug" },
+	)(function* (path: string, encoding?: string) {
+		const fs = yield* FileSystem.FileSystem;
+		return yield* fs.readFileString(path, encoding).pipe(
+			Effect.map(Option.some),
+			Effect.catchReason("PlatformError", "NotFound", () => Effect.succeedNone),
+		);
+	});
+
+	/**
 	 * Create `target` with `content` only if nothing is there, so that of any number of concurrent creators exactly
 	 * one succeeds and no reader ever sees the file empty or partly written.
 	 *

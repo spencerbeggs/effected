@@ -1,9 +1,9 @@
 import type { Audience, TerminalEnv } from "@effected/env";
 import { CommandNeutralizer } from "@effected/github-commands";
-import type { Distribution } from "@effected/kit";
-import { withDistribution, withDistributionVersion } from "@effected/kit";
+import type { Distribution, TelemetryRedactor } from "@effected/kit";
+import { TelemetryRedaction, withDistribution, withDistributionVersion } from "@effected/kit";
 import type { FileSystem, Path, Stdio, Terminal } from "effect";
-import { Cause, Effect, Layer, Logger, MutableRef, Option, Runtime, Scope, Tracer } from "effect";
+import { Cause, Effect, Exit, Layer, Logger, MutableRef, Option, Runtime, Scope, Tracer } from "effect";
 import type { Command, Flag, GlobalFlag } from "effect/cli";
 import { CliError, CliOutput } from "effect/cli";
 import { Cancelled } from "./Cancelled.js";
@@ -36,6 +36,63 @@ import { withUsageErrorRender } from "./internal/usageErrorRender.js";
 import { NotInteractive } from "./NotInteractive.js";
 
 const isShowHelp = (u: unknown): u is CliError.ShowHelp => CliError.isCliError(u) && u._tag === "ShowHelp";
+
+/** A bare `--help` or group invocation: core fails with a `ShowHelp` that carries no errors, and the run exits 0. */
+const isHelpOnly = (cause: Cause.Cause<unknown>): boolean => {
+	const error = Cause.squash(cause);
+	return isShowHelp(error) && error.errors.length === 0;
+};
+
+/**
+ * The `error.type` of a failed run: the failure's `_tag`, else its class name, else `_OTHER`, never its message. A
+ * plain object's class name, `Object`, names no type, so it is `_OTHER` too. A Fail is preferred over a Die, as the
+ * report prefers it. `undefined` for an interrupt alone.
+ */
+const errorTypeOf = (cause: Cause.Cause<unknown>): string | undefined => {
+	if (Cause.hasInterruptsOnly(cause)) return undefined;
+	const error = Cause.squash(cause);
+	const tag = tagOf(error);
+	if (tag !== undefined && tag !== "") return tag;
+	try {
+		const name = typeof error === "object" && error !== null ? error.constructor?.name : undefined;
+		return typeof name === "string" && name !== "" && name !== "Object" ? name : "_OTHER";
+	} catch {
+		return "_OTHER";
+	}
+};
+
+/** The `telemetry` option's two forms: a layer, or an effect that answers one or `undefined` for none. */
+type TelemetryOption<R> =
+	| Layer.Layer<never, unknown, R>
+	| Effect.Effect<Layer.Layer<never, unknown, R> | undefined, unknown, R>;
+
+const isTelemetryLayer = <R>(telemetry: TelemetryOption<R>): telemetry is Layer.Layer<never, unknown, R> =>
+	Layer.isLayer(telemetry);
+
+/** The `telemetry` option as a layer: the effect form runs only when the layer is built. */
+const telemetryLayer = <R>(telemetry: TelemetryOption<R>): Layer.Layer<never, unknown, R> =>
+	isTelemetryLayer(telemetry) ? telemetry : Layer.unwrap(Effect.map(telemetry, (layer) => layer ?? Layer.empty));
+
+/**
+ * The program run under the CLI's root span, which a failure ends failed with `error.type` set. The span is the parent
+ * of every span the program opens. It is provided as the parent alone, with no stack frame, so the failure report's
+ * span trail names the program's spans and never this one. A bare `--help` exits 0, so it ends the span as a success
+ * and fails only after it.
+ */
+const withRunSpan = <A, E, R>(program: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+	Effect.flatten(
+		Effect.useSpan("effected.cli_kit.CliRuntime.main", (span) =>
+			Effect.exit(program).pipe(
+				Effect.flatMap((exit): Effect.Effect<Exit.Exit<A, E>, E> => {
+					if (Exit.isSuccess(exit) || isHelpOnly(exit.cause)) return Effect.succeed(exit);
+					const type = errorTypeOf(exit.cause);
+					const failed = Effect.failCause(exit.cause);
+					return type === undefined ? failed : Effect.andThen(Effect.annotateCurrentSpan("error.type", type), failed);
+				}),
+				Effect.provideService(Tracer.ParentSpan, span),
+			),
+		),
+	);
 
 /** A `UserError` `Command.runWith` already printed: it sets the mark to `false` after rendering. */
 const isRenderedUserError = (u: unknown): u is CliError.UserError =>
@@ -305,7 +362,8 @@ export interface MainOptions<RP, EP> extends ReportFailuresOptions {
 	readonly logger?: Layer.Layer<never> | undefined;
 	/**
 	 * The application's telemetry layer: a tracer, and any exporter behind it. Built over the platform. Nothing by
-	 * default, so no span leaves the process.
+	 * default, so no span leaves the process. Or an effect that answers the layer, or `undefined` for none: it runs only
+	 * when the layer is built, so a dynamic `import()` inside it loads the exporter only for a run that asked for one.
 	 *
 	 * @remarks
 	 * This is the one place a program on `main` installs its tracer: an `Otlp` layer from `effect/observability`, say,
@@ -331,12 +389,28 @@ export interface MainOptions<RP, EP> extends ReportFailuresOptions {
 	 * Which spans it is told of as sampled is the program's `Tracer.MinimumTraceLevel`. A level this layer sets is left
 	 * in force unless `env.trace` sets one, which wins.
 	 *
+	 * The effect form runs where the layer is built, over the platform, so it reads `Config` from the run's provider,
+	 * and its failure is reported as a build failure is. It is how a CLI that must not load `effect/observability` on
+	 * a run with no endpoint gates the import: the effect decides, and imports only then.
+	 *
 	 * ```ts
 	 * const platform = Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer) // the exporter's HttpClient
 	 * CliRuntime.main(program, { platform, telemetry: Otlp.layerJson({ baseUrl, resource }) })
+	 *
+	 * // Loaded only when an endpoint is set:
+	 * const telemetry = Effect.gen(function* () {
+	 *   const endpoint = yield* Config.option(Config.String("OTEL_EXPORTER_OTLP_ENDPOINT"))
+	 *   if (Option.isNone(endpoint)) return undefined
+	 *   const { Telemetry } = yield* Effect.promise(() => import("./telemetry.js"))
+	 *   return Telemetry
+	 * })
+	 * CliRuntime.main(program, { platform, telemetry })
 	 * ```
 	 */
-	readonly telemetry?: Layer.Layer<never, unknown, NoInfer<RP>> | undefined;
+	readonly telemetry?:
+		| Layer.Layer<never, unknown, NoInfer<RP>>
+		| Effect.Effect<Layer.Layer<never, unknown, NoInfer<RP>> | undefined, unknown, NoInfer<RP>>
+		| undefined;
 	/**
 	 * Provide the environment services, built by {@link CliEnv.layer}, inside failure reporting, where the platform
 	 * sits, together with `CliColor.formatterLayer` so help text follows the same colour decision.
@@ -475,6 +549,19 @@ const withTelemetry =
 					Effect.catchCause((cause) => Effect.logDebug("CliRuntime.main: releasing the telemetry layer failed", cause)),
 				),
 		);
+
+/**
+ * The failure report as `TelemetryRedaction`'s loggers export it: the plain report of the redacted cause, with no span
+ * trail (a span's location names a file), joined into one message. Never throws.
+ */
+const exportedReport = (cause: Cause.Cause<unknown>, redact: TelemetryRedactor): string => {
+	const redacted = TelemetryRedaction.cause(cause, redact);
+	try {
+		return plainFailureLines(redacted, true, "off").join("\n");
+	} catch {
+		return lastResort(Cause.squash(redacted)).join("\n");
+	}
+};
 
 /** The last line of defence of a failure report: the error's text, sanitised and neutralized, whatever else broke. */
 const lastResort = (error: unknown): ReadonlyArray<string> =>
@@ -714,9 +801,18 @@ export class CliRuntime {
 								? defaultLines
 								: // A consumer's lines are text the kit did not build: neutralized under Actions, stripped for an agent.
 									yield* guardConsumerLines(toLines(render(error, details)));
-						for (const line of lines) {
+						// Under a `TelemetryRedaction` telemetry layer, the loggers it added get the kit's plain report rebuilt from
+						// the redacted cause, as one line in place of the first, and nothing for the rest: the report names the
+						// error's message, which the redactor exists to keep off the machine. A consumer `render` is not called
+						// again: it expects the program's own error. Every other logger gets the full report.
+						const redact = yield* TelemetryRedaction.current;
+						const exported = Option.map(redact, (redactor) => exportedReport(cause, redactor));
+						for (const [index, line] of lines.entries()) {
 							// Rendered by the kit (or by the consumer's own `render`): not sanitised again by the logger.
-							yield* Effect.logError(line).pipe(Effect.provideService(TrustedLine, true));
+							const logged = Effect.logError(line).pipe(Effect.provideService(TrustedLine, true));
+							yield* Option.isNone(exported)
+								? logged
+								: logged.pipe(TelemetryRedaction.exportAs(index === 0 ? exported : Option.none()));
 						}
 
 						return yield* Effect.fail(CliRuntime.reported(error, exitCode));
@@ -743,6 +839,13 @@ export class CliRuntime {
 	 *   reporting and **inside** the logger, and released before `main`'s effect
 	 *   completes, so a failing program's spans end and its report is written
 	 *   before the exporter's final flush.
+	 * - The program runs under one span, `effected.cli_kit.CliRuntime.main`, the
+	 *   parent of every span it opens. A failure ends it with `error.type` set to
+	 *   the failure's `_tag`, else its class name, else `_OTHER` (a plain
+	 *   object's included), never its message. A bare `--help` and a `CliExit.set` code end it as a success, and
+	 *   an interrupt sets no `error.type`.
+	 *   It is left out of the failure report's span trail, which names the
+	 *   program's own spans.
 	 *
 	 * You still call your platform's runner.
 	 *
@@ -862,7 +965,8 @@ export class CliRuntime {
 
 		const report = CliRuntime.reportFailures(options);
 		// Built over the platform it shares with the program: the build runs first, so the platform's provide inside reuses it.
-		const telemetry = options.telemetry === undefined ? undefined : Layer.provide(options.telemetry, options.platform);
+		const telemetry =
+			options.telemetry === undefined ? undefined : Layer.provide(telemetryLayer(options.telemetry), options.platform);
 		// The carrier, when the bin says how it was installed: provided to the program, and named by `--version`.
 		const carried = options.distribution === undefined ? program : withCarrier(program, options.distribution);
 		const run = Effect.gen(function* () {
@@ -883,8 +987,12 @@ export class CliRuntime {
 				options.helpOnUsageError === "stderr"
 					? routeHelpOnUsageError(rendered, options.env?.formatter, options.env?.helpFlags)
 					: rendered;
+			// Under the run's span, which a failure ends with `error.type`; the level applies to that span too.
+			const spanned = withRunSpan(routed);
 			// Only a configured level is provided: unset, the ambient one (a telemetry layer's, say) stays in force.
-			yield* trace.level === undefined ? routed : Effect.provideService(routed, Tracer.MinimumTraceLevel, trace.level);
+			yield* trace.level === undefined
+				? spanned
+				: Effect.provideService(spanned, Tracer.MinimumTraceLevel, trace.level);
 			const exit = yield* CliExit;
 			const code = MutableRef.get(exit.code);
 			// CliExit.set validates, but the cell is a public MutableRef a program

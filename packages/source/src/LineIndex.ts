@@ -251,8 +251,38 @@ export class LineIndex implements SourceIndex {
 	/**
 	 * The {@link SourceSpan} (LSP `Range`) of an offset range.
 	 *
+	 * @remarks
+	 * Each end is placed as {@link LineIndex.positionAt} places it, so an end
+	 * outside `[0, text.length]` or at the `\n` of a `\r\n` is clamped, and the
+	 * span can be narrower than the range, down to zero width. Two ranges a
+	 * parser reports often clamp: one character at the end of the text
+	 * (`offset` equal to `text.length`, `length` 1), and one character on the
+	 * `\r` of a `\r\n`, whose end falls at the `\n`.
+	 *
+	 * The span carries no flag, because it is an LSP `Range` and has no room
+	 * for one. The clamp is observable through {@link LineIndex.rangeOf}
+	 * instead: `rangeOf(spanOf(range))` is the range the span actually names,
+	 * and it equals `range` (the same `offset` and `length`) exactly when
+	 * neither end was clamped. A caller that must not show a zero-width span
+	 * compares the two and widens the range itself, for example to the
+	 * previous character or to the whole terminator.
+	 *
+	 * @example
+	 * ```ts
+	 * import { LineIndex } from "@effected/source";
+	 *
+	 * const index = LineIndex.make("a = 1\r\n");
+	 * const range = { offset: 5, length: 1 }; // the "\r"
+	 * const named = index.rangeOf(index.spanOf(range));
+	 * console.log(named);
+	 * // => { offset: 5, length: 0 }
+	 * console.log(named.offset !== range.offset || named.length !== range.length);
+	 * // => true: the span was clamped
+	 * ```
+	 *
 	 * @param range - The range; its `length` must not be negative.
-	 * @returns The start and exclusive end positions.
+	 * @returns The start and exclusive end positions, each clamped as
+	 *   `positionAt` clamps an offset.
 	 */
 	spanOf(range: SourceRange): SourceSpan {
 		requireLength(range.length);

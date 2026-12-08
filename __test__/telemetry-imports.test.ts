@@ -218,6 +218,7 @@ const TRACER_OWNERS = [
 	"packages/mcp-kit/src/",
 	"packages/github-actions/src/",
 	"packages/testing/src/",
+	"packages/kit/src/TelemetryRedaction.ts",
 	"packages/kit/src/TraceLevel.ts",
 ];
 

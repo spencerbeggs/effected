@@ -1,5 +1,31 @@
 # Log
 
+## 2026-12-08
+
+* Updated @effected/cli-kit
+* Updated @effected/files
+* Updated @effected/kit
+* Updated @effected/mcp-kit
+* Updated @effected/memfs
+* Updated @effected/source
+* Updated @effected/templates
+* Updated @effected/testing
+* Updated @effected/workspaces/testing: the repo-shape checks
+* Updated @effected/workspaces: monorepo tooling
+* Updated Observability standards
+* Updated config-file
+* Updated git
+* Updated npm
+
+## 2026-12-07
+
+* Updated @effected/memfs
+* Updated @effected/kit
+* Updated Every git constructor and error path carries the redaction mask
+* Updated Observability standards
+* Updated git
+* Updated @effected/cli-kit
+
 ## 2026-12-06
 
 * Updated @effected/mcp-kit

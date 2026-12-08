@@ -31,10 +31,10 @@ sources:
     resource: ../../packages/workspaces/src/testing.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-21T19:42:38Z
+  at: 2026-12-08T17:07:16Z
 x-okfit-integrity:
   generated:
-    body: d287a2897e078e54
+    body: b71f4dde9d4f3f2a
 ---
 
 # @effected/workspaces: monorepo tooling
@@ -214,15 +214,17 @@ hand-roll, each a static class with a private
 constructor:[^testing-ts]
 
 - `SourceBoundary` (with `Offence`, `OffenceRule`, `SourceScan`,
-  `BoundaryRule`, `BoundaryFixture`, `ForbiddenImportedNames`,
-  `ReferenceOptions` and `ScanOptions`): a lexer-backed scanner that flags a
-  `process` read, a forbidden import, a forbidden name imported from a module
+  `ScannedRoot`, `BoundaryRule`, `BoundaryRuleError`, `BoundaryFixture`,
+  `ForbiddenImportedNames`, `ImportForm`, `ReferenceOptions` and
+  `ScanOptions`): a lexer-backed scanner that flags a
+  `process` read, a forbidden import or one outside an allowlist
+  (`allowImports`), either narrowed to import `forms`, a forbidden name imported from a module
   (`forbidImportedNames`), a forbidden token, a
   `stdout.write`, any console reference (`console`) or one that can reach
   stdout (`console-stdout`), an `Effect.promise`, `Effect.runPromise` or `Effect.runPromiseExit` inside
   an `Exclusive` lane's `run` body (`promiseInExclusive`, lexical: a helper
   called from the body, a member receiver, an aliased `Effect` or a destructured `run` passes), with pure `check` and `referencesProcess`, a
-  `scan` over `FileSystem` with whole-file `allow` and per-rule `allowRules`
+  `scan` over `FileSystem` and `Path`, of one root or several `roots`, with whole-file `allow` and per-rule `allowRules`
   exemptions, and shipped positive controls behind `verifyFixtures`.
   `SourceBoundary.platformFree(builtins)` builds the platform-free rule: every
   Node built-in, bare or `node:`-prefixed, plus `@effect/platform*`; the caller

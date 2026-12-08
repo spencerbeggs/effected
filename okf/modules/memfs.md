@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T00:13:51Z
+  at: 2026-12-08T17:17:35Z
 x-okfit-integrity:
   generated:
-    body: 695ecdcc3c63ec42
+    body: 7d3be2f2a04c5eb8
 ---
 
 # @effected/memfs
@@ -109,7 +109,7 @@ Two entry points. The main entry, `MemoryFileSystem`, provides core's
 `./node-sync` subpath, `NodeSyncFileSystem`, is the one boundary module
 (see [node-sync](#node-sync-the-boundary-subpath)).
 
-Nine constructors, all in the main entry:
+Ten constructors, all in the main entry:
 
 - `make` / `layer` — a fresh empty volume, as an `Effect` and a `Layer`
   (fresh per build). The upstream mirror; the ported engine's own `make`.
@@ -143,7 +143,19 @@ Nine constructors, all in the main entry:
   on `method` makes TypeScript reject callbacks with fewer than three
   parameters; `recorder.calls` narrows instead. Stacked spy layers see
   derived members differently: an outer `layerSpied` sees `glob`, a spy on
-  the inner volume only the `readDirectoryEntries` it becomes.
+  the inner volume only the `readDirectoryEntries` it becomes. One call's
+  entries are pinned in `__test__/Recorder.test.ts` (#1617): a derived member,
+  then its core member (`readFileString` → `readFile`, `exists` → `access`,
+  `writeFileString` → `writeFile`, `stream`/`sink` → `open`, `glob` →
+  `readDirectoryEntries` per directory and `stat` per link); a core member
+  alone (`readFile` is never `open`). A "recording layer" is the two-call
+  recipe `recorder()` + `layerSpied(recorder.spies)`, deliberately not a
+  helper of its own.
+- `layerDying` — a stateless `Layer<FileSystem>` whose every member, derived
+  and lazy ones included, dies with an `Error` naming the member and its
+  paths, for "touches no file" proofs (#1617). Built in `internal/dying.ts`
+  over complete mapped types, and its test compares its members with
+  `FileSystem.makeNoop({})`'s, so a member core adds cannot slip past.
 
 `options` is `{ root?, caseSensitive?, faults?, spies?, watchEvents? }`. `root` is a lexical
 **join base, not a jail**: a seed key joins it as `path.posix.join` does,
@@ -239,6 +251,26 @@ arbitrary base:
   `FileSystem.layerNoop` uses for its `make*` members. A caller's
   defensive `Effect.catch` absorbs a typed fault and cannot absorb a
   defect. Lazy members take their own type (`Stream.die`, `Sink.die`).
+- `gate({ path?, when?, times? })` — a fault value that holds a matching
+  call (completes `arrived`, awaits `release`) and then runs the member it
+  intercepts, for staging an interleaving with latches (#1617). The method
+  is the fault map's key, so it composes with spies (they fire on arrival),
+  with faults beneath it, and with `layerFaulty`. An open gate holds and
+  signals nothing; `times` counts per build like `failTimes`, the two
+  Deferreds belong to the value. Effect-returning members only: the type
+  excludes the lazy trio and `wrapFaulty` throws `RangeError` for one.
+  The gate also observes every call to its member, held or not: `calls`
+  (how many reached it, on any path), `peak` (the most in flight at once,
+  time parked included) and `arrivedWhileHolding` (each call that arrived
+  while another was held, oldest first), so an interleaving test needs no
+  `Effect.yieldNow` loop or slow double. Like the Deferreds they belong to
+  the value and never reset, so build a fresh gate per test, and `times: 0`
+  makes a gate that only observes. Assert a floor on `calls` beside the
+  other two, which also hold when the later calls never arrived, and fork
+  the second caller with `startImmediately: true` so an empty
+  `arrivedWhileHolding` means it ran before the release. `callsTo(path)`
+  is the same count for one path, as the call spelled it; read it before
+  and after an event for that event's share.
 - `MemoryFileSystemFaultsFactory` — `(base) => faults`, where `base` is
   the **unfaulted** filesystem, so a handler can rewrite arguments and
   delegate without re-entering its own fault.

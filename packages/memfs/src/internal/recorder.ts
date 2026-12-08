@@ -79,12 +79,18 @@ const pathExtractors: PathExtractors = {
 
 type ErasedExtractor = (...args: ReadonlyArray<unknown>) => ReadonlyArray<string>;
 
+/** The path arguments among one call's arguments: what a recorded call's `paths` holds. */
+export const callPaths = (method: MemoryFileSystemFaultMethod, args: ReadonlyArray<unknown>): ReadonlyArray<string> =>
+	(pathExtractors[method] as ErasedExtractor)(...args);
+
+/** Every member the recorder spies, from its complete path table: every function-valued `FileSystem` member. */
+export const recordedMembers = Object.keys(pathExtractors) as ReadonlyArray<MemoryFileSystemFaultMethod>;
+
 export const makeSpiesWith = (onCall: MemoryFileSystemOnCall): MemoryFileSystemSpies => {
 	const spies: Record<string, (...args: ReadonlyArray<unknown>) => void> = {};
-	for (const method of Object.keys(pathExtractors) as Array<MemoryFileSystemFaultMethod>) {
-		const extract = pathExtractors[method] as ErasedExtractor;
+	for (const method of recordedMembers) {
 		spies[method] = (...args) => {
-			onCall(method, extract(...args), args);
+			onCall(method, callPaths(method, args), args);
 		};
 	}
 	return spies as MemoryFileSystemSpies;

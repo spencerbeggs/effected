@@ -209,6 +209,23 @@ describe("LineIndex ranges", () => {
 		});
 	});
 
+	it("makes a clamped span observable through rangeOf", () => {
+		// one character at the end of the text: both ends clamp to text.length
+		const end = lsp("a = ");
+		const atEnd = { offset: 4, length: 1 };
+		const atEndSpan = end.spanOf(atEnd);
+		assert.deepStrictEqual(atEndSpan, { start: { line: 0, character: 4 }, end: { line: 0, character: 4 } });
+		assert.deepStrictEqual(end.rangeOf(atEndSpan), { offset: 4, length: 0 });
+		// one character on the \r of a \r\n: the end falls at the \n and clamps to the line's end
+		const crlf = lsp("a = 1\r\nb");
+		const onCr = { offset: 5, length: 1 };
+		const onCrSpan = crlf.spanOf(onCr);
+		assert.deepStrictEqual(onCrSpan, { start: { line: 0, character: 5 }, end: { line: 0, character: 5 } });
+		assert.deepStrictEqual(crlf.rangeOf(onCrSpan), { offset: 5, length: 0 });
+		// an unclamped range round-trips unchanged
+		assert.deepStrictEqual(crlf.rangeOf(crlf.spanOf({ offset: 5, length: 2 })), { offset: 5, length: 2 });
+	});
+
 	it("guards a location's length as spanOf does", () => {
 		for (const bad of [Number.NaN, 0.5, Number.POSITIVE_INFINITY, -1]) {
 			assert.throws(() => index.locationOf({ offset: 2, length: bad }), RangeError, undefined, String(bad));
@@ -308,6 +325,35 @@ describe("LineIndex agrees with an independent oracle", () => {
 				}
 			}
 			assert.isAbove(checked, 300000);
+		});
+
+		it(`round-trips a range through spanOf and rangeOf exactly when nothing clamps under ${breaks}`, () => {
+			let clamped = 0;
+			let exact = 0;
+			for (const text of corpus) {
+				const index = LineIndex.make(text, { lineBreaks: breaks });
+				const lines = oracleLines(text, breaks);
+				// an offset is placed exactly when it lies in the text and not past its line's end:
+				// past the end and before the next line's start is inside a two-character terminator
+				const placed = (offset: number) =>
+					offset >= 0 &&
+					offset <= text.length &&
+					offset <= (lines[oraclePosition(lines, offset).line] as OracleLine).end;
+				for (let offset = -1; offset <= text.length + 1; offset++) {
+					for (let length = 0; length <= 2; length++) {
+						const named = index.rangeOf(index.spanOf({ offset, length }));
+						const same = named.offset === offset && named.length === length;
+						const expected = placed(offset) && placed(offset + length);
+						if (same !== expected) {
+							assert.fail(`${JSON.stringify(text)} {${offset}, ${length}}: round trip ${JSON.stringify(named)}`);
+						}
+						if (same) exact++;
+						else clamped++;
+					}
+				}
+			}
+			assert.isAbove(clamped, 100000);
+			assert.isAbove(exact, 100000);
 		});
 	}
 });

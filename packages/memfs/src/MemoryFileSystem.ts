@@ -4,10 +4,11 @@
 // node-shaped ports (ports.ts), fault injection (faults.ts) and errno
 // (errno.ts) — all extensions beyond the vendored port.
 
-import type { PlatformError } from "effect";
+import type { Deferred, PlatformError } from "effect";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
+import { dyingFileSystem } from "./internal/dying.js";
 import { ErrnoException, errnoError, nodeErrno } from "./internal/errno.js";
-import { wrapFaulty, wrapFile } from "./internal/faults.js";
+import { makeGate, wrapFaulty, wrapFile } from "./internal/faults.js";
 import {
 	makePromisesFileSystem,
 	makeSyncFileSystem,
@@ -894,10 +895,21 @@ export interface MemoryFileSystemRecorderOptions {
  * Recording rides the spy wrapper, so a derived member records itself and
  * then the core members it runs through: `readFileString` is followed by
  * `readFile`, `exists` by `access`, `writeFileString` by `writeFile`, `glob`
- * by a `readDirectoryEntries` per directory it lists, and `stream` or `sink`
- * (recorded when called) by `open` (recorded when run). A trace therefore
- * shows every path the program touched through the service, whichever
- * spelling it used. Under a second spy wrapper stacked outside it, the
+ * by a `readDirectoryEntries` per directory it lists and a `stat` per
+ * symbolic link it meets, and `stream` or `sink` (recorded when called) by
+ * `open` (recorded when run). A core member records itself alone, because
+ * what an implementation does beneath it never reaches the wrapper: a
+ * `readFile` is one `readFile` entry and never an `open`, a `copy` is one
+ * `copy`, and a scoped temp directory's removal at scope close is no
+ * `remove`. A trace therefore shows every path the program touched through
+ * the service, whichever spelling it used.
+ *
+ * A recording layer is two calls, and needs no helper of its own: build the
+ * recorder, then hang its spies on the filesystem, with
+ * `MemoryFileSystem.layerWith(seed, { spies: recorder.spies })` for a memory
+ * volume or `MemoryFileSystem.layerSpied(recorder.spies)` over any other.
+ * To run code at each call instead of keeping a trace, pass
+ * `MemoryFileSystem.spiesWith(onCall)` in the same place. Under a second spy wrapper stacked outside it, the
  * derived member is the outer wrapper's own (rebuilt through
  * `FileSystem.make`), so this trace shows only the core calls: a `glob`
  * above it appears here as its `readDirectoryEntries` calls alone.
@@ -978,11 +990,117 @@ export interface MemoryFileSystemTransientFault {
 }
 
 /**
+ * A gated fault built with {@link MemoryFileSystem.gate}: usable as the fault
+ * of any `Effect`-returning member, it holds each matching call until the
+ * test opens it, then runs the real member.
+ *
+ * @remarks
+ * A held call completes `arrived` and then awaits `release`; once `release`
+ * is completed the held calls, and every later one, run the member they
+ * intercepted, with its spies, and the faults beneath it, as if no gate were
+ * there. Both Deferreds belong to the gate value, so they are shared by
+ * every build that uses it and they stay completed. `times` is counted per
+ * build, as {@link MemoryFileSystem.failTimes} is.
+ *
+ * The gate also observes every call to the member it is registered on,
+ * whether it holds that call or not (a call outside `path` or `when`, past
+ * `times`, or after `release` included): `calls`, `callsTo`, `peak` and
+ * `arrivedWhileHolding` answer what an interleaving test asks (did the
+ * calls arrive, on which path, how many ran at once, which started while
+ * one was held),
+ * with no loop of `Effect.yieldNow` turns and no hand-written slow double.
+ * Like the
+ * Deferreds they belong to the gate value, so they add up over every member
+ * and build the gate is registered on, and nothing resets them: build a
+ * fresh gate per test.
+ *
+ * @public
+ */
+export interface MemoryFileSystemGate {
+	readonly _tag: "MemoryFileSystemGate";
+	/** Completed by the first call the gate holds; await it to know the call is parked. */
+	readonly arrived: Deferred.Deferred<void>;
+	/** Complete it to let every held call, and every later one, run the real member. */
+	readonly release: Deferred.Deferred<void>;
+	/** Only a call with this path among its path arguments is held; every call when absent. */
+	readonly path: string | undefined;
+	/** Only a call this predicate accepts is held; every call when absent. */
+	readonly when: ((paths: ReadonlyArray<string>, args: ReadonlyArray<unknown>) => boolean) | undefined;
+	/** How many matching calls are held per build; every matching call before `release` when absent. */
+	readonly times: number | undefined;
+	/**
+	 * How many calls reached the gated member, held or not. Assert a floor on
+	 * it beside `peak` and `arrivedWhileHolding`: both also hold when the
+	 * later calls never reached the member at all. It counts every call to the
+	 * member on any path: {@link MemoryFileSystemGate.callsTo} counts one
+	 * path's.
+	 */
+	readonly calls: number;
+	/**
+	 * How many calls reached the gated member with `path` among their path
+	 * arguments, held or not, matched as the gate's own `path` option is (the
+	 * path as the call spelled it). Like `calls` it is live, so read it before
+	 * and after an event to show that the event reached the member for that
+	 * path.
+	 */
+	readonly callsTo: (path: string) => number;
+	/**
+	 * The most calls to the gated member that were in flight at once: each
+	 * counts from the moment it reaches the gate until the member it runs
+	 * finishes, its time parked included. Read it after the calls settle to
+	 * assert a concurrency limit, `1` for calls that must run one at a time.
+	 */
+	readonly peak: number;
+	/**
+	 * A copy of every call to the gated member that arrived while the gate held
+	 * another one, oldest first: the call held first is never here, and a
+	 * later call is, whether the gate then held it too or let it through. Read
+	 * it after `release` to prove that a second call did not start while the
+	 * first was parked: an empty list, which proves it only when the second
+	 * call ran before the release (see {@link MemoryFileSystem.gate}).
+	 *
+	 * It records calls, not callers: code that calls the gated member several
+	 * times adds an entry for each call that arrives while another is held, so
+	 * assert an exact length only when each caller calls the member once.
+	 */
+	readonly arrivedWhileHolding: ReadonlyArray<MemoryFileSystemCall>;
+}
+
+/**
+ * Options for {@link MemoryFileSystem.gate}. A call is held only when it
+ * matches every option given.
+ *
+ * @public
+ */
+export interface MemoryFileSystemGateOptions {
+	/**
+	 * Hold only a call naming this path among its path arguments, compared
+	 * verbatim as the caller spelled it: the `paths` a
+	 * {@link MemoryFileSystemCall} records.
+	 */
+	readonly path?: string | undefined;
+	/**
+	 * Hold only a call this predicate accepts. It receives the call's path
+	 * arguments and its raw arguments, at each execution, so it can read a flag
+	 * the test flips to arm the gate after its setup has run.
+	 */
+	readonly when?: ((paths: ReadonlyArray<string>, args: ReadonlyArray<unknown>) => boolean) | undefined;
+	/**
+	 * Hold at most this many matching calls per build; later ones run at once
+	 * even while `release` is pending. `1` parks one call and lets a second,
+	 * overlapping one through. Absent, every matching call before `release` is
+	 * held.
+	 */
+	readonly times?: number | undefined;
+}
+
+/**
  * The fault registration map for {@link MemoryFileSystem.makeFaulty} and
  * {@link MemoryFileSystem.layerFaulty}: per intercepted method, either a
  * {@link MemoryFileSystemFaultHandler} or — on the `Effect`-returning methods
- * — a {@link MemoryFileSystemTransientFault}. Methods absent from the map are
- * never intercepted.
+ * — a {@link MemoryFileSystemTransientFault} or a
+ * {@link MemoryFileSystemGate}. Methods absent from the map are never
+ * intercepted.
  *
  * @public
  */
@@ -990,7 +1108,7 @@ export type MemoryFileSystemFaults = {
 	readonly [Method in MemoryFileSystemFaultMethod]?:
 		| MemoryFileSystemFaultHandler<Method>
 		| (Effect.Effect<never, PlatformError.PlatformError> extends ReturnType<FileSystem.FileSystem[Method]>
-				? MemoryFileSystemTransientFault
+				? MemoryFileSystemTransientFault | MemoryFileSystemGate
 				: never);
 };
 
@@ -1425,6 +1543,11 @@ export class MemoryFileSystem {
 	 * volume beneath see only the `readDirectoryEntries` calls `glob` becomes
 	 * (see {@link MemoryFileSystem.makeSpied}).
 	 *
+	 * Which entries one call leaves is the same over every filesystem: a
+	 * derived member, then the core member it runs through
+	 * (`readFileString`, then `readFile`; never `open`, which only `stream`
+	 * and `sink` reach). {@link MemoryFileSystemRecorder} lists them.
+	 *
 	 * A parameterized layer factory: bind the result to a `const`.
 	 *
 	 * @example
@@ -1637,6 +1760,88 @@ export class MemoryFileSystem {
 	};
 
 	/**
+	 * A gated fault: holds a matching call until the test opens the gate, then
+	 * runs the real member — the latch an interleaving test stages instead of
+	 * a count of `Effect.yieldNow` turns or a sleep.
+	 *
+	 * @remarks
+	 * Register it as the fault of the member to hold, in any fault map:
+	 * `options.faults` on a memory volume, {@link MemoryFileSystem.layerFaulty}
+	 * or {@link MemoryFileSystem.makeFaulty}. A held call completes `arrived`,
+	 * then waits for `release`. The test awaits `arrived` (the call is now
+	 * parked), does what must happen while it is parked, and completes
+	 * `release`; the call then runs the member it intercepted, so it reads and
+	 * writes the volume for real. See {@link MemoryFileSystemGate}.
+	 *
+	 * It composes with the rest of the fault model: a spy on the same member
+	 * (`options.spies`, a {@link MemoryFileSystem.recorder}) observes the call
+	 * when it arrives, before it is held; a gate on a derived member
+	 * (`readFileString`) runs, once released, through the core member and any
+	 * fault on it (`readFile`); and a gate on a core member holds its derived
+	 * ones too, so gating `readFile` holds `readFileString`. A held call that
+	 * is interrupted stops waiting and never runs the member.
+	 *
+	 * Only the `Effect`-returning members take a gate. On `stream`, `sink` or
+	 * `watch` it is rejected at the type level and with a `RangeError` at
+	 * construction; gate `open`, which `stream` and `sink` run through.
+	 *
+	 * `calls`, `callsTo(path)`, `peak` and `arrivedWhileHolding` report what
+	 * the gate saw: how many calls reached its member, in all and for one
+	 * path, the most in flight at once, and each call that arrived while it
+	 * held another. `times: 0` holds nothing, so such a gate only observes. A call
+	 * that has not run yet when the test completes `release` is in neither, so
+	 * an empty `arrivedWhileHolding` proves "did not start while held" only once
+	 * the second call has had its chance: fork it with
+	 * `Effect.forkChild(effect, { startImmediately: true })`, which returns only
+	 * after the fiber reaches the gate or blocks, as the second example does. A
+	 * plain fork may not have started by the release, and the empty record then
+	 * passes with the code under test broken.
+	 *
+	 * Throws a `RangeError` when `times` is negative or not an integer.
+	 *
+	 * @example
+	 * ```ts
+	 * import { assert, it } from "@effect/vitest";
+	 * import { MemoryFileSystem } from "@effected/memfs";
+	 * import { Deferred, Effect, Fiber, FileSystem, Semaphore } from "effect";
+	 *
+	 * it.effect("a read parked at the gate has not finished", () => {
+	 *   const gate = MemoryFileSystem.gate({ path: "/a.txt" });
+	 *   return Effect.gen(function* () {
+	 *     const fs = yield* FileSystem.FileSystem;
+	 *     const read = yield* Effect.forkChild(fs.readFileString("/a.txt"));
+	 *     yield* Deferred.await(gate.arrived);
+	 *     assert.isUndefined(read.pollUnsafe());
+	 *     yield* Deferred.succeed(gate.release, undefined);
+	 *     assert.strictEqual(yield* Fiber.join(read), "a");
+	 *   }).pipe(Effect.provide(MemoryFileSystem.layerWith({ "/a.txt": "a" }, { faults: { readFile: gate } })));
+	 * });
+	 *
+	 * it.effect("two lookups never overlap", () => {
+	 *   const gate = MemoryFileSystem.gate({ times: 1 });
+	 *   return Effect.gen(function* () {
+	 *     const fs = yield* FileSystem.FileSystem;
+	 *     const lock = yield* Semaphore.make(1);
+	 *     const lookup = lock.withPermits(1)(fs.realPath("/a.txt"));
+	 *     // Each fork runs until it parks at the gate or blocks on the lock.
+	 *     const first = yield* Effect.forkChild(lookup, { startImmediately: true });
+	 *     const second = yield* Effect.forkChild(lookup, { startImmediately: true });
+	 *     yield* Deferred.succeed(gate.release, undefined);
+	 *     yield* Fiber.joinAll([first, second]);
+	 *     // The second lookup reached realPath only after the first finished.
+	 *     assert.deepStrictEqual(gate.arrivedWhileHolding, []);
+	 *     assert.strictEqual(gate.peak, 1);
+	 *     // Both lookups did reach realPath, so the two checks above mean something.
+	 *     assert.strictEqual(gate.calls, 2);
+	 *   }).pipe(Effect.provide(MemoryFileSystem.layerWith({ "/a.txt": "a" }, { faults: { realPath: gate } })));
+	 * });
+	 * ```
+	 *
+	 * @param options - Which calls to hold; see {@link MemoryFileSystemGateOptions}.
+	 */
+	static readonly gate = (options?: MemoryFileSystemGateOptions): MemoryFileSystemGate => makeGate(options);
+
+	/**
 	 * A fault handler that fails its member as a DEFECT (`Effect.die`) rather
 	 * than a typed `PlatformError`.
 	 *
@@ -1778,6 +1983,56 @@ export class MemoryFileSystem {
 	 */
 	static readonly layer: Layer.Layer<FileSystem.FileSystem | MemoryFileSystemVolume> = Layer.effectContext(
 		Effect.map(Effect.orDie(buildHandle({}, undefined)), handleContext),
+	);
+
+	/**
+	 * Provides a `FileSystem` whose every member dies, for proving that a
+	 * program touches no file at all.
+	 *
+	 * @remarks
+	 * Each member, the derived ones (`exists`, `glob`, `readFileString`,
+	 * `writeFileString`, `stream`, `sink`) and `watch` included, dies with an
+	 * `Error` whose message names the member and the call's path arguments
+	 * (a read of `/a.txt` dies with
+	 * `FileSystem.readFileString was called with "/a.txt"` in it). The
+	 * `Effect`-returning members die when run; `stream`, `watch` and `sink` die
+	 * when their stream or sink runs. A defect is not a typed failure, so a
+	 * defensive `Effect.catch` or `Effect.orElse` in the code under test cannot
+	 * turn the call into a pass.
+	 *
+	 * Not `FileSystem.layerNoop({})`: its unstubbed members answer three ways,
+	 * and two of them pass silently — `exists` succeeds with `false` and
+	 * `remove` succeeds — while the rest fail typed `NotFound`, which the code
+	 * under test may catch. A "reads nothing" proof over it stays green while
+	 * the program probes and deletes. To allow some members and forbid the
+	 * rest, use a memory volume and fault the forbidden ones with
+	 * {@link MemoryFileSystem.die}; to see what a program did touch, record it
+	 * with {@link MemoryFileSystem.recorder}.
+	 *
+	 * A plain layer value, not a factory: it holds no state, so one value
+	 * serves every test. It provides `FileSystem` alone, no
+	 * {@link MemoryFileSystem.Volume}.
+	 *
+	 * @example
+	 * ```ts
+	 * import { assert, it } from "@effect/vitest";
+	 * import { MemoryFileSystem } from "@effected/memfs";
+	 * import { Effect, Exit } from "effect";
+	 *
+	 * // The program under test: it must answer without the filesystem.
+	 * const loadDefaults = Effect.succeed({ indent: 2 });
+	 *
+	 * it.effect("resolves the default config without reading a file", () =>
+	 *   Effect.gen(function* () {
+	 *     const exit = yield* Effect.exit(loadDefaults);
+	 *     assert.isTrue(Exit.isSuccess(exit));
+	 *   }).pipe(Effect.provide(MemoryFileSystem.layerDying)),
+	 * );
+	 * ```
+	 */
+	static readonly layerDying: Layer.Layer<FileSystem.FileSystem> = Layer.succeed(
+		FileSystem.FileSystem,
+		dyingFileSystem,
 	);
 
 	/**

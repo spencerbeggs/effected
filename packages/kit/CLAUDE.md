@@ -141,7 +141,10 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   and `beforeExit`) and `ProcessTelemetryOptions`: one build of an
   application's telemetry layer shared by a stdio server's program and
   `ProcessGuard`'s `useBeforeExit` flush, built on its own `ManagedRuntime`
-  with `LogToStderr`. Carrier-neutral: `@effected/mcp-kit`'s `McpTelemetry`
+  with `LogToStderr`. Its `loggers` option installs the server's own loggers
+  beneath the layer while it builds (`Layer.provide(layer, Logger.layer(loggers))`):
+  without it core's OTLP logger merges with that runtime's Effect defaults and the
+  set replaces the server's logger (#1614). Carrier-neutral: `@effected/mcp-kit`'s `McpTelemetry`
   delegates to it, and a Language Server uses it directly. Its failed-flush
   `Effect.logError` is an `ALLOWED` entry in `__test__/library-log-levels.test.ts`.
   The full behaviour suite is mcp-kit's `McpTelemetry.test.ts`; kit's own
@@ -153,6 +156,18 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   `layerFromEnv` sets `Tracer.MinimumTraceLevel`, which the root
   `__test__/telemetry-imports.test.ts` allows in this one file
   (`TRACER_OWNERS`).
+- `src/TelemetryRedaction.ts` — `TelemetryRedaction` (`layer`, `tracer`, `nameOnly`, and `current`, `cause`,
+  `exportAs` for a carrier whose failure report is a log message, which cli-kit's `CliRuntime` uses) and the
+  `TelemetryFailure`, `TelemetryFailureReplacement`, `TelemetryRedactor` and `TelemetryRedactionOptions` types: an
+  application's telemetry layer with its tracer and the loggers it adds rewriting each error of a failure before
+  export (#1611). It replaces only each span's `end`, on the inner span, never the span object. The loggers it wraps
+  are those in the layer's output that were not installed where it was built, plus core's `Logger.tracerLogger` by
+  identity in the layer's own set (its span events carry the printed cause; PR #1620 review). A layer that adds no
+  logger provides none; its tracer rewrites the `effect.cause` attribute of any event a wrapped logger did not
+  write. Like `TraceLevel.ts` it is a
+  `TRACER_OWNERS` entry in the root `__test__/telemetry-imports.test.ts`. Its export assertions read
+  `@effected/testing`'s `OtlpCapture`; cli-kit's `CliRuntime.redaction.test.ts` and mcp-kit's
+  `McpTelemetry.redaction.test.ts` prove the two carrier paths.
 - `src/StdoutDivert.ts` — `StdoutDivert` (`install`, `scoped`, `buffer`),
   `StdoutBuffer`, plus the `StdoutSink`, `StdoutDivertHost`,
   `StdoutDivertOptions`, `StdoutDivertScopedOptions` and `StdoutDiversion`

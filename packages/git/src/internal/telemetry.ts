@@ -15,13 +15,10 @@ export const Attr = {
 	cached: "effected.git.cached",
 	check: "effected.git.check",
 	checkout: "effected.git.checkout",
-	cloneDirectory: "effected.git.clone_directory",
 	cone: "effected.git.cone",
-	configFile: "effected.git.config_file",
 	configKey: "effected.git.config_key",
 	configScope: "effected.git.config_scope",
 	configSection: "effected.git.config_section",
-	cwd: "effected.git.cwd",
 	deepen: "effected.git.deepen",
 	deepenRounds: "effected.git.deepen_rounds",
 	destinationPath: "effected.git.destination_path",
@@ -81,6 +78,11 @@ export const Attr = {
 	untracked: "effected.git.untracked",
 	untrackedFiles: "effected.git.untracked_files",
 	updateIndex: "effected.git.update_index",
-	worktreePath: "effected.git.worktree_path",
 	write: "effected.git.write",
 } as const;
+
+/**
+ * A caller-supplied path a span may record: a relative one. An absolute path (POSIX `/`, a Windows drive or UNC
+ * root, or a home `~`) names a place on the machine, which no git span records.
+ */
+export const isRelativePath = (path: string): boolean => !/^(?:[/\\~]|[A-Za-z]:)/u.test(path);

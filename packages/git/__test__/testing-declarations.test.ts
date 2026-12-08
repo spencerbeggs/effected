@@ -41,6 +41,7 @@ describe("the built ./testing declarations", () => {
 	it("declare only the exported testing surface, plus the error class's synthesized base", () => {
 		assert.deepStrictEqual(declarationsOf(dts), [
 			["GitCall", true],
+			["GitEnvOverOptions", true],
 			["GitFaultHandlers", true],
 			["GitFaults", true],
 			["GitFixture", true],
@@ -50,6 +51,7 @@ describe("the built ./testing declarations", () => {
 			["GitFixtureLayerOptions", true],
 			["GitFixtureOptions", true],
 			["GitRecorder", true],
+			["GitRecorderOptions", true],
 			["GitSpawn", true],
 			["GitSpawnConfig", true],
 			["LocalRemote", true],

@@ -13,6 +13,88 @@ const configEntries = (env: Readonly<Record<string, string>>): Record<string, st
 	return out;
 };
 
+describe("GitFixture.envOver", () => {
+	const hookEnv = {
+		PATH: "/usr/bin",
+		HOME: "/home/dev",
+		GIT_DIR: "/hook/.git",
+		GIT_INDEX_FILE: "/hook/.git/index",
+		GIT_PREFIX: "sub/",
+		GIT_WORK_TREE: "/hook",
+		GIT_CONFIG_PARAMETERS: "'core.bare'='true'",
+		GIT_SSH: "/bin/evil-ssh",
+		GIT_EDITOR: "vim",
+		GIT_AUTHOR_NAME: "Dev",
+		UNSET: undefined,
+	};
+
+	it("keeps the base's own variables and drops undefined entries", () => {
+		const env = GitFixture.envOver(hookEnv);
+		assert.strictEqual(env.PATH, "/usr/bin");
+		assert.strictEqual(env.HOME, "/home/dev");
+		assert.notProperty(env, "UNSET");
+	});
+
+	it("removes an inherited repository variable, as runOptions unsets it", () => {
+		const env = GitFixture.envOver(hookEnv);
+		for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_WORK_TREE", "GIT_CONFIG_PARAMETERS"]) {
+			assert.notProperty(env, name);
+		}
+		for (const name of GitFixture.runOptions.unset) assert.notProperty(env, name);
+	});
+
+	it("removes the host's ssh and editor overrides", () => {
+		const env = GitFixture.envOver(hookEnv);
+		assert.notProperty(env, "GIT_SSH");
+		assert.notProperty(env, "GIT_EDITOR");
+	});
+
+	it("lays GitFixture.env over the rest, its fixed identity included", () => {
+		const env = GitFixture.envOver(hookEnv);
+		for (const [name, value] of Object.entries(GitFixture.env)) assert.strictEqual(env[name], value, name);
+		assert.strictEqual(env.GIT_AUTHOR_NAME, GitFixture.env.GIT_AUTHOR_NAME);
+	});
+
+	it("an empty base is GitFixture.env itself", () => {
+		assert.deepStrictEqual(GitFixture.envOver({}), { ...GitFixture.env });
+	});
+
+	describe("strict", () => {
+		const host = {
+			...hookEnv,
+			GIT_TRACE: "1",
+			GIT_CURL_VERBOSE: "1",
+			Http_Proxy: "http://proxy:3128",
+			https_proxy: "http://proxy:3128",
+			no_proxy: "localhost",
+		};
+
+		it("without it, an unlisted GIT_ variable and a mixed-case proxy are inherited (the control)", () => {
+			const env = GitFixture.envOver(host);
+			assert.strictEqual(env.GIT_TRACE, "1");
+			assert.strictEqual(env.Http_Proxy, "http://proxy:3128");
+		});
+
+		it("drops every inherited GIT_ and proxy variable and keeps the rest", () => {
+			const env = GitFixture.envOver(host, { strict: true });
+			for (const name of ["GIT_TRACE", "GIT_CURL_VERBOSE", "Http_Proxy"]) assert.notProperty(env, name);
+			// The fixture sets these itself, so the host's values give way to its own.
+			assert.strictEqual(env.no_proxy, GitFixture.env.no_proxy);
+			for (const name of Object.keys(env)) {
+				if (name.startsWith("GIT_")) assert.strictEqual(env[name], GitFixture.env[name], name);
+			}
+			assert.strictEqual(env.https_proxy, GitFixture.env.https_proxy);
+			assert.strictEqual(env.PATH, "/usr/bin");
+			assert.strictEqual(env.HOME, "/home/dev");
+		});
+
+		it("still lays GitFixture.env over the rest", () => {
+			const env = GitFixture.envOver(host, { strict: true });
+			for (const [name, value] of Object.entries(GitFixture.env)) assert.strictEqual(env[name], value, name);
+		});
+	});
+});
+
 describe("GitFixture.env", () => {
 	it("ignores global and system config and fixes identity, dates, locale and prompts", () => {
 		const env = GitFixture.env;

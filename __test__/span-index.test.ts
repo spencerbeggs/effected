@@ -445,12 +445,20 @@ describe("attribute violations", () => {
 			"http.response.status_code",
 			"server.address",
 			"url.template",
-			"file.path",
 			"file.size",
 			"error.type",
 			"process.exit.code",
 		])
 			assert.isTrue(SEMCONV.has(key), key);
+	});
+
+	it("reports file.path, which records a filesystem location", () => {
+		assert.isFalse(SEMCONV.has("file.path"));
+		const found = check(`Effect.withSpan("effected.github.A.read", { attributes: { "file.path": path } })`);
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], '"file.path"');
+		// Control: a semantic-convention key that is not a location passes the same site.
+		assert.deepStrictEqual(check(`Effect.withSpan("effected.github.A.read", { attributes: { "file.size": n } })`), []);
 	});
 
 	it("reports a kit key written as a string literal", () => {
@@ -527,6 +535,15 @@ describe("attribute violations", () => {
 		assert.deepStrictEqual(check(exempt, "cli-kit"), []);
 		const noReason = '// span-index-allow:\nEffect.annotateLogs(self, "component", name)';
 		assert.include(check(noReason, "cli-kit").join("\n"), "needs a reason");
+	});
+
+	it("needs no registry for a package whose only attribute sites are SEMCONV literals", () => {
+		assert.deepStrictEqual(check(`Effect.annotateCurrentSpan("error.type", tag)`, "cli-kit"), []);
+		// Control: a key outside the allowlist in the same package still asks for a registry.
+		assert.include(
+			check(`Effect.annotateCurrentSpan("route", r)`, "cli-kit").join("\n"),
+			"no src/internal/telemetry.ts",
+		);
 	});
 
 	it("needs no registry for a package with no attribute sites", () => {

@@ -57,6 +57,15 @@ every wait is on the virtual clock) or run it `it.live`. A burst helper should
 fail fast when the fiber is still running after its last adjustment, rather
 than hang.
 
+## Macrotask order is not a contract outside an I/O callback
+
+A test of work scheduled on the real event loop must not depend on whether
+`setImmediate` runs before `setTimeout(fn, 0)`. Node runs the immediate first
+only when both are scheduled inside an I/O callback. Scheduled from the main
+module, or from a timer, their order varies from run to run. Wait on the
+event the test needs, such as a `Deferred`, a latch or the fiber's own result,
+rather than on one more turn of either queue.
+
 ## …and it starts at the EPOCH, so clock *reads* return 1970
 
 The quiet half: `it.effect` starts the `TestClock` at time zero, so anything

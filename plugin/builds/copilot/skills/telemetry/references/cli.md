@@ -56,6 +56,10 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 OTEL_TRACES_EXPORTER=otlp myto
   The types fail when the platform lacks it. `main` builds the platform once and shares that build with the program.
 - **The layer is built before the program.** A failure to build it is reported like a program failure, with the same
   rendering and exit codes. The program does not run.
+- **One malformed `OTEL_*` value kills the run.** `Otlp.layerFromConfig` turns a config value that does not parse into a
+  defect when the layer builds: an endpoint that is not a URL, even with no `OTEL_<SIGNAL>_EXPORTER` set, or a number
+  variable such as `OTEL_BSP_SCHEDULE_DELAY` that is not a number. The run then prints a defect report and the program
+  never runs. To run without export instead, recover in the layer, as [below](#a-bad-otel-value).
 - **The layer is released after the program ends and its failure is reported**, and before `main`'s effect completes.
   Every span the program opened, a failing one included, has ended by then. The release drains the exporter for up to
   its `shutdownTimeout`, 3 seconds by default.
@@ -64,6 +68,65 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 OTEL_TRACES_EXPORTER=otlp myto
 - **An unreachable collector does not fail the run.** Each signal's exporter that fails writes a line to stderr,
   `Disabling exporter for 60 seconds`. It writes another each time it fails again after those 60 seconds. The exit code stays the program's. At exit, the final flush can hold the
   process for up to its `shutdownTimeout`, 3 seconds by default.
+
+## The run span
+
+`main` runs the program under one span, `effected.cli_kit.CliRuntime.main`, the parent of every span the program
+opens:
+
+- **A failure ends it failed with `error.type` set**, so a dashboard counts failures by kind with no root span of your
+  own. The value is the failure's `_tag`, else its class name (`TypeError`), else `_OTHER`, a plain object's
+  included. It is never the message.
+- **A usage error sets `error.type` to `ShowHelp`.** A bare `--help`, which exits 0, ends the span as a success.
+- **An exit through `CliExit.set(code)` ends it as a success**, because the program succeeded. An interrupt sets no
+  `error.type`.
+- **`env.trace` applies to it.** At a level above `Info` the span is unsampled, and so is every span beneath it.
+- **The failure report's span trail leaves it out.** The trail names the spans the program itself opened.
+
+A root span you open yourself, as the example does with `MyTool.run`, does appear in that trail: a failure reports
+`in: MyTool.run › …`, because the span is defined in your own files. That is the program's own span, kept by the
+default `spans: "app"`. Leave it out if the trail reads better without it, or pass `env.spans: "off"` to drop the
+trail.
+
+## Loading the exporter only when it is asked for
+
+`telemetry` also takes an effect that answers the layer, or `undefined` for none. `main` runs it only where it would
+build the layer, over the platform, so it reads `Config` from the run's provider. A dynamic `import()` inside it keeps
+`effect/observability` out of a run that has no endpoint:
+
+```ts
+import { Config, Effect, Option } from "effect"
+
+// telemetry.ts holds the `Telemetry` layer from the worked example.
+const telemetry = Effect.gen(function* () {
+  const endpoint = yield* Config.option(Config.String("OTEL_EXPORTER_OTLP_ENDPOINT"))
+  if (Option.isNone(endpoint)) return undefined
+  const { Telemetry } = yield* Effect.promise(() => import("./telemetry.js"))
+  return Telemetry
+})
+
+CliRuntime.main(program, { platform, telemetry })
+```
+
+A failure of the effect is reported as a failed build is, and the program does not run.
+
+## A bad OTEL value
+
+Recover in the layer you pass, with core's `Layer.catchCause`, to warn and run without export:
+
+```ts
+const Telemetry = Otlp.layerFromConfig({
+  resource: { serviceName: "mytool", serviceVersion: VERSION },
+}).pipe(
+  Layer.provide(OtlpSerialization.layerJson),
+  Layer.catchCause((cause) =>
+    Layer.effectDiscard(Effect.logWarning("telemetry is off: an OTEL_ variable did not parse", cause)),
+  ),
+)
+```
+
+The warning goes through the CLI's logger, on stderr. A layer that also needs `OtlpExporter.Flusher` falls back to
+`Layer.merge(OtlpExporter.layerFlusher, …)` instead, as a server's does ([mcp.md](mcp.md)).
 
 ## The trace level
 

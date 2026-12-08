@@ -27,10 +27,10 @@ sources:
     title: "LSP 3.17 Position: zero-based, UTF-16 by default, line endings \\n, \\r\\n and \\r"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-21T16:30:44Z
+  at: 2026-12-08T17:07:16Z
 x-okfit-integrity:
   generated:
-    body: 7a553c84d94418b8
+    body: 4b7ffd99b6f8994d
 ---
 
 # @effected/source
@@ -71,6 +71,10 @@ convenience:
   `SourceIndex`; a type-level test in each package passes a second-copy
   stand-in with its own `private` members. `LineIndex` is the only class in
   the surface and the only one with `private` or `#private` members.
+
+[`@effected/config-file`](config-file.md) depends on it too, beyond the
+format packages, for the `SourceDiagnostic` its `ConfigCodecError.diagnostic`
+returns.
 
 This is not the rejected shared errors package
 (`okf/decisions/no-shared-errors-package.md`). It ships no error class, no
@@ -136,6 +140,13 @@ most LSP servers already use, so a kit server agrees with it on every edge:
   its terminator, a negative one to the line's start, a `line` below `0` to
   offset `0`, and a `line` past the last to `text.length`;
 - `lineStart` / `lineEnd` / `lineText` clamp the line into `[0, lineCount - 1]`.
+- `spanOf` places each end as `positionAt` does, so a span can be narrower
+  than its range, down to zero width: one character at the end of the text
+  (`offset` equal to `text.length`) and one on the `\r` of a `\r\n` both
+  clamp. The span, an LSP `Range`, carries no flag; `rangeOf(spanOf(range))`
+  equals `range` exactly when neither end was clamped, which is how a caller
+  that must not show a zero-width span detects it and widens the range
+  itself.
 
 **A non-integer argument throws `RangeError`**, as a programmer error rather
 than out-of-range input: `NaN`, `1.5` and an infinity of either sign. Clamping `NaN` would

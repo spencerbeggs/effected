@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-08T17:07:16Z
 x-okfit-integrity:
   generated:
-    body: 252b5909b17f42ec
+    body: 1f58aeb3f075a944
 ---
 
 # git
@@ -477,7 +477,7 @@ the cache).
 invisible at the default log level, so a consumer's step log (the
 [step log](../interfaces/actions-step-log.md)) shows it in the fold, the
 failure spill and live output. The message is `git <redacted argv>`,
-annotated with `effected.git.cwd`, `effected.git.exit_code` and
+annotated with `effected.git.exit_code` and
 `effected.git.duration_ms` (from the package's `Attr` registry), followed by
 `stdout:` and `stderr:` sections cut at 4000 characters. Both sections are
 scrubbed of the invocation's secrets and of credential-shaped text, and the
@@ -1903,7 +1903,9 @@ classes, and it recurses nowhere, so no depth cap is needed).
 
 Named spans on each `Git` method, annotated with stable identifiers under
 `effected.git.*` keys from the `Attr` registry in `src/internal/telemetry.ts`
-(`effected.git.cwd`, `effected.git.ref`), never file contents. A config key
+(`effected.git.ref`, a repository-relative `effected.git.path`), never file
+contents and never a filesystem location: the working directory, a clone
+target, a worktree path and a `file` config path are not recorded (#1612). A config key
 or section is recorded with any embedded credential masked. The only log is
 the Debug transcript above. Every spawn that exits or is cancelled counts in
 `effected.git.spawn.count` (tagged `exit_class`) and
@@ -1966,7 +1968,16 @@ for the one suite that speaks to a loopback server: a list of transports
 (`["file", "http"]`), or `"any"`, which sets none and unsets an inherited one,
 so git's own `protocol.<name>.allow` rules apply; an empty entry or one holding
 `:` or whitespace throws a `RangeError`, a wiring mistake. `GitFixture.layer` is `Git.layerRunOptions` over that environment,
-the way a test hands it to `Git.layer`. `GitFixture.makeRemote(dir, files,
+the way a test hands it to `Git.layer`. `GitFixture.layerIsolated` adds a scratch `HOME` and `XDG_CONFIG_HOME`
+(a scoped temporary directory, so it needs `FileSystem`), for a test of code that runs the real `Git` service and must
+not read the machine's config or excludes file (#1617); it applies the whole fixture environment, the `file`-only
+transport included. `GitFixture.envOver(base, { strict? })` is a whole environment for a git process the test starts
+itself: `base` (usually `process.env`, `undefined` values dropped) with the host variables the fixture's own spawns
+remove taken out (a hook's `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_PREFIX` and the rest, and the ssh, transport, editor,
+pager, template and exec-path variables), then `GitFixture.env` over it, so a setup git run inside a commit hook is not
+redirected; `strict: true` also drops every inherited `GIT_*` and proxy variable. `GitFixture.env` alone removes
+nothing. `GitFixture.recorder().layerTest(overrides)` is `Git.layerTest` with every
+call recorded, so a counting double needs no hand-written recorder and no cast. `GitFixture.makeRemote(dir, files,
 { name })` seeds `<dir>/<name>.git` over `file://` and returns its `url`,
 `path`, `seedHead`, `head(branch)` and a serialized `push(files, message,
 { branch, remove })`; both of its directories are removed when the scope
@@ -2047,7 +2058,9 @@ is given. Each call appends `{ member, args }` when its effect RUNS (inside
 `Effect.suspend`), never when the member is called, so an effect built and
 not run leaves no trace; `calls`, `callsTo(member)`, `called(member)` and
 `clear()` read it, and `called` is false is the "member X was not called"
-assertion. **Provide it at the outermost composition**, over the `Git` layer
+assertion. `GitFixture.recorder({ members })` records only the named members, so a program's incidental reads (a
+`remoteUrl` lookup) leave no trace to filter; an empty list, and `callsTo` or `called` on a member outside it, throw a
+`RangeError` rather than answer "not called" for a member never watched. **Provide it at the outermost composition**, over the `Git` layer
 itself (`recorder.layer.pipe(Layer.provide(Git.layer))`): layers memoize, so a
 nested `Effect.provide` of a layer that depends on `Git` reuses the outer,
 already-built instance that captured the unwrapped `Git`, and the recorder

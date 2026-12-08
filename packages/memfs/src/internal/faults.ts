@@ -2,15 +2,19 @@
 // `makeFaulty`, `layerFaulty` and `options.faults`: handlers run first, and a
 // handler answering `undefined` delegates to the wrapped filesystem.
 
-import { Effect, FileSystem } from "effect";
+import { Deferred, Effect, FileSystem } from "effect";
 import type {
+	MemoryFileSystemCall,
 	MemoryFileSystemFaultMethod,
 	MemoryFileSystemFaults,
 	MemoryFileSystemFaultsFactory,
 	MemoryFileSystemFileFaults,
+	MemoryFileSystemGate,
+	MemoryFileSystemGateOptions,
 	MemoryFileSystemSpies,
 	MemoryFileSystemTransientFault,
 } from "../MemoryFileSystem.js";
+import { callPaths } from "./recorder.js";
 
 // The armed form of a fault: per-method parameter and return typing is erased
 // for storage in the method → handler map (a handler may return an Effect, a
@@ -49,8 +53,80 @@ export const assertKnownFaultKeys = (faults: object, target: object, subject: st
 	}
 };
 
+// KIT EXTENSION (gated faults). A gate never replaces a call: it holds a
+// matching execution (signal `arrived`, await `release`) and then runs the
+// member it intercepts. Its hold budget (`times`) is counted per build, like
+// `failTimes`; its two Deferreds belong to the gate value and are shared.
+type ArmedGate = (method: MemoryFileSystemFaultMethod, args: ReadonlyArray<unknown>) => boolean;
+
+const isGate = (fault: unknown): fault is MemoryFileSystemGate =>
+	typeof fault === "object" && fault !== null && (fault as { _tag?: unknown })._tag === "MemoryFileSystemGate";
+
+// What a gate observes, shared by every build that registers it, like its
+// Deferreds: the calls in flight through it and their peak, the calls parked
+// at it now, and each call that arrived while one was parked.
+interface GateTracker {
+	calls: number;
+	readonly callsByPath: Map<string, number>;
+	inFlight: number;
+	peak: number;
+	holding: number;
+	readonly arrivals: Array<MemoryFileSystemCall>;
+}
+
+// Keyed by the gate value, so a hand-built gate literal is tracked too.
+const trackers = new WeakMap<MemoryFileSystemGate, GateTracker>();
+
+const trackerOf = (gate: MemoryFileSystemGate): GateTracker => {
+	let tracker = trackers.get(gate);
+	if (tracker === undefined) {
+		tracker = { calls: 0, callsByPath: new Map(), inFlight: 0, peak: 0, holding: 0, arrivals: [] };
+		trackers.set(gate, tracker);
+	}
+	return tracker;
+};
+
+/** The gate `MemoryFileSystem.gate` returns; throws on an invalid `times`. */
+export const makeGate = (options?: MemoryFileSystemGateOptions): MemoryFileSystemGate => {
+	const times = options?.times;
+	if (times !== undefined && (!Number.isInteger(times) || times < 0)) {
+		throw new RangeError(`gate: times must be a non-negative integer, got ${String(times)}`);
+	}
+	const gate: MemoryFileSystemGate = {
+		_tag: "MemoryFileSystemGate",
+		arrived: Deferred.makeUnsafe<void>(),
+		release: Deferred.makeUnsafe<void>(),
+		path: options?.path,
+		when: options?.when,
+		times,
+		get calls() {
+			return trackerOf(gate).calls;
+		},
+		callsTo: (path) => trackerOf(gate).callsByPath.get(path) ?? 0,
+		get peak() {
+			return trackerOf(gate).peak;
+		},
+		get arrivedWhileHolding() {
+			return trackerOf(gate).arrivals.slice();
+		},
+	};
+	return gate;
+};
+
+const armGate = (gate: MemoryFileSystemGate): ArmedGate => {
+	let remaining = gate.times ?? Number.POSITIVE_INFINITY;
+	return (method, args) => {
+		if (remaining <= 0) return false;
+		const paths = callPaths(method, args);
+		if (gate.path !== undefined && !paths.includes(gate.path)) return false;
+		if (gate.when !== undefined && !gate.when(paths, args)) return false;
+		remaining -= 1;
+		return true;
+	};
+};
+
 // The members `FileSystem.make` derives from the core ones.
-type DerivedMember = "exists" | "glob" | "readFileString" | "sink" | "stream" | "writeFileString";
+export type DerivedMember = "exists" | "glob" | "readFileString" | "sink" | "stream" | "writeFileString";
 
 export const wrapFaulty = (
 	base: FileSystem.FileSystem,
@@ -61,9 +137,20 @@ export const wrapFaulty = (
 	assertKnownFaultKeys(faults, base, "MemoryFileSystem faults");
 	if (spies !== undefined) assertKnownFaultKeys(spies, base, "MemoryFileSystem spies");
 	const armed = new Map<MemoryFileSystemFaultMethod, ArmedHandler>();
+	const gates = new Map<
+		MemoryFileSystemFaultMethod,
+		{ readonly gate: MemoryFileSystemGate; readonly holds: ArmedGate; readonly tracker: GateTracker }
+	>();
 	for (const method of Object.keys(faults) as Array<MemoryFileSystemFaultMethod>) {
 		const fault = faults[method];
-		if (fault !== undefined) {
+		if (isGate(fault)) {
+			if (method === "stream" || method === "sink" || method === "watch") {
+				throw new RangeError(
+					`MemoryFileSystem faults: a gate holds an Effect-returning member, and "${method}" is not one (stream and sink run through "open", which a gate can hold)`,
+				);
+			}
+			gates.set(method, { gate: fault, holds: armGate(fault), tracker: trackerOf(fault) });
+		} else if (fault !== undefined) {
 			armed.set(method, armFault(fault as ArmedHandler | MemoryFileSystemTransientFault));
 		}
 	}
@@ -88,12 +175,58 @@ export const wrapFaulty = (
 		target: FileSystem.FileSystem[Method],
 	): FileSystem.FileSystem[Method] => {
 		const handler = armed.get(method);
-		if (handler === undefined) {
+		const gated = gates.get(method);
+		if (handler === undefined && gated === undefined) {
 			return target;
 		}
 		const delegate = target as (...args: ReadonlyArray<unknown>) => Effect.Effect<unknown, unknown, unknown>;
+		// A gate holds the real call; a spy beside it (in `handler`) runs first.
+		const proceed = (args: ReadonlyArray<unknown>): Effect.Effect<unknown, unknown, unknown> => {
+			if (gated === undefined) return delegate(...args);
+			const { gate, holds, tracker } = gated;
+			// Every call reaching the gate counts toward `peak` from its arrival to
+			// the end of the member it runs, held or not. acquireUseRelease counts it
+			// out exactly when it was counted in, interruption included.
+			const arrive = Effect.sync(() => {
+				tracker.calls += 1;
+				// A call naming one path twice (a rename onto itself) counts once toward it.
+				for (const path of new Set(callPaths(method, args))) {
+					tracker.callsByPath.set(path, (tracker.callsByPath.get(path) ?? 0) + 1);
+				}
+				if (tracker.holding > 0) {
+					tracker.arrivals.push({ method, args, paths: callPaths(method, args) } as MemoryFileSystemCall);
+				}
+				tracker.inFlight += 1;
+				tracker.peak = Math.max(tracker.peak, tracker.inFlight);
+			});
+			const leave = Effect.sync(() => {
+				tracker.inFlight -= 1;
+			});
+			const run = Effect.suspend(() =>
+				// An open gate holds nothing and signals nothing, and spends none of its `times`.
+				Deferred.isDoneUnsafe(gate.release) || !holds(method, args)
+					? delegate(...args)
+					: Effect.acquireUseRelease(
+							Effect.sync(() => {
+								tracker.holding += 1;
+							}),
+							() => Deferred.succeed(gate.arrived, undefined).pipe(Effect.andThen(Deferred.await(gate.release))),
+							() =>
+								Effect.sync(() => {
+									tracker.holding -= 1;
+								}),
+						).pipe(Effect.andThen(() => delegate(...args))),
+			);
+			return Effect.acquireUseRelease(
+				arrive,
+				() => run,
+				() => leave,
+			);
+		};
 		const intercepted = (...args: ReadonlyArray<unknown>) =>
-			Effect.suspend(() => (handler(...args) ?? delegate(...args)) as Effect.Effect<unknown, unknown, unknown>);
+			Effect.suspend(
+				() => (handler?.(...args) as Effect.Effect<unknown, unknown, unknown> | undefined) ?? proceed(args),
+			);
 		return intercepted as FileSystem.FileSystem[Method];
 	};
 	// `stream`, `sink` and `watch` return Streams/Sinks — lazy by construction

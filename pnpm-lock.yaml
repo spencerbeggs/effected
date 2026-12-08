@@ -794,6 +794,9 @@ importers:
       '@effected/files':
         specifier: workspace:^
         version: link:../files
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.1

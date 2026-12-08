@@ -22,9 +22,10 @@ a release that renames one says so.
 
 - A kit key is `effected.<segment>.<snake_case>`, as in `effected.github.issue_number`.
 - Where an OpenTelemetry semantic convention covers the fact, the kit uses its key unprefixed: `http.request.method`,
-  `http.response.status_code`, `server.address`, `file.path` and `error.type`.
+  `http.response.status_code`, `server.address` and `error.type`.
 - On a failure, `error.type` is the tagged error's tag.
-- A path is recorded as the caller gave it, never resolved to an absolute path.
+- The kit records no filesystem location: no working directory, file or directory path. A path inside a repository,
+  such as a git pathspec or a GitHub content path, can appear.
 - The kit never records document text, file contents, environment or config values, tokens or headers.
 
 ## Levels and the trace's detail

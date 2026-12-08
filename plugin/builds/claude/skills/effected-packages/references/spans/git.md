@@ -143,13 +143,10 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.git.cached` | `Attr.cached` |
 | `effected.git.check` | `Attr.check` |
 | `effected.git.checkout` | `Attr.checkout` |
-| `effected.git.clone_directory` | `Attr.cloneDirectory` |
 | `effected.git.cone` | `Attr.cone` |
-| `effected.git.config_file` | `Attr.configFile` |
 | `effected.git.config_key` | `Attr.configKey` |
 | `effected.git.config_scope` | `Attr.configScope` |
 | `effected.git.config_section` | `Attr.configSection` |
-| `effected.git.cwd` | `Attr.cwd` |
 | `effected.git.deepen` | `Attr.deepen` |
 | `effected.git.deepen_rounds` | `Attr.deepenRounds` |
 | `effected.git.destination_path` | `Attr.destinationPath` |
@@ -209,7 +206,6 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | `effected.git.untracked` | `Attr.untracked` |
 | `effected.git.untracked_files` | `Attr.untrackedFiles` |
 | `effected.git.update_index` | `Attr.updateIndex` |
-| `effected.git.worktree_path` | `Attr.worktreePath` |
 | `effected.git.write` | `Attr.write` |
 
 ## Metrics

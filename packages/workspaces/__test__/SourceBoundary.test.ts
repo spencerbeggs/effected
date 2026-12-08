@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import type { BoundaryRule, OffenceRule } from "../src/testing.js";
-import { SourceBoundary } from "../src/testing.js";
+import { BoundaryRuleError, SourceBoundary } from "../src/testing.js";
 
 const lines = (text: string, rule: BoundaryRule): ReadonlyArray<number> =>
 	SourceBoundary.check("fixture.ts", text, [rule]).map((offence) => offence.line);
@@ -196,7 +196,7 @@ describe("SourceBoundary.check", () => {
 			"eval(code); evaluate(code);",
 		].join("\n");
 		const found = SourceBoundary.check("f.ts", text, [
-			{ forbidTokens: ["process.env.__PACKAGE_VERSION__", "eval(", "", "eval("] },
+			{ forbidTokens: ["process.env.__PACKAGE_VERSION__", "eval(", "eval("] },
 		]);
 		assert.deepStrictEqual(
 			found.map((offence) => offence.label),
@@ -604,5 +604,148 @@ describe("SourceBoundary.platformFree", () => {
 		assert.deepStrictEqual(SourceBoundary.platformFree(["fs"]), {
 			forbidImports: ["node:*", "@effect/platform*", "fs"],
 		});
+	});
+});
+
+describe("SourceBoundary import allowlists and import forms", () => {
+	const labels = (text: string, rule: BoundaryRule): ReadonlyArray<string> =>
+		SourceBoundary.check("f.ts", text, [rule]).map((offence) => offence.label);
+	const TEXT = [
+		'import { Effect } from "effect";',
+		'import * as Schema from "effect/Schema";',
+		'import { a } from "./a.js";',
+		'import { b } from "../b.js";',
+		'import { chunk } from "lodash";',
+		'export * from "effect-extra";',
+		'const t = await import("./telemetry.js");',
+		'const fs = require("node:fs");',
+	].join("\n");
+
+	it("allowImports reports every import outside the list, matched like forbidImports", () => {
+		assert.deepStrictEqual(labels(TEXT, { allowImports: ["effect", "./*"] }), [
+			"f.ts:4:19 allowImports ../b.js",
+			"f.ts:5:23 allowImports lodash",
+			"f.ts:6:15 allowImports effect-extra",
+			"f.ts:8:20 allowImports node:fs",
+		]);
+	});
+
+	it("a relative specifier is matched where it lands, so a climb through ./.. leaves ./*", () => {
+		const text = [
+			'import { a } from "./../x.js";',
+			'import { b } from "./sub/../c.js";',
+			'import { c } from "./sub/../../y.js";',
+			'import { d } from "./.././z.js";',
+		].join("\n");
+		assert.deepStrictEqual(labels(text, { allowImports: ["./*"] }), [
+			"f.ts:1:19 allowImports ./../x.js",
+			"f.ts:3:19 allowImports ./sub/../../y.js",
+			"f.ts:4:19 allowImports ./.././z.js",
+		]);
+		// A forbid entry sees the folded specifier too: ./../x.js lands on ../x.js.
+		assert.deepStrictEqual(labels(text, { forbidImports: ["../x.js"] }), ["f.ts:1:19 forbidImports ./../x.js"]);
+	});
+
+	it("an empty allowImports list reports every import", () => {
+		assert.strictEqual(labels(TEXT, { allowImports: [] }).length, 8);
+	});
+
+	it("forms narrows either rule to the import forms it names", () => {
+		const forbidAll = { forbidImports: ["./telemetry.js", "node:fs", "effect"] } as const;
+		assert.deepStrictEqual(labels(TEXT, forbidAll), [
+			"f.ts:1:24 forbidImports effect",
+			"f.ts:2:25 forbidImports effect/Schema",
+			"f.ts:7:24 forbidImports ./telemetry.js",
+			"f.ts:8:20 forbidImports node:fs",
+		]);
+		assert.deepStrictEqual(labels(TEXT, { ...forbidAll, forms: ["dynamic"] }), [
+			"f.ts:7:24 forbidImports ./telemetry.js",
+		]);
+		assert.deepStrictEqual(labels(TEXT, { ...forbidAll, forms: ["require"] }), ["f.ts:8:20 forbidImports node:fs"]);
+		assert.deepStrictEqual(labels(TEXT, { ...forbidAll, forms: ["static"] }), [
+			"f.ts:1:24 forbidImports effect",
+			"f.ts:2:25 forbidImports effect/Schema",
+		]);
+		assert.deepStrictEqual(labels(TEXT, { allowImports: ["effect", "./*"], forms: ["static"] }), [
+			"f.ts:4:19 allowImports ../b.js",
+			"f.ts:5:23 allowImports lodash",
+			"f.ts:6:15 allowImports effect-extra",
+		]);
+	});
+
+	it("forbids the static import of a module and allows its dynamic import, and the inverse", () => {
+		const staticForm = 'import { start } from "./telemetry.js";';
+		const dynamicForm = 'const { start } = await import("./telemetry.js");';
+		const onlyDynamic = { forbidImports: ["./telemetry.js"], forms: ["static"] } as const;
+		const onlyStatic = { forbidImports: ["./telemetry.js"], forms: ["dynamic"] } as const;
+		assert.lengthOf(labels(staticForm, onlyDynamic), 1);
+		assert.deepStrictEqual(labels(dynamicForm, onlyDynamic), []);
+		assert.lengthOf(labels(dynamicForm, onlyStatic), 1);
+		assert.deepStrictEqual(labels(staticForm, onlyStatic), []);
+	});
+
+	it("reads an import-equals declaration as static and a plain require call as require", () => {
+		const rule = (forms: ReadonlyArray<"static" | "require">): BoundaryRule => ({ forbidImports: ["x"], forms });
+		for (const text of [
+			'import m = require("x");',
+			'import type m = require("x");',
+			'export import m = require("x");',
+		]) {
+			assert.lengthOf(labels(text, rule(["static"])), 1, text);
+			assert.deepStrictEqual(labels(text, rule(["require"])), [], text);
+		}
+		for (const text of ['const m = require("x");', 'm = require("x");', 'o.import = require("x");']) {
+			assert.lengthOf(labels(text, rule(["require"])), 1, text);
+			assert.deepStrictEqual(labels(text, rule(["static"])), [], text);
+		}
+	});
+});
+
+describe("SourceBoundary forbidTokens entries that can never match", () => {
+	const refusal = (entry: string): BoundaryRuleError => {
+		try {
+			SourceBoundary.check("f.ts", "const x = 1;", [{ forbidTokens: ["eval(", entry] }]);
+		} catch (error) {
+			if (error instanceof BoundaryRuleError) return error;
+			throw error;
+		}
+		return assert.fail(`${JSON.stringify(entry)} was accepted`);
+	};
+
+	it("a quoted entry is refused, naming the entry and pointing at forbidImports", () => {
+		for (const entry of ['from "./telemetry.js"', '"effect/reactivity"', "'x'", "`x`"]) {
+			const error = refusal(entry);
+			assert.strictEqual(error.reason, "quoted");
+			assert.strictEqual(error.entry, entry);
+			assert.include(error.message, JSON.stringify(entry));
+			assert.include(error.message, "forbidImports");
+		}
+	});
+
+	it("a comment opener and the empty string are refused too", () => {
+		assert.strictEqual(refusal("// TODO").reason, "comment");
+		assert.strictEqual(refusal("/* x").reason, "comment");
+		assert.strictEqual(refusal("").reason, "empty");
+	});
+
+	it("positive control: the quoted entry really never matched, while its unquoted form does", () => {
+		const text = 'import { a } from "./telemetry.js";\nconst o = { process: 1 };';
+		assert.deepStrictEqual(
+			SourceBoundary.check("f.ts", text, [{ forbidImports: ["./telemetry.js"] }]).map((o) => o.label),
+			["f.ts:1:19 forbidImports ./telemetry.js"],
+		);
+		assert.deepStrictEqual(
+			SourceBoundary.check("f.ts", text, [{ forbidTokens: ["process", "a"] }]).map((o) => o.label),
+			["f.ts:1:10 forbidTokens a", "f.ts:2:13 forbidTokens process"],
+		);
+	});
+
+	it("an entry does match an object-literal key and a type member, where the process rule does not", () => {
+		const text = "const o = { process: 1 };\ninterface I { process?: string }";
+		assert.deepStrictEqual(
+			SourceBoundary.check("f.ts", text, [{ forbidTokens: ["process"] }]).map((o) => o.label),
+			["f.ts:1:13 forbidTokens process", "f.ts:2:15 forbidTokens process"],
+		);
+		assert.deepStrictEqual(SourceBoundary.check("f.ts", text, ["process"]), []);
 	});
 });

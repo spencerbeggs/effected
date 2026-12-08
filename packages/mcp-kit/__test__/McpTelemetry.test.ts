@@ -1,5 +1,5 @@
 import { assert, describe, it, vi } from "@effect/vitest";
-import { Cause, Console, Context, Deferred, Effect, Exit, Fiber, Layer, Schema, Scope, Tracer } from "effect";
+import { Cause, Console, Context, Deferred, Effect, Exit, Fiber, Layer, Logger, Schema, Scope, Tracer } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Otlp, OtlpExporter } from "effect/observability";
@@ -448,6 +448,37 @@ describe("McpTelemetry", () => {
 			yield* Effect.promise(telemetry.beforeExit);
 			assert.isTrue(posted.some((url) => url.endsWith("/v1/traces")));
 			yield* Scope.close(scope, Exit.void);
+		}),
+	);
+
+	it.effect("with loggers, a real OTLP logger keeps the server's logger and adds no tracer logger", () =>
+		Effect.gen(function* () {
+			const client = HttpClient.make((request) =>
+				Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 }))),
+			);
+			const Telemetry = Otlp.layerJson({
+				baseUrl: "http://collector.test",
+				resource: { serviceName: "telemetry" },
+			}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)));
+			const serverLogger = Logger.make(() => undefined);
+			const loggersOf = (telemetry: McpTelemetry<OtlpExporter.Flusher, never>) =>
+				Effect.gen(function* () {
+					const scope = yield* Scope.make();
+					const context = yield* Layer.buildWithScope(telemetry.layer, scope);
+					const loggers = Context.get(context, Logger.CurrentLoggers);
+					yield* Scope.close(scope, Exit.void);
+					return loggers;
+				});
+			const flush = OtlpExporter.Flusher.use((flusher) => flusher.flush);
+			// Control: built over Effect's defaults, the set holds the default and tracer loggers, not the server's.
+			const unnamed = yield* loggersOf(McpTelemetry.make({ layer: Telemetry, flush }));
+			assert.isTrue(unnamed.has(Logger.tracerLogger));
+			assert.isFalse(unnamed.has(serverLogger));
+			const named = yield* loggersOf(McpTelemetry.make({ layer: Telemetry, flush, loggers: [serverLogger] }));
+			assert.strictEqual(named.size, 2);
+			assert.isTrue(named.has(serverLogger));
+			assert.isFalse(named.has(Logger.tracerLogger));
+			assert.isFalse(named.has(Logger.defaultLogger));
 		}),
 	);
 });

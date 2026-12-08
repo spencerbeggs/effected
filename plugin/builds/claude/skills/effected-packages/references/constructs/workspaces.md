@@ -9,6 +9,7 @@
 | `BinProvenance` | Interface | Which installed package a `node_modules/.bin` symlink resolves into. | from `@effected/workspaces/testing` |
 | `BoundaryFixture` | Interface | A snippet with the verdict one rule must reach on it. | from `@effected/workspaces/testing` |
 | `BoundaryRule` | TypeAlias | One rule a source file must keep. | from `@effected/workspaces/testing` |
+| `BoundaryRuleError` | Class | A `BoundaryRule` entry that can never match, refused before anything is checked, so a rule that checks nothing never reads as green. | from `@effected/workspaces/testing` — handle a boundary rule entry that can never match, quoted forbidTokens entry refused |
 | `CatalogAssemblyFailure` | TypeAlias | Every failure catalog assembly can surface. | |
 | `CatalogSet` | Class | An immutable, fully-normalized catalog collection — the one catalog resolution semantic in the package. | pnpm catalog data, resolve a catalog: specifier to a version range |
 | `ChangeDetectionError` | Class | Raised when change detection cannot proceed for a reason that is not one of git's own typed failures — the wrapper for "detection has no ground to stand on". | handle git change detection setup failure, no repository or nothing to detect against |
@@ -40,6 +41,7 @@
 | `HookReplay` | Interface | Which version of a config dependency a replay actually loaded, and where that version came from. | |
 | `HookReplayContext` | Interface | What the side whose `configDependencies` are being replayed recorded beyond that map — the input the fetch rung needs to verify what it fetches. | |
 | `HookReplaySource` | TypeAlias | Where a replayed config dependency's declared version was found: the `node_modules/.pnpm-config` copy, the pnpm store's `links/` tree, the store after `ConfigDependencyHooks.layerSubprocess` fetched it, or a `ConfigDependencyHooks.layerFrom` entry. | |
+| `ImportForm` | TypeAlias | How a module is imported, as the `forms` of an `{ forbidImports }` or `{ allowImports }` rule names it. | from `@effected/workspaces/testing` |
 | `ImportGraph` | Class | Import-graph checks: properties of what the imports of a set of files reach, which no one-file rule can express. | from `@effected/workspaces/testing` — walk relative imports from entry files, report forbidden import reached with its chain, flag runtime import no manifest field declares |
 | `ImporterVersions` | TypeAlias | Each importer's dependency-name → resolved-version map, keyed by importer path (`"."` for the root package — the same keys `WorkspaceDiscovery.importerMap()` uses, and the same value `PackageStateSnapshot.relativePath` carries). | |
 | `InstalledConsumer` | Class | One scratch project, outside the workspace, with the carrier installed. | from `@effected/workspaces/testing` — scratch consumer project, installed bin path, bin command for a probe, run the carrier's own bin under shared bins |
@@ -56,7 +58,7 @@
 | `LockfileReaderShape` | Interface | The `LockfileReader` service shape. | |
 | `NoEntriesError` | Class | The entries list named no file to start from, so a walk would prove nothing. | from `@effected/workspaces/testing` — reachability called with an empty entry list |
 | `Offence` | Class | One place a source file breaks a `BoundaryRule`. | from `@effected/workspaces/testing` — one boundary violation with file line column and rule |
-| `OffenceRule` | TypeAlias | The rule an `Offence` names: every string `BoundaryRule`, plus `"forbidImports"` for any `{ forbidImports }` rule, `"forbidTokens"` for any `{ forbidTokens }` rule and `"forbidImportedNames"` for any `{ forbidImportedNames }` rule and `"promiseInExclusive"` for any `{ promiseInExclusive }` rule. These are the keys of `ScanOptions.allowRules`. | from `@effected/workspaces/testing` |
+| `OffenceRule` | TypeAlias | The rule an `Offence` names: every string `BoundaryRule`, plus `"forbidImports"` for any `{ forbidImports }` rule, `"allowImports"` for any `{ allowImports }` rule, `"forbidTokens"` for any `{ forbidTokens }` rule and `"forbidImportedNames"` for any `{ forbidImportedNames }` rule and `"promiseInExclusive"` for any `{ promiseInExclusive }` rule. These are the keys of `ScanOptions.allowRules`. | from `@effected/workspaces/testing` |
 | `PackSource` | TypeAlias | Where each closure package is packed from. | from `@effected/workspaces/testing` |
 | `PackageManagerDetectionError` | Class | Raised when a directory carries no lockfile and no workspace configuration, so no package manager can be attributed to it. | handle no package manager could be detected at a workspace root |
 | `PackageManagerDetectionFailure` | TypeAlias | Every failure `PackageManagerDetector` can surface: no manager could be attributed to the root, the root belongs to an unsupported manager, or the root's `package.json` exists but cannot be read or parsed. | |
@@ -91,7 +93,8 @@
 | `ReleaseTag` | Class | A git tag naming a release, and the parts it was built from. | format a git release tag, single shared tag or per-package scoped tag naming |
 | `RunBinOptions` | Interface | Options for `InstalledConsumer.runBin`. | from `@effected/workspaces/testing` |
 | `ScanOptions` | Interface | Options for `SourceBoundary.scan`. | from `@effected/workspaces/testing` |
-| `SourceBoundary` | Class | Source-text boundary checks: which files read `process`, import a forbidden module, or write to stdout or the console. | from `@effected/workspaces/testing` — scan source for process reads, node imports, console and stdout writes |
+| `ScannedRoot` | Class | One directory a scan walked, and how many source files it held. | from `@effected/workspaces/testing` — one root of a multi-root source scan with its file count, assert no root was empty |
+| `SourceBoundary` | Class | Source-text boundary checks: which files read `process`, import a forbidden module, or write to stdout or the console. | from `@effected/workspaces/testing` — scan source for process reads, node imports, console and stdout writes, allowlist of imports a folder may use, forbid static import but allow dynamic import, scan several roots at once with per-root file count |
 | `SourceScan` | Class | What a scan read and found. | from `@effected/workspaces/testing` — boundary scan result, files read, allowlisted files, offences |
 | `SyncDirectoryEntry` | Interface | One directory entry with its type resolved, as the optional `SyncFileSystem.readDirectoryWithTypes` fast path reports it. Node's `Dirent` satisfies it after mapping its predicate methods to booleans. | |
 | `SyncFileSystem` | Interface | The synchronous file operations the sync entry points need, supplied by the consumer. Node's built-ins satisfy it directly: | |

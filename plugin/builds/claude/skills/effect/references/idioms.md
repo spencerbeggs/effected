@@ -215,9 +215,16 @@ The fork verbs: `Effect.forkChild` (there is no bare `fork`), `Effect.forkDetach
   directory your work removed makes the close die.
 - **A child forked by a helper outlives the helper** — `forkChild` attaches to
   the caller's fiber.
+- **A run of `yield*` steps is not atomic, even when every step is
+  `Effect.sync`.** Each `yield*` is a scheduler preemption point: after
+  `Scheduler.MaxOpsBeforeYield` operations (2048 by default) the fiber yields
+  and other fibers run, and an interrupt can land between any two steps. Only
+  the code inside one `Effect.sync` is atomic. `Effect.uninterruptible` stops
+  the interrupt but not the interleaving.
 
 Before you hold a scope in a `Ref`, use a scoped temp directory your code may
-delete, or fork from a helper, load
+delete, fork from a helper, or rely on an invariant across several `yield*`
+steps, load
 [scopes-and-fibers.md](./idioms/scopes-and-fibers.md): each leaks or dies
 far from the line that caused it.
 
@@ -286,6 +293,6 @@ plain `Layer.Layer<TestConsole>` (`testing/TestConsole.ts:330`), so
 - [memoizing-with-cached.md](./idioms/memoizing-with-cached.md) — what `Effect.cached` stores, why interrupts are never cached, and success-only memoization. Load when: memoizing an effect a caller might retry.
 - [timeouts-and-interruption.md](./idioms/timeouts-and-interruption.md) — the three timeout forms, the package-owned-ceiling exception, and `HttpClient`/`tryPromise` cancellation. Load when: adding a timeout, a cancellation or an `AbortSignal`.
 - [polling-and-retry.md](./idioms/polling-and-retry.md) — the `Effect.repeat`/`Effect.retry` options object and its three traps. Load when: writing a poll, a backoff, or anything with `Effect.sleep` in a loop.
-- [scopes-and-fibers.md](./idioms/scopes-and-fibers.md) — the clear-and-close race, `makeTempDirectoryScoped`'s dying release, a helper's forked child, and keep-alive. Load when: a scope lives in a `Ref`, a temp directory may be removed early, or a helper forks a fiber.
+- [scopes-and-fibers.md](./idioms/scopes-and-fibers.md) — the clear-and-close race, what is atomic under the scheduler's op budget, `makeTempDirectoryScoped`'s dying release, a helper's forked child, and keep-alive. Load when: a scope lives in a `Ref`, an invariant must hold across several `yield*` steps, a temp directory may be removed early, or a helper forks a fiber.
 - [fiber-local-state.md](./idioms/fiber-local-state.md) — `Differ`'s survival, the `References` that exist, the tracer and scheduler names it exports a second time, and no `CurrentConcurrency`. Load when: reading or overriding a built-in fiber reference.
 - [runtime-and-entrypoints.md](./idioms/runtime-and-entrypoints.md) — the run functions, `Effect.runForkWith`, the subpath-import rule and `ManagedRuntime`. Load when: writing a `main`, a Promise-host boundary, or several entrypoints over one layer graph.

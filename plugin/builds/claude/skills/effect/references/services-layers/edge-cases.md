@@ -162,6 +162,18 @@ as a tracer, a logger set or a metrics exporter, which is `never` in `R` anyway.
 Where the caller's layer must satisfy a requirement, name it instead:
 `Layer.Layer<Foo, E, R>` accepts every layer that provides at least `Foo`.
 
+## Context has no "is this key present" check
+
+`Context.getOption(context, key)` answers `Option.none()` for a missing
+`Context.Service`, but for a `Context.Reference` it answers
+`Option.some(default)` when the key is absent, so it cannot tell "provided"
+from "defaulted". Core exports no `Context.has`. When a layer must know whether
+a Reference was provided (to wrap only what it added, say), give the Reference
+a default that marks absence, such as an `Option.none()` default, and read
+it with `Effect.service(Ref)`. A `Context.Reference` has no `.asEffect()`.
+`context.mapUnsafe.has(key.key)` answers directly, but it is an unsafe member
+over the context's internal map: keep it to one internal helper.
+
 ## A "takes your key over shape X" parameter accepts wider shapes
 
 A factory that provides a consumer-defined key — `layerAs(tag, options)`,
