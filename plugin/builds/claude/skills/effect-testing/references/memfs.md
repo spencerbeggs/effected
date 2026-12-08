@@ -346,9 +346,11 @@ value and never reset, so build one gate per test.
 A clean `peak` and an empty `arrivedWhileHolding` also hold when the later
 calls never reached the gated member at all, so assert a floor on
 `gate.calls` beside them. `calls` counts every call to the member on any
-path, so a floor cannot show that each of several callers reached it:
-for a per-path or per-caller count, keep `MemoryFileSystem.recorder()`
-beside the gate.
+path, so a floor on it cannot show that each of several callers reached
+it. `gate.callsTo(path)` counts one path's calls. Both are live, so read
+one before and after each event to show that the event added at least
+one. For the order or arguments of the calls, keep
+`MemoryFileSystem.recorder()` beside the gate.
 
 An empty `arrivedWhileHolding` proves "the second call did not start while the
 first was held" only if the second call ran before the release. A plain

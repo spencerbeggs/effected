@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:07:16Z
+  at: 2026-12-08T17:17:35Z
 x-okfit-integrity:
   generated:
-    body: 13fb946895faf8b4
+    body: 7d3be2f2a04c5eb8
 ---
 
 # @effected/memfs
@@ -268,8 +268,9 @@ arbitrary base:
   makes a gate that only observes. Assert a floor on `calls` beside the
   other two, which also hold when the later calls never arrived, and fork
   the second caller with `startImmediately: true` so an empty
-  `arrivedWhileHolding` means it ran before the release. For a per-path
-  count keep a `recorder()` beside the gate.
+  `arrivedWhileHolding` means it ran before the release. `callsTo(path)`
+  is the same count for one path, as the call spelled it; read it before
+  and after an event for that event's share.
 - `MemoryFileSystemFaultsFactory` — `(base) => faults`, where `base` is
   the **unfaulted** filesystem, so a handler can rewrite arguments and
   delegate without re-entering its own fault.
