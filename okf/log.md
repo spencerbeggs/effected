@@ -16,6 +16,7 @@
 * Updated config-file
 * Updated git
 * Updated npm
+* Updated Enable fork pull-request review on a repository
 
 ## 2026-12-07
 
