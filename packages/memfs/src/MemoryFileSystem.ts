@@ -1030,7 +1030,9 @@ export interface MemoryFileSystemGate {
 	/**
 	 * How many calls reached the gated member, held or not. Assert a floor on
 	 * it beside `peak` and `arrivedWhileHolding`: both also hold when the
-	 * later calls never reached the member at all.
+	 * later calls never reached the member at all. It counts every call to the
+	 * member on any path, so for a per-path count keep
+	 * {@link MemoryFileSystem.recorder} beside the gate.
 	 */
 	readonly calls: number;
 	/**

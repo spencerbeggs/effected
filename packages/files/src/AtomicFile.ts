@@ -1820,8 +1820,9 @@ export class AtomicFile {
 	 * The one `FileSystem` call is `readFileString(path, encoding)`.
 	 *
 	 * The read opens one span, `effected.files.AtomicFile.readFileStringOption`, at `Debug`, with no attributes: it is
-	 * a file read, which the kit traces, but a single call that a config loader may make on every run. An application
-	 * that sets core's `Tracer.MinimumTraceLevel` to `Info` or above leaves it unsampled.
+	 * a file read, which the kit traces, but a single call that a config loader may make on every run. It is recorded at
+	 * core's default level, `All`; an application that sets `Tracer.MinimumTraceLevel` to `Info` or above leaves it
+	 * unsampled.
 	 *
 	 * @example
 	 * ```ts
