@@ -124,10 +124,52 @@ const redactExit = (exit: Exit.Exit<unknown, unknown>, redact: TelemetryRedactor
 	return cause === exit.cause ? exit : Exit.failCause(cause);
 };
 
+/** The span-event attribute core's `tracerLogger` prints a logged cause into. */
+const EVENT_CAUSE = "effect.cause";
+
+/**
+ * Set while a logger this module wrapped writes, so the tracer knows an event's printed cause was redacted before it
+ * was printed. A logger's write, and the `span.event` call it makes, run synchronously.
+ */
+let redactedWrites = 0;
+
+/**
+ * A printed cause as the redactor sees a failure: its first line's leading name, else `Error`, with the whole text as
+ * message and stack. Only a logger this module did not wrap reaches this, such as an ambient `tracerLogger` beneath a
+ * layer that adds no logger.
+ */
+const redactPrinted = (printed: string, redact: TelemetryRedactor): string => {
+	const name = /^([A-Za-z_$][\w$]*)(?::|$)/u.exec(printed)?.[1] ?? "Error";
+	const failure: TelemetryFailure = { name, message: printed, stack: printed, original: printed };
+	let replacement: TelemetryFailureReplacement;
+	try {
+		replacement = redact(failure);
+	} catch {
+		replacement = nameOnly(failure);
+	}
+	const header = `${replacement.name ?? name}: ${replacement.message}`;
+	return replacement.stack === undefined || replacement.stack.startsWith(header)
+		? (replacement.stack ?? header)
+		: `${header}\n${replacement.stack}`;
+};
+
 const redactTracer = (inner: Tracer.Tracer, redact: TelemetryRedactor): Tracer.Tracer =>
 	Tracer.make({
 		span(options) {
 			const span = inner.span(options);
+			// A cause logged inside the span reaches it as an event that core's `tracerLogger` prints the cause into. A
+			// `tracerLogger` this module wrapped printed the redacted cause; any other one printed it in full, so the
+			// value is redacted here. Only that one attribute is rewritten, and only when present.
+			const event = span.event;
+			span.event = (name, startTime, attributes) =>
+				event.call(
+					span,
+					name,
+					startTime,
+					redactedWrites > 0 || attributes === undefined || typeof attributes[EVENT_CAUSE] !== "string"
+						? attributes
+						: { ...attributes, [EVENT_CAUSE]: redactPrinted(attributes[EVENT_CAUSE], redact) },
+				);
 			// Only `end` is replaced, on the inner span itself. The span the program holds stays the inner tracer's own
 			// object: it is the parent its children record, the tracer exports it through `this`, and its lazy ids,
 			// attributes, events and sampling are the inner tracer's. A wrapper object would be a second identity for
@@ -150,11 +192,16 @@ const redactLogger = (
 	Logger.make((options) => {
 		const exported = options.fiber.getRef(ExportedMessage);
 		if (exported !== undefined && Option.isNone(exported)) return;
-		return inner.log({
-			...options,
-			...(exported === undefined ? {} : { message: exported.value }),
-			cause: redactCause(options.cause, redact),
-		});
+		redactedWrites += 1;
+		try {
+			return inner.log({
+				...options,
+				...(exported === undefined ? {} : { message: exported.value }),
+				cause: redactCause(options.cause, redact),
+			});
+		} finally {
+			redactedWrites -= 1;
+		}
 	});
 
 /**
@@ -176,10 +223,13 @@ const redactLogger = (
  * - A successful span, and one only interrupted, pass through untouched.
  * - Only the error detail changes. The program's own exit, span names, parents, attributes, events, links, timing and
  *   sampling are the inner tracer's.
- * - The loggers rewritten are the ones the layer adds, and core's `Logger.tracerLogger` wherever it is installed,
- *   because it writes a line logged inside a span onto that span as an event carrying the printed cause, which the
- *   tracer exports. The carrier's own logger keeps the full cause. A logger of your own that writes span events is
- *   not recognised: redact the cause it writes yourself.
+ * - The loggers rewritten are the ones the layer adds, and core's `Logger.tracerLogger` in the layer's own set. A
+ *   layer that adds no logger provides none, so the loggers where it is used stay in force. The carrier's own logger
+ *   keeps the full cause.
+ * - Core's `tracerLogger` writes a line logged inside a span onto that span as an event, with the cause printed into
+ *   its `effect.cause` attribute. The tracer rewrites that one attribute through the redactor when no wrapped logger
+ *   wrote it, reading the printed cause's first word as the error's name. A logger of your own that writes the cause
+ *   under another attribute is not recognised: redact it yourself.
  * - A log line's own message is not rewritten, nor an attribute or an event the program records itself. A carrier
  *   that logs a report built from a failure says what the layer's loggers get instead, through
  *   {@link TelemetryRedaction.current} and {@link TelemetryRedaction.exportAs}: `CliRuntime.main` in
@@ -266,15 +316,13 @@ export class TelemetryRedaction {
 						next = Context.add(next, Tracer.Tracer, redactTracer(Context.get(context, Tracer.Tracer), redact));
 					}
 					// Core's `tracerLogger` writes each line logged inside a span onto it as an event carrying the cause
-					// printed in full (`effect.cause`), and the tracer exports span events. Wherever it sits, installed
-					// before or added by the layer, it is swapped for a copy that redacts the cause first. With no logger
-					// of the layer's own, the ambient set is provided again with that one swap, so a tracer-only layer
-					// redacts the events too.
-					const ownLoggers = context.mapUnsafe.has(Logger.CurrentLoggers.key);
-					const tracing = context.mapUnsafe.has(Tracer.Tracer.key);
-					if (ownLoggers || (tracing && before.has(Logger.tracerLogger))) {
+					// printed in full (`effect.cause`). In the layer's own set it is swapped for a copy that redacts the
+					// cause before printing it, so the event keeps what the redactor keeps. A layer that adds no logger
+					// provides none: the loggers where it is used stay in force, and the tracer redacts the printed cause
+					// of any event their `tracerLogger` writes.
+					if (context.mapUnsafe.has(Logger.CurrentLoggers.key)) {
 						const loggers = new Set<Logger.Logger<unknown, unknown>>();
-						for (const logger of ownLoggers ? Context.get(context, Logger.CurrentLoggers) : before) {
+						for (const logger of Context.get(context, Logger.CurrentLoggers)) {
 							loggers.add(logger !== Logger.tracerLogger && before.has(logger) ? logger : redactLogger(logger, redact));
 						}
 						next = Context.add(next, Logger.CurrentLoggers, loggers);

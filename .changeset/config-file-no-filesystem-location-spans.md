@@ -16,6 +16,8 @@ Security fix. The inner codec of an `EncryptedCodec` parses decrypted plaintext,
 
 A `ConfigCodecError` or `ConfigMigrationError` from the inner codec now arrives with its `cause` replaced by `{ _tag: "RedactedCause", kind, diagnostics }`. `kind` names the original failure, and each diagnostic keeps only its `code`, `offset`, `length`, `line` and `character`. `codec`, `operation`, `path`, the migration step's fields, `ConfigCodecError.diagnostic` and the message are unchanged, so a caller still learns which step failed and where. A failure of any other type, from a codec of your own, passes through as it is: keep plaintext out of it yourself.
 
+The redaction stops at the codec. A file that decrypts and parses but fails its schema still raises a `ConfigValidationError` from `ConfigFile.read`, whose issue can quote a decrypted value: keep that error out of telemetry and logs.
+
 **Migration:** code that reads the parser's own error out of `cause` of a failure from an `EncryptedCodec`, to show its message or to narrow it to `TomlParseError`, `YamlParseError` or `JsoncParseError`, must read `ConfigCodecError.diagnostic` instead, which keeps the code and the position. The plaintext is no longer available there by design. Plain codecs are untouched.
 
 ## Features

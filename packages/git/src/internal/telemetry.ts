@@ -80,3 +80,9 @@ export const Attr = {
 	updateIndex: "effected.git.update_index",
 	write: "effected.git.write",
 } as const;
+
+/**
+ * A caller-supplied path a span may record: a relative one. An absolute path (POSIX `/`, a Windows drive or UNC
+ * root, or a home `~`) names a place on the machine, which no git span records.
+ */
+export const isRelativePath = (path: string): boolean => !/^(?:[/\\~]|[A-Za-z]:)/u.test(path);

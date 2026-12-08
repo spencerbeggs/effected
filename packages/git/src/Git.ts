@@ -53,7 +53,7 @@ import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
 import { runCollected } from "./internal/run.js";
 import { CurrentBeforeSpawn, CurrentSpawnTrace, SPAWN_CWD_VAR } from "./internal/spawnTrace.js";
-import { Attr } from "./internal/telemetry.js";
+import { Attr, isRelativePath } from "./internal/telemetry.js";
 
 /** git's own ceiling: a run that has not answered in 30s is not going to. */
 const GIT_TIMEOUT = Duration.seconds(30);
@@ -8566,7 +8566,8 @@ const make = (
 		options?: { readonly write?: boolean },
 	) {
 		const write = options?.write ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.path]: path, [Attr.write]: write });
+		yield* Effect.annotateCurrentSpan({ [Attr.write]: write });
+		if (isRelativePath(path)) yield* Effect.annotateCurrentSpan({ [Attr.path]: path });
 		const invocation = GitCommand.hashFile(path, write);
 		const fs = yield* FileSystem.FileSystem;
 		const paths = yield* Path.Path;
@@ -9324,10 +9325,8 @@ const make = (
 		destination: string,
 		options?: { readonly force?: boolean },
 	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.sourcePath]: source,
-			[Attr.destinationPath]: destination,
-		});
+		if (isRelativePath(source)) yield* Effect.annotateCurrentSpan({ [Attr.sourcePath]: source });
+		if (isRelativePath(destination)) yield* Effect.annotateCurrentSpan({ [Attr.destinationPath]: destination });
 		return yield* runVoid("Git.mv", GitCommand.mv(source, destination, options?.force ?? false), cwd, "working tree");
 	});
 

@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:07:16Z
+  at: 2026-12-08T18:23:12Z
 x-okfit-integrity:
   generated:
-    body: b319bf75f92b34e4
+    body: fbdaca87f3fc9147
 ---
 
 # config-file
@@ -44,7 +44,7 @@ A small `Schema.TaggedError` ladder, each error defined in the module of the con
 
 **A parse failure names its position.** `ConfigCodecError.diagnostic` is the first positioned diagnostic of a parse failure as a `SourceDiagnostic` (`Option.none()` otherwise), read from `cause` by shape, never by class: the first entry of the `diagnostics` the TOML and YAML codecs' errors carry, else of the `errors` the JSONC codec's carries (whose `message` is its `code`). The JSON codec reports no position and a stringify has no source text, so both answer `none`. When there is one, the message is `<codec> parse failed: <code> at <line>:<character>`, counted from 1 (`toml parse failed: ExpectedValue at 1:5`), and never carries the diagnostic's own `message`, which can quote the input. Its `offset` and `length` range over the text the codec parsed; turn them into an LSP range with `LineIndex.make(text).spanOf(diagnostic)`.
 
-**An encrypted codec keeps decrypted plaintext out of its inner errors.** Past decryption, `EncryptedCodec` rebuilds a `ConfigCodecError` or `ConfigMigrationError` from the inner codec with `cause` replaced by `{ _tag: "RedactedCause", kind, diagnostics }`: `kind` names the original failure, and each diagnostic keeps only `code`, `offset`, `length`, `line` and `character`. A TOML diagnostic quotes the offending value, a YAML parse error keeps the whole input, and JSONC and migration steps can carry the document, so kept as is every secret in a malformed file would reach `cause`, the `ParseFailed` event and any log that inspects the error. `codec`, `operation`, `path`, the migration step's fields, `diagnostic` and the message are unchanged. A failure of any other type, from a consumer's own codec, passes through as it is. `__test__/EncryptedCodec.redaction.test.ts` pins every codec and a migration step, with a control wherever the unredacted error quotes the secret.
+**An encrypted codec keeps decrypted plaintext out of its inner errors** (not out of a later `ConfigValidationError`, whose schema issue can quote a decrypted value). Past decryption, `EncryptedCodec` rebuilds a `ConfigCodecError` or `ConfigMigrationError` from the inner codec with `cause` replaced by `{ _tag: "RedactedCause", kind, diagnostics }`: `kind` names the original failure, and each diagnostic keeps only `code`, `offset`, `length`, `line` and `character`. A TOML diagnostic quotes the offending value, a YAML parse error keeps the whole input, and JSONC and migration steps can carry the document, so kept as is every secret in a malformed file would reach `cause`, the `ParseFailed` event and any log that inspects the error. `codec`, `operation`, `path`, the migration step's fields, `diagnostic` and the message are unchanged. A failure of any other type, from a consumer's own codec, passes through as it is. `__test__/EncryptedCodec.redaction.test.ts` pins every codec and a migration step, with a control wherever the unredacted error quotes the secret.
 
 Saving without a configured default path is a **typed runtime error, not a compile error**: the compile-time version is unsound, since `Context.Key` is covariant in its shape, so a type encoding "no save" would typecheck while the runtime object still carried the method — strictly worse, because it lies about the shape. The error carries an empty field record rather than a fabricated path.
 

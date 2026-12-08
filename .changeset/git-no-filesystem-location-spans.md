@@ -13,7 +13,7 @@ Git spans and log lines no longer carry the working directory or any other path 
 * `effected.git.worktree_path`, on the worktree spans
 * `effected.git.config_file`, on the config spans
 
-Repository-relative values stay: refs, config keys, remote names and in-repository paths such as a pathspec.
+Repository-relative values stay: refs, config keys, remote names and in-repository paths such as a pathspec. A caller-supplied path that is absolute (`/`, a drive or UNC root, or `~`) is dropped from `effected.git.path` on `hashFile` and from `effected.git.source_path` and `effected.git.destination_path` on `mv`; a relative one is kept.
 
 **Migration:** a dashboard, alert or trace query that filters or groups on one of these attributes must use another dimension, such as the span name, a ref or a remote name. Nothing in your code changes.
 

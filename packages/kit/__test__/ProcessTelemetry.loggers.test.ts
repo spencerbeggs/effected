@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Context, Effect, Exit, Layer, Logger, Scope } from "effect";
-import { ProcessTelemetry } from "../src/index.js";
+import { Cause, Context, Effect, Exit, Layer, Logger, Scope, Tracer } from "effect";
+import { ProcessTelemetry, TelemetryRedaction } from "../src/index.js";
 
 /** Stands in for an exporter's flusher. */
 class Flusher extends Context.Service<Flusher, { readonly flush: Effect.Effect<void> }>()(
@@ -49,6 +49,19 @@ describe("ProcessTelemetry loggers", () => {
 		Effect.gen(function* () {
 			const loggers = yield* loggersOf(ProcessTelemetry.make({ layer: flusher, flush, loggers: [serverLogger] }));
 			assert.isUndefined(loggers);
+		}),
+	);
+
+	it.effect("a redacted layer that adds no logger provides none either, so a server keeps its own", () =>
+		Effect.gen(function* () {
+			const tracerOnly = Layer.merge(
+				flusher,
+				Layer.succeed(Tracer.Tracer, Tracer.make({ span: (options) => new Tracer.NativeSpan(options) })),
+			);
+			assert.isUndefined(yield* loggersOf(ProcessTelemetry.make({ layer: tracerOnly, flush })), "control");
+			assert.isUndefined(
+				yield* loggersOf(ProcessTelemetry.make({ layer: TelemetryRedaction.layer(tracerOnly), flush })),
+			);
 		}),
 	);
 

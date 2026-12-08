@@ -259,7 +259,9 @@ describe("TelemetryRedaction", () => {
 				assert.include(eventText(plain.spans, "Test.logs"), SECRET, "control: the tracer alone exports the event");
 				const capture = OtlpCapture.make();
 				const { spans } = yield* exportOf(capture, TelemetryRedaction.layer(tracerOnly(capture)), loggedInSpan);
-				assert.notInclude(eventText(spans, "Test.logs"), SECRET);
+				const text = eventText(spans, "Test.logs");
+				assert.notInclude(text, SECRET);
+				assert.include(text, "Error: Error", "the printed cause is the redactor's output, not dropped");
 			}),
 		);
 	});

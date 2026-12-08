@@ -79,6 +79,31 @@ describe("Git transcript", () => {
 		}),
 	);
 
+	it.effect("hashFile and mv record a relative path and drop an absolute one", () =>
+		Effect.gen(function* () {
+			const location = "/Users/someone/private";
+			const { spans } = yield* SpanCapture.run(
+				Effect.flatMap(Git, (git) =>
+					Effect.all([
+						Effect.exit(git.hashFile(cwd, `${location}/file.txt`)),
+						Effect.exit(git.hashFile(cwd, "src/file.txt")),
+						git.mv(cwd, `${location}/a.txt`, "b.txt"),
+					]),
+				),
+			).pipe(Effect.provide(GitOverMemory.pipe(Layer.provide(scripted(() => ({}))))));
+			const hashes = spans.filter((span) => span.name === "effected.git.Git.hashFile");
+			assert.lengthOf(hashes, 2, "control: both hashFile spans ran");
+			assert.deepStrictEqual(
+				hashes.map((span) => span.attributes.get(Attr.path)),
+				[undefined, "src/file.txt"],
+			);
+			const mv = spans.find((span) => span.name === "effected.git.Git.mv");
+			assert.isFalse(mv?.attributes.has(Attr.sourcePath));
+			assert.strictEqual(mv?.attributes.get(Attr.destinationPath), "b.txt");
+			for (const span of spans) assert.notInclude(JSON.stringify([...span.attributes]), location, span.name);
+		}),
+	);
+
 	it.effect("config key and section spans never carry a url credential", () =>
 		Effect.gen(function* () {
 			const key = "url.https://u:tok@h/.insteadOf";
