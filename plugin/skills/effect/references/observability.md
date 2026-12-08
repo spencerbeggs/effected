@@ -46,6 +46,14 @@ Span names:
 `Effect.withParentSpan`, `Effect.annotateCurrentSpan`, `Effect.withLogSpan` — all
 still exported from `Effect.ts`.
 
+**A captured context carries the span it was captured in.** The current span
+is the `Tracer.ParentSpan` service, so `Effect.context<R>()` called inside a
+span captures it too. A long-lived service that captures its context when it
+is built, and later runs work with `Effect.provide(captured)`, parents every
+later span to the span it was built in rather than to the caller's. Capture
+only the services the work needs (`Context.make`, `Context.add`), or omit
+`Tracer.ParentSpan` from the captured context (`Context.omit`).
+
 ```ts
 import { Effect } from "effect"
 

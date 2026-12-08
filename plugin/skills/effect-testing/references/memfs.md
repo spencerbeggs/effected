@@ -190,6 +190,15 @@ it.effect("a denied write never lands", () =>
 );
 ```
 
+A permission failure on the real disk is not portable. `chmod 000` denies an
+ordinary user but not root, and CI containers often run as root, so a test
+that relies on it passes on a laptop and fails, or proves nothing, in CI. Inject
+`PermissionDenied` as a fault as above. When a test must stay on the real
+disk, stage a failure that holds for every user, such as a path whose parent
+is a file or input the code under test refuses by its own rules, and skip a
+mode-based case under root (`process.getuid?.() === 0`) instead of letting it
+pass.
+
 `MemoryFileSystem.failTimes(n, error)` fails `n` executions then delegates (so
 `Effect.retry` outlasts it). `MemoryFileSystem.die(defect)` fails a member as a
 **defect**, which a caller's `Effect.catch` cannot absorb — the shape
@@ -336,7 +345,10 @@ value and never reset, so build one gate per test.
 
 A clean `peak` and an empty `arrivedWhileHolding` also hold when the later
 calls never reached the gated member at all, so assert a floor on
-`gate.calls` beside them.
+`gate.calls` beside them. `calls` counts every call to the member on any
+path, so a floor cannot show that each of several callers reached it:
+for a per-path or per-caller count, keep `MemoryFileSystem.recorder()`
+beside the gate.
 
 An empty `arrivedWhileHolding` proves "the second call did not start while the
 first was held" only if the second call ran before the release. A plain
