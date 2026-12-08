@@ -176,7 +176,10 @@ const redactLogger = (
  * - A successful span, and one only interrupted, pass through untouched.
  * - Only the error detail changes. The program's own exit, span names, parents, attributes, events, links, timing and
  *   sampling are the inner tracer's.
- * - The loggers rewritten are the ones the layer adds. The carrier's own logger keeps the full cause.
+ * - The loggers rewritten are the ones the layer adds, and core's `Logger.tracerLogger` wherever it is installed,
+ *   because it writes a line logged inside a span onto that span as an event carrying the printed cause, which the
+ *   tracer exports. The carrier's own logger keeps the full cause. A logger of your own that writes span events is
+ *   not recognised: redact the cause it writes yourself.
  * - A log line's own message is not rewritten, nor an attribute or an event the program records itself. A carrier
  *   that logs a report built from a failure says what the layer's loggers get instead, through
  *   {@link TelemetryRedaction.current} and {@link TelemetryRedaction.exportAs}: `CliRuntime.main` in
@@ -262,10 +265,17 @@ export class TelemetryRedaction {
 					if (context.mapUnsafe.has(Tracer.Tracer.key)) {
 						next = Context.add(next, Tracer.Tracer, redactTracer(Context.get(context, Tracer.Tracer), redact));
 					}
-					if (context.mapUnsafe.has(Logger.CurrentLoggers.key)) {
+					// Core's `tracerLogger` writes each line logged inside a span onto it as an event carrying the cause
+					// printed in full (`effect.cause`), and the tracer exports span events. Wherever it sits, installed
+					// before or added by the layer, it is swapped for a copy that redacts the cause first. With no logger
+					// of the layer's own, the ambient set is provided again with that one swap, so a tracer-only layer
+					// redacts the events too.
+					const ownLoggers = context.mapUnsafe.has(Logger.CurrentLoggers.key);
+					const tracing = context.mapUnsafe.has(Tracer.Tracer.key);
+					if (ownLoggers || (tracing && before.has(Logger.tracerLogger))) {
 						const loggers = new Set<Logger.Logger<unknown, unknown>>();
-						for (const logger of Context.get(context, Logger.CurrentLoggers)) {
-							loggers.add(before.has(logger) ? logger : redactLogger(logger, redact));
+						for (const logger of ownLoggers ? Context.get(context, Logger.CurrentLoggers) : before) {
+							loggers.add(logger !== Logger.tracerLogger && before.has(logger) ? logger : redactLogger(logger, redact));
 						}
 						next = Context.add(next, Logger.CurrentLoggers, loggers);
 					}

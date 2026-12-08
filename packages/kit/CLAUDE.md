@@ -161,7 +161,9 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   `TelemetryFailure`, `TelemetryFailureReplacement`, `TelemetryRedactor` and `TelemetryRedactionOptions` types: an
   application's telemetry layer with its tracer and the loggers it adds rewriting each error of a failure before
   export (#1611). It replaces only each span's `end`, on the inner span, never the span object. The loggers it wraps
-  are those in the layer's output that were not installed where it was built. Like `TraceLevel.ts` it is a
+  are those in the layer's output that were not installed where it was built, plus core's `Logger.tracerLogger` by
+  identity wherever it sits (its span events carry the printed cause; PR #1620 review), re-providing the ambient set
+  for a tracer-only layer. Like `TraceLevel.ts` it is a
   `TRACER_OWNERS` entry in the root `__test__/telemetry-imports.test.ts`. Its export assertions read
   `@effected/testing`'s `OtlpCapture`; cli-kit's `CliRuntime.redaction.test.ts` and mcp-kit's
   `McpTelemetry.redaction.test.ts` prove the two carrier paths.

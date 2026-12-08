@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { OtlpExportedSpan } from "@effected/testing";
 import { OtlpCapture } from "@effected/testing";
 import { Cause, Effect, Exit, Fiber, Layer, Logger, Option, Schema, Tracer } from "effect";
-import { Otlp, OtlpExporter } from "effect/observability";
+import { Otlp, OtlpExporter, OtlpSerialization, OtlpTracer } from "effect/observability";
 import { ProcessTelemetry } from "../src/ProcessTelemetry.js";
 import type { TelemetryFailure } from "../src/TelemetryRedaction.js";
 import { TelemetryRedaction } from "../src/TelemetryRedaction.js";
@@ -201,6 +201,68 @@ describe("TelemetryRedaction", () => {
 			assert.include(local[0], SECRET, "the carrier's own logger keeps the full cause");
 		}),
 	);
+
+	describe("a cause logged inside a span, through core's tracerLogger", () => {
+		const loggedInSpan = Effect.logError("read failed", Cause.fail(new Error(`cannot read ${SECRET}`))).pipe(
+			Effect.withSpan("Test.logs"),
+		);
+		/** Every attribute value of every event on `name`. */
+		const eventText = (spans: ReadonlyArray<OtlpExportedSpan>, name: string): string =>
+			span(spans, name)
+				.events.flatMap((event) => Object.values(event.attributes).map(String))
+				.join("\n");
+
+		it.effect("control: without it, the span's event carries the cause in full", () =>
+			Effect.gen(function* () {
+				const capture = OtlpCapture.make();
+				const { spans } = yield* exportOf(capture, otlp(capture), loggedInSpan);
+				assert.include(eventText(spans, "Test.logs"), SECRET);
+			}),
+		);
+
+		it.effect("under the default loggers, the event carries the redacted cause", () =>
+			Effect.gen(function* () {
+				const capture = OtlpCapture.make();
+				const { spans } = yield* exportOf(capture, TelemetryRedaction.layer(otlp(capture)), loggedInSpan);
+				const text = eventText(spans, "Test.logs");
+				assert.notInclude(text, SECRET);
+				assert.include(text, "Error", "the event is still written, with the error's name");
+			}),
+		);
+
+		it.effect(
+			"a tracerLogger installed before, beside the layer's own logger, is redacted, and another keeps the cause",
+			() =>
+				Effect.gen(function* () {
+					const local: Array<string> = [];
+					const existing = Logger.make((options) => {
+						local.push(Cause.pretty(options.cause));
+					});
+					const capture = OtlpCapture.make();
+					const { spans } = yield* exportOf(capture, TelemetryRedaction.layer(otlp(capture)), loggedInSpan).pipe(
+						Effect.provide(Logger.layer([existing, Logger.tracerLogger])),
+					);
+					assert.notInclude(eventText(spans, "Test.logs"), SECRET);
+					assert.include(local.join("\n"), SECRET, "the carrier's own logger keeps the full cause");
+				}),
+		);
+
+		it.effect("a tracer-only layer, which adds no logger, redacts the events of the ambient tracerLogger", () =>
+			Effect.gen(function* () {
+				const tracerOnly = (capture: OtlpCapture) =>
+					OtlpTracer.layer({ url: "http://collector.test/v1/traces", resource: { serviceName: "redaction" } }).pipe(
+						Layer.provide(OtlpSerialization.layerJson),
+						Layer.provide(capture.layer),
+					);
+				const control = OtlpCapture.make();
+				const plain = yield* exportOf(control, tracerOnly(control), loggedInSpan);
+				assert.include(eventText(plain.spans, "Test.logs"), SECRET, "control: the tracer alone exports the event");
+				const capture = OtlpCapture.make();
+				const { spans } = yield* exportOf(capture, TelemetryRedaction.layer(tracerOnly(capture)), loggedInSpan);
+				assert.notInclude(eventText(spans, "Test.logs"), SECRET);
+			}),
+		);
+	});
 
 	it.effect("current is the layer's redactor inside it and none outside", () =>
 		Effect.gen(function* () {

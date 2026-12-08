@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:07:16Z
+  at: 2026-12-08T17:49:51Z
 x-okfit-integrity:
   generated:
-    body: 613d9765ff8a04af
+    body: 7fc333cc908e2069
 ---
 
 # Observability standards
@@ -342,8 +342,9 @@ rare and low-level, not a default performance optimization.
   message and the message and stack trace as an `exception` event, and its
   logger does the same for a logged cause. A library cannot stop that: the
   application wraps its telemetry layer in `kit`'s
-  `TelemetryRedaction.layer`, which rewrites each error before the tracer
-  and the loggers the layer adds read it. A log line's own message is not
+  `TelemetryRedaction.layer`, which rewrites each error before the tracer,
+  the loggers the layer adds and core's `tracerLogger` (whose span events
+  carry the printed cause) read it. A log line's own message is not
   rewritten, so a carrier that logs a report built from a failure reads
   `TelemetryRedaction.current` and hands those loggers the report of the
   redacted cause through `TelemetryRedaction.exportAs`: `cli-kit`'s

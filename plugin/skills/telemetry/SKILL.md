@@ -78,8 +78,9 @@ level from an environment variable for any entry point.
   `exception` event; a log line that carries a cause exports them too. Both often name an absolute path. Wrap the
   layer you hand the carrier in `TelemetryRedaction.layer` from `@effected/kit` to export each error's name alone, or
   pass `{ failure }` to rewrite the message and stack yourself. A CLI's failure report is exported rebuilt from the
-  redacted error, and the CLI's own output keeps it whole. Any other log line's own message is not rewritten, so log
-  a cause as its own argument (`Effect.logError("text", cause)`), never inside the message.
+  redacted error, and the CLI's own output keeps it whole. A cause logged inside a span, which core's
+  `tracerLogger` writes onto the span as an event, is exported redacted too. Any other log line's own message is not
+  rewritten, so log a cause as its own argument (`Effect.logError("text", cause)`), never inside the message.
 - Give the GitHub packages a plain `HttpClient` such as `FetchHttpClient.layer`. They retry by their own policy, so
   a retrying client multiplies the attempts and skews the retry metrics.
 - Keep trace-context headers off third-party hosts. While a tracer is live, core's `HttpClient` sends `traceparent`

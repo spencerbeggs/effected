@@ -41,6 +41,7 @@ describe("the built ./testing declarations", () => {
 	it("declare only the exported testing surface, plus the error class's synthesized base", () => {
 		assert.deepStrictEqual(declarationsOf(dts), [
 			["GitCall", true],
+			["GitEnvOverOptions", true],
 			["GitFaultHandlers", true],
 			["GitFaults", true],
 			["GitFixture", true],
