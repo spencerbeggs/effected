@@ -10,7 +10,8 @@ code*, and prose says everything.
 
 **For `process` reads, `node:` imports, an import denylist or allowlist
 (`{ forbidImports }`, `{ allowImports }`, either narrowed to static, dynamic or
-`require` imports by `forms`), and console or stdout writes, reach for
+`require` imports by `forms`; a relative specifier's `.` and `..` are
+folded before it is matched, so `./*` does not admit `./../x`), and console or stdout writes, reach for
 `SourceBoundary` from `@effected/workspaces/testing` before hand-rolling any
 of this.** Do not filter `SourceBoundary.importSpecifiers(text)` by hand for an
 allowlist, and do not loop `scan` over workspace members: one `scan` takes

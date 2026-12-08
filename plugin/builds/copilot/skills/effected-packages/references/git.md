@@ -904,7 +904,9 @@ real `git` (2.32 or later) on a POSIX host.
   with git's repository variables and the host's ssh, transport, editor,
   pager, template and exec-path overrides removed, then `GitFixture.env` over
   it: the same removal `runOptions`, `layer` and `layerIsolated` apply to
-  `Git`'s own spawns.
+  `Git`'s own spawns. `envOver(base, { strict: true })` also drops every
+  other inherited `GIT_*` variable (`GIT_TRACE`, `GIT_CURL_VERBOSE`) and
+  every proxy variable in any case, keeping only what `GitFixture.env` sets.
 - `GitFixture.runOptions` (for `Git.withRunOptions` around one effect) and
   `GitFixture.layer` (`Git.layerRunOptions(GitFixture.runOptions)`, composed
   beside `Git.layer`) hand that environment to `Git`, with git's repository

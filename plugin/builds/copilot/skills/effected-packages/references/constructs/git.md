@@ -41,6 +41,7 @@
 | `GitConfigSection` | Class | One section of a git-config document. | one [section] or [section "subsection"] block of a parsed git-config document |
 | `GitDeepenPolicy` | Interface | The opt-in policy that lets `Git.commitsThatAdd` deepen a shallow clone. | |
 | `GitDiffFileOptions` | Interface | Options for `Git.diffFile`. | |
+| `GitEnvOverOptions` | Interface | Options for `GitFixture.envOver`. | from `@effected/git/testing` |
 | `GitFaultHandlers` | TypeAlias | Replacement members for `GitFixture.faults`, keyed by `GitShape` member: each handler receives the member it replaces (`original`) and the call's arguments, and returns what the member returns. Members with no handler are left as they are. | from `@effected/git/testing` |
 | `GitFaults` | Interface | A `Git` service with chosen members replaced by fault handlers, built by `GitFixture.faults`. | from `@effected/git/testing` |
 | `GitFile` | Class | A parsed gitfile: the `.git` file of a linked worktree or a submodule, pointing at the repository directory git uses for it. | parse a worktree or submodule .git pointer file, gitdir line, no spawn |

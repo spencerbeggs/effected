@@ -328,8 +328,15 @@ double.** A gate observes every call to its member, held or not:
 `gate.peak` is the most calls in flight at once (each counted from arrival to
 the end of the member it runs, its time parked included), and
 `gate.arrivedWhileHolding` lists each call that arrived while the gate held
-another. `times: 0` holds nothing and only observes. Both belong to the gate
+another, and `gate.calls` counts every call that reached the member. The
+record is per call, not per caller: code that calls the member twice adds
+two entries, so assert an exact length only when each caller calls once.
+`times: 0` holds nothing and only observes. All three belong to the gate
 value and never reset, so build one gate per test.
+
+A clean `peak` and an empty `arrivedWhileHolding` also hold when the later
+calls never reached the gated member at all, so assert a floor on
+`gate.calls` beside them.
 
 An empty `arrivedWhileHolding` proves "the second call did not start while the
 first was held" only if the second call ran before the release. A plain
@@ -355,6 +362,7 @@ it.effect("two lookups never overlap", () => {
     yield* Fiber.joinAll([first, second]);
     assert.deepStrictEqual(gate.arrivedWhileHolding, []); // one realPath call without the lock
     assert.strictEqual(gate.peak, 1); // 2 without the lock
+    assert.strictEqual(gate.calls, 2); // both lookups did reach realPath
   }).pipe(Effect.provide(MemoryFileSystem.layerWith({ "/a.txt": "a" }, { faults: { realPath: gate } })));
 });
 ```

@@ -166,7 +166,7 @@ in [property-testing.md](./references/property-testing.md):
   `TestClock.layer()` under `it.effect`, or call `TestClock.adjust` under
   `it.live`.
 - **Stage an interleaving with latches, not sleeps**. A *leak* test needs two.
-  Hold a filesystem call at a latch with `MemoryFileSystem.gate`, and assert overlap with its `peak` and `arrivedWhileHolding`.
+  Hold a filesystem call at a latch with `MemoryFileSystem.gate`, and assert overlap with its `peak`, `arrivedWhileHolding` and `calls`.
 - **There is no `Fiber.poll`.** `fiber.pollUnsafe()` answers the `Exit`, or
   `undefined` while the fiber runs.
 

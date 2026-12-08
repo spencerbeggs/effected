@@ -75,7 +75,8 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 OTEL_TRACES_EXPORTER=otlp myto
 opens:
 
 - **A failure ends it failed with `error.type` set**, so a dashboard counts failures by kind with no root span of your
-  own. The value is the failure's `_tag`, else its class name (`TypeError`), else `_OTHER`. It is never the message.
+  own. The value is the failure's `_tag`, else its class name (`TypeError`), else `_OTHER`, a plain object's
+  included. It is never the message.
 - **A usage error sets `error.type` to `ShowHelp`.** A bare `--help`, which exits 0, ends the span as a success.
 - **An exit through `CliExit.set(code)` ends it as a success**, because the program succeeded. An interrupt sets no
   `error.type`.
