@@ -8,10 +8,10 @@ resource: ../../packages/templates
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T02:24:02Z
+  at: 2026-12-08T17:07:16Z
 x-okfit-integrity:
   generated:
-    body: 9e99c6a46f61a57f
+    body: 678abacefdaac6c3
 ---
 
 # @effected/templates
@@ -334,8 +334,9 @@ without breaking anyone.
 ## Observability
 
 `Effect.fn` names on the service's public fallible boundaries and on
-`SectionDocument.parse`, annotated with `path` and `key` only. Never
-content — a managed section can hold a token-bearing command line, and
+`SectionDocument.parse`, annotated with the section `key` and the section
+count only. Never the file's path, a filesystem location no kit span
+records, and never content — a managed section can hold a token-bearing command line, and
 content is precisely what ends up in a trace exporter. No logging and no
 metrics.
 

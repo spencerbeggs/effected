@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-07T20:48:31Z
+  at: 2026-12-08T17:07:16Z
 x-okfit-integrity:
   generated:
-    body: b22560e59d821a2c
+    body: 1f58aeb3f075a944
 ---
 
 # git
@@ -1970,7 +1970,13 @@ so git's own `protocol.<name>.allow` rules apply; an empty entry or one holding
 `:` or whitespace throws a `RangeError`, a wiring mistake. `GitFixture.layer` is `Git.layerRunOptions` over that environment,
 the way a test hands it to `Git.layer`. `GitFixture.layerIsolated` adds a scratch `HOME` and `XDG_CONFIG_HOME`
 (a scoped temporary directory, so it needs `FileSystem`), for a test of code that runs the real `Git` service and must
-not read the machine's config or excludes file (#1617). `GitRecorder.layerTest(overrides)` is `Git.layerTest` with every
+not read the machine's config or excludes file (#1617); it applies the whole fixture environment, the `file`-only
+transport included. `GitFixture.envOver(base, { strict? })` is a whole environment for a git process the test starts
+itself: `base` (usually `process.env`, `undefined` values dropped) with the host variables the fixture's own spawns
+remove taken out (a hook's `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_PREFIX` and the rest, and the ssh, transport, editor,
+pager, template and exec-path variables), then `GitFixture.env` over it, so a setup git run inside a commit hook is not
+redirected; `strict: true` also drops every inherited `GIT_*` and proxy variable. `GitFixture.env` alone removes
+nothing. `GitFixture.recorder().layerTest(overrides)` is `Git.layerTest` with every
 call recorded, so a counting double needs no hand-written recorder and no cast. `GitFixture.makeRemote(dir, files,
 { name })` seeds `<dir>/<name>.git` over `file://` and returns its `url`,
 `path`, `seedHead`, `head(branch)` and a serialized `push(files, message,
@@ -2052,7 +2058,9 @@ is given. Each call appends `{ member, args }` when its effect RUNS (inside
 `Effect.suspend`), never when the member is called, so an effect built and
 not run leaves no trace; `calls`, `callsTo(member)`, `called(member)` and
 `clear()` read it, and `called` is false is the "member X was not called"
-assertion. **Provide it at the outermost composition**, over the `Git` layer
+assertion. `GitFixture.recorder({ members })` records only the named members, so a program's incidental reads (a
+`remoteUrl` lookup) leave no trace to filter; an empty list, and `callsTo` or `called` on a member outside it, throw a
+`RangeError` rather than answer "not called" for a member never watched. **Provide it at the outermost composition**, over the `Git` layer
 itself (`recorder.layer.pipe(Layer.provide(Git.layer))`): layers memoize, so a
 nested `Effect.provide` of a layer that depends on `Git` reuses the outer,
 already-built instance that captured the unwrapped `Git`, and the recorder

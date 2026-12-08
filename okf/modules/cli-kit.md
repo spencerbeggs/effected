@@ -8,10 +8,10 @@ resource: ../../packages/cli-kit
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-07T21:09:15Z
+  at: 2026-12-08T17:07:16Z
 x-okfit-integrity:
   generated:
-    body: efb54fab4194b7ee
+    body: b7c027d211849ac2
 ---
 
 # @effected/cli-kit
@@ -352,7 +352,7 @@ and must not wrap them. A renderer that fails has a defect, not a domain error
 
 ## Observability
 
-**No spans.** Rendering a string and writing a line are not operations an
+**No spans in the output layer.** Rendering a string and writing a line are not operations an
 operator traces, and a span around a logger write would appear in every log
 line's own trace. `CliLog`'s NDJSON `component` field keeps its name under a
 documented span-index exemption: it is the application's log field, read
@@ -368,6 +368,21 @@ no exporter itself:
   finished and any failure has been reported, so the exporter's final flush
   sees every span. A build failure is reported as a program failure is; a
   release failure is logged at `Debug` and changes nothing.
+  `telemetry` also takes an effect answering the layer or `undefined` for
+  none, run only where the layer builds (`Layer.unwrap`, over the platform,
+  so it reads the run's `Config`), so a dynamic `import()` inside it loads
+  the exporter only for a run that asked for one (#1613); its failure is
+  reported as a build failure is.
+- `CliRuntime.main` runs the program under one carrier span,
+  `effected.cli_kit.CliRuntime.main` (inside `env.trace`'s level and the
+  platform), opened with `Effect.useSpan` and provided as
+  `Tracer.ParentSpan` alone, with no stack frame, so it parents every span
+  the program opens and the failure report's span trail never names it. A
+  failure ends it with `error.type`: the failure's `_tag`, else its class
+  name, else `_OTHER` (a plain object's `Object` included), never its
+  message, a Fail preferred over a Die. A bare `--help` and a `CliExit.set`
+  code end it as a success (the help-only failure is raised after it), and
+  an interrupt alone sets no `error.type`.
 - Wrapped in `kit`'s `TelemetryRedaction.layer`, the loggers that layer
   added get the failure report rebuilt from the redacted cause (the plain
   report, no span trail, one line: `[FAIL] RepoError` under `nameOnly`)

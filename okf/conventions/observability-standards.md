@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-07T22:50:10Z
+  at: 2026-12-08T17:07:16Z
 x-okfit-integrity:
   generated:
-    body: a21d1c5622742e13
+    body: 613d9765ff8a04af
 ---
 
 # Observability standards
@@ -63,18 +63,22 @@ the application wants. `kit` and `app` start no process and take no
 exporter. The carriers take the application's layer:
 
 - `cli-kit`: `CliRuntime.main`'s `telemetry` option (a layer, or an
-  effect answering one, run only where the layer builds), built over the
+  effect answering one or `undefined` for none, run only where the layer
+  builds, so a dynamic `import()` in it loads the exporter only for a run
+  that asked), built over the
   platform and released after the failure report; `CliEnv`'s
   `trace: { level?, envVar? }` sets `Tracer.MinimumTraceLevel` for the
   program. `main` runs the program under one carrier span,
   `effected.cli_kit.CliRuntime.main`, which a failure ends with
-  `error.type`; it is the only root span the kit opens, and it carries no
+  `error.type` (the failure's `_tag`, else its class name, else `_OTHER`,
+  a plain object included, never its message); it is the only root span the kit opens, and it carries no
   stack frame, so the failure report's span trail never names it.
 - `mcp-kit`: `McpTelemetry.make({ layer, flush })` returns `{ layer,
   beforeExit }`, one build shared by the server's layer and
   `McpGuardedServer.beforeExit`, which the crash guard runs (bounded by 2
-  seconds) before it exits. It builds on a runtime of its own, so its
-  `loggers` option installs the server's loggers beneath the layer, or a
+  seconds) before it exits. It delegates to `kit`'s `ProcessTelemetry.make`,
+  which a Language Server uses directly. Both build on a runtime of their
+  own, so their `loggers` option installs the server's loggers beneath the layer, or a
   merging logger merges with Effect's defaults instead. See the
   [stdout gotcha](../gotchas/mcp-telemetry-stdout.md) for why the helper
   exists.
@@ -324,7 +328,8 @@ rare and low-level, not a default performance optimization.
 
 - Never record document text, file contents, environment values, config
   values, tokens or headers.
-- Never record a filesystem location: a working directory, a file or
+- Never record a filesystem location, in a span attribute or a log
+  annotation: a working directory, a file or
   directory the operation reads or writes, a clone or worktree target. A
   caller's path is usually absolute, and a library does not know the project
   root, so it cannot relativize one. A path inside a repository's own tree (a

@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-07T20:37:17Z
+  at: 2026-12-08T17:07:16Z
 x-okfit-integrity:
   generated:
-    body: 99caa451161d8341
+    body: 13fb946895faf8b4
 ---
 
 # @effected/memfs
@@ -259,6 +259,17 @@ arbitrary base:
   signals nothing; `times` counts per build like `failTimes`, the two
   Deferreds belong to the value. Effect-returning members only: the type
   excludes the lazy trio and `wrapFaulty` throws `RangeError` for one.
+  The gate also observes every call to its member, held or not: `calls`
+  (how many reached it, on any path), `peak` (the most in flight at once,
+  time parked included) and `arrivedWhileHolding` (each call that arrived
+  while another was held, oldest first), so an interleaving test needs no
+  `Effect.yieldNow` loop or slow double. Like the Deferreds they belong to
+  the value and never reset, so build a fresh gate per test, and `times: 0`
+  makes a gate that only observes. Assert a floor on `calls` beside the
+  other two, which also hold when the later calls never arrived, and fork
+  the second caller with `startImmediately: true` so an empty
+  `arrivedWhileHolding` means it ran before the release. For a per-path
+  count keep a `recorder()` beside the gate.
 - `MemoryFileSystemFaultsFactory` — `(base) => faults`, where `base` is
   the **unfaulted** filesystem, so a handler can rewrite arguments and
   delegate without re-entering its own fault.

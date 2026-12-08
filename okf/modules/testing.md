@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/testing"
-description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture and MetricSnapshot, the six primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture and MetricSnapshot reach consumers inlined into @effected/plugin/testing.
+description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot and OtlpCapture, the seven primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture and MetricSnapshot reach consumers inlined into @effected/plugin/testing.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/testing
@@ -33,6 +33,8 @@ sources:
     resource: ../../packages/testing/src/SpanCapture.ts
   - id: metric-snapshot-ts
     resource: ../../packages/testing/src/MetricSnapshot.ts
+  - id: otlp-capture-ts
+    resource: ../../packages/testing/src/OtlpCapture.ts
   - id: effected-toml
     resource: ../../packages/testing/effected.toml
   - id: testing-turbo-json
@@ -45,22 +47,22 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-08T17:07:16Z
 x-okfit-integrity:
   generated:
-    body: 91acb551c3be96e5
+    body: 38c32f5ddcb9cf72
 ---
 
 # @effected/testing
 
 `@effected/testing` is the workspace's private test kit, at
-`packages/testing`. It holds six primitives the kit's own test files
-share — `Depth`, `Corpus`, `Growth`, `SourceProcess`, `SpanCapture` and
-`MetricSnapshot` —
+`packages/testing`. It holds seven primitives the kit's own test files
+share — `Depth`, `Corpus`, `Growth`, `SourceProcess`, `SpanCapture`,
+`MetricSnapshot` and `OtlpCapture` —
 so that how much input a test reads, which part of a corpus it runs, how a
 scaling claim is measured, how a real child process runs a fixture over the
-sources, and how a test reads the spans and the metrics an effect emitted
-are each decided
+sources, how a test reads the spans and the metrics an effect emitted,
+and what an OTLP exporter would ship are each decided
 in one place instead of once per
 package.[^owner-design]
 
@@ -88,7 +90,7 @@ Two of its primitives do reach consumers, inside another package:
 and `MetricSnapshot`, and the plugin's build inlines their code and
 declarations. There is one implementation of each, here, and
 `@effected/plugin/testing` is its only public door. `Depth`, `Corpus`,
-`Growth` and `SourceProcess` are not re-exported.
+`Growth`, `SourceProcess` and `OtlpCapture` are not re-exported.
 
 ## A build, for its declarations only
 
@@ -243,6 +245,17 @@ uses them: `@effected/walker` maps `series` to attributes alone,
 attribute, and `@effected/engine` reads one histogram per `outcome`
 series.
 
+### OtlpCapture
+
+`OtlpCapture` is a loopback collector for core's OTLP JSON
+exporter.[^otlp-capture-ts] `OtlpCapture.make()` gives a `layer`, an
+`HttpClient` that answers `200 {}` and keeps each decoded body, to provide
+to `Otlp.layerJson`, and `spans` and `logs` read back what was posted
+(`OtlpExportedSpan`, `OtlpExportedLog`), with attributes flattened to plain
+values. It imports `effect` alone. It is how a test proves what an exporter
+would ship off the machine: `@effected/kit`'s `TelemetryRedaction` tests in
+kit, cli-kit and mcp-kit read it. It stays workspace-only.
+
 ### Depth
 
 `Depth` reads `EFFECTED_TEST_DEPTH`, which is `sample` or `full`. Unset
@@ -389,6 +402,8 @@ here.
     `CapturedSpan` and `SpanOutcome`.
 [^metric-snapshot-ts]: `packages/testing/src/MetricSnapshot.ts` —
     `isolated`, `series` and `histogram`.
+[^otlp-capture-ts]: `packages/testing/src/OtlpCapture.ts` — `make`,
+    `OtlpExportedSpan` and `OtlpExportedLog`.
 [^effected-toml]: `packages/testing/effected.toml` — `meta = false`.
 [^testing-turbo-json]: `packages/testing/turbo.json` — the `build` task's
     `inputs`.

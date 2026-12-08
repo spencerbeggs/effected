@@ -48,10 +48,10 @@ sources:
     resource: ../../packages/workspaces/__test__/e2e/PackedInstall.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T23:32:47Z
+  at: 2026-12-08T17:07:16Z
 x-okfit-integrity:
   generated:
-    body: 16d80ec1029aa181
+    body: 423df03103b3df6d
 ---
 
 # @effected/workspaces/testing: the repo-shape checks
@@ -150,6 +150,37 @@ that ends with one does not run into the next. Whitespace must match byte
 for byte, and a token containing a string literal never matches, since
 strings are blanked. A member access still matches:
 `globalThis.process.env.__PACKAGE_VERSION__` contains the token.
+
+### Allowing, forbidding and forms: `forbidImports` and `allowImports`
+
+`{ forbidImports }` reports an import whose specifier equals an entry, is a
+subpath of one, or starts with an entry's text before a trailing `*`.
+`{ allowImports }` is its inverse: it reports every import whose specifier
+matches no entry, matched the same way, so
+`{ allowImports: ["effect", "./*"] }` lets a folder import only `effect`, its
+subpaths and the files beside it (`"../*"` reaches a parent, and so out of the
+folder). A relative specifier is matched as it lands: its `.` and `..`
+segments are folded first, so `./../x` matches as `../x` and `"./*"` does not
+admit it. The `"allowImports"` key of `allowRules` waives every such
+rule.[^source-boundary-ts]
+
+Either rule takes `forms`, the `ImportForm`s it applies to, and ignores
+imports of any other form; omitted, it applies to every form. `"static"` is a
+declaration (`import ... from`, a side-effect `import "x"`, `export ... from`,
+`type`-only forms, and TypeScript's `import m = require("x")`); `"dynamic"` is
+an `import("x")` call with a literal argument, type-position
+`typeof import("x")` included; `"require"` is any other `require("x")` call.
+So `{ forbidImports: ["./telemetry.js"], forms: ["static"] }` lets the module
+load only through a dynamic `import()`.
+
+A `{ forbidTokens }` entry that can never match is refused before anything
+is checked, so a rule that checks nothing cannot read as green: one holding a
+quote or a backtick (a token never matches inside a string, and an import
+specifier is a string: forbid it with `{ forbidImports }`), one holding `//`
+or `/*`, and the empty string. `check` throws a `BoundaryRuleError`
+(`rule`, `entry`, `reason: "quoted" | "comment" | "empty"`) and `scan` fails
+with it before reading a file. A token does match an object-literal key and a
+type member, which the `"process"` rule reads as neither.
 
 ### Forbidding named imports: `forbidImportedNames`
 
@@ -263,6 +294,13 @@ covers every `{ forbidImports }` rule. Both compile through the same
 either kind fails the scan with `GlobPatternError`. A file `allow` matches is
 never checked, so nothing in it is waived.[^source-boundary-ts]
 
+`roots` scans several directories instead of the whole of `root`, each
+relative to `root` or absolute (every workspace member's `src`). Files keep
+their path from `root` (`packages/a/src/index.ts`), so one glob can name a
+file under any of them, and a file two roots reach is checked once. A missing
+root fails the scan. `scan` needs `Path` beside
+`FileSystem`.[^source-boundary-ts]
+
 A `SourceScan` carries `files` (every file read), `allowed` (the files an
 `allow` glob exempted), `offences`, and `waived` (every offence an
 `allowRules` glob waived, sorted like `offences`). A waived offence is
@@ -273,6 +311,10 @@ so a mistyped root, or a stale or over-broad exemption, cannot read as clean:
 - assert `allowed` is exactly the files you meant to exempt;
 - assert `waived` is exactly what you meant to waive. A waiver that no
   longer waives anything, or waives more than intended, shows up here.
+- with several roots, assert `emptyRoots` is `[]`. `roots` lists every
+  directory walked as a `ScannedRoot` (`root`, `fileCount`), and
+  `emptyRoots` names the ones that held no source file, so a root naming an
+  empty directory cannot pass vacuously.
 
 ### `verifyFixtures`: the consumer's positive control
 
@@ -307,7 +349,7 @@ the rule checks where an import sits, not what reaches it.
 `ImportGraph.reachability` walks the real edges: breadth-first from `entries`
 through relative imports, reporting every forbidden specifier a reached file
 imports with the chain that reached it. The matching is `forbidImports`'
-own — exact, subpath, trailing `*` — because the walk runs
+own — exact, subpath, trailing `*`, relative specifiers folded — because the walk runs
 `SourceBoundary.check` on each file: one matcher, not a copy.
 
 The walk visits each file once through its `realPath`, so a symlink loop
