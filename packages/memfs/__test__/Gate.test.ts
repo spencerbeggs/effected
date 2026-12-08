@@ -184,6 +184,39 @@ describe("MemoryFileSystem.gate", () => {
 	);
 
 	describe("calls, peak and arrivedWhileHolding", () => {
+		it.effect("callsTo counts one path's calls, held or not, and each event's share is readable", () => {
+			const gate = MemoryFileSystem.gate({ path: "/repo/a.txt", times: 1 });
+			return Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const held = yield* Effect.forkChild(fs.realPath("/repo/a.txt"), { startImmediately: true });
+				// The held call already counts toward its path.
+				assert.strictEqual(gate.callsTo("/repo/a.txt"), 1);
+				yield* fs.realPath("/repo/b.txt");
+				yield* Deferred.succeed(gate.release, undefined);
+				yield* Fiber.join(held);
+				const before = gate.callsTo("/repo/a.txt");
+				yield* fs.realPath("/repo/a.txt");
+				yield* fs.realPath("/repo/a.txt");
+				// The event's own share, read at a mark.
+				assert.strictEqual(gate.callsTo("/repo/a.txt") - before, 2);
+				assert.strictEqual(gate.callsTo("/repo/a.txt"), 3);
+				assert.strictEqual(gate.callsTo("/repo/b.txt"), 1);
+				assert.strictEqual(gate.callsTo("/repo/none.txt"), 0);
+				assert.strictEqual(gate.calls, 4);
+			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { realPath: gate } })));
+		});
+
+		it.effect("callsTo counts a call under each path it names, once per path", () => {
+			const gate = MemoryFileSystem.gate({ times: 0 });
+			return Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				yield* fs.copyFile("/repo/a.txt", "/repo/c.txt");
+				assert.strictEqual(gate.callsTo("/repo/a.txt"), 1);
+				assert.strictEqual(gate.callsTo("/repo/c.txt"), 1);
+				assert.strictEqual(gate.calls, 1);
+			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { copyFile: gate } })));
+		});
+
 		it.effect("calls counts only the gated member's calls, so a call that never reaches it leaves zero", () => {
 			const gate = MemoryFileSystem.gate({ times: 0 });
 			return Effect.gen(function* () {

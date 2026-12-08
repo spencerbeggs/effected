@@ -1004,9 +1004,10 @@ export interface MemoryFileSystemTransientFault {
  *
  * The gate also observes every call to the member it is registered on,
  * whether it holds that call or not (a call outside `path` or `when`, past
- * `times`, or after `release` included): `calls`, `peak` and
+ * `times`, or after `release` included): `calls`, `callsTo`, `peak` and
  * `arrivedWhileHolding` answer what an interleaving test asks (did the
- * calls arrive, how many ran at once, which started while one was held),
+ * calls arrive, on which path, how many ran at once, which started while
+ * one was held),
  * with no loop of `Effect.yieldNow` turns and no hand-written slow double.
  * Like the
  * Deferreds they belong to the gate value, so they add up over every member
@@ -1031,10 +1032,18 @@ export interface MemoryFileSystemGate {
 	 * How many calls reached the gated member, held or not. Assert a floor on
 	 * it beside `peak` and `arrivedWhileHolding`: both also hold when the
 	 * later calls never reached the member at all. It counts every call to the
-	 * member on any path, so for a per-path count keep
-	 * {@link MemoryFileSystem.recorder} beside the gate.
+	 * member on any path: {@link MemoryFileSystemGate.callsTo} counts one
+	 * path's.
 	 */
 	readonly calls: number;
+	/**
+	 * How many calls reached the gated member with `path` among their path
+	 * arguments, held or not, matched as the gate's own `path` option is (the
+	 * path as the call spelled it). Like `calls` it is live, so read it before
+	 * and after an event to show that the event reached the member for that
+	 * path.
+	 */
+	readonly callsTo: (path: string) => number;
 	/**
 	 * The most calls to the gated member that were in flight at once: each
 	 * counts from the moment it reaches the gate until the member it runs
@@ -1776,9 +1785,10 @@ export class MemoryFileSystem {
 	 * `watch` it is rejected at the type level and with a `RangeError` at
 	 * construction; gate `open`, which `stream` and `sink` run through.
 	 *
-	 * `calls`, `peak` and `arrivedWhileHolding` report what the gate saw: how
-	 * many calls reached its member, the most in flight at once, and each call
-	 * that arrived while it held another. `times: 0` holds nothing, so such a gate only observes. A call
+	 * `calls`, `callsTo(path)`, `peak` and `arrivedWhileHolding` report what
+	 * the gate saw: how many calls reached its member, in all and for one
+	 * path, the most in flight at once, and each call that arrived while it
+	 * held another. `times: 0` holds nothing, so such a gate only observes. A call
 	 * that has not run yet when the test completes `release` is in neither, so
 	 * an empty `arrivedWhileHolding` proves "did not start while held" only once
 	 * the second call has had its chance: fork it with

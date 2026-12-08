@@ -67,6 +67,7 @@ const isGate = (fault: unknown): fault is MemoryFileSystemGate =>
 // at it now, and each call that arrived while one was parked.
 interface GateTracker {
 	calls: number;
+	readonly callsByPath: Map<string, number>;
 	inFlight: number;
 	peak: number;
 	holding: number;
@@ -79,7 +80,7 @@ const trackers = new WeakMap<MemoryFileSystemGate, GateTracker>();
 const trackerOf = (gate: MemoryFileSystemGate): GateTracker => {
 	let tracker = trackers.get(gate);
 	if (tracker === undefined) {
-		tracker = { calls: 0, inFlight: 0, peak: 0, holding: 0, arrivals: [] };
+		tracker = { calls: 0, callsByPath: new Map(), inFlight: 0, peak: 0, holding: 0, arrivals: [] };
 		trackers.set(gate, tracker);
 	}
 	return tracker;
@@ -101,6 +102,7 @@ export const makeGate = (options?: MemoryFileSystemGateOptions): MemoryFileSyste
 		get calls() {
 			return trackerOf(gate).calls;
 		},
+		callsTo: (path) => trackerOf(gate).callsByPath.get(path) ?? 0,
 		get peak() {
 			return trackerOf(gate).peak;
 		},
@@ -187,6 +189,10 @@ export const wrapFaulty = (
 			// out exactly when it was counted in, interruption included.
 			const arrive = Effect.sync(() => {
 				tracker.calls += 1;
+				// A call naming one path twice (a rename onto itself) counts once toward it.
+				for (const path of new Set(callPaths(method, args))) {
+					tracker.callsByPath.set(path, (tracker.callsByPath.get(path) ?? 0) + 1);
+				}
 				if (tracker.holding > 0) {
 					tracker.arrivals.push({ method, args, paths: callPaths(method, args) } as MemoryFileSystemCall);
 				}

@@ -29,6 +29,7 @@ it.effect("a read parked at the gate has not finished", () => {
 A gate also observes every call to the member it is registered on, held or not, so an interleaving test can assert on it without a loop of `Effect.yieldNow` turns or a hand-written slow double:
 
 * `calls` counts the calls that reached the member
+* `callsTo(path)` counts the ones with `path` among their path arguments, so a test reads it before and after an event for that event's share
 * `peak` is the most calls in flight at once, each counted from its arrival to the end of the member it runs: `1` for calls that must run one at a time
 * `arrivedWhileHolding` copies every call that arrived while the gate held another, oldest first
 
