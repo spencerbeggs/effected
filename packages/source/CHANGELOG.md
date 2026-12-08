@@ -1,5 +1,17 @@
 # @effected/source
 
+## 0.5.1
+
+### Documentation
+
+- `LineIndex.spanOf` documents that each end of the range is clamped as `positionAt` clamps an offset, so a range one character at the end of the text, or on the `\r` of a `\r\n`, can come back narrower than it went in, down to zero width. The span carries no flag: `rangeOf(spanOf(range))` equals `range` exactly when neither end was clamped, which is how a caller that must not show a zero-width span detects it [#1620][#1620]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1620]: https://github.com/spencerbeggs/effected/pull/1620
+
 ## 0.5.0
 
 ### Maintenance
