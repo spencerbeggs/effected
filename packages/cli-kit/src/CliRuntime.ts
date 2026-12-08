@@ -44,8 +44,9 @@ const isHelpOnly = (cause: Cause.Cause<unknown>): boolean => {
 };
 
 /**
- * The `error.type` of a failed run: the failure's `_tag`, else its class name, else `_OTHER`, never its message. A Fail
- * is preferred over a Die, as the report prefers it. `undefined` for an interrupt alone.
+ * The `error.type` of a failed run: the failure's `_tag`, else its class name, else `_OTHER`, never its message. A
+ * plain object's class name, `Object`, names no type, so it is `_OTHER` too. A Fail is preferred over a Die, as the
+ * report prefers it. `undefined` for an interrupt alone.
  */
 const errorTypeOf = (cause: Cause.Cause<unknown>): string | undefined => {
 	if (Cause.hasInterruptsOnly(cause)) return undefined;
@@ -54,7 +55,7 @@ const errorTypeOf = (cause: Cause.Cause<unknown>): string | undefined => {
 	if (tag !== undefined && tag !== "") return tag;
 	try {
 		const name = typeof error === "object" && error !== null ? error.constructor?.name : undefined;
-		return typeof name === "string" && name !== "" ? name : "_OTHER";
+		return typeof name === "string" && name !== "" && name !== "Object" ? name : "_OTHER";
 	} catch {
 		return "_OTHER";
 	}
@@ -840,8 +841,8 @@ export class CliRuntime {
 	 *   before the exporter's final flush.
 	 * - The program runs under one span, `effected.cli_kit.CliRuntime.main`, the
 	 *   parent of every span it opens. A failure ends it with `error.type` set to
-	 *   the failure's `_tag`, else its class name, else `_OTHER`, never its
-	 *   message. A bare `--help` and a `CliExit.set` code end it as a success, and
+	 *   the failure's `_tag`, else its class name, else `_OTHER` (a plain
+	 *   object's included), never its message. A bare `--help` and a `CliExit.set` code end it as a success, and
 	 *   an interrupt sets no `error.type`.
 	 *   It is left out of the failure report's span trail, which names the
 	 *   program's own spans.

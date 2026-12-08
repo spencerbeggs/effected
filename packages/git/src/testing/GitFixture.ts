@@ -404,6 +404,23 @@ export interface GitRecorder {
 }
 
 /**
+ * Options for `GitFixture.envOver`.
+ *
+ * @public
+ */
+export interface GitEnvOverOptions {
+	/**
+	 * Drop every inherited `GIT_*` variable and every proxy variable (`http_proxy`, `https_proxy`, `all_proxy` and
+	 * `no_proxy`, in any case), not only the listed ones, before `GitFixture.env` is laid over the rest. `false` when
+	 * absent.
+	 */
+	readonly strict?: boolean | undefined;
+}
+
+/** A proxy variable in any case: the ones curl reads. */
+const PROXY_NAME = /^(?:http|https|all|no)_proxy$/i;
+
+/**
  * Options for `GitFixture.recorder`.
  *
  * @public
@@ -1060,12 +1077,23 @@ export class GitFixture {
 	 * execFileSync("git", ["init", "-q", "/tmp/fixture"], { env: GitFixture.envOver(process.env) });
 	 * ```
 	 *
+	 * With `{ strict: true }` every inherited `GIT_*` variable and every proxy variable is dropped too, so no host
+	 * setting of either kind survives unless `GitFixture.env` sets it itself (see `GitEnvOverOptions`).
+	 *
 	 * @param base - The environment to start from, usually `process.env`.
+	 * @param options - Whether to drop every inherited `GIT_*` and proxy variable; see `GitEnvOverOptions`.
 	 */
-	static envOver(base: Readonly<Record<string, string | undefined>>): Record<string, string> {
+	static envOver(
+		base: Readonly<Record<string, string | undefined>>,
+		options?: GitEnvOverOptions,
+	): Record<string, string> {
+		const strict = options?.strict === true;
 		// SPAWN_ENV is the fixture spawns' own: each removed host variable as `undefined`, then FIXTURE_ENV.
+		const kept = strict
+			? Object.fromEntries(Object.entries(base).filter(([name]) => !name.startsWith("GIT_") && !PROXY_NAME.test(name)))
+			: base;
 		const env: Record<string, string> = {};
-		for (const [name, value] of Object.entries({ ...base, ...SPAWN_ENV })) {
+		for (const [name, value] of Object.entries({ ...kept, ...SPAWN_ENV })) {
 			if (value !== undefined) env[name] = value;
 		}
 		return env;

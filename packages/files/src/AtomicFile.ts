@@ -1819,6 +1819,10 @@ export class AtomicFile {
 	 *
 	 * The one `FileSystem` call is `readFileString(path, encoding)`.
 	 *
+	 * The read opens one span, `effected.files.AtomicFile.readFileStringOption`, at `Debug`, with no attributes: it is
+	 * a file read, which the kit traces, but a single call that a config loader may make on every run. An application
+	 * that sets core's `Tracer.MinimumTraceLevel` to `Info` or above leaves it unsampled.
+	 *
 	 * @example
 	 * ```ts
 	 * import { AtomicFile } from "@effected/files";
@@ -1837,6 +1841,7 @@ export class AtomicFile {
 		encoding?: string,
 	) => Effect.Effect<Option.Option<string>, PlatformError.PlatformError, FileSystem.FileSystem> = Effect.fn(
 		"effected.files.AtomicFile.readFileStringOption",
+		{ level: "Debug" },
 	)(function* (path: string, encoding?: string) {
 		const fs = yield* FileSystem.FileSystem;
 		return yield* fs.readFileString(path, encoding).pipe(

@@ -66,6 +66,7 @@ const isGate = (fault: unknown): fault is MemoryFileSystemGate =>
 // Deferreds: the calls in flight through it and their peak, the calls parked
 // at it now, and each call that arrived while one was parked.
 interface GateTracker {
+	calls: number;
 	inFlight: number;
 	peak: number;
 	holding: number;
@@ -78,7 +79,7 @@ const trackers = new WeakMap<MemoryFileSystemGate, GateTracker>();
 const trackerOf = (gate: MemoryFileSystemGate): GateTracker => {
 	let tracker = trackers.get(gate);
 	if (tracker === undefined) {
-		tracker = { inFlight: 0, peak: 0, holding: 0, arrivals: [] };
+		tracker = { calls: 0, inFlight: 0, peak: 0, holding: 0, arrivals: [] };
 		trackers.set(gate, tracker);
 	}
 	return tracker;
@@ -97,6 +98,9 @@ export const makeGate = (options?: MemoryFileSystemGateOptions): MemoryFileSyste
 		path: options?.path,
 		when: options?.when,
 		times,
+		get calls() {
+			return trackerOf(gate).calls;
+		},
 		get peak() {
 			return trackerOf(gate).peak;
 		},
@@ -182,6 +186,7 @@ export const wrapFaulty = (
 			// the end of the member it runs, held or not. acquireUseRelease counts it
 			// out exactly when it was counted in, interruption included.
 			const arrive = Effect.sync(() => {
+				tracker.calls += 1;
 				if (tracker.holding > 0) {
 					tracker.arrivals.push({ method, args, paths: callPaths(method, args) } as MemoryFileSystemCall);
 				}

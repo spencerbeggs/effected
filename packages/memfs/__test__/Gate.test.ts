@@ -183,7 +183,21 @@ describe("MemoryFileSystem.gate", () => {
 		}),
 	);
 
-	describe("peak and arrivedWhileHolding", () => {
+	describe("calls, peak and arrivedWhileHolding", () => {
+		it.effect("calls counts only the gated member's calls, so a call that never reaches it leaves zero", () => {
+			const gate = MemoryFileSystem.gate({ times: 0 });
+			return Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				yield* fs.stat("/repo/a.txt");
+				// No call reached realPath: peak and the record are as clean as a serialized run.
+				assert.strictEqual(gate.calls, 0);
+				assert.strictEqual(gate.peak, 0);
+				assert.deepStrictEqual(gate.arrivedWhileHolding, []);
+				yield* fs.realPath("/repo/a.txt");
+				assert.strictEqual(gate.calls, 1);
+			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { realPath: gate } })));
+		});
+
 		// Two realPath lookups behind an optional one-permit lock. Each is forked with
 		// startImmediately, so it runs until it reaches the gate or blocks on the lock
 		// before the fork returns: the second has had its chance before the release.
@@ -207,6 +221,7 @@ describe("MemoryFileSystem.gate", () => {
 				assert.strictEqual(yield* Fiber.join(second), "/repo/b.txt");
 				assert.deepStrictEqual(gate.arrivedWhileHolding, []);
 				assert.strictEqual(gate.peak, 1);
+				assert.strictEqual(gate.calls, 2);
 			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { realPath: gate } })));
 		});
 
@@ -242,6 +257,7 @@ describe("MemoryFileSystem.gate", () => {
 					[["/repo/b.txt"], ["/repo/a.txt"]],
 				);
 				assert.strictEqual(gate.peak, 3);
+				assert.strictEqual(gate.calls, 3);
 			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { stat: gate } })));
 		});
 
@@ -252,6 +268,7 @@ describe("MemoryFileSystem.gate", () => {
 				yield* fs.readFileString("/repo/a.txt");
 				yield* fs.readFileString("/repo/b.txt");
 				assert.strictEqual(gate.peak, 1);
+				assert.strictEqual(gate.calls, 2);
 				assert.deepStrictEqual(gate.arrivedWhileHolding, []);
 				assert.isFalse(yield* Deferred.isDone(gate.arrived));
 			}).pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { faults: { readFile: gate } })));

@@ -630,6 +630,22 @@ describe("SourceBoundary import allowlists and import forms", () => {
 		]);
 	});
 
+	it("a relative specifier is matched where it lands, so a climb through ./.. leaves ./*", () => {
+		const text = [
+			'import { a } from "./../x.js";',
+			'import { b } from "./sub/../c.js";',
+			'import { c } from "./sub/../../y.js";',
+			'import { d } from "./.././z.js";',
+		].join("\n");
+		assert.deepStrictEqual(labels(text, { allowImports: ["./*"] }), [
+			"f.ts:1:19 allowImports ./../x.js",
+			"f.ts:3:19 allowImports ./sub/../../y.js",
+			"f.ts:4:19 allowImports ./.././z.js",
+		]);
+		// A forbid entry sees the folded specifier too: ./../x.js lands on ../x.js.
+		assert.deepStrictEqual(labels(text, { forbidImports: ["../x.js"] }), ["f.ts:1:19 forbidImports ./../x.js"]);
+	});
+
 	it("an empty allowImports list reports every import", () => {
 		assert.strictEqual(labels(TEXT, { allowImports: [] }).length, 8);
 	});

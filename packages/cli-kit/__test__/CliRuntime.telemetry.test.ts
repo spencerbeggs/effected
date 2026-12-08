@@ -543,6 +543,22 @@ describe("CliRuntime.main run span", () => {
 		}),
 	);
 
+	it.effect("a plain-object failure sets error.type to _OTHER, not Object", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			yield* runMain(Effect.fail({ reason: "the store is gone" }), { telemetry: telemetry.layer });
+			assert.strictEqual(telemetry.runs[0]?.attributes.get("error.type"), "_OTHER");
+		}),
+	);
+
+	it.effect("a null-prototype failure sets error.type to _OTHER", () =>
+		Effect.gen(function* () {
+			const telemetry = telemetryDouble();
+			yield* runMain(Effect.fail(Object.create(null) as object), { telemetry: telemetry.layer });
+			assert.strictEqual(telemetry.runs[0]?.attributes.get("error.type"), "_OTHER");
+		}),
+	);
+
 	it.effect("a findings exit through CliExit is no failure of the run span", () =>
 		Effect.gen(function* () {
 			const telemetry = telemetryDouble();

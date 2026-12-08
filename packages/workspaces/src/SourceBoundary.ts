@@ -31,7 +31,9 @@ import { DEFAULT_EXTENSIONS, walkSources } from "./internal/sourceWalk.js";
  * core's `Console` service. `{ forbidImports }` forbids an import whose specifier
  * matches an entry: it equals the entry, is a subpath of it, or starts with the
  * entry's text before a trailing `*` (so `"node:*"` and `"@effect/platform*"`
- * are prefixes). `{ allowImports }` is its inverse: it reports every import
+ * are prefixes). A relative specifier is matched as it lands: its `.` and
+ * `..` segments are folded first, so `./../x` is matched as `../x` and
+ * `"./*"` does not admit it. `{ allowImports }` is its inverse: it reports every import
  * whose specifier matches no entry, matched the same way, so
  * `{ allowImports: ["effect", "./*"] }` lets a folder import only `effect`, its
  * subpaths and the files beside it (add `"../*"` to reach a parent, which also
@@ -591,11 +593,36 @@ const tokenOccurrences = (code: string, token: string): ReadonlyArray<number> =>
 	return found;
 };
 
-/** Whether `specifier` matches an `{ forbidImports }` or `{ allowImports }` entry. */
-const matchesEntry = (entry: string, specifier: string): boolean =>
-	entry.endsWith("*")
+/**
+ * A relative specifier with its `.` and `..` segments folded lexically, so it
+ * names where it lands: `./../x` is `../x` and `./a/../b` is `./b`. A
+ * specifier that is not relative is returned as given.
+ */
+const normalizeRelative = (specifier: string): string => {
+	if (!specifier.startsWith("./") && !specifier.startsWith("../")) return specifier;
+	const out: Array<string> = [];
+	let up = 0;
+	const segments = specifier.split("/");
+	for (const [index, segment] of segments.entries()) {
+		if (segment === "." || (segment === "" && index < segments.length - 1)) continue;
+		if (segment === "..") {
+			if (out.length > 0) out.pop();
+			else up += 1;
+			continue;
+		}
+		out.push(segment);
+	}
+	const head = up > 0 ? Array.from({ length: up }, () => "..").join("/") : ".";
+	return out.length === 0 ? `${head}/` : `${head}/${out.join("/")}`;
+};
+
+/** Whether `specifier`, a relative one folded first, matches an `{ forbidImports }` or `{ allowImports }` entry. */
+const matchesEntry = (entry: string, raw: string): boolean => {
+	const specifier = normalizeRelative(raw);
+	return entry.endsWith("*")
 		? specifier.startsWith(entry.slice(0, -1))
 		: specifier === entry || specifier.startsWith(`${entry}/`);
+};
 
 /** The first `{ forbidTokens }` entry in `rules` that can never match, as the error that refuses it. */
 const unmatchableEntry = (rules: ReadonlyArray<BoundaryRule>): BoundaryRuleError | undefined => {

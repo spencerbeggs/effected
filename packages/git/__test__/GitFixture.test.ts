@@ -58,6 +58,41 @@ describe("GitFixture.envOver", () => {
 	it("an empty base is GitFixture.env itself", () => {
 		assert.deepStrictEqual(GitFixture.envOver({}), { ...GitFixture.env });
 	});
+
+	describe("strict", () => {
+		const host = {
+			...hookEnv,
+			GIT_TRACE: "1",
+			GIT_CURL_VERBOSE: "1",
+			Http_Proxy: "http://proxy:3128",
+			https_proxy: "http://proxy:3128",
+			no_proxy: "localhost",
+		};
+
+		it("without it, an unlisted GIT_ variable and a mixed-case proxy are inherited (the control)", () => {
+			const env = GitFixture.envOver(host);
+			assert.strictEqual(env.GIT_TRACE, "1");
+			assert.strictEqual(env.Http_Proxy, "http://proxy:3128");
+		});
+
+		it("drops every inherited GIT_ and proxy variable and keeps the rest", () => {
+			const env = GitFixture.envOver(host, { strict: true });
+			for (const name of ["GIT_TRACE", "GIT_CURL_VERBOSE", "Http_Proxy"]) assert.notProperty(env, name);
+			// The fixture sets these itself, so the host's values give way to its own.
+			assert.strictEqual(env.no_proxy, GitFixture.env.no_proxy);
+			for (const name of Object.keys(env)) {
+				if (name.startsWith("GIT_")) assert.strictEqual(env[name], GitFixture.env[name], name);
+			}
+			assert.strictEqual(env.https_proxy, GitFixture.env.https_proxy);
+			assert.strictEqual(env.PATH, "/usr/bin");
+			assert.strictEqual(env.HOME, "/home/dev");
+		});
+
+		it("still lays GitFixture.env over the rest", () => {
+			const env = GitFixture.envOver(host, { strict: true });
+			for (const [name, value] of Object.entries(GitFixture.env)) assert.strictEqual(env[name], value, name);
+		});
+	});
 });
 
 describe("GitFixture.env", () => {

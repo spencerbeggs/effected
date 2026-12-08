@@ -10,6 +10,7 @@
  */
 export {
 	type GitCall,
+	type GitEnvOverOptions,
 	type GitFaultHandlers,
 	type GitFaults,
 	GitFixture,

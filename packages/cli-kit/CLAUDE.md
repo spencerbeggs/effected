@@ -72,7 +72,7 @@ never changes the exit. `telemetry` also takes an effect answering the layer or 
 layer builds (`Layer.unwrap`), so a dynamic `import()` in it loads the exporter only for a run that asked (#1613).
 The program runs under `effected.cli_kit.CliRuntime.main` (inside `env.trace`'s level, inside the platform), opened
 with `Effect.useSpan` and provided as `Tracer.ParentSpan` alone, with no stack frame, so the failure report's span
-trail never names it. A failure ends it with `error.type` (the `_tag`, else the class name, else `_OTHER`); a bare
+trail never names it. A failure ends it with `error.type` (the `_tag`, else the class name, else `_OTHER`, a plain object's `Object` included); a bare
 `--help` ends it as a success and fails after it, and `ExitRequested` is raised outside it. `env.trace` (`level`, `envVar`) is provided to the program as core's `Tracer.MinimumTraceLevel`
 only when it resolves a level (it then beats an ambient one); unset leaves the ambient level, and it is read and
 warned about as `spansEnvVar` is.

@@ -1004,9 +1004,11 @@ export interface MemoryFileSystemTransientFault {
  *
  * The gate also observes every call to the member it is registered on,
  * whether it holds that call or not (a call outside `path` or `when`, past
- * `times`, or after `release` included): `peak` and `arrivedWhileHolding`
- * answer the two concurrency questions an interleaving test asks, with no
- * loop of `Effect.yieldNow` turns and no hand-written slow double. Like the
+ * `times`, or after `release` included): `calls`, `peak` and
+ * `arrivedWhileHolding` answer what an interleaving test asks (did the
+ * calls arrive, how many ran at once, which started while one was held),
+ * with no loop of `Effect.yieldNow` turns and no hand-written slow double.
+ * Like the
  * Deferreds they belong to the gate value, so they add up over every member
  * and build the gate is registered on, and nothing resets them: build a
  * fresh gate per test.
@@ -1026,6 +1028,12 @@ export interface MemoryFileSystemGate {
 	/** How many matching calls are held per build; every matching call before `release` when absent. */
 	readonly times: number | undefined;
 	/**
+	 * How many calls reached the gated member, held or not. Assert a floor on
+	 * it beside `peak` and `arrivedWhileHolding`: both also hold when the
+	 * later calls never reached the member at all.
+	 */
+	readonly calls: number;
+	/**
 	 * The most calls to the gated member that were in flight at once: each
 	 * counts from the moment it reaches the gate until the member it runs
 	 * finishes, its time parked included. Read it after the calls settle to
@@ -1039,6 +1047,10 @@ export interface MemoryFileSystemGate {
 	 * it after `release` to prove that a second call did not start while the
 	 * first was parked: an empty list, which proves it only when the second
 	 * call ran before the release (see {@link MemoryFileSystem.gate}).
+	 *
+	 * It records calls, not callers: code that calls the gated member several
+	 * times adds an entry for each call that arrives while another is held, so
+	 * assert an exact length only when each caller calls the member once.
 	 */
 	readonly arrivedWhileHolding: ReadonlyArray<MemoryFileSystemCall>;
 }
@@ -1762,9 +1774,9 @@ export class MemoryFileSystem {
 	 * `watch` it is rejected at the type level and with a `RangeError` at
 	 * construction; gate `open`, which `stream` and `sink` run through.
 	 *
-	 * `peak` and `arrivedWhileHolding` report what the gate saw: the most calls
-	 * to its member in flight at once, and each call that arrived while it held
-	 * another. `times: 0` holds nothing, so such a gate only observes. A call
+	 * `calls`, `peak` and `arrivedWhileHolding` report what the gate saw: how
+	 * many calls reached its member, the most in flight at once, and each call
+	 * that arrived while it held another. `times: 0` holds nothing, so such a gate only observes. A call
 	 * that has not run yet when the test completes `release` is in neither, so
 	 * an empty `arrivedWhileHolding` proves "did not start while held" only once
 	 * the second call has had its chance: fork it with
@@ -1807,6 +1819,8 @@ export class MemoryFileSystem {
 	 *     // The second lookup reached realPath only after the first finished.
 	 *     assert.deepStrictEqual(gate.arrivedWhileHolding, []);
 	 *     assert.strictEqual(gate.peak, 1);
+	 *     // Both lookups did reach realPath, so the two checks above mean something.
+	 *     assert.strictEqual(gate.calls, 2);
 	 *   }).pipe(Effect.provide(MemoryFileSystem.layerWith({ "/a.txt": "a" }, { faults: { realPath: gate } })));
 	 * });
 	 * ```
