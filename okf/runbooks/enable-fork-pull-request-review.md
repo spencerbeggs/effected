@@ -8,13 +8,15 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T22:30:14Z
+  at: 2026-12-08T18:54:49Z
 x-okfit-integrity:
   generated:
-    body: c2aee865987bef15
+    body: ac61cc31829f9690
 ---
 
 # Enable fork pull-request review on a repository
+
+**effected has this gate switched off.** GitHub changed how it runs `pull_request_target` workflows, and every such run of `release.yml` became a startup failure, on same-repo PRs and the release PR alike. So the trigger and the `fork-review-environment` input were removed, pending a replacement action. Until then, a fork PR runs `pull_request` with no secrets, and a maintainer re-runs its checks from a same-repo branch. The steps below are the way back if the old gate is ever restored as it was.
 
 Trigger: a repository driven by the Silk dispatcher starts receiving pull
 requests from forks, and the maintainer wants those PRs to run the full
