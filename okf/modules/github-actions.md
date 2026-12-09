@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T23:25:18Z
+  at: 2026-12-09T23:56:47Z
 x-okfit-integrity:
   generated:
-    body: 0249c0b902d489d7
+    body: f941db96b48400b4
 ---
 
 # github-actions
@@ -104,7 +104,9 @@ policy, which a call's own `options.retry` schedule overrides for the
 remote listing, the fetch and the LFS fetch (a refused call, a missing ref
 and refused credentials are never retried, whatever the schedule: each of
 the three steps maps refused credentials to `CheckoutAuthError` inside the
-retry, so a credential the remote refused fails on the first attempt).
+retry, so a credential the remote refused fails on the first attempt; a
+bare HTTP 403, which GitHub also answers when throttling, is retried and
+becomes `CheckoutAuthError` only once the retries are spent).
 `ActionRuntime.layer` does not provide `Checkout`, because it needs `Git`: an
 action passes `Checkout.layer.pipe(Layer.provide(Git.layer))` as `Action.run`'s
 extra layer, or `Layer.provideMerge` when the program also uses `Git`. Its

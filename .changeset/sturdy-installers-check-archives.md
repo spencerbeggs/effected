@@ -37,7 +37,7 @@ Closes #1642.
 
 ### A checkout fails at once when its credentials are refused
 
-`checkout` no longer retries a refused credential. The remote listing, the fetch and the LFS fetch each fail `CheckoutAuthError` on the first attempt, under the default schedule and under a `retry` of your own. A refused credential in the LFS fetch used to fail `GitCommandError`, and so did a fetch refusal git reported without one of its usual phrases; both are `CheckoutAuthError` now.
+`checkout` no longer retries a refused credential. The remote listing, the fetch and the LFS fetch each fail `CheckoutAuthError` on the first attempt, under the default schedule and under a `retry` of your own. A bare HTTP 403 is still retried, because GitHub also answers one when it is throttling, and fails `CheckoutAuthError` once the retries are spent. A refused credential in the LFS fetch used to fail `GitCommandError`, and so did a fetch refusal git reported without one of its usual phrases; both are `CheckoutAuthError` now.
 
 ### An npm pin with an integrity is never answered by the runner's own npm
 

@@ -66,7 +66,9 @@ the LFS fetch. The default is the stock action's, three attempts with a random 1
 to 20 second delay between them. A refused call, a missing ref and refused
 credentials are never retried, whatever the schedule: a credential the remote
 refused fails `CheckoutAuthError` on the first attempt of any of the three
-steps. A test of a failing remote passes
+steps. A bare HTTP 403 is the exception: GitHub also answers one when it is
+throttling, so it is retried, and fails `CheckoutAuthError` only once the
+retries are spent. A test of a failing remote passes
 `retry: Schedule.recurs(0)`, so it ends at the first failure instead of waiting
 out the delays. A bundle test runs the built action as a child process, which
 nothing outside the action can reach with an option, so an action that wants

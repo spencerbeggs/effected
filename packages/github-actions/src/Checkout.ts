@@ -147,7 +147,9 @@ export interface CheckoutOptions {
 	 * How the network steps retry: the remote listing, the fetch and the LFS fetch. Three attempts with a random 10
 	 * to 20 second delay between them by default, as the stock checkout action retries. A refused call, a missing ref
 	 * and refused credentials are never retried, whatever the schedule: a credential the remote refused fails
-	 * `CheckoutAuthError` on the first attempt of the listing, the fetch or the LFS fetch.
+	 * `CheckoutAuthError` on the first attempt of the listing, the fetch or the LFS fetch. The one exception is a bare
+	 * HTTP 403, which GitHub also answers when it is throttling: it is retried, and fails `CheckoutAuthError` only
+	 * once the retries are spent.
 	 *
 	 * @remarks
 	 * `Schedule.recurs(0)` attempts each step once, so a test of a failing remote ends at the first failure instead

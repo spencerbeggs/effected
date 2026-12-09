@@ -39,6 +39,12 @@ const isUnseen = (char: string): boolean => {
 	return (point >= 0xd800 && point <= 0xdfff) || UNSEEN.some(([low, high]) => point >= low && point <= high);
 };
 
+/**
+ * The two tests that walk all 1,114,112 code points take several seconds on a shared CI runner, past the default
+ * five. The timeout only stops a hang; nothing asserts how long the walk takes.
+ */
+const EVERY_CODE_POINT = 60_000;
+
 describe("CommandNeutralizer.quote", () => {
 	it("is JSON.stringify for plain text", () => {
 		for (const name of ["id", "", " x ", 'say "hi"', "back\\slash", "a.b-c_d", "line\nbreak", "tab\there"]) {
@@ -84,27 +90,31 @@ describe("CommandNeutralizer.quote", () => {
 		assert.strictEqual(CommandNeutralizer.quote(`"${cp(0x0301)}`), `"\\"${cp(0x0301)}"`);
 	});
 
-	it("renders no input code point wider than twelve characters, and reaches twelve above the BMP", () => {
-		// The bound the TSDoc budgets: a name of n code points quotes to at most 12n + 2 characters.
-		let widest = 0;
-		let widestPoint = 0;
-		for (let point = 0; point <= 0x10ffff; point++) {
-			const char = point >= 0xd800 && point <= 0xdfff ? String.fromCharCode(point) : String.fromCodePoint(point);
-			// Alone (the leading-mark rule applies) and after a letter (it does not).
-			const width =
-				Math.max(CommandNeutralizer.quote(char).length, CommandNeutralizer.quote(`a${char}`).length - 1) - 2;
-			if (width > widest) {
-				widest = width;
-				widestPoint = point;
+	it(
+		"renders no input code point wider than twelve characters, and reaches twelve above the BMP",
+		() => {
+			// The bound the TSDoc budgets: a name of n code points quotes to at most 12n + 2 characters.
+			let widest = 0;
+			let widestPoint = 0;
+			for (let point = 0; point <= 0x10ffff; point++) {
+				const char = point >= 0xd800 && point <= 0xdfff ? String.fromCharCode(point) : String.fromCodePoint(point);
+				// Alone (the leading-mark rule applies) and after a letter (it does not).
+				const width =
+					Math.max(CommandNeutralizer.quote(char).length, CommandNeutralizer.quote(`a${char}`).length - 1) - 2;
+				if (width > widest) {
+					widest = width;
+					widestPoint = point;
+				}
 			}
-		}
-		assert.strictEqual(widest, 12, `widest is U+${widestPoint.toString(16)}`);
-		assert.isAbove(widestPoint, 0xffff);
-		// The `[` of a `##[` is one escape, six characters.
-		assert.strictEqual(CommandNeutralizer.quote("##[").length - 2, 2 + 6);
-		// The worst case a caller budgets for: 64 escaped supplementary code points.
-		assert.strictEqual(CommandNeutralizer.quote(cp(0xe0041).repeat(64)).length, 770);
-	});
+			assert.strictEqual(widest, 12, `widest is U+${widestPoint.toString(16)}`);
+			assert.isAbove(widestPoint, 0xffff);
+			// The `[` of a `##[` is one escape, six characters.
+			assert.strictEqual(CommandNeutralizer.quote("##[").length - 2, 2 + 6);
+			// The worst case a caller budgets for: 64 escaped supplementary code points.
+			assert.strictEqual(CommandNeutralizer.quote(cp(0xe0041).repeat(64)).length, 770);
+		},
+		EVERY_CODE_POINT,
+	);
 
 	it("respells the [ of ##[, with what the runner skips between its characters", () => {
 		assert.strictEqual(CommandNeutralizer.quote("x##[error]y"), '"x##\\u005berror]y"');
@@ -137,15 +147,19 @@ describe("CommandNeutralizer.quote", () => {
 		}
 	});
 
-	it("gives one line of visible characters that parses back to the input, for every code point", () => {
-		// Every code point, lone surrogates included, alone and between letters.
-		for (let point = 0; point <= 0x10ffff; point++) {
-			const char = point >= 0xd800 && point <= 0xdfff ? String.fromCharCode(point) : String.fromCodePoint(point);
-			const quoted = CommandNeutralizer.quote(`a${char}b`);
-			if (JSON.parse(quoted) !== `a${char}b`) assert.fail(`U+${point.toString(16)} does not round-trip`);
-			for (const shown of quoted) {
-				if (isUnseen(shown)) assert.fail(`U+${point.toString(16)} leaves U+${shown.codePointAt(0)?.toString(16)}`);
+	it(
+		"gives one line of visible characters that parses back to the input, for every code point",
+		() => {
+			// Every code point, lone surrogates included, alone and between letters.
+			for (let point = 0; point <= 0x10ffff; point++) {
+				const char = point >= 0xd800 && point <= 0xdfff ? String.fromCharCode(point) : String.fromCodePoint(point);
+				const quoted = CommandNeutralizer.quote(`a${char}b`);
+				if (JSON.parse(quoted) !== `a${char}b`) assert.fail(`U+${point.toString(16)} does not round-trip`);
+				for (const shown of quoted) {
+					if (isUnseen(shown)) assert.fail(`U+${point.toString(16)} leaves U+${shown.codePointAt(0)?.toString(16)}`);
+				}
 			}
-		}
-	});
+		},
+		EVERY_CODE_POINT,
+	);
 });

@@ -355,6 +355,16 @@ const refused = {
 			exitCode: 1,
 			stderr: "git@host: Permission denied (publickey).",
 		}),
+	/** A bare HTTP 403: refused credentials or throttling, which only a second attempt tells apart. */
+	forbidden: (args: ReadonlyArray<string>) =>
+		new GitCommandError({
+			kind: "failed",
+			args,
+			cwd: "",
+			exitCode: 128,
+			stderr: "fatal: unable to access 'https://github.com/o/r/': The requested URL returned error: 403",
+			access: "authentication",
+		}),
 	/** The control: a transient failure, which is retried. */
 	transient: (args: ReadonlyArray<string>) =>
 		new GitCommandError({ kind: "failed", args, cwd: "", exitCode: 128, stderr: "fatal: the remote end hung up" }),
@@ -410,6 +420,13 @@ describe("refused credentials are never retried", () => {
 				}),
 			);
 		}
+		it.live(`a bare 403 from the ${step} is retried, then fails CheckoutAuthError`, () =>
+			Effect.gen(function* () {
+				const { failed, attempts } = yield* attemptsOf(step, refused.forbidden, { retry: Schedule.recurs(2) });
+				assert.strictEqual(failed._tag, "CheckoutAuthError");
+				assert.strictEqual(attempts, 3, "a 403 may be throttling, so it is asked again");
+			}),
+		);
 		it.live(`the control: a transient ${step} failure is retried under the same schedule`, () =>
 			Effect.gen(function* () {
 				const { failed, attempts } = yield* attemptsOf(step, refused.transient, { retry: Schedule.recurs(2) });

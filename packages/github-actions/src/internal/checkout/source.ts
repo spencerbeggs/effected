@@ -145,7 +145,8 @@ const maskSecrets = (settings: Settings): Effect.Effect<ReadonlyArray<string>, n
 /**
  * Retries an effect under `schedule`, else {@link CheckoutRetry}. A pre-spawn refusal, a missing ref and refused
  * credentials are never retried: none changes on a second attempt. Each network step maps refused credentials to
- * {@link CheckoutAuthError} inside the retry, so the exclusion sees them.
+ * {@link CheckoutAuthError} inside the retry, so the exclusion sees them. A bare HTTP 403 is retried, because the
+ * remote may be throttling, and becomes {@link CheckoutAuthError} only once the retries are spent.
  */
 const retried = <A, E, R>(
 	effect: Effect.Effect<A, E, R>,
@@ -185,24 +186,40 @@ const readListing = (entries: ReadonlyArray<LsRemoteEntry>): RemoteListing => ({
 });
 
 /**
- * Whether a network step's failure is the remote refusing the credentials: one of the phrases git and ssh print,
- * else git's own `access` reading. The listing, the fetch and the LFS fetch all read it.
+ * What git prints for an HTTP 403. GitHub answers 403 both for a credential it will not accept and for a request it
+ * is throttling, and git reads either as `access: "authentication"`, so a 403 alone does not say which.
  */
-const authFailure = (error: unknown): Option.Option<string> => {
+const FORBIDDEN = "The requested URL returned error: 403";
+
+/**
+ * Whether a network step's failure is the remote refusing the credentials: one of the phrases git and ssh print,
+ * else git's own `access` reading. The listing, the fetch and the LFS fetch all read it. A bare 403 counts only
+ * when `settled`, that is once the retries are spent: it may be throttling, which a second attempt can clear.
+ */
+const authFailure = (error: unknown, settled: boolean): Option.Option<string> => {
 	if (!(error instanceof GitCommandError)) return Option.none();
 	const phrase = AUTH_FAILURES.find((candidate) => error.stderr.includes(candidate));
 	if (phrase !== undefined) return Option.some(phrase);
-	return error.access === "authentication" ? Option.some("the remote demanded credentials") : Option.none();
+	if (error.access !== "authentication") return Option.none();
+	return settled || !error.stderr.includes(FORBIDDEN) ? Option.some("the remote demanded credentials") : Option.none();
 };
 
-/** `error` as {@link CheckoutAuthError} when it is the remote refusing the credentials, else unchanged. */
-const asAuthFailure =
-	(settings: Settings) =>
+const toAuthFailure =
+	(settings: Settings, settled: boolean) =>
 	<E>(error: E): E | CheckoutAuthError =>
-		Option.match(authFailure(error), {
+		Option.match(authFailure(error, settled), {
 			onNone: () => error,
 			onSome: (detail) => new CheckoutAuthError({ repository: `${settings.owner}/${settings.name}`, detail }),
 		});
+
+/**
+ * `error` as {@link CheckoutAuthError} when it is certainly the remote refusing the credentials, else unchanged.
+ * Runs inside the retry, so a refusal is not asked twice and a bare 403 is.
+ */
+const asAuthFailure = (settings: Settings) => toAuthFailure(settings, false);
+
+/** As {@link asAuthFailure}, after the retries: a 403 that outlasted them is refused credentials too. */
+const asSettledAuthFailure = (settings: Settings) => toAuthFailure(settings, true);
 
 /** Whether the checkout names neither a ref nor a commit, so it lands on the remote's default branch. */
 const needsHead = (settings: Settings): boolean => !settings.ref && !settings.commit;
@@ -241,6 +258,7 @@ const listRemote = (
 		git.lsRemote(settings.path, remote, { symref: true, patterns }).pipe(Effect.mapError(asAuthFailure(settings))),
 		settings.retry,
 	).pipe(
+		Effect.mapError(asSettledAuthFailure(settings)),
 		(listing) => Git.withRunOptions(listing, runOptions),
 		Effect.map(readListing),
 		Effect.mapError((error) =>
@@ -557,7 +575,7 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 						})
 						.pipe(Effect.mapError(classifyFetch(settings, ref, refspecs))),
 					settings.retry,
-				);
+				).pipe(Effect.mapError(asSettledAuthFailure(settings)));
 			});
 
 		/** Fetches the ref, the default branch `prepare` resolved, else (a reused repository) the one origin lists. */
@@ -670,7 +688,7 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 								})
 								.pipe(Effect.mapError(asAuthFailure(settings))),
 							settings.retry,
-						),
+						).pipe(Effect.mapError(asSettledAuthFailure(settings))),
 					),
 					{ window: "2 minutes", summary: () => "fetched LFS objects" },
 				);

@@ -215,4 +215,12 @@ describe("Checkout.show against text that spells a workflow command", () => {
 			'The ref "refs/heads/gone" was not found on the remote',
 		);
 	});
+
+	it("folds a long run of whitespace with no line break in it without backtracking", () => {
+		// A hundred thousand tabs between two words: quadratic matching would not finish inside the test timeout.
+		const detail = `left${"\t".repeat(100_000)}right\n${" ".repeat(100_000)}after`;
+		const shown = Checkout.show(new CheckoutAuthError({ repository: "o/r", detail }));
+		assert.notInclude(shown, "\n");
+		assert.include(shown, `left${"\t".repeat(100_000)}right after`);
+	});
 });

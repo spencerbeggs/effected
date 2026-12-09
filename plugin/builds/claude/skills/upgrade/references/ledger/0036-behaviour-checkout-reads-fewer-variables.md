@@ -17,6 +17,6 @@ Nothing breaks. Where a bundle test, a local-run script or a `CLAUDE.md` seeds e
 
 The network steps take a `retry: Schedule` option. A test of a failing remote that waited out the internal delays passes `retry: Schedule.recurs(0)`.
 
-Refused credentials are never retried, under the default schedule or a `retry` you pass: the remote listing, the fetch and the LFS fetch each fail `CheckoutAuthError` on the first attempt, so a bad token fails in seconds instead of after two delayed retries. The LFS fetch's refusal is now `CheckoutAuthError` too, where it was a `GitCommandError`: a handler that caught it by `GitCommandError` should catch `CheckoutAuthError`, or match `Checkout.classify`'s `"auth"`.
+Refused credentials are never retried, under the default schedule or a `retry` you pass: the remote listing, the fetch and the LFS fetch each fail `CheckoutAuthError` on the first attempt, so a bad token fails in seconds instead of after two delayed retries. A bare HTTP 403 is still retried, because GitHub also answers one when throttling, and fails `CheckoutAuthError` once the retries are spent. The LFS fetch's refusal is now `CheckoutAuthError` too, where it was a `GitCommandError`: a handler that caught it by `GitCommandError` should catch `CheckoutAuthError`, or match `Checkout.classify`'s `"auth"`.
 
 Check the list against the installed `.d.ts` TSDoc.
