@@ -48,6 +48,12 @@ describe("GitHubMarkdown", () => {
 			);
 		});
 
+		it("a lone carriage return in inline code is a line ending too", () => {
+			// Markdown reads a bare CR as a line ending, so one kept raw would split a table row at the cell.
+			assert.strictEqual(GitHubMarkdown.code("a\rb"), "`a b`");
+			assert.strictEqual(GitHubMarkdown.table(["h"], [[GitHubMarkdown.code("a\rb")]]), "| h |\n| --- |\n| `a b` |");
+		});
+
 		it("inline code containing a backtick widens the delimiter", () => {
 			assert.strictEqual(GitHubMarkdown.code("a ` b"), "``a ` b``");
 		});

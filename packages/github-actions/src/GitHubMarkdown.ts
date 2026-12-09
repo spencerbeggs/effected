@@ -416,13 +416,14 @@ export class GitHubMarkdown {
 	 * Inline code. Content containing backticks widens the delimiter.
 	 *
 	 * @remarks
-	 * A line ending in `text` becomes a space, which is how Markdown renders a
-	 * line ending inside a code span. The span is then safe in a
+	 * A line ending in `text` (a line feed, a carriage return, or the pair)
+	 * becomes a space, which is how Markdown renders a line ending inside a code
+	 * span. The span is then safe in a
 	 * {@link GitHubMarkdown.table} cell, where a kept line ending would become a
 	 * `<br>` that GitHub shows as text inside code.
 	 */
 	static code(text: string): string {
-		return block(Paragraph.make({ children: [InlineCode.make({ value: text.replace(/\r?\n/g, " ") })] }));
+		return block(Paragraph.make({ children: [InlineCode.make({ value: text.replace(/\r\n|\r|\n/g, " ") })] }));
 	}
 
 	/** A fenced code block. Content containing a fence lengthens the fence. */

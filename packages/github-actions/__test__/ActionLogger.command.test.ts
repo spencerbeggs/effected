@@ -204,7 +204,8 @@ describe("ActionLogger.command options", () => {
 		live(
 			Effect.gen(function* () {
 				const count = 5000;
-				const script = `for (let i = 0; i < ${count}; i++) console.log('line ' + i); console.error('to stderr'); process.exit(4)`;
+				// The child sets its exit code and returns: `process.exit` drops what Node has not yet written to a pipe.
+				const script = `for (let i = 0; i < ${count}; i++) console.log('line ' + i); console.error('to stderr'); process.exitCode = 4`;
 				const result = yield* ActionLogger.command(ChildProcess.make("node", ["-e", script]), {
 					display: "x",
 					collect: false,
