@@ -145,8 +145,9 @@ export interface CheckoutOptions {
 	readonly stateKey?: string;
 	/**
 	 * How the network steps retry: the remote listing, the fetch and the LFS fetch. Three attempts with a random 10
-	 * to 20 second delay between them by default, as the stock checkout action retries. A refused call and a missing
-	 * ref are never retried, whatever the schedule.
+	 * to 20 second delay between them by default, as the stock checkout action retries. A refused call, a missing ref
+	 * and refused credentials are never retried, whatever the schedule: a credential the remote refused fails
+	 * `CheckoutAuthError` on the first attempt of the listing, the fetch or the LFS fetch.
 	 *
 	 * @remarks
 	 * `Schedule.recurs(0)` attempts each step once, so a test of a failing remote ends at the first failure instead
@@ -275,7 +276,10 @@ export class CheckoutCommitMismatchError extends Schema.TaggedError<CheckoutComm
 }
 
 /**
- * Raised when the credentials were refused.
+ * Raised when the credentials were refused, by the remote listing, the fetch or the LFS fetch.
+ *
+ * @remarks
+ * Never retried, under the default schedule or a caller's `retry`: the step fails on its first attempt.
  *
  * @public
  */

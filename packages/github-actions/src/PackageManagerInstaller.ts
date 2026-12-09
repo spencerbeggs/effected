@@ -165,9 +165,12 @@ export class PackageManagerInstallerError extends Schema.TaggedError<PackageMana
 export interface PackageManagerInstallOptions {
 	/**
 	 * Fail with `integrityMissing` when neither the pin nor the `integrity`
-	 * option carries an integrity hash, instead of proceeding with a logged
-	 * warning. Off by default, because in-the-wild `devEngines` pins routinely
-	 * carry no integrity.
+	 * option carries an integrity hash, instead of installing the artifact
+	 * unverified. Off by default, because a pin with no integrity is the
+	 * ordinary case: pnpm writes none by default, and in-the-wild `devEngines`
+	 * pins routinely carry none. Without it, an unverified install is logged
+	 * at debug and answered with `verified: false`, which is how a caller
+	 * learns the artifact was not checked.
 	 */
 	readonly requireIntegrity?: boolean | undefined;
 	/**
@@ -183,8 +186,9 @@ export interface PackageManagerInstallOptions {
 	 * `CorepackIntegrityHash.fromSri` from `@effected/npm`. It verifies
 	 * exactly what a pin integrity verifies — the registry tarball for npm
 	 * and pnpm, the platform zip for bun — and stands in for the pin's in
-	 * every rule: it silences the "carries no integrity hash" warning,
-	 * satisfies `requireIntegrity`, and a tool-cache hit is matched against the
+	 * every rule: the download is verified and answered with `verified: true`,
+	 * it satisfies `requireIntegrity`, an npm pin is never answered by the
+	 * runner's ambient npm, and a tool-cache hit is matched against the
 	 * entry's integrity record exactly as it is for an integrity-carrying pin.
 	 *
 	 * Fail-closed, before any cache lookup or download: a value not in corepack
@@ -254,9 +258,14 @@ export interface PackageManagerInstallOptions {
 	 * The probe's child gets the action's environment without the action's
 	 * and the step's private variables (`ChildEnv.actionAndStepPrivate`: the
 	 * inputs, the saved state, the runtime tokens and the runner's command
-	 * files). An ambient answer is never verified, even for a pin that carries
-	 * an integrity: the runner's own npm is not an artifact this installer
-	 * hashed.
+	 * files).
+	 *
+	 * An integrity turns the ambient answer off whatever this option says: a
+	 * pin carrying one (its `+<integrity>` tail or the `integrity` option) is
+	 * never answered by the runner's own npm, because that npm is not an
+	 * artifact this installer hashed. The probe is not spawned, and the pin is
+	 * installed and verified like any other. An ambient answer is therefore
+	 * always for a pin with no integrity, and always `verified: false`.
 	 */
 	readonly allowAmbient?: boolean | undefined;
 }
@@ -282,8 +291,8 @@ export class AmbientPackageManager extends Schema.Class<AmbientPackageManager>("
 	bins: Schema.Record(Schema.String, Schema.String),
 	/**
 	 * Always `false`: the runner's own npm is not an artifact the installer
-	 * hashed, whatever integrity the pin carries. Filled by `make`, and a
-	 * record without it decodes to `false`.
+	 * hashed, and a pin carrying an integrity is never answered ambient.
+	 * Filled by `make`, and a record without it decodes to `false`.
 	 */
 	verified: Schema.tag(false).pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 }) {}
@@ -975,19 +984,26 @@ const make = Effect.gen(function* () {
 			: [[name, posixShim(target)]];
 
 	/**
-	 * Map a ToolInstaller failure onto this surface; the reasons line up 1:1.
-	 * A measured `integrityMismatch` keeps both digests, in this surface's
-	 * `<algo>.<hex>` spelling (ToolInstaller's digest is always SHA-256, in bare
-	 * hex), so the message names the mismatch rather than "Could not verify".
+	 * Map a ToolInstaller failure onto this surface, reason for reason: each
+	 * of ToolInstaller's reasons is one of this surface's. An
+	 * `integrityMismatch` keeps both digests, in this surface's `<algo>.<hex>`
+	 * spelling (ToolInstaller's digest is always SHA-256, in bare hex), so the
+	 * message names the mismatch. An `integrityUnverifiable` carries neither,
+	 * as this surface's never does: ToolInstaller's `expected` there may be a
+	 * value that is not a digest at all, and it stays on `cause`.
 	 */
 	const fromInstaller =
 		(pin: PackageManagerPin) =>
 		(cause: ToolInstallerError): PackageManagerInstallerError =>
 			errorFor(pin)({
 				reason: cause.reason,
-				...(cause.subject === undefined ? {} : { subject: cause.subject }),
-				...(cause.expected === undefined ? {} : { expected: `sha256.${cause.expected}` }),
-				...(cause.actual === undefined ? {} : { actual: `sha256.${cause.actual}` }),
+				subject: cause.subject,
+				...(cause.reason === "integrityMismatch" && cause.expected !== undefined
+					? { expected: `sha256.${cause.expected}` }
+					: {}),
+				...(cause.reason === "integrityMismatch" && cause.actual !== undefined
+					? { actual: `sha256.${cause.actual}` }
+					: {}),
 				cause,
 			});
 
@@ -1009,9 +1025,11 @@ const make = Effect.gen(function* () {
 	 * fail-closed, answering the digest it verified (`None` when there was
 	 * nothing to verify against).
 	 *
-	 * An integrity-less pin proceeds with a logged warning — in-the-wild
-	 * `devEngines` pins routinely carry none, and the opt-in strictness lives in
-	 * `requireIntegrity`, checked before anything is downloaded.
+	 * An integrity-less pin proceeds unverified, logged at debug: it is the
+	 * ordinary case (pnpm writes no integrity by default, and in-the-wild
+	 * `devEngines` pins routinely carry none), the answer's `verified: false`
+	 * tells the caller, and the opt-in strictness lives in `requireIntegrity`,
+	 * checked before anything is downloaded.
 	 */
 	const verifyIntegrity = (
 		pin: PackageManagerPin,
@@ -1020,7 +1038,7 @@ const make = Effect.gen(function* () {
 		Effect.gen(function* () {
 			const integrity = pin.integrity;
 			if (integrity === undefined) {
-				yield* Effect.logWarning(
+				yield* Effect.logDebug(
 					`The pin ${pin.toString()} carries no integrity hash and none was supplied; the downloaded artifact was not verified.`,
 				);
 				return undefined;
@@ -1400,8 +1418,10 @@ const make = Effect.gen(function* () {
 		// through to the dist path rather than failing. `allowAmbient: false`
 		// suppresses the probe entirely — the run is replacing node, so the
 		// runner's npm is about to be shadowed and its answer is not the npm
-		// that will execute (see PackageManagerInstallOptions.allowAmbient).
-		if (effective.name === "npm" && options?.allowAmbient !== false) {
+		// that will execute (see PackageManagerInstallOptions.allowAmbient). A
+		// pin carrying an integrity suppresses it too: the runner's npm is not an
+		// artifact this installer hashed, so it cannot answer a verified pin.
+		if (effective.name === "npm" && effective.integrity === undefined && options?.allowAmbient !== false) {
 			const probed = yield* ambientNpmVersion(host);
 			if (Option.isSome(probed) && probed.value === version) {
 				return AmbientPackageManager.make({
@@ -1465,14 +1485,15 @@ const seededView = (directory: string, files: Readonly<Record<string, string>>):
  *
  * @remarks
  * Takes a corepack pin (`@effected/npm`'s `PackageManagerPin`) and answers
- * with an installed manager: tool-cache `find` first, then — for npm — an
- * ambient `npm --version` probe (every Node toolchain ships npm), and only
- * then the manager's own dist: npm and pnpm from their registry tarballs,
- * bun from its
- * per-platform GitHub-release zip. An install with an expected integrity —
- * the pin's `+<integrity>` tail or the `integrity` option — is verified
- * fail-closed against what corepack itself hashes; one without proceeds with
- * a logged warning unless `requireIntegrity` says otherwise. An install that
+ * with an installed manager: tool-cache `find` first, then — for an npm pin
+ * with no integrity — an ambient `npm --version` probe (every Node toolchain
+ * ships npm), and only then the manager's own dist: npm and pnpm from their
+ * registry tarballs, bun from its per-platform GitHub-release zip. An install
+ * with an expected integrity — the pin's `+<integrity>` tail or the
+ * `integrity` option — is verified fail-closed against what corepack itself
+ * hashes, and is never answered by the runner's own npm; one without proceeds
+ * unverified, logged at debug and answered with `verified: false`, unless
+ * `requireIntegrity` says otherwise. An install that
  * verified a digest records it in the cached entry, and a later hit for a
  * call carrying an integrity is answered only when that record matches.
  *

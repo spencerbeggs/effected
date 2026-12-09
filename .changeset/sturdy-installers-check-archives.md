@@ -31,9 +31,17 @@ const describe = (error: OidcTokenError): string => {
 
 Closes #1642.
 
-### `ToolInstallerError` has two more reasons
+### `ToolInstallerError` has three more reasons
 
-`ToolInstallerError.reason` gains `"integrityMismatch"` (a `sha256` the download did not hash to, or a `sha256` that is not 64 hex digits) and `"layoutUnexpected"` (an archive that does not hold the binary where `subdirectory` says, or a binary that links out of the entry). The error gains optional `expected` and `actual` digests for the first. An exhaustive `switch` on `reason` must add both cases.
+`ToolInstallerError.reason` gains `"integrityMismatch"` (a `sha256` the download did not hash to, with `expected` and `actual`), `"integrityUnverifiable"` (a `sha256` that is not 64 hex digits, or a download that could not be read back to hash) and `"layoutUnexpected"` (an archive that does not hold the binary where `subdirectory` says, or a binary that links out of the entry). An exhaustive `switch` on `reason` must add all three cases.
+
+### A checkout fails at once when its credentials are refused
+
+`checkout` no longer retries a refused credential. The remote listing, the fetch and the LFS fetch each fail `CheckoutAuthError` on the first attempt, under the default schedule and under a `retry` of your own. A refused credential in the LFS fetch used to fail `GitCommandError`, and so did a fetch refusal git reported without one of its usual phrases; both are `CheckoutAuthError` now.
+
+### An npm pin with an integrity is never answered by the runner's own npm
+
+`PackageManagerInstaller.install` used to answer an npm pin from the npm already on the runner whenever the version matched. A pin that carries an integrity, in its tail or through the `integrity` option, is now downloaded, verified and cached, and answers `source: "tool-cache"` with `verified: true`. A pin with no integrity keeps the runner's npm.
 
 ### `PackageManagerInstallerError` tells "could not verify" from "did not match"
 
@@ -125,6 +133,7 @@ A child line longer than 1 MiB (1,048,576 UTF-16 code units) used to end the run
 
 ### `PackageManagerInstaller` reads less and shares less
 
+* A pin with no integrity no longer logs a warning. pnpm writes no integrity by default, so the warning sat on every ordinary run. The line is logged at debug, and `verified: false` on the result says nothing was checked
 * `PackageManagerInstaller.layer` reads `RUNNER_OS` and `RUNNER_ARCH` and probes the C library on the first `install`, not when the layer is built
 * The `npm --version` probe of the runner's own npm no longer receives the action's inputs, state, runtime tokens or the runner's command files
 

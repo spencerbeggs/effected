@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T22:00:01Z
+  at: 2026-12-09T22:27:39Z
 x-okfit-integrity:
   generated:
-    body: 11b07bee48d8e8f1
+    body: 0d0cbabb32842670
 ---
 
 # github-actions
@@ -93,8 +93,10 @@ the whole context), and provides them to each call, so everything else is
 still read per call: the current span and log level,
 `ActionEnvironment.withEnv` overrides, `Git.withRunOptions` and the retry
 policy, which a call's own `options.retry` schedule overrides for the
-remote listing, the fetch and the LFS fetch (a refused call and a missing
-ref are never retried, whatever the schedule).
+remote listing, the fetch and the LFS fetch (a refused call, a missing ref
+and refused credentials are never retried, whatever the schedule: each of
+the three steps maps refused credentials to `CheckoutAuthError` inside the
+retry, so a credential the remote refused fails on the first attempt).
 `ActionRuntime.layer` does not provide `Checkout`, because it needs `Git`: an
 action passes `Checkout.layer.pipe(Layer.provide(Git.layer))` as `Action.run`'s
 extra layer, or `Layer.provideMerge` when the program also uses `Git`. Its
@@ -291,15 +293,16 @@ one case alone. `OidcTokenError` is the
 tells a retryable failure (`unreachable`, or a 429 or 5xx refusal) from a
 permanent one; `isTransientStatus(status)` is that status rule on its own
 (429 or any 5xx, so 501 and never 408, unlike core's transient set).
-`ToolInstallerError`'s `reason` gained `integrityMismatch`
-and `layoutUnexpected`, with `expected` and `actual` on a digest mismatch,
-and its reasons stay a subset of `PackageManagerInstallerError`'s, which
-maps them reason for reason
+`ToolInstallerError`'s `reason` includes `integrityMismatch` (a download
+that hashed to something else, with `expected` and `actual`),
+`integrityUnverifiable` (a `sha256` that is not 64 hex digits, or a download
+that cannot be read back to hash) and `layoutUnexpected`, and its reasons
+stay a subset of `PackageManagerInstallerError`'s, which maps them reason
+for reason
 ([storage](../interfaces/actions-storage.md#tool-and-package-manager-installation)).
-`PackageManagerInstallerError` adds `integrityUnverifiable` (a digest the
-install needed but could not check, where `integrityMismatch` is only a
-supplied digest that disagreed), and its three integrity reasons carry an
-optional `artifact`, `"package"` or `"native"`.
+`PackageManagerInstallerError` adds `integrityMissing` and
+`unsupportedPlatform`, and its three integrity reasons carry an optional
+`artifact`, `"package"` or `"native"`.
 The installer's temporary files live under `RUNNER_TEMP` (else the OS temp
 directory), a download is removed on every ending but a successful bare
 `download`, and a cached binary must resolve inside its entry.

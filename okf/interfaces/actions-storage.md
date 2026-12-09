@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T22:00:01Z
+  at: 2026-12-09T22:27:39Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 71cc262b4ad75bb5
+    body: 3e50919b9f0c6120
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -262,16 +262,21 @@ the entry directory as well as the binary.
 All three of `download`, `provisionFile` and `provisionArchive` take an
 optional `sha256` (64 hex digits, either case), checked by streaming the
 file on disk back through the hash before anything is extracted or cached.
-A mismatch removes the download and fails `integrityMismatch` carrying
-`expected` and `actual`; a malformed digest fails it before any request; a
-mismatch is not retried; a cache hit is answered without re-hashing.
-`ToolInstallerError`'s `reason` is therefore `downloadFailed`,
-`extractFailed`, `cacheFailed`, `integrityMismatch` or `layoutUnexpected`,
-and it must stay a subset of `PackageManagerInstallerError`'s:
-`PackageManagerInstaller` maps every `ToolInstallerError` onto its own
-error reason for reason, so a reason added here and missing there stops
-that mapping compiling. The mapping keeps a measured mismatch's digests,
-respelled `sha256.<hex>` in that surface's `<algo>.<hex>` form.
+A file that hashed to something else is removed and fails
+`integrityMismatch`, always carrying both `expected` and `actual`; a
+mismatch is not retried. A digest that is not 64 hex digits fails
+`integrityUnverifiable` before any request, `expected` holding it as given,
+and a downloaded file that cannot be read back to hash is removed and fails
+`integrityUnverifiable` with no `actual`. A cache hit is answered without
+re-hashing. `ToolInstallerError`'s `reason` is therefore `downloadFailed`,
+`extractFailed`, `cacheFailed`, `integrityMismatch`,
+`integrityUnverifiable` or `layoutUnexpected`, and it must stay a subset of
+`PackageManagerInstallerError`'s: `PackageManagerInstaller` maps every
+`ToolInstallerError` onto its own error reason for reason, so a reason added
+here and missing there stops that mapping compiling. The mapping keeps a
+mismatch's digests, respelled `sha256.<hex>` in that surface's
+`<algo>.<hex>` form, and carries no digest on an `integrityUnverifiable`,
+as that surface's never does.
 A tool whose install needs more than either workflow (shims, an overlay, a
 layout fixup beyond stripping one wrapper) still composes `find` →
 `download` → `extractTar` → `cacheDir` itself.
@@ -340,8 +345,8 @@ The manager's own artifact takes its expected integrity from the pin's
 registry SRI with `CorepackIntegrityHash.fromSri`). The option counts
 exactly as a pin integrity does: it verifies the same artifact (the
 registry tarball for npm, pnpm and yarn 1.x, `yarn.js` for yarn 2+, the
-platform zip for bun), silences the unverified-download warning, satisfies
-`requireIntegrity`, and makes a tool-cache hit match it against the entry's
+platform zip for bun), satisfies `requireIntegrity`, keeps an npm pin off
+the ambient answer, and makes a tool-cache hit match it against the entry's
 record. A malformed option is `integrityUnverifiable`. When both are
 present and differ, the install fails with `integrityMismatch` before any
 cache lookup or download — `expected` is the option, `subject` names the
@@ -382,6 +387,19 @@ checked for this answer — a fresh download hashed against it, or a hit
 whose record matched. pnpm's native binary never moves it (the registry's
 record is not the caller's, and `nativeIntegrity` alone leaves it
 `false`), and an ambient answer is always `false`.
+
+A pin with no integrity, from neither the tail nor the option, is the
+ordinary case: pnpm writes none by default, and in-the-wild `devEngines`
+pins routinely carry none. Its download is installed unverified and logged
+at debug, never as a warning, and `verified: false` is how the caller
+learns it; `requireIntegrity` turns it into `integrityMissing` before the
+cache is consulted.
+
+The runner's own npm answers only a pin with no integrity. An npm pin
+carrying one is never answered ambient, whatever `allowAmbient` says: the
+`npm --version` probe is not spawned, and the pin is installed and verified
+like any other, since the runner's npm is not an artifact the installer
+hashed.
 
 The layer reads its host lazily: `RUNNER_OS`, `RUNNER_ARCH` and musl
 detection (`process.report.getReport()`) are read on the first `install`,

@@ -1231,7 +1231,7 @@ describe("ToolInstaller", () => {
 			);
 		});
 
-		it.live("download: a malformed digest is refused before any request", () => {
+		it.live("download: a malformed digest is integrityUnverifiable, refused before any request", () => {
 			const counting = countingFetch(() => new Response(body, { status: 200 }));
 			return withRoot(
 				() =>
@@ -1239,12 +1239,52 @@ describe("ToolInstaller", () => {
 						const error = yield* Effect.flip(
 							(yield* ToolInstaller).download("https://example.test/f", { sha256: "sha256-abc" }),
 						);
-						assert.strictEqual(error.reason, "integrityMismatch");
+						assert.strictEqual(error.reason, "integrityUnverifiable");
 						assert.strictEqual(error.expected, "sha256-abc");
 						assert.isUndefined(error.actual);
+						assert.include(error.message, "Could not verify");
 						assert.strictEqual(counting.count(), 0);
 					}),
 				{ fetch: counting.fetch },
+			);
+		});
+
+		it.live("download: a file that cannot be read back to hash is integrityUnverifiable, and is removed", () => {
+			const root = scratch();
+			const temps: Array<string> = [];
+			// The download lands; streaming it back through the hash fails.
+			const unreadable = (fs: FileSystem.FileSystem): FileSystem.FileSystem => ({
+				...fs,
+				makeTempDirectory: (options) =>
+					Effect.tap(fs.makeTempDirectory(options), (directory) => Effect.sync(() => temps.push(directory))),
+				stream: (path, options) =>
+					path.endsWith("download")
+						? Stream.fail(
+								PlatformError.systemError({
+									_tag: "PermissionDenied",
+									module: "FileSystem",
+									method: "stream",
+									pathOrDescriptor: path,
+								}),
+							)
+						: fs.stream(path, options),
+			});
+			return Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					Effect.flatMap(ToolInstaller, (installer) =>
+						installer.download("https://example.test/f", { sha256: digest }),
+					),
+				);
+				assert.instanceOf(error, ToolInstallerError);
+				assert.strictEqual(error.reason, "integrityUnverifiable");
+				assert.strictEqual(error.expected, digest);
+				assert.isUndefined(error.actual);
+				assert.isFalse(error.retryable);
+				assert.lengthOf(temps, 1);
+				assert.isFalse(existsSync(temps[0] ?? ""), "an unhashed download must not be left behind");
+			}).pipe(
+				Effect.provide(liveWithFileSystem(root, unreadable, async () => new Response(body, { status: 200 }))),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
 			);
 		});
 
@@ -1256,6 +1296,7 @@ describe("ToolInstaller", () => {
 						const options = { tool: "biome", version: "2.3.4", url: "https://example.test/biome", binary: "biome" };
 						const error = yield* Effect.flip(installer.provisionFile({ ...options, sha256: wrong }));
 						assert.strictEqual(error.reason, "integrityMismatch");
+						assert.include(error.message, "SHA-256 mismatch");
 						assert.isTrue(Option.isNone(yield* installer.find("biome", "2.3.4")), "nothing cached on a mismatch");
 						const provisioned = yield* installer.provisionFile({ ...options, sha256: digest });
 						assert.strictEqual(readFileSync(join(provisioned.binDir, "biome"), "utf8"), body);
@@ -1503,6 +1544,56 @@ describe("ToolInstaller", () => {
 	});
 
 	describe("PackageManagerInstaller's mapping of a ToolInstallerError", () => {
+		/** An npm install whose every download fails with `failure`; the ambient probe is refused. */
+		const mapped = (failure: (url: string) => ToolInstallerError) =>
+			Effect.gen(function* () {
+				const parsed = PackageManagerPin.parseResult("npm@10.9.0");
+				assert.strictEqual(parsed._tag, "Success");
+				if (parsed._tag !== "Success") return yield* Effect.die("pin did not parse");
+				return yield* Effect.flip(
+					Effect.flatMap(PackageManagerInstaller, (installer) =>
+						installer.install(parsed.success, { allowAmbient: false }),
+					),
+				);
+			}).pipe(
+				Effect.provide(
+					PackageManagerInstaller.layer.pipe(
+						Layer.provideMerge(Logger.layer([])),
+						Layer.provide(
+							Layer.mergeAll(
+								ActionEnvironment.layerTest({}),
+								NodeServices.layer,
+								ToolInstaller.layerTest({
+									find: () => Effect.succeed(Option.none()),
+									download: (url) => Effect.fail(failure(url)),
+								}),
+							),
+						),
+					),
+				),
+			);
+
+		it.effect("every ToolInstallerError reason maps to the same PackageManagerInstallerError reason", () =>
+			Effect.gen(function* () {
+				for (const reason of ToolInstallerError.fields.reason.literals) {
+					const error = yield* mapped((url) => new ToolInstallerError({ reason, subject: url }));
+					assert.strictEqual(error.reason, reason);
+				}
+			}),
+		);
+
+		it.effect("an integrityUnverifiable keeps its reason and carries no digest", () =>
+			Effect.gen(function* () {
+				const error = yield* mapped(
+					(url) => new ToolInstallerError({ reason: "integrityUnverifiable", subject: url, expected: "not-hex" }),
+				);
+				assert.strictEqual(error.reason, "integrityUnverifiable");
+				assert.isUndefined(error.expected);
+				assert.isUndefined(error.actual);
+				assert.include(error.message, "Could not verify");
+			}),
+		);
+
 		it.effect("a measured integrityMismatch keeps both digests, so the message names the mismatch", () =>
 			Effect.gen(function* () {
 				const parsed = PackageManagerPin.parseResult("npm@10.9.0");

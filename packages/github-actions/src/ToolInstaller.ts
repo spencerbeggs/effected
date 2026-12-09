@@ -29,20 +29,34 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 	 * `downloadFailed` — the archive could not be fetched. `extractFailed` — the
 	 * extraction tool refused the archive or is not installed. `cacheFailed` —
 	 * the tool could not be written into the runner's tool cache.
-	 * `integrityMismatch` — a `sha256` was given and the download does not hash
-	 * to it, the given value is not a SHA-256 hex digest, or the downloaded
-	 * file could not be read back to hash it; nothing was cached.
+	 * `integrityMismatch` — a `sha256` was given and the download hashed to
+	 * something else, carrying both `expected` and `actual`; nothing was
+	 * cached. `integrityUnverifiable` — the download could not be checked: the
+	 * given `sha256` is not 64 hex digits (refused before any request,
+	 * `expected` holding the value as given), or the downloaded file could not
+	 * be read back to hash it (`expected` set, no `actual`); nothing was
+	 * cached.
 	 * `layoutUnexpected` — `provisionArchive`'s archive does not hold the
 	 * binary where `subdirectory` says (including a binary that links out of
 	 * the entry), its wrapper directory is a symlink, or `subdirectory` is not
 	 * a relative path inside the archive; nothing was cached.
 	 */
-	reason: Schema.Literals(["downloadFailed", "extractFailed", "cacheFailed", "integrityMismatch", "layoutUnexpected"]),
+	reason: Schema.Literals([
+		"downloadFailed",
+		"extractFailed",
+		"cacheFailed",
+		"integrityMismatch",
+		"integrityUnverifiable",
+		"layoutUnexpected",
+	]),
 	/** The HTTP status, when there was one. Drives the retry decision. */
 	status: Schema.optionalKey(Schema.Number),
-	/** The SHA-256 the caller asked for, on an `integrityMismatch`: lowercased, or as given when it is malformed. */
+	/**
+	 * The SHA-256 the caller asked for, on `integrityMismatch` and `integrityUnverifiable`: lowercased, or as given
+	 * when it is not 64 hex digits.
+	 */
 	expected: Schema.optionalKey(Schema.String),
-	/** The SHA-256 the download actually hashed to, on an `integrityMismatch` that got as far as hashing. */
+	/** The SHA-256 the download actually hashed to, on an `integrityMismatch`. */
 	actual: Schema.optionalKey(Schema.String),
 	/** What was being worked on — a url (with userinfo and credential query values redacted), an archive path, or a tool name. */
 	subject: Schema.String,
@@ -58,9 +72,9 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 			case "extractFailed":
 				return `Could not extract ${this.subject}${this.stderr === undefined ? "" : `: ${this.stderr}`}`;
 			case "integrityMismatch":
-				return this.actual === undefined
-					? `Could not verify the SHA-256 of ${this.subject}${this.expected === undefined ? "" : ` against ${this.expected}`}`
-					: `SHA-256 mismatch for ${this.subject}: expected ${this.expected}, got ${this.actual}`;
+				return `SHA-256 mismatch for ${this.subject}: expected ${this.expected}, got ${this.actual}`;
+			case "integrityUnverifiable":
+				return `Could not verify the SHA-256 of ${this.subject}${this.expected === undefined ? "" : ` against ${this.expected}`}`;
 			case "layoutUnexpected":
 				return `${this.subject} does not hold the tool's binary where the subdirectory option says`;
 			default:
@@ -144,7 +158,8 @@ export interface ToolDownloadOptions {
 	 * hash rather than buffering it, so a runtime archive of hundreds of
 	 * megabytes costs no memory. A mismatch removes the downloaded file and
 	 * fails `integrityMismatch` carrying `expected` and `actual`; a value that is
-	 * not 64 hex digits fails `integrityMismatch` before any request is made. A
+	 * not 64 hex digits fails `integrityUnverifiable` before any request is
+	 * made, as does a downloaded file that cannot be read back to hash it. A
 	 * mismatch is not retried: the server answered, and the bytes are wrong.
 	 * Hex is the spelling runtime and tool vendors publish (`SHASUMS256.txt`,
 	 * a release's `.sha256` asset).
@@ -677,7 +692,7 @@ const make = Effect.gen(function* () {
 		if (given !== undefined && expected === undefined) {
 			// Refused before any request: a malformed digest can never match, and
 			// downloading hundreds of megabytes to say so is waste.
-			return yield* Effect.fail(new ToolInstallerError({ reason: "integrityMismatch", subject, expected: given }));
+			return yield* Effect.fail(new ToolInstallerError({ reason: "integrityUnverifiable", subject, expected: given }));
 		}
 		const attempt = Effect.gen(function* () {
 			const response = yield* http
@@ -740,7 +755,9 @@ const make = Effect.gen(function* () {
 		const verify = (file: string) =>
 			Effect.gen(function* () {
 				const actual = yield* digestFileHex(fs, file, "sha256").pipe(
-					Effect.mapError((cause) => new ToolInstallerError({ reason: "integrityMismatch", subject, expected, cause })),
+					Effect.mapError(
+						(cause) => new ToolInstallerError({ reason: "integrityUnverifiable", subject, expected, cause }),
+					),
 				);
 				if (actual !== expected) {
 					return yield* Effect.fail(new ToolInstallerError({ reason: "integrityMismatch", subject, expected, actual }));

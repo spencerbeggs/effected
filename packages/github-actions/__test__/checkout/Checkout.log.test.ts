@@ -9,7 +9,8 @@ import { join } from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { Git } from "@effected/git";
+import type { GitShape } from "@effected/git";
+import { Git, GitCommandError } from "@effected/git";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Redacted, Schedule } from "effect";
 import { Base64 } from "effect/encoding";
@@ -76,9 +77,10 @@ const env = () => {
 const services = (
 	vars: Readonly<Record<string, string>>,
 	outputs: Layer.Layer<ActionOutputs, never, FileSystem.FileSystem> = ActionOutputs.recording().layer,
+	git: typeof Git.layer = Git.layer,
 ) =>
 	Layer.mergeAll(
-		Git.layer,
+		git,
 		ActionEnvironment.layerTest(vars, {}),
 		outputs,
 		ActionState.layerTest({ save: () => Effect.void }),
@@ -303,6 +305,120 @@ describe("the checkout's retry option", () => {
 			assert.strictEqual(listings(recording.entries()), 1);
 		}),
 	);
+});
+
+/** Which network step a test makes fail, and the git member behind it. */
+type NetworkStep = "listing" | "fetch" | "lfs";
+
+/**
+ * The real `Git`, with one network step's member failing every attempt as `failure` says and counting its calls.
+ * The LFS case also stubs `lfsInstall`, so the test needs no git-lfs on the host.
+ */
+const failingGit = (step: NetworkStep, failure: (args: ReadonlyArray<string>) => GitCommandError) => {
+	let attempts = 0;
+	const fail = (args: ReadonlyArray<string>) =>
+		Effect.suspend(() => {
+			attempts += 1;
+			return Effect.fail(failure(args));
+		});
+	const layer = Layer.effect(
+		Git,
+		Effect.gen(function* () {
+			const git: GitShape = yield* Git;
+			return {
+				...git,
+				...(step === "listing" ? { lsRemote: () => fail(["ls-remote"]) } : {}),
+				...(step === "fetch" ? { fetchRefspecs: () => fail(["fetch"]) } : {}),
+				...(step === "lfs" ? { lfsInstall: () => Effect.void, lfsFetch: () => fail(["lfs", "fetch"]) } : {}),
+			};
+		}),
+	).pipe(Layer.provide(Git.layer));
+	return { layer, attempts: () => attempts };
+};
+
+/** A refused credential as git reports it: `access` read as authentication, or one of the phrases ssh prints. */
+const refused = {
+	access: (args: ReadonlyArray<string>) =>
+		new GitCommandError({
+			kind: "failed",
+			args,
+			cwd: "",
+			exitCode: 128,
+			stderr: "fatal: denied",
+			access: "authentication",
+		}),
+	phrase: (args: ReadonlyArray<string>) =>
+		new GitCommandError({
+			kind: "failed",
+			args,
+			cwd: "",
+			exitCode: 1,
+			stderr: "git@host: Permission denied (publickey).",
+		}),
+	/** The control: a transient failure, which is retried. */
+	transient: (args: ReadonlyArray<string>) =>
+		new GitCommandError({ kind: "failed", args, cwd: "", exitCode: 128, stderr: "fatal: the remote end hung up" }),
+};
+
+/** One checkout whose `step` fails as `failure` says, under the caller's `retry` or else the `CheckoutRetry` default. */
+const attemptsOf = (
+	step: NetworkStep,
+	failure: (args: ReadonlyArray<string>) => GitCommandError,
+	schedule: {
+		readonly retry?: Schedule.Schedule<unknown, unknown>;
+		readonly checkoutRetry?: Schedule.Schedule<unknown, unknown>;
+	},
+) =>
+	Effect.gen(function* () {
+		const vars = env();
+		yield* prepare(vars);
+		const git = failingGit(step, failure);
+		const failed = yield* Effect.scoped(
+			checkoutCall(
+				options({
+					...(step === "listing" ? { ref: { _tag: "Default" } } : {}),
+					...(step === "lfs" ? { lfs: true } : {}),
+					...(schedule.retry === undefined ? {} : { retry: schedule.retry }),
+				}),
+			),
+		).pipe(
+			(program) =>
+				schedule.checkoutRetry === undefined
+					? program
+					: Effect.provideService(program, CheckoutRetry, schedule.checkoutRetry),
+			Effect.provide(withCheckout(Layer.merge(services(vars, undefined, git.layer), ActionLogger.recording().layer))),
+			Effect.flip,
+		);
+		return { failed, attempts: git.attempts() };
+	});
+
+describe("refused credentials are never retried", () => {
+	// Both schedules WOULD retry: two more attempts, with no delay, so a retry shows in the count, not the clock.
+	const schedules = {
+		"the CheckoutRetry default": { checkoutRetry: Schedule.recurs(2) },
+		"a caller's retry": { retry: Schedule.recurs(2), checkoutRetry: Schedule.recurs(0) },
+	} as const;
+	for (const step of ["listing", "fetch", "lfs"] as const) {
+		for (const [name, schedule] of Object.entries(schedules)) {
+			it.live(`the ${step} fails CheckoutAuthError on the first attempt under ${name}`, () =>
+				Effect.gen(function* () {
+					for (const failure of [refused.access, refused.phrase]) {
+						const { failed, attempts } = yield* attemptsOf(step, failure, schedule);
+						assert.strictEqual(failed._tag, "CheckoutAuthError");
+						assert.strictEqual(attempts, 1, "a refused credential is asked once");
+					}
+				}),
+			);
+		}
+		it.live(`the control: a transient ${step} failure is retried under the same schedule`, () =>
+			Effect.gen(function* () {
+				const { failed, attempts } = yield* attemptsOf(step, refused.transient, { retry: Schedule.recurs(2) });
+				// The listing of a default-branch checkout reports it as CheckoutDefaultBranchError.
+				assert.strictEqual(failed._tag, step === "listing" ? "CheckoutDefaultBranchError" : "GitCommandError");
+				assert.strictEqual(attempts, 3);
+			}),
+		);
+	}
 });
 
 describe("what the checkout reads from the runner", () => {

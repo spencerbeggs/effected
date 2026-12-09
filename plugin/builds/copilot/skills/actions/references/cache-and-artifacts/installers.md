@@ -105,8 +105,10 @@ spelling `SHASUMS256.txt` and a release's `.sha256` asset use, and is
 checked by streaming the downloaded file back through the hash before
 anything is extracted or cached. A mismatch removes the download and
 fails `integrityMismatch` with `expected` and `actual`, and is not retried:
-the server answered, and the bytes are wrong. A malformed value fails
-before any request. A cache hit is answered without re-hashing.
+the server answered, and the bytes are wrong. A value that is not 64 hex
+digits fails `integrityUnverifiable` before any request, and so does a
+download that cannot be read back to hash. A cache hit is answered without
+re-hashing.
 
 **Symlinks may not escape the entry.** In-tree links are kept (Node's
 `bin/npm` links into its own `lib/`), but the binary must resolve inside the
@@ -143,13 +145,21 @@ staged entry for the npm-registry managers, bun's own directory for bun).
 branch on `source` first. `options.allowAmbient` (default `true`)
 suppresses the ambient probe entirely when the run is about to replace the
 runner's Node with a pinned one, so a stale ambient npm never shadows it.
+An integrity suppresses it too, whatever `allowAmbient` says: an npm pin
+carrying one (the pin's tail or `options.integrity`) is never answered by
+the runner's own npm, the probe is not spawned, and the pin is installed and
+verified instead. Only a pin with no integrity can come back ambient.
 
 **The manager's own artifact takes its expected integrity from the pin's
 `+<integrity>` tail or from `options.integrity`** — a corepack-form hash
 (`<algo>.<hex>`, the same brand as the pin's), for a caller whose digest
 comes from a lockfile or the registry's `dist.integrity` and whose pin is
-bare. The option counts exactly as a pin integrity: it satisfies
-`requireIntegrity` and silences the unverified-download warning. If the pin
+bare. The option counts exactly as a pin integrity: it is verified, it
+satisfies `requireIntegrity`, and it keeps an npm pin off the ambient
+answer. A pin with neither is the ordinary case (pnpm writes no integrity by
+default): it installs unverified, logged at debug and never warned, and the
+answer's `verified: false` is how you learn it. Set `requireIntegrity` to
+make it a typed `integrityMissing` instead. If the pin
 carries one too and the two differ, the install fails `integrityMismatch`
 (`expected` only, no `actual`) before any cache lookup or download — neither
 side is picked silently. An option that is not a corepack hash fails
@@ -166,7 +176,8 @@ stage-and-swap. A call carrying none is answered from any entry with a valid
 layout. Report `CachedPackageManager.verified`, never your own echo of the
 pin: it is `true` only when the integrity the caller supplied was checked for
 this answer, `false` with no integrity, and always `false` on the ambient
-answer, whose npm is never hashed. pnpm's native binary checked against the
+answer, whose npm is never hashed and which an integrity-carrying pin never
+gets. pnpm's native binary checked against the
 registry alone does not make it `true`.
 
 **Match an integrity failure on `reason`, then `artifact`.**

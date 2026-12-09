@@ -77,7 +77,7 @@
 | `CheckState` | Variable + TypeAlias | The kit's check-state vocabulary. | running/pass/fail/warn/skipped/timeout vocabulary for a release pipeline's checks |
 | `Checkout` | Class | Checks a repository out the way the stock checkout action does, on `@effected/git`. | check out a repository in an action, actions/checkout rebuilt, job or action or no credential lifetime, cleanup in post entry, read checkout inputs, write ref and commit outputs, recording test double for a checkout, classify why a checkout failed, one safe log line for a checkout failure, override the fetch retry schedule, default branch and object format from one git listing |
 | `CheckoutAuth` | Variable + TypeAlias | How a checkout authenticates: a token, or an SSH key. | authenticate a checkout, token or ssh deploy key, redacted credentials |
-| `CheckoutAuthError` | Class | Raised when the credentials were refused. | checkout credentials refused by the remote |
+| `CheckoutAuthError` | Class | Raised when the credentials were refused, by the remote listing, the fetch or the LFS fetch. | checkout credentials refused by the remote |
 | `CheckoutCommitMismatchError` | Class | Raised when a ref resolved to a different commit than the one pinned. | fetched ref resolved to a different commit than pinned |
 | `CheckoutDefaultBranchError` | Class | Raised when the repository's default branch could not be determined. | default branch of the repository could not be determined |
 | `CheckoutError` | TypeAlias | Anything that can go wrong checking out a repository. | |

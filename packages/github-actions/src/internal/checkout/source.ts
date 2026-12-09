@@ -41,7 +41,9 @@ import { scrubFailure } from "./show.js";
 
 /**
  * The retry policy of a checkout's network steps: 3 attempts, a random 10–20
- * second delay between them, as checkout's `retry-helper` does.
+ * second delay between them, as checkout's `retry-helper` does. A pre-spawn
+ * refusal, a missing ref and refused credentials are never retried under it,
+ * nor under a caller's `retry`.
  *
  * @internal
  */
@@ -141,8 +143,9 @@ const maskSecrets = (settings: Settings): Effect.Effect<ReadonlyArray<string>, n
 	});
 
 /**
- * Retries an effect under `schedule`, else {@link CheckoutRetry}. A pre-spawn refusal and a missing ref are never
- * retried: neither changes on a second attempt.
+ * Retries an effect under `schedule`, else {@link CheckoutRetry}. A pre-spawn refusal, a missing ref and refused
+ * credentials are never retried: none changes on a second attempt. Each network step maps refused credentials to
+ * {@link CheckoutAuthError} inside the retry, so the exclusion sees them.
  */
 const retried = <A, E, R>(
 	effect: Effect.Effect<A, E, R>,
@@ -153,6 +156,7 @@ const retried = <A, E, R>(
 			schedule: Option.isSome(schedule) ? schedule.value : yield* CheckoutRetry,
 			while: (error: E) =>
 				!(error instanceof CheckoutRefNotFoundError) &&
+				!(error instanceof CheckoutAuthError) &&
 				!(typeof error === "object" && error !== null && (error as { kind?: unknown }).kind === "refused"),
 		});
 	});
@@ -181,8 +185,8 @@ const readListing = (entries: ReadonlyArray<LsRemoteEntry>): RemoteListing => ({
 });
 
 /**
- * Whether a listing failure is the remote refusing the credentials, read as the fetch's is: git's own access
- * reading, else one of the phrases git and ssh print.
+ * Whether a network step's failure is the remote refusing the credentials: one of the phrases git and ssh print,
+ * else git's own `access` reading. The listing, the fetch and the LFS fetch all read it.
  */
 const authFailure = (error: unknown): Option.Option<string> => {
 	if (!(error instanceof GitCommandError)) return Option.none();
@@ -190,6 +194,15 @@ const authFailure = (error: unknown): Option.Option<string> => {
 	if (phrase !== undefined) return Option.some(phrase);
 	return error.access === "authentication" ? Option.some("the remote demanded credentials") : Option.none();
 };
+
+/** `error` as {@link CheckoutAuthError} when it is the remote refusing the credentials, else unchanged. */
+const asAuthFailure =
+	(settings: Settings) =>
+	<E>(error: E): E | CheckoutAuthError =>
+		Option.match(authFailure(error), {
+			onNone: () => error,
+			onSome: (detail) => new CheckoutAuthError({ repository: `${settings.owner}/${settings.name}`, detail }),
+		});
 
 /** Whether the checkout names neither a ref nor a commit, so it lands on the remote's default branch. */
 const needsHead = (settings: Settings): boolean => !settings.ref && !settings.commit;
@@ -225,14 +238,7 @@ const listRemote = (
 	const repository = `${settings.owner}/${settings.name}`;
 	const patterns = needsHead(settings) || settings.ref === "" ? ["HEAD"] : ["HEAD", settings.ref];
 	return retried(
-		git.lsRemote(settings.path, remote, { symref: true, patterns }).pipe(
-			Effect.mapError((error) =>
-				Option.match(authFailure(error), {
-					onNone: () => error,
-					onSome: (detail) => new CheckoutAuthError({ repository, detail }),
-				}),
-			),
-		),
+		git.lsRemote(settings.path, remote, { symref: true, patterns }).pipe(Effect.mapError(asAuthFailure(settings))),
 		settings.retry,
 	).pipe(
 		(listing) => Git.withRunOptions(listing, runOptions),
@@ -287,7 +293,7 @@ const lookups = (git: GitShape, cwd: string): CheckoutInfoLookup & TestRefLookup
 });
 
 /**
- * A fetch failure in checkout's terms: a missing ref, or refused credentials.
+ * A fetch failure in checkout's terms: a missing ref, or refused credentials (read as {@link authFailure} does).
  *
  * @remarks
  * `ref` is the ref being fetched, after default-branch resolution, so a missing
@@ -301,18 +307,15 @@ const classifyFetch =
 		if (error instanceof UnknownRefError) {
 			return new CheckoutRefNotFoundError({ ref });
 		}
-		const tagged = error as { readonly _tag?: unknown; readonly stderr?: unknown; readonly exitCode?: unknown };
-		if (tagged._tag === "GitCommandError" && typeof tagged.stderr === "string") {
-			const stderr = tagged.stderr;
-			if (tagged.exitCode === 1 && stderr.trim() === "" && refspecs.every((spec) => spec.includes("*"))) {
-				return new CheckoutRefNotFoundError({ ref });
-			}
-			const match = AUTH_FAILURES.find((phrase) => stderr.includes(phrase));
-			if (match !== undefined) {
-				return new CheckoutAuthError({ repository: `${settings.owner}/${settings.name}`, detail: match });
-			}
+		if (
+			error instanceof GitCommandError &&
+			error.exitCode === 1 &&
+			error.stderr.trim() === "" &&
+			refspecs.every((spec) => spec.includes("*"))
+		) {
+			return new CheckoutRefNotFoundError({ ref });
 		}
-		return error;
+		return asAuthFailure(settings)(error);
 	};
 
 /** The fetch step's red line. */
@@ -661,9 +664,11 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 					"lfs",
 					withRun(
 						retried(
-							git.lfsFetch(settings.path, {
-								ref: Option.getOrElse(fetched.info.startPoint, () => fetched.info.ref),
-							}),
+							git
+								.lfsFetch(settings.path, {
+									ref: Option.getOrElse(fetched.info.startPoint, () => fetched.info.ref),
+								})
+								.pipe(Effect.mapError(asAuthFailure(settings))),
 							settings.retry,
 						),
 					),

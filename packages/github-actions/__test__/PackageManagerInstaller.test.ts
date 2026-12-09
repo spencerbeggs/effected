@@ -17,7 +17,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import type { IntegrityHashBrand } from "@effected/npm";
 import { CorepackIntegrityHash, IntegrityHash, PackageManagerPin } from "@effected/npm";
-import { Effect, Exit, Layer, Logger, Option, PlatformError, Schema, Stream } from "effect";
+import { Effect, Exit, Layer, Logger, Option, PlatformError, References, Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { vi } from "vitest";
@@ -70,9 +70,9 @@ const live = (root: string, fetch: typeof globalThis.fetch = alwaysFails, env: R
 		NodeServices.layer,
 		FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch))),
 	);
-	// Loggers are cleared: the "no integrity hash" warning every unsigned pin
-	// emits is asserted once, by the test that records it, and leaks through
-	// the reporter everywhere else.
+	// Loggers are cleared: the installer's own log lines (the cache-entry
+	// reinstalls, an unverified install) are asserted by the tests that record
+	// them, and would leak through the reporter everywhere else.
 	return PackageManagerInstaller.layer.pipe(
 		Layer.provideMerge(ToolInstaller.layer),
 		Layer.provideMerge(Logger.layer([])),
@@ -263,8 +263,8 @@ const scriptedSpawner = (
 
 /**
  * A stub-backed layer for the short-circuit tests: no download path exists
- * unless stubbed. Loggers are cleared for the same reason `live` clears them —
- * an unsigned pin's "no integrity hash" warning would leak through the reporter.
+ * unless stubbed. Loggers are cleared for the same reason `live` clears them:
+ * the installer's own log lines would leak through the reporter.
  */
 const stubbed = (options: {
 	readonly installer?: Parameters<typeof ToolInstaller.layerTest>[0] | undefined;
@@ -543,6 +543,77 @@ describe("PackageManagerInstaller", () => {
 					}),
 				),
 			),
+		);
+
+		/**
+		 * An npm 9.9.9 install whose ambient probe WOULD match, recording each
+		 * probe, with the dist path stubbed to land a tool-cache entry. `download`
+		 * answers a file holding `body`, so an integrity over `body` verifies.
+		 */
+		const ambientReady = (
+			spec: string,
+			options: { readonly integrity?: IntegrityHashBrand; readonly allowAmbient?: boolean },
+		) =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const extracted = join(root, "extracted", "package");
+				mkdirSync(join(extracted, "bin"), { recursive: true });
+				writeFileSync(join(extracted, "package.json"), JSON.stringify({ bin: { npm: "bin/npm-cli.js" } }));
+				writeFileSync(join(extracted, "bin", "npm-cli.js"), "console.log('npm')");
+				const archive = join(root, "archive.tgz");
+				writeFileSync(archive, "the tarball bytes");
+				const destination = ToolInstaller.cachePath({ root, tool: "npm", version: "9.9.9", arch: SEEDED_ARCH });
+				const probes: Array<string> = [];
+				const installed = yield* install(spec, options).pipe(
+					Effect.provide(
+						stubbed({
+							env: { RUNNER_TOOL_CACHE: root },
+							spawner: scriptedSpawner(() =>
+								Effect.suspend(() => {
+									probes.push("npm --version");
+									return Effect.succeed("9.9.9\n"); // WOULD match — must never be consulted
+								}),
+							),
+							installer: {
+								find: () => Effect.succeed(Option.none()),
+								download: () => Effect.succeed(archive),
+								extractTar: () => Effect.succeed(join(root, "extracted")),
+								cacheDir: () => Effect.succeed(destination),
+							},
+						}),
+					),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+				return { installed, probes };
+			});
+		const bodySha512 = `sha512.${createHash("sha512").update("the tarball bytes").digest("hex")}`;
+
+		it.live("a pin tail integrity is never answered ambient: no probe is spawned, and the install is verified", () =>
+			Effect.gen(function* () {
+				const { installed, probes } = yield* ambientReady(`npm@9.9.9+${bodySha512}`, {});
+				assert.lengthOf(probes, 0, "an integrity pin must not even spawn the ambient probe");
+				assert.isTrue(cachedOf(installed).verified);
+			}),
+		);
+
+		it.live("the integrity option turns the ambient answer off too, even with allowAmbient: true", () =>
+			Effect.gen(function* () {
+				const { installed, probes } = yield* ambientReady("npm@9.9.9", {
+					integrity: corepack(bodySha512),
+					allowAmbient: true,
+				});
+				assert.lengthOf(probes, 0, "an integrity option must not even spawn the ambient probe");
+				assert.isTrue(cachedOf(installed).verified);
+			}),
+		);
+
+		it.live("the control: the same pin with no integrity is answered ambient", () =>
+			Effect.gen(function* () {
+				const { installed, probes } = yield* ambientReady("npm@9.9.9", { allowAmbient: true });
+				assert.deepStrictEqual(probes, ["npm --version"]);
+				assert.instanceOf(installed, AmbientPackageManager);
+				assert.isFalse(installed.verified);
+			}),
 		);
 
 		it.live("a same-major near miss (ambient 12.0.1 for a 12.0.2 pin) goes to the tool cache", () =>
@@ -835,7 +906,7 @@ describe("PackageManagerInstaller", () => {
 			}),
 		);
 
-		it.live("proceeds with a logged warning when the pin carries no integrity", () =>
+		it.live("proceeds unverified, logged at debug and never warned, when the pin carries no integrity", () =>
 			Effect.gen(function* () {
 				const root = scratch();
 				const archive = makeManagerTarball(root, {
@@ -851,16 +922,27 @@ describe("PackageManagerInstaller", () => {
 						entries.push({ level: options.logLevel, message: options.message });
 					}),
 				]);
-				// Provided inside `live`, so the recorder overrides the cleared loggers.
-				const installed = yield* install("npm@1.0.2").pipe(
-					Effect.provide(recorder),
-					Effect.provide(live(root, script.fetch)),
-					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				// Provided inside `live`, so the recorder overrides the cleared loggers;
+				// the minimum level is lowered so a debug line reaches it at all.
+				const installed = cachedOf(
+					yield* install("npm@1.0.2").pipe(
+						Effect.provide(recorder),
+						Effect.provide(live(root, script.fetch)),
+						Effect.provideService(References.MinimumLogLevel, "Debug"),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					),
 				);
-				assert.strictEqual(installed.source, "tool-cache");
-				const warning = entries.find((entry) => entry.level === "Warn");
-				assert.isDefined(warning, "an unverified download must be announced");
-				assert.include(String(warning?.message), "integrity");
+				// `verified: false` is how a caller learns the artifact was not checked.
+				assert.isFalse(installed.verified);
+				// pnpm writes no integrity by default: an integrity-less pin is the
+				// ordinary case, and the runner log must not warn about it.
+				assert.isUndefined(
+					entries.find((entry) => entry.level === "Warn"),
+					"an integrity-less pin is not a warning",
+				);
+				const line = entries.find((entry) => String(entry.message).includes("integrity"));
+				assert.isDefined(line, "the unverified install is still logged");
+				assert.strictEqual(line?.level, "Debug");
 			}),
 		);
 

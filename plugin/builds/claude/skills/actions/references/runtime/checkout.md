@@ -63,8 +63,10 @@ GitHub URL; with it set the default branch is the remote's own `HEAD`), and
 
 `retry` is a `Schedule` for the network steps: the remote listing, the fetch and
 the LFS fetch. The default is the stock action's, three attempts with a random 10
-to 20 second delay between them. A refused call and a missing ref are never
-retried, whatever the schedule. A test of a failing remote passes
+to 20 second delay between them. A refused call, a missing ref and refused
+credentials are never retried, whatever the schedule: a credential the remote
+refused fails `CheckoutAuthError` on the first attempt of any of the three
+steps. A test of a failing remote passes
 `retry: Schedule.recurs(0)`, so it ends at the first failure instead of waiting
 out the delays. A bundle test runs the built action as a child process, which
 nothing outside the action can reach with an option, so an action that wants
@@ -192,7 +194,7 @@ could not reach is `"git"`, not `"notFound"`. Without an `access` reading its
 `"notFound"`, and `"listingFailed"`, a listing that failed for a reason git's
 stderr does not name (a TLS error, a timeout, a spawn failure), is `"git"`,
 since nothing says the repository is missing. Refused credentials on that
-listing fail `CheckoutAuthError`. A `CheckoutServerUrlError` reads its
+listing, the fetch or the LFS fetch fail `CheckoutAuthError`. A `CheckoutServerUrlError` reads its
 `origin`: a `serverUrl` the caller passed is `"options"`, and the runner's
 own `GITHUB_SERVER_URL`, used when the caller passed none, is `"runner"`.
 
