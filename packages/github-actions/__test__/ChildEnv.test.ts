@@ -302,4 +302,38 @@ describe("ChildEnv", () => {
 			assert.deepStrictEqual(answer, { env: { GITHUB_WORKSPACE: "/w" }, extendEnv: false });
 		});
 	});
+
+	describe("actionAndStepPrivate", () => {
+		it("is actionPrivate's names then runnerFiles, with actionPrivate's prefixes", () => {
+			assert.deepStrictEqual(ChildEnv.actionAndStepPrivate, {
+				names: [...ChildEnv.actionPrivate.names, ...ChildEnv.runnerFiles],
+				prefixes: [...ChildEnv.actionPrivate.prefixes],
+			});
+		});
+
+		it("withholds the step's command files that actionPrivate alone leaves writable", () => {
+			const base = {
+				PATH: "/usr/bin",
+				GITHUB_OUTPUT: "/f/out",
+				GITHUB_ENV: "/f/env",
+				GITHUB_PATH: "/f/path",
+				GITHUB_STATE: "/f/state",
+				GITHUB_STEP_SUMMARY: "/f/sum",
+				ACTIONS_RUNTIME_TOKEN: "jwt",
+				INPUT_TOKEN: "ghs_secret",
+				STATE_isPost: "true",
+			};
+			const privateOnly = ChildEnv.withhold(base, { ...ChildEnv.actionPrivate, platform: "linux" });
+			assert.deepStrictEqual(Object.keys(privateOnly.env).sort(), [
+				"GITHUB_ENV",
+				"GITHUB_OUTPUT",
+				"GITHUB_PATH",
+				"GITHUB_STATE",
+				"GITHUB_STEP_SUMMARY",
+				"PATH",
+			]);
+			const answer = ChildEnv.withhold(base, { ...ChildEnv.actionAndStepPrivate, platform: "linux" });
+			assert.deepStrictEqual(answer, { env: { PATH: "/usr/bin" }, extendEnv: false });
+		});
+	});
 });

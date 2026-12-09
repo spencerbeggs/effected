@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-09T21:01:21Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:24.796Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: a0c2c40a5c820167
+    body: e3d5643a2eb21745
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -102,7 +102,8 @@ also a value: `new OidcTokenError({ reason, … })` builds the member its
 `reason` names, `instanceof OidcTokenError` holds for either, and
 `OidcTokenError.isTransient(error)` is the kit's one retry classification
 (`unreachable`, or `refused` with a 429 or a 5xx; every other reason is
-permanent). `OidcTokenError.schema` is the union's schema, for a consumer
+permanent). `OidcTokenError.isTransientStatus(status)` exports the status
+half of that rule, 429 or any 5xx. `OidcTokenError.schema` is the union's schema, for a consumer
 that carries the error inside a schema of its own (an RPC failure, a
 journal entry): decoding rejects a `refused` with no `status`, and a
 `status` on any other reason is dropped, as on its class. The issuer itself

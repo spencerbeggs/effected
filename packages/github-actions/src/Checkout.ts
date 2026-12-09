@@ -892,12 +892,16 @@ export class Checkout extends Context.Service<Checkout, CheckoutShape>()("@effec
 	 * member, because the union holds classes the checkout does not own.
 	 * A `GitCommandError` is its `display`, which never holds git's stderr,
 	 * an argument's value or a path; a `NotARepositoryError` or an
-	 * `UnknownRefError` is a line naming no directory; every other member is
-	 * its `message`. The line holds no secret the checkout was given: the
+	 * `UnknownRefError` is a line naming no directory, which is less than the
+	 * member's own `message` says, since that names the directory; every other
+	 * member is its `message`. The line holds no secret the checkout was given: the
 	 * token and its base64 basic credential were scrubbed from git's text
 	 * before `checkout` failed.
 	 *
-	 * Line breaks become spaces, and the line is then neutralized with
+	 * Line breaks become one space each, with the whitespace around them: CR,
+	 * LF and CRLF, and also U+2028, U+2029 and NEL (U+0085), which are no
+	 * workflow command but can draw as a break in an annotation. The line is
+	 * then neutralized with
 	 * `CommandNeutralizer.text` from `@effected/github-commands`: a leading
 	 * `::` and every `##[` get a blank marker, so text from the remote (a
 	 * `remote:` line in git's stderr) or from the caller (a ref) cannot become

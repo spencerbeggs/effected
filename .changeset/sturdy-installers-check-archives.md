@@ -70,7 +70,7 @@ const installNode = (version: string) =>
 
 ### `Checkout.show`
 
-`Checkout.show(error)` turns any checkout failure into one line you can safely log, annotate or put in a summary. It holds no token, and nothing in it can be read as a workflow command. The checkout now also removes the token and its base64 `x-access-token:` credential from the git text in every error it fails with. Closes #1639.
+`Checkout.show(error)` turns any checkout failure into one line you can safely log, annotate or put in a summary. It holds no token, nothing in it can be read as a workflow command, and every line break, U+2028, U+2029 and NEL included, is folded to a space. For `NotARepositoryError` and `UnknownRefError` the line does not name the directory; the error's own `message` does. The checkout now also removes the token and its base64 `x-access-token:` credential from the git text in every error it fails with. Closes #1639.
 
 ### `CheckoutOptions.retry`
 
@@ -81,6 +81,9 @@ A `retry` schedule overrides the default retry for the remote listing, the fetch
 * `ActionManifest.runnerInputsStrict(manifest, supplied)` builds the runner's input variables like `runnerInputs`, but returns a `Result` that fails with `ActionManifestUndeclaredInputsError` (carrying `names`) when `supplied` names an input `action.yml` does not declare
 * `Action.layerStepDebug` is the layer `Action.run` provides under `RUNNER_DEBUG=1`, for a test that runs a program as if step debugging were on
 * `TestOidcRunner` gains `envFor(origin)` for a test server that mounts `handle`, `tokens()` listing the minted tokens in order, and a `presign` option on `make` that signs tokens up front so a retry test can run under `TestClock`. New types `TestOidcRunnerEnv` and `TestOidcRunnerOptions`
+* `ChildEnv.actionAndStepPrivate` is `actionPrivate` plus `runnerFiles`, for a child that must not write the step's outputs, environment, `PATH`, state or summary. `actionPrivate` alone leaves those five files writable
+* `OidcTokenError.isTransientStatus(status)` is the status rule inside `isTransient`: 429 or any 5xx
+* `ToolInstallerTestOptions` takes `arch` and `root`, so a test can seed the tool-cache path the live layer would use on a given runner. The double defaults to `process.arch`; the live layer reads `RUNNER_ARCH`
 * `CommandNeutralizer` is re-exported from `@effected/github-actions`, beside `WorkflowCommand`
 * The TSDoc of `Action.run` and `ActionLogger.command` points to `OidcTokenIssuer.layerUnmasked` for an action whose child processes share its stdout
 

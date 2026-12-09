@@ -290,6 +290,25 @@ export interface ToolInstallerTestOptions {
 	 * turns on the double's cache model; see {@link ToolInstaller.makeTest}.
 	 */
 	readonly cached?: ReadonlyArray<ToolInstallerTestEntry> | undefined;
+	/**
+	 * The `arch` segment of the double's `cachePath`, in Node's `process.arch`
+	 * spelling (`x64`, `arm64`).
+	 *
+	 * @remarks
+	 * Defaults to the host's `process.arch`. The live layer reads `RUNNER_ARCH`
+	 * instead (mapped to Node's spelling, `X64` to `x64`), so a test that seeds
+	 * a path for a runner of another architecture passes the arch it means.
+	 */
+	readonly arch?: string | undefined;
+	/**
+	 * The tool-cache root of the double's `cachePath`.
+	 *
+	 * @remarks
+	 * Defaults to the ambient `RUNNER_TOOL_CACHE`, else
+	 * `/tmp/runner-tool-cache`: the root the live layer resolves, read from the
+	 * process because a double has no `ActionEnvironment` to ask.
+	 */
+	readonly root?: string | undefined;
 }
 
 /**
@@ -306,6 +325,14 @@ export interface ToolInstallerShape {
 	 * @remarks
 	 * Absent is not an error, and neither is an unreadable cache: both mean
 	 * "install it", which is the only thing a caller can do about either.
+	 *
+	 * **There is no `.complete` marker.** A directory at
+	 * `<root>/<tool>/<version>/<arch>` (or a link resolving to one) is a hit,
+	 * whatever it holds, where `@actions/tool-cache` also wants a
+	 * `<arch>.complete` file beside it. `provisionFile` and `provisionArchive`
+	 * add one check on top: their hit must also hold `binDir/binary` as a
+	 * regular file that resolves inside the entry, and an entry without it is
+	 * reinstalled over.
 	 *
 	 * **The tool cache is SHARED.** The hosted runner image pre-populates it and
 	 * every `setup-*` action writes into it — this package is a co-writer, not
@@ -1029,10 +1056,14 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 * `cachePath` is the one member with a default rather than a death: it is
 	 * pure and total, and a caller composing it into shim contents would
 	 * otherwise have to stub it in every test. The default is the static layout
-	 * over `RUNNER_TOOL_CACHE`, or the same off-runner root `make` resolves
-	 * (`internal/runner.ts`). **That is a read of the ambient environment**,
+	 * over `options.root` and `options.arch`. `root` defaults to the ambient
+	 * `RUNNER_TOOL_CACHE`, else `/tmp/runner-tool-cache`, the off-runner root
+	 * the live layer resolves. `arch` defaults to the host's `process.arch`,
+	 * where the live layer reads `RUNNER_ARCH`: pass `arch` when a test seeds a
+	 * path for another architecture. **The defaults read the ambient process**,
 	 * sanctioned here only because a double has no `ActionEnvironment` to ask,
-	 * and limited to the test double.
+	 * and limited to the test double. `find` and the `provision*` answers of the
+	 * cache model are built on the same `cachePath`.
 	 *
 	 * **The cache model.** Pass `options.cached` to seed a tool cache, and the
 	 * double's `find`, `provisionFile` and `provisionArchive` answer from it
@@ -1053,7 +1084,13 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 		const seeded = options.cached;
 		const base: ToolInstallerShape = {
 			find: () => dies("find"),
-			cachePath: (tool, version) => ToolInstaller.cachePath({ root: testRoot(), tool, version, arch: process.arch }),
+			cachePath: (tool, version) =>
+				ToolInstaller.cachePath({
+					root: options.root ?? testRoot(),
+					tool,
+					version,
+					arch: options.arch ?? process.arch,
+				}),
 			download: () => dies("download"),
 			extractTar: () => dies("extractTar"),
 			extractZip: () => dies("extractZip"),

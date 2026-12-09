@@ -20,7 +20,7 @@ For the general Effect v4 service/layer rules this package follows — `Context.
 
 ## Standards
 
-- **Take a storage service as an explicit one-line extra layer — never expect one from `ActionRuntime.layer`.** Their requirements are already satisfied by the runtime's own services; the runtime simply doesn't provide them by default.
+- **Take a storage service as an explicit one-line extra layer — never expect one from `ActionRuntime.layer`.** That includes `ToolInstaller.layer` and `PackageManagerInstaller.layer`: `Action.run(program, { layer: ToolInstaller.layer })`. Their requirements are already satisfied by the runtime's own services; the runtime simply doesn't provide them by default.
 - **Only reach the Actions results backend from a `uses:` step.** `ActionCache`, `Artifact` and `GitHubCacheBlobStore` all need `ACTIONS_RESULTS_URL`/`ACTIONS_RUNTIME_TOKEN`, which the runner injects only into action execution contexts, not `run:` shell steps. `S3BlobStore.layer` and `ToolInstaller` need neither and work identically from either.
 - **Pass `ActionCache`'s literal glob pattern list to both `save` and `restore`.** `save` resolves patterns before archiving, but the cache *version* on both sides hashes the literal pattern list, not the resolved paths — a mismatched literal list makes a saved entry invisible on restore.
 - **Never share a heavy-dependency adapter through an internal helper.** Only the three modules that move bytes against a signed url may reach the blob transport (`internal/blobTransport.ts`, plain `HttpClient` + `FileSystem`, no Azure SDK) — a consumer that imports only a light service must be structurally unable to link it into its bundle.

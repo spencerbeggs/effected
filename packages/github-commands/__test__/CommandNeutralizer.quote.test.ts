@@ -63,6 +63,49 @@ describe("CommandNeutralizer.quote", () => {
 		}
 	});
 
+	it("escapes a combining mark that is the first code point, so it cannot draw over the opening quote", () => {
+		assert.strictEqual(CommandNeutralizer.quote(cp(0x0301)), '"\\u0301"');
+		assert.strictEqual(CommandNeutralizer.quote(`${cp(0x0301)}a`), '"\\u0301a"');
+		// Spacing (Mc) and enclosing (Me) marks are marks too.
+		assert.strictEqual(CommandNeutralizer.quote(`${cp(0x0903)}x`), '"\\u0903x"');
+		assert.strictEqual(CommandNeutralizer.quote(cp(0x20dd)), '"\\u20dd"');
+		// Above the BMP: a surrogate pair of escapes.
+		assert.strictEqual(CommandNeutralizer.quote(cp(0x1d165)), '"\\ud834\\udd65"');
+		// Only the first: a second leading mark is kept raw, combining with the escape before it.
+		assert.strictEqual(CommandNeutralizer.quote(cp(0x0301, 0x0302)), `"\\u0301${cp(0x0302)}"`);
+	});
+
+	it("keeps a combining mark after the first code point raw, so a decomposed name quotes apart from its look-alike", () => {
+		const decomposed = CommandNeutralizer.quote(`a${cp(0x0301)}`);
+		assert.strictEqual(decomposed, `"a${cp(0x0301)}"`);
+		assert.notStrictEqual(decomposed, CommandNeutralizer.quote(cp(0x00e1)));
+		assert.strictEqual(CommandNeutralizer.quote(cp(0x00e1)), `"${cp(0x00e1)}"`);
+		// After a quote inside the name, too: only the opening quote is guarded.
+		assert.strictEqual(CommandNeutralizer.quote(`"${cp(0x0301)}`), `"\\"${cp(0x0301)}"`);
+	});
+
+	it("renders no input code point wider than twelve characters, and reaches twelve above the BMP", () => {
+		// The bound the TSDoc budgets: a name of n code points quotes to at most 12n + 2 characters.
+		let widest = 0;
+		let widestPoint = 0;
+		for (let point = 0; point <= 0x10ffff; point++) {
+			const char = point >= 0xd800 && point <= 0xdfff ? String.fromCharCode(point) : String.fromCodePoint(point);
+			// Alone (the leading-mark rule applies) and after a letter (it does not).
+			const width =
+				Math.max(CommandNeutralizer.quote(char).length, CommandNeutralizer.quote(`a${char}`).length - 1) - 2;
+			if (width > widest) {
+				widest = width;
+				widestPoint = point;
+			}
+		}
+		assert.strictEqual(widest, 12, `widest is U+${widestPoint.toString(16)}`);
+		assert.isAbove(widestPoint, 0xffff);
+		// The `[` of a `##[` is one escape, six characters.
+		assert.strictEqual(CommandNeutralizer.quote("##[").length - 2, 2 + 6);
+		// The worst case a caller budgets for: 64 escaped supplementary code points.
+		assert.strictEqual(CommandNeutralizer.quote(cp(0xe0041).repeat(64)).length, 770);
+	});
+
 	it("respells the [ of ##[, with what the runner skips between its characters", () => {
 		assert.strictEqual(CommandNeutralizer.quote("x##[error]y"), '"x##\\u005berror]y"');
 		assert.strictEqual(CommandNeutralizer.quote("##[a##[b"), '"##\\u005ba##\\u005bb"');

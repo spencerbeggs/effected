@@ -104,6 +104,18 @@ describe("Checkout.show", () => {
 		assert.include(Checkout.show(members.UnknownRefError), "refs/heads/gone");
 	});
 
+	it("folds U+2028, U+2029 and NEL, with the whitespace around them, into one space as it does CR and LF", () => {
+		for (const sep of ["\n", "\r", "\r\n", "\u2028", "\u2029", "\u0085"]) {
+			const shown = Checkout.show(new CheckoutRefNotFoundError({ ref: `a ${sep} \u0085${sep}b${sep}c` }));
+			assert.strictEqual(shown, 'The ref "a b c" was not found on the remote', JSON.stringify(sep));
+		}
+	});
+
+	it("loses the directory a NotARepositoryError or UnknownRefError message names", () => {
+		assert.include(members.NotARepositoryError.message, "/work/repo");
+		assert.include(members.UnknownRefError.message, "/work/repo");
+	});
+
 	it("shows every other member's message", () => {
 		assert.strictEqual(Checkout.show(members.CheckoutRefNotFoundError), members.CheckoutRefNotFoundError.message);
 		assert.strictEqual(Checkout.show(members.ActionStateError), members.ActionStateError.message);

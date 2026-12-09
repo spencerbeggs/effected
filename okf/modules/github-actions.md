@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-09T21:01:21Z
 x-okfit-integrity:
   generated:
-    body: 0fd37b0785fabe14
+    body: 1c2df6cdf866c747
 ---
 
 # github-actions
@@ -289,7 +289,9 @@ one case alone. `OidcTokenError` is the
 `OidcTokenFailedError` (the other five reasons) share the `_tag`
 `"OidcTokenError"`, and the name is also a value whose `isTransient(error)`
 tells a retryable failure (`unreachable`, or a 429 or 5xx refusal) from a
-permanent one. `ToolInstallerError`'s `reason` gained `integrityMismatch`
+permanent one; `isTransientStatus(status)` is that status rule on its own
+(429 or any 5xx, so 501 and never 408, unlike core's transient set).
+`ToolInstallerError`'s `reason` gained `integrityMismatch`
 and `layoutUnexpected`, with `expected` and `actual` on a digest mismatch,
 and its reasons stay a subset of `PackageManagerInstallerError`'s, which
 maps them reason for reason

@@ -26,7 +26,7 @@ only the instance specific to `@effected/github-actions`, `@effected/github`,
 | `ActionManifest.diff(manifest, { inputs, outputs })` | `@effected/github-actions` | Asserting the code and `action.yml` agree on input and output names, both directions |
 | `ActionInput.recording(env?)` | `@effected/github-actions` | Journaling the inputs a program actually reads, to feed `ActionManifest.diff`: run under `recording.layer`, then `ActionManifest.diff(manifest, { inputs: yield* recording.names })` |
 | `Checkout.recording(answer?)` | `@effected/github-actions` | Standing in for a checkout: journals each call's `CheckoutOptions` and answers a supplied `CheckoutResult` or error, so a program's test never drives real `git`; recipe in [checkout.md](runtime/checkout.md). A test of the real checkout against a failing remote passes `retry: Schedule.recurs(0)` |
-| `ScriptedSpawner` | `@effected/commands` | A scripted `ChildProcessSpawner` double for a fixed command sequence |
+| `ScriptedSpawner` | `@effected/commands` (no re-export from `@effected/github-actions`: add `@effected/commands` as a devDependency) | A scripted `ChildProcessSpawner` double for a fixed command sequence |
 | `it.live` vs `it.effect` | `@effect/vitest` | Real filesystem/subprocess IO vs a virtual clock |
 
 ## Standards

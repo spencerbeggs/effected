@@ -1643,6 +1643,24 @@ describe("ToolInstaller", () => {
 				}),
 			);
 
+			it.effect("a seeded entry is found at the path the arch and root options imply", () => {
+				const recorder = recordingDownload();
+				const installer = ToolInstaller.makeTest(
+					{ download: recorder.download },
+					{ cached: [{ tool: "node", version: "22.11.0", files: ["bin/node"] }], arch: "arm64", root: "/rtc" },
+				);
+				return Effect.gen(function* () {
+					assert.strictEqual(installer.cachePath("node", "22.11.0"), "/rtc/node/22.11.0/arm64");
+					assert.deepStrictEqual(yield* installer.find("node", "22.11.0"), Option.some("/rtc/node/22.11.0/arm64"));
+					const provisioned = yield* installer.provisionArchive(node);
+					assert.deepStrictEqual(provisioned, {
+						directory: "/rtc/node/22.11.0/arm64",
+						binDir: "/rtc/node/22.11.0/arm64/bin",
+					});
+					assert.deepStrictEqual(recorder.calls, []);
+				});
+			});
+
 			it.effect("an explicit override wins over the model", () =>
 				Effect.gen(function* () {
 					const installer = ToolInstaller.makeTest(
@@ -1683,6 +1701,12 @@ describe("ToolInstaller", () => {
 				ToolInstaller.makeTest({ cachePath: () => "/elsewhere" }).cachePath("node", "1"),
 				"/elsewhere",
 			);
+		});
+
+		it("cachePath takes the arch and root options, each defaulting on its own", () => {
+			const root = process.env.RUNNER_TOOL_CACHE ?? "/tmp/runner-tool-cache";
+			assert.strictEqual(ToolInstaller.makeTest({}, { arch: "ia32" }).cachePath("go", "1"), `${root}/go/1/ia32`);
+			assert.strictEqual(ToolInstaller.makeTest({}, { root: "/r" }).cachePath("go", "1"), `/r/go/1/${process.arch}`);
 		});
 	});
 });

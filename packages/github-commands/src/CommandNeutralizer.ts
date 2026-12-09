@@ -43,6 +43,12 @@ const MARKER = String.fromCodePoint(0x2800);
 const QUOTE_ESCAPED =
 	/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Co}\p{Cn}\u2800\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/gu;
 
+/**
+ * A combining mark straight after the opening quote: the first code point of the quoted text, which would otherwise
+ * draw over that quote.
+ */
+const LEADING_MARK = /^"(\p{M})/u;
+
 /** One UTF-16 code unit as JSON spells it: `\u` and four lowercase hex digits. */
 const unitEscape = (unit: number): string => `\\u${unit.toString(16).padStart(4, "0")}`;
 
@@ -149,14 +155,26 @@ export class CommandNeutralizer {
 	 *   U+FEFF, soft hyphen, the TAG characters), every other default-ignorable code point (variation selectors, the
 	 *   Hangul fillers), private-use, unassigned and noncharacter code points, the braille blank U+2800, and every
 	 *   space other than U+0020 (no-break, the wide spaces).
+	 * - A combining mark (`\p{M}`) that is the first code point of `text` is spelled `\uXXXX`, so it cannot draw over the
+	 *   opening quote. A combining mark anywhere later is kept raw and combines with the character before it, which may
+	 *   be the last character of an escape: `a` + U+0301 and the precomposed `á` (U+00E1) read alike but quote to
+	 *   different strings, so compare names by their quoted form, never by how they look.
 	 * - The `[` of every `##[` is spelled `\u005b`, with anything the runner skips allowed between the three
 	 *   characters as in {@link CommandNeutralizer.text}, so no line holding the result is a legacy command whatever
 	 *   surrounds it. The result starts with `"`, which the runner weighs, so it cannot start a `::` command either.
 	 *
 	 * The result is therefore one line, every character of it visible, and `JSON.parse` of it gives back `text`
-	 * exactly. Letters, digits, punctuation, combining marks and emoji of any script are kept as written; only an emoji
+	 * exactly. Letters, digits, punctuation, combining marks after the first code point and emoji of any script are kept
+	 * as written; only an emoji
 	 * written with a variation selector or a joiner shows that selector or joiner as an escape, because exactness wins
 	 * over appearance here. It is not idempotent: quoting a quoted name quotes it again, as `JSON.stringify` does.
+	 *
+	 * **Budget 12 characters per input code point.** A code point is kept as written (one or two UTF-16 code units),
+	 * spelled as a two-character JSON escape (`\"`, `\\`, `\n`), or spelled as one `\uXXXX` (six characters, a lone
+	 * surrogate or the `[` of a `##[` among them), and the widest case is a code point above U+FFFF that is escaped, such
+	 * as a TAG character or a supplementary private-use one: a surrogate pair of escapes, twelve characters. So a name of
+	 * `n` code points quotes to at most `12n + 2` characters, quotes included: 770 for 64 code points. Every character
+	 * an escape writes is ASCII, so an escape is as many columns wide as it is characters long.
 	 *
 	 * Safe in a log line (no line break, no command; the kit's logger still neutralizes the line it writes), in an
 	 * error message (one line, so `Action.run`'s failure line stays one line), and in a Markdown code span such as
@@ -176,6 +194,9 @@ export class CommandNeutralizer {
 	 * ```
 	 */
 	static quote(text: string): string {
-		return JSON.stringify(text).replace(QUOTE_ESCAPED, jsonEscape).replace(LEGACY, "$1\\u005b");
+		return JSON.stringify(text)
+			.replace(QUOTE_ESCAPED, jsonEscape)
+			.replace(LEADING_MARK, (_, mark: string) => `"${jsonEscape(mark)}`)
+			.replace(LEGACY, "$1\\u005b");
 	}
 }

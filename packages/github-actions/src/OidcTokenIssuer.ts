@@ -130,12 +130,6 @@ export class OidcTokenFailedError extends Schema.TaggedError<OidcTokenFailedErro
 export type OidcTokenError = OidcTokenRefusedError | OidcTokenFailedError;
 
 /**
- * Whether a status the token service refused with is worth another attempt:
- * a 429 or any 5xx.
- */
-const isTransientStatus = (status: number): boolean => status === 429 || status >= 500;
-
-/**
  * The value side of {@link (OidcTokenError:type)}: a constructor that builds the
  * member its `reason` names, an `instanceof` test for either member, and the
  * kit's retry classification.
@@ -160,6 +154,19 @@ export interface OidcTokenErrorConstructor {
 	 * the statuses.
 	 */
 	readonly isTransient: (error: OidcTokenError) => boolean;
+	/**
+	 * Whether an HTTP status is worth another attempt: a 429, or any status of
+	 * 500 or more. It is the status rule
+	 * {@link OidcTokenErrorConstructor.isTransient} applies to a `refused`.
+	 *
+	 * @remarks
+	 * Exported so a caller classifying another service's responses the same
+	 * way reads one definition. It is not the set core's
+	 * `HttpClient.retryTransient` retries by default (`isTransientResponse`:
+	 * 408, 429, 500, 502, 503 and 504): this one retries every 5xx, 501
+	 * included, and never a 408.
+	 */
+	readonly isTransientStatus: (status: number) => boolean;
 	/**
 	 * The schema of the union: both members, told apart by `reason`.
 	 *
@@ -196,7 +203,12 @@ export const OidcTokenError: OidcTokenErrorConstructor = Object.defineProperties
 		},
 		isTransient: {
 			value: (error: OidcTokenError): boolean =>
-				error.reason === "unreachable" || (error.reason === "refused" && isTransientStatus(error.status)),
+				error.reason === "unreachable" ||
+				(error.reason === "refused" && OidcTokenError.isTransientStatus(error.status)),
+			enumerable: true,
+		},
+		isTransientStatus: {
+			value: (status: number): boolean => status === 429 || status >= 500,
 			enumerable: true,
 		},
 		schema: {

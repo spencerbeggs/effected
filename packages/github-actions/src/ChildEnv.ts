@@ -258,6 +258,11 @@ export class ChildEnv {
 	 * workflow passes through `env:` (a `GITHUB_TOKEN`, an `NPM_TOKEN`) is that
 	 * workflow's own grant. Withhold one by adding its name.
 	 *
+	 * Withheld alone it leaves `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH`,
+	 * `GITHUB_STATE` and `GITHUB_STEP_SUMMARY` writable, the step's command
+	 * files in {@link ChildEnv.runnerFiles}: for a child that must not speak for
+	 * the step at all, withhold {@link ChildEnv.actionAndStepPrivate} instead.
+	 *
 	 * @example
 	 * ```ts
 	 * import { ChildEnv } from "@effected/github-actions";
@@ -321,6 +326,33 @@ export class ChildEnv {
 	];
 
 	/**
+	 * {@link ChildEnv.actionPrivate} and {@link ChildEnv.runnerFiles} as one
+	 * withheld set: the preset for a child that must not speak for the step at
+	 * all, such as a just-downloaded binary asked for its version.
+	 *
+	 * @remarks
+	 * The names are `actionPrivate`'s followed by `runnerFiles`, and the
+	 * prefixes are `actionPrivate`'s. A child given the result holds neither the
+	 * action's service credentials nor a path to the step's outputs, environment,
+	 * `PATH`, saved state, job summary or declared artifacts. Workflow-granted
+	 * secrets are still the caller's to add, as on `actionPrivate`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ChildEnv } from "@effected/github-actions";
+	 *
+	 * const child = ChildEnv.withhold(process.env, {
+	 *   ...ChildEnv.actionAndStepPrivate,
+	 *   platform: process.platform,
+	 * });
+	 * ```
+	 */
+	static readonly actionAndStepPrivate: Required<WithheldVariables> = {
+		names: [...ChildEnv.actionPrivate.names, ...ChildEnv.runnerFiles],
+		prefixes: ChildEnv.actionPrivate.prefixes,
+	};
+
+	/**
 	 * A child's whole environment: `base` without the withheld variables,
 	 * paired with the `extendEnv: false` that keeps them out.
 	 *
@@ -334,7 +366,10 @@ export class ChildEnv {
 	 * Every other variable is carried verbatim under its own spelling, an empty
 	 * value included. An entry whose value is `undefined` is dropped. In an
 	 * action, `base` is `ActionEnvironment`'s `all` and the withheld set starts
-	 * from {@link ChildEnv.actionPrivate}.
+	 * from {@link ChildEnv.actionPrivate}. `actionPrivate` alone leaves
+	 * `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_STATE` and
+	 * `GITHUB_STEP_SUMMARY` writable; {@link ChildEnv.actionAndStepPrivate}
+	 * withholds those too.
 	 *
 	 * To add variables to the child's environment, pass them as `set` rather
 	 * than merging over `env` afterwards: the answer stays one pair, with no

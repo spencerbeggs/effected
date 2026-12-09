@@ -8,10 +8,10 @@ resource: ../../packages/github-commands
 tags: [github, security, bundle]
 generated:
   by: okfit/claude-code
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-09T21:01:21Z
 x-okfit-integrity:
   generated:
-    body: be980e84e8498940
+    body: ce809479f704ca3d
 ---
 
 # @effected/github-commands
@@ -77,7 +77,12 @@ space other than U+0020. The `[` of every `##[` (with the ICU-skipped
 characters between allowed, as in `text`) is spelled `\u005b`, and the result
 starts with `"`, so no line holding it is a command. It is one line of visible
 characters, and `JSON.parse` of it gives `text` back exactly, pinned over every
-code point. It is not idempotent: quoting a quoted name quotes it again.
+code point. A combining mark that is the first code point is escaped too, so
+it cannot draw over the opening quote; a later mark stays raw and combines
+with the character before it, so a decomposed `a` + U+0301 still reads like
+`á`. The widest rendering is 12 characters per input code point (an escaped
+code point above U+FFFF), `12n + 2` with the quotes. It is not idempotent:
+quoting a quoted name quotes it again.
 
 Outside a Markdown code span a renderer still reads `*`, `_` or `<` in the
 result and GitHub still links a `@mention` or `#123`, so the recommended form

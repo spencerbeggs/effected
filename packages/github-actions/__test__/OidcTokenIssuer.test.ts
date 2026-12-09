@@ -551,6 +551,28 @@ describe("OidcTokenError", () => {
 		}
 	});
 
+	it("isTransientStatus: a 429 or 500 and above, which differs from core's retryTransient set", () => {
+		for (const status of [429, 500, 501, 502, 503, 504, 505, 599]) {
+			assert.isTrue(OidcTokenError.isTransientStatus(status), String(status));
+		}
+		for (const status of [200, 304, 400, 401, 403, 404, 408, 428, 430, 499]) {
+			assert.isFalse(OidcTokenError.isTransientStatus(status), String(status));
+		}
+		// The two places core's `isTransientResponse` disagrees: it retries 408 and not 501.
+		assert.isFalse(OidcTokenError.isTransientStatus(408));
+		assert.isTrue(OidcTokenError.isTransientStatus(501));
+	});
+
+	it("isTransient agrees with isTransientStatus on every refused status", () => {
+		for (let status = 100; status < 600; status++) {
+			assert.strictEqual(
+				OidcTokenError.isTransient(new OidcTokenError({ reason: "refused", status })),
+				OidcTokenError.isTransientStatus(status),
+				String(status),
+			);
+		}
+	});
+
 	it.effect("isTransient reads the live issuer's refusals: a 503 retries and a 403 stops", () =>
 		Effect.gen(function* () {
 			const refusal = (status: number) =>

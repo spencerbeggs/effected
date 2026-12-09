@@ -126,6 +126,11 @@ it.effect("a sleeping fiber wakes when the clock advances", () =>
   absolute time. Both return `Effect<void>`. All the time helpers live under the
   **`effect/testing`** subpath — `TestClock`, `TestConsole`, `TestSchema`
   (property generation is `Arbitrary`), not `@effect/vitest`.
+- **A child process's `forceKillAfter` is not on `TestClock`.** The Node
+  spawner times the wait between `killSignal` and `SIGKILL` with `Date.now`
+  and `setTimeout`, so `TestClock.adjust` never brings the `SIGKILL` forward.
+  A test of a child that ignores `SIGTERM` waits the real `forceKillAfter`, under
+  `it.live`.
 - **Do not manually provide `TestClock.layer()` under `it.effect`.** They
   compose — `Clock` is a `Context.Reference` (`Clock.ts:195`), `TestClock.layer()`
   provides it together with the clock's own `Scheduler` (`TestClock.ts:589`),
