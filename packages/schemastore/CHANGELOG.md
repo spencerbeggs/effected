@@ -1,5 +1,17 @@
 # @effected/schemastore
 
+## 0.37.4
+
+### Documentation
+
+- `HostedSchema.resolvedVersions`' TSDoc says it is the list to count or iterate, and that `versions` is the option as given [#1650][#1650]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1650]: https://github.com/spencerbeggs/effected/pull/1650
+
 ## 0.37.3
 
 ### Dependencies

@@ -1,5 +1,16 @@
 # @effected/changesets
 
+## 0.17.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/npm | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/pnpm | dependency | updated | 0.5.0 | 0.5.1 |
+| @effected/workspaces | dependency | updated | 0.52.0 | 0.52.1 |
+
 ## 0.17.0
 
 ### Breaking Changes
