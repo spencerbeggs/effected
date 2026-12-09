@@ -1,5 +1,25 @@
 # @effected/walker
 
+## 0.37.0
+
+### Breaking Changes
+
+- Requires `@effected/glob` 0.26.0 (`peerDependencies`: `^0.26.0`), a breaking release from 0.25.0. A consumer still on 0.25.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/glob` to 0.26.0 in the same install as this release. [#1650][#1650]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.25.0 | 0.26.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1650]: https://github.com/spencerbeggs/effected/pull/1650
+
 ## 0.36.0
 
 ### Breaking Changes
