@@ -6,8 +6,10 @@
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
 | `Action` | Class | The entry point an action's `main`, `pre` and `post` scripts call. | run an action's main/pre/post entry point, compose the runtime, set exit code on failure, interrupt the program on SIGINT or SIGTERM so finalizers run when a job is cancelled, debug log level layer to run a program as under step debugging in a test |
-| `ActionCache` | Class | The runner's own cache: archive a set of paths under a key, and get them back in a later job. | save and restore the runner's actions/cache, warm a toolchain or dependency cache between jobs |
-| `ActionCacheError` | Class | Raised when the runner's cache cannot be read or written. | handle a cache save or restore failure, actions cache misconfigured or unreachable |
+| `ActionCache` | Class | The runner's own cache: archive a set of paths under a key, and get them back in a later job. | save and restore the runner's actions/cache, warm a toolchain or dependency cache between jobs, timeout or deadline on a cache save or restore, tell an exact hit from a partial one, cache a literal path with glob characters |
+| `ActionCacheError` | Class | Raised when the runner's cache cannot be read or written. | handle a cache save or restore failure, actions cache misconfigured, unreachable or timed out |
+| `ActionCacheHit` | Interface | What `ActionCacheShape.restore` found. | |
+| `ActionCacheOptions` | Interface | The time bounds of one `ActionCacheShape.save` or `ActionCacheShape.restore` call. | |
 | `ActionCacheShape` | Interface | The members of the `ActionCache` service: `save` a set of paths under a key and `restore` them in a later job. | |
 | `ActionCommandExit` | Interface | What `ActionLogger.(command:1)` resolves with when it collects nothing. | |
 | `ActionCommandOptions` | Interface | How `ActionLogger.(command:1)` runs a child. | |
@@ -59,7 +61,7 @@
 | `BlobStoreError` | Class | Raised when a blob cannot be stored or retrieved. | handle a blob store read or write failure, unreachable or refused backend, request signing failure, invalid key |
 | `BlobStoreShape` | Interface | The members of the `BlobStore` service: `get`, `put` and `has` over blobs that carry the caller's own metadata. | |
 | `BlobTransferError` | Class | Raised when bytes could not be moved to or from a signed blob url. | handle a signed blob url upload or download failure |
-| `CacheKey` | Class | A GitHub Actions cache key and the restore-key ladder that goes with it. | build a GitHub Actions cache key, restore-key fallback ladder, hash files |
+| `CacheKey` | Class | A GitHub Actions cache key and the restore-key ladder that goes with it. | build a GitHub Actions cache key, restore-key fallback ladder, hash files, encode a version segment with a dash so restore keys do not prefix-match |
 | `CacheKeyBadPatternError` | Class | Raised when a glob pattern would not compile. | handle a glob pattern that will not compile while deriving a cache key |
 | `CacheKeyError` | TypeAlias | Anything that can go wrong deriving a cache key from the filesystem. | |
 | `CacheKeyReadError` | Class | Raised when a file or directory that was going to be hashed could not be read. | handle a file read failure while hashing files for a cache key |

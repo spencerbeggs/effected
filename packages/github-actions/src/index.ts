@@ -31,7 +31,13 @@ export {
 	type ActionServices,
 	describeCause,
 } from "./Action.js";
-export { ActionCache, ActionCacheError, type ActionCacheShape } from "./ActionCache.js";
+export {
+	ActionCache,
+	ActionCacheError,
+	type ActionCacheHit,
+	type ActionCacheOptions,
+	type ActionCacheShape,
+} from "./ActionCache.js";
 export {
 	ActionEnvironment,
 	ActionEnvironmentError,

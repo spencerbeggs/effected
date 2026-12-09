@@ -55,17 +55,42 @@
 // Every path handed to PowerShell is single-quoted, and a single quote inside
 // one is doubled — the only escape a single-quoted PowerShell literal has.
 //
+// **Every command here carries `forceKillAfter`.** The spawner's scoped
+// release sends `SIGTERM` and, without `forceKillAfter`, waits for the child
+// to exit with no time limit, so an archiver that traps or ignores the signal
+// holds an interrupted step open until the job's own timeout cancels it.
+// `FORCE_KILL_AFTER` is the grace before `SIGKILL`.
+//
 // Pure: no filesystem, no environment, no spawn. `internal/spawn.ts` is the
 // execution half. Reaches `effect/process` alone, so it is safe for
 // any module to import (`__test__/reachability.test.ts`).
 import { ChildProcess } from "effect/process";
+
+/**
+ * How long a child this package spawns for its own work (an archiver, the
+ * ambient `npm --version` probe, `icacls`) gets to exit after the `SIGTERM`
+ * an interrupt sends, before the spawner escalates to `SIGKILL`.
+ *
+ * @remarks
+ * Without it the spawner waits for the child with no limit, so one `tar` that
+ * traps `SIGTERM` turns a deadline around `ActionCache.restore` into a hang.
+ * Five seconds is long enough for an archiver to stop cleanly and short
+ * enough that an interrupted step still ends near its deadline. Cleanup can
+ * take this grace plus the spawner's own one-second wait after `SIGKILL`.
+ *
+ * @internal
+ */
+export const FORCE_KILL_AFTER = "5 seconds" satisfies ChildProcess.KillOptions["forceKillAfter"];
 
 /** A PowerShell single-quoted literal: `'` becomes `''`, nothing else is special. */
 const pwshLiteral = (value: string): string => `'${value.replaceAll("'", "''")}'`;
 
 /** A non-interactive pwsh invocation of one command line. */
 const pwsh = (script: string, options?: ChildProcess.CommandOptions): ChildProcess.StandardCommand =>
-	ChildProcess.make("pwsh", ["-NoProfile", "-NonInteractive", "-Command", script], options);
+	ChildProcess.make("pwsh", ["-NoProfile", "-NonInteractive", "-Command", script], {
+		...options,
+		forceKillAfter: FORCE_KILL_AFTER,
+	});
 
 /** What {@link zipCommand} packs. */
 export interface ZipCommandOptions {
@@ -135,6 +160,7 @@ export const zipCommand = (options: ZipCommandOptions): ChildProcess.StandardCom
 	if (!options.windows) {
 		return ChildProcess.make("zip", [`-${level}`, "-qr", options.destination, ...options.files], {
 			cwd: options.root,
+			forceKillAfter: FORCE_KILL_AFTER,
 		});
 	}
 	const destination = pwshLiteral(options.destination);
@@ -183,7 +209,9 @@ export const unzipCommand = (options: UnzipCommandOptions): ChildProcess.Standar
 					`[System.IO.Compression.ZipFile]::ExtractToDirectory(${pwshLiteral(options.source)}, ${pwshLiteral(options.destination)}, $true) } ` +
 					"catch { [Console]::Error.WriteLine($_.Exception.ToString()); exit 1 }",
 			)
-		: ChildProcess.make("unzip", ["-oq", options.source, "-d", options.destination]);
+		: ChildProcess.make("unzip", ["-oq", options.source, "-d", options.destination], {
+				forceKillAfter: FORCE_KILL_AFTER,
+			});
 
 /** What {@link tarExtractCommand} unpacks. */
 export interface TarExtractCommandOptions {
@@ -204,5 +232,7 @@ export interface TarExtractCommandOptions {
  */
 export const tarExtractCommand = (options: TarExtractCommandOptions): ChildProcess.StandardCommand => {
 	const flags = options.flags === undefined || options.flags.length === 0 ? ["xzf"] : [...options.flags];
-	return ChildProcess.make("tar", [...flags, options.archive, "-C", options.destination]);
+	return ChildProcess.make("tar", [...flags, options.archive, "-C", options.destination], {
+		forceKillAfter: FORCE_KILL_AFTER,
+	});
 };

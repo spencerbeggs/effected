@@ -1,19 +1,20 @@
 import { GlobPattern, GlobSet } from "@effected/glob";
-import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import type { BlobTransferError, FileBlobTransfer } from "./BlobTransfer.js";
 import type { CacheKey } from "./CacheKey.js";
 import { misconfiguredDetail, resultsBackend } from "./internal/actionsResults.js";
-import { httpFileTransfer } from "./internal/blobTransport.js";
+import { FORCE_KILL_AFTER } from "./internal/archiveCommands.js";
+import { BLOB_STALL_TIMEOUT, FILE_OPTIONS, httpFileTransfer } from "./internal/blobTransport.js";
 import type { CacheServiceClient } from "./internal/cacheService.js";
 import { CACHE_SERVICE, finalizeUpload, lookupDownload, reserveUpload } from "./internal/cacheService.js";
 import { sha256Hex } from "./internal/digest.js";
 import { isWindowsRunner } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
 import { Attr } from "./internal/telemetry.js";
-import { twirpCall, twirpFailureFields } from "./internal/twirp.js";
+import { TWIRP_ATTEMPT_TIMEOUT, twirpCall, twirpFailureFields } from "./internal/twirp.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
 /**
@@ -24,12 +25,15 @@ import { unstubbed } from "./internal/unstubbed.js";
 export class ActionCacheError extends Schema.TaggedError<ActionCacheError>()("ActionCacheError", {
 	/**
 	 * `misconfigured` — the results backend is not reachable from here (see
-	 * {@link ActionCache}). `unreachable` — it could not be contacted, or
-	 * answered with something that is not a Twirp body. `refused` — it answered,
+	 * {@link ActionCache}). `unreachable` — it could not be contacted, answered
+	 * with something that is not a Twirp body, or let every attempt run past
+	 * {@link ActionCacheOptions.requestTimeout}. `refused` — it answered,
 	 * unhappily. `archiveFailed` — `tar` would not pack or unpack the paths.
-	 * `transferFailed` — the archive itself did not move.
+	 * `transferFailed` — the archive itself did not move, a stalled transfer
+	 * included. `timedOut` — the call ran past its own
+	 * {@link ActionCacheOptions.timeout}.
 	 */
-	reason: Schema.Literals(["misconfigured", "unreachable", "refused", "archiveFailed", "transferFailed"]),
+	reason: Schema.Literals(["misconfigured", "unreachable", "refused", "archiveFailed", "transferFailed", "timedOut"]),
 	/** The cache key involved. A stable identifier, never a value. */
 	key: Schema.optionalKey(Schema.String),
 	/** The HTTP status, when the backend answered. */
@@ -53,10 +57,74 @@ export class ActionCacheError extends Schema.TaggedError<ActionCacheError>()("Ac
 				return `The Actions cache refused the request${about}${this.status === undefined ? "" : ` with status ${this.status}`}${detail}`;
 			case "archiveFailed":
 				return `The cache archive could not be built or extracted${about}${this.stderr === undefined ? "" : `: ${this.stderr}`}`;
+			case "timedOut":
+				return `The Actions cache did not finish${about}${detail}`;
 			default:
 				return `The cache archive did not transfer${about}`;
 		}
 	}
+}
+
+/**
+ * The time bounds of one {@link ActionCacheShape.save} or
+ * {@link ActionCacheShape.restore} call.
+ *
+ * @remarks
+ * Each is a `Duration.Input`, measured on the fiber's `Clock`. A value that is
+ * not a duration, is `NaN`, or is zero or negative is a wiring mistake and dies
+ * with a `RangeError` naming the option; `Duration.infinity` means no bound.
+ *
+ * @public
+ */
+export interface ActionCacheOptions {
+	/**
+	 * The whole call's deadline: lookup or reservation, transfer, `tar` and
+	 * finalization together. Absent means no overall bound. Running past it
+	 * fails `timedOut`; the interrupted `tar` gets the package's kill grace and
+	 * is then sent `SIGKILL`, so the call returns shortly after the deadline.
+	 */
+	readonly timeout?: Duration.Input | undefined;
+	/**
+	 * The bound on ONE attempt of a cache-service RPC: the request, the
+	 * response and its JSON body. Defaults to 30 seconds. A timed-out attempt
+	 * is retried like a transport fault (four retries, exponential backoff from
+	 * three seconds), and the last one fails `unreachable`.
+	 */
+	readonly requestTimeout?: Duration.Input | undefined;
+	/**
+	 * How long one archive transfer request may make no progress. Defaults to
+	 * one minute. A download must answer within it and then deliver a chunk at
+	 * least that often, so a slow but moving multi-gigabyte download is never
+	 * cut off. An upload request, whose progress cannot be observed, must answer
+	 * within it plus its own size at 256 KiB/s; an upload is many requests of
+	 * at most 128 MiB, so this bounds a request, never the whole upload. A
+	 * stalled request retries like a transport fault, and the last one fails
+	 * `transferFailed`. Applies to the built-in transport only: a transport
+	 * given to {@link ActionCache.layerWith} bounds its own requests.
+	 */
+	readonly stallTimeout?: Duration.Input | undefined;
+}
+
+/**
+ * What {@link ActionCacheShape.restore} found.
+ *
+ * @public
+ */
+export interface ActionCacheHit {
+	/**
+	 * The key of the entry that was restored, as the cache service named it.
+	 * `Option.none()` when the service did not name one: the entry may then be
+	 * the primary key or any key it or a restore key prefix-matches.
+	 */
+	readonly matchedKey: Option.Option<string>;
+	/**
+	 * `true` only when the service named the primary key itself, compared as
+	 * `actions/cache` compares them (case-insensitively). A hit through a
+	 * restore key or a prefix, and a hit whose key the service did not name,
+	 * are both `false`: a caller that saves on a non-exact hit then saves, and
+	 * a save of a key that already exists answers `"exists"`.
+	 */
+	readonly exact: boolean;
 }
 
 /**
@@ -92,18 +160,32 @@ export interface ActionCacheShape {
 	 * back where it came from regardless of the restoring step's working
 	 * directory.
 	 *
-	 * A key that already exists is a **success**: cache entries are immutable, so
-	 * another job having written it first is the outcome the caller wanted.
+	 * **A pattern is a glob, and so is an absolute path.** A path holding a glob
+	 * character (`[`, `*`, `?`, `{`, `(`, `!` or `#` at its start) matches
+	 * something else or nothing; pass it through {@link ActionCache.literalPath}
+	 * to save it as written, and pass the same escaped text to `restore`.
+	 *
+	 * Answers `"written"` when this call uploaded and finalized the entry, and
+	 * `"exists"` when the key was already taken: cache entries are immutable, so
+	 * another job having written it first is a success, but it is not this
+	 * call's archive.
 	 */
-	readonly save: (paths: ReadonlyArray<string>, key: string | CacheKey) => Effect.Effect<void, ActionCacheError>;
+	readonly save: (
+		paths: ReadonlyArray<string>,
+		key: string | CacheKey,
+		options?: ActionCacheOptions,
+	) => Effect.Effect<"written" | "exists", ActionCacheError>;
 	/**
-	 * Restore `paths` from the first entry that matches, and answer with the key
-	 * that matched.
+	 * Restore `paths` from the first entry that matches, and answer with what
+	 * matched.
 	 *
 	 * @remarks
 	 * `Option.none()` is a miss, not a failure — a cold cache is the normal state
-	 * of a new branch. Passing a {@link CacheKey} supplies its restore-key ladder
-	 * automatically; passing a `string` and no ladder means "this key or nothing".
+	 * of a new branch. A hit says which key matched only when the cache service
+	 * named it, and is `exact` only when that key is the primary key; see
+	 * {@link ActionCacheHit}. Passing a {@link CacheKey} supplies its restore-key
+	 * ladder automatically; passing a `string` and no ladder sends no restore
+	 * keys, though the service still prefix-matches the primary key itself.
 	 *
 	 * `paths` only derives the entry version and MUST be the same literal list
 	 * the save used — no glob resolution happens here, because none is needed:
@@ -114,7 +196,8 @@ export interface ActionCacheShape {
 		paths: ReadonlyArray<string>,
 		key: string | CacheKey,
 		restoreKeys?: ReadonlyArray<string>,
-	) => Effect.Effect<Option.Option<string>, ActionCacheError>;
+		options?: ActionCacheOptions,
+	) => Effect.Effect<Option.Option<ActionCacheHit>, ActionCacheError>;
 }
 
 /**
@@ -137,6 +220,37 @@ export interface ActionCacheShape {
  * no restore ever finds.
  */
 const versionOf = (paths: ReadonlyArray<string>): string => sha256Hex([...paths, "gzip", "1.0"].join("|"));
+
+/**
+ * Whether the key the service named is the primary key, compared as
+ * `actions/cache`'s `isExactKeyMatch` compares them: equal under
+ * `localeCompare` with `sensitivity: "accent"`, so case is ignored.
+ */
+const isExactKey = (primary: string, matched: string): boolean =>
+	matched.localeCompare(primary, undefined, { sensitivity: "accent" }) === 0;
+
+/**
+ * One timing option, checked: absent stays absent, and anything that is not a
+ * positive duration (`NaN` included, which `Duration` would read as zero) dies
+ * with a `RangeError`.
+ */
+const bound = (name: string, input: Duration.Input | undefined): Effect.Effect<Duration.Duration | undefined> => {
+	if (input === undefined) {
+		return Effect.succeed(undefined);
+	}
+	const decoded = typeof input === "number" && Number.isNaN(input) ? Option.none() : Duration.fromInput(input);
+	return Option.isSome(decoded) && Duration.isGreaterThan(decoded.value, Duration.zero)
+		? Effect.succeed(decoded.value)
+		: Effect.die(new RangeError(`ActionCache: "${name}" must be a positive duration, got ${String(input)}`));
+};
+
+/** The checked bounds of one call. */
+const boundsOf = (options: ActionCacheOptions | undefined) =>
+	Effect.all({
+		timeout: bound("timeout", options?.timeout),
+		request: Effect.map(bound("requestTimeout", options?.requestTimeout), (given) => given ?? TWIRP_ATTEMPT_TIMEOUT),
+		stall: Effect.map(bound("stallTimeout", options?.stallTimeout), (given) => given ?? BLOB_STALL_TIMEOUT),
+	});
 
 /** The primary key and the ladder to fall back through. */
 const ladder = (key: string | CacheKey, restoreKeys: ReadonlyArray<string> | undefined) =>
@@ -162,8 +276,9 @@ const make = (
 			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
 		);
 		const fs = yield* FileSystem.FileSystem;
-		// The signed-url transport, unless a test supplied its own.
-		const transfer = custom ?? httpFileTransfer(http, fs);
+		// The signed-url transport for one call's stall bound, unless a test supplied its own.
+		const transferFor = (stall: Duration.Duration): FileBlobTransfer =>
+			custom ?? httpFileTransfer(http, fs, { ...FILE_OPTIONS, stallTimeout: stall });
 		const path = yield* Path.Path;
 		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 		// Resolved once, at construction, so every member's `R` is `never`.
@@ -180,12 +295,12 @@ const make = (
 			),
 		);
 
-		/** The cache service, for one key: every failure names it. */
-		const cacheService = (key: string): CacheServiceClient<ActionCacheError> => ({
+		/** The cache service, for one key and one call's attempt bound: every failure names the key. */
+		const cacheService = (key: string, attemptTimeout: Duration.Duration): CacheServiceClient<ActionCacheError> => ({
 			call: (method, body) =>
 				Effect.gen(function* () {
 					const { baseUrl, token } = yield* backend;
-					return yield* twirpCall({ http, baseUrl, service: CACHE_SERVICE, token, method, body }).pipe(
+					return yield* twirpCall({ http, baseUrl, service: CACHE_SERVICE, token, method, body, attemptTimeout }).pipe(
 						Effect.mapError((failure) => new ActionCacheError({ ...twirpFailureFields(failure), key })),
 					);
 				}),
@@ -204,12 +319,15 @@ const make = (
 		 * Output and exit code come from the SAME `spawn` handle
 		 * (`internal/spawn.ts` — the spawner's convenience members each spawn
 		 * independently, so reading both from them would run `tar` twice).
+		 *
+		 * `forceKillAfter` bounds an interrupt: a deadline closes the spawn's
+		 * scope, which sends `SIGTERM` and, without it, waits on a `tar` that
+		 * traps the signal for as long as it likes.
 		 */
 		const tar = (args: ReadonlyArray<string>, key: string, tolerateWarnings: boolean) =>
 			Effect.gen(function* () {
-				const { output, code } = yield* spawnOnce(spawner, ChildProcess.make("tar", [...args])).pipe(
-					Effect.mapError(archiveFailed(key)),
-				);
+				const command = ChildProcess.make("tar", [...args], { forceKillAfter: FORCE_KILL_AFTER });
+				const { output, code } = yield* spawnOnce(spawner, command).pipe(Effect.mapError(archiveFailed(key)));
 				if (code !== 0 && !(tolerateWarnings && code === 1)) {
 					return yield* Effect.fail(new ActionCacheError({ reason: "archiveFailed", key, stderr: output.trim() }));
 				}
@@ -231,6 +349,24 @@ const make = (
 
 		const moved = (key: string) =>
 			Effect.mapError((cause: BlobTransferError) => new ActionCacheError({ reason: "transferFailed", key, cause }));
+
+		/** The call's overall deadline, when it has one, failing `timedOut`. */
+		const deadline =
+			(key: string, timeout: Duration.Duration | undefined) =>
+			<A>(effect: Effect.Effect<A, ActionCacheError>): Effect.Effect<A, ActionCacheError> =>
+				timeout === undefined
+					? effect
+					: Effect.timeoutOrElse(effect, {
+							duration: timeout,
+							orElse: () =>
+								Effect.fail(
+									new ActionCacheError({
+										reason: "timedOut",
+										key,
+										detail: `no result within ${Duration.format(timeout)}`,
+									}),
+								),
+						});
 
 		/** Platform separators to the dialect's — applied to paths WE produce, never to the caller's pattern text, where a backslash is minimatch's escape character. */
 		const posix = (value: string): string => value.replaceAll("\\", "/");
@@ -379,9 +515,11 @@ const make = (
 			save: Effect.fn("effected.github_actions.ActionCache.save")(function* (
 				paths: ReadonlyArray<string>,
 				key: string | CacheKey,
+				options?: ActionCacheOptions,
 			) {
 				const { primary } = ladder(key, undefined);
 				yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
+				const bounds = yield* boundsOf(options);
 				if (paths.length === 0) {
 					return yield* Effect.fail(
 						new ActionCacheError({ reason: "archiveFailed", key: primary, detail: "no paths were given to cache" }),
@@ -389,68 +527,90 @@ const make = (
 				}
 				// The LITERAL list, before resolution — see `versionOf` for why.
 				const version = versionOf(paths);
-				const resolved = yield* resolvePaths(paths, primary);
-				yield* withArchive(primary, (archive, scratch) =>
-					Effect.gen(function* () {
-						// The resolved list reaches tar through a MANIFEST FILE, never
-						// argv: resolution admits every matched descendant, so a pattern
-						// like `${workspace}/**` resolves to tens of thousands of
-						// absolute paths and overflows the kernel's argv limit (E2BIG)
-						// before tar ever runs. Same fix as the toolkit, which writes
-						// manifest.txt and passes `--files-from`
-						// (`cache/src/internal/tar.ts`). The flag is spelled `-T`: GNU
-						// tar (Linux runners) and bsdtar (macOS runners, and Windows'
-						// system tar.exe) both document `-T` and `--files-from` as
-						// synonyms — probed against bsdtar 3.5.3 with this exact
-						// invocation — and the short spelling sidesteps GNU's
-						// `--files-from=FILE` vs bsdtar's `--files-from FILE` split.
-						// GNU tar reads a manifest line starting with `-` as an option
-						// (its escape hatch, `--verbatim-files-from`, is GNU-only), but
-						// resolved paths here are always absolute, so no line can.
-						const manifest = path.join(scratch, "manifest.txt");
-						yield* fs
-							.writeFileString(manifest, `${resolved.join("\n")}\n`)
-							.pipe(Effect.mapError(archiveFailed(primary)));
-						// `-P` keeps leading separators, so an absolute path is stored
-						// verbatim and restored where it came from rather than under the
-						// working directory of whichever step happens to restore it.
-						yield* tar(["czPf", archive, "-T", manifest], primary, false);
-						const size = yield* fs.stat(archive).pipe(Effect.mapError(archiveFailed(primary)));
+				const transfer = transferFor(bounds.stall);
+				const work = Effect.gen(function* () {
+					const resolved = yield* resolvePaths(paths, primary);
+					return yield* withArchive(primary, (archive, scratch) =>
+						Effect.gen(function* () {
+							// The resolved list reaches tar through a MANIFEST FILE, never
+							// argv: resolution admits every matched descendant, so a pattern
+							// like `${workspace}/**` resolves to tens of thousands of
+							// absolute paths and overflows the kernel's argv limit (E2BIG)
+							// before tar ever runs. Same fix as the toolkit, which writes
+							// manifest.txt and passes `--files-from`
+							// (`cache/src/internal/tar.ts`). The flag is spelled `-T`: GNU
+							// tar (Linux runners) and bsdtar (macOS runners, and Windows'
+							// system tar.exe) both document `-T` and `--files-from` as
+							// synonyms — probed against bsdtar 3.5.3 with this exact
+							// invocation — and the short spelling sidesteps GNU's
+							// `--files-from=FILE` vs bsdtar's `--files-from FILE` split.
+							// GNU tar reads a manifest line starting with `-` as an option
+							// (its escape hatch, `--verbatim-files-from`, is GNU-only), but
+							// resolved paths here are always absolute, so no line can.
+							const manifest = path.join(scratch, "manifest.txt");
+							yield* fs
+								.writeFileString(manifest, `${resolved.join("\n")}\n`)
+								.pipe(Effect.mapError(archiveFailed(primary)));
+							// `-P` keeps leading separators, so an absolute path is stored
+							// verbatim and restored where it came from rather than under the
+							// working directory of whichever step happens to restore it.
+							yield* tar(["czPf", archive, "-T", manifest], primary, false);
+							const size = yield* fs.stat(archive).pipe(Effect.mapError(archiveFailed(primary)));
 
-						const service = cacheService(primary);
-						// None: another job saved this key first, and the cache already
-						// holds what the caller wanted.
-						const url = yield* reserveUpload(service, primary, version);
-						if (Option.isNone(url)) {
-							return;
-						}
-						yield* transfer.uploadFile(url.value, archive).pipe(moved(primary));
-						yield* finalizeUpload(service, primary, version, size.size);
-					}),
-				);
+							const service = cacheService(primary, bounds.request);
+							// None: another job saved this key first, and the cache already
+							// holds what the caller wanted — but not this call's archive.
+							const url = yield* reserveUpload(service, primary, version);
+							if (Option.isNone(url)) {
+								return "exists" as const;
+							}
+							yield* transfer.uploadFile(url.value, archive).pipe(moved(primary));
+							yield* finalizeUpload(service, primary, version, size.size);
+							return "written" as const;
+						}),
+					);
+				});
+				return yield* work.pipe(deadline(primary, bounds.timeout));
 			}),
 
 			restore: Effect.fn("effected.github_actions.ActionCache.restore")(function* (
 				paths: ReadonlyArray<string>,
 				key: string | CacheKey,
 				restoreKeys?: ReadonlyArray<string>,
+				options?: ActionCacheOptions,
 			) {
 				const { primary, fallbacks } = ladder(key, restoreKeys);
 				yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
-				const hit = yield* lookupDownload(cacheService(primary), primary, fallbacks, versionOf(paths));
-				if (Option.isNone(hit)) {
-					return Option.none<string>();
-				}
-				yield* withArchive(primary, (archive) =>
-					Effect.gen(function* () {
-						yield* transfer.downloadToFile(hit.value.url, archive).pipe(moved(primary));
-						yield* tar([windows ? "xzPkf" : "xzPf", archive], primary, windows);
-					}),
-				);
-				// The matched key is what the caller branches on: a hit on a restore
-				// key is a partial hit, and re-saving under the primary key is the
-				// whole point of knowing the difference.
-				return Option.some(hit.value.matchedKey ?? primary);
+				const bounds = yield* boundsOf(options);
+				const transfer = transferFor(bounds.stall);
+				const work = Effect.gen(function* () {
+					const hit = yield* lookupDownload(
+						cacheService(primary, bounds.request),
+						primary,
+						fallbacks,
+						versionOf(paths),
+					);
+					if (Option.isNone(hit)) {
+						return Option.none<ActionCacheHit>();
+					}
+					yield* withArchive(primary, (archive) =>
+						Effect.gen(function* () {
+							yield* transfer.downloadToFile(hit.value.url, archive).pipe(moved(primary));
+							yield* tar([windows ? "xzPkf" : "xzPf", archive], primary, windows);
+						}),
+					);
+					// The matched key is what the caller branches on: a hit on a restore
+					// key is a partial hit, and re-saving under the primary key is the
+					// whole point of knowing the difference. An unnamed key is never
+					// read as the primary: the service prefix-matches the primary key
+					// too, so even a call with no restore keys can hit another entry.
+					const matchedKey = Option.fromUndefinedOr(hit.value.matchedKey);
+					return Option.some<ActionCacheHit>({
+						matchedKey,
+						exact: Option.isSome(matchedKey) && isExactKey(primary, matchedKey.value),
+					});
+				});
+				return yield* work.pipe(deadline(primary, bounds.timeout));
 			}),
 		} satisfies ActionCacheShape;
 	});
@@ -473,6 +633,15 @@ const dies = unstubbed("ActionCache.makeTest");
  * `misconfigured` when a workflow invokes it with `node ./main.js`. The failure
  * names the absent variable, because nothing else distinguishes the two cases.
  *
+ * **Every request is bounded, and the call can be.** Each cache-service RPC
+ * attempt is bounded by {@link ActionCacheOptions.requestTimeout} (30 seconds)
+ * and each archive transfer request by
+ * {@link ActionCacheOptions.stallTimeout} (one minute without progress), both
+ * retried; {@link ActionCacheOptions.timeout} bounds the whole call and has no
+ * default. Every `tar` this service spawns carries a five-second
+ * `forceKillAfter`, so an interrupted call is not held open by a `tar` that
+ * ignores `SIGTERM`.
+ *
  * @example
  * ```ts
  * import { ActionCache, CacheKey } from "@effected/github-actions";
@@ -481,9 +650,12 @@ const dies = unstubbed("ActionCache.makeTest");
  * const program = Effect.gen(function* () {
  *   const cache = yield* ActionCache;
  *   const key = CacheKey.of("Linux", "pnpm-store", "abc123");
- *   const hit = yield* cache.restore(["~/.pnpm-store"], key);
- *   if (Option.isNone(hit)) {
- *     yield* cache.save(["~/.pnpm-store"], key);
+ *   const paths = ["~/.pnpm-store"];
+ *   const hit = yield* cache.restore(paths, key, undefined, { timeout: "10 minutes" });
+ *   // Save on a miss and on any hit that is not known to be exact.
+ *   if (Option.isNone(hit) || !hit.value.exact) {
+ *     const saved = yield* cache.save(paths, key, { timeout: "10 minutes" });
+ *     yield* Effect.log(saved === "written" ? "cache saved" : "cache entry already existed");
  *   }
  * });
  * ```
@@ -538,7 +710,40 @@ export class ActionCache extends Context.Service<ActionCache, ActionCacheShape>(
 		| ChildProcessSpawner.ChildProcessSpawner
 	> => Layer.effect(ActionCache, make(transfer));
 
-	/** A test double. Unstubbed members die rather than reporting a miss. */
+	/**
+	 * `path` as a pattern that matches only itself, for a `save` or `restore`
+	 * path list.
+	 *
+	 * @remarks
+	 * `paths` are glob patterns, so a path holding a glob character (a `HOME`
+	 * with a `[` in it, say) matches something else or nothing, and a save that
+	 * matches nothing fails `archiveFailed`. This turns every `\` into `/`, as
+	 * the resolver does for the paths it builds itself, so a POSIX file name
+	 * holding a backslash cannot be passed literally; it then escapes
+	 * every magic character with `@effected/glob`'s `GlobPattern.escape`, the
+	 * engine the resolver matches with. Pass the escaped text to both `save`
+	 * and `restore`: the entry version hashes the pattern text, so a sibling
+	 * `actions/cache` step names the same entry only with the same text.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ActionCache } from "@effected/github-actions";
+	 *
+	 * ActionCache.literalPath("/home/ci[1]/.pnpm-store"); // "/home/ci\\[1\\]/.pnpm-store"
+	 * ```
+	 */
+	static literalPath(path: string): string {
+		return GlobPattern.escape(path.replaceAll("\\", "/"));
+	}
+
+	/**
+	 * A test double. Unstubbed members die rather than reporting a miss.
+	 *
+	 * @remarks
+	 * A stubbed `save` answers `"written"` or `"exists"`, and a stubbed
+	 * `restore` answers `Option.none()` for a miss or `Option.some` of an
+	 * {@link ActionCacheHit} (`{ matchedKey, exact }`) for a hit.
+	 */
 	static readonly makeTest = (overrides: Partial<ActionCacheShape> = {}): ActionCacheShape => ({
 		save: () => dies("save"),
 		restore: () => dies("restore"),

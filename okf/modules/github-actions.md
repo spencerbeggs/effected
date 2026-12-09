@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T22:27:39Z
+  at: 2026-12-09T23:25:18Z
 x-okfit-integrity:
   generated:
-    body: 0d0cbabb32842670
+    body: 0249c0b902d489d7
 ---
 
 # github-actions
@@ -61,9 +61,17 @@ S3 blob store signs through [`crypto`](crypto.md)'s `SigV4`;
 for the fd-level detached spawn, plus `process.kill` for reaping a bare
 pid. Everything else goes through a core contract: `ToolInstaller`
 downloads over `HttpClient` and extracts over `ChildProcessSpawner` in
-`R`, the cache and artifact archives are `tar`/`zip` commands spelled in
-`internal/archiveCommands.ts` and run through the same spawner, and
-`CacheKey` reads over `FileSystem`. No `@actions/*` package is a
+`R`, the artifact and tool archives are `zip`/`unzip`/`tar` commands
+spelled in `internal/archiveCommands.ts` and the cache's `tar` in
+`ActionCache.ts`, all run through the same spawner, and `CacheKey` reads
+over `FileSystem`. Every child the package spawns for its own work (those
+archivers, the ambient `npm --version` probe, the checkout's `icacls`)
+carries `forceKillAfter` of five seconds (`FORCE_KILL_AFTER` in
+`internal/archiveCommands.ts`): an interrupt closes the spawn's scope,
+which sends `SIGTERM` and otherwise waits on the child without limit. A
+command handed to `ActionLogger.command` keeps the caller's own kill
+options, and the checkout's git spawns run through [`git`](git.md), whose
+per-run timeout sets none. No `@actions/*` package is a
 dependency: the cache, artifact and tool-cache protocols are implemented
 directly against their HTTP APIs, because the official cache client alone
 drags a dependency tree larger than this package; globbing is

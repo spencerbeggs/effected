@@ -16,11 +16,53 @@ the same literal list to both calls, or the entry is invisible on
 restore — a glob resolving to different files between save and restore
 doesn't matter to the version; only the literal strings do.
 
+An absolute path is a pattern too. A path holding a glob character (a
+`HOME` with a `[` in it) matches something else or nothing, and a save
+that matches nothing fails `archiveFailed`. Pass such a path through
+`ActionCache.literalPath(path)`, which turns `\` into `/` and escapes it
+with `@effected/glob`'s `GlobPattern.escape`, and pass the same escaped
+text to `restore`. Never hand-roll the escaping.
+
 Treat `tar: **/…: Cannot stat` as the signature of a resolution step being
 skipped — patterns handed to `tar` verbatim rather than resolved first.
 Resolved paths reach `tar` via a manifest file (`-T`), never argv — a
 workspace-rooted `**` resolution can be tens of thousands of paths, well
 past the OS argv length limit.
+
+## What `restore` and `save` answer
+
+`restore` answers `Option<ActionCacheHit>`: `Option.none()` is a miss, and
+a hit is `{ matchedKey, exact }`. `matchedKey` is `Option.none()` when the
+cache service did not name the key it matched; never fill it in with the
+primary key, because the service prefix-matches the primary key as well as
+the restore keys. `exact` is `true` only when the named key is the primary
+key, compared without case as `actions/cache` compares them. Save again on
+a miss and on every hit that is not `exact`.
+
+`save` answers `"written"` when this call uploaded and finalized the entry
+and `"exists"` when the key was already taken. Both are successes; only
+`"written"` means this call's archive is in the cache.
+
+## Time bounds and child processes
+
+Both members take an optional last argument, `ActionCacheOptions`:
+
+- `timeout` bounds the whole call and has no default. Past it the call
+  fails `ActionCacheError` reason `timedOut`.
+- `requestTimeout` (30 s) bounds one cache-service RPC attempt. A
+  timed-out attempt is retried like a transport fault, and the last
+  failure is `unreachable`.
+- `stallTimeout` (one minute) bounds how long one archive transfer request
+  may make no progress: a download must answer within it and then deliver
+  a chunk at least that often, and an upload request must answer within it
+  plus its size at 256 KiB/s. A slow multi-gigabyte download that keeps
+  moving is never cut off. The last stalled retry fails `transferFailed`.
+  It applies to the built-in transport, not to one given to `layerWith`.
+
+A bound that is not a positive duration dies with a `RangeError`. Every
+`tar` the cache spawns carries `forceKillAfter: "5 seconds"`, so an
+interrupted call returns shortly after its deadline even when `tar` ignores
+`SIGTERM`.
 
 ## `CacheKey`: pure, no service, no layer
 
@@ -47,6 +89,14 @@ derived**:
 All four ride the same schema field, survive an `ActionState` round trip,
 and pass through `ActionCache.restore(paths, cacheKey)` untouched — never
 hand-build a ladder beside a typed key.
+
+Segments are joined with `-`, so a `-` inside a segment breaks the rung
+boundary: `CacheKey.of("Linux", "pnpm@12.10.1", hash)`'s rung
+`Linux-pnpm@12.10.1-` prefix-matches `Linux-pnpm@12.10.1-beta.1-…`. Pass a
+segment that can hold a `-` (a version, a branch) through
+`CacheKey.encodeSegment`, which percent-encodes `%`, `-`, `,` and line
+breaks one to one, or through `CacheKey.digest` when it need not stay
+readable.
 
 Two properties every hand-rolled restore-key ladder gets wrong:
 

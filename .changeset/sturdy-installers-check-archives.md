@@ -51,6 +51,28 @@ Closes #1642.
 
 `PackageManagerInstaller.install` used to answer a tool-cache hit without looking at the pin's integrity. An install that verifies a digest now records it in the entry, in `.effected-integrity.json`. A later call that carries an integrity takes the entry only when the record matches, and reinstalls over it otherwise. On a runner with a persistent tool cache, the first such call after upgrading downloads again. A call with no integrity is unchanged. The record is a note of what was verified at install time, not a fresh hash of the entry.
 
+### `ActionCache.restore` and `save` say more about what happened
+
+`restore` answers `Option<ActionCacheHit>`, where it answered the matched key as a string. A hit is `{ matchedKey: Option<string>, exact: boolean }`. `exact` is `true` only when the service named the primary key; a hit the service did not name is `exact: false` with no `matchedKey`, where it used to be reported as the primary key. `save` answers `"written"` or `"exists"`, where it answered nothing, so a caller can tell its own write from an entry another job saved first.
+
+**Migration:** read `hit.matchedKey` and `hit.exact` where you compared the string to your key, and save again when `exact` is `false`.
+
+```ts
+import { ActionCache } from "@effected/github-actions";
+import { Effect, Option } from "effect";
+
+const restoreStore = (paths: ReadonlyArray<string>, key: string, restoreKeys: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const cache = yield* ActionCache;
+    const hit = yield* cache.restore(paths, key, restoreKeys);
+    return Option.isSome(hit) && hit.value.exact ? "exact" : "save-after";
+  });
+```
+
+### Cache calls are bounded in time
+
+`ActionCacheError.reason` gains `"timedOut"`, and an exhaustive `switch` must add it. Each attempt of a cache service call now gives up after 30 seconds and is retried, and a blob transfer that stops moving for a minute is retried; a slow transfer that keeps moving is left alone. Before, a connection that was accepted and never answered held one call for minutes per attempt. `restore` and `save` take options: `timeout` bounds the whole call and fails `timedOut`, `requestTimeout` and `stallTimeout` change the two defaults.
+
 ### `ToolInstallerShape` has a required `provisionArchive`
 
 Code that builds the shape by hand stops compiling until it supplies `provisionArchive`. Build a double with `ToolInstaller.makeTest` or `ToolInstaller.layerTest` instead.
@@ -104,6 +126,11 @@ Both results of `PackageManagerInstaller.install` carry `verified`. It is `true`
 
 `PackageManagerInstaller.makeTest` and `layerTest` take a second argument, `{ cached: [{ name, version, files?, verified? }] }`. A seeded entry goes through the same hit check as the live layer, so a test can cover a hit, a wrong layout, and an entry with or without a matching integrity record. New types `PackageManagerInstallerTestEntry` and `PackageManagerInstallerTestOptions`.
 
+### Literal cache paths and safe key segments
+
+* `ActionCache.literalPath(path)` escapes a path so its glob characters are read literally. Use it for a directory you were handed, such as a home directory that contains `[`
+* `CacheKey.encodeSegment(value)` encodes a value so it cannot make one key a restore-key prefix of another. A `-` inside a segment does: the rung for `pnpm@12.10.1` also matches entries of `pnpm@12.10.1-beta.1`
+
 ### Test and wiring helpers
 
 * `ActionManifest.runnerInputsStrict(manifest, supplied)` builds the runner's input variables like `runnerInputs`, but returns a `Result` that fails with `ActionManifestUndeclaredInputsError` (carrying `names`) when `supplied` names an input `action.yml` does not declare
@@ -130,6 +157,10 @@ A child line longer than 1 MiB (1,048,576 UTF-16 code units) used to end the run
 * `provisionFile` and `provisionArchive` remove their download however the call ends
 * Every cache entry directory is mode `0o755` off Windows
 * A cache hit whose binary is a symlink out of the entry counts as foreign and is reinstalled over. An archive whose binary links out of the entry fails `layoutUnexpected`. Links that stay inside the entry, such as Node's `bin/npm`, are kept
+
+### A child that ignores SIGTERM no longer holds a step open
+
+The `tar`, `zip`, `unzip`, PowerShell, `icacls` and `npm --version` children the kit spawns are killed five seconds after an interrupted or timed-out call asked them to stop. Before, a child that ignored SIGTERM kept a cache restore, an extract or an artifact upload from ever returning.
 
 ### `PackageManagerInstaller` reads less and shares less
 

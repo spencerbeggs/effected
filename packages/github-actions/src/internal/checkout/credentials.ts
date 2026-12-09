@@ -10,6 +10,7 @@ import { ActionEnvironment } from "../../ActionEnvironment.js";
 import { ActionLogger } from "../../ActionLogger.js";
 import type { ActionOutputs } from "../../ActionOutputs.js";
 import { Secret } from "../../Secret.js";
+import { FORCE_KILL_AFTER } from "../archiveCommands.js";
 import { isWindowsRunner } from "../runner.js";
 import { serverOrigin } from "./refs.js";
 import type { Settings } from "./settings.js";
@@ -259,18 +260,22 @@ const tokenOf = (settings: Settings): Option.Option<Redacted.Redacted<string>> =
 
 /** Runs `icacls`, failing typed on a non-zero exit. */
 const icacls = (args: ReadonlyArray<string>) =>
-	Effect.flatMap(ActionLogger.command(ChildProcess.make("icacls", [...args]), { collect: false }), ({ exitCode }) =>
-		exitCode === 0
-			? Effect.void
-			: Effect.fail(
-					PlatformError.systemError({
-						_tag: "PermissionDenied",
-						module: "Checkout",
-						method: "icacls",
-						pathOrDescriptor: args[0],
-						description: `icacls exited ${exitCode}`,
-					}),
-				),
+	Effect.flatMap(
+		ActionLogger.command(ChildProcess.make("icacls", [...args], { forceKillAfter: FORCE_KILL_AFTER }), {
+			collect: false,
+		}),
+		({ exitCode }) =>
+			exitCode === 0
+				? Effect.void
+				: Effect.fail(
+						PlatformError.systemError({
+							_tag: "PermissionDenied",
+							module: "Checkout",
+							method: "icacls",
+							pathOrDescriptor: args[0],
+							description: `icacls exited ${exitCode}`,
+						}),
+					),
 	);
 
 /** What a credential write needs from the runner. */

@@ -1,5 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
-import { tarExtractCommand, unzipCommand, zipCommand, zipManifest } from "../src/internal/archiveCommands.js";
+import {
+	FORCE_KILL_AFTER,
+	tarExtractCommand,
+	unzipCommand,
+	zipCommand,
+	zipManifest,
+} from "../src/internal/archiveCommands.js";
 
 /**
  * The archiver command lines, pinned verbatim.
@@ -221,5 +227,22 @@ describe("archiveCommands", () => {
 			});
 			assert.deepStrictEqual([...command.args], ["xJf", "--strip-components=1", "a.tar.xz", "-C", "out"]);
 		});
+	});
+
+	it("every archiver command, on both platforms, bounds its kill with forceKillAfter", () => {
+		// An interrupted step closes the spawn's scope: SIGTERM, then with no
+		// forceKillAfter an unbounded wait on an archiver that ignores it.
+		const zipOptions = { root: "/r", files: ["a"], manifest: "/m", destination: "/d.zip", level: 6 };
+		const commands = [
+			zipCommand({ ...zipOptions, windows: false }),
+			zipCommand({ ...zipOptions, windows: true }),
+			unzipCommand({ windows: false, source: "/a.zip", destination: "/out" }),
+			unzipCommand({ windows: true, source: "D:\\a.zip", destination: "D:\\out" }),
+			tarExtractCommand({ archive: "/a.tgz", destination: "/out" }),
+		];
+		for (const command of commands) {
+			assert.strictEqual(command.options.forceKillAfter, FORCE_KILL_AFTER, command.command);
+		}
+		assert.strictEqual(FORCE_KILL_AFTER, "5 seconds");
 	});
 });

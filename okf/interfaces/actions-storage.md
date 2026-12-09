@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T22:27:39Z
+  at: 2026-12-09T23:25:18Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 3e50919b9f0c6120
+    body: 4e6930ad7b9e69d1
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -105,11 +105,27 @@ concurrency 8 and a block list, a streamed `GET` for downloads, and a
 bounded retry of transport faults, `408`, `429` and `5xx` — see
 [the blob transport decision](../decisions/blob-transport-is-internal-httpclient.md).
 
+No transfer request is bounded by total duration, because one download is
+one streamed `GET` of up to several gigabytes. Each request is bounded by
+**stall** instead, one minute by default: a `GET` must answer within it and
+then deliver a body chunk at least that often, and a `PUT`, whose progress
+the HTTP client cannot report, must answer within it plus its own body at
+256 KiB/s. A `PUT` carries at most one 64 MiB block or the single-shot
+payload, so the floor bounds a request, never an upload. A stalled request
+is a transport fault and retries like one. The cache, artifact and blob
+store transfers all get these bounds; `ActionCache` alone lets a call set
+the stall bound.
+
 ### Protocol details
 
 The RPC client decides retryability structurally: one module owns the
 call, the conflict sentinel and the retry policy, and applies the retry
-itself so no protocol can ship without it. Both camelCase and snake_case
+itself so no protocol can ship without it. It also bounds each attempt, 30
+seconds by default: the backend answers in well under a second, and an
+accepted connection that never answers otherwise fails only at the HTTP
+client's own headers timeout (five minutes on `FetchHttpClient`), multiplied
+by the retries. A timed-out attempt retries like a transport fault and,
+last, reports `unreachable` naming the bound. Both camelCase and snake_case
 field spellings are read from the backend, because the two halves of the
 internal protocol disagree, and a non-retryable failure never sleeps. The
 results backend is reachable only from a `uses:` step — its environment
@@ -144,7 +160,12 @@ ladder entirely: restore keys are prefix matches, so folding a bust token
 in later would leave an ordinary run's rung prefix-matching busted
 entries. A caller who wants an in-namespace ladder follows with
 `withRestoreDepths`. `CacheKeyError` is a per-reason union whose members
-each carry their own required field.
+each carry their own required field. Segments join with `-`, so a `-`
+inside a segment lets one key's rung prefix-match another key
+(`pnpm@12.10.1-` prefixes `pnpm@12.10.1-beta.1-…`); `CacheKey.encodeSegment`
+percent-encodes `%`, `-`, `,` and line breaks, one to one, so an encoded
+segment holds no separator and always satisfies the segment grammar when
+non-empty.
 
 The restore policy is a three-point space carried on the typed key, and
 `ActionCache.restore` picks it up through that key alone. Absence means
@@ -172,7 +193,32 @@ version for free and `paths` must be the same literal list the save used.
 One knowing divergence: matches stay **absolute** and archive under
 `tar -P`, so a restore puts every file back where it came from regardless
 of the restoring step's working directory. The engine is
-[`glob`](../modules/glob.md), never `@actions/glob`.
+[`glob`](../modules/glob.md), never `@actions/glob`. An absolute path is a
+pattern like any other, so a path holding a glob character matches
+something else or nothing; `ActionCache.literalPath` turns `\` into `/`
+and escapes the path with `GlobPattern.escape`, and a caller passes the
+escaped text on both sides.
+
+`save` answers `"written"` when the call uploaded and finalized the entry
+and `"exists"` when the reservation hit a conflict, which is a success that
+is not this call's archive. `restore` answers `Option.none()` for a miss or
+a hit `{ matchedKey, exact }`. `matchedKey` is `Option.none()` when the
+service named no key: the service prefix-matches the primary key as well as
+the restore keys, so an unnamed hit is never read as the primary. `exact`
+compares a named key with the primary as `actions/cache`'s `isExactKeyMatch`
+does (`localeCompare` with `sensitivity: "accent"`, so case is ignored).
+
+Both members take `ActionCacheOptions`: `timeout` bounds the whole call,
+has no default and fails `timedOut`; `requestTimeout` replaces the RPC
+attempt bound and `stallTimeout` the transfer stall bound, the latter only
+for the built-in transport. A bound that is not a positive duration (`NaN`
+included, which `Duration` would read as zero) dies with a `RangeError`.
+Every `tar` the cache spawns carries `forceKillAfter`, five seconds: the
+spawner's scoped release sends `SIGTERM` and otherwise waits on the child
+without limit, so a `tar` that traps the signal would hold a timed-out call
+open. The archiver commands `Artifact` and `ToolInstaller` share, the
+ambient `npm --version` probe and the checkout's `icacls` carry the same
+grace.
 
 File hashing is byte-compatible with the official glob action: sorted,
 de-duplicated, each file's digest fed into the accumulator as binary, not

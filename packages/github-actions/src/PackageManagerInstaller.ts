@@ -4,6 +4,7 @@ import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import { ChildEnv } from "./ChildEnv.js";
+import { FORCE_KILL_AFTER } from "./internal/archiveCommands.js";
 import { digestFileHex } from "./internal/digest.js";
 import { typeAt } from "./internal/fsProbe.js";
 import { PNPM_EXE_PREFIX, detectMusl, isNodeScript, pnpmExeTarget, strongestSri } from "./internal/pnpmExe.js";
@@ -1096,7 +1097,10 @@ const make = Effect.gen(function* () {
 				// compares names exactly, so the runner's OS is all it needs.
 				platform: host.windows ? "win32" : "linux",
 			});
-			const result = yield* Effect.result(spawner.string(ChildProcess.make("npm", ["--version"], child)));
+			// `forceKillAfter`: an interrupted install must not wait without limit on an `npm` that ignores `SIGTERM`.
+			const result = yield* Effect.result(
+				spawner.string(ChildProcess.make("npm", ["--version"], { ...child, forceKillAfter: FORCE_KILL_AFTER })),
+			);
 			return result._tag === "Success" ? Option.some(result.success.trim()) : Option.none();
 		});
 

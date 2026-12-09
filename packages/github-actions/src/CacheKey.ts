@@ -62,6 +62,15 @@ export type CacheKeyError = CacheKeyReadError | CacheKeyBadPatternError;
  */
 const SEPARATOR = "-";
 
+/** What {@link CacheKey.encodeSegment} writes for each character it encodes. */
+const SEGMENT_ESCAPES: Readonly<Record<string, string>> = {
+	"%": "%25",
+	"-": "%2D",
+	",": "%2C",
+	"\n": "%0A",
+	"\r": "%0D",
+};
+
 /** GitHub refuses a cache key longer than this. */
 const MAX_KEY_LENGTH = 512;
 
@@ -272,9 +281,52 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 		return CacheKey.make({ segments: [segment, ...this.segments], restoreDepths: [] });
 	}
 
-	/** Build a key from its segments. */
+	/**
+	 * Build a key from its segments.
+	 *
+	 * @remarks
+	 * Segments are joined with `-`, and a restore key is a **prefix match**, so a
+	 * `-` inside a segment lets one key's rung reach into another key's entries.
+	 * `CacheKey.of("Linux", "pnpm@12.10.1", hash)` has the rung
+	 * `Linux-pnpm@12.10.1-`, which is also a prefix of every
+	 * `Linux-pnpm@12.10.1-beta.1-…` entry, so a release restores a prerelease's
+	 * store. Pass any segment that can hold a `-` (a version, a branch name)
+	 * through {@link CacheKey.encodeSegment}, or through
+	 * {@link CacheKey.digest} when it need not stay readable.
+	 */
 	static of(...segments: readonly [string, ...ReadonlyArray<string>]): CacheKey {
 		return CacheKey.make({ segments });
+	}
+
+	/**
+	 * `value` as a key segment that holds no `-`, so no rung of a key built
+	 * from it can prefix-match a key whose segment merely starts the same way.
+	 *
+	 * @remarks
+	 * Percent-encoding of five characters: `%` as `%25`, `-` as `%2D`, `,` as
+	 * `%2C`, a line feed as `%0A` and a carriage return as `%0D`. Every other
+	 * character is kept, so `12.10.1` stays `12.10.1` and `12.10.1-beta.1`
+	 * becomes `12.10.1%2Dbeta.1`. `%` is encoded too, which keeps the encoding
+	 * one-to-one: two different values never encode to the same segment. The
+	 * comma and the line breaks are the characters the segment grammar refuses,
+	 * so any non-empty value encodes to a valid segment; an empty value stays
+	 * empty and is still refused by {@link CacheKey.of}.
+	 *
+	 * Encoding changes the key, so a cache written under raw segments is not
+	 * found under encoded ones.
+	 *
+	 * @example
+	 * ```ts
+	 * import { CacheKey } from "@effected/github-actions";
+	 *
+	 * const release = CacheKey.of("Linux", CacheKey.encodeSegment("pnpm@12.10.1"), "abc123");
+	 * const beta = CacheKey.of("Linux", CacheKey.encodeSegment("pnpm@12.10.1-beta.1"), "abc123");
+	 * release.restoreKeys[0]; // "Linux-pnpm@12.10.1-"
+	 * beta.key;               // "Linux-pnpm@12.10.1%2Dbeta.1-abc123", which that rung does not prefix
+	 * ```
+	 */
+	static encodeSegment(value: string): string {
+		return value.replaceAll(/[%,\n\r-]/gu, (character) => SEGMENT_ESCAPES[character] ?? character);
 	}
 
 	/**
