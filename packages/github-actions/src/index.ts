@@ -22,8 +22,8 @@
  * @packageDocumentation
  */
 
-// `WorkflowCommand` is owned by the pure `@effected/github-commands`; this entrypoint re-exports it so it stays importable from here.
-export { type AnnotationProperties, WorkflowCommand } from "@effected/github-commands";
+// `WorkflowCommand` and `CommandNeutralizer` are owned by the pure `@effected/github-commands`; this entrypoint re-exports them so they stay importable from here.
+export { type AnnotationProperties, CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
 export {
 	Action,
 	type ActionRunOptions,
@@ -62,6 +62,7 @@ export {
 	ActionManifestOutput,
 	ActionManifestReadError,
 	type ActionManifestRuns,
+	ActionManifestUndeclaredInputsError,
 	type ActionManifestUsage,
 } from "./ActionManifest.js";
 export { ActionManifestInput } from "./ActionManifestInput.js";
@@ -189,8 +190,11 @@ export {
 export { ManagedDocument, ManagedDocumentError, type ManagedDocumentSource } from "./ManagedDocument.js";
 export {
 	OidcTokenError,
+	type OidcTokenErrorConstructor,
+	OidcTokenFailedError,
 	OidcTokenIssuer,
 	type OidcTokenIssuerShape,
+	OidcTokenRefusedError,
 	type RecordingOidcTokenIssuer,
 } from "./OidcTokenIssuer.js";
 export {
@@ -203,13 +207,21 @@ export {
 	type PackageManagerInstallerShape,
 } from "./PackageManagerInstaller.js";
 export { Secret } from "./Secret.js";
-export { TestOidcRunner, type TestOidcRunnerShape } from "./TestOidcRunner.js";
+export {
+	TestOidcRunner,
+	type TestOidcRunnerEnv,
+	type TestOidcRunnerOptions,
+	type TestOidcRunnerShape,
+} from "./TestOidcRunner.js";
 export {
 	type ExtractOptions,
+	type ProvisionArchiveOptions,
 	type ProvisionFileOptions,
 	type ProvisionedFile,
 	type ToolDownloadOptions,
 	ToolInstaller,
 	ToolInstallerError,
 	type ToolInstallerShape,
+	type ToolInstallerTestEntry,
+	type ToolInstallerTestOptions,
 } from "./ToolInstaller.js";

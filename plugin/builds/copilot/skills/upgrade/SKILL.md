@@ -79,7 +79,12 @@ Exactly one `effect` version must resolve. Two copies make every `Context.Servic
 
 **Two versions of a kit package can be correct.** A tool installed here (a test plugin, a linter, a bundler) that was released on the previous kit release keeps its own copies of the kit packages it pinned. That is the tool owning its closure, and it is harmless: the tool shares no service, schema or brand with this repository. Do not override it onto the new versions.
 
-It breaks only when a kit package resolved inside the tool takes a **peer** from the other release line. The tell is `does not provide an export named …` when the tool loads (a test run that cannot start, a CLI that dies at import). That happens when the tool publishes caret ranges on the kit, so a newer patch of one kit library lands beside an older peer. Bridge it at the stale parent edge only, never with a global pin:
+It breaks in two ways, and the script below reports both:
+
+- **A tool's closure takes a peer from the other release line.** A kit package resolved inside the tool takes a **peer** from the other line, because the tool publishes caret ranges on the kit and a newer patch of one kit library lands beside an older peer. The tell is `does not provide an export named …` when the tool loads (a test run that cannot start, a CLI that dies at import).
+- **This repository's own closure holds two copies.** A current kit package's regular-dependency range deduped down onto the copy a tool pinned, so the repository's own code loads both. The tell is `effect(duplicatePackage)` warnings from a direct `effect-tsgo` run, on every file, while build and tests stay green. Check for it now, before step 6: run the script below, and in one package directory run `effect-tsgo tsc --noEmit --incremental false --pretty false | grep -c 'effect(duplicatePackage)'` when the repository typechecks with `effect-tsgo`.
+
+Bridge either at the parent edge only, never with a global pin:
 
 1. List the split packages, the edges that pull each stale copy, and the override lines:
 
@@ -88,11 +93,11 @@ It breaks only when a kit package resolved inside the tool takes a **peer** from
    ```
 
    It reads `pnpm-lock.yaml` (or a path you pass) and exits 0 when no kit package resolves at two versions, 2 when one does. The newest copy of each package is the target; every lower one is stale.
-2. Read the edges. A **tool** parent gets an override line. A parent that is itself an `@effected/*` package gets none. When the stale child is its peer, it resolved inside the tool and the tool's line covers it. When it is a regular dependency, no printed line does: read the parent's manifest, and add a `"<parent>><child>"` override yourself if the split breaks it. An importer edge is this repository's own range on the old release; raise the range instead of overriding it.
+2. Read the edges. A **tool** parent gets an override line. An `@effected/*` parent is one of three kinds, and the script labels each: a **current kit parent whose range deduped down** onto the stale copy gets its own `"<parent>><child>"` line, because nothing else covers it; a current kit parent whose stale child is its **peer** gets none, because the child resolved inside a tool and the tool's line covers it; a **stale kit parent** (itself an older copy) gets none, because bridging the edge that pulls it removes it. An importer edge is this repository's own range on the old release; raise the range instead of overriding it.
 3. Paste the override lines the tool edges need into `pnpm-workspace.yaml`'s `overrides`, leaving out any tool whose second copy is harmless.
 4. Drop the lockfile and reinstall, as in step 2. Changing `overrides` in place can report the lockfile up to date.
 5. Check that no kit package now resolves at two versions where it broke, and run each bridged tool once (its CLI, its test run). Forcing a newer kit release onto a tool can hit that release's breaking changes.
-6. Comment the block as temporary, naming the tools, and delete each tool's lines once it releases on the new kit.
+6. Record the block as temporary, naming each line's tool or kit package, and delete the lines once that package releases on the new kit. Where `pnpm-workspace.yaml` keeps comments, put the note there. In a repository on `@savvy-web/silk`, `savvy lint fmt pnpm-workspace` (run by lint-staged at commit) deletes YAML comments, so write the note in the commit body that adds the overrides and list the lines in the Finish report instead.
 
 A tool that pins the kit exactly never needs this; when the tool is one this repository publishes, step 8 fixes it.
 

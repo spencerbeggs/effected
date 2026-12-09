@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-09T19:44:24Z
 x-okfit-integrity:
   generated:
-    body: 40b0ad8f543e1be9
+    body: 0fd37b0785fabe14
 ---
 
 # github-actions
@@ -29,7 +29,7 @@ command. The two meet at exactly two seams, both living here: the App-token
 bridge and the `Logger` that maps Effect logs onto workflow commands. The
 workflow-command grammar itself, `WorkflowCommand` and the `CommandNeutralizer`
 the logger uses, is the pure [`@effected/github-commands`](github-commands.md),
-a regular dependency (it has no shared-instance contract, so a duplicate is harmless) that this entrypoint re-exports `WorkflowCommand` from.
+a regular dependency (it has no shared-instance contract, so a duplicate is harmless) that this entrypoint re-exports `WorkflowCommand` and `CommandNeutralizer` from.
 
 The package covers four subsystems, each with its own contract doc: the
 runner runtime ([`actions-runtime`](../interfaces/actions-runtime.md)),
@@ -92,7 +92,9 @@ exactly those out of the context once, at construction (`Context.pick`, never
 the whole context), and provides them to each call, so everything else is
 still read per call: the current span and log level,
 `ActionEnvironment.withEnv` overrides, `Git.withRunOptions` and the retry
-policy.
+policy, which a call's own `options.retry` schedule overrides for the
+remote listing, the fetch and the LFS fetch (a refused call and a missing
+ref are never retried, whatever the schedule).
 `ActionRuntime.layer` does not provide `Checkout`, because it needs `Git`: an
 action passes `Checkout.layer.pipe(Layer.provide(Git.layer))` as `Action.run`'s
 extra layer, or `Layer.provideMerge` when the program also uses `Git`. Its
@@ -132,6 +134,33 @@ cannot grow a member the table leaves out; a `GitCommandError`, and a
 is `git`. A consumer coarsens the channel with it instead of matching `_tag`
 strings. A `CheckoutServerUrlError` carries its `origin`: the caller's
 `serverUrl` is `options`, the runner's own `GITHUB_SERVER_URL` is `runner`.
+
+`Checkout.show(error)` is the printing counterpart of `classify`: total and
+pure over `CheckoutFailure`, a static because the union holds classes the
+checkout does not own, it answers one line safe to write to the log
+yourself: line breaks become spaces and the line is neutralized with
+`CommandNeutralizer.text`, so text from the remote (a `remote:` line) or the
+caller (a ref) cannot become a workflow command, and the kit logger's own
+pass over it changes nothing. In a job summary the line is still live
+Markdown (an `@mention`, a `#123` or emphasis renders), so it goes in
+`GitHubMarkdown.code` or `GitHubMarkdown.text` there. A `GitCommandError` shows its `display` (never
+git's stderr, an argument's value or a path), `NotARepositoryError` and
+`UnknownRefError` a line naming no directory, and every other member its
+`message`. The checkout boundary makes that safe: the token and its base64
+`x-access-token:` basic credential are scrubbed from the git text every
+member carries (a `GitCommandError`'s stderr, arguments and details, a
+`CheckoutDefaultBranchError`'s or `CheckoutAuthError`'s `detail`) before
+`checkout` fails with it. `CheckoutFailure`'s TSDoc says whose words each
+member's `message` is in. Every secret is masked in an order a consumer may
+rely on: the token, its basic credential and an SSH key are registered with
+the runner's log filter before the phase heading and before any git runs.
+
+`checkout` reads only the runner variables it uses: `GITHUB_REPOSITORY`,
+`GITHUB_REPOSITORY_OWNER`, `GITHUB_REF`, `GITHUB_SHA`, `GITHUB_EVENT_NAME`,
+`GITHUB_WORKSPACE` and `RUNNER_TEMP` are required; `GITHUB_EVENT_PATH` is
+required under `pull_request_target` and `workflow_run`; `GITHUB_SERVER_URL`
+is optional and defaults to `https://github.com`. The full list, the SSH
+and Windows extras included, is `CheckoutShape.checkout`'s TSDoc.
 
 The checkout learns everything about the remote from git, never from the
 GitHub API (see
@@ -254,9 +283,21 @@ key for one fewer error class.
 carrying a `reason` field. Every exported name survives as a union type
 alias, so no signature changed when the shape moved. The collapsed
 classes still split a `reason` literal when a consumer needs to recover from
-one case alone: `OidcTokenError` tells `unreachable` (no answer) from
-`refused` (a status outside 2xx, on `status`), so a caller retries the one
-and stops on a 4xx. Every error channel
+one case alone. `OidcTokenError` is the
+[same-tag union variant](../decisions/github-actions-per-reason-tagged-errors.md#the-same-tag-union-variant):
+`OidcTokenRefusedError` (`refused`, with a required `status`) and
+`OidcTokenFailedError` (the other five reasons) share the `_tag`
+`"OidcTokenError"`, and the name is also a value whose `isTransient(error)`
+tells a retryable failure (`unreachable`, or a 429 or 5xx refusal) from a
+permanent one. `ToolInstallerError`'s `reason` gained `integrityMismatch`
+and `layoutUnexpected`, with `expected` and `actual` on a digest mismatch,
+and its reasons stay a subset of `PackageManagerInstallerError`'s, which
+maps them reason for reason
+([storage](../interfaces/actions-storage.md#tool-and-package-manager-installation)).
+The installer's temporary files live under `RUNNER_TEMP` (else the OS temp
+directory), a download is removed on every ending but a successful bare
+`download`, and a cached binary must resolve inside its entry.
+Every error channel
 is audited for whether it can actually fire — a pure body wrapped in
 `Effect.try` has a dead catch arm, and a channel that cannot fire forces
 every caller to handle a case that does not exist.
@@ -312,7 +353,8 @@ window, live and unfolded past it, never folded on failure), and
 `ActionLogger.command` runs a child process into the current step's detail,
 collecting its output unless `collect: false` and failing typed with
 `CommandOutputLimitError` when one collected stream outgrows what a string
-can hold.
+can hold. A logged line longer than 1 MiB is cut into pieces, each later one marked `↪` and a space,
+never refused, so `collect: false` stays bounded by that line limit.
 `group` remains the raw collapsible the runner allows one of at a time (a
 nested call writes a `▸ <name>` header line, since a second `::group::` would
 end the first), and `ActionLogger.recording()` is the test double that
@@ -329,7 +371,9 @@ runner sets `RUNNER_DEBUG=1`, `Action.run` lowers core's
 whole program, so `Effect.logDebug` from the action or any kit library
 arrives as `::debug::` instead of being filtered before the `Logger` sees
 it. It only ever lowers — a `layer` that already set `Trace` keeps it —
-and `ActionRunOptions.stepDebugLogLevel: false` opts out. Before this,
+and `ActionRunOptions.stepDebugLogLevel: false` opts out.
+`Action.layerStepDebug` is the provision itself as a layer, for a suite that
+drives a program without `Action.run`. Before this,
 every consuming action hand-wired the same few lines
 ([#853](https://github.com/spencerbeggs/effected/issues/853)); the four
 cases (set, unset, opt-out, never-raise) are pinned in
@@ -386,8 +430,11 @@ The doubles worth knowing before writing a test:
   declared input (its default or `""`), so an empty record tests a state
   production never produces. Supplied names match by runner variable and
   an undeclared one passes through as an extra `INPUT_` variable (the
-  runner warns and publishes it); it never throws, and `diff` is what
-  reports undeclared names. Composite actions get no `INPUT_` environment
+  runner warns and publishes it); it never throws.
+  `ActionManifest.runnerInputsStrict(manifest, supplied)` is the same
+  builder for a test, where an undeclared supplied name is a typo: a
+  synchronous `Result` failing `ActionManifestUndeclaredInputsError` with
+  the names, matched as `diff` matches them. Composite actions get no `INPUT_` environment
   from the runner. Decoding is lenient where published manifests are: a
   bare `default:` is `""`, `required` accepts `"true"`/`"false"`, and
   scalar defaults, docker `args` and `env` stringify any YAML scalar
@@ -408,7 +455,9 @@ The doubles worth knowing before writing a test:
   assertions read the volume the run wrote to, and seed the runner-file
   directory, since a write needs its parent.
 - `Checkout.makeTest(overrides?)` / `layerTest` die on an unstubbed member
-  like every other double. `Checkout.recording(answer?)` is the sibling for a
+  like every other double. A test of the live checkout against a failing
+  remote passes `retry: Schedule.recurs(0)` so it fails at the first
+  attempt instead of waiting out the delays. `Checkout.recording(answer?)` is the sibling for a
   program that composes a checkout: it returns `{ layer, checkouts(),
   cleanups() }`, journalling the options of each call, and answers each
   `checkout` with a supplied `CheckoutResult`, fails with a supplied error, or
@@ -436,8 +485,15 @@ The doubles worth knowing before writing a test:
   made under `ActionsOidc.issuer`, whose `resolverLayer` verifies the token
   with `ActionsOidc.verify`. Its `handle(request)` is the same route as a
   web-standard handler, matched on path, for a real server when the action
-  under test runs as a separate process. See
+  under test runs as a separate process, and `envFor(origin)` the
+  variables for that server. `tokens()` answers what it minted, and
+  `make({ presign })` signs the tokens up front so a `TestClock` test needs
+  no `it.live`. See
   [actions-attestation](../interfaces/actions-attestation.md).
+- `ToolInstaller.makeTest(overrides?, options?)` / `layerTest` take a
+  seeded tool cache as the second argument (`{ cached: [{ tool, version,
+  files? }] }`), and `find` and both `provision*` calls then answer from it
+  under the live hit rule, so a test can model a hit without its binary.
 - `BlobStore.layerMemory` runs the real envelope framing, so a round trip
   through it proves metadata survives storage rather than asserting the
   double.

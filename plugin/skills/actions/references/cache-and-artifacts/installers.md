@@ -46,6 +46,88 @@ already been renamed away, so nothing is left to clean up.
 exported, and tested on its own, because a tool cached at any other path
 is invisible to every other step in the workflow.
 
+## Provision a tool in one call; do not compose the chain
+
+A consumer installs a tool with one of the two packaged calls, never with
+its own `find` → `download` → extract → `cacheDir` chain:
+
+- **`provisionFile({ tool, version, url, binary, sha256? })`** for a tool
+  that ships as one bare binary (Biome).
+- **`provisionArchive({ tool, version, url, format, binary, subdirectory?, sha256? })`**
+  for a tool that ships as an archive (Node, Bun, Deno). `format: "tar"`
+  is a gzipped tarball; `"zip"` a zip.
+
+Both answer `ProvisionedFile` (`{ directory, binDir }`), and `binDir` is
+what to hand `ActionOutputs.addPath`. Both close the traps a hand-composed
+chain reopens:
+
+- **A hit must hold the binary.** A cached entry without `binDir/binary`
+  (left by another writer, or by an interrupted run of an older installer)
+  is treated as a miss and reinstalled over. A hand-rolled chain decides
+  for itself what "installed" means, and usually decides "the directory
+  exists".
+- **The archive is checked before it is cached.** It is extracted into a
+  `.staging-*` directory under the cache root, the binary's presence is
+  checked there (`layoutUnexpected` when it is missing), it is made
+  executable, and only then renamed into `<tool>/<version>/<arch>`.
+
+`subdirectory` names where the binary directory sits inside the archive,
+and its **first segment is the archive's wrapper directory**, whose
+contents become the cached entry. Node's tarball gives
+`node-v22.11.0-linux-x64/bin`: the entry is that wrapper's contents and
+`binDir` is its `bin`. Bun's zip gives `bun-linux-x64`, so `binDir` is the
+entry itself. Deno's zip is flat, so `subdirectory` is absent. Stripping
+the wrapper gives the entry the layout the runner image and every
+`setup-*` action use, so an entry they wrote is a hit here and the reverse.
+An absolute `subdirectory` or one with a `..` segment fails
+`layoutUnexpected` before anything downloads.
+
+Do not hand-write the URL and layout table either:
+`@effected/runtimes/distribution` answers it and its result spreads in.
+
+```ts
+import { ToolInstaller } from "@effected/github-actions";
+import { RuntimeDistribution, RuntimeHost } from "@effected/runtimes/distribution";
+import { Effect, Option } from "effect";
+
+const installNode = (version: string) =>
+  Effect.gen(function* () {
+    const host = Option.getOrThrow(RuntimeHost.fromProcess(process.platform, process.arch));
+    const distribution = yield* RuntimeDistribution.resolve("node", { version, ...host });
+    const installer = yield* ToolInstaller;
+    const { binDir } = yield* installer.provisionArchive({ tool: "node", version, ...distribution });
+    return binDir;
+  });
+```
+
+**Pass `sha256` when the vendor publishes one.** It is 64 hex digits, the
+spelling `SHASUMS256.txt` and a release's `.sha256` asset use, and is
+checked by streaming the downloaded file back through the hash before
+anything is extracted or cached. A mismatch removes the download and
+fails `integrityMismatch` with `expected` and `actual`, and is not retried:
+the server answered, and the bytes are wrong. A malformed value fails
+before any request. A cache hit is answered without re-hashing.
+
+**Symlinks may not escape the entry.** In-tree links are kept (Node's
+`bin/npm` links into its own `lib/`), but the binary must resolve inside the
+entry and the wrapper must be a real directory: a binary that links out, or a
+symlinked wrapper, fails `layoutUnexpected` before any chmod, so a link never
+has its target's mode changed. A cache hit whose binary links out of its entry
+is foreign and reinstalled over. Every cache entry directory is `0o755` off
+Windows.
+
+**Temporary files go under `RUNNER_TEMP`**, which the runner empties after each
+job, else under the OS temp directory: a download's `effected-download-*`
+directory and a default extract destination. A bare `download` removes its file
+on every ending but success (a failed or timed-out attempt, a digest mismatch,
+an interruption), and on success the file is the caller's to remove. Both
+`provision*` calls remove their download however the call ends, interruption
+included. A default extract destination is the caller's, and nothing removes
+it.
+
+Compose the primitives yourself only for an install that needs more than
+stripping one wrapper: shims, an overlay, a layout fixup.
+
 ## `PackageManagerInstaller`: exact-version npm/pnpm/bun over `ToolInstaller`
 
 `PackageManagerInstaller.install(pin, options?)` answers an

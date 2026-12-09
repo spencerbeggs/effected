@@ -392,6 +392,12 @@ export class GitHubMarkdown {
 	 * must not link in {@link GitHubMarkdown.code}. A NUL renders as U+FFFD, as
 	 * Markdown requires.
 	 *
+	 * It keeps every character it is given, invisible ones included, so a name
+	 * a reader must read exactly (a key from an untrusted document, where `id`
+	 * and `i` + U+200B + `d` differ) belongs in
+	 * `GitHubMarkdown.code(CommandNeutralizer.quote(name))` instead: one line of
+	 * visible characters, in a span GitHub does not link.
+	 *
 	 * @example
 	 * ```ts
 	 * import { GitHubMarkdown } from "@effected/github-actions";
@@ -421,6 +427,10 @@ export class GitHubMarkdown {
 	 * span. The span is then safe in a
 	 * {@link GitHubMarkdown.table} cell, where a kept line ending would become a
 	 * `<br>` that GitHub shows as text inside code.
+	 *
+	 * It escapes no invisible character. For an untrusted name, pass it through
+	 * `CommandNeutralizer.quote` first, which spells each one as a `\uXXXX`
+	 * escape and keeps the result to one line.
 	 */
 	static code(text: string): string {
 		return block(Paragraph.make({ children: [InlineCode.make({ value: text.replace(/\r\n|\r|\n/g, " ") })] }));

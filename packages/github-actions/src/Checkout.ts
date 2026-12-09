@@ -1,6 +1,6 @@
 import type { NotARepositoryError, UnknownRefError } from "@effected/git";
 import { Git, GitCommandError } from "@effected/git";
-import type { Config, PlatformError, Scope } from "effect";
+import type { Config, PlatformError, Schedule, Scope } from "effect";
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { ChildProcessSpawner } from "effect/process";
@@ -15,6 +15,7 @@ import { ActionState } from "./ActionState.js";
 import { classify } from "./internal/checkout/classify.js";
 import { CredentialRecord, remove } from "./internal/checkout/credentials.js";
 import { declarations, readInputs } from "./internal/checkout/inputs.js";
+import { show } from "./internal/checkout/show.js";
 import { getSource } from "./internal/checkout/source.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
@@ -90,7 +91,8 @@ export type CheckoutAuth = typeof CheckoutAuth.Type;
  * `clean` true; `depth` 1; `fetchTags` false; `sparse.cone` true; `lfs` false;
  * `submodules` false; `safeDirectory` true; `serverUrl` the runner's
  * `GITHUB_SERVER_URL` or `https://github.com` (an empty one counts as omitted);
- * `stateKey` `"effected-checkout"`.
+ * `stateKey` `"effected-checkout"`; `retry` three attempts 10 to 20 seconds
+ * apart.
  *
  * @public
  */
@@ -141,6 +143,31 @@ export interface CheckoutOptions {
 	 * already in use fails `CheckoutStateKeyInUseError` before it writes anything.
 	 */
 	readonly stateKey?: string;
+	/**
+	 * How the network steps retry: the remote listing, the fetch and the LFS fetch. Three attempts with a random 10
+	 * to 20 second delay between them by default, as the stock checkout action retries. A refused call and a missing
+	 * ref are never retried, whatever the schedule.
+	 *
+	 * @remarks
+	 * `Schedule.recurs(0)` attempts each step once, so a test of a failing remote ends at the first failure instead
+	 * of waiting out the delays. A bundle test runs the built action as a child process, where nothing outside the
+	 * action can reach this option: an action that wants such a test reads the schedule from one of its own inputs
+	 * and passes it here.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Checkout } from "@effected/github-actions";
+	 * import { Effect, Schedule } from "effect";
+	 *
+	 * const program = Effect.scoped(
+	 *   Effect.gen(function* () {
+	 *     const checkout = yield* Checkout;
+	 *     return yield* checkout.checkout({ ...(yield* Checkout.fromInputs()), retry: Schedule.recurs(0) });
+	 *   }),
+	 * );
+	 * ```
+	 */
+	readonly retry?: Schedule.Schedule<unknown, unknown>;
 }
 
 /**
@@ -427,7 +454,26 @@ export type CheckoutError =
  *
  * @remarks
  * Match it coarsely with {@link Checkout.classify} rather than on `_tag`
- * strings.
+ * strings, and print it with {@link Checkout.show}.
+ *
+ * Whose words a member's `message` is in:
+ *
+ * - The kit's own, built from the options and the checkout's state alone:
+ *   every {@link CheckoutError} member but two, and `ActionStateError` and
+ *   `ActionEnvironmentError`.
+ * - {@link CheckoutAuthError}'s `detail` is a fixed phrase: one git or ssh
+ *   prints on a refusal, or the kit's own.
+ * - {@link CheckoutDefaultBranchError}'s `detail` is git's stderr when the
+ *   listing failed.
+ * - `GitCommandError`'s `message` carries git's stderr, the arguments and the
+ *   working directory; its `display` is `@effected/git`'s own words.
+ * - `NotARepositoryError` and `UnknownRefError` are `@effected/git`'s words
+ *   with the working directory in them, and `PlatformError` is the platform's,
+ *   with a path and the operating system's description.
+ *
+ * The token, and its base64 basic credential, are removed from git's text in
+ * these errors before `checkout` fails with them, so neither reaches a
+ * consumer through one.
  *
  * @public
  */
@@ -490,15 +536,34 @@ export interface CheckoutShape {
 	 *
 	 * @remarks
 	 * Requires git 2.39.0 or later and fails {@link CheckoutGitTooOldError}
-	 * before any other git runs. Every secret is masked first.
+	 * before any other git runs.
+	 *
+	 * Every secret is masked first, and in this order a consumer may rely on:
+	 * the token, its `x-access-token` basic credential and an SSH key are each
+	 * registered with the runner's log filter before the phase heading is
+	 * written and before any git runs, so no heading, step line or git
+	 * transcript can be printed ahead of its mask. Both forms of the token are
+	 * scrubbed from the git text a failure carries (see {@link CheckoutFailure}).
+	 *
+	 * The runner variables it reads, as `ActionEnvironment` serves them:
+	 * `GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_OWNER`, `GITHUB_REF`, `GITHUB_SHA`,
+	 * `GITHUB_EVENT_NAME`, `GITHUB_WORKSPACE` and `RUNNER_TEMP`, each required;
+	 * `GITHUB_EVENT_PATH`, required under `pull_request_target` and
+	 * `workflow_run` (the unsafe pull request guard reads the payload) and read
+	 * where present otherwise; and, where present, `GITHUB_SERVER_URL` (else
+	 * `https://github.com`), `RUNNER_OS`, `HOME` (or `USERPROFILE`), and for an
+	 * SSH key `PATH` (or `Path`), and on Windows `USERDOMAIN` and `USERNAME`,
+	 * which an SSH key then requires. git itself runs in the process
+	 * environment.
 	 *
 	 * An existing repository of the same remote is reused (lock files removed,
 	 * `HEAD` detached, local and conflicting remote-tracking branches deleted,
 	 * and with `clean` a `clean -ffdx` and `reset --hard HEAD`); any other
 	 * directory has its contents deleted. The fetch, the default branch lookup
-	 * and the LFS fetch are retried, as the stock action retries them. Every git
-	 * step runs under a 30 minute ceiling: a checkout after a partial-clone
-	 * fetch, an LFS smudge or a clean of a big tree can take as long as a fetch.
+	 * and the LFS fetch are retried under `options.retry`, as the stock action
+	 * retries them. Every git step runs under a 30 minute ceiling: a checkout
+	 * after a partial-clone fetch, an LFS smudge or a clean of a big tree can
+	 * take as long as a fetch.
 	 *
 	 * The credentials' lifetime is `options.credentials`: `"job"` saves what
 	 * was written under `stateKey` before any fetch, for
@@ -815,6 +880,44 @@ export class Checkout extends Context.Service<Checkout, CheckoutShape>()("@effec
 	 * ```
 	 */
 	static readonly classify = (error: CheckoutFailure): CheckoutFailureKind => classify(error);
+
+	/**
+	 * One line for any checkout failure, safe to write to the log yourself:
+	 * no runner parser reads it as a workflow command, and it holds no secret
+	 * the checkout was given.
+	 *
+	 * @remarks
+	 * Total and pure, for every member of {@link CheckoutFailure}, as
+	 * {@link Checkout.classify} is: a static rather than a `display` on each
+	 * member, because the union holds classes the checkout does not own.
+	 * A `GitCommandError` is its `display`, which never holds git's stderr,
+	 * an argument's value or a path; a `NotARepositoryError` or an
+	 * `UnknownRefError` is a line naming no directory; every other member is
+	 * its `message`. The line holds no secret the checkout was given: the
+	 * token and its base64 basic credential were scrubbed from git's text
+	 * before `checkout` failed.
+	 *
+	 * Line breaks become spaces, and the line is then neutralized with
+	 * `CommandNeutralizer.text` from `@effected/github-commands`: a leading
+	 * `::` and every `##[` get a blank marker, so text from the remote (a
+	 * `remote:` line in git's stderr) or from the caller (a ref) cannot become
+	 * a workflow command, whether you print it with `console.log`, `Effect.log`
+	 * or an error annotation. Neutralizing is idempotent, so the kit logger's
+	 * own pass over it changes nothing.
+	 *
+	 * In a job summary the line is still live Markdown: an `@mention`, a `#123`
+	 * reference or emphasis in it renders. Put it in `GitHubMarkdown.code` or
+	 * `GitHubMarkdown.text` there.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Checkout, CheckoutRefNotFoundError } from "@effected/github-actions";
+	 *
+	 * console.log(Checkout.show(new CheckoutRefNotFoundError({ ref: "refs/heads/gone" })));
+	 * // => The ref "refs/heads/gone" was not found on the remote
+	 * ```
+	 */
+	static readonly show = (error: CheckoutFailure): string => show(error);
 
 	/** Publishes a {@link CheckoutResult}'s `ref` and `commit` as step outputs. */
 	static readonly writeOutputs = (

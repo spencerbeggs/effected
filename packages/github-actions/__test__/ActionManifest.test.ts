@@ -9,6 +9,7 @@ import {
 	ActionManifestDiff,
 	ActionManifestDockerRuns,
 	ActionManifestNodeRuns,
+	ActionManifestUndeclaredInputsError,
 } from "../src/index.js";
 
 /** A workflow expression, assembled so no template literal carries a placeholder-looking string. */
@@ -332,6 +333,52 @@ runs:
 				assert.deepStrictEqual(value, "true");
 			}).pipe(Effect.provide(ActionEnvironment.layerTest(ActionManifest.runnerInputs(manifest)))),
 		);
+	});
+
+	describe("runnerInputsStrict", () => {
+		const manifest = decoded(NODE_MANIFEST);
+
+		it("is runnerInputs when every supplied name is declared", () => {
+			const supplied = { name: "panel", "write-summary": "" };
+			assert.deepStrictEqual(
+				ActionManifest.runnerInputsStrict(manifest, supplied),
+				Result.succeed(ActionManifest.runnerInputs(manifest, supplied)),
+			);
+			assert.deepStrictEqual(
+				ActionManifest.runnerInputsStrict(manifest),
+				Result.succeed(ActionManifest.runnerInputs(manifest)),
+			);
+		});
+
+		it("fails with every undeclared supplied name, in the order supplied", () => {
+			const result = ActionManifest.runnerInputsStrict(manifest, { "dry-run": "true", name: "panel", nmae: "typo" });
+			assert.isTrue(Result.isFailure(result));
+			if (Result.isFailure(result)) {
+				assert.instanceOf(result.failure, ActionManifestUndeclaredInputsError);
+				assert.strictEqual(result.failure._tag, "ActionManifestUndeclaredInputsError");
+				assert.deepStrictEqual(result.failure.names, ["dry-run", "nmae"]);
+				assert.strictEqual(result.failure.message, "Not declared in action.yml: dry-run, nmae");
+			}
+		});
+
+		it("matches names by runner variable, as diff does", () => {
+			// Case and spaces are the runner's derivation, so these supply declared inputs and pass.
+			const result = ActionManifest.runnerInputsStrict(manifest, { NAME: "upper", "Write-Summary": "false" });
+			assert.isTrue(Result.isSuccess(result));
+			// `write_summary` is a different variable from the declared `write-summary`.
+			const underscored = ActionManifest.runnerInputsStrict(manifest, { write_summary: "false" });
+			assert.deepStrictEqual(
+				Result.map(Result.flip(underscored), (error) => error.names),
+				Result.succeed(["write_summary"]),
+			);
+		});
+
+		it("throws the error itself through Result.getOrThrow", () => {
+			assert.throws(
+				() => Result.getOrThrow(ActionManifest.runnerInputsStrict(manifest, { nmae: "typo" })),
+				ActionManifestUndeclaredInputsError,
+			);
+		});
 	});
 
 	describe("diff", () => {

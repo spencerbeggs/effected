@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-22T05:32:31Z
+  at: 2026-12-09T19:44:24Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 119d0aeb46cb96d8
+    body: 4853c8633bd32dce
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -211,18 +211,78 @@ directory under the cache root and rename into place, so a failed install
 leaves nothing at the cache path (a lookup reports an empty directory as a
 hit) and a re-install replaces rather than merges. The staging directory
 lives under the cache root because a rename across filesystems is not
-atomic. Tool installation takes no edge to [`runtimes`](../modules/runtimes.md):
-that package resolves versions and answers with a download URL, this one
-takes a URL and installs files.
+atomic. Temporary files, a `download`'s and an extract given no
+`destination`, go in a fresh directory under `RUNNER_TEMP`, which the runner
+empties after each job, or under the OS temp directory off a runner. A bare
+`download`'s file is the caller's only on success: on any other ending (a
+failed or timed-out attempt, a digest mismatch, an interruption mid-body)
+its directory is removed, so a retried or cancelled download leaves no
+partial file. A destination-less extract's directory is the caller's, and
+nothing removes it. Tool installation takes no edge to [`runtimes`](../modules/runtimes.md):
+that package's `./distribution` subpath answers where a Node.js, Bun or Deno
+release downloads from and how its archive is laid out (`url`, `format`,
+`subdirectory`, `binary`), and this one takes those fields and installs
+files. The descriptor spreads straight into `provisionArchive` beside `tool`
+and `version`; the action, not this package, imports both.
 
-`ToolInstaller.provisionFile` packages the one composition with no
-per-tool variation — a single bare binary (biome, and every Rust or Go
-tool shipped as one executable): `find` → `download` → chmod `0o755`
-(skipped on Windows, and done **before** caching, so the cache never
-holds a non-executable tool) → `cacheFile`, answering `{ directory,
-binDir }` where `binDir` *is* the cached directory. A hit **missing the
-named binary** is a foreign or partial entry and is reinstalled over, not
-answered. `ToolInstaller.cachePath(tool, version)` is the location
+Two packaged workflows cover the compositions with no per-tool variation,
+and both answer `ProvisionedFile`, `{ directory, binDir }`, with `binDir`
+the directory to `addPath`. They share one hit rule: **a cache hit is
+answered only when `binDir/binary` resolves, through any symlink, to a
+file inside the entry**; a hit missing the binary, or whose binary links
+out of the entry, is a foreign or partial entry and is reinstalled over,
+not answered. Both remove their download however the call ends,
+interruption included, and every cache entry is mode `0o755` off Windows,
+the entry directory as well as the binary.
+
+- `ToolInstaller.provisionFile` is a single bare binary (biome, and every
+  Rust or Go tool shipped as one executable): `find` → `download` → chmod
+  `0o755` (skipped on Windows, and done **before** caching, so the cache
+  never holds a non-executable tool) → `cacheFile`, where `binDir` *is* the
+  cached directory.
+- `ToolInstaller.provisionArchive` is an archive whose binary sits at a
+  known path inside it (Node, Bun, Deno): `find` → `download` → extract
+  (`format: "tar"` is a gzipped tarball, `"zip"` a zip) into a `.staging-*`
+  directory under the tool-cache root → check the binary is there
+  (`layoutUnexpected` when it is not) → chmod → rename into
+  `<tool>/<version>/<arch>`. `subdirectory`'s **first segment is the
+  archive's wrapper directory**, stripped so the wrapper's contents are the
+  cached entry, and the remaining segments are `binDir` inside it (Node's
+  `node-v<v>-<os>-<arch>/bin` caches the wrapper's contents with `binDir`
+  its `bin`). That gives the canonical layout every other tool-cache writer
+  uses, so a `setup-*` action's entry is recognised as a hit. An absolute
+  `subdirectory` or a `..` segment fails `layoutUnexpected` before anything
+  downloads. **Symlinks may not escape:** links inside the tree are kept
+  (Node's `bin/npm` links into its own `lib/`), but the binary must resolve
+  inside the entry, checked before any chmod, and a link out of it is
+  `layoutUnexpected`, as is a wrapper directory that is itself a symlink. A
+  failed or interrupted run leaves at most a `.staging-*` directory, which
+  `find` never reads as a hit.
+
+All three of `download`, `provisionFile` and `provisionArchive` take an
+optional `sha256` (64 hex digits, either case), checked by streaming the
+file on disk back through the hash before anything is extracted or cached.
+A mismatch removes the download and fails `integrityMismatch` carrying
+`expected` and `actual`; a malformed digest fails it before any request; a
+mismatch is not retried; a cache hit is answered without re-hashing.
+`ToolInstallerError`'s `reason` is therefore `downloadFailed`,
+`extractFailed`, `cacheFailed`, `integrityMismatch` or `layoutUnexpected`,
+and it must stay a subset of `PackageManagerInstallerError`'s:
+`PackageManagerInstaller` maps every `ToolInstallerError` onto its own
+error reason for reason, so a reason added here and missing there stops
+that mapping compiling. The mapping keeps a measured mismatch's digests,
+respelled `sha256.<hex>` in that surface's `<algo>.<hex>` form.
+A tool whose install needs more than either workflow (shims, an overlay, a
+layout fixup beyond stripping one wrapper) still composes `find` →
+`download` → `extractTar` → `cacheDir` itself.
+
+`ToolInstaller.makeTest(overrides?, options?)` and `layerTest` take a
+second argument, `{ cached: [{ tool, version, files? }] }`, that seeds a
+tool cache: the double's `find`, `provisionFile` and `provisionArchive`
+then answer from it under the live hit rule instead of dying, so a test
+says "cached but without its binary" with `files: []` and pins the
+reinstall by stubbing `download`. An explicit override still wins over the
+model. `ToolInstaller.cachePath(tool, version)` is the location
 contract — the same closure `cacheDir` lands at — so a caller that must
 write the final path *into* a staged tree before the swap (a shim naming
 its target) asks the installer rather than re-deriving root and arch.

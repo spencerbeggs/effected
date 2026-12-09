@@ -142,12 +142,21 @@ default is a real answer or a fabrication wearing a real answer's shape.
   For an action under test running as a separate process, mount
   `runner.handle` (`(request: Request) => Effect<Response>`, matching the
   route's path whatever the host) on a server of your own and point
-  `ACTIONS_ID_TOKEN_REQUEST_URL` at it with `env`'s path and query. **Signing
-  is real async WebCrypto**, so under `it.effect`'s `TestClock` a single
-  `TestClock.adjust` after forking a token request followed by a sleep runs
-  before the token exists, and the sleep then waits forever: run a retry test
-  over it with `it.live`, per the `effect-testing` skill's
-  [TestClock page](../../../effect-testing/references/testclock.md).
+  `ACTIONS_ID_TOKEN_REQUEST_URL` at it with `runner.envFor(origin)`, the two
+  variables for your server's origin. `runner.tokens()` returns each token
+  minted, as plain strings in mint order beside `audiences()`, so a test
+  searches the action's output for them without wrapping `handle`. **Signing
+  is real async WebCrypto**, so under `it.effect`'s `TestClock` a token signed
+  per request does not exist yet when a `TestClock.adjust` after the fork
+  runs, and a sleep registered after it waits forever. Pass
+  `presign: [...audiences]` (one entry per token, `undefined` for a request
+  naming none) and the route answers from tokens `make` signed up front, so a
+  retry test stays on `TestClock`; a request whose audience has no token left
+  dies naming it. Presigned tokens expire ten minutes after `make`'s clock
+  time, so a test that advances past that gets tokens `ActionsOidc.verify`
+  rejects. See the `effect-testing` skill's
+  [TestClock page](../../../effect-testing/references/testclock.md) for the
+  general rule.
 - **`@effected/github`'s fixture double shares the live pagination
   engine** — a narrow, recorded exception to "never reimplement a double":
   the live client, the fixture double, and the one custom page source in
@@ -166,4 +175,7 @@ with the supplied value, else the manifest default, else `""` — the
 environment a real runner builds. Supplied names match by runner variable,
 and one the manifest does not declare passes through as an extra `INPUT_`
 variable, as on a runner; `ActionManifest.diff` is what reports undeclared
-names. Composite actions get no `INPUT_` environment from the runner.
+names. In a test use `ActionManifest.runnerInputsStrict(manifest, supplied)`
+instead: the same record as a `Result`, failing
+`ActionManifestUndeclaredInputsError` on an undeclared name, so a typo fails
+the test rather than leaving the input on its manifest default. Composite actions get no `INPUT_` environment from the runner.

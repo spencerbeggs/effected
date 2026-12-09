@@ -37,6 +37,7 @@ import type { CheckoutInfoLookup, TestRefLookup } from "./refs.js";
 import { checkoutInfo, fetchUrl, refSpec, refSpecForAllHistory, testRef } from "./refs.js";
 import type { Settings } from "./settings.js";
 import { lower } from "./settings.js";
+import { scrubFailure } from "./show.js";
 
 /**
  * The retry policy of a checkout's network steps: 3 attempts, a random 10–20
@@ -118,28 +119,38 @@ const firstLine = (text: string): string => text.split(/\r\n|\r|\n/)[0] ?? "";
 const tokenOf = (settings: Settings): Option.Option<Redacted.Redacted<string>> =>
 	settings.auth._tag === "Token" ? Option.some(settings.auth.token) : Option.fromUndefinedOr(settings.auth.token);
 
-/** Registers every secret with the runner's log filter before any git runs. */
-const maskSecrets = (settings: Settings): Effect.Effect<void, never, ActionOutputs> =>
+/**
+ * Registers every secret with the runner's log filter, before any git runs and before the phase heading, and answers
+ * the two forms of the token git could print, for scrubbing: the token and its `x-access-token` basic credential. An
+ * SSH key is masked and stays redacted: git never prints one.
+ */
+const maskSecrets = (settings: Settings): Effect.Effect<ReadonlyArray<string>, never, ActionOutputs> =>
 	Effect.gen(function* () {
+		const secrets: Array<string> = [];
 		const token = tokenOf(settings);
 		if (Option.isSome(token)) {
-			const plaintext = yield* Secret.forRunnerFile(token.value);
-			yield* Secret.mask(Redacted.make(Base64.encode(`x-access-token:${plaintext}`)));
+			const plaintext = yield* Secret.forSigning(token.value);
+			const basic = Base64.encode(`x-access-token:${plaintext}`);
+			yield* Secret.mask(Redacted.make(basic));
+			secrets.push(plaintext, basic);
 		}
 		if (settings.auth._tag === "Ssh") {
 			yield* Secret.mask(settings.auth.key);
 		}
+		return secrets.filter((secret) => secret !== "");
 	});
 
 /**
- * Retries an effect under {@link CheckoutRetry}. A pre-spawn refusal and a
- * missing ref are never retried: neither changes on a second attempt.
+ * Retries an effect under `schedule`, else {@link CheckoutRetry}. A pre-spawn refusal and a missing ref are never
+ * retried: neither changes on a second attempt.
  */
-const retried = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+const retried = <A, E, R>(
+	effect: Effect.Effect<A, E, R>,
+	schedule: Option.Option<Schedule.Schedule<unknown, unknown>>,
+): Effect.Effect<A, E, R> =>
 	Effect.gen(function* () {
-		const schedule = yield* CheckoutRetry;
 		return yield* Effect.retry(effect, {
-			schedule,
+			schedule: Option.isSome(schedule) ? schedule.value : yield* CheckoutRetry,
 			while: (error: E) =>
 				!(error instanceof CheckoutRefNotFoundError) &&
 				!(typeof error === "object" && error !== null && (error as { kind?: unknown }).kind === "refused"),
@@ -222,6 +233,7 @@ const listRemote = (
 				}),
 			),
 		),
+		settings.retry,
 	).pipe(
 		(listing) => Git.withRunOptions(listing, runOptions),
 		Effect.map(readListing),
@@ -337,7 +349,11 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 
-		const github = yield* env.github;
+		// Only the variables the checkout uses, so a runner (or a test) that leaves the rest unset still checks out.
+		const github = {
+			...(yield* env.pickGitHub("repository", "repositoryOwner", "ref", "sha", "eventName")),
+			serverUrl: Option.getOrElse(yield* env.getOptional("GITHUB_SERVER_URL"), () => ""),
+		};
 		const workspace = yield* env.get("GITHUB_WORKSPACE");
 		// A privileged event's payload decides the unsafe pull request guard: never guess it.
 		const privileged = github.eventName === "pull_request_target" || github.eventName === "workflow_run";
@@ -350,10 +366,11 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 			}
 		}
 		const repositoryUrl = Option.getOrElse(settings.remoteUrl, () => fetchUrl(settings));
-		const token = tokenOf(settings);
-		const plaintext = Option.isSome(token) ? yield* Secret.forRunnerFile(token.value) : "";
-		/** Removes the token from text bound for an error. */
-		const scrub = (text: string): string => (plaintext === "" ? text : text.replaceAll(plaintext, "***"));
+		// Masked here, before the phase heading and before any git runs: an order a consumer may rely on.
+		const secrets = yield* maskSecrets(settings);
+		/** Removes the token and its basic credential from text bound for an error. */
+		const scrub = (text: string): string =>
+			secrets.reduce((scrubbed, secret) => scrubbed.replaceAll(secret, "***"), text);
 		const target = settings.ref
 			? displayRef(settings.ref)
 			: settings.commit
@@ -536,6 +553,7 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 							protocolVersion: 2,
 						})
 						.pipe(Effect.mapError(classifyFetch(settings, ref, refspecs))),
+					settings.retry,
 				);
 			});
 
@@ -646,6 +664,7 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 							git.lfsFetch(settings.path, {
 								ref: Option.getOrElse(fetched.info.startPoint, () => fetched.info.ref),
 							}),
+							settings.retry,
 						),
 					),
 					{ window: "2 minutes", summary: () => "fetched LFS objects" },
@@ -679,12 +698,10 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 			});
 		});
 
-		yield* maskSecrets(settings);
 		const body = settings.credentials === "none" ? Effect.ensuring(sequence, removeCredentials) : sequence;
-		return yield* logger.phase(
-			`Checkout ${settings.owner}/${settings.name} @ ${target}`,
-			Effect.ensuring(body, discardGlobalConfig),
-		);
+		return yield* logger
+			.phase(`Checkout ${settings.owner}/${settings.name} @ ${target}`, Effect.ensuring(body, discardGlobalConfig))
+			.pipe(Effect.mapError((error) => scrubFailure(error, scrub)));
 	}).pipe(
 		Git.withRunOptions({
 			env: options.lfs === true ? {} : { GIT_LFS_SKIP_SMUDGE: "1" },

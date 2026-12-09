@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T01:21:51Z
+  at: 2026-12-09T19:44:24Z
 x-okfit-integrity:
   generated:
-    body: 7807e5048493fdba
+    body: feab920fba8666b3
 ---
 
 # effected
@@ -45,7 +45,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `xdg` | boundary | port of `xdg-effect`; does not depend on `store` |
 | `files` | boundary | invention; `AtomicFile.write`, the atomic single-file write adopted across the kit, and `AtomicDirectory.write`, whole-directory replacement, over core `FileSystem` and `Path` in `R` |
 | `workspaces` | boundary (was integrated) | port of `workspaces-effect`; discovery, dependency graph, catalogs, change detection; pnpm 12's catalog semantics restated in-package, no `@pnpm/*` dependency |
-| `runtimes` | boundary | port of `runtime-resolver`'s library half |
+| `runtimes` | boundary | port of `runtime-resolver`'s library half; a pure `./distribution` subpath, reaching no resolver, maps a Node.js, Bun or Deno release and a host to its download URL and archive layout |
 | `tsconfig-json` | boundary | invention; zero `typescript` imports |
 | `git` | boundary | invention; typed git introspection over core's `ChildProcessSpawner` |
 | `spdx` | pure | invention; vendored SPDX license expressions as pure schemas |

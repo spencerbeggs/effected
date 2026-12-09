@@ -1,17 +1,17 @@
 ---
 type: Module
 title: "@effected/github-commands"
-description: "The GitHub Actions workflow-command grammar as pure functions: render a command, and neutralize text so the runner cannot read it as one."
+description: "The GitHub Actions workflow-command grammar as pure functions: render a command, neutralize text so the runner cannot read it as one, and quote a name so every character of it is visible."
 status: draft
 x-okfit-kind: package
 resource: ../../packages/github-commands
 tags: [github, security, bundle]
 generated:
   by: okfit/claude-code
-  at: 2026-11-02T15:49:39Z
+  at: 2026-12-09T19:44:24Z
 x-okfit-integrity:
   generated:
-    body: b989329b71d2206e
+    body: be980e84e8498940
 ---
 
 # @effected/github-commands
@@ -26,7 +26,7 @@ things that are the same protocol seen from its two ends.
 | Module | Concept |
 | --- | --- |
 | `WorkflowCommand` | Render a command, `::name key=value::message`, with the runner's escaping: `render`, and `debug`, `notice`, `warning`, `error`, `group`, `endGroup` and `addMask`, plus the `AnnotationProperties` that map readable field names onto GitHub's abbreviated wire names. Moved here unchanged from `@effected/github-actions`, which re-exports it at its entrypoint. `groupDepthKey` names the fiber-local that counts the groups open around a fiber (see the group-depth key below). |
-| `CommandNeutralizer` | The opposite direction: make arbitrary text safe to write to a log. `CommandNeutralizer.lines(text)` splits at the runner's line breaks and returns each line neutralized, and `CommandNeutralizer.text(text)` joins them back. |
+| `CommandNeutralizer` | The opposite direction: make arbitrary text safe to write to a log. `CommandNeutralizer.lines(text)` splits at the runner's line breaks and returns each line neutralized, and `CommandNeutralizer.text(text)` joins them back. `CommandNeutralizer.quote(text)` is the form for a name read exactly (see below). `@effected/github-actions` re-exports the module at its entrypoint. |
 
 ## The two-parser rule
 
@@ -61,6 +61,31 @@ beside the neutralizer would be the implementation's own opinion of what a
 command is, and a test that used it would pin the code's output as its own
 oracle. The oracle lives in the test tree only, written independently from the
 runner's source.
+
+## Quoting a name
+
+`CommandNeutralizer.text` keeps every character a reader cannot see where it
+was, which is right for prose and wrong for a name: `id` and `i` + U+200B +
+`d` are different keys that read alike, a right-to-left override can make one
+key read as another, and an empty name or a trailing space shows as nothing.
+`CommandNeutralizer.quote(text)` escapes instead of removing. Its result is
+`JSON.stringify(text)`, quotes included, with every character JSON leaves raw
+that a reader cannot see spelled `\uXXXX`: DEL and the C1 controls, U+2028
+and U+2029, every format and other default-ignorable code point, private-use,
+unassigned and noncharacter code points, the braille blank U+2800, and every
+space other than U+0020. The `[` of every `##[` (with the ICU-skipped
+characters between allowed, as in `text`) is spelled `\u005b`, and the result
+starts with `"`, so no line holding it is a command. It is one line of visible
+characters, and `JSON.parse` of it gives `text` back exactly, pinned over every
+code point. It is not idempotent: quoting a quoted name quotes it again.
+
+Outside a Markdown code span a renderer still reads `*`, `_` or `<` in the
+result and GitHub still links a `@mention` or `#123`, so the recommended form
+for an untrusted name in a summary is
+`GitHubMarkdown.code(CommandNeutralizer.quote(name))` in
+`@effected/github-actions`. Breaking that linking outside a code span was asked
+for (#1644) and not shipped: an empty HTML comment breaks it in a paragraph, a heading
+or a list item, but not in a table cell.
 
 ## The group-depth key
 

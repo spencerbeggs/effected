@@ -571,14 +571,14 @@
 		"OverwriteEntry": "what a forced checkout or hard reset would destroy, untracked or ignored file in the way, file and directory kind change, case or unicode fold collision, safe to move the work tree, removed path behind a symlinked parent, untracked or ignored parent directory, dirty submodule"
 	},
 	"github-actions": {
-		"Action": "run an action's main/pre/post entry point, compose the runtime, set exit code on failure, interrupt the program on SIGINT or SIGTERM so finalizers run when a job is cancelled",
+		"Action": "run an action's main/pre/post entry point, compose the runtime, set exit code on failure, interrupt the program on SIGINT or SIGTERM so finalizers run when a job is cancelled, debug log level layer to run a program as under step debugging in a test",
 		"ActionCache": "save and restore the runner's actions/cache, warm a toolchain or dependency cache between jobs",
 		"ActionCacheError": "handle a cache save or restore failure, actions cache misconfigured or unreachable",
 		"ActionEnvironment": "read `GITHUB_*` and `RUNNER_*` variables, process.env access for an action, list every environment variable, step debug mode, read only some context fields, pick workspace or runner temp",
 		"ActionEnvironmentError": "handle a missing or malformed runner environment variable",
 		"ActionInput": "read with: inputs, INPUT_ variables, config provider for action inputs, dry-run boolean input, record which inputs a program reads, trimmed input where blank counts as absent, trimmed secret input",
 		"ActionLogger": "workflow-command logger, phase heading and step with quiet window, one result line per step, run child process into step detail, log a command's output without collecting it, set how long to drain a command's pipes after exit, record step log in a test, notice annotation, collapsible log group",
-		"ActionManifest": "decode or read action.yml, runner-shaped INPUT_ test environment from manifest defaults, diff code reads/writes against declared inputs/outputs",
+		"ActionManifest": "decode or read action.yml, runner-shaped INPUT_ test environment from manifest defaults, fail a test on a misspelled or undeclared input, diff code reads/writes against declared inputs/outputs",
 		"ActionManifestBranding": "action.yml marketplace branding, icon and color",
 		"ActionManifestCompositeRuns": "action.yml runs block for a composite action, using composite with steps",
 		"ActionManifestDecodeError": "handle an action.yml that is not yaml or not a valid action manifest",
@@ -637,9 +637,9 @@
 		"ManagedDocument": "marker-delimited document with named regions a tool owns inside human-edited text",
 		"ManagedDocumentError": "handle a corrupt or ambiguous managed document region structure",
 		"NotABlobEnvelopeError": "handle bytes that are not a recognizable blob envelope, legacy unframed blob",
-		"OidcTokenError": "handle an OIDC token that could not be minted or decoded, missing id-token permission",
+		"OidcTokenError": "handle an OIDC token that could not be minted or decoded, missing id-token permission, build either member by reason, instanceof, retry only a transient failure such as 429 or 5xx, union schema to embed in an own error schema",
 		"OidcTokenIssuer": "mint runner oidc token for audience, masked at issuance, read claims unverified as ActionsOidcClaims, recording test double with or without claims, issue a token without the add-mask line for an action whose stdout other processes write to",
-		"TestOidcRunner": "fake runner oidc token endpoint for a test, run the live issuer end to end in memory, signed actions token verifiable by ActionsOidc, bearer check and audience, web Request handler to mount on a loopback server for a child process",
+		"TestOidcRunner": "fake runner oidc token endpoint for a test, run the live issuer end to end in memory, signed actions token verifiable by ActionsOidc, bearer check and audience, web Request handler to mount on a loopback server for a child process, request env for a server origin, tokens minted so far, presign tokens for a TestClock test",
 		"OutputEncodeError": "handle a value that did not satisfy its schema while publishing a JSON output",
 		"PackageManagerInstaller": "provision an exact npm/pnpm/bun version from a corepack pin onto the runner",
 		"PackageManagerInstallerError": "handle a package manager provisioning failure: integrity mismatch, unsupported platform",
@@ -649,13 +649,13 @@
 		"RunnerFileUnavailableError": "handle a runner file (GITHUB_OUTPUT/STATE/ENV/PATH) that is not available",
 		"RunnerFileWriteError": "handle a runner file that exists but could not be appended to",
 		"Secret": "mask a Redacted value in runner logs, declassify only for a plain-string api",
-		"ToolInstaller": "download, extract and cache a toolchain binary in the runner's tool cache",
-		"ToolInstallerError": "handle a tool download, extract or tool-cache write failure, retryable download status",
+		"ToolInstaller": "download, verify sha256, extract and cache a toolchain binary in the runner's tool cache, provision a runtime archive in one call, find a cached tool that holds its binary, test double with a modelled tool cache",
+		"ToolInstallerError": "handle a tool download, extract or tool-cache write failure, retryable download status, sha256 checksum mismatch, archive without the expected binary",
 		"TruncatedBlobEnvelopeError": "handle a blob envelope frame that ends mid-header or mid-metadata",
 		"UnsupportedBlobEnvelopeVersionError": "handle a blob envelope written by a newer format revision",
 		"describeCause": "one-line [Tag]: message summary of why an action failed",
 		"projectCheckState": "map the kit's check state onto GitHub's check-run status/conclusion wire vocabulary",
-		"Checkout": "check out a repository in an action, actions/checkout rebuilt, job or action or no credential lifetime, cleanup in post entry, read checkout inputs, write ref and commit outputs, recording test double for a checkout, classify why a checkout failed, default branch and object format from one git listing",
+		"Checkout": "check out a repository in an action, actions/checkout rebuilt, job or action or no credential lifetime, cleanup in post entry, read checkout inputs, write ref and commit outputs, recording test double for a checkout, classify why a checkout failed, one safe log line for a checkout failure, override the fetch retry schedule, default branch and object format from one git listing",
 		"CheckoutAuth": "authenticate a checkout, token or ssh deploy key, redacted credentials",
 		"CheckoutAuthError": "checkout credentials refused by the remote",
 		"CheckoutCommitMismatchError": "fetched ref resolved to a different commit than pinned",
@@ -668,10 +668,13 @@
 		"CheckoutServerUrlError": "github server url without an http or https scheme, include https:// for a GHES host",
 		"CheckoutStateKeyInUseError": "second job-lifetime checkout reusing another path's state key, credentials would be left behind",
 		"CheckoutUnqualifiedRefPinError": "unqualified ref pinned to a commit, pin a branch or tag instead",
-		"CheckoutUnsafePullRequestError": "refuse fork pull request checkout under privileged event"
+		"CheckoutUnsafePullRequestError": "refuse fork pull request checkout under privileged event",
+		"ActionManifestUndeclaredInputsError": "test supplied an input action.yml does not declare, misspelled with: name",
+		"OidcTokenRefusedError": "token service refused the OIDC request with an HTTP status, 403 permission or 429 rate limit",
+		"OidcTokenFailedError": "OIDC token service unavailable or unreachable, missing id-token permission, malformed response or token, missing claims"
 	},
 	"github-commands": {
-		"CommandNeutralizer": "make log text safe on a GitHub Actions runner: defang ::command:: lines and ##[ anywhere, split at CR/LF/CRLF, idempotent",
+		"CommandNeutralizer": "make log text safe on a GitHub Actions runner: defang ::command:: lines and ##[ anywhere, split at CR/LF/CRLF, idempotent, quote an untrusted name on one visible line",
 		"WorkflowCommand": "render ::error::/::warning::/::notice::/::group:: workflow commands, escape a log annotation, mask a value, shared open-group depth key"
 	},
 	"github-references": {
@@ -1386,7 +1389,13 @@
 		"Source": "whether resolved versions came from a live api fetch or the bundled offline snapshot",
 		"UnresolvableDefaultError": "the caller's requested default version range matched nothing",
 		"isLtsPhase": "check if a node lifecycle phase counts as long-term support",
-		"nodeReleaseLine": "compute the node release-line key for a version, e.g. v0.10 vs v20"
+		"nodeReleaseLine": "compute the node release-line key for a version, e.g. v0.10 vs v20",
+		"RuntimeDistribution": "node, bun or deno download url, archive format and binary path for a version and host, input to provisionArchive",
+		"RuntimeHost": "operating system and architecture to install a runtime onto, from process.platform or `RUNNER_OS`/`RUNNER_ARCH`",
+		"RuntimeOs": "host operating system literal, linux darwin win32 aix",
+		"RuntimeArch": "host cpu architecture literal, x64 arm64 arm ia32 ppc64 s390x",
+		"UnsupportedHostError": "runtime publishes no archive for this os and architecture at this version",
+		"UnsupportedVersionError": "runtime version below the distribution table's minimum or a node prerelease"
 	},
 	"s3": {
 		"S3Client": "put get head delete list objects in r2 or s3 from a worker",

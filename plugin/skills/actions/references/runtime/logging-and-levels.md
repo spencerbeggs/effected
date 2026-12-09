@@ -40,6 +40,20 @@ who asked for it:
 await Action.run(program, { stepDebugLogLevel: false });
 ```
 
+A test that drives a program directly, rather than through `Action.run`, runs
+it as under step debugging by providing the same layer the runtime provides:
+
+```ts
+it.effect("logs the resolved plan under step debugging", () =>
+  program.pipe(Effect.provide(Action.layerStepDebug)),
+);
+```
+
+`Action.layerStepDebug` sets the level to `Debug` and nothing else: it reads no
+`RUNNER_DEBUG`, and it lowers or raises whatever it is provided over. Never
+restate it as `Layer.succeed(References.MinimumLogLevel, "Debug")` in a test
+helper; that copy drifts from the runtime.
+
 ## Do not hand-wire it
 
 Programs written before the runtime owned this carry a wrapper that reads

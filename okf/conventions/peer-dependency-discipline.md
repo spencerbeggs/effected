@@ -11,11 +11,11 @@ sources:
   - id: pnpm-workspace
     resource: ../../pnpm-workspace.yaml
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-12-01T02:02:17Z
+  by: "okfit/claude-code"
+  at: 2026-12-09T19:44:24Z
 x-okfit-integrity:
   generated:
-    body: 679c0d53a6371264
+    body: 4b93b393a0c4198a
 ---
 
 # Peer-dependency discipline
@@ -126,9 +126,15 @@ runs is the carrier's. On `cli`, `mcp` and `engine`, which still publish
 for a front end installed alone, the pins publish as exact versions, and
 there a library's own kit dependencies still float within their carets.
 
-Patch-floating is the point everywhere else: a sibling patch flows into an
-existing release without forcing a coordinated re-release, while a minor
-bump still needs one. Whether an edge is a peer or a regular dependency
+Floating is the point everywhere else, but it is not a way to skip a
+re-release: every kit dependent re-releases with its dependency, regular
+edges included, so each published caret floors on the dependency's latest
+version and two kit packages released together never disagree inside one
+caret line (see [every kit dependent re-releases with its dependency](../decisions/dependent-re-release.md)).
+An unreleased dependent keeping an old floor beside a sibling's new one is
+what split a consumer's graph in release 0.29.8. What the caret still buys
+is room: a consumer's paths dedupe onto one copy at or above every floor.
+Whether an edge is a peer or a regular dependency
 is decided per edge at design time — that choice is about the
 shared-instance contract, not the version range. Floating the regular
 edges too, not only the peers, lets a consumer's paths dedupe onto one

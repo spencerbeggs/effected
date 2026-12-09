@@ -5,7 +5,7 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `Action` | Class | The entry point an action's `main`, `pre` and `post` scripts call. | run an action's main/pre/post entry point, compose the runtime, set exit code on failure, interrupt the program on SIGINT or SIGTERM so finalizers run when a job is cancelled |
+| `Action` | Class | The entry point an action's `main`, `pre` and `post` scripts call. | run an action's main/pre/post entry point, compose the runtime, set exit code on failure, interrupt the program on SIGINT or SIGTERM so finalizers run when a job is cancelled, debug log level layer to run a program as under step debugging in a test |
 | `ActionCache` | Class | The runner's own cache: archive a set of paths under a key, and get them back in a later job. | save and restore the runner's actions/cache, warm a toolchain or dependency cache between jobs |
 | `ActionCacheError` | Class | Raised when the runner's cache cannot be read or written. | handle a cache save or restore failure, actions cache misconfigured or unreachable |
 | `ActionCacheShape` | Interface | The members of the `ActionCache` service: `save` a set of paths under a key and `restore` them in a later job. | |
@@ -19,7 +19,7 @@
 | `ActionInputRecording` | Interface | A provider that journals which inputs a program reads — see `ActionInput.recording`. | |
 | `ActionLogger` | Class | Groups, phases, steps, notices — and the `Logger` that renders every `Effect.log*` in the kit as a workflow command. | workflow-command logger, phase heading and step with quiet window, one result line per step, run child process into step detail, log a command's output without collecting it, set how long to drain a command's pipes after exit, record step log in a test, notice annotation, collapsible log group |
 | `ActionLoggerShape` | Interface | The members of the `ActionLogger` service: log groups, phases, steps, notices and source annotations. | |
-| `ActionManifest` | Class | A decoded `action.yml`: the action's metadata, its declared inputs and outputs, and the `runs:` block naming how it executes. | decode or read action.yml, runner-shaped INPUT_ test environment from manifest defaults, diff code reads/writes against declared inputs/outputs |
+| `ActionManifest` | Class | A decoded `action.yml`: the action's metadata, its declared inputs and outputs, and the `runs:` block naming how it executes. | decode or read action.yml, runner-shaped INPUT_ test environment from manifest defaults, fail a test on a misspelled or undeclared input, diff code reads/writes against declared inputs/outputs |
 | `ActionManifestBranding` | Class | The `branding:` block a Marketplace listing reads. | action.yml marketplace branding, icon and color |
 | `ActionManifestCompositeRuns` | Class | The `runs:` block of a composite action. | action.yml runs block for a composite action, using composite with steps |
 | `ActionManifestDecodeError` | Class | Raised when an `action.yml` is not valid YAML, or is YAML that does not have the shape of an action manifest. | handle an action.yml that is not yaml or not a valid action manifest |
@@ -31,6 +31,7 @@
 | `ActionManifestOutput` | Class | One output an `action.yml` declares under `outputs:`. | one declared action.yml output, description and composite value expression |
 | `ActionManifestReadError` | Class | Raised when an `action.yml` cannot be read from the filesystem. | handle an action.yml that cannot be read from the filesystem |
 | `ActionManifestRuns` | TypeAlias | The three `runs:` shapes an `action.yml` can declare. | |
+| `ActionManifestUndeclaredInputsError` | Class | Raised by `ActionManifest.runnerInputsStrict` when the supplied inputs name one the manifest does not declare. | test supplied an input action.yml does not declare, misspelled with: name |
 | `ActionManifestUsage` | Interface | The names an action's code reads and writes, for `ActionManifest.diff`. | |
 | `ActionOutputError` | TypeAlias | Anything that can go wrong publishing an output, variable or summary. | |
 | `ActionOutputs` | Class | Everything an action publishes: step outputs, exported variables, `PATH` additions, the job summary, log masking and failure annotations. | set step output, export env var, add to PATH, mask a secret |
@@ -74,7 +75,7 @@
 | `CheckRunConclusion` | TypeAlias | The check-run conclusions the kit vocabulary can produce. | |
 | `CheckRunProjection` | TypeAlias | A `CheckState` on GitHub's check-run wire: a status, and a conclusion exactly when the status is `completed`. | |
 | `CheckState` | Variable + TypeAlias | The kit's check-state vocabulary. | running/pass/fail/warn/skipped/timeout vocabulary for a release pipeline's checks |
-| `Checkout` | Class | Checks a repository out the way the stock checkout action does, on `@effected/git`. | check out a repository in an action, actions/checkout rebuilt, job or action or no credential lifetime, cleanup in post entry, read checkout inputs, write ref and commit outputs, recording test double for a checkout, classify why a checkout failed, default branch and object format from one git listing |
+| `Checkout` | Class | Checks a repository out the way the stock checkout action does, on `@effected/git`. | check out a repository in an action, actions/checkout rebuilt, job or action or no credential lifetime, cleanup in post entry, read checkout inputs, write ref and commit outputs, recording test double for a checkout, classify why a checkout failed, one safe log line for a checkout failure, override the fetch retry schedule, default branch and object format from one git listing |
 | `CheckoutAuth` | Variable + TypeAlias | How a checkout authenticates: a token, or an SSH key. | authenticate a checkout, token or ssh deploy key, redacted credentials |
 | `CheckoutAuthError` | Class | Raised when the credentials were refused. | checkout credentials refused by the remote |
 | `CheckoutCommitMismatchError` | Class | Raised when a ref resolved to a different commit than the one pinned. | fetched ref resolved to a different commit than pinned |
@@ -133,9 +134,12 @@
 | `ManagedDocumentError` | Class | Raised when a managed document cannot be read or regenerated without guessing. | handle a corrupt or ambiguous managed document region structure |
 | `ManagedDocumentSource` | Interface | Options identifying a managed document inside a text that may not carry one yet. | |
 | `NotABlobEnvelopeError` | Class | Raised when bytes cannot be read as an envelope. | handle bytes that are not a recognizable blob envelope, legacy unframed blob |
-| `OidcTokenError` | Class | Raised when an OIDC token cannot be issued or read. | handle an OIDC token that could not be minted or decoded, missing id-token permission |
+| `OidcTokenError` | Variable + TypeAlias | Raised when an OIDC token cannot be issued or read. Called with `new`, it builds the member its `reason` names, and `instanceof` holds for both members. See `OidcTokenErrorConstructor`. | handle an OIDC token that could not be minted or decoded, missing id-token permission, build either member by reason, instanceof, retry only a transient failure such as 429 or 5xx, union schema to embed in an own error schema |
+| `OidcTokenErrorConstructor` | Interface | The value side of `(OidcTokenError:type)`: a constructor that builds the member its `reason` names, an `instanceof` test for either member, and the kit's retry classification. | |
+| `OidcTokenFailedError` | Class | An `(OidcTokenError:type)` for every reason but `refused`: the token was not issued, or was issued and could not be read. | OIDC token service unavailable or unreachable, missing id-token permission, malformed response or token, missing claims |
 | `OidcTokenIssuer` | Class | The runner's OIDC token service. | mint runner oidc token for audience, masked at issuance, read claims unverified as ActionsOidcClaims, recording test double with or without claims, issue a token without the add-mask line for an action whose stdout other processes write to |
-| `OidcTokenIssuerShape` | Interface | The members of the `OidcTokenIssuer` service: request an ID `token` and read its decoded `claims`, both failing with `OidcTokenError`. | |
+| `OidcTokenIssuerShape` | Interface | The members of the `OidcTokenIssuer` service: request an ID `token` and read its decoded `claims`, both failing with `(OidcTokenError:type)`. | |
+| `OidcTokenRefusedError` | Class | An `(OidcTokenError:type)` whose token service answered with a status outside 2xx: `reason` is `refused` and `status` is always set. | token service refused the OIDC request with an HTTP status, 403 permission or 429 rate limit |
 | `OutputEncodeError` | Class | Raised when a value did not satisfy its schema. | handle a value that did not satisfy its schema while publishing a JSON output |
 | `PackageManagerInstallOptions` | Interface | How `PackageManagerInstallerShape.install` should behave. | |
 | `PackageManagerInstaller` | Class | First-class exact-version package-manager provisioning on a GitHub runner. | provision an exact npm/pnpm/bun version from a corepack pin onto the runner |
@@ -145,9 +149,10 @@
 | `PathPrependEnv` | Interface | The environment additions `ChildEnv.prependPath` builds: exactly one entry, keyed by the spelling of `PATH` the base environment already uses. | |
 | `PathPrependOptions` | Interface | What `ChildEnv.prependPath` derives the additions from. | |
 | `ProcessId` | Variable | The schema a pid crosses the phase boundary through. | validating schema for a pid crossing the action phase boundary through state |
+| `ProvisionArchiveOptions` | Interface | What `ToolInstallerShape.provisionArchive` should provision. | |
 | `ProvisionFileOptions` | Interface | What `ToolInstallerShape.provisionFile` should provision. | |
 | `ProvisionOptions` | Interface | What to mint a token for. | |
-| `ProvisionedFile` | Interface | Where `ToolInstallerShape.provisionFile` put a single-binary tool. | |
+| `ProvisionedFile` | Interface | Where `ToolInstallerShape.provisionFile` or `ToolInstallerShape.provisionArchive` put a tool. | |
 | `ReadOptions` | Interface | Where to read a persisted token from. | |
 | `ReadinessOptions` | Interface | How long to wait for a child to become ready. | |
 | `RecordedOutput` | Class | One call an `ActionOutputs.recording` double observed. | assert what an action published under a recording double: member, name, encoded value |
@@ -164,12 +169,16 @@
 | `StepLogEntry` | TypeAlias | One entry of the log `ActionLogger.recording` captured: a phase heading, or a step with its detail, outcome and the steps and phases opened inside it. | |
 | `StepOptions` | Interface | Options for `ActionLoggerShape.step`. | |
 | `StoredBlob` | Interface | A stored value: the caller's metadata beside the bytes it describes. | |
-| `TestOidcRunner` | Class | The runner's OIDC token service, in memory: a test double for the live `OidcTokenIssuer.layer` whose tokens verify with `ActionsOidc.verify`. | fake runner oidc token endpoint for a test, run the live issuer end to end in memory, signed actions token verifiable by ActionsOidc, bearer check and audience, web Request handler to mount on a loopback server for a child process |
+| `TestOidcRunner` | Class | The runner's OIDC token service, in memory: a test double for the live `OidcTokenIssuer.layer` whose tokens verify with `ActionsOidc.verify`. | fake runner oidc token endpoint for a test, run the live issuer end to end in memory, signed actions token verifiable by ActionsOidc, bearer check and audience, web Request handler to mount on a loopback server for a child process, request env for a server origin, tokens minted so far, presign tokens for a TestClock test |
+| `TestOidcRunnerEnv` | TypeAlias | The two variables the runner publishes under `permissions: id-token: write`, as `TestOidcRunnerShape.env` and `TestOidcRunnerShape.envFor` return them. | |
+| `TestOidcRunnerOptions` | Interface | Options for `TestOidcRunner.make`. | |
 | `TestOidcRunnerShape` | Interface | An in-memory runner OIDC token service: what `TestOidcRunner.make` returns. | |
 | `ToolDownloadOptions` | Interface | How a `ToolInstallerShape.download` should behave. | |
-| `ToolInstaller` | Class | Download, extract and cache a toolchain in the runner's tool cache. | download, extract and cache a toolchain binary in the runner's tool cache |
-| `ToolInstallerError` | Class | Raised when a tool cannot be downloaded, extracted or cached. | handle a tool download, extract or tool-cache write failure, retryable download status |
+| `ToolInstaller` | Class | Download, extract and cache a toolchain in the runner's tool cache. | download, verify sha256, extract and cache a toolchain binary in the runner's tool cache, provision a runtime archive in one call, find a cached tool that holds its binary, test double with a modelled tool cache |
+| `ToolInstallerError` | Class | Raised when a tool cannot be downloaded, extracted or cached. | handle a tool download, extract or tool-cache write failure, retryable download status, sha256 checksum mismatch, archive without the expected binary |
 | `ToolInstallerShape` | Interface | The members of the `ToolInstaller` service: find, download, extract and cache tools in the runner's tool cache, each failing with `ToolInstallerError`. | |
+| `ToolInstallerTestEntry` | Interface | One tool-cache entry seeded into a `ToolInstaller.makeTest` double. | |
+| `ToolInstallerTestOptions` | Interface | The seeded tool cache of a `ToolInstaller.makeTest` double. | |
 | `TruncatedBlobEnvelopeError` | Class | Raised when the frame ends mid-header or mid-metadata. | handle a blob envelope frame that ends mid-header or mid-metadata |
 | `UnsupportedBlobEnvelopeVersionError` | Class | Raised when the envelope came from a newer revision of the format. | handle a blob envelope written by a newer format revision |
 | `UploadOptions` | Interface | How to pack an upload. | |

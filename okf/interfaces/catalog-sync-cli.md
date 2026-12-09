@@ -21,7 +21,7 @@ sources:
     resource: ../../packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T02:02:17Z
+  at: 2026-12-09T19:44:24Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:14.366Z
@@ -43,7 +43,7 @@ verified:
     at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
-    body: e0ce4d485becfb51
+    body: 26a731f9703caa3d
   verified:
     by: human:spencer
     at: 2026-12-02T00:23:24Z
@@ -144,7 +144,10 @@ checks membership and the rest of the served settings.
   dependency ripple, which carries no changeset naming the package. The
   CLI asks `ReleasePlan.read` from `@effected/changesets` for the real
   plan; `sync` rewrites the entry's `range` and derives its `peer` from
-  its strategy.
+  its strategy. Ripples are the common case: the changeset config
+  re-releases every kit dependent of a releasing package, in range or not
+  ([every kit dependent re-releases](../decisions/dependent-re-release.md)),
+  so a release carries more ripple moves than it has changesets.
 
 A section that could not be read (a registry or auth failure, a pending
 changeset that will not parse, an unreadable plan) has status `error`,

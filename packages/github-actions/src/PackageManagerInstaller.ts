@@ -428,13 +428,20 @@ const make = Effect.gen(function* () {
 		}): PackageManagerInstallerError =>
 			new PackageManagerInstallerError({ name: pin.name, version: pin.version.toString(), ...fields });
 
-	/** Map a ToolInstaller failure onto this surface; the reasons line up 1:1. */
+	/**
+	 * Map a ToolInstaller failure onto this surface; the reasons line up 1:1.
+	 * A measured `integrityMismatch` keeps both digests, in this surface's
+	 * `<algo>.<hex>` spelling (ToolInstaller's digest is always SHA-256, in bare
+	 * hex), so the message names the mismatch rather than "Could not verify".
+	 */
 	const fromInstaller =
 		(pin: PackageManagerPin) =>
 		(cause: ToolInstallerError): PackageManagerInstallerError =>
 			errorFor(pin)({
 				reason: cause.reason,
 				...(cause.subject === undefined ? {} : { subject: cause.subject }),
+				...(cause.expected === undefined ? {} : { expected: `sha256.${cause.expected}` }),
+				...(cause.actual === undefined ? {} : { actual: `sha256.${cause.actual}` }),
 				cause,
 			});
 

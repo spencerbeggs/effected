@@ -7,13 +7,13 @@ status: stable
 tags: [ci, performance]
 generated:
   by: okfit/claude-code
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-09T19:44:24Z
 sources:
   - id: repo
     resource: "https://github.com/savvy-web/silk-runtime-action"
 x-okfit-integrity:
   generated:
-    body: 4f46c3f1264b3b95
+    body: 1301f1f329aea85e
 ---
 
 # silk-runtime-action
@@ -88,7 +88,9 @@ for moving it somewhere purer.
   this repository's domain.
 - **Per-tool download URLs, archive shapes and platform/arch binary-name
   maps.** The tool-installer mechanism is the kit's; which URL to fetch is
-  policy.
+  policy, except for Node.js, Bun and Deno, whose download descriptors the
+  kit now answers from `@effected/runtimes/distribution` in the shape
+  `ToolInstaller.provisionArchive` takes.
 - **The detached Turbo server's own Effect runtime.** It legitimately
   builds its own runtime rather than entering through the kit's standard
   action entry point, because it is not itself a phase entry point. Two
@@ -99,12 +101,14 @@ for moving it somewhere purer.
 
 ## Open questions
 
-1. **`@effected/runtimes` and this repository's descriptors do not meet.**
+1. **Whether this repository's runtime descriptors move onto the kit's.**
    This action installs Node, Bun and Deno from hand-maintained
-   descriptors while [`@effected/runtimes`](../modules/runtimes.md)
-   resolves semver-compatible versions for exactly those three runtimes.
-   Nothing decides whether the descriptors should consume it, and
-   installation is not a `github-actions` concern — so the seam has no
-   owner.
+   descriptors. [`@effected/runtimes`](../modules/runtimes.md) resolves
+   semver-compatible versions for those three runtimes and, on its
+   `./distribution` subpath, answers each release's download URL and
+   archive layout, which spreads into
+   [`ToolInstaller.provisionArchive`](../interfaces/actions-storage.md#tool-and-package-manager-installation).
+   The seam now exists on the kit's side; whether this action adopts it is
+   open.
 2. **The runner-local half has one consumer.** Everything in the first
    section above is validated by this action alone.

@@ -61,6 +61,24 @@ GitHub URL; with it set the default branch is the remote's own `HEAD`), and
 `pull_request_target` or `workflow_run` is refused with
 `CheckoutUnsafePullRequestError`, a deleted fork's included).
 
+`retry` is a `Schedule` for the network steps: the remote listing, the fetch and
+the LFS fetch. The default is the stock action's, three attempts with a random 10
+to 20 second delay between them. A refused call and a missing ref are never
+retried, whatever the schedule. A test of a failing remote passes
+`retry: Schedule.recurs(0)`, so it ends at the first failure instead of waiting
+out the delays. A bundle test runs the built action as a child process, which
+nothing outside the action can reach with an option, so an action that wants
+such a test reads the schedule from one of its own inputs and passes it here.
+
+The runner variables `checkout` reads, through `ActionEnvironment`:
+`GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_OWNER`, `GITHUB_REF`, `GITHUB_SHA`,
+`GITHUB_EVENT_NAME`, `GITHUB_WORKSPACE` and `RUNNER_TEMP`, each required;
+`GITHUB_EVENT_PATH`, required under `pull_request_target` and `workflow_run`;
+and, where present, `GITHUB_SERVER_URL` (else `https://github.com`), `RUNNER_OS`,
+`HOME` (or `USERPROFILE`), and for an SSH key `PATH` and, on Windows,
+`USERDOMAIN` and `USERNAME`. A local run outside a runner seeds those and no
+more.
+
 ## The three credential lifetimes
 
 `credentials` decides how long the token (or SSH key) stays on disk. The on-disk
@@ -187,6 +205,25 @@ const checkedOut = checkout.checkout(options).pipe(
 
 It is total over the union, so a new failure the checkout can raise lands in a
 kind without a change on your side.
+
+To print a failure, use **`Checkout.show(error)`**: one line for any member,
+neutralized with `CommandNeutralizer.text`, so no runner parser reads it as a
+workflow command and you may write it to the log or an error annotation
+yourself. In a job summary it is still live Markdown (an `@mention`, a `#123`
+or emphasis renders), so put it in `GitHubMarkdown.code` or
+`GitHubMarkdown.text` there. Do not pick between a
+`GitCommandError`'s `display` and every other member's `message` yourself;
+`show` already does, and a `NotARepositoryError` or `UnknownRefError` becomes a
+line naming no directory. The checkout scrubs the token and its base64
+`x-access-token` basic credential from the git text of every member before it
+fails, and masks both (and an SSH key) before the phase heading and before any
+git runs, so no printed line can precede its mask.
+
+```typescript
+const checkedOut = checkout.checkout(options).pipe(
+  Effect.tapError((cause) => Effect.logError(`Checkout failed: ${Checkout.show(cause)}`)),
+);
+```
 
 ## Testing a program that checks out
 

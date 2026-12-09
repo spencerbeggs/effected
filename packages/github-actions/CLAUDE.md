@@ -35,19 +35,21 @@ what matches what you touch:
   `__test__/Action.signals.int.test.ts` — Load when: touching how
   `Action.run` forks, masks or reports the run.
 - The step log's rendering contract (phases, steps, quiet windows, live
-  output, result marks, `ActionLogger.command` and `recording`) →
-  `okf/interfaces/actions-step-log.md` — Load when: touching
-  `ActionLogger` or `internal/stepLog.ts`.
+  output, result marks, `ActionLogger.command` and its 1 MiB line cut, and
+  `recording`) → `okf/interfaces/actions-step-log.md` — Load when: touching
+  `ActionLogger`, `internal/stepLog.ts` or `internal/cappedLines.ts`.
 - `Checkout` (the three credential lifetimes, `cleanup` in the post entry,
-  `fromInputs`, `classify`, the one git listing that replaces the GitHub API)
+  `fromInputs`, `classify`, `show`, the `retry` option, the runner variables
+  it reads, the token scrub, the one git listing that replaces the GitHub API)
   → `okf/modules/github-actions.md` §Checkout,
   `okf/decisions/checkout-reads-the-remote-with-git.md` — Load when: touching
   `Checkout.ts` or `internal/checkout/`. Never import `@effected/github` there:
   `__test__/reachability.test.ts` fails.
 - Cache, artifacts, blob store, cache keys, tool and package-manager install
-  → `okf/interfaces/actions-storage.md` — Load when: touching `ActionCache`,
-  `Artifact`, `BlobStore*`, `CacheKey`, `ToolInstaller` or
-  `PackageManagerInstaller`.
+  (`provisionFile`, `provisionArchive`, `sha256`, the double's seeded
+  `cached` entries) → `okf/interfaces/actions-storage.md` — Load when:
+  touching `ActionCache`, `Artifact`, `BlobStore*`, `CacheKey`,
+  `ToolInstaller` or `PackageManagerInstaller`.
 - Check surfaces (`CheckState`, `ManagedDocument`, `GitHubMarkdown`,
   `CheckDocument` and its staleness guard) →
   `okf/interfaces/actions-reporting.md` — Load when: touching the reporting
@@ -63,7 +65,8 @@ what matches what you touch:
   `okf/decisions/platform-node-peer-in-one-package.md`,
   `okf/conventions/bundle-reachability-suite.md` — Load when: a reachability
   test fails or you are tempted to hoist a heavy import into `internal/`.
-- Per-reason tagged error unions and when to split →
+- Per-reason tagged error unions, when to split, and the same-tag union
+  variant `OidcTokenError` takes →
   `okf/decisions/github-actions-per-reason-tagged-errors.md` — Load when:
   adding or reshaping an error class.
 - The two structural tests → `okf/invariants/ambient-process-state-read-once.md`

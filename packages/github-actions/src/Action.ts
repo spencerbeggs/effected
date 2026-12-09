@@ -214,6 +214,9 @@ const listenForSignals = (onSignal: (signal: HandledSignal) => void): (() => voi
 	};
 };
 
+/** The level step debugging runs a program at: `Action.layerStepDebug`, and what `Action.run` provides. */
+const layerStepDebug: Layer.Layer<never> = Layer.succeed(References.MinimumLogLevel, "Debug");
+
 /**
  * Lower the minimum log level to `Debug` for the program when the runner has
  * step debugging on — and never raise it.
@@ -224,7 +227,7 @@ const withStepDebugLogLevel = <A, E, R>(program: Effect.Effect<A, E, R>): Effect
 		const stepDebug = yield* env.isDebug;
 		const minimum = yield* References.MinimumLogLevel;
 		return yield* stepDebug && LogLevel.isGreaterThan(minimum, "Debug")
-			? Effect.provideService(program, References.MinimumLogLevel, "Debug")
+			? Effect.provide(program, layerStepDebug)
 			: program;
 	});
 
@@ -338,6 +341,36 @@ export class Action {
 	static readonly describeCause: (cause: Cause.Cause<unknown>) => string = describeCause;
 
 	/**
+	 * The minimum log level {@link Action.run} provides under step debugging,
+	 * as a layer: core's `References.MinimumLogLevel` at `Debug`.
+	 *
+	 * @remarks
+	 * The very value `Action.run` provides when the runner sets
+	 * `RUNNER_DEBUG=1`, so a suite that drives a program directly rather than
+	 * through `Action.run` runs it "as under step debugging" with the kit's own
+	 * wiring instead of a second spelling of it. It sets the level and nothing
+	 * else: it does not read `RUNNER_DEBUG`, and it lowers or raises whatever
+	 * level it is provided over. `Action.run`'s own provision is conditional on
+	 * top of it: only with step debugging on, only when the ambient level is
+	 * above `Debug`, and not at all under `{ stepDebugLogLevel: false }`
+	 * ({@link ActionRunOptions}).
+	 *
+	 * @example
+	 * ```ts
+	 * import { it } from "@effect/vitest";
+	 * import { Action } from "@effected/github-actions";
+	 * import { Effect } from "effect";
+	 *
+	 * declare const program: Effect.Effect<void>;
+	 *
+	 * // Its `Effect.logDebug` lines reach the loggers, as on a runner with step debugging on.
+	 * it.effect("runs under step debugging", () => program.pipe(Effect.provide(Action.layerStepDebug)));
+	 * ```
+	 */
+	// Annotated: `layerStepDebug` stays module-level so `withStepDebugLogLevel`, which `run` calls, provides this value.
+	static readonly layerStepDebug: Layer.Layer<never> = layerStepDebug;
+
+	/**
 	 * Run an action program to completion.
 	 *
 	 * @remarks
@@ -346,6 +379,15 @@ export class Action {
 	 * failure, and `130` or `143` when `SIGINT` or `SIGTERM` interrupted the
 	 * program. Requirements beyond {@link ActionServices} come from
 	 * `options.layer`.
+	 *
+	 * **A program whose child processes inherit this process's stdout** (a
+	 * command spawned with stdout inherited) cannot rule out a child printing
+	 * `::stop-commands::` and never resuming, after which every `::add-mask::`
+	 * line prints its secret in clear. Such an action takes its OIDC tokens
+	 * from `OidcTokenIssuer.layerUnmasked` rather than `OidcTokenIssuer.layer`,
+	 * in the `layer` option here. A child run through `ActionLogger.command`
+	 * does not share stdout: its output is piped and every line neutralized, so
+	 * it cannot stop the runner parsing.
 	 */
 	static readonly run = <E, R = never>(
 		program: Effect.Effect<void, E, ActionServices | R>,

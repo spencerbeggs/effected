@@ -11,10 +11,14 @@
 // `parent@version -> child@version`. Only an edge whose parent is a tool (not
 // an `@effected/*` package, not an importer of this repository) becomes an
 // override line, `"<parent>><child>": "<newest>"`, ready for the `overrides`
-// block of pnpm-workspace.yaml. A kit parent gets no line: when the stale
-// child is its peer, it resolved inside the tool's subtree and the tool's
-// line covers it; when it is a regular dependency, nothing printed does, so
-// inspect it. An importer edge is this repository's own range: raise it instead.
+// block of pnpm-workspace.yaml. A kit parent is one of three kinds. A stale
+// kit parent (an older copy of a package that also resolves newer) gets no
+// line: bridging the edge that pulls it removes it. A current kit parent whose
+// stale child is its peer gets none either: the child resolved inside a tool's
+// subtree and the tool's line covers it. A current kit parent whose stale
+// child is a regular dependency had its range deduped down onto the older
+// copy, and nothing else covers it, so it gets its own `"<parent>><child>"`
+// line. An importer edge is this repository's own range: raise it instead.
 // Each of the lockfile's documents is its own graph and is read separately.
 //
 // Exit codes: 0 nothing split, 1 the lockfile could not be read, 2 a split was
@@ -55,7 +59,8 @@ function readDocument(lines) {
 	let dep = null;
 	const addEdge = (child, raw, kind) => {
 		const version = bareVersion(unquote(raw).replace(/\(.*$/, ""));
-		if (parent && parseVersion(version)) edges.push({ ...parent, kind, child, version });
+		if (parent && parseVersion(version))
+			edges.push({ ...parent, kind, child, version, peer: parent.key?.includes(`(${child}@${version}`) ?? false });
 	};
 	for (const line of lines) {
 		if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
@@ -73,7 +78,7 @@ function readDocument(lines) {
 				if (p) versions.set(p.name, [...(versions.get(p.name) ?? []), p.version]);
 			} else if (section === "snapshots") {
 				const p = parseKey(top[1]);
-				parent = p ? { parent: p.name, parentVersion: p.version } : null;
+				parent = p ? { parent: p.name, parentVersion: p.version, key: unquote(top[1]) } : null;
 			} else if (section === "importers") {
 				parent = { parent: unquote(top[1]), parentVersion: null };
 			}
@@ -132,7 +137,16 @@ export function staleEdges(text) {
 		for (const edge of doc.edges) {
 			const hit = newest.get(edge.child);
 			if (!hit?.stale.has(edge.version)) continue;
-			const kind = edge.kind === "importer" ? "importer" : edge.parent.startsWith(KIT) ? "kit" : "tool";
+			const kind =
+				edge.kind === "importer"
+					? "importer"
+					: !edge.parent.startsWith(KIT)
+						? "tool"
+						: newest.get(edge.parent)?.stale.has(edge.parentVersion)
+							? "kit-stale"
+							: edge.peer
+								? "kit"
+								: "kit-deduped";
 			const id = `${edge.parent}@${edge.parentVersion}>${edge.child}@${edge.version}`;
 			if (seen.has(id)) continue;
 			seen.add(id);
@@ -143,7 +157,7 @@ export function staleEdges(text) {
 				version: edge.version,
 				kind,
 			});
-			if (kind === "tool") overrides[`${edge.parent}>${edge.child}`] = hit.newest;
+			if (kind === "tool" || kind === "kit-deduped") overrides[`${edge.parent}>${edge.child}`] = hit.newest;
 		}
 	}
 	return { kit: kit.size, split, edges, overrides };
@@ -163,13 +177,17 @@ function render(report) {
 		const note =
 			e.kind === "kit"
 				? "  (kit parent: a tool override covers it only through a peer; inspect it)"
-				: e.kind === "importer"
-					? "  (raise this repository's range)"
-					: "";
+				: e.kind === "kit-deduped"
+					? "  (current kit parent: its range deduped down onto the stale copy; override it)"
+					: e.kind === "kit-stale"
+						? "  (stale kit parent: bridging the edge that pulls it removes it)"
+						: e.kind === "importer"
+							? "  (raise this repository's range)"
+							: "";
 		out.push(`  ${from} -> ${e.child}@${e.version}${note}`);
 	}
 	const lines = Object.entries(report.overrides);
-	if (lines.length === 0) out.push("overrides: none (no tool parent)");
+	if (lines.length === 0) out.push("overrides: none (no tool or deduped kit parent)");
 	else {
 		out.push("overrides:");
 		for (const [key, version] of lines) out.push(`  "${key}": "${version}"`);

@@ -32,6 +32,27 @@ const LINE_BREAK = /\r\n|\r|\n/;
  */
 const MARKER = String.fromCodePoint(0x2800);
 
+/**
+ * What {@link CommandNeutralizer.quote} spells as an escape beyond what `JSON.stringify` already does: every control
+ * (DEL and the C1 set, NEL included, which JSON leaves raw), the line and paragraph separators, every format character
+ * (the bidi embeddings, overrides, isolates and marks, the zero-width space, joiner and non-joiner, the word joiner,
+ * U+FEFF, the soft hyphen, the TAG characters), every other default-ignorable code point (the variation selectors, the
+ * Hangul fillers, the combining grapheme joiner), private-use, unassigned and noncharacter code points, the braille
+ * blank, and every space that is not U+0020. A single-character class, so the match is linear.
+ */
+const QUOTE_ESCAPED =
+	/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Co}\p{Cn}\u2800\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/gu;
+
+/** One UTF-16 code unit as JSON spells it: `\u` and four lowercase hex digits. */
+const unitEscape = (unit: number): string => `\\u${unit.toString(16).padStart(4, "0")}`;
+
+/** A code point as JSON escapes: one `\uXXXX`, or a surrogate pair of them above the BMP. */
+const jsonEscape = (char: string): string => {
+	let escaped = "";
+	for (let i = 0; i < char.length; i++) escaped += unitEscape(char.charCodeAt(i));
+	return escaped;
+};
+
 const neutralize = (line: string): string => {
 	const legacy = line.replace(LEGACY, `$1${MARKER}[`);
 	return V2.test(legacy) ? `${MARKER}${legacy}` : legacy;
@@ -108,5 +129,53 @@ export class CommandNeutralizer {
 	 */
 	static text(text: string): string {
 		return CommandNeutralizer.lines(text).join("\n");
+	}
+
+	/**
+	 * `text` as a JSON string literal of visible characters on one line: a name a person must read exactly, such as a
+	 * key from an untrusted document, shown in a log line, an error message or a code span.
+	 *
+	 * @remarks
+	 * {@link CommandNeutralizer.text} keeps the runner from reading text as a command and leaves every character a
+	 * reader cannot see where it was, which is right for prose. A name is different: `id` and `i` + U+200B + `d` are
+	 * different keys that read alike, a right-to-left override can make one key read as another, and an empty name or
+	 * a trailing space shows as nothing at all. So this escapes instead of removing, and the reader sees what is there:
+	 *
+	 * - The result is `JSON.stringify(text)`, quotes included, so `""` and `" x "` are visible and a backslash, a quote,
+	 *   a C0 control (line feed and carriage return among them) and a lone surrogate are JSON's own escapes.
+	 * - Every character JSON leaves raw that a reader cannot see, or that changes what a reader sees, is spelled
+	 *   `\uXXXX` (a surrogate pair of them above U+FFFF): DEL and the C1 controls (U+0085 included), U+2028 and
+	 *   U+2029, every format character (bidi controls and marks, zero-width space, joiner and non-joiner, word joiner,
+	 *   U+FEFF, soft hyphen, the TAG characters), every other default-ignorable code point (variation selectors, the
+	 *   Hangul fillers), private-use, unassigned and noncharacter code points, the braille blank U+2800, and every
+	 *   space other than U+0020 (no-break, the wide spaces).
+	 * - The `[` of every `##[` is spelled `\u005b`, with anything the runner skips allowed between the three
+	 *   characters as in {@link CommandNeutralizer.text}, so no line holding the result is a legacy command whatever
+	 *   surrounds it. The result starts with `"`, which the runner weighs, so it cannot start a `::` command either.
+	 *
+	 * The result is therefore one line, every character of it visible, and `JSON.parse` of it gives back `text`
+	 * exactly. Letters, digits, punctuation, combining marks and emoji of any script are kept as written; only an emoji
+	 * written with a variation selector or a joiner shows that selector or joiner as an escape, because exactness wins
+	 * over appearance here. It is not idempotent: quoting a quoted name quotes it again, as `JSON.stringify` does.
+	 *
+	 * Safe in a log line (no line break, no command; the kit's logger still neutralizes the line it writes), in an
+	 * error message (one line, so `Action.run`'s failure line stays one line), and in a Markdown code span such as
+	 * `GitHubMarkdown.code` in `@effected/github-actions`, which picks a backtick delimiter longer than any run in the
+	 * text. Outside a code span a Markdown renderer still reads `*`, `_` or `<` in the name, and GitHub still links a
+	 * `@mention` or `#123` in it: put it in a code span.
+	 *
+	 * @param text - a name that is data, read exactly
+	 * @returns a JSON string literal, quotes included
+	 *
+	 * @example
+	 * ```ts
+	 * import { CommandNeutralizer } from "@effected/github-commands";
+	 *
+	 * CommandNeutralizer.quote("i\u200bd"); // => "\"i\\u200bd\"", which reads `"i\u200bd"`
+	 * CommandNeutralizer.quote("x##[error]"); // => "\"x##\\u005berror]\""
+	 * ```
+	 */
+	static quote(text: string): string {
+		return JSON.stringify(text).replace(QUOTE_ESCAPED, jsonEscape).replace(LEGACY, "$1\\u005b");
 	}
 }

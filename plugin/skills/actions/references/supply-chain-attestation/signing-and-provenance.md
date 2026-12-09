@@ -91,9 +91,29 @@ writes no mask line. A token printed anywhere else is then not redacted by
 the runner, so keep it `Redacted`. The doubles (`layerFor`, `layerTest`,
 `recording`) mask nothing — they issue no real token.
 
-`OidcTokenError`'s `reason` separates the two ways a request fails:
-`unreachable` (no answer; retry) and `refused` (a status outside 2xx, on
-`status`; retry a 5xx or 429, stop on any other 4xx).
+`OidcTokenError` is two classes sharing `_tag: "OidcTokenError"`, so one
+`Effect.catchTag("OidcTokenError", ...)` catches both:
+`OidcTokenRefusedError` (`reason: "refused"`, a status outside 2xx, with
+`status` always set) and `OidcTokenFailedError` (`unavailable`,
+`unreachable`, `malformedResponse`, `malformedToken`, `missingClaims`).
+Narrow on `reason`, and `status` is a `number` on the refused member. To
+decide whether to retry, call **`OidcTokenError.isTransient(error)`**: true
+for `unreachable` and for `refused` with a 429 or a 5xx, false for every
+other reason and every other 4xx. The issuer does not retry, so a caller
+that does reads this rather than restating the statuses.
+
+```ts
+const token = issuer.token(audience).pipe(
+  Effect.retry({ while: OidcTokenError.isTransient, schedule: Schedule.exponential("1 second"), times: 3 }),
+);
+```
+
+In a test, `new OidcTokenError({ reason: "refused", status: 503 })` builds
+the refused member and any other `reason` the failed one; `refused` without
+`status` does not compile. To carry the error inside a schema of your own (an
+RPC failure, a journal entry), use `OidcTokenError.schema`, the union's
+schema, rather than restating the two members; decoding rejects a `refused`
+with no `status`.
 
 Outside Actions, hand `sign` a token you already hold via
 `IdentityToken.layerStatic`.

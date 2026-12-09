@@ -1,15 +1,29 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+	chmodSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	readdirSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Option, PlatformError, Sink, Stream } from "effect";
+import { PackageManagerPin } from "@effected/npm";
+import { Effect, Fiber, FileSystem, Layer, Logger, Option, PlatformError, Sink, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { badArgument } from "effect/PlatformError";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { ActionEnvironment, ToolInstaller, ToolInstallerError } from "../src/index.js";
+import { ActionEnvironment, PackageManagerInstaller, ToolInstaller, ToolInstallerError } from "../src/index.js";
 import { settle } from "./results.js";
 
 /** A scratch tool-cache root, removed by the test that made it. */
@@ -711,25 +725,33 @@ describe("ToolInstaller", () => {
 			);
 		});
 
-		it.live("the control: off Windows the same spy sees exactly one chmod, on the downloaded file", () => {
-			const root = scratch();
-			const chmods: Array<string> = [];
-			const spying = (fs: FileSystem.FileSystem): FileSystem.FileSystem => ({
-				...fs,
-				chmod: (file, mode) => {
-					chmods.push(String(file));
-					return fs.chmod(file, mode);
-				},
-			});
-			return Effect.gen(function* () {
-				yield* Effect.flatMap(ToolInstaller, (installer) => installer.provisionFile(options));
-				assert.lengthOf(chmods, 1, "the Windows test's spy must be able to see a chmod at all");
-				assert.isTrue(chmods[0]?.endsWith("download"), "the chmod lands on the downloaded file, before caching");
-			}).pipe(
-				Effect.provide(liveWithFileSystem(root, spying, async () => new Response(binaryBody, { status: 200 }))),
-				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
-			);
-		});
+		it.live(
+			"the control: off Windows the same spy sees the downloaded file chmodded first, then the staged entry",
+			() => {
+				const root = scratch();
+				const chmods: Array<string> = [];
+				const spying = (fs: FileSystem.FileSystem): FileSystem.FileSystem => ({
+					...fs,
+					chmod: (file, mode) => {
+						chmods.push(String(file));
+						return fs.chmod(file, mode);
+					},
+				});
+				return Effect.gen(function* () {
+					yield* Effect.flatMap(ToolInstaller, (installer) => installer.provisionFile(options));
+					assert.lengthOf(chmods, 2, "the Windows test's spy must be able to see a chmod at all");
+					assert.isTrue(
+						chmods[0]?.endsWith("download"),
+						"the first chmod lands on the downloaded file, before caching",
+					);
+					// The staging directory becomes the entry, and mkdtemp made it 0700.
+					assert.include(chmods[1] ?? "", ".staging-", "the second opens up the staged entry before the swap");
+				}).pipe(
+					Effect.provide(liveWithFileSystem(root, spying, async () => new Response(binaryBody, { status: 200 }))),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			},
+		);
 
 		it.live("a chmod failure is cacheFailed naming the downloaded file, and nothing is cached", () => {
 			const root = scratch();
@@ -755,7 +777,883 @@ describe("ToolInstaller", () => {
 		});
 	});
 
+	describe("provisionArchive", () => {
+		/** Files written into a fresh directory, then archived from it. */
+		const tree = (directory: string, files: Record<string, string>): string => {
+			const staging = mkdtempSync(join(directory, "tree-"));
+			for (const [name, contents] of Object.entries(files)) {
+				mkdirSync(join(staging, name, ".."), { recursive: true });
+				writeFileSync(join(staging, name), contents);
+			}
+			return staging;
+		};
+		const tarOf = (directory: string, files: Record<string, string>): Uint8Array => {
+			const staging = tree(directory, files);
+			// Every top-level directory recorded 0700, so the entry's 0755 is the installer's doing.
+			for (const top of readdirSync(staging)) {
+				if (statSync(join(staging, top)).isDirectory()) chmodSync(join(staging, top), 0o700);
+			}
+			const archive = join(directory, `archive-${Math.random().toString(36).slice(2)}.tar.gz`);
+			execFileSync("tar", ["czf", archive, "-C", staging, "."]);
+			return new Uint8Array(readFileSync(archive));
+		};
+		const zipOf = (directory: string, files: Record<string, string>): Uint8Array => {
+			const staging = tree(directory, files);
+			const archive = join(directory, `archive-${Math.random().toString(36).slice(2)}.zip`);
+			execFileSync("zip", ["-qr", archive, "."], { cwd: staging });
+			return new Uint8Array(readFileSync(archive));
+		};
+		/** A fetch serving one archive, counting its calls. Built per test, once the scratch root exists. */
+		const serving = (bytes: () => Uint8Array) => countingFetch(() => new Response(bytes(), { status: 200 }));
+		const stagingLeftovers = (root: string) =>
+			(existsSync(root) ? readdirSync(root) : []).filter((entry) => entry.startsWith(".staging-"));
+
+		const NODE = "node-v22.11.0-linux-x64";
+		const node = {
+			tool: "node",
+			version: "22.11.0",
+			url: "https://example.test/node.tar.gz",
+			format: "tar",
+			subdirectory: `${NODE}/bin`,
+			binary: "node",
+		} as const;
+		const nodeFiles = {
+			[`${NODE}/bin/node`]: "#!/bin/sh\necho node\n",
+			[`${NODE}/lib/node_modules/npm/package.json`]: "{}",
+		};
+
+		it.live(
+			"a tarball: the wrapper is stripped, binDir is the subdirectory inside the entry, the binary executable",
+			() => {
+				const root = scratch();
+				const counting = serving(() => tarOf(root, nodeFiles));
+				return Effect.gen(function* () {
+					const installer = yield* ToolInstaller;
+					const provisioned = yield* installer.provisionArchive(node);
+					const directory = ToolInstaller.cachePath({ root, tool: "node", version: "22.11.0", arch: SEEDED_ARCH });
+					assert.strictEqual(provisioned.directory, directory);
+					assert.strictEqual(provisioned.binDir, join(directory, "bin"));
+					// The canonical layout: what the runner image's own Node looks like.
+					assert.strictEqual(readFileSync(join(directory, "bin", "node"), "utf8"), "#!/bin/sh\necho node\n");
+					assert.isTrue(existsSync(join(directory, "lib", "node_modules", "npm", "package.json")));
+					assert.isFalse(existsSync(join(directory, NODE)), "the wrapper must not be cached");
+					assert.strictEqual(statSync(join(directory, "bin", "node")).mode & 0o777, 0o755);
+					assert.strictEqual(
+						statSync(directory).mode & 0o777,
+						0o755,
+						"the entry is 0755 whatever the wrapper recorded",
+					);
+					assert.deepStrictEqual(stagingLeftovers(root), []);
+					// The hit resolves binDir exactly as the install did, without a download.
+					assert.deepStrictEqual(yield* installer.provisionArchive(node), provisioned);
+					assert.strictEqual(counting.count(), 1, "the second call is a hit");
+				}).pipe(
+					Effect.provide(live(root, counting.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			},
+		);
+
+		it.live("a zip with a wrapper (Bun's shape): binDir is the entry itself", () => {
+			const root = scratch();
+			const counting = serving(() => zipOf(root, { "bun-linux-x64/bun": "bun" }));
+			return Effect.gen(function* () {
+				const provisioned = yield* (yield* ToolInstaller).provisionArchive({
+					tool: "bun",
+					version: "1.2.3",
+					url: "https://example.test/bun.zip",
+					format: "zip",
+					subdirectory: "bun-linux-x64/",
+					binary: "bun",
+				});
+				assert.strictEqual(provisioned.binDir, provisioned.directory);
+				assert.strictEqual(readFileSync(join(provisioned.directory, "bun"), "utf8"), "bun");
+				assert.isFalse(existsSync(join(provisioned.directory, "bun-linux-x64")));
+			}).pipe(
+				Effect.provide(live(root, counting.fetch)),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+
+		it.live("a flat zip (Deno's shape): no subdirectory, the whole tree is the entry", () => {
+			const root = scratch();
+			const counting = serving(() => zipOf(root, { deno: "deno" }));
+			return Effect.gen(function* () {
+				const provisioned = yield* (yield* ToolInstaller).provisionArchive({
+					tool: "deno",
+					version: "2.0.0",
+					url: "https://example.test/deno.zip",
+					format: "zip",
+					binary: "deno",
+				});
+				assert.strictEqual(provisioned.binDir, provisioned.directory);
+				assert.strictEqual(readFileSync(join(provisioned.directory, "deno"), "utf8"), "deno");
+				assert.deepStrictEqual(stagingLeftovers(root), []);
+			}).pipe(
+				Effect.provide(live(root, counting.fetch)),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+
+		it.live("a hit holding the binary at binDir is answered without a download", () => {
+			const root = scratch();
+			const counting = serving(() => tarOf(root, nodeFiles));
+			return Effect.gen(function* () {
+				// What setup-node, or the runner image, leaves: the canonical layout.
+				const directory = ToolInstaller.cachePath({ root, tool: "node", version: "22.11.0", arch: SEEDED_ARCH });
+				mkdirSync(join(directory, "bin"), { recursive: true });
+				writeFileSync(join(directory, "bin", "node"), "preinstalled");
+				const provisioned = yield* (yield* ToolInstaller).provisionArchive(node);
+				assert.deepStrictEqual(provisioned, { directory, binDir: join(directory, "bin") });
+				assert.strictEqual(counting.count(), 0, "a hit must not download");
+				assert.strictEqual(readFileSync(join(directory, "bin", "node"), "utf8"), "preinstalled");
+			}).pipe(
+				Effect.provide(live(root, counting.fetch)),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+
+		it.live("reinstalls over a foreign hit that lacks the binary at binDir", () => {
+			const root = scratch();
+			const counting = serving(() => tarOf(root, nodeFiles));
+			return Effect.gen(function* () {
+				// The binary is in the entry, but at the TOP, not in bin/: the hit
+				// check must look where this call's binDir is, not anywhere.
+				const directory = ToolInstaller.cachePath({ root, tool: "node", version: "22.11.0", arch: SEEDED_ARCH });
+				mkdirSync(directory, { recursive: true });
+				writeFileSync(join(directory, "node"), "a different writer's layout");
+				const provisioned = yield* (yield* ToolInstaller).provisionArchive(node);
+				assert.strictEqual(counting.count(), 1, "a hit without the binary must reinstall");
+				assert.strictEqual(readFileSync(join(provisioned.binDir, "node"), "utf8"), "#!/bin/sh\necho node\n");
+				assert.isFalse(existsSync(join(directory, "node")), "the reinstall replaces the foreign entry");
+			}).pipe(
+				Effect.provide(live(root, counting.fetch)),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+
+		it.live("an archive without the binary where subdirectory says fails layoutUnexpected and caches nothing", () => {
+			const root = scratch();
+			const counting = serving(() => tarOf(root, { [`${NODE}/node`]: "misplaced" }));
+			return Effect.gen(function* () {
+				const installer = yield* ToolInstaller;
+				const error = yield* Effect.flip(installer.provisionArchive(node));
+				assert.instanceOf(error, ToolInstallerError);
+				assert.strictEqual(error.reason, "layoutUnexpected");
+				assert.strictEqual(error.subject, "https://example.test/node.tar.gz");
+				assert.isTrue(Option.isNone(yield* installer.find("node", "22.11.0")), "nothing may be cached");
+				assert.deepStrictEqual(stagingLeftovers(root), []);
+			}).pipe(
+				Effect.provide(live(root, counting.fetch)),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+
+		it.live("an interrupted install leaves no hit and no staging directory", () => {
+			const root = scratch();
+			const counting = serving(() => tarOf(root, nodeFiles));
+			const destination = ToolInstaller.cachePath({ root, tool: "node", version: "22.11.0", arch: SEEDED_ARCH });
+			let reached = 0;
+			// The run is interrupted at the last moment it can be: the swap into
+			// the cache. Everything before it ran for real into the staging tree.
+			const interrupting = (fs: FileSystem.FileSystem): FileSystem.FileSystem => ({
+				...fs,
+				rename: (from, to) =>
+					to === destination
+						? Effect.sync(() => {
+								reached += 1;
+							}).pipe(Effect.andThen(Effect.interrupt))
+						: fs.rename(from, to),
+			});
+			return Effect.gen(function* () {
+				const exit = yield* Effect.exit(Effect.flatMap(ToolInstaller, (installer) => installer.provisionArchive(node)));
+				assert.strictEqual(exit._tag, "Failure");
+				assert.strictEqual(reached, 1, "the interruption must land on the swap, after the staged tree was complete");
+				assert.isFalse(existsSync(destination), "an interrupted install must not read as a hit");
+				assert.deepStrictEqual(stagingLeftovers(root), [], "the staging directory is removed on interruption");
+			}).pipe(
+				Effect.provide(liveWithFileSystem(root, interrupting, counting.fetch)),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+
+		it.live("a subdirectory outside the archive is refused before any download", () => {
+			const counting = countingFetch(() => new Response("never", { status: 200 }));
+			return withRoot(
+				() =>
+					Effect.gen(function* () {
+						const installer = yield* ToolInstaller;
+						for (const subdirectory of ["../escape/bin", "/abs/bin", "C:\\tool"]) {
+							const error = yield* Effect.flip(installer.provisionArchive({ ...node, subdirectory }));
+							assert.strictEqual(error.reason, "layoutUnexpected", subdirectory);
+							assert.strictEqual(error.subject, subdirectory);
+						}
+						assert.strictEqual(counting.count(), 0);
+					}),
+				{ fetch: counting.fetch },
+			);
+		});
+	});
+
+	describe("temporary files", () => {
+		/** The scratch root with its own RUNNER_TEMP inside it, so a leak is observable and nothing else writes there. */
+		const withTemp = <A, E>(
+			use: (paths: { readonly root: string; readonly temp: string }) => Effect.Effect<A, E, ToolInstaller>,
+			fetch: typeof globalThis.fetch,
+			mutate: (fs: FileSystem.FileSystem) => FileSystem.FileSystem = (fs) => fs,
+		) => {
+			const root = scratch();
+			const temp = join(root, "runner-temp");
+			return use({ root, temp }).pipe(
+				Effect.provide(liveWithFileSystem(root, mutate, fetch, { RUNNER_TEMP: temp })),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		};
+		/** A one-file tarball's bytes, built in a scratch directory that is removed at once. */
+		const tarBytes = (): Uint8Array => {
+			const directory = scratch();
+			try {
+				return new Uint8Array(readFileSync(makeTarball(directory, "t")));
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		};
+		/** Serves a tarball for a `.tar.gz` url and a bare binary for anything else. */
+		const tarOrBinary: typeof globalThis.fetch = async (input) =>
+			String(input instanceof Request ? input.url : input).endsWith(".tar.gz")
+				? new Response(tarBytes(), { status: 200 })
+				: new Response("bin", { status: 200 });
+		const entries = (directory: string) => (existsSync(directory) ? readdirSync(directory) : []);
+
+		/** A body that hands over one chunk, signals, then never ends: a connection cut mid-transfer. */
+		const stallingBody = () => {
+			let signal: () => void = () => {};
+			const started = new Promise<void>((resolve) => {
+				signal = resolve;
+			});
+			const fetch: typeof globalThis.fetch = async () =>
+				new Response(
+					new ReadableStream<Uint8Array>({
+						start: (controller) => controller.enqueue(new Uint8Array(4096).fill(7)),
+						pull: () => {
+							signal();
+							return new Promise<void>(() => {});
+						},
+					}),
+					{ status: 200 },
+				);
+			return { fetch, started };
+		};
+
+		it.live("download and a destination-less extract land under RUNNER_TEMP, not the OS temp directory", () =>
+			withTemp(
+				({ root, temp }) =>
+					Effect.gen(function* () {
+						const installer = yield* ToolInstaller;
+						const file = yield* installer.download("https://example.test/f");
+						assert.isTrue(file.startsWith(`${temp}/effected-download-`), file);
+						const extracted = yield* installer.extractTar(makeTarball(root, "hello"));
+						assert.isTrue(extracted.startsWith(`${temp}/effected-extract-`), extracted);
+						assert.strictEqual(readFileSync(join(extracted, "tool.txt"), "utf8"), "hello");
+					}),
+				async () => new Response("bytes", { status: 200 }),
+			),
+		);
+
+		it.live("download interrupted mid-body removes its partial file", () => {
+			const stalling = stallingBody();
+			return withTemp(
+				({ temp }) =>
+					Effect.gen(function* () {
+						const fiber = yield* Effect.forkChild(
+							Effect.flatMap(ToolInstaller, (installer) => installer.download("https://example.test/big")),
+						);
+						yield* Effect.promise(() => stalling.started);
+						assert.lengthOf(entries(temp), 1, "the control: the attempt's directory exists mid-body");
+						yield* Fiber.interrupt(fiber);
+						assert.deepStrictEqual(entries(temp), [], "an interrupted download must not leave its partial file");
+					}),
+				stalling.fetch,
+			);
+		});
+
+		it.live("provisionArchive interrupted mid-download leaves nothing in RUNNER_TEMP and no staging directory", () => {
+			const stalling = stallingBody();
+			return withTemp(
+				({ root, temp }) =>
+					Effect.gen(function* () {
+						const fiber = yield* Effect.forkChild(
+							Effect.flatMap(ToolInstaller, (installer) =>
+								installer.provisionArchive({
+									tool: "node",
+									version: "22.11.0",
+									url: "https://example.test/node.tar.gz",
+									format: "tar",
+									binary: "node",
+								}),
+							),
+						);
+						yield* Effect.promise(() => stalling.started);
+						yield* Fiber.interrupt(fiber);
+						assert.deepStrictEqual(entries(temp), []);
+						assert.deepStrictEqual(
+							entries(root).filter((entry) => entry.startsWith(".staging-")),
+							[],
+						);
+					}),
+				stalling.fetch,
+			);
+		});
+
+		it.live("a body that fails and then succeeds on retry leaves exactly the final attempt's file", () => {
+			let calls = 0;
+			const fetch: typeof globalThis.fetch = async () => {
+				calls += 1;
+				if (calls > 1) {
+					return new Response("the good bytes", { status: 200 });
+				}
+				return new Response(
+					new ReadableStream<Uint8Array>({
+						start: (controller) => controller.enqueue(new TextEncoder().encode("partial")),
+						pull: (controller) => controller.error(new Error("connection reset")),
+					}),
+					{ status: 200 },
+				);
+			};
+			return withTemp(
+				({ temp }) =>
+					Effect.gen(function* () {
+						const file = yield* (yield* ToolInstaller).download("https://example.test/f");
+						assert.strictEqual(calls, 2, "the control: the first body failed and was retried");
+						assert.strictEqual(readFileSync(file, "utf8"), "the good bytes");
+						assert.deepStrictEqual(entries(temp), [file.slice(temp.length + 1, -"/download".length)]);
+					}),
+				fetch,
+			);
+		});
+
+		it.live("provisionFile and provisionArchive remove the download once the tool is cached", () =>
+			withTemp(
+				({ temp }) =>
+					Effect.gen(function* () {
+						const installer = yield* ToolInstaller;
+						yield* installer.provisionFile({
+							tool: "biome",
+							version: "1.0.0",
+							url: "https://example.test/biome",
+							binary: "biome",
+						});
+						assert.deepStrictEqual(entries(temp), [], "provisionFile");
+						yield* installer.provisionArchive({
+							tool: "tool",
+							version: "1.0.0",
+							url: "https://example.test/tool.tar.gz",
+							format: "tar",
+							binary: "tool.txt",
+						});
+						assert.deepStrictEqual(entries(temp), [], "provisionArchive");
+					}),
+				tarOrBinary,
+			),
+		);
+
+		it.live(
+			"an entry born from the staging directory (a flat archive, a single file) is 0755, not mkdtemp's 0700",
+			() =>
+				withTemp(
+					() =>
+						Effect.gen(function* () {
+							const installer = yield* ToolInstaller;
+							const flat = yield* installer.provisionArchive({
+								tool: "deno",
+								version: "2.0.0",
+								url: "https://example.test/deno.tar.gz",
+								format: "tar",
+								binary: "tool.txt",
+							});
+							assert.strictEqual(statSync(flat.directory).mode & 0o777, 0o755, "flat archive entry");
+							const single = yield* installer.provisionFile({
+								tool: "biome",
+								version: "1.0.0",
+								url: "https://example.test/biome",
+								binary: "biome",
+							});
+							assert.strictEqual(statSync(single.directory).mode & 0o777, 0o755, "single-file entry");
+						}),
+					tarOrBinary,
+				),
+		);
+	});
+
+	describe("the sha256 option", () => {
+		const body = "the exact bytes";
+		const digest = createHash("sha256").update(body).digest("hex");
+		const wrong = "0".repeat(64);
+
+		it.live("download: a matching digest, in either case, answers the file", () =>
+			withRoot(
+				() =>
+					Effect.gen(function* () {
+						const installer = yield* ToolInstaller;
+						const file = yield* installer.download("https://example.test/f", { sha256: digest });
+						assert.strictEqual(readFileSync(file, "utf8"), body);
+						const upper = yield* installer.download("https://example.test/f", { sha256: digest.toUpperCase() });
+						assert.strictEqual(readFileSync(upper, "utf8"), body);
+					}),
+				{ fetch: async () => new Response(body, { status: 200 }) },
+			),
+		);
+
+		it.live("download: a mismatch fails integrityMismatch with both digests, once, and removes the file", () => {
+			const root = scratch();
+			const counting = countingFetch(() => new Response(body, { status: 200 }));
+			const temps: Array<string> = [];
+			const recording = (fs: FileSystem.FileSystem): FileSystem.FileSystem => ({
+				...fs,
+				makeTempDirectory: (options) =>
+					Effect.tap(fs.makeTempDirectory(options), (directory) => Effect.sync(() => temps.push(directory))),
+			});
+			return Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					Effect.flatMap(ToolInstaller, (installer) => installer.download("https://example.test/f", { sha256: wrong })),
+				);
+				assert.instanceOf(error, ToolInstallerError);
+				assert.strictEqual(error.reason, "integrityMismatch");
+				assert.strictEqual(error.expected, wrong);
+				assert.strictEqual(error.actual, digest);
+				assert.isFalse(error.retryable);
+				assert.strictEqual(counting.count(), 1, "a mismatch is not retried");
+				assert.lengthOf(temps, 1);
+				assert.isFalse(existsSync(temps[0] ?? ""), "the mismatched bytes must not be left for anything to pick up");
+			}).pipe(
+				Effect.provide(liveWithFileSystem(root, recording, counting.fetch)),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+
+		it.live("download: a malformed digest is refused before any request", () => {
+			const counting = countingFetch(() => new Response(body, { status: 200 }));
+			return withRoot(
+				() =>
+					Effect.gen(function* () {
+						const error = yield* Effect.flip(
+							(yield* ToolInstaller).download("https://example.test/f", { sha256: "sha256-abc" }),
+						);
+						assert.strictEqual(error.reason, "integrityMismatch");
+						assert.strictEqual(error.expected, "sha256-abc");
+						assert.isUndefined(error.actual);
+						assert.strictEqual(counting.count(), 0);
+					}),
+				{ fetch: counting.fetch },
+			);
+		});
+
+		it.live("provisionFile: a mismatch caches nothing; a match caches the binary", () =>
+			withRoot(
+				() =>
+					Effect.gen(function* () {
+						const installer = yield* ToolInstaller;
+						const options = { tool: "biome", version: "2.3.4", url: "https://example.test/biome", binary: "biome" };
+						const error = yield* Effect.flip(installer.provisionFile({ ...options, sha256: wrong }));
+						assert.strictEqual(error.reason, "integrityMismatch");
+						assert.isTrue(Option.isNone(yield* installer.find("biome", "2.3.4")), "nothing cached on a mismatch");
+						const provisioned = yield* installer.provisionFile({ ...options, sha256: digest });
+						assert.strictEqual(readFileSync(join(provisioned.binDir, "biome"), "utf8"), body);
+					}),
+				{ fetch: async () => new Response(body, { status: 200 }) },
+			),
+		);
+
+		it.live("provisionArchive: a mismatch caches nothing and extracts nothing", () => {
+			const root = scratch();
+			const staging = join(root, "payload");
+			mkdirSync(join(staging, "w"), { recursive: true });
+			writeFileSync(join(staging, "w", "tool"), "tool");
+			execFileSync("tar", ["czf", join(root, "a.tgz"), "-C", staging, "w"]);
+			const bytes = new Uint8Array(readFileSync(join(root, "a.tgz")));
+			const archiveDigest = createHash("sha256").update(bytes).digest("hex");
+			const spawner = countingSpawner({ exitCode: 0, output: "" });
+			return Effect.gen(function* () {
+				const options = {
+					tool: "tool",
+					version: "1.0.0",
+					url: "https://example.test/a.tgz",
+					format: "tar",
+					subdirectory: "w",
+					binary: "tool",
+				} as const;
+				const installer = yield* ToolInstaller;
+				const error = yield* Effect.flip(installer.provisionArchive({ ...options, sha256: wrong }));
+				assert.strictEqual(error.reason, "integrityMismatch");
+				assert.strictEqual(error.actual, archiveDigest);
+				assert.strictEqual(spawner.count(), 0, "a mismatched archive must never reach the extractor");
+				assert.isTrue(Option.isNone(yield* installer.find("tool", "1.0.0")));
+				assert.deepStrictEqual(
+					readdirSync(root).filter((entry) => entry.startsWith(".staging-")),
+					[],
+				);
+			}).pipe(
+				Effect.provide(
+					ToolInstaller.layer.pipe(
+						Layer.provide(
+							Layer.mergeAll(
+								ActionEnvironment.layerTest({ RUNNER_TOOL_CACHE: root }),
+								NodeServices.layer,
+								FetchHttpClient.layer.pipe(
+									Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(async () => new Response(bytes, { status: 200 }))),
+								),
+								spawner.layer,
+							),
+						),
+					),
+				),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+
+		it.live("provisionArchive: a matching digest installs", () => {
+			const root = scratch();
+			const staging = join(root, "payload");
+			mkdirSync(join(staging, "w"), { recursive: true });
+			writeFileSync(join(staging, "w", "tool"), "tool");
+			execFileSync("tar", ["czf", join(root, "a.tgz"), "-C", staging, "w"]);
+			const bytes = new Uint8Array(readFileSync(join(root, "a.tgz")));
+			const archiveDigest = createHash("sha256").update(bytes).digest("hex");
+			return Effect.gen(function* () {
+				const provisioned = yield* (yield* ToolInstaller).provisionArchive({
+					tool: "tool",
+					version: "1.0.0",
+					url: "https://example.test/a.tgz",
+					format: "tar",
+					subdirectory: "w",
+					binary: "tool",
+					sha256: archiveDigest,
+				});
+				assert.strictEqual(readFileSync(join(provisioned.binDir, "tool"), "utf8"), "tool");
+			}).pipe(
+				Effect.provide(live(root, async () => new Response(bytes, { status: 200 }))),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+	});
+
+	describe("symlinks in an archive or an entry", () => {
+		/** A tarball of a directory built by `build`, symlinks kept as symlinks. */
+		const tarballOf = (directory: string, build: (staging: string) => void): Uint8Array => {
+			const staging = mkdtempSync(join(directory, "links-"));
+			build(staging);
+			const archive = join(directory, `links-${Math.random().toString(36).slice(2)}.tar.gz`);
+			execFileSync("tar", ["czf", archive, "-C", staging, "."]);
+			return new Uint8Array(readFileSync(archive));
+		};
+		/** A 0600 file outside the cache root: what an escaping link would chmod and publish. */
+		const outsider = () => {
+			const directory = mkdtempSync(join(tmpdir(), "effected-outside-"));
+			const file = join(directory, "victim");
+			writeFileSync(file, "not the tool");
+			chmodSync(file, 0o600);
+			return { directory, file };
+		};
+		const tool = (subdirectory: string) =>
+			({
+				tool: "linked",
+				version: "1.0.0",
+				url: "https://example.test/linked.tar.gz",
+				format: "tar",
+				subdirectory,
+				binary: "node",
+			}) as const;
+		const run = <A, E>(
+			outside: { readonly directory: string },
+			build: (root: string) => Uint8Array,
+			use: (root: string, counting: { readonly count: () => number }) => Effect.Effect<A, E, ToolInstaller>,
+		) => {
+			const root = scratch();
+			const counting = countingFetch(() => new Response(build(root), { status: 200 }));
+			return use(root, counting).pipe(
+				Effect.provide(live(root, counting.fetch)),
+				Effect.ensuring(
+					Effect.sync(() => {
+						rmSync(root, { recursive: true, force: true });
+						rmSync(outside.directory, { recursive: true, force: true });
+					}),
+				),
+			);
+		};
+
+		it.live("a binary that links out of the archive is refused, and its target is NOT chmodded", () => {
+			const outside = outsider();
+			return run(
+				outside,
+				(root) =>
+					tarballOf(root, (staging) => {
+						mkdirSync(join(staging, "w", "bin"), { recursive: true });
+						symlinkSync(outside.file, join(staging, "w", "bin", "node"));
+					}),
+				() =>
+					Effect.gen(function* () {
+						const installer = yield* ToolInstaller;
+						const error = yield* Effect.flip(installer.provisionArchive(tool("w/bin")));
+						assert.strictEqual(error.reason, "layoutUnexpected");
+						assert.strictEqual(statSync(outside.file).mode & 0o777, 0o600, "the outside file must be untouched");
+						assert.isTrue(Option.isNone(yield* installer.find("linked", "1.0.0")));
+					}),
+			);
+		});
+
+		it.live("an in-tree link is fine: a binary linking into the entry's own lib installs, link kept", () => {
+			const outside = outsider();
+			return run(
+				outside,
+				(root) =>
+					tarballOf(root, (staging) => {
+						mkdirSync(join(staging, "w", "bin"), { recursive: true });
+						mkdirSync(join(staging, "w", "lib"), { recursive: true });
+						writeFileSync(join(staging, "w", "lib", "node-real"), "the tool");
+						symlinkSync("../lib/node-real", join(staging, "w", "bin", "node"));
+					}),
+				() =>
+					Effect.gen(function* () {
+						const provisioned = yield* (yield* ToolInstaller).provisionArchive(tool("w/bin"));
+						assert.isTrue(lstatSync(join(provisioned.binDir, "node")).isSymbolicLink());
+						assert.strictEqual(readFileSync(join(provisioned.binDir, "node"), "utf8"), "the tool");
+					}),
+			);
+		});
+
+		it.live("a symlinked wrapper is refused, so the entry can never be a link elsewhere", () => {
+			const outside = outsider();
+			mkdirSync(join(outside.directory, "bin"));
+			writeFileSync(join(outside.directory, "bin", "node"), "elsewhere");
+			return run(
+				outside,
+				(root) =>
+					tarballOf(root, (staging) => {
+						symlinkSync(outside.directory, join(staging, "w"));
+					}),
+				() =>
+					Effect.gen(function* () {
+						const installer = yield* ToolInstaller;
+						const error = yield* Effect.flip(installer.provisionArchive(tool("w/bin")));
+						assert.strictEqual(error.reason, "layoutUnexpected");
+						assert.isTrue(Option.isNone(yield* installer.find("linked", "1.0.0")));
+						assert.isTrue(existsSync(join(outside.directory, "bin", "node")), "the link target is not consumed");
+					}),
+			);
+		});
+
+		it.live("a hit whose binary links out of the entry is foreign and reinstalled; an in-tree link is a hit", () => {
+			const outside = outsider();
+			return run(
+				outside,
+				(root) =>
+					tarballOf(root, (staging) => {
+						mkdirSync(join(staging, "w", "bin"), { recursive: true });
+						writeFileSync(join(staging, "w", "bin", "node"), "fresh");
+					}),
+				(root, counting) =>
+					Effect.gen(function* () {
+						const installer = yield* ToolInstaller;
+						const directory = ToolInstaller.cachePath({ root, tool: "linked", version: "1.0.0", arch: SEEDED_ARCH });
+						mkdirSync(join(directory, "bin"), { recursive: true });
+						symlinkSync(outside.file, join(directory, "bin", "node"));
+						yield* installer.provisionArchive(tool("w/bin"));
+						assert.strictEqual(counting.count(), 1, "an escaping hit must be reinstalled");
+						assert.strictEqual(readFileSync(join(directory, "bin", "node"), "utf8"), "fresh");
+						assert.strictEqual(statSync(outside.file).mode & 0o777, 0o600);
+
+						// The control: an in-tree link is a hit, with no download.
+						rmSync(join(directory, "bin", "node"));
+						mkdirSync(join(directory, "lib"), { recursive: true });
+						writeFileSync(join(directory, "lib", "real"), "in tree");
+						symlinkSync("../lib/real", join(directory, "bin", "node"));
+						yield* installer.provisionArchive(tool("w/bin"));
+						assert.strictEqual(counting.count(), 1, "an in-tree link is a hit");
+					}),
+			);
+		});
+	});
+
+	describe("a staging directory whose chmod fails", () => {
+		it.live("is removed: cacheFailed, and no .staging-* left under the cache root", () => {
+			const root = scratch();
+			const failing = (fs: FileSystem.FileSystem): FileSystem.FileSystem => ({
+				...fs,
+				chmod: (file, mode) =>
+					String(file).includes(".staging-")
+						? Effect.fail(badArgument({ module: "FileSystem", method: "chmod", description: "refused" }))
+						: fs.chmod(file, mode),
+			});
+			return Effect.gen(function* () {
+				const source = join(root, "downloaded");
+				writeFileSync(source, "binary");
+				const error = yield* Effect.flip(
+					Effect.flatMap(ToolInstaller, (installer) => installer.cacheFile(source, "tool", "tool", "1.0.0")),
+				);
+				assert.strictEqual(error.reason, "cacheFailed");
+				assert.deepStrictEqual(
+					readdirSync(root).filter((entry) => entry.startsWith(".staging-")),
+					[],
+				);
+			}).pipe(
+				Effect.provide(liveWithFileSystem(root, failing, alwaysFails)),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+	});
+
+	describe("PackageManagerInstaller's mapping of a ToolInstallerError", () => {
+		it.effect("a measured integrityMismatch keeps both digests, so the message names the mismatch", () =>
+			Effect.gen(function* () {
+				const parsed = PackageManagerPin.parseResult("npm@10.9.0");
+				assert.strictEqual(parsed._tag, "Success");
+				if (parsed._tag !== "Success") return;
+				const error = yield* Effect.flip(
+					Effect.flatMap(PackageManagerInstaller, (installer) => installer.install(parsed.success)),
+				);
+				assert.strictEqual(error.reason, "integrityMismatch");
+				assert.strictEqual(error.expected, `sha256.${"a".repeat(64)}`);
+				assert.strictEqual(error.actual, `sha256.${"b".repeat(64)}`);
+				assert.include(error.message, "expected");
+			}).pipe(
+				Effect.provide(
+					PackageManagerInstaller.layer.pipe(
+						Layer.provideMerge(Logger.layer([])),
+						Layer.provide(
+							Layer.mergeAll(
+								ActionEnvironment.layerTest({}),
+								NodeServices.layer,
+								ToolInstaller.layerTest({
+									find: () => Effect.succeed(Option.none()),
+									download: (url) =>
+										Effect.fail(
+											new ToolInstallerError({
+												reason: "integrityMismatch",
+												subject: url,
+												expected: "a".repeat(64),
+												actual: "b".repeat(64),
+											}),
+										),
+								}),
+							),
+						),
+					),
+				),
+			),
+		);
+	});
+
 	describe("test double", () => {
+		it.effect("provisionArchive dies unstubbed, like every other member", () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(
+					Effect.flatMap(ToolInstaller, (installer) =>
+						installer.provisionArchive({ tool: "node", version: "1", url: "u", format: "tar", binary: "node" }),
+					),
+				);
+				assert.strictEqual(exit._tag, "Failure");
+			}).pipe(Effect.provide(ToolInstaller.layerTest())),
+		);
+
+		describe("the cache model", () => {
+			const node = {
+				tool: "node",
+				version: "22.11.0",
+				url: "https://example.test/node.tar.gz",
+				format: "tar",
+				subdirectory: "node-v22.11.0-linux-x64/bin",
+				binary: "node",
+			} as const;
+			const recordingDownload = () => {
+				const calls: Array<{ url: string; sha256: string | undefined }> = [];
+				return {
+					calls,
+					download: (url: string, options?: { readonly sha256?: string | undefined }) =>
+						Effect.sync(() => {
+							calls.push({ url, sha256: options?.sha256 });
+							return "/tmp/download";
+						}),
+				};
+			};
+
+			it.effect("a seeded entry without its binary is foreign: provisionArchive reinstalls through download", () => {
+				const recorder = recordingDownload();
+				const installer = ToolInstaller.makeTest(
+					{ download: recorder.download },
+					{ cached: [{ tool: "node", version: "22.11.0", files: [] }] },
+				);
+				return Effect.gen(function* () {
+					// find still sees the entry: the cache holds the tool...
+					assert.isTrue(Option.isSome(yield* installer.find("node", "22.11.0")));
+					// ...but not its binary, so the provision reinstalls.
+					const provisioned = yield* installer.provisionArchive({ ...node, sha256: "ab".repeat(32) });
+					assert.deepStrictEqual(recorder.calls, [{ url: node.url, sha256: "ab".repeat(32) }]);
+					const directory = installer.cachePath("node", "22.11.0");
+					assert.deepStrictEqual(provisioned, { directory, binDir: `${directory}/bin` });
+				});
+			});
+
+			it.effect("a seeded binary at the wrong path is foreign too: the rule checks binDir/binary, not any file", () => {
+				const recorder = recordingDownload();
+				const installer = ToolInstaller.makeTest(
+					{ download: recorder.download },
+					{ cached: [{ tool: "node", version: "22.11.0", files: ["node"] }] },
+				);
+				return Effect.gen(function* () {
+					yield* installer.provisionArchive(node);
+					assert.lengthOf(recorder.calls, 1);
+				});
+			});
+
+			it.effect("a seeded entry holding the binary at binDir is a hit, with no download", () => {
+				const recorder = recordingDownload();
+				const installer = ToolInstaller.makeTest(
+					{ download: recorder.download },
+					{ cached: [{ tool: "node", version: "22.11.0", files: ["bin/node"] }] },
+				);
+				return Effect.gen(function* () {
+					const provisioned = yield* installer.provisionArchive(node);
+					assert.deepStrictEqual(recorder.calls, []);
+					assert.strictEqual(provisioned.binDir, `${installer.cachePath("node", "22.11.0")}/bin`);
+				});
+			});
+
+			it.effect("provisionFile follows the same rule, and an unseeded tool is a miss", () => {
+				const recorder = recordingDownload();
+				const installer = ToolInstaller.makeTest(
+					{ download: recorder.download },
+					{ cached: [{ tool: "biome", version: "2.3.4", files: ["biome"] }] },
+				);
+				return Effect.gen(function* () {
+					const options = { tool: "biome", version: "2.3.4", url: "https://example.test/biome", binary: "biome" };
+					yield* installer.provisionFile(options);
+					assert.deepStrictEqual(recorder.calls, []);
+					assert.isTrue(Option.isNone(yield* installer.find("biome", "9.9.9")));
+					yield* installer.provisionFile({ ...options, version: "9.9.9" });
+					assert.lengthOf(recorder.calls, 1);
+				});
+			});
+
+			it.effect("the reinstall path dies naming download when download is not stubbed", () =>
+				Effect.gen(function* () {
+					const installer = ToolInstaller.makeTest({}, { cached: [{ tool: "node", version: "22.11.0" }] });
+					const exit = yield* Effect.exit(installer.provisionArchive(node));
+					assert.strictEqual(exit._tag, "Failure");
+					assert.include(String(exit._tag === "Failure" ? exit.cause : ""), "download");
+				}),
+			);
+
+			it.effect("an explicit override wins over the model", () =>
+				Effect.gen(function* () {
+					const installer = ToolInstaller.makeTest(
+						{ provisionArchive: () => Effect.succeed({ directory: "/d", binDir: "/d/x" }) },
+						{ cached: [] },
+					);
+					assert.deepStrictEqual(yield* installer.provisionArchive(node), { directory: "/d", binDir: "/d/x" });
+				}),
+			);
+		});
+
 		it.effect("an unstubbed member dies rather than reporting a tool that is not there", () =>
 			Effect.gen(function* () {
 				const exit = yield* Effect.exit(Effect.flatMap(ToolInstaller, (installer) => installer.find("node", "1")));

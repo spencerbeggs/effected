@@ -1,0 +1,105 @@
+---
+"@effected/github-actions": minor
+---
+
+## Breaking Changes
+
+### `OidcTokenError` is a union of two classes
+
+`OidcTokenError` is now `OidcTokenRefusedError | OidcTokenFailedError`. Both members keep `_tag: "OidcTokenError"`, so `Effect.catchTag("OidcTokenError", …)` still catches both, and a `switch` on `reason` tells them apart. `OidcTokenRefusedError` is `reason: "refused"` with a required `status: number`; `OidcTokenFailedError` holds the other five reasons and has no `status`.
+
+The name `OidcTokenError` is also a value: `new OidcTokenError({ … })` builds the member its `reason` names, and `instanceof OidcTokenError` holds for both. What stops compiling or changes:
+
+* `new OidcTokenError({ reason: "refused" })` without `status` no longer compiles, and neither does a `status` on any other reason
+* A class that extends `OidcTokenError` no longer compiles: it is not a class any more
+* `error.name` is the member class's name, `OidcTokenRefusedError` or `OidcTokenFailedError`
+
+**Migration:** pass the status on every `refused` and drop it elsewhere. Test `_tag`, `reason` or `instanceof OidcTokenError` instead of `error.name`. Wrap the error in your own instead of extending it. Replace a hand-written retry check with `OidcTokenError.isTransient(error)`, which is true for `unreachable` and for `refused` with a 429 or a 5xx. A schema of your own that carries the error can use `OidcTokenError.schema`.
+
+```ts
+import type { OidcTokenError } from "@effected/github-actions";
+
+const describe = (error: OidcTokenError): string => {
+  switch (error.reason) {
+    case "refused":
+      return `refused ${error.status}`; // `status` is a number here
+    default:
+      return error.reason;
+  }
+};
+```
+
+Closes #1642.
+
+### `ToolInstallerError` has two more reasons
+
+`ToolInstallerError.reason` gains `"integrityMismatch"` (a `sha256` the download did not hash to, or a `sha256` that is not 64 hex digits) and `"layoutUnexpected"` (an archive that does not hold the binary where `subdirectory` says, or a binary that links out of the entry). The error gains optional `expected` and `actual` digests for the first. An exhaustive `switch` on `reason` must add both cases.
+
+### `ToolInstallerShape` has a required `provisionArchive`
+
+Code that builds the shape by hand stops compiling until it supplies `provisionArchive`. Build a double with `ToolInstaller.makeTest` or `ToolInstaller.layerTest` instead.
+
+## Features
+
+### `ToolInstaller.provisionArchive`
+
+Installs a tool that ships as an archive in one call: cache lookup, download, extract and cache, answering `{ directory, binDir }` like `provisionFile`. A cache hit counts only when it holds the binary, the archive is checked before anything is cached, and an interrupted run never leaves a partial entry. `subdirectory`'s first segment is the archive's wrapper directory, whose contents become the cached entry; the rest locates `binDir` inside it. `format` is `"tar"` (gzipped) or `"zip"`. The fields match what `RuntimeDistribution` from `@effected/runtimes/distribution` returns, so its result spreads straight in:
+
+```ts
+import { ToolInstaller } from "@effected/github-actions";
+import { RuntimeDistribution, RuntimeHost } from "@effected/runtimes/distribution";
+import { Effect, Option } from "effect";
+
+const installNode = (version: string) =>
+  Effect.gen(function* () {
+    const host = Option.getOrThrow(RuntimeHost.fromProcess(process.platform, process.arch));
+    const distribution = yield* RuntimeDistribution.resolve("node", { version, ...host });
+    const installer = yield* ToolInstaller;
+    const { binDir } = yield* installer.provisionArchive({ tool: "node", version, ...distribution });
+    return binDir;
+  });
+```
+
+### SHA-256 verification for downloads
+
+`download`, `provisionFile` and `provisionArchive` take an optional `sha256` (64 hex digits, either case). The file on disk is hashed before it is extracted or cached. A mismatch removes the download and fails `integrityMismatch` with `expected` and `actual`.
+
+### A tool-cache model in the `ToolInstaller` double
+
+`ToolInstaller.makeTest` and `layerTest` take a second argument, `{ cached: [{ tool, version, files? }] }`, which seeds the double's tool cache. A test can then cover a cache hit, or an entry that exists without its binary. New types `ToolInstallerTestEntry` and `ToolInstallerTestOptions`.
+
+### `Checkout.show`
+
+`Checkout.show(error)` turns any checkout failure into one line you can safely log, annotate or put in a summary. It holds no token, and nothing in it can be read as a workflow command. The checkout now also removes the token and its base64 `x-access-token:` credential from the git text in every error it fails with. Closes #1639.
+
+### `CheckoutOptions.retry`
+
+A `retry` schedule overrides the default retry for the remote listing, the fetch and the LFS fetch. `Schedule.recurs(0)` makes a test of a failing remote stop at the first failure. Closes #1643.
+
+### Test and wiring helpers
+
+* `ActionManifest.runnerInputsStrict(manifest, supplied)` builds the runner's input variables like `runnerInputs`, but returns a `Result` that fails with `ActionManifestUndeclaredInputsError` (carrying `names`) when `supplied` names an input `action.yml` does not declare
+* `Action.layerStepDebug` is the layer `Action.run` provides under `RUNNER_DEBUG=1`, for a test that runs a program as if step debugging were on
+* `TestOidcRunner` gains `envFor(origin)` for a test server that mounts `handle`, `tokens()` listing the minted tokens in order, and a `presign` option on `make` that signs tokens up front so a retry test can run under `TestClock`. New types `TestOidcRunnerEnv` and `TestOidcRunnerOptions`
+* `CommandNeutralizer` is re-exported from `@effected/github-actions`, beside `WorkflowCommand`
+* The TSDoc of `Action.run` and `ActionLogger.command` points to `OidcTokenIssuer.layerUnmasked` for an action whose child processes share its stdout
+
+Closes #1652, #1641 and #1640.
+
+## Bug Fixes
+
+### `ActionLogger.command` cuts an over-long line instead of dying
+
+A child line longer than 1 MiB (1,048,576 UTF-16 code units) used to end the run with a defect. It is now logged as several detail lines, each continuation starting with `↪` (U+21AA) and a space, and each piece is neutralized on its own. The collected `stdout` and `stderr` are not cut. With `collect: false`, the memory one stream holds is bounded by the line limit. Closes #1634.
+
+### `ToolInstaller` cleans up after itself
+
+* Downloads and default extract destinations go under `RUNNER_TEMP`, or the OS temp directory when it is unset
+* A `download` that fails, times out, fails its digest check or is interrupted removes its file. A successful one leaves the file for the caller
+* `provisionFile` and `provisionArchive` remove their download however the call ends
+* Every cache entry directory is mode `0o755` off Windows
+* A cache hit whose binary is a symlink out of the entry counts as foreign and is reinstalled over. An archive whose binary links out of the entry fails `layoutUnexpected`. Links that stay inside the entry, such as Node's `bin/npm`, are kept
+
+### `checkout` reads fewer runner variables
+
+`checkout` now reads only the variables it uses. It requires `GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_OWNER`, `GITHUB_REF`, `GITHUB_SHA`, `GITHUB_EVENT_NAME`, `GITHUB_WORKSPACE` and `RUNNER_TEMP`. `GITHUB_SERVER_URL` is optional and defaults to `https://github.com`. The full list is in the TSDoc of `checkout`.

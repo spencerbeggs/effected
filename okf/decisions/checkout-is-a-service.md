@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/github-actions/src/Checkout.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-09T19:44:24Z
 x-okfit-integrity:
   generated:
-    body: b6ccc3a9a7cd57d0
+    body: 457c2a31cb9b728c
 ---
 
 # Checkout is a service, so a program that composes it can be tested with a double
@@ -53,7 +53,9 @@ longer exist.
   `ActionEnvironment.withEnv` overrides, `Git.withRunOptions`, the retry
   policy) is still read per call: providing the whole build-time context to
   each call would replace those with whatever was current when the layer was
-  built.[^checkout-ts]
+  built.[^checkout-ts] A call's own `options.retry` schedule takes precedence
+  over the retry policy read from the context; without it the call-time
+  policy applies.
 - `ActionRuntime.layer` does not provide `Checkout`, because it needs `Git`. An
   action passes `Checkout.layer.pipe(Layer.provide(Git.layer))` as
   `Action.run`'s extra layer, and uses `Layer.provideMerge` when the program

@@ -22,6 +22,7 @@ import {
 import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner, CommandLine } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
+import * as CappedLines from "./internal/cappedLines.js";
 import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import type { StepFrame, StepOutcome } from "./internal/stepLog.js";
 import * as StepLog from "./internal/stepLog.js";
@@ -34,6 +35,13 @@ const COMMAND_DRAIN = Duration.seconds(10);
  * host, past which joining the chunks would throw.
  */
 const COLLECT_LIMIT = 536_870_888;
+
+/**
+ * The longest line `command` logs as one line, in UTF-16 code units (1 MiB): a longer one is logged in pieces this
+ * long, each later piece starting `↪ `. It bounds what one stream holds for a line not yet ended, so `collect: false`
+ * stays bounded however long a line the child writes, and no line reaches the length V8 cannot hold as a string.
+ */
+const LINE_LIMIT = 1_048_576;
 
 /**
  * How {@link ActionLogger.(command:1)} runs a child.
@@ -59,7 +67,8 @@ export interface ActionCommandOptions {
 	 *
 	 * @remarks
 	 * With `false` every line is still logged, but nothing is kept: the result is {@link ActionCommandExit} alone, and
-	 * memory stays bounded by the longest single line rather than the whole output.
+	 * memory stays bounded by the line limit rather than the whole output: a line is held only until it ends or reaches
+	 * 1 MiB of text, and a longer one is logged in pieces (see {@link ActionLogger.(command:1)}).
 	 */
 	readonly collect?: boolean;
 }
@@ -554,7 +563,7 @@ const commandLine = (command: ChildProcess.Command): string =>
 		: `${commandLine(command.left)} | ${commandLine(command.right)}`;
 
 /**
- * `ActionLogger.command`'s body, with the collection limit as a parameter so a test can reach it.
+ * `ActionLogger.command`'s body, with the collection limit and the line limit as parameters so a test can reach them.
  *
  * @internal
  */
@@ -562,6 +571,7 @@ export const runCommand = (
 	command: ChildProcess.Command,
 	options: ActionCommandOptions | undefined,
 	limit: number,
+	lineLimit: number = LINE_LIMIT,
 ): Effect.Effect<
 	ActionCommandExit | ActionCommandResult,
 	PlatformError.PlatformError | CommandOutputLimitError,
@@ -589,7 +599,7 @@ export const runCommand = (
 						})
 					: text;
 				return kept.pipe(
-					Stream.splitLines,
+					CappedLines.splitLines(lineLimit),
 					Stream.runForEach((line) => Effect.logInfo(line)),
 				);
 			};
@@ -842,6 +852,11 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 	 * the collected stdout and stderr, each the whole stream as decoded text, so a caller can classify a failure from
 	 * what the child wrote to either. Pass `collect: false` to log without collecting (the other signature).
 	 *
+	 * The child does **not** share this process's stdout: its output is piped, and every line reaches the runner
+	 * neutralized, so it cannot print `::stop-commands::` and stop the runner parsing. An action that instead spawns a
+	 * child with stdout inherited can no longer trust a mask line, and takes its OIDC tokens from
+	 * `OidcTokenIssuer.layerUnmasked` rather than `OidcTokenIssuer.layer`.
+	 *
 	 * The collected text is **not redacted**: it is what the child wrote. The logged lines reach the runner, which masks
 	 * any value registered as a secret (through `Secret` or `::add-mask::`), but the returned strings carry no such
 	 * masking. Before quoting either in an error message, a check run or a summary, scrub it, for example with
@@ -853,7 +868,14 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 	 * {@link ActionCommandOptions.drain}.
 	 *
 	 * Both streams are decoded as UTF-8 text and logged line by line, so this suits a child whose output is text; a
-	 * binary stream needs the raw `ChildProcessSpawner` handle.
+	 * binary stream needs the raw `ChildProcessSpawner` handle. A line breaks at LF, CRLF or a lone CR.
+	 *
+	 * A line longer than 1 MiB of text (1,048,576 UTF-16 code units) is **cut, not refused**: it is logged as several
+	 * lines, the first holding its first 1 MiB and each later one starting `↪ ` and holding the next, so the step log
+	 * shows the whole line and where it was cut. A cut never splits a character's surrogate pair, and every piece is
+	 * neutralized as a line of its own, so no piece can be a workflow command. The collected `stdout` and `stderr` are
+	 * not cut: they hold the line whole, up to the collection limit. The call never fails over a long line, so a step
+	 * that collects nothing is bounded by the line limit, not by what the child writes.
 	 *
 	 * To bound the whole run, wrap the call in `Effect.timeout`: interrupting it closes its scope, which stops the
 	 * child's process group with the command's own `killSignal` and `forceKillAfter`.
