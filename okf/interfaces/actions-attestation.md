@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-10-24T00:43:16Z
+  at: 2026-12-09T06:56:46Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:24.796Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: fb1a57360d13f4e1
+    body: 7635d71a79ca98e6
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -74,12 +74,57 @@ with the runner's log filter through `Secret.mask` at the one point every
 token passes, before `token` wraps it in `Redacted` and before `claims`
 decodes it, so a consumer that declassifies and logs it, or a decode failure
 whose cause carries it, prints a redaction. `OidcTokenIssuer.layer` therefore
-requires `ActionOutputs`. The caveat `Secret.mask` records holds: in a
-detached worker the mask line is itself the leak, so mint in the parent and
+requires `ActionOutputs`. The caveat `Secret.mask` records holds: the mask
+line spells the token, so it is itself the leak wherever the runner is not
+parsing the step's stdout. In a detached worker, mint in the parent and
 compose `ActionOutputs.layerDetached` in the worker, where the mask is a
-no-op. `ActionsRegistryCredential.workload` masks the identity token again,
+no-op. An action that lets other processes write to its stdout cannot rule
+the case out either: a child printing `::stop-commands::<token>` and never
+resuming stops the parsing, and every later mask line prints a token in
+clear. For that action `OidcTokenIssuer.layerUnmasked` is the live issuer
+with no mask at all, requiring only `ActionEnvironment` and `HttpClient`;
+the action's own `ActionOutputs` and its `setSecret` uses are untouched, and
+the token stays `Redacted`, but a token printed anywhere else in the step is
+no longer redacted by the runner. The default stays masked.
+`ActionsRegistryCredential.workload` masks the identity token again,
 unconditionally, so a token from any issuer a consumer provides is covered;
 a second `::add-mask::` of one value is harmless.
+
+`OidcTokenError`'s `reason` tells a transport failure from an answer:
+`unreachable` is a request that got no answer, and `refused` is a status
+outside 2xx, carried on `status`, so a caller can retry the first and a 5xx
+or 429 and stop on any other 4xx without reading an optional field to tell
+the two apart.
+
+### `TestOidcRunner`
+
+The issuer's doubles (`layerTest`, `layerFor`, `recording`) replace the
+issuer. `TestOidcRunner.make` replaces the runner under it instead, so a test
+runs the live `OidcTokenIssuer.layer` end to end: its `env` is the two
+token-request variables and its `httpClient` answers the token route, checking
+the bearer (401 otherwise, 404 for any other URL) and minting a token for the
+request's `audience`, or for the repository owner's URL when none is named, as
+the runner does. Every token is signed by an `@effected/jwt/testing`
+`TestIssuer` made under `ActionsOidc.issuer`, the one issuer
+`ActionsOidc.verify` accepts, over `ActionsOidc.testClaims` with the caller's
+overrides, and carries its own `jti`, so two tokens minted in one second
+differ. The issuer's `resolverLayer` verifies a minted token; nothing reaches
+the network. `handle(request: Request)` is the route as a web-standard
+handler, and `httpClient` is built over it, so there is one implementation:
+`handle` matches the path and leaves the host to whatever server mounts it,
+for a suite whose action under test runs as a separate process and needs a
+real loopback URL; `httpClient` adds the runner's host. Signing is real
+asynchronous WebCrypto, so a `TestClock` test that adjusts once after
+forking a token request and a sleep advances the clock before the sleep
+exists; such a test runs under `it.live`.
+
+It is a free-standing export in a module of its own rather than a static on
+`OidcTokenIssuer`: a class's statics stay with the class in a bundle, so a
+static reaching `TestIssuer` would put test code in every action that uses the
+issuer. No other module imports it, which
+[the reachability test](../modules/github-actions.md#bundle-reachability)
+pins, and a bundle of an entry importing only `OidcTokenIssuer` holds no
+`TestIssuer` module.
 
 ### `ActionsIdentityToken`
 
@@ -114,6 +159,6 @@ surface.
 ## Stability
 
 `OidcTokenIssuer`, `ActionsIdentityToken` and `ActionsProvenance` are the
-contract surface. The claims shape decoded by `OidcTokenIssuer` mirrors
+contract surface, and `TestOidcRunner` is their test double. The claims shape decoded by `OidcTokenIssuer` mirrors
 GitHub's own OIDC token, which this package does not own and cannot pin
 against a schema of its own.

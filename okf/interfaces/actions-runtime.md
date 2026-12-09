@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-09T06:56:46Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 1a053eecacff32ad
+    body: ebcc35fec754a64e
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -70,6 +70,33 @@ bundled action it points at one line of the bundle. `Action.run` does not
 wrap the program in a log buffer: an unhandled defect inside such a buffer
 would swallow the whole transcript.
 
+Cancellation runs the program's cleanup. While the program runs,
+`Action.run` holds a listener for `SIGINT` and `SIGTERM`, and the first one
+interrupts the program: every scope it opened closes, so a child spawned
+through core's `ChildProcessSpawner` is terminated and a finalizer runs, and
+then the run layer is released. The run leaves `130` (`SIGINT`) or `143`
+(`SIGTERM`) in `process.exitCode`, keyed on the first signal received, and the
+process exits by itself rather than dying of the signal. An interruption and
+nothing else is one plain log line, not an `::error::` annotation, since the
+runner reports the cancellation itself; a signalled run that also failed for
+another reason keeps its `::error::` line and still takes the signal's code. A
+later signal does not restart or abandon the interruption. A signal inside an
+uninterruptible region takes effect when the region ends, and one that arrives
+after the program succeeded, during the layer's release, leaves the success
+alone. Both listeners are removed when the run ends, on every path.
+`{ interruptOnSignal: false }` installs none and leaves both signals to
+Node's default, which ends the process with no finalizer run. `pre`, `main`
+and `post` entries behave alike: `Action.run` cannot tell which it is running.
+The runner sends `SIGINT`, then `SIGTERM` about 7.5 seconds later, then kills
+the process tree about 2.5 seconds after that, so a finalizer has that window
+and no more.
+
+`Action.run` holds nothing open. A program that waits on nothing (an
+`Effect.never`, a `Deferred` no fiber completes) leaves Node an empty event
+loop, and an entry that awaits `Action.run` exits `13` at once. Why the
+signals are handled here and not through core's `runMain` is
+[its own decision](../decisions/action-run-signal-handling.md).
+
 ### `ActionEnvironment`
 
 The webhook payload's `R` carries no `FileSystem` requirement: the layer
@@ -83,6 +110,24 @@ observed by an already-seeded reader — the correct trade, since an
 action's environment is fixed at start by GitHub's own model. That the
 layer is the package's **only** reader of ambient process state is pinned
 by [an invariant](../invariants/ambient-process-state-read-once.md).
+
+Beside `get`, `getOptional` and the context accessors, `all` answers every
+variable verbatim, empty values included, as a child process would inherit
+it: the seeded snapshot with any enclosing `withEnv` overrides merged over it.
+It is the base for a child environment built by removal
+(`ChildEnv.withhold`, below).
+
+`github` and `runner` read every variable their context has, and fail for
+the first one absent or malformed. A caller that needs one or a few context
+values reads them with `pickGitHub(...keys)` or `pickRunner(...keys)`, which
+read only the named fields' variables, decode each as the full context does,
+and fail only for a variable a named field needs; at least one key is
+required, so a pick can never be typed as the whole context. The test double
+fails a read the same way the live layer does: an override of `""` unsets a
+variable and a value the context cannot decode makes it malformed, so every
+member that reads the variable fails alike with the real
+`ActionEnvironmentError`. A stubbed `github` member would leave `get` and the
+picks answering from the variables, so the double offers no member stubs.
 
 `GitHubContext.headRef` is an `Option<string>`, not a string: outside a
 pull request the runner does not merely omit `GITHUB_HEAD_REF`, it may
@@ -115,6 +160,20 @@ string for an input the workflow omitted. An input whose contract is
 is classified missing *before* a default is consulted — deleting a
 manifest default silently flips every unsupplied run onto the disabled
 branch rather than restoring a fallback.
+
+`ActionInput.trimmed` widens absence by one case for an input whose
+surrounding whitespace is never meaningful: it trims with
+`String.prototype.trim`, the stock toolkit `getInput`'s default trim, and a
+whitespace-only value is *missing data* like an empty one, so a default or
+the option form falls back from it. It resolves that value as absent rather
+than failing, because a failure raised from a mapping is a hard failure no
+default swallows, and core names no public constructor for absence; the
+reader reaches it through the documented rule that a schema read with
+nothing of its shape at the path is absent. The checkout's input reader
+reads every trimmed input through it. `ActionInput.trimmedRedacted` is
+the same rule for a secret: the value is trimmed before it is wrapped in
+`Redacted`, so nothing unwraps a secret to trim it, and a whitespace-only
+token is unsupplied.
 
 `Action.run` installs an input-aware `ConfigProvider` by default, so a
 program that bypasses the typed accessors degrades to the right answer
@@ -169,12 +228,16 @@ vocabulary set through a combinator, never a spelled-out wire key.
 
 ### Checkout
 
-`Checkout` is the runner-side checkout service: `checkout` in the main entry,
-`cleanup` in the post entry for a `"job"`-lifetime credential, and
+`Checkout` is the runner-side checkout service: its `checkout` member in the
+main entry (requiring only a `Scope`), its `cleanup` member in the post entry
+for a `"job"`-lifetime credential (no error, no requirements), and the statics
 `fromInputs` / `inputs` / `writeOutputs` for the stock input and output
-surface. It sits beside `ActionCache` and `Artifact` as an opt-in module: it
-requires `Git` (provide `Git.layer` as the extra layer) and a `Scope`, and its
-log is one phase with a step per piece of work. The contract and the three
+surface. It sits beside `ActionCache` and `Artifact` as an opt-in module, but
+not inside `ActionRuntime.layer`: `Checkout.layer` requires `Git`, so an action
+passes `Checkout.layer.pipe(Layer.provide(Git.layer))` as the extra layer
+(`Layer.provideMerge` when the program also uses `Git`). Its log is one phase
+with a step per piece of work. `Checkout.layerTest` and `Checkout.recording`
+are its doubles. The contract and the three
 credential lifetimes are in [`github-actions`](../modules/github-actions.md).
 
 ### Outputs and state
@@ -210,6 +273,20 @@ inverts the ordering rather than the invariant: it composes
 `ActionOutputs.layerDetached` (the mask a documented no-op, since a
 detached worker's stdout is a log file no runner parses) and the parent
 masks **before** the spawn via `Secret.forChildEnv`.
+
+The detached worker is one of two cases where a mask leaks. A mask can
+only travel as a stdout command, so the `::add-mask::` line spells the
+secret, and it protects only while the runner parses the step's stdout. An
+action that lets other processes write to its own stdout cannot promise
+that: a child that prints `::stop-commands::<token>` and exits without
+resuming stops the parsing for the rest of the step, and every later mask
+line prints its secret in clear. The OIDC issuer masks every token it
+mints, so each mint after the stop is a fresh leak, and
+`OidcTokenIssuer.layerUnmasked` issues without the line (see
+[attestation](actions-attestation.md)); the action's own `ActionOutputs`
+keeps masking. Every other masking site still writes its line, among them
+`ActionsRegistryCredential.workload`, which masks the token it is handed
+whichever issuer minted it.
 
 ### The App-token bridge
 
@@ -262,6 +339,55 @@ absent inherited value. `needsShell(platform)` is the win32 rule for
 `.cmd` shims since CVE-2024-27980. Two compositions: a spawner call
 spreads the whole pair; `DetachedProcess.spawn` merges over the parent
 itself and takes `.env` alone.
+
+`withhold(base, { names?, prefixes?, platform, set? })` builds a child's environment
+by removal and answers `{ env, extendEnv: false }` as one value: `env` is the
+child's whole environment, with the withheld variables absent rather than
+blanked. Overriding one to `""` under `extendEnv: true` leaves the name set
+(`[ -v NAME ]` still finds it) and cannot reach a name the caller does not
+know in advance, such as an undeclared `INPUT_` variable. Names and prefixes
+match exactly, except on `win32`, where casing is ignored because the
+environment block there is case-insensitive. Other variables are carried
+verbatim under their own spelling, and an `undefined` value is dropped. In an
+action `base` is `ActionEnvironment`'s `all`, so `ChildEnv` stays pure and
+imports nothing. `ChildEnv.actionPrivate` is the ready-made set of what the
+runner sets for an action's own process: `ACTIONS_RUNTIME_TOKEN`,
+`ACTIONS_RUNTIME_URL`, `ACTIONS_CACHE_URL`, `ACTIONS_RESULTS_URL`,
+`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_URL` and the
+prefixes `INPUT_` and `STATE_`. Workflow-supplied secrets (`env:`) are
+deliberately not on it: a workflow's grant is its own, and a caller withholds
+one by adding its name.
+
+`set` adds variables to the same answer, so the pair is never rebuilt by hand
+with its `extendEnv: false` dropped. Its entries are applied in order, after
+the removal:
+
+- A string value sets the variable, replacing any kept value. It may name a
+  withheld variable: an entry in `set` is the caller's explicit grant, so it
+  reaches the child even when `names` or `prefixes` match it.
+- An `undefined` value removes the variable; a name that is not present stays
+  absent.
+- On `win32` a name matches whatever its casing. The entry is written under
+  the spelling the environment already holds, in that variable's place, and
+  every other spelling of the name is dropped, so the child never receives
+  two variables that differ only in case: setting `PATH` over an inherited
+  `Path` writes `Path`. A name the environment does not hold is written as
+  given. Elsewhere names match exactly, so `path` and `PATH` are two
+  variables.
+
+`ChildEnv.prependPath(dirs, { base, platform }).env` and
+`Secret.forChildEnv`'s answer both fit `set`.
+
+`ChildEnv.runnerFiles` is the second ready-made list, of names only: the
+seven variables naming the runner's per-step command files, `GITHUB_OUTPUT`,
+`GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_STATE`, `GITHUB_STEP_SUMMARY`,
+`GITHUB_ARTIFACTS` and `GITHUB_ARTIFACTS_LIST`. A process that holds one can
+write into the step's outputs, environment, `PATH`, saved state, job summary
+or declared artifacts. It is kept apart from `actionPrivate` because a child
+is often meant to write them (a tool that sets its own outputs, a script that
+appends to the job summary): a caller withholds them by adding
+`...ChildEnv.runnerFiles` to `names`, or replaces them through `set` with
+files the action reads itself.
 
 ## Stability
 

@@ -7,7 +7,8 @@
  * between `file:` URIs and paths (`LspUri`) without `node:url`; and build the
  * minimal `TextEdit` between two versions of a document, in any negotiated
  * position encoding (`LspEdit`), converting offsets to positions through a
- * prebuilt `LspPositionIndex`.
+ * prebuilt `LspPositionIndex`; and run each request or notification handler
+ * under one span of its own (`LspTrace`).
  *
  * @remarks
  * Test tooling lives behind `@effected/lsp/testing` (`LspProbe`, `LspProcess`), so it never
@@ -27,4 +28,5 @@ export { LspFrame, type LspFrameDecoded, LspFrameError, LspFrameErrorCode } from
 export type { LspMessage } from "./LspMessage.js";
 export { type LspPosition, type LspPositionEncoding, LspPositionIndex } from "./LspPositionIndex.js";
 export { type LspExitHost, type LspSessionEnd, LspStdio } from "./LspStdio.js";
+export { LspTrace } from "./LspTrace.js";
 export { LspUri, type LspUriOptions, type LspUriPlatform } from "./LspUri.js";

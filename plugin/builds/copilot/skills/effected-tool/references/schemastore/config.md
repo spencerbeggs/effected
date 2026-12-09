@@ -93,7 +93,8 @@ schemas: { [OutputSchema.name]: { schema: Output, hosted: OutputSchema } }
 `HostedSchema.custom({ baseUrl: string | URL, ... })` each validate the
 identity and throw a plain `Error` naming the reason; `$id`, `url` and
 `fileName` answer the current document, `idFor`/`urlFor`/`fileNameFor` any
-advertised version.
+advertised version. The parsed version list is the `resolvedVersions` getter;
+`versions` is the option as given (unparsed labels, absent when unversioned).
 
 ### `schemas` — a record keyed by file base name
 

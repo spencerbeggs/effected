@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, Fiber, Latch, Option, Tracer } from "effect";
+import type { CapturedSpan } from "../src/SpanCapture.js";
 import { SpanCapture } from "../src/SpanCapture.js";
 
 describe("SpanCapture.run", () => {
@@ -25,6 +26,26 @@ describe("SpanCapture.run", () => {
 				Effect.void.pipe(Effect.withSpan("child", { parent: Tracer.externalSpan({ spanId: "s", traceId: "t" }) })),
 			);
 			assert.deepStrictEqual(spans[0]?.parent, Option.none());
+		}),
+	);
+
+	it.effect("records a span's kind: internal by default, and the kind it was started with", () =>
+		Effect.gen(function* () {
+			const { spans } = yield* SpanCapture.run(
+				Effect.void.pipe(
+					Effect.withSpan("plain"),
+					Effect.withSpan("answered", { kind: "server" }),
+					Effect.withSpan("called", { kind: "client" }),
+				),
+			);
+			assert.deepStrictEqual(
+				spans.map((span) => [span.name, span.kind]),
+				[
+					["called", "client"],
+					["answered", "server"],
+					["plain", "internal"],
+				],
+			);
 		}),
 	);
 
@@ -176,4 +197,112 @@ describe("SpanCapture.layer", () => {
 			assert.deepStrictEqual(second, ["second"]);
 		}),
 	);
+});
+
+describe("SpanCapture.ancestors", () => {
+	const named = (spans: ReadonlyArray<CapturedSpan>, name: string): CapturedSpan => {
+		const found = spans.filter((span) => span.name === name);
+		assert.strictEqual(found.length, 1, name);
+		return found[0] as CapturedSpan;
+	};
+
+	it.effect("answers the captured ancestors, nearest first and root last", () =>
+		Effect.gen(function* () {
+			const { spans } = yield* SpanCapture.run(
+				Effect.void.pipe(Effect.withSpan("leaf"), Effect.withSpan("middle"), Effect.withSpan("root")),
+			);
+			const leaf = named(spans, "leaf");
+			const chain = SpanCapture.ancestors(spans, leaf);
+			assert.deepStrictEqual(
+				chain.map((span) => span.name),
+				["middle", "root"],
+			);
+			// The spans themselves, not copies: the same objects the read answered.
+			assert.strictEqual(chain[0], named(spans, "middle"));
+			assert.deepStrictEqual(SpanCapture.ancestorNames(spans, leaf), ["middle", "root"]);
+			assert.deepStrictEqual(SpanCapture.ancestors(spans, named(spans, "root")), []);
+		}),
+	);
+
+	it.effect("records each span's id and its parent's", () =>
+		Effect.gen(function* () {
+			const { spans } = yield* SpanCapture.run(Effect.void.pipe(Effect.withSpan("inner"), Effect.withSpan("outer")));
+			const outer = named(spans, "outer");
+			assert.deepStrictEqual(named(spans, "inner").parentSpanId, Option.some(outer.spanId));
+			assert.deepStrictEqual(outer.parentSpanId, Option.none());
+			assert.notStrictEqual(outer.spanId, named(spans, "inner").spanId);
+		}),
+	);
+
+	it.effect("walks by id, so ancestors that share a name are each there", () =>
+		Effect.gen(function* () {
+			const { spans } = yield* SpanCapture.run(
+				Effect.void.pipe(Effect.withSpan("leaf"), Effect.withSpan("loop"), Effect.withSpan("loop")),
+			);
+			assert.deepStrictEqual(SpanCapture.ancestorNames(spans, named(spans, "leaf")), ["loop", "loop"]);
+		}),
+	);
+
+	it.effect("stops at the first ancestor named until, and answers it last", () =>
+		Effect.gen(function* () {
+			const { spans } = yield* SpanCapture.run(
+				Effect.void.pipe(
+					Effect.withSpan("leaf"),
+					Effect.withSpan("call"),
+					Effect.withSpan("session"),
+					Effect.withSpan("main"),
+				),
+			);
+			const leaf = named(spans, "leaf");
+			assert.deepStrictEqual(SpanCapture.ancestorNames(spans, leaf, { until: "session" }), ["call", "session"]);
+			// A name no ancestor has walks to the root.
+			assert.deepStrictEqual(SpanCapture.ancestorNames(spans, leaf, { until: "absent" }), ["call", "session", "main"]);
+		}),
+	);
+
+	it.effect("ends at an external parent, which it records by id alone", () =>
+		Effect.gen(function* () {
+			const { spans } = yield* SpanCapture.run(
+				Effect.void.pipe(
+					Effect.withSpan("grandchild"),
+					Effect.withSpan("child", { parent: Tracer.externalSpan({ spanId: "remote", traceId: "t" }) }),
+				),
+			);
+			const child = named(spans, "child");
+			assert.deepStrictEqual(child.parent, Option.none());
+			assert.deepStrictEqual(child.parentSpanId, Option.some("remote"));
+			assert.deepStrictEqual(SpanCapture.ancestors(spans, child), []);
+			assert.deepStrictEqual(SpanCapture.ancestorNames(spans, named(spans, "grandchild")), ["child"]);
+		}),
+	);
+
+	it.effect("ends at a parent missing from the spans it is given", () =>
+		Effect.gen(function* () {
+			const { spans } = yield* SpanCapture.run(
+				Effect.void.pipe(Effect.withSpan("leaf"), Effect.withSpan("middle"), Effect.withSpan("root")),
+			);
+			const withoutMiddle = spans.filter((span) => span.name !== "middle");
+			assert.deepStrictEqual(SpanCapture.ancestors(withoutMiddle, named(spans, "leaf")), []);
+		}),
+	);
+
+	it("ends at a span it has already passed, so a cycle cannot loop", () => {
+		const span = (name: string, spanId: string, parentSpanId: string): CapturedSpan => ({
+			name,
+			spanId,
+			parent: Option.none(),
+			parentSpanId: Option.some(parentSpanId),
+			kind: "internal",
+			sampled: true,
+			attributes: new Map(),
+			outcome: "success",
+		});
+		const a = span("a", "1", "2");
+		const b = span("b", "2", "3");
+		const c = span("c", "3", "2");
+		assert.deepStrictEqual(SpanCapture.ancestorNames([a, b, c], a), ["b", "c"]);
+		// A span that names itself as its parent has no ancestors.
+		const self = span("self", "9", "9");
+		assert.deepStrictEqual(SpanCapture.ancestors([self], self), []);
+	});
 });

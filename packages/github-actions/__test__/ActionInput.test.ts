@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Config, ConfigProvider, Effect, Redacted, Schema } from "effect";
+import { Config, ConfigProvider, Effect, Option, Redacted, Schema } from "effect";
 import { ActionInput } from "../src/index.js";
 
 /** Read a config against a fixed runner environment. */
@@ -115,6 +115,112 @@ describe("ActionInput", () => {
 					yield* readOk(Config.String("PLAIN_VAR"), { PLAIN_VAR: "y", "biome-version": "2.3.14" }),
 					"y",
 				);
+			}),
+		);
+	});
+
+	describe("trimmedRedacted", () => {
+		it.effect("trims the secret before wrapping it, and keeps it redacted", () =>
+			Effect.gen(function* () {
+				const token = yield* readOk(ActionInput.trimmedRedacted("token"), { token: "  ghs_abc \n" });
+				assert.isTrue(Redacted.isRedacted(token));
+				assert.strictEqual(Redacted.value(token), "ghs_abc");
+				assert.notInclude(String(token), "ghs_abc");
+			}),
+		);
+
+		it.effect("reads a whitespace-only secret as unsupplied, so option falls back", () =>
+			Effect.gen(function* () {
+				for (const blank of [" ", "\t", "\n  \n", "\u00a0"]) {
+					assert.isTrue(
+						Option.isNone(yield* readOk(Config.option(ActionInput.trimmedRedacted("token")), { token: blank })),
+						JSON.stringify(blank),
+					);
+				}
+				// The plain redacted reader keeps a whitespace-only secret as present.
+				assert.isTrue(Option.isSome(yield* readOk(Config.option(ActionInput.redacted("token")), { token: " " })));
+			}),
+		);
+
+		it.effect("fails a required read of a blank secret naming the input, not the value", () =>
+			Effect.gen(function* () {
+				const text = yield* readErrorText(ActionInput.trimmedRedacted("token"), { token: " \t " });
+				assert.include(text, 'Input "token" is blank');
+			}),
+		);
+	});
+
+	describe("trimmed", () => {
+		it.effect("trims the value with String.prototype.trim", () =>
+			Effect.gen(function* () {
+				assert.strictEqual(yield* readOk(ActionInput.trimmed("label"), { label: "  release \n" }), "release");
+				// NBSP and a BOM are whitespace to String.prototype.trim, as they are to the stock getInput.
+				assert.strictEqual(yield* readOk(ActionInput.trimmed("label"), { label: "\u00a0release\ufeff" }), "release");
+			}),
+		);
+
+		it.effect("reads a whitespace-only value as unsupplied, so withDefault and option fall back", () =>
+			Effect.gen(function* () {
+				for (const blank of [" ", "\t", "\n  \n", "\u00a0"]) {
+					assert.strictEqual(
+						yield* readOk(ActionInput.trimmed("label").pipe(Config.withDefault("none")), { label: blank }),
+						"none",
+						JSON.stringify(blank),
+					);
+					assert.isTrue(
+						Option.isNone(yield* readOk(Config.option(ActionInput.trimmed("label")), { label: blank })),
+						JSON.stringify(blank),
+					);
+				}
+				// The string reader keeps whitespace as a present value: the trimmed reader is the one that drops it.
+				assert.strictEqual(
+					yield* readOk(ActionInput.string("label").pipe(Config.withDefault("none")), { label: " " }),
+					" ",
+				);
+			}),
+		);
+
+		it.effect("treats unsupplied and empty as missing, like every reader", () =>
+			Effect.gen(function* () {
+				assert.strictEqual(yield* readOk(ActionInput.trimmed("label").pipe(Config.withDefault("none")), {}), "none");
+				assert.strictEqual(
+					yield* readOk(ActionInput.trimmed("label").pipe(Config.withDefault("none")), { label: "" }),
+					"none",
+				);
+			}),
+		);
+
+		it.effect("fails a required read of a blank value, naming the input", () =>
+			Effect.gen(function* () {
+				assert.include(yield* readErrorText(ActionInput.trimmed("label"), { label: "   " }), 'Input "label" is blank');
+			}),
+		);
+
+		it.effect("keeps a malformed sibling read failing under a default: only blank is absent", () =>
+			readFails(
+				Config.all({
+					label: ActionInput.trimmed("label").pipe(Config.withDefault("none")),
+					flag: ActionInput.boolean("flag").pipe(Config.withDefault(false)),
+				}),
+				{ label: "  ", flag: "yes" },
+			),
+		);
+
+		it.effect("reads a blank value as unsupplied under the runtime's provider too", () =>
+			Effect.gen(function* () {
+				const runtime = ConfigProvider.layer(
+					ActionInput.providerOver(ConfigProvider.fromEnv({ env: { INPUT_LABEL: " \t" } })),
+				);
+				const config = ActionInput.trimmed("label").pipe(Config.withDefault("none"));
+				assert.strictEqual(yield* Effect.provide(config, runtime), "none");
+			}),
+		);
+
+		it.effect("journals the read under recording", () =>
+			Effect.gen(function* () {
+				const recording = ActionInput.recording({ label: "  " });
+				yield* ActionInput.trimmed("label").pipe(Config.withDefault("none"), Effect.provide(recording.layer));
+				assert.deepStrictEqual(yield* recording.names, ["label"]);
 			}),
 		);
 	});

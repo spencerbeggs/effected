@@ -1,12 +1,9 @@
-import type { GitCommandError, GitShape, NotARepositoryError } from "@effected/git";
-import { Git, GitVersion, UnknownRefError } from "@effected/git";
-import type { GitHubClientShape } from "@effected/github";
-import { GitHubClient } from "@effected/github";
+import type { GitRunOptions, GitShape, LsRemoteEntry, NotARepositoryError } from "@effected/git";
+import { Git, GitCommandError, GitVersion, UnknownRefError } from "@effected/git";
 import type { PlatformError, Scope } from "effect";
-import { Cause, Context, Duration, Effect, FileSystem, Option, Path, Random, Redacted, Schedule, Schema } from "effect";
+import { Cause, Context, Duration, Effect, FileSystem, Option, Path, Random, Redacted, Schedule } from "effect";
 import type { SecureRandom } from "effect/crypto";
 import { Base64 } from "effect/encoding";
-import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import type { ActionEnvironmentError } from "../../ActionEnvironment.js";
 import { ActionEnvironment } from "../../ActionEnvironment.js";
@@ -31,7 +28,9 @@ import {
 	configureGlobalAuth,
 	configureSubmodules,
 	prepareGlobalConfig,
+	register,
 	remove,
+	stage,
 } from "./credentials.js";
 import { ensureDirectory, prepareExistingDirectory } from "./directory.js";
 import type { CheckoutInfoLookup, TestRefLookup } from "./refs.js";
@@ -54,28 +53,6 @@ export const CheckoutRetry = Context.Reference<Schedule.Schedule<unknown, unknow
 			),
 	},
 );
-
-/**
- * Builds the API client a checkout uses from its own token and API base: a
- * live {@link GitHubClient.layerFromToken} client over the action's
- * `HttpClient` by default; a test replaces it to stay off the network.
- *
- * @internal
- */
-export const CheckoutApiClient = Context.Reference<
-	(options: {
-		readonly token: Redacted.Redacted<string>;
-		readonly baseUrl: string;
-	}) => Effect.Effect<GitHubClientShape, never, HttpClient.HttpClient>
->("@effected/github-actions/CheckoutApiClient", {
-	defaultValue: () => (options) =>
-		Effect.provide(
-			Effect.gen(function* () {
-				return yield* GitHubClient;
-			}),
-			GitHubClient.layerFromToken(options),
-		),
-});
 
 /** The oldest git a checkout runs on. */
 const MINIMUM_GIT = new GitVersion({ major: 2, minor: 39, patch: 0 });
@@ -122,8 +99,7 @@ type SourceRequirements =
 	| ActionEnvironment
 	| ActionOutputs
 	| ActionState
-	| ActionLogger
-	| HttpClient.HttpClient;
+	| ActionLogger;
 
 /**
  * The state keys `"job"` checkouts saved, per `ActionState` service (one per action run), each with the path whose
@@ -139,51 +115,8 @@ const displayRef = (ref: string): string => ref.replace(/^refs\/(?:heads\/|tags\
 
 const firstLine = (text: string): string => text.split(/\r\n|\r|\n/)[0] ?? "";
 
-/** Whether a server is GitHub Enterprise Server, as checkout's `url-helper` decides it. */
-const isGhes = (serverUrl: string): boolean => {
-	const hostname = new URL(serverUrl).hostname.trimEnd().toUpperCase();
-	return hostname !== "GITHUB.COM" && !hostname.endsWith(".GHE.COM") && !hostname.endsWith(".LOCALHOST");
-};
-
-/**
- * The REST API root for a server, as checkout's `getServerApiUrl` derives it:
- * the workflow's own `GITHUB_API_URL` for the workflow's server, otherwise
- * `<origin>/api/v3` on GitHub Enterprise Server and `api.<host>` elsewhere.
- *
- * @internal
- */
-export const serverApiUrl = (serverUrl: string, workflow: { readonly serverUrl: string; readonly apiUrl: string }) => {
-	if (serverUrl.trim() === "" || serverUrl === workflow.serverUrl) {
-		return workflow.apiUrl || "https://api.github.com";
-	}
-	const url = new URL(serverUrl);
-	if (isGhes(serverUrl)) {
-		url.pathname = "api/v3";
-	} else {
-		url.hostname = `api.${url.hostname}`;
-	}
-	const text = url.toString();
-	return text.endsWith("/") ? text.slice(0, -1) : text;
-};
-
 const tokenOf = (settings: Settings): Option.Option<Redacted.Redacted<string>> =>
 	settings.auth._tag === "Token" ? Option.some(settings.auth.token) : Option.fromUndefinedOr(settings.auth.token);
-
-/**
- * The API client: one built from the checkout's own token against its own
- * server's API base, as checkout always uses; the ambient one only when the
- * checkout has no token.
- */
-const apiClient = (
-	settings: Settings,
-	apiUrl: string,
-): Effect.Effect<Option.Option<GitHubClientShape>, never, HttpClient.HttpClient> => {
-	const token = tokenOf(settings);
-	if (Option.isNone(token)) return Effect.serviceOption(GitHubClient);
-	return Effect.flatMap(CheckoutApiClient, (build) =>
-		Effect.map(build({ token: token.value, baseUrl: apiUrl }), Option.some),
-	);
-};
 
 /** Registers every secret with the runner's log filter before any git runs. */
 const maskSecrets = (settings: Settings): Effect.Effect<void, never, ActionOutputs> =>
@@ -213,95 +146,118 @@ const retried = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R
 		});
 	});
 
-/** The repository's object format: from the pinned commit's length, else the API, else git's default. */
-const objectFormat = (
-	settings: Settings,
-	client: Option.Option<GitHubClientShape>,
-): Effect.Effect<Option.Option<"sha1" | "sha256">> => {
-	if (/^[0-9a-fA-F]{64}$/.test(settings.commit)) return Effect.succeed(Option.some("sha256"));
-	if (/^[0-9a-fA-F]{40}$/.test(settings.commit)) return Effect.succeed(Option.some("sha1"));
-	if (Option.isNone(client)) return Effect.succeed(Option.none());
-	return client.value
-		.requestDecoded(
-			"GET /repos/{owner}/{repo}/hash-algorithm",
-			{ owner: settings.owner, repo: settings.name },
-			Schema.Struct({ hash_algorithm: Schema.String }),
-		)
-		.pipe(
-			Effect.map(
-				({ hash_algorithm }): Option.Option<"sha1" | "sha256"> =>
-					hash_algorithm === "sha256" || hash_algorithm === "sha1" ? Option.some(hash_algorithm) : Option.none(),
-			),
-			Effect.tap((format) =>
-				Option.isNone(format)
-					? Effect.logDebug("Unable to determine repository object format from hash-algorithm endpoint")
-					: Effect.void,
-			),
-			Effect.catch((error) =>
-				Effect.as(
-					Effect.logDebug(
-						`Unable to determine repository object format from hash-algorithm endpoint: ${error.message}`,
-					),
-					Option.none<"sha1" | "sha256">(),
-				),
-			),
-		);
+/** An object format, from a full object id's length: 40 hex characters for SHA-1, 64 for SHA-256. */
+const formatOf = (id: string): Option.Option<"sha1" | "sha256"> =>
+	/^[0-9a-fA-F]{64}$/.test(id)
+		? Option.some("sha256")
+		: /^[0-9a-fA-F]{40}$/.test(id)
+			? Option.some("sha1")
+			: Option.none();
+
+/**
+ * What one `git ls-remote --symref` of the remote said: the full ref its `HEAD` points at, and the object format its
+ * ids are in. Either is none when the remote listed nothing to read it from: a remote with no commits lists nothing,
+ * and one whose `HEAD` points at a branch that does not exist lists no `HEAD`.
+ */
+interface RemoteListing {
+	readonly head: Option.Option<string>;
+	readonly format: Option.Option<"sha1" | "sha256">;
+}
+
+const readListing = (entries: ReadonlyArray<LsRemoteEntry>): RemoteListing => ({
+	head: Option.fromUndefinedOr(entries.find((entry) => entry.ref === "HEAD")?.symref),
+	format: Option.firstSomeOf(entries.map((entry) => formatOf(entry.sha))),
+});
+
+/**
+ * Whether a listing failure is the remote refusing the credentials, read as the fetch's is: git's own access
+ * reading, else one of the phrases git and ssh print.
+ */
+const authFailure = (error: unknown): Option.Option<string> => {
+	if (!(error instanceof GitCommandError)) return Option.none();
+	const phrase = AUTH_FAILURES.find((candidate) => error.stderr.includes(candidate));
+	if (phrase !== undefined) return Option.some(phrase);
+	return error.access === "authentication" ? Option.some("the remote demanded credentials") : Option.none();
+};
+
+/** Whether the checkout names neither a ref nor a commit, so it lands on the remote's default branch. */
+const needsHead = (settings: Settings): boolean => !settings.ref && !settings.commit;
+
+/** What git said about a failure, on one line, for an error's `detail`. */
+const gitSaid = (error: unknown): string => {
+	if (error instanceof GitCommandError) {
+		const stderr = error.stderr.trim().replace(/\s*\r?\n\s*/g, " ");
+		if (stderr !== "") return stderr;
+	}
+	return error instanceof Error ? error.message : String(error);
 };
 
 /**
- * The default branch, `refs/heads/`-prefixed: `ls-remote` for an SSH key or a `remoteUrl`, the API otherwise, as checkout
- * looks it up.
- * A failure carries the reason, with `scrub` applied so the token never reaches it.
+ * Lists the remote's `HEAD` (and the ref being checked out, so a remote whose `HEAD` names no branch still shows an
+ * object id) in one `git ls-remote --symref`, retried as the fetch is, under `runOptions` on top of the caller's.
+ *
+ * @remarks
+ * Refused credentials fail {@link CheckoutAuthError}, as a fetch's do. When the checkout needs the default branch,
+ * every other failure is {@link CheckoutDefaultBranchError} carrying what git said, scrubbed of the token, and git's
+ * `access` reading when it took one; otherwise it is git's own error.
  */
-const defaultBranch = (
+const listRemote = (
 	settings: Settings,
 	git: GitShape,
-	client: Option.Option<GitHubClientShape>,
+	remote: string,
 	scrub: (text: string) => string,
-): Effect.Effect<string, CheckoutDefaultBranchError> => {
+	runOptions: GitRunOptions,
+): Effect.Effect<
+	RemoteListing,
+	CheckoutAuthError | CheckoutDefaultBranchError | GitCommandError | NotARepositoryError | UnknownRefError
+> => {
 	const repository = `${settings.owner}/${settings.name}`;
-	const failed = (detail: string) => new CheckoutDefaultBranchError({ repository, detail: scrub(detail) });
-	// The remote's own HEAD for SSH, as checkout does, and for a `remoteUrl`: the API only knows the repository a
-	// derived GitHub URL names.
-	const lookup: Effect.Effect<string, unknown> =
-		settings.auth._tag === "Ssh" || Option.isSome(settings.remoteUrl)
-			? Effect.flatMap(retried(git.remoteHead(settings.path, "origin")), (head) =>
-					Option.match(head, {
-						onNone: () => Effect.fail(failed("the remote names no HEAD")),
-						onSome: Effect.succeed,
-					}),
-				)
-			: Option.match(client, {
-					onNone: () => Effect.fail(failed("no GitHub API client to ask")),
-					onSome: (api) =>
-						retried(
-							Effect.gen(function* () {
-								yield* Effect.logInfo("Retrieving the default branch name");
-								const name = yield* api
-									.request("GET /repos/{owner}/{repo}", { owner: settings.owner, repo: settings.name })
-									.pipe(
-										Effect.map((repo) => repo.default_branch),
-										Effect.catch((error) =>
-											error.status === 404 && settings.name.toUpperCase().endsWith(".WIKI")
-												? Effect.succeed("master")
-												: Effect.fail(error),
-										),
-									);
-								if (!name) return yield* Effect.fail(failed("the API reported no default branch"));
-								return name;
-							}),
-						),
-				});
-	return lookup.pipe(
-		Effect.tap((name) => Effect.logInfo(`Default branch '${name}'`)),
-		Effect.map((name) => (name.startsWith("refs/") ? name : `refs/heads/${name}`)),
+	const patterns = needsHead(settings) || settings.ref === "" ? ["HEAD"] : ["HEAD", settings.ref];
+	return retried(
+		git.lsRemote(settings.path, remote, { symref: true, patterns }).pipe(
+			Effect.mapError((error) =>
+				Option.match(authFailure(error), {
+					onNone: () => error,
+					onSome: (detail) => new CheckoutAuthError({ repository, detail }),
+				}),
+			),
+		),
+	).pipe(
+		(listing) => Git.withRunOptions(listing, runOptions),
+		Effect.map(readListing),
 		Effect.mapError((error) =>
-			error instanceof CheckoutDefaultBranchError
+			error instanceof CheckoutAuthError || !needsHead(settings)
 				? error
-				: failed(error instanceof Error ? error.message : String(error)),
+				: new CheckoutDefaultBranchError({
+						repository,
+						reason: "listingFailed",
+						detail: scrub(gitSaid(error)),
+						...(error instanceof GitCommandError && error.access !== undefined ? { access: error.access } : {}),
+					}),
 		),
 	);
 };
+
+/**
+ * The default branch, `refs/heads/`-prefixed: the remote's own `HEAD`, from `listing`. A remote that lists no `HEAD`
+ * (no commits yet, or a `HEAD` naming a branch that does not exist) fails {@link CheckoutDefaultBranchError}.
+ */
+const defaultBranch = (settings: Settings, listing: RemoteListing): Effect.Effect<string, CheckoutDefaultBranchError> =>
+	Option.match(listing.head, {
+		onNone: () =>
+			Effect.fail(
+				new CheckoutDefaultBranchError({
+					repository: `${settings.owner}/${settings.name}`,
+					reason: "noHead",
+					detail: "the remote names no HEAD",
+				}),
+			),
+		onSome: (name) =>
+			Effect.as(
+				Effect.logInfo(`Default branch '${displayRef(name)}'`),
+				name.startsWith("refs/") ? name : `refs/heads/${name}`,
+			),
+	});
 
 /** Whether exactly `ref` exists locally. */
 const refExists = (git: GitShape, cwd: string, ref: string): Effect.Effect<boolean> =>
@@ -359,6 +315,9 @@ const fetchFailure = (cause: Cause.Cause<unknown>): string => {
 	if (error instanceof CheckoutAuthError) {
 		return "fetch failed · authentication refused";
 	}
+	if (error instanceof CheckoutDefaultBranchError) {
+		return `fetch failed · no default branch: ${firstLine(error.detail)}`;
+	}
 	const squashed = Cause.squash(cause);
 	return `fetch failed · ${firstLine(squashed instanceof Error ? squashed.message : String(squashed))}`;
 };
@@ -391,7 +350,6 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 			}
 		}
 		const repositoryUrl = Option.getOrElse(settings.remoteUrl, () => fetchUrl(settings));
-		const client = yield* apiClient(settings, serverApiUrl(settings.serverUrl, github));
 		const token = tokenOf(settings);
 		const plaintext = Option.isSome(token) ? yield* Secret.forRunnerFile(token.value) : "";
 		/** Removes the token from text bound for an error. */
@@ -453,22 +411,27 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 					const prepared = existing
 						? yield* prepareExistingDirectory(git, settings.path, repositoryUrl, settings.clean, settings.ref)
 						: { reused: false, cleaned: false };
+					const temporaryGlobalConfig = Option.isSome(temporaryConfig)
+						? { temporaryGlobalConfig: temporaryConfig.value }
+						: undefined;
 
-					if (!(yield* fs.exists(path.join(settings.path, ".git")))) {
-						const format = yield* objectFormat(settings, client);
-						if (Option.contains(format, "sha256")) {
-							yield* Effect.logInfo("Detected SHA-256 repository object format");
-						}
-						// The detected format either way, so a runner's GIT_DEFAULT_HASH cannot change it.
-						yield* git.init(
-							settings.path,
-							settings.path,
-							Option.match(format, { onNone: () => ({}), onSome: (objectFormat) => ({ objectFormat }) }),
-						);
-						yield* git.remoteAdd(settings.path, "origin", repositoryUrl);
-					}
+					/**
+					 * Saves the record under `"job"` and records what removal removes. Run uninterruptibly, so the
+					 * credentials are either all recorded for removal or rolled back by the caller.
+					 */
+					const keep = (record: CredentialRecord) =>
+						Effect.gen(function* () {
+							// The temporary global config is discarded when checkout ends, so a later removal makes its own.
+							const lasting = CredentialRecord.make({ ...record, temporaryGlobalConfig: Option.none() });
+							if (settings.credentials === "job") {
+								yield* state.save(settings.stateKey, lasting, CredentialRecord);
+								const keys = savedStateKeys.get(state) ?? new Map<string, string>();
+								savedStateKeys.set(state, keys.set(settings.stateKey, settings.path));
+							}
+							credentials = Option.some(settings.credentials === "none" ? record : lasting);
+						});
 
-					yield* git
+					const gcOff = git
 						.configSet(settings.path, "gc.auto", "0")
 						.pipe(
 							Effect.catch(() =>
@@ -478,30 +441,81 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 							),
 						);
 
-					// Uninterruptible, so the credentials are either all recorded for removal or rolled back:
-					// `configure` removes its own partial writes, and a failed save removes the whole layout.
-					const written = yield* Effect.uninterruptible(
-						Effect.gen(function* () {
-							const configured = yield* configure(
-								settings,
-								git,
-								Option.isSome(temporaryConfig) ? { temporaryGlobalConfig: temporaryConfig.value } : undefined,
-							);
-							// The temporary global config is discarded when checkout ends, so a later removal makes its own.
-							const lasting = CredentialRecord.make({ ...configured.record, temporaryGlobalConfig: Option.none() });
-							if (settings.credentials === "job") {
-								yield* state
-									.save(settings.stateKey, lasting, CredentialRecord)
-									.pipe(Effect.onError(() => remove(configured.record, git)));
-								const keys = savedStateKeys.get(state) ?? new Map<string, string>();
-								savedStateKeys.set(state, keys.set(settings.stateKey, settings.path));
-							}
-							credentials = Option.some(settings.credentials === "none" ? configured.record : lasting);
-							return configured;
-						}),
+					if (yield* fs.exists(path.join(settings.path, ".git"))) {
+						yield* gcOff;
+						// Uninterruptible, so the credentials are either all recorded for removal or rolled back:
+						// `configure` removes its own partial writes, and a failed save removes the whole layout.
+						const written = yield* Effect.uninterruptible(
+							Effect.tap(configure(settings, git, temporaryGlobalConfig), (configured) =>
+								keep(configured.record).pipe(Effect.onError(() => remove(configured.record, git))),
+							),
+						);
+						runEnv = { ...runEnv, ...written.runEnv };
+						return { version, prepared, record: written.record, head: Option.none<string>() };
+					}
+
+					// A fresh repository: its object format is fixed at `init`, and git cannot fetch across formats, so a
+					// format the pinned commit does not settle is read from the remote first, with the credentials the
+					// fetch will use. They are written before the repository exists and registered in it after `init`.
+					const pinned = formatOf(settings.commit);
+					const listFirst = needsHead(settings) || Option.isNone(pinned);
+					const fresh = yield* Effect.uninterruptibleMask((restore) =>
+						Effect.flatMap(stage(settings, git, temporaryGlobalConfig), (staged) =>
+							Effect.gen(function* () {
+								const head = yield* restore(
+									Effect.gen(function* () {
+										const listing = listFirst
+											? Option.some(
+													yield* listRemote(
+														settings,
+														git,
+														repositoryUrl,
+														scrub,
+														// The listing runs before the repository exists: the credential comes from the staged
+														// file, and the ceiling keeps git from reading an enclosing repository's config.
+														{
+															env: { ...staged.runEnv, GIT_CEILING_DIRECTORIES: path.dirname(settings.path) },
+															config: Option.match(staged.record.credentialsFile, {
+																onNone: () => ({}),
+																onSome: (file) => ({ "include.path": file }),
+															}),
+														},
+													),
+												)
+											: Option.none<RemoteListing>();
+										// Resolved here, so a remote with no default branch is refused before anything is
+										// initialized or saved.
+										const head =
+											needsHead(settings) && Option.isSome(listing)
+												? Option.some(yield* defaultBranch(settings, listing.value))
+												: Option.none<string>();
+										const format = Option.orElse(pinned, () => Option.flatMap(listing, (listed) => listed.format));
+										if (Option.contains(format, "sha256")) {
+											yield* Effect.logInfo("Detected SHA-256 repository object format");
+										} else if (Option.isNone(format)) {
+											yield* Effect.logDebug(
+												"Unable to determine the repository object format: the remote listed no object",
+											);
+										}
+										// The detected format either way, so a runner's GIT_DEFAULT_HASH cannot change it.
+										yield* git.init(
+											settings.path,
+											settings.path,
+											Option.match(format, { onNone: () => ({}), onSome: (objectFormat) => ({ objectFormat }) }),
+										);
+										yield* git.remoteAdd(settings.path, "origin", repositoryUrl);
+										yield* gcOff;
+										return head;
+									}),
+								);
+								yield* register(settings, staged.record, git);
+								yield* keep(staged.record);
+								runEnv = { ...runEnv, ...staged.runEnv };
+								return { record: staged.record, head };
+							}).pipe(Effect.onError(() => remove(staged.record, git))),
+						),
 					);
-					runEnv = { ...runEnv, ...written.runEnv };
-					return { version, prepared, record: written.record };
+					return { version, prepared, record: fresh.record, head: fresh.head };
 				}),
 			);
 		});
@@ -525,42 +539,49 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 				);
 			});
 
-		const fetchRef = withRun(
-			Effect.gen(function* () {
-				const ref =
-					!settings.ref && !settings.commit ? yield* defaultBranch(settings, git, client, scrub) : settings.ref;
-				const commit = settings.commit;
-				if (settings.lfs) {
-					yield* git.lfsInstall(settings.path, { local: true });
-				}
-				const filter = Option.isSome(settings.filter)
-					? settings.filter
-					: Option.isSome(settings.sparse)
-						? Option.some("blob:none")
-						: Option.none<string>();
-				const lookup = lookups(git, settings.path);
-				const mismatch = () => new CheckoutCommitMismatchError({ ref, expected: commit });
+		/** Fetches the ref, the default branch `prepare` resolved, else (a reused repository) the one origin lists. */
+		const fetchRef = (head: Option.Option<string>) =>
+			withRun(
+				Effect.gen(function* () {
+					const ref = !needsHead(settings)
+						? settings.ref
+						: Option.isSome(head)
+							? head.value
+							: yield* Effect.flatMap(listRemote(settings, git, "origin", scrub, {}), (listing) =>
+									defaultBranch(settings, listing),
+								);
+					const commit = settings.commit;
+					if (settings.lfs) {
+						yield* git.lfsInstall(settings.path, { local: true });
+					}
+					const filter = Option.isSome(settings.filter)
+						? settings.filter
+						: Option.isSome(settings.sparse)
+							? Option.some("blob:none")
+							: Option.none<string>();
+					const lookup = lookups(git, settings.path);
+					const mismatch = () => new CheckoutCommitMismatchError({ ref, expected: commit });
 
-				if (settings.depth <= 0) {
-					yield* fetch(ref, refSpecForAllHistory(ref, commit), filter);
-					// The ref may have moved since the event: fetch the pinned commit explicitly.
-					if (!(yield* testRef(lookup, ref, commit))) {
-						yield* fetch(ref, refSpec(ref, commit, false), filter);
+					if (settings.depth <= 0) {
+						yield* fetch(ref, refSpecForAllHistory(ref, commit), filter);
+						// The ref may have moved since the event: fetch the pinned commit explicitly.
+						if (!(yield* testRef(lookup, ref, commit))) {
+							yield* fetch(ref, refSpec(ref, commit, false), filter);
+							if (!(yield* testRef(lookup, ref, commit))) return yield* mismatch();
+						}
+					} else {
+						yield* fetch(ref, refSpec(ref, commit, settings.fetchTags), filter);
 						if (!(yield* testRef(lookup, ref, commit))) return yield* mismatch();
 					}
-				} else {
-					yield* fetch(ref, refSpec(ref, commit, settings.fetchTags), filter);
-					if (!(yield* testRef(lookup, ref, commit))) return yield* mismatch();
-				}
 
-				const info = yield* checkoutInfo(lookup, ref, commit);
-				const fetched = yield* git.revParse(
-					settings.path,
-					`${Option.getOrElse(info.startPoint, () => info.ref)}^{commit}`,
-				);
-				return { ref, info, fetched };
-			}),
-		);
+					const info = yield* checkoutInfo(lookup, ref, commit);
+					const fetched = yield* git.revParse(
+						settings.path,
+						`${Option.getOrElse(info.startPoint, () => info.ref)}^{commit}`,
+					);
+					return { ref, info, fetched };
+				}),
+			);
 
 		const checkoutRef = (info: { readonly ref: string; readonly startPoint: Option.Option<string> }) =>
 			withRun(
@@ -609,7 +630,7 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 					`git ${version} · ${prepared.reused ? (prepared.cleaned ? "reused, cleaned" : "reused") : "fresh clone"}`,
 			});
 
-			const fetched = yield* logger.step("fetch", fetchRef, {
+			const fetched = yield* logger.step("fetch", fetchRef(setup.head), {
 				window: "2 minutes",
 				summary: ({ fetched }) =>
 					`fetched ${short(fetched)} · ${settings.depth > 0 ? `depth ${settings.depth}` : "full history"}`,

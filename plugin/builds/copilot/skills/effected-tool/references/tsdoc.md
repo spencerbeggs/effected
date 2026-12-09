@@ -55,6 +55,7 @@ This page owns the general policy. Two neighbours own the rest, and the three ar
 - A `pattern` is a regular expression first, so `.` and `(` match more than they say. Before you write a suppression `pattern`, load [custom-tags-and-suppression.md](tsdoc/custom-tags-and-suppression.md).
 - A scoped package name in prose (`@effected/x`) parses as a tag; backtick it, even inside a markdown link's URL. Before you name or link a scoped package in TSDoc, load [diagnostics.md](tsdoc/diagnostics.md).
 - A backtick span wrapped across two comment lines fans out into brace and inline-tag warnings below it. Before you chase a brace or inline-tag warning, load [diagnostics.md](tsdoc/diagnostics.md).
+- A second signature on a function or a static member turns every existing `{@link fn}` or `{@link Class.member}` to it into an `ae-unresolved-link`, which needs the overload index: `{@link (fn:1)}`, or `{@link Class.(member:1)}` with the class outside the parentheses. Before you overload an exported function or a static member, load [link-resolution.md](api-extractor-bases/link-resolution.md).
 - `@decorator` is a block tag, not a modifier. Before you reach for a tag you have not used here, load [supported-tags.md](tsdoc/supported-tags.md).
 
 ## Additional resources

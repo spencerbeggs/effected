@@ -1,5 +1,5 @@
-import type { Layer, Redacted, SchemaAST } from "effect";
-import { Config, ConfigProvider, Context, Effect, Schema, SchemaIssue } from "effect";
+import type { Layer, SchemaAST } from "effect";
+import { Config, ConfigProvider, Context, Effect, Redacted, Schema, SchemaIssue } from "effect";
 import { decodeJson } from "./internal/json.js";
 
 /**
@@ -47,6 +47,21 @@ const configError = (message: string, actual: unknown, cause?: Schema.SchemaErro
 		),
 	);
 };
+
+/**
+ * A read of `variable` that resolves as **absent**, for an input whose value is blank.
+ *
+ * @remarks
+ * Core keeps absence (which `Config.withDefault` and `Config.option` fall back from) apart from a hard failure, and
+ * names no public constructor for it. A schema read finds absence when the provider holds nothing of the schema's
+ * shape at the path, and an input is always a plain value, never a record, so a struct read of it resolves absent.
+ * The struct's one field is `never`, so the read can never succeed, even against a provider that did hold a record.
+ */
+const blank = (name: string, variable: string): Config.Config<never> =>
+	Config.map(
+		Config.schema(Schema.Struct({ value: Schema.Never }).annotate({ message: `Input "${name}" is blank` }), variable),
+		(found) => found.value,
+	);
 
 /** The JSON-array form of {@link ActionInput.list}. */
 const decodeStringArray = Schema.decodeUnknownEffect(Schema.Array(Schema.String));
@@ -199,6 +214,38 @@ export class ActionInput {
 	}
 
 	/**
+	 * A string input with its surrounding whitespace removed, where a value
+	 * that is only whitespace counts as unsupplied.
+	 *
+	 * @remarks
+	 * The value is trimmed with `String.prototype.trim`, the trim the stock
+	 * toolkit's `getInput` applies by default, so a value of spaces, tabs or
+	 * newlines is **missing data**, exactly as an absent or `""` input is under
+	 * {@link ActionInput.string}. `Config.withDefault` and `Config.option`
+	 * therefore treat it as unsupplied:
+	 *
+	 * ```ts
+	 * ActionInput.trimmed("label").pipe(Config.withDefault("none"))
+	 * //   unsupplied or ""       -> "none"
+	 * //   "   " or "\n"          -> "none"
+	 * //   "  release  "          -> "release"
+	 * ```
+	 *
+	 * A required read of a whitespace-only value fails naming the input as
+	 * blank. Use {@link ActionInput.string} where surrounding whitespace is part
+	 * of the value.
+	 */
+	static trimmed(name: string): Config.Config<string> {
+		const variable = inputVariable(name);
+		return Config.String(variable).pipe(
+			Config.flatMap((raw) => {
+				const text = raw.trim();
+				return text === "" ? blank(name, variable) : Config.succeed(text);
+			}),
+		);
+	}
+
+	/**
 	 * A boolean input, per the runner's documented YAML 1.2 core schema.
 	 *
 	 * @remarks
@@ -291,6 +338,24 @@ export class ActionInput {
 	 */
 	static redacted(name: string): Config.Config<Redacted.Redacted<string>> {
 		return Config.Redacted(inputVariable(name));
+	}
+
+	/**
+	 * A secret input with its surrounding whitespace removed, kept redacted,
+	 * where a value that is only whitespace counts as unsupplied.
+	 *
+	 * @remarks
+	 * {@link ActionInput.trimmed}'s rule for a secret: the value is trimmed
+	 * with `String.prototype.trim` **before** it is wrapped, so no code
+	 * unwraps a secret to trim it, and a value of spaces, tabs or newlines is
+	 * **missing data**, as an absent or `""` input is. `Config.option` and
+	 * `Config.withDefault` therefore treat a blank token as unsupplied, and a
+	 * required read of one fails naming the input as blank, never its value.
+	 * Use {@link ActionInput.redacted} where surrounding whitespace is part of
+	 * the secret.
+	 */
+	static trimmedRedacted(name: string): Config.Config<Redacted.Redacted<string>> {
+		return Config.map(ActionInput.trimmed(name), Redacted.make);
 	}
 
 	/**

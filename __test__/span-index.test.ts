@@ -18,6 +18,7 @@ import {
 	scanMetricTags,
 	scanMetrics,
 	scanSpans,
+	sourceFiles,
 	telemetrySegment,
 	violations,
 } from "../lib/scripts/span-index.js";
@@ -1308,6 +1309,41 @@ const repository = (files: Readonly<Record<string, string>>): string => {
 	execFileSync("git", ["add", "-A"], { cwd: root });
 	return root;
 };
+
+describe("the files the scan reads", () => {
+	it("are the tracked and the untracked source files, never an ignored one or a tracked one deleted from disk", () => {
+		const root = repository({
+			".gitignore": "packages/kit/src/ignored.ts\n",
+			"packages/kit/src/tracked.ts": "",
+			"packages/kit/src/deleted.ts": "",
+		});
+		try {
+			writeFileSync(join(root, "packages/kit/src/untracked.ts"), "");
+			writeFileSync(join(root, "packages/kit/src/ignored.ts"), "");
+			rmSync(join(root, "packages/kit/src/deleted.ts"));
+			assert.deepStrictEqual([...sourceFiles(root)].sort(), [
+				"packages/kit/src/tracked.ts",
+				"packages/kit/src/untracked.ts",
+			]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("include a new file not yet added, so check reports the index entry its exemption needs", () => {
+		const root = repository({ "packages/kit/src/tracked.ts": "" });
+		try {
+			assert.deepStrictEqual(checkRepository(root).problems, []);
+			writeFileSync(
+				join(root, "packages/kit/src/New.ts"),
+				"// span-index-allow: control\nEffect.annotateLogs(e, r(p));\n",
+			);
+			assert.isTrue(checkRepository(root).problems.some((p) => p.includes("kit.md: missing")));
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+});
 
 describe("a metric name declared in two packages", () => {
 	it("is a duplicate in the repository check, naming both files", () => {

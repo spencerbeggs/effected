@@ -161,9 +161,10 @@ Backticks still work here. Where the link would carry the reader to the right
 overload, use the selector; where any overload will do and the position is
 likely to move, a backtick is the honest form.
 
-**An overloaded static member takes the selector on the member alone.** The
-class name stays outside the parentheses, and only the member and its index
-go inside:
+**An overloaded static member takes the selector on the member alone.**
+Overloading a static member breaks every existing `{@link Class.member}` to it
+with the same ambiguous diagnostic. The class name stays outside the
+parentheses, and only the member and its index go inside:
 
 ```ts
 /** Options for the lock {@link AtomicFile.(update:1)} holds while it writes. */

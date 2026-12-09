@@ -8,6 +8,10 @@ import { balanced } from "../src/internal/balancedMatch.js";
 import { expand } from "../src/internal/braceExpansion.js";
 import { GuardExceeded } from "../src/internal/limits.js";
 
+// minimatch's own brace-expansion, the oracle, is resolved from minimatch's
+// location: the workspace root may resolve another copy, or none.
+const fromMinimatch = createRequire(createRequire(import.meta.url).resolve("minimatch/package.json"));
+
 const reasonOf = (fn: () => unknown): string => {
 	try {
 		fn();
@@ -245,15 +249,53 @@ describe("braceExpansion hardening", () => {
 	});
 });
 
+describe("brace-expansion 5.1.3 and 5.1.4", () => {
+	const oracle = fromMinimatch("brace-expansion") as { readonly expand: (str: string) => Array<string> };
+	// Each shape answers `want`, and so does the oracle.
+	const parity = (shape: string, want: ReadonlyArray<string>): void => {
+		assert.deepStrictEqual(expand(shape), want, shape);
+		assert.deepStrictEqual(oracle.expand(shape), want, `oracle: ${shape}`);
+	};
+
+	it("keeps a group that does not expand literal and expands the groups after it", () => {
+		parity("{a}{1..3}", ["{a}1", "{a}2", "{a}3"]);
+		parity("{a},{b}{1..2}", ["{a},{b}1", "{a},{b}2"]);
+		parity("x{a}y{b}{c,d}", ["x{a}y{b}c", "x{a}y{b}d"]);
+		// Nothing after it expands: the whole string stays literal, as before.
+		parity("{a}{b}{c}", ["{a}{b}{c}"]);
+	});
+
+	it("closes a group at a later `}` when a top-level `..` comes first, as Bash does", () => {
+		parity("{a}..{1..2}}", ["{a}..{1..2}}"]);
+		parity("{a}..{1..2}}{x,y}", ["{a}..{1..2}}x", "{a}..{1..2}}y"]);
+	});
+
+	it("closes a group with a top-level `..` in its body at its own `}`, skipping the {a},b} rewrite", () => {
+		parity("{a..bc},d}{1..2}", ["{a..bc},d}1", "{a..bc},d}2"]);
+		parity("{a..bc}..{1..2}}", ["{a..bc}..1}", "{a..bc}..2}"]);
+		// A `..` directly before the `}` is no sequence, so the rewrite still runs.
+		parity("{a..\\},b}{1,2}", ["a..}1", "a..}2", "b1", "b2"]);
+	});
+
+	it("tests for a `$` on the group's own prefix, after a literal group", () => {
+		const dollarGroup = "$" + "{b,c}";
+		parity(`{a}${dollarGroup}{d,e}`, [`{a}${dollarGroup}d`, `{a}${dollarGroup}e`]);
+	});
+
+	it("answers the same with nothing to unescape, with an escape and with a rewrite", () => {
+		// The fast path: no backslash and no rewrite, so no result is unescaped.
+		parity("plain{a,b}", ["plaina", "plainb"]);
+		parity("plain", ["plain"]);
+		parity("a\\{b,c}{1..2}", ["a{b,c}1", "a{b,c}2"]);
+		parity("{a},b}{1,2}", ["a}1", "a}2", "b1", "b2"]);
+	});
+});
+
 describe("the oracle's brace-expansion", () => {
 	it("is the version the engine is ported from", () => {
-		// The engine's header names the brace-expansion release it follows; the
-		// oracle is minimatch's own brace-expansion, resolved from minimatch's
-		// location (the workspace root may resolve another copy, or none).
+		// The engine's header names the brace-expansion release it follows.
 		const header = readFileSync(new URL("../src/internal/braceExpansion.ts", import.meta.url), "utf8");
 		const ported = /^\/\/ Ported from brace-expansion@(\S+) /.exec(header)?.[1];
-		const fromHere = createRequire(import.meta.url);
-		const fromMinimatch = createRequire(fromHere.resolve("minimatch/package.json"));
 		const resolved = (fromMinimatch("brace-expansion/package.json") as { readonly version: string }).version;
 		assert.strictEqual(
 			resolved,

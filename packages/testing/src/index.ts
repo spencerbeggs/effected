@@ -16,5 +16,7 @@ export type { OtlpAttributes, OtlpExportedLog, OtlpExportedSpan } from "./OtlpCa
 export { OtlpCapture } from "./OtlpCapture.js";
 export type { SourceProcessOptions, SourceProcessResult } from "./SourceProcess.js";
 export { SourceProcess } from "./SourceProcess.js";
-export type { CapturedSpan, SpanCaptureShape, SpanOutcome } from "./SpanCapture.js";
+export type { CapturedSpan, SpanAncestorsOptions, SpanCaptureShape, SpanOutcome } from "./SpanCapture.js";
 export { SpanCapture } from "./SpanCapture.js";
+export type { TypesDiffer, TypesMatch } from "./TypeEquality.js";
+export { assertNotSame, assertSame } from "./TypeEquality.js";

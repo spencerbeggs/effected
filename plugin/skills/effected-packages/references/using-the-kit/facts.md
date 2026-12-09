@@ -89,7 +89,7 @@ cut across packages.
   `@effected/walker/node-sync` (Node bindings for their sync forms),
   `@effected/commands/node-bounded` (`runBounded`, a deadline-bounded child
   process that loads without `effect`),
-  `@effected/app/testing` (`AppTest`), `@effected/plugin/testing` (`SpanCapture`, `MetricSnapshot`), `@effected/markdown/stringify` (serialize
+  `@effected/app/testing` (`AppTest`), `@effected/plugin/testing` (`SpanCapture`, `MetricSnapshot`, `assertSame`), `@effected/markdown/stringify` (serialize
   markdown with no parser in the bundle), `@effected/mcp-kit/node` (`StdioCapture`),
   `@effected/cli-kit/testing` (`CliTest`, `TestTerminal`), `@effected/cli-kit/ui`
   (Ink screens and the live view, behind the optional `ink`/`react` peers),

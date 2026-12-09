@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:49:51Z
+  at: 2026-12-09T06:56:46Z
 x-okfit-integrity:
   generated:
-    body: 7fc333cc908e2069
+    body: 0bdc34cb56a01b38
 ---
 
 # Observability standards
@@ -367,6 +367,9 @@ rare and low-level, not a default performance optimization.
   index; it exits 64 on a usage error. Both commands take `--root <dir>`.
   The root `__test__/span-index.test.ts` runs the same check over the
   repository and drives the command itself.[^span-index-test]
+- Both commands read every `packages/*/src` file on disk that git tracks or
+  does not ignore, so a new source file is checked before it is added; a
+  tracked file deleted from the working tree is skipped.
 - The scanner reads a span's level only from the options object's own
   `level` property (`useSpan`'s options are its middle argument of three),
   and reports a level that is not a literal. It reads type arguments
@@ -384,8 +387,8 @@ rare and low-level, not a default performance optimization.
   today `webhooks`' `WebhookVerificationError["reason"]`, a type from
   another module.
 - `__test__/telemetry-imports.test.ts` enforces the dependency rule and
-  `__test__/library-log-levels.test.ts` the log levels, both over tracked
-  `packages/*/src` files.[^telemetry-imports][^library-log-levels] The
+  `__test__/library-log-levels.test.ts` the log levels, both over the same
+  `packages/*/src` files the scanner reads.[^telemetry-imports][^library-log-levels] The
   log-level rule catches a call, a reference passed along
   (`const log = Effect.logError`), a bracket access (`Effect["logInfo"]`),
   an aliased `Effect` namespace, and a named import or destructuring of a
@@ -418,8 +421,9 @@ one is a minor. A refactor with identical telemetry output is a patch.
     `TracerPropagationEnabled`.
 [^span-index]: `lib/scripts/span-index.ts` — the scanner: the naming rule,
     `telemetrySegment`, the `Attr` registry, shadow and `SEMCONV` checks, the
-    `span-index-allow` exemption, the metrics rules, the metric tag reader
-    and the index renderer.
+    `span-index-allow` exemption, the metrics rules, the metric tag reader,
+    the index renderer and `sourceFiles`, the file listing the two telemetry
+    tests share.
 [^span-index-test]: `__test__/span-index.test.ts`
 [^telemetry-imports]: `__test__/telemetry-imports.test.ts`
 [^library-log-levels]: `__test__/library-log-levels.test.ts` —

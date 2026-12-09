@@ -864,6 +864,33 @@ the service.
 const TestGit = Git.layerTest({ revParse: () => Effect.succeed("abc123") });
 ```
 
+**`Git.makeNotARepository(overrides?)` / `Git.layerNotARepository(overrides?)`
+are the service as `Git.layer` behaves in a directory that is not inside a
+repository**, for a test of code that must cope there. An unstubbed member
+does not die by default; it fails as live git does, with the same error class
+and fields, and every error carries the `cwd` the call was given:
+
+- **`NotARepositoryError`** from every member that needs a repository and is
+  not listed below: `repoRoot`, `status`, `revParse`, `log`, fetch, push, pull
+  and the whole mutating tier, the diff reads (`changedFiles`, `nameStatus`,
+  `unstagedChanges`, `stagedChanges`, `workingChanges`), the config writes,
+  unset and section edits with no `file`, `configGet` / `configList` with
+  `scope` `"local"` or `"worktree"`, and `hashObject` with `write: true`.
+  One `Effect.catchTag("NotARepositoryError", ...)` covers all of them.
+- **`treeIdentity` answers `Option.none()`.**
+- **Dies, naming the member,** where the live answer depends on more than the
+  directory: `version`, `raw`, `init`, `clone`, `lsRemote`, `remoteHead`,
+  `lfsInstall`, `lfsFetch`, `apply`, `applyReport`, `diffFile`, `hashFile`,
+  `hashObject` without `write`, `configGetAll`, `configListWithScope`,
+  `configGet` / `configList` at any other scope, and the config writes given a
+  `file`.
+
+`overrides` replace members by name, so stub the ones that die:
+
+```ts
+const OutsideGit = Git.layerNotARepository({ configGet: () => Effect.succeed(Option.none()) });
+```
+
 **A scripted `ChildProcessSpawner` under the live `Git.layer` must answer
 with git's real stderr, not a bare exit code.** The package classifies a
 failure once, by matching stderr text, so the exit code alone does not

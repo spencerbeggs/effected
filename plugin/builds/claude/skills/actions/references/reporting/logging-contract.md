@@ -104,24 +104,34 @@ const program = Effect.gen(function* () {
   - Masking needs no logger change: the runner masks every registered secret
     in every line, held or live, so register a secret (`Secret.mask`) before it
     can appear in any line.
-- **`ActionLogger.command(command, { display? })`** — runs a child process and
+- **`ActionLogger.command(command, { display?, drain?, collect? })`** — runs a
+  child process and
   writes `$ <command line>`, each stdout and stderr line as it arrives, and
   `exit <code>` as the current step's detail. A child spawned with
   `stdout: "inherit"` writes straight to the runner log and defeats the fold, so
   run it through `command` instead, for a child whose stdout is text: it
   decodes stdout and logs it line by line, so a binary stdout needs the raw
-  `ChildProcessSpawner` handle. Reading stops 10 seconds after the child exits,
-  as `@actions/exec` does, so a background grandchild holding the pipes cannot
-  hang the call. It resolves with `{ exitCode, stdout, stderr }`: the exit
+  `ChildProcessSpawner` handle. Reading stops `drain` (10 seconds by default)
+  after the child exits, as `@actions/exec` does, so a background grandchild
+  holding the pipes cannot hang the call; a zero drain stops at the exit and
+  can lose the child's last lines, so prefer a short positive one. By default
+  it resolves with `{ exitCode, stdout, stderr }`: the exit
   code, whatever it is, and each stream collected whole and apart, so classify
   a failure from the stream the tool writes it to (npm writes `npm error code`
   to stderr only) rather than merging them with `2>&1`, which needs a shell and
   breaks on Windows runners. The collected text is **not redacted**: the runner
   masks registered secrets in the logged lines, but scrub the returned strings
   (`@effected/commands`' `Redaction.apply(text, secrets)`) before quoting them
-  in an error, a check run or a summary. It fails with `PlatformError` when the
-  spawn fails, or when reading the output or the exit status fails after it
-  started, and a non-zero exit is never an error.
+  in an error, a check run or a summary. Pass `collect: false` when you only
+  want the log: every line is still logged, nothing is kept, and the result is
+  `{ exitCode }` alone, so the types offer no empty `stdout` to misread. It
+  fails with `PlatformError` when the spawn fails, when reading the output or
+  the exit status fails after it started, or when a signal ends the child; a
+  collecting call also fails with `CommandOutputLimitError` when one stream
+  outgrows what a string can hold. A non-zero exit is never an error. To bound
+  the run, wrap it in `Effect.timeout`: the interruption closes its scope,
+  which stops the child's process group with the command's own `killSignal`
+  and `forceKillAfter`.
 - **`group(name, effect)`** — a raw collapsible for dumping a block of text:
   opens `::group::name`, runs `effect`, always closes with `::endgroup::` via a
   bracket. **The runner cannot nest groups** — a second `::group::`

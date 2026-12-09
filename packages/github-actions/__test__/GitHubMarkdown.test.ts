@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Schema } from "effect";
+import type { Root } from "@effected/markdown";
+import { Markdown } from "@effected/markdown";
+import { DateTime, Result, Schema } from "effect";
 import { GitHubMarkdown } from "../src/GitHubMarkdown.js";
 
 describe("GitHubMarkdown", () => {
@@ -36,6 +38,22 @@ describe("GitHubMarkdown", () => {
 	});
 
 	describe("code", () => {
+		it("a line ending in inline code becomes a space, as a renderer would show it", () => {
+			// CommonMark converts a line ending inside a code span to a space, so the two render alike. Kept as a
+			// line ending, a code span in a table cell would get the cell's `<br>`, which GitHub shows as text.
+			assert.strictEqual(GitHubMarkdown.code("one\ntwo\r\nthree"), "`one two three`");
+			assert.strictEqual(
+				GitHubMarkdown.table(["Log"], [[GitHubMarkdown.code("one\ntwo")]]),
+				"| Log |\n| --- |\n| `one two` |",
+			);
+		});
+
+		it("a lone carriage return in inline code is a line ending too", () => {
+			// Markdown reads a bare CR as a line ending, so one kept raw would split a table row at the cell.
+			assert.strictEqual(GitHubMarkdown.code("a\rb"), "`a b`");
+			assert.strictEqual(GitHubMarkdown.table(["h"], [[GitHubMarkdown.code("a\rb")]]), "| h |\n| --- |\n| `a b` |");
+		});
+
 		it("inline code containing a backtick widens the delimiter", () => {
 			assert.strictEqual(GitHubMarkdown.code("a ` b"), "``a ` b``");
 		});
@@ -281,5 +299,125 @@ describe("GitHubMarkdown", () => {
 			assert.include(table.render([{ count: 3 }]), "| 3 |");
 			assert.throws(() => table.render([{ count: 0 }]), RangeError);
 		});
+	});
+});
+
+/** Text GFM or HTML would otherwise give meaning to, one construct per row. */
+const HOSTILE: ReadonlyArray<string> = [
+	"<img src=x onerror=alert(1)>",
+	"<!-- unclosed comment",
+	"<script>alert(1)</script>",
+	"&amp; &copy; &#65; &#x41;",
+	"# heading",
+	"###### six",
+	"- bullet",
+	"+ bullet",
+	"* bullet",
+	"1. ordered",
+	"1) ordered",
+	"> quote",
+	"===",
+	"---",
+	"***",
+	"    four spaces of code",
+	"\tindented by a tab",
+	"**bold** __bold__ *em* _em_",
+	"~~struck~~ ~single~",
+	"`code` ``double``",
+	"[link](https://evil.example) [ref][1] [^note]",
+	"![image](https://evil.example/x.png)",
+	"<https://evil.example>",
+	"https://evil.example/path",
+	"www.evil.example",
+	"a | b | c",
+	"| a | b |",
+	"trailing hashes ##",
+	"#",
+	"\\* backslash-escaped \\` already",
+	"ends with a backslash \\",
+	"trailing two spaces  ",
+	"  leading spaces",
+	"\u00a0non-breaking at both ends\u00a0",
+	"line one\nline two",
+	"blank\n\nline",
+	"crlf\r\n# not a heading",
+	"lone cr\r# not a heading",
+	"hard break  \nnext",
+	"@octocat #123 :smile:",
+	"a&b &",
+	"",
+];
+
+const parse = (markdown: string): Root => Result.getOrThrow(Markdown.parseResult(markdown));
+
+/** The one text child of `node`, failing the test unless there is exactly one and nothing else. */
+const onlyText = (node: { readonly children?: ReadonlyArray<unknown> } | undefined, input: string): string => {
+	const children = (node?.children ?? []) as ReadonlyArray<{ readonly type: string; readonly value?: string }>;
+	assert.deepStrictEqual(
+		children.map((child) => child.type),
+		["text"],
+		`one text node for ${JSON.stringify(input)}`,
+	);
+	return children[0]?.value ?? "";
+};
+
+/** The single child of `node` of `type`, failing the test unless there is exactly one child. */
+const only = (node: { readonly children?: ReadonlyArray<unknown> } | undefined, type: string, input: string) => {
+	const children = (node?.children ?? []) as ReadonlyArray<{
+		readonly type: string;
+		readonly children?: ReadonlyArray<unknown>;
+	}>;
+	assert.deepStrictEqual(
+		children.map((child) => child.type),
+		[type],
+		`one ${type} for ${JSON.stringify(input)}`,
+	);
+	return children[0];
+};
+
+describe("GitHubMarkdown.text", () => {
+	it("renders hostile text as one paragraph of exactly its characters", () => {
+		for (const input of HOSTILE.filter((input) => input !== "")) {
+			const paragraph = only(parse(GitHubMarkdown.text(input)), "paragraph", input);
+			assert.strictEqual(onlyText(paragraph, input), input);
+		}
+	});
+
+	it("stays exactly its characters inside a heading, a list item, a table cell and link text", () => {
+		for (const input of HOSTILE.filter((input) => input !== "")) {
+			const text = GitHubMarkdown.text(input);
+			assert.notMatch(text, /[\r\n]/, "one line");
+			const heading = only(parse(GitHubMarkdown.heading(text)), "heading", input);
+			assert.strictEqual(onlyText(heading, input), input, "heading");
+			const item = only(only(parse(GitHubMarkdown.list([text])), "list", input), "listItem", input);
+			assert.strictEqual(onlyText(only(item, "paragraph", input), input), input, "list item");
+			const table = only(parse(GitHubMarkdown.table(["h"], [[text]])), "table", input) as {
+				readonly children: ReadonlyArray<{
+					readonly children: ReadonlyArray<{ readonly children?: ReadonlyArray<unknown> }>;
+				}>;
+			};
+			assert.strictEqual(onlyText(table.children[1]?.children[0], input), input, "table cell");
+			const link = only(
+				only(parse(GitHubMarkdown.link(text, "https://example.dev")), "paragraph", input),
+				"link",
+				input,
+			);
+			assert.strictEqual(onlyText(link, input), input, "link text");
+		}
+	});
+
+	it("leaves ordinary prose as it is, and an empty string empty", () => {
+		assert.strictEqual(GitHubMarkdown.text("packages/core failed: exit 1"), "packages/core failed: exit 1");
+		assert.strictEqual(GitHubMarkdown.text(""), "");
+	});
+
+	it("spells a line ending as a character reference", () => {
+		assert.strictEqual(GitHubMarkdown.text("a\r\nb"), "a&#13;&#10;b");
+	});
+
+	it("cannot stop GFM autolinking an email address, whose link text is still the characters given", () => {
+		const input = "someone@example.com";
+		const link = only(only(parse(GitHubMarkdown.text(input)), "paragraph", input), "link", input);
+		assert.strictEqual(onlyText(link, input), input);
 	});
 });

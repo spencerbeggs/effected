@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
-import { trackedFiles } from "./support/tracked-files.js";
+import { sourceFiles } from "../lib/scripts/span-index.js";
 
 /**
  * A kit library logs at debug or trace and reports a failure through its typed error channel; only an application
@@ -127,9 +127,9 @@ function offendingLines(text: string): readonly number[] {
 	return [...new Set(hits)].sort((a, b) => a - b);
 }
 
-/** Tracked library source files still on disk. */
+/** Library source files on disk, tracked or untracked and not ignored: the files the span scanner reads. */
 function libraryFiles(): readonly string[] {
-	return trackedFiles(ROOT, [":(glob)packages/*/src/**"]).filter((file) => /\.(?:ts|tsx|mts)$/.test(file));
+	return sourceFiles(ROOT).filter((file) => /\.(?:ts|tsx|mts)$/.test(file));
 }
 
 describe("library source logs at debug or trace", () => {

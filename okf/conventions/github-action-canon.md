@@ -1,7 +1,7 @@
 ---
 type: Convention
 title: Build a GitHub Action repository to the kit's canonical shape
-description: A GitHub Action built on @effected follows one file layout, one design sequence, and eleven resolved rules derived from the three actions that completed the migration onto @effected/github-actions — deviate only for a documented, revisable reason.
+description: A GitHub Action built on @effected follows one file layout, one design sequence, and thirteen resolved rules derived from the three actions that completed the migration onto @effected/github-actions — deviate only for a documented, revisable reason.
 status: stable
 stale_after: "2027-03-13T00:00:00Z"
 tags:
@@ -15,11 +15,11 @@ sources:
   - id: skill-structuring
     resource: ../../plugin/skills/actions/references/structuring.md
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-11-30T23:32:47Z
+  by: "okfit/claude-code"
+  at: 2026-12-09T06:56:46Z
 x-okfit-integrity:
   generated:
-    body: 1ae54747f5def15b
+    body: 3c3c3937c430b390
 ---
 
 # Build a GitHub Action repository to the kit's canonical shape
@@ -266,13 +266,18 @@ old `withBuffer`, `withStep` and `heading` members no longer exist.
 
 ### B13 — A checkout is `Checkout`, and a job-lifetime one cleans up in `post`
 
-An action that needs a repository checked out uses `Checkout.checkout` rather
-than a separate `actions/checkout` workflow step, and exposes the stock input
-surface with `Checkout.fromInputs` and `Checkout.inputs` when it wants a
-checkout-compatible interface. The default credential lifetime, `"job"`, is
-removed by `Checkout.cleanup()` in the action's `post` entry, so an action
-that uses it without a `post` entry leaves the token on the runner; choose
-`"action"` or `"none"` when no later step needs the credentials. See
+An action that needs a repository checked out uses the `Checkout` service
+(`yield* Checkout`, then its `checkout` member) rather than a separate
+`actions/checkout` workflow step, and exposes the stock input surface with
+`Checkout.fromInputs` and `Checkout.inputs` when it wants a checkout-compatible
+interface. `ActionRuntime.layer` does not provide it: the action passes
+`Checkout.layer.pipe(Layer.provide(Git.layer))` as `Action.run`'s extra layer.
+The default credential lifetime, `"job"`, is removed by the service's
+`cleanup` member in the action's `post` entry
+(`Checkout.use((checkout) => checkout.cleanup())`), so an action that uses it
+without a `post` entry leaves the token on the runner; choose `"action"` or
+`"none"` when no later step needs the credentials. A test of a program that
+checks out provides `Checkout.recording()` or `Checkout.layerTest`. See
 [`github-actions`](../modules/github-actions.md).
 
 ## Cross-cutting invariants
@@ -289,10 +294,23 @@ that uses it without a `post` entry leaves the token on the runner; choose
   consumer's layer stack — unchanged.
 - **`ActionEnvironment` is the only environment authority.** Ambient
   `process.env` appears only at named bridge sites; duplicate reads of the
-  same runner variable with divergent fallbacks are a defect.
+  same runner variable with divergent fallbacks are a defect. An environment
+  for a spawned child is built from `ActionEnvironment`'s `all` through
+  `ChildEnv.withhold` (with `ChildEnv.actionPrivate` for what the runner sets
+  for the action), never by copying `process.env` or blanking a variable to
+  `""`.
 - **No `as never` on the `R` channel.** A dropped layer must fail to
   compile, not die at runtime; production entry points are zero-arg by
   construction.
+- **Cancellation is `Action.run`'s, and cleanup lives in a scope.** On a
+  cancelled job `Action.run` interrupts the program at the runner's first
+  signal, so every finalizer runs, and the run exits `130` or `143`; an action
+  installs no `SIGINT` or `SIGTERM` handler of its own and holds what must be
+  undone in a scope, kept short, since the runner kills the process tree
+  about ten seconds after its first signal. `pre`, `main` and `post` behave
+  alike, so `post.ts`'s double net covers failures and defects, not a
+  cancellation: a cancelled post exits with the signal's code. See
+  [the signal-handling decision](../decisions/action-run-signal-handling.md).
 - **Known kit workarounds stay documented until they are fixed, and
   deleted when they are.** A register of live workarounds is only useful
   if a fixed one is actually removed from it — an action still carrying a

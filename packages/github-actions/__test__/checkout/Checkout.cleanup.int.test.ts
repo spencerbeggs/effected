@@ -11,16 +11,14 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, afterEach, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
-import { GitHubClient, GitHubError } from "@effected/github";
 import { Deferred, Effect, Exit, Fiber, Layer, LogLevel, Logger, Option, Redacted, Schedule } from "effect";
-import { HttpClient } from "effect/http";
 import { ActionEnvironment } from "../../src/ActionEnvironment.js";
 import { ActionLogger } from "../../src/ActionLogger.js";
 import { ActionOutputs } from "../../src/ActionOutputs.js";
 import { ActionState, ActionStateError } from "../../src/ActionState.js";
 import type { CheckoutOptions } from "../../src/Checkout.js";
 import { Checkout } from "../../src/Checkout.js";
-import { CheckoutApiClient, CheckoutRetry } from "../../src/internal/checkout/source.js";
+import { CheckoutRetry } from "../../src/internal/checkout/source.js";
 
 const WINDOWS = process.platform === "win32";
 const TOKEN = "ghs_0123456789abcdefTOKEN";
@@ -113,43 +111,40 @@ const provideFor =
 		Git.withRunOptions(effect, { env: { GIT_ALLOW_PROTOCOL: "file" } }).pipe(Effect.provide(layerFor(w, state)));
 
 const layerFor = (w: Workspace, state?: Layer.Layer<ActionState>) =>
-	Layer.mergeAll(
-		Git.layer,
-		ActionEnvironment.layerTest(
-			{
-				RUNNER_TEMP: w.runnerTemp,
-				GITHUB_WORKSPACE: w.workspace,
-				HOME: w.home,
-				GITHUB_REPOSITORY: "own/repo",
-				GITHUB_REPOSITORY_OWNER: "own",
-				RUNNER_OS: WINDOWS ? "Windows" : process.platform === "darwin" ? "macOS" : "Linux",
-				USERDOMAIN: process.env.USERDOMAIN ?? "",
-				USERNAME: process.env.USERNAME ?? "",
-			},
-			{},
+	Checkout.layer.pipe(
+		Layer.provideMerge(
+			Layer.mergeAll(
+				Git.layer,
+				ActionEnvironment.layerTest(
+					{
+						RUNNER_TEMP: w.runnerTemp,
+						GITHUB_WORKSPACE: w.workspace,
+						HOME: w.home,
+						GITHUB_REPOSITORY: "own/repo",
+						GITHUB_REPOSITORY_OWNER: "own",
+						RUNNER_OS: WINDOWS ? "Windows" : process.platform === "darwin" ? "macOS" : "Linux",
+						USERDOMAIN: process.env.USERDOMAIN ?? "",
+						USERNAME: process.env.USERNAME ?? "",
+					},
+					{},
+				),
+				ActionOutputs.recording().layer,
+				state ??
+					ActionState.layerTest({
+						save: (key, value, schema) => Effect.sync(() => void w.store.set(key, value)),
+						getOptional: (key) => Effect.sync(() => Option.fromNullishOr(w.store.get(key) as never)),
+					}),
+				ActionLogger.layerSilent,
+				NodeCrypto.layerSecureRandom,
+			).pipe(Layer.provideMerge(NodeServices.layer)),
 		),
-		ActionOutputs.recording().layer,
-		state ??
-			ActionState.layerTest({
-				save: (key, value, schema) => Effect.sync(() => void w.store.set(key, value)),
-				getOptional: (key) => Effect.sync(() => Option.fromNullishOr(w.store.get(key) as never)),
-			}),
-		ActionLogger.layerSilent,
-		// The client a checkout builds from its token: the object format lookup answers 404, and nothing reaches the network.
-		// The API client is stubbed below, so a request that reaches HTTP is a wiring bug.
-		Layer.succeed(
-			HttpClient.HttpClient,
-			HttpClient.make(() => Effect.die(new Error("checkout test: no HTTP"))),
-		),
-		Layer.succeed(CheckoutApiClient, () =>
-			Effect.succeed(
-				GitHubClient.makeTest({
-					requestDecoded: () => Effect.fail(GitHubError.notFound("hash-algorithm", "the repository")),
-				}),
-			),
-		),
-		NodeCrypto.layerSecureRandom,
-	).pipe(Layer.provideMerge(NodeServices.layer));
+	);
+
+/** The service's `checkout`, from whichever `Checkout` layer the test provides. */
+const checkoutCall = (options: CheckoutOptions) => Checkout.use((service) => service.checkout(options));
+
+/** The service's `cleanup`. */
+const cleanupCall = (options?: { readonly stateKey?: string }) => Checkout.use((service) => service.cleanup(options));
 
 const base = (over: Partial<CheckoutOptions> = {}): CheckoutOptions => ({
 	repository: { owner: "own", name: "repo" },
@@ -162,13 +157,10 @@ const base = (over: Partial<CheckoutOptions> = {}): CheckoutOptions => ({
 });
 
 const checkout = (w: Workspace, options: CheckoutOptions) =>
-	Effect.scoped(Checkout.checkout(options)).pipe(
-		Effect.provideService(CheckoutRetry, Schedule.recurs(0)),
-		provideFor(w),
-	);
+	Effect.scoped(checkoutCall(options)).pipe(Effect.provideService(CheckoutRetry, Schedule.recurs(0)), provideFor(w));
 
 const cleanup = (w: Workspace, options?: { readonly stateKey?: string }, state?: Layer.Layer<ActionState>) =>
-	Checkout.cleanup(options).pipe(provideFor(w, state));
+	cleanupCall(options).pipe(provideFor(w, state));
 
 const gitConfig = async (dir: string): Promise<string> => readFile(join(dir, ".git", "config"), "utf8");
 const credentialFiles = async (w: Workspace) =>
@@ -265,7 +257,7 @@ describe("Checkout.cleanup", () => {
 			if (LogLevel.isGreaterThanOrEqualTo(entry.logLevel, "Warn")) warnings.push(String(entry.message));
 		});
 		// Inside the layer, whose silent ActionLogger installs no logger of its own.
-		await ok(Checkout.cleanup().pipe(Effect.provide(Logger.layer([capture])), provideFor(w)));
+		await ok(cleanupCall().pipe(Effect.provide(Logger.layer([capture])), provideFor(w)));
 		assert.deepStrictEqual(warnings, []);
 		assert.deepStrictEqual(await readdir(w.runnerTemp), []);
 	});

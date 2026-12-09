@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/lsp"
-description: Language Server Protocol base-protocol framing as pure functions (Content-Length encode, an incremental byte decoder and a Stream transform), an LspStdio launcher that keeps stdout the wire and exits with the specification's code, LspUri, LspPositionIndex (offset to position and back, in any position encoding) and LspEdit (the minimal TextEdit between two texts), plus a ./testing subpath whose LspProbe proves a Language Server bin boots and whose LspProcess drives one frame by frame — the LSP twins of McpStdio, McpProbe and McpProcess.
+description: Language Server Protocol base-protocol framing as pure functions (Content-Length encode, an incremental byte decoder and a Stream transform), an LspStdio launcher that keeps stdout the wire and exits with the specification's code, LspUri, LspPositionIndex (offset to position and back, in any position encoding) LspEdit (the minimal TextEdit between two texts) and LspTrace (one span per request or notification, for the consumer's dispatcher to run each handler under), plus a ./testing subpath whose LspProbe proves a Language Server bin boots and whose LspProcess drives one frame by frame — the LSP twins of McpStdio, McpProbe and McpProcess.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/lsp
@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T01:09:21Z
+  at: 2026-12-09T06:56:46Z
 x-okfit-integrity:
   generated:
-    body: 78d0ea60f612af84
+    body: 3c098b77021832f1
 ---
 
 # @effected/lsp
@@ -29,7 +29,11 @@ request, item 7). The MCP half of the same test is one call,
 It is **not** an LSP server framework. Serving the protocol stays with
 whatever the consumer serves it with; the kit owns the wire framing, the
 stdio launch around a server the consumer wrote, the minimal text edits
-a server sends (`LspEdit`), and the test clients.
+a server sends (`LspEdit`), the per-message span a dispatcher runs each
+handler under (`LspTrace`), and the test clients. The kit owns no message
+loop, so it opens no span per message itself: the consumer's dispatcher
+wraps each handler's effect, once per message, in `LspTrace.request` or
+`LspTrace.notification`.
 The launcher and `LspProcess` came from okfit's first adoption round
 (carrier-friction findings, round 1): its `main.ts` hand-wrote the
 stdout-trap workaround, the exit-code mapping and an explicit process
@@ -74,6 +78,8 @@ separately.
 | `LspStdio.teardown` | `(host: LspExitHost) => Runtime.Teardown`. A numeric success is the code (any other success 0), an interrupt-only exit is 0, anything else goes to `Runtime.defaultTeardown`; then `host.exit(code)`. |
 | `LspSessionEnd` | `{ reason: "exit" \| "closed"; shutdownReceived: boolean }`, returned by the server's own message loop. |
 | `LspExitHost` | `{ exit: (code: number) => void }`; Node's `process` satisfies it. |
+| `LspTrace.request` | `(method: string) => <A, E, R>(self: Effect<A, E, R>) => Effect<A, E, R>`, and the data-first `(self, method)`. Runs a request handler under one `effected.lsp.LspTrace.request` span carrying the method. See "Per-message spans" below. |
+| `LspTrace.notification` | The same pair of signatures, under one `effected.lsp.LspTrace.notification` span. |
 | `LspUri.toPath` | `(uri: string, options?: LspUriOptions) => Option<string>`. The absolute path a `file:` URI names, `.`/`..` removed, or `Option.none()` when it names none ([#1127](https://github.com/spencerbeggs/effected/issues/1127)). |
 | `LspUri.fromPath` | `(path: string, options?: LspUriOptions) => string`. The `file:` URI of an absolute path; a path no URI can name faithfully throws `TypeError`. |
 | `LspUriOptions` / `LspUriPlatform` | `{ platform?: "posix" \| "win32" }`, default `"posix"`. |
@@ -164,6 +170,37 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
 - **The `./testing` split mirrors `@effected/mcp-kit`.** Test tooling never
   enters a runtime graph; `entrypoints.test.ts` pins that nothing
   reachable from `.` imports the probe, with a positive control.
+
+## Per-message spans (`LspTrace`)
+
+`LspTrace` is two statics and no service. The consumer's dispatcher wraps
+each handler's effect in one, once per message, so every span the handler
+opens is a child of that message's span rather than a root of its own, and a
+crash guard that flushes on exit has an open span to flush. The rulings:
+
+- **The span is named for the kind of message, and the method is an
+  attribute.** The names are `effected.lsp.LspTrace.request` and
+  `effected.lsp.LspTrace.notification`; the method is `effected.lsp.method`,
+  the one key in the package's `Attr` registry (`src/internal/telemetry.ts`).
+  The caller passes the method the handler is registered for, so the
+  attribute's values stay the server's own bounded set. See the
+  [observability standards](../conventions/observability-standards.md).
+- **Nothing from `params` is recorded, and no request id.** A span holds the
+  method alone.
+- **A `server`-kind span at the default level.** It follows the fiber's
+  current span, as any span does: a dispatcher run on a fiber that holds no
+  process-long span makes each message a trace of its own. `LspStdio.launch`
+  opens no span.
+- **A failure sets `error.type`, never a message.** A handler failure or
+  defect ends the span failed, with `error.type` the failure's `_tag`, else
+  its class name, else `_OTHER` (a plain object's `Object` names no type, so
+  it is `_OTHER` too). A cancelled request (`$/cancelRequest`, or the
+  server's scope closing) interrupts the handler: the span ends interrupted,
+  with no `error.type`.
+- **Both are dual**: `handler(params).pipe(LspTrace.request(method))` or
+  `LspTrace.request(handler(params), method)`.
+
+`__test__/LspTrace.test.ts` pins them.
 
 ## `file:` URIs and paths (`LspUri`)
 

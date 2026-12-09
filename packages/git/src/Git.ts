@@ -1362,6 +1362,28 @@ type ClassifyKind =
 	| "generic";
 
 const NOT_A_REPOSITORY = "not a git repository";
+// The other ways git says the directory is not inside a repository (probed against git 2.56 under LC_ALL=C), each
+// the start of a line of its own, so a path or a remote's message that merely quotes the words cannot match:
+//  - `git diff` with no `--no-index` asks for it, exit 129 (diff-no-index.c), with a capital `N`, so the line is
+//    compared case-insensitively;
+//  - a `git config` write, unset or section edit with no `-f` file, exit 128 (builtin/config.c);
+//  - a `git config` read or list at `--local` or `--worktree`, exit 128 (builtin/config.c).
+// A `--cached` diff says none of these (git falls into its no-index mode and refuses `--cached` as unknown); its
+// member asks git where the repository is instead (`Git.stagedChanges`).
+const OUTSIDE_REPOSITORY_LINES = [
+	"warning: not a git repository. use --no-index to compare two paths outside a working tree",
+	"fatal: not in a git directory",
+	"fatal: --local can only be used inside a git repository",
+	"fatal: --worktree can only be used inside a git repository",
+];
+
+/** Whether a line of `stderr` is one of git's own answers for a directory outside any repository. */
+const saysOutsideRepository = (stderr: string): boolean =>
+	stderr.includes(NOT_A_REPOSITORY) ||
+	stderr.split("\n").some((line) => {
+		const lower = line.toLowerCase();
+		return OUTSIDE_REPOSITORY_LINES.some((phrase) => lower.startsWith(phrase));
+	});
 // Unanchored substring matching against LC_ALL=C-pinned phrases: a path or ref
 // name that happens to literally contain one of these phrases could misclassify.
 // Accepted for now; anchoring is deliberately deferred until a real collision
@@ -1793,7 +1815,7 @@ const classify = (
 			? { _tag: "sparseSet", ...parseSparseSetWarnings(stderr) }
 			: { _tag: "success", output: stdout, ...(outcome.bytes !== undefined ? { bytes: outcome.bytes } : {}) };
 	}
-	if (kind !== "clone" && stderr.includes(NOT_A_REPOSITORY)) {
+	if (kind !== "clone" && saysOutsideRepository(stderr)) {
 		return { _tag: "notARepository" };
 	}
 	if (kind === "apply") {
@@ -3987,6 +4009,10 @@ const parseSubmoduleStatus = (output: string): ReadonlyArray<SubmoduleStatusEntr
  * entry — an annotated tag appears twice, once as the tag object and once
  * peeled to its commit.
  *
+ * `sha` is 40 hex characters from a SHA-1 repository and 64 from a SHA-256
+ * one, so any entry tells a caller the remote's object format before it
+ * creates a repository to fetch into.
+ *
  * @public
  */
 export class LsRemoteEntry extends Schema.Class<LsRemoteEntry>("LsRemoteEntry")({
@@ -3994,6 +4020,12 @@ export class LsRemoteEntry extends Schema.Class<LsRemoteEntry>("LsRemoteEntry")(
 	sha: Schema.String,
 	/** The full advertised refname, `^{}` peel suffix included. */
 	ref: Schema.String,
+	/**
+	 * The full refname this symbolic ref points at, such as `refs/heads/main` on
+	 * the `HEAD` entry. Present only when the listing asked for `symref` and the
+	 * remote advertised the ref as symbolic.
+	 */
+	symref: Schema.optionalKey(Schema.String),
 }) {
 	/**
 	 * The human-facing short name of an advertised refname: the
@@ -4041,16 +4073,32 @@ export class LsRemoteEntry extends Schema.Class<LsRemoteEntry>("LsRemoteEntry")(
  * Parses `git ls-remote` output: one `<sha>\t<refname>` line per advertised
  * ref. Line-based deliberately — refnames cannot contain a newline (or a
  * tab), so the split is safe without a `-z` mode (which `ls-remote` does not
- * offer).
+ * offer). Under `--symref`, a `ref: <target>\t<name>` line names where a
+ * symbolic ref points; it becomes the `symref` of `<name>`'s own entry, and a
+ * symbolic ref git lists with no object (nothing for it to point at yet)
+ * yields no entry.
  */
-const parseLsRemote = (output: string): ReadonlyArray<LsRemoteEntry> =>
-	output
-		.split("\n")
-		.filter((line) => line.length > 0)
+const parseLsRemote = (output: string): ReadonlyArray<LsRemoteEntry> => {
+	const lines = output.split("\n").filter((line) => line.length > 0);
+	const targets = new Map<string, string>();
+	for (const line of lines) {
+		if (!line.startsWith("ref: ")) continue;
+		const tabIndex = line.indexOf("\t");
+		targets.set(line.slice(tabIndex + 1), line.slice("ref: ".length, tabIndex));
+	}
+	return lines
+		.filter((line) => !line.startsWith("ref: "))
 		.map((line) => {
 			const tabIndex = line.indexOf("\t");
-			return LsRemoteEntry.make({ sha: line.slice(0, tabIndex), ref: line.slice(tabIndex + 1) });
+			const ref = line.slice(tabIndex + 1);
+			const symref = targets.get(ref);
+			return LsRemoteEntry.make({
+				sha: line.slice(0, tabIndex),
+				ref,
+				...(symref === undefined ? {} : { symref }),
+			});
 		});
+};
 
 /**
  * One stash entry, from `git stash list`.
@@ -5655,7 +5703,18 @@ const make = (
 			[Attr.relative]: relative,
 			[Attr.renames]: options?.renames ?? "(config)",
 		});
-		return yield* collectPaths("Git.stagedChanges", GitCommand.stagedChanges(relative, options?.renames), cwd);
+		return yield* collectPaths("Git.stagedChanges", GitCommand.stagedChanges(relative, options?.renames), cwd).pipe(
+			// Outside a repository git refuses `--cached` as an unknown option (exit 129) and names no repository, so
+			// a usage failure asks git once where the repository is, through the same run options, and fails
+			// NotARepositoryError only when git answers that there is none. A success never spawns the second read.
+			Effect.catchTag("GitCommandError", (error) =>
+				error.exitCode === 129
+					? Effect.flatMap(runFor(GitCommand.gitDir(), cwd, "generic"), (located) =>
+							Effect.fail(located._tag === "notARepository" ? NotARepositoryError.make({ cwd }) : error),
+						)
+					: Effect.fail(error),
+			),
+		);
 	});
 
 	const untrackedFiles = Effect.fn("effected.git.Git.untrackedFiles")(function* (
@@ -6605,16 +6664,6 @@ const make = (
 			}
 			return undefined;
 		});
-
-	/**
-	 * The `--ignore-submodules` value a status or working-tree diff runs with. Under untrusted-repository mode a
-	 * choice weaker than `dirty` is raised to `dirty`: the flag beats the mode's `-c diff.ignoreSubmodules=dirty`
-	 * pin, and `none` or `untracked` would run git inside each submodule under that submodule's own config.
-	 */
-	const ignoreSubmodulesFor = (requested: GitIgnoreSubmodules | undefined) =>
-		Effect.map(Effect.service(CurrentRunOptions), (options): GitIgnoreSubmodules | undefined =>
-			isUntrusted(options.untrusted) && (requested === "none" || requested === "untracked") ? "dirty" : requested,
-		);
 
 	const operationInProgress = Effect.fn("effected.git.Git.operationInProgress")(function* (cwd: string) {
 		return Option.fromUndefinedOr(yield* operationOf(cwd));
@@ -7683,6 +7732,7 @@ const make = (
 			readonly heads?: boolean;
 			readonly tags?: boolean;
 			readonly patterns?: ReadonlyArray<string>;
+			readonly symref?: boolean;
 		},
 	) {
 		// The remote is deliberately NOT annotated: it may be a URL embedding
@@ -7695,7 +7745,13 @@ const make = (
 		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.patterns ?? [])]);
 		return yield* runParsed(
 			"Git.lsRemote",
-			GitCommand.lsRemote(remote, options?.heads ?? false, options?.tags ?? false, options?.patterns ?? []),
+			GitCommand.lsRemote(
+				remote,
+				options?.heads ?? false,
+				options?.tags ?? false,
+				options?.patterns ?? [],
+				options?.symref ?? false,
+			),
 			cwd,
 			"ls-remote",
 			"generic",
@@ -10926,6 +10982,11 @@ export interface GitShape {
 	 *
 	 * @remarks
 	 * `options.renames` behaves as it does for {@link GitShape.changedFiles}.
+	 *
+	 * Outside a repository git refuses `--cached` as an unknown option (exit 129) without naming a repository, so a
+	 * run that fails with exit 129 is followed by one `git rev-parse --absolute-git-dir` under the same run options:
+	 * when git answers that there is no repository the call fails {@link NotARepositoryError}, and otherwise it fails
+	 * with the diff's own {@link GitCommandError}. A successful diff spawns nothing more.
 	 */
 	readonly stagedChanges: (
 		cwd: string,
@@ -11232,9 +11293,14 @@ export interface GitShape {
 		},
 	) => Effect.Effect<ReadonlyArray<StatusEntry>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
-	 * `git ls-remote [--heads] [--tags] <remote> [<patterns>...]` — the refs
-	 * `remote` advertises, as {@link LsRemoteEntry} values, optionally
-	 * filtered to branch heads and/or tags and/or shell-glob patterns.
+	 * `git ls-remote [--heads] [--tags] [--symref] <remote> [<patterns>...]` —
+	 * the refs `remote` advertises, as {@link LsRemoteEntry} values, optionally
+	 * filtered to branch heads and/or tags and/or shell-glob patterns. With
+	 * `symref`, a symbolic ref's entry carries the ref it points at, so
+	 * `lsRemote(cwd, url, { symref: true, patterns: ["HEAD"] })` answers a
+	 * remote's default branch (the `HEAD` entry's `symref`) and its object
+	 * format (the length of any entry's `sha`) in one spawn, before any
+	 * repository exists to fetch into. A remote with no commits lists nothing.
 	 *
 	 * The one read that talks to the NETWORK. Auth failure and an unreachable
 	 * remote stay {@link GitCommandError} deliberately — no consumer branches
@@ -11269,6 +11335,7 @@ export interface GitShape {
 			readonly heads?: boolean;
 			readonly tags?: boolean;
 			readonly patterns?: ReadonlyArray<string>;
+			readonly symref?: boolean;
 		},
 	) => Effect.Effect<ReadonlyArray<LsRemoteEntry>, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
@@ -12264,6 +12331,34 @@ const notStubbed = (method: string) => () =>
 	);
 
 /**
+ * The `--ignore-submodules` value a status or working-tree diff runs with. Under untrusted-repository mode a
+ * choice weaker than `dirty` is raised to `dirty`: the flag beats the mode's `-c diff.ignoreSubmodules=dirty`
+ * pin, and `none` or `untracked` would run git inside each submodule under that submodule's own config.
+ */
+const ignoreSubmodulesFor = (requested: GitIgnoreSubmodules | undefined) =>
+	Effect.map(Effect.service(CurrentRunOptions), (options): GitIgnoreSubmodules | undefined =>
+		isUntrusted(options.untrusted) && (requested === "none" || requested === "untracked") ? "dirty" : requested,
+	);
+
+/**
+ * The default for a {@link Git.makeNotARepository} member whose live answer outside a repository depends on
+ * something besides the directory: a defect naming the member and what its answer depends on.
+ */
+const unmodelledOutside = (method: string, dependsOn: string) => () =>
+	Effect.die(
+		new Error(
+			`Git.makeNotARepository: ${method}() was called but not stubbed — outside a repository its answer depends on ${dependsOn}, which this double does not model; pass a \`${method}\` override.`,
+		),
+	);
+
+/** What every repository-bound member answers outside a repository, as `Git.layer` does. */
+const outsideRepository = (cwd: string) => Effect.fail(NotARepositoryError.make({ cwd }));
+
+/** Whether a config read is scoped to the repository itself, which git refuses outside one. */
+const isRepositoryScope = (scope: GitConfigScope | undefined): scope is "local" | "worktree" =>
+	scope === "local" || scope === "worktree";
+
+/**
  * Typed git introspection over core's `ChildProcessSpawner`: read a
  * repository's state at any ref without checking it out (including the
  * network read `lsRemote` and the index read `lsFiles`), plus the mutating
@@ -12739,4 +12834,198 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 */
 	static readonly layerTest = (overrides: Partial<GitShape> = {}): Layer.Layer<Git> =>
 		Layer.succeed(Git, Git.makeTest(overrides));
+
+	/**
+	 * A test double of the service run in a directory that is not inside a git repository: each member fails or
+	 * answers as {@link Git.layer} does there, with the same error class and field values, so a test of code that
+	 * must cope outside a repository takes the error path the live layer takes.
+	 *
+	 * @remarks
+	 * Every error names the `cwd` the call was given, as the live layer's do. What each member does:
+	 *
+	 * - **Fails with {@link NotARepositoryError}** — every member that needs a repository and is not listed below,
+	 *   `repoRoot`, `commonDir`, `gitDir`, `status`, `revParse`, `log`, the fetch, push and pull members and the whole
+	 *   mutating tier included. That covers the diff reads (`changedFiles`, `nameStatus`, `unstagedChanges`,
+	 *   `stagedChanges` and `workingChanges`), the config writes `configSet`, `configAdd`, `configUnset`,
+	 *   `configRemoveSection` and `configRenameSection` with no `file`, and `configGet` or `configList` with `scope`
+	 *   `"local"` or `"worktree"`. `hashObject` with `write: true` fails the same way.
+	 * - **Answers** — `treeIdentity` answers `Option.none()`.
+	 * - **Dies, naming the member,** where the live answer depends on something besides the directory: `version`
+	 *   (the installed git), `raw` (the arguments), `init` and `clone` (create a repository), `lsRemote` and
+	 *   `remoteHead` (a URL needs no repository), `lfsInstall` and `lfsFetch` (whether git-lfs is installed),
+	 *   `apply` and `applyReport` (git applies a patch to plain files), `diffFile` (git falls back to comparing the ref
+	 *   and the path as two files), `hashFile` (the file), `hashObject` without `write` (the content alone),
+	 *   `configGetAll`, `configListWithScope`, and `configGet` and `configList` at any other scope (the user's and the
+	 *   system's configuration), and the config writes given a `file` (that file).
+	 *
+	 * The double models a call that reaches git: a call the live layer refuses before spawning (an option-like ref,
+	 * an empty `fetchRefspecs` list) or answers without spawning (`conflictMarkers` with no paths, an empty patch)
+	 * still gets the answer above, and no answer depends on the run options in force.
+	 *
+	 * `overrides` replace members by name, so a test can still stub one. Unlike {@link Git.makeTest}, an unstubbed
+	 * member here does not die by default: it fails as live git does outside a repository.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git, NotARepositoryError } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const outside = Git.makeNotARepository();
+	 * const program = Effect.flip(outside.repoRoot("/tmp/plain"));
+	 * // fails with NotARepositoryError { cwd: "/tmp/plain" }, as Git.layer does
+	 * ```
+	 */
+	static readonly makeNotARepository = (overrides: Partial<GitShape> = {}): GitShape => ({
+		show: outsideRepository,
+		diffFile: unmodelledOutside("diffFile", "whether the ref and the path name two files git can compare"),
+		lsTree: outsideRepository,
+		refExists: outsideRepository,
+		mergeBase: outsideRepository,
+		mergeBaseOption: outsideRepository,
+		changedFiles: outsideRepository,
+		workingChanges: outsideRepository,
+		revParse: outsideRepository,
+		checkout: outsideRepository,
+		checkoutExpecting: outsideRepository,
+		fetch: outsideRepository,
+		fetchAny: outsideRepository,
+		fetchRefspecs: outsideRepository,
+		fetchUnshallow: outsideRepository,
+		isShallow: outsideRepository,
+		commitsThatAdd: outsideRepository,
+		reset: outsideRepository,
+		clean: outsideRepository,
+		restore: outsideRepository,
+		branchCreate: outsideRepository,
+		branchDelete: outsideRepository,
+		submoduleUpdate: outsideRepository,
+		submoduleAdd: outsideRepository,
+		submoduleStatus: outsideRepository,
+		submoduleInit: outsideRepository,
+		submoduleDeinit: outsideRepository,
+		submoduleSync: outsideRepository,
+		submoduleSetUrl: outsideRepository,
+		submoduleSetBranch: outsideRepository,
+		submoduleAbsorbgitdirs: outsideRepository,
+		submoduleForeach: outsideRepository,
+		sparseCheckoutSet: outsideRepository,
+		sparseCheckoutDisable: outsideRepository,
+		sparseCheckoutList: outsideRepository,
+		clone: unmodelledOutside("clone", "the URL, and it creates a repository"),
+		aheadBehind: outsideRepository,
+		followState: outsideRepository,
+		workTreeState: outsideRepository,
+		operationInProgress: outsideRepository,
+		submoduleState: outsideRepository,
+		submoduleUrlBase: outsideRepository,
+		mergeFastForward: outsideRepository,
+		infoExcludeList: outsideRepository,
+		infoExcludeAdd: outsideRepository,
+		lfsInstall: unmodelledOutside("lfsInstall", "whether git-lfs is installed"),
+		lfsFetch: unmodelledOutside("lfsFetch", "whether git-lfs is installed"),
+		remoteHead: unmodelledOutside("remoteHead", "the remote, since a URL needs no repository"),
+		configSet: (cwd, _key, _value, options) =>
+			options?.file === undefined ? outsideRepository(cwd) : unmodelledOutside("configSet", "the file it names")(),
+		configAdd: (cwd, _key, _value, options) =>
+			options?.file === undefined ? outsideRepository(cwd) : unmodelledOutside("configAdd", "the file it names")(),
+		init: unmodelledOutside("init", "the path, and it creates a repository"),
+		version: unmodelledOutside("version", "the installed git"),
+		add: outsideRepository,
+		nameStatus: outsideRepository,
+		unstagedChanges: outsideRepository,
+		stagedChanges: outsideRepository,
+		untrackedFiles: outsideRepository,
+		ignoredFiles: outsideRepository,
+		defaultBranch: outsideRepository,
+		currentBranch: outsideRepository,
+		repoRoot: outsideRepository,
+		commonDir: outsideRepository,
+		gitDir: outsideRepository,
+		treeIdentity: () => Effect.succeed(Option.none()),
+		upstream: outsideRepository,
+		configGet: (cwd, _key, options) =>
+			isRepositoryScope(options?.scope)
+				? outsideRepository(cwd)
+				: unmodelledOutside("configGet", "the user's and the system's configuration")(),
+		remoteUrl: outsideRepository,
+		commitInfo: outsideRepository,
+		log: outsideRepository,
+		status: outsideRepository,
+		lsRemote: unmodelledOutside("lsRemote", "the remote, since a URL needs no repository"),
+		remoteAdd: outsideRepository,
+		remoteRemove: outsideRepository,
+		remoteSetUrl: outsideRepository,
+		stashPush: outsideRepository,
+		stashPop: outsideRepository,
+		stashApply: outsideRepository,
+		stashDrop: outsideRepository,
+		stashList: outsideRepository,
+		branchList: outsideRepository,
+		tagCreate: outsideRepository,
+		tagDelete: outsideRepository,
+		tagList: outsideRepository,
+		forEachRef: outsideRepository,
+		revList: outsideRepository,
+		commit: outsideRepository,
+		workTreePatch: outsideRepository,
+		workTreePatchEntries: outsideRepository,
+		wouldOverwrite: outsideRepository,
+		apply: unmodelledOutside("apply", "the patch, which git applies to plain files"),
+		applyReport: unmodelledOutside("applyReport", "the patch, which git applies to plain files"),
+		raw: unmodelledOutside("raw", "the arguments"),
+		objectInfo: outsideRepository,
+		readObject: outsideRepository,
+		hashObject: (cwd, _content, options) =>
+			options?.write === true
+				? outsideRepository(cwd)
+				: unmodelledOutside("hashObject", "the content alone when write is off")(),
+		hashFile: unmodelledOutside("hashFile", "the file"),
+		conflictMarkers: outsideRepository,
+		push: outsideRepository,
+		pull: outsideRepository,
+		configList: (cwd, options) =>
+			options?.file === undefined && isRepositoryScope(options?.scope)
+				? outsideRepository(cwd)
+				: unmodelledOutside("configList", "the user's and the system's configuration, or the file it names")(),
+		configListWithScope: unmodelledOutside("configListWithScope", "the user's and the system's configuration"),
+		configGetAll: unmodelledOutside("configGetAll", "the user's and the system's configuration, or the file it names"),
+		configUnset: (cwd, _key, options) =>
+			options?.file === undefined ? outsideRepository(cwd) : unmodelledOutside("configUnset", "the file it names")(),
+		configRemoveSection: (cwd, _section, options) =>
+			options?.file === undefined
+				? outsideRepository(cwd)
+				: unmodelledOutside("configRemoveSection", "the file it names")(),
+		configRenameSection: (cwd, _oldName, _newName, options) =>
+			options?.file === undefined
+				? outsideRepository(cwd)
+				: unmodelledOutside("configRenameSection", "the file it names")(),
+		rm: outsideRepository,
+		mv: outsideRepository,
+		checkIgnore: outsideRepository,
+		worktreeAdd: outsideRepository,
+		worktreeList: outsideRepository,
+		worktreeRemove: outsideRepository,
+		lsFiles: outsideRepository,
+		...overrides,
+	});
+
+	/**
+	 * {@link Git.makeNotARepository} behind `Layer.succeed`: the service as `Git.layer` behaves in a directory that is
+	 * not inside a git repository, for a test of code that must cope there.
+	 *
+	 * @remarks
+	 * Each call returns a new layer, and layers memoize by reference: bind the result to a `const` and reuse it.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * // Every member fails as live git does outside a repository, except the merged config read stubbed here.
+	 * const OutsideGit = Git.layerNotARepository({ configGet: () => Effect.succeed(Option.none()) });
+	 * // program.pipe(Effect.provide(OutsideGit))
+	 * ```
+	 */
+	static readonly layerNotARepository = (overrides: Partial<GitShape> = {}): Layer.Layer<Git> =>
+		Layer.succeed(Git, Git.makeNotARepository(overrides));
 }

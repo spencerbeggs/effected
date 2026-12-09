@@ -78,7 +78,8 @@ Consuming `@effected/plugin` from the registry runs a built bin and needs none o
   and no build-info file under `dist/` (the bundle is the shipped artifact).
 - **`PLUGIN_VERSION`** — the package's own version, replaced at build.
 - **`@effected/plugin/testing`** — `SpanCapture` and `MetricSnapshot`, the test helpers for
-  a program's spans and metrics (below).
+  a program's spans and metrics (below), and `assertSame` / `assertNotSame`, which pin
+  a type exactly ([the effect-testing house conventions](../../effect-testing/references/house-conventions.md)).
 
 Nothing else belongs here; shared logic lives in `@effected/engine`.
 
@@ -101,10 +102,23 @@ or a registry helper for this.
   `Option`). Use it to read a span that is still open or to capture across
   several effects. Provide it per test: shared by a suite, it accumulates every
   test's spans.
-- **`CapturedSpan`** — `name`, `parent` (the parent span's name as an `Option`,
-  none for a root or an external parent), `sampled` (core's decision, so it
+- **`CapturedSpan`** — `name`, `spanId`, `parent` (the parent span's name as an
+  `Option`, none for a root or an external parent), `parentSpanId` (the parent's
+  id as an `Option`, none for a root; an external parent has its id here and no
+  name in `parent`), `kind` (the span's `Tracer.SpanKind`, `"internal"` unless
+  it was started with another, such as `"server"`), `sampled` (core's decision, so it
   reflects `Tracer.MinimumTraceLevel` and the span's `level`), `attributes` (a
   `ReadonlyMap`) and `outcome`.
+- **`SpanCapture.ancestors(spans, span, options?)`** — the ancestors of `span`
+  among one read of `spans`, nearest first and root last, matched by span id, so
+  two spans of one name are never confused. The walk ends at a root, at a parent
+  missing from `spans` (external, or from another capture), at the first
+  ancestor named `options.until` (answered as the last one), or on a cycle; it
+  never fails and never includes `span`. **`SpanCapture.ancestorNames`** answers
+  their names: "X is under Y" is
+  `assert.include(SpanCapture.ancestorNames(spans, x), "Y")`, "nothing X opened
+  descends from Y" is `assert.notInclude`, and "X's root is Y" is
+  `assert.strictEqual(SpanCapture.ancestorNames(spans, x).at(-1), "Y")`.
 - **`SpanOutcome`** — `"success"`, `"failure"` (a typed failure), `"defect"`,
   `"interrupt"`, or `"unended"` for a span nothing has ended. A span is recorded
   when it starts, so an unended one is still there. An exit holding several

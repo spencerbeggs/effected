@@ -178,8 +178,14 @@ it.effect("records the job's spans and its counter", () =>
   `MetricSnapshot.histogram(id)` is the state of a histogram's first series.
 - `SpanCapture.run(effect)` never fails. It answers `{ exit, spans }`: the effect's own exit, and one `CapturedSpan`
   for every span the effect started, in start order, so a parent comes before its children.
-- A `CapturedSpan` has `name`, `parent` (the parent span's name as an `Option`, none for a root or an external
-  parent), `sampled`, `attributes` (a `ReadonlyMap`) and `outcome`.
+- A `CapturedSpan` has `name`, `spanId`, `parent` (the parent span's name as an `Option`, none for a root or an
+  external parent), `parentSpanId` (the parent's id as an `Option`, none for a root), `kind` (`"internal"` unless the
+  span was started with another, such as `"server"`), `sampled`, `attributes` (a `ReadonlyMap`) and `outcome`.
+- `SpanCapture.ancestors(spans, span)` is the span's ancestors among `spans`, nearest first and root last, matched by
+  id, and `SpanCapture.ancestorNames` their names. "X is under Y" is
+  `assert.include(SpanCapture.ancestorNames(spans, x), "Y")`, and "X's root is Y" is
+  `assert.strictEqual(SpanCapture.ancestorNames(spans, x).at(-1), "Y")`. The walk stops at a parent the capture does
+  not hold, and `{ until: "Y" }` stops it at the first ancestor named `Y`.
 - `outcome` is `"success"`, `"failure"` (a typed failure), `"defect"`, `"interrupt"`, or `"unended"` for a span nothing
   ended. Assert the exact one: a span that fails and a span that is interrupted are different facts.
 - The `Debug` span is captured with `sampled: false` under `Info`, which is what an exporter would leave out.

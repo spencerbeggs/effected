@@ -88,4 +88,218 @@ describe("ChildEnv", () => {
 			});
 		});
 	});
+
+	describe("withhold: a child environment built by removal", () => {
+		const RUNNER = {
+			PATH: "/usr/bin",
+			HOME: "/home/runner",
+			GITHUB_WORKSPACE: "/work",
+			INPUT_TOKEN: "ghs_secret",
+			"INPUT_NOT-DECLARED": "x",
+			STATE_isPost: "true",
+			ACTIONS_RUNTIME_TOKEN: "jwt",
+			ACTIONS_RUNTIME_URL: "https://pipelines.example/",
+			ACTIONS_CACHE_URL: "https://cache.example/",
+			ACTIONS_RESULTS_URL: "https://results.example/",
+			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "jwt",
+			ACTIONS_ID_TOKEN_REQUEST_URL: "https://oidc.example/",
+		};
+
+		it("answers the whole environment AND extendEnv: false as one value", () => {
+			// The pair is the point: under `extendEnv: true` the spawner merges the
+			// parent's block back in and every withheld variable returns with it.
+			const answer = ChildEnv.withhold({ KEEP: "1", DROP: "2" }, { names: ["DROP"], platform: "linux" });
+			assert.deepStrictEqual(answer, { env: { KEEP: "1" }, extendEnv: false });
+		});
+
+		it("actionPrivate leaves a runner block with nothing the runner set for the action alone", () => {
+			const answer = ChildEnv.withhold(RUNNER, { ...ChildEnv.actionPrivate, platform: "linux" });
+			assert.deepStrictEqual(answer.env, { PATH: "/usr/bin", HOME: "/home/runner", GITHUB_WORKSPACE: "/work" });
+		});
+
+		it("removes the name rather than blanking it", () => {
+			// The difference from an `extendEnv: true` override to "": a child
+			// testing whether the name is set must not find it.
+			const answer = ChildEnv.withhold(RUNNER, { ...ChildEnv.actionPrivate, platform: "linux" });
+			assert.isFalse("ACTIONS_RUNTIME_TOKEN" in answer.env);
+			assert.isFalse("INPUT_TOKEN" in answer.env);
+		});
+
+		it("a prefix reaches names the caller never listed", () => {
+			const answer = ChildEnv.withhold(
+				{ INPUT_A: "1", INPUT_B: "2", INPUTS: "kept" },
+				{ prefixes: ["INPUT_"], platform: "linux" },
+			);
+			assert.deepStrictEqual(answer.env, { INPUTS: "kept" });
+		});
+
+		it("a name matches whole, never as a prefix", () => {
+			const answer = ChildEnv.withhold(
+				{ NPM_TOKEN: "s", NPM_TOKEN_FILE: "/f" },
+				{ names: ["NPM_TOKEN"], platform: "linux" },
+			);
+			assert.deepStrictEqual(answer.env, { NPM_TOKEN_FILE: "/f" });
+		});
+
+		it("matches exactly off win32: input_file is not an INPUT_ variable", () => {
+			const base = { input_file: "a.txt", npm_token: "kept", INPUT_FILE: "b.txt" };
+			const answer = ChildEnv.withhold(base, { names: ["NPM_TOKEN"], prefixes: ["INPUT_"], platform: "linux" });
+			assert.deepStrictEqual(answer.env, { input_file: "a.txt", npm_token: "kept" });
+		});
+
+		it("matches whatever the casing on win32, where a child's lookup is case-insensitive", () => {
+			const base = { Path: "C:\\bin", npm_token: "s", Input_File: "a.txt", input_other: "b" };
+			const answer = ChildEnv.withhold(base, { names: ["NPM_TOKEN"], prefixes: ["INPUT_"], platform: "win32" });
+			assert.deepStrictEqual(answer.env, { Path: "C:\\bin" });
+		});
+
+		it("carries an empty value and drops an undefined one", () => {
+			const answer = ChildEnv.withhold({ EMPTY: "", GONE: undefined, SET: "v" }, { platform: "linux" });
+			assert.deepStrictEqual(answer.env, { EMPTY: "", SET: "v" });
+			assert.isFalse("GONE" in answer.env);
+		});
+
+		it("withholds nothing when given nothing to withhold", () => {
+			assert.deepStrictEqual(ChildEnv.withhold({ A: "1" }, { platform: "linux" }).env, { A: "1" });
+		});
+
+		it("carries a variable named __proto__ as an own entry", () => {
+			const base = Object.fromEntries([
+				["__proto__", "v"],
+				["A", "1"],
+			]);
+			const answer = ChildEnv.withhold(base, { platform: "linux" });
+			assert.deepStrictEqual(Object.keys(answer.env).sort(), ["A", "__proto__"]);
+			assert.strictEqual(Object.getPrototypeOf(answer.env), Object.prototype);
+		});
+
+		it("does not mutate the base", () => {
+			const base = { A: "1", DROP: "2" };
+			ChildEnv.withhold(base, { names: ["DROP"], platform: "linux" });
+			assert.deepStrictEqual(base, { A: "1", DROP: "2" });
+		});
+
+		it("composes with prependPath in one call through set, keeping extendEnv: false", () => {
+			const answer = ChildEnv.withhold(RUNNER, {
+				...ChildEnv.actionPrivate,
+				platform: "linux",
+				set: ChildEnv.prependPath(["/tools"], { base: RUNNER, platform: "linux" }).env,
+			});
+			assert.deepStrictEqual(answer, {
+				env: { PATH: "/tools:/usr/bin", HOME: "/home/runner", GITHUB_WORKSPACE: "/work" },
+				extendEnv: false,
+			});
+		});
+
+		it("a win32 prepend over an inherited Path writes through it, with no PATH beside it", () => {
+			const base = { Path: "C:\\bin", INPUT_X: "1" };
+			const answer = ChildEnv.withhold(base, {
+				...ChildEnv.actionPrivate,
+				platform: "win32",
+				set: ChildEnv.prependPath(["D:\\tools"], { base, platform: "win32" }).env,
+			});
+			assert.deepStrictEqual(answer, { env: { Path: "D:\\tools;C:\\bin" }, extendEnv: false });
+		});
+	});
+
+	describe("withhold's set: additions over the withheld environment", () => {
+		it("adds a new variable and replaces a kept one, extendEnv staying false", () => {
+			for (const platform of ["linux", "win32"]) {
+				const answer = ChildEnv.withhold({ A: "1", B: "2" }, { platform, set: { B: "two", C: "3" } });
+				assert.deepStrictEqual(answer, { env: { A: "1", B: "two", C: "3" }, extendEnv: false }, platform);
+			}
+		});
+
+		it("an undefined value removes the variable, and leaves an absent one absent", () => {
+			for (const platform of ["linux", "win32"]) {
+				const answer = ChildEnv.withhold({ A: "1", B: "2" }, { platform, set: { B: undefined, Z: undefined } });
+				assert.deepStrictEqual(answer, { env: { A: "1" }, extendEnv: false }, platform);
+				assert.isFalse("B" in answer.env);
+				assert.isFalse("Z" in answer.env);
+			}
+		});
+
+		it("re-grants a withheld name: set is applied after the removal", () => {
+			for (const platform of ["linux", "win32"]) {
+				const answer = ChildEnv.withhold(
+					{ NPM_TOKEN: "inherited", INPUT_TOKEN: "x", KEEP: "1" },
+					{ names: ["NPM_TOKEN"], prefixes: ["INPUT_"], platform, set: { NPM_TOKEN: "granted", INPUT_ONE: "y" } },
+				);
+				assert.deepStrictEqual(answer.env, { KEEP: "1", NPM_TOKEN: "granted", INPUT_ONE: "y" }, platform);
+			}
+		});
+
+		it("on win32 a case-different addition replaces the kept variable under the kept spelling", () => {
+			const answer = ChildEnv.withhold(
+				{ Path: "C:\\bin", Home: "C:\\u" },
+				{ platform: "win32", set: { PATH: "D:\\x" } },
+			);
+			assert.deepStrictEqual(answer, { env: { Path: "D:\\x", Home: "C:\\u" }, extendEnv: false });
+		});
+
+		it("on win32 setting a name collapses every spelling of it into one entry", () => {
+			const answer = ChildEnv.withhold(
+				{ Path: "a", A: "1", PATH: "b", path: "c" },
+				{ platform: "win32", set: { pAtH: "z" } },
+			);
+			assert.deepStrictEqual(answer.env, { Path: "z", A: "1" });
+		});
+
+		it("on win32 an undefined addition removes every spelling", () => {
+			const answer = ChildEnv.withhold(
+				{ Path: "a", PATH: "b", A: "1" },
+				{ platform: "win32", set: { path: undefined } },
+			);
+			assert.deepStrictEqual(answer.env, { A: "1" });
+		});
+
+		it("on win32 two additions differing in case: the later value wins, under the first spelling", () => {
+			const answer = ChildEnv.withhold({}, { platform: "win32", set: { Foo: "1", FOO: "2" } });
+			assert.deepStrictEqual(answer.env, { Foo: "2" });
+		});
+
+		it("off win32 names match exactly: a case-different addition is a second variable", () => {
+			const answer = ChildEnv.withhold({ Path: "a" }, { platform: "linux", set: { PATH: "b", path: undefined } });
+			assert.deepStrictEqual(answer.env, { Path: "a", PATH: "b" });
+		});
+
+		it("carries an addition named __proto__ as an own entry", () => {
+			const answer = ChildEnv.withhold({}, { platform: "linux", set: Object.fromEntries([["__proto__", "v"]]) });
+			assert.deepStrictEqual(Object.keys(answer.env), ["__proto__"]);
+		});
+
+		it("does not mutate the additions", () => {
+			const set = { A: "1", B: undefined };
+			ChildEnv.withhold({ B: "2" }, { platform: "win32", set });
+			assert.deepStrictEqual(set, { A: "1", B: undefined });
+		});
+	});
+
+	describe("runnerFiles", () => {
+		it("names the runner's seven per-step command files", () => {
+			assert.sameMembers(
+				[...ChildEnv.runnerFiles],
+				[
+					"GITHUB_OUTPUT",
+					"GITHUB_ENV",
+					"GITHUB_PATH",
+					"GITHUB_STATE",
+					"GITHUB_STEP_SUMMARY",
+					"GITHUB_ARTIFACTS",
+					"GITHUB_ARTIFACTS_LIST",
+				],
+			);
+		});
+
+		it("is not part of actionPrivate, and composes with it into one withheld set", () => {
+			for (const name of ChildEnv.runnerFiles) assert.notInclude(ChildEnv.actionPrivate.names, name);
+			const base = { GITHUB_OUTPUT: "/f/out", GITHUB_STEP_SUMMARY: "/f/sum", GITHUB_WORKSPACE: "/w", INPUT_A: "1" };
+			const answer = ChildEnv.withhold(base, {
+				names: [...ChildEnv.actionPrivate.names, ...ChildEnv.runnerFiles],
+				prefixes: ChildEnv.actionPrivate.prefixes,
+				platform: "linux",
+			});
+			assert.deepStrictEqual(answer, { env: { GITHUB_WORKSPACE: "/w" }, extendEnv: false });
+		});
+	});
 });

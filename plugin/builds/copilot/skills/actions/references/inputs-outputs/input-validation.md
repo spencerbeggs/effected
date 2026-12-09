@@ -8,9 +8,11 @@ service:
 | Accessor | Returns | Notes |
 | --- | --- | --- |
 | `ActionInput.string(name)` | `Config.Config<string>` | `Config.String(inputVariable(name))` |
+| `ActionInput.trimmed(name)` | `Config.Config<string>` | Trims with `String.prototype.trim`, as the stock toolkit's `getInput` does; a whitespace-only value is **unsupplied**, so `Config.withDefault` and `Config.option` fall back from it as from `""` |
 | `ActionInput.boolean(name)` | `Config.Config<boolean>` | YAML 1.2 core schema only: `true\|True\|TRUE\|false\|False\|FALSE` |
 | `ActionInput.integer(name)` | `Config.Config<number>` | `Config.Int(inputVariable(name))` |
 | `ActionInput.redacted(name)` | `Config.Config<Redacted.Redacted<string>>` | `Config.Redacted(inputVariable(name))` |
+| `ActionInput.trimmedRedacted(name)` | `Config.Config<Redacted.Redacted<string>>` | `trimmed`'s rule for a secret: trimmed before it is wrapped, a whitespace-only value **unsupplied** |
 | `ActionInput.lines(name)` | `Config.Config<ReadonlyArray<string>>` | Splits on `\n`, trims, drops blanks |
 | `ActionInput.list(name)` | `Config.Config<ReadonlyArray<string>>` | Accepts a JSON array, a YAML bullet list, or comma/newline-separated values |
 | `ActionInput.pairs(name, options?)` | `Config.Config<Record<string, string>>` | One `key=value` per line, `#` comments stripped, splits on the first `=` only. An **empty key** (`=value`, or a bare `=`) is always rejected; an empty **value** (`key=`) is accepted unless `options.requireValue` is `true`. Every rejection names the offending line |
@@ -49,7 +51,13 @@ every input through `ActionInput` — no caller spells `INPUT_*` itself.
 An **empty string reads as absent**, both for `ActionInput`'s accessors and
 for the installed provider below: the runner sets an unsupplied optional
 input to `""`, and treating that as present would make every unset
-optional input look supplied.
+optional input look supplied. A whitespace-only value is **present** to
+every accessor but `ActionInput.trimmed` and `ActionInput.trimmedRedacted`, which read it as absent too. Use
+`trimmed` for a value whose surrounding whitespace never matters, such as a
+label, a path or a ref; it composes with `Config.withDefault` and
+`Config.option` exactly as `string` does. Never get the same effect with
+`Config.mapEffect` failing on a blank value: a failure raised from a mapping is
+a hard failure, and no default swallows it.
 
 ```ts
 import { ActionInput } from "@effected/github-actions";

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Latch, Layer, Option } from "effect";
+import type { ActionEnvironmentError } from "../src/index.js";
 import { ActionEnvironment } from "../src/index.js";
 
 const BASE = {
@@ -166,6 +167,50 @@ describe("ActionEnvironment", () => {
 			),
 		);
 
+		it.effect("pickGitHub reads only the variables its keys need", () =>
+			live(
+				Effect.gen(function* () {
+					const env = yield* ActionEnvironment;
+					assert.deepStrictEqual(yield* env.pickGitHub("workspace"), { workspace: "/work" });
+					// Fields decode as the context decodes them.
+					assert.deepStrictEqual(yield* env.pickGitHub("runId", "headRef"), { runId: 42, headRef: Option.none() });
+					// @ts-expect-error a pick names at least one field: with none, the type would claim the whole context.
+					const none = env.pickGitHub();
+					assert.isTrue(Effect.isEffect(none));
+					// The full context still needs every variable.
+					assert.strictEqual((yield* Effect.flip(env.github)).name, "GITHUB_REPOSITORY");
+				}),
+				{ GITHUB_WORKSPACE: "/work", GITHUB_RUN_ID: "42" },
+			),
+		);
+
+		it.effect("pickGitHub fails for a key's variable, absent or malformed, in the order given", () =>
+			live(
+				Effect.gen(function* () {
+					const env = yield* ActionEnvironment;
+					const missing = yield* Effect.flip(env.pickGitHub("workspace", "sha"));
+					assert.strictEqual(missing.reason, "missing");
+					assert.strictEqual(missing.name, "GITHUB_WORKSPACE");
+					const malformed = yield* Effect.flip(env.pickGitHub("sha", "runId"));
+					assert.strictEqual(malformed.reason, "malformed");
+					assert.strictEqual(malformed.name, "GITHUB_RUN_ID");
+				}),
+				{ ...BASE, GITHUB_WORKSPACE: "", GITHUB_RUN_ID: "x" },
+			),
+		);
+
+		it.effect("pickRunner reads only the variables its keys need", () =>
+			live(
+				Effect.gen(function* () {
+					const env = yield* ActionEnvironment;
+					assert.deepStrictEqual(yield* env.pickRunner("temp", "os"), { temp: "/tmp/r", os: "Linux" });
+					assert.strictEqual((yield* Effect.flip(env.pickRunner("toolCache"))).name, "RUNNER_TOOL_CACHE");
+					assert.strictEqual((yield* Effect.flip(env.runner)).name, "RUNNER_ARCH");
+				}),
+				{ RUNNER_OS: "Linux", RUNNER_TEMP: "/tmp/r" },
+			),
+		);
+
 		it.effect("reports debug from RUNNER_DEBUG", () =>
 			live(
 				Effect.gen(function* () {
@@ -219,6 +264,42 @@ describe("ActionEnvironment", () => {
 					assert.strictEqual(error.name, "GITHUB_EVENT_PATH");
 				}),
 			),
+		);
+	});
+
+	describe("all: the whole environment", () => {
+		it.effect("answers every seeded variable verbatim, an empty one included", () =>
+			live(
+				Effect.gen(function* () {
+					const env = yield* ActionEnvironment;
+					const all = yield* env.all;
+					assert.deepStrictEqual(all, { ...BASE, GITHUB_HEAD_REF: "", INPUT_TOKEN: "s" });
+					// `getOptional` reads the empty one as absent; a child would still inherit it.
+					assert.isTrue(Option.isNone(yield* env.getOptional("GITHUB_HEAD_REF")));
+				}),
+				{ ...BASE, GITHUB_HEAD_REF: "", INPUT_TOKEN: "s" },
+			),
+		);
+
+		it.effect("merges an enclosing withEnv over the snapshot, for that effect only", () =>
+			live(
+				Effect.gen(function* () {
+					const env = yield* ActionEnvironment;
+					const inner = yield* env.withEnv({ GITHUB_ACTOR: "someone-else", NEW: "v" }, env.all);
+					assert.strictEqual(inner.GITHUB_ACTOR, "someone-else");
+					assert.strictEqual(inner.NEW, "v");
+					assert.deepStrictEqual(yield* env.all, BASE);
+				}),
+			),
+		);
+
+		it.effect("the test double answers its defaults with the overrides merged", () =>
+			Effect.gen(function* () {
+				const env = yield* ActionEnvironment;
+				const all = yield* env.all;
+				assert.strictEqual(all.GITHUB_REPOSITORY, "acme/example");
+				assert.strictEqual(all.INPUT_TOKEN, "s");
+			}).pipe(Effect.provide(ActionEnvironment.layerTest({ INPUT_TOKEN: "s" }))),
 		);
 	});
 
@@ -369,6 +450,35 @@ describe("ActionEnvironment", () => {
 				const error = yield* Effect.flip((yield* ActionEnvironment).payload);
 				assert.strictEqual(error.name, "GITHUB_EVENT_PATH");
 			}).pipe(Effect.provide(ActionEnvironment.layerTest())),
+		);
+
+		it.effect("a variable unset with an empty override fails every member that reads it, alike", () =>
+			Effect.gen(function* () {
+				const env = yield* ActionEnvironment;
+				const reads: ReadonlyArray<Effect.Effect<unknown, ActionEnvironmentError>> = [
+					env.github,
+					env.pickGitHub("workspace"),
+					env.get("GITHUB_WORKSPACE"),
+				];
+				for (const read of reads) {
+					const error = yield* Effect.flip(read);
+					assert.strictEqual(error._tag, "ActionEnvironmentError");
+					assert.strictEqual(error.reason, "missing");
+					assert.strictEqual(error.name, "GITHUB_WORKSPACE");
+				}
+				assert.strictEqual((yield* env.pickGitHub("repository")).repository, "acme/example");
+				const runner = yield* Effect.flip(env.runner);
+				assert.strictEqual(runner.name, "RUNNER_TEMP");
+				assert.strictEqual((yield* env.pickRunner("os")).os, "Linux");
+			}).pipe(Effect.provide(ActionEnvironment.layerTest({ GITHUB_WORKSPACE: "", RUNNER_TEMP: "" }))),
+		);
+
+		it.effect("a value the context cannot decode fails it as malformed", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip((yield* ActionEnvironment).github);
+				assert.strictEqual(error.reason, "malformed");
+				assert.strictEqual(error.name, "GITHUB_RUN_ID");
+			}).pipe(Effect.provide(ActionEnvironment.layerTest({ GITHUB_RUN_ID: "x" }))),
 		);
 
 		it.effect("a served payload may be any JSON value, not only an object", () =>

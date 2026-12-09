@@ -309,7 +309,13 @@ export class HostedSchema extends Schema.Class<HostedSchema>("HostedSchema")(Hos
 		return resolvedOf(this).hosting.appendVersion;
 	}
 
-	/** Every advertised version, parsed; empty for an unversioned schema. */
+	/**
+	 * Every advertised version, parsed; empty for an unversioned schema.
+	 *
+	 * @remarks
+	 * This is the list to count or iterate. The `versions` field is the option
+	 * as given: unparsed labels, absent for an unversioned schema.
+	 */
 	get resolvedVersions(): ReadonlyArray<SchemaVersion> {
 		return resolvedOf(this).versions.versions;
 	}

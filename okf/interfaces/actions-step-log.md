@@ -15,12 +15,14 @@ sources:
     resource: ../../packages/github-actions/src/ActionLogger.ts
   - id: step-log-tests
     resource: ../../packages/github-actions/__test__
+  - id: command-tests
+    resource: ../../packages/github-actions/__test__/ActionLogger.command.test.ts
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-11-21T22:35:23Z
+  by: "okfit/claude-code"
+  at: 2026-12-09T06:56:46Z
 x-okfit-integrity:
   generated:
-    body: 959e8407d5a5e496
+    body: aec06ba10927153b
 ---
 
 # actions-step-log
@@ -132,18 +134,41 @@ still closes, and durations come from the monotonic clock.
 
 A step can hold back only what reaches it. A child spawned with
 `stdout: "inherit"` writes straight to the runner log and defeats the fold, so
-`ActionLogger.command(command, { display? })` runs a child with `$ <argv>`
-(secrets redacted), each stdout and stderr line as detail, and `exit <code>`
-last, resolving `{ exitCode, stdout, stderr }`, each stream collected whole and
-apart, so a caller can classify a failure from either (npm writes its error
-code to stderr only). The collected text is not redacted: the runner masks
-registered secrets in the logged lines, but a caller quoting the returned
-strings scrubs them first. Reading stops 10 seconds after the
-child exits, as `@actions/exec` does, so a grandchild that inherited the pipes
-cannot hang it. It fails with `PlatformError` when the spawn, or reading the
-output or the exit status, fails; a non-zero exit is never an error. Stdout is
-decoded as text and logged line by line, so a binary stdout needs the raw
-`ChildProcessSpawner` handle.
+`ActionLogger.command(command, { display?, collect?, drain? })` runs a child
+with `$ <argv>` (secrets redacted), each stdout and stderr line as detail, and
+`exit <code>` last. By default it resolves `{ exitCode, stdout, stderr }`, each
+stream collected whole and apart, so a caller can classify a failure from
+either (npm writes its error code to stderr only). The collected text is not
+redacted: the runner masks registered secrets in the logged lines, but a
+caller quoting the returned strings scrubs them first.
+
+- **`collect: false`** logs every line and keeps nothing: the call resolves
+  `{ exitCode }` alone, and memory stays bounded by the longest single line
+  however much the child writes. The result type follows the option
+  (`ActionCommandResult` when collecting, `ActionCommandExit` when not); with
+  `collect` decided at run time the result is the union, told apart by
+  `"stdout" in result`.
+- **`drain`** is how long reading continues after the child exits, 10 seconds
+  by default, as `@actions/exec` waits, so a grandchild that inherited the
+  pipes cannot hang the call. What it writes after that is not read. Zero or
+  less stops reading as soon as the exit is seen, so lines the child wrote
+  just before exiting may be lost; `Duration.infinity` reads until both pipes
+  close.
+- **A collected stream has a ceiling.** One stream that outgrows what a
+  string can hold fails `CommandOutputLimitError`, naming the `stream` and the
+  `limit`, and the child is stopped as the call's scope closes. Only the
+  collecting path can raise it; `collect: false` fails with `PlatformError`
+  alone.
+- **`PlatformError`** covers a spawn that fails, a failure reading the output
+  or the exit status after the child started, and a child ended by a signal.
+  A non-zero exit is never an error.
+- **A timeout is composed, not an option.** Wrapping the call in
+  `Effect.timeout` interrupts it, which closes its scope and stops the
+  child's process group with the command's own `killSignal` and
+  `forceKillAfter`.
+
+Both streams are decoded as UTF-8 text and logged line by line, so a binary
+stream needs the raw `ChildProcessSpawner` handle.[^command-tests]
 The [`git`](../modules/git.md) Debug transcript is the same idea for git,
 arriving through Effect's logger.
 
@@ -173,3 +198,7 @@ and `step` bodies through and model neither nesting nor the step log.
 
 [^action-logger-source]: `packages/github-actions/src/ActionLogger.ts` — `step`
     provides `Logger.CurrentLoggers` as a set holding only the step's logger.
+
+[^command-tests]: `packages/github-actions/__test__/ActionLogger.command.test.ts`
+    — the configured and zero drain, `collect: false`, the collection limit,
+    `Effect.timeout` stopping the child, and a signal-ended child.

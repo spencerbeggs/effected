@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/testing"
-description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot and OtlpCapture, the seven primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture and MetricSnapshot reach consumers inlined into @effected/plugin/testing.
+description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot, OtlpCapture and the assertSame and assertNotSame type assertions, the eight primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture, MetricSnapshot and the two type assertions reach consumers inlined into @effected/plugin/testing.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/testing
@@ -47,22 +47,23 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:07:16Z
+  at: 2026-12-09T06:56:46Z
 x-okfit-integrity:
   generated:
-    body: 38c32f5ddcb9cf72
+    body: 20aad7491b02a856
 ---
 
 # @effected/testing
 
 `@effected/testing` is the workspace's private test kit, at
-`packages/testing`. It holds seven primitives the kit's own test files
+`packages/testing`. It holds eight primitives the kit's own test files
 share — `Depth`, `Corpus`, `Growth`, `SourceProcess`, `SpanCapture`,
-`MetricSnapshot` and `OtlpCapture` —
+`MetricSnapshot`, `OtlpCapture` and `TypeEquality`'s `assertSame` and
+`assertNotSame` —
 so that how much input a test reads, which part of a corpus it runs, how a
 scaling claim is measured, how a real child process runs a fixture over the
 sources, how a test reads the spans and the metrics an effect emitted,
-and what an OTLP exporter would ship are each decided
+what an OTLP exporter would ship and how a test pins a type exactly are each decided
 in one place instead of once per
 package.[^owner-design]
 
@@ -85,9 +86,10 @@ that keeps this package off npm. Three things follow:
 - It is workspace-only test support, and the package itself stays off
   npm.[^owner-design]
 
-Two of its primitives do reach consumers, inside another package:
-[`@effected/plugin`](plugin.md)'s `./testing` entry re-exports `SpanCapture`
-and `MetricSnapshot`, and the plugin's build inlines their code and
+Three of its primitives do reach consumers, inside another package:
+[`@effected/plugin`](plugin.md)'s `./testing` entry re-exports `SpanCapture`,
+`MetricSnapshot` and the type assertions `assertSame` and `assertNotSame`,
+and the plugin's build inlines their code and
 declarations. There is one implementation of each, here, and
 `@effected/plugin/testing` is its only public door. `Depth`, `Corpus`,
 `Growth`, `SourceProcess` and `OtlpCapture` are not re-exported.
@@ -194,11 +196,27 @@ comes before its children. `SpanCapture.layer` installs the tracer and
 provides the service, whose `spans` and `find(name)` read the capture
 while the program still runs.
 
-A `CapturedSpan` has its `name`, its parent span's name (`Option.none()`
-for a root or external parent), `sampled` (core's decision, so it reflects
+A `CapturedSpan` has its `name`, its own `spanId` (which tells apart two
+spans of one name), its parent span's name (`Option.none()`
+for a root or external parent), `parentSpanId` (`Option.none()` for a root;
+an external parent, such as one propagated from another process, has its id
+here, no name in `parent`, and no captured span carrying it), `kind`
+(the span's `Tracer.SpanKind`: `"internal"` unless it was started with
+another, such as `"server"`), `sampled`
+(core's decision, so it reflects
 `Tracer.MinimumTraceLevel`), `attributes` and `outcome`: `"success"`,
 `"failure"`, `"defect"`, `"interrupt"`, or `"unended"` for a span nothing
 has ended.
+
+`SpanCapture.ancestors(spans, span, options?)` answers the ancestors of
+`span` among one read of a capture, nearest first and root last, and
+`SpanCapture.ancestorNames` answers their names, so "this span sits under
+that one" is one `assert.include` and "nothing it opened descends from that
+one" is one `assert.notInclude`. The walk follows each `parentSpanId` to the
+span in `spans` that has it and ends at a span with no parent, at a parent
+that is not in `spans`, at the first ancestor named `options.until` (which is
+the last span answered), or at a span it has already passed. It never fails
+and never includes `span` itself. Spans are matched by id, never by name.
 
 - **It reads, and patches nothing.** The tracer hands core a `NativeSpan`
   and keeps it; a read maps each kept span's `status` and attributes. That
@@ -244,6 +262,29 @@ uses them: `@effected/walker` maps `series` to attributes alone,
 `@effected/jwt` and `@effected/webhooks` sort `series` by the `outcome`
 attribute, and `@effected/engine` reads one histogram per `outcome`
 series.
+
+### TypeEquality
+
+`assertSame<A, B>()` compiles only when `A` and `B` are exactly the same
+type, and `assertNotSame<A, B>()` only when they are not. Both are no-op
+functions: the typecheck enforces them, and they do nothing at run time, so
+a file that holds only assertions still needs one runtime test or vitest
+collects nothing. Sameness is core's `Types.Equals`, composed here and not
+redefined, which is stricter than mutual assignability: `any` differs from
+`unknown` and from every other type, a `readonly` property from a mutable
+one, and an optional property from a required one typed `| undefined`;
+unions compare as sets.
+
+A failure is on the call and names the types through the exported
+constraint: `TypesDiffer<A, B>` for `assertSame`, `TypesMatch<T>` for
+`assertNotSame`. Two cases cannot be named: `any` against a differing type
+can only say that it does not satisfy `never`, and `assertNotSame<never,
+never>` reports a missing argument. `assertNotSame` is the control that
+shows a type distinguishes what it should. The module is
+`packages/testing/src/TypeEquality.ts`, pinned by
+`packages/testing/__test__/TypeEquality.test.ts`, and both functions are
+published through `@effected/plugin/testing`, so their TSDoc is written for
+that reader.
 
 ### OtlpCapture
 
@@ -399,7 +440,7 @@ here.
 [^memfs-seed-test]: `packages/memfs/__test__/integration/node-directory-seed.hostile.test.ts`
     — the hand-written ratio and the comment that gives the reason.
 [^span-capture-ts]: `packages/testing/src/SpanCapture.ts` — `run`, `layer`,
-    `CapturedSpan` and `SpanOutcome`.
+    `ancestors`, `ancestorNames`, `CapturedSpan` and `SpanOutcome`.
 [^metric-snapshot-ts]: `packages/testing/src/MetricSnapshot.ts` —
     `isolated`, `series` and `histogram`.
 [^otlp-capture-ts]: `packages/testing/src/OtlpCapture.ts` — `make`,

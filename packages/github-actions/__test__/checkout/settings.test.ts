@@ -175,9 +175,15 @@ describe("lower defaults", () => {
 describe("lower server URL", () => {
 	const refused = async (serverUrl: string) => {
 		const error = await Effect.runPromise(Effect.flip(lowered({ serverUrl })));
-		const typed = error as { readonly _tag: string; readonly serverUrl?: string; readonly message: string };
+		const typed = error as {
+			readonly _tag: string;
+			readonly serverUrl?: string;
+			readonly origin?: string;
+			readonly message: string;
+		};
 		assert.strictEqual(typed._tag, "CheckoutServerUrlError", String(error));
 		assert.strictEqual(typed.serverUrl, serverUrl);
+		assert.strictEqual(typed.origin, "option");
 		return typed.message;
 	};
 
@@ -201,9 +207,18 @@ describe("lower server URL", () => {
 		}
 	});
 
-	it("refuses a scheme-less GITHUB_SERVER_URL the same way", async () => {
+	it("refuses a scheme-less GITHUB_SERVER_URL the same way, naming the runner as its origin", async () => {
 		const error = await Effect.runPromise(Effect.flip(lowered({}, github({ serverUrl: "ghe.example.com" }))));
-		assert.strictEqual((error as { readonly _tag: string })._tag, "CheckoutServerUrlError");
+		const typed = error as { readonly _tag: string; readonly origin?: string };
+		assert.strictEqual(typed._tag, "CheckoutServerUrlError");
+		assert.strictEqual(typed.origin, "runner");
+	});
+
+	it("names the caller as the origin when its serverUrl overrides a valid runner value", async () => {
+		const error = await Effect.runPromise(
+			Effect.flip(lowered({ serverUrl: "ghe.example.com" }, github({ serverUrl: "https://ghe.example.com" }))),
+		);
+		assert.strictEqual((error as { readonly origin?: string }).origin, "option");
 	});
 
 	it("an empty serverUrl falls back to GITHUB_SERVER_URL, then https://github.com", async () => {

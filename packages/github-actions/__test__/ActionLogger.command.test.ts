@@ -3,7 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Layer } from "effect";
 import { ChildProcess, CommandLine } from "effect/process";
 import { TestClock, TestConsole } from "effect/testing";
-import { ActionEnvironment, ActionLogger } from "../src/index.js";
+import { runCommand } from "../src/ActionLogger.js";
+import { ActionEnvironment, ActionLogger, CommandOutputLimitError } from "../src/index.js";
 import { commandLines } from "./helpers/runnerCommands.js";
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the colour codes are exactly what is being stripped
@@ -127,6 +128,191 @@ describe("ActionLogger.command", () => {
 					captured.some((line) => line.includes("add-mask") && line.includes("secret")),
 					JSON.stringify(captured),
 				);
+			}),
+		),
+	);
+});
+
+/** A child that writes, leaves a grandchild holding its stdout and stderr, and exits: `sleep 600 & echo started`. */
+const holdsPipes = [
+	"const { spawn } = require('node:child_process');",
+	"spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: ['ignore', 'inherit', 'inherit'] }).unref();",
+	"console.log('started');",
+].join(" ");
+
+/** The test clock's pending sleeps, as durations from now in milliseconds. */
+const pendingSleeps = TestClock.testClockWith((clock) =>
+	Effect.sync(() => {
+		const state = clock.stateUnsafe();
+		return state.sleeps.map(([deadline]) => deadline - state.timestamp);
+	}),
+);
+
+/** Waits on the live clock until the test clock holds a pending sleep. */
+const awaitPendingSleep = Effect.gen(function* () {
+	for (let tries = 0; tries < 400; tries++) {
+		const sleeps = yield* pendingSleeps;
+		if (sleeps.length > 0) return sleeps;
+		yield* TestClock.withLive(Effect.sleep("25 millis"));
+	}
+	return yield* Effect.die("no pending sleep on the test clock");
+});
+
+describe("ActionLogger.command options", () => {
+	it.effect(
+		"the configured drain, not the default, bounds the wait on a pipe a grandchild holds",
+		() =>
+			live(
+				Effect.gen(function* () {
+					const fiber = yield* Effect.forkChild(
+						ActionLogger.command(ChildProcess.make("node", ["-e", holdsPipes]), {
+							display: "x",
+							drain: "2 seconds",
+							collect: false,
+						}),
+					);
+					// The only sleep is the drain, armed once the child's exit is seen.
+					assert.deepStrictEqual(yield* awaitPendingSleep, [2000]);
+					yield* TestClock.adjust("1999 millis");
+					yield* TestClock.withLive(Effect.sleep("50 millis"));
+					assert.isUndefined(fiber.pollUnsafe(), "still reading before the drain has passed");
+					yield* TestClock.adjust("1 millis");
+					assert.deepStrictEqual(yield* Fiber.join(fiber), { exitCode: 0 });
+					assert.deepStrictEqual(yield* lines, ["$ x", "started", "exit 0"]);
+				}),
+			),
+		{ timeout: 15_000 },
+	);
+
+	it.effect(
+		"a zero drain stops reading at the exit, with no sleep at all",
+		() =>
+			live(
+				Effect.gen(function* () {
+					const result = yield* ActionLogger.command(ChildProcess.make("node", ["-e", holdsPipes]), {
+						display: "x",
+						drain: 0,
+						collect: false,
+					});
+					assert.deepStrictEqual(result, { exitCode: 0 });
+				}),
+			),
+		{ timeout: 15_000 },
+	);
+
+	it.effect("collect: false logs every line and resolves with the exit code alone", () =>
+		live(
+			Effect.gen(function* () {
+				const count = 5000;
+				// The child sets its exit code and returns: `process.exit` drops what Node has not yet written to a pipe.
+				const script = `for (let i = 0; i < ${count}; i++) console.log('line ' + i); console.error('to stderr'); process.exitCode = 4`;
+				const result = yield* ActionLogger.command(ChildProcess.make("node", ["-e", script]), {
+					display: "x",
+					collect: false,
+				});
+				assert.deepStrictEqual(result, { exitCode: 4 });
+				assert.deepStrictEqual(Object.keys(result), ["exitCode"]);
+				const captured = yield* lines;
+				assert.strictEqual(captured.length, count + 3);
+				assert.strictEqual(captured[0], "$ x");
+				assert.include(captured, "line 0");
+				assert.include(captured, `line ${count - 1}`);
+				assert.include(captured, "to stderr");
+				assert.strictEqual(captured.at(-1), "exit 4");
+			}),
+		),
+	);
+
+	it.effect("a collect decided at run time resolves with whichever shape it chose", () =>
+		live(
+			Effect.gen(function* () {
+				const run = (collect: boolean) =>
+					ActionLogger.command(ChildProcess.make("node", ["-e", "console.log('hi')"]), { display: "x", collect });
+				assert.deepStrictEqual(yield* run(false), { exitCode: 0 });
+				assert.deepStrictEqual(yield* run(true), { exitCode: 0, stdout: "hi\n", stderr: "" });
+			}),
+		),
+	);
+
+	it.effect("collecting a stream past the limit fails typed, naming the stream, and stops the child", () =>
+		live(
+			Effect.gen(function* () {
+				const big = (stream: string) => `process.${stream}.write('x'.repeat(100)); setInterval(() => {}, 1000)`;
+				const out = yield* Effect.flip(
+					runCommand(ChildProcess.make("node", ["-e", big("stdout")]), { display: "x" }, 10),
+				);
+				assert.instanceOf(out, CommandOutputLimitError);
+				assert.strictEqual(out._tag, "CommandOutputLimitError");
+				assert.strictEqual(out.stream, "stdout");
+				assert.strictEqual(out.limit, 10);
+				assert.include(out.message, "collect: false");
+				const err = yield* Effect.flip(
+					runCommand(ChildProcess.make("node", ["-e", big("stderr")]), { display: "x" }, 10),
+				);
+				assert.strictEqual(err._tag === "CommandOutputLimitError" ? err.stream : err._tag, "stderr");
+			}),
+		),
+	);
+
+	it.effect("collects up to the limit exactly, and collects nothing to limit with collect: false", () =>
+		live(
+			Effect.gen(function* () {
+				const exact = yield* runCommand(
+					ChildProcess.make("node", ["-e", "process.stdout.write('0123456789')"]),
+					{ display: "x" },
+					10,
+				);
+				assert.deepStrictEqual(exact, { exitCode: 0, stdout: "0123456789", stderr: "" });
+				const unlimited = yield* runCommand(
+					ChildProcess.make("node", ["-e", "process.stdout.write('x'.repeat(100))"]),
+					{ display: "x", collect: false },
+					10,
+				);
+				assert.deepStrictEqual(unlimited, { exitCode: 0 });
+			}),
+		),
+	);
+
+	it.effect(
+		"Effect.timeout bounds the run, and the scope's release stops the child",
+		() =>
+			live(
+				Effect.gen(function* () {
+					const script = "console.log(process.pid); setInterval(() => {}, 1000)";
+					const fiber = yield* Effect.forkChild(
+						ActionLogger.command(ChildProcess.make("node", ["-e", script]), { display: "x" }).pipe(
+							Effect.timeout("5 seconds"),
+							Effect.flip,
+						),
+					);
+					let pid: number | undefined;
+					for (let tries = 0; tries < 400 && pid === undefined; tries++) {
+						yield* TestClock.withLive(Effect.sleep("25 millis"));
+						const printed = (yield* lines).find((line) => /^\d+$/.test(line));
+						pid = printed === undefined ? undefined : Number(printed);
+					}
+					assert.isDefined(pid);
+					yield* TestClock.adjust("5 seconds");
+					const error = yield* Fiber.join(fiber);
+					assert.strictEqual(error._tag, "TimeoutError");
+					assert.throws(() => process.kill(pid as number, 0));
+					assert.notInclude(yield* lines, "exit 0");
+				}),
+			),
+		{ timeout: 15_000 },
+	);
+
+	it.effect.skipIf(process.platform === "win32")("a child ended by a signal fails with PlatformError", () =>
+		live(
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					ActionLogger.command(ChildProcess.make("node", ["-e", "process.kill(process.pid, 'SIGKILL')"]), {
+						display: "x",
+						collect: false,
+					}),
+				);
+				assert.strictEqual(error._tag, "PlatformError");
+				assert.include(error.message, "SIGKILL");
 			}),
 		),
 	);

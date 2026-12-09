@@ -27,6 +27,7 @@
 | `LspTestFailure` | Class | Why `LspProbe.initialize` could not prove a Language Server boots. | from `@effected/lsp/testing` — lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout |
 | `LspTextDocumentEdit` | Interface | The edits to one text document at one version: an LSP `TextDocumentEdit` whose `textDocument` is an `OptionalVersionedTextDocumentIdentifier`. | |
 | `LspTextEdit` | Interface | A replacement of one range of a document: an LSP `TextEdit`. An empty `range` is an insertion and an empty `newText` a deletion. | |
+| `LspTrace` | Class | One span per Language Server request and per notification, for the server's own dispatcher to run each handler under. | open a span per language server request or notification, wrap a handler in a server span naming the lsp method, trace a handler without recording its params |
 | `LspUri` | Class | Conversion between `file:` URIs and absolute file-system paths, the two spellings every Language Server juggles: LSP names documents by URI (`textDocument.uri`, `rootUri`, `workspaceFolders`), the file system by path. Pure, with no `node:url` and no `process` read, so it runs in a worker or a browser. Not instantiable. | convert a file uri to a path and back, textDocument uri to fsPath, windows drive and unc paths, without node:url |
 | `LspUriOptions` | Interface | Options for `LspUri.toPath` and `LspUri.fromPath`. | |
 | `LspUriPlatform` | TypeAlias | Which path syntax `LspUri` reads and writes: `"posix"` (`/home/a`) or `"win32"` (`C:\\Users\\a`, `\\\\server\\share\\a`). | |

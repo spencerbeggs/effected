@@ -82,9 +82,18 @@ the layer requires `ActionOutputs` and `signing` above leaves
 `ActionEnvironment | HttpClient | ActionOutputs` in `R` — all at hand under
 `ActionRuntime.layer`. In a **detached worker** the mask line is itself the
 leak (no runner parses that process's stdout): mint in the parent and compose
-`ActionOutputs.layerDetached` in the worker, where the mask is a no-op. The
-doubles (`layerFor`, `layerTest`, `recording`) mask nothing — they issue no
-real token.
+`ActionOutputs.layerDetached` in the worker, where the mask is a no-op. In an
+action that **lets other processes write to its stdout**, a child printing
+`::stop-commands::<token>` stops the runner parsing, and every later mask line
+prints a token in clear: build `OidcTokenIssuer.layerUnmasked`
+(`Layer<OidcTokenIssuer, never, ActionEnvironment | HttpClient>`), which
+writes no mask line. A token printed anywhere else is then not redacted by
+the runner, so keep it `Redacted`. The doubles (`layerFor`, `layerTest`,
+`recording`) mask nothing — they issue no real token.
+
+`OidcTokenError`'s `reason` separates the two ways a request fails:
+`unreachable` (no answer; retry) and `refused` (a status outside 2xx, on
+`status`; retry a 5xx or 429, stop on any other 4xx).
 
 Outside Actions, hand `sign` a token you already hold via
 `IdentityToken.layerStatic`.

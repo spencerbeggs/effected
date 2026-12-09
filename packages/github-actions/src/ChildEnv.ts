@@ -38,8 +38,84 @@ export interface PathPrependOptions {
 }
 
 /**
+ * The variables {@link ChildEnv.withhold} leaves out of a child's environment.
+ *
+ * @public
+ */
+export interface WithheldVariables {
+	/** Variable names to leave out, each matched whole. */
+	readonly names?: ReadonlyArray<string>;
+	/**
+	 * Name prefixes to leave out: every variable whose name starts with one.
+	 * An empty prefix matches every name.
+	 */
+	readonly prefixes?: ReadonlyArray<string>;
+}
+
+/**
+ * What {@link ChildEnv.withhold} leaves out, and the platform that decides how
+ * a name is compared.
+ *
+ * @public
+ */
+export interface WithholdOptions extends WithheldVariables {
+	/**
+	 * The platform the child runs on, `process.platform`-shaped.
+	 *
+	 * @remarks
+	 * On `win32` names and prefixes match whatever their casing, because the
+	 * environment block there is case-insensitive: a child asking for
+	 * `NPM_TOKEN` is handed a variable spelled `npm_token`. Everywhere else a
+	 * name matches exactly, so `input_file` is not an `INPUT_` variable.
+	 */
+	readonly platform: string;
+	/**
+	 * Variables to set over what is left once the withheld ones are removed.
+	 *
+	 * @remarks
+	 * Applied in order, after the removal:
+	 *
+	 * - **A string value sets the variable**, replacing any kept value. It may
+	 *   name a withheld variable: an entry here is the caller's explicit grant,
+	 *   so it reaches the child even when `names` or `prefixes` match it.
+	 * - **An `undefined` value removes the variable**, as an `undefined` entry
+	 *   in the base is dropped. A name that is not present is left absent.
+	 * - **On `win32` a name matches whatever its casing**, as a child's own
+	 *   lookup does. The entry is written under the spelling the environment
+	 *   already holds, and every other spelling of the name is dropped, so the
+	 *   child never receives two variables that differ only in case: setting
+	 *   `PATH` over an inherited `Path` writes `Path`. A name the environment
+	 *   does not hold is written as given. Elsewhere names match exactly, so
+	 *   `path` and `PATH` are two variables.
+	 *
+	 * `ChildEnv.prependPath(dirs, { base, platform }).env` and
+	 * `Secret.forChildEnv(...)`'s answer both slot in here.
+	 */
+	readonly set?: Readonly<Record<string, string | undefined>>;
+}
+
+/**
+ * The environment {@link ChildEnv.withhold} builds: the whole block a child
+ * receives, paired with the `extendEnv: false` that keeps the parent's own
+ * block out of it.
+ *
+ * @public
+ */
+export interface WithheldEnv {
+	/** The child's complete environment. */
+	readonly env: Readonly<Record<string, string>>;
+	/**
+	 * Always `false`, and part of the answer on purpose: with `extendEnv: true`
+	 * the spawner merges the parent's block back in, and every withheld
+	 * variable returns with it.
+	 */
+	readonly extendEnv: false;
+}
+
+/**
  * Child-process environment construction: prepending directories to `PATH`
- * without falling into three cross-platform traps.
+ * without falling into three cross-platform traps, and building an
+ * environment that leaves some of the parent's variables out.
  *
  * @remarks
  * Spawning a child with directories prepended to `PATH` is one tiny concern
@@ -162,5 +238,155 @@ export class ChildEnv {
 	 */
 	static needsShell(platform: string): boolean {
 		return platform === "win32";
+	}
+
+	/**
+	 * The variables the runner sets for an action's own use, which a command
+	 * the action spawns has no claim to.
+	 *
+	 * @remarks
+	 * The names are the job's service credentials and the endpoints they open:
+	 * `ACTIONS_RUNTIME_TOKEN` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN` carry the
+	 * job's access token (the second mints OIDC tokens in the workflow's name),
+	 * and `ACTIONS_RUNTIME_URL`, `ACTIONS_CACHE_URL`, `ACTIONS_RESULTS_URL` and
+	 * `ACTIONS_ID_TOKEN_REQUEST_URL` are where those tokens are spent. The
+	 * prefixes are `INPUT_`, every input the runner published including ones
+	 * the action never declared, and `STATE_`, what the action saved for its
+	 * own later phases; either may hold a secret.
+	 *
+	 * It lists what the runner sets, not what a workflow adds: a secret a
+	 * workflow passes through `env:` (a `GITHUB_TOKEN`, an `NPM_TOKEN`) is that
+	 * workflow's own grant. Withhold one by adding its name.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ChildEnv } from "@effected/github-actions";
+	 *
+	 * const withheld = {
+	 *   names: [...ChildEnv.actionPrivate.names, "NPM_TOKEN"],
+	 *   prefixes: ChildEnv.actionPrivate.prefixes,
+	 * };
+	 * ```
+	 */
+	static readonly actionPrivate: Required<WithheldVariables> = {
+		names: [
+			"ACTIONS_RUNTIME_TOKEN",
+			"ACTIONS_RUNTIME_URL",
+			"ACTIONS_CACHE_URL",
+			"ACTIONS_RESULTS_URL",
+			"ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+			"ACTIONS_ID_TOKEN_REQUEST_URL",
+		],
+		prefixes: ["INPUT_", "STATE_"],
+	};
+
+	/**
+	 * The variables naming the runner's per-step command files: a process that
+	 * holds one can write into the step's outputs, environment, `PATH`, saved
+	 * state, job summary or declared artifacts.
+	 *
+	 * @remarks
+	 * The runner creates one file per command before each step and reads it back
+	 * after the step: `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH`,
+	 * `GITHUB_STATE`, `GITHUB_STEP_SUMMARY`, `GITHUB_ARTIFACTS` (attestation
+	 * subjects, honoured when the runner's artifacts-file feature is on) and
+	 * `GITHUB_ARTIFACTS_LIST` (a read-only view of the subjects declared so
+	 * far).
+	 *
+	 * Not part of {@link ChildEnv.actionPrivate}, because a child is often meant
+	 * to write them: a tool that sets its own outputs, or a script that appends
+	 * to the job summary, needs the variable. Withhold them from a child that
+	 * has no business in the step's outputs, or replace them with files the
+	 * action reads itself through `set`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ChildEnv } from "@effected/github-actions";
+	 *
+	 * const options = {
+	 *   names: [...ChildEnv.actionPrivate.names, ...ChildEnv.runnerFiles],
+	 *   prefixes: ChildEnv.actionPrivate.prefixes,
+	 *   platform: process.platform,
+	 * };
+	 * ```
+	 */
+	static readonly runnerFiles: ReadonlyArray<string> = [
+		"GITHUB_OUTPUT",
+		"GITHUB_ENV",
+		"GITHUB_PATH",
+		"GITHUB_STATE",
+		"GITHUB_STEP_SUMMARY",
+		"GITHUB_ARTIFACTS",
+		"GITHUB_ARTIFACTS_LIST",
+	];
+
+	/**
+	 * A child's whole environment: `base` without the withheld variables,
+	 * paired with the `extendEnv: false` that keeps them out.
+	 *
+	 * @remarks
+	 * Building by removal is the only way to unset a variable for a child.
+	 * Overriding it to `""` under `extendEnv: true` blanks it, and a command
+	 * that asks whether the name is set (`[ -v NAME ]`, `"NAME" in os.environ`)
+	 * still finds it; nor can an override reach a name the caller does not know
+	 * in advance, such as an undeclared `INPUT_` variable.
+	 *
+	 * Every other variable is carried verbatim under its own spelling, an empty
+	 * value included. An entry whose value is `undefined` is dropped. In an
+	 * action, `base` is `ActionEnvironment`'s `all` and the withheld set starts
+	 * from {@link ChildEnv.actionPrivate}.
+	 *
+	 * To add variables to the child's environment, pass them as `set` rather
+	 * than merging over `env` afterwards: the answer stays one pair, with no
+	 * hand-built `{ env, extendEnv }` to drop the flag from. `set` is applied
+	 * after the removal, so it can re-grant a withheld name, and an `undefined`
+	 * entry in it removes a variable; see {@link WithholdOptions.set}. To
+	 * prepend to the child's `PATH` as well:
+	 * `ChildEnv.withhold(base, { ...ChildEnv.actionPrivate, platform, set: ChildEnv.prependPath(dirs, { base, platform }).env })`.
+	 *
+	 * The answer is complete, so spread the whole pair into the command
+	 * options.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ActionEnvironment, ChildEnv } from "@effected/github-actions";
+	 * import { Effect } from "effect";
+	 * import { ChildProcess } from "effect/process";
+	 *
+	 * const command = Effect.gen(function* () {
+	 *   const environment = yield* ActionEnvironment;
+	 *   const child = ChildEnv.withhold(yield* environment.all, {
+	 *     ...ChildEnv.actionPrivate,
+	 *     platform: process.platform,
+	 *   });
+	 *   return ChildProcess.make("npm", ["test"], child);
+	 * });
+	 * ```
+	 */
+	static withhold(base: Readonly<Record<string, string | undefined>>, options: WithholdOptions): WithheldEnv {
+		const fold = (name: string): string => (options.platform === "win32" ? name.toUpperCase() : name);
+		const names = new Set((options.names ?? []).map(fold));
+		const prefixes = (options.prefixes ?? []).map(fold);
+		let kept: Array<[string, string]> = [];
+		for (const [key, value] of Object.entries(base)) {
+			if (value === undefined) continue;
+			const name = fold(key);
+			if (names.has(name) || prefixes.some((prefix) => name.startsWith(prefix))) continue;
+			kept.push([key, value]);
+		}
+		for (const [key, value] of Object.entries(options.set ?? {})) {
+			const name = fold(key);
+			const first = kept.findIndex(([held]) => fold(held) === name);
+			const spelling = kept[first]?.[0] ?? key;
+			// Every spelling of the name goes, so no two case-colliding keys reach
+			// a win32 child; the value returns under the spelling already held, in
+			// its place.
+			kept = kept.filter(([held]) => fold(held) !== name);
+			if (value !== undefined) kept.splice(first === -1 ? kept.length : first, 0, [spelling, value]);
+		}
+		// `Object.fromEntries` defines each entry as an own property, so a
+		// variable named `__proto__` is carried rather than assigned to the
+		// prototype and lost.
+		return { env: Object.fromEntries(kept), extendEnv: false };
 	}
 }

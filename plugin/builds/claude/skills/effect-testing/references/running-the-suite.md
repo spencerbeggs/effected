@@ -113,7 +113,14 @@ file, put it in the repo's sanctioned scratch venue (in this monorepo,
 
 **A `console.log` in a test body does not reach the terminal under the
 `@vitest-agent/plugin` reporter**, from `it.effect` or a plain `it`, passing or
-failing. The reporter owns the terminal and prints its summary only, so a
-test-shaped probe that logs its answer looks like a probe that never ran. Have
-the test write what you need to a file outside the repo (`writeFileSync` to a
-path from an environment variable) and read that back.
+failing. The reporter captures console output and prints its summary only, so
+a test-shaped probe that logs its answer looks like a probe that printed
+nothing, or never ran. Other reporters that capture output behave the same
+way. Under vitest-agent the captured output surfaces only in the `run_tests`
+MCP tool's result, as `report.consoleLeaks`: for passing tests, a count per
+file and a truncated sample of the file's first write; for failing tests, a
+count alone (`fromFailingTests`). `test_errors` carries none of it. That is a
+leak signal, not a channel for a probe's answer. Report through assertions,
+whose failure message carries the value, or have the test write what you need
+to a file outside the repo (`writeFileSync` to a path from an environment
+variable) and read that back.

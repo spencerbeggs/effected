@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:07:16Z
+  at: 2026-12-09T06:56:46Z
 x-okfit-integrity:
   generated:
-    body: 1f58aeb3f075a944
+    body: 963975ee59f4bce7
 ---
 
 # git
@@ -539,6 +539,11 @@ exits 0 and keeps detecting renames, so a move still lists only its new
 path. That was probed, and the integration suite pins the raw behaviour. `diffFile(cwd, ref, path, options?)` returns one file's patch text (working tree against `ref`) with color, external diff, textconv, prefixes, relative paths, context and algorithm pinned by flag so the diff keys in user config cannot change the bytes; an unchanged file is `""`, a path found neither at the ref nor in the index fails `FileNotFoundError` unless `allowMissing` is set, and `ignoreRepositoryEnv` makes it hook-safe. `lsRemote` reads over the
 network and `lsFiles` reads the index — the only read that sees a
 staged-but-uncommitted `160000` gitlink — and both are still reads.
+`lsRemote`'s `symref` option adds `--symref`: a listed symbolic ref (`HEAD`)
+carries its target in `LsRemoteEntry.symref`, so one spawn of
+`lsRemote(cwd, url, { symref: true, patterns: ["HEAD"] })` answers a remote's
+default branch and, by the listed id's length (40 or 64), its object format.
+A remote with no commits, or a `HEAD` naming a missing branch, lists nothing.
 `lsFiles` always runs `ls-files --stage -v -z`: `-v` prefixes each entry with
 git's one-letter tag, read into `LsFilesEntry.skipWorktree` (`S`) and
 `assumeUnchanged` (a lower-case tag); both fields default to `false` in the
@@ -2111,13 +2116,72 @@ per `faults(...)` call. The outermost-provide rule is the recorder's, and it
 composes under one: `recorder.layer.pipe(Layer.provide(faults.layer),
 Layer.provide(Git.layer))`. Pinned in `__test__/GitFaults.test.ts`.
 
+**The outside-a-repository double.** `Git.makeNotARepository(overrides?)` and
+`Git.layerNotARepository(overrides?)` (the same shape behind `Layer.succeed`;
+bind it to a `const`, since each call is a new layer) are on `Git` itself, in
+the main entry, beside `makeTest` and `layerTest`. They are the service as
+`Git.layer` behaves in a directory that is not inside a repository, so a test
+of code that must cope there takes the error path the live layer takes. Unlike
+`makeTest`, an unstubbed member does not die by default; each one does one of
+three things, and every error names the `cwd` the call was given:
+
+- **Fails `NotARepositoryError`**: every member that needs a repository and is
+  not listed below, the locating reads (`repoRoot`, `commonDir`, `gitDir`),
+  `status`, `revParse`, `log`, the fetch, push and pull members and the whole
+  mutating tier included, the diff reads (`changedFiles`, `nameStatus`,
+  `unstagedChanges`, `stagedChanges`, `workingChanges`), the config writes
+  with no `file`, `configGet` and `configList` at scope `"local"` or
+  `"worktree"`, and `hashObject` with `write: true`.
+- **Answers**: `treeIdentity` answers `Option.none()`.
+- **Dies, naming the member and what its answer depends on**, where the live
+  answer depends on something besides the directory: `version`, `raw`, `init`,
+  `clone`, `lsRemote`, `remoteHead`, `lfsInstall`, `lfsFetch`, `apply`,
+  `applyReport`, `diffFile`, `hashFile`, `hashObject` without `write`,
+  `configGetAll`, `configListWithScope`, `configGet` and `configList` at any
+  other scope, and a config write given a `file`.
+
+It models a call that reaches git: a call the live layer refuses before
+spawning, or answers without spawning, still gets the answer above. No answer
+depends on the run options in force. `overrides` replace members by name.
+
+**How the live layer knows it is outside a repository.** `classify`'s
+not-a-repository row reads git's own sentences for it: the unanchored
+`not a git repository` (any repository-bound command), and three line-start
+phrases compared case-insensitively (`warning: Not a git repository. Use
+--no-index ...` from `git diff`, `fatal: not in a git directory` from a
+`git config` write, and `fatal: --local` or `--worktree can only be used
+inside a git repository` from a repository-scoped config read). Line-start
+matching keeps a remote's message that quotes one of them, `fatal:
+'<url>' does not appear to be a git repository` say, the access-classified
+`GitCommandError` it is. A `--cached` diff says none of these: git falls into
+its no-index mode and refuses `--cached` as an unknown option (exit 129). So
+`stagedChanges`, and only on an exit-129 failure, asks git once more with
+`rev-parse --absolute-git-dir` under the same run options, and fails
+`NotARepositoryError` only when that read is classified as outside a
+repository; a usage failure inside one stays the diff's own
+`GitCommandError`, and a success spawns nothing more.
+`__test__/GitOutsideRepository.test.ts` pins each phrase against the stderr
+real git prints, and the failures that must not match.
+
+The double is held to real git by a parity suite,
+`__test__/integration/GitNotARepository.int.test.ts`: every member the double
+fails or answers is run through `Git.layer` in a scratch directory under a
+ceiling, and through the double, with the same arguments, plain and under
+untrusted mode, and the two exits must be the same error class with the same
+fields, or the same value. A third test fails when any
+member of the shape is neither covered by a case nor on the suite's list of
+members that die for every argument, or is both, so a new `GitShape` member
+cannot land without choosing. `__test__/GitNotARepository.test.ts` pins the
+double alone.
+
 ## Consumers
 
 [`workspaces`](workspaces.md)' `ChangeDetector` runs on `Git`
 (`changedFiles(relative: true)` for the committed range,
 `workingChanges(relative: true)` for `includeUncommitted`), and its
 `WorkspaceSnapshots` service reads refs through `show`/`lsTree`. A
-non-repository surfaces as this package's typed `NotARepositoryError`.
+non-repository surfaces as this package's typed `NotARepositoryError` from
+the ref reads and the two diff reads alike.
 Other consumers use the introspection tier in place of hand-rolled
 subprocess helpers, and the mutating tier backs release-automation flows
 such as the restore trio for pre-retry cleanup, `branchCreate`/`push`/`commit`

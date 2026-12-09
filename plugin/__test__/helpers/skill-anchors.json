@@ -666,11 +666,11 @@
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "packages/github-actions/__test__/ActionEnvironment.test.ts:277-303",
+			"anchor": "packages/github-actions/__test__/ActionEnvironment.test.ts:358-384",
 			"source": "repo:packages/github-actions/__test__/ActionEnvironment.test.ts",
 			"symbols": {
-				"277": "const rightApplied = yield* Latch.make()",
-				"303": "assert.strictEqual(right, \"right\")"
+				"358": "const rightApplied = yield* Latch.make()",
+				"384": "assert.strictEqual(right, \"right\")"
 			}
 		},
 		{
@@ -2399,6 +2399,62 @@
 			"source": "effect:observability/OtlpMetrics.ts",
 			"symbols": {
 				"153": "const unit = toUcumUnit(state.attributes?.unit ?? state.attributes?.time_unit)"
+			}
+		},
+		{
+			"file": "effect-testing/references/testclock.md",
+			"anchor": "reactivity/AtomRegistry.ts:572",
+			"source": "effect:reactivity/AtomRegistry.ts",
+			"symbols": {
+				"572": "scheduleNodeRemoval(node: NodeImpl<any>): void {"
+			}
+		},
+		{
+			"file": "effect-testing/references/testclock.md",
+			"anchor": "Scheduler.ts:156",
+			"source": "effect:Scheduler.ts",
+			"symbols": {
+				"156": "const setTimer: (f: () => void) => () => void ="
+			}
+		},
+		{
+			"file": "effect-testing/references/testclock.md",
+			"anchor": "reactivity/AtomRegistry.ts:580",
+			"source": "effect:reactivity/AtomRegistry.ts",
+			"symbols": {
+				"580": "removeNode(node: NodeImpl<any>): void {"
+			}
+		},
+		{
+			"file": "effect-testing/references/work-that-must-finish.md",
+			"anchor": "Fiber.ts:342",
+			"source": "effect:Fiber.ts",
+			"symbols": {
+				"342": "export const join: <A, E>(self: Fiber<A, E>) => Effect<A, E> = effect.fiberJoin"
+			}
+		},
+		{
+			"file": "effect-testing/references/work-that-must-finish.md",
+			"anchor": "Effect.ts:9298",
+			"source": "effect:Effect.ts",
+			"symbols": {
+				"9298": "export const forkChild: <"
+			}
+		},
+		{
+			"file": "effect-testing/references/work-that-must-finish.md",
+			"anchor": "Effect.ts:9369",
+			"source": "effect:Effect.ts",
+			"symbols": {
+				"9369": "export const forkIn: {"
+			}
+		},
+		{
+			"file": "effect-testing/references/work-that-must-finish.md",
+			"anchor": "Effect.ts:9498",
+			"source": "effect:Effect.ts",
+			"symbols": {
+				"9498": "export const forkDetach: <"
 			}
 		}
 	],

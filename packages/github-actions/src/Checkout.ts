@@ -1,20 +1,22 @@
-import type { GitCommandError, NotARepositoryError, UnknownRefError } from "@effected/git";
-import { Git } from "@effected/git";
-import type { Config, FileSystem, Path, PlatformError, Scope } from "effect";
-import { Effect, Option, Schema } from "effect";
-import type { SecureRandom } from "effect/crypto";
-import type { HttpClient } from "effect/http";
-import type { ChildProcessSpawner } from "effect/process";
-import type { ActionEnvironment, ActionEnvironmentError } from "./ActionEnvironment.js";
-import type { ActionLogger } from "./ActionLogger.js";
-import type { ActionManifestInput } from "./ActionManifest.js";
+import type { NotARepositoryError, UnknownRefError } from "@effected/git";
+import { Git, GitCommandError } from "@effected/git";
+import type { Config, PlatformError, Scope } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
+import { SecureRandom } from "effect/crypto";
+import { ChildProcessSpawner } from "effect/process";
+import type { ActionEnvironmentError } from "./ActionEnvironment.js";
+import { ActionEnvironment } from "./ActionEnvironment.js";
+import { ActionLogger } from "./ActionLogger.js";
+import type { ActionManifestInput } from "./ActionManifestInput.js";
 import type { ActionOutputError } from "./ActionOutputs.js";
 import { ActionOutputs } from "./ActionOutputs.js";
 import type { ActionStateError } from "./ActionState.js";
 import { ActionState } from "./ActionState.js";
+import { classify } from "./internal/checkout/classify.js";
 import { CredentialRecord, remove } from "./internal/checkout/credentials.js";
 import { declarations, readInputs } from "./internal/checkout/inputs.js";
 import { getSource } from "./internal/checkout/source.js";
+import { unstubbed } from "./internal/unstubbed.js";
 
 const Sha = Schema.String;
 
@@ -55,8 +57,9 @@ export type CheckoutRef = typeof CheckoutRef.Type;
  *
  * @remarks
  * `Ssh` defaults `strict` to `true` and `user` to `"git"`. Its optional `token`
- * still serves the API calls, as the stock checkout's does. Every secret is a
- * `Redacted<string>`.
+ * is configured beside the key, as the stock checkout's is: the extraheader
+ * then authenticates any `https` remote of the same server, such as a
+ * submodule's. Every secret is a `Redacted<string>`.
  *
  * @public
  */
@@ -79,7 +82,7 @@ export const CheckoutAuth = Schema.TaggedUnion({
 export type CheckoutAuth = typeof CheckoutAuth.Type;
 
 /**
- * Everything {@link Checkout.checkout} accepts.
+ * Everything {@link CheckoutShape.checkout} accepts.
  *
  * @remarks
  * Defaults: `ref` is `Event` when `repository` is the workflow's own
@@ -128,16 +131,13 @@ export interface CheckoutOptions {
 	 * fails {@link CheckoutServerUrlError}.
 	 */
 	readonly serverUrl?: string;
-	/**
-	 * The remote URL to use instead of one derived from `serverUrl` and `repository`. With it set, the default branch
-	 * is the remote's own `HEAD`, not the API's answer for `repository`.
-	 */
+	/** The remote URL to use instead of one derived from `serverUrl` and `repository`. */
 	readonly remoteUrl?: string;
 	/** Permits checking out fork pull request code from a privileged event. */
 	readonly allowUnsafePrCheckout?: boolean;
 	/**
 	 * The state key the cleanup phase reads back. The runner keeps one value per key, so give each `"job"` checkout
-	 * of a different path its own key, and call `Checkout.cleanup({ stateKey })` for each; a second one under a key
+	 * of a different path its own key, and call `cleanup({ stateKey })` for each; a second one under a key
 	 * already in use fails `CheckoutStateKeyInUseError` before it writes anything.
 	 */
 	readonly stateKey?: string;
@@ -282,6 +282,14 @@ export class CheckoutPathError extends Schema.TaggedError<CheckoutPathError>()("
 /**
  * Raised when the repository's default branch could not be determined.
  *
+ * @remarks
+ * The default branch is the remote's own `HEAD`, read with `git ls-remote`.
+ * Refused credentials fail {@link CheckoutAuthError} instead.
+ * {@link Checkout.classify} reads `reason` and `access`: a remote that names
+ * no `HEAD`, or answered that the repository does not exist, is
+ * `"notFound"`, and any other failed listing, an unreachable host included,
+ * is `"git"`.
+ *
  * @public
  */
 export class CheckoutDefaultBranchError extends Schema.TaggedError<CheckoutDefaultBranchError>()(
@@ -289,8 +297,23 @@ export class CheckoutDefaultBranchError extends Schema.TaggedError<CheckoutDefau
 	{
 		/** The repository whose default branch is unknown. */
 		repository: Schema.String,
-		/** Why: the API's or `ls-remote`'s failure, with no secret in it. */
+		/**
+		 * `noHead`: the remote listed its refs and names no default branch (it has no commits, or its `HEAD` names a
+		 * branch that does not exist). `listingFailed`: listing the remote failed, so whether it has a default branch
+		 * is unknown; `access` says why when git's stderr did.
+		 */
+		reason: Schema.Literals(["noHead", "listingFailed"]),
+		/**
+		 * Why: `the remote names no HEAD` when the remote listed none (it has no commits, or its `HEAD` names a branch
+		 * that does not exist), else what git said when listing the remote failed, with no secret in it.
+		 */
 		detail: Schema.String,
+		/**
+		 * Why the remote refused the listing, when git's stderr says so: the `access` of the `GitCommandError` the
+		 * listing failed with (`"not-found"` or `"unreachable"`; refused credentials fail {@link CheckoutAuthError}
+		 * instead). Absent for `noHead`, and for a listing that failed for any other reason.
+		 */
+		access: GitCommandError.fields.access,
 	},
 ) {
 	override get message(): string {
@@ -326,9 +349,9 @@ export class CheckoutUnqualifiedRefPinError extends Schema.TaggedError<CheckoutU
  *
  * @remarks
  * The runner keeps one value per state key, so the post entry's
- * {@link Checkout.cleanup} would find only the later record and leave the
+ * {@link CheckoutShape.cleanup} would find only the later record and leave the
  * earlier checkout's credentials behind. Give each `"job"` checkout its own
- * `stateKey` and call `Checkout.cleanup({ stateKey })` for each.
+ * `stateKey` and call `cleanup({ stateKey })` for each.
  *
  * @public
  */
@@ -360,6 +383,14 @@ export class CheckoutStateKeyInUseError extends Schema.TaggedError<CheckoutState
 export class CheckoutServerUrlError extends Schema.TaggedError<CheckoutServerUrlError>()("CheckoutServerUrlError", {
 	/** The server URL as given. */
 	serverUrl: Schema.String,
+	/**
+	 * Where it came from: `option`, the caller's `serverUrl` (which
+	 * {@link Checkout.fromInputs} fills from the `github-server-url` input), or
+	 * `runner`, the runner's own `GITHUB_SERVER_URL` when no `serverUrl` was
+	 * given. {@link Checkout.classify} reads the first as `"options"` and the
+	 * second as `"runner"`.
+	 */
+	origin: Schema.Literals(["option", "runner"]),
 	/** Why it was refused. */
 	detail: Schema.String,
 }) {
@@ -391,16 +422,71 @@ export type CheckoutError =
 	| CheckoutServerUrlError;
 
 /**
- * Checks a repository out the way the stock checkout action does, on `@effected/git`.
+ * Everything {@link CheckoutShape.checkout} can fail with: the checkout's own
+ * {@link CheckoutError} classes, git's failures, and the runner's.
+ *
+ * @remarks
+ * Match it coarsely with {@link Checkout.classify} rather than on `_tag`
+ * strings.
  *
  * @public
  */
-export class Checkout {
+export type CheckoutFailure =
+	| CheckoutError
+	| GitCommandError
+	| NotARepositoryError
+	| UnknownRefError
+	| ActionStateError
+	| ActionEnvironmentError
+	| PlatformError.PlatformError;
+
+/**
+ * What a caller can do about a checkout failure, as {@link Checkout.classify}
+ * reads it.
+ *
+ * @remarks
+ * - `"notFound"`: the ref, the repository or its default branch does not
+ *   exist on the remote ({@link CheckoutRefNotFoundError},
+ *   {@link CheckoutDefaultBranchError} whose `reason` is `"noHead"` or whose
+ *   `access` is `"not-found"`, a `GitCommandError` whose `access` is
+ *   `"not-found"`). Check the ref and the repository.
+ * - `"commitMismatch"`: the ref no longer resolves to the pinned commit
+ *   ({@link CheckoutCommitMismatchError}). The run is stale.
+ * - `"auth"`: the remote refused the credentials ({@link CheckoutAuthError},
+ *   a `GitCommandError` whose `access` is `"authentication"`). Check the token
+ *   or key and its access to the repository; a host that hides a private
+ *   repository from an unauthorized request answers this too.
+ * - `"options"`: the options were refused before any git ran: a path outside
+ *   the workspace, an unqualified ref pinned to a commit, a `serverUrl` with
+ *   no scheme, a state key already in use, or fork pull request code under a
+ *   privileged event. Fix the call.
+ * - `"runner"`: the runner cannot do it: its git is too old, its own
+ *   `GITHUB_SERVER_URL` is not a URL (a {@link CheckoutServerUrlError} whose
+ *   `origin` is `"runner"`), or a runner variable, the action's state or the
+ *   filesystem failed.
+ * - `"git"`: git failed otherwise, an unreachable host included (a
+ *   `GitCommandError`, or a {@link CheckoutDefaultBranchError} whose listing
+ *   failed with an `access` of `"unreachable"` or none). Its `detail` says
+ *   what git said.
+ *
+ * @public
+ */
+export type CheckoutFailureKind = "notFound" | "commitMismatch" | "auth" | "options" | "runner" | "git";
+
+/**
+ * The members of the {@link Checkout} service: `checkout` a repository, and
+ * `cleanup` after a `"job"` checkout in the post entry.
+ *
+ * @public
+ */
+export interface CheckoutShape {
 	/**
 	 * Checks a repository out, in the stock checkout action's order: version
 	 * check, unsafe pull request guard, directory preparation, `init`, auth,
 	 * default branch, one fetch, ref verification, LFS, sparse set, checkout,
-	 * submodules.
+	 * submodules. Into a directory with no repository yet, the credentials are
+	 * written before `init` instead, so the remote can be listed first (see
+	 * below).
 	 *
 	 * @remarks
 	 * Requires git 2.39.0 or later and fails {@link CheckoutGitTooOldError}
@@ -415,48 +501,30 @@ export class Checkout {
 	 * fetch, an LFS smudge or a clean of a big tree can take as long as a fetch.
 	 *
 	 * The credentials' lifetime is `options.credentials`: `"job"` saves what
-	 * was written under `stateKey` before any fetch, for {@link Checkout.cleanup}
-	 * in the post step, refusing a second `"job"` checkout of another path
-	 * under a key already in use; `"action"` removes it when the enclosing `Scope`
-	 * closes, on success, failure or interruption; `"none"` removes it before
-	 * this returns. The temporary global config holding `safe.directory` is
-	 * discarded when this returns, whatever the lifetime.
+	 * was written under `stateKey` before any fetch, for
+	 * {@link CheckoutShape.cleanup} in the post step, refusing a second `"job"`
+	 * checkout of another path under a key already in use; `"action"` removes
+	 * it when the calling `Scope` closes, on success, failure or interruption,
+	 * which is why `Scope` is this member's one requirement; `"none"` removes it
+	 * before this returns. The temporary global config holding `safe.directory`
+	 * is discarded when this returns, whatever the lifetime.
 	 *
 	 * The log is one phase, `Checkout <owner>/<name> @ <ref>`, with one step
-	 * per phase of work; each step's detail is the git transcript. The
-	 * repository's object format and default branch come from the GitHub API
-	 * (the default branch from the remote's `HEAD` instead for an SSH key or a
-	 * `remoteUrl`), as the stock action asks it: through a client built from the checkout's
-	 * own token against its own server's API base (`<origin>/api/v3` for a GitHub
-	 * Enterprise Server `serverUrl`), sent through the action's `HttpClient`,
-	 * which `ActionRuntime.layer` provides. An ambient `GitHubClient` is used only when
-	 * the checkout has no token, an `Ssh` auth without one. A failed default
-	 * branch lookup is {@link CheckoutDefaultBranchError}, its `detail` the reason.
+	 * per phase of work; each step's detail is the git transcript.
+	 *
+	 * Everything the checkout learns about the remote comes from git, never
+	 * from the GitHub API: at most one `git ls-remote --symref` of `HEAD` (and
+	 * of the ref being checked out), authenticated, retried and run as the
+	 * fetch is. The default branch is the remote's own `HEAD`; a remote that
+	 * lists none fails {@link CheckoutDefaultBranchError}. A new repository's
+	 * object format is the pinned commit's (40 hex characters SHA-1, 64
+	 * SHA-256), else the listing's, read before `init` because git cannot fetch
+	 * into a repository of the other format. A checkout that needs neither
+	 * answer lists nothing: one naming a ref or a commit that either reuses an
+	 * existing repository or pins a full commit, whose length settles the
+	 * format.
 	 */
-	static readonly checkout = (
-		options: CheckoutOptions,
-	): Effect.Effect<
-		CheckoutResult,
-		| CheckoutError
-		| GitCommandError
-		| NotARepositoryError
-		| UnknownRefError
-		| ActionStateError
-		| ActionEnvironmentError
-		| PlatformError.PlatformError,
-		| Scope.Scope
-		| Git
-		| FileSystem.FileSystem
-		| Path.Path
-		| ChildProcessSpawner.ChildProcessSpawner
-		| SecureRandom.SecureRandom
-		| ActionEnvironment
-		| ActionOutputs
-		| ActionState
-		| ActionLogger
-		| HttpClient.HttpClient
-	> => getSource(options);
-
+	readonly checkout: (options: CheckoutOptions) => Effect.Effect<CheckoutResult, CheckoutFailure, Scope.Scope>;
 	/**
 	 * Runs the post-step cleanup of a `"job"` checkout: reads the record saved
 	 * under `stateKey` and removes everything the checkout wrote.
@@ -469,10 +537,138 @@ export class Checkout {
 	 * included, becomes a warning, so a post step cannot turn a green job red.
 	 * It is uninterruptible, so a cancelled job cannot leave credentials behind.
 	 */
-	static readonly cleanup = (options?: {
-		readonly stateKey?: string;
-	}): Effect.Effect<
-		void,
+	readonly cleanup: (options?: { readonly stateKey?: string }) => Effect.Effect<void>;
+}
+
+/**
+ * What {@link Checkout.recording} returns: the layer to provide and the calls
+ * it was asked to make.
+ *
+ * @public
+ */
+export interface RecordingCheckout {
+	/** The double. */
+	readonly layer: Layer.Layer<Checkout>;
+	/** A snapshot of the options each `checkout` call passed, in call order. */
+	readonly checkouts: () => ReadonlyArray<CheckoutOptions>;
+	/** A snapshot of the options each `cleanup` call passed, in call order; `{}` for a call that passed none. */
+	readonly cleanups: () => ReadonlyArray<{ readonly stateKey?: string }>;
+}
+
+const dies = unstubbed("Checkout.makeTest");
+
+/**
+ * The result {@link Checkout.recording} answers with when given none: the
+ * options' repository (`acme/example` when they name none, the identity
+ * `ActionEnvironment.layerTest` defaults to), a commit of forty zeros, the
+ * options' path or `"."`, and the empty ref of a bare commit.
+ */
+const placeholderResult = (options: CheckoutOptions): CheckoutResult =>
+	new CheckoutResult({
+		ref: "",
+		commit: "0000000000000000000000000000000000000000",
+		path: options.path ?? ".",
+		repository: options.repository ?? { owner: "acme", name: "example" },
+	});
+
+const make = Effect.gen(function* () {
+	// Only these services are resolved here and provided to each call. The rest of the calling fiber's context (its
+	// span, log level, `ActionEnvironment.withEnv` overrides, `Git.withRunOptions` and the retry policy) stays a
+	// call-time lookup: capturing the whole build-time context and providing it per call would replace those with
+	// whatever was current when the layer was built.
+	const services = Context.pick(
+		Git,
+		FileSystem.FileSystem,
+		Path.Path,
+		ChildProcessSpawner.ChildProcessSpawner,
+		SecureRandom.SecureRandom,
+		ActionEnvironment,
+		ActionOutputs,
+		ActionState,
+		ActionLogger,
+	)(
+		yield* Effect.context<
+			| Git
+			| FileSystem.FileSystem
+			| Path.Path
+			| ChildProcessSpawner.ChildProcessSpawner
+			| SecureRandom.SecureRandom
+			| ActionEnvironment
+			| ActionOutputs
+			| ActionState
+			| ActionLogger
+		>(),
+	);
+	return {
+		checkout: (options) => Effect.provideContext(getSource(options), services),
+		cleanup: (options) =>
+			Effect.uninterruptible(
+				Effect.gen(function* () {
+					const state = yield* ActionState;
+					const git = yield* Git;
+					const record = yield* state.getOptional(options?.stateKey ?? "effected-checkout", CredentialRecord);
+					if (Option.isSome(record)) yield* remove(record.value, git);
+				}).pipe(Effect.provideContext(services)),
+			).pipe(
+				Effect.catch((error) => Effect.logWarning(`Checkout cleanup failed: ${error.message}`)),
+				Effect.catchDefect((defect) => Effect.logWarning(`Checkout cleanup failed: ${String(defect)}`)),
+			),
+	} satisfies CheckoutShape;
+});
+
+/**
+ * Checks a repository out the way the stock checkout action does, on `@effected/git`.
+ *
+ * @remarks
+ * A service: {@link Checkout.layer} is the live one, and
+ * {@link Checkout.layerTest} and {@link Checkout.recording} stand in for it
+ * in a test, so a program that checks out can be tested without git. Reading
+ * the stock action's inputs ({@link Checkout.fromInputs}), declaring them
+ * ({@link Checkout.inputs}) and publishing a result
+ * ({@link Checkout.writeOutputs}) need no service and stay statics.
+ *
+ * `ActionRuntime.layer` does not provide `Checkout`, because it needs `Git`:
+ * hand `Checkout.layer` over `Git.layer` to `Action.run`, with
+ * `Layer.provideMerge` instead of `Layer.provide` when the program uses `Git`
+ * itself.
+ *
+ * @example
+ * ```ts
+ * import { Git } from "@effected/git";
+ * import { Action, Checkout } from "@effected/github-actions";
+ * import { Effect, Layer } from "effect";
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function* () {
+ *     const checkout = yield* Checkout;
+ *     const result = yield* checkout.checkout(yield* Checkout.fromInputs());
+ *     yield* Checkout.writeOutputs(result);
+ *   }),
+ * );
+ *
+ * await Action.run(program, { layer: Checkout.layer.pipe(Layer.provide(Git.layer)) });
+ * ```
+ *
+ * @public
+ */
+export class Checkout extends Context.Service<Checkout, CheckoutShape>()("@effected/github-actions/Checkout") {
+	/**
+	 * The live service, over real git.
+	 *
+	 * @remarks
+	 * Resolves its requirements once, when the layer is built, and provides
+	 * exactly those to each call. Everything else a call observes is read from
+	 * the calling fiber's context at the call: the current span and log level,
+	 * `ActionEnvironment.withEnv` overrides and `Git.withRunOptions`. A `Scope`
+	 * comes from the caller too, for the `"action"` credential lifetime. It
+	 * needs no HTTP client and no GitHub API client: the checkout talks to the
+	 * remote through git alone.
+	 *
+	 * `ActionRuntime.layer` provides every requirement but `Git`: provide
+	 * `Git.layer` beneath it.
+	 */
+	static readonly layer: Layer.Layer<
+		Checkout,
 		never,
 		| Git
 		| FileSystem.FileSystem
@@ -480,20 +676,78 @@ export class Checkout {
 		| ChildProcessSpawner.ChildProcessSpawner
 		| SecureRandom.SecureRandom
 		| ActionEnvironment
+		| ActionOutputs
 		| ActionState
 		| ActionLogger
-	> =>
-		Effect.uninterruptible(
-			Effect.gen(function* () {
-				const state = yield* ActionState;
-				const git = yield* Git;
-				const record = yield* state.getOptional(options?.stateKey ?? "effected-checkout", CredentialRecord);
-				if (Option.isSome(record)) yield* remove(record.value, git);
-			}),
-		).pipe(
-			Effect.catch((error) => Effect.logWarning(`Checkout cleanup failed: ${error.message}`)),
-			Effect.catchDefect((defect) => Effect.logWarning(`Checkout cleanup failed: ${String(defect)}`)),
-		);
+	> = Layer.effect(this, make);
+
+	/** A test double. Unstubbed members die rather than answering with a checkout that did not happen. */
+	static readonly makeTest = (overrides: Partial<CheckoutShape> = {}): CheckoutShape => ({
+		checkout: () => dies("checkout"),
+		cleanup: () => dies("cleanup"),
+		...overrides,
+	});
+
+	/** {@link Checkout.makeTest} behind `Layer.succeed`. */
+	static readonly layerTest = (overrides: Partial<CheckoutShape> = {}): Layer.Layer<Checkout> =>
+		Layer.succeed(Checkout, Checkout.makeTest(overrides));
+
+	/**
+	 * A double that records every call and answers each `checkout` with one
+	 * fixed answer.
+	 *
+	 * @remarks
+	 * A sibling of `layerTest` rather than a recording `layerTest`, following
+	 * `ActionOutputs.recording`: the doubles here are override-and-die, and a
+	 * recorder is a different contract. `answer` is a {@link CheckoutResult}
+	 * to succeed with, or an error of `checkout`'s error channel to fail with.
+	 * Without one every `checkout` succeeds with a **placeholder** result: the
+	 * options' repository (`acme/example` when they name none, the identity
+	 * `ActionEnvironment.layerTest` defaults to), a commit of forty zeros, the
+	 * options' `path` or `"."`, and the empty `ref` of a bare commit. Pass a
+	 * result whenever the code under test reads it. `cleanup` records and
+	 * succeeds. Nothing touches git or the filesystem.
+	 *
+	 * For an answer that depends on the call, or differs between calls, use
+	 * `layerTest({ checkout: ... })` instead.
+	 *
+	 * Each call returns a fresh journal and a fresh layer: bind the result to a
+	 * `const` and provide its `layer` once.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Checkout } from "@effected/github-actions";
+	 * import { Effect, Redacted } from "effect";
+	 *
+	 * const recorder = Checkout.recording();
+	 * const program = Effect.scoped(
+	 *   Effect.gen(function* () {
+	 *     const checkout = yield* Checkout;
+	 *     yield* checkout.checkout({ auth: { _tag: "Token", token: Redacted.make("t") }, path: "repo" });
+	 *     return recorder.checkouts().map((options) => options.path);
+	 *   }),
+	 * );
+	 * Effect.runPromise(Effect.provide(program, recorder.layer)).then(console.log);
+	 * // => ["repo"]
+	 * ```
+	 */
+	static readonly recording = (answer?: CheckoutResult | CheckoutFailure): RecordingCheckout => {
+		const checkouts: Array<CheckoutOptions> = [];
+		const cleanups: Array<{ readonly stateKey?: string }> = [];
+		const layer = Layer.succeed(Checkout, {
+			checkout: (options) =>
+				Effect.suspend(() => {
+					checkouts.push(options);
+					if (answer === undefined) return Effect.succeed(placeholderResult(options));
+					return answer instanceof CheckoutResult ? Effect.succeed(answer) : Effect.fail(answer);
+				}),
+			cleanup: (options) =>
+				Effect.sync(() => {
+					cleanups.push(options?.stateKey === undefined ? {} : { stateKey: options.stateKey });
+				}),
+		});
+		return { layer, checkouts: () => checkouts.slice(), cleanups: () => cleanups.slice() };
+	};
 
 	/**
 	 * Reads {@link CheckoutOptions} from the action's inputs, on the stock
@@ -507,8 +761,7 @@ export class Checkout {
 	 * `fetch-tags`, `show-progress` (read and ignored), `lfs`, `submodules`,
 	 * `set-safe-directory`, `github-server-url` and `allow-unsafe-pr-checkout`,
 	 * each as `<prefix><name>` when a prefix is given. `token` is required; a
-	 * present `ssh-key` makes the auth `Ssh`, carrying the token for the API
-	 * calls.
+	 * present `ssh-key` makes the auth `Ssh`, carrying the token beside the key.
 	 *
 	 * `persist-credentials` true is `"job"` and false `"none"`; `fetch-depth` at
 	 * or below zero, or not a number, is `"full"`; `submodules` is `recursive`,
@@ -522,8 +775,8 @@ export class Checkout {
 	 * empty is `Event` for the workflow's own repository and `Default`
 	 * otherwise, a bare 40 or 64 hex value is a `Commit`, anything else a `Ref`.
 	 *
-	 * The `path` is not validated here; {@link Checkout.checkout} refuses one
-	 * that leaves the workspace.
+	 * The `path` is not validated here; {@link CheckoutShape.checkout} refuses
+	 * one that leaves the workspace.
 	 */
 	static readonly fromInputs = (options?: {
 		readonly prefix?: string;
@@ -537,6 +790,31 @@ export class Checkout {
 	 */
 	static readonly inputs = (options?: { readonly prefix?: string }): Readonly<Record<string, ActionManifestInput>> =>
 		Object.fromEntries(declarations.map(([name, input]) => [`${options?.prefix ?? ""}${name}`, input]));
+
+	/**
+	 * What a caller can do about a checkout failure: one of the closed set
+	 * {@link CheckoutFailureKind}, for every member of {@link CheckoutFailure}.
+	 *
+	 * @remarks
+	 * Total and pure. A `GitCommandError` is classified by its `access` field
+	 * when git's output named a refusal (`"authentication"` is `"auth"`,
+	 * `"not-found"` is `"notFound"`, `"unreachable"` is `"git"`), else `"git"`.
+	 * A {@link CheckoutDefaultBranchError} reads the same `access` when the
+	 * listing failed with one, else its `reason`: `"noHead"` is `"notFound"`,
+	 * `"listingFailed"` is `"git"`. A {@link CheckoutServerUrlError} reads its
+	 * `origin`: the caller's `serverUrl` is `"options"`, the runner's
+	 * `GITHUB_SERVER_URL` is `"runner"`. Recover from one class with
+	 * `Effect.catchTag`; map the whole channel with this.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Checkout, CheckoutRefNotFoundError } from "@effected/github-actions";
+	 *
+	 * console.log(Checkout.classify(new CheckoutRefNotFoundError({ ref: "refs/heads/gone" })));
+	 * // => "notFound"
+	 * ```
+	 */
+	static readonly classify = (error: CheckoutFailure): CheckoutFailureKind => classify(error);
 
 	/** Publishes a {@link CheckoutResult}'s `ref` and `commit` as step outputs. */
 	static readonly writeOutputs = (

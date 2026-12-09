@@ -39,6 +39,10 @@ The `[action]` tables of `effected.toml` configure the build: `entries`, `build`
 - **`--quiet` prints the errors and the verdict line; `--verbose` adds the files, the resolved config and every
   warning.** Passing both exits 64. `action init` takes the same two flags. Gate on the exit code or the
   `--format json` document, never on the report's text.
+- **An import statement is not evidence of what a bundle keeps.** The bundler drops every export an entry does not
+  use, so `import { A } from "pkg"` in a dependency says nothing about whether the rest of `pkg` shipped. To find
+  what brought a module in, grep the built `dist/<entry>.js` for a string only that module contains (a route, an
+  error message), then bundle an entry that imports one construct at a time until the string appears.
 
 ## Persisting the build
 

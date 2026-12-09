@@ -78,6 +78,12 @@ const reachesAzure = (entry: string): boolean =>
 /** The three modules that move bytes against a signed url, and only these three. */
 const TRANSPORT_MODULES = ["ActionCache.ts", "Artifact.ts", "BlobStore.githubCache.ts"];
 
+/** The checkout's implementation, every module under `internal/checkout/`. */
+const CHECKOUT_INTERNALS = (readdirSync(resolve(SRC, "internal", "checkout")) as Array<string>)
+	.filter((file) => file.endsWith(".ts"))
+	.map((file) => `internal/checkout/${file}`)
+	.sort();
+
 /** Everything else a consumer can name. */
 const LIGHT_MODULES = [
 	"Action.ts",
@@ -85,6 +91,7 @@ const LIGHT_MODULES = [
 	"ActionInput.ts",
 	"ActionLogger.ts",
 	"ActionManifest.ts",
+	"ActionManifestInput.ts",
 	"ActionOutputs.ts",
 	"ActionState.ts",
 	"BlobEnvelope.ts",
@@ -105,6 +112,7 @@ const LIGHT_MODULES = [
 	"OidcTokenIssuer.ts",
 	"PackageManagerInstaller.ts",
 	"Secret.ts",
+	"TestOidcRunner.ts",
 	"ToolInstaller.ts",
 	"internal/actionsResults.ts",
 	"internal/archiveCommands.ts",
@@ -257,7 +265,13 @@ describe("bundle reachability", () => {
 		// ride into the runtime or any other light module. Control first, so a
 		// blinded walker fails here rather than passing everything below.
 		assert.deepStrictEqual([...reachableBareImports("ActionManifest.ts")].sort(), ["@effected/yaml", "effect"]);
-		for (const entry of LIGHT_MODULES.filter((module) => module !== "ActionManifest.ts")) {
+		// The checkout builds `ActionManifestInput` declarations for `Checkout.inputs()`: the class lives apart from
+		// the reader, so every action that checks out does not bundle the YAML engine.
+		for (const entry of [
+			...LIGHT_MODULES.filter((module) => module !== "ActionManifest.ts"),
+			"Checkout.ts",
+			...CHECKOUT_INTERNALS,
+		]) {
 			assert.isFalse(
 				[...reachableBareImports(entry)].includes("@effected/yaml"),
 				`${entry} reaches @effected/yaml — the manifest confinement has leaked`,
@@ -376,6 +390,42 @@ describe("bundle reachability", () => {
 			reachableBareImports("ActionsIdentityToken.ts").has("@effected/sbom"),
 			"ActionsIdentityToken reaches @effected/sbom: the identity contract is oidc's",
 		);
+	});
+
+	it("the OIDC test double is reached by no other module, and only it reaches @effected/jwt/testing", () => {
+		// The control first: the double itself takes the test issuer.
+		assert.isTrue(
+			reachableBareImports("TestOidcRunner.ts").has("@effected/jwt/testing"),
+			"TestOidcRunner does not reach @effected/jwt/testing — the walker is blind",
+		);
+		const others = [...LIGHT_MODULES, ...TRANSPORT_MODULES, "Checkout.ts", ...CHECKOUT_INTERNALS].filter(
+			(module) => module !== "TestOidcRunner.ts",
+		);
+		for (const entry of others) {
+			assert.isFalse(reachesFile(entry, "TestOidcRunner.ts"), `${entry} reaches the OIDC test double`);
+			assert.isFalse(
+				reachableBareImports(entry).has("@effected/jwt/testing"),
+				`${entry} reaches @effected/jwt/testing — test code would ride into an action's bundle`,
+			);
+		}
+	});
+
+	it("the checkout reaches no @effected/github: it reads the remote with git", () => {
+		// The control first: the token bridge is the module that does take the API client, so a walker that
+		// cannot see a package edge fails here rather than passing the confinement below.
+		assert.isTrue(
+			reachableBareImports("GitHubToken.ts").has("@effected/github"),
+			"GitHubToken does not reach @effected/github — the walker is blind",
+		);
+		assert.isTrue(CHECKOUT_INTERNALS.includes("internal/checkout/source.ts"), "the checkout internals were found");
+		for (const entry of ["Checkout.ts", ...CHECKOUT_INTERNALS]) {
+			assert.isFalse(
+				[...reachableBareImports(entry)].some((name) => name === "@effected/github" || name.startsWith("@octokit/")),
+				`${entry} reaches @effected/github — every checkout would bundle the API client`,
+			);
+		}
+		// Nor does it reach an HTTP client: the checkout's network is git's.
+		assert.isFalse(reachableBareImports("Checkout.ts").has("effect/http"), "Checkout reaches effect/http");
 	});
 
 	it("SigV4 is imported by BlobStore.s3.ts alone, and the BlobStore tag does not reach it", () => {

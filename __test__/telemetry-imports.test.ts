@@ -3,9 +3,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SyntaxKind, computeLineStarts } from "typescript/ast";
 import { assert, describe, it } from "vitest";
+import { sourceFiles } from "../lib/scripts/span-index.js";
 import type { Token } from "./support/tokenize.js";
 import { tokenize } from "./support/tokenize.js";
-import { trackedFiles } from "./support/tracked-files.js";
 
 /**
  * A kit library emits spans and metrics through Effect's own services and never picks where they go. Importing an
@@ -233,9 +233,9 @@ function exporterImportLines(text: string): readonly number[] {
 	return hits;
 }
 
-/** Tracked library source files still on disk. */
+/** Library source files on disk, tracked or untracked and not ignored: the files the span scanner reads. */
 function libraryFiles(): readonly string[] {
-	return trackedFiles(ROOT, [":(glob)packages/*/src/**"]).filter((file) => /\.(?:ts|tsx|mts)$/.test(file));
+	return sourceFiles(ROOT).filter((file) => /\.(?:ts|tsx|mts)$/.test(file));
 }
 
 describe("library source stays out of telemetry wiring", () => {

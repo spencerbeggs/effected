@@ -96,7 +96,7 @@ level from an environment variable for any entry point.
 | :-- | :-- |
 | [cli.md](references/cli.md) | Wiring telemetry into a CLI on `CliRuntime.main`, loading the exporter only when an endpoint is set, counting failed runs by `error.type`, or setting a CLI's trace level from an environment variable |
 | [mcp.md](references/mcp.md) | Wiring telemetry into an MCP server, keeping its own logger beside the OTLP logger, surviving a malformed `OTEL_*` value, or flushing it before `McpGuard` ends the process after a crash |
-| [lsp.md](references/lsp.md) | Wiring telemetry into a Language Server on `@effected/lsp` or any server under `ProcessGuard`, flushing it before the guard ends the process, or reading its trace level from an environment variable |
+| [lsp.md](references/lsp.md) | Wiring telemetry into a Language Server on `@effected/lsp` or any server under `ProcessGuard`, flushing it before the guard ends the process, giving each request or notification a span of its own with `LspTrace`, or reading its trace level from an environment variable |
 | [actions.md](references/actions.md) | Wiring telemetry into a GitHub Action on `Action.run`, or setting an action's trace level |
 | [reading.md](references/reading.md) | Building a dashboard or alert on the kit's spans and metrics, quietening its trace, naming your spans, or testing them |
 
