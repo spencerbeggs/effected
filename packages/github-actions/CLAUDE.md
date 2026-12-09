@@ -46,8 +46,10 @@ what matches what you touch:
   `Checkout.ts` or `internal/checkout/`. Never import `@effected/github` there:
   `__test__/reachability.test.ts` fails.
 - Cache, artifacts, blob store, cache keys, tool and package-manager install
-  (`provisionFile`, `provisionArchive`, `sha256`, the double's seeded
-  `cached` entries) → `okf/interfaces/actions-storage.md` — Load when:
+  (`provisionFile`, `provisionArchive`, `sha256`, the doubles' seeded
+  `cached` entries, the `.effected-integrity.json` record a hit is checked
+  against, `verified`, `integrityUnverifiable`) →
+  `okf/interfaces/actions-storage.md` — Load when:
   touching `ActionCache`, `Artifact`, `BlobStore*`, `CacheKey`,
   `ToolInstaller` or `PackageManagerInstaller`.
 - Check surfaces (`CheckState`, `ManagedDocument`, `GitHubMarkdown`,

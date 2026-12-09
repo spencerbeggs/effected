@@ -14,7 +14,7 @@ Load [services and layers](../../effect/references/services-layers.md) before yo
 | `DryRun.guard` | `import { DryRun } from "@effected/github-actions"` | running a mutation for real, or logging and returning a fallback in a rehearsal |
 | `DetachedProcess.reap` | `import { DetachedProcess } from "@effected/github-actions"` | signalling a child process by a pid read back out of `GITHUB_STATE` |
 | `ChildEnv.prependPath` | `import { ChildEnv } from "@effected/github-actions"` | safely extending a spawned child's `PATH` across platforms |
-| `ChildEnv.withhold` + `ChildEnv.actionPrivate` | same, with `ActionEnvironment`'s `all` as the base | running a command that must not inherit the action's inputs, state or runner tokens |
+| `ChildEnv.withhold` + `ChildEnv.actionPrivate` | same, with `ActionEnvironment`'s `all` as the base | running a command that must not inherit the action's inputs, state or runner tokens; its `prependPath` option prepends to that child's `PATH` in the same call |
 | `BlobEnvelope` | `import { BlobEnvelope } from "@effected/github-actions"` | framing bytes with caller-owned metadata before they reach a cache or blob store — full treatment in [action caches and artifacts](cache-and-artifacts.md)' `references/blob-stores.md` |
 
 ## Standards

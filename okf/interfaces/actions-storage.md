@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-09T22:00:01Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 4853c8633bd32dce
+    body: 71cc262b4ad75bb5
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -294,7 +294,8 @@ names, answering a union discriminated on `source`
 answer carrying an `addPath`-able `binDir`. Shims for the npm-registry
 managers are written into the **staged** entry, never as a post-swap
 mutation, naming their target through `cachePath`; bun's own directory is
-its `binDir`, and the bun path deliberately does not route through
+its `binDir`, cached whole with `cacheDir` from the zip's `bun-<target>/`
+directory, and the bun path deliberately does not route through
 `provisionFile` because integrity verification and zip extraction sit
 between its download and chmod. The installer decides how to provision by
 **artifact layout**, never by major. pnpm 12's
@@ -324,12 +325,14 @@ with own-property semantics. The supplied map fails closed at every step:
 - No entry for the host's package is `integrityMissing`, `subject` naming
   the package. A lockfile records every platform, so a gap means the map is
   inconsistent.
-- An entry with no usable SRI is `integrityMismatch`, `subject` naming the
-  package.
+- An entry with no usable SRI is `integrityUnverifiable`, `subject` naming
+  the package.
 - A tarball hashing to anything else is `integrityMismatch`, `subject`
   naming the tarball url.
 
-Pins with no native overlay ignore the option.
+Each carries `artifact: "native"`. Without the map, a packument that cannot
+be read or lists no usable SRI is `integrityUnverifiable` too. Pins with no
+native overlay ignore the option.
 
 The manager's own artifact takes its expected integrity from the pin's
 `+<integrity>` tail or from the `integrity` option, an
@@ -338,11 +341,64 @@ registry SRI with `CorepackIntegrityHash.fromSri`). The option counts
 exactly as a pin integrity does: it verifies the same artifact (the
 registry tarball for npm, pnpm and yarn 1.x, `yarn.js` for yarn 2+, the
 platform zip for bun), silences the unverified-download warning, satisfies
-`requireIntegrity`, and lets a tool-cache hit answer without re-verifying.
-When both are present and differ, the install fails with
-`integrityMismatch` before any cache lookup or download — `expected` is the
-option, `subject` names the pin's value, and neither is chosen silently. It
-governs the wrapper only; the native binary is `nativeIntegrity`'s.
+`requireIntegrity`, and makes a tool-cache hit match it against the entry's
+record. A malformed option is `integrityUnverifiable`. When both are
+present and differ, the install fails with `integrityMismatch` before any
+cache lookup or download — `expected` is the option, `subject` names the
+pin's value, and neither is chosen silently. It governs the wrapper only;
+the native binary is `nativeIntegrity`'s, or the registry's.
+
+`integrityMismatch` means only that a supplied digest disagreed: a measured
+mismatch carrying `expected` and `actual`, or a pin and option that differ,
+carrying `expected` alone. A digest the install needed but could not check
+— a malformed option, an entry or packument with no usable SRI, an
+unreadable packument, a download that cannot be hashed — is
+`integrityUnverifiable`. All three integrity reasons (`integrityMismatch`,
+`integrityUnverifiable`, `integrityMissing`) carry an optional `artifact`,
+`"package"` for the manager's own artifact or `"native"` for pnpm's native
+binary.
+
+What a tool-cache install checked is recorded in the entry:
+`.effected-integrity.json` at its root, beside `.bin`, holding
+`{ "package"?, "native"? }` in `<algo>.<hex>` form. `package` is written
+only when the manager's own artifact was hashed against a pin or option
+integrity; `native` on every pnpm install, since the native binary is
+always checked. Nothing to record writes no file. Whatever the artifact
+shipped at that path is removed first, so a tarball cannot vouch for
+itself, and the record is written into the staged tree, landing in the same
+stage-and-rename as the entry. It is a record, not a re-hash: anything that
+can write the tool cache can forge it. When the call carries an integrity
+(pin tail or option), a hit is answered only if the record's `package`
+equals it; with `nativeIntegrity`, the record's `native` must also equal
+the host entry's strongest SRI, and a map with no usable entry for the host
+fails the hit as it fails an install (`integrityMissing`,
+`integrityUnverifiable`). Any other entry, one with no record included, is
+not a hit: it is reinstalled over, logged at info. A call with no integrity
+answers a hit without any hash.
+
+Both result variants carry `verified: boolean`. It is `true` only on a
+tool-cache answer whose caller supplied a package integrity that was
+checked for this answer — a fresh download hashed against it, or a hit
+whose record matched. pnpm's native binary never moves it (the registry's
+record is not the caller's, and `nativeIntegrity` alone leaves it
+`false`), and an ambient answer is always `false`.
+
+The layer reads its host lazily: `RUNNER_OS`, `RUNNER_ARCH` and musl
+detection (`process.report.getReport()`) are read on the first `install`,
+once per layer, never when the layer is built. The ambient
+`npm --version` probe runs under
+`ChildEnv.withhold(env, ChildEnv.actionAndStepPrivate)`, so it sees no
+inputs, state, runtime tokens or runner command files.
+
+`PackageManagerInstaller.makeTest(overrides?, options?)` and `layerTest`
+take `{ cached?, runnerOs?, arch?, root? }`; a `cached` entry is
+`{ name, version, files?, verified?: { package?, native? } }`, its
+`verified` standing for the integrity record. Seeded entries run the live
+hit check (record, bun binary, manifest and bins, placeholder) at the
+locations `ToolInstaller.makeTest`'s model gives: a hit answers a
+`CachedPackageManager`, and anything the live layer would reinstall goes to
+the `install` override, dying with its name when there is none. The double
+writes no shims; without `cached` it answers from the overrides alone.
 
 Shims follow their target, not their manager: a `.js`/`.mjs`/`.cjs` target
 runs under `node`, anything else is exec'd directly. For pnpm 12 that
@@ -351,9 +407,11 @@ makes `bins.pnpm` the native executable and `pn`/`pnpx`/`pnx` its
 written by a kit at or below 0.13.1, or by a foreign writer that ran no
 lifecycle scripts — is not trusted: it is reinstalled over through the
 same remove-then-rename swap, because a stale `exec node` shim beside it
-would otherwise survive. The error union is unchanged at seven reasons;
-`unsupportedPlatform` now also names a host pnpm publishes no `@pnpm/exe.*`
-build for. A pnpm artifact whose manifest declares no `@pnpm/exe.*`
+would otherwise survive. The error union has eight reasons
+(`downloadFailed`, `extractFailed`, `integrityMismatch`,
+`integrityUnverifiable`, `integrityMissing`, `unsupportedPlatform`,
+`layoutUnexpected`, `cacheFailed`); `unsupportedPlatform` also names a host
+pnpm publishes no `@pnpm/exe.*` build for. A pnpm artifact whose manifest declares no `@pnpm/exe.*`
 optional dependency is refused as `layoutUnexpected`; it is never shimmed as a
 Node entry point. Corepack's `bin/pnpm.mjs` route is deliberately not used: it
 downloads the binary on first invocation, mutating the cached entry after

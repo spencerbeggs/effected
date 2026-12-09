@@ -149,11 +149,33 @@ runner's Node with a pinned one, so a stale ambient npm never shadows it.
 (`<algo>.<hex>`, the same brand as the pin's), for a caller whose digest
 comes from a lockfile or the registry's `dist.integrity` and whose pin is
 bare. The option counts exactly as a pin integrity: it satisfies
-`requireIntegrity`, silences the unverified-download warning, and a
-tool-cache hit is answered without re-verifying. If the pin carries one too
-and the two differ, the install fails `integrityMismatch` before any cache
-lookup or download — neither side is picked silently. Convert an SRI string
-with `CorepackIntegrityHash.fromSri`.
+`requireIntegrity` and silences the unverified-download warning. If the pin
+carries one too and the two differ, the install fails `integrityMismatch`
+(`expected` only, no `actual`) before any cache lookup or download — neither
+side is picked silently. An option that is not a corepack hash fails
+`integrityUnverifiable`. Convert an SRI string with
+`CorepackIntegrityHash.fromSri`.
+
+**A cache hit is checked against the integrity, not re-hashed.** An install
+that verifies a digest writes `.effected-integrity.json` into the staged
+entry, so it lands with the entry in one swap; an artifact's own file at that
+path is removed first. A later call carrying an integrity (or, for pnpm,
+`nativeIntegrity`) is answered from the cache only when that record holds the
+same digest; otherwise the entry is reinstalled over through the same
+stage-and-swap. A call carrying none is answered from any entry with a valid
+layout. Report `CachedPackageManager.verified`, never your own echo of the
+pin: it is `true` only when the integrity the caller supplied was checked for
+this answer, `false` with no integrity, and always `false` on the ambient
+answer, whose npm is never hashed. pnpm's native binary checked against the
+registry alone does not make it `true`.
+
+**Match an integrity failure on `reason`, then `artifact`.**
+`integrityMismatch` is a digest that disagreed, `integrityUnverifiable` is one
+that could not be settled or computed (a malformed option, a packument or
+`nativeIntegrity` entry with no usable SRI), and `integrityMissing` is one that
+was required and absent. `artifact` says which: `"package"` for the manager's
+own artifact, `"native"` for pnpm's native binary. Do not infer it by comparing
+`expected` with the pin.
 
 pnpm provisioning supports pnpm 12 only: the real `pnpm` ships as a second artifact — the host's
 `@pnpm/exe.<target>` native-binary package — which the installer overlays
@@ -165,13 +187,29 @@ the lockfile the authority instead**: a map from bare package name
 tarball-only mirror works. A map with no entry for the host's package fails
 `integrityMissing` with `subject` naming that package — a lockfile records
 every platform, so a gap means the map is wrong, never "skip the check".
-An entry with no usable SRI, or a tarball that hashes to anything else,
-fails `integrityMismatch`. Pins with no native overlay (npm, bun) ignore the option. A pnpm
+An entry with no usable SRI fails `integrityUnverifiable`, and a tarball
+that hashes to anything else fails `integrityMismatch`, both with
+`artifact: "native"`. A cache hit is matched against the map too, and the
+map's own failures fail a hit as they fail an install. Pins with no native overlay (npm, bun) ignore the option. A pnpm
 artifact whose wrapper declares no `@pnpm/exe.*` optional dependency fails
 `layoutUnexpected`. The wrapper tarball itself is
 verified against the pin's `integrity` or the `integrity` option, never
 against `nativeIntegrity`; convert a lockfile SRI with
 `CorepackIntegrityHash.fromSri`.
+
+The layer reads `RUNNER_OS`, `RUNNER_ARCH` and the host libc on the first
+`install`, never when it is built, so a program that composes it and installs
+nothing reads none of them. The ambient `npm --version` probe runs with
+`ChildEnv.actionAndStepPrivate` withheld.
+
+**Test a cache hit with the double's cache model, not a seeded real tool
+cache.** `PackageManagerInstaller.layerTest(overrides, { cached: [{ name,
+version, files, verified? }] })` answers a hit through the live layer's own
+checks over the seeded `files` (path to contents: the manifest, its bins,
+pnpm's placeholder, bun's binary) and the `verified` record. An entry the live
+layer would reinstall over, or no entry, takes the `install` override, and
+dies naming it when there is none. A layout the live layer refuses fails
+typed. `runnerOs`, `arch` and `root` set the double's host and cache path.
 
 `install`'s `pin` argument is `@effected/npm`'s package-manager-pin type —
 a plain `Schema.Class`, not a service, so it costs nothing in `R`. The

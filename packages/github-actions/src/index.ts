@@ -205,6 +205,8 @@ export {
 	PackageManagerInstaller,
 	PackageManagerInstallerError,
 	type PackageManagerInstallerShape,
+	type PackageManagerInstallerTestEntry,
+	type PackageManagerInstallerTestOptions,
 } from "./PackageManagerInstaller.js";
 export { Secret } from "./Secret.js";
 export {

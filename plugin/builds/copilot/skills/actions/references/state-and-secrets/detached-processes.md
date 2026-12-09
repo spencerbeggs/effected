@@ -169,9 +169,17 @@ const command = ChildProcess.make("npm", ["test"], child);
   an addition replaces every spelling of its name and is written under
   the spelling the environment already holds, so the child never gets two
   case-colliding keys; elsewhere names match exactly.
-- To prepend to the child's `PATH` as well, pass the prepend as `set`:
-  `ChildEnv.withhold(base, { ...ChildEnv.actionPrivate, platform, set: ChildEnv.prependPath(dirs, { base, platform }).env })`.
-  `Secret.forChildEnv(...)`'s answer slots into `set` the same way.
+- To prepend to the child's `PATH` as well, pass the directories as
+  `prependPath`:
+  `ChildEnv.withhold(base, { ...ChildEnv.actionPrivate, platform, prependPath: dirs })`.
+  It is applied last, by `ChildEnv.prependPath`'s rules, to the `PATH` the
+  child would otherwise receive: a `PATH` in `set` is the value prepended
+  to, and an absent one (none in the base, withheld, or removed by `set`)
+  gives the directories alone. `Secret.forChildEnv(...)`'s answer slots
+  into `set`.
+- **Never pass `ChildEnv.prependPath(...).env` to `withhold` as the base.**
+  It is the `PATH` entry alone, so the child receives an environment of
+  one variable.
 - `ChildEnv.runnerFiles` names the runner's per-step command files
   (`GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_STATE`,
   `GITHUB_STEP_SUMMARY`, `GITHUB_ARTIFACTS`, `GITHUB_ARTIFACTS_LIST`). It

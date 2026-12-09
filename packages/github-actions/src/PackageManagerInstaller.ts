@@ -3,6 +3,7 @@ import { CorepackIntegrityHash, DEFAULT_REGISTRY, PackageManagerPin, PackageMana
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
+import { ChildEnv } from "./ChildEnv.js";
 import { digestFileHex } from "./internal/digest.js";
 import { typeAt } from "./internal/fsProbe.js";
 import { PNPM_EXE_PREFIX, detectMusl, isNodeScript, pnpmExeTarget, strongestSri } from "./internal/pnpmExe.js";
@@ -37,6 +38,30 @@ const decodePackument = Schema.decodeUnknownEffect(
 );
 
 /**
+ * The file in a cached entry that records what its install verified. A dot
+ * name at the entry's root, beside the shim directory: no registry package or
+ * bun zip ships one, and every install this module performs removes whatever
+ * the artifact put at this path before it writes its own (or none), so the
+ * file in an entry this installer wrote only ever says what this installer
+ * checked.
+ */
+const INTEGRITY_RECORD = ".effected-integrity.json";
+
+/**
+ * The integrity record's contents: each digest an install verified, in
+ * corepack `<algo>.<hex>` form. `package` is the manager's own artifact,
+ * present only when the install was given an integrity for it; `native` is
+ * pnpm's native binary, present on every pnpm install (it is always checked).
+ */
+const IntegrityRecord = Schema.Struct({
+	package: Schema.optionalKey(Schema.String),
+	native: Schema.optionalKey(Schema.String),
+});
+type IntegrityRecord = typeof IntegrityRecord.Type;
+const decodeIntegrityRecord = Schema.decodeUnknownEffect(Schema.fromJsonString(IntegrityRecord));
+const encodeIntegrityRecord = Schema.encodeEffect(Schema.fromJsonString(IntegrityRecord));
+
+/**
  * Raised when a package manager cannot be provisioned on the runner.
  *
  * @public
@@ -47,20 +72,26 @@ export class PackageManagerInstallerError extends Schema.TaggedError<PackageMana
 		/**
 		 * `downloadFailed`, `extractFailed` and `cacheFailed` mirror the
 		 * {@link ToolInstallerError} that caused them, preserved on `cause`
-		 * (`cacheFailed` also covers a shim that could not be written into the
-		 * entry). `integrityMismatch` — the downloaded artifact does not hash to
-		 * what the pin or the `integrity` option (or, for pnpm 12's native
-		 * binary, the registry or the caller's `nativeIntegrity`) declares;
-		 * nothing was cached. Also raised before anything runs when the
-		 * `integrity` option is malformed or disagrees with the pin (see
-		 * {@link PackageManagerInstallOptions.integrity}).
+		 * (`cacheFailed` also covers a shim or the integrity record that could
+		 * not be written into the entry). `integrityMismatch` — a digest was
+		 * computed and differs from what the pin or the `integrity` option (or,
+		 * for pnpm's native binary, the registry or the caller's
+		 * `nativeIntegrity`) declares, carrying both in `expected` and `actual`;
+		 * nothing was cached. Also raised before anything runs, with `expected`
+		 * and no `actual`, when the `integrity` option disagrees with the pin's.
+		 * `integrityUnverifiable` — a digest the install needed could not be
+		 * settled or computed: the `integrity` option is not a corepack
+		 * `<algo>.<hex>` hash, a `nativeIntegrity` entry or the registry's
+		 * packument lists no usable SRI, the packument could not be read, or the
+		 * downloaded file could not be read back to hash it. It carries no
+		 * `expected` or `actual`.
 		 * `integrityMissing` — neither the pin nor the `integrity` option
 		 * carries integrity and the caller asked for `requireIntegrity`, or —
 		 * with `subject` naming the package — the
 		 * caller supplied `nativeIntegrity` without an entry for the host's
 		 * `@pnpm/exe.*` package.
 		 * `unsupportedPlatform` — no build exists for this runner's
-		 * OS/architecture pair: bun publishes none, or pnpm 12 ships no
+		 * OS/architecture pair: bun publishes none, or pnpm ships no
 		 * `@pnpm/exe.*` native binary for it. `layoutUnexpected` — the artifact
 		 * extracted, but its contents are not shaped like the package manager it
 		 * claims to be.
@@ -69,6 +100,7 @@ export class PackageManagerInstallerError extends Schema.TaggedError<PackageMana
 			"downloadFailed",
 			"extractFailed",
 			"integrityMismatch",
+			"integrityUnverifiable",
 			"integrityMissing",
 			"unsupportedPlatform",
 			"layoutUnexpected",
@@ -80,9 +112,18 @@ export class PackageManagerInstallerError extends Schema.TaggedError<PackageMana
 		version: Schema.String,
 		/** What was being worked on — a url, a path, or an OS/arch pair. */
 		subject: Schema.optionalKey(Schema.String),
-		/** The integrity the pin declares (`<algo>.<hex>`), on a mismatch. */
+		/**
+		 * Which artifact an integrity failure is about, on `integrityMismatch`,
+		 * `integrityUnverifiable` and `integrityMissing`: `package` is the
+		 * manager's own artifact (the registry tarball, or bun's zip), the one a
+		 * pin's integrity or the `integrity` option names; `native` is pnpm's
+		 * `@pnpm/exe.*` native binary, checked against `nativeIntegrity` or the
+		 * registry's own record.
+		 */
+		artifact: Schema.optionalKey(Schema.Literals(["package", "native"])),
+		/** The integrity expected (`<algo>.<hex>`), on a mismatch. */
 		expected: Schema.optionalKey(Schema.String),
-		/** The integrity the artifact actually hashed to, on a mismatch. */
+		/** The integrity the artifact actually hashed to, on a measured mismatch. */
 		actual: Schema.optionalKey(Schema.String),
 		/** The underlying failure, preserved structurally. */
 		cause: Schema.optionalKey(Schema.Defect()),
@@ -90,19 +131,18 @@ export class PackageManagerInstallerError extends Schema.TaggedError<PackageMana
 ) {
 	override get message(): string {
 		const pin = `${this.name}@${this.version}`;
+		const what = this.artifact === "native" ? `the native binary of ${pin}` : pin;
 		switch (this.reason) {
 			case "downloadFailed":
 				return `Could not download ${pin}${this.subject === undefined ? "" : ` from ${this.subject}`}`;
 			case "extractFailed":
 				return `Could not extract ${pin}${this.subject === undefined ? "" : ` (${this.subject})`}`;
 			case "integrityMismatch":
-				// Both hashes are absent on the path where the digest itself could
-				// not be computed, which is a failure to VERIFY rather than a
-				// verified mismatch. Saying so beats "expected undefined, got
-				// undefined", which reads as a mismatch that was actually measured.
-				return this.expected === undefined || this.actual === undefined
-					? `Could not verify the integrity of ${pin}${this.subject === undefined ? "" : ` (${this.subject})`}`
-					: `Integrity mismatch for ${pin}: expected ${this.expected}, got ${this.actual}`;
+				return this.actual === undefined
+					? `Integrity mismatch for ${what}${this.subject === undefined ? "" : `: ${this.subject}`}`
+					: `Integrity mismatch for ${what}: expected ${this.expected}, got ${this.actual}`;
+			case "integrityUnverifiable":
+				return `Could not verify the integrity of ${what}${this.subject === undefined ? "" : ` (${this.subject})`}`;
 			case "integrityMissing":
 				return this.subject === undefined
 					? `Neither the pin for ${pin} nor the integrity option carries an integrity hash, and requireIntegrity is set`
@@ -142,19 +182,19 @@ export interface PackageManagerInstallOptions {
 	 * `integrity` carries; convert a registry or lockfile SRI string with
 	 * `CorepackIntegrityHash.fromSri` from `@effected/npm`. It verifies
 	 * exactly what a pin integrity verifies — the registry tarball for npm
-	 * and pnpm, the platform zip for bun — and stands in for the pin's in every rule: it silences the
-	 * "carries no integrity hash" warning, satisfies `requireIntegrity`, and a
-	 * tool-cache hit is answered without re-verifying, exactly as it is for an
-	 * integrity-carrying pin.
+	 * and pnpm, the platform zip for bun — and stands in for the pin's in
+	 * every rule: it silences the "carries no integrity hash" warning,
+	 * satisfies `requireIntegrity`, and a tool-cache hit is matched against the
+	 * entry's integrity record exactly as it is for an integrity-carrying pin.
 	 *
 	 * Fail-closed, before any cache lookup or download: a value not in corepack
-	 * form (an SRI hash) fails with `integrityMismatch` on its
-	 * could-not-verify arm (no `expected`, no `actual`, `subject` naming the
-	 * option); and when the pin also carries an integrity and the two differ,
-	 * the install fails with `integrityMismatch` (`expected` is this option,
-	 * `subject` names the pin's value) — neither is chosen silently. Equal
-	 * values verify once. It governs the wrapper only; pnpm 12's native
-	 * binary is `nativeIntegrity`'s business.
+	 * form (an SRI hash) fails with `integrityUnverifiable`
+	 * (`artifact: "package"`, `subject` naming the option); and when the pin also carries
+	 * an integrity and the two differ, the install fails with
+	 * `integrityMismatch` (`expected` is this option, no `actual`, `subject`
+	 * names the pin's value) — neither is chosen silently. Equal values verify
+	 * once. It governs the wrapper only; pnpm's native binary is
+	 * `nativeIntegrity`'s business.
 	 */
 	readonly integrity?: IntegrityHashBrand | undefined;
 	/**
@@ -164,7 +204,7 @@ export interface PackageManagerInstallOptions {
 	 * route and — for pnpm, whose native binary is a second
 	 * artifact verified against the registry's own integrity — the
 	 * `/<name>/<version>` packument route as JSON carrying `dist.integrity`.
-	 * A tarball-only proxy fails a pnpm 12 pin with `downloadFailed` naming
+	 * A tarball-only proxy fails a pnpm pin with `downloadFailed` naming
 	 * that packument url — unless `nativeIntegrity` vouches for the host's
 	 * native package, which skips the packument. bun does not ship through a
 	 * registry — its per-platform zip always comes from GitHub releases.
@@ -177,17 +217,23 @@ export interface PackageManagerInstallOptions {
 	 * entry.
 	 *
 	 * @remarks
-	 * Consulted only for a pin whose wrapper overlays a native binary (pnpm); every other pin ignores it. When supplied, the installer
-	 * verifies the host's `@pnpm/exe.<target>` tarball against this map's entry
-	 * (its strongest listed algorithm) INSTEAD of the registry's packument, so
-	 * the packument route is never requested and a tarball-only mirror
-	 * suffices. Fail-closed throughout: a map with no entry for the host's
-	 * package fails with `integrityMissing` naming that package, an entry
-	 * carrying no parseable SRI fails with `integrityMismatch` (the
-	 * could-not-verify arm), and a tarball that hashes to anything else fails
-	 * with `integrityMismatch` naming the tarball url. Absent, the registry's
-	 * own `dist.integrity` is the authority. A tool-cache hit is
-	 * answered without re-verifying, exactly as the pin's own integrity is.
+	 * Consulted only for a pin whose wrapper overlays a native binary (pnpm);
+	 * every other pin ignores it. When supplied, the installer verifies the
+	 * host's `@pnpm/exe.<target>` tarball against this map's entry (its
+	 * strongest listed algorithm) INSTEAD of the registry's packument, so the
+	 * packument route is never requested and a tarball-only mirror suffices.
+	 * Fail-closed throughout: a map with no entry for the host's package fails
+	 * with `integrityMissing` naming that package, an entry carrying no
+	 * parseable SRI fails with `integrityUnverifiable`, and a tarball that
+	 * hashes to anything else fails with `integrityMismatch` naming the
+	 * tarball url, each with `artifact: "native"`. Absent, the registry's own
+	 * `dist.integrity` is the authority.
+	 *
+	 * A tool-cache hit is checked against it too: the host's entry must equal
+	 * the native digest the entry's integrity record holds, in the same
+	 * algorithm, or the hit is reinstalled over. The map's own failures
+	 * (`integrityMissing`, `integrityUnverifiable`) fail a hit as they fail an
+	 * install.
 	 */
 	readonly nativeIntegrity?: Readonly<Record<string, string>> | undefined;
 	/**
@@ -204,6 +250,13 @@ export interface PackageManagerInstallOptions {
 	 * skips it entirely — no `npm --version` is ever spawned — and the install
 	 * goes straight to the tool-cache/dist path, answering
 	 * `source: "tool-cache"` with its own `binDir` as usual.
+	 *
+	 * The probe's child gets the action's environment without the action's
+	 * and the step's private variables (`ChildEnv.actionAndStepPrivate`: the
+	 * inputs, the saved state, the runtime tokens and the runner's command
+	 * files). An ambient answer is never verified, even for a pin that carries
+	 * an integrity: the runner's own npm is not an artifact this installer
+	 * hashed.
 	 */
 	readonly allowAmbient?: boolean | undefined;
 }
@@ -227,6 +280,12 @@ export class AmbientPackageManager extends Schema.Class<AmbientPackageManager>("
 	version: Schema.String,
 	/** Bin name → the ambient command name that invokes it. */
 	bins: Schema.Record(Schema.String, Schema.String),
+	/**
+	 * Always `false`: the runner's own npm is not an artifact the installer
+	 * hashed, whatever integrity the pin carries. Filled by `make`, and a
+	 * record without it decodes to `false`.
+	 */
+	verified: Schema.tag(false).pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 }) {}
 
 /**
@@ -267,6 +326,28 @@ export class CachedPackageManager extends Schema.Class<CachedPackageManager>("Ca
 	binDir: Schema.String,
 	/** Bin name → the absolute path of the underlying entry point. */
 	bins: Schema.Record(Schema.String, Schema.String),
+	/**
+	 * Whether this answer's artifact was checked against the integrity the
+	 * caller supplied — the pin's `+<integrity>` tail or the `integrity`
+	 * option.
+	 *
+	 * @remarks
+	 * `true` when that integrity was given and matched: the downloaded
+	 * artifact hashed to it, or, on a cache hit, the entry's integrity record
+	 * holds it (a hit whose record does not is reinstalled over, so a `true`
+	 * hit is one this installer verified when it wrote the entry). `false`
+	 * when no integrity was supplied, whatever else was checked. pnpm's
+	 * native binary does not move it: the binary is always checked on
+	 * install, against `nativeIntegrity` when given and otherwise against the
+	 * registry's own record, which is not a digest the caller supplied. The
+	 * record is what this installer wrote, not a re-hash: anything that can
+	 * write the tool cache can rewrite it. Defaults to `false` in `make`, and
+	 * a record without it decodes to `false`.
+	 */
+	verified: Schema.Boolean.pipe(
+		Schema.withConstructorDefault(Effect.succeed(false)),
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 }) {}
 
 /**
@@ -307,11 +388,86 @@ export interface PackageManagerInstallerShape {
 	/**
 	 * Provision the exact package-manager version a pin names, answering with
 	 * where it landed and how to invoke it.
+	 *
+	 * @remarks
+	 * **What an integrity covers.** The pin's integrity (or the `integrity`
+	 * option) covers the manager's own artifact: the registry tarball for npm
+	 * and pnpm, the platform zip for bun. For pnpm that tarball is only the
+	 * wrapper; its `pnpm` bin is a placeholder for a native binary shipped as a
+	 * separate `@pnpm/exe.<os>-<arch>` package, which is checked against
+	 * `nativeIntegrity` when given and otherwise against the registry's own
+	 * `dist.integrity` for that package — fail-closed either way, but not
+	 * against a digest the pin names.
+	 *
+	 * **A cache hit and the integrity.** An install that verified a digest
+	 * records it in the entry, and a hit for a call that supplies an integrity
+	 * (or, for pnpm, `nativeIntegrity`) is answered only when that record holds
+	 * the same digest; otherwise the entry is reinstalled over through the
+	 * same stage-and-swap as a fresh install. A call that supplies none is
+	 * answered from any entry with a valid layout, as before.
+	 * `CachedPackageManager.verified` says which of the two an answer is.
 	 */
 	readonly install: (
 		pin: PackageManagerPin,
 		options?: PackageManagerInstallOptions,
 	) => Effect.Effect<InstalledPackageManager, PackageManagerInstallerError>;
+}
+
+/**
+ * One tool-cache entry seeded into a {@link PackageManagerInstaller.makeTest}
+ * double.
+ *
+ * @public
+ */
+export interface PackageManagerInstallerTestEntry {
+	/** The package-manager name, as the pin names it. */
+	readonly name: typeof PackageManagerPinName.Type;
+	/** The exact version, as the pin names it. */
+	readonly version: string;
+	/**
+	 * The files the entry holds: `/`-separated paths relative to it, each
+	 * mapped to its contents (`"package.json"` to the manifest's JSON text).
+	 * The installer's layout check reads them exactly as it reads a real entry,
+	 * so an entry whose manifest names a bin it does not hold, or whose pnpm
+	 * bin is still the placeholder, is not answered. Absent or empty is an
+	 * entry that holds nothing.
+	 */
+	readonly files?: Readonly<Record<string, string>> | undefined;
+	/**
+	 * The digests the entry records as verified by the install that wrote
+	 * it, in corepack `<algo>.<hex>` form: `package` for the manager's own
+	 * artifact, `native` for pnpm's native binary. Absent is an entry with no
+	 * record, which a call carrying an integrity reinstalls over.
+	 */
+	readonly verified?: { readonly package?: string | undefined; readonly native?: string | undefined } | undefined;
+}
+
+/**
+ * The seeded tool cache of a {@link PackageManagerInstaller.makeTest} double.
+ *
+ * @public
+ */
+export interface PackageManagerInstallerTestOptions {
+	/**
+	 * The entries the double's tool cache holds. Giving this, even empty,
+	 * turns on the double's cache model; see
+	 * {@link PackageManagerInstaller.makeTest}.
+	 */
+	readonly cached?: ReadonlyArray<PackageManagerInstallerTestEntry> | undefined;
+	/**
+	 * The runner's OS as `RUNNER_OS` spells it (`Linux`, `macOS`, `Windows`).
+	 * Defaults to `Linux`. It decides the Windows layout (`bun.exe`, pnpm's
+	 * `.exe` bins) and, with `arch`, the host's pnpm native package.
+	 */
+	readonly runnerOs?: string | undefined;
+	/**
+	 * The architecture in Node's spelling (`x64`, `arm64`), for the cache path
+	 * and the host's pnpm native package. Defaults to the host's
+	 * `process.arch`, as {@link ToolInstallerTestOptions.arch} does.
+	 */
+	readonly arch?: string | undefined;
+	/** The tool-cache root; see {@link ToolInstallerTestOptions.root}. */
+	readonly root?: string | undefined;
 }
 
 /** Where the npm-registry managers' artifacts come from, resolved once by `install`. */
@@ -333,6 +489,34 @@ interface ExpectedDigest {
 	readonly algorithm: string;
 	readonly hex: string;
 }
+
+/** The runner facts the installer decides by, resolved on first `install`. */
+interface RunnerHost {
+	/** `RUNNER_OS` as the runner spells it, or empty off a runner. */
+	readonly runnerOs: string;
+	/** The architecture in Node's spelling. */
+	readonly arch: string;
+	readonly windows: boolean;
+	/** Whether the host libc is musl; only meaningful on linux. */
+	readonly musl: boolean;
+}
+
+/**
+ * The reads the cache-hit check makes of an entry. The live layer reads the
+ * filesystem; the test double reads its seeded files. Both run the same
+ * check over them.
+ */
+interface EntryView {
+	readonly readText: (file: string) => Effect.Effect<string, unknown>;
+	readonly typeAt: (file: string) => Effect.Effect<FileSystem.File.Type | undefined>;
+	/** The first two bytes of a file, or `None` when it cannot be read. */
+	readonly head: (file: string) => Effect.Effect<Option.Option<Uint8Array>>;
+}
+
+/** What the cache-hit check concluded about an entry it will answer. */
+type JudgedEntry =
+	| { readonly kind: "bun"; readonly binary: string }
+	| { readonly kind: "registry"; readonly bins: Record<string, string> };
 
 /** The shim directory name inside a cached npm-registry-manager entry. */
 const SHIM_DIR = ".bin";
@@ -357,6 +541,8 @@ const bunTarget = (runnerOs: string, arch: string): Option.Option<string> => {
 	return os === undefined || cpu === undefined ? Option.none() : Option.some(`bun-${os}-${cpu}`);
 };
 
+const bunBinaryName = (host: RunnerHost): string => (host.windows ? "bun.exe" : "bun");
+
 /** The registry tarball url for an npm-registry-distributed manager. */
 const registryTarballUrl = (name: string, version: string, registry: string): string =>
 	`${registry}/${name}/-/${name}-${version}.tgz`;
@@ -379,6 +565,359 @@ const normalizeBins = (bin: unknown, fallbackName: string): Option.Option<Record
 	return Object.keys(entries).length === 0 ? Option.none() : Option.some(entries);
 };
 
+/**
+ * The `@pnpm/exe.<target>` → version entries of an `optionalDependencies`
+ * value, and nothing else: only well-formed string pairs under that prefix
+ * survive, so a hostile or malformed map cannot smuggle a package name
+ * into a registry url.
+ */
+const nativePackagesOf = (optionalDependencies: unknown): Record<string, string> => {
+	if (typeof optionalDependencies !== "object" || optionalDependencies === null) {
+		return {};
+	}
+	const entries: Record<string, string> = {};
+	for (const [name, version] of Object.entries(optionalDependencies)) {
+		if (name.startsWith(PNPM_EXE_PREFIX) && typeof version === "string") {
+			entries[name] = version;
+		}
+	}
+	return entries;
+};
+
+/**
+ * pnpm's Windows overlay places the native binary as `<name>.exe` for every
+ * wrapper bin and repoints `bin` at those; this is that repoint, applied to
+ * the in-memory map (the shims and the record) rather than the manifest.
+ */
+const nativeWindowsBins = (bins: Record<string, string>): Record<string, string> =>
+	Object.fromEntries(
+		Object.entries(bins).map(([name, relative]) =>
+			PNPM_NATIVE_BIN_NAMES.includes(name) ? [name, `${relative}.exe`] : [name, relative],
+		),
+	);
+
+const errorFor =
+	(pin: PackageManagerPin) =>
+	(fields: {
+		readonly reason: PackageManagerInstallerError["reason"];
+		readonly subject?: string;
+		readonly artifact?: "package" | "native";
+		readonly expected?: string;
+		readonly actual?: string;
+		readonly cause?: unknown;
+	}): PackageManagerInstallerError =>
+		new PackageManagerInstallerError({ name: pin.name, version: pin.version.toString(), ...fields });
+
+const assertFile = (
+	view: EntryView,
+	pin: PackageManagerPin,
+	file: string,
+	subject: string,
+): Effect.Effect<void, PackageManagerInstallerError> =>
+	Effect.gen(function* () {
+		if ((yield* view.typeAt(file)) !== "File") {
+			return yield* Effect.fail(errorFor(pin)({ reason: "layoutUnexpected", subject }));
+		}
+	});
+
+/**
+ * What a package directory's own manifest says about its entry points: the
+ * `bin` map, plus the `@pnpm/exe.*` optional dependencies that mark the
+ * pnpm native-binary layout (empty for every other manager). A pnpm
+ * artifact without one is refused as `layoutUnexpected`.
+ *
+ * Read from the artifact rather than hardcoded per manager: the `pnpm` bin
+ * is a placeholder for a native binary shipped as a separate package. Both
+ * maps are attacker-supplied bytes and are normalized to string → string
+ * before anything downstream reads them.
+ */
+const readPackageManifest = (
+	view: EntryView,
+	path: Path.Path,
+	pin: PackageManagerPin,
+	packageDir: string,
+): Effect.Effect<PackageManifest, PackageManagerInstallerError> =>
+	Effect.gen(function* () {
+		const manifestPath = path.join(packageDir, "package.json");
+		const raw = yield* view
+			.readText(manifestPath)
+			.pipe(
+				Effect.mapError((cause) => errorFor(pin)({ reason: "layoutUnexpected", subject: "no package.json", cause })),
+			);
+		// Not JSON, or JSON that is not an object (`null` included), is one
+		// failure: there is no manifest to read a bin from.
+		const manifest = yield* decodeManifest(raw).pipe(
+			Effect.mapError((cause) =>
+				errorFor(pin)({ reason: "layoutUnexpected", subject: "unparseable package.json", cause }),
+			),
+		);
+		const bins = Option.getOrUndefined(normalizeBins(manifest.bin, pin.name));
+		if (bins === undefined) {
+			return yield* Effect.fail(errorFor(pin)({ reason: "layoutUnexpected", subject: "package.json names no bin" }));
+		}
+		for (const [name, relative] of Object.entries(bins)) {
+			const target = path.join(packageDir, relative);
+			// The manifest is attacker-supplied bytes: a bin of "../../payload.js"
+			// resolves OUTSIDE the package directory, and everything downstream —
+			// the existence check, the shim target, the published `bins` paths —
+			// would then chmod and execute a file the tarball never legitimately
+			// owned. Containment is checked on the resolved path, so `..` smuggled
+			// through any spelling is caught.
+			const containment = path.relative(packageDir, target);
+			if (containment === ".." || containment.startsWith(`..${path.sep}`) || path.isAbsolute(containment)) {
+				return yield* Effect.fail(
+					errorFor(pin)({
+						reason: "layoutUnexpected",
+						subject: `bin ${name} (${relative}) escapes the package directory`,
+					}),
+				);
+			}
+			yield* assertFile(view, pin, target, `bin ${name} (${relative}) is missing`);
+		}
+		const nativePackages = nativePackagesOf(manifest.optionalDependencies);
+		// pnpm 12 is the only provisionable pnpm: its layout is the one whose
+		// wrapper declares a native binary. Anything else is refused, never
+		// shimmed as a Node entry point.
+		if (pin.name === "pnpm" && Object.keys(nativePackages).length === 0) {
+			return yield* Effect.fail(
+				errorFor(pin)({
+					reason: "layoutUnexpected",
+					subject: `package.json declares no ${PNPM_EXE_PREFIX}* optionalDependency`,
+				}),
+			);
+		}
+		return { bins, nativePackages };
+	});
+
+/**
+ * Whether a file is still pnpm's shebang-less placeholder (a `#`-led text
+ * file that is not a `#!` script) rather than the native binary meant to
+ * overlay it — the mark of an entry written without the overlay, by an
+ * older writer or a foreign one that ran no lifecycle scripts. Anything else
+ * (a shebang, an executable's magic, an unreadable or empty file) is left to
+ * the ordinary layout checks.
+ */
+const isPlaceholder = (view: EntryView, file: string): Effect.Effect<boolean> =>
+	Effect.map(view.head(file), (head) =>
+		Option.match(head, {
+			onNone: () => false,
+			onSome: (bytes) => bytes.length >= 1 && bytes[0] === 0x23 && bytes[1] !== 0x21,
+		}),
+	);
+
+/**
+ * The strongest digest an SRI value lists — or, when it is not a string or
+ * lists no usable algorithm, `integrityUnverifiable` naming `subject`.
+ */
+const expectedFromSri = (
+	pin: PackageManagerPin,
+	sri: unknown,
+	subject: string,
+): Effect.Effect<ExpectedDigest, PackageManagerInstallerError> =>
+	Option.match(typeof sri === "string" ? strongestSri(sri) : Option.none(), {
+		onNone: () => Effect.fail(errorFor(pin)({ reason: "integrityUnverifiable", artifact: "native", subject })),
+		onSome: Effect.succeed,
+	});
+
+/**
+ * The expected integrity of a native package as the caller's
+ * `nativeIntegrity` map records it — fail-closed: no entry for the host's
+ * package is `integrityMissing` (a lockfile records every platform, so a
+ * gap means the map is inconsistent), and an entry with no usable SRI is
+ * `integrityUnverifiable`, both naming the package.
+ */
+const suppliedIntegrity = (
+	pin: PackageManagerPin,
+	packageName: string,
+	nativeIntegrity: Readonly<Record<string, string>>,
+): Effect.Effect<ExpectedDigest, PackageManagerInstallerError> => {
+	// An own-property read: the map is caller data, and an inherited
+	// member must never stand in for a recorded checksum.
+	const supplied = Object.hasOwn(nativeIntegrity, packageName) ? nativeIntegrity[packageName] : undefined;
+	return typeof supplied === "string"
+		? expectedFromSri(pin, supplied, packageName)
+		: Effect.fail(errorFor(pin)({ reason: "integrityMissing", artifact: "native", subject: packageName }));
+};
+
+/**
+ * Fold the `integrity` option into the pin, answering the one pin every
+ * later step reads. The option's FORM is checked here, once — the type
+ * admits every `IntegrityHash` form, but only a corepack `<algo>.<hex>` can
+ * be compared with a pin's tail or split into an algorithm and a digest —
+ * and a pin integrity that disagrees with the option is refused rather than
+ * resolved by preferring either.
+ *
+ * A malformed option is `integrityUnverifiable`: the caller DID supply an
+ * integrity, so `integrityMissing` would misreport it, and a value that
+ * cannot be compared is exactly what that reason means.
+ */
+const settlePin = (
+	pin: PackageManagerPin,
+	integrity: IntegrityHashBrand | undefined,
+): Effect.Effect<PackageManagerPin, PackageManagerInstallerError> =>
+	Effect.gen(function* () {
+		if (integrity === undefined) {
+			return pin;
+		}
+		const option = yield* Schema.decodeUnknownEffect(CorepackIntegrityHash)(integrity).pipe(
+			Effect.mapError((cause) =>
+				errorFor(pin)({
+					reason: "integrityUnverifiable",
+					artifact: "package",
+					subject: `the integrity option ${integrity} is not a corepack <algo>.<hex> hash`,
+					cause,
+				}),
+			),
+		);
+		if (pin.integrity !== undefined && pin.integrity !== option) {
+			return yield* Effect.fail(
+				errorFor(pin)({
+					reason: "integrityMismatch",
+					artifact: "package",
+					subject: `the pin declares ${pin.integrity}, which disagrees with the integrity option`,
+					expected: option,
+				}),
+			);
+		}
+		return PackageManagerPin.make({ name: pin.name, version: pin.version, integrity: option });
+	});
+
+/**
+ * The checks every install makes before any path: the one effective pin,
+ * and the `requireIntegrity` strictness — a statement about the INPUTS, so
+ * a cache hit does not launder an integrity-less install.
+ */
+const settleInstall = (
+	pin: PackageManagerPin,
+	options: PackageManagerInstallOptions | undefined,
+): Effect.Effect<PackageManagerPin, PackageManagerInstallerError> =>
+	Effect.gen(function* () {
+		const effective = yield* settlePin(pin, options?.integrity);
+		if (options?.requireIntegrity === true && effective.integrity === undefined) {
+			return yield* Effect.fail(errorFor(pin)({ reason: "integrityMissing", artifact: "package" }));
+		}
+		return effective;
+	});
+
+/**
+ * Whether a cached entry's integrity record vouches for every digest this
+ * call supplied: the package's when the pin carries one, the host's native
+ * binary's when `nativeIntegrity` is given for a pnpm pin. A call that
+ * supplies neither needs no record.
+ *
+ * A pnpm host with no native package cannot be compared, so it is not a hit:
+ * the reinstall fails it `unsupportedPlatform`, as a fresh install would.
+ */
+const recordVouches = (
+	view: EntryView,
+	path: Path.Path,
+	host: RunnerHost,
+	pin: PackageManagerPin,
+	directory: string,
+	nativeIntegrity: Readonly<Record<string, string>> | undefined,
+): Effect.Effect<boolean, PackageManagerInstallerError> =>
+	Effect.gen(function* () {
+		const nativeWanted = pin.name === "pnpm" && nativeIntegrity !== undefined;
+		if (pin.integrity === undefined && !nativeWanted) {
+			return true;
+		}
+		let native: string | undefined;
+		if (nativeWanted) {
+			const target = Option.getOrUndefined(pnpmExeTarget(host.runnerOs, host.arch, host.musl));
+			if (target === undefined) {
+				return false;
+			}
+			const expected = yield* suppliedIntegrity(pin, `${PNPM_EXE_PREFIX}${target}`, nativeIntegrity);
+			native = `${expected.algorithm}.${expected.hex}`;
+		}
+		const record = yield* view
+			.readText(path.join(directory, INTEGRITY_RECORD))
+			.pipe(Effect.flatMap(decodeIntegrityRecord), Effect.option);
+		return Option.match(record, {
+			onNone: () => false,
+			onSome: (held) =>
+				(pin.integrity === undefined || held.package === pin.integrity) &&
+				(native === undefined || held.native === native),
+		});
+	});
+
+/**
+ * The cache-hit check: whether an entry already in the cache can be answered
+ * as-is, and with what. `None` sends the caller down the install path, which
+ * replaces the entry through ToolInstaller's stage-and-swap: an entry whose
+ * integrity record does not vouch for what this call supplied, or a pnpm
+ * wrapper whose `pnpm` bin is still the placeholder, which no shim can make
+ * runnable. A layout that is wrong in any other way fails typed, as before.
+ */
+const judgeEntry = (
+	view: EntryView,
+	path: Path.Path,
+	host: RunnerHost,
+	pin: PackageManagerPin,
+	directory: string,
+	nativeIntegrity: Readonly<Record<string, string>> | undefined,
+): Effect.Effect<Option.Option<JudgedEntry>, PackageManagerInstallerError> =>
+	Effect.gen(function* () {
+		const label = `${pin.name}@${pin.version.toString()}`;
+		if (!(yield* recordVouches(view, path, host, pin, directory, nativeIntegrity))) {
+			yield* Effect.logInfo(
+				`The cached ${label} holds no record of the integrity this install was given; reinstalling it over.`,
+			);
+			return Option.none();
+		}
+		if (pin.name === "bun") {
+			const binary = bunBinaryName(host);
+			yield* assertFile(view, pin, path.join(directory, binary), `cached bun binary (${binary}) is missing`);
+			return Option.some({ kind: "bun", binary });
+		}
+		const manifest = yield* readPackageManifest(view, path, pin, directory);
+		let bins = manifest.bins;
+		if (Object.keys(manifest.nativePackages).length > 0) {
+			// A native-binary wrapper cached by an older writer (which shimmed the
+			// placeholder as a Node script) or by a foreign writer that ran no
+			// lifecycle scripts still holds the placeholder.
+			// A stale `exec node` shim beside it would survive `skipExisting`,
+			// so the whole entry is reinstalled over rather than patched in
+			// place — the install path rewrites every shim.
+			const entry = bins[pin.name];
+			if (entry !== undefined && (yield* isPlaceholder(view, path.join(directory, entry)))) {
+				yield* Effect.logInfo(`The cached ${label} still holds pnpm's placeholder bin; reinstalling it over.`);
+				return Option.none();
+			}
+			if (host.windows) {
+				bins = nativeWindowsBins(bins);
+			}
+		}
+		return Option.some({ kind: "registry", bins });
+	});
+
+/** The tool-cache answer for an entry the check accepted, or an install just cached. */
+const cachedAnswer = (
+	path: Path.Path,
+	pin: PackageManagerPin,
+	directory: string,
+	judged: JudgedEntry,
+): CachedPackageManager =>
+	CachedPackageManager.make({
+		name: pin.name,
+		version: pin.version.toString(),
+		directory,
+		...(judged.kind === "bun"
+			? // The binary itself is executable; the entry directory IS the
+				// addPath target and no shim is written for bun anywhere.
+				{ binDir: directory, bins: { bun: path.join(directory, judged.binary) } }
+			: {
+					binDir: path.join(directory, SHIM_DIR),
+					bins: Object.fromEntries(
+						Object.entries(judged.bins).map(([name, relative]) => [name, path.join(directory, relative)]),
+					),
+				}),
+		// A hit is answered for an integrity-carrying pin only when its record
+		// matched, and an install only once its download did: either way the
+		// supplied integrity was checked exactly when there was one.
+		verified: pin.integrity !== undefined,
+	});
+
 const make = Effect.gen(function* () {
 	const env = yield* ActionEnvironment;
 	const fs = yield* FileSystem.FileSystem;
@@ -386,47 +925,54 @@ const make = Effect.gen(function* () {
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 	const installer = yield* ToolInstaller;
 
-	// Resolved once, at construction — the platform comes from `RUNNER_OS` and
-	// `RUNNER_ARCH`, the runner's own answers, per the ToolInstaller precedent.
-	// `arch` selects the native binary target (pnpm exe, bun); the CACHE path's
-	// arch segment is ToolInstaller's business, asked via `installer.cachePath`.
-	// Off a runner `RUNNER_ARCH` is absent and the host's `process.arch` is the
-	// honest fallback; that read exists only for the fallback, everything else
-	// routes through ActionEnvironment.
-	const runnerOs = yield* Effect.map(env.getOptional("RUNNER_OS"), (found) => Option.getOrElse(found, () => ""));
-	const arch = yield* runnerArch(env);
-	const windows = yield* isWindowsRunner(env);
-	// The host libc, read once here beside the platform: it decides between
-	// pnpm's glibc and musl native binaries on linux and nothing else.
-	const musl = detectMusl();
-	const bunBinaryName = windows ? "bun.exe" : "bun";
+	// Resolved on the first `install` and memoized, never at construction: a
+	// program that composes this layer and installs nothing reads no runner
+	// variable and makes no `process.report` call. The platform comes from
+	// `RUNNER_OS` and `RUNNER_ARCH`, the runner's own answers, per the
+	// ToolInstaller precedent. `arch` selects the native binary target (pnpm
+	// exe, bun); the CACHE path's arch segment is ToolInstaller's business,
+	// asked via `installer.cachePath`. Off a runner `RUNNER_ARCH` is absent and
+	// the host's `process.arch` is the honest fallback. The host libc decides
+	// between pnpm's glibc and musl native binaries on linux and nothing else.
+	const resolveHost = yield* Effect.cached(
+		Effect.gen(function* () {
+			const runnerOs = Option.getOrElse(yield* env.getOptional("RUNNER_OS"), () => "");
+			const arch = yield* runnerArch(env);
+			const windows = yield* isWindowsRunner(env);
+			const musl = yield* Effect.sync(detectMusl);
+			return { runnerOs, arch, windows, musl } satisfies RunnerHost;
+		}),
+	);
+
+	const view: EntryView = {
+		readText: (file) => fs.readFileString(file),
+		typeAt: (file) => typeAt(fs, file),
+		head: (file) =>
+			Effect.scoped(Effect.flatMap(fs.open(file), (handle) => handle.readAlloc(2))).pipe(
+				Effect.orElseSucceed(() => Option.none()),
+			),
+	};
+
 	/**
 	 * The shim files one bin gets, as file-name/body pairs: the extensionless
 	 * `#!/bin/sh` exec wrapper on POSIX; on Windows the `.cmd` wrapper for
 	 * `cmd.exe` and PowerShell PLUS the extensionless Git Bash sibling — Git
 	 * Bash does not apply `PATHEXT`, so a bare name never resolves to the
 	 * `.cmd`. Both flavours derive from the same target, so every distinction
-	 * the `.cmd` applies (pnpm 12's native binary vs its aliases, node-vs-
+	 * the `.cmd` applies (pnpm's native binary vs its aliases, node-vs-
 	 * direct dispatch) the sibling applies identically.
 	 */
-	const shimFiles = (name: string, target: string): ReadonlyArray<readonly [file: string, body: string]> =>
-		windows
+	const shimFiles = (
+		host: RunnerHost,
+		name: string,
+		target: string,
+	): ReadonlyArray<readonly [file: string, body: string]> =>
+		host.windows
 			? [
 					[`${name}.cmd`, cmdShim(target)],
 					[name, gitBashShim(target)],
 				]
 			: [[name, posixShim(target)]];
-
-	const errorFor =
-		(pin: PackageManagerPin) =>
-		(fields: {
-			readonly reason: PackageManagerInstallerError["reason"];
-			readonly subject?: string;
-			readonly expected?: string;
-			readonly actual?: string;
-			readonly cause?: unknown;
-		}): PackageManagerInstallerError =>
-			new PackageManagerInstallerError({ name: pin.name, version: pin.version.toString(), ...fields });
 
 	/**
 	 * Map a ToolInstaller failure onto this surface; the reasons line up 1:1.
@@ -450,185 +996,91 @@ const make = Effect.gen(function* () {
 		pin: PackageManagerPin,
 		file: string,
 		algorithm: string,
+		artifact: "package" | "native",
 	): Effect.Effect<string, PackageManagerInstallerError> =>
 		// The pin grammar admits sha1/sha256/sha384/sha512 only, all of which
 		// `node:crypto` supports.
 		digestFileHex(fs, file, algorithm).pipe(
-			Effect.mapError((cause) => errorFor(pin)({ reason: "integrityMismatch", subject: file, cause })),
+			Effect.mapError((cause) => errorFor(pin)({ reason: "integrityUnverifiable", artifact, subject: file, cause })),
 		);
 
 	/**
 	 * Verify a downloaded artifact against the settled pin's integrity,
-	 * fail-closed.
+	 * fail-closed, answering the digest it verified (`None` when there was
+	 * nothing to verify against).
 	 *
 	 * An integrity-less pin proceeds with a logged warning — in-the-wild
 	 * `devEngines` pins routinely carry none, and the opt-in strictness lives in
 	 * `requireIntegrity`, checked before anything is downloaded.
 	 */
-	const verifyIntegrity = (pin: PackageManagerPin, file: string): Effect.Effect<void, PackageManagerInstallerError> =>
+	const verifyIntegrity = (
+		pin: PackageManagerPin,
+		file: string,
+	): Effect.Effect<string | undefined, PackageManagerInstallerError> =>
 		Effect.gen(function* () {
 			const integrity = pin.integrity;
 			if (integrity === undefined) {
 				yield* Effect.logWarning(
 					`The pin ${pin.toString()} carries no integrity hash and none was supplied; the downloaded artifact was not verified.`,
 				);
-				return;
+				return undefined;
 			}
 			const dot = integrity.indexOf(".");
 			const algorithm = integrity.slice(0, dot);
 			const expectedHex = integrity.slice(dot + 1);
-			const actualHex = yield* hashFile(pin, file, algorithm);
+			const actualHex = yield* hashFile(pin, file, algorithm, "package");
 			if (actualHex !== expectedHex) {
 				return yield* Effect.fail(
 					errorFor(pin)({
 						reason: "integrityMismatch",
+						artifact: "package",
 						subject: file,
 						expected: integrity,
 						actual: `${algorithm}.${actualHex}`,
 					}),
 				);
 			}
+			return integrity;
 		});
+
+	/**
+	 * Write the integrity record into a STAGED entry, before the swap, so the
+	 * record lands with the entry it describes in one rename. Whatever the
+	 * artifact itself put at the record's path is removed first, so an entry
+	 * this installer wrote never carries a record it did not write.
+	 */
+	const writeIntegrityRecord = (
+		pin: PackageManagerPin,
+		into: string,
+		record: IntegrityRecord,
+	): Effect.Effect<void, PackageManagerInstallerError> => {
+		const file = path.join(into, INTEGRITY_RECORD);
+		return Effect.gen(function* () {
+			yield* fs.remove(file, { recursive: true, force: true });
+			if (record.package !== undefined || record.native !== undefined) {
+				yield* fs.writeFileString(file, yield* encodeIntegrityRecord(record));
+			}
+		}).pipe(Effect.mapError((cause) => errorFor(pin)({ reason: "cacheFailed", subject: file, cause })));
+	};
 
 	/**
 	 * The ambient `npm --version`, or `None` when the probe cannot answer.
 	 *
 	 * A failed probe is not an error — there is nothing a caller could do about
-	 * it that the dist path does not already do.
+	 * it that the dist path does not already do. The child gets the action's
+	 * environment less the action's and the step's private variables.
 	 */
-	const ambientNpmVersion: Effect.Effect<Option.Option<string>> = Effect.map(
-		Effect.result(spawner.string(ChildProcess.make("npm", ["--version"]))),
-		(result) => (result._tag === "Success" ? Option.some(result.success.trim()) : Option.none()),
-	);
-
-	const assertFile = (
-		pin: PackageManagerPin,
-		file: string,
-		subject: string,
-	): Effect.Effect<void, PackageManagerInstallerError> =>
+	const ambientNpmVersion = (host: RunnerHost): Effect.Effect<Option.Option<string>> =>
 		Effect.gen(function* () {
-			if ((yield* typeAt(fs, file)) !== "File") {
-				return yield* Effect.fail(errorFor(pin)({ reason: "layoutUnexpected", subject }));
-			}
+			const child = ChildEnv.withhold(yield* env.all, {
+				...ChildEnv.actionAndStepPrivate,
+				// Only `win32` changes how a name matches; every other platform
+				// compares names exactly, so the runner's OS is all it needs.
+				platform: host.windows ? "win32" : "linux",
+			});
+			const result = yield* Effect.result(spawner.string(ChildProcess.make("npm", ["--version"], child)));
+			return result._tag === "Success" ? Option.some(result.success.trim()) : Option.none();
 		});
-
-	/**
-	 * What a package directory's own manifest says about its entry points: the
-	 * `bin` map, plus the `@pnpm/exe.*` optional dependencies that mark the
-	 * pnpm native-binary layout (empty for every other manager). A pnpm
-	 * artifact without one is refused as `layoutUnexpected`.
-	 *
-	 * Read from the artifact rather than hardcoded per manager: the `pnpm` bin
-	 * is a placeholder for a native binary shipped as a separate package. Both maps are attacker-supplied bytes and are normalized to
-	 * string → string before anything downstream reads them.
-	 */
-	const readPackageManifest = (
-		pin: PackageManagerPin,
-		packageDir: string,
-	): Effect.Effect<PackageManifest, PackageManagerInstallerError> =>
-		Effect.gen(function* () {
-			const manifestPath = path.join(packageDir, "package.json");
-			const raw = yield* fs
-				.readFileString(manifestPath)
-				.pipe(
-					Effect.mapError((cause) => errorFor(pin)({ reason: "layoutUnexpected", subject: "no package.json", cause })),
-				);
-			// Not JSON, or JSON that is not an object (`null` included), is one
-			// failure: there is no manifest to read a bin from.
-			const manifest = yield* decodeManifest(raw).pipe(
-				Effect.mapError((cause) =>
-					errorFor(pin)({ reason: "layoutUnexpected", subject: "unparseable package.json", cause }),
-				),
-			);
-			const bins = Option.getOrUndefined(normalizeBins(manifest.bin, pin.name));
-			if (bins === undefined) {
-				return yield* Effect.fail(errorFor(pin)({ reason: "layoutUnexpected", subject: "package.json names no bin" }));
-			}
-			for (const [name, relative] of Object.entries(bins)) {
-				const target = path.join(packageDir, relative);
-				// The manifest is attacker-supplied bytes: a bin of "../../payload.js"
-				// resolves OUTSIDE the package directory, and everything downstream —
-				// the existence check, the shim target, the published `bins` paths —
-				// would then chmod and execute a file the tarball never legitimately
-				// owned. Containment is checked on the resolved path, so `..` smuggled
-				// through any spelling is caught.
-				const containment = path.relative(packageDir, target);
-				if (containment === ".." || containment.startsWith(`..${path.sep}`) || path.isAbsolute(containment)) {
-					return yield* Effect.fail(
-						errorFor(pin)({
-							reason: "layoutUnexpected",
-							subject: `bin ${name} (${relative}) escapes the package directory`,
-						}),
-					);
-				}
-				yield* assertFile(pin, target, `bin ${name} (${relative}) is missing`);
-			}
-			const nativePackages = nativePackagesOf(manifest.optionalDependencies);
-			// pnpm 12 is the only provisionable pnpm: its layout is the one whose
-			// wrapper declares a native binary. Anything else is refused, never
-			// shimmed as a Node entry point.
-			if (pin.name === "pnpm" && Object.keys(nativePackages).length === 0) {
-				return yield* Effect.fail(
-					errorFor(pin)({
-						reason: "layoutUnexpected",
-						subject: `package.json declares no ${PNPM_EXE_PREFIX}* optionalDependency`,
-					}),
-				);
-			}
-			return { bins, nativePackages };
-		});
-
-	/**
-	 * The `@pnpm/exe.<target>` → version entries of an `optionalDependencies`
-	 * value, and nothing else: only well-formed string pairs under that prefix
-	 * survive, so a hostile or malformed map cannot smuggle a package name
-	 * into a registry url.
-	 */
-	const nativePackagesOf = (optionalDependencies: unknown): Record<string, string> => {
-		if (typeof optionalDependencies !== "object" || optionalDependencies === null) {
-			return {};
-		}
-		const entries: Record<string, string> = {};
-		for (const [name, version] of Object.entries(optionalDependencies)) {
-			if (name.startsWith(PNPM_EXE_PREFIX) && typeof version === "string") {
-				entries[name] = version;
-			}
-		}
-		return entries;
-	};
-
-	/**
-	 * pnpm's Windows overlay places the native binary as `<name>.exe` for every
-	 * wrapper bin and repoints `bin` at those; this is that repoint, applied to
-	 * the in-memory map (the shims and the record) rather than the manifest.
-	 */
-	const nativeWindowsBins = (bins: Record<string, string>): Record<string, string> =>
-		Object.fromEntries(
-			Object.entries(bins).map(([name, relative]) =>
-				PNPM_NATIVE_BIN_NAMES.includes(name) ? [name, `${relative}.exe`] : [name, relative],
-			),
-		);
-
-	/**
-	 * Whether a file is still pnpm's shebang-less placeholder (a `#`-led text
-	 * file that is not a `#!` script) rather than the native binary meant to
-	 * overlay it — the mark of an entry written without the overlay, by an
-	 * older writer or a foreign one that ran no lifecycle scripts. Anything else (a shebang, an executable's magic, an unreadable
-	 * or empty file) is left to the ordinary layout checks.
-	 */
-	const isPlaceholder = (file: string): Effect.Effect<boolean> =>
-		Effect.scoped(Effect.flatMap(fs.open(file), (handle) => handle.readAlloc(2))).pipe(
-			Effect.map((head) =>
-				Option.match(head, {
-					onNone: () => false,
-					onSome: (bytes) => bytes.length >= 1 && bytes[0] === 0x23 && bytes[1] !== 0x21,
-				}),
-			),
-			Effect.orElseSucceed(() => false),
-		);
-
-	const rootBins = (bins: Record<string, string>, directory: string): Record<string, string> =>
-		Object.fromEntries(Object.entries(bins).map(([name, relative]) => [name, path.join(directory, relative)]));
 
 	/**
 	 * Write the shim files of every bin into `<into>/.bin`, each naming
@@ -646,6 +1098,7 @@ const make = Effect.gen(function* () {
 	 * owns, but it does add a sibling a previous version never wrote.
 	 */
 	const writeShims = (
+		host: RunnerHost,
 		pin: PackageManagerPin,
 		into: string,
 		finalDirectory: string,
@@ -658,7 +1111,7 @@ const make = Effect.gen(function* () {
 				errorFor(pin)({ reason: "cacheFailed", subject, cause });
 			yield* fs.makeDirectory(shimDir, { recursive: true }).pipe(Effect.mapError(cacheError(shimDir)));
 			for (const [name, relative] of Object.entries(bins)) {
-				for (const [file, body] of shimFiles(name, path.join(finalDirectory, relative))) {
+				for (const [file, body] of shimFiles(host, name, path.join(finalDirectory, relative))) {
 					const shim = path.join(shimDir, file);
 					if (options.skipExisting) {
 						if ((yield* typeAt(fs, shim)) === "File") {
@@ -666,7 +1119,7 @@ const make = Effect.gen(function* () {
 						}
 					}
 					yield* fs.writeFileString(shim, body).pipe(Effect.mapError(cacheError(shim)));
-					if (!windows) {
+					if (!host.windows) {
 						yield* fs.chmod(shim, 0o755).pipe(Effect.mapError(cacheError(shim)));
 					}
 				}
@@ -675,88 +1128,35 @@ const make = Effect.gen(function* () {
 
 	/**
 	 * The record for a directory already in the cache, regenerating absent
-	 * shims — or `None` when the entry is a pnpm 12 wrapper whose `pnpm` bin is
-	 * still the placeholder, which no shim can make runnable: the caller then
-	 * reinstalls over it through the ordinary install path (ToolInstaller's
-	 * swap removes the old entry and renames the complete new one into place).
+	 * shims — or `None` when {@link judgeEntry} sends it down the install path.
 	 */
 	const cachedRecord = (
+		host: RunnerHost,
 		pin: PackageManagerPin,
 		directory: string,
+		nativeIntegrity: Readonly<Record<string, string>> | undefined,
 	): Effect.Effect<Option.Option<InstalledPackageManager>, PackageManagerInstallerError> =>
 		Effect.gen(function* () {
-			if (pin.name === "bun") {
-				const binary = path.join(directory, bunBinaryName);
-				yield* assertFile(pin, binary, `cached bun binary (${bunBinaryName}) is missing`);
-				return Option.some(
-					CachedPackageManager.make({
-						name: pin.name,
-						version: pin.version.toString(),
-						directory,
-						// The binary itself is executable; the entry directory IS the
-						// addPath target and no shim is written for bun anywhere.
-						binDir: directory,
-						bins: { bun: binary },
-					}),
-				);
+			const judged = yield* judgeEntry(view, path, host, pin, directory, nativeIntegrity);
+			if (Option.isNone(judged)) {
+				return Option.none();
 			}
-			const manifest = yield* readPackageManifest(pin, directory);
-			let bins = manifest.bins;
-			if (Object.keys(manifest.nativePackages).length > 0) {
-				// A native-binary wrapper cached by an older writer (which shimmed the
-				// placeholder as a Node script) or by a foreign writer that ran no
-				// lifecycle scripts still holds the placeholder.
-				// A stale `exec node` shim beside it would survive `skipExisting`,
-				// so the whole entry is reinstalled over rather than patched in
-				// place — the install path rewrites every shim.
-				const entry = bins[pin.name];
-				if (entry !== undefined && (yield* isPlaceholder(path.join(directory, entry)))) {
-					yield* Effect.logInfo(
-						`The cached ${pin.name}@${pin.version.toString()} still holds pnpm's placeholder bin; reinstalling it over.`,
-					);
-					return Option.none();
-				}
-				if (windows) {
-					bins = nativeWindowsBins(bins);
-				}
+			if (judged.value.kind === "registry") {
+				// The tool cache is shared: this entry may have been written by the
+				// runner image, a setup-* action, or a previous version of this
+				// module, none of which write shims. Regenerate what is missing —
+				// best-effort, but a failure to write is a typed cacheFailed, not a
+				// silent hole in the PATH contract.
+				yield* writeShims(host, pin, directory, directory, judged.value.bins, { skipExisting: true });
 			}
-			// The tool cache is shared: this entry may have been written by the
-			// runner image, a setup-* action, or a previous version of this module,
-			// none of which write shims. Regenerate what is missing — best-effort,
-			// but a failure to write is a typed cacheFailed, not a silent hole in
-			// the PATH contract.
-			yield* writeShims(pin, directory, directory, bins, { skipExisting: true });
-			return Option.some(
-				CachedPackageManager.make({
-					name: pin.name,
-					version: pin.version.toString(),
-					directory,
-					binDir: path.join(directory, SHIM_DIR),
-					bins: rootBins(bins, directory),
-				}),
-			);
-		});
-
-	/**
-	 * The strongest digest an SRI value lists — or, when it is not a string or
-	 * lists no usable algorithm, the could-not-verify arm of
-	 * `integrityMismatch` naming `subject`.
-	 */
-	const expectedFromSri = (
-		pin: PackageManagerPin,
-		sri: unknown,
-		subject: string,
-	): Effect.Effect<ExpectedDigest, PackageManagerInstallerError> =>
-		Option.match(typeof sri === "string" ? strongestSri(sri) : Option.none(), {
-			onNone: () => Effect.fail(errorFor(pin)({ reason: "integrityMismatch", subject })),
-			onSome: Effect.succeed,
+			return Option.some(cachedAnswer(path, pin, directory, judged.value));
 		});
 
 	/**
 	 * The expected integrity of a native package as its registry packument
 	 * declares it for the exact version — fail-closed: a packument that cannot
-	 * be read, parsed, or that lists no usable SRI is the could-not-verify arm
-	 * of `integrityMismatch`, naming the packument url.
+	 * be read, parsed, or that lists no usable SRI is `integrityUnverifiable`,
+	 * naming the packument url.
 	 */
 	const registryIntegrity = (
 		pin: PackageManagerPin,
@@ -768,7 +1168,7 @@ const make = Effect.gen(function* () {
 			const packumentUrl = `${registry}/${packageName}/${version}`;
 			const packumentFile = yield* installer.download(packumentUrl).pipe(Effect.mapError(fromInstaller(pin)));
 			const unverifiable = (cause: unknown) =>
-				errorFor(pin)({ reason: "integrityMismatch", subject: packumentUrl, cause });
+				errorFor(pin)({ reason: "integrityUnverifiable", artifact: "native", subject: packumentUrl, cause });
 			const packument = yield* fs.readFileString(packumentFile).pipe(
 				Effect.mapError(unverifiable),
 				Effect.flatMap((raw) => decodePackument(raw).pipe(Effect.mapError(unverifiable))),
@@ -777,27 +1177,7 @@ const make = Effect.gen(function* () {
 		});
 
 	/**
-	 * The expected integrity of a native package as the caller's
-	 * `nativeIntegrity` map records it — fail-closed: no entry for the host's
-	 * package is `integrityMissing` (a lockfile records every platform, so a
-	 * gap means the map is inconsistent), and an entry with no usable SRI is
-	 * the could-not-verify arm of `integrityMismatch`, both naming the package.
-	 */
-	const suppliedIntegrity = (
-		pin: PackageManagerPin,
-		packageName: string,
-		nativeIntegrity: Readonly<Record<string, string>>,
-	): Effect.Effect<ExpectedDigest, PackageManagerInstallerError> => {
-		// An own-property read: the map is caller data, and an inherited
-		// member must never stand in for a recorded checksum.
-		const supplied = Object.hasOwn(nativeIntegrity, packageName) ? nativeIntegrity[packageName] : undefined;
-		return typeof supplied === "string"
-			? expectedFromSri(pin, supplied, packageName)
-			: Effect.fail(errorFor(pin)({ reason: "integrityMissing", subject: packageName }));
-	};
-
-	/**
-	 * pnpm 12's native overlay, done here because the installer never runs the
+	 * pnpm's native overlay, done here because the installer never runs the
 	 * lifecycle script that does it upstream: pick the host's `@pnpm/exe.*`
 	 * package from the wrapper's optional dependencies, fetch its tarball from
 	 * the SAME registry the wrapper came from, verify it against the caller's
@@ -806,16 +1186,19 @@ const make = Effect.gen(function* () {
 	 * pin never named, so there is no integrity-less posture to honor), and copy
 	 * the executable over the placeholder in the STAGED wrapper, where `dist/`
 	 * sits beside it as the binary expects. Answers the bins as they should be
-	 * shimmed and recorded — retargeted to `.exe` on Windows, as upstream does.
+	 * shimmed and recorded — retargeted to `.exe` on Windows, as upstream does —
+	 * and the native digest it verified, for the integrity record.
 	 */
 	const overlayNativeBinary = (
+		host: RunnerHost,
 		pin: PackageManagerPin,
 		packageDir: string,
 		{ bins, nativePackages }: PackageManifest,
 		{ registry, nativeIntegrity }: RegistrySource,
-	): Effect.Effect<Record<string, string>, PackageManagerInstallerError> =>
+	): Effect.Effect<{ readonly bins: Record<string, string>; readonly native: string }, PackageManagerInstallerError> =>
 		Effect.gen(function* () {
-			const target = Option.getOrUndefined(pnpmExeTarget(runnerOs, arch, musl));
+			const { runnerOs, arch, windows } = host;
+			const target = Option.getOrUndefined(pnpmExeTarget(runnerOs, arch, host.musl));
 			const packageName = target === undefined ? undefined : `${PNPM_EXE_PREFIX}${target}`;
 			const nativeVersion = packageName === undefined ? undefined : nativePackages[packageName];
 			if (target === undefined || packageName === undefined || nativeVersion === undefined) {
@@ -855,21 +1238,23 @@ const make = Effect.gen(function* () {
 
 			const tarballUrl = `${registry}/${packageName}/-/exe.${target}-${nativeVersion}.tgz`;
 			const archive = yield* installer.download(tarballUrl).pipe(Effect.mapError(fromInstaller(pin)));
-			const actualHex = yield* hashFile(pin, archive, expected.algorithm);
+			const actualHex = yield* hashFile(pin, archive, expected.algorithm, "native");
+			const native = `${expected.algorithm}.${expected.hex}`;
 			if (actualHex !== expected.hex) {
 				return yield* Effect.fail(
 					errorFor(pin)({
 						reason: "integrityMismatch",
+						artifact: "native",
 						subject: tarballUrl,
-						expected: `${expected.algorithm}.${expected.hex}`,
+						expected: native,
 						actual: `${expected.algorithm}.${actualHex}`,
 					}),
 				);
 			}
 			const extracted = yield* installer.extractTar(archive).pipe(Effect.mapError(fromInstaller(pin)));
 			const nativeName = windows ? "pnpm.exe" : "pnpm";
-			const native = path.join(extracted, "package", nativeName);
-			yield* assertFile(pin, native, `package/${nativeName} is missing from the ${packageName} tarball`);
+			const nativeFile = path.join(extracted, "package", nativeName);
+			yield* assertFile(view, pin, nativeFile, `package/${nativeName} is missing from the ${packageName} tarball`);
 
 			const cacheError = (subject: string) => (cause: unknown) =>
 				errorFor(pin)({ reason: "cacheFailed", subject, cause });
@@ -884,13 +1269,13 @@ const make = Effect.gen(function* () {
 						continue;
 					}
 					for (const destination of [path.join(packageDir, relative), path.join(packageDir, `${relative}.exe`)]) {
-						yield* fs.copyFile(native, destination).pipe(Effect.mapError(cacheError(destination)));
+						yield* fs.copyFile(nativeFile, destination).pipe(Effect.mapError(cacheError(destination)));
 					}
 				}
-				return nativeWindowsBins(bins);
+				return { bins: nativeWindowsBins(bins), native };
 			}
 			const destination = path.join(packageDir, placeholder);
-			yield* fs.copyFile(native, destination).pipe(Effect.mapError(cacheError(destination)));
+			yield* fs.copyFile(nativeFile, destination).pipe(Effect.mapError(cacheError(destination)));
 			// The overlaid binary and the `#!/bin/sh` alias bins are exec'd
 			// directly by their shims, so every non-Node bin needs the executable
 			// bit — which tar extraction does not reliably carry (the bun rule).
@@ -900,17 +1285,20 @@ const make = Effect.gen(function* () {
 					yield* fs.chmod(file, 0o755).pipe(Effect.mapError(cacheError(file)));
 				}
 			}
-			return bins;
+			return { bins, native };
 		});
 
-	/** Download bun's per-platform zip from GitHub releases and cache the binary. */
-	const installBun = (pin: PackageManagerPin): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError> =>
+	/** Download bun's per-platform zip from GitHub releases and cache its directory. */
+	const installBun = (
+		host: RunnerHost,
+		pin: PackageManagerPin,
+	): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError> =>
 		Effect.gen(function* () {
 			const version = pin.version.toString();
-			const target = Option.getOrUndefined(bunTarget(runnerOs, arch));
+			const target = Option.getOrUndefined(bunTarget(host.runnerOs, host.arch));
 			if (target === undefined) {
 				return yield* Effect.fail(
-					errorFor(pin)({ reason: "unsupportedPlatform", subject: `${runnerOs || "unknown"}/${arch}` }),
+					errorFor(pin)({ reason: "unsupportedPlatform", subject: `${host.runnerOs || "unknown"}/${host.arch}` }),
 				);
 			}
 			const url = `https://github.com/oven-sh/bun/releases/download/bun-v${version}/${target}.zip`;
@@ -918,31 +1306,29 @@ const make = Effect.gen(function* () {
 			// No corepack authority exists for bun (corepack does not manage it), so
 			// an integrity-carrying bun pin verifies against the downloaded zip —
 			// which makes such a pin inherently platform-specific.
-			yield* verifyIntegrity(pin, archive);
+			const verified = yield* verifyIntegrity(pin, archive);
 			const extracted = yield* installer.extractZip(archive).pipe(Effect.mapError(fromInstaller(pin)));
-			const binary = path.join(extracted, target, bunBinaryName);
-			yield* assertFile(pin, binary, `${target}/${bunBinaryName} is missing from the zip`);
-			if (!windows) {
+			const entry = path.join(extracted, target);
+			const binaryName = bunBinaryName(host);
+			const binary = path.join(entry, binaryName);
+			yield* assertFile(view, pin, binary, `${target}/${binaryName} is missing from the zip`);
+			if (!host.windows) {
 				// The zip does not reliably carry the executable bit through every
 				// extractor; the cached binary must be invokable as-is.
 				yield* fs
 					.chmod(binary, 0o755)
 					.pipe(Effect.mapError((cause) => errorFor(pin)({ reason: "cacheFailed", subject: binary, cause })));
 			}
-			const directory = yield* installer
-				.cacheFile(binary, bunBinaryName, pin.name, version)
-				.pipe(Effect.mapError(fromInstaller(pin)));
-			return CachedPackageManager.make({
-				name: pin.name,
-				version,
-				directory,
-				binDir: directory,
-				bins: { bun: path.join(directory, bunBinaryName) },
-			});
+			// The zip's `bun-<target>/` directory is the entry: the binary and the
+			// integrity record land together in one swap.
+			yield* writeIntegrityRecord(pin, entry, verified === undefined ? {} : { package: verified });
+			const directory = yield* installer.cacheDir(entry, pin.name, version).pipe(Effect.mapError(fromInstaller(pin)));
+			return cachedAnswer(path, pin, directory, { kind: "bun", binary: binaryName });
 		});
 
 	/** Download a registry tarball, verify, extract, shim, and cache the package dir. */
 	const installFromRegistry = (
+		host: RunnerHost,
 		pin: PackageManagerPin,
 		source: RegistrySource,
 	): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError> =>
@@ -952,7 +1338,7 @@ const make = Effect.gen(function* () {
 			const url = registryTarballUrl(name, version, source.registry);
 			const archive = yield* installer.download(url).pipe(Effect.mapError(fromInstaller(pin)));
 			// npm and pnpm pins hash the registry tarball's bytes.
-			yield* verifyIntegrity(pin, archive);
+			const verified = yield* verifyIntegrity(pin, archive);
 			const extracted = yield* installer.extractTar(archive).pipe(Effect.mapError(fromInstaller(pin)));
 			const packageDir = path.join(extracted, "package");
 			if ((yield* typeAt(fs, packageDir)) !== "Directory") {
@@ -960,73 +1346,31 @@ const make = Effect.gen(function* () {
 					errorFor(pin)({ reason: "layoutUnexpected", subject: "tarball has no package/ root" }),
 				);
 			}
-			const manifest = yield* readPackageManifest(pin, packageDir);
-			// pnpm 12's layout, detected by what the manifest declares rather than
-			// by major: the `pnpm` bin is a placeholder for a native binary that
-			// ships as an `@pnpm/exe.*` optional dependency and is overlaid here.
-			const bins =
+			const manifest = yield* readPackageManifest(view, path, pin, packageDir);
+			// pnpm's native-binary layout, detected by what the manifest declares
+			// rather than by major: the `pnpm` bin is a placeholder for a native
+			// binary that ships as an `@pnpm/exe.*` optional dependency and is
+			// overlaid here.
+			const overlaid =
 				Object.keys(manifest.nativePackages).length > 0
-					? yield* overlayNativeBinary(pin, packageDir, manifest, source)
-					: manifest.bins;
-			// Shims are written into the STAGED tree, so they are part of what
-			// ToolInstaller renames into place — never a post-swap mutation — and
-			// their contents name the FINAL cache path, asked of the installer
-			// itself so it is the very answer `cacheDir` lands at (no second
-			// derivation of root or arch here, and nothing to guard against). The
-			// ordering is load-bearing twice over: `cacheDir` CONSUMES `packageDir`,
-			// so nothing may be written to or read from it after that call.
+					? yield* overlayNativeBinary(host, pin, packageDir, manifest, source)
+					: { bins: manifest.bins, native: undefined };
+			// Shims and the integrity record are written into the STAGED tree, so
+			// they are part of what ToolInstaller renames into place — never a
+			// post-swap mutation — and the shims name the FINAL cache path, asked
+			// of the installer itself so it is the very answer `cacheDir` lands at
+			// (no second derivation of root or arch here, and nothing to guard
+			// against). The ordering is load-bearing twice over: `cacheDir`
+			// CONSUMES `packageDir`, so nothing may be written to or read from it
+			// after that call.
 			const destination = installer.cachePath(name, version);
-			yield* writeShims(pin, packageDir, destination, bins, { skipExisting: false });
-			const directory = yield* installer.cacheDir(packageDir, name, version).pipe(Effect.mapError(fromInstaller(pin)));
-			return CachedPackageManager.make({
-				name,
-				version,
-				directory,
-				binDir: path.join(directory, SHIM_DIR),
-				bins: rootBins(bins, directory),
+			yield* writeShims(host, pin, packageDir, destination, overlaid.bins, { skipExisting: false });
+			yield* writeIntegrityRecord(pin, packageDir, {
+				...(verified === undefined ? {} : { package: verified }),
+				...(overlaid.native === undefined ? {} : { native: overlaid.native }),
 			});
-		});
-
-	/**
-	 * Fold the `integrity` option into the pin, answering the one pin every
-	 * later step reads. The option's FORM is checked here, once — the type
-	 * admits every `IntegrityHash` form, but only a corepack `<algo>.<hex>` can
-	 * be compared with a pin's tail or split into an algorithm and a digest —
-	 * and a pin integrity that disagrees with the option is refused rather than
-	 * resolved by preferring either.
-	 *
-	 * A malformed option is `integrityMismatch` on its could-not-verify arm (no
-	 * `expected`, no `actual`): the caller DID supply an integrity, so
-	 * `integrityMissing` would misreport it, and a value that cannot be
-	 * compared is exactly what that arm means.
-	 */
-	const settlePin = (
-		pin: PackageManagerPin,
-		integrity: IntegrityHashBrand | undefined,
-	): Effect.Effect<PackageManagerPin, PackageManagerInstallerError> =>
-		Effect.gen(function* () {
-			if (integrity === undefined) {
-				return pin;
-			}
-			const option = yield* Schema.decodeUnknownEffect(CorepackIntegrityHash)(integrity).pipe(
-				Effect.mapError((cause) =>
-					errorFor(pin)({
-						reason: "integrityMismatch",
-						subject: `the integrity option ${integrity} is not a corepack <algo>.<hex> hash`,
-						cause,
-					}),
-				),
-			);
-			if (pin.integrity !== undefined && pin.integrity !== option) {
-				return yield* Effect.fail(
-					errorFor(pin)({
-						reason: "integrityMismatch",
-						subject: `the pin declares ${pin.integrity}, which disagrees with the integrity option`,
-						expected: option,
-					}),
-				);
-			}
-			return PackageManagerPin.make({ name: pin.name, version: pin.version, integrity: option });
+			const directory = yield* installer.cacheDir(packageDir, name, version).pipe(Effect.mapError(fromInstaller(pin)));
+			return cachedAnswer(path, pin, directory, { kind: "registry", bins: overlaid.bins });
 		});
 
 	const install = Effect.fn("effected.github_actions.PackageManagerInstaller.install")(function* (
@@ -1039,23 +1383,16 @@ const make = Effect.gen(function* () {
 		// Settle ONE effective pin: the `integrity` option folded into the pin
 		// (see PackageManagerInstallOptions.integrity for the rules). Everything
 		// downstream reads only `effective`.
-		const effective = yield* settlePin(pin, options?.integrity);
-
-		// The strictness is a statement about the INPUTS, so it is decided
-		// before any path — a cache hit does not launder an integrity-less
-		// install, and an option-supplied integrity counts exactly as a pin's.
-		if (options?.requireIntegrity === true && effective.integrity === undefined) {
-			return yield* Effect.fail(errorFor(pin)({ reason: "integrityMissing" }));
-		}
+		const effective = yield* settleInstall(pin, options);
+		const host = yield* resolveHost;
 
 		const cached = yield* installer.find(effective.name, version);
 		if (Option.isSome(cached)) {
-			const record = yield* cachedRecord(effective, cached.value);
+			const record = yield* cachedRecord(host, effective, cached.value, options?.nativeIntegrity);
 			if (Option.isSome(record)) {
 				return record.value;
 			}
-			// A hit that cannot be answered as-is (a pnpm 12 wrapper still holding
-			// its placeholder) falls through and is reinstalled over.
+			// A hit that cannot be answered as-is falls through and is reinstalled over.
 		}
 
 		// Every Node toolchain ships npm; when the ambient one is already the
@@ -1065,7 +1402,7 @@ const make = Effect.gen(function* () {
 		// runner's npm is about to be shadowed and its answer is not the npm
 		// that will execute (see PackageManagerInstallOptions.allowAmbient).
 		if (effective.name === "npm" && options?.allowAmbient !== false) {
-			const probed = yield* ambientNpmVersion;
+			const probed = yield* ambientNpmVersion(host);
 			if (Option.isSome(probed) && probed.value === version) {
 				return AmbientPackageManager.make({
 					name: effective.name,
@@ -1076,9 +1413,9 @@ const make = Effect.gen(function* () {
 		}
 
 		if (effective.name === "bun") {
-			return yield* installBun(effective);
+			return yield* installBun(host, effective);
 		}
-		return yield* installFromRegistry(effective, {
+		return yield* installFromRegistry(host, effective, {
 			registry: (options?.registry ?? DEFAULT_REGISTRY).replace(/\/+$/, ""),
 			nativeIntegrity: options?.nativeIntegrity,
 		});
@@ -1088,6 +1425,40 @@ const make = Effect.gen(function* () {
 });
 
 const dies = unstubbed("PackageManagerInstaller.makeTest");
+
+/** A seeded entry's files, read the way the live layer reads a real entry. */
+const seededView = (directory: string, files: Readonly<Record<string, string>>): EntryView => {
+	const relativeOf = (file: string): string | undefined =>
+		file === directory ? "" : file.startsWith(`${directory}/`) ? file.slice(directory.length + 1) : undefined;
+	const contents = (file: string): string | undefined => {
+		const relative = relativeOf(file);
+		return relative !== undefined && Object.hasOwn(files, relative) ? files[relative] : undefined;
+	};
+	// The failure is the cause a missing manifest's `layoutUnexpected` keeps.
+	const readText = (file: string): Effect.Effect<string, string> => {
+		const found = contents(file);
+		return found === undefined ? Effect.fail(`${file} is not in the seeded entry`) : Effect.succeed(found);
+	};
+	return {
+		readText,
+		typeAt: (file) =>
+			Effect.sync(() => {
+				const relative = relativeOf(file);
+				if (relative === undefined) {
+					return undefined;
+				}
+				if (relative === "" || Object.keys(files).some((held) => held.startsWith(`${relative}/`))) {
+					return "Directory";
+				}
+				return Object.hasOwn(files, relative) ? "File" : undefined;
+			}),
+		head: (file) =>
+			Effect.map(
+				Effect.option(readText(file)),
+				Option.map((text) => new TextEncoder().encode(text).slice(0, 2)),
+			),
+	};
+};
 
 /**
  * First-class exact-version package-manager provisioning on a GitHub runner.
@@ -1101,14 +1472,17 @@ const dies = unstubbed("PackageManagerInstaller.makeTest");
  * per-platform GitHub-release zip. An install with an expected integrity —
  * the pin's `+<integrity>` tail or the `integrity` option — is verified
  * fail-closed against what corepack itself hashes; one without proceeds with
- * a logged warning unless `requireIntegrity` says otherwise.
+ * a logged warning unless `requireIntegrity` says otherwise. An install that
+ * verified a digest records it in the cached entry, and a later hit for a
+ * call carrying an integrity is answered only when that record matches.
  *
  * Every tool-cache answer carries a `binDir` a consumer can hand straight to
  * `ActionOutputs.addPath`: the npm-registry managers get a `.bin` directory
  * of executable shims written as part of the cached entry, bun's entry is its
  * own `binDir`. Caching goes through {@link ToolInstaller}, so the
- * stage-then-swap invariant holds here for free — shims included, the tool
- * cache only ever contains complete package managers.
+ * stage-then-swap invariant holds here for free — shims and the integrity
+ * record included, the tool cache only ever contains complete package
+ * managers.
  *
  * The pin is the whole contract: the installer provisions exactly the named
  * version and does not read the artifact's `engines.node` against the
@@ -1129,7 +1503,7 @@ const dies = unstubbed("PackageManagerInstaller.makeTest");
  * const provision = Effect.gen(function* () {
  *   const installer = yield* PackageManagerInstaller;
  *   const outputs = yield* ActionOutputs;
- *   const pin = yield* PackageManagerPin.parse("pnpm@10.13.1");
+ *   const pin = yield* PackageManagerPin.parse("pnpm@12.10.1");
  *   const installed = yield* installer.install(pin);
  *   if (installed.source === "tool-cache") {
  *     yield* outputs.addPath(installed.binDir);
@@ -1148,7 +1522,9 @@ export class PackageManagerInstaller extends Context.Service<PackageManagerInsta
 	 * @remarks
 	 * Fails with {@link PackageManagerInstallerError}; requires the runner's
 	 * environment, a filesystem, `Path`, a child-process spawner and a
-	 * `ToolInstaller`.
+	 * `ToolInstaller`. Building it reads nothing: `RUNNER_OS`, `RUNNER_ARCH`
+	 * and the host libc are read on the first `install` and kept for the
+	 * layer's lifetime.
 	 */
 	static readonly layer: Layer.Layer<
 		PackageManagerInstaller,
@@ -1156,15 +1532,94 @@ export class PackageManagerInstaller extends Context.Service<PackageManagerInsta
 		ActionEnvironment | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | ToolInstaller
 	> = Layer.effect(this, make);
 
-	/** A test double. The unstubbed member dies rather than reporting an install that did not happen. */
-	static readonly makeTest = (overrides: Partial<PackageManagerInstallerShape> = {}): PackageManagerInstallerShape => ({
-		install: () => dies("install"),
-		...overrides,
-	});
+	/**
+	 * A test double. The unstubbed member dies rather than reporting an install
+	 * that did not happen.
+	 *
+	 * @remarks
+	 * **The cache model.** Pass `options.cached` to seed a tool cache, and
+	 * `install` answers a hit from it through the live layer's own checks: the
+	 * effective pin and `requireIntegrity`, then the cache-hit check over the
+	 * entry's seeded `files` (the manifest, its bins, pnpm's placeholder, bun's
+	 * binary) and, for a call carrying an integrity or `nativeIntegrity`, the
+	 * entry's `verified` record. An accepted entry answers a
+	 * `CachedPackageManager` at {@link ToolInstaller.makeTest}'s cache path,
+	 * with `verified` set as the live layer sets it; no shim is written. A
+	 * layout the live layer fails typed fails the same way here. Anything else
+	 * — no entry, or one the live layer would reinstall over — takes the
+	 * install path, which is the `install` override when one is given and
+	 * otherwise dies naming it. The double never probes an ambient npm.
+	 * Without `cached`, an `install` override replaces the member outright.
+	 */
+	static readonly makeTest = (
+		overrides: Partial<PackageManagerInstallerShape> = {},
+		options: PackageManagerInstallerTestOptions = {},
+	): PackageManagerInstallerShape => {
+		const seeded = options.cached;
+		const installPath: PackageManagerInstallerShape["install"] = overrides.install ?? (() => dies("install"));
+		if (seeded === undefined) {
+			return { install: installPath };
+		}
+		// The entries' locations are the ToolInstaller double's, so the two
+		// doubles agree on where a seeded manager lives.
+		const tools = ToolInstaller.makeTest(
+			{},
+			{
+				cached: seeded.map((entry) => ({ tool: entry.name, version: entry.version })),
+				arch: options.arch,
+				root: options.root,
+			},
+		);
+		const runnerOs = options.runnerOs ?? "Linux";
+		const host: RunnerHost = {
+			runnerOs,
+			arch: options.arch ?? process.arch,
+			windows: runnerOs.toLowerCase() === "windows",
+			musl: false,
+		};
+		return {
+			install: (pin, installOptions) =>
+				Effect.gen(function* () {
+					const effective = yield* settleInstall(pin, installOptions);
+					const version = effective.version.toString();
+					const found = yield* tools.find(effective.name, version);
+					const entry = seeded.find((held) => held.name === effective.name && held.version === version);
+					if (Option.isSome(found) && entry !== undefined) {
+						// The record is seeded in the live layer's own encoding, so the
+						// check reads it exactly as it reads one an install wrote.
+						const { package: verifiedPackage, native } = entry.verified ?? {};
+						const record =
+							entry.verified === undefined
+								? undefined
+								: yield* Effect.orDie(
+										encodeIntegrityRecord({
+											...(verifiedPackage === undefined ? {} : { package: verifiedPackage }),
+											...(native === undefined ? {} : { native }),
+										}),
+									);
+						const files = record === undefined ? (entry.files ?? {}) : { ...entry.files, [INTEGRITY_RECORD]: record };
+						const path = yield* Path.Path;
+						const judged = yield* judgeEntry(
+							seededView(found.value, files),
+							path,
+							host,
+							effective,
+							found.value,
+							installOptions?.nativeIntegrity,
+						);
+						if (Option.isSome(judged)) {
+							return cachedAnswer(path, effective, found.value, judged.value);
+						}
+					}
+					return yield* installPath(pin, installOptions);
+				}).pipe(Effect.provide(Path.layer)),
+		};
+	};
 
 	/** {@link PackageManagerInstaller.makeTest} behind `Layer.succeed`. */
 	static readonly layerTest = (
 		overrides: Partial<PackageManagerInstallerShape> = {},
+		options: PackageManagerInstallerTestOptions = {},
 	): Layer.Layer<PackageManagerInstaller> =>
-		Layer.succeed(PackageManagerInstaller, PackageManagerInstaller.makeTest(overrides));
+		Layer.succeed(PackageManagerInstaller, PackageManagerInstaller.makeTest(overrides, options));
 }

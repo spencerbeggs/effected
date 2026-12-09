@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T21:01:21Z
+  at: 2026-12-09T22:00:01Z
 x-okfit-integrity:
   generated:
-    body: 1c2df6cdf866c747
+    body: 11b07bee48d8e8f1
 ---
 
 # github-actions
@@ -296,6 +296,10 @@ and `layoutUnexpected`, with `expected` and `actual` on a digest mismatch,
 and its reasons stay a subset of `PackageManagerInstallerError`'s, which
 maps them reason for reason
 ([storage](../interfaces/actions-storage.md#tool-and-package-manager-installation)).
+`PackageManagerInstallerError` adds `integrityUnverifiable` (a digest the
+install needed but could not check, where `integrityMismatch` is only a
+supplied digest that disagreed), and its three integrity reasons carry an
+optional `artifact`, `"package"` or `"native"`.
 The installer's temporary files live under `RUNNER_TEMP` (else the OS temp
 directory), a download is removed on every ending but a successful bare
 `download`, and a cached binary must resolve inside its entry.
@@ -496,6 +500,13 @@ The doubles worth knowing before writing a test:
   seeded tool cache as the second argument (`{ cached: [{ tool, version,
   files? }] }`), and `find` and both `provision*` calls then answer from it
   under the live hit rule, so a test can model a hit without its binary.
+- `PackageManagerInstaller.makeTest(overrides?, options?)` / `layerTest`
+  take `{ cached?, runnerOs?, arch?, root? }`; a `cached` entry is
+  `{ name, version, files?, verified?: { package?, native? } }`, `verified`
+  standing for the entry's integrity record. Seeded entries run the live
+  hit check and answer a `CachedPackageManager`; anything the live layer
+  would reinstall goes to the `install` override, dying with its name when
+  there is none.
 - `BlobStore.layerMemory` runs the real envelope framing, so a round trip
   through it proves metadata survives storage rather than asserting the
   double.

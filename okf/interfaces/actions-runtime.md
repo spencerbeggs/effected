@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-09T22:00:01Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 74f0cfc06b7a092f
+    body: ed3439f314e589af
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -351,7 +351,7 @@ absent inherited value. `needsShell(platform)` is the win32 rule for
 spreads the whole pair; `DetachedProcess.spawn` merges over the parent
 itself and takes `.env` alone.
 
-`withhold(base, { names?, prefixes?, platform, set? })` builds a child's environment
+`withhold(base, { names?, prefixes?, platform, set?, prependPath? })` builds a child's environment
 by removal and answers `{ env, extendEnv: false }` as one value: `env` is the
 child's whole environment, with the withheld variables absent rather than
 blanked. Overriding one to `""` under `extendEnv: true` leaves the name set
@@ -386,8 +386,18 @@ the removal:
   given. Elsewhere names match exactly, so `path` and `PATH` are two
   variables.
 
-`ChildEnv.prependPath(dirs, { base, platform }).env` and
-`Secret.forChildEnv`'s answer both fit `set`.
+`Secret.forChildEnv`'s answer fits `set`.
+
+`prependPath` prepends directories to the child's `PATH`, in order, applied
+last: after the removal and after `set`, to whatever `PATH` the child would
+otherwise get, by `ChildEnv.prependPath`'s rules (the platform's delimiter,
+no empty trailing entry, and on `win32` the spelling the environment already
+holds). A `PATH` in `set` is the value prepended to; no `PATH` (absent,
+withheld, or removed by `set: { PATH: undefined }`) gives the directories
+alone; an empty list changes nothing. It is what
+`set: ChildEnv.prependPath(dirs, { base, platform }).env` would give.
+`ChildEnv.prependPath(...).env` is the `PATH` entry alone, so passed to
+`withhold` as `base` it gives a one-variable child.
 
 `ChildEnv.runnerFiles` is the second ready-made list, of names only: the
 seven variables naming the runner's per-step command files, `GITHUB_OUTPUT`,
@@ -398,7 +408,11 @@ or declared artifacts. It is kept apart from `actionPrivate` because a child
 is often meant to write them (a tool that sets its own outputs, a script that
 appends to the job summary): a caller withholds them by adding
 `...ChildEnv.runnerFiles` to `names`, or replaces them through `set` with
-files the action reads itself.
+files the action reads itself. `ChildEnv.actionAndStepPrivate` is the two
+together (`actionPrivate`'s names and prefixes plus `runnerFiles`), for a
+child that should reach none of it: `PackageManagerInstaller`'s ambient
+`npm --version` probe runs under
+`ChildEnv.withhold(env, ChildEnv.actionAndStepPrivate)`.
 
 ## Stability
 

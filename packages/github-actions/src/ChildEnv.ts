@@ -88,10 +88,29 @@ export interface WithholdOptions extends WithheldVariables {
 	 *   does not hold is written as given. Elsewhere names match exactly, so
 	 *   `path` and `PATH` are two variables.
 	 *
-	 * `ChildEnv.prependPath(dirs, { base, platform }).env` and
-	 * `Secret.forChildEnv(...)`'s answer both slot in here.
+	 * `Secret.forChildEnv(...)`'s answer slots in here. To prepend to the
+	 * child's `PATH`, pass {@link WithholdOptions.prependPath} rather than
+	 * `ChildEnv.prependPath(...).env`.
 	 */
 	readonly set?: Readonly<Record<string, string | undefined>>;
+	/**
+	 * Directories to prepend to the child's `PATH`, in the order given.
+	 *
+	 * @remarks
+	 * Applied last, after the removal and after `set`, to the `PATH` the child
+	 * would otherwise receive, by the rules of {@link ChildEnv.prependPath}:
+	 * the same delimiter for `platform`, the same spelling of the key
+	 * ({@link ChildEnv.pathKeyOf} over what is left), and no empty trailing
+	 * entry.
+	 *
+	 * - **A `PATH` in `set` is the value prepended to**: `set: { PATH: "/x" }`
+	 *   with `prependPath: ["/t"]` gives `/t:/x`.
+	 * - **A `PATH` that is absent gives the directories alone**: a base with
+	 *   none, a `PATH` withheld through `names` or `prefixes`, or one removed
+	 *   by an `undefined` entry in `set`.
+	 * - **An empty list changes nothing.**
+	 */
+	readonly prependPath?: ReadonlyArray<string>;
 }
 
 /**
@@ -192,6 +211,11 @@ export class ChildEnv {
 	 *   `.env` alone; `extendEnv` would be meaningless there.
 	 *
 	 * On a runner, pass `{ base: process.env, platform: process.platform }`.
+	 *
+	 * **`.env` is the `PATH` entry alone, never a whole environment.** Do not
+	 * pass it to {@link ChildEnv.withhold} as the base: the child would receive
+	 * an environment of one variable. To withhold and prepend in one call, give
+	 * `withhold` the directories as {@link WithholdOptions.prependPath}.
 	 *
 	 * @example
 	 * ```ts
@@ -376,8 +400,9 @@ export class ChildEnv {
 	 * hand-built `{ env, extendEnv }` to drop the flag from. `set` is applied
 	 * after the removal, so it can re-grant a withheld name, and an `undefined`
 	 * entry in it removes a variable; see {@link WithholdOptions.set}. To
-	 * prepend to the child's `PATH` as well:
-	 * `ChildEnv.withhold(base, { ...ChildEnv.actionPrivate, platform, set: ChildEnv.prependPath(dirs, { base, platform }).env })`.
+	 * prepend to the child's `PATH` as well, pass the directories as
+	 * {@link WithholdOptions.prependPath}:
+	 * `ChildEnv.withhold(base, { ...ChildEnv.actionPrivate, platform, prependPath: dirs })`.
 	 *
 	 * The answer is complete, so spread the whole pair into the command
 	 * options.
@@ -409,7 +434,7 @@ export class ChildEnv {
 			if (names.has(name) || prefixes.some((prefix) => name.startsWith(prefix))) continue;
 			kept.push([key, value]);
 		}
-		for (const [key, value] of Object.entries(options.set ?? {})) {
+		const put = (key: string, value: string | undefined): void => {
 			const name = fold(key);
 			const first = kept.findIndex(([held]) => fold(held) === name);
 			const spelling = kept[first]?.[0] ?? key;
@@ -418,6 +443,15 @@ export class ChildEnv {
 			// its place.
 			kept = kept.filter(([held]) => fold(held) !== name);
 			if (value !== undefined) kept.splice(first === -1 ? kept.length : first, 0, [spelling, value]);
+		};
+		for (const [key, value] of Object.entries(options.set ?? {})) put(key, value);
+		const [dir, ...dirs] = options.prependPath ?? [];
+		if (dir !== undefined) {
+			const prepended = ChildEnv.prependPath([dir, ...dirs], {
+				base: Object.fromEntries(kept),
+				platform: options.platform,
+			});
+			for (const [key, value] of Object.entries(prepended.env)) put(key, value);
 		}
 		// `Object.fromEntries` defines each entry as an own property, so a
 		// variable named `__proto__` is carried rather than assigned to the

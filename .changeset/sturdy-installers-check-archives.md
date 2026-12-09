@@ -35,6 +35,14 @@ Closes #1642.
 
 `ToolInstallerError.reason` gains `"integrityMismatch"` (a `sha256` the download did not hash to, or a `sha256` that is not 64 hex digits) and `"layoutUnexpected"` (an archive that does not hold the binary where `subdirectory` says, or a binary that links out of the entry). The error gains optional `expected` and `actual` digests for the first. An exhaustive `switch` on `reason` must add both cases.
 
+### `PackageManagerInstallerError` tells "could not verify" from "did not match"
+
+`PackageManagerInstallerError.reason` gains `"integrityUnverifiable"`: a malformed `integrity` option, a `nativeIntegrity` entry or registry record with no usable hash, a registry record that cannot be read, or a download that cannot be hashed. These used to arrive as `integrityMismatch`, which now means only that a digest you supplied disagreed. The error also gains an optional `artifact`, `"package"` or `"native"`, naming which download was being checked. An exhaustive `switch` on `reason` must add the new case.
+
+### A tool-cache hit is checked against the pin's integrity
+
+`PackageManagerInstaller.install` used to answer a tool-cache hit without looking at the pin's integrity. An install that verifies a digest now records it in the entry, in `.effected-integrity.json`. A later call that carries an integrity takes the entry only when the record matches, and reinstalls over it otherwise. On a runner with a persistent tool cache, the first such call after upgrading downloads again. A call with no integrity is unchanged. The record is a note of what was verified at install time, not a fresh hash of the entry.
+
 ### `ToolInstallerShape` has a required `provisionArchive`
 
 Code that builds the shape by hand stops compiling until it supplies `provisionArchive`. Build a double with `ToolInstaller.makeTest` or `ToolInstaller.layerTest` instead.
@@ -76,6 +84,18 @@ const installNode = (version: string) =>
 
 A `retry` schedule overrides the default retry for the remote listing, the fetch and the LFS fetch. `Schedule.recurs(0)` makes a test of a failing remote stop at the first failure. Closes #1643.
 
+### `verified` on an installed package manager
+
+Both results of `PackageManagerInstaller.install` carry `verified`. It is `true` only when you supplied an integrity for the package and this answer was checked against it: a fresh download that hashed to it, or a cache hit whose record matches. The runner's own npm is always `false`. For pnpm the pin's integrity covers the wrapper package; the native binary is checked against `nativeIntegrity` when given, otherwise against the registry's own record, and neither moves `verified`.
+
+### `ChildEnv.withhold` can prepend to `PATH`
+
+`withhold` takes `prependPath: [...]`, applied after `set` to whatever `PATH` the child would otherwise get. Use it in place of `ChildEnv.withhold(ChildEnv.prependPath(...).env, …)`, which gives the child an environment of one variable.
+
+### A tool-cache model in the `PackageManagerInstaller` double
+
+`PackageManagerInstaller.makeTest` and `layerTest` take a second argument, `{ cached: [{ name, version, files?, verified? }] }`. A seeded entry goes through the same hit check as the live layer, so a test can cover a hit, a wrong layout, and an entry with or without a matching integrity record. New types `PackageManagerInstallerTestEntry` and `PackageManagerInstallerTestOptions`.
+
 ### Test and wiring helpers
 
 * `ActionManifest.runnerInputsStrict(manifest, supplied)` builds the runner's input variables like `runnerInputs`, but returns a `Result` that fails with `ActionManifestUndeclaredInputsError` (carrying `names`) when `supplied` names an input `action.yml` does not declare
@@ -102,6 +122,11 @@ A child line longer than 1 MiB (1,048,576 UTF-16 code units) used to end the run
 * `provisionFile` and `provisionArchive` remove their download however the call ends
 * Every cache entry directory is mode `0o755` off Windows
 * A cache hit whose binary is a symlink out of the entry counts as foreign and is reinstalled over. An archive whose binary links out of the entry fails `layoutUnexpected`. Links that stay inside the entry, such as Node's `bin/npm`, are kept
+
+### `PackageManagerInstaller` reads less and shares less
+
+* `PackageManagerInstaller.layer` reads `RUNNER_OS` and `RUNNER_ARCH` and probes the C library on the first `install`, not when the layer is built
+* The `npm --version` probe of the runner's own npm no longer receives the action's inputs, state, runtime tokens or the runner's command files
 
 ### `checkout` reads fewer runner variables
 

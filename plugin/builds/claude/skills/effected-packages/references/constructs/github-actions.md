@@ -63,7 +63,7 @@
 | `CacheKeyBadPatternError` | Class | Raised when a glob pattern would not compile. | handle a glob pattern that will not compile while deriving a cache key |
 | `CacheKeyError` | TypeAlias | Anything that can go wrong deriving a cache key from the filesystem. | |
 | `CacheKeyReadError` | Class | Raised when a file or directory that was going to be hashed could not be read. | handle a file read failure while hashing files for a cache key |
-| `CachedPackageManager` | Class | A package manager living in the runner's tool cache — found there, or installed into it by this call. | a package manager installed into the runner's tool cache, binDir to addPath |
+| `CachedPackageManager` | Class | A package manager living in the runner's tool cache — found there, or installed into it by this call. | a package manager installed into the runner's tool cache, binDir to addPath, verified against the caller's integrity |
 | `CheckDocument` | Class | A living document of check state: an in-process registry the run reports into, debounced onto a marker-delimited document, written through a narrow sink. | reconcile check-run state onto a sticky PR comment or PR description, debounced managed regions |
 | `CheckDocumentError` | Class | Raised when the check document cannot be regenerated, read back or written. | handle a check document render, read-back or sink write failure |
 | `CheckDocumentOptions` | Interface | Options for `CheckDocument.layer`. | |
@@ -94,7 +94,7 @@
 | `CheckoutStateKeyInUseError` | Class | Raised when a second `"job"` checkout in one action saves its credentials under a state key another checkout of a different path already used. | second job-lifetime checkout reusing another path's state key, credentials would be left behind |
 | `CheckoutUnqualifiedRefPinError` | Class | Raised when a `Ref` that is not fully qualified is pinned with `commit`. | unqualified ref pinned to a commit, pin a branch or tag instead |
 | `CheckoutUnsafePullRequestError` | Class | Raised when a privileged event would check out fork pull request code. | refuse fork pull request checkout under privileged event |
-| `ChildEnv` | Class | Child-process environment construction: prepending directories to `PATH` without falling into three cross-platform traps, and building an environment that leaves some of the parent's variables out. | prepend directories to PATH for a spawned child, cross-platform PATH casing, extendEnv trap, unset inputs state and runner tokens for a child, strip secrets from a subprocess environment, add or remove variables on a withheld environment, names of the runner's file-command variables, keep a child from writing the step's outputs env PATH state or summary |
+| `ChildEnv` | Class | Child-process environment construction: prepending directories to `PATH` without falling into three cross-platform traps, and building an environment that leaves some of the parent's variables out. | prepend directories to PATH for a spawned child, cross-platform PATH casing, extendEnv trap, unset inputs state and runner tokens for a child, strip secrets from a subprocess environment, add or remove variables on a withheld environment, withhold variables and prepend to PATH in one call, names of the runner's file-command variables, keep a child from writing the step's outputs env PATH state or summary |
 | `ClientLayerOptions` | Interface | How to build a client from a persisted token. | |
 | `CommandOutputLimitError` | Class | Raised when one stream of a collecting `ActionLogger.(command:1)` outgrows what a string can hold. | a logged command wrote more output than one string can hold, collected stdout or stderr past the limit |
 | `DataBlobTransfer` | Interface | Moving in-memory bytes to and from a signed blob url. | |
@@ -142,9 +142,11 @@
 | `OidcTokenRefusedError` | Class | An `(OidcTokenError:type)` whose token service answered with a status outside 2xx: `reason` is `refused` and `status` is always set. | token service refused the OIDC request with an HTTP status, 403 permission or 429 rate limit |
 | `OutputEncodeError` | Class | Raised when a value did not satisfy its schema. | handle a value that did not satisfy its schema while publishing a JSON output |
 | `PackageManagerInstallOptions` | Interface | How `PackageManagerInstallerShape.install` should behave. | |
-| `PackageManagerInstaller` | Class | First-class exact-version package-manager provisioning on a GitHub runner. | provision an exact npm/pnpm/bun version from a corepack pin onto the runner |
-| `PackageManagerInstallerError` | Class | Raised when a package manager cannot be provisioned on the runner. | handle a package manager provisioning failure: integrity mismatch, unsupported platform |
+| `PackageManagerInstaller` | Class | First-class exact-version package-manager provisioning on a GitHub runner. | provision an exact npm/pnpm/bun version from a corepack pin onto the runner, cache hits checked against the integrity |
+| `PackageManagerInstallerError` | Class | Raised when a package manager cannot be provisioned on the runner. | handle a package manager provisioning failure: integrity mismatch or unverifiable, unsupported platform |
 | `PackageManagerInstallerShape` | Interface | The members of the `PackageManagerInstaller` service: `install` the exact package-manager version a pin names. | |
+| `PackageManagerInstallerTestEntry` | Interface | One tool-cache entry seeded into a `PackageManagerInstaller.makeTest` double. | |
+| `PackageManagerInstallerTestOptions` | Interface | The seeded tool cache of a `PackageManagerInstaller.makeTest` double. | |
 | `PairsOptions` | Interface | Options for `ActionInput.pairs`. | |
 | `PathPrependEnv` | Interface | The environment additions `ChildEnv.prependPath` builds: exactly one entry, keyed by the spelling of `PATH` the base environment already uses. | |
 | `PathPrependOptions` | Interface | What `ChildEnv.prependPath` derives the additions from. | |

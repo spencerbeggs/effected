@@ -7,6 +7,8 @@
 * The `actions` skill teaches `ToolInstaller.provisionArchive` with `RuntimeDistribution` in place of a hand-composed find, download, extract and cache chain, the `sha256` option, the `ToolInstaller` double's `cached` tool-cache model, and what the installer leaves on disk
 * The `actions` skill covers `Checkout.show`, the `retry` option with `Schedule.recurs(0)` in tests, `Action.layerStepDebug`, `ActionManifest.runnerInputsStrict`, `TestOidcRunner`'s `envFor`, `tokens` and `presign`, the `OidcTokenError` union with `isTransient`, `CommandNeutralizer.quote`, and how `ActionLogger.command` cuts a line over 1 MiB
 * The `actions` skill says `ToolInstaller.layer` and `PackageManagerInstaller.layer` are not in the default Action runtime, that a child raced against a timeout needs `forceKillAfter`, and when to withhold `ChildEnv.actionAndStepPrivate`
+* The `actions` skill covers the installer's integrity record, `verified`, the `integrityUnverifiable` reason, the double's `cached` model and `prependPath` on `ChildEnv.withhold`
+* The `effected-tool` skill says that under a tab-indented formatter preset the difference from generated schema documents is short arrays packed onto one line, not the indent
 * The `effect-testing` skill says `ScriptedSpawner` needs `@effected/commands` as a devDependency, and that `forceKillAfter` runs on native time, not `TestClock`
 * The `effected-packages` skill describes the new `github-actions`, `github-commands` and `runtimes` surfaces, including the `@effected/runtimes/distribution` subpath
 * The construct indexes for `github-actions`, `github-commands` and `runtimes`, and the span indexes for `github-actions` and `runtimes`, are regenerated
@@ -18,4 +20,4 @@
 
 ## Maintenance
 
-* Adds eight upgrade-ledger entries (0033 to 0040): the `OidcTokenError` union and the `ToolInstaller` reason and shape changes, the installer's on-disk behaviour, the narrower `checkout` variable set, the long-line cut in `ActionLogger.command`, kit dependents releasing together, and the new surfaces worth adopting
+* Adds nine upgrade-ledger entries (0033 to 0041): the `OidcTokenError` union and the `ToolInstaller` reason and shape changes, the installer's on-disk behaviour, the narrower `checkout` variable set, the long-line cut in `ActionLogger.command`, kit dependents releasing together, the `PackageManagerInstaller` integrity changes, and the new surfaces worth adopting

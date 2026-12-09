@@ -166,6 +166,11 @@ const ALLOWED: ReadonlyArray<readonly [string, string, string]> = [
 		"makeTest's cachePath arch default when the test passes no `arch` — test-double only, `make` reads RUNNER_ARCH",
 	],
 	[
+		"PackageManagerInstaller.ts",
+		"arch: options.arch ?? process.arch,",
+		"makeTest's host arch default when the test passes no `arch` — test-double only, the same default as ToolInstaller.makeTest's cachePath",
+	],
+	[
 		"internal/runner.ts",
 		"Option.match(found, { onNone: () => process.arch as string, onSome: archFromRunner }),",
 		"runnerArch's off-runner fallback for RUNNER_ARCH, shared by ToolInstaller's cache path and PackageManagerInstaller's native target",
