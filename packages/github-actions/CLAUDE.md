@@ -26,13 +26,24 @@ what matches what you touch:
   `Action.run` (only ever lowers; opt out with `stepDebugLogLevel: false`)
   → `okf/modules/github-actions.md` §Observability — Load when: touching
   `Action.run`'s composition or why `Effect.logDebug` does or does not show.
+- `SIGINT`/`SIGTERM` interrupting the program inside `Action.run` (exit
+  `130`/`143`, listeners removed on every path, opt out with
+  `interruptOnSignal: false`, no keep-alive, and why not core's `runMain`) →
+  `okf/decisions/action-run-signal-handling.md` and
+  `ActionRunOptions.interruptOnSignal`'s TSDoc,
+  pinned by `__test__/Action.signals.test.ts` and the real-signal
+  `__test__/Action.signals.int.test.ts` — Load when: touching how
+  `Action.run` forks, masks or reports the run.
 - The step log's rendering contract (phases, steps, quiet windows, live
   output, result marks, `ActionLogger.command` and `recording`) →
   `okf/interfaces/actions-step-log.md` — Load when: touching
   `ActionLogger` or `internal/stepLog.ts`.
 - `Checkout` (the three credential lifetimes, `cleanup` in the post entry,
-  `fromInputs`) → `okf/modules/github-actions.md` §Checkout — Load when:
-  touching `Checkout.ts` or `internal/checkout/`.
+  `fromInputs`, `classify`, the one git listing that replaces the GitHub API)
+  → `okf/modules/github-actions.md` §Checkout,
+  `okf/decisions/checkout-reads-the-remote-with-git.md` — Load when: touching
+  `Checkout.ts` or `internal/checkout/`. Never import `@effected/github` there:
+  `__test__/reachability.test.ts` fails.
 - Cache, artifacts, blob store, cache keys, tool and package-manager install
   → `okf/interfaces/actions-storage.md` — Load when: touching `ActionCache`,
   `Artifact`, `BlobStore*`, `CacheKey`, `ToolInstaller` or
@@ -41,9 +52,11 @@ what matches what you touch:
   `CheckDocument` and its staleness guard) →
   `okf/interfaces/actions-reporting.md` — Load when: touching the reporting
   suite.
-- OIDC and provenance adapters → `okf/interfaces/actions-attestation.md` —
-  Load when: touching `OidcTokenIssuer`, `ActionsIdentityToken` or
-  `ActionsProvenance`.
+- OIDC and provenance adapters, and the in-memory runner token route
+  `TestOidcRunner` → `okf/interfaces/actions-attestation.md` — Load when:
+  touching `OidcTokenIssuer`, `TestOidcRunner`, `ActionsIdentityToken` or
+  `ActionsProvenance`. `TestOidcRunner` stays a module of its own that no
+  other module imports: `__test__/reachability.test.ts` fails otherwise.
 - Why the blob transport is internal and `HttpClient`-based (no Azure SDK),
   and why `@effect/platform-node` is a peer here alone →
   `okf/decisions/blob-transport-is-internal-httpclient.md`,

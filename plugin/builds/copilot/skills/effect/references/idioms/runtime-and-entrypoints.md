@@ -6,7 +6,10 @@ set is just `Context<R>`. The run functions live on `Effect`.
 ## Running a program
 
 - Capture the ambient services with `Effect.context<R>()`, then run a program
-  against them with `Effect.runForkWith(services)(program)`.
+  against them with `Effect.runForkWith(services)(program)`. Captured inside
+  a span, the context carries that span to every later program: read
+  [the captured-context trap](../observability.md#a-context-captured-inside-a-span-carries-the-span)
+  before you keep one.
 - With no requirements: `Effect.runFork(effect)`.
 - Boundary choices: `Effect.runPromise` (hand off to a Promise host),
   `Effect.runFork` (background/long-running), `Effect.runSync` (sparingly).

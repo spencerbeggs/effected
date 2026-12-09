@@ -5,16 +5,19 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `Action` | Class | The entry point an action's `main`, `pre` and `post` scripts call. | run an action's main/pre/post entry point, compose the runtime, set exit code on failure |
+| `Action` | Class | The entry point an action's `main`, `pre` and `post` scripts call. | run an action's main/pre/post entry point, compose the runtime, set exit code on failure, interrupt the program on SIGINT or SIGTERM so finalizers run when a job is cancelled |
 | `ActionCache` | Class | The runner's own cache: archive a set of paths under a key, and get them back in a later job. | save and restore the runner's actions/cache, warm a toolchain or dependency cache between jobs |
 | `ActionCacheError` | Class | Raised when the runner's cache cannot be read or written. | handle a cache save or restore failure, actions cache misconfigured or unreachable |
 | `ActionCacheShape` | Interface | The members of the `ActionCache` service: `save` a set of paths under a key and `restore` them in a later job. | |
-| `ActionEnvironment` | Class | The runner environment an action is executing inside. | read `GITHUB_*` and `RUNNER_*` variables, process.env access for an action, step debug mode |
+| `ActionCommandExit` | Interface | What `ActionLogger.(command:1)` resolves with when it collects nothing. | |
+| `ActionCommandOptions` | Interface | How `ActionLogger.(command:1)` runs a child. | |
+| `ActionCommandResult` | Interface | What `ActionLogger.(command:1)` resolves with when it collects the output, as it does by default. | |
+| `ActionEnvironment` | Class | The runner environment an action is executing inside. | read `GITHUB_*` and `RUNNER_*` variables, process.env access for an action, list every environment variable, step debug mode, read only some context fields, pick workspace or runner temp |
 | `ActionEnvironmentError` | Class | Raised when the runner environment does not say what an action needs. | handle a missing or malformed runner environment variable |
 | `ActionEnvironmentShape` | Interface | The members of the `ActionEnvironment` service: variable lookup, the `GITHUB_*` and `RUNNER_*` contexts, the event payload and scoped overrides. | |
-| `ActionInput` | Class | Action inputs, read as `Config` values. | read with: inputs, INPUT_ variables, config provider for action inputs, dry-run boolean input, record which inputs a program reads |
+| `ActionInput` | Class | Action inputs, read as `Config` values. | read with: inputs, INPUT_ variables, config provider for action inputs, dry-run boolean input, record which inputs a program reads, trimmed input where blank counts as absent, trimmed secret input |
 | `ActionInputRecording` | Interface | A provider that journals which inputs a program reads — see `ActionInput.recording`. | |
-| `ActionLogger` | Class | Groups, phases, steps, notices — and the `Logger` that renders every `Effect.log*` in the kit as a workflow command. | workflow-command logger, phase heading and step with quiet window, one result line per step, run child process into step detail, record step log in a test, notice annotation, collapsible log group |
+| `ActionLogger` | Class | Groups, phases, steps, notices — and the `Logger` that renders every `Effect.log*` in the kit as a workflow command. | workflow-command logger, phase heading and step with quiet window, one result line per step, run child process into step detail, log a command's output without collecting it, set how long to drain a command's pipes after exit, record step log in a test, notice annotation, collapsible log group |
 | `ActionLoggerShape` | Interface | The members of the `ActionLogger` service: log groups, phases, steps, notices and source annotations. | |
 | `ActionManifest` | Class | A decoded `action.yml`: the action's metadata, its declared inputs and outputs, and the `runs:` block naming how it executes. | decode or read action.yml, runner-shaped INPUT_ test environment from manifest defaults, diff code reads/writes against declared inputs/outputs |
 | `ActionManifestBranding` | Class | The `branding:` block a Marketplace listing reads. | action.yml marketplace branding, icon and color |
@@ -71,24 +74,28 @@
 | `CheckRunConclusion` | TypeAlias | The check-run conclusions the kit vocabulary can produce. | |
 | `CheckRunProjection` | TypeAlias | A `CheckState` on GitHub's check-run wire: a status, and a conclusion exactly when the status is `completed`. | |
 | `CheckState` | Variable + TypeAlias | The kit's check-state vocabulary. | running/pass/fail/warn/skipped/timeout vocabulary for a release pipeline's checks |
-| `Checkout` | Class | Checks a repository out the way the stock checkout action does, on `@effected/git`. | check out a repository in an action, actions/checkout rebuilt, job or action or no credential lifetime, cleanup in post entry, read checkout inputs, write ref and commit outputs |
+| `Checkout` | Class | Checks a repository out the way the stock checkout action does, on `@effected/git`. | check out a repository in an action, actions/checkout rebuilt, job or action or no credential lifetime, cleanup in post entry, read checkout inputs, write ref and commit outputs, recording test double for a checkout, classify why a checkout failed, default branch and object format from one git listing |
 | `CheckoutAuth` | Variable + TypeAlias | How a checkout authenticates: a token, or an SSH key. | authenticate a checkout, token or ssh deploy key, redacted credentials |
 | `CheckoutAuthError` | Class | Raised when the credentials were refused. | checkout credentials refused by the remote |
 | `CheckoutCommitMismatchError` | Class | Raised when a ref resolved to a different commit than the one pinned. | fetched ref resolved to a different commit than pinned |
 | `CheckoutDefaultBranchError` | Class | Raised when the repository's default branch could not be determined. | default branch of the repository could not be determined |
 | `CheckoutError` | TypeAlias | Anything that can go wrong checking out a repository. | |
+| `CheckoutFailure` | TypeAlias | Everything `CheckoutShape.checkout` can fail with: the checkout's own `CheckoutError` classes, git's failures, and the runner's. | |
+| `CheckoutFailureKind` | TypeAlias | What a caller can do about a checkout failure, as `Checkout.classify` reads it. | |
 | `CheckoutGitTooOldError` | Class | Raised when the runner's git is older than the floor. | runner git older than checkout's floor |
-| `CheckoutOptions` | Interface | Everything `Checkout.checkout` accepts. | |
+| `CheckoutOptions` | Interface | Everything `CheckoutShape.checkout` accepts. | |
 | `CheckoutPathError` | Class | Raised when the target path escapes the workspace. | checkout path escapes the workspace |
 | `CheckoutRef` | Variable + TypeAlias | What to check out: a tagged union naming the ref the working tree lands on. | what to check out, branch, tag, commit, pull request merge or head, default branch, raw ref |
 | `CheckoutRefNotFoundError` | Class | Raised when the requested ref does not exist on the remote. | branch or tag missing on the remote |
 | `CheckoutResult` | Class | What a checkout resolved to. | resolved ref and commit after a checkout |
 | `CheckoutServerUrlError` | Class | Raised when the GitHub server URL is not an absolute `http` or `https` URL. | github server url without an http or https scheme, include https:// for a GHES host |
+| `CheckoutShape` | Interface | The members of the `Checkout` service: `checkout` a repository, and `cleanup` after a `"job"` checkout in the post entry. | |
 | `CheckoutStateKeyInUseError` | Class | Raised when a second `"job"` checkout in one action saves its credentials under a state key another checkout of a different path already used. | second job-lifetime checkout reusing another path's state key, credentials would be left behind |
 | `CheckoutUnqualifiedRefPinError` | Class | Raised when a `Ref` that is not fully qualified is pinned with `commit`. | unqualified ref pinned to a commit, pin a branch or tag instead |
 | `CheckoutUnsafePullRequestError` | Class | Raised when a privileged event would check out fork pull request code. | refuse fork pull request checkout under privileged event |
-| `ChildEnv` | Class | Child-process environment construction: prepending directories to `PATH` without falling into three cross-platform traps. | prepend directories to PATH for a spawned child, cross-platform PATH casing, extendEnv trap |
+| `ChildEnv` | Class | Child-process environment construction: prepending directories to `PATH` without falling into three cross-platform traps, and building an environment that leaves some of the parent's variables out. | prepend directories to PATH for a spawned child, cross-platform PATH casing, extendEnv trap, unset inputs state and runner tokens for a child, strip secrets from a subprocess environment, add or remove variables on a withheld environment, names of the runner's file-command variables |
 | `ClientLayerOptions` | Interface | How to build a client from a persisted token. | |
+| `CommandOutputLimitError` | Class | Raised when one stream of a collecting `ActionLogger.(command:1)` outgrows what a string can hold. | a logged command wrote more output than one string can hold, collected stdout or stderr past the limit |
 | `DataBlobTransfer` | Interface | Moving in-memory bytes to and from a signed blob url. | |
 | `DetachedLogUnavailableError` | Class | Raised when the log file for a detached child's output cannot be opened. | handle a detached child's log file that could not be opened |
 | `DetachedNotReadyError` | Class | Raised when the readiness probe never held. | handle a detached child readiness probe that never succeeded |
@@ -109,7 +116,7 @@
 | `GitHubContext` | Class | The workflow's GitHub context, projected from the `GITHUB_*` variables. | GITHUB_* workflow context: repository, ref, sha, actor, pull request head ref, branch |
 | `GitHubHeadingDepth` | TypeAlias | A heading level GitHub renders, `1` through `6`. | |
 | `GitHubListOptions` | Interface | Options for `GitHubMarkdown.list`. | |
-| `GitHubMarkdown` | Class | The fluent markdown writer for GitHub surfaces — PR comments, check-run summaries, job summaries. | fluent markdown writer for pr comments and check-run bodies, render a table |
+| `GitHubMarkdown` | Class | The fluent markdown writer for GitHub surfaces — PR comments, check-run summaries, job summaries. | fluent markdown writer for pr comments and check-run bodies, render a table, escape untrusted text so it renders as plain characters |
 | `GitHubRowSchema` | TypeAlias | The row-schema constraint `GitHubMarkdown.tableFor` accepts: any schema exposing a struct field map — `Schema.Struct` and `Schema.Class` both qualify. | |
 | `GitHubSchemaTable` | Interface | A renderer minted by `GitHubMarkdown.tableFor`: columns are fixed by the schema, rows are supplied at each render. | |
 | `GitHubSchemaTableColumn` | Interface | Per-column configuration for `GitHubMarkdown.tableFor`. | |
@@ -127,7 +134,7 @@
 | `ManagedDocumentSource` | Interface | Options identifying a managed document inside a text that may not carry one yet. | |
 | `NotABlobEnvelopeError` | Class | Raised when bytes cannot be read as an envelope. | handle bytes that are not a recognizable blob envelope, legacy unframed blob |
 | `OidcTokenError` | Class | Raised when an OIDC token cannot be issued or read. | handle an OIDC token that could not be minted or decoded, missing id-token permission |
-| `OidcTokenIssuer` | Class | The runner's OIDC token service. | mint runner oidc token for audience, masked at issuance, read claims unverified as ActionsOidcClaims, recording test double with or without claims |
+| `OidcTokenIssuer` | Class | The runner's OIDC token service. | mint runner oidc token for audience, masked at issuance, read claims unverified as ActionsOidcClaims, recording test double with or without claims, issue a token without the add-mask line for an action whose stdout other processes write to |
 | `OidcTokenIssuerShape` | Interface | The members of the `OidcTokenIssuer` service: request an ID `token` and read its decoded `claims`, both failing with `OidcTokenError`. | |
 | `OutputEncodeError` | Class | Raised when a value did not satisfy its schema. | handle a value that did not satisfy its schema while publishing a JSON output |
 | `PackageManagerInstallOptions` | Interface | How `PackageManagerInstallerShape.install` should behave. | |
@@ -145,6 +152,7 @@
 | `ReadinessOptions` | Interface | How long to wait for a child to become ready. | |
 | `RecordedOutput` | Class | One call an `ActionOutputs.recording` double observed. | assert what an action published under a recording double: member, name, encoded value |
 | `RecordedOutputMember` | TypeAlias | The member names a `RecordedOutput` can carry. | |
+| `RecordingCheckout` | Interface | What `Checkout.recording` returns: the layer to provide and the calls it was asked to make. | |
 | `RecordingOidcTokenIssuer` | Interface | What `OidcTokenIssuer.recording` returns: the layer to provide and the audiences it was asked for. | |
 | `RecordingOutputs` | Interface | What `ActionOutputs.recording` returns: the layer to provide and the journal it fills. | |
 | `RunnerContext` | Class | The runner's own context, projected from the `RUNNER_*` variables. | RUNNER_* context: os, arch, temp directory, tool cache root |
@@ -156,6 +164,8 @@
 | `StepLogEntry` | TypeAlias | One entry of the log `ActionLogger.recording` captured: a phase heading, or a step with its detail, outcome and the steps and phases opened inside it. | |
 | `StepOptions` | Interface | Options for `ActionLoggerShape.step`. | |
 | `StoredBlob` | Interface | A stored value: the caller's metadata beside the bytes it describes. | |
+| `TestOidcRunner` | Class | The runner's OIDC token service, in memory: a test double for the live `OidcTokenIssuer.layer` whose tokens verify with `ActionsOidc.verify`. | fake runner oidc token endpoint for a test, run the live issuer end to end in memory, signed actions token verifiable by ActionsOidc, bearer check and audience, web Request handler to mount on a loopback server for a child process |
+| `TestOidcRunnerShape` | Interface | An in-memory runner OIDC token service: what `TestOidcRunner.make` returns. | |
 | `ToolDownloadOptions` | Interface | How a `ToolInstallerShape.download` should behave. | |
 | `ToolInstaller` | Class | Download, extract and cache a toolchain in the runner's tool cache. | download, extract and cache a toolchain binary in the runner's tool cache |
 | `ToolInstallerError` | Class | Raised when a tool cannot be downloaded, extracted or cached. | handle a tool download, extract or tool-cache write failure, retryable download status |
@@ -164,5 +174,8 @@
 | `UnsupportedBlobEnvelopeVersionError` | Class | Raised when the envelope came from a newer revision of the format. | handle a blob envelope written by a newer format revision |
 | `UploadOptions` | Interface | How to pack an upload. | |
 | `UploadResult` | Interface | What an upload produced. | |
+| `WithheldEnv` | Interface | The environment `ChildEnv.withhold` builds: the whole block a child receives, paired with the `extendEnv: false` that keeps the parent's own block out of it. | |
+| `WithheldVariables` | Interface | The variables `ChildEnv.withhold` leaves out of a child's environment. | |
+| `WithholdOptions` | Interface | What `ChildEnv.withhold` leaves out, and the platform that decides how a name is compared. | |
 | `describeCause` | Function | A readable one-line summary of why an action failed. | one-line [Tag]: message summary of why an action failed |
 | `projectCheckState` | Function | Project a kit check state onto GitHub's check-run wire vocabulary. | map the kit's check state onto GitHub's check-run status/conclusion wire vocabulary |

@@ -9,6 +9,13 @@ name: Checkout Parity
 # `compare-clean` then diffs what each left behind and fails on any credential config or RUNNER_TEMP
 # credential material still there. Dispatch only: the full matrix is slow and the area is stable. The harness action lives in
 # packages/github-actions/__test__/parity/harness and is built here, never published.
+#
+# Accepted deviations no row here observes, because none leaves a different checkout behind: the kit reads the
+# default branch and a new repository's object format from one `git ls-remote --symref` of the remote, never from
+# the GitHub API, so a wiki gets its remote's real HEAD rather than the stock action's `master` fallback, a remote
+# with no commits (or a HEAD naming a missing branch) fails CheckoutDefaultBranchError before `git init`, and a new
+# repository's credentials are written before `git init` so that listing can authenticate. On github.com the
+# remote's HEAD and the API's default_branch name the same branch, so every default-branch row compares equal.
 
 on:
   workflow_dispatch:

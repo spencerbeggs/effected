@@ -141,10 +141,75 @@ export interface ActionEnvironmentShape {
 	readonly get: (name: string) => Effect.Effect<string, ActionEnvironmentError>;
 	/** An optional variable. Empty reads as absent, as the runner treats it. */
 	readonly getOptional: (name: string) => Effect.Effect<Option.Option<string>>;
-	/** The `GITHUB_*` context. */
+	/**
+	 * Every variable, as a child process would inherit it.
+	 *
+	 * @remarks
+	 * The seeded snapshot with any enclosing {@link ActionEnvironmentShape.withEnv}
+	 * overrides merged over it. Values are verbatim: a variable set to the empty
+	 * string is in the map, though `get` and `getOptional` read it as absent,
+	 * because a child that asks whether the name is set finds it.
+	 *
+	 * This is the starting point for a child environment built by removal:
+	 * hand it to `ChildEnv.withhold`. Like every read here it answers from the
+	 * snapshot, so a variable exported mid-run is not in it.
+	 */
+	readonly all: Effect.Effect<Readonly<Record<string, string>>>;
+	/**
+	 * The `GITHUB_*` context.
+	 *
+	 * @remarks
+	 * Reads every variable the context has and fails for the first one absent
+	 * or malformed. A caller that needs only some of them reads them with
+	 * {@link ActionEnvironmentShape.pickGitHub}.
+	 */
 	readonly github: Effect.Effect<GitHubContext, ActionEnvironmentError>;
-	/** The `RUNNER_*` context. */
+	/**
+	 * Some fields of the `GITHUB_*` context, reading only their variables.
+	 *
+	 * @remarks
+	 * Each field decodes as it does on {@link ActionEnvironmentShape.github}
+	 * (`runId` is a number, `headRef` an `Option`), and the read fails only for
+	 * a variable one of `keys` needs, absent or malformed, in the order the
+	 * keys are given. So `pickGitHub("workspace")` needs `GITHUB_WORKSPACE`
+	 * alone. The `branch` getter needs `headRef` and `refName` together, so it
+	 * is on the full context only.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ActionEnvironment } from "@effected/github-actions";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const env = yield* ActionEnvironment;
+	 *   const { workspace } = yield* env.pickGitHub("workspace");
+	 *   const { temp, os } = yield* env.pickRunner("temp", "os");
+	 *   return { workspace, temp, os };
+	 * });
+	 * ```
+	 */
+	readonly pickGitHub: <const K extends keyof typeof GitHubContext.fields>(
+		...keys: readonly [K, ...Array<K>]
+	) => Effect.Effect<Pick<GitHubContext, K>, ActionEnvironmentError>;
+	/**
+	 * The `RUNNER_*` context.
+	 *
+	 * @remarks
+	 * Reads every variable the context has and fails for the first one absent.
+	 * A caller that needs only some of them reads them with
+	 * {@link ActionEnvironmentShape.pickRunner}.
+	 */
 	readonly runner: Effect.Effect<RunnerContext, ActionEnvironmentError>;
+	/**
+	 * Some fields of the `RUNNER_*` context, reading only their variables.
+	 *
+	 * @remarks
+	 * The runner's counterpart of {@link ActionEnvironmentShape.pickGitHub}:
+	 * the read fails only for a variable one of `keys` needs.
+	 */
+	readonly pickRunner: <const K extends keyof typeof RunnerContext.fields>(
+		...keys: readonly [K, ...Array<K>]
+	) => Effect.Effect<Pick<RunnerContext, K>, ActionEnvironmentError>;
 	/** Whether the runner is in step-debug mode. */
 	readonly isDebug: Effect.Effect<boolean>;
 	/**
@@ -181,6 +246,25 @@ const numeric = (name: string, raw: string): Effect.Effect<number, ActionEnviron
 		: Effect.fail(new ActionEnvironmentError({ reason: "malformed", name, detail: `expected a number, got "${raw}"` }));
 };
 
+/** One read per field of a context: the field's own variable, decoded as the context decodes it. */
+type ContextReaders<C, K extends keyof C> = { readonly [P in K]: Effect.Effect<C[P], ActionEnvironmentError> };
+
+/**
+ * The fields `keys` names, each read through its own reader, in the order given.
+ *
+ * @remarks
+ * The record is assembled from entries, which TypeScript types as a string-keyed record; the readers' mapped type is
+ * what ties each key to its value's type, so the assembled record is that `Pick`.
+ */
+const pickFrom = <C, K extends keyof C>(
+	readers: ContextReaders<C, K>,
+	keys: ReadonlyArray<K>,
+): Effect.Effect<Pick<C, K>, ActionEnvironmentError> =>
+	Effect.map(
+		Effect.forEach(keys, (key) => Effect.map(readers[key], (value) => [key, value] as const)),
+		(entries) => Object.fromEntries(entries) as Pick<C, K>,
+	);
+
 const make = (
 	base: Readonly<Record<string, string>>,
 ): Effect.Effect<ActionEnvironmentShape, never, FileSystem.FileSystem> =>
@@ -202,45 +286,44 @@ const make = (
 					: Effect.fail(new ActionEnvironmentError({ reason: "missing", name })),
 			);
 
+		const githubReaders: ContextReaders<GitHubContext, keyof typeof GitHubContext.fields> = {
+			repository: get("GITHUB_REPOSITORY"),
+			repositoryOwner: get("GITHUB_REPOSITORY_OWNER"),
+			ref: get("GITHUB_REF"),
+			refName: get("GITHUB_REF_NAME"),
+			// GITHUB_HEAD_REF is absent outside pull requests — and the runner may
+			// write it as the empty string, which `lookup` already reads as absent.
+			headRef: lookup("GITHUB_HEAD_REF"),
+			sha: get("GITHUB_SHA"),
+			workflow: get("GITHUB_WORKFLOW"),
+			job: get("GITHUB_JOB"),
+			runId: Effect.flatMap(get("GITHUB_RUN_ID"), (raw) => numeric("GITHUB_RUN_ID", raw)),
+			runAttempt: Effect.flatMap(get("GITHUB_RUN_ATTEMPT"), (raw) => numeric("GITHUB_RUN_ATTEMPT", raw)),
+			eventName: get("GITHUB_EVENT_NAME"),
+			actor: get("GITHUB_ACTOR"),
+			serverUrl: get("GITHUB_SERVER_URL"),
+			apiUrl: get("GITHUB_API_URL"),
+			graphqlUrl: get("GITHUB_GRAPHQL_URL"),
+			workspace: get("GITHUB_WORKSPACE"),
+		};
+
+		const runnerReaders: ContextReaders<RunnerContext, keyof typeof RunnerContext.fields> = {
+			os: get("RUNNER_OS"),
+			arch: get("RUNNER_ARCH"),
+			name: get("RUNNER_NAME"),
+			temp: get("RUNNER_TEMP"),
+			toolCache: get("RUNNER_TOOL_CACHE"),
+		};
+
 		return {
 			get,
 			getOptional: lookup,
+			all: Effect.map(EnvOverrides, (overrides) => ({ ...base, ...overrides })),
 			isDebug: Effect.map(lookup("RUNNER_DEBUG"), (value) => Option.isSome(value) && value.value === "1"),
-
-			github: Effect.map(
-				Effect.all({
-					repository: get("GITHUB_REPOSITORY"),
-					repositoryOwner: get("GITHUB_REPOSITORY_OWNER"),
-					ref: get("GITHUB_REF"),
-					refName: get("GITHUB_REF_NAME"),
-					// GITHUB_HEAD_REF is absent outside pull requests — and the runner may
-					// write it as the empty string, which `lookup` already reads as absent.
-					headRef: lookup("GITHUB_HEAD_REF"),
-					sha: get("GITHUB_SHA"),
-					workflow: get("GITHUB_WORKFLOW"),
-					job: get("GITHUB_JOB"),
-					runId: Effect.flatMap(get("GITHUB_RUN_ID"), (raw) => numeric("GITHUB_RUN_ID", raw)),
-					runAttempt: Effect.flatMap(get("GITHUB_RUN_ATTEMPT"), (raw) => numeric("GITHUB_RUN_ATTEMPT", raw)),
-					eventName: get("GITHUB_EVENT_NAME"),
-					actor: get("GITHUB_ACTOR"),
-					serverUrl: get("GITHUB_SERVER_URL"),
-					apiUrl: get("GITHUB_API_URL"),
-					graphqlUrl: get("GITHUB_GRAPHQL_URL"),
-					workspace: get("GITHUB_WORKSPACE"),
-				}),
-				(fields) => GitHubContext.make(fields),
-			),
-
-			runner: Effect.map(
-				Effect.all({
-					os: get("RUNNER_OS"),
-					arch: get("RUNNER_ARCH"),
-					name: get("RUNNER_NAME"),
-					temp: get("RUNNER_TEMP"),
-					toolCache: get("RUNNER_TOOL_CACHE"),
-				}),
-				(fields) => RunnerContext.make(fields),
-			),
+			github: Effect.map(Effect.all(githubReaders), (fields) => GitHubContext.make(fields)),
+			pickGitHub: (...keys) => pickFrom(githubReaders, keys),
+			runner: Effect.map(Effect.all(runnerReaders), (fields) => RunnerContext.make(fields)),
+			pickRunner: (...keys) => pickFrom(runnerReaders, keys),
 
 			payload: Effect.gen(function* () {
 				const path = yield* get("GITHUB_EVENT_PATH");
@@ -355,6 +438,19 @@ export class ActionEnvironment extends Context.Service<ActionEnvironment, Action
 	 * restate them would duplicate a byte-identical block in every suite.
 	 * Overrides merge on top.
 	 *
+	 * **A failing read is injected through the variables, never by stubbing a
+	 * member.** An override of `""` unsets a variable, because every member
+	 * reads the empty string as absent, as the runner writes it; a value the
+	 * context cannot decode makes it malformed. The members then fail with the
+	 * real {@link ActionEnvironmentError} the live layer raises, and they agree
+	 * with each other: `{ GITHUB_WORKSPACE: "" }` fails `github`,
+	 * `pickGitHub("workspace")` and `get("GITHUB_WORKSPACE")` alike with
+	 * `reason: "missing"`, while `pickGitHub("repository")` still succeeds;
+	 * `{ GITHUB_RUN_ID: "x" }` fails `github` with `reason: "malformed"`, and
+	 * `{ RUNNER_TEMP: "" }` fails `runner`. A stubbed `github` member would
+	 * leave `get` and `pickGitHub` answering from the variables, so a suite
+	 * could pass on the path production does not take.
+	 *
 	 * The optional second argument serves {@link ActionEnvironmentShape.payload}
 	 * **directly**, replacing the `GITHUB_EVENT_PATH` read rather than seeding a
 	 * path and a file behind it. That is the only route to a payload through the
@@ -407,6 +503,9 @@ export class ActionEnvironment extends Context.Service<ActionEnvironment, Action
 	 * compose {@link ActionEnvironment.makeTest} with `@effected/memfs`'s
 	 * seeded volume; the recipe is on that member.
 	 *
+	 * A failing read is injected the way {@link ActionEnvironment.makeTest}
+	 * describes: unset a variable with `""`.
+	 *
 	 * @example
 	 * ```ts
 	 * import { ActionEnvironment } from "@effected/github-actions";
@@ -415,6 +514,8 @@ export class ActionEnvironment extends Context.Service<ActionEnvironment, Action
 	 *   { GITHUB_EVENT_NAME: "pull_request" },
 	 *   { pull_request: { number: 42 } },
 	 * );
+	 * // `github` and `runner` fail with ActionEnvironmentError, reason "missing".
+	 * const missing = ActionEnvironment.layerTest({ GITHUB_WORKSPACE: "", RUNNER_TEMP: "" });
 	 * ```
 	 */
 	static readonly layerTest = (

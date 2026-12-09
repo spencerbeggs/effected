@@ -2,7 +2,7 @@ import { Config, Effect, Option, Redacted, Schema, SchemaIssue } from "effect";
 import type { ActionEnvironmentError } from "../../ActionEnvironment.js";
 import { ActionEnvironment } from "../../ActionEnvironment.js";
 import { ActionInput } from "../../ActionInput.js";
-import { ActionManifestInput } from "../../ActionManifest.js";
+import { ActionManifestInput } from "../../ActionManifestInput.js";
 import type { CheckoutAuth, CheckoutOptions, CheckoutRef } from "../../Checkout.js";
 import { asciiTrim } from "./asciiTrim.js";
 
@@ -98,15 +98,7 @@ export const declarations: ReadonlyArray<readonly [string, ActionManifestInput]>
 ];
 
 // checkout's core.getInput trims every input; a whitespace-only value is absent.
-const trimmed = (name: string): Config.Config<Option.Option<string>> =>
-	Config.option(ActionInput.string(name)).pipe(
-		Config.map((value) =>
-			Option.flatMap(value, (raw) => {
-				const text = raw.trim();
-				return text === "" ? Option.none() : Option.some(text);
-			}),
-		),
-	);
+const trimmed = (name: string): Config.Config<Option.Option<string>> => Config.option(ActionInput.trimmed(name));
 
 // checkout's `(core.getInput(name) || codeDefault).toUpperCase() === 'TRUE'`: an absent or empty input takes
 // checkout's in-code default (which differs from the manifest default for persist-credentials), and any other

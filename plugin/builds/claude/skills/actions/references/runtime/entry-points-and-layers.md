@@ -22,6 +22,23 @@ composes the runtime, runs `program` to `Effect.exit`, and:
   is the one piece `ActionOutputs.setFailed` deliberately leaves alone, so an
   action that reports a failure and then recovers is not doomed by a side
   effect it cannot undo.
+- **Interrupts the program on `SIGINT` or `SIGTERM`.** When a job is
+  cancelled the runner sends `SIGINT`, then `SIGTERM` about 7.5 seconds
+  later, then kills the process tree about 2.5 seconds after that. The first
+  signal interrupts the program, so every scope closes: a child spawned
+  through `ChildProcessSpawner` is terminated, a scoped credential cleanup
+  runs, and the run layer is released. A second signal only logs that the
+  finalizers are still running; it does not restart the interruption. The
+  run exits with `130` for `SIGINT` or `143` for `SIGTERM`, and an
+  interruption and nothing else is logged as one plain line, not an
+  `::error::` annotation, because the runner reports the cancellation
+  itself. A `pre`, `main` and `post` entry behave alike: `Action.run` cannot
+  tell them apart. A finalizer has only the runner's short window, so keep
+  cleanup short. `{ interruptOnSignal: false }` leaves both signals to Node's
+  default, which kills the process with no finalizer run.
+- **Holds nothing open.** A program that waits on nothing (an
+  `Effect.never` or a `Deferred` no fiber completes) leaves Node an empty
+  event loop, and the process exits with `13` at once. Wait on real work.
 - **Does not wrap `program` in a step.** A step wrapped around the whole
   program would hold every line of the run until it ended. `ActionLogger.step`
   is opt-in per unit of work and writes its held detail on every exit path,

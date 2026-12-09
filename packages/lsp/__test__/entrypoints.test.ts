@@ -56,6 +56,7 @@ describe("entrypoint boundary", () => {
 			"LspFrameErrorCode",
 			"LspPositionIndex",
 			"LspStdio",
+			"LspTrace",
 			"LspUri",
 		]);
 		assert.deepStrictEqual(Object.keys(Testing).sort(), ["LspProbe", "LspProcess", "LspTestFailure"]);

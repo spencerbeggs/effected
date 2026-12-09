@@ -826,6 +826,12 @@ describe("GitCommand", () => {
 	describe("remote tier", () => {
 		it("lsRemote composes --heads/--tags before the remote and patterns after it", () => {
 			assertGitCommand(GitCommand.lsRemote("origin"), ["ls-remote", "origin"]);
+			assertGitCommand(GitCommand.lsRemote("origin", false, false, ["HEAD"], true), [
+				"ls-remote",
+				"--symref",
+				"origin",
+				"HEAD",
+			]);
 			assertGitCommand(GitCommand.lsRemote("origin", true, true, ["v*", "effect@*"]), [
 				"ls-remote",
 				"--heads",

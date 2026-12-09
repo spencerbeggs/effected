@@ -11,7 +11,9 @@ Every service across `@effected/github-actions`, `@effected/github`,
 `layerTest(overrides?)` (`Layer.succeed(Self, Self.makeTest(overrides))`).
 **Every unstubbed member dies when run, naming itself** — there is no shared
 `./testing` subpath, and no whole-service double survives as a bare
-`Layer.succeed` of a hand-built object. Run `grep -rl makeTest
+`Layer.succeed` of a hand-built object. A double that must not ride into an
+action's bundle is a free-standing root export in a module of its own, as
+`TestOidcRunner` is, because a bundler cannot drop a static on a class. Run `grep -rl makeTest
 node_modules/@effected` for the current set — dozens of services ship the
 pair today, far more than any single whole-service double could stand in
 for.
@@ -100,7 +102,7 @@ reason:
 
 | Service | Default | Why |
 | --- | --- | --- |
-| `ActionEnvironment.layerTest` | seeds the runner's `GITHUB_*`/`RUNNER_*` variables | one obviously-correct shape, otherwise duplicated across every consumer |
+| `ActionEnvironment.layerTest` | seeds the runner's `GITHUB_*`/`RUNNER_*` variables; fail a read by overriding its variable with `""` (missing) or an undecodable value (malformed), never by stubbing a member | one obviously-correct shape, otherwise duplicated across every consumer |
 | `ActionLogger.layerTest` | defaults to silent | so a suite doesn't have to stub every log call to avoid a death |
 | `DryRun.makeTest` | defaults to rehearsing (`true`) | the safe direction; the members are the real `make(true)`, so the double cannot drift from production logic |
 | `LocalExec.makeTest` (`@effected/commands`) | answers `Option.none()` | *is* the honest global-only wiring, not a fabrication |
@@ -125,6 +127,27 @@ default is a real answer or a fabrication wearing a real answer's shape.
   path under test. The doubles mask nothing; only the live
   `OidcTokenIssuer.layer` masks each issued token at issuance, which is why
   the live layer requires `ActionOutputs`.
+- **`TestOidcRunner.make(options?)`** replaces the runner under the **live**
+  `OidcTokenIssuer.layer`, so a test runs the real request, bearer, envelope,
+  masking and decode. Merge its `env` into `ActionEnvironment.layerTest`, give
+  the issuer its `httpClient` and an `ActionOutputs.recording().layer`, and
+  verify the token the issuer returns with `ActionsOidc.verify` under
+  `runner.issuer.resolverLayer`. Its route checks the bearer (401 otherwise),
+  mints for the request's `audience` (the repository owner's URL when none is
+  named) and gives every token its own `jti`; its issuer is made under
+  `ActionsOidc.issuer`, the one issuer `ActionsOidc.verify` accepts. Making it
+  and verifying both need core's `Signature`. Leave `ACTIONS_ID_TOKEN_REQUEST_URL`
+  out of the environment to test the issuer's `unavailable` failure. It is a
+  free-standing export, so an action that imports the issuer bundles none of it.
+  For an action under test running as a separate process, mount
+  `runner.handle` (`(request: Request) => Effect<Response>`, matching the
+  route's path whatever the host) on a server of your own and point
+  `ACTIONS_ID_TOKEN_REQUEST_URL` at it with `env`'s path and query. **Signing
+  is real async WebCrypto**, so under `it.effect`'s `TestClock` a single
+  `TestClock.adjust` after forking a token request followed by a sleep runs
+  before the token exists, and the sleep then waits forever: run a retry test
+  over it with `it.live`, per the `effect-testing` skill's
+  [TestClock page](../../../effect-testing/references/testclock.md).
 - **`@effected/github`'s fixture double shares the live pagination
   engine** — a narrow, recorded exception to "never reimplement a double":
   the live client, the fixture double, and the one custom page source in

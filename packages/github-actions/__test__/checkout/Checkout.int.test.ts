@@ -12,20 +12,19 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, afterEach, assert, beforeAll, describe, it } from "@effect/vitest";
 import type { GitShape } from "@effected/git";
 import { Git, GitCommandError } from "@effected/git";
-import type { GitHubClientShape } from "@effected/github";
-import { GitHubClient, GitHubError } from "@effected/github";
+import type { GitSpawn } from "@effected/git/testing";
+import { GitFixture } from "@effected/git/testing";
 import type { Duration, FileSystem, Path } from "effect";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Option, Redacted, Schedule } from "effect";
-import { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment } from "../../src/ActionEnvironment.js";
 import { ActionLogger } from "../../src/ActionLogger.js";
 import { ActionOutputs } from "../../src/ActionOutputs.js";
 import { ActionState, ActionStateError } from "../../src/ActionState.js";
-import type { CheckoutDefaultBranchError, CheckoutOptions, CheckoutRefNotFoundError } from "../../src/Checkout.js";
+import type { CheckoutDefaultBranchError, CheckoutFailure, CheckoutOptions } from "../../src/Checkout.js";
 import { Checkout } from "../../src/Checkout.js";
 import { CredentialRecord } from "../../src/internal/checkout/credentials.js";
-import { CheckoutApiClient, CheckoutRetry } from "../../src/internal/checkout/source.js";
+import { CheckoutRetry } from "../../src/internal/checkout/source.js";
 
 const WINDOWS = process.platform === "win32";
 const TOKEN = "ghs_0123456789abcdefTOKEN";
@@ -61,6 +60,12 @@ interface Remotes {
 	readonly pull: string;
 	readonly withSub: string;
 	readonly libTip: string;
+	/** A remote whose `HEAD` names a branch it does not have. */
+	readonly headlessUrl: string;
+	/** A remote with no commits. */
+	readonly emptyUrl: string;
+	/** A SHA-256 remote whose `HEAD` is `trunk`, or none when the installed git cannot make one. */
+	readonly sha256: Option.Option<{ readonly url: string; readonly tip: string }>;
 }
 
 let remotes: Remotes;
@@ -123,9 +128,29 @@ beforeAll(async () => {
 	await commit(otherWork, "other.txt", "other\n", "other");
 	const otherBare = join(root, "other.git");
 	fixtureGit(root, ["clone", "-q", "--bare", otherWork, otherBare]);
-	// A wiki's default branch is master when the API cannot find the wiki; the remote's HEAD names it too.
+	// Its default branch is master: what the remote's HEAD names, not the fixture's own default.
 	fixtureGit(otherBare, ["update-ref", "refs/heads/master", "refs/heads/main"]);
 	fixtureGit(otherBare, ["symbolic-ref", "HEAD", "refs/heads/master"]);
+
+	const headless = join(root, "headless.git");
+	fixtureGit(root, ["clone", "-q", "--bare", otherWork, headless]);
+	fixtureGit(headless, ["symbolic-ref", "HEAD", "refs/heads/gone"]);
+
+	const empty = join(root, "empty.git");
+	fixtureGit(root, ["init", "-q", "--bare", empty]);
+
+	// git 2.29 creates SHA-256 repositories; one that cannot leaves the SHA-256 test skipped, saying why.
+	let sha256 = Option.none<{ readonly url: string; readonly tip: string }>();
+	try {
+		const work256 = join(root, "work256");
+		fixtureGit(root, ["init", "-q", "--object-format=sha256", "-b", "trunk", work256]);
+		const tip = await commit(work256, "wide.txt", "wide\n", "wide");
+		const bare256 = join(root, "remote256.git");
+		fixtureGit(root, ["clone", "-q", "--bare", work256, bare256]);
+		sha256 = Option.some({ url: `file://${bare256}`, tip });
+	} catch {
+		// Left none: the installed git cannot create a SHA-256 repository.
+	}
 
 	remotes = {
 		root,
@@ -137,6 +162,9 @@ beforeAll(async () => {
 		pull,
 		withSub,
 		libTip,
+		headlessUrl: `file://${headless}`,
+		emptyUrl: `file://${empty}`,
+		sha256,
 	};
 });
 
@@ -168,17 +196,7 @@ const workspace = async (): Promise<Workspace> => {
 interface Faults {
 	readonly git?: Layer.Layer<Git, never, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path>;
 	readonly state?: Layer.Layer<ActionState>;
-	/** The client built from the checkout's own token; the object format lookup answers 404 by default. */
-	readonly api?: Partial<GitHubClientShape>;
-	/** An ambient `GitHubClient` in the program. */
-	readonly ambient?: Partial<GitHubClientShape>;
-	/** Records each token-built client's options. */
-	readonly builds?: Array<{ readonly token: string; readonly baseUrl: string }>;
 }
-
-const noHashAlgorithm: Partial<GitHubClientShape> = {
-	requestDecoded: () => Effect.fail(GitHubError.notFound("hash-algorithm", "the repository")),
-};
 
 /**
  * git 2.38+ refuses a `file://` submodule remote unless the environment allows it, so every git step under test runs
@@ -190,41 +208,37 @@ const provideFor =
 		Git.withRunOptions(effect, { env: { GIT_ALLOW_PROTOCOL: "file" } }).pipe(Effect.provide(layerFor(w, faults)));
 
 const layerFor = (w: Workspace, faults: Faults = {}) =>
-	Layer.mergeAll(
-		faults.git ?? Git.layer,
-		ActionEnvironment.layerTest(
-			{
-				RUNNER_TEMP: w.runnerTemp,
-				GITHUB_WORKSPACE: w.workspace,
-				HOME: w.home,
-				GITHUB_REPOSITORY: "own/repo",
-				GITHUB_REPOSITORY_OWNER: "own",
-				RUNNER_OS: WINDOWS ? "Windows" : process.platform === "darwin" ? "macOS" : "Linux",
-				USERDOMAIN: process.env.USERDOMAIN ?? "",
-				USERNAME: process.env.USERNAME ?? "",
-			},
-			{},
+	Checkout.layer.pipe(
+		Layer.provideMerge(
+			Layer.mergeAll(
+				faults.git ?? Git.layer,
+				ActionEnvironment.layerTest(
+					{
+						RUNNER_TEMP: w.runnerTemp,
+						GITHUB_WORKSPACE: w.workspace,
+						HOME: w.home,
+						GITHUB_REPOSITORY: "own/repo",
+						GITHUB_REPOSITORY_OWNER: "own",
+						RUNNER_OS: WINDOWS ? "Windows" : process.platform === "darwin" ? "macOS" : "Linux",
+						USERDOMAIN: process.env.USERDOMAIN ?? "",
+						USERNAME: process.env.USERNAME ?? "",
+					},
+					{},
+				),
+				ActionOutputs.recording().layer,
+				faults.state ??
+					ActionState.layerTest({
+						save: (key, value) => Effect.sync(() => void w.saved.push({ key, value })),
+					}),
+				ActionLogger.layerSilent,
+				// No HTTP client and no GitHub client: a checkout that needed either would not build.
+				NodeCrypto.layerSecureRandom,
+			).pipe(Layer.provideMerge(NodeServices.layer)),
 		),
-		ActionOutputs.recording().layer,
-		faults.state ??
-			ActionState.layerTest({
-				save: (key, value) => Effect.sync(() => void w.saved.push({ key, value })),
-			}),
-		ActionLogger.layerSilent,
-		// The API client is stubbed below, so a request that reaches HTTP is a wiring bug.
-		Layer.succeed(
-			HttpClient.HttpClient,
-			HttpClient.make(() => Effect.die(new Error("checkout test: no HTTP"))),
-		),
-		Layer.succeed(CheckoutApiClient, (options) =>
-			Effect.sync(() => {
-				faults.builds?.push({ token: Redacted.value(options.token), baseUrl: options.baseUrl });
-				return GitHubClient.makeTest({ ...noHashAlgorithm, ...faults.api });
-			}),
-		),
-		faults.ambient === undefined ? Layer.empty : GitHubClient.layerTest(faults.ambient),
-		NodeCrypto.layerSecureRandom,
-	).pipe(Layer.provideMerge(NodeServices.layer));
+	);
+
+/** The service's `checkout`, from whichever `Checkout` layer the test provides. */
+const checkoutCall = (options: CheckoutOptions) => Checkout.use((service) => service.checkout(options));
 
 const base = (over: Partial<CheckoutOptions> = {}): CheckoutOptions => ({
 	repository: { owner: "own", name: "repo" },
@@ -236,7 +250,7 @@ const base = (over: Partial<CheckoutOptions> = {}): CheckoutOptions => ({
 });
 
 const checkout = (w: Workspace, options: CheckoutOptions, faults: Faults = {}) =>
-	Effect.scoped(Checkout.checkout(options)).pipe(
+	Effect.scoped(checkoutCall(options)).pipe(
 		Effect.provideService(CheckoutRetry, Schedule.recurs(0)),
 		provideFor(w, faults),
 	);
@@ -430,7 +444,7 @@ describe("credential lifetimes", () => {
 		await ok(
 			Effect.scoped(
 				Effect.gen(function* () {
-					yield* Checkout.checkout(base({ credentials: "action" }));
+					yield* checkoutCall(base({ credentials: "action" }));
 					during = yield* Effect.promise(async () => ({
 						files: (await credentialFiles(w)).length,
 						includeIf: await includeIf(w),
@@ -457,7 +471,7 @@ describe("credential lifetimes", () => {
 		await ok(
 			Effect.scoped(
 				Effect.gen(function* () {
-					yield* Checkout.checkout(base({ auth, credentials: "action" }));
+					yield* checkoutCall(base({ auth, credentials: "action" }));
 					during = sshCommand();
 				}),
 			).pipe(Effect.provideService(CheckoutRetry, Schedule.recurs(0)), provideFor(w)),
@@ -488,7 +502,7 @@ describe("credential lifetimes", () => {
 				const fiber = yield* Effect.forkChild(
 					Effect.scoped(
 						Effect.andThen(
-							Checkout.checkout(base({ credentials: "action" })),
+							checkoutCall(base({ credentials: "action" })),
 							Effect.andThen(Deferred.succeed(returned, undefined), Effect.never),
 						),
 					),
@@ -539,11 +553,11 @@ describe("credential lifetimes", () => {
 	it('a second "job" checkout of another path under the same stateKey is refused before it writes anything', async () => {
 		const w = await workspace();
 		const both = Effect.gen(function* () {
-			yield* Effect.scoped(Checkout.checkout(base({ credentials: "job" })));
+			yield* Effect.scoped(checkoutCall(base({ credentials: "job" })));
 			// The same path again replaces the first checkout's credentials, so it may share the key.
-			yield* Effect.scoped(Checkout.checkout(base({ credentials: "job" })));
+			yield* Effect.scoped(checkoutCall(base({ credentials: "job" })));
 			const before = yield* Effect.promise(() => readdir(w.runnerTemp));
-			const error = yield* Effect.flip(Effect.scoped(Checkout.checkout(base({ credentials: "job", path: "other" }))));
+			const error = yield* Effect.flip(Effect.scoped(checkoutCall(base({ credentials: "job", path: "other" }))));
 			assert.deepStrictEqual(yield* Effect.promise(() => readdir(w.runnerTemp)), before);
 			return error;
 		}).pipe(Effect.provideService(CheckoutRetry, Schedule.recurs(0)), provideFor(w));
@@ -601,14 +615,10 @@ const failureOf = async <A, E>(effect: Effect.Effect<A, E, never>): Promise<unkn
 	return Exit.isFailure(exit) ? Option.getOrUndefined(Exit.findErrorOption(exit)) : undefined;
 };
 
-const defaultBranchIs = (name: string): Partial<GitHubClientShape> => ({
-	request: (() => Effect.succeed({ default_branch: name })) as unknown as GitHubClientShape["request"],
-});
-
 /**
- * The options with no `remoteUrl`, so the checkout derives `https://github.com/<owner>/<name>` and asks the API for
- * the default branch, while the workspace's global config rewrites that URL to a local remote: the temporary
- * global config the checkout runs under is seeded from it.
+ * The options with no `remoteUrl`, so the checkout derives `https://github.com/<owner>/<name>`, while the workspace's
+ * global config rewrites that URL to a local remote: the temporary global config the checkout runs under is seeded
+ * from it.
  */
 const viaDerivedUrl = async (w: Workspace, options: CheckoutOptions, remote: string): Promise<CheckoutOptions> => {
 	const { remoteUrl: _ignored, ...derived } = options;
@@ -617,10 +627,28 @@ const viaDerivedUrl = async (w: Workspace, options: CheckoutOptions, remote: str
 	return derived;
 };
 
-const ambientUnused: Partial<GitHubClientShape> = {
-	request: (() => Effect.die("the ambient client was used")) as unknown as GitHubClientShape["request"],
-	requestDecoded: (() => Effect.die("the ambient client was used")) as unknown as GitHubClientShape["requestDecoded"],
+/** The checkout, with every git process its `Git` members spawn, and `include.path` as each one read it. */
+const recorded = (w: Workspace, options: CheckoutOptions, faults: Faults = {}) =>
+	GitFixture.recordSpawns(Effect.scoped(checkoutCall(options)), { config: ["include.path"] }).pipe(
+		Effect.provideService(CheckoutRetry, Schedule.recurs(0)),
+		provideFor(w, faults),
+	);
+
+/** A spawn's git subcommand: the first argument after `git` that is neither a `-c` pair nor an option. */
+const verbOf = (spawn: GitSpawn): string | undefined => {
+	for (let index = 1; index < spawn.argv.length; index += 1) {
+		const arg = spawn.argv[index] ?? "";
+		if (arg === "-c") index += 1;
+		else if (!arg.startsWith("-")) return arg;
+	}
+	return undefined;
 };
+
+/** The `ls-remote` processes the checkout itself started, each argv from `ls-remote` on. */
+const listings = (spawns: ReadonlyArray<GitSpawn>): ReadonlyArray<ReadonlyArray<string>> =>
+	spawns
+		.filter((spawn) => !spawn.child && verbOf(spawn) === "ls-remote")
+		.map((spawn) => spawn.argv.slice(spawn.argv.indexOf("ls-remote")));
 
 describe("the object format", () => {
 	it("initializes with the detected sha1 even when git's own default is sha256", async () => {
@@ -630,6 +658,27 @@ describe("the object format", () => {
 		assert.strictEqual(fixtureGit(repoOf(w), ["rev-parse", "--show-object-format"]), "sha1");
 		assert.strictEqual(fixtureGit(repoOf(w), ["rev-parse", "HEAD"]), remotes.second);
 	});
+
+	it("reads an unpinned checkout's sha1 from the listing even when git's own default is sha256", async () => {
+		const w = await workspace();
+		await ok(Git.withRunOptions(checkout(w, base({ credentials: "none" })), { env: { GIT_DEFAULT_HASH: "sha256" } }));
+		assert.strictEqual(fixtureGit(repoOf(w), ["rev-parse", "--show-object-format"]), "sha1");
+	});
+
+	for (const ref of [{ _tag: "Branch", name: "trunk" }, { _tag: "Default" }] as const) {
+		it(`checks out an unpinned ${ref._tag} of a SHA-256 remote, reading the format from the listing`, async (context) => {
+			if (Option.isNone(remotes.sha256)) {
+				context.skip("the installed git cannot create a SHA-256 repository");
+				return;
+			}
+			const remote = remotes.sha256.value;
+			const w = await workspace();
+			const result = await ok(checkout(w, base({ ref, remoteUrl: remote.url, credentials: "none" })));
+			assert.strictEqual(fixtureGit(repoOf(w), ["rev-parse", "--show-object-format"]), "sha256");
+			assert.strictEqual(result.commit, remote.tip);
+			assert.strictEqual(result.ref, "refs/heads/trunk");
+		});
+	}
 });
 
 describe("the step timeout", () => {
@@ -645,33 +694,96 @@ describe("the step timeout", () => {
 	});
 });
 
-describe("the API client and the default branch", () => {
-	it("builds the client from the checkout's own token and API base, ignoring an ambient one", async () => {
+describe("the remote listing", () => {
+	it("takes the default branch from the remote's HEAD in the one listing that also settles the format", async () => {
 		const w = await workspace();
-		const builds: Array<{ readonly token: string; readonly baseUrl: string }> = [];
-		const options = await viaDerivedUrl(w, base({ ref: { _tag: "Default" }, credentials: "none" }), remotes.otherUrl);
-		const result = await ok(
-			checkout(w, options, {
-				ambient: ambientUnused,
-				api: defaultBranchIs("main"),
-				builds,
-			}),
+		const [result, spawns] = await ok(
+			recorded(w, base({ ref: { _tag: "Default" }, remoteUrl: remotes.otherUrl, credentials: "none" })),
 		);
-		// The API's answer, not the remote's HEAD (master).
-		assert.strictEqual(result.ref, "refs/heads/main");
-		assert.deepStrictEqual(builds, [{ token: TOKEN, baseUrl: "https://api.github.com" }]);
+		assert.strictEqual(result.ref, "refs/heads/master");
+		assert.deepStrictEqual(listings(spawns), [["ls-remote", "--symref", remotes.otherUrl, "HEAD"]]);
 	});
 
-	it("derives a GitHub Enterprise Server API base from serverUrl", async () => {
+	it("lists HEAD and the wanted ref, once, for an unpinned branch", async () => {
 		const w = await workspace();
-		const builds: Array<{ readonly token: string; readonly baseUrl: string }> = [];
-		await ok(
-			checkout(w, base({ serverUrl: "https://ghes.example.com", credentials: "none" }), {
-				ambient: ambientUnused,
-				builds,
-			}),
+		const [, spawns] = await ok(recorded(w, base({ credentials: "none" })));
+		assert.deepStrictEqual(listings(spawns), [["ls-remote", "--symref", remotes.url, "HEAD", "refs/heads/main"]]);
+	});
+
+	for (const ref of [
+		{ _tag: "Commit", sha: "second" },
+		{ _tag: "Branch", name: "main", commit: "second" },
+	] as const) {
+		it(`spawns no listing for ${ref._tag} pinned to a full commit`, async () => {
+			const w = await workspace();
+			const pinned =
+				ref._tag === "Commit" ? { _tag: "Commit" as const, sha: remotes.second } : { ...ref, commit: remotes.second };
+			const [result, spawns] = await ok(recorded(w, base({ ref: pinned, credentials: "none" })));
+			assert.strictEqual(result.commit, remotes.second);
+			assert.deepStrictEqual(listings(spawns), []);
+			// The only network spawn on this path is the one fetch.
+			const own = spawns.filter((spawn) => !spawn.child).map(verbOf);
+			assert.deepStrictEqual(
+				own.filter((verb) => verb === "fetch" || verb === "ls-remote"),
+				["fetch"],
+			);
+		});
+	}
+
+	it("lists nothing when it reuses a repository to fetch a ref, and lists origin once for its default branch", async () => {
+		const w = await workspace();
+		await ok(checkout(w, base({ credentials: "none" })));
+		const [, branch] = await ok(recorded(w, base({ credentials: "none" })));
+		assert.deepStrictEqual(listings(branch), []);
+		const [result, head] = await ok(recorded(w, base({ ref: { _tag: "Default" }, credentials: "none" })));
+		assert.strictEqual(result.ref, "refs/heads/main");
+		assert.deepStrictEqual(listings(head), [["ls-remote", "--symref", "origin", "HEAD"]]);
+	});
+
+	it("authenticates the listing before init from the staged credentials file", async () => {
+		const w = await workspace();
+		const [, spawns] = await ok(recorded(w, base({ credentials: "none" })));
+		const listing = spawns.find((spawn) => !spawn.child && spawn.argv.includes("ls-remote"));
+		const included = listing?.config.filter((entry) => entry.key === "include.path") ?? [];
+		assert.lengthOf(included, 1);
+		assert.strictEqual(included[0]?.scope, "command");
+		assert.match(included[0]?.value ?? "", /git-credentials-[0-9a-f-]+\.config$/);
+		// Nothing is left: the file it named was removed with the rest under "none".
+		assert.deepStrictEqual(await credentialFiles(w), []);
+	});
+
+	it("never reads an enclosing repository's config for the listing before init", async () => {
+		const w = await workspace();
+		// The workspace is itself a repository whose config would send the listing to a remote that does not exist.
+		fixtureGit(w.workspace, ["init", "-q"]);
+		fixtureGit(w.workspace, ["config", `url.file://${join(w.root, "nowhere.git")}.insteadOf`, remotes.url]);
+		const result = await ok(checkout(w, base({ ref: { _tag: "Default" }, credentials: "none" })));
+		assert.strictEqual(result.ref, "refs/heads/main");
+	});
+
+	it("follows a derived GitHub URL's rewrite to the remote and takes its HEAD", async () => {
+		const w = await workspace();
+		const options = await viaDerivedUrl(w, base({ ref: { _tag: "Default" }, credentials: "none" }), remotes.otherUrl);
+		const result = await ok(checkout(w, options));
+		assert.strictEqual(result.ref, "refs/heads/master");
+	});
+
+	it("gives a wiki its remote's real HEAD, not master", async () => {
+		const w = await workspace();
+		const options = await viaDerivedUrl(
+			w,
+			base({ repository: { owner: "own", name: "repo.wiki" }, ref: { _tag: "Default" }, credentials: "none" }),
+			remotes.url,
 		);
-		assert.deepStrictEqual(builds, [{ token: TOKEN, baseUrl: "https://ghes.example.com/api/v3" }]);
+		const result = await ok(checkout(w, options));
+		assert.strictEqual(result.ref, "refs/heads/main");
+	});
+
+	it("needs no token: an Ssh auth without one lists and checks out", async () => {
+		const w = await workspace();
+		const auth = { _tag: "Ssh", key: Redacted.make("-----KEY-----\n") } as const;
+		const result = await ok(checkout(w, base({ auth, ref: { _tag: "Default" }, credentials: "none" })));
+		assert.strictEqual(result.ref, "refs/heads/main");
 	});
 
 	it("fails CheckoutServerUrlError, not a defect, for a serverUrl without a scheme", async () => {
@@ -680,78 +792,88 @@ describe("the API client and the default branch", () => {
 		assert.strictEqual(await failureTag(checkout(w, derived)), "CheckoutServerUrlError");
 	});
 
-	it("uses the ambient client when the checkout has no token", async () => {
-		const w = await workspace();
-		const builds: Array<{ readonly token: string; readonly baseUrl: string }> = [];
-		let asked = 0;
-		const ambient: Partial<GitHubClientShape> = {
-			requestDecoded: () =>
-				Effect.suspend(() => {
-					asked += 1;
-					return Effect.fail(GitHubError.notFound("hash-algorithm", "the repository"));
-				}),
-		};
-		const auth = { _tag: "Ssh", key: Redacted.make("-----KEY-----\n") } as const;
-		await ok(checkout(w, base({ auth, credentials: "none" }), { ambient, builds }));
-		assert.strictEqual(asked, 1);
-		assert.deepStrictEqual(builds, []);
-	});
+	for (const [name, url] of [
+		["whose HEAD names a missing branch", () => remotes.headlessUrl],
+		["with no commits", () => remotes.emptyUrl],
+	] as const) {
+		for (const credentials of ["none", "job"] as const) {
+			it(`fails CheckoutDefaultBranchError for a remote ${name}, leaving nothing behind under "${credentials}"`, async () => {
+				const w = await workspace();
+				const error = (await failureOf(
+					checkout(w, base({ ref: { _tag: "Default" }, remoteUrl: url(), credentials })),
+				)) as CheckoutDefaultBranchError;
+				assert.strictEqual(error._tag, "CheckoutDefaultBranchError");
+				assert.strictEqual(error.detail, "the remote names no HEAD");
+				assert.strictEqual(error.reason, "noHead");
+				assert.strictEqual(Checkout.classify(error), "notFound");
+				// Refused at the listing, before `init`: no repository, no credential file, no saved record.
+				assert.isFalse(await exists(join(repoOf(w), ".git")));
+				assert.deepStrictEqual(await readdir(w.runnerTemp), []);
+				assert.deepStrictEqual(w.saved, []);
+			});
+		}
+	}
 
-	it("falls back to master for a wiki the API does not find", async () => {
+	it("fails CheckoutDefaultBranchError carrying what git said when the listing fails, with no token in it", async () => {
 		const w = await workspace();
-		const api: Partial<GitHubClientShape> = {
-			request: (() =>
-				Effect.fail(
-					GitHubError.notFound("GET /repos/{owner}/{repo}", "the repository"),
-				)) as unknown as GitHubClientShape["request"],
-		};
-		const options = await viaDerivedUrl(
-			w,
-			base({ repository: { owner: "own", name: "repo.wiki" }, ref: { _tag: "Default" }, credentials: "none" }),
-			remotes.otherUrl,
-		);
-		const result = await ok(checkout(w, options, { api }));
-		assert.strictEqual(result.ref, "refs/heads/master");
-	});
-
-	it("with remoteUrl set, takes the default branch from the remote's HEAD, not the API", async () => {
-		const w = await workspace();
-		const result = await ok(
-			checkout(w, base({ ref: { _tag: "Default" }, remoteUrl: remotes.otherUrl, credentials: "none" }), {
-				api: defaultBranchIs("main"),
-			}),
-		);
-		assert.strictEqual(result.ref, "refs/heads/master");
-	});
-
-	it("fails CheckoutRefNotFoundError naming the resolved default branch when the remote lacks it", async () => {
-		const w = await workspace();
-		const options = await viaDerivedUrl(w, base({ ref: { _tag: "Default" }, credentials: "none" }), remotes.url);
-		const error = (await failureOf(checkout(w, options, { api: defaultBranchIs("gone") }))) as CheckoutRefNotFoundError;
-		assert.strictEqual(error._tag, "CheckoutRefNotFoundError");
-		assert.strictEqual(error.ref, "refs/heads/gone");
-		assert.include(error.message, "refs/heads/gone");
-	});
-
-	it("fails CheckoutDefaultBranchError carrying the API's reason, with no token in it", async () => {
-		const w = await workspace();
-		const api: Partial<GitHubClientShape> = {
-			request: (() =>
-				Effect.fail(
-					new GitHubError({
-						kind: "unauthorized",
-						operation: "GET /repos/{owner}/{repo}",
-						reason: `Bad credentials for ${TOKEN}`,
-						status: 401,
-					}),
-				)) as unknown as GitHubClientShape["request"],
-		};
-		const options = await viaDerivedUrl(w, base({ ref: { _tag: "Default" } }), remotes.url);
-		const error = (await failureOf(checkout(w, options, { api }))) as CheckoutDefaultBranchError;
+		const missing = `file://${join(w.root, "missing.git")}`;
+		const error = (await failureOf(
+			checkout(w, base({ ref: { _tag: "Default" }, remoteUrl: missing }), {}),
+		)) as CheckoutDefaultBranchError;
 		assert.strictEqual(error._tag, "CheckoutDefaultBranchError");
-		assert.include(error.detail, "(401)");
-		assert.include(error.detail, "Bad credentials");
+		assert.include(error.detail, "does not appear to be a git repository");
 		assert.include(error.message, error.detail);
 		assert.notInclude(error.message, TOKEN);
+		assert.strictEqual(error.reason, "listingFailed");
+		assert.strictEqual(error.access, "not-found");
+		assert.strictEqual(Checkout.classify(error), "notFound");
+		// The staged credentials file is gone, and nothing was saved.
+		assert.deepStrictEqual(await readdir(w.runnerTemp), []);
+		assert.deepStrictEqual(w.saved, []);
+	});
+
+	it("carries git's unreachable reading when the default branch listing cannot connect, and classify reads git", async () => {
+		const w = await workspace();
+		// A closed loopback port: git reports `Failed to connect to`, with no network involved. The suite allows only
+		// the file transport, so this one listing allows https.
+		const closed = "https://127.0.0.1:1/own/repo.git";
+		const error = (await failureOf(
+			Git.withRunOptions(
+				Effect.scoped(checkoutCall(base({ ref: { _tag: "Default" }, remoteUrl: closed, credentials: "none" }))),
+				{ env: { GIT_ALLOW_PROTOCOL: "https" } },
+			).pipe(Effect.provideService(CheckoutRetry, Schedule.recurs(0)), provideFor(w)),
+		)) as CheckoutDefaultBranchError;
+		assert.strictEqual(error._tag, "CheckoutDefaultBranchError");
+		assert.include(error.detail, "Failed to connect to");
+		assert.strictEqual(error.reason, "listingFailed");
+		assert.strictEqual(error.access, "unreachable");
+		assert.strictEqual(Checkout.classify(error), "git");
+		assert.notInclude(error.message, TOKEN);
+	});
+
+	it("classifies a default branch listing that failed with no access reading as git, not notFound", async () => {
+		const w = await workspace();
+		// The suite allows only the file transport, so git refuses an https remote before connecting, saying nothing
+		// about the repository: a failure git's stderr takes no access reading from, like a TLS error or a timeout.
+		const refused = "https://127.0.0.1:1/own/repo.git";
+		const error = (await failureOf(
+			Effect.scoped(checkoutCall(base({ ref: { _tag: "Default" }, remoteUrl: refused, credentials: "none" }))).pipe(
+				Effect.provideService(CheckoutRetry, Schedule.recurs(0)),
+				provideFor(w),
+			),
+		)) as CheckoutDefaultBranchError;
+		assert.strictEqual(error._tag, "CheckoutDefaultBranchError");
+		assert.strictEqual(error.reason, "listingFailed");
+		assert.isUndefined(error.access);
+		assert.strictEqual(Checkout.classify(error), "git");
+	});
+
+	it("fails git's own error when a listing only for the format fails, and classify reads it", async () => {
+		const w = await workspace();
+		const missing = `file://${join(w.root, "missing.git")}`;
+		const error = (await failureOf(checkout(w, base({ remoteUrl: missing, credentials: "none" })))) as CheckoutFailure;
+		assert.strictEqual(error._tag, "GitCommandError");
+		assert.strictEqual(Checkout.classify(error), "notFound");
+		assert.isFalse(await exists(join(repoOf(w), ".git")), "nothing was initialized");
 	});
 });

@@ -1608,7 +1608,7 @@ export function readRegistry(pkg: string, file: string, text: string): Registry 
 	return undefined;
 }
 
-/** The registry a tracked `src/internal/telemetry.ts` yields, or the problem when it yields none. */
+/** The registry a `src/internal/telemetry.ts` yields, or the problem when it yields none. */
 export function classifyTelemetryFile(
 	pkg: string,
 	file: string,
@@ -2025,7 +2025,7 @@ export interface RepositoryScan {
 	readonly attributes: ReadonlyArray<AttributeSite>;
 	/** The registry of each package that has `src/internal/telemetry.ts`, keyed by package directory. */
 	readonly registries: ReadonlyMap<string, Registry>;
-	/** A tracked `src/internal/telemetry.ts` that yields no registry: its package would otherwise leave the rules. */
+	/** A `src/internal/telemetry.ts` that yields no registry: its package would otherwise leave the rules. */
 	readonly registryProblems: ReadonlyArray<string>;
 	/** A file that shadows its package's `Attr` registry. */
 	readonly shadowProblems: ReadonlyArray<string>;
@@ -2033,13 +2033,22 @@ export interface RepositoryScan {
 	readonly tags: ReadonlyArray<MetricTagSite>;
 }
 
-/** Every span site, attribute site, registry, instrument and tag site in the tracked `packages/<pkg>/src` files under `root`. */
+/**
+ * The `packages/<pkg>/src` files under `root` the scan reads: tracked files and untracked files that are not
+ * ignored, each once, less any tracked file no longer on disk. A new source file is scanned before it is added, so
+ * `check` cannot pass over a span the index lacks.
+ */
+export function sourceFiles(root: string): ReadonlyArray<string> {
+	const listed = execFileSync(
+		"git",
+		["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":(glob)packages/*/src/**"],
+		{ cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+	);
+	return [...new Set(listed.split("\0"))].filter((path) => path !== "" && existsSync(join(root, path)));
+}
+
+/** Every span site, attribute site, registry, instrument and tag site in the `packages/<pkg>/src` files under `root`. */
 export function scanAll(root: string): RepositoryScan {
-	const listed = execFileSync("git", ["ls-files", "-z", "--", ":(glob)packages/*/src/**"], {
-		cwd: root,
-		encoding: "utf8",
-		maxBuffer: 64 * 1024 * 1024,
-	});
 	const sites: Array<SpanSite> = [];
 	const attributes: Array<AttributeSite> = [];
 	const registries = new Map<string, Registry>();
@@ -2047,7 +2056,7 @@ export function scanAll(root: string): RepositoryScan {
 	const shadowProblems: Array<string> = [];
 	const metrics: Array<MetricSite> = [];
 	const tags: Array<MetricTagSite> = [];
-	for (const path of listed.split("\0")) {
+	for (const path of sourceFiles(root)) {
 		if (!/\.(ts|tsx|mts)$/.test(path)) continue;
 		const pkg = path.split("/")[1];
 		if (pkg === undefined || SKIPPED_PACKAGES.has(pkg)) continue;

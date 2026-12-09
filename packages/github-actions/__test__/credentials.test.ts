@@ -107,7 +107,7 @@ describe("OidcTokenIssuer keeps no request token on a failure", () => {
 		);
 
 	for (const [label, fake] of [
-		["requestFailed", refused],
+		["unreachable", refused],
 		["malformedResponse", async () => new Response("{ not json", { status: 200 })],
 	] as const) {
 		it.effect(`${label}: the cause keeps the request, minus the bearer`, () =>

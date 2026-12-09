@@ -57,10 +57,10 @@ export interface MyStepResult {
  readonly didSomething: boolean;
 }
 
-export class MyStepError extends Data.TaggedError("MyStepError")<{
- readonly reason: "some-real-failure-mode";
- readonly message: string;
-}> {}
+export class MyStepError extends Schema.TaggedError<MyStepError>()("MyStepError", {
+ reason: Schema.Literals(["some-real-failure-mode"]),
+ message: Schema.String,
+}) {}
 
 export const myStep = (inputs: Inputs): Effect.Effect<MyStepResult, MyStepError, SomeRequiredService> =>
  Effect.gen(function* () {

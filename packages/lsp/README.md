@@ -88,6 +88,21 @@ The kit does not own the message loop, so it cannot see `shutdown` or `exit` its
 
 `LogToStderr` reaches Effect's default logger and `Logger.consolePretty`. `Logger.consoleJson`, `consoleLogFmt` and `consoleStructured` write through `console.log` regardless — wrap a formatter in `Logger.withConsoleError` instead — and `Console.log` still writes to stdout.
 
+## LspTrace
+
+Your dispatcher wraps each handler, once per message, so every span the handler opens has the message's span as its parent:
+
+```ts
+import { LspTrace } from "@effected/lsp";
+
+connection.onRequest("textDocument/hover", (params) => run(hover(params).pipe(LspTrace.request("textDocument/hover"))));
+connection.onNotification("textDocument/didOpen", (params) =>
+  run(didOpen(params).pipe(LspTrace.notification("textDocument/didOpen"))),
+);
+```
+
+Each is one `server`-kind span, `effected.lsp.LspTrace.request` or `effected.lsp.LspTrace.notification`, with the method as `effected.lsp.method`. Neither records anything from `params` or any request id. A failure ends the span failed, with `error.type` set to the error's `_tag`. A cancelled request ends it interrupted, with no `error.type`. The span follows the fiber's current span, so run handlers on a fiber that holds no long-lived span; `LspStdio.launch` opens none.
+
 ## LspUri
 
 LSP names documents by `file:` URI, the file system by path. `LspUri` converts both ways without `node:url`, so it also runs in a worker:

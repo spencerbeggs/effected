@@ -19,8 +19,20 @@ export type SpanOutcome = "success" | "failure" | "defect" | "interrupt" | "unen
 export interface CapturedSpan {
 	/** The span's name. */
 	readonly name: string;
+	/** The span's own id, which tells apart two spans of one name. */
+	readonly spanId: string;
 	/** The parent span's name, and `Option.none()` for a root span or an external parent. */
 	readonly parent: Option.Option<string>;
+	/**
+	 * The parent span's id, and `Option.none()` for a root span. An external parent, such as one propagated from
+	 * another process, has its id here and no name in {@link CapturedSpan.parent}, and no captured span carries it.
+	 */
+	readonly parentSpanId: Option.Option<string>;
+	/**
+	 * The span's kind: `"internal"` unless it was started with another, such as `"server"` for a span that answers a
+	 * request or `"client"` for one that makes it.
+	 */
+	readonly kind: Tracer.SpanKind;
 	/**
 	 * Whether the span is sampled: the decision core made before it asked the tracer for the span, so it reflects
 	 * `Tracer.MinimumTraceLevel`, a span's own `level` and an unsampled parent.
@@ -47,6 +59,16 @@ export interface SpanCaptureShape {
 	readonly find: (name: string) => Effect.Effect<Option.Option<CapturedSpan>>;
 }
 
+/**
+ * Where {@link SpanCapture.ancestors} stops.
+ *
+ * @public
+ */
+export interface SpanAncestorsOptions {
+	/** Stop at the first ancestor with this name, which is the last span answered. With none, the walk ends at the root. */
+	readonly until?: string;
+}
+
 const outcomeOf = (span: Tracer.NativeSpan): SpanOutcome => {
 	if (span.status._tag !== "Ended") return "unended";
 	const exit = span.status.exit;
@@ -58,7 +80,10 @@ const outcomeOf = (span: Tracer.NativeSpan): SpanOutcome => {
 
 const snapshot = (span: Tracer.NativeSpan): CapturedSpan => ({
 	name: span.name,
+	spanId: span.spanId,
 	parent: Option.flatMap(span.parent, (parent) => (parent._tag === "Span" ? Option.some(parent.name) : Option.none())),
+	parentSpanId: Option.map(span.parent, (parent) => parent.spanId),
+	kind: span.kind,
 	sampled: span.sampled,
 	attributes: new Map(span.attributes),
 	outcome: outcomeOf(span),
@@ -87,7 +112,7 @@ const makeCapture = (): { readonly tracer: Tracer.Tracer; readonly shape: SpanCa
 };
 
 /**
- * Captures the spans a program emits, so a test can assert on their names, attributes, parents and outcomes.
+ * Captures the spans a program emits, so a test can assert on their names, kinds, attributes, parents and outcomes.
  * Imported from `@effected/plugin/testing`.
  *
  * @remarks
@@ -150,6 +175,66 @@ export class SpanCapture extends Context.Service<SpanCapture, SpanCaptureShape>(
 				Effect.flatMap((exit) => Effect.map(shape.spans, (spans) => ({ exit, spans }))),
 			);
 		});
+
+	/**
+	 * The ancestors of `span` among `spans`, nearest first and root last, found by span id.
+	 *
+	 * @remarks
+	 * `spans` is one read of a capture, such as the `spans` of {@link SpanCapture.run}. The walk follows each span's
+	 * `parentSpanId` to the span in `spans` that has it, and ends at a span with no parent, at a parent that is not in
+	 * `spans` (an external parent, or one from another capture), at the first ancestor named `options.until`, or at a
+	 * span it has already passed. It never fails and never includes `span` itself. Spans are matched by id, so two
+	 * spans of one name are never confused.
+	 *
+	 * @example
+	 * ```ts
+	 * import { assert, it } from "@effect/vitest";
+	 * import { SpanCapture } from "@effected/plugin/testing";
+	 * import { Effect } from "effect";
+	 *
+	 * it.effect("runs the step under the call, not the build", () =>
+	 *   Effect.gen(function* () {
+	 *     const { spans } = yield* SpanCapture.run(
+	 *       Effect.void.pipe(Effect.withSpan("Jobs.step"), Effect.withSpan("Jobs.run"), Effect.withSpan("Cli.main")),
+	 *     );
+	 *     const step = spans.find((span) => span.name === "Jobs.step");
+	 *     if (step === undefined) return assert.fail("no Jobs.step span");
+	 *     assert.deepStrictEqual(SpanCapture.ancestorNames(spans, step), ["Jobs.run", "Cli.main"]);
+	 *     assert.strictEqual(SpanCapture.ancestors(spans, step, { until: "Jobs.run" }).at(-1)?.name, "Jobs.run");
+	 *   }),
+	 * );
+	 * ```
+	 */
+	static readonly ancestors = (
+		spans: ReadonlyArray<CapturedSpan>,
+		span: CapturedSpan,
+		options?: SpanAncestorsOptions,
+	): ReadonlyArray<CapturedSpan> => {
+		const byId = new Map<string, CapturedSpan>();
+		for (const candidate of spans) if (!byId.has(candidate.spanId)) byId.set(candidate.spanId, candidate);
+		const seen = new Set<string>([span.spanId]);
+		const chain: Array<CapturedSpan> = [];
+		let parentId = span.parentSpanId;
+		while (Option.isSome(parentId) && !seen.has(parentId.value)) {
+			const parent = byId.get(parentId.value);
+			if (parent === undefined) break;
+			chain.push(parent);
+			if (parent.name === options?.until) break;
+			seen.add(parent.spanId);
+			parentId = parent.parentSpanId;
+		}
+		return chain;
+	};
+
+	/**
+	 * The names of {@link SpanCapture.ancestors}, nearest first and root last, so "this span sits under that one" is
+	 * one `assert.include` and "nothing it opened descends from that one" is one `assert.notInclude`.
+	 */
+	static readonly ancestorNames = (
+		spans: ReadonlyArray<CapturedSpan>,
+		span: CapturedSpan,
+		options?: SpanAncestorsOptions,
+	): ReadonlyArray<string> => SpanCapture.ancestors(spans, span, options).map((ancestor) => ancestor.name);
 
 	/**
 	 * Installs a capturing tracer and provides the `SpanCapture` service that reads it.

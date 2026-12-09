@@ -46,13 +46,61 @@ Span names:
 `Effect.withParentSpan`, `Effect.annotateCurrentSpan`, `Effect.withLogSpan` — all
 still exported from `Effect.ts`.
 
-**A captured context carries the span it was captured in.** The current span
-is the `Tracer.ParentSpan` service, so `Effect.context<R>()` called inside a
-span captures it too. A long-lived service that captures its context when it
-is built, and later runs work with `Effect.provide(captured)`, parents every
-later span to the span it was built in rather than to the caller's. Capture
-only the services the work needs (`Context.make`, `Context.add`), or omit
-`Tracer.ParentSpan` from the captured context (`Context.omit`).
+### A context captured inside a span carries the span
+
+A span puts two keys in the fiber's context: `Tracer.ParentSpan`, the span
+itself, and `References.CurrentStackFrame`, the frame a failure's rendering
+reads. `Effect.context<R>()` answers every key the context holds, so a service
+built once inside a span captures both. When it later runs each call with
+`Effect.provideContext(captured)`, the captured keys override the caller's.
+Every later span parents under the span the service was built in, and a later
+failure's `Cause.pretty` names that span instead of the caller's. Nothing
+fails. The trace is wrong, and only a test that asserts a span's parent shows
+it.
+
+Capture one of two shapes, and choose knowing what each freezes for the later
+steps:
+
+| Shape | Capture | Frozen at build time | Read from each call |
+| :-- | :-- | :-- | :-- |
+| Allowlist | `Context.pick(Store, Cache)(services)` | exactly the keys you name | everything else: the span, the stack frame, loggers, log level, every other reference |
+| Denylist | `Context.omit(Tracer.ParentSpan, References.CurrentStackFrame)(services)` | every other key set when it was built: the Clock, `References.CurrentLoggers`, `References.MinimumLogLevel`, log annotations, every reference and service | the span and the stack frame |
+
+- **Pick an allowlist when a caller may set a reference per call**, such as a
+  log level, a retry policy, an override scoped with `Effect.provideService`,
+  or a test's `TestClock`. Under a denylist the build-time value wins and the
+  caller's is silently ignored. Name every service the steps need: one you
+  leave out stays in the step's `R`, where the compiler shows it.
+- **Pick a denylist when the service must behave as it was built**, whatever
+  the caller sets, and only the trace should follow the caller.
+- **Omit both span keys.** `Context.omit(Tracer.ParentSpan)` alone fixes the
+  parent, but a later failure still renders its stack through the build-time
+  span.
+- **A reference still at its default when the service was built is in no
+  context**, so the caller's value reads through under either shape.
+
+```ts
+import { Context, Effect, References, Tracer } from "effect"
+
+const make = Effect.gen(function* () {
+  const services = Context.omit(Tracer.ParentSpan, References.CurrentStackFrame)(
+    yield* Effect.context<Store>()
+  )
+  return {
+    // Spans here parent under the caller's span, not the one `make` ran in.
+    run: (job: Job) => runJob(job).pipe(Effect.provideContext(services))
+  }
+})
+```
+
+A test proves it by building inside one span, calling inside another, and
+asserting that no span the call opened has the build span among its ancestors.
+Capture with `SpanCapture.run` from `@effected/plugin/testing` and check each
+such span with
+`assert.notInclude(SpanCapture.ancestorNames(spans, span), "Build")`, where
+`Build` names the span the service was built in, rather
+than walking `parent` by name, which confuses two spans of one name
+([the helper](../../effected-packages/references/plugin.md#test-helpers-effectedplugintesting)).
 
 ```ts
 import { Effect } from "effect"

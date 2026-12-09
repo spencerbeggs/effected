@@ -8,7 +8,7 @@ Read the owning page before you cross into its territory: [actions runtime](runt
 
 | Construct | Import | Reach for it when |
 | --- | --- | --- |
-| `ActionInput.string` / `.boolean` / `.integer` / `.redacted` | `import { ActionInput } from "@effected/github-actions"` | reading a single-value input with the runner's own parsing rules |
+| `ActionInput.string` / `.trimmed` / `.boolean` / `.integer` / `.redacted` / `.trimmedRedacted` | `import { ActionInput } from "@effected/github-actions"` | reading a single-value input with the runner's own parsing rules; `trimmed`, or `trimmedRedacted` for a secret, when a whitespace-only value should count as unsupplied |
 | `ActionInput.lines` / `.list` / `.pairs` | same | reading a multi-value or key/value input without hand-rolling a splitter |
 | `ActionInput.schema(name, schema)` | same | an input carries genuinely nested structure and is worth decoding as JSON |
 | `ActionOutputs.set` / `.exportVariable` / `.addPath` | `import { ActionOutputs } from "@effected/github-actions"` | publishing a plain output, an env var for later steps, or a PATH prefix |

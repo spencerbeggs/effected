@@ -50,7 +50,9 @@ the `effected-packages` skill before you write it.
 - **A consumer program never mentions the platform.** `ActionRuntime.layer` composes the platform and the HTTP client
   with no requirements of its own. Never hand-compose a `MainLive`.
 - **Every service ships `makeTest` and `layerTest` on the service itself.** There is no `./testing` subpath. An
-  unstubbed member dies loudly and names itself.
+  unstubbed member dies loudly and names itself. A double that must not ride into an action's bundle ships as a
+  free-standing root export in its own module, as `TestOidcRunner` does, because a bundler cannot drop a static on a
+  class.
 - **Check an error's shape before you write its handler.** Most errors carry a `kind` or `reason` field to match on.
   `ActionOutputError`, `BlobEnvelopeError`, `CacheKeyError` and `DetachedProcessError` are unions of one class per
   failure: match them on `_tag`, with `Effect.catchTag`. Every error reason has a test that fires it.

@@ -21,7 +21,9 @@ errors, masking and test doubles the kit ships.
 | publish and drift-test that contract's JSON Schema | `HostedSchema` beside the schema, `defineSchemastore` in `lib/scripts/schemastore.config.ts`, `effected schema build` / `check` | [action inputs and outputs](inputs-outputs.md) |
 | make the run log readable | `ActionLogger` (`phase`, `step` with quiet windows, `command` for child processes, `group`, `notice`, `annotated`) | [action reporting](reporting.md) |
 | assert on the log's structure in a test | `ActionLogger.recording()` and its `StepLogEntry` values | [action reporting](reporting.md) |
-| check a repository out inside the action | `Checkout.checkout` (main), `Checkout.cleanup` (post, for a `"job"` credential), `Checkout.fromInputs` + `Checkout.inputs` | [actions runtime](runtime.md) |
+| call an HTTP API that is not GitHub's, with a credential and retries | core's `HttpClient`, which `Action.run` provides: `HttpClient.mapRequestEffect` attaches the credential and runs again on every attempt, `HttpClient.retryTransient` retries timeouts, transport errors and transient statuses on a `Schedule`. Never a hand-written retry loop around `fetch` | the `effect` skill's module index |
+| check a repository out inside the action | the `Checkout` service: `checkout` (main), `cleanup` (post, for a `"job"` credential), with `Checkout.fromInputs` + `Checkout.inputs` | [actions runtime](runtime.md) |
+| test a program that checks out, without real git | `Checkout.recording(answer?)`, `Checkout.layerTest` | [actions runtime](runtime.md) |
 | write the job summary | `ActionOutputs.summary` | [action reporting](reporting.md) |
 | read a published package's contents before installing it | `PackageTarball.extract` (scoped) + `resolveEntryPoint` | [release and publish](release-and-publish.md) |
 | create a check run or annotate a PR | `CheckRun`, `CheckRun.withCheckRun` | [action reporting](reporting.md) |
@@ -35,6 +37,7 @@ errors, masking and test doubles the kit ships.
 | decide whether a failure should fail the run | `Action.run`'s contract, `DryRun` | [action state and secrets](state-and-secrets.md) |
 | kill a background process started in `main` | `DetachedProcess.reap` | [action state and secrets](state-and-secrets.md) |
 | safely prepend a directory to a spawned child's PATH | `ChildEnv.prependPath` | [action state and secrets](state-and-secrets.md) |
+| run a command without the action's inputs, state and runner tokens in its environment | `ActionEnvironment`'s `all` + `ChildEnv.withhold` | [action state and secrets](state-and-secrets.md) |
 | call any GitHub REST or GraphQL endpoint | `GitHubClient.request` / `.graphql` / `.paginate` | [GitHub API](github-api.md) |
 | create a branch, tag, release, commit, PR | the resource services (`GitBranch`, `GitTag`, …) | [GitHub API](github-api.md) |
 | write an Actions / Dependabot / Codespaces / environment **secret** | `RepositorySecret` — encrypts client-side with a sealed box; the value is `Redacted` and GitHub never returns it | [GitHub API](github-api.md) |
@@ -91,14 +94,14 @@ errors, masking and test doubles the kit ships.
 - No report-shaping construct — but **`GitHubMarkdown` does ship the GFM writer** (`table`, `tableFor(schema)`, `heading`, `link`, `code`, `codeBlock`, `list`, `details`, `raw`), from `@effected/github-actions`, and `ManagedDocument` / `CheckDocument` ship the document surfaces. "Shaping" means the arrangement of a report — which facts, in which order — not the primitives. Never hand-roll a markdown writer: compose `GitHubMarkdown` pieces, or reach for `@effected/markdown` for a document you build as a tree. Load [action reporting](reporting.md) before you shape a report.
 - No fan-out-and-accumulate construct — `Effect.partition(items, f)` returns `[successes, failures]` and never fails; `Effect.all(effects, { mode: "result" })` is the per-effect form.
 - No ANSI/colour API — GitHub's log viewer colours the workflow commands itself; do not invent one.
-- No shared `*Test` module family or a `./testing` subpath — every service ships its own `makeTest`/`layerTest`. Grep the installed packages for `makeTest` to see the current set; it is large, not a handful.
+- No shared `*Test` module family or a `./testing` subpath — every service ships its own `makeTest`/`layerTest`. Grep the installed packages for `makeTest` to see the current set; it is large, not a handful. A double that must not ride into an action's bundle is a free-standing root export in its own module (`TestOidcRunner`), because a bundler cannot drop a static on a class.
 - No named log-level resolver — `Action.run` already lowers `References.MinimumLogLevel` to `Debug` under `RUNNER_DEBUG=1` (opt out with `{ stepDebugLogLevel: false }`). For the raw flag, obtain the service and read its member — `const env = yield* ActionEnvironment; const stepDebug = yield* env.isDebug` — never `ActionEnvironment.isDebug`, which is not a static. Load [actions runtime](runtime.md) before you gate debug output.
 
 ## Present, and easy to miss
 
 These exist, and each one has been mistaken for a gap at least once. A capability filed under the absence list above when it actually ships is the expensive misreading — one build planned a hand-rolled markdown writer off exactly that mistake.
 
-- **`GitHubMarkdown` (capital H)** — the GFM writer: `table`, `tableFor(schema)`, `heading`, `link`, `code`, `codeBlock`, `list`, `details`, `raw`.
+- **`GitHubMarkdown` (capital H)** — the GFM writer: `table`, `tableFor(schema)`, `heading`, `text`, `link`, `code`, `codeBlock`, `list`, `details`, `raw`. `text` makes untrusted plain text inert.
 - **`ActionInput.string("x")`** — the accessor owns the `INPUT_` derivation; you never spell it yourself.
 - **`Service.makeTest` / `Service.layerTest`** — on the service itself, not on a `/testing` subpath.
 - **`ActionRuntime.layer`** — the composed runtime; never hand-compose a `MainLive`.

@@ -7,13 +7,30 @@ reconciler that projects check state onto one.
 ## `GitHubMarkdown` — the GFM writer
 
 A pure class of static members — no service, no IO: `table(headers, rows)`,
-`tableFor(schema, options?)`, `heading(text, level = 2)`, `link(text, url)`,
-`code(text)`, `codeBlock(content, language?)`, `list(items, { ordered? })`,
+`tableFor(schema, options?)`, `heading(text, level = 2)`, `text(value)`,
+`link(text, url)`, `code(text)`, `codeBlock(content, language?)`, `list(items, { ordered? })`,
 `details(summary, body)`, `raw(markdown)`. Fragments are escaped through a
 real GFM serializer: `table` escapes pipes and pads short rows, `code`
 widens its backtick delimiter, `codeBlock` lengthens its fence. `raw` is
 the identity, existing only to *state* that a fragment is already
 rendered.
+
+**Every member but `text` takes pre-rendered Markdown, and a table cell is
+escaped for pipes only.** Text you did not write (an input, a plan's field, a
+file name) can still carry a backtick or a `<`, which render as Markdown or HTML
+in a cell, a heading, a list item or a paragraph. Pass it through
+`GitHubMarkdown.text` first: the fragment it returns renders as exactly the
+characters given wherever inline content goes, and stays on one line (a line
+ending becomes a character reference). It cannot stop GFM autolinking an email
+address, nor GitHub linking an `@mention`, a `#123` reference or an `:emoji:`
+shortcode, which happen after Markdown; for text that must not link, use
+`GitHubMarkdown.code`, which turns a line ending into a space, so a multi-line
+value stays one code span.
+
+```ts
+GitHubMarkdown.list(failures.map((path) => GitHubMarkdown.text(path)));
+GitHubMarkdown.heading(`Plan ${GitHubMarkdown.text(plan.name)}`);
+```
 
 **`tableFor(schema)` defines a table's columns once, by a row schema**:
 column order is field declaration order, each header is the field's

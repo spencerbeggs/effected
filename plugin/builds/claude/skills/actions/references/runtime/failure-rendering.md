@@ -27,9 +27,15 @@ a bundled action every stack frame points at one line of the compiled
 output, which teaches a reader nothing. The debug-gated full render exists
 for the case where that trace is genuinely needed.
 
-`Action.run` also carries a **last-resort catch** around `Effect.runPromise`
-itself: if rendering the failure fails for any reason, `process.exitCode = 1`
-still gets set. A green step for a crashed action is the worst outcome
+`Action.run` also carries a **last-resort catch** around the whole run: if
+rendering the failure fails for any reason, `process.exitCode = 1` (or the
+signal's `130` or `143` when a signal interrupted the run) still gets set.
+
+An interruption by `SIGINT` or `SIGTERM` and nothing else is not a failure
+to annotate: `Action.run` logs `Action interrupted by SIGINT; its
+finalizers have run.` as a plain line, with the `Cause.pretty` render behind
+`::debug::`, because the runner reports the cancellation itself. A signalled
+run that also failed for another reason gets the usual `::error::` line. A green step for a crashed action is the worst outcome
 available — worse than a red step with a bad error message — so this catch
 exists purely to make that outcome unreachable.
 

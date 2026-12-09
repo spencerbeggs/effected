@@ -164,12 +164,13 @@ describe("OidcTokenIssuer", () => {
 					Effect.flatMap(OidcTokenIssuer, (issuer) => issuer.token()),
 					live(fake),
 				);
-				assert.strictEqual(error.reason, "requestFailed");
+				assert.strictEqual(error.reason, "refused");
 				assert.strictEqual(error.status, 403);
+				assert.include(error.message, "403");
 			}),
 		);
 
-		it.effect("fails typed when the transport itself fails", () =>
+		it.effect("fails typed when the transport itself fails, apart from a refusal and with no status", () =>
 			Effect.gen(function* () {
 				const fake: typeof globalThis.fetch = async () => {
 					throw new Error("connection reset");
@@ -178,7 +179,23 @@ describe("OidcTokenIssuer", () => {
 					Effect.flatMap(OidcTokenIssuer, (issuer) => issuer.token()),
 					live(fake),
 				);
-				assert.strictEqual(error.reason, "requestFailed");
+				assert.strictEqual(error.reason, "unreachable");
+				assert.isUndefined(error.status);
+				assert.strictEqual(error.message, "The OIDC token service could not be reached");
+			}),
+		);
+
+		it.effect("tells a 5xx from a 4xx on refused, so a caller can retry one and stop on the other", () =>
+			Effect.gen(function* () {
+				const answering = (status: number) =>
+					failing(
+						Effect.flatMap(OidcTokenIssuer, (issuer) => issuer.token()),
+						live(async () => new Response("", { status })),
+					);
+				const outage = yield* answering(503);
+				const forbidden = yield* answering(403);
+				assert.deepStrictEqual([outage.reason, outage.status], ["refused", 503]);
+				assert.deepStrictEqual([forbidden.reason, forbidden.status], ["refused", 403]);
 			}),
 		);
 
@@ -356,8 +373,50 @@ describe("OidcTokenIssuer masks at issuance", () => {
 			});
 			const first = yield* ask.pipe(Effect.provide(live(refused, TOKEN_ENV, outputs.layer)), Effect.flip);
 			const second = yield* ask.pipe(Effect.provide(live(malformed, TOKEN_ENV, outputs.layer)), Effect.flip);
-			assert.strictEqual(first.reason, "requestFailed");
+			assert.strictEqual(first.reason, "refused");
 			assert.strictEqual(second.reason, "malformedResponse");
+			assert.lengthOf(outputs.entries(), 0);
+		}),
+	);
+
+	it.effect("the default layer records exactly one mask per issued token", () =>
+		Effect.gen(function* () {
+			const outputs = ActionOutputs.recording();
+			let minted = 0;
+			const fake: typeof globalThis.fetch = async () => json({ value: jwtFor(CLAIMS, `sig${++minted}`) });
+			const tokens = yield* OidcTokenIssuer.use((issuer) =>
+				Effect.all([issuer.token("a"), issuer.token("b"), issuer.claims("c")]),
+			).pipe(Effect.provide(live(fake, TOKEN_ENV, outputs.layer)));
+			assert.deepStrictEqual(
+				outputs.entries().map((entry) => [entry.member, entry.value]),
+				[
+					["setSecret", Redacted.value(tokens[0])],
+					["setSecret", Redacted.value(tokens[1])],
+					["setSecret", jwtFor(CLAIMS, "sig3")],
+				],
+			);
+		}),
+	);
+
+	it.effect("layerUnmasked records no mask, and returns the same Redacted token", () =>
+		Effect.gen(function* () {
+			const outputs = ActionOutputs.recording();
+			const jwt = jwtFor(CLAIMS);
+			const unmasked = OidcTokenIssuer.layerUnmasked.pipe(
+				Layer.provide(
+					Layer.mergeAll(
+						ActionEnvironment.layerTest(TOKEN_ENV),
+						FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(answering(jwt)))),
+					),
+				),
+			);
+			// The action's own ActionOutputs is in scope, and the issuer leaves it alone.
+			const { token, claims } = yield* OidcTokenIssuer.use((issuer) =>
+				Effect.all({ token: issuer.token("sigstore"), claims: issuer.claims() }),
+			).pipe(Effect.provide(unmasked), Effect.provide(outputs.layer));
+			assert.isTrue(Redacted.isRedacted(token));
+			assert.strictEqual(Redacted.value(token), jwt);
+			assert.deepStrictEqual(claims, CLAIMS);
 			assert.lengthOf(outputs.entries(), 0);
 		}),
 	);

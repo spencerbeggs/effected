@@ -11,6 +11,7 @@ import {
 	Table,
 	TableCell,
 	TableRow,
+	Text,
 } from "@effected/markdown";
 import { Result, Schema, SchemaAST } from "effect";
 
@@ -172,6 +173,30 @@ const passthrough = (value: string): Html => Html.make({ value });
 const render = (root: Root): string => Result.getOrThrow(Markdown.stringifyResult(root)).trimEnd();
 
 const block = (node: Root["children"][number]): string => render(Root.make({ children: [node] }));
+
+/** Each character as a numeric character reference, which Markdown decodes back to the character and reads as text. */
+const references = (chars: string): string => Array.from(chars, (char) => `&#${char.codePointAt(0)};`).join("");
+
+/**
+ * One line of {@link GitHubMarkdown.text}: the serializer's own text escaping, plus the two things it leaves to
+ * context. Whitespace at either end becomes references, since a paragraph, heading or cell strips it; and a `#` run
+ * ending the line is escaped, since a heading reads one as its closing sequence.
+ */
+const textLine = (line: string): string => {
+	// Trims and a scan rather than regexes anchored at the end, which retry from every position and are quadratic
+	// in a long run of whitespace or `#`: this text is untrusted.
+	const start = line.length - line.trimStart().length;
+	const core = line.trim();
+	const lead = line.slice(0, start);
+	const trail = line.slice(start + core.length);
+	const escaped = core === "" ? "" : block(Paragraph.make({ children: [Text.make({ value: core })] }));
+	let hashes = escaped.length;
+	while (hashes > 0 && escaped[hashes - 1] === "#") hashes -= 1;
+	const before = escaped[hashes - 1];
+	const closing = hashes < escaped.length && (before === undefined || before === " " || before === "\t");
+	const closed = closing ? `${escaped.slice(0, hashes)}\\${escaped.slice(hashes)}` : escaped;
+	return `${references(lead)}${closed}${references(trail)}`;
+};
 
 /**
  * The fluent markdown writer for GitHub surfaces — PR comments, check-run
@@ -338,14 +363,66 @@ export class GitHubMarkdown {
 		return `${"#".repeat(level)} ${text}`;
 	}
 
+	/**
+	 * Plain text, made inert: the returned fragment renders as exactly the
+	 * characters given, wherever inline content goes.
+	 *
+	 * @remarks
+	 * For text from somewhere untrusted (a key from a plan, a path, a branch
+	 * name) that goes into a paragraph, a {@link GitHubMarkdown.heading}, a
+	 * {@link GitHubMarkdown.list} item, a {@link GitHubMarkdown.table} cell or a
+	 * {@link GitHubMarkdown.link}'s text. Nothing in it is read as Markdown or
+	 * HTML: no emphasis, link, image, footnote, raw HTML tag or comment, entity,
+	 * code span, strikethrough, table pipe, URL autolink, and no heading, list,
+	 * quote or rule marker at a line start. The escaping is
+	 * `@effected/markdown`'s own for a text node, with the two things it leaves
+	 * to context added: whitespace at either end is spelled as character
+	 * references, since a paragraph, heading or cell would strip it, and a
+	 * trailing `#` run is escaped, since a heading would read it as a closing
+	 * sequence.
+	 *
+	 * Each line ending (`\n`, `\r`) becomes a numeric character reference, so
+	 * the fragment is always one line and stays inside a heading, list item or
+	 * cell. The text keeps the character, and a browser shows it as a space.
+	 *
+	 * What it cannot make inert: an email address is still autolinked by GFM
+	 * (the link's text is the characters given), and GitHub's own `@mention`,
+	 * `#123` reference and `:emoji:` shortcode linking happens after Markdown,
+	 * over the rendered text, where no Markdown escape reaches. Put text that
+	 * must not link in {@link GitHubMarkdown.code}. A NUL renders as U+FFFD, as
+	 * Markdown requires.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitHubMarkdown } from "@effected/github-actions";
+	 *
+	 * GitHubMarkdown.heading(`Plan ${GitHubMarkdown.text("<img src=x>")} failed`);
+	 * // => "## Plan \\<img src=x> failed"
+	 * ```
+	 */
+	static text(value: string): string {
+		return value
+			.split(/([\r\n])/)
+			.map((part) => (part === "\r" || part === "\n" ? references(part) : textLine(part)))
+			.join("");
+	}
+
 	/** A link. URLs the destination cannot carry raw are angle-bracketed. */
 	static link(text: string, url: string): string {
 		return block(Paragraph.make({ children: [Link.make({ url, children: [passthrough(text)] })] }));
 	}
 
-	/** Inline code. Content containing backticks widens the delimiter. */
+	/**
+	 * Inline code. Content containing backticks widens the delimiter.
+	 *
+	 * @remarks
+	 * A line ending in `text` becomes a space, which is how Markdown renders a
+	 * line ending inside a code span. The span is then safe in a
+	 * {@link GitHubMarkdown.table} cell, where a kept line ending would become a
+	 * `<br>` that GitHub shows as text inside code.
+	 */
 	static code(text: string): string {
-		return block(Paragraph.make({ children: [InlineCode.make({ value: text })] }));
+		return block(Paragraph.make({ children: [InlineCode.make({ value: text.replace(/\r?\n/g, " ") })] }));
 	}
 
 	/** A fenced code block. Content containing a fence lengthens the fence. */

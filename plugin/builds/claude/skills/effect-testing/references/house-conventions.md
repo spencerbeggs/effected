@@ -11,6 +11,13 @@ a test provides a single service value.
   (`toEqual` → `deepStrictEqual`, `toBe` → `strictEqual`, `toBeInstanceOf` →
   `instanceOf`, `toBe(true)` → `isTrue`, `toHaveLength` → `lengthOf`). In a repo
   with an established `expect` style, follow that style and do **not** sweep it.
+- **Pin a type with `assertSame<A, B>()`, not `expectTypeOf` or a hand-rolled
+  `Equals`.** It is in `@effected/plugin/testing`, beside `assertNotSame`. Both
+  are no-op calls that fail the typecheck, so `types:check` checks them and
+  vitest does not. Sameness is core's `Types.Equals`, so `any` differs from
+  `unknown` and a `readonly` or optional property from its plain twin. Pin a
+  negative case with `@ts-expect-error` on the assertion's line: the directive
+  goes unused, which is an error, if the helper stops rejecting it.
 - **There is no `assert.notDeepStrictEqual`.** `assert` from `@effect/vitest` is
   Vitest's chai `assert`, where that member is `undefined` at run time. Use
   `assert.notDeepEqual` (chai's deep comparison does not coerce: `[1]` and

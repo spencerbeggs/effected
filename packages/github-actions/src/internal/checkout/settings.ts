@@ -131,7 +131,9 @@ export const lower = (
 		const serverUrl = options.serverUrl || context.github.serverUrl || DEFAULT_SERVER_URL;
 		const serverUrlRefused = serverUrlProblem(serverUrl);
 		if (Option.isSome(serverUrlRefused)) {
-			return yield* new CheckoutServerUrlError({ serverUrl, detail: serverUrlRefused.value });
+			// The default is a valid URL, so a refused one that is not the caller's is the runner's.
+			const origin = options.serverUrl ? "option" : "runner";
+			return yield* new CheckoutServerUrlError({ serverUrl, origin, detail: serverUrlRefused.value });
 		}
 
 		const isWorkflowRepository = qualified.toUpperCase() === context.github.repository.toUpperCase();

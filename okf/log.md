@@ -1,5 +1,26 @@
 # Log
 
+## 2026-12-09
+
+* Updated @effected/github sends every request through the application's HttpClient
+* Updated @effected/lsp
+* Updated @effected/plugin
+* Updated @effected/testing
+* Added Action.run handles SIGINT and SIGTERM itself rather than through core's runMain
+* Updated ActionEnvironment is the only reader of ambient process state
+* Updated Build a GitHub Action repository to the kit's canonical shape
+* Added Checkout is a service, so a program that composes it can be tested with a double
+* Added Checkout reads the remote's default branch and object format with git, not the GitHub API
+* Updated Git failure classification happens once, in one private function
+* Updated Observability standards
+* Updated actions-attestation
+* Updated actions-runtime
+* Updated actions-step-log
+* Updated git
+* Updated github-actions
+* Updated glob
+* Added pnpm warns that peerDependencyRules is deprecated on every workspace command, and one build test is skipped for it
+
 ## 2026-12-08
 
 * Updated @effected/cli-kit

@@ -92,7 +92,7 @@ validating constructor, refusing the bad value **on the way out of
 
 ## `ChildEnv`: safely prepending directories to a child's `PATH`
 
-`ChildEnv` is a pure, total, service-free class for the one recurring
+`ChildEnv` is a pure, total, service-free class. Its first job is the one recurring
 need a `DetachedProcess.spawn` caller (or any spawn call adding a
 directory to `PATH`) hits three ways at once:
 
@@ -122,3 +122,60 @@ invariant `ActionEnvironment` enforces for `process.env` generally. Two
 compositions: spread the whole pair into a spawner call's options, or
 merge `.env` alone over the parent's own block (`DetachedProcess.spawn`'s
 shape).
+
+## `ChildEnv.withhold`: keeping the action's own variables out of a child
+
+An action's process holds variables the runner set for the action alone:
+every `INPUT_*`, every `STATE_*`, and the job's service credentials
+(`ACTIONS_RUNTIME_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` and the URLs
+they are spent at). A command the action spawns inherits all of them
+unless the action builds its environment by removal.
+
+**Overriding a variable to `""` under `extendEnv: true` does not unset
+it.** The name is still set, so `[ -v NAME ]` and `"NAME" in os.environ`
+still find it, and an override cannot reach a name the action does not
+know in advance, such as an `INPUT_*` the workflow passed but `action.yml`
+never declared.
+
+Build the whole environment instead, from `ActionEnvironment`'s `all`
+(every variable verbatim, with any enclosing `withEnv` merged over it):
+
+```ts
+const environment = yield* ActionEnvironment;
+const child = ChildEnv.withhold(yield* environment.all, {
+  ...ChildEnv.actionPrivate,
+  platform: process.platform,
+});
+const command = ChildProcess.make("npm", ["test"], child);
+```
+
+- `ChildEnv.withhold(base, { names?, prefixes?, platform })` answers a
+  `WithheldEnv`, `{ env, extendEnv: false }` as **one value**: spread the
+  whole pair, because `extendEnv: true` merges the parent's block back in
+  and every withheld variable returns with it.
+- `ChildEnv.actionPrivate` is the ready-made set, `{ names, prefixes }`:
+  the six `ACTIONS_*` credential and endpoint names and the prefixes
+  `INPUT_` and `STATE_`. It lists what the runner sets, not what a
+  workflow adds: withhold a secret the workflow passed through `env:` by
+  adding its name (`names: [...ChildEnv.actionPrivate.names, "NPM_TOKEN"]`).
+- A name matches whole and a prefix matches the start of a name. On
+  `win32` both match whatever the casing, as a child's own lookup does;
+  elsewhere they match exactly.
+- Add variables through the `set` option, never by spreading over `env`
+  afterwards: the answer stays one pair, so no hand-built
+  `{ env, extendEnv }` can drop the flag. `set` is applied after the
+  removal, so it can re-grant a withheld name (the caller's explicit
+  grant), and an `undefined` value in it removes the variable. On `win32`
+  an addition replaces every spelling of its name and is written under
+  the spelling the environment already holds, so the child never gets two
+  case-colliding keys; elsewhere names match exactly.
+- To prepend to the child's `PATH` as well, pass the prepend as `set`:
+  `ChildEnv.withhold(base, { ...ChildEnv.actionPrivate, platform, set: ChildEnv.prependPath(dirs, { base, platform }).env })`.
+  `Secret.forChildEnv(...)`'s answer slots into `set` the same way.
+- `ChildEnv.runnerFiles` names the runner's per-step command files
+  (`GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_STATE`,
+  `GITHUB_STEP_SUMMARY`, `GITHUB_ARTIFACTS`, `GITHUB_ARTIFACTS_LIST`). It
+  is not in `actionPrivate`, because a child meant to set outputs or
+  write the job summary needs them. Withhold them from a child that has no
+  business in the step's outputs:
+  `names: [...ChildEnv.actionPrivate.names, ...ChildEnv.runnerFiles]`.

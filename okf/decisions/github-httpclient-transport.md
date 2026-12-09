@@ -22,10 +22,10 @@ sources:
     resource: ../../packages/github/__test__/fixtures.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T23:10:15Z
+  at: 2026-12-09T06:56:46Z
 x-okfit-integrity:
   generated:
-    body: d6899d25f5a9291e
+    body: 76e91b0fedb0ae1f
 ---
 
 # @effected/github sends every request through the application's HttpClient
@@ -44,7 +44,7 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
 
 - Every live layer (`GitHubClient.layerFromToken` and `layerFromConfig`,
   the `GitHubApp` layers, `GitHubUserAuth.layer`, and `github-actions`'
-  `GitHubToken.clientLayer` and `Checkout.checkout`) requires
+  `GitHubToken.clientLayer` and `Checkout.layer`) requires
   `HttpClient.HttpClient` in `R`. The `fetch` options on
   `GitHubClientOptions`, `GitHubAppOptions`, `GitHubUserAuthOptions` and
   `ClientLayerOptions` are removed.

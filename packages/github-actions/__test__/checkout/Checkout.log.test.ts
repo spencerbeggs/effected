@@ -10,11 +10,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
-import type { GitHubClientShape } from "@effected/github";
-import { GitHubClient, GitHubError } from "@effected/github";
 import { Effect, Layer, Redacted, Schedule } from "effect";
 import { Base64 } from "effect/encoding";
-import { HttpClient } from "effect/http";
 import { TestConsole } from "effect/testing";
 import { ActionEnvironment } from "../../src/ActionEnvironment.js";
 import type { StepLogEntry } from "../../src/ActionLogger.js";
@@ -23,7 +20,7 @@ import { ActionOutputs } from "../../src/ActionOutputs.js";
 import { ActionState } from "../../src/ActionState.js";
 import type { CheckoutOptions } from "../../src/Checkout.js";
 import { Checkout } from "../../src/Checkout.js";
-import { CheckoutApiClient, CheckoutRetry } from "../../src/internal/checkout/source.js";
+import { CheckoutRetry } from "../../src/internal/checkout/source.js";
 
 const TOKEN = "ghs_0123456789abcdefTOKEN";
 const BASIC = Base64.encode(`x-access-token:${TOKEN}`);
@@ -39,6 +36,8 @@ const fixtureGit = (cwd: string, args: ReadonlyArray<string>): string =>
 
 let root: string;
 let url: string;
+/** A remote whose `HEAD` names a branch it does not have, so it lists no `HEAD`. */
+let headless: string;
 
 beforeAll(async () => {
 	root = await realpath(await mkdtemp(join(tmpdir(), "checkout-log-")));
@@ -50,6 +49,9 @@ beforeAll(async () => {
 	fixtureGit(work, ["commit", "-q", "-m", "the subject"]);
 	fixtureGit(root, ["clone", "-q", "--bare", work, join(root, "remote.git")]);
 	url = `file://${join(root, "remote.git")}`;
+	fixtureGit(root, ["clone", "-q", "--bare", work, join(root, "headless.git")]);
+	fixtureGit(join(root, "headless.git"), ["symbolic-ref", "HEAD", "refs/heads/gone"]);
+	headless = `file://${join(root, "headless.git")}`;
 });
 
 afterAll(async () => {
@@ -70,26 +72,21 @@ const env = () => {
 	};
 };
 
-/** The object format lookup answers 404, and nothing reaches the network. */
-const noHashAlgorithm = {
-	requestDecoded: () => Effect.fail(GitHubError.notFound("hash-algorithm", "the repository")),
-};
-
-const services = (vars: Readonly<Record<string, string>>, api: Partial<GitHubClientShape> = {}) =>
+const services = (vars: Readonly<Record<string, string>>) =>
 	Layer.mergeAll(
 		Git.layer,
 		ActionEnvironment.layerTest(vars, {}),
 		ActionOutputs.recording().layer,
 		ActionState.layerTest({ save: () => Effect.void }),
-		// The client a checkout builds from its token.
-		// The API client is stubbed below, so a request that reaches HTTP is a wiring bug.
-		Layer.succeed(
-			HttpClient.HttpClient,
-			HttpClient.make(() => Effect.die(new Error("checkout test: no HTTP"))),
-		),
-		Layer.succeed(CheckoutApiClient, () => Effect.succeed(GitHubClient.makeTest({ ...noHashAlgorithm, ...api }))),
 		NodeCrypto.layerSecureRandom,
 	).pipe(Layer.provideMerge(NodeServices.layer));
+
+/** The live `Checkout` over these services, which also stay in the program's context. */
+const withCheckout = <ROut, E, RIn>(services: Layer.Layer<ROut, E, RIn>) =>
+	Checkout.layer.pipe(Layer.provideMerge(services));
+
+/** The service's `checkout`. */
+const checkoutCall = (options: CheckoutOptions) => Checkout.use((service) => service.checkout(options));
 
 const options = (over: Partial<CheckoutOptions> = {}): CheckoutOptions => ({
 	repository: { owner: "own", name: "repo" },
@@ -116,9 +113,9 @@ describe("the checkout step log", () => {
 			const vars = env();
 			yield* prepare(vars);
 			const recording = ActionLogger.recording();
-			yield* Effect.scoped(Checkout.checkout(options())).pipe(
+			yield* Effect.scoped(checkoutCall(options())).pipe(
 				Effect.provideService(CheckoutRetry, Schedule.recurs(0)),
-				Effect.provide(Layer.merge(services(vars), recording.layer)),
+				Effect.provide(withCheckout(Layer.merge(services(vars), recording.layer))),
 			);
 			const entries = recording.entries();
 			assert.deepStrictEqual(entries[0], { kind: "phase", title: "Checkout own/repo @ main" });
@@ -142,9 +139,9 @@ describe("the checkout step log", () => {
 			const vars = env();
 			yield* prepare(vars);
 			const recording = ActionLogger.recording();
-			yield* Effect.scoped(Checkout.checkout(options({ ref: { _tag: "Branch", name: "missing" } }))).pipe(
+			yield* Effect.scoped(checkoutCall(options({ ref: { _tag: "Branch", name: "missing" } }))).pipe(
 				Effect.provideService(CheckoutRetry, Schedule.recurs(0)),
-				Effect.provide(Layer.merge(services(vars), recording.layer)),
+				Effect.provide(withCheckout(Layer.merge(services(vars), recording.layer))),
 				Effect.flip,
 			);
 			const failed = steps(recording.entries()).find((step) => step.outcome === "failure");
@@ -156,28 +153,43 @@ describe("the checkout step log", () => {
 		}),
 	);
 
-	it.live("names the resolved default branch in the red fetch step when the remote lacks it", () =>
+	it.live("resolves the default branch from one listing of the remote, logged in the prepare step", () =>
 		Effect.gen(function* () {
 			const vars = env();
 			yield* prepare(vars);
-			// No remoteUrl: the checkout derives the GitHub URL, which the seeded global config rewrites to the local remote,
-			// and asks the API for the default branch.
-			yield* Effect.promise(() =>
-				writeFile(join(vars.HOME, ".gitconfig"), `[url "${url}"]\n\tinsteadOf = https://github.com/own/repo\n`),
-			);
-			const { remoteUrl: _ignored, ...derived } = options({ ref: { _tag: "Default" } });
-			const api: Partial<GitHubClientShape> = {
-				request: (() => Effect.succeed({ default_branch: "gone" })) as unknown as GitHubClientShape["request"],
-			};
 			const recording = ActionLogger.recording();
-			const failure = yield* Effect.scoped(Checkout.checkout(derived)).pipe(
+			const result = yield* Effect.scoped(checkoutCall(options({ ref: { _tag: "Default" } }))).pipe(
 				Effect.provideService(CheckoutRetry, Schedule.recurs(0)),
-				Effect.provide(Layer.merge(services(vars, api), recording.layer)),
+				Effect.provide(withCheckout(Layer.merge(services(vars), recording.layer))),
+			);
+			assert.strictEqual(result.ref, "refs/heads/main");
+			const recorded = steps(recording.entries());
+			for (const step of recorded) assert.strictEqual(step.outcome, "success", step.summary);
+			const listings = recorded.flatMap((step) => step.detail.filter((line) => line.includes(" ls-remote ")));
+			assert.lengthOf(listings, 1, "one listing answers the format and the default branch");
+			assert.include(recorded[0]?.detail.join("\n") ?? "", " ls-remote --symref ");
+		}),
+	);
+
+	it.live("records a red prepare step naming the missing default branch when the remote lists no HEAD", () =>
+		Effect.gen(function* () {
+			const vars = env();
+			yield* prepare(vars);
+			const recording = ActionLogger.recording();
+			const failure = yield* Effect.scoped(
+				checkoutCall(options({ ref: { _tag: "Default" }, remoteUrl: headless })),
+			).pipe(
+				Effect.provideService(CheckoutRetry, Schedule.recurs(0)),
+				Effect.provide(withCheckout(Layer.merge(services(vars), recording.layer))),
 				Effect.flip,
 			);
-			assert.strictEqual(failure._tag, "CheckoutRefNotFoundError");
-			const failed = steps(recording.entries()).find((step) => step.outcome === "failure");
-			assert.strictEqual(failed?.summary, "fetch failed · branch or tag 'gone' not found");
+			assert.strictEqual(failure._tag, "CheckoutDefaultBranchError");
+			// Refused while the remote is listed, before `init`: the fetch step never starts.
+			const recorded = steps(recording.entries());
+			const failed = recorded.find((step) => step.outcome === "failure");
+			assert.strictEqual(failed?.name, "prepare");
+			assert.include(failed?.summary ?? "", "the remote names no HEAD");
+			assert.isUndefined(recorded.find((step) => step.name === "fetch"));
 		}),
 	);
 
@@ -185,15 +197,15 @@ describe("the checkout step log", () => {
 		Effect.gen(function* () {
 			const vars = env();
 			yield* prepare(vars);
-			const failure = yield* Effect.scoped(
-				Checkout.checkout(options({ ref: { _tag: "Branch", name: "missing" } })),
-			).pipe(
+			const failure = yield* Effect.scoped(checkoutCall(options({ ref: { _tag: "Branch", name: "missing" } }))).pipe(
 				Effect.provideService(CheckoutRetry, Schedule.recurs(0)),
 				Effect.provide(
-					Layer.mergeAll(
-						services(vars),
-						ActionLogger.layer.pipe(Layer.provide(ActionEnvironment.layerTest(vars, {}))),
-						ActionLogger.layerLogger,
+					withCheckout(
+						Layer.mergeAll(
+							services(vars),
+							ActionLogger.layer.pipe(Layer.provide(ActionEnvironment.layerTest(vars, {}))),
+							ActionLogger.layerLogger,
+						),
 					),
 				),
 				Effect.flip,

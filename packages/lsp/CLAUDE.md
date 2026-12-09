@@ -35,7 +35,9 @@ guard is `@effected/kit`'s business.
 
 `@effected/lsp` (`src/index.ts`): `LspFrame` (`encode`, `decodeResult`,
 `decode`, `decodeAllResult`, `decodeAll`, `decodeStream`), `LspFrameError`,
-`LspFrameErrorCode`, `LspStdio` (`exitCode`, `launch`, `teardown`), `LspUri`
+`LspFrameErrorCode`, `LspStdio` (`exitCode`, `launch`, `teardown`), `LspTrace`
+(`request`, `notification`: one span per message for the consumer's
+dispatcher to run each handler under; the kit still owns no loop), `LspUri`
 (`toPath`, `fromPath`), `LspEdit` (`replacement`, `workspace`),
 `LspPositionIndex` (`make`; instances carry `text`, `encoding`,
 `lineCount`, `positionAt`, `offsetAt`), plus the

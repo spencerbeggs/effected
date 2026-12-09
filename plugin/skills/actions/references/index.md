@@ -64,7 +64,7 @@ page.
 ## runtime
 
 - [runtime.md](runtime.md) — Actions runtime. Load when: Writing a pre, main or post entry point: `Action.run`, `ActionRuntime.layer`, `ActionServices`, `Checkout`, failure rendering, debug logging.
-- [runtime/checkout.md](runtime/checkout.md) — Checking a repository out: the `Checkout` service. Load when: an action needs a repository checked out, or is rebuilding `actions/checkout`.
+- [runtime/checkout.md](runtime/checkout.md) — Checking a repository out: the `Checkout` service. Load when: an action needs a repository checked out, is rebuilding `actions/checkout`, or a test must stand in for a checkout.
 - [runtime/entry-points-and-layers.md](runtime/entry-points-and-layers.md) — Entry points and layer composition. Load when: composing a runtime layer, debugging why a service isn't resolving, or writing a new entry script.
 - [runtime/failure-rendering.md](runtime/failure-rendering.md) — Failure rendering: the canonical `describeCause` home. Load when: a failure needs rendering anywhere outside `Action.run`'s own catch, or reviewing why a run reported green after a crash.
 - [runtime/logging-and-levels.md](runtime/logging-and-levels.md) — Step debugging and `MinimumLogLevel`. Load when: `Effect.logDebug` calls aren't showing up with `RUNNER_DEBUG` set, or a program carries its own log-level wrapper.
@@ -73,7 +73,7 @@ page.
 
 - [state-and-secrets.md](state-and-secrets.md) — Actions state and secrets. Load when: `ActionState` across phases, a `Redacted` secret, `DryRun`, a `BlobEnvelope`, or reaping a detached child process.
 - [state-and-secrets/cross-phase-state.md](state-and-secrets/cross-phase-state.md) — `ActionState`, state vs. outputs, and failure discipline. Load when: designing a state bundle, choosing between state and outputs, or auditing an error channel.
-- [state-and-secrets/detached-processes.md](state-and-secrets/detached-processes.md) — `DetachedProcess.reap` and `ChildEnv`. Load when: spawning or reaping a detached child process, or prepending to a child's `PATH`.
+- [state-and-secrets/detached-processes.md](state-and-secrets/detached-processes.md) — `DetachedProcess.reap` and `ChildEnv`. Load when: spawning or reaping a detached child process, prepending to a child's `PATH`, or running a command that must not inherit the action's own variables.
 - [state-and-secrets/secrets.md](state-and-secrets/secrets.md) — `Secret`: the only place a `Redacted` becomes a string. Load when: adding a new place a secret needs to leave `Redacted`, or reviewing a suspected leak.
 
 ## structuring

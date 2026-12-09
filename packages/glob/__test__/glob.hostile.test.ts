@@ -210,6 +210,30 @@ describe("hostility: the brace-expansion work budget (5.0.13)", () => {
 		}
 	});
 
+	it("scans a chain of groups that do not expand in linear time, as upstream (5.1.4)", () => {
+		// A group that does not expand no longer ends the scan: it is carried as
+		// literal text onto the next group's prefix. Whether a comma set follows
+		// and whether a later `}` closes the group are each asked of the whole
+		// tail, so each is asked once and remembered; asked again per group, a
+		// chain of n groups reads n tails, which is quadratic.
+		const literalChain = (n: number): string => `${"{a}".repeat(n)}{1..2}`;
+		// Each group closes at the `}` after a top-level `..`, so the scan that
+		// finds it is consumed with it.
+		const closesLater = (n: number): string => `${"{a}..{b}}".repeat(n)}{1..2}`;
+		for (const shape of [literalChain(7_000), closesLater(7_000)]) {
+			assert.deepStrictEqual(expand(shape), oracle.braceExpand(shape), shape.slice(0, 40));
+			assert.lengthOf(expand(shape), 2);
+		}
+		assert.isBelow(
+			growth((n) => () => expand(literalChain(n)), 1_000, 4_000, 10),
+			10,
+		);
+		assert.isBelow(
+			growth((n) => () => expand(closesLater(n)), 1_000, 4_000, 10),
+			10,
+		);
+	});
+
 	it("fails typed fast on the shapes 5.0.13 names, where the oracle truncates at max", () => {
 		const shapes = [
 			`{{${",".repeat(316)}}{${",".repeat(316)}}}`.repeat(102),

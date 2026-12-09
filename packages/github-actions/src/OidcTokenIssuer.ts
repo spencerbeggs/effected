@@ -19,16 +19,26 @@ export class OidcTokenError extends Schema.TaggedError<OidcTokenError>()("OidcTo
 	/**
 	 * `unavailable` — the runner did not publish the token-service variables,
 	 * which almost always means the workflow is missing `permissions: id-token:
-	 * write`. `requestFailed` — the token service could not be reached or refused
-	 * the request. `malformedResponse` — it answered with something that is not a
-	 * token envelope. `malformedToken` — the token is not a decodable JWT.
-	 * `missingClaims` — it decoded, but without the claims a provenance statement
-	 * needs.
+	 * write`. `unreachable` — the request got no answer: the token service
+	 * could not be reached, or the connection failed (`cause` says how).
+	 * `refused` — the token service answered with a status outside 2xx, carried
+	 * on `status`: a 5xx or 429 is worth retrying, any other 4xx is not.
+	 * `malformedResponse` — it answered 2xx with something that is not a token
+	 * envelope. `malformedToken` — the token is not a decodable JWT.
+	 * `missingClaims` — it decoded, but without the claims a provenance
+	 * statement needs.
 	 */
-	reason: Schema.Literals(["unavailable", "requestFailed", "malformedResponse", "malformedToken", "missingClaims"]),
+	reason: Schema.Literals([
+		"unavailable",
+		"unreachable",
+		"refused",
+		"malformedResponse",
+		"malformedToken",
+		"missingClaims",
+	]),
 	/** What was wrong, in one line. */
 	detail: Schema.optionalKey(Schema.String),
-	/** The HTTP status, when the token service answered. */
+	/** The HTTP status the token service answered with. Set exactly when `reason` is `refused`. */
 	status: Schema.optionalKey(Schema.Number),
 	/** The underlying failure, preserved structurally. */
 	cause: Schema.optionalKey(Schema.Defect()),
@@ -37,8 +47,10 @@ export class OidcTokenError extends Schema.TaggedError<OidcTokenError>()("OidcTo
 		switch (this.reason) {
 			case "unavailable":
 				return "The runner published no OIDC token service; the workflow needs `permissions: id-token: write`";
-			case "requestFailed":
-				return `The OIDC token request failed${this.status === undefined ? "" : ` with status ${this.status}`}`;
+			case "unreachable":
+				return "The OIDC token service could not be reached";
+			case "refused":
+				return `The OIDC token service refused the request${this.status === undefined ? "" : ` with status ${this.status}`}`;
 			case "malformedResponse":
 				return "The OIDC token service answered with an unexpected shape";
 			case "malformedToken":
@@ -101,16 +113,23 @@ export interface OidcTokenIssuerShape {
 	 * `@actions/core.getIDToken` — the runner's default audience is not the empty
 	 * string.
 	 *
-	 * **The live issuer masks the token at issuance.** Every token it fetches is
-	 * registered with the runner's log filter (`Secret.mask`, one `::add-mask::`)
-	 * before it is returned, so a consumer that declassifies and logs it, or
-	 * serializes an error carrying it, prints a redaction rather than the JWT.
-	 * Masking is the issuer's job because it is the one place every token
-	 * passes; a consumer masking again is harmless. The caveat `Secret.mask`
-	 * documents applies: in a **detached worker** the mask line itself is the
-	 * leak, since no runner parses that process's stdout, so mint in the parent
-	 * and compose `ActionOutputs.layerDetached` in the worker, under which the
-	 * mask is a no-op. The doubles mask nothing: they issue no real token.
+	 * **{@link OidcTokenIssuer.layer} masks the token at issuance.** Every token
+	 * it fetches is registered with the runner's log filter (`Secret.mask`, one
+	 * `::add-mask::`) before it is returned, so a consumer that declassifies and
+	 * logs it, or serializes an error carrying it, prints a redaction rather
+	 * than the JWT. Masking is the issuer's job because it is the one place
+	 * every token passes; a consumer masking again is harmless.
+	 *
+	 * The mask line spells the token, so it protects only while the runner is
+	 * parsing this step's stdout, and is itself the leak once it is not. Two
+	 * cases: a **detached worker**, whose stdout no runner parses (mint in the
+	 * parent and compose `ActionOutputs.layerDetached` in the worker, under
+	 * which the mask is a no-op), and an action that **lets other processes
+	 * write to its stdout**, where a child printing `::stop-commands::<token>`
+	 * and never resuming stops the runner parsing, and every later mask line
+	 * prints a token in clear. The second is
+	 * {@link OidcTokenIssuer.layerUnmasked}'s case. The doubles mask nothing:
+	 * they issue no real token.
 	 */
 	readonly token: (audience?: string) => Effect.Effect<Redacted.Redacted<string>, OidcTokenError>;
 	/**
@@ -144,73 +163,81 @@ export interface OidcTokenIssuerShape {
 	 * {@link OidcTokenIssuerShape.token}'s is, though it never leaves: the raw
 	 * JWT exists in this process for the decode, and a decode failure's cause can
 	 * carry what it failed on, so the mask costs one command and closes that
-	 * path. There is one mask site, where the token is issued, for both members.
+	 * path. There is one mask site, where the token is issued, for both members,
+	 * and {@link OidcTokenIssuer.layerUnmasked} masks neither.
 	 */
 	readonly claims: (audience?: string) => Effect.Effect<ActionsOidcClaims, OidcTokenError>;
 }
 
-const make = Effect.gen(function* () {
-	const env = yield* ActionEnvironment;
-	// Trace context stays inside the process: `b3` and `traceparent` would hand the token endpoint this run's trace and span
-	// ids on every request. The client span is still recorded locally.
-	const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-		Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-	);
-	const outputs = yield* ActionOutputs;
-
-	const required = (name: string): Effect.Effect<string, OidcTokenError> =>
-		env.get(name).pipe(Effect.mapError(() => new OidcTokenError({ reason: "unavailable", detail: name })));
-
-	/**
-	 * The raw JWT, masked, before it is wrapped.
-	 *
-	 * @remarks
-	 * `claims` reads this rather than unwrapping what `token` returns, so
-	 * `Redacted.value` does not appear in this module at all — the package's
-	 * declassification invariant is that `Secret.ts` is the only place a secret
-	 * becomes a string, and a wrap-then-immediately-unwrap here would be a
-	 * genuine exception to it rather than a cosmetic one.
-	 *
-	 * This is the one place every issued token passes, so it is where the token
-	 * is registered with the runner's log filter: `token` and `claims` both get
-	 * it, once per token, before anything downstream can decode, fail on or
-	 * declassify it. The `ActionOutputs` is the one the layer was built with.
-	 */
-	const issue = Effect.fn("effected.github_actions.OidcTokenIssuer.token")(function* (audience?: string) {
-		const bearer = yield* required(REQUEST_TOKEN);
-		const base = yield* required(REQUEST_URL);
-		// The runner's URL already carries a query string, so the audience is
-		// appended with `&` rather than `?`.
-		const url = audience === undefined ? base : `${base}&audience=${encodeURIComponent(audience)}`;
-
-		const response = yield* http
-			.execute(HttpClientRequest.get(url).pipe(HttpClientRequest.bearerToken(bearer), HttpClientRequest.acceptJson))
-			// Every kept cause is redacted: core's error holds the live request,
-			// the runner's request token included, as a readable field.
-			.pipe(
-				Effect.mapError((cause) => new OidcTokenError({ reason: "requestFailed", cause: HttpRedaction.cause(cause) })),
-			);
-
-		if (response.status < 200 || response.status >= 300) {
-			return yield* Effect.fail(new OidcTokenError({ reason: "requestFailed", status: response.status }));
-		}
-
-		const envelope = yield* HttpClientResponse.schemaBodyJson(TokenEnvelope)(response).pipe(
-			Effect.mapError(
-				(cause) => new OidcTokenError({ reason: "malformedResponse", cause: HttpRedaction.cause(cause) }),
-			),
+/**
+ * The live issuer, registering every token it is issued through `mask` before anything else sees it.
+ *
+ * @remarks
+ * `mask` is the masking layer's `Secret.mask` over the `ActionOutputs` it was built with, or nothing at all for the
+ * unmasked layer, which is why `ActionOutputs` is not a requirement here.
+ */
+const make = (mask: (token: Redacted.Redacted<string>) => Effect.Effect<void>) =>
+	Effect.gen(function* () {
+		const env = yield* ActionEnvironment;
+		// Trace context stays inside the process: `b3` and `traceparent` would hand the token endpoint this run's trace
+		// and span ids on every request. The client span is still recorded locally.
+		const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
+			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
 		);
-		yield* Secret.mask(Redacted.make(envelope.value)).pipe(Effect.provideService(ActionOutputs, outputs));
-		return envelope.value;
-	});
 
-	return {
-		token: (audience?: string) => Effect.map(issue(audience), Redacted.make),
-		claims: Effect.fn("effected.github_actions.OidcTokenIssuer.claims")(function* (audience?: string) {
-			return yield* readClaims(yield* issue(audience));
-		}),
-	} satisfies OidcTokenIssuerShape;
-});
+		const required = (name: string): Effect.Effect<string, OidcTokenError> =>
+			env.get(name).pipe(Effect.mapError(() => new OidcTokenError({ reason: "unavailable", detail: name })));
+
+		/**
+		 * The raw JWT, masked, before it is wrapped.
+		 *
+		 * @remarks
+		 * `claims` reads this rather than unwrapping what `token` returns, so
+		 * `Redacted.value` does not appear in this module at all — the package's
+		 * declassification invariant is that `Secret.ts` is the only place a secret
+		 * becomes a string, and a wrap-then-immediately-unwrap here would be a
+		 * genuine exception to it rather than a cosmetic one.
+		 *
+		 * This is the one place every issued token passes, so it is where the token
+		 * is registered with the runner's log filter: `token` and `claims` both get
+		 * it, once per token, before anything downstream can decode, fail on or
+		 * declassify it.
+		 */
+		const issue = Effect.fn("effected.github_actions.OidcTokenIssuer.token")(function* (audience?: string) {
+			const bearer = yield* required(REQUEST_TOKEN);
+			const base = yield* required(REQUEST_URL);
+			// The runner's URL already carries a query string, so the audience is
+			// appended with `&` rather than `?`.
+			const url = audience === undefined ? base : `${base}&audience=${encodeURIComponent(audience)}`;
+
+			const response = yield* http
+				.execute(HttpClientRequest.get(url).pipe(HttpClientRequest.bearerToken(bearer), HttpClientRequest.acceptJson))
+				// Every kept cause is redacted: core's error holds the live request,
+				// the runner's request token included, as a readable field.
+				.pipe(
+					Effect.mapError((cause) => new OidcTokenError({ reason: "unreachable", cause: HttpRedaction.cause(cause) })),
+				);
+
+			if (response.status < 200 || response.status >= 300) {
+				return yield* Effect.fail(new OidcTokenError({ reason: "refused", status: response.status }));
+			}
+
+			const envelope = yield* HttpClientResponse.schemaBodyJson(TokenEnvelope)(response).pipe(
+				Effect.mapError(
+					(cause) => new OidcTokenError({ reason: "malformedResponse", cause: HttpRedaction.cause(cause) }),
+				),
+			);
+			yield* mask(Redacted.make(envelope.value));
+			return envelope.value;
+		});
+
+		return {
+			token: (audience?: string) => Effect.map(issue(audience), Redacted.make),
+			claims: Effect.fn("effected.github_actions.OidcTokenIssuer.claims")(function* (audience?: string) {
+				return yield* readClaims(yield* issue(audience));
+			}),
+		} satisfies OidcTokenIssuerShape;
+	});
 
 const dies = unstubbed("OidcTokenIssuer.makeTest");
 
@@ -302,12 +329,52 @@ export class OidcTokenIssuer extends Context.Service<OidcTokenIssuer, OidcTokenI
 	 * `ActionOutputs.layerDetached` gets an issuer whose mask is the documented
 	 * no-op, which is the right thing there and no substitute for minting in
 	 * the parent.
+	 *
+	 * The mask line is a leak when the runner has stopped parsing this step's
+	 * stdout, which an action that lets other processes write to its stdout
+	 * cannot rule out: build {@link OidcTokenIssuer.layerUnmasked} there instead.
 	 */
 	static readonly layer: Layer.Layer<
 		OidcTokenIssuer,
 		never,
 		ActionEnvironment | HttpClient.HttpClient | ActionOutputs
-	> = Layer.effect(this, make);
+	> = Layer.effect(
+		this,
+		Effect.gen(function* () {
+			const outputs = yield* ActionOutputs;
+			return yield* make((token) => Secret.mask(token).pipe(Effect.provideService(ActionOutputs, outputs)));
+		}),
+	);
+
+	/**
+	 * The live issuer, never masking what it is issued: it writes no
+	 * `::add-mask::` line.
+	 *
+	 * @remarks
+	 * The safe choice for an action that **lets other processes write to its
+	 * stdout**, such as one running a plan's commands with stdout inherited. A
+	 * child that prints `::stop-commands::<token>` and exits without resuming
+	 * stops the runner parsing workflow commands for the rest of the step, and
+	 * from then on {@link OidcTokenIssuer.layer}'s mask line prints every token
+	 * it issues in clear. A mask can only travel as a stdout command, so the
+	 * choice is the caller's: this layer gives the runner nothing to redact.
+	 *
+	 * What is lost: **a token printed anywhere else in the step is no longer
+	 * redacted by the runner.** It is still `Redacted`, so it renders as a
+	 * redaction unless code declassifies it; keep it that way, and never log,
+	 * echo or serialize its plaintext, because nothing downstream catches it.
+	 *
+	 * Only the issuer changes: the action's own `ActionOutputs`, and every
+	 * `setSecret` through it, are untouched, so every other masking site still
+	 * writes its line. `ActionsRegistryCredential.workload` is one: it masks
+	 * the token it is handed whichever issuer minted it. Requires no
+	 * `ActionOutputs`, as masking was its only use.
+	 */
+	static readonly layerUnmasked: Layer.Layer<OidcTokenIssuer, never, ActionEnvironment | HttpClient.HttpClient> =
+		Layer.effect(
+			this,
+			make(() => Effect.void),
+		);
 
 	/**
 	 * An **unsigned** JWT carrying these claims.

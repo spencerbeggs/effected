@@ -1550,9 +1550,9 @@ export class GitCommand {
 		git(["submodule", "foreach", ...(recursive ? ["--recursive"] : []), command]);
 
 	/**
-	 * `git ls-remote [--heads] [--tags] <remote> [<patterns>...]` — the refs a
-	 * remote advertises (sha + refname), optionally filtered to branch heads,
-	 * tags, and/or shell-glob patterns.
+	 * `git ls-remote [--heads] [--tags] [--symref] <remote> [<patterns>...]` — the
+	 * refs a remote advertises (sha + refname), optionally filtered to branch
+	 * heads, tags, and/or shell-glob patterns.
 	 *
 	 * @remarks
 	 * A read that talks to the NETWORK, not to the local repository — the one
@@ -1562,15 +1562,25 @@ export class GitCommand {
 	 * entries: `refs/tags/<name>` (the tag object) and `refs/tags/<name>^{}`
 	 * (the peeled commit). A pattern matches the end of a refname at a `/`,
 	 * so a bare tag name also matches a scoped tag ending in it; qualify it as
-	 * `refs/tags/<tag>` to match that tag alone.
+	 * `refs/tags/<tag>` to match that tag alone. With `symref`, git also prints
+	 * a `ref: <target>\t<name>` line for each symbolic ref it lists, such as
+	 * `HEAD`.
 	 */
 	static readonly lsRemote = (
 		remote: string,
 		heads = false,
 		tags = false,
 		patterns: ReadonlyArray<string> = [],
+		symref = false,
 	): GitInvocation =>
-		git(["ls-remote", ...(heads ? ["--heads"] : []), ...(tags ? ["--tags"] : []), secretUrl(remote), ...patterns]);
+		git([
+			"ls-remote",
+			...(heads ? ["--heads"] : []),
+			...(tags ? ["--tags"] : []),
+			...(symref ? ["--symref"] : []),
+			secretUrl(remote),
+			...patterns,
+		]);
 
 	/**
 	 * Mutating: `git remote add <name> <url>` — registers a new remote.

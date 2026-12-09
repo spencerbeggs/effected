@@ -259,7 +259,7 @@ const tokenOf = (settings: Settings): Option.Option<Redacted.Redacted<string>> =
 
 /** Runs `icacls`, failing typed on a non-zero exit. */
 const icacls = (args: ReadonlyArray<string>) =>
-	Effect.flatMap(ActionLogger.command(ChildProcess.make("icacls", [...args])), ({ exitCode }) =>
+	Effect.flatMap(ActionLogger.command(ChildProcess.make("icacls", [...args]), { collect: false }), ({ exitCode }) =>
 		exitCode === 0
 			? Effect.void
 			: Effect.fail(
@@ -272,6 +272,21 @@ const icacls = (args: ReadonlyArray<string>) =>
 					}),
 				),
 	);
+
+/** What a credential write needs from the runner. */
+type CredentialRequirements =
+	| ActionEnvironment
+	| ActionOutputs
+	| FileSystem.FileSystem
+	| Path.Path
+	| SecureRandom.SecureRandom
+	| ChildProcessSpawner.ChildProcessSpawner;
+
+/** What a credential write produced: the record removal reads, and the environment the run's git must see. */
+interface Written {
+	readonly record: CredentialRecord;
+	readonly runEnv: Record<string, string>;
+}
 
 /**
  * Writes checkout's v6+ credential layout for `settings`, as its
@@ -298,29 +313,96 @@ const icacls = (args: ReadonlyArray<string>) =>
  * temporary global config (and wrote `safe.directory` into it), as checkout
  * does before it prepares an existing directory; it is then used as is.
  *
+ * {@link stage} and {@link register} are the same work in two halves, for a
+ * caller that must authenticate to the remote before the repository exists.
+ *
  * @internal
  */
 export const configure = (
 	settings: Settings,
 	git: GitShape,
 	existing?: { readonly temporaryGlobalConfig?: string },
-): Effect.Effect<
-	{ readonly record: CredentialRecord; readonly runEnv: Record<string, string> },
-	CredentialError,
-	| ActionEnvironment
-	| ActionOutputs
-	| FileSystem.FileSystem
-	| Path.Path
-	| SecureRandom.SecureRandom
-	| ChildProcessSpawner.ChildProcessSpawner
-> =>
+): Effect.Effect<Written, CredentialError, CredentialRequirements> => write(settings, git, existing, true);
+
+/**
+ * The half of {@link configure} that needs no repository: masks every secret,
+ * writes the credentials file, the SSH key and its known-hosts file, and
+ * returns the record and the run environment, with nothing written into a
+ * repository's config and no previous layout removed.
+ *
+ * @remarks
+ * For a checkout into a directory with no repository yet, which must list the
+ * remote (to learn its object format) before `git init`: run that listing with
+ * this `runEnv` and with `include.path` set to the record's `credentialsFile`
+ * in its run options' `config`, so it authenticates from the same file the
+ * fetch later reads through `includeIf`. Then {@link register} the record once
+ * the repository exists. A failure part way removes what this call wrote, as
+ * {@link configure}'s does; once it has returned, removing the record is the
+ * caller's ({@link remove} works before the repository exists).
+ *
+ * @internal
+ */
+export const stage = (
+	settings: Settings,
+	git: GitShape,
+	existing?: { readonly temporaryGlobalConfig?: string },
+): Effect.Effect<Written, CredentialError, CredentialRequirements> => write(settings, git, existing, false);
+
+/**
+ * The repository half of {@link configure}, for a record {@link stage} wrote:
+ * the `includeIf` entries naming the credentials file and, under `"job"` and
+ * `"action"`, `core.sshCommand` for an SSH key.
+ *
+ * @internal
+ */
+export const register = (
+	settings: Settings,
+	record: CredentialRecord,
+	git: GitShape,
+): Effect.Effect<void, CredentialError, ActionEnvironment | FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const env = yield* ActionEnvironment;
+		const path = yield* Path.Path;
+		const repositoryPath = record.repositoryPath;
+		if (Option.isSome(record.sshKeyPath) && Option.isSome(record.knownHostsPath) && settings.credentials !== "none") {
+			// Persisted for "action" as for "job", so a later git in the action authenticates over SSH as it does
+			// with a token; the "action" finalizer unsets it with the rest.
+			yield* git.configSet(
+				repositoryPath,
+				SSH_COMMAND_KEY,
+				sshCommand(
+					yield* resolveSsh(env),
+					record.sshKeyPath.value,
+					record.knownHostsPath.value,
+					sshStrict(settings),
+					"persisted",
+				),
+			);
+		}
+		if (Option.isSome(record.credentialsFile)) {
+			for (const entry of includeIfKeys({
+				gitDir: path.join(repositoryPath, ".git"),
+				workspace: yield* env.get("GITHUB_WORKSPACE"),
+				credentialsFile: record.credentialsFile.value,
+			})) {
+				yield* git.configSet(repositoryPath, entry.key, entry.value);
+			}
+		}
+	});
+
+/** {@link configure} when `inRepository`, else {@link stage}. */
+const write = (
+	settings: Settings,
+	git: GitShape,
+	existing: { readonly temporaryGlobalConfig?: string } | undefined,
+	inRepository: boolean,
+): Effect.Effect<Written, CredentialError, CredentialRequirements> =>
 	Effect.gen(function* () {
 		const env = yield* ActionEnvironment;
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const random = yield* SecureRandom.SecureRandom;
 		const runnerTemp = yield* env.get("RUNNER_TEMP");
-		const workspace = yield* env.get("GITHUB_WORKSPACE");
 		const origin = serverOrigin(settings.serverUrl);
 		const repositoryPath = settings.path;
 
@@ -367,11 +449,9 @@ export const configure = (
 		// exists, as checkout's `finally` → `removeAuth` does with the paths it set first.
 		let partial = base;
 		const write = Effect.gen(function* () {
-			// Remove possible previous values, as checkout does.
-			yield* removeLayout(base, git);
+			// Remove possible previous values, as checkout does; with no repository there are none to find.
+			if (inRepository) yield* removeLayout(base, git);
 
-			let sshKeyPath = Option.none<string>();
-			let knownHostsPath = Option.none<string>();
 			if (Option.isSome(sshKey)) {
 				const id = yield* random.uuidV4();
 				const keyPath = path.join(runnerTemp, id);
@@ -408,22 +488,9 @@ export const configure = (
 				knownHosts += `# Begin implicitly added github.com\n${KNOWN_GITHUB_HOST}\n# End implicitly added github.com\n`;
 				yield* fs.writeFileString(hostsPath, knownHosts);
 
-				sshKeyPath = Option.some(keyPath);
-				knownHostsPath = Option.some(hostsPath);
-				const program = yield* resolveSsh(env);
-				runEnv.GIT_SSH_COMMAND = sshCommand(program, keyPath, hostsPath, sshStrict(settings), "run");
-				// Persisted for "action" as for "job", so a later git in the action authenticates over SSH as it does
-				// with a token; the "action" finalizer unsets it with the rest.
-				if (settings.credentials !== "none") {
-					yield* git.configSet(
-						repositoryPath,
-						SSH_COMMAND_KEY,
-						sshCommand(program, keyPath, hostsPath, sshStrict(settings), "persisted"),
-					);
-				}
+				runEnv.GIT_SSH_COMMAND = sshCommand(yield* resolveSsh(env), keyPath, hostsPath, sshStrict(settings), "run");
 			}
 
-			let credentialsFile = Option.none<string>();
 			if (Option.isSome(basicCredential)) {
 				const file = path.join(runnerTemp, `git-credentials-${yield* random.uuidV4()}.config`);
 				partial = CredentialRecord.make({ ...partial, credentialsFile: Option.some(file) });
@@ -443,25 +510,15 @@ export const configure = (
 					content.replace(TOKEN_PLACEHOLDER, `AUTHORIZATION: basic ${basicCredential.value}`),
 					{ mode: 0o600 },
 				);
-				credentialsFile = Option.some(file);
-
-				for (const entry of includeIfKeys({
-					gitDir: path.join(repositoryPath, ".git"),
-					workspace,
-					credentialsFile: file,
-				})) {
-					yield* git.configSet(repositoryPath, entry.key, entry.value);
-				}
 			}
 
-			return CredentialRecord.make({
-				...base,
-				credentialsFile,
-				sshKeyPath,
-				knownHostsPath,
+			const record = CredentialRecord.make({
+				...partial,
 				temporaryGlobalConfig: globalConfig,
 				submodules: settings.submodules,
 			});
+			if (inRepository) yield* register(settings, record, git);
+			return record;
 		});
 
 		const record = yield* Git.withRunOptions(
@@ -709,6 +766,14 @@ const removeLayout = (
 		}
 
 		const credentialFiles = new Set<string>(Option.toArray(record.credentialsFile));
+		// A record staged before `git init` (and a repository since deleted) has no config to clean: only its files.
+		const fs = yield* FileSystem.FileSystem;
+		if (!(yield* fs.exists(path.join(repo, ".git", "config")).pipe(Effect.orElseSucceed(() => false)))) {
+			for (const file of credentialFiles) {
+				yield* removeUnderTemp(runnerTemp, "credentials config", file);
+			}
+			return;
+		}
 		const collect = (cwd: string, file: string | undefined) =>
 			Effect.map(removeIncludeIfCredentials(git, cwd, file), (found) => {
 				for (const value of found) credentialFiles.add(value);

@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-09T06:56:46Z
 x-okfit-integrity:
   generated:
-    body: 2964da2f9f3d2b47
+    body: 40b0ad8f543e1be9
 ---
 
 # github-actions
@@ -79,17 +79,30 @@ and `FileSystem`; no Azure SDK is a dependency. `ActionCache.layer`,
 
 ## Checkout
 
-`Checkout` rebuilds the stock `actions/checkout` on [`git`](git.md): `checkout`
-(requires `Scope`, `Git` and the runner services), `cleanup` (the post entry's
-one call), `fromInputs` and `inputs` (the stock input surface and its
-`action.yml` declarations) and `writeOutputs`. Its implementation lives in
-`internal/checkout/`. The on-disk state matches the stock action's v6 layout, a
+`Checkout` rebuilds the stock `actions/checkout` on [`git`](git.md), and it is
+a service (see [the decision](../decisions/checkout-is-a-service.md)): its
+shape, `CheckoutShape`, has `checkout(options)`, which requires only `Scope`,
+and `cleanup(options?)`, the post entry's one call, with no error and no
+requirements. `fromInputs` and `inputs` (the stock input surface and its
+`action.yml` declarations) and `writeOutputs` stay statics, since they need
+no service. `Checkout.layer` requires `Git`, `FileSystem`, `Path`,
+`ChildProcessSpawner`, `SecureRandom`, `ActionEnvironment`, `ActionOutputs`,
+`ActionState` and `ActionLogger`, and no HTTP or GitHub API client. It picks
+exactly those out of the context once, at construction (`Context.pick`, never
+the whole context), and provides them to each call, so everything else is
+still read per call: the current span and log level,
+`ActionEnvironment.withEnv` overrides, `Git.withRunOptions` and the retry
+policy.
+`ActionRuntime.layer` does not provide `Checkout`, because it needs `Git`: an
+action passes `Checkout.layer.pipe(Layer.provide(Git.layer))` as `Action.run`'s
+extra layer, or `Layer.provideMerge` when the program also uses `Git`. Its
+implementation lives in `internal/checkout/`. The on-disk state matches the stock action's v6 layout, a
 credentials file under `$RUNNER_TEMP` reached by `includeIf.gitdir:` entries,
 so a later step cannot tell the two apart. The credentials' lifetime is
-`"job"` (recorded in `ActionState`, removed by `Checkout.cleanup` in the post
+`"job"` (recorded in `ActionState`, removed by `cleanup` in the post
 entry), `"action"` (removed by a scope finalizer, so on success, failure and
 interruption) or `"none"` (removed before `checkout` returns); `checkout`
-therefore requires a `Scope` under all three. Under `"job"` and `"action"` both
+therefore requires a `Scope` under all three, the caller's own. Under `"job"` and `"action"` both
 the token and an SSH key's `core.sshCommand` are persisted in the repository and
 its submodules, so token and SSH auth behave the same while the action runs; the
 `"action"` finalizer removes them with the rest. The runner keeps one state value
@@ -99,13 +112,44 @@ the stock action does: a case-insensitive `true` or false, an empty value taking
 the stock in-code default (`persist-credentials` false). `cleanup` is uninterruptible and
 never fails, so a cancelled job leaves no credentials behind and a post step
 cannot turn a green job red. An action that uses `"job"` without calling
-`cleanup` in its post entry leaves the token on the runner, and the
+`Checkout.use((checkout) => checkout.cleanup())` in its post entry leaves the token on the runner, and the
 [canon](../conventions/github-action-canon.md) and the plugin's `actions` skill
 (its runtime page) say so. The runner's git must be at least the floor, checked once before
 any other git runs, and a fork pull request under a privileged event is refused
 unless the caller opts in. Each failure is its own tagged error class, per
 [the per-reason errors decision](../decisions/github-actions-per-reason-tagged-errors.md);
 one raised after the default branch is resolved names that branch, not `""`.
+`CheckoutFailure` is the whole of `checkout`'s error channel (those classes,
+git's errors and the runner's), and `Checkout.classify` maps any member to the
+closed `CheckoutFailureKind` (`notFound`, `commitMismatch`, `auth`, `options`,
+`runner`, `git`), from a table keyed by every member's `_tag`, so the union
+cannot grow a member the table leaves out; a `GitCommandError`, and a
+`CheckoutDefaultBranchError` whose remote listing failed with one, takes its
+`access` reading (an unreachable host is `git`, not `notFound`). A
+`CheckoutDefaultBranchError` without one is told apart by its closed
+`reason`: `noHead` (the remote answered and names no default branch) is
+`notFound`, and `listingFailed` (a TLS error, a timeout or a spawn failure)
+is `git`. A consumer coarsens the channel with it instead of matching `_tag`
+strings. A `CheckoutServerUrlError` carries its `origin`: the caller's
+`serverUrl` is `options`, the runner's own `GITHUB_SERVER_URL` is `runner`.
+
+The checkout learns everything about the remote from git, never from the
+GitHub API (see
+[the decision](../decisions/checkout-reads-the-remote-with-git.md)): at most
+one `git ls-remote --symref` of `HEAD` and the wanted ref, through
+`@effected/git`'s `lsRemote` with `symref`. The default branch is the remote's
+`HEAD`; a new repository's object format is the pinned full commit's length,
+else an object id's length in the listing. A new repository must know its
+format before `git init`, so its credentials are written first (`stage`, in
+`internal/checkout/credentials.ts`) and the listing runs by URL with
+`include.path` naming the credentials file and `GIT_CEILING_DIRECTORIES`
+stopping git from reading an enclosing repository's config; `register` then
+writes the `includeIf` entries after `init`. A reused repository lists
+`origin` instead, and only when it needs the default branch. A remote that
+lists no `HEAD` fails `CheckoutDefaultBranchError` before anything is
+initialized or saved; a listing git could not complete fails it too, carrying
+the `access` git reported, while refused credentials fail
+`CheckoutAuthError`.
 The server URL is checked once, before any git runs: a host with no scheme
 (`ghe.example.com`) fails `CheckoutServerUrlError` saying to include `https://`,
 as the stock action refuses it, rather than being given a scheme.
@@ -113,7 +157,7 @@ The log is one phase with a step per piece of work, and a step's detail is the
 `git` Debug transcript. A parity workflow, dispatched by hand, runs the stock
 action and this service into two directories and compares the results. On the
 persisted-credential rows it then runs both cleanups in the same job (the kit's
-`Checkout.cleanup` on a state record the harness writes under `RUNNER_TEMP`, the
+`cleanup` on a state record the harness writes under `RUNNER_TEMP`, the
 stock action's bundled entry in post mode with the `STATE_*` values it reads) and
 compares again, failing on any credential config or `RUNNER_TEMP` credential
 material left behind; when the stock entry cannot be found only the kit side is
@@ -141,6 +185,24 @@ blob transport. Three rules hold the confinement and one measures it:
   layer line. `@effected/templates` and `@effected/sbom` are deliberately
   **not** confined — both are small, pure-or-contract-shaped kit packages
   whose presence in an import graph costs nothing worth measuring.
+- `@effected/github` (and octokit behind it) is confined away from
+  `Checkout.ts` and everything under `internal/checkout/`: a checkout reads
+  the remote with git, so an action that only checks out bundles no API
+  client. `GitHubToken.ts` is the module that does reach it, and is the
+  suite's positive control.
+- `@effected/yaml` is confined to `ActionManifest.ts`, the `action.yml`
+  reader, and `Checkout.ts` and everything under `internal/checkout/` are on
+  the list that must not reach it. `Checkout.inputs()` builds
+  `ActionManifestInput` declarations, and a module-level `Schema.Class` is a
+  call no bundler drops, so the class lives in `ActionManifestInput.ts` with
+  no YAML edge; sharing the reader's module had put about 290 kB of rendered
+  YAML engine into every action that checks out.
+- `TestOidcRunner.ts`, the OIDC test double, is imported by no other module,
+  and it is the only module that reaches `@effected/jwt/testing`, so an action
+  that imports `OidcTokenIssuer` bundles no test code. A test double that
+  must not ride into an action's bundle ships this way, as a free-standing
+  root export in its own module: a static on a class cannot be dropped by a
+  bundler, so a double there travels with every use of the class.
 - The confinement is checked, not promised, by
   [the bundle-reachability suite](../conventions/bundle-reachability-suite.md)
   at `packages/github-actions/__test__/reachability.test.ts`.
@@ -190,7 +252,11 @@ key for one fewer error class.
 `ActionOutputError`, `BlobEnvelopeError`, `CacheKeyError` and
 `DetachedProcessError` are **per-reason tagged unions**, not one class
 carrying a `reason` field. Every exported name survives as a union type
-alias, so no signature changed when the shape moved. Every error channel
+alias, so no signature changed when the shape moved. The collapsed
+classes still split a `reason` literal when a consumer needs to recover from
+one case alone: `OidcTokenError` tells `unreachable` (no answer) from
+`refused` (a status outside 2xx, on `status`), so a caller retries the one
+and stops on a 4xx. Every error channel
 is audited for whether it can actually fire — a pure body wrapped in
 `Effect.try` has a dead catch arm, and a channel that cannot fire forces
 every caller to handle a case that does not exist.
@@ -235,15 +301,18 @@ and the exit code) inside the scope, then closes the scope with the run's
 real exit, so an exporter's flush sees every span and a finalizer that
 branches on the exit sees a failure. A release that fails prints one
 `::warning::` and leaves the exit code unchanged; telemetry must never fail
-a run. GitHub API clients (`GitHubToken.clientLayer`, `Checkout.checkout`)
-send through the runtime's `HttpClient`, which `ActionRuntime.layer`
-already provides; `ClientLayerOptions` has no `fetch` option.
+a run. GitHub API clients (`GitHubToken.clientLayer`) send through the
+runtime's `HttpClient`, which `ActionRuntime.layer` already provides;
+`ClientLayerOptions` has no `fetch` option.
 
 `ActionLogger` structures the log the runner shows, as the step log: `phase`
 writes a plain bold heading, `step` holds a unit of work's detail behind a
 quiet window and writes one result line (folded when it finishes inside the
 window, live and unfolded past it, never folded on failure), and
-`ActionLogger.command` runs a child process into the current step's detail.
+`ActionLogger.command` runs a child process into the current step's detail,
+collecting its output unless `collect: false` and failing typed with
+`CommandOutputLimitError` when one collected stream outgrows what a string
+can hold.
 `group` remains the raw collapsible the runner allows one of at a time (a
 nested call writes a `▸ <name>` header line, since a second `::group::` would
 end the first), and `ActionLogger.recording()` is the test double that
@@ -266,11 +335,29 @@ every consuming action hand-wired the same few lines
 cases (set, unset, opt-out, never-raise) are pinned in
 `__test__/Action.test.ts`.
 
+`Action.run` also owns cancellation. The first `SIGINT` or `SIGTERM`
+interrupts the program, so its scopes close and its finalizers run before the
+run layer is released, and the run exits `130` or `143`, keyed on the first
+signal; an interruption alone is a plain log line, never `::error::`. A second
+signal does not restart it, the listeners are removed on every path, and
+`ActionRunOptions.interruptOnSignal: false` opts out. The report and the
+release run masked, so only the layer build and the program are
+interruptible, and the run layer's release, an exporter's flush included,
+still runs on a cancelled job for as long as the runner's window allows.
+`Action.run` holds no keep-alive and does not use
+core's `runMain`; see
+[the signal-handling decision](../decisions/action-run-signal-handling.md).
+The contract is in [`actions-runtime`](../interfaces/actions-runtime.md),
+pinned in process by `__test__/Action.signals.test.ts` and under real signals
+by `__test__/Action.signals.int.test.ts`.
+
 ## Testing
 
 `@effect/vitest`, `it.effect`, `assert.*` — never `expect` — tests live in
 `__test__/`. No `./testing` subpath, and no behaviour-reimplementing
-doubles. Every service ships `makeTest(overrides?)` and
+doubles. A double that must not ride into an action's bundle is a
+free-standing root export in a module of its own, as `TestOidcRunner` is,
+because a static on a class cannot be dropped by a bundler. Every service ships `makeTest(overrides?)` and
 `layerTest(overrides?)`, with unstubbed members dying loudly and naming
 themselves; three doubles carry an honest-default exception because dying
 would make them useless (the environment double seeds the standard
@@ -290,7 +377,10 @@ The doubles worth knowing before writing a test:
   captures the filesystem at construction, so seeding `GITHUB_EVENT_PATH`
   through `overrides` sends the read to a noop filesystem; `undefined`
   means *not served*, so an unarranged payload still fails typed naming
-  the variable.
+  the variable. A failing read is injected through the variables, never by
+  stubbing a member: `""` unsets a variable and an undecodable value makes it
+  malformed, so `github`, the `pickGitHub` / `pickRunner` reads and `get` all
+  fail alike with the real `ActionEnvironmentError`.
 - `ActionManifest.runnerInputs(manifest, supplied?)` is the input
   baseline, not `ActionInput.layer({})`: the runner publishes every
   declared input (its default or `""`), so an empty record tests a state
@@ -306,7 +396,8 @@ The doubles worth knowing before writing a test:
   by `ActionInput.recording`, which wraps the real provider's lookup and
   journals every `INPUT_` read. The
   yaml engine (a regular dependency, pure and contract-free) is confined
-  to `ActionManifest.ts`, pinned by the reachability suite.
+  to `ActionManifest.ts`, pinned by the reachability suite;
+  `ActionManifestInput` lives apart from it, in `ActionManifestInput.ts`.
 - The runner-file doubles are a real in-memory volume from
   [`memfs`](memfs.md) (a devDependency). `ActionOutputs` and
   `ActionState` both append (`flag: "a"`), and the `Map` stubs they
@@ -316,6 +407,16 @@ The doubles worth knowing before writing a test:
   re-seeding `layer*` form, per memfs's isolation contract) so the
   assertions read the volume the run wrote to, and seed the runner-file
   directory, since a write needs its parent.
+- `Checkout.makeTest(overrides?)` / `layerTest` die on an unstubbed member
+  like every other double. `Checkout.recording(answer?)` is the sibling for a
+  program that composes a checkout: it returns `{ layer, checkouts(),
+  cleanups() }`, journalling the options of each call, and answers each
+  `checkout` with a supplied `CheckoutResult`, fails with a supplied error, or
+  with no answer succeeds with a placeholder result (the options' repository,
+  a commit of forty zeros, the options' path or `"."`). Nothing touches git or
+  the filesystem. It is a sibling rather than a recording `layerTest` because
+  the doubles here are override-and-die and a recorder is a different
+  contract, as with `ActionOutputs.recording`.
 - `OidcTokenIssuer.recording(claims)` answers like `layerFor` and
   journals every audience a call asked for — the double for asserting
   that `ActionsRegistryCredential.workload` forwarded the registry's
@@ -328,6 +429,15 @@ The doubles worth knowing before writing a test:
   and the token is read back through [`oidc`](oidc.md)'s
   `Oidc.decodeUnverified`, which replaced this package's private JWT
   segment codec.
+- `TestOidcRunner.make(options?)` replaces the runner under the **live**
+  `OidcTokenIssuer.layer` rather than the issuer: an `HttpClient` answering
+  the token route with the runner's bearer check and audience default, the
+  two token-request variables, and an `@effected/jwt/testing` `TestIssuer`
+  made under `ActionsOidc.issuer`, whose `resolverLayer` verifies the token
+  with `ActionsOidc.verify`. Its `handle(request)` is the same route as a
+  web-standard handler, matched on path, for a real server when the action
+  under test runs as a separate process. See
+  [actions-attestation](../interfaces/actions-attestation.md).
 - `BlobStore.layerMemory` runs the real envelope framing, so a round trip
   through it proves metadata survives storage rather than asserting the
   double.

@@ -151,7 +151,68 @@ export interface ActionRunOptions<R> {
 	 * the innermost provision wins.
 	 */
 	readonly stepDebugLogLevel?: boolean | undefined;
+	/**
+	 * Whether `SIGINT` and `SIGTERM` interrupt the program, so its scopes close
+	 * and its finalizers run before the process exits.
+	 *
+	 * @remarks
+	 * Defaults to `true`. While the program runs, `Action.run` holds a listener
+	 * for both signals. The first one interrupts the program: every scope it
+	 * opened closes, so a child process spawned through core's
+	 * `ChildProcessSpawner` is terminated and a credential cleanup held in a
+	 * scope runs, and then the run layer is released. A later signal does not
+	 * restart or abandon that interruption; it only logs that the finalizers are
+	 * still running. Both listeners are removed when the run ends, on every
+	 * path, so a signal that arrives after the program has finished meets
+	 * Node's default disposition again.
+	 *
+	 * A run interrupted by a signal sets `process.exitCode` to `128` plus the
+	 * signal's number: `130` for `SIGINT`, `143` for `SIGTERM`, keyed on the
+	 * first signal received. An interruption and nothing else is logged as one
+	 * plain line, not an `::error::` annotation, because the runner reports the
+	 * cancellation itself; a signalled run that also failed for another reason
+	 * gets the usual `::error::` line and still exits with the signal's code. A
+	 * signal that arrives inside an uninterruptible region takes effect when the
+	 * region ends; one that arrives after the program has succeeded, while the
+	 * run layer is being released, leaves the success alone. A pre, main and
+	 * post entry are treated alike: `Action.run` does not know which one it is
+	 * running.
+	 *
+	 * When a job is cancelled the runner sends `SIGINT`, then `SIGTERM` about
+	 * 7.5 seconds later, then kills the process tree about 2.5 seconds after
+	 * that. A finalizer has that window and no more, so keep cleanup short.
+	 *
+	 * Pass `false` to leave both signals to Node's default disposition, which
+	 * ends the process at once with no finalizer run.
+	 */
+	readonly interruptOnSignal?: boolean | undefined;
 }
+
+/** The signals `Action.run` interrupts the program on, each with the `128 + n` exit code it leaves. */
+const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 } as const;
+
+/** One of the signals in {@link SIGNAL_EXIT_CODES}. */
+type HandledSignal = keyof typeof SIGNAL_EXIT_CODES;
+
+/** The exit code of a run that did not succeed: `1`, or the signal's code when a signal interrupted it. */
+const exitCodeFor = (received: HandledSignal | undefined): number =>
+	received === undefined ? 1 : SIGNAL_EXIT_CODES[received];
+
+/**
+ * Listen for `SIGINT` and `SIGTERM`, handing each one to `onSignal`, and return the function that removes both
+ * listeners.
+ */
+const listenForSignals = (onSignal: (signal: HandledSignal) => void): (() => void) => {
+	const listener = (signal: NodeJS.Signals): void => {
+		onSignal(signal === "SIGTERM" ? "SIGTERM" : "SIGINT");
+	};
+	process.on("SIGINT", listener);
+	process.on("SIGTERM", listener);
+	return () => {
+		process.removeListener("SIGINT", listener);
+		process.removeListener("SIGTERM", listener);
+	};
+};
 
 /**
  * Lower the minimum log level to `Debug` for the program when the runner has
@@ -234,6 +295,13 @@ const releaseFailure = (cause: Cause.Cause<unknown>): string => {
  * level, and `{ stepDebugLogLevel: false }` ({@link ActionRunOptions}) opts
  * out.
  *
+ * It handles **cancellation**: while the program runs, the first `SIGINT` or
+ * `SIGTERM` interrupts it, so its scopes close and its finalizers run, and the
+ * run then exits with `130` or `143`. A second signal does not restart the
+ * interruption. The listeners are removed when the run ends, and
+ * `{ interruptOnSignal: false }` ({@link ActionRunOptions}) leaves both signals
+ * to Node's default, which kills the process with no finalizer run.
+ *
  * Two things it deliberately does **not** do:
  *
  * - **It does not wrap the program in a log buffer.** A buffer that swallowed
@@ -274,8 +342,10 @@ export class Action {
 	 *
 	 * @remarks
 	 * Never rejects: the promise resolves whether the program succeeded or not,
-	 * so read `process.exitCode` for the verdict. Requirements beyond
-	 * {@link ActionServices} come from `options.layer`.
+	 * so read `process.exitCode` for the verdict: unset on success, `1` on a
+	 * failure, and `130` or `143` when `SIGINT` or `SIGTERM` interrupted the
+	 * program. Requirements beyond {@link ActionServices} come from
+	 * `options.layer`.
 	 */
 	static readonly run = <E, R = never>(
 		program: Effect.Effect<void, E, ActionServices | R>,
@@ -293,6 +363,10 @@ export class Action {
 		// runtime — including a caller's `layer` — actually installed.
 		const leveled = options.stepDebugLogLevel === false ? program : withStepDebugLogLevel(program);
 
+		// The first signal received, if any: what turns an interruption into a
+		// cancellation, and what picks the exit code.
+		let received: HandledSignal | undefined;
+
 		// The layer's scope is held open by hand rather than closed by
 		// `Effect.provide`, because a caller's `layer` is where telemetry is
 		// injected and its finalizer is an exporter's flush. That flush must run
@@ -302,47 +376,84 @@ export class Action {
 		// program so a finalizer that branches on it still sees the failure. A
 		// finalizer that fails is reported as one `::warning::` and nothing more:
 		// it must not turn a successful action into a failed one.
-		const runnable = Effect.acquireUseRelease(
-			Scope.make(),
-			(scope) =>
-				Layer.buildWithScope(composed as Layer.Layer<ActionServices | R>, scope).pipe(
-					Effect.flatMap((context) => Effect.provideContext(leveled, context)),
-					Effect.exit,
-					Effect.flatMap((exit) =>
-						(Exit.isSuccess(exit)
-							? Effect.void
-							: Effect.sync(() => {
-									// Written with the workflow-command renderer rather than through
-									// the `Logger`, because this runs after the program — and after
-									// whatever went wrong with it.
-									const detail = Cause.pretty(exit.cause);
-									if (detail.trim() !== "") {
-										console.log(WorkflowCommand.render("debug", {}, detail));
-									}
-									console.log(WorkflowCommand.render("error", {}, `Action failed: ${describeCause(exit.cause)}`));
-									process.exitCode = 1;
-								})
-						).pipe(Effect.as(exit)),
+		//
+		// Only the build and the program are interruptible. A signal interrupts the
+		// root fiber, and the report and the release after `restore` must still run
+		// once the program has been interrupted, so they run masked.
+		const runnable = Effect.uninterruptibleMask((restore) =>
+			Effect.gen(function* () {
+				const scope = yield* Scope.make();
+				const exit = yield* Effect.exit(
+					restore(
+						Layer.buildWithScope(composed as Layer.Layer<ActionServices | R>, scope).pipe(
+							Effect.flatMap((context) => Effect.provideContext(leveled, context)),
+						),
 					),
-				),
-			(scope, ran) =>
-				Scope.close(scope, Exit.isSuccess(ran) ? ran.value : ran).pipe(
-					Effect.exit,
-					Effect.flatMap((closed) =>
-						Exit.isFailure(closed) && !Cause.hasInterruptsOnly(closed.cause)
-							? Effect.sync(() => {
-									console.log(WorkflowCommand.render("warning", {}, releaseFailure(closed.cause)));
-								})
-							: Effect.void,
-					),
-				),
+				);
+				if (Exit.isFailure(exit)) {
+					const cause = exit.cause;
+					yield* Effect.sync(() => {
+						// Written with the workflow-command renderer rather than through
+						// the `Logger`, because this runs after the program — and after
+						// whatever went wrong with it.
+						const detail = Cause.pretty(cause);
+						if (detail.trim() !== "") {
+							console.log(WorkflowCommand.render("debug", {}, detail));
+						}
+						if (received !== undefined && Cause.hasInterruptsOnly(cause)) {
+							// A cancellation, not a failure: the runner reports the
+							// cancellation itself, so this is a plain line, not an annotation.
+							console.log(`Action interrupted by ${received}; its finalizers have run.`);
+						} else {
+							console.log(WorkflowCommand.render("error", {}, `Action failed: ${describeCause(cause)}`));
+						}
+						process.exitCode = exitCodeFor(received);
+					});
+				}
+				const closed = yield* Effect.exit(Scope.close(scope, exit));
+				if (Exit.isFailure(closed) && !Cause.hasInterruptsOnly(closed.cause)) {
+					const cause = closed.cause;
+					yield* Effect.sync(() => {
+						console.log(WorkflowCommand.render("warning", {}, releaseFailure(cause)));
+					});
+				}
+			}),
 		);
 
-		return Effect.runPromise(Effect.asVoid(runnable)).catch(() => {
-			// The last resort. If rendering the failure itself failed, the step must
-			// still fail: a green step for a crashed action is the worst outcome
-			// available here.
-			process.exitCode = 1;
+		// The listeners go in as the root fiber starts, before the first instruction
+		// of the program, and come out when it ends, on every path.
+		const listening =
+			options.interruptOnSignal === false
+				? runnable
+				: Effect.withFiber((fiber) => {
+						const stopListening = listenForSignals((signal) => {
+							if (received !== undefined) {
+								// The interruption is already under way. Interrupting again adds
+								// nothing, and the finalizers it started must be left to finish.
+								console.log(`Received ${signal} while the action is still interrupting; waiting for its finalizers.`);
+								return;
+							}
+							received = signal;
+							console.log(`Received ${signal}; interrupting the action so its finalizers run.`);
+							fiber.interruptUnsafe();
+						});
+						fiber.addObserver(stopListening);
+						return runnable;
+					});
+
+		return new Promise<void>((resolve) => {
+			Effect.runFork(listening).addObserver((exit) => {
+				// Everything in `runnable` but the build and the program is masked, so an
+				// interruption here is a signal that arrived after the verdict was
+				// written, and it leaves that verdict alone.
+				if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+					// The last resort. If rendering the failure itself failed, the step
+					// must still fail: a green step for a crashed action is the worst
+					// outcome available here.
+					process.exitCode = exitCodeFor(received);
+				}
+				resolve();
+			});
 		});
 	};
 }

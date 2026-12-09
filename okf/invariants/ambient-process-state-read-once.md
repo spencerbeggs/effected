@@ -14,10 +14,10 @@ sources:
     resource: ../../packages/github-actions/src/ActionEnvironment.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-22T01:21:07Z
+  at: 2026-12-09T06:56:46Z
 x-okfit-integrity:
   generated:
-    body: 22862c66bc5d9d71
+    body: 76b82720bdafe0ae
 ---
 
 # ActionEnvironment is the only reader of ambient process state
@@ -34,7 +34,8 @@ parameter a caller overrides**, never a read behind the caller's back:
 `base` environment, the runner-arch and host-libc fallbacks in
 `ToolInstaller`, `PackageManagerInstaller` and `internal/pnpmExe.ts`,
 and `ToolInstaller.makeTest`. `ChildEnv` reads nothing ambient at all —
-its `base` and `platform` are required arguments — and its class doc
+its `base` and `platform` are required arguments, and in an action the
+`base` is `ActionEnvironment`'s `all` — and its class doc
 states the rule.
 
 Two consequences follow. `ActionEnvironment.withEnv` is fiber-local and

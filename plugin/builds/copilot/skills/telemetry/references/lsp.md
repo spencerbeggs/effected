@@ -88,6 +88,32 @@ with nothing left to provide: give the exporter its `HttpClient` before you hand
 A server run without the guard needs no `beforeExit`: `Layer.provide(Telemetry)` in place of `telemetry.layer` is
 enough, because `LspStdio.launch` already sends a layer built inside the program to stderr.
 
+## A span per request
+
+The kit owns no message loop, so nothing in it opens a span for a request or a notification: `LspStdio.launch` opens
+none, and a handler you do not wrap runs with no message span over it. Your dispatcher wraps each handler's effect,
+once per message, in `LspTrace.request(method)` or `LspTrace.notification(method)` from `@effected/lsp`:
+
+```ts
+import { LspTrace } from "@effected/lsp"
+
+const answerHover = (params: unknown) => hover(params).pipe(LspTrace.request("textDocument/hover"))
+const onDidOpen = (params: unknown) => didOpen(params).pipe(LspTrace.notification("textDocument/didOpen"))
+```
+
+- Each message is one `server`-kind span at the default level, `effected.lsp.LspTrace.request` or
+  `effected.lsp.LspTrace.notification`, with the method as its one attribute, `effected.lsp.method`. Pass the method
+  the handler is registered for, never one built from the message, so the attribute stays a bounded set.
+- Nothing from `params` and no request id is recorded.
+- A failed handler ends the span failed with `error.type` set to the error's `_tag`, else its class name, else
+  `_OTHER`. A cancelled request (`$/cancelRequest`, or the server's scope closing) ends it interrupted, with no
+  `error.type`.
+- Every span the handler opens is a child of the message's span, and two messages handled one after the other are
+  two sibling spans, not nested.
+- **The span parents under the fiber's current span.** Run the dispatcher on a fiber that holds no process-long span,
+  or every request of the session lands in one trace under that span. A root span opened around the whole server
+  (the [practice for a CLI](reading.md#your-own-spans)) does exactly that: give a server none.
+
 ## The server's own logger and a failed build
 
 The rules are an MCP server's ([mcp.md](mcp.md#the-servers-own-logger)):

@@ -16,6 +16,7 @@ import {
 	LogLevel,
 	Logger,
 	References,
+	Schema,
 	Stream,
 } from "effect";
 import type { ChildProcess } from "effect/process";
@@ -25,8 +26,85 @@ import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import type { StepFrame, StepOutcome } from "./internal/stepLog.js";
 import * as StepLog from "./internal/stepLog.js";
 
-/** How long `command` keeps reading after the child exits. */
+/** How long `command` keeps reading after the child exits, unless the caller says otherwise. */
 const COMMAND_DRAIN = Duration.seconds(10);
+
+/**
+ * The most text `command` collects from one stream, in UTF-16 code units: V8's maximum string length on a 64-bit
+ * host, past which joining the chunks would throw.
+ */
+const COLLECT_LIMIT = 536_870_888;
+
+/**
+ * How {@link ActionLogger.(command:1)} runs a child.
+ *
+ * @public
+ */
+export interface ActionCommandOptions {
+	/** The text written after `$ ` in place of the command line. */
+	readonly display?: string;
+	/**
+	 * How long reading continues after the child exits. Defaults to 10 seconds.
+	 *
+	 * @remarks
+	 * A background grandchild that inherited the child's stdout or stderr holds the pipe open for as long as it lives,
+	 * and the call with it; reading stops once this much time has passed after the exit, and what the grandchild
+	 * writes after that is not read. Zero (or less) stops reading as soon as the exit is seen, so lines the child wrote
+	 * just before exiting may still be in the pipe and be lost: prefer a short positive drain. `Duration.infinity`
+	 * reads until both pipes close.
+	 */
+	readonly drain?: Duration.Input;
+	/**
+	 * Whether to collect stdout and stderr into the result. Defaults to `true`.
+	 *
+	 * @remarks
+	 * With `false` every line is still logged, but nothing is kept: the result is {@link ActionCommandExit} alone, and
+	 * memory stays bounded by the longest single line rather than the whole output.
+	 */
+	readonly collect?: boolean;
+}
+
+/**
+ * What {@link ActionLogger.(command:1)} resolves with when it collects nothing.
+ *
+ * @public
+ */
+export interface ActionCommandExit {
+	/** The child's exit code, whatever it is: a non-zero exit is never an error. */
+	readonly exitCode: number;
+}
+
+/**
+ * What {@link ActionLogger.(command:1)} resolves with when it collects the output, as it does by default.
+ *
+ * @public
+ */
+export interface ActionCommandResult extends ActionCommandExit {
+	/** Everything the child wrote to stdout that was read, decoded as UTF-8. Not redacted. */
+	readonly stdout: string;
+	/** Everything the child wrote to stderr that was read, decoded as UTF-8. Not redacted. */
+	readonly stderr: string;
+}
+
+/**
+ * Raised when one stream of a collecting {@link ActionLogger.(command:1)} outgrows what a string can hold.
+ *
+ * @remarks
+ * The child is stopped as the call's scope closes. Run it again with `collect: false` to log the output without
+ * keeping it.
+ *
+ * @public
+ */
+export class CommandOutputLimitError extends Schema.TaggedError<CommandOutputLimitError>()("CommandOutputLimitError", {
+	/** The stream that outgrew the limit. */
+	stream: Schema.Literals(["stdout", "stderr"]),
+	/** The most text collected from one stream, in UTF-16 code units. */
+	limit: Schema.Number,
+}) {
+	override get message(): string {
+		return `The command's ${this.stream} outgrew the ${this.limit} characters it can collect; run it with collect: false to log it without collecting`;
+	}
+}
 
 /**
  * Render a log message, which arrives as an array of the values passed to
@@ -475,6 +553,65 @@ const commandLine = (command: ChildProcess.Command): string =>
 		? CommandLine.display([command.command, ...command.args])
 		: `${commandLine(command.left)} | ${commandLine(command.right)}`;
 
+/**
+ * `ActionLogger.command`'s body, with the collection limit as a parameter so a test can reach it.
+ *
+ * @internal
+ */
+export const runCommand = (
+	command: ChildProcess.Command,
+	options: ActionCommandOptions | undefined,
+	limit: number,
+): Effect.Effect<
+	ActionCommandExit | ActionCommandResult,
+	PlatformError.PlatformError | CommandOutputLimitError,
+	ChildProcessSpawner.ChildProcessSpawner
+> =>
+	Effect.scoped(
+		Effect.gen(function* () {
+			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+			const collect = options?.collect !== false;
+			const drain = Duration.fromInputUnsafe(options?.drain ?? COMMAND_DRAIN);
+			yield* Effect.logInfo(`$ ${options?.display ?? commandLine(command)}`);
+			const start = yield* spawnStart;
+			const handle = yield* observeSpawn(spawner.spawn(command));
+			const collected: Record<"stdout" | "stderr", Array<string>> = { stdout: [], stderr: [] };
+			const read = (name: "stdout" | "stderr") => {
+				const chunks = collected[name];
+				let length = 0;
+				const text = Stream.decodeText(handle[name]);
+				const kept = collect
+					? Stream.tap(text, (chunk) => {
+							length += chunk.length;
+							if (length > limit) return Effect.fail(new CommandOutputLimitError({ stream: name, limit }));
+							chunks.push(chunk);
+							return Effect.void;
+						})
+					: text;
+				return kept.pipe(
+					Stream.splitLines,
+					Stream.runForEach((line) => Effect.logInfo(line)),
+				);
+			};
+			const exited = yield* Deferred.make<void>();
+			const readers = Effect.all([read("stdout"), read("stderr")], { concurrency: "unbounded" });
+			// A grandchild that inherited the pipes can hold them open after the child exits: stop reading once the
+			// drain passes after the exit, as `@actions/exec` does.
+			const [, code] = yield* Effect.all(
+				[
+					Effect.raceFirst(readers, Effect.andThen(Deferred.await(exited), Effect.sleep(drain))),
+					Effect.tap(observeExit(handle, start), () => Deferred.succeed(exited, undefined)),
+				],
+				{ concurrency: "unbounded" },
+			);
+			const exitCode = Number(code);
+			yield* Effect.logInfo(`exit ${exitCode}`);
+			return collect
+				? { exitCode, stdout: collected.stdout.join(""), stderr: collected.stderr.join("") }
+				: { exitCode };
+		}),
+	);
+
 /** The window a step declares by default. */
 const DEFAULT_WINDOW = "30 seconds";
 
@@ -694,7 +831,8 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 	};
 
 	/**
-	 * Run a child process, writing its command line, its output and its exit code as the current step's detail.
+	 * Run a child process, writing its command line, its output and its exit code as the current step's detail, and
+	 * collecting the output.
 	 *
 	 * @remarks
 	 * Writes `$ <display>` (the command line, secrets redacted, unless `display` is given), then each stdout and stderr
@@ -702,82 +840,71 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 	 * deadlock the other. Every line is detail, so the step's held, live and prefix rules apply; stderr lines are
 	 * detail too, not warnings. Outside any step the lines print live. Resolves with the exit code, whatever it is, and
 	 * the collected stdout and stderr, each the whole stream as decoded text, so a caller can classify a failure from
-	 * what the child wrote to either.
+	 * what the child wrote to either. Pass `collect: false` to log without collecting (the other signature).
 	 *
 	 * The collected text is **not redacted**: it is what the child wrote. The logged lines reach the runner, which masks
 	 * any value registered as a secret (through `Secret` or `::add-mask::`), but the returned strings carry no such
 	 * masking. Before quoting either in an error message, a check run or a summary, scrub it, for example with
 	 * `@effected/commands`' `Redaction.apply(text, secrets)`. The `$ <display>` line is redacted as described above.
 	 *
-	 * Reading stops 10 seconds after the child exits, as `@actions/exec` does: a background grandchild that inherited
-	 * the child's stdout or stderr would otherwise hold the pipe open, and the call with it, for as long as it lives.
-	 * What it wrote after that is not read or collected.
+	 * Reading stops `drain` (10 seconds by default) after the child exits, as `@actions/exec` does: a background
+	 * grandchild that inherited the child's stdout or stderr would otherwise hold the pipe open, and the call with it,
+	 * for as long as it lives. What it wrote after that is not read or collected. See
+	 * {@link ActionCommandOptions.drain}.
 	 *
 	 * Both streams are decoded as UTF-8 text and logged line by line, so this suits a child whose output is text; a
 	 * binary stream needs the raw `ChildProcessSpawner` handle.
 	 *
-	 * Fails with `PlatformError` when the spawn fails, or when reading the child's output or its exit status fails after
-	 * it started. A non-zero exit is never an error.
+	 * To bound the whole run, wrap the call in `Effect.timeout`: interrupting it closes its scope, which stops the
+	 * child's process group with the command's own `killSignal` and `forceKillAfter`.
+	 *
+	 * Fails with `PlatformError` when the spawn fails, when reading the child's output or its exit status fails after it
+	 * started, or when the child is ended by a signal; with {@link CommandOutputLimitError} when one stream outgrows
+	 * what a string can hold. A non-zero exit is never an error.
 	 */
-	static readonly command = (
+	static command(
 		command: ChildProcess.Command,
-		options?: { readonly display?: string },
+		options?: ActionCommandOptions & { readonly collect?: true },
 	): Effect.Effect<
-		{ readonly exitCode: number; readonly stdout: string; readonly stderr: string },
-		PlatformError.PlatformError,
+		ActionCommandResult,
+		PlatformError.PlatformError | CommandOutputLimitError,
 		ChildProcessSpawner.ChildProcessSpawner
-	> =>
-		Effect.scoped(
-			Effect.gen(function* () {
-				const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-				yield* Effect.logInfo(`$ ${options?.display ?? commandLine(command)}`);
-				const start = yield* spawnStart;
-				const handle = yield* observeSpawn(spawner.spawn(command));
-				let stdout = "";
-				let stderr = "";
-				const logLines = (stream: Stream.Stream<string, PlatformError.PlatformError>) =>
-					stream.pipe(
-						Stream.splitLines,
-						Stream.runForEach((line) => Effect.logInfo(line)),
-					);
-				const exited = yield* Deferred.make<void>();
-				const readers = Effect.all(
-					[
-						logLines(
-							Stream.decodeText(handle.stdout).pipe(
-								Stream.tap((chunk) =>
-									Effect.sync(() => {
-										stdout += chunk;
-									}),
-								),
-							),
-						),
-						logLines(
-							Stream.decodeText(handle.stderr).pipe(
-								Stream.tap((chunk) =>
-									Effect.sync(() => {
-										stderr += chunk;
-									}),
-								),
-							),
-						),
-					],
-					{ concurrency: "unbounded" },
-				);
-				// A grandchild that inherited the pipes can hold them open after the child exits: stop reading once the
-				// drain bound passes after the exit, as `@actions/exec` does.
-				const [, code] = yield* Effect.all(
-					[
-						Effect.raceFirst(readers, Effect.andThen(Deferred.await(exited), Effect.sleep(COMMAND_DRAIN))),
-						Effect.tap(observeExit(handle, start), () => Deferred.succeed(exited, undefined)),
-					],
-					{ concurrency: "unbounded" },
-				);
-				const exitCode = Number(code);
-				yield* Effect.logInfo(`exit ${exitCode}`);
-				return { exitCode, stdout, stderr };
-			}),
-		);
+	>;
+	/**
+	 * Run a child process, writing its command line, its output and its exit code as the current step's detail, and
+	 * keeping none of the output.
+	 *
+	 * @remarks
+	 * Logs exactly as the collecting signature does, and resolves with the exit code alone: no line is kept once it is
+	 * logged, so memory stays bounded by the longest line however much the child writes. Fails with `PlatformError`
+	 * only; nothing is collected, so no collection limit applies.
+	 */
+	static command(
+		command: ChildProcess.Command,
+		options: ActionCommandOptions & { readonly collect: false },
+	): Effect.Effect<ActionCommandExit, PlatformError.PlatformError, ChildProcessSpawner.ChildProcessSpawner>;
+	/**
+	 * Run a child process with `collect` decided at run time: the result is {@link ActionCommandResult} when it
+	 * collected and {@link ActionCommandExit} when it did not, so tell them apart with `"stdout" in result`.
+	 */
+	static command(
+		command: ChildProcess.Command,
+		options: ActionCommandOptions,
+	): Effect.Effect<
+		ActionCommandExit | ActionCommandResult,
+		PlatformError.PlatformError | CommandOutputLimitError,
+		ChildProcessSpawner.ChildProcessSpawner
+	>;
+	static command(
+		command: ChildProcess.Command,
+		options?: ActionCommandOptions,
+	): Effect.Effect<
+		ActionCommandExit | ActionCommandResult,
+		PlatformError.PlatformError | CommandOutputLimitError,
+		ChildProcessSpawner.ChildProcessSpawner
+	> {
+		return runCommand(command, options, COLLECT_LIMIT);
+	}
 
 	/** {@link ActionLogger.makeTest} behind `Layer.succeed`. */
 	static readonly layerTest = (overrides: Partial<ActionLoggerShape> = {}): Layer.Layer<ActionLogger> =>

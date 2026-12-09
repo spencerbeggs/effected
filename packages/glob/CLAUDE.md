@@ -16,11 +16,18 @@ changing the public API, the dialect, the error set, or the hardening story.
 ## Engine/facade split
 
 `src/internal/` is a **vendored engine** ported with attribution: minimatch
-(BlueOak-1.0.0, Isaac Z. Schlueter), brace-expansion 5.1.2 and balanced-match
+(BlueOak-1.0.0, Isaac Z. Schlueter), brace-expansion 5.1.4 and balanced-match
 4.0.4 (MIT, Julian Gruber). brace-expansion 5.1.0 differs from 5.0.13 only by a
 default export, so the notes here name 5.0.13, where each part was taken from;
 5.1.2 adds endpoint-only zero-padding (`{1..10..02}` pads nothing) and a
-no-backslash fast path, both taken. The minimatch files keep 10.2.5's regexp-and-`AST`
+no-backslash fast path, both taken; 5.1.3 a no-unescape fast path, taken; and
+5.1.4, all taken, keeps a group that cannot expand literal while the groups
+after it still expand (`{a}{1..3}` is `{a}1 {a}2 {a}3`, where it used to stay
+whole), closes a group at a later `}` after a top-level `,` or `..`
+(`runsPast`, charged to the step budget) or at its own `}` when its body has a
+top-level `..` (`hasTopLevelSeq`), and remembers a failed tail check for the
+rest of the scan (`noCommaSet`, `noRunsPast`), which keeps a chain of such
+groups linear (`glob.hostile.test.ts` pins it). The minimatch files keep 10.2.5's regexp-and-`AST`
 shape and take minimatch 11's behaviour up to 11.0.9 (listed below), so their headers
 still say 10.2.5 and their port notes name each change taken; brace-expansion's
 `expand_` follows 5.0.13's iterative scan (one loop over a string's groups,
@@ -97,7 +104,7 @@ pre-check regex; brace-expansion 5.0.13's `EXPANSION_MAX_LENGTH` (4,000,000
 characters of results, or of a comma set's alternatives together, against
 CVE-2026-14257; it **fails typed**, where upstream truncates) and
 `EXPANSION_MAX_REWRITES` (1,000 restarts of the quadratic `{a},b}` rewrite,
-past which the rest **stays literal**, exactly as upstream: a parse rule, not a
+past which the group **stays literal**, exactly as upstream: a parse rule, not a
 truncated result, so it is not a failure; the count is **shared** by every
 group of one left-to-right scan, as 5.0.13's single scan loop holds it, so a
 chain of groups draws on one 1,000, while a comma part or `{{...}}` body is a

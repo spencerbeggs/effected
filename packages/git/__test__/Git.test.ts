@@ -2857,6 +2857,44 @@ describe("Git — remaining tiers (round 2)", () => {
 			}),
 		);
 
+		it.effect("with symref, passes --symref and puts each symbolic ref's target on its own entry", () =>
+			Effect.gen(function* () {
+				const seen: Array<ReadonlyArray<string>> = [];
+				const program = Effect.gen(function* () {
+					const git = yield* Git;
+					return yield* git.lsRemote(cwd, "https://example.com/r.git", { symref: true, patterns: ["HEAD", "trunk"] });
+				});
+				const sha = "0c0eb6be1fbe083a29afca79a953512ff3a812afc976d4a47b592e3edf07d567";
+				const output = [`ref: refs/heads/trunk\tHEAD`, `${sha}\tHEAD`, `${sha}\trefs/heads/trunk`, ""].join("\n");
+				const result = yield* run(program, (args) => {
+					seen.push(args);
+					return { stdout: output, exit: 0 };
+				});
+				assert.deepStrictEqual(result, [
+					LsRemoteEntry.make({ sha, ref: "HEAD", symref: "refs/heads/trunk" }),
+					LsRemoteEntry.make({ sha, ref: "refs/heads/trunk" }),
+				]);
+				assert.isTrue(
+					seen.some((args) => {
+						const at = args.indexOf("ls-remote");
+						return at >= 0 && args.slice(at).join(" ") === "ls-remote --symref https://example.com/r.git HEAD trunk";
+					}),
+					"the listing ran with --symref before the remote",
+				);
+			}),
+		);
+
+		it.effect("with symref, a symbolic ref git lists with no object yields no entry", () =>
+			Effect.gen(function* () {
+				const program = Effect.gen(function* () {
+					const git = yield* Git;
+					return yield* git.lsRemote(cwd, "origin", { symref: true, patterns: ["HEAD"] });
+				});
+				const result = yield* run(program, () => ({ stdout: "ref: refs/heads/main\tHEAD\n", exit: 0 }));
+				assert.deepStrictEqual(result, []);
+			}),
+		);
+
 		it("nearMatches surfaces a monorepo-prefixed tag for a bare wanted ref, and nothing else", () => {
 			const entries = [
 				LsRemoteEntry.make({ sha: "a".repeat(40), ref: "refs/tags/effect@4.0.0-beta.101" }),

@@ -31,7 +31,7 @@ index:
 | Service in `R`, or thing under test | Use | From |
 | --- | --- | --- |
 | `FileSystem` | `MemoryFileSystem.layerWith(seed)`, never `FileSystem.layerNoop` or a `node:fs` stub | `@effected/memfs` ([memfs](./references/memfs.md)) |
-| a program that must touch no file; one call held mid-flight | `MemoryFileSystem.layerDying`; `MemoryFileSystem.gate({ path })` as a fault | `@effected/memfs` ([memfs](./references/memfs.md)) |
+| a program that must touch no file; one call held until the test releases it, or counted per path | `MemoryFileSystem.layerDying`; `MemoryFileSystem.gate({ path })` as a fault, with its `calls`, `callsTo(path)`, `peak` and `arrivedWhileHolding` | `@effected/memfs` ([doubles](./references/doubles.md), [memfs](./references/memfs.md)) |
 | `Path` | `Path.layer` (POSIX) | `effect` |
 | `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }` | `@effected/commands` |
 | real `git`, or the processes git starts itself | `GitFixture.layer` or `GitFixture.layerIsolated` (file transport only, none of the machine's git config) and `GitFixture.recordSpawns` | `@effected/git/testing` |
@@ -167,6 +167,9 @@ in [property-testing.md](./references/property-testing.md):
   `it.live`.
 - **Stage an interleaving with latches, not sleeps**. A *leak* test needs two.
   Hold a filesystem call at a latch with `MemoryFileSystem.gate`, and assert overlap with its `peak`, `arrivedWhileHolding` and `calls`.
+  `calls` counts every path, so show that each event reached its path with `callsTo(path)` read before and after it.
+- **A timeout cannot stop synchronous code.** `Effect.timeout` and the test timeout wait on the event loop that a
+  looping call holds, so bound code that may never return from inside, with a run counter and a cap.
 - **There is no `Fiber.poll`.** `fiber.pollUnsafe()` answers the `Exit`, or
   `undefined` while the fiber runs.
 
@@ -248,13 +251,14 @@ This skill names every page. Each holds the detail behind a rule above.
 | [fault-injection.md](references/fault-injection.md) | One method of a real service must fail on demand |
 | [env-seam.md](references/env-seam.md) | The code under test reads `Config` or an environment variable |
 | [property-testing.md](references/property-testing.md) | Writing or debugging a property test |
-| [testclock.md](references/testclock.md) | The code under test sleeps, retries, times out, polls or reads the time, or a test hangs for exactly the timeout |
+| [testclock.md](references/testclock.md) | The code under test sleeps, retries, times out, polls, reads the time or may never return, a test waits for an `effect/reactivity` registry to drop a node, or a test hangs for exactly the timeout |
 | [test-console.md](references/test-console.md) | Asserting on console or log output, or a "no output" test passes too easily |
 | [metrics.md](references/metrics.md) | Asserting on a counter, a gauge or a histogram, or a metric value carries over from another test |
 | [mutation-testing.md](references/mutation-testing.md) | Claiming a suite proves a property, or a search came back empty |
 | [structural-checks.md](references/structural-checks.md) | Asserting over source text, imports or exports |
-| [running-the-suite.md](references/running-the-suite.md) | A run says `0/0`, its exit code disagrees with its summary, or a test ignores an edit to built output |
+| [running-the-suite.md](references/running-the-suite.md) | A run says `0/0`, its exit code disagrees with its summary, a test ignores an edit to built output, or a probe's `console.log` prints nothing |
+| [work-that-must-finish.md](references/work-that-must-finish.md) | Work must finish even when the fiber that started it is interrupted, or choosing between `forkChild`, `forkIn` and `forkDetach` for it |
 | [false-greens.md](references/false-greens.md) | A green run surprises you, or before testing a `PubSub`, a timeout, a forked fiber, a spy or a concurrency window |
 | [migrating-a-repo.md](references/migrating-a-repo.md) | Converting a plain-Vitest repo, installing `@effect/vitest`, or it fails to load with a missing `effect/dist` module |
 | [doubles.md](references/doubles.md) | Choosing a double for a service in `R` that the short table above leaves unclear |
-| [house-conventions.md](references/house-conventions.md) | Writing a test in the kit or a repo on its style: where it lives, `assert` versus `expect`, probes that write no file, `Effect.provideService` on the whole body or one step |
+| [house-conventions.md](references/house-conventions.md) | Writing a test in the kit or a repo on its style: where it lives, `assert` versus `expect`, probes that write no file, pinning a type with `assertSame`, `Effect.provideService` on the whole body or one step |

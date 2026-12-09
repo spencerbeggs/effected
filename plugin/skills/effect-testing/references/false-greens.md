@@ -695,7 +695,7 @@ only evidence for "parallel-safe".
 
 The discriminating shape forces **one fiber to read while the other's override
 is applied and unrestored** — which only a fiber-local implementation survives
-(`packages/github-actions/__test__/ActionEnvironment.test.ts:277-303`):
+(`packages/github-actions/__test__/ActionEnvironment.test.ts:358-384`):
 
 ```ts
 import { assert, it } from "@effect/vitest";

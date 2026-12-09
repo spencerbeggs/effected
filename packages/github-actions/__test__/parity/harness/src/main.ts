@@ -1,5 +1,5 @@
 import { Git } from "@effected/git";
-import { Config, Effect, FileSystem, Option, Path } from "effect";
+import { Config, Effect, FileSystem, Layer, Option, Path } from "effect";
 import { Action } from "../../../../src/Action.js";
 import { ActionEnvironment } from "../../../../src/ActionEnvironment.js";
 import { ActionInput } from "../../../../src/ActionInput.js";
@@ -34,7 +34,10 @@ const run = Effect.gen(function* () {
 	const state = yield* ActionState;
 	const file = yield* recordFile;
 	const options = yield* Checkout.fromInputs();
-	const result = yield* Checkout.checkout(options).pipe(Effect.provideService(ActionState, teeing(state, fs, file)));
+	// The service resolves its `ActionState` when its layer is built, so the teeing state goes beneath that layer.
+	const result = yield* Checkout.use((checkout) => checkout.checkout(options)).pipe(
+		Effect.provide(Checkout.layer.pipe(Layer.provide(Layer.succeed(ActionState, teeing(state, fs, file))))),
+	);
 	yield* Checkout.writeOutputs(result);
 });
 
@@ -42,7 +45,9 @@ const run = Effect.gen(function* () {
 const cleanup = Effect.gen(function* () {
 	const fs = yield* FileSystem.FileSystem;
 	const file = yield* recordFile;
-	yield* Checkout.cleanup().pipe(Effect.provideService(ActionState, fromFile(fs, file)));
+	yield* Checkout.use((checkout) => checkout.cleanup()).pipe(
+		Effect.provide(Checkout.layer.pipe(Layer.provide(Layer.succeed(ActionState, fromFile(fs, file))))),
+	);
 });
 
 /**

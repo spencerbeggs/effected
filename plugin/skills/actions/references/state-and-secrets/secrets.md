@@ -14,11 +14,13 @@ export class Secret {
   ) => Effect.Effect<Record<string, string>, never, ActionOutputs>;
   static readonly forRunnerFile: (secret: Redacted.Redacted<string>) => Effect.Effect<string, never, ActionOutputs>;
   static readonly forSigning: (secret: Redacted.Redacted<string>) => Effect.Effect<string, never, ActionOutputs>;
+  static readonly forProcessEnv: (secret: Redacted.Redacted<string>) => Effect.Effect<string, never, ActionOutputs>;
+  static readonly mask: (secret: Redacted.Redacted<string>) => Effect.Effect<void, never, ActionOutputs>;
   static readonly adopt: (name: string) => Config.Config<Redacted.Redacted<string>>;
 }
 ```
 
-Four members, one seam:
+Six members, one seam:
 
 - **`forChildEnv`** — declassify a whole set for a detached child's
   environment. Masks every entry before any plaintext is returned,
@@ -40,6 +42,13 @@ Four members, one seam:
   `Redacted` (`@effected/crypto`'s `SigV4` and `Hmac`) needs no
   declassification: `mask` the value and pass the `Redacted` on, as
   `S3BlobStore.layer` does.
+- **`forProcessEnv`** — `forRunnerFile`'s contract under the name that
+  marks a secret bound for `process.env`, for a third-party SDK that reads
+  only the ambient environment. The package never writes `process.env`
+  itself; the assignment and its restore are the caller's.
+- **`mask`** — register a secret with the runner's log filter and return
+  nothing, so the caller never holds the plaintext. The call for masking
+  every supplied credential up front, before deciding which one is used.
 - **`adopt`** — the far side of a handoff: re-wrap a plaintext environment
   variable as `Redacted` via `Config.Redacted`. A `Config`, so a missing or
   empty handoff is an honest `ConfigError` naming the variable, rather than
@@ -56,6 +65,31 @@ catches leaks like a token-claims reader that unwraps its own `Redacted`
 twice instead of once: restructure it into a single private unwrap that
 every other member reads from, rather than each caller calling
 `Redacted.value` independently.
+
+## When the mask line is the leak
+
+A mask can only travel as a stdout workflow command, so
+`::add-mask::<secret>` spells the secret, and it protects only while the
+runner is parsing the step's stdout. Two cases break that, and in both the
+mask line is the one place the plaintext is printed:
+
+- **A detached worker.** Its stdout is a log file no runner parses. Mask in
+  the parent, before the spawn (`forChildEnv`), and compose
+  `ActionOutputs.layerDetached` in the worker, whose `setSecret` is a
+  documented no-op, so `Secret`'s members there declassify without
+  printing.
+- **An action that lets other processes write to its stdout**, such as one
+  running a plan's commands with stdout inherited. A child that prints
+  `::stop-commands::<token>` and exits without resuming stops the runner
+  parsing workflow commands for the rest of the step, and every mask line
+  after it prints its secret in clear. The kit masks some secrets at
+  issuance; for the OIDC issuer, which masks every token it mints, build
+  `OidcTokenIssuer.layerUnmasked` instead of `OidcTokenIssuer.layer`. It
+  writes no mask line and needs no `ActionOutputs`, the token stays
+  `Redacted`, and the action's own `ActionOutputs` keeps masking. The cost:
+  a token printed anywhere else in the step is no longer redacted by the
+  runner, so never declassify it into a log. Every other masking site still
+  writes its line, `ActionsRegistryCredential.workload` among them.
 
 ## The v4 fact that keeps this seam small
 

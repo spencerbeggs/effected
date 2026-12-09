@@ -41,8 +41,12 @@ export {
 } from "./ActionEnvironment.js";
 export { ActionInput, type ActionInputRecording, type PairsOptions } from "./ActionInput.js";
 export {
+	type ActionCommandExit,
+	type ActionCommandOptions,
+	type ActionCommandResult,
 	ActionLogger,
 	type ActionLoggerShape,
+	CommandOutputLimitError,
 	type StepLogEntry,
 	type StepOptions,
 } from "./ActionLogger.js";
@@ -54,13 +58,13 @@ export {
 	ActionManifestDiff,
 	ActionManifestDockerRuns,
 	type ActionManifestError,
-	ActionManifestInput,
 	ActionManifestNodeRuns,
 	ActionManifestOutput,
 	ActionManifestReadError,
 	type ActionManifestRuns,
 	type ActionManifestUsage,
 } from "./ActionManifest.js";
+export { ActionManifestInput } from "./ActionManifestInput.js";
 export {
 	type ActionOutputError,
 	ActionOutputs,
@@ -120,6 +124,8 @@ export {
 	CheckoutCommitMismatchError,
 	CheckoutDefaultBranchError,
 	type CheckoutError,
+	type CheckoutFailure,
+	type CheckoutFailureKind,
 	CheckoutGitTooOldError,
 	type CheckoutOptions,
 	CheckoutPathError,
@@ -127,9 +133,11 @@ export {
 	CheckoutRefNotFoundError,
 	CheckoutResult,
 	CheckoutServerUrlError,
+	type CheckoutShape,
 	CheckoutStateKeyInUseError,
 	CheckoutUnqualifiedRefPinError,
 	CheckoutUnsafePullRequestError,
+	type RecordingCheckout,
 } from "./Checkout.js";
 export {
 	type CheckRunConclusion,
@@ -137,7 +145,14 @@ export {
 	CheckState,
 	projectCheckState,
 } from "./CheckState.js";
-export { ChildEnv, type PathPrependEnv, type PathPrependOptions } from "./ChildEnv.js";
+export {
+	ChildEnv,
+	type PathPrependEnv,
+	type PathPrependOptions,
+	type WithheldEnv,
+	type WithheldVariables,
+	type WithholdOptions,
+} from "./ChildEnv.js";
 export {
 	DetachedLogUnavailableError,
 	DetachedNotReadyError,
@@ -188,6 +203,7 @@ export {
 	type PackageManagerInstallerShape,
 } from "./PackageManagerInstaller.js";
 export { Secret } from "./Secret.js";
+export { TestOidcRunner, type TestOidcRunnerShape } from "./TestOidcRunner.js";
 export {
 	type ExtractOptions,
 	type ProvisionFileOptions,

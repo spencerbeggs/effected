@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-09T06:56:46Z
 x-okfit-integrity:
   generated:
-    body: bb626b3fb32f2671
+    body: 2d1ea7de80947595
   verified:
     by: human:spencer
     at: 2026-12-02T00:23:24Z
@@ -69,7 +69,10 @@ are kind-gated, so adding them changed no other member's error union —
 
 `classify` is gated by a `ClassifyKind` selecting which method-specific
 rows apply on top of the shared taxonomy (`exitCode === 0` is success,
-`"not a git repository"` is `NotARepositoryError`, an unknown-revision
+`"not a git repository"`, or a line opening with one of git's other
+outside-a-repository sentences (`git diff`'s `--no-index` warning, `git
+config`'s `not in a git directory` and its `--local`/`--worktree` refusal),
+is `NotARepositoryError`, an unknown-revision
 phrase is `UnknownRefError`, anything else non-zero is `GitCommandError`
 with `exitCode` and `stderr`). What each kind buys, and which members ride
 it:
