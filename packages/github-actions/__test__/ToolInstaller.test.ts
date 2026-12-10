@@ -500,6 +500,8 @@ describe("ToolInstaller", () => {
 					// The exit code alone says only "it failed"; stderr is the difference
 					// between a corrupt archive and tar not being installed.
 					assert.isAbove((error.stderr ?? "").length, 0, "tar's stderr must survive");
+					// A direct call names the caller's own archive path.
+					assert.strictEqual(error.subject, archive);
 				}),
 			),
 		);
@@ -753,7 +755,7 @@ describe("ToolInstaller", () => {
 			},
 		);
 
-		it.live("a chmod failure is cacheFailed naming the downloaded file, and nothing is cached", () => {
+		it.live("a chmod failure is cacheFailed naming the tool, not the downloaded file, and nothing is cached", () => {
 			const root = scratch();
 			const failing = (fs: FileSystem.FileSystem): FileSystem.FileSystem => ({
 				...fs,
@@ -765,7 +767,9 @@ describe("ToolInstaller", () => {
 				);
 				assert.instanceOf(error, ToolInstallerError);
 				assert.strictEqual(error.reason, "cacheFailed");
-				assert.isTrue(error.subject?.endsWith("download"), "the subject is the file that could not be made executable");
+				// The downloaded file is a temporary path: the subject names the tool, and the file stays on cause.
+				assert.strictEqual(error.subject, "biome");
+				assert.strictEqual(ToolInstaller.show(error), 'cacheFailed: "biome"');
 				// The failure happened BEFORE caching, so the cache must not contain
 				// a non-executable binary for every later run to find.
 				const found = yield* Effect.flatMap(ToolInstaller, (installer) => installer.find("biome", "2.3.4"));
@@ -948,6 +952,40 @@ describe("ToolInstaller", () => {
 					ToolInstaller.show(error),
 					`layoutUnexpected: "https://example.test/node.tar.gz": binary "node" in subdirectory "${node.subdirectory}"`,
 				);
+				assert.isTrue(Option.isNone(yield* installer.find("node", "22.11.0")), "nothing may be cached");
+				assert.deepStrictEqual(stagingLeftovers(root), []);
+			}).pipe(
+				Effect.provide(live(root, counting.fetch)),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+
+		it.live("bytes that are no archive fail extractFailed naming the redacted url, not the temporary archive", () => {
+			const root = scratch();
+			const counting = serving(() => new TextEncoder().encode("this is not a tarball"));
+			return Effect.gen(function* () {
+				const installer = yield* ToolInstaller;
+				for (const format of ["tar", "zip"] as const) {
+					const error = yield* Effect.flip(
+						installer.provisionArchive({
+							...node,
+							format,
+							url: "https://user:pass@example.test/node.tar.gz?token=s3cr3t",
+						}),
+					);
+					assert.instanceOf(error, ToolInstallerError);
+					assert.strictEqual(error.reason, "extractFailed", format);
+					assert.strictEqual(
+						error.subject,
+						"https://REDACTED:REDACTED@example.test/node.tar.gz?token=REDACTED",
+						format,
+					);
+					assert.notInclude(error.subject, "pass", format);
+					assert.notInclude(error.subject, "s3cr3t", format);
+					assert.isAbove((error.stderr ?? "").length, 0, `${format}: the tool's complaint survives the re-pointing`);
+					assert.strictEqual(ToolInstaller.show(error), 'extractFailed: "https://example.test/node.tar.gz"');
+					assert.include(error.message, "https://");
+				}
 				assert.isTrue(Option.isNone(yield* installer.find("node", "22.11.0")), "nothing may be cached");
 				assert.deepStrictEqual(stagingLeftovers(root), []);
 			}).pipe(
@@ -1543,6 +1581,7 @@ describe("ToolInstaller", () => {
 					Effect.flatMap(ToolInstaller, (installer) => installer.cacheFile(source, "tool", "tool", "1.0.0")),
 				);
 				assert.strictEqual(error.reason, "cacheFailed");
+				assert.strictEqual(error.subject, "tool", "the staging directory is a temporary path: the tool is named");
 				assert.deepStrictEqual(
 					readdirSync(root).filter((entry) => entry.startsWith(".staging-")),
 					[],

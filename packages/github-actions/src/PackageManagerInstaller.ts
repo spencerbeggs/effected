@@ -71,7 +71,15 @@ const errorFields = {
 	name: PackageManagerPinName,
 	/** The exact version being installed, in string form. */
 	version: Schema.String,
-	/** What was being worked on — a url, a path, or an OS/arch pair. */
+	/**
+	 * What was being worked on — a url, a path, or an OS/arch pair.
+	 *
+	 * @remarks
+	 * Never a temporary path. A download, integrity or `extractFailed` failure
+	 * names the address the artifact was fetched from, with its userinfo and
+	 * credential query values redacted; a `cacheFailed` while writing into the
+	 * staged entry names the file at the path it was to have in the tool cache.
+	 */
 	subject: Schema.optionalKey(Schema.String),
 	/** The integrity expected (`<algo>.<hex>`), on a mismatch. */
 	expected: Schema.optionalKey(Schema.String),
@@ -1155,6 +1163,18 @@ const make = Effect.gen(function* () {
 		};
 
 	/**
+	 * {@link fromInstaller} for the extraction of an artifact fetched from
+	 * `url`: an `extractFailed` names the address, redacted, rather than the
+	 * temporary archive, which stays on `cause` with the tool's stderr.
+	 */
+	const fromExtract =
+		(pin: PackageManagerPin, artifact: "package" | "native", url: string) =>
+		(cause: ToolInstallerError): PackageManagerInstallerError =>
+			cause.reason === "extractFailed"
+				? errorFor(pin)({ reason: "extractFailed", subject: HttpRedaction.url(url), cause })
+				: fromInstaller(pin, artifact)(cause);
+
+	/**
 	 * The hex digest of a downloaded file's bytes, streamed rather than
 	 * buffered. `subject` is the redacted address the file was fetched from,
 	 * which a failure names in place of the file's temporary path.
@@ -1223,11 +1243,14 @@ const make = Effect.gen(function* () {
 	 * Write the integrity record into a STAGED entry, before the swap, so the
 	 * record lands with the entry it describes in one rename. Whatever the
 	 * artifact itself put at the record's path is removed first, so an entry
-	 * this installer wrote never carries a record it did not write.
+	 * this installer wrote never carries a record it did not write. A failure
+	 * names the record at `finalDirectory`, where the entry was to land, never
+	 * its temporary staged path.
 	 */
 	const writeIntegrityRecord = (
 		pin: PackageManagerPin,
 		into: string,
+		finalDirectory: string,
 		record: IntegrityRecord,
 	): Effect.Effect<void, PackageManagerInstallerError> => {
 		const file = path.join(into, INTEGRITY_RECORD);
@@ -1236,7 +1259,11 @@ const make = Effect.gen(function* () {
 			if (record.package !== undefined || record.native !== undefined) {
 				yield* fs.writeFileString(file, yield* encodeIntegrityRecord(record));
 			}
-		}).pipe(Effect.mapError((cause) => errorFor(pin)({ reason: "cacheFailed", subject: file, cause })));
+		}).pipe(
+			Effect.mapError((cause) =>
+				errorFor(pin)({ reason: "cacheFailed", subject: path.join(finalDirectory, INTEGRITY_RECORD), cause }),
+			),
+		);
 	};
 
 	/**
@@ -1272,6 +1299,8 @@ const make = Effect.gen(function* () {
 	 * ToolInstaller renames into place (the cache only ever contains complete
 	 * entries), while their contents must name the *final* cache path the entry
 	 * is about to land at. On the cache-hit regeneration path the two coincide.
+	 * A failure names the shim under `finalDirectory` for the same reason, so
+	 * it never names a temporary path.
 	 * When `skipExisting` is set, a shim file already present is left untouched,
 	 * file by file — the regeneration path must not rewrite what another writer
 	 * owns, but it does add a sibling a previous version never wrote.
@@ -1288,18 +1317,20 @@ const make = Effect.gen(function* () {
 			const shimDir = path.join(into, SHIM_DIR);
 			const cacheError = (subject: string) => (cause: unknown) =>
 				errorFor(pin)({ reason: "cacheFailed", subject, cause });
-			yield* fs.makeDirectory(shimDir, { recursive: true }).pipe(Effect.mapError(cacheError(shimDir)));
+			const landing = path.join(finalDirectory, SHIM_DIR);
+			yield* fs.makeDirectory(shimDir, { recursive: true }).pipe(Effect.mapError(cacheError(landing)));
 			for (const [name, relative] of Object.entries(bins)) {
 				for (const [file, body] of shimFiles(host, name, path.join(finalDirectory, relative))) {
 					const shim = path.join(shimDir, file);
+					const failed = cacheError(path.join(landing, file));
 					if (options.skipExisting) {
 						if ((yield* typeAt(fs, shim)) === "File") {
 							continue;
 						}
 					}
-					yield* fs.writeFileString(shim, body).pipe(Effect.mapError(cacheError(shim)));
+					yield* fs.writeFileString(shim, body).pipe(Effect.mapError(failed));
 					if (!host.windows) {
-						yield* fs.chmod(shim, 0o755).pipe(Effect.mapError(cacheError(shim)));
+						yield* fs.chmod(shim, 0o755).pipe(Effect.mapError(failed));
 					}
 				}
 			}
@@ -1368,12 +1399,15 @@ const make = Effect.gen(function* () {
 	 * the executable over the placeholder in the STAGED wrapper, where `dist/`
 	 * sits beside it as the binary expects. Answers the bins as they should be
 	 * shimmed and recorded — retargeted to `.exe` on Windows, as upstream does —
-	 * and the native digest it verified, for the integrity record.
+	 * and the native digest it verified, for the integrity record. A failure
+	 * to write into the staged wrapper names the file under `finalDirectory`,
+	 * where the entry is to land.
 	 */
 	const overlayNativeBinary = (
 		host: RunnerHost,
 		pin: PackageManagerPin,
 		packageDir: string,
+		finalDirectory: string,
 		{ bins, nativePackages }: PackageManifest,
 		{ registry, nativeIntegrity }: RegistrySource,
 	): Effect.Effect<{ readonly bins: Record<string, string>; readonly native: string }, PackageManagerInstallerError> =>
@@ -1433,13 +1467,20 @@ const make = Effect.gen(function* () {
 					}),
 				);
 			}
-			const extracted = yield* installer.extractTar(archive).pipe(Effect.mapError(fromInstaller(pin, "native")));
+			const extracted = yield* installer
+				.extractTar(archive)
+				.pipe(Effect.mapError(fromExtract(pin, "native", tarballUrl)));
 			const nativeName = windows ? "pnpm.exe" : "pnpm";
 			const nativeFile = path.join(extracted, "package", nativeName);
 			yield* assertFile(view, pin, nativeFile, `package/${nativeName} is missing from the ${packageName} tarball`);
 
-			const cacheError = (subject: string) => (cause: unknown) =>
-				errorFor(pin)({ reason: "cacheFailed", subject, cause });
+			// A failure names the file where the entry was to land, never the staged temporary path.
+			const cacheError = (file: string) => (cause: unknown) =>
+				errorFor(pin)({
+					reason: "cacheFailed",
+					subject: path.join(finalDirectory, path.relative(packageDir, file)),
+					cause,
+				});
 			if (windows) {
 				// Mirrors the wrapper's own install script: the binary lands as
 				// `<name>.exe` AND over the extensionless placeholder for each bin
@@ -1489,21 +1530,27 @@ const make = Effect.gen(function* () {
 			// an integrity-carrying bun pin verifies against the downloaded zip —
 			// which makes such a pin inherently platform-specific.
 			const verified = yield* verifyIntegrity(pin, archive, url);
-			const extracted = yield* installer.extractZip(archive).pipe(Effect.mapError(fromInstaller(pin, "package")));
+			const extracted = yield* installer.extractZip(archive).pipe(Effect.mapError(fromExtract(pin, "package", url)));
 			const entry = path.join(extracted, target);
 			const binaryName = bunBinaryName(host);
 			const binary = path.join(entry, binaryName);
+			// Where the entry lands: a failure below names it, never the staged temporary path.
+			const finalDirectory = installer.cachePath(pin.name, version);
 			yield* assertFile(view, pin, binary, `${target}/${binaryName} is missing from the zip`);
 			if (!host.windows) {
 				// The zip does not reliably carry the executable bit through every
 				// extractor; the cached binary must be invokable as-is.
 				yield* fs
 					.chmod(binary, 0o755)
-					.pipe(Effect.mapError((cause) => errorFor(pin)({ reason: "cacheFailed", subject: binary, cause })));
+					.pipe(
+						Effect.mapError((cause) =>
+							errorFor(pin)({ reason: "cacheFailed", subject: path.join(finalDirectory, binaryName), cause }),
+						),
+					);
 			}
 			// The zip's `bun-<target>/` directory is the entry: the binary and the
 			// integrity record land together in one swap.
-			yield* writeIntegrityRecord(pin, entry, verified === undefined ? {} : { package: verified });
+			yield* writeIntegrityRecord(pin, entry, finalDirectory, verified === undefined ? {} : { package: verified });
 			const directory = yield* installer
 				.cacheDir(entry, pin.name, version)
 				.pipe(Effect.mapError(fromInstaller(pin, "package")));
@@ -1523,7 +1570,7 @@ const make = Effect.gen(function* () {
 			const archive = yield* installer.download(url).pipe(Effect.mapError(fromInstaller(pin, "package")));
 			// npm and pnpm pins hash the registry tarball's bytes.
 			const verified = yield* verifyIntegrity(pin, archive, url);
-			const extracted = yield* installer.extractTar(archive).pipe(Effect.mapError(fromInstaller(pin, "package")));
+			const extracted = yield* installer.extractTar(archive).pipe(Effect.mapError(fromExtract(pin, "package", url)));
 			const packageDir = path.join(extracted, "package");
 			if ((yield* typeAt(fs, packageDir)) !== "Directory") {
 				return yield* Effect.fail(
@@ -1531,13 +1578,14 @@ const make = Effect.gen(function* () {
 				);
 			}
 			const manifest = yield* readPackageManifest(view, path, pin, packageDir);
+			const destination = installer.cachePath(name, version);
 			// pnpm's native-binary layout, detected by what the manifest declares
 			// rather than by major: the `pnpm` bin is a placeholder for a native
 			// binary that ships as an `@pnpm/exe.*` optional dependency and is
 			// overlaid here.
 			const overlaid =
 				Object.keys(manifest.nativePackages).length > 0
-					? yield* overlayNativeBinary(host, pin, packageDir, manifest, source)
+					? yield* overlayNativeBinary(host, pin, packageDir, destination, manifest, source)
 					: { bins: manifest.bins, native: undefined };
 			// Shims and the integrity record are written into the STAGED tree, so
 			// they are part of what ToolInstaller renames into place — never a
@@ -1547,9 +1595,8 @@ const make = Effect.gen(function* () {
 			// against). The ordering is load-bearing twice over: `cacheDir`
 			// CONSUMES `packageDir`, so nothing may be written to or read from it
 			// after that call.
-			const destination = installer.cachePath(name, version);
 			yield* writeShims(host, pin, packageDir, destination, overlaid.bins, { skipExisting: false });
-			yield* writeIntegrityRecord(pin, packageDir, {
+			yield* writeIntegrityRecord(pin, packageDir, destination, {
 				...(verified === undefined ? {} : { package: verified }),
 				...(overlaid.native === undefined ? {} : { native: overlaid.native }),
 			});

@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T07:51:25Z
+  at: 2026-12-10T08:23:55Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -34,7 +34,7 @@ verified:
     at: 2026-12-10T08:10:30Z
 x-okfit-integrity:
   generated:
-    body: 5d5f826cde4d7901
+    body: e92aba640e22f481
   verified:
     by: human:spencer
     at: 2026-12-10T08:10:30Z
@@ -361,9 +361,14 @@ subdirectory "node-v22/bin"`), so the failure says what was looked for.
 installer never calls `provisionArchive`.
 An integrity failure's `subject` is the redacted address the artifact was
 fetched from, for both of `PackageManagerInstaller`'s artifacts alike, never
-the temporary file it was saved to. One inconsistency stays: an
-`extractFailed` from the archive helpers (`extractTar`, `extractZip`) names the
-archive's temporary path.
+the temporary file it was saved to. No failure from a composite names a
+temporary path: an `extractFailed` from `provisionArchive` or
+`PackageManagerInstaller.install` names the redacted address too, a chmod
+`cacheFailed` from `provisionFile` or `provisionArchive` names the tool, and a
+`PackageManagerInstaller` `cacheFailed` while writing a shim, the integrity
+record or the native binary into the staged entry names the file at the path
+it was to have in the tool cache. A direct `extractTar` or `extractZip` call
+names the archive path the caller passed, its own value.
 A tool whose install needs more than either workflow (shims, an overlay, a
 layout fixup beyond stripping one wrapper) still composes `find` →
 `download` → `extractTar` → `cacheDir` itself.

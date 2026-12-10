@@ -154,6 +154,14 @@ that were looked for (the error carries both, and its message names them). An ex
 `stderr` and the `cause` are never in it. The subjects the package-manager
 installer builds from a `registry` option pass through url redaction too.
 
+**No failure from `provisionFile`, `provisionArchive` or
+`PackageManagerInstaller.install` names a temporary path.** A download,
+integrity, extraction or layout failure names the url, redacted. A chmod
+`cacheFailed` from a `provision*` call names the tool, and a package-manager
+`cacheFailed` while writing into the staged entry names the file at its
+tool-cache path. A direct `extractTar` or `extractZip` call names the archive
+path you passed.
+
 ## `PackageManagerInstaller`: exact-version npm/pnpm/bun over `ToolInstaller`
 
 `PackageManagerInstaller.install(pin, options?)` answers an

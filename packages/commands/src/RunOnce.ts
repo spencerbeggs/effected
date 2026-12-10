@@ -257,6 +257,11 @@ export interface SyncRunResult {
 	readonly error?: unknown;
 	/** The exit code, or `null` when a signal ended the process. */
 	readonly status: number | null;
+	/**
+	 * The signal that ended the process (`"SIGKILL"`, say), when one did. A
+	 * runner that cannot tell leaves it absent.
+	 */
+	readonly signal?: string | undefined;
 	/** Captured standard output — the trailing `maxOutputBytes` at most; empty under `"inherit"`. */
 	readonly stdout: string;
 	/** Captured standard error — the trailing `maxOutputBytes` at most; empty under `"inherit"`. */
@@ -574,8 +579,11 @@ export class RunOnce {
 	 *
 	 * @remarks
 	 * Fails with `CommandFailedError` — `kind: "spawn"` when the process could
-	 * not start, `"nonZero"` when it exited non-zero or was ended by a signal
-	 * (no `exitCode` then) — carrying the redacted argv and, under
+	 * not start or the runner reported an `error` (a `spawnSync` timeout is one:
+	 * it sets `error` as well as the signal it sent), `"signaled"` when a signal
+	 * ended it (`signal` set from the runner's result), `"nonZero"` when it
+	 * exited non-zero, or ended with no exit code and no signal the runner could
+	 * name (no `exitCode` then) — carrying the redacted argv and, under
 	 * `"capture"`, the trailing output of both streams, redacted. A failure
 	 * leaves no done marker.
 	 */
@@ -620,6 +628,18 @@ export class RunOnce {
 				);
 			}
 			if (result.status === 0) return Result.succeed(result);
+			if (result.status === null && result.signal !== undefined) {
+				return Result.fail(
+					new CommandFailedError({
+						kind: "signaled",
+						command: executable,
+						args: safeArgs,
+						signal: result.signal,
+						stdout: result.stdout,
+						stderr: result.stderr,
+					}),
+				);
+			}
 			return Result.fail(
 				new CommandFailedError({
 					kind: "nonZero",

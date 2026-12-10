@@ -61,7 +61,16 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 	expected: Schema.optionalKey(Schema.String),
 	/** The SHA-256 the download actually hashed to, on an `integrityMismatch`. */
 	actual: Schema.optionalKey(Schema.String),
-	/** What was being worked on — a url (with userinfo and credential query values redacted), an archive path, or a tool name. */
+	/**
+	 * What was being worked on — a url (with userinfo and credential query values redacted), an archive path, or a tool
+	 * name.
+	 *
+	 * @remarks
+	 * A failure from `provisionFile` or `provisionArchive` never names a temporary path: a download, integrity,
+	 * extraction or layout failure names the redacted url, and a `cacheFailed` names the tool. An `extractFailed` from a
+	 * direct `extractTar` or `extractZip` call names the archive path the caller passed (or the `destination` it gave
+	 * that could not be created), which is the caller's own value.
+	 */
 	subject: Schema.String,
 	/**
 	 * On a `layoutUnexpected` from `provisionArchive`, the caller's `binary`:
@@ -451,9 +460,21 @@ export interface ToolInstallerShape {
 	 * leaves exactly the final attempt's.
 	 */
 	readonly download: (url: string, options?: ToolDownloadOptions) => Effect.Effect<string, ToolInstallerError>;
-	/** Extract a tarball. Returns the directory its contents landed in. */
+	/**
+	 * Extract a tarball. Returns the directory its contents landed in.
+	 *
+	 * @remarks
+	 * A failure is `extractFailed` naming `archive` as given, the caller's own
+	 * path, with the tool's stderr when it ran. `provisionArchive` names the
+	 * address the archive came from instead.
+	 */
 	readonly extractTar: (archive: string, options?: ExtractOptions) => Effect.Effect<string, ToolInstallerError>;
-	/** Extract a zip. Returns the directory its contents landed in. */
+	/**
+	 * Extract a zip. Returns the directory its contents landed in.
+	 *
+	 * @remarks
+	 * A failure names `archive` as `extractTar`'s does.
+	 */
 	readonly extractZip: (archive: string, options?: ExtractOptions) => Effect.Effect<string, ToolInstallerError>;
 	/**
 	 * Install a directory into the tool cache. Returns its cached path.
@@ -497,8 +518,8 @@ export interface ToolInstallerShape {
 	 * `RUNNER_OS` is Windows, where the bit does not exist — so the cache only
 	 * ever contains a runnable tool, and the entry directory is `0o755` too.
 	 * The downloaded file is removed once the call ends, cached or not. A
-	 * chmod failure is `cacheFailed` with the
-	 * file as its subject.
+	 * chmod failure is `cacheFailed` naming the tool; the downloaded file's
+	 * temporary path stays on `cause`.
 	 */
 	readonly provisionFile: (options: ProvisionFileOptions) => Effect.Effect<ProvisionedFile, ToolInstallerError>;
 	/**
@@ -536,6 +557,10 @@ export interface ToolInstallerShape {
 	 * removed once the call ends, however it ends, interruption included. The
 	 * entry directory is `0o755` off Windows whether it came from the archive's
 	 * wrapper or, for a flat archive, from the staging directory itself.
+	 *
+	 * A failure never names a temporary path: an `extractFailed` names the url
+	 * the archive came from, redacted, as a download, integrity or layout
+	 * failure does, and a chmod failure is `cacheFailed` naming the tool.
 	 */
 	readonly provisionArchive: (options: ProvisionArchiveOptions) => Effect.Effect<ProvisionedFile, ToolInstallerError>;
 	/**
@@ -574,6 +599,24 @@ interface ArchiveLayout {
 	readonly wrapper: string | undefined;
 	readonly bin: ReadonlyArray<string>;
 }
+
+/**
+ * An `extractFailed` re-pointed at `subject`, keeping its `stderr` and
+ * `cause`; any other failure as it is. For a composite that knows the address
+ * the archive came from, where the extraction's own subject is a temporary
+ * path.
+ */
+const extractFailedAt =
+	(subject: string) =>
+	(error: ToolInstallerError): ToolInstallerError =>
+		error.reason === "extractFailed"
+			? new ToolInstallerError({
+					reason: "extractFailed",
+					subject,
+					...(error.stderr === undefined ? {} : { stderr: error.stderr }),
+					...(error.cause === undefined ? {} : { cause: error.cause }),
+				})
+			: error;
 
 /**
  * Parse {@link ProvisionArchiveOptions.subdirectory}, failing
@@ -639,14 +682,16 @@ const make = Effect.gen(function* () {
 
 	/**
 	 * Set a file or directory to `0o755`, off Windows (where the bit does not
-	 * exist): before caching, so the cache only ever holds a runnable tool.
+	 * exist): before caching, so the cache only ever holds a runnable tool. A
+	 * failure is `cacheFailed` naming `tool`: `file` is always a temporary path
+	 * (a download or a staging directory), and stays on `cause`.
 	 */
-	const makeExecutable = (file: string): Effect.Effect<void, ToolInstallerError> =>
+	const makeExecutable = (file: string, tool: string): Effect.Effect<void, ToolInstallerError> =>
 		windows
 			? Effect.void
 			: fs
 					.chmod(file, 0o755)
-					.pipe(Effect.mapError((cause) => new ToolInstallerError({ reason: "cacheFailed", subject: file, cause })));
+					.pipe(Effect.mapError((cause) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause })));
 
 	const cachePath = (tool: string, version: string): string => ToolInstaller.cachePath({ root, tool, version, arch });
 
@@ -762,7 +807,7 @@ const make = Effect.gen(function* () {
 						// itself renamed into the cache (a flat archive, a single file)
 						// becomes the entry: 0755, like every other tool-cache entry, so a
 						// step running as another user can still list and run the tool.
-						restore(Effect.andThen(makeExecutable(staging), use(staging))).pipe(
+						restore(Effect.andThen(makeExecutable(staging, tool), use(staging))).pipe(
 							// Removed on the failure path only: on the success path it has
 							// already been renamed away and is no longer there to remove.
 							Effect.onError(() => Effect.ignore(fs.remove(staging, { recursive: true, force: true }))),
@@ -1047,7 +1092,7 @@ const make = Effect.gen(function* () {
 				Effect.gen(function* () {
 					// A downloaded file has no executable bit, and the cached binary must
 					// be invokable as-is — same ordering as PackageManagerInstaller's bun path.
-					yield* makeExecutable(file);
+					yield* makeExecutable(file, options.tool);
 					const directory = yield* cacheFile(file, options.binary, options.tool, options.version);
 					return { directory, binDir: directory };
 				}),
@@ -1068,10 +1113,12 @@ const make = Effect.gen(function* () {
 			if (Option.isSome(hit)) {
 				return hit.value;
 			}
-			// The url redacted, with what was looked for: the caller's own values, which `show` prints.
+			// The url redacted: every failure below names it rather than the temporary archive or staging directory.
+			const source = HttpRedaction.url(options.url);
+			// With what was looked for: the caller's own values, which `show` prints.
 			const unexpected = new ToolInstallerError({
 				reason: "layoutUnexpected",
-				subject: HttpRedaction.url(options.url),
+				subject: source,
 				binary: options.binary,
 				...(options.subdirectory === undefined ? {} : { subdirectory: options.subdirectory }),
 			});
@@ -1081,9 +1128,11 @@ const make = Effect.gen(function* () {
 						// Extracted straight into the staging directory, which lives under
 						// the cache root: the swap below is then a rename on one
 						// filesystem, never a copy of the toolchain.
-						yield* options.format === "zip"
-							? extractZip(archive, { destination: staging })
-							: extractTar(archive, { destination: staging });
+						yield* (
+							options.format === "zip"
+								? extractZip(archive, { destination: staging })
+								: extractTar(archive, { destination: staging })
+						).pipe(Effect.mapError(extractFailedAt(source)));
 						const entry = layout.wrapper === undefined ? staging : path.join(staging, layout.wrapper);
 						// The wrapper must be a real directory: renamed into the cache, a
 						// symlinked one would make the entry a link to wherever it points.
@@ -1101,11 +1150,11 @@ const make = Effect.gen(function* () {
 						if (!(yield* resolvesInside(entry, binary))) {
 							return yield* Effect.fail(unexpected);
 						}
-						yield* makeExecutable(binary);
+						yield* makeExecutable(binary, options.tool);
 						// The wrapper's own mode is whatever the archive recorded; the entry
 						// is 0755 regardless (a flat entry already is: it is the staging directory).
 						if (layout.wrapper !== undefined) {
-							yield* makeExecutable(entry);
+							yield* makeExecutable(entry, options.tool);
 						}
 						const directory = yield* swapIntoCache(entry, options.tool, options.version);
 						return { directory, binDir: path.join(directory, ...layout.bin) };

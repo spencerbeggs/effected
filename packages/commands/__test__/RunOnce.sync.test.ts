@@ -479,7 +479,7 @@ describe("RunOnce.commandSync", () => {
 		assert.isFalse(host.files.has(DONE));
 	});
 
-	it("fails spawn when the process cannot start; a signal death is nonZero with no exitCode", () => {
+	it("fails spawn when the process cannot start; no status and no signal is nonZero with no exitCode", () => {
 		const spawn = RunOnce.commandSync(
 			OPTIONS,
 			makeHost({}, { error: new Error("ENOENT"), status: null, stdout: "", stderr: "" }),
@@ -488,12 +488,43 @@ describe("RunOnce.commandSync", () => {
 			},
 		);
 		assert.isTrue(Result.isFailure(spawn) && spawn.failure.kind === "spawn");
-		const signal = RunOnce.commandSync(OPTIONS, makeHost({}, { status: null, stdout: "", stderr: "" }), {
+		const unnamed = RunOnce.commandSync(OPTIONS, makeHost({}, { status: null, stdout: "", stderr: "" }), {
 			argv: ["x"],
 		});
 		assert.isTrue(
-			Result.isFailure(signal) && signal.failure.kind === "nonZero" && signal.failure.exitCode === undefined,
+			Result.isFailure(unnamed) && unnamed.failure.kind === "nonZero" && unnamed.failure.exitCode === undefined,
 		);
+	});
+
+	it("fails signaled with the signal and the redacted streams when a signal ended the process", () => {
+		const host = makeHost({}, { status: null, signal: "SIGKILL", stdout: "out s3cr3t", stderr: "err s3cr3t" });
+		const result = RunOnce.commandSync(OPTIONS, host, { argv: ["tool", "s3cr3t"], redact: [Redacted.make("s3cr3t")] });
+		assert.isTrue(Result.isFailure(result));
+		if (Result.isFailure(result)) {
+			const error = result.failure;
+			assert.strictEqual(error.kind, "signaled");
+			assert.strictEqual(error.signal, "SIGKILL");
+			assert.isUndefined(error.exitCode);
+			assert.strictEqual(error.stdout, `out ${REDACTED}`);
+			assert.strictEqual(error.stderr, `err ${REDACTED}`);
+			assert.notInclude(JSON.stringify(error.args), "s3cr3t");
+			assert.include(error.message, "(ended by a signal)");
+		}
+		assert.isFalse(host.files.has(DONE));
+	});
+
+	it("a runner error beside a signal stays spawn: spawnSync's own timeout kill reports both", () => {
+		const timedOut = Object.assign(new Error("spawnSync tool ETIMEDOUT"), { code: "ETIMEDOUT" });
+		const result = RunOnce.commandSync(
+			OPTIONS,
+			makeHost({}, { error: timedOut, status: null, signal: "SIGTERM", stdout: "", stderr: "" }),
+			{ argv: ["tool"] },
+		);
+		assert.isTrue(Result.isFailure(result));
+		if (Result.isFailure(result)) {
+			assert.strictEqual(result.failure.kind, "spawn");
+			assert.strictEqual(result.failure.cause, timedOut);
+		}
 	});
 });
 

@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/commands/src/LocalExec.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T07:51:25Z
+  at: 2026-12-10T08:23:55Z
 x-okfit-integrity:
   generated:
-    body: baaad5eb62f1b270
+    body: eca6637675575349
 ---
 
 # @effected/commands
@@ -383,9 +383,12 @@ bad `cwd` or a platform refusal. A child the run's own `timeout` stops stays
 judges it by the transient patterns over what the process wrote, as it does a
 `"nonZero"` exit, since a signal alone does not say another attempt would fare
 better. `Run.stream` and `Run.detach` read no exit, so neither reports one.
-`RunOnce.commandSync` is the one path that still folds a signal exit into
-`"nonZero"` without an `exitCode`: the synchronous runner answers a `null`
-status and no signal name, so it has nothing to name.
+`RunOnce.commandSync` reports one the same way: `SyncRunResult` carries an
+optional `signal`, which `nodeRunSync` fills from `spawnSync`'s result, and a
+`null` status with a signal fails `"signaled"`. A runner `error` is checked
+first, so `spawnSync`'s own timeout kill, which reports `ETIMEDOUT` beside the
+signal it sent, stays `"spawn"`; a `null` status with no signal (a hand-written
+runner that cannot name one) stays `"nonZero"` without an `exitCode`.
 
 An opted-in timeout is absorbed into `CommandFailedError { kind: "timeout"
 }` rather than surfacing core's `Cause.TimeoutError`, the same absorption
@@ -535,8 +538,8 @@ protocol, and why each of its rules is there, is
   failure and a throw both leave no done marker, and a throw releases the
   lock and is rethrown. `RunOnce.commandSync(options, host, command)` runs
   an argv through `host.run` (a `SyncRun`), never a shell, and fails as
-  `CommandFailedError` (`"spawn"`, or `"nonZero"` for a non-zero exit or a
-  signal) with redacted argv and, under `"capture"`, the redacted tail of
+  `CommandFailedError` (`"spawn"`, `"signaled"` for a signal exit, or
+  `"nonZero"` for a non-zero exit) with redacted argv and, under `"capture"`, the redacted tail of
   both streams. `RunOnce.run(options, effect)` is the `Effect` form, over
   core's `FileSystem`, `Clock` (so `TestClock` drives the polling),
   `Random` for the nonce, and `ProcessLiveness`; `effect`'s failure is

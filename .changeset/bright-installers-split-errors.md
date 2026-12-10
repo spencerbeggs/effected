@@ -50,4 +50,6 @@ A hand-written full implementation of `ToolInstallerShape` must add `remove(tool
 
 * A URL built from the `registry` option is redacted when it becomes the subject of a `PackageManagerInstaller` error.
 * A `PackageManagerInstaller` integrity failure for the manager's own artifact (`artifact: "package"`) names the redacted address it was downloaded from as its `subject`, as a native-binary failure already did, instead of the downloaded file's temporary path.
+* An `extractFailed` from `ToolInstaller.provisionArchive` or `PackageManagerInstaller.install` names the redacted address the archive was downloaded from as its `subject`, and `show` prints it, instead of the archive's temporary path. A direct `extractTar` or `extractZip` call still names the archive path it was given.
+* A `cacheFailed` from `ToolInstaller.provisionFile` or `provisionArchive` whose chmod failed names the tool, and one from `PackageManagerInstaller.install` while writing a shim, the integrity record or the native binary names the file at the path it was to have in the tool cache, instead of a temporary path.
 * `ChildSpawn.isolateRunnerFiles` no longer fails or dies when its throwaway directory cannot be removed as the scope closes, for example after a child removed its write permission. The failed removal is logged at `Debug` and the caller's own result stands.

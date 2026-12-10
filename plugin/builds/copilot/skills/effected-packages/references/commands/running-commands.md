@@ -36,7 +36,8 @@ zero `@effected/*` edges, zero `node:` imports.
   `exitCode` fails with a `PlatformError` when a signal ended the process.
   `exitStatus` succeeds with `{ _tag: "Signaled", signal }` instead. Read it
   to learn which signal. `Run` does, and fails `CommandFailedError` of kind
-  `"signaled"`, not `"spawn"`.
+  `"signaled"`, not `"spawn"`. `RunOnce.commandSync` does the same from the
+  `signal` that `nodeRunSync` reads off `spawnSync`'s result.
 - **A JSON protocol payload from a child goes through `Run.jsonLine`, never
   a hand-rolled last-line parse.** It scans stdout lines from the **end**
   and takes the first that both JSON-parses and schema-decodes, so a

@@ -118,6 +118,38 @@ describe("nodeRunSync cleanup", () => {
 	});
 });
 
+describe("nodeRunSync signal", () => {
+	const killsItself = [
+		process.execPath,
+		["-e", "console.log('before'); process.kill(process.pid, 'SIGKILL')"],
+	] as const;
+
+	// Output goes to files, which Node writes synchronously, so what the child wrote lands before the signal.
+	it.skipIf(process.platform === "win32")(
+		"a child that kills itself reports the signal and no status, in both stdio modes",
+		() => {
+			const captured = nodeRunSync(killsItself[0], killsItself[1], capture);
+			assert.isUndefined(captured.error);
+			assert.strictEqual(captured.status, null);
+			assert.strictEqual(captured.signal, "SIGKILL");
+			assert.strictEqual(captured.stdout.trim(), "before");
+			const inherited = nodeRunSync(process.execPath, ["-e", "process.kill(process.pid, 'SIGKILL')"], {
+				stdio: "inherit",
+				maxOutputBytes: 1,
+			});
+			assert.strictEqual(inherited.status, null);
+			assert.strictEqual(inherited.signal, "SIGKILL");
+			assert.deepStrictEqual(leftovers(), []);
+		},
+	);
+
+	it("a child that exits reports no signal key at all", () => {
+		const result = nodeRunSync(process.execPath, ["-e", "process.exit(3)"], capture);
+		assert.strictEqual(result.status, 3);
+		assert.isFalse(Object.hasOwn(result, "signal"));
+	});
+});
+
 describe("nodeRunSync options", () => {
 	it("passes windowsVerbatimArguments to spawnSync in both stdio modes, and omits it when unset", () => {
 		const s = spy();

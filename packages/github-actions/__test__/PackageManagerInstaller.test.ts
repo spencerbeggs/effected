@@ -804,6 +804,8 @@ describe("PackageManagerInstaller", () => {
 				assert.instanceOf(error, PackageManagerInstallerError);
 				assert.strictEqual(error.reason, "cacheFailed");
 				const destination = ToolInstaller.cachePath({ root, tool: "npm", version: "5.0.2", arch: SEEDED_ARCH });
+				// The shim directory where the entry was to land, never its temporary staged path.
+				assert.strictEqual(error.subject, join(destination, ".bin"));
 				assert.isFalse(existsSync(destination), "a failed shim write must not leave a cached entry behind");
 				rmSync(root, { recursive: true, force: true });
 			}),
@@ -1707,6 +1709,40 @@ describe("PackageManagerInstaller", () => {
 			}),
 		);
 
+		it.live("an exe tarball that verifies but is no archive fails extractFailed naming its redacted url", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const version = "12.0.8";
+				const registry = "https://user:pass@mirror.example.test";
+				const wrapper = makePnpm12Wrapper(root, version);
+				// Bytes the packument vouches for, so the run reaches extraction.
+				const junk = join(root, "junk.tgz");
+				writeFileSync(junk, "not a tarball");
+				const urls = pnpm12Urls(version, "darwin-arm64", registry);
+				const script = scriptedFetch({
+					[urls.wrapper]: tgzResponse(wrapper),
+					[urls.packument]: jsonResponse({ dist: { integrity: sha512Sri(junk) } }),
+					[urls.exe]: tgzResponse(junk),
+				});
+				const error = yield* Effect.flip(
+					install(`pnpm@${version}`, { registry: `${registry}/` }).pipe(
+						Effect.provide(live(root, script.fetch, darwinArm)),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					),
+				);
+				assert.instanceOf(error, PackageManagerInstallerError);
+				assert.strictEqual(error.reason, "extractFailed");
+				assert.strictEqual(
+					error.subject,
+					`https://REDACTED:REDACTED@mirror.example.test/@pnpm/exe.darwin-arm64/-/exe.darwin-arm64-${version}.tgz`,
+				);
+				assert.strictEqual(
+					PackageManagerInstaller.show(error),
+					`extractFailed: pnpm@${version} "https://mirror.example.test/@pnpm/exe.darwin-arm64/-/exe.darwin-arm64-${version}.tgz"`,
+				);
+			}),
+		);
+
 		it.live("the exe conversation follows the wrapper's registry override", () =>
 			Effect.gen(function* () {
 				const root = scratch();
@@ -1902,6 +1938,27 @@ describe("PackageManagerInstaller", () => {
 					),
 				);
 				assert.strictEqual(error.reason, "extractFailed");
+				// The address the tarball came from, never the temporary file it was saved to.
+				const url = "https://registry.npmjs.org/npm/-/npm-2.0.1.tgz";
+				assert.strictEqual(error.subject, url);
+				assert.strictEqual(PackageManagerInstaller.show(error), `extractFailed: npm@2.0.1 "${url}"`);
+			}),
+		);
+
+		it.live("a bun zip that is no archive fails extractFailed naming the release url", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const url = "https://github.com/oven-sh/bun/releases/download/bun-v1.0.9/bun-linux-x64.zip";
+				const script = scriptedFetch({ [url]: () => new Response("not a zip", { status: 200 }) });
+				const error = yield* Effect.flip(
+					install("bun@1.0.9").pipe(
+						Effect.provide(live(root, script.fetch, { RUNNER_OS: "Linux", RUNNER_ARCH: "X64" })),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					),
+				);
+				assert.strictEqual(error.reason, "extractFailed");
+				assert.strictEqual(error.subject, url);
+				assert.strictEqual(PackageManagerInstaller.show(error), `extractFailed: bun@1.0.9 "${url}"`);
 			}),
 		);
 
