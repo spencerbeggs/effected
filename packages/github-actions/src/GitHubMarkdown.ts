@@ -178,9 +178,11 @@ const block = (node: Root["children"][number]): string => render(Root.make({ chi
 const references = (chars: string): string => Array.from(chars, (char) => `&#${char.codePointAt(0)};`).join("");
 
 /**
- * One line of {@link GitHubMarkdown.text}: the serializer's own text escaping, plus the two things it leaves to
- * context. Whitespace at either end becomes references, since a paragraph, heading or cell strips it; and a `#` run
- * ending the line is escaped, since a heading reads one as its closing sequence.
+ * One line of {@link GitHubMarkdown.text}: the serializer's own text escaping, which writes a `\r` as `&#13;`, plus
+ * the two things it leaves to context. Whitespace at either end becomes references: the serializer protects an edge
+ * space or tab, but a paragraph strips every whitespace `String.prototype.trim` does (U+00A0, U+3000, `\v` and `\f`
+ * among them), and so does {@link render}'s `trimEnd`. And a `#` run ending the line is escaped, since a heading
+ * reads one as its closing sequence.
  */
 const textLine = (line: string): string => {
 	// Trims and a scan rather than regexes anchored at the end, which retry from every position and are quadratic
@@ -381,9 +383,10 @@ export class GitHubMarkdown {
 	 * trailing `#` run is escaped, since a heading would read it as a closing
 	 * sequence.
 	 *
-	 * Each line ending (`\n`, `\r`) becomes a numeric character reference, so
-	 * the fragment is always one line and stays inside a heading, list item or
-	 * cell. The text keeps the character, and a browser shows it as a space.
+	 * Each line ending becomes a numeric character reference (`\n` is `&#10;`
+	 * and `\r` is `&#13;`), so the fragment is always one line and stays inside
+	 * a heading, list item or cell. The text keeps the character, and a browser
+	 * shows it as a space.
 	 *
 	 * What it cannot make inert: an email address is still autolinked by GFM
 	 * (the link's text is the characters given), and GitHub's own `@mention`,
@@ -407,10 +410,7 @@ export class GitHubMarkdown {
 	 * ```
 	 */
 	static text(value: string): string {
-		return value
-			.split(/([\r\n])/)
-			.map((part) => (part === "\r" || part === "\n" ? references(part) : textLine(part)))
-			.join("");
+		return value.split("\n").map(textLine).join("&#10;");
 	}
 
 	/** A link. URLs the destination cannot carry raw are angle-bracketed. */

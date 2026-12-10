@@ -343,6 +343,15 @@ const HOSTILE: ReadonlyArray<string> = [
 	"crlf\r\n# not a heading",
 	"lone cr\r# not a heading",
 	"hard break  \nnext",
+	"trailing tab\t",
+	" \t mixed edges \t ",
+	"\v vertical tab and form feed \f",
+	"\u3000ideographic spaces\u3000",
+	"\ufeffbyte order marks\ufeff",
+	"\u2028line and paragraph separators\u2029",
+	"mid\rline carriage return",
+	"\r\n",
+	" ",
 	"@octocat #123 :smile:",
 	"a&b &",
 	"",
@@ -413,6 +422,8 @@ describe("GitHubMarkdown.text", () => {
 
 	it("spells a line ending as a character reference", () => {
 		assert.strictEqual(GitHubMarkdown.text("a\r\nb"), "a&#13;&#10;b");
+		assert.strictEqual(GitHubMarkdown.text("a\rb"), "a&#13;b");
+		assert.strictEqual(GitHubMarkdown.text("a\r# b"), "a&#13;# b");
 	});
 
 	it("cannot stop GFM autolinking an email address, whose link text is still the characters given", () => {

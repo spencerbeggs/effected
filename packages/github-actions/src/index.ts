@@ -160,6 +160,7 @@ export {
 	type WithheldVariables,
 	type WithholdOptions,
 } from "./ChildEnv.js";
+export { ChildSpawn, type ChildSpawnCommandOptions, type ChildSpawnOptions } from "./ChildSpawn.js";
 export {
 	DetachedLogUnavailableError,
 	DetachedNotReadyError,

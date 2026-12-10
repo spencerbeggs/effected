@@ -100,6 +100,7 @@ const LIGHT_MODULES = [
 	"BlobTransfer.ts",
 	"CacheKey.ts",
 	"ChildEnv.ts",
+	"ChildSpawn.ts",
 	"CheckDocument.ts",
 	"CheckState.ts",
 	"GitHubMarkdown.ts",
@@ -224,6 +225,10 @@ describe("bundle reachability", () => {
 		// Same posture for the child-env helper: a pure value builder for core's
 		// CommandOptions contract, importing nothing — not even `effect`.
 		assert.deepStrictEqual([...reachableBareImports("ChildEnv.ts")], []);
+		// Its spawning companion adds `effect` for the scoped runner files, and
+		// nothing else: no `@effected/commands`, whose `Run` composes with the
+		// options without being reached by them.
+		assert.deepStrictEqual([...reachableBareImports("ChildSpawn.ts")], ["effect"]);
 		// The default runtime does NOT reach the blob transport, and that is part of
 		// the reason the cache, artifact and blob services are left out of it: folding
 		// them in would put the Twirp protocols and the transport in the bundle of
