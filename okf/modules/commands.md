@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/commands/src/LocalExec.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T06:41:09Z
+  at: 2026-12-10T07:25:13Z
 x-okfit-integrity:
   generated:
-    body: 957c3e8599835a5a
+    body: 9516e126a23b4947
 ---
 
 # @effected/commands
@@ -225,8 +225,11 @@ while a class's `static readonly` declarations keep it.
   Once the stop has finished the drain is interrupted, so a grandchild holding
   a pipe open cannot hold the run. The failure is `CommandFailedError { kind:
   "timeout" }` carrying the child's `exitCode` or `signal` as far as either
-  could be read, and no child output. `killGrace` (no default, like `timeout`)
-  adds the forced kill: the child that outlives the grace after its first
+  could be read, and no child output. `killGrace` adds the forced kill. Under
+  a `timeout` it defaults to `DEFAULT_KILL_GRACE` (five seconds, the same as
+  `@effected/git`'s forced kill) unless the command sets its own
+  `forceKillAfter`; an explicit value wins, and `Duration.infinity` waits
+  without limit: the child that outlives the grace after its first
   signal is sent `SIGKILL`, and the run waits at most one more grace for its
   exit status. `escalated` on the error says whether `SIGKILL` was needed. The
   same stop, with the same grace, runs when captured output passes
@@ -242,7 +245,8 @@ while a class's `static readonly` declarations keep it.
   interruption from outside the run (a caller's own `Effect.timeout`, a fiber
   interrupt) closes the run's scope, whose release is the spawner's. For that
   path the grace is copied onto the command as its `forceKillAfter` when the
-  command sets none, so the release is bounded too. With no `killGrace` the
+  command sets none, so the release is bounded too. When the run holds no
+  grace (no `killGrace`, and no timeout or a command `forceKillAfter`) the
   first signal carries the command's own `forceKillAfter` and the wait is as
   long as the spawner makes it.
 - **`Run.setKillOptions` sets the kill fields core has no combinator for.**
@@ -371,7 +375,7 @@ real errors to stdout often enough that dropping it hid causes.
 An opted-in timeout is absorbed into `CommandFailedError { kind: "timeout"
 }` rather than surfacing core's `Cause.TimeoutError`, the same absorption
 `@effected/git` performs so consumers only ever see one taxonomy. A timeout error carries optional `signal` (the signal that ended the
-child) and `escalated` (set only under `killGrace`) beside the usual
+child) and `escalated` (set whenever the run held a kill grace, its default included) beside the usual
 `exitCode`, and none of the child's output, so neither the error nor its
 message repeats what the child wrote.
 

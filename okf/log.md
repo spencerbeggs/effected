@@ -32,6 +32,7 @@
 * Updated github-actions
 * Updated lockfiles
 * Updated npm
+* Updated Package-manager support window
 
 ## 2026-12-09
 
