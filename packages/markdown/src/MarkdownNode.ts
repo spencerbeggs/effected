@@ -264,6 +264,9 @@ export type TableAlign = typeof TableAlign.Type;
  *   follows it (it would otherwise pair with that content's first
  *   character, escaping an inline-code backtick or freeing a cell's `\|`);
  *
+ * - in every container, a carriage return becomes `&#13;` (the parser
+ *   reads a bare one as a line ending);
+ *
  * - in a table cell or heading, a newline becomes a space (neither can
  *   hold a line break);
  *
@@ -271,9 +274,10 @@ export type TableAlign = typeof TableAlign.Type;
  *   sequence is escaped;
  *
  * - elsewhere, a newline that would form a blank line (ending the
- *   paragraph) becomes `&#10;`, and at every line start leading whitespace
- *   becomes a character reference, and a line start that can open a block
- *   is escaped: a `-`, `+` or `*` bullet or an ordered-list marker followed
+ *   paragraph) or end the block becomes `&#10;`, and at every line start
+ *   leading whitespace becomes a character reference, and a line start
+ *   that can open a block is escaped: a `-`, `+` or `*` bullet or an
+ *   ordered-list marker followed
  *   by a space, tab or line end; one to six `#` followed by the same; `>`;
  *   three or more backticks or tildes; a thematic-break or setext run
  *   (`***`, `___`, `==`); a `---` or `+++` frontmatter fence; a line of
