@@ -414,13 +414,24 @@ describe("Fmt.sanitize: properties of every combination of invisible, escapes an
 				Array.from(value).filter((char) => char !== " " && /^\p{Zs}$/u.test(char)).length;
 			return ALL_OPTIONS.every((options) => {
 				const out = Fmt.sanitize(text, options);
-				return options.spaces === "reveal"
-					? lookalikes(out) === 0
-					: lookalikes(out) === lookalikes(Fmt.stripAnsi(text));
+				if (options.spaces === "reveal") return lookalikes(out) === 0;
+				// What survives to be kept depends on the escapes: removed, a sequence goes with everything inside it, a
+				// look-alike in an OSC payload included; revealed, only its control characters are spelled out and the
+				// payload stays as text.
+				const kept = options.escapes === "reveal" ? text : Fmt.stripAnsi(text);
+				return lookalikes(out) === lookalikes(kept);
 			});
 		},
 		{ arbitrary, timeout },
 	);
+
+	it("keeps a look-alike inside an escape sequence's payload when the escapes are revealed, and takes it with the sequence when they are removed", () => {
+		// The counterexample a full-depth run found: an OSC whose payload is a thin space.
+		const osc = `${ESC}]${c(0x2009)}${c(0x07)}`;
+		assert.include(Fmt.sanitize(osc, { escapes: "reveal", spaces: "keep" }), c(0x2009));
+		assert.notInclude(Fmt.sanitize(osc, { escapes: "reveal", spaces: "reveal" }), c(0x2009));
+		assert.strictEqual(Fmt.sanitize(osc, { escapes: "remove", spaces: "keep" }), "");
+	});
 
 	it("control: the corpus holds a look-alike, and the default keeps it", () => {
 		const has = (text: string): boolean => text.includes(c(0xa0));
