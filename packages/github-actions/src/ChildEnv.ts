@@ -104,7 +104,10 @@ export interface WithholdOptions extends WithheldVariables {
 	 * entry.
 	 *
 	 * - **A `PATH` in `set` is the value prepended to**: `set: { PATH: "/x" }`
-	 *   with `prependPath: ["/t"]` gives `/t:/x`.
+	 *   with `prependPath: ["/t"]` gives `/t:/x`. The directories go in front
+	 *   of that `PATH`; they never replace it and it never replaces them. For
+	 *   a `PATH` in `set` that wins outright, leave `prependPath` out and put
+	 *   the whole value in `set`.
 	 * - **A `PATH` that is absent gives the directories alone**: a base with
 	 *   none, a `PATH` withheld through `names` or `prefixes`, or one removed
 	 *   by an `undefined` entry in `set`.

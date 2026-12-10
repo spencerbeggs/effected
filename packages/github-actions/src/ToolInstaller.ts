@@ -322,6 +322,9 @@ export interface ToolInstallerTestOptions {
 	 * Defaults to the ambient `RUNNER_TOOL_CACHE`, else
 	 * `/tmp/runner-tool-cache`: the root the live layer resolves, read from the
 	 * process because a double has no `ActionEnvironment` to ask.
+	 *
+	 * `arch` and `root` move where the double says an entry is. To have it
+	 * answer a directory a test already made, override `cachePath` instead.
 	 */
 	readonly root?: string | undefined;
 }

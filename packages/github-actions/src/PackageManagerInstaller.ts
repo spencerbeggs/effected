@@ -427,6 +427,12 @@ export interface PackageManagerInstallerShape {
  * One tool-cache entry seeded into a {@link PackageManagerInstaller.makeTest}
  * double.
  *
+ * @remarks
+ * The double judges the entry over the seeded `files` and writes nothing, so
+ * the `directory` and `binDir` it answers are paths that do not exist on
+ * disk. A test that runs what it was handed must put a real file there
+ * itself.
+ *
  * @public
  */
 export interface PackageManagerInstallerTestEntry {

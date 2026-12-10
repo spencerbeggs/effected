@@ -59,7 +59,9 @@ changed line is a short array that Biome packed onto one line.
 
 `check` is not the problem: it compares parsed content, so a file your
 formatter reflowed never reads as drift and is never rewritten for that
-alone. Only the layout of a freshly written file disagrees.
+alone. Only the layout of a freshly written file disagrees. The same rule
+means a committed document in another layout is not rewritten when you add
+the override below: reformat it once by hand.
 
 Scope `expand: "always"` to the generated files in `biome.json`. Under it,
 with a tab indent (silk's preset and Biome's default), Biome's output is

@@ -315,6 +315,9 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * Encoding changes the key, so a cache written under raw segments is not
 	 * found under encoded ones.
 	 *
+	 * Case is kept as given, and the cache service compares keys without
+	 * regard to case: two keys that differ only in case name one entry.
+	 *
 	 * @example
 	 * ```ts
 	 * import { CacheKey } from "@effected/github-actions";

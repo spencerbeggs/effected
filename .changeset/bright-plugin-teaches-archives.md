@@ -10,7 +10,7 @@
 * The `actions` skill covers the installer's integrity record, `verified`, the `integrityUnverifiable` reason, the double's `cached` model and `prependPath` on `ChildEnv.withhold`, and that a checkout does not retry refused credentials
 * The `actions` skill covers the `ActionCache` hit and save results, its time bounds, `ActionCache.literalPath` and `CacheKey.encodeSegment`
 * The `effected-packages` skill lists the variable each package manager reads for its store beside `PackageManagerCache.defaultDirectory`
-* The `effected-tool` skill says that under a tab-indented formatter preset the difference from generated schema documents is short arrays packed onto one line, not the indent
+* The `effected-tool` skill says a committed schema document in another layout must be reformatted once after the formatter override is added, and that under a tab-indented formatter preset the difference from generated schema documents is short arrays packed onto one line, not the indent
 * The `effect-testing` skill says `ScriptedSpawner` needs `@effected/commands` as a devDependency, and that `forceKillAfter` runs on native time, not `TestClock`
 * The `effected-packages` skill describes the new `github-actions`, `github-commands` and `runtimes` surfaces, including the `@effected/runtimes/distribution` subpath
 * The construct indexes for `github-actions`, `github-commands` and `runtimes`, and the span indexes for `github-actions` and `runtimes`, are regenerated

@@ -114,7 +114,9 @@ export interface ActionCacheHit {
 	/**
 	 * The key of the entry that was restored, as the cache service named it.
 	 * `Option.none()` when the service did not name one: the entry may then be
-	 * the primary key or any key it or a restore key prefix-matches.
+	 * the primary key or any key it or a restore key prefix-matches. GitHub's
+	 * cache service names the key on an exact hit and on a restore-key hit
+	 * alike, so the unnamed case is a guard for a service that does not.
 	 */
 	readonly matchedKey: Option.Option<string>;
 	/**
