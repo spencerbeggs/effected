@@ -224,6 +224,7 @@ export {
 	type PackageManagerInstallerShape,
 	type PackageManagerInstallerTestEntry,
 	type PackageManagerInstallerTestOptions,
+	type PackageManagerInstallerTestOverrides,
 	PackageManagerIntegrityError,
 } from "./PackageManagerInstaller.js";
 export { Secret } from "./Secret.js";
@@ -244,11 +245,14 @@ export {
 	type ProvisionArchiveOptions,
 	type ProvisionFileOptions,
 	type ProvisionedFile,
+	type RecordingToolInstaller,
 	type ToolDownloadOptions,
 	type ToolEntry,
 	ToolInstaller,
 	ToolInstallerError,
+	type ToolInstallerPlacement,
 	type ToolInstallerShape,
 	type ToolInstallerTestEntry,
 	type ToolInstallerTestOptions,
+	type ToolInstallerTestOverrides,
 } from "./ToolInstaller.js";

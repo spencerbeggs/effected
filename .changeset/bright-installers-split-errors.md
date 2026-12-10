@@ -24,7 +24,24 @@ A hand-written full implementation of `ToolInstallerShape` must add `remove(tool
 
 `ProvisionedFile`, the answer of `ToolInstaller.provisionFile` and `provisionArchive`, now also carries `binary` (the binary's full path), `hit` (whether the cache answered without an install) and `replaced` (whether a cached entry failed `verify` and was installed again). It extends the new `ToolEntry` and is generic in the type of `binary`. `provisionFile`, `provisionArchive` and `PackageManagerInstaller.install` are generic in the error and requirements of the new `verify` option, and `provisionArchive` is overloaded: with a `binary` its answer's `binary` is a `string`, and with only `requires` it is `string | undefined`. `ProvisionArchiveOptions.binary` is optional.
 
-**Migration:** a test that compares a provisioning answer with `deepStrictEqual` must add the three fields. A stub of `provisionFile`, `provisionArchive` or `install` passed as a test override must be generic, or typed through the member it replaces, and a stub's answer must carry the new fields. Code that typed a variable as `ProvisionArchiveOptions` and read `binary` as a `string` must narrow it first.
+**Migration:** a test that compares a provisioning answer with `deepStrictEqual` must add the three fields. Code that typed a variable as `ProvisionArchiveOptions` and read `binary` as a `string` must narrow it first. A test override of one of these members stays a plain function (see "The doubles take plain provisioning overrides" below); its answer must carry `binary` and `hit`.
+
+### The doubles take plain provisioning overrides
+
+`ToolInstaller.makeTest`, `layerTest` and `layerTestOnDisk` now take `ToolInstallerTestOverrides`, and the `PackageManagerInstaller` doubles take `PackageManagerInstallerTestOverrides`. In them `provisionFile`, `provisionArchive` and `install` are plain functions with no type parameters, handed the call's options without `verify`. The double runs the call's `verify` over the answer as the live layer does. A `provisionFile` or `provisionArchive` override answers a `ToolEntry` (`directory`, `binDir`, `binary`, `hit`), and a whole `ProvisionedFile` is accepted too, its `replaced` set by the double. When `verify` fails an answer with `hit: true`, the double evicts through the model's `remove` (or the `remove` override, or nothing) and calls the override again with `reinstall: true`.
+
+```ts
+const calls: Array<ProvisionArchiveOptions> = [];
+ToolInstaller.layerTest({
+  provisionArchive: (options) =>
+    Effect.sync(() => {
+      calls.push(options);
+      return { directory: "/d", binDir: "/d/bin", binary: "/d/bin/node", hit: false };
+    }),
+});
+```
+
+**Migration:** nothing for a stub written as a plain function, or against the service's overloads with `ToolInstallerError` as its only error. A member whose answer carries `verify`'s error and requirements, such as a live installer's own `provisionArchive`, is no longer accepted as an override: wrap it, `(options) => live.provisionFile(options)`. Without `cached`, `PackageManagerInstaller.makeTest`'s `install` override is no longer handed `verify`: the double runs it over the override's answer as a fresh install, and a failure fails the call. An override that read `options.verify` must stop.
 
 ### `ToolInstallerError` has a `placeFailed` reason
 
@@ -57,7 +74,8 @@ When `ToolInstaller.makeTest` or `layerTestOnDisk` has `cached` entries and a pr
 * `ToolInstaller.show(error)` and `PackageManagerInstaller.show(error)` render an installer error as one log-safe line: the reason, the neutralized subject, and the expected and actual values, never stderr or the cause.
 * `requires` on `ToolInstaller.provisionArchive` names files that must be in the extracted entry, each relative to it, checked like the binary (inside the entry, through no link that escapes it) but never made executable. A call names a `binary`, a non-empty `requires`, or both: the types reject a call with neither, and from JavaScript it fails `layoutUnexpected` before anything is downloaded. A cached entry missing a required file is installed over. A missing file fails `layoutUnexpected` with the new `required` field naming it, and `ToolInstaller.show` prints it.
 * `verify` on `provisionFile`, `provisionArchive` and `PackageManagerInstaller.install` checks the entry the call answers with, on a cache hit and on a fresh install alike, and the entry's `hit` says which. A hit that fails is removed and installed once more, then checked again, and the answer says `replaced: true`. A fresh install that fails is removed, and the call fails with the error `verify` failed with, typed: the call's error is the installer's error or yours, and its requirements are `verify`'s. With `reinstall: true`, `verify` runs once, on the fresh install. The kit never logs, shows or records in a span what `verify` failed with. A `verify` on `PackageManagerInstaller.install` turns off the ambient answer, so the checked entry is always a tool-cache one, and `CachedPackageManager` has a `replaced` field.
-* `ToolInstaller.place(entry, target)` copies a cached entry to a directory of your choosing, keeping modes and copying links as links. It stages the copy beside the target and swaps it in, so the copy never merges with what was there, a link at the target is replaced as a link, and a failed place leaves the old target in place. A failure is `placeFailed`, which `show` prints with the target.
+* `ToolInstaller.place(entry, target)` copies a cached entry to a directory of your choosing, keeping modes and copying links as links. It stages the copy beside the target and swaps it in, so the copy never merges with what was there, a link at the target is replaced as a link, and a failed place leaves the old target in place. Only the copy can be interrupted: once the old target is moved aside, the swap runs to its end, so an interruption never leaves the target empty. A failure is `placeFailed`, which `show` prints with the target.
+* `place` names what it makes beside the target `.place-<target's name>-<letters and digits>`. A successful `place` removes every such name for its own target, so a staging directory or an old target left by an earlier failed cleanup goes on the next run. Names for any other target, and every other name, are left alone, and a failed `place` removes nothing.
 * A `layoutUnexpected` from `ToolInstaller.provisionArchive` carries the `binary` and `subdirectory` that were looked for, and `ToolInstaller.show` and the error's message name both, so the failure says what was missing.
 
 ### Spawning a child
@@ -74,6 +92,7 @@ When `ToolInstaller.makeTest` or `layerTestOnDisk` has `cached` entries and a pr
 * `ToolInstaller.layerTestOnDisk(overrides, { root })` is the tool installer double with each seeded entry's files written under `root`, mode `0o755`, so a test can run the binary it was handed without staging the directory itself. `ToolInstallerTestEntry.files` now also takes each path mapped to its contents.
 * `installs` on `ToolInstaller.makeTest` and `layerTestOnDisk`, and on `PackageManagerInstaller.makeTest` and `layerTestOnDisk`, says what an install leaves, in the same shape as a `cached` entry: a missed call installs it, the double records it, and the on-disk doubles write its files (with the shims, for a package manager). A declared install that lacks a file the call checks fails `layoutUnexpected` and records nothing. The doubles model `verify`, `requires` and `place` as the live layer does: a failing hit is removed through `remove` and installed again. With no on-disk root, `ToolInstaller.makeTest`'s `place` succeeds for an entry the double holds and fails `placeFailed` otherwise.
 * `ToolInstallerTestEntry.directory` makes a `ToolInstaller` double entry answer a directory the test already made, instead of a path built from the double's root and arch.
+* `ToolInstaller.recording(overrides, options)` is the `makeTest` double, cache model on, that records each successful `place`: it answers the `layer` and `placements()`, each a `ToolInstallerPlacement` with the entry's `tool`, `version`, `entry` and `target`. To see the copied files, place over `layerTestOnDisk`.
 
 ## Bug Fixes
 

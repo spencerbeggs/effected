@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemHandle } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Layer, Option, PlatformError } from "effect";
+import { Deferred, Effect, Fiber, Layer, Option, PlatformError } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment, ToolInstaller, ToolInstallerError } from "../src/index.js";
@@ -310,6 +310,105 @@ describe("ToolInstaller.place over a memory volume", () => {
 			}).pipe(Effect.provide(live(handle)));
 		},
 	);
+
+	it.effect(
+		"an interruption between moving the old target aside and renaming the copy in leaves a whole target",
+		() => {
+			const target = "/home/u/lib/bats-mock";
+			// The move aside takes effect, then the call parks: an interruption delivered now lands between the two renames.
+			const movedAside = Deferred.makeUnsafe<void>();
+			const release = Deferred.makeUnsafe<void>();
+			const handle = MemoryFileSystem.makeSync(
+				{ [`${ENTRY}/biome`]: "tool", [`${target}/old.bash`]: "old" },
+				{
+					faults: (base) => ({
+						rename: (from, to) =>
+							from === target
+								? base
+										.rename(from, to)
+										.pipe(
+											Effect.andThen(Deferred.succeed(movedAside, undefined)),
+											Effect.andThen(Deferred.await(release)),
+										)
+								: undefined,
+					}),
+				},
+			);
+			return Effect.gen(function* () {
+				const placing = yield* Effect.forkChild(
+					Effect.flatMap(ToolInstaller, (installer) => installer.place(ENTRY, target)),
+				);
+				yield* Deferred.await(movedAside);
+				// The interruption is sent before the parked rename may finish, and is awaited after.
+				const interrupting = yield* Effect.forkChild(Fiber.interrupt(placing), { startImmediately: true });
+				yield* Deferred.succeed(release, undefined);
+				yield* Fiber.join(interrupting);
+				// Once the old target has moved aside, the swap finishes: the copy is in, the old one gone, nothing beside it.
+				assert.strictEqual(handle.volume.text(`${target}/biome`), "tool");
+				assert.isFalse(handle.volume.has(`${target}/old.bash`));
+				assert.deepStrictEqual(placeLeftovers(handle), []);
+			}).pipe(Effect.provide(live(handle)));
+		},
+	);
+
+	it.effect("a leftover from a place whose rename back failed is swept by the next place of that target", () => {
+		const target = "/home/u/lib/bats-mock";
+		const denied = PlatformError.systemError({
+			_tag: "PermissionDenied",
+			module: "FileSystem",
+			method: "rename",
+			pathOrDescriptor: target,
+		});
+		let renames = 0;
+		let faulty = true;
+		const handle = MemoryFileSystem.makeSync(
+			{
+				[`${ENTRY}/biome`]: "tool",
+				[`${target}/old.bash`]: "old",
+				// Not this target's: a sibling target's staging, the legacy unattributed spelling, and an unrelated name.
+				"/home/u/lib/.place-bats-mock-x-abc123/keep": "sibling",
+				"/home/u/lib/.place-abc123/keep": "legacy",
+				"/home/u/lib/.place-bats-mock-/keep": "no suffix",
+				"/home/u/lib/bats-mock-1/keep": "unrelated",
+			},
+			// The copy cannot go in, and the old target cannot come back: it stays aside.
+			{ faults: { rename: () => (faulty && ++renames >= 2 ? Effect.fail(denied) : undefined) } },
+		);
+		const place = Effect.flatMap(ToolInstaller, (installer) => installer.place(ENTRY, target));
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip(place);
+			assert.strictEqual(error.reason, "placeFailed");
+			const stranded = placeLeftovers(handle).filter((path) => path.endsWith("/old.bash"));
+			assert.lengthOf(stranded, 1, "the old target is stranded aside, under this target's own prefix");
+			assert.match(stranded[0] ?? "", /^\/home\/u\/lib\/\.place-bats-mock-[A-Za-z0-9]+\/old\.bash$/);
+			faulty = false;
+			yield* place;
+			assert.strictEqual(handle.volume.text(`${target}/biome`), "tool");
+			assert.deepStrictEqual(placeLeftovers(handle), [
+				"/home/u/lib/.place-abc123/keep",
+				"/home/u/lib/.place-bats-mock-/keep",
+				"/home/u/lib/.place-bats-mock-x-abc123/keep",
+			]);
+			assert.isTrue(handle.volume.has("/home/u/lib/bats-mock-1/keep"));
+		}).pipe(Effect.provide(live(handle)));
+	});
+
+	it.effect("a place that fails sweeps nothing", () => {
+		const denied = PlatformError.systemError({
+			_tag: "PermissionDenied",
+			module: "FileSystem",
+			method: "copy",
+			pathOrDescriptor: ENTRY,
+		});
+		const handle = MemoryFileSystem.makeSync(
+			{ [`${ENTRY}/biome`]: "tool", "/home/u/lib/.place-bats-mock-abc123/old.bash": "old" },
+			{ faults: { copy: () => Effect.fail(denied) } },
+		);
+		return Effect.gen(function* () {
+			yield* Effect.flip(Effect.flatMap(ToolInstaller, (installer) => installer.place(ENTRY, "/home/u/lib/bats-mock")));
+			assert.strictEqual(handle.volume.text("/home/u/lib/.place-bats-mock-abc123/old.bash"), "old");
+		}).pipe(Effect.provide(live(handle)));
+	});
 
 	it.effect("a copy the filesystem refuses leaves the old target as it was", () => {
 		const denied = PlatformError.systemError({

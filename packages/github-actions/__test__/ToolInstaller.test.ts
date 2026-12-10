@@ -1339,6 +1339,41 @@ describe("ToolInstaller", () => {
 			),
 		);
 
+		it.live("sweeps this target's stale names, as mkdtemp spells them here, and leaves every other name alone", () =>
+			withRoot((root) =>
+				Effect.gen(function* () {
+					const entry = join(root, "entry");
+					entryAt(entry);
+					const parent = join(root, "lib");
+					mkdirSync(parent, { recursive: true });
+					const target = join(parent, "bats-mock");
+					// Names an earlier place of this target could leave, made by the host's own mkdtemp, one of them a link.
+					const stale = mkdtempSync(join(parent, ".place-bats-mock-"));
+					writeFileSync(join(stale, "old.bash"), "old");
+					const elsewhere = join(root, "elsewhere");
+					mkdirSync(elsewhere);
+					writeFileSync(join(elsewhere, "precious"), "keep me");
+					const staleLink = mkdtempSync(join(parent, ".place-bats-mock-"));
+					rmSync(staleLink, { recursive: true });
+					symlinkSync(elsewhere, staleLink);
+					// Not this target's: a sibling target's, and the unattributed legacy spelling.
+					const sibling = mkdtempSync(join(parent, ".place-bats-mock-x-"));
+					const legacy = mkdtempSync(join(parent, ".place-"));
+					yield* place(entry, target);
+					assert.isTrue(existsSync(join(target, "binstub")));
+					assert.isFalse(existsSync(stale));
+					assert.isFalse(existsSync(staleLink));
+					assert.strictEqual(
+						readFileSync(join(elsewhere, "precious"), "utf8"),
+						"keep me",
+						"a link is removed as a link",
+					);
+					assert.isTrue(existsSync(sibling));
+					assert.isTrue(existsSync(legacy));
+				}),
+			),
+		);
+
 		it.live("a failure is placeFailed naming the target; the old target stays and no staging is left", () =>
 			withRoot((root) =>
 				Effect.gen(function* () {

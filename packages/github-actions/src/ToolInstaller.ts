@@ -245,7 +245,8 @@ export interface ProvisionFileOptions<E = never, R = never> {
 	readonly reinstall?: boolean | undefined;
 	/**
 	 * The caller's own check of the entry, such as running the binary for its
-	 * version; see {@link ProvisionArchiveOptions.verify}.
+	 * version; see {@link ProvisionArchiveOptions.verify}. The entry's
+	 * `binary` is always a `string` here.
 	 */
 	verify?(entry: ToolEntry): Effect.Effect<void, E, R>;
 }
@@ -363,6 +364,11 @@ export interface ProvisionArchiveOptions<E = never, R = never, Binary extends st
 	 * The caller's own check of the entry the call is about to answer, such as
 	 * running the binary for its version. It runs on a cache hit and on a
 	 * fresh install, and `entry.hit` says which.
+	 *
+	 * It receives a `ToolEntry<Binary>`, not a plain {@link ToolEntry}: for a
+	 * call that names a `binary`, `Binary` is `string` and `entry.binary` is
+	 * the binary's path; for a call that names only `requires`, it is
+	 * `undefined`. Written inline in the call, the overloads infer it.
 	 *
 	 * @remarks
 	 * - **A hit that fails it** is evicted, as {@link ToolInstallerShape.remove}
@@ -529,6 +535,98 @@ export interface ToolInstallerTestOptions {
 	 * {@link ToolInstallerTestEntry.directory}.
 	 */
 	readonly root?: string | undefined;
+}
+
+/**
+ * The members a {@link ToolInstaller.makeTest} double takes as overrides: any
+ * member of {@link ToolInstallerShape}, with `provisionFile` and
+ * `provisionArchive` taken as plain functions.
+ *
+ * @remarks
+ * The service's `provisionFile` and `provisionArchive` are generic in the
+ * error and requirements of `verify`, and `provisionArchive` is overloaded,
+ * so a stub written against them must restate every signature. A double
+ * needs none of that: give it a plain function from the call's options to
+ * the entry, and the double runs the call's `verify` over the answer as the
+ * live layer does.
+ *
+ * - **The function never sees `verify`.** It is handed the call's options
+ *   without it, typed so: a function declared over the whole options type,
+ *   `ProvisionArchiveOptions` or `ProvisionArchiveOptions<unknown, unknown>`,
+ *   is accepted too. When the answer has `hit: true` and `verify` fails it, the
+ *   double evicts the entry (through the model's `remove`, or the `remove`
+ *   override, or not at all when the double has neither) and calls the
+ *   function again with `reinstall: true`, whose answer `verify` checks once
+ *   more.
+ * - **The answer is a {@link ToolEntry}**: `directory`, `binDir`, `binary`
+ *   and `hit`. A whole {@link ProvisionedFile} is accepted too, and its
+ *   `replaced` is ignored: the double sets it from what `verify` did.
+ * - **A stub written against the service's overloads still compiles** when
+ *   its answer's error is `ToolInstallerError` alone. A member whose answer
+ *   carries `verify`'s error and requirements, such as a live layer's own
+ *   `provisionArchive`, is not accepted: wrap it in a plain function.
+ *
+ * @example
+ * Record each call and answer a fresh install:
+ *
+ * ```ts
+ * import type { ProvisionArchiveOptions } from "@effected/github-actions";
+ * import { ToolInstaller } from "@effected/github-actions";
+ * import { Effect } from "effect";
+ *
+ * const calls: Array<ProvisionArchiveOptions> = [];
+ * const layer = ToolInstaller.layerTest({
+ *   provisionArchive: (options) =>
+ *     Effect.sync(() => {
+ *       calls.push(options);
+ *       return { directory: "/cache/node/22.11.0/x64", binDir: "/cache/node/22.11.0/x64/bin", binary: "/cache/node/22.11.0/x64/bin/node", hit: false };
+ *     }),
+ * });
+ * ```
+ *
+ * @public
+ */
+export interface ToolInstallerTestOverrides
+	extends Partial<Omit<ToolInstallerShape, "provisionFile" | "provisionArchive">> {
+	/** {@link ToolInstallerShape.provisionFile} as a plain function; see {@link ToolInstallerTestOverrides}. */
+	provisionFile?(options: Omit<ProvisionFileOptions, "verify">): Effect.Effect<ToolEntry, ToolInstallerError>;
+	/**
+	 * {@link ToolInstallerShape.provisionArchive} as a plain function; see
+	 * {@link ToolInstallerTestOverrides}. Its answer's `binary` is
+	 * `undefined` for a call that named only `requires`.
+	 */
+	provisionArchive?(
+		options: Omit<ProvisionArchiveOptions, "verify">,
+	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError>;
+}
+
+/**
+ * One successful `place` a {@link ToolInstaller.recording} double observed.
+ *
+ * @public
+ */
+export interface ToolInstallerPlacement {
+	/** The tool of the entry that was placed. */
+	readonly tool: string;
+	/** The version of the entry that was placed. */
+	readonly version: string;
+	/** The entry's path, as `place` was given it. */
+	readonly entry: string;
+	/** Where the copy was placed, as `place` was given it. */
+	readonly target: string;
+}
+
+/**
+ * What {@link ToolInstaller.recording} returns: the layer to provide and the
+ * placements it records.
+ *
+ * @public
+ */
+export interface RecordingToolInstaller {
+	/** A {@link ToolInstaller.makeTest} double, cache model on, that records every successful `place`. */
+	readonly layer: Layer.Layer<ToolInstaller>;
+	/** A snapshot of every successful `place` so far, in call order. */
+	readonly placements: () => ReadonlyArray<ToolInstallerPlacement>;
 }
 
 /**
@@ -725,14 +823,28 @@ export interface ToolInstallerShape {
 	 *
 	 * @remarks
 	 * `target`'s parent directories are made, `entry` is copied into a
-	 * `.place-*` directory beside `target`, whatever is at `target` is renamed
-	 * aside to another `.place-*` name (a symbolic link there is moved as a
-	 * link, and what it points at is left alone), the copy is renamed into its
-	 * place, and what was moved aside is deleted, best-effort. So the copy
-	 * never merges with what was at `target`. A copy that fails or is
-	 * interrupted leaves `target` as it was, and a copy that cannot be renamed
-	 * in has the old target renamed back, best-effort; either way its own
-	 * `.place-*` directory is removed. The copy keeps
+	 * `.place-<name>-*` directory beside `target` (`<name>` is `target`'s own
+	 * name), whatever is at `target` is renamed aside to another such name (a
+	 * symbolic link there is moved as a link, and what it points at is left
+	 * alone), the copy is renamed into its place, and what was moved aside is
+	 * deleted, best-effort. So the copy never merges with what was at
+	 * `target`. A copy that fails or is interrupted leaves `target` as it was,
+	 * and a copy that cannot be renamed in has the old target renamed back,
+	 * best-effort; either way its own staging directory is removed. Only the
+	 * copy can be interrupted: once the old target is moved aside, the swap
+	 * runs to its end, so an interruption never leaves `target` empty.
+	 *
+	 * **A leftover is swept by the next successful place.** A failed delete
+	 * or a failed rename back can leave a `.place-<name>-*` entry beside
+	 * `target` (after a failed rename back it holds the old target, and
+	 * nothing is at `target`). Once a later `place` of the same `target` has
+	 * its copy in, it removes every entry named `.place-<name>-` followed only
+	 * by letters and digits, the names it makes for that target and no other;
+	 * a link is removed as a link. A failed place sweeps nothing. So two calls
+	 * must not place to the same `target` at once: one may sweep the other's
+	 * staging directory.
+	 *
+	 * The copy keeps
 	 * every file's mode (an executable stays executable) and copies a link
 	 * inside the entry as the link it is. A link at `entry` itself, as
 	 * {@link ToolInstallerShape.find} may answer, is resolved first, so
@@ -878,10 +990,28 @@ const placeEntry = (
 	const failed = (cause: unknown) => new ToolInstallerError({ reason: "placeFailed", subject: target, cause });
 	const parent = path.dirname(target);
 	const discard = (directory: string) => Effect.ignore(fs.remove(directory, { recursive: true, force: true }));
+	// Every name this call makes beside the target is `.place-<target's name>-<mktemp's letters and digits>`. The
+	// suffix has no `-`, so a name of that shape belongs to this target alone, never to a sibling such as `<name>-x`.
+	const prefix = `.place-${path.basename(target)}-`;
 	/** A fresh `.place-*` name beside the target, free for a rename: mktemp reserves it, and it is removed again. */
 	const freshName = fs
-		.makeTempDirectory({ directory: parent, prefix: ".place-" })
+		.makeTempDirectory({ directory: parent, prefix })
 		.pipe(Effect.tap((made) => fs.remove(made, { recursive: true, force: true })));
+	/**
+	 * Remove what an earlier place of this target left beside it (a copy that could not be discarded, or an old target
+	 * that could not be renamed back or deleted), best-effort. Run only once the copy is in, so a failing place never
+	 * deletes the one old target a failed rename back stranded.
+	 */
+	const sweep = fs.readDirectory(parent).pipe(
+		Effect.flatMap((names) =>
+			Effect.forEach(
+				names.filter((name) => name.startsWith(prefix) && /^[A-Za-z0-9]+$/.test(name.slice(prefix.length))),
+				(name) => discard(path.join(parent, name)),
+				{ discard: true },
+			),
+		),
+		Effect.ignore,
+	);
 	return Effect.uninterruptibleMask((restore) =>
 		Effect.gen(function* () {
 			yield* fs.makeDirectory(parent, { recursive: true });
@@ -889,34 +1019,33 @@ const placeEntry = (
 		}).pipe(
 			Effect.mapError(failed),
 			Effect.flatMap((staging) =>
-				restore(
-					Effect.gen(function* () {
-						const source = yield* fs.realPath(entry);
-						yield* fs.copy(source, staging);
-						// What was at the target is moved aside, never deleted in place: a rename takes a link at the target as
-						// the link, never following it, and the old target can come back if the copy cannot go in.
-						const present = yield* fs.lstat(target).pipe(
-							Effect.as(true),
-							Effect.catchIf(
-								(error) => error.reason._tag === "NotFound",
-								() => Effect.succeed(false),
-							),
-						);
-						const aside = present ? yield* freshName : undefined;
-						if (aside !== undefined) {
-							yield* fs.rename(target, aside);
-						}
-						yield* fs
-							.rename(staging, target)
-							.pipe(
-								Effect.onError(() => (aside === undefined ? Effect.void : Effect.ignore(fs.rename(aside, target)))),
-							);
-						if (aside !== undefined) {
-							// Best-effort: the copy is in place, and a leftover `.place-*` beside it decides nothing.
-							yield* discard(aside);
-						}
-					}).pipe(Effect.mapError(failed)),
-				).pipe(Effect.onError(() => discard(staging))),
+				Effect.gen(function* () {
+					// Only the copy is interruptible: it touches nothing but the staging directory.
+					yield* restore(Effect.flatMap(fs.realPath(entry), (source) => fs.copy(source, staging)));
+					// From here to the end the swap is one uninterruptible step, so an interruption can never land between
+					// moving the old target aside and renaming the copy in. What was at the target is moved aside, never
+					// deleted in place: a rename takes a link at the target as the link, never following it, and the old
+					// target can come back if the copy cannot go in.
+					const present = yield* fs.lstat(target).pipe(
+						Effect.as(true),
+						Effect.catchIf(
+							(error) => error.reason._tag === "NotFound",
+							() => Effect.succeed(false),
+						),
+					);
+					const aside = present ? yield* freshName : undefined;
+					if (aside !== undefined) {
+						yield* fs.rename(target, aside);
+					}
+					yield* fs
+						.rename(staging, target)
+						.pipe(Effect.onError(() => (aside === undefined ? Effect.void : Effect.ignore(fs.rename(aside, target)))));
+				}).pipe(
+					Effect.mapError(failed),
+					Effect.onError(() => discard(staging)),
+					// Best-effort: the copy is in place, and the moved-aside target is among the names the sweep removes.
+					Effect.andThen(sweep),
+				),
 			),
 		),
 	);
@@ -1571,10 +1700,12 @@ interface TestDisk {
  * path observable as the double's own `download`.
  */
 const testModel = (
-	overrides: Partial<ToolInstallerShape>,
+	overrides: ToolInstallerTestOverrides,
 	options: ToolInstallerTestOptions,
 	disk: TestDisk | undefined,
+	placements?: Array<ToolInstallerPlacement>,
 ): ToolInstallerShape => {
+	const { provisionFile: plainFile, provisionArchive: plainArchive, ...members } = overrides;
 	// A copy, so an install or a `remove` changes the model without touching the caller's array.
 	const seeded = options.cached === undefined ? undefined : [...options.cached];
 	const indexOf = (tool: string, version: string) =>
@@ -1601,7 +1732,15 @@ const testModel = (
 		remove: () => dies("remove"),
 	};
 	if (seeded === undefined) {
-		return { ...base, ...overrides };
+		// No cache to evict from: a `verify` that evicts calls the `remove` override, or nothing.
+		const evict: TestEvict = (tool, version) =>
+			members.remove === undefined ? Effect.succeed(false) : members.remove(tool, version);
+		return {
+			...base,
+			...members,
+			...(plainFile === undefined ? {} : { provisionFile: provisionFileOver(plainFile, evict) }),
+			...(plainArchive === undefined ? {} : { provisionArchive: provisionArchiveOver(plainArchive, evict) }),
+		};
 	}
 	/** The files a seeded or installed entry holds, as paths. */
 	const held = (entry: ToolInstallerTestEntry | undefined): ReadonlyArray<string> =>
@@ -1682,20 +1821,94 @@ const testModel = (
 				}
 				return answer(false);
 			});
-	const provisionFile = <E = never, R = never>(
-		call: ProvisionFileOptions<E, R>,
-	): Effect.Effect<ProvisionedFile, ToolInstallerError | E, R> =>
+	// The model's own provisioning as plain functions: `provisionFileOver` and `provisionArchiveOver` apply `verify`.
+	const modelFile = (call: Omit<ProvisionFileOptions, "verify">): Effect.Effect<ToolEntry, ToolInstallerError> =>
+		// `provisionFile` always names its binary, so the answer always carries it.
+		Effect.map(attempt(call, FLAT_LAYOUT)(call.reinstall === true), (entry) => ({
+			...entry,
+			binary: `${entry.binDir}/${call.binary}`,
+		}));
+	const modelArchive = (
+		call: Omit<ProvisionArchiveOptions, "verify">,
+	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError> =>
+		Effect.flatMap(archiveLayout(call), (layout) => attempt(call, layout)(call.reinstall === true));
+	const evict: TestEvict = (tool, version) => self.remove(tool, version);
+	const self: ToolInstallerShape = {
+		...base,
+		find: (tool, version) =>
+			Effect.succeed(entryOf(tool, version) === undefined ? Option.none() : Option.some(self.cachePath(tool, version))),
+		provisionFile: provisionFileOver(plainFile ?? modelFile, evict),
+		provisionArchive: provisionArchiveOver(plainArchive ?? modelArchive, evict),
+		place: (entry, target) => {
+			if (disk !== undefined) {
+				return disk.place(entry, target);
+			}
+			// Without a disk, a place succeeds exactly when `entry` is an entry the model holds, as the live copy would.
+			const held = seeded.find((candidate) => self.cachePath(candidate.tool, candidate.version) === entry);
+			return held === undefined
+				? Effect.fail(new ToolInstallerError({ reason: "placeFailed", subject: target }))
+				: Effect.sync(() => {
+						placements?.push({ tool: held.tool, version: held.version, entry, target });
+					});
+		},
+		remove: (tool, version) =>
+			Effect.suspend(() => {
+				const index = indexOf(tool, version);
+				if (index === -1) {
+					return Effect.succeed(false);
+				}
+				// Read before the eviction: an entry's own `directory` is the model's answer only while it holds the entry.
+				const directory = self.cachePath(tool, version);
+				seeded.splice(index, 1);
+				return Effect.as(disk === undefined ? Effect.void : disk.erase(directory), true);
+			}),
+		...members,
+	};
+	return self;
+};
+
+/**
+ * The options a plain provisioning function is handed: the call's own without `verify`, which the double runs itself,
+ * and with `reinstall` set when that `verify` failed a hit and the double installs again.
+ */
+const plainCall = <O extends { readonly reinstall?: boolean | undefined; readonly verify?: unknown }>(
+	call: O,
+	reinstall: boolean,
+): Omit<O, "verify"> => {
+	const { verify: _verify, ...rest } = call;
+	return reinstall ? { ...rest, reinstall: true } : rest;
+};
+
+/** Only the {@link ToolEntry} fields of an answer: a plain function may answer a whole `ProvisionedFile`. */
+const entryFields = <Binary extends string | undefined>(answer: ToolEntry<Binary>): ToolEntry<Binary> => ({
+	directory: answer.directory,
+	binDir: answer.binDir,
+	binary: answer.binary,
+	hit: answer.hit,
+});
+
+/** Evict an entry for a double's `verify`, as `remove` evicts one. */
+type TestEvict = (tool: string, version: string) => Effect.Effect<boolean, ToolInstallerError>;
+
+/** A double's `provisionFile` over a plain function that knows nothing of `verify`. */
+const provisionFileOver =
+	(
+		plain: NonNullable<ToolInstallerTestOverrides["provisionFile"]>,
+		evict: TestEvict,
+	): ToolInstallerShape["provisionFile"] =>
+	(call) =>
 		provisioned(
-			// `provisionFile` always names its binary, so the answer always carries it.
-			(reinstall) =>
-				Effect.map(attempt(call, { wrapper: undefined, bin: [], required: [] })(reinstall), (entry) => ({
-					...entry,
-					binary: `${entry.binDir}/${call.binary}`,
-				})),
-			self.remove(call.tool, call.version),
+			(reinstall) => Effect.map(plain(plainCall(call, reinstall)), entryFields),
+			evict(call.tool, call.version),
 			call.reinstall === true,
 			call.verify,
 		);
+
+/** A double's `provisionArchive`, both overloads, over a plain function that knows nothing of `verify`. */
+const provisionArchiveOver = (
+	plain: NonNullable<ToolInstallerTestOverrides["provisionArchive"]>,
+	evict: TestEvict,
+): ToolInstallerShape["provisionArchive"] => {
 	function provisionArchive<E = never, R = never>(
 		call: ProvisionArchiveOptions<E, R, string> & { readonly binary: string },
 	): Effect.Effect<ProvisionedFile, ToolInstallerError | E, R>;
@@ -1708,37 +1921,14 @@ const testModel = (
 	function provisionArchive<E, R>(
 		call: ProvisionArchiveOptions<E, R>,
 	): Effect.Effect<ProvisionedFile<string | undefined>, ToolInstallerError | E, R> {
-		return Effect.flatMap(archiveLayout(call), (layout) =>
-			provisioned(attempt(call, layout), self.remove(call.tool, call.version), call.reinstall === true, call.verify),
+		return provisioned(
+			(reinstall) => Effect.map(plain(plainCall(call, reinstall)), entryFields),
+			evict(call.tool, call.version),
+			call.reinstall === true,
+			call.verify,
 		);
 	}
-	const self: ToolInstallerShape = {
-		...base,
-		find: (tool, version) =>
-			Effect.succeed(entryOf(tool, version) === undefined ? Option.none() : Option.some(self.cachePath(tool, version))),
-		provisionFile,
-		provisionArchive,
-		place: (entry, target) =>
-			disk !== undefined
-				? disk.place(entry, target)
-				: // Without a disk, a place succeeds exactly when `entry` is an entry the model holds, as the live copy would.
-					seeded.some((held) => self.cachePath(held.tool, held.version) === entry)
-					? Effect.void
-					: Effect.fail(new ToolInstallerError({ reason: "placeFailed", subject: target })),
-		remove: (tool, version) =>
-			Effect.suspend(() => {
-				const index = indexOf(tool, version);
-				if (index === -1) {
-					return Effect.succeed(false);
-				}
-				// Read before the eviction: an entry's own `directory` is the model's answer only while it holds the entry.
-				const directory = self.cachePath(tool, version);
-				seeded.splice(index, 1);
-				return Effect.as(disk === undefined ? Effect.void : disk.erase(directory), true);
-			}),
-		...overrides,
-	};
-	return self;
+	return provisionArchive;
 };
 
 /**
@@ -1903,20 +2093,72 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 * evicts an entry from the model, answering whether there was one, so a
 	 * later `find` misses it and a later `provision*` reinstalls. `place`
 	 * succeeds when `entry` is the path of an entry the model holds and fails
-	 * `placeFailed` naming the target otherwise; it writes nothing. An entry's
-	 * `directory` moves it, for every member at once. An explicit override
-	 * still wins over the model.
+	 * `placeFailed` naming the target otherwise; it writes nothing, so to see
+	 * what was placed use {@link ToolInstaller.recording}, and to see the
+	 * files use {@link ToolInstaller.layerTestOnDisk}. An entry's `directory`
+	 * moves it, for every member at once. An explicit override still wins over
+	 * the model.
+	 *
+	 * **Overrides.** `provisionFile` and `provisionArchive` are taken as plain
+	 * functions, and the double runs the call's `verify` over their answer;
+	 * see {@link ToolInstallerTestOverrides}. Without the cache model, a
+	 * `verify` that fails a hit evicts through the `remove` override, or
+	 * evicts nothing when there is none.
 	 */
 	static readonly makeTest = (
-		overrides: Partial<ToolInstallerShape> = {},
+		overrides: ToolInstallerTestOverrides = {},
 		options: ToolInstallerTestOptions = {},
 	): ToolInstallerShape => testModel(overrides, options, undefined);
 
 	/** {@link ToolInstaller.makeTest} behind `Layer.succeed`. */
 	static readonly layerTest = (
-		overrides: Partial<ToolInstallerShape> = {},
+		overrides: ToolInstallerTestOverrides = {},
 		options: ToolInstallerTestOptions = {},
 	): Layer.Layer<ToolInstaller> => Layer.succeed(ToolInstaller, ToolInstaller.makeTest(overrides, options));
+
+	/**
+	 * A {@link ToolInstaller.makeTest} double that records every successful
+	 * `place`: the layer to provide, and the placements so far.
+	 *
+	 * @remarks
+	 * The cache model is always on (`cached` defaults to none), so `place`
+	 * succeeds for an entry the double holds, seeded or installed by a
+	 * `provision*` call, and fails `placeFailed` otherwise, recording nothing.
+	 * Nothing is written: to see the copied files, place over
+	 * {@link ToolInstaller.layerTestOnDisk} instead. A `place` override
+	 * replaces the recorded member, so it records nothing.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ToolInstaller } from "@effected/github-actions";
+	 * import { Effect } from "effect";
+	 *
+	 * const recording = ToolInstaller.recording(
+	 *   {},
+	 *   { root: "/cache", arch: "x64", cached: [{ tool: "bats-support", version: "0.3.0", files: ["load.bash"] }] },
+	 * );
+	 * const program = Effect.gen(function* () {
+	 *   const installer = yield* ToolInstaller;
+	 *   yield* installer.place("/cache/bats-support/0.3.0/x64", "/home/runner/.local/share/bats-support");
+	 * });
+	 * // After running `program` with `recording.layer`, `recording.placements()` is
+	 * // [{ tool: "bats-support", version: "0.3.0", entry: "/cache/bats-support/0.3.0/x64",
+	 * //    target: "/home/runner/.local/share/bats-support" }]
+	 * ```
+	 */
+	static readonly recording = (
+		overrides: ToolInstallerTestOverrides = {},
+		options: ToolInstallerTestOptions = {},
+	): RecordingToolInstaller => {
+		const placements: Array<ToolInstallerPlacement> = [];
+		return {
+			layer: Layer.succeed(
+				ToolInstaller,
+				testModel(overrides, { ...options, cached: options.cached ?? [] }, undefined, placements),
+			),
+			placements: () => [...placements],
+		};
+	};
 
 	/**
 	 * {@link ToolInstaller.makeTest}'s cache model with its entries on disk
@@ -1946,10 +2188,32 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 * tool cache. Give it a scratch directory, or provide `@effected/memfs` for
 	 * a test that only reads the files back. An explicit override still wins
 	 * over the model, `remove` included, and a `verify` that evicts calls the
-	 * override.
+	 * override. `provisionFile` and `provisionArchive` overrides are plain
+	 * functions, as in `makeTest`.
+	 *
+	 * @example
+	 * Place a seeded library and read the copy back, over a memory volume:
+	 *
+	 * ```ts
+	 * import { ToolInstaller } from "@effected/github-actions";
+	 * import { MemoryFileSystem } from "@effected/memfs";
+	 * import { Effect, Layer } from "effect";
+	 *
+	 * const handle = MemoryFileSystem.makeSync({});
+	 * const layer = ToolInstaller.layerTestOnDisk(
+	 *   {},
+	 *   { root: "/cache", arch: "x64", cached: [{ tool: "bats-support", version: "0.3.0", files: { "load.bash": "# loader" } }] },
+	 * ).pipe(Layer.provide(handle.layer));
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const installer = yield* ToolInstaller;
+	 *   yield* installer.place(installer.cachePath("bats-support", "0.3.0"), "/home/runner/.local/share/bats-support");
+	 * }).pipe(Effect.provide(layer));
+	 * // After `program` runs: handle.volume.text("/home/runner/.local/share/bats-support/load.bash") === "# loader"
+	 * ```
 	 */
 	static readonly layerTestOnDisk = (
-		overrides: Partial<ToolInstallerShape>,
+		overrides: ToolInstallerTestOverrides,
 		options: ToolInstallerTestOptions & { readonly root: string },
 	): Layer.Layer<ToolInstaller, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 		Layer.effect(

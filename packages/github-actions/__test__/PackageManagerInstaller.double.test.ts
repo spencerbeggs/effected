@@ -296,7 +296,7 @@ describe("PackageManagerInstaller doubles: verify and installs", () => {
 					{
 						install: (pin, options) =>
 							Effect.sync(() => {
-								seen.push(options?.verify !== undefined);
+								seen.push(options !== undefined && "verify" in options);
 								return CachedPackageManager.make({
 									name: pin.name,
 									version: pin.version.toString(),

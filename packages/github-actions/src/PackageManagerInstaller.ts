@@ -669,6 +669,52 @@ export interface PackageManagerInstallerTestEntry {
 }
 
 /**
+ * The member a {@link PackageManagerInstaller.makeTest} double takes as an
+ * override: `install` as a plain function.
+ *
+ * @remarks
+ * The service's `install` is generic in the error and requirements of
+ * `verify`. A double's needs no type parameters: it is handed the pin and
+ * the call's options without `verify` (typed so, and a function declared
+ * over the whole `PackageManagerInstallOptions` is accepted too), and the
+ * double runs the call's `verify` over its answer as over a fresh install
+ * (`hit: false`).
+ *
+ * @example
+ * Record each call and answer a fixed install:
+ *
+ * ```ts
+ * import type { PackageManagerInstallOptions } from "@effected/github-actions";
+ * import { CachedPackageManager, PackageManagerInstaller } from "@effected/github-actions";
+ * import { Effect } from "effect";
+ *
+ * const calls: Array<PackageManagerInstallOptions | undefined> = [];
+ * const layer = PackageManagerInstaller.layerTest({
+ *   install: (pin, options) =>
+ *     Effect.sync(() => {
+ *       calls.push(options);
+ *       return CachedPackageManager.make({
+ *         name: pin.name,
+ *         version: pin.version.toString(),
+ *         directory: "/cache/pnpm",
+ *         binDir: "/cache/pnpm/.bin",
+ *         bins: { pnpm: "/cache/pnpm/.bin/pnpm" },
+ *       });
+ *     }),
+ * });
+ * ```
+ *
+ * @public
+ */
+export interface PackageManagerInstallerTestOverrides {
+	/** {@link PackageManagerInstallerShape.install} as a plain function; see {@link PackageManagerInstallerTestOverrides}. */
+	install?(
+		pin: PackageManagerPin,
+		options?: Omit<PackageManagerInstallOptions, "verify">,
+	): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError>;
+}
+
+/**
  * The seeded tool cache of a {@link PackageManagerInstaller.makeTest} double.
  *
  * @public
@@ -1992,16 +2038,28 @@ const withoutVerify = (
 
 /**
  * The double both {@link PackageManagerInstaller.makeTest} and {@link PackageManagerInstaller.layerTestOnDisk} answer.
- * Without `options.cached`, the `install` override replaces the member outright, `verify` included.
+ * Without `options.cached`, the `install` override answers every call, and `verify` runs over it as a fresh install.
  */
 const testDouble = (
-	overrides: Partial<PackageManagerInstallerShape>,
+	overrides: PackageManagerInstallerTestOverrides,
 	options: PackageManagerInstallerTestOptions,
 	disk: PackageManagerTestDisk | undefined,
 ): PackageManagerInstallerShape => {
-	const installPath: PackageManagerInstallerShape["install"] = overrides.install ?? (() => dies("install"));
+	const installPath = (
+		pin: PackageManagerPin,
+		installOptions: PackageManagerInstallOptions<unknown, unknown> | undefined,
+	): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError> =>
+		overrides.install === undefined ? dies("install") : overrides.install(pin, withoutVerify(installOptions));
 	if (options.cached === undefined) {
-		return { install: installPath };
+		// No cache to evict from: the override's answer is checked as a fresh install.
+		return {
+			install: <E = never, R = never>(pin: PackageManagerPin, installOptions?: PackageManagerInstallOptions<E, R>) =>
+				withVerify(
+					() => Effect.map(installPath(pin, installOptions), (installed) => ({ installed, hit: false })),
+					Effect.void,
+					installOptions?.verify,
+				),
+		};
 	}
 	const model = cacheModel(options.cached, options);
 	const toolCache = (installed: CachedPackageManager) =>
@@ -2025,7 +2083,7 @@ const testDouble = (
 							}
 							return { installed: yield* toolCache(installed), hit: false };
 						}
-						return { installed: yield* installPath(pin, withoutVerify(installOptions)), hit: false };
+						return { installed: yield* installPath(pin, installOptions), hit: false };
 					}),
 				Effect.suspend(() => {
 					const directory = model.evict(pin);
@@ -2150,17 +2208,22 @@ export class PackageManagerInstaller extends Context.Service<PackageManagerInsta
 	 * naming it when there is none. A `verify` runs as in the live layer, on
 	 * the hit and on the fresh answer, and a hit that fails it is evicted from
 	 * the model and installed once more. The double never probes an ambient
-	 * npm. Without `cached`, an `install` override replaces the member
-	 * outright, `verify` included.
+	 * npm. Without `cached`, the `install` override answers every call, handed
+	 * the options without `verify`, and a `verify` runs over its answer as over
+	 * a fresh install: one that fails it fails the call, and nothing is
+	 * evicted.
+	 *
+	 * **The override** is a plain function, with no type parameters; see
+	 * {@link PackageManagerInstallerTestOverrides}.
 	 */
 	static readonly makeTest = (
-		overrides: Partial<PackageManagerInstallerShape> = {},
+		overrides: PackageManagerInstallerTestOverrides = {},
 		options: PackageManagerInstallerTestOptions = {},
 	): PackageManagerInstallerShape => testDouble(overrides, options, undefined);
 
 	/** {@link PackageManagerInstaller.makeTest} behind `Layer.succeed`. */
 	static readonly layerTest = (
-		overrides: Partial<PackageManagerInstallerShape> = {},
+		overrides: PackageManagerInstallerTestOverrides = {},
 		options: PackageManagerInstallerTestOptions = {},
 	): Layer.Layer<PackageManagerInstaller> =>
 		Layer.succeed(PackageManagerInstaller, PackageManagerInstaller.makeTest(overrides, options));
@@ -2192,7 +2255,7 @@ export class PackageManagerInstaller extends Context.Service<PackageManagerInsta
 	 * `makeTest` does.
 	 */
 	static readonly layerTestOnDisk = (
-		overrides: Partial<PackageManagerInstallerShape>,
+		overrides: PackageManagerInstallerTestOverrides,
 		options: PackageManagerInstallerTestOptions & { readonly root: string },
 	): Layer.Layer<PackageManagerInstaller, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 		Layer.effect(
