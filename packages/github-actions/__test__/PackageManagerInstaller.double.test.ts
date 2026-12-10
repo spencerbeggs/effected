@@ -2,8 +2,9 @@ import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { PackageManagerPin } from "@effected/npm";
 import { Cause, Effect, Exit, Option, Schema } from "effect";
-import type { CachedPackageManager, InstalledPackageManager } from "../src/index.js";
+import type { InstalledPackageManager, PackageManagerEntry } from "../src/index.js";
 import {
+	CachedPackageManager,
 	PackageManagerInstallFailedError,
 	PackageManagerInstaller,
 	PackageManagerInstallerError,
@@ -222,6 +223,122 @@ describe("PackageManagerInstallerError", () => {
 			Option.isNone(
 				decode({ _tag: "PackageManagerInstallerError", reason: "integrityMissing", name: "npm", version: "1" }),
 			),
+		);
+	});
+});
+
+describe("PackageManagerInstaller doubles: verify and installs", () => {
+	const installWith = <E, R>(pin: string, verify?: (entry: PackageManagerEntry) => Effect.Effect<void, E, R>) =>
+		Effect.flatMap(PackageManagerInstaller, (installer) =>
+			Effect.flatMap(Effect.orDie(PackageManagerPin.parse(pin)), (parsed) =>
+				installer.install(parsed, verify === undefined ? {} : { verify }),
+			),
+		);
+	const stalePnpm = { ...pnpmFiles, pnpm: '#!/bin/sh\necho "native-pnpm 12.0.0"\n' };
+
+	it.effect("makeTest: a hit failing verify is evicted and the declared install answers it, replaced", () => {
+		const hits: Array<boolean> = [];
+		return Effect.gen(function* () {
+			const installed = cachedOf(
+				yield* installWith("pnpm@12.10.1", (entry) => {
+					hits.push(entry.hit);
+					return entry.hit ? Effect.fail("stale" as const) : Effect.void;
+				}),
+			);
+			assert.isTrue(installed.replaced);
+			assert.deepStrictEqual(hits, [true, false]);
+			// The installed entry joined the model: the next call is a hit, and not replaced.
+			const again = cachedOf(yield* installWith("pnpm@12.10.1", () => Effect.void));
+			assert.isFalse(again.replaced);
+		}).pipe(
+			Effect.provide(
+				PackageManagerInstaller.layerTest(
+					{},
+					{
+						arch: "x64",
+						cached: [{ name: "pnpm", version: "12.10.1", files: stalePnpm }],
+						installs: [{ name: "pnpm", version: "12.10.1", files: pnpmFiles }],
+					},
+				),
+			),
+		);
+	});
+
+	it.effect(
+		"makeTest: a fresh install failing verify fails with the caller's error and leaves the model without it",
+		() =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(installWith("pnpm@12.10.1", () => Effect.fail("bad" as const)));
+				assert.strictEqual(error, "bad");
+				// Evicted: the next call takes the install path again rather than hitting the failed entry.
+				const hits: Array<boolean> = [];
+				yield* installWith("pnpm@12.10.1", (entry) => Effect.sync(() => void hits.push(entry.hit)));
+				assert.deepStrictEqual(hits, [false], "no hit: the entry that failed was evicted from the model");
+			}).pipe(
+				Effect.provide(
+					PackageManagerInstaller.layerTest(
+						{},
+						{ arch: "x64", cached: [], installs: [{ name: "pnpm", version: "12.10.1", files: pnpmFiles }] },
+					),
+				),
+			),
+	);
+
+	it.effect("makeTest: with no installs entry the install override is handed the options without verify", () => {
+		const seen: Array<boolean> = [];
+		return Effect.gen(function* () {
+			const installed = yield* installWith("npm@11.6.0", () => Effect.void);
+			assert.strictEqual(installed.source, "tool-cache");
+			assert.deepStrictEqual(seen, [false], "the override saw no verify, and verify ran once over its answer");
+		}).pipe(
+			Effect.provide(
+				PackageManagerInstaller.layerTest(
+					{
+						install: (pin, options) =>
+							Effect.sync(() => {
+								seen.push(options?.verify !== undefined);
+								return CachedPackageManager.make({
+									name: pin.name,
+									version: pin.version.toString(),
+									directory: "/d",
+									binDir: "/d/.bin",
+									bins: {},
+								});
+							}),
+					},
+					{ arch: "x64", cached: [] },
+				),
+			),
+		);
+	});
+
+	it.effect("layerTestOnDisk: an installs entry is written with its shims; an evicted entry's directory goes", () => {
+		const handle = MemoryFileSystem.makeSync({});
+		return Effect.gen(function* () {
+			const installed = cachedOf(
+				yield* installWith("pnpm@12.10.1", (entry) =>
+					handle.volume.text(`${entry.installed.directory}/pnpm`) === stalePnpm.pnpm
+						? Effect.fail("stale" as const)
+						: Effect.void,
+				),
+			);
+			assert.isTrue(installed.replaced);
+			assert.strictEqual(handle.volume.text("/cache/pnpm/12.10.1/x64/pnpm"), pnpmFiles.pnpm);
+			assert.isFalse(handle.volume.has("/cache/pnpm/12.10.1/x64/leftover"), "the evicted directory went");
+			assert.isTrue(handle.volume.has(`${installed.binDir}/pnpm`), "the installed entry got its shims");
+		}).pipe(
+			Effect.provide(
+				PackageManagerInstaller.layerTestOnDisk(
+					{},
+					{
+						root: "/cache",
+						arch: "x64",
+						cached: [{ name: "pnpm", version: "12.10.1", files: { ...stalePnpm, leftover: "x" } }],
+						installs: [{ name: "pnpm", version: "12.10.1", files: pnpmFiles }],
+					},
+				),
+			),
+			Effect.provide(handle.layer),
 		);
 	});
 });

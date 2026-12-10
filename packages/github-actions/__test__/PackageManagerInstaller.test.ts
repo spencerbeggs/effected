@@ -21,6 +21,7 @@ import { Effect, Exit, Layer, Logger, Option, PlatformError, References, Schema,
 import { FetchHttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { vi } from "vitest";
+import type { PackageManagerEntry } from "../src/index.js";
 import {
 	ActionEnvironment,
 	AmbientPackageManager,
@@ -2569,6 +2570,107 @@ describe("PackageManagerInstaller", () => {
 				const exit = yield* Effect.exit(install("npm@1.0.0"));
 				assert.isTrue(Exit.hasDies(exit));
 			}).pipe(Effect.provide(PackageManagerInstaller.layerTest({}, { ...options, cached: [] }))),
+		);
+	});
+
+	describe("verify", () => {
+		const npmTarball = (root: string, label: string) =>
+			makeManagerTarball(root, {
+				name: "npm",
+				version: "1.0.0",
+				bin: { npm: "bin/npm-cli.js" },
+				binFiles: ["bin/npm-cli.js"],
+				binFileContents: `console.log("${label}")\n`,
+			});
+		const URL = "https://registry.npmjs.org/npm/-/npm-1.0.0.tgz";
+		const readCli = (entry: PackageManagerEntry) => readFileSync(entry.installed.bins.npm ?? "", "utf8");
+
+		it.live("a hit failing verify is evicted through the tool cache, installed again and answered replaced", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const script = scriptedFetch({ [URL]: tgzResponse(npmTarball(root, "fresh")) });
+				const hits: Array<boolean> = [];
+				const installed = yield* Effect.gen(function* () {
+					// A first install puts an entry in the cache; then it is poisoned in place.
+					const first = cachedOf(yield* install("npm@1.0.0", { allowAmbient: false }));
+					writeFileSync(first.bins.npm ?? "", "poisoned");
+					return yield* Effect.flatMap(PackageManagerInstaller, (installer) =>
+						installer.install(pin("npm@1.0.0"), {
+							verify: (entry) => {
+								hits.push(entry.hit);
+								return readCli(entry) === "poisoned" ? Effect.fail("stale" as const) : Effect.void;
+							},
+						}),
+					);
+				}).pipe(
+					Effect.provide(live(root, script.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+				const cached = cachedOf(installed);
+				assert.isTrue(cached.replaced);
+				assert.deepStrictEqual(hits, [true, false]);
+				assert.deepStrictEqual(script.calls, [URL, URL], "one install, then the one reinstall");
+			}),
+		);
+
+		it.live("a fresh install failing verify fails with the caller's error, typed, and evicts the entry", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const script = scriptedFetch({ [URL]: tgzResponse(npmTarball(root, "wrong")) });
+				const error = yield* Effect.gen(function* () {
+					const installer = yield* PackageManagerInstaller;
+					const call: Effect.Effect<InstalledPackageManager, PackageManagerInstallerError | "wrong version"> =
+						installer.install(pin("npm@1.0.0"), { verify: () => Effect.fail("wrong version" as const) });
+					const failed = yield* Effect.flip(call);
+					const directory = ToolInstaller.cachePath({ root, tool: "npm", version: "1.0.0", arch: SEEDED_ARCH });
+					assert.isFalse(existsSync(directory), "the entry that failed is not left for the next run");
+					return failed;
+				}).pipe(
+					Effect.provide(live(root, script.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+				assert.strictEqual(error, "wrong version");
+				assert.deepStrictEqual(script.calls, [URL]);
+			}),
+		);
+
+		it.live("a call carrying verify is never answered by the runner's own npm; without it, the same call is", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const extracted = join(root, "extracted", "package");
+				mkdirSync(join(extracted, "bin"), { recursive: true });
+				writeFileSync(join(extracted, "package.json"), JSON.stringify({ bin: { npm: "bin/npm-cli.js" } }));
+				writeFileSync(join(extracted, "bin", "npm-cli.js"), "console.log('npm')");
+				const destination = ToolInstaller.cachePath({ root, tool: "npm", version: "9.9.9", arch: SEEDED_ARCH });
+				const probes: Array<string> = [];
+				const layer = stubbed({
+					env: { RUNNER_TOOL_CACHE: root },
+					spawner: scriptedSpawner(() =>
+						Effect.sync(() => {
+							probes.push("npm --version");
+							return "9.9.9\n";
+						}),
+					),
+					installer: {
+						find: () => Effect.succeed(Option.none()),
+						download: () => Effect.succeed(join(root, "archive.tgz")),
+						extractTar: () => Effect.succeed(join(root, "extracted")),
+						cacheDir: () => Effect.succeed(destination),
+					},
+				});
+				const [control, verified] = yield* Effect.all([
+					install("npm@9.9.9"),
+					Effect.flatMap(PackageManagerInstaller, (installer) =>
+						installer.install(pin("npm@9.9.9"), { verify: () => Effect.void }),
+					),
+				]).pipe(
+					Effect.provide(layer),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+				assert.strictEqual(control.source, "ambient", "the control: the probe answers this pin");
+				assert.strictEqual(verified.source, "tool-cache");
+				assert.deepStrictEqual(probes, ["npm --version"], "only the control spawned the probe");
+			}),
 		);
 	});
 });

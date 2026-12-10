@@ -15,6 +15,7 @@ import { cmdShim, gitBashShim, posixShim } from "./internal/shim.js";
 import { quotedSubject, safeLine, token } from "./internal/showLine.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { verified } from "./internal/verified.js";
 import type { ToolInstallerError } from "./ToolInstaller.js";
 import { ToolInstaller } from "./ToolInstaller.js";
 
@@ -306,7 +307,7 @@ export const PackageManagerInstallerError: PackageManagerInstallerErrorConstruct
  *
  * @public
  */
-export interface PackageManagerInstallOptions {
+export interface PackageManagerInstallOptions<E = never, R = never> {
 	/**
 	 * Fail with `integrityMissing` when neither the pin nor the `integrity`
 	 * option carries an integrity hash, instead of installing the artifact
@@ -410,8 +411,59 @@ export interface PackageManagerInstallOptions {
 	 * artifact this installer hashed. The probe is not spawned, and the pin is
 	 * installed and verified like any other. An ambient answer is therefore
 	 * always for a pin with no integrity, and always `verified: false`.
+	 *
+	 * A `verify` turns the ambient answer off too: the runner's own npm is not
+	 * an entry this installer can evict and install again, so a call carrying
+	 * one is always answered from the tool cache.
 	 */
 	readonly allowAmbient?: boolean | undefined;
+	/**
+	 * The caller's own check of the tool-cache entry the call is about to
+	 * answer, such as running the manager for its version. It runs on a cache
+	 * hit and on a fresh install, and `entry.hit` says which.
+	 *
+	 * @remarks
+	 * - **A hit that fails it** is evicted, as `ToolInstaller.remove` evicts
+	 *   an entry, and installed once more, and the fresh entry is checked
+	 *   again. The answer then carries `replaced: true`, so the caller can say
+	 *   that the cached entry failed its check and was replaced.
+	 * - **A fresh install that fails it** fails the call with the error
+	 *   `verify` failed with, typed: the call's error is
+	 *   `PackageManagerInstallerError | E`, and `verify`'s requirements are the
+	 *   call's. The entry it just installed is evicted first, best-effort, so
+	 *   the next run does not find a manager that already failed. There is no
+	 *   second install.
+	 * - **No ambient answer.** A call carrying `verify` is never answered by
+	 *   the runner's own npm, whatever `allowAmbient` says; see
+	 *   {@link PackageManagerInstallOptions.allowAmbient}.
+	 * - **A defect or an interruption** inside `verify` is not a failed check:
+	 *   it ends the call as it is, and nothing is evicted.
+	 *
+	 * **The kit never logs, shows or records what `verify` failed with.** It
+	 * runs outside this installer's spans, so its error is in no span's exit
+	 * the kit records, and no log line or `show` names it. Only the caller,
+	 * who gets the error, decides whether it is safe to print. The eviction
+	 * and the second install are the installer's own work, recorded as the
+	 * `ToolInstaller.remove` and `install` spans they are, and a failed
+	 * eviction is a `cacheFailed` naming the entry.
+	 */
+	verify?(entry: PackageManagerEntry): Effect.Effect<void, E, R>;
+}
+
+/**
+ * The tool-cache entry a {@link PackageManagerInstallerShape.install} call is
+ * about to answer, as its `verify` sees it.
+ *
+ * @public
+ */
+export interface PackageManagerEntry {
+	/** The answer the call is about to give. */
+	readonly installed: CachedPackageManager;
+	/**
+	 * `true` when the entry was already in the tool cache, and `false` when
+	 * this call installed it.
+	 */
+	readonly hit: boolean;
 }
 
 /**
@@ -501,6 +553,16 @@ export class CachedPackageManager extends Schema.Class<CachedPackageManager>("Ca
 		Schema.withConstructorDefault(Effect.succeed(false)),
 		Schema.withDecodingDefaultKey(Effect.succeed(false)),
 	),
+	/**
+	 * `true` when a cached entry failed the call's `verify` and this call
+	 * evicted it and installed the manager again; `false` otherwise, and
+	 * always without `verify`. Defaults to `false` in `make`, and a record
+	 * without it decodes to `false`.
+	 */
+	replaced: Schema.Boolean.pipe(
+		Schema.withConstructorDefault(Effect.succeed(false)),
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 }) {}
 
 /**
@@ -559,11 +621,16 @@ export interface PackageManagerInstallerShape {
 	 * same stage-and-swap as a fresh install. A call that supplies none is
 	 * answered from any entry with a valid layout, as before.
 	 * `CachedPackageManager.verified` says which of the two an answer is.
+	 *
+	 * **`verify`.** The caller's own check of the entry, a hit or a fresh
+	 * install; a hit that fails it is replaced, and a fresh install that fails
+	 * it fails the call with the caller's own error. See
+	 * {@link PackageManagerInstallOptions.verify}.
 	 */
-	readonly install: (
+	readonly install: <E = never, R = never>(
 		pin: PackageManagerPin,
-		options?: PackageManagerInstallOptions,
-	) => Effect.Effect<InstalledPackageManager, PackageManagerInstallerError>;
+		options?: PackageManagerInstallOptions<E, R>,
+	) => Effect.Effect<InstalledPackageManager, PackageManagerInstallerError | E, R>;
 }
 
 /**
@@ -613,6 +680,20 @@ export interface PackageManagerInstallerTestOptions {
 	 * {@link PackageManagerInstaller.makeTest}.
 	 */
 	readonly cached?: ReadonlyArray<PackageManagerInstallerTestEntry> | undefined;
+	/**
+	 * What an install leaves in the double's tool cache, per manager and
+	 * version: the entry the install path installs, declared as a seeded
+	 * entry is. Read only with the cache model on (`cached` given).
+	 *
+	 * @remarks
+	 * A declared entry joins the model when the install path is taken,
+	 * replacing the one it was installed over, with the integrity record the
+	 * live install would write unless it declares its own `verified`, and
+	 * {@link PackageManagerInstaller.layerTestOnDisk} writes its `files`. A
+	 * manager and version with none here takes the `install` override, as
+	 * before.
+	 */
+	readonly installs?: ReadonlyArray<PackageManagerInstallerTestEntry> | undefined;
 	/**
 	 * The runner's OS as `RUNNER_OS` spells it (`Linux`, `macOS`, `Windows`).
 	 * Defaults to `Linux`. It decides the Windows layout (`bun.exe`, pnpm's
@@ -943,7 +1024,7 @@ const settlePin = (
  */
 const settleInstall = (
 	pin: PackageManagerPin,
-	options: PackageManagerInstallOptions | undefined,
+	options: PackageManagerInstallOptions<unknown, unknown> | undefined,
 ): Effect.Effect<PackageManagerPin, PackageManagerInstallerError> =>
 	Effect.gen(function* () {
 		const effective = yield* settlePin(pin, options?.integrity);
@@ -1093,6 +1174,36 @@ const cachedAnswer = (
 		verified: pin.integrity !== undefined,
 	});
 
+/**
+ * An install with the caller's `verify` applied, as `internal/verified.ts` composes it: shared by the live layer and
+ * the doubles. Only a tool-cache answer is checked (a call carrying `verify` is never answered ambient by the live
+ * layer), and the answer carries `replaced`.
+ */
+const withVerify = <E, R>(
+	attempt: (
+		reinstall: boolean,
+	) => Effect.Effect<
+		{ readonly installed: InstalledPackageManager; readonly hit: boolean },
+		PackageManagerInstallerError
+	>,
+	evict: Effect.Effect<unknown, PackageManagerInstallerError>,
+	verify: ((entry: PackageManagerEntry) => Effect.Effect<void, E, R>) | undefined,
+): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError | E, R> =>
+	Effect.map(
+		verified(
+			attempt,
+			evict,
+			false,
+			verify === undefined
+				? undefined
+				: ({ installed, hit }) => (installed.source === "tool-cache" ? verify({ installed, hit }) : Effect.void),
+		),
+		({ answer, replaced }) =>
+			replaced && answer.installed.source === "tool-cache"
+				? CachedPackageManager.make({ ...answer.installed, replaced: true })
+				: answer.installed,
+	);
+
 const make = Effect.gen(function* () {
 	const env = yield* ActionEnvironment;
 	const fs = yield* FileSystem.FileSystem;
@@ -1155,6 +1266,10 @@ const make = Effect.gen(function* () {
 					});
 				case "integrityUnverifiable":
 					return errorFor(pin)({ reason: cause.reason, artifact, subject: cause.subject, cause });
+				case "placeFailed":
+					// Never raised here: `place` is ToolInstaller's alone, and this installer never calls it. Mapped so the
+					// switch stays total without widening this surface's reasons with one it cannot raise.
+					return errorFor(pin)({ reason: "cacheFailed", subject: cause.subject, cause });
 				default:
 					// Every other reason is one of PackageManagerInstallFailedError's: a reason ToolInstallerError
 					// adds that is not stops this compiling.
@@ -1606,9 +1721,15 @@ const make = Effect.gen(function* () {
 			return cachedAnswer(path, pin, directory, { kind: "registry", bins: overlaid.bins });
 		});
 
-	const install = Effect.fn("effected.github_actions.PackageManagerInstaller.install")(function* (
+	/**
+	 * One install without its `verify`: the spanned part, which fails with this surface's own error alone. `reinstall`
+	 * skips the cache lookup, and `ambient` says whether an npm pin may be answered by the runner's own npm. Answers
+	 * whether the answer was a hit.
+	 */
+	const installOnce = Effect.fn("effected.github_actions.PackageManagerInstaller.install")(function* (
 		pin: PackageManagerPin,
-		options?: PackageManagerInstallOptions,
+		options: PackageManagerInstallOptions<unknown, unknown> | undefined,
+		reinstall: boolean,
 	) {
 		const version = pin.version.toString();
 		yield* Effect.annotateCurrentSpan({ [Attr.packageManagerName]: pin.name, [Attr.packageManagerVersion]: version });
@@ -1619,13 +1740,15 @@ const make = Effect.gen(function* () {
 		const effective = yield* settleInstall(pin, options);
 		const host = yield* resolveHost;
 
-		const cached = yield* installer.find(effective.name, version);
-		if (Option.isSome(cached)) {
-			const record = yield* cachedRecord(host, effective, cached.value, options?.nativeIntegrity);
-			if (Option.isSome(record)) {
-				return record.value;
+		if (!reinstall) {
+			const cached = yield* installer.find(effective.name, version);
+			if (Option.isSome(cached)) {
+				const record = yield* cachedRecord(host, effective, cached.value, options?.nativeIntegrity);
+				if (Option.isSome(record)) {
+					return { installed: record.value, hit: true };
+				}
+				// A hit that cannot be answered as-is falls through and is reinstalled over.
 			}
-			// A hit that cannot be answered as-is falls through and is reinstalled over.
 		}
 
 		// Every Node toolchain ships npm; when the ambient one is already the
@@ -1635,26 +1758,42 @@ const make = Effect.gen(function* () {
 		// runner's npm is about to be shadowed and its answer is not the npm
 		// that will execute (see PackageManagerInstallOptions.allowAmbient). A
 		// pin carrying an integrity suppresses it too: the runner's npm is not an
-		// artifact this installer hashed, so it cannot answer a verified pin.
-		if (effective.name === "npm" && effective.integrity === undefined && options?.allowAmbient !== false) {
+		// artifact this installer hashed, so it cannot answer a verified pin. So
+		// does a `verify`: the runner's npm is not an entry that can be evicted.
+		if (
+			effective.name === "npm" &&
+			effective.integrity === undefined &&
+			options?.allowAmbient !== false &&
+			options?.verify === undefined
+		) {
 			const probed = yield* ambientNpmVersion(host);
 			if (Option.isSome(probed) && probed.value === version) {
-				return AmbientPackageManager.make({
-					name: effective.name,
-					version,
-					bins: { npm: "npm", npx: "npx" },
-				});
+				return {
+					installed: AmbientPackageManager.make({ name: effective.name, version, bins: { npm: "npm", npx: "npx" } }),
+					hit: false,
+				};
 			}
 		}
 
-		if (effective.name === "bun") {
-			return yield* installBun(host, effective);
-		}
-		return yield* installFromRegistry(host, effective, {
-			registry: (options?.registry ?? DEFAULT_REGISTRY).replace(/\/+$/, ""),
-			nativeIntegrity: options?.nativeIntegrity,
-		});
+		const installed =
+			effective.name === "bun"
+				? yield* installBun(host, effective)
+				: yield* installFromRegistry(host, effective, {
+						registry: (options?.registry ?? DEFAULT_REGISTRY).replace(/\/+$/, ""),
+						nativeIntegrity: options?.nativeIntegrity,
+					});
+		return { installed, hit: false };
 	});
+
+	const install = <E = never, R = never>(
+		pin: PackageManagerPin,
+		options?: PackageManagerInstallOptions<E, R>,
+	): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError | E, R> =>
+		withVerify(
+			(reinstall) => installOnce(pin, options, reinstall),
+			installer.remove(pin.name, pin.version.toString()).pipe(Effect.mapError(fromInstaller(pin, "package"))),
+			options?.verify,
+		);
 
 	return { install } satisfies PackageManagerInstallerShape;
 });
@@ -1698,21 +1837,17 @@ const seededView = (directory: string, files: Readonly<Record<string, string>>):
 /**
  * The cache model both doubles share: the live layer's checks over the seeded
  * entries, answering `None` where the live layer would take the install path.
+ * An install of a declared `installs` entry and an eviction change the model.
  */
 const cacheModel = (
 	seeded: ReadonlyArray<PackageManagerInstallerTestEntry>,
 	options: PackageManagerInstallerTestOptions,
 ) => {
+	// A copy, so an install or an eviction changes the model without touching the caller's array.
+	const entries = [...seeded];
 	// The entries' locations are the ToolInstaller double's, so the two
 	// doubles agree on where a seeded manager lives.
-	const tools = ToolInstaller.makeTest(
-		{},
-		{
-			cached: seeded.map((entry) => ({ tool: entry.name, version: entry.version })),
-			arch: options.arch,
-			root: options.root,
-		},
-	);
+	const tools = ToolInstaller.makeTest({}, { cached: [], arch: options.arch, root: options.root });
 	const runnerOs = options.runnerOs ?? "Linux";
 	const host: RunnerHost = {
 		runnerOs,
@@ -1720,18 +1855,20 @@ const cacheModel = (
 		windows: runnerOs.toLowerCase() === "windows",
 		musl: false,
 	};
+	const indexOf = (name: string, version: string) =>
+		entries.findIndex((held) => held.name === name && held.version === version);
 	const answer = (
 		pin: PackageManagerPin,
-		installOptions: PackageManagerInstallOptions | undefined,
+		installOptions: PackageManagerInstallOptions<unknown, unknown> | undefined,
 	): Effect.Effect<Option.Option<CachedPackageManager>, PackageManagerInstallerError> =>
 		Effect.gen(function* () {
 			const effective = yield* settleInstall(pin, installOptions);
 			const version = effective.version.toString();
-			const found = yield* tools.find(effective.name, version);
-			const entry = seeded.find((held) => held.name === effective.name && held.version === version);
-			if (Option.isNone(found) || entry === undefined) {
+			const entry = entries[indexOf(effective.name, version)];
+			if (entry === undefined) {
 				return Option.none();
 			}
+			const directory = tools.cachePath(effective.name, version);
 			// The record is seeded in the live layer's own encoding, so the
 			// check reads it exactly as it reads one an install wrote.
 			const { package: verifiedPackage, native } = entry.verified ?? {};
@@ -1747,16 +1884,156 @@ const cacheModel = (
 			const files = record === undefined ? (entry.files ?? {}) : { ...entry.files, [INTEGRITY_RECORD]: record };
 			const path = yield* Path.Path;
 			const judged = yield* judgeEntry(
-				seededView(found.value, files),
+				seededView(directory, files),
 				path,
 				host,
 				effective,
-				found.value,
+				directory,
 				installOptions?.nativeIntegrity,
 			);
-			return Option.map(judged, (accepted) => cachedAnswer(path, effective, found.value, accepted));
+			return Option.map(judged, (accepted) => cachedAnswer(path, effective, directory, accepted));
 		}).pipe(Effect.provide(Path.layer));
-	return { tools, host, answer };
+	/**
+	 * Install the `installs` entry declared for the pin's manager and version, when there is one: it joins the model
+	 * with the integrity record the live install would write (the pin's integrity, and pnpm's native digest when the
+	 * call supplies `nativeIntegrity`) unless it declares its own, and is answered as a hit would be. `None` when none is
+	 * declared, and otherwise the answer with the files the install left. An entry the live check would not accept is
+	 * the test's own setup failing: it dies.
+	 */
+	const install = (
+		pin: PackageManagerPin,
+		installOptions: PackageManagerInstallOptions<unknown, unknown> | undefined,
+	): Effect.Effect<
+		Option.Option<{
+			readonly installed: CachedPackageManager;
+			readonly files: PackageManagerInstallerTestEntry["files"];
+		}>,
+		PackageManagerInstallerError
+	> =>
+		Effect.gen(function* () {
+			const effective = yield* settleInstall(pin, installOptions);
+			const version = effective.version.toString();
+			const declared = options.installs?.find((held) => held.name === effective.name && held.version === version);
+			if (declared === undefined) {
+				return Option.none();
+			}
+			let native: string | undefined;
+			if (effective.name === "pnpm" && installOptions?.nativeIntegrity !== undefined) {
+				const target = Option.getOrUndefined(pnpmExeTarget(host.runnerOs, host.arch, host.musl));
+				if (target === undefined) {
+					return yield* Effect.fail(
+						errorFor(effective)({
+							reason: "unsupportedPlatform",
+							subject: `${host.runnerOs || "unknown"}/${host.arch}`,
+						}),
+					);
+				}
+				const expected = yield* suppliedIntegrity(
+					effective,
+					`${PNPM_EXE_PREFIX}${target}`,
+					installOptions.nativeIntegrity,
+				);
+				native = `${expected.algorithm}.${expected.hex}`;
+			}
+			const installed: PackageManagerInstallerTestEntry = {
+				...declared,
+				verified: declared.verified ?? {
+					...(effective.integrity === undefined ? {} : { package: effective.integrity }),
+					...(native === undefined ? {} : { native }),
+				},
+			};
+			const index = indexOf(effective.name, version);
+			if (index === -1) {
+				entries.push(installed);
+			} else {
+				entries[index] = installed;
+			}
+			const answered = yield* answer(pin, installOptions);
+			if (Option.isNone(answered)) {
+				return yield* Effect.die(
+					`PackageManagerInstaller double: the installs entry for ${effective.name}@${version} is not one the live layer would answer`,
+				);
+			}
+			return Option.some({ installed: answered.value, files: declared.files });
+		});
+	/** Evict the pin's entry from the model, answering where it was, or `undefined` when there was none. */
+	const evict = (pin: PackageManagerPin): string | undefined => {
+		const version = pin.version.toString();
+		const index = indexOf(pin.name, version);
+		if (index === -1) {
+			return undefined;
+		}
+		entries.splice(index, 1);
+		return tools.cachePath(pin.name, version);
+	};
+	return { tools, host, answer, install, evict };
+};
+
+/** What {@link PackageManagerInstaller.layerTestOnDisk} adds to the double's model: the files on disk. */
+interface PackageManagerTestDisk {
+	/** Replace the directory at an entry's path with the entry's files, as an install's swap does. */
+	readonly install: (directory: string, files: Readonly<Record<string, string>> | undefined) => Effect.Effect<void>;
+	/** Delete an evicted entry's directory. */
+	readonly erase: (directory: string) => Effect.Effect<void>;
+	/** Write the `.bin` shims the live cache-hit path writes for an answer, on the double's host. */
+	readonly shims: (host: RunnerHost, installed: CachedPackageManager) => Effect.Effect<void>;
+}
+
+/** An install's options without `verify`, for the `install` override the double hands the install path to. */
+const withoutVerify = (
+	options: PackageManagerInstallOptions<unknown, unknown> | undefined,
+): PackageManagerInstallOptions | undefined => {
+	if (options === undefined) {
+		return undefined;
+	}
+	const { verify: _verify, ...rest } = options;
+	return rest;
+};
+
+/**
+ * The double both {@link PackageManagerInstaller.makeTest} and {@link PackageManagerInstaller.layerTestOnDisk} answer.
+ * Without `options.cached`, the `install` override replaces the member outright, `verify` included.
+ */
+const testDouble = (
+	overrides: Partial<PackageManagerInstallerShape>,
+	options: PackageManagerInstallerTestOptions,
+	disk: PackageManagerTestDisk | undefined,
+): PackageManagerInstallerShape => {
+	const installPath: PackageManagerInstallerShape["install"] = overrides.install ?? (() => dies("install"));
+	if (options.cached === undefined) {
+		return { install: installPath };
+	}
+	const model = cacheModel(options.cached, options);
+	const toolCache = (installed: CachedPackageManager) =>
+		Effect.as(disk === undefined ? Effect.void : disk.shims(model.host, installed), installed);
+	return {
+		install: <E = never, R = never>(pin: PackageManagerPin, installOptions?: PackageManagerInstallOptions<E, R>) =>
+			withVerify(
+				(reinstall) =>
+					Effect.gen(function* () {
+						if (!reinstall) {
+							const hit = yield* model.answer(pin, installOptions);
+							if (Option.isSome(hit)) {
+								return { installed: yield* toolCache(hit.value), hit: true };
+							}
+						}
+						const declared = yield* model.install(pin, installOptions);
+						if (Option.isSome(declared)) {
+							const { installed, files } = declared.value;
+							if (disk !== undefined) {
+								yield* disk.install(installed.directory, files);
+							}
+							return { installed: yield* toolCache(installed), hit: false };
+						}
+						return { installed: yield* installPath(pin, withoutVerify(installOptions)), hit: false };
+					}),
+				Effect.suspend(() => {
+					const directory = model.evict(pin);
+					return directory === undefined || disk === undefined ? Effect.void : disk.erase(directory);
+				}),
+				installOptions?.verify,
+			),
+	};
 };
 
 /** {@link PackageManagerInstaller.show}'s line, before the final fold and neutralize. */
@@ -1864,27 +2141,22 @@ export class PackageManagerInstaller extends Context.Service<PackageManagerInsta
 	 * with `verified` set as the live layer sets it; no shim is written. A
 	 * layout the live layer fails typed fails the same way here. Anything else
 	 * — no entry, or one the live layer would reinstall over — takes the
-	 * install path, which is the `install` override when one is given and
-	 * otherwise dies naming it. The double never probes an ambient npm.
-	 * Without `cached`, an `install` override replaces the member outright.
+	 * install path. That is the `installs` entry declared for the manager and
+	 * version when there is one: it joins the model with the integrity record
+	 * the live install would write (unless it declares its own `verified`) and
+	 * is answered as an accepted hit is, so a later call hits it; an entry the
+	 * live check would not accept dies. Otherwise it is the `install` override
+	 * when one is given, handed the call's options without `verify`, and dies
+	 * naming it when there is none. A `verify` runs as in the live layer, on
+	 * the hit and on the fresh answer, and a hit that fails it is evicted from
+	 * the model and installed once more. The double never probes an ambient
+	 * npm. Without `cached`, an `install` override replaces the member
+	 * outright, `verify` included.
 	 */
 	static readonly makeTest = (
 		overrides: Partial<PackageManagerInstallerShape> = {},
 		options: PackageManagerInstallerTestOptions = {},
-	): PackageManagerInstallerShape => {
-		const installPath: PackageManagerInstallerShape["install"] = overrides.install ?? (() => dies("install"));
-		if (options.cached === undefined) {
-			return { install: installPath };
-		}
-		const model = cacheModel(options.cached, options);
-		return {
-			install: (pin, installOptions) =>
-				Effect.flatMap(
-					model.answer(pin, installOptions),
-					Option.match({ onNone: () => installPath(pin, installOptions), onSome: Effect.succeed }),
-				),
-		};
-	};
+	): PackageManagerInstallerShape => testDouble(overrides, options, undefined);
 
 	/** {@link PackageManagerInstaller.makeTest} behind `Layer.succeed`. */
 	static readonly layerTest = (
@@ -1906,7 +2178,11 @@ export class PackageManagerInstaller extends Context.Service<PackageManagerInsta
 	 * (leaving a shim the seeded files already hold), so the answer's
 	 * `binDir/<name>` and every path in `bins` exist. A bun entry's `binDir`
 	 * is the entry itself, as live. Anything else takes the install path, as
-	 * in `makeTest`. A shim that cannot be written dies: it is the test's own
+	 * in `makeTest`: an `installs` entry replaces the entry's directory with
+	 * its `files` and gets its shims, so "cached without its bin, installed
+	 * again, then run" needs no hand-staged directory, and a `verify` that
+	 * evicts a hit deletes its directory. A shim, an installed file or an
+	 * eviction that cannot be written or deleted dies: it is the test's own
 	 * setup failing, not an install.
 	 *
 	 * `root` is required, so the double never writes into the runner's own
@@ -1924,23 +2200,26 @@ export class PackageManagerInstaller extends Context.Service<PackageManagerInsta
 			Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const path = yield* Path.Path;
-				const seeded = options.cached ?? [];
-				const model = cacheModel(seeded, options);
-				for (const entry of seeded) {
-					const directory = model.tools.cachePath(entry.name, entry.version);
-					yield* fs.makeDirectory(directory, { recursive: true });
-					for (const [relative, contents] of Object.entries(entry.files ?? {})) {
-						const file = path.join(directory, ...relative.split("/"));
-						yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-						yield* fs.writeFileString(file, contents, { mode: 0o755 });
-					}
+				const write = (directory: string, files: Readonly<Record<string, string>> | undefined) =>
+					Effect.gen(function* () {
+						yield* fs.makeDirectory(directory, { recursive: true });
+						for (const [relative, contents] of Object.entries(files ?? {})) {
+							const file = path.join(directory, ...relative.split("/"));
+							yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+							yield* fs.writeFileString(file, contents, { mode: 0o755 });
+						}
+					});
+				const erase = (directory: string) => fs.remove(directory, { recursive: true, force: true });
+				// Where the cache model puts each entry: the ToolInstaller double's layout, as `cacheModel` asks it.
+				const locate = ToolInstaller.makeTest({}, { cached: [], arch: options.arch, root: options.root });
+				for (const entry of options.cached ?? []) {
+					yield* write(locate.cachePath(entry.name, entry.version), entry.files);
 				}
-				const installPath: PackageManagerInstallerShape["install"] = overrides.install ?? (() => dies("install"));
-				const writeShims = (installed: CachedPackageManager): Effect.Effect<void> =>
+				const shims = (host: RunnerHost, installed: CachedPackageManager): Effect.Effect<void> =>
 					Effect.forEach(
 						installed.binDir === installed.directory ? [] : Object.entries(installed.bins),
 						([name, target]) =>
-							Effect.forEach(shimFiles(model.host, name, target), ([shim, body]) =>
+							Effect.forEach(shimFiles(host, name, target), ([shim, body]) =>
 								Effect.gen(function* () {
 									const file = path.join(installed.binDir, shim);
 									if ((yield* typeAt(fs, file)) === "File") {
@@ -1952,16 +2231,16 @@ export class PackageManagerInstaller extends Context.Service<PackageManagerInsta
 							),
 						{ discard: true },
 					).pipe(Effect.orDie);
-				return {
-					install: (pin, installOptions) =>
-						Effect.flatMap(
-							model.answer(pin, installOptions),
-							Option.match({
-								onNone: () => installPath(pin, installOptions),
-								onSome: (installed) => Effect.as(writeShims(installed), installed),
-							}),
-						),
-				} satisfies PackageManagerInstallerShape;
+				// An install or an eviction that cannot touch the disk is the test's own setup failing, not an install: it dies.
+				return testDouble(
+					overrides,
+					{ ...options, cached: options.cached ?? [] },
+					{
+						install: (directory, files) => Effect.orDie(Effect.andThen(erase(directory), write(directory, files))),
+						erase: (directory) => Effect.orDie(erase(directory)),
+						shims,
+					},
+				);
 			}),
 		);
 

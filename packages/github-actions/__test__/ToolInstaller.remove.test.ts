@@ -231,7 +231,13 @@ describe("the test double", () => {
 				binary: "node",
 				subdirectory: "node-v22.11.0-linux-x64/bin",
 			});
-			assert.deepStrictEqual(provisioned, { directory: "/made/by/the/test", binDir: "/made/by/the/test/bin" });
+			assert.deepStrictEqual(provisioned, {
+				directory: "/made/by/the/test",
+				binDir: "/made/by/the/test/bin",
+				binary: "/made/by/the/test/bin/node",
+				hit: true,
+				replaced: false,
+			});
 			assert.strictEqual(installer.cachePath("bun", "1.0.0"), "/root/bun/1.0.0/arm64");
 		}).pipe(
 			Effect.provide(
@@ -246,4 +252,83 @@ describe("the test double", () => {
 			),
 		),
 	);
+});
+
+describe("ToolInstaller.place over a memory volume", () => {
+	/** Every path under a `.place-*` directory: what a failed place must not leave beside its target. */
+	const placeLeftovers = (handle: MemoryFileSystemHandle) =>
+		handle.volume.paths().filter((path) => path.includes("/.place-"));
+
+	it.effect("a copy refused only on the way in renames the old target back", () => {
+		const denied = PlatformError.systemError({
+			_tag: "PermissionDenied",
+			module: "FileSystem",
+			method: "rename",
+			pathOrDescriptor: "/home/u/lib/bats-mock",
+		});
+		let renames = 0;
+		const handle = MemoryFileSystem.makeSync(
+			{ [`${ENTRY}/biome`]: "tool", "/home/u/lib/bats-mock/old.bash": "old" },
+			// The first rename (the old target, aside) goes through; the second (the copy, in) is refused.
+			{ faults: { rename: () => (++renames === 2 ? Effect.fail(denied) : undefined) } },
+		);
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				Effect.flatMap(ToolInstaller, (installer) => installer.place(ENTRY, "/home/u/lib/bats-mock")),
+			);
+			assert.strictEqual(error.reason, "placeFailed");
+			assert.strictEqual(renames, 3, "aside, in (refused), back");
+			assert.strictEqual(handle.volume.text("/home/u/lib/bats-mock/old.bash"), "old");
+			assert.deepStrictEqual(placeLeftovers(handle), []);
+		}).pipe(Effect.provide(live(handle)));
+	});
+
+	it.effect(
+		"a rename the filesystem refuses is placeFailed naming the target; the old target and no staging remain",
+		() => {
+			const denied = PlatformError.systemError({
+				_tag: "PermissionDenied",
+				module: "FileSystem",
+				method: "rename",
+				pathOrDescriptor: "/home/u/lib/bats-mock",
+			});
+			const handle = MemoryFileSystem.makeSync(
+				{ [`${ENTRY}/biome`]: "tool", "/home/u/lib/bats-mock/old.bash": "old" },
+				{ faults: { rename: () => Effect.fail(denied) } },
+			);
+			return Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					Effect.flatMap(ToolInstaller, (installer) => installer.place(ENTRY, "/home/u/lib/bats-mock")),
+				);
+				assert.instanceOf(error, ToolInstallerError);
+				assert.strictEqual(error.reason, "placeFailed");
+				assert.strictEqual(error.subject, "/home/u/lib/bats-mock");
+				assert.strictEqual(error.cause, denied);
+				// Every rename is refused here, the move aside included, so the old target never left.
+				assert.strictEqual(handle.volume.text("/home/u/lib/bats-mock/old.bash"), "old");
+				assert.deepStrictEqual(placeLeftovers(handle), [], "the staged copy is removed on the failure path");
+			}).pipe(Effect.provide(live(handle)));
+		},
+	);
+
+	it.effect("a copy the filesystem refuses leaves the old target as it was", () => {
+		const denied = PlatformError.systemError({
+			_tag: "PermissionDenied",
+			module: "FileSystem",
+			method: "copy",
+			pathOrDescriptor: ENTRY,
+		});
+		const handle = MemoryFileSystem.makeSync(
+			{ [`${ENTRY}/biome`]: "tool", "/home/u/lib/bats-mock/old.bash": "old" },
+			{ faults: { copy: () => Effect.fail(denied) } },
+		);
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				Effect.flatMap(ToolInstaller, (installer) => installer.place(ENTRY, "/home/u/lib/bats-mock")),
+			);
+			assert.strictEqual(error.reason, "placeFailed");
+			assert.strictEqual(handle.volume.text("/home/u/lib/bats-mock/old.bash"), "old");
+			assert.deepStrictEqual(placeLeftovers(handle), []);
+		}).pipe(Effect.provide(live(handle)));
+	});
 });

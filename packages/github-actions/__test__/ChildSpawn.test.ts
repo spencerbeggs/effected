@@ -92,14 +92,44 @@ describe("ChildSpawn.options", () => {
 		assert.deepStrictEqual(env, { HOME: "/h" });
 	});
 
-	it("applies set over the shared names, so an entry in set wins", () => {
+	it("applies the shared names over set, so a stand-in made without the share list never replaces one", () => {
 		const { env } = ChildSpawn.options({
 			base: BASE,
 			platform: "linux",
 			share: ["GITHUB_STEP_SUMMARY"],
-			set: { GITHUB_STEP_SUMMARY: "/own/summary" },
+			// What `isolateRunnerFiles` answers when it was not given the same list.
+			set: {
+				GITHUB_STEP_SUMMARY: "/tmp/runner-files-x/GITHUB_STEP_SUMMARY",
+				GITHUB_OUTPUT: "/tmp/runner-files-x/GITHUB_OUTPUT",
+			},
 		});
-		assert.strictEqual(env.GITHUB_STEP_SUMMARY, "/own/summary");
+		assert.strictEqual(env.GITHUB_STEP_SUMMARY, BASE.GITHUB_STEP_SUMMARY, "a shared name is the step's own");
+		assert.strictEqual(env.GITHUB_OUTPUT, "/tmp/runner-files-x/GITHUB_OUTPUT", "an unshared name keeps its set value");
+	});
+
+	it("a shared name the step does not hold is absent, whatever set says", () => {
+		const base = Object.fromEntries(Object.entries(BASE).filter(([name]) => name !== "GITHUB_STEP_SUMMARY"));
+		const { env } = ChildSpawn.options({
+			base,
+			platform: "linux",
+			share: ["GITHUB_STEP_SUMMARY"],
+			set: { GITHUB_STEP_SUMMARY: "/tmp/runner-files-x/GITHUB_STEP_SUMMARY" },
+		});
+		assert.isFalse(Object.hasOwn(env, "GITHUB_STEP_SUMMARY"));
+	});
+
+	it("on win32 a shared name wins over a set entry in any casing", () => {
+		const { env } = ChildSpawn.options({
+			base: BASE,
+			platform: "win32",
+			share: ["GITHUB_STEP_SUMMARY"],
+			set: { github_step_summary: "/tmp/runner-files-x/GITHUB_STEP_SUMMARY" },
+		});
+		const spellings = Object.keys(env).filter((key) => key.toUpperCase() === "GITHUB_STEP_SUMMARY");
+		assert.deepStrictEqual(
+			spellings.map((key) => env[key]),
+			[BASE.GITHUB_STEP_SUMMARY],
+		);
 	});
 
 	it("shares through an explicit withhold too, and ignores a shared name that is not a runner file", () => {
@@ -333,5 +363,70 @@ describe("ChildSpawn.isolateRunnerFiles", () => {
 			const error = yield* Effect.flip(ChildSpawn.isolateRunnerFiles("/tmp/child"));
 			assert.strictEqual(error._tag, "PlatformError");
 		}).pipe(Effect.scoped, Effect.provide(handle.layer));
+	});
+});
+
+describe("ChildSpawn.isolated", () => {
+	it.effect("makes the stand-ins and the options from one share list", () => {
+		const handle = MemoryFileSystem.makeSync();
+		return Effect.gen(function* () {
+			const { files, options } = yield* ChildSpawn.isolated("/tmp/child", {
+				base: BASE,
+				platform: "linux",
+				share: SHARED,
+			});
+			assert.deepStrictEqual(
+				Object.keys(files),
+				ChildSpawn.replaceableRunnerFiles.filter((name) => !SHARED.includes(name as RunnerFileName)),
+				"no stand-in for a shared name",
+			);
+			for (const [name, file] of Object.entries(files)) {
+				assert.strictEqual(options.env[name], file, `${name} is the stand-in`);
+				assert.strictEqual(handle.volume.text(file), "", `${name} exists, empty`);
+			}
+			for (const name of SHARED) assert.strictEqual(options.env[name], BASE[name], `${name} is the step's own`);
+			assert.isUndefined(options.env.INPUT_TOKEN, "the action's private variables stay withheld");
+		}).pipe(Effect.scoped, Effect.provide(handle.layer));
+	});
+
+	it.effect("lays the caller's set over the stand-ins, and shared names over both", () => {
+		const handle = MemoryFileSystem.makeSync();
+		return Effect.gen(function* () {
+			const { files, options } = yield* ChildSpawn.isolated("/tmp/child", {
+				base: BASE,
+				platform: "linux",
+				share: ["GITHUB_STEP_SUMMARY"],
+				set: { GITHUB_ENV: "/own/env", GITHUB_STEP_SUMMARY: "/own/summary", EXTRA: "1" },
+			});
+			assert.strictEqual(options.env.GITHUB_ENV, "/own/env", "the caller's set replaces a stand-in on purpose");
+			assert.strictEqual(options.env.GITHUB_OUTPUT, files.GITHUB_OUTPUT);
+			assert.strictEqual(options.env.GITHUB_STEP_SUMMARY, BASE.GITHUB_STEP_SUMMARY, "a shared name is the step's own");
+			assert.strictEqual(options.env.EXTRA, "1");
+		}).pipe(Effect.scoped, Effect.provide(handle.layer));
+	});
+
+	it.effect("ignores a shared name that is not a runner file, in the files and the options alike", () => {
+		const handle = MemoryFileSystem.makeSync();
+		const share = ["INPUT_TOKEN", "ACTIONS_RUNTIME_TOKEN"] as unknown as ReadonlyArray<RunnerFileName>;
+		return Effect.gen(function* () {
+			const { files, options } = yield* ChildSpawn.isolated("/tmp/child", { base: BASE, platform: "linux", share });
+			assert.deepStrictEqual(Object.keys(files), [...ChildSpawn.replaceableRunnerFiles]);
+			assert.isUndefined(options.env.INPUT_TOKEN, "a private name is never shared");
+			assert.isUndefined(options.env.ACTIONS_RUNTIME_TOKEN, "a private name is never shared");
+		}).pipe(Effect.scoped, Effect.provide(handle.layer));
+	});
+
+	it.effect("closing the scope removes the stand-ins' directory", () => {
+		const handle = MemoryFileSystem.makeSync();
+		return Effect.gen(function* () {
+			const scope = yield* Scope.make();
+			const { files } = yield* ChildSpawn.isolated("/tmp/child", { base: BASE, platform: "linux" }).pipe(
+				Scope.provide(scope),
+			);
+			const holder = (files.GITHUB_OUTPUT ?? "").slice(0, (files.GITHUB_OUTPUT ?? "").lastIndexOf("/"));
+			assert.isTrue(handle.volume.has(holder));
+			yield* Scope.close(scope, Exit.void);
+			assert.isFalse(handle.volume.has(holder));
+		}).pipe(Effect.provide(handle.layer));
 	});
 });

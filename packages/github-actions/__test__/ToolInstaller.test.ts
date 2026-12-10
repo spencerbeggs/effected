@@ -8,6 +8,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	readdirSync,
+	readlinkSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -849,7 +850,7 @@ describe("ToolInstaller", () => {
 					);
 					assert.deepStrictEqual(stagingLeftovers(root), []);
 					// The hit resolves binDir exactly as the install did, without a download.
-					assert.deepStrictEqual(yield* installer.provisionArchive(node), provisioned);
+					assert.deepStrictEqual(yield* installer.provisionArchive(node), { ...provisioned, hit: true });
 					assert.strictEqual(counting.count(), 1, "the second call is a hit");
 				}).pipe(
 					Effect.provide(live(root, counting.fetch)),
@@ -908,7 +909,13 @@ describe("ToolInstaller", () => {
 				mkdirSync(join(directory, "bin"), { recursive: true });
 				writeFileSync(join(directory, "bin", "node"), "preinstalled");
 				const provisioned = yield* (yield* ToolInstaller).provisionArchive(node);
-				assert.deepStrictEqual(provisioned, { directory, binDir: join(directory, "bin") });
+				assert.deepStrictEqual(provisioned, {
+					directory,
+					binDir: join(directory, "bin"),
+					binary: join(directory, "bin", "node"),
+					hit: true,
+					replaced: false,
+				});
 				assert.strictEqual(counting.count(), 0, "a hit must not download");
 				assert.strictEqual(readFileSync(join(directory, "bin", "node"), "utf8"), "preinstalled");
 			}).pipe(
@@ -1040,6 +1047,315 @@ describe("ToolInstaller", () => {
 				{ fetch: counting.fetch },
 			);
 		});
+
+		describe("requires", () => {
+			const LIB = "bats-support-0.3.0";
+			const library = {
+				tool: "bats-support",
+				version: "0.3.0",
+				url: "https://example.test/bats-support.tgz",
+				format: "tar",
+				subdirectory: LIB,
+				requires: ["load.bash", "src/output.bash"],
+			} as const;
+			/** The library's tree, with `load.bash` recorded 0644: the archive's own mode, which `requires` must keep. */
+			const libraryTar = (directory: string, files: Record<string, string>): Uint8Array => {
+				const staging = mkdtempSync(join(directory, "lib-"));
+				for (const [name, contents] of Object.entries(files)) {
+					mkdirSync(join(staging, name, ".."), { recursive: true });
+					writeFileSync(join(staging, name), contents);
+					chmodSync(join(staging, name), 0o644);
+				}
+				const archive = join(directory, `lib-${Math.random().toString(36).slice(2)}.tar.gz`);
+				execFileSync("tar", ["czf", archive, "-C", staging, "."]);
+				return new Uint8Array(readFileSync(archive));
+			};
+			const libraryFiles = { [`${LIB}/load.bash`]: "source src/output.bash\n", [`${LIB}/src/output.bash`]: "x\n" };
+
+			it.live("an archive with no binary: each required file is checked, none is made executable", () => {
+				const root = scratch();
+				const counting = serving(() => libraryTar(root, libraryFiles));
+				return Effect.gen(function* () {
+					const installer = yield* ToolInstaller;
+					const provisioned = yield* installer.provisionArchive(library);
+					const directory = ToolInstaller.cachePath({
+						root,
+						tool: "bats-support",
+						version: "0.3.0",
+						arch: SEEDED_ARCH,
+					});
+					assert.deepStrictEqual(provisioned, {
+						directory,
+						binDir: directory,
+						binary: undefined,
+						hit: false,
+						replaced: false,
+					});
+					assert.strictEqual(statSync(join(directory, "load.bash")).mode & 0o777, 0o644, "never chmodded");
+					assert.strictEqual(statSync(join(directory, "src", "output.bash")).mode & 0o777, 0o644);
+					assert.strictEqual(statSync(directory).mode & 0o777, 0o755, "the entry itself is 0755 as ever");
+					assert.isTrue((yield* installer.provisionArchive(library)).hit);
+					assert.strictEqual(counting.count(), 1, "the second call is a hit");
+				}).pipe(
+					Effect.provide(live(root, counting.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			});
+
+			it.live("an archive missing a required file fails layoutUnexpected naming it, and caches nothing", () => {
+				const root = scratch();
+				const counting = serving(() => libraryTar(root, { [`${LIB}/load.bash`]: "x" }));
+				return Effect.gen(function* () {
+					const error = yield* Effect.flip((yield* ToolInstaller).provisionArchive(library));
+					assert.strictEqual(error.reason, "layoutUnexpected");
+					assert.strictEqual(error.subject, library.url);
+					assert.strictEqual(error.required, "src/output.bash");
+					assert.isUndefined(error.binary);
+					assert.include(error.message, "src/output.bash");
+					assert.strictEqual(
+						ToolInstaller.show(error),
+						`layoutUnexpected: "${library.url}": required file "src/output.bash"`,
+					);
+					const directory = ToolInstaller.cachePath({
+						root,
+						tool: "bats-support",
+						version: "0.3.0",
+						arch: SEEDED_ARCH,
+					});
+					assert.isFalse(existsSync(directory));
+					assert.deepStrictEqual(stagingLeftovers(root), []);
+				}).pipe(
+					Effect.provide(live(root, counting.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			});
+
+			it.live("with a binary too, a missing required file is still the failure, after the binary is found", () => {
+				const root = scratch();
+				const counting = serving(() => tarOf(root, nodeFiles));
+				return Effect.gen(function* () {
+					const error = yield* Effect.flip(
+						(yield* ToolInstaller).provisionArchive({ ...node, requires: ["include/node/node.h"] }),
+					);
+					assert.strictEqual(error.required, "include/node/node.h");
+				}).pipe(
+					Effect.provide(live(root, counting.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			});
+
+			it.live("a hit missing a required file is reinstalled over; one holding them all is a hit", () => {
+				const root = scratch();
+				const counting = serving(() => libraryTar(root, libraryFiles));
+				return Effect.gen(function* () {
+					const directory = ToolInstaller.cachePath({
+						root,
+						tool: "bats-support",
+						version: "0.3.0",
+						arch: SEEDED_ARCH,
+					});
+					mkdirSync(directory, { recursive: true });
+					writeFileSync(join(directory, "load.bash"), "foreign");
+					const provisioned = yield* (yield* ToolInstaller).provisionArchive(library);
+					assert.isFalse(provisioned.hit);
+					assert.strictEqual(counting.count(), 1, "a hit without src/output.bash must reinstall");
+					assert.strictEqual(readFileSync(join(directory, "load.bash"), "utf8"), "source src/output.bash\n");
+				}).pipe(
+					Effect.provide(live(root, counting.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			});
+
+			it.live("a required file that links out of the entry fails layoutUnexpected", () => {
+				const root = scratch();
+				const outside = join(root, "outside.bash");
+				writeFileSync(outside, "not this library's");
+				const counting = serving(() => {
+					const staging = mkdtempSync(join(root, "lib-"));
+					mkdirSync(join(staging, LIB, "src"), { recursive: true });
+					writeFileSync(join(staging, LIB, "load.bash"), "x");
+					symlinkSync(outside, join(staging, LIB, "src", "output.bash"));
+					const archive = join(root, "escaping.tar.gz");
+					execFileSync("tar", ["czf", archive, "-C", staging, "."]);
+					return new Uint8Array(readFileSync(archive));
+				});
+				return Effect.gen(function* () {
+					const error = yield* Effect.flip((yield* ToolInstaller).provisionArchive(library));
+					assert.strictEqual(error.reason, "layoutUnexpected");
+					assert.strictEqual(error.required, "src/output.bash");
+				}).pipe(
+					Effect.provide(live(root, counting.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			});
+
+			it.live("a requires path that is absolute or climbs out fails before anything is downloaded", () => {
+				const root = scratch();
+				const counting = serving(() => libraryTar(root, libraryFiles));
+				return Effect.gen(function* () {
+					const installer = yield* ToolInstaller;
+					for (const bad of ["../escape.bash", "/etc/passwd"]) {
+						const error = yield* Effect.flip(installer.provisionArchive({ ...library, requires: [bad] }));
+						assert.strictEqual(error.reason, "layoutUnexpected");
+						assert.strictEqual(error.required, bad);
+					}
+					assert.strictEqual(counting.count(), 0);
+				}).pipe(
+					Effect.provide(live(root, counting.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			});
+
+			it.live(
+				"a call naming neither a binary nor requires (from JavaScript) fails before anything is downloaded",
+				() => {
+					const root = scratch();
+					const counting = serving(() => libraryTar(root, libraryFiles));
+					return Effect.gen(function* () {
+						const untyped = (yield* ToolInstaller).provisionArchive as (
+							options: unknown,
+						) => Effect.Effect<unknown, ToolInstallerError>;
+						const error = yield* Effect.flip(
+							untyped({
+								tool: "x",
+								version: "1",
+								url: "https://u:p@example.test/x.tgz?sig=s",
+								format: "tar",
+								requires: [],
+							}),
+						);
+						assert.strictEqual(error.reason, "layoutUnexpected");
+						assert.strictEqual(error.subject, "https://REDACTED:REDACTED@example.test/x.tgz?sig=REDACTED");
+						assert.strictEqual(counting.count(), 0);
+					}).pipe(
+						Effect.provide(live(root, counting.fetch)),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					);
+				},
+			);
+
+			it.live("verify on an archive: a poisoned hit is replaced through the real stage-then-swap", () => {
+				const root = scratch();
+				const counting = serving(() => tarOf(root, nodeFiles));
+				return Effect.gen(function* () {
+					const directory = ToolInstaller.cachePath({ root, tool: "node", version: "22.11.0", arch: SEEDED_ARCH });
+					mkdirSync(join(directory, "bin"), { recursive: true });
+					writeFileSync(join(directory, "bin", "node"), "poisoned");
+					const provisioned = yield* (yield* ToolInstaller).provisionArchive({
+						...node,
+						verify: (entry) =>
+							readFileSync(entry.binary, "utf8") === "poisoned" ? Effect.fail("bad version" as const) : Effect.void,
+					});
+					assert.isTrue(provisioned.replaced);
+					assert.strictEqual(readFileSync(join(directory, "bin", "node"), "utf8"), "#!/bin/sh\necho node\n");
+					assert.strictEqual(counting.count(), 1);
+				}).pipe(
+					Effect.provide(live(root, counting.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			});
+		});
+	});
+
+	describe("place", () => {
+		/** A cached-looking entry on disk: an executable, a plain file and an in-tree relative link. */
+		const entryAt = (directory: string) => {
+			mkdirSync(join(directory, "lib"), { recursive: true });
+			writeFileSync(join(directory, "binstub"), "#!/bin/sh\necho stub\n");
+			chmodSync(join(directory, "binstub"), 0o755);
+			writeFileSync(join(directory, "lib", "load.bash"), "x");
+			chmodSync(join(directory, "lib", "load.bash"), 0o644);
+			symlinkSync("lib/load.bash", join(directory, "load.bash"));
+		};
+		const place = (entry: string, target: string) =>
+			Effect.flatMap(ToolInstaller, (installer) => installer.place(entry, target));
+		const leftovers = (directory: string) =>
+			(existsSync(directory) ? readdirSync(directory) : []).filter((name) => name.startsWith(".place-"));
+
+		it.live("copies the entry with its modes and its links, making the target's parents", () =>
+			withRoot((root) =>
+				Effect.gen(function* () {
+					const entry = join(root, "entry");
+					entryAt(entry);
+					const target = join(root, "home", ".local", "share", "bats-mock");
+					yield* place(entry, target);
+					assert.strictEqual(statSync(join(target, "binstub")).mode & 0o777, 0o755, "an executable stays executable");
+					assert.strictEqual(execFileSync(join(target, "binstub"), { encoding: "utf8" }), "stub\n");
+					assert.strictEqual(statSync(join(target, "lib", "load.bash")).mode & 0o777, 0o644);
+					assert.isTrue(lstatSync(join(target, "load.bash")).isSymbolicLink(), "an in-tree link is copied as a link");
+					assert.strictEqual(readlinkSync(join(target, "load.bash")), "lib/load.bash", "verbatim, still relative");
+					assert.deepStrictEqual(leftovers(join(root, "home", ".local", "share")), []);
+					assert.isTrue(existsSync(join(entry, "binstub")), "the entry stays where it was");
+				}),
+			),
+		);
+
+		it.live("replaces what is at the target, never merging with it", () =>
+			withRoot((root) =>
+				Effect.gen(function* () {
+					const entry = join(root, "entry");
+					entryAt(entry);
+					const target = join(root, "lib", "bats-mock");
+					mkdirSync(target, { recursive: true });
+					writeFileSync(join(target, "stale.bash"), "from an older version");
+					yield* place(entry, target);
+					assert.isFalse(existsSync(join(target, "stale.bash")));
+					assert.isTrue(existsSync(join(target, "binstub")));
+				}),
+			),
+		);
+
+		it.live("a link at the target is removed as a link, and what it points at is left alone", () =>
+			withRoot((root) =>
+				Effect.gen(function* () {
+					const entry = join(root, "entry");
+					entryAt(entry);
+					const elsewhere = join(root, "elsewhere");
+					mkdirSync(elsewhere, { recursive: true });
+					writeFileSync(join(elsewhere, "precious"), "keep me");
+					const target = join(root, "lib", "bats-mock");
+					mkdirSync(join(root, "lib"), { recursive: true });
+					symlinkSync(elsewhere, target);
+					yield* place(entry, target);
+					assert.isFalse(lstatSync(target).isSymbolicLink(), "the target is a directory now");
+					assert.strictEqual(readFileSync(join(elsewhere, "precious"), "utf8"), "keep me");
+					assert.isFalse(existsSync(join(elsewhere, "binstub")), "nothing was copied through the link");
+				}),
+			),
+		);
+
+		it.live("a linked entry is resolved first, so the target is a copy and not a link into the tool cache", () =>
+			withRoot((root) =>
+				Effect.gen(function* () {
+					const real = join(root, "real-entry");
+					entryAt(real);
+					const linked = join(root, "linked-entry");
+					symlinkSync(real, linked);
+					const target = join(root, "lib", "bats-mock");
+					yield* place(linked, target);
+					assert.isFalse(lstatSync(target).isSymbolicLink());
+					assert.isTrue(lstatSync(join(target, "binstub")).isFile());
+				}),
+			),
+		);
+
+		it.live("a failure is placeFailed naming the target; the old target stays and no staging is left", () =>
+			withRoot((root) =>
+				Effect.gen(function* () {
+					const target = join(root, "lib", "bats-mock");
+					mkdirSync(target, { recursive: true });
+					writeFileSync(join(target, "old.bash"), "old");
+					const error = yield* Effect.flip(place(join(root, "no-such-entry"), target));
+					assert.instanceOf(error, ToolInstallerError);
+					assert.strictEqual(error.reason, "placeFailed");
+					assert.strictEqual(error.subject, target);
+					assert.strictEqual(ToolInstaller.show(error), `placeFailed: "${target}"`);
+					assert.include(error.message, target);
+					assert.strictEqual(readFileSync(join(target, "old.bash"), "utf8"), "old");
+					assert.deepStrictEqual(leftovers(join(root, "lib")), []);
+				}),
+			),
+		);
 	});
 
 	describe("temporary files", () => {
@@ -1627,7 +1943,8 @@ describe("ToolInstaller", () => {
 			Effect.gen(function* () {
 				for (const reason of ToolInstallerError.fields.reason.literals) {
 					const error = yield* mapped((url) => new ToolInstallerError({ reason, subject: url }));
-					assert.strictEqual(error.reason, reason);
+					// `placeFailed` is `place`'s alone, which this installer never calls: it maps to the nearest reason it has.
+					assert.strictEqual(error.reason, reason === "placeFailed" ? "cacheFailed" : reason);
 					// The npm tarball is the manager's own artifact, so an integrity reason names it; no other reason has one.
 					assert.strictEqual(
 						error.artifact,
@@ -1735,7 +2052,13 @@ describe("ToolInstaller", () => {
 					const provisioned = yield* installer.provisionArchive({ ...node, sha256: "ab".repeat(32) });
 					assert.deepStrictEqual(recorder.calls, [{ url: node.url, sha256: "ab".repeat(32) }]);
 					const directory = installer.cachePath("node", "22.11.0");
-					assert.deepStrictEqual(provisioned, { directory, binDir: `${directory}/bin` });
+					assert.deepStrictEqual(provisioned, {
+						directory,
+						binDir: `${directory}/bin`,
+						binary: `${directory}/bin/node`,
+						hit: false,
+						replaced: false,
+					});
 				});
 			});
 
@@ -1802,6 +2125,9 @@ describe("ToolInstaller", () => {
 					assert.deepStrictEqual(provisioned, {
 						directory: "/rtc/node/22.11.0/arm64",
 						binDir: "/rtc/node/22.11.0/arm64/bin",
+						binary: "/rtc/node/22.11.0/arm64/bin/node",
+						hit: true,
+						replaced: false,
 					});
 					assert.deepStrictEqual(recorder.calls, []);
 				});
@@ -1809,11 +2135,9 @@ describe("ToolInstaller", () => {
 
 			it.effect("an explicit override wins over the model", () =>
 				Effect.gen(function* () {
-					const installer = ToolInstaller.makeTest(
-						{ provisionArchive: () => Effect.succeed({ directory: "/d", binDir: "/d/x" }) },
-						{ cached: [] },
-					);
-					assert.deepStrictEqual(yield* installer.provisionArchive(node), { directory: "/d", binDir: "/d/x" });
+					const answer = { directory: "/d", binDir: "/d/x", binary: "/d/x/node", hit: false, replaced: false };
+					const installer = ToolInstaller.makeTest({ provisionArchive: () => Effect.succeed(answer) }, { cached: [] });
+					assert.deepStrictEqual(yield* installer.provisionArchive(node), answer);
 				}),
 			);
 		});

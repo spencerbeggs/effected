@@ -166,6 +166,7 @@ export {
 	type ChildSpawnCommandOptions,
 	type ChildSpawnOptions,
 	type IsolateRunnerFilesOptions,
+	type IsolatedChildSpawn,
 } from "./ChildSpawn.js";
 export {
 	DetachedLogUnavailableError,
@@ -214,6 +215,7 @@ export {
 	AmbientPackageManager,
 	CachedPackageManager,
 	InstalledPackageManager,
+	type PackageManagerEntry,
 	PackageManagerInstallFailedError,
 	type PackageManagerInstallOptions,
 	PackageManagerInstaller,
@@ -243,6 +245,7 @@ export {
 	type ProvisionFileOptions,
 	type ProvisionedFile,
 	type ToolDownloadOptions,
+	type ToolEntry,
 	ToolInstaller,
 	ToolInstallerError,
 	type ToolInstallerShape,
