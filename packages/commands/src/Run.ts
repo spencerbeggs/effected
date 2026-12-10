@@ -20,6 +20,18 @@ import { REDACTED, Redaction } from "./Redaction.js";
  */
 export const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
+/**
+ * Default kill grace (five seconds) of a run with a {@link RunOptions.timeout}.
+ *
+ * @remarks
+ * Applies when the run sets no {@link RunOptions.killGrace} and the command
+ * sets no `forceKillAfter` of its own, so a child that ignores its first
+ * signal cannot outlive a timed-out run.
+ *
+ * @public
+ */
+export const DEFAULT_KILL_GRACE: Duration.Input = "5 seconds";
+
 /** Characters shown from the tail of captured output in an error message. */
 const MAX_MESSAGE_CHARS = 2000;
 
@@ -56,10 +68,10 @@ export interface RunOptions {
 	 * draining its output, then fails. The error records the child's exit code
 	 * or the signal that ended it, as far as either could be read.
 	 *
-	 * How long that wait may take is {@link RunOptions.killGrace}'s. Without
-	 * it the command's own `forceKillAfter` decides, on native time (see
-	 * {@link Run.setKillOptions}), and with neither a child that ignores
-	 * `SIGTERM` holds the run past this ceiling for as long as it lives.
+	 * How long that wait may take is {@link RunOptions.killGrace}'s, which
+	 * defaults to {@link DEFAULT_KILL_GRACE} under a timeout. A command that
+	 * sets its own `forceKillAfter` (see {@link Run.setKillOptions}) and no
+	 * `killGrace` is left to that instead, on native time.
 	 */
 	readonly timeout?: Duration.Input | undefined;
 	/**
@@ -67,11 +79,14 @@ export interface RunOptions {
 	 * its process group is sent `SIGKILL`.
 	 *
 	 * @remarks
-	 * **There is no default**, as for {@link RunOptions.timeout}. When set, the
-	 * run itself holds the grace on the Effect `Clock` (a `TestClock` drives
-	 * it), and a {@link CommandFailedError} of kind `"timeout"` says in
-	 * `escalated` whether `SIGKILL` was needed. After `SIGKILL` the run waits
-	 * at most one more grace for the exit status. The grace applies when the
+	 * Defaults to {@link DEFAULT_KILL_GRACE} (five seconds) when a
+	 * {@link RunOptions.timeout} is set and the command sets no
+	 * `forceKillAfter` of its own; otherwise there is no default. An explicit
+	 * value always wins, and `Duration.infinity` waits without limit. The run
+	 * itself holds the grace on the Effect `Clock` (a `TestClock` drives it),
+	 * and a {@link CommandFailedError} of kind `"timeout"` says in `escalated`
+	 * whether `SIGKILL` was needed. After `SIGKILL` the run waits at most one
+	 * more grace for the exit status. The grace applies when the
 	 * {@link RunOptions.timeout} expires and when captured output passes
 	 * {@link RunOptions.maxOutputBytes}, so neither leaves a child that ignores
 	 * `SIGTERM` running.
@@ -192,8 +207,9 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 	/** For `"timeout"`: the signal that ended the child, when it was ended by one and its status could be read. */
 	signal: Schema.optionalKey(Schema.String),
 	/**
-	 * For `"timeout"` under `RunOptions.killGrace`: whether the child outlived the grace after its first signal and
-	 * was sent `SIGKILL`. Absent without a grace, when the spawner's own `forceKillAfter` decides.
+	 * For `"timeout"`: whether the child outlived the kill grace (`RunOptions.killGrace`, five seconds by default)
+	 * after its first signal and was sent `SIGKILL`. Absent when the run held no grace because the command's own
+	 * `forceKillAfter` decides.
 	 */
 	escalated: Schema.optionalKey(Schema.Boolean),
 }) {
@@ -361,7 +377,7 @@ const drain = <Out>(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 			const start = yield* spawnStart;
-			const grace = options?.killGrace;
+			const grace = killGraceOf(command, options);
 			// The grace backs the spawner's own release too, for an interruption from outside the run.
 			const spawned = grace === undefined ? command : backstopKill(command, grace);
 			const handle = yield* observeSpawn(spawner.spawn(spawned));
@@ -384,6 +400,14 @@ const drain = <Out>(
 			return { stdout, stderr, exitCode: Number(exitCode) };
 		}),
 	);
+
+/** The run's kill grace: `killGrace`, else the default under a timeout unless the command sets its own `forceKillAfter`. */
+const killGraceOf = (command: ChildProcess.Command, options: RunOptions | undefined): Duration.Input | undefined => {
+	if (options?.killGrace !== undefined) return options.killGrace;
+	if (options?.timeout === undefined) return undefined;
+	const own = ChildProcess.isStandardCommand(command) ? command.options.forceKillAfter : undefined;
+	return own === undefined ? DEFAULT_KILL_GRACE : undefined;
+};
 
 /** `command` with `forceKillAfter: grace` on every part that sets none of its own. */
 const backstopKill = (command: ChildProcess.Command, grace: Duration.Input): ChildProcess.Command => {
@@ -550,8 +574,8 @@ export class Run {
 	 *   {@link DEFAULT_MAX_OUTPUT_BYTES}).
 	 *
 	 * Setting {@link RunOptions.timeout} adds a third arm: kind `"timeout"`,
-	 * carrying the stopped child's exit code or signal and, under
-	 * {@link RunOptions.killGrace}, whether it needed `SIGKILL`.
+	 * carrying the stopped child's exit code or signal and, when the run held
+	 * the {@link RunOptions.killGrace}, whether it needed `SIGKILL`.
 	 * No configuration makes this combinator fail with kind `"nonZero"` — a
 	 * non-zero exit is a result — and kinds `"notJson"` / `"schema"` are
 	 * exclusive to {@link Run.json} and {@link Run.jsonLine}. A catch written
@@ -929,7 +953,9 @@ export class Run {
 	 * For a run, {@link RunOptions.killGrace} is the bound that a `TestClock`
 	 * drives and that reports whether `SIGKILL` was needed; it uses
 	 * `killSignal` as its first signal and leaves a command's own
-	 * `forceKillAfter` to the scope's release. `forceKillAfter` remains the
+	 * `forceKillAfter` to the scope's release. A command's own
+	 * `forceKillAfter` also stands in for the default grace under a timeout,
+	 * so it alone bounds that stop. `forceKillAfter` remains the
 	 * bound for a child spawned any other way.
 	 *
 	 * Works on any command, `ResolvedTool.command`'s included, so nobody has to
@@ -954,6 +980,10 @@ export class Run {
 	// Annotated: the module-local const must stay (used by collectRaw and exported).
 	/** Default ceiling on captured bytes per stream. See {@link DEFAULT_MAX_OUTPUT_BYTES}. */
 	static readonly DEFAULT_MAX_OUTPUT_BYTES: number = DEFAULT_MAX_OUTPUT_BYTES;
+
+	// Annotated: the module-local const must stay (used by drain and exported).
+	/** Default kill grace of a run with a timeout. See {@link DEFAULT_KILL_GRACE}. */
+	static readonly DEFAULT_KILL_GRACE: Duration.Input = DEFAULT_KILL_GRACE;
 
 	// Annotated: REDACTED is imported from Redaction and stays a shared module value.
 	/** The placeholder written in place of a redacted secret. See {@link REDACTED}. */

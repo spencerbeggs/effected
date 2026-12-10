@@ -40,7 +40,14 @@ export { PrebuiltBinary, PrebuiltBinaryError, PrebuiltBinaryReason, ResolvedPreb
 export { REDACTED, Redaction, SECRET_FLAGS } from "./Redaction.js";
 export { Retry, TRANSIENT_PATTERNS } from "./Retry.js";
 export type { RunOptions } from "./Run.js";
-export { CommandFailedError, CommandOutput, CommandOutputError, DEFAULT_MAX_OUTPUT_BYTES, Run } from "./Run.js";
+export {
+	CommandFailedError,
+	CommandOutput,
+	CommandOutputError,
+	DEFAULT_KILL_GRACE,
+	DEFAULT_MAX_OUTPUT_BYTES,
+	Run,
+} from "./Run.js";
 export type {
 	ProcessLivenessShape,
 	RunOnceCommand,

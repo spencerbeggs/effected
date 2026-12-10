@@ -8,9 +8,9 @@ import { Attr } from "./telemetry.js";
  * How a child this package stopped ended.
  *
  * @remarks
- * `escalated` is set only when the run held the grace itself (`RunOptions.killGrace`): `true` when the child outlived
- * it and was sent `SIGKILL`. With no grace the spawner's own `forceKillAfter` decides any escalation, which this
- * package cannot observe, so `escalated` is `undefined`. `status` is `undefined` when no exit status could be read
+ * `escalated` is set only when the run held the grace itself (`RunOptions.killGrace`, or its default under a
+ * timeout): `true` when the child outlived it and was sent `SIGKILL`. With no grace the spawner's own
+ * `forceKillAfter` decides any escalation, which this package cannot observe, so `escalated` is `undefined`. `status` is `undefined` when no exit status could be read
  * after the last signal within the grace.
  */
 export interface Stopped {

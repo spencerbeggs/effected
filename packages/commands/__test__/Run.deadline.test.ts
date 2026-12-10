@@ -3,11 +3,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
-import { Effect, Fiber } from "effect";
+import { Duration, Effect, Fiber } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { TestClock } from "effect/testing";
-import { CommandFailedError, CommandOutput, CommandOutputError, Run } from "../src/Run.js";
+import { CommandFailedError, CommandOutput, CommandOutputError, DEFAULT_KILL_GRACE, Run } from "../src/Run.js";
 import type { ScriptResult } from "../src/ScriptedSpawner.js";
 import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
 
@@ -145,18 +145,56 @@ describe("RunOptions.timeout with killGrace", () => {
 });
 
 describe("RunOptions.timeout without killGrace", () => {
-	it.effect("reports the signal and leaves escalated absent", () =>
+	it.effect("a child that ends on SIGTERM reports the signal, not escalated", () =>
 		Effect.gen(function* () {
 			const { run } = scripted({ hang: true }, Run.collect(cmd(), { timeout: "1 second" }));
 			const fiber = yield* Effect.forkChild(Effect.flip(run));
 			yield* TestClock.adjust("1 second");
 			const error = timedOut(yield* Fiber.join(fiber));
 			assert.strictEqual(error.signal, "SIGTERM");
-			assert.isFalse("escalated" in error && error.escalated !== undefined);
+			assert.strictEqual(error.escalated, false);
 		}),
 	);
 
-	it.effect("passes the command's own forceKillAfter to the kill, and sends no SIGKILL itself", () =>
+	it.effect("a child that ignores SIGTERM is sent SIGKILL at the five-second default, and not before", () =>
+		Effect.gen(function* () {
+			const { spawner, run } = scripted({ hang: true, trap: ["SIGTERM"] }, Run.collect(cmd(), { timeout: "1 second" }));
+			const fiber = yield* Effect.forkChild(Effect.flip(run));
+			yield* TestClock.adjust("1 second");
+			yield* TestClock.adjust("4999 millis");
+			assert.strictEqual(fiber.pollUnsafe(), undefined, "still inside the default grace");
+			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
+			yield* TestClock.adjust("1 millis");
+			const error = timedOut(yield* Fiber.join(fiber));
+			assert.strictEqual(error.signal, "SIGKILL");
+			assert.strictEqual(error.escalated, true);
+			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM", "SIGKILL"]);
+		}),
+	);
+
+	it.effect("the default is DEFAULT_KILL_GRACE, five seconds", () =>
+		Effect.sync(() => {
+			assert.strictEqual(DEFAULT_KILL_GRACE, "5 seconds");
+			assert.strictEqual(Run.DEFAULT_KILL_GRACE, DEFAULT_KILL_GRACE);
+		}),
+	);
+
+	it.effect("killGrace: Duration.infinity waits without limit and sends no SIGKILL", () =>
+		Effect.gen(function* () {
+			const { spawner, run } = scripted(
+				{ hang: true, trap: ["SIGTERM"] },
+				Run.collect(cmd(), { timeout: "1 second", killGrace: Duration.infinity }),
+			);
+			const fiber = yield* Effect.forkChild(run);
+			yield* TestClock.adjust("1 second");
+			yield* TestClock.adjust("1 hour");
+			assert.strictEqual(fiber.pollUnsafe(), undefined);
+			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
+			yield* Fiber.interrupt(fiber);
+		}),
+	);
+
+	it.effect("a command's own forceKillAfter replaces the default: passed to the kill, no SIGKILL sent by the run", () =>
 		Effect.gen(function* () {
 			const { spawner, run } = scripted(
 				{ hang: true, trap: ["SIGTERM"] },
@@ -168,6 +206,36 @@ describe("RunOptions.timeout without killGrace", () => {
 			assert.strictEqual(fiber.pollUnsafe(), undefined);
 			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
 			yield* Fiber.interrupt(fiber);
+		}),
+	);
+
+	it.effect("leaves escalated absent when the command's own forceKillAfter decides", () =>
+		Effect.gen(function* () {
+			const { run } = scripted(
+				{ hang: true },
+				Run.collect(Run.setKillOptions(cmd(), { forceKillAfter: "3 seconds" }), { timeout: "1 second" }),
+			);
+			const fiber = yield* Effect.forkChild(Effect.flip(run));
+			yield* TestClock.adjust("1 second");
+			const error = timedOut(yield* Fiber.join(fiber));
+			assert.strictEqual(error.signal, "SIGTERM");
+			assert.isUndefined(error.escalated);
+		}),
+	);
+
+	it.effect("an overflow under a timeout stops a child that ignores SIGTERM through the default grace", () =>
+		Effect.gen(function* () {
+			const { spawner, run } = scripted(
+				{ hang: true, trap: ["SIGTERM"], stdout: "0123456789" },
+				Run.collect(cmd(), { timeout: "1 minute", maxOutputBytes: 4 }),
+			);
+			const fiber = yield* Effect.forkChild(Effect.flip(run));
+			yield* TestClock.adjust("4 seconds");
+			assert.strictEqual(fiber.pollUnsafe(), undefined, "still inside the default grace");
+			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
+			yield* TestClock.adjust("1 second");
+			assert.instanceOf(yield* Fiber.join(fiber), CommandOutputError);
+			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM", "SIGKILL"]);
 		}),
 	);
 });
@@ -192,9 +260,17 @@ describe("RunOptions.killGrace on the spawned command", () => {
 		}),
 	);
 
-	it.effect("is not set on the command when no grace is given", () =>
+	it.effect("copies the default grace under a timeout", () =>
 		Effect.gen(function* () {
 			const { spawner, run } = scripted({}, Run.collect(cmd(), { timeout: "4 seconds" }));
+			yield* run;
+			assert.strictEqual(spawner.spawns[0]?.options.forceKillAfter, DEFAULT_KILL_GRACE);
+		}),
+	);
+
+	it.effect("is not set on the command with neither a grace nor a timeout", () =>
+		Effect.gen(function* () {
+			const { spawner, run } = scripted({}, Run.collect(cmd()));
 			yield* run;
 			assert.isUndefined(spawner.spawns[0]?.options.forceKillAfter);
 		}),
