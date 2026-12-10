@@ -5,7 +5,7 @@ kind: breaking
 shows: typed
 applies:
   "@effected/github-actions": ">=0.43.0"
-detect: ["ProvisionedFile", "Provision(File|Archive)Options", "directory: [^,]+, binDir", "(provisionFile|provisionArchive): ", "PackageManagerInstaller\\.(makeTest|layerTest)\\(\\{"]
+detect: ["ProvisionedFile", "Provision(File|Archive)Options", "directory: [^,]+, binDir", "(provisionFile|provisionArchive): ", "(ToolInstaller|PackageManagerInstaller)\\.(makeTest|layerTest|layerTestOnDisk)\\(\\{", "[[:space:]]install: \\([A-Za-z_]*[,)]"]
 exclude: ["*.md", "**/dist/**", "dist/**"]
 changesets: ["bright-installers-split-errors"]
 ---
@@ -19,8 +19,8 @@ changesets: ["bright-installers-split-errors"]
 
 Check each match:
 
-- **A test double or stub that builds a `ProvisionedFile` literal** (`{ directory, binDir }`, typed as the answer or returned from a stub of `provisionFile` or `provisionArchive`) stops compiling until it carries `binary`, `hit` and `replaced`. Keep one place that begins the answer (a helper that spreads it) so a field the kit adds later is added once. A stub of `install` returning a plain object must carry `replaced`, or build the answer with `CachedPackageManager.make`.
-- **A stub passed as an override** (`ToolInstaller.layerTest({ provisionFile: ... })`, `PackageManagerInstaller.layerTest({ install: ... })`) must be generic, or typed through the member it replaces (`ToolInstallerShape["provisionFile"]`), or it no longer matches the member's type. A stub that records its options types them as `ProvisionFileOptions<unknown, unknown>` or `ProvisionArchiveOptions<unknown, unknown>`.
+- **A test double or stub that builds an answer literal** (`{ directory, binDir }`, typed as the answer or returned from a stub of `provisionFile` or `provisionArchive`) stops compiling until it carries `binary` and `hit`. A stub passed as an override needs no `replaced`: the double sets it. Keep one place that begins the answer (a helper that spreads it) so a field the kit adds later is added once. A stub of `install` returning a plain object must carry `replaced`, or build the answer with `CachedPackageManager.make`. One consumer's move met 22 such sites, all from the answer's new fields.
+- **A stub passed as an override** (`ToolInstaller.layerTest({ provisionFile: ... })`, `PackageManagerInstaller.layerTest({ install: ... })`) is a plain function with no type parameters. The double hands it the call's options without `verify` (`Omit<ProvisionFileOptions, "verify">`; a function declared over the whole `ProvisionFileOptions` or `ProvisionArchiveOptions<unknown, unknown>` is accepted too) and takes a `ToolEntry` back, or a whole `ProvisionedFile`. The double runs the call's `verify` over the answer as the live layer does; when it fails a hit, the double evicts the entry through the model's `remove` (the `remove` override, or nothing when there is neither) and calls the override again with `reinstall: true`. A stub that read `options.verify` or ran it itself must stop. The one stub that is rejected is a live member passed as an override, whose own `provisionFile`, `provisionArchive` or `install` is generic in `verify`'s error and requirements: wrap it, `(options) => live.provisionFile(options)`. One consumer's move met 4 such sites, all from the generic members.
 - **A test that compares a provisioning answer with `deepStrictEqual`** adds the three fields, and one that compares a `CachedPackageManager` adds `replaced: false`.
 - **Code that typed a variable as `ProvisionArchiveOptions` and reads `binary` as a `string`** narrows it first.
 

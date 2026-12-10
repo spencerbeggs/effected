@@ -180,6 +180,12 @@ so print it only where you know it is safe. `PackageManagerInstaller.install`
 takes the same `verify`, with `entry` as `{ installed, hit }`, and a call
 carrying it is never answered by the runner's own npm.
 
+**A probe through `Run` keeps its captured output off the kit's spans.** A
+`verify` that runs the binary with `Run.collect` reads the output from the
+success value, and from a failure's `stdout` and `stderr` fields; no
+`effected.commands.*` span receives it. Once you hold it, your own spans and
+logs are yours to keep it out of ([running commands](../../../effected-packages/references/commands/run-combinators.md)).
+
 **`place(entry, target)` puts a copy of a cached entry where it must live
 instead**, such as a shell library under the user's data directory. It
 stages the copy beside `target` and swaps it in, keeping every file's mode
@@ -189,6 +195,16 @@ leaves the old target in place. A failure is `ToolInstallerError` of reason
 `placeFailed`, whose `subject` is the target and which `show` prints, so an
 exhaustive `switch` on `reason` has a `placeFailed` arm.
 `PackageManagerInstaller` never raises it.
+
+- **Only the copy can be interrupted.** Once the old target is moved aside,
+  the swap runs to its end, so an interruption never leaves `target` empty.
+- **What `place` makes beside the target is named**
+  `.place-<the target's name>-<letters and digits>`. A later successful
+  `place` of the same target removes every such name, so a staging directory
+  or an old target that an earlier failed cleanup left goes on the next run. A
+  failed `place` removes nothing, and a name for another target is left alone.
+- **Never run two `place` calls to one target at once**: one can sweep the
+  other's staging directory.
 
 **Log an installer failure with `ToolInstaller.show(error)`** (and
 `PackageManagerInstaller.show(error)` for the package-manager one), never

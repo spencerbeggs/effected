@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T09:07:46Z
+  at: 2026-12-10T10:15:57Z
 x-okfit-integrity:
   generated:
-    body: 10b00a3b93764e54
+    body: 6ebbe16eca9a3fd9
 ---
 
 # github-actions
@@ -545,7 +545,13 @@ The doubles worth knowing before writing a test:
   path), so the next call is a hit, and a declared install lacking a checked
   file fails `layoutUnexpected`. A `verify` is modelled as the live layer
   models it, and `place` succeeds for an entry the model holds and fails
-  `placeFailed` otherwise. `ToolInstaller.layerTestOnDisk(overrides, { root })` writes the
+  `placeFailed` otherwise. `ToolInstaller.recording(overrides?, options?)`
+  is the same model with each successful `place` recorded
+  (`placements()`). `provisionFile` and `provisionArchive` overrides are
+  plain non-generic functions handed the options without `verify`; the double
+  runs `verify` over their answer and, on a failing hit, evicts and calls
+  them again with `reinstall: true` (a `PackageManagerInstaller` `install`
+  override is likewise handed no `verify`). `ToolInstaller.layerTestOnDisk(overrides, { root })` writes the
   seeded entries' `files` (a list of paths, or each path mapped to its
   contents) under a required `root`, for a test that runs the binary it was
   handed; it also writes what an install leaves and copies on `place` as the

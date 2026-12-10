@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T09:07:46Z
+  at: 2026-12-10T10:15:57Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -34,7 +34,7 @@ verified:
     at: 2026-12-10T08:10:30Z
 x-okfit-integrity:
   generated:
-    body: 08a7b0ac1d8cf557
+    body: e2ad01e417b3ce59
   verified:
     by: human:spencer
     at: 2026-12-10T08:10:30Z
@@ -394,13 +394,24 @@ to say which.
 `ToolInstaller.place(entry, target)` copies a cached entry to a directory the
 caller chooses, for a tool that must live outside the tool cache (a shell
 library under the user's data directory). It makes `target`'s parent, copies
-`entry` into a `.place-*` directory beside `target`, renames whatever is at
-`target` aside to another `.place-*` name (a link there moves as a link and
-what it points at is left alone), renames the copy into place, then deletes
-what was moved aside, best-effort. So the copy never merges with what was
-there. A copy that fails or is interrupted leaves `target` as it was; a copy
-that the filesystem refuses to rename in has the old target renamed back,
-best-effort; either way its own `.place-*` directory is removed. Modes are
+`entry` into a `.place-<target name>-<suffix>` directory beside `target`,
+renames whatever is at `target` aside to another such name (a link there moves
+as a link and what it points at is left alone), renames the copy into place,
+then deletes what was moved aside, best-effort. So the copy never merges with
+what was there. Only the copy into staging can be interrupted: the swap
+(moving the old target aside, renaming the copy in) is uninterruptible, so an
+interruption never leaves `target` empty. A copy that fails or is interrupted
+leaves `target` as it was; a copy that the filesystem refuses to rename in has
+the old target renamed back, best-effort; either way its own staging directory
+is removed. A delete or a rename back that fails can leave a staging name
+beside `target`, and a later successful `place` of that target, once its copy
+is in, removes every name of exactly that kind (the prefix followed only by
+letters and digits, so a sibling `<name>-x`'s names are never touched; a link
+is removed as a link). A failed `place` sweeps nothing, because a failed rename
+back can leave the one old target at a staging name. Two concurrent `place`
+calls to one target can sweep each other's staging, so serialize them. The
+staging name is longer than the target's, so a target name near the 255-byte
+limit can fail `placeFailed` where the copy itself would have fit. Modes are
 kept, a link inside the entry is copied as a link, and a link at `entry`
 itself is resolved first so `target` is never a link back into the tool cache.
 Any failure is `placeFailed`, its `subject` the target and the filesystem's
@@ -458,6 +469,24 @@ install that lacks a checked file fails `layoutUnexpected`, as the live check
 does, and records nothing. Without `layerTestOnDisk`, `place` succeeds for an
 entry the model holds and fails `placeFailed` otherwise, and writes nothing.
 A `verify` runs as in the live layer, evicting through the double's `remove`.
+`ToolInstaller.recording(overrides?, options?)` is `makeTest` with the cache
+model always on and every successful `place` recorded: it answers `{ layer,
+placements() }`, a placement being `{ tool, version, entry, target }` in call
+order. A failed `place` records nothing, nothing is written (use
+`layerTestOnDisk` to see files), and a `place` override replaces the recorded
+member, so it records nothing.
+`provisionFile` and `provisionArchive` overrides (on `makeTest`, `layerTest`,
+`recording` and `layerTestOnDisk`) are plain, non-generic functions from the
+call's options to a `ToolEntry` (`ToolInstallerTestOverrides`), handed the
+options without `verify`, typed `Omit<…, "verify">`. The service's own members
+are generic in `verify`'s error and requirements and `provisionArchive` is
+overloaded, so a signature taken from them makes every stub restate it; the
+`Omit` keeps a function declared over the whole options type, with or without
+type arguments, assignable too. The double runs the call's `verify` over the
+override's answer, and when a hit fails it, evicts the entry (through the
+model's `remove`, the `remove` override, or nothing when the double has
+neither) and calls the override again with `reinstall: true`, checking that
+answer once more.
 `ToolInstaller.cachePath(tool, version)` is the location
 contract — the same closure `cacheDir` lands at — so a caller that must
 write the final path *into* a staged tree before the swap (a shim naming
@@ -588,7 +617,10 @@ take `{ cached?, runnerOs?, arch?, root? }`; a `cached` entry is
 hit check (record, bun binary, manifest and bins, placeholder) at the
 locations `ToolInstaller.makeTest`'s model gives: a hit answers a
 `CachedPackageManager`, and anything the live layer would reinstall goes to
-the `install` override, dying with its name when there is none. `makeTest` writes
+the `install` override, dying with its name when there is none. The override is
+a plain, non-generic function, handed the pin and the call's options without
+`verify` (`Omit<PackageManagerInstallOptions, "verify">`; see
+`PackageManagerInstallerTestOverrides`). `makeTest` writes
 nothing, so the `directory` and `binDir` it answers name paths that do not
 exist; without `cached` it answers from the overrides alone.
 `PackageManagerInstaller.layerTestOnDisk(overrides, { root, … })` is the
@@ -602,7 +634,10 @@ either double is a seeded entry's shape and says what an install leaves: the
 install path then records it in the model (the on-disk double writes its files
 and shims), where it took the `install` override alone before. A call with a
 `verify` runs as in the live layer, evicting a failing hit through the model
-and installing it again, never probing an ambient npm.
+and installing it again, never probing an ambient npm. Without `cached`, the
+`install` override answers every call and the call's `verify` runs over its
+answer as over a fresh install: one that fails it fails the call, and nothing
+is evicted.
 
 Shims follow their target, not their manager: a `.js`/`.mjs`/`.cjs` target
 runs under `node`, anything else is exec'd directly. For pnpm 12 that

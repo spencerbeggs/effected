@@ -208,10 +208,69 @@ default is a real answer or a fabrication wearing a real answer's shape.
   directory: declare the binary's contents in `installs`. `place` copies on
   disk exactly as the live layer does. It needs `FileSystem` and `Path`, and an
   explicit `remove` override still wins.
+- **`ToolInstaller.recording(overrides?, options?)`** is the `makeTest` double
+  with its cache model on (`cached` defaults to none) that notes each
+  successful `place`. It answers `{ layer, placements() }`, and each placement
+  is a `ToolInstallerPlacement`: `tool`, `version`, `entry` and `target`, in call
+  order. A `place` for an entry the double does not hold fails `placeFailed` and
+  records nothing, and a `place` override replaces the recorded member. It writes
+  no file: to read the copied files back, place over `layerTestOnDisk`, below.
+- **An override of `provisionFile`, `provisionArchive` or `install` is a plain
+  function with no type parameters.** `ToolInstaller.makeTest`, `layerTest`,
+  `layerTestOnDisk` and `recording` take `ToolInstallerTestOverrides`, and the
+  `PackageManagerInstaller` doubles take `PackageManagerInstallerTestOverrides`.
+  The function is handed the call's options without `verify` and answers a
+  `ToolEntry` (`directory`, `binDir`, `binary`, `hit`), or a whole
+  `ProvisionedFile`, whose `replaced` the double sets. The double runs the
+  call's `verify` over the answer as the live layer does, and a failing hit is
+  evicted through `remove` and the function is called again with
+  `reinstall: true`. A live installer's own generic member is not accepted as an
+  override: wrap it, `(options) => live.provisionFile(options)`.
 - **`@effected/github`'s fixture double shares the live pagination
   engine** — a narrow, recorded exception to "never reimplement a double":
   the live client, the fixture double, and the one custom page source in
   the package all build a page source and hand it to the same walk.
+
+### A `provisionArchive` stub that records its calls
+
+```ts
+import type { ProvisionArchiveOptions } from "@effected/github-actions";
+import { ToolInstaller } from "@effected/github-actions";
+import { Effect } from "effect";
+
+const calls: Array<ProvisionArchiveOptions> = [];
+const layer = ToolInstaller.layerTest({
+  provisionArchive: (options) =>
+    Effect.sync(() => {
+      calls.push(options);
+      return { directory: "/d", binDir: "/d/bin", binary: "/d/bin/node", hit: false };
+    }),
+});
+// A program under `layer` that provisions an archive leaves its options in `calls`.
+```
+
+### Placing a seeded library on disk
+
+Place over `layerTestOnDisk` with `@effected/memfs` to read the copy back, as
+the live `place` makes it:
+
+```ts
+import { ToolInstaller } from "@effected/github-actions";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Effect, Layer } from "effect";
+
+const handle = MemoryFileSystem.makeSync({});
+const layer = ToolInstaller.layerTestOnDisk(
+  {},
+  { root: "/cache", arch: "x64", cached: [{ tool: "bats-support", version: "0.3.0", files: { "load.bash": "# loader" } }] },
+).pipe(Layer.provide(handle.layer));
+
+const program = Effect.gen(function* () {
+  const installer = yield* ToolInstaller;
+  yield* installer.place(installer.cachePath("bats-support", "0.3.0"), "/home/runner/.local/share/bats-support");
+}).pipe(Effect.provide(layer));
+// After `program` runs: handle.volume.text("/home/runner/.local/share/bats-support/load.bash") === "# loader"
+```
 
 ## `ActionInput` injection without touching `process.env`
 

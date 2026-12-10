@@ -27,7 +27,10 @@ applies both to argv and to captured stdout/stderr before either reaches
 an error; span annotations carry only stable identifiers (command name,
 argument count) — never argv values or captured output. The same rule holds for the error's `message`: it
 names the command, the kind and the exit code or signal, and carries none of
-the output, because a span's exit records the message. A caller that wants the
+the output, because a span's exit records the message. The exit holds none
+either: a `Run` span ends with an empty token for its value and a stand-in
+error with no `stdout` or `stderr`, while the caller keeps both. A span of the
+caller's own that returns the output is the caller's to guard. A caller that wants the
 stderr tail in its own log line calls `error.messageWithOutput()`; the output
 is redacted as stored, and still belongs only where you chose to put it.
 

@@ -35,6 +35,7 @@
 * Updated Package-manager support window
 * Added A remove fault never reaches memfs's scoped temp directory release
 * Updated @effected/workspaces catalogs and the config-dependency seam
+* Updated Observability standards
 
 ## 2026-12-09
 

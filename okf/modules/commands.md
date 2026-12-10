@@ -31,12 +31,14 @@ sources:
     resource: ../../packages/commands/src/ModuleResolution.ts
   - id: local-exec-ts
     resource: ../../packages/commands/src/LocalExec.ts
+  - id: veil-ts
+    resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T09:07:46Z
+  at: 2026-12-10T10:15:57Z
 x-okfit-integrity:
   generated:
-    body: f06d267270d13e4b
+    body: 95fb2a7c91317ad8
 ---
 
 # @effected/commands
@@ -202,6 +204,7 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `internal/toolResolution.ts` | the pure resolution core both discovery surfaces share: name refusal, probe args, the presence rule, version reading, the copy decision; not exported |
 | `ScriptedSpawner.ts` | the public scripted `ChildProcessSpawner` double |
 | `internal/capture.ts` | bounded stream capture; not exported |
+| `internal/veil.ts` | the span-exit stand-ins: `veil` swaps a result for a token or stand-in inside a span, `unveil` swaps it back outside; not exported |
 
 `Run`, `Redaction` and `Retry` are static classes with a private
 constructor, not `as const` namespace objects: an object literal's member
@@ -381,10 +384,39 @@ The streams stay on the error's `stdout` and `stderr` fields, redacted.
 the last 2000 characters of stderr (`CommandFailedError` falls back to stdout
 when stderr holds no text; `CommandOutputError` uses stderr alone), for a
 caller that writes the failure to its own log. `@effected/workspaces`' pnpm
-fetch failure opts in so the reason pnpm gave reaches its message. The one
-edge left: a `"notJson"` or `"schema"` failure's `cause` is the parse or
-decode failure, whose own text can quote the line that failed, and
-`message` does not render the `cause`.
+fetch failure opts in so the reason pnpm gave reaches its message. The
+span's exit is a separate surface from the message, covered next.
+
+**No span's exit holds a child's output.** A span ends with the exit of the
+effect it wraps, and a tracer may inspect or serialize that exit, not only
+render its message. So every `Run` member's span, `RunOnce.run`'s and
+`ToolDiscovery.resolve`'s ends with a stand-in: an empty token in place of the
+success value, and on failure an error of the same `_tag`, `kind`, message,
+command, redacted argv, exit code and signal with no `stdout` or `stderr`. A
+`"notJson"` or `"schema"` failure's stand-in also drops the `cause`, the parse
+or decode failure whose text can quote the failing line; a `"tooLarge"`
+failure keeps its byte-limit `cause`. A `ToolVersionMismatchError`'s two
+versions are masked as `***` in the span's copy, since each was read out of
+what a probe printed. The span still covers the whole run and still ends as a
+failure. The caller owns its own spans and logs once it holds the output.
+
+The mechanism is `internal/veil.ts`: inside the span the real value is parked
+in a module-private `WeakMap` keyed by the token or stand-in, and outside the
+span it is swapped back, so nothing reachable from the exit points to it. It
+was chosen over stripping fields from the error because the caller's result
+then stays identical, `stdout`, `stderr` and `cause` included.[^veil-ts] The
+known edge: on a `"spawn"` failure the stand-in keeps the platform error as
+its `cause`, which holds nothing the child wrote.
+
+`OutputVeil` is the public form of the same mechanism, for a span outside this
+package that encloses a command call: `veil(standIn)` inside the span,
+`unveil` or `unveiled` outside it, and `commandStandIn` for a wrapper error
+that carries a command error as its cause. `@effected/npm`'s `PackagePublish`
+spans and `@effected/workspaces`' catalog, snapshot and `PackedInstall.run`
+spans use it. A veil covers only the span it is applied to: an error that
+carries output by design still reaches every span above one that veils it,
+and `effected.npm.Manifest.resolve` is one such span, left because
+`Manifest.ts` may not import `@effected/commands`.
 
 **Each `Run` member declares only the kinds it can raise.** The error channel
 is an exported alias per member, a union with one member per kind, built from
@@ -847,7 +879,8 @@ and
 Named `Effect.fn` spans on every public fallible boundary, stable
 identifiers only in annotations — the executable name, argc, the resulting
 exit code, the tool name and resolved source — and never argv values and
-never captured output, since argv is where secrets appear. Keys are
+never captured output, since argv is where secrets appear; the span exits
+hold none either (see [Errors](#errors)). Keys are
 `effected.commands.*` from the `Attr` registry. Two metrics from
 `src/internal/metrics.ts`, `effected.commands.spawn.count` (tagged
 `exit_class`: `zero`, `nonzero`, `signal`, `cancelled`, `spawn_failed`; a
@@ -935,3 +968,5 @@ in backticks.
     `ModuleResolution.resolve`, `isStale`, `load`.
 [^local-exec-ts]: `packages/commands/src/LocalExec.ts` — `LocalExec.parse`
     and the alias table.
+[^veil-ts]: `packages/commands/src/internal/veil.ts` — `veil`, `unveil` and
+    the `WeakMap` holding the real values.

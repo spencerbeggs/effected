@@ -237,6 +237,25 @@ of an error message a span records. A `"timeout"` error carries no output. A
 failure's `cause` is unchanged: for `"notJson"` and `"schema"` it is the parse
 or decode failure, whose own text can quote the line that failed.
 
+**A span's exit carries none of the output either.** A tracer may inspect or
+serialize the exit a span ends with, so a `Run` span (every member but
+`Run.stream`, which opens none), `RunOnce.run`'s and `ToolDiscovery.resolve`'s
+end with a stand-in. The success value becomes an empty token. A failure
+becomes an error of the same `_tag`, `kind`, message, command, redacted
+arguments, exit code and signal, with no `stdout`, no `stderr` and, for
+`"notJson"` and `"schema"`, no `cause`. `ToolDiscovery.resolve`'s
+`ToolVersionMismatchError` reads `***` for both versions. The span still covers
+the whole run and still ends as a failure. The caller receives the real value
+and the whole error. From there the caller's own spans, logs and messages are
+its own: an `Effect.fn` of yours that returns the output hands it to your span.
+
+**`OutputVeil` does the same for a span of your own.** Put `OutputVeil.veil(standIn)`
+last in the `Effect.fn` and wrap the function in `OutputVeil.unveiled`: the span ends
+with an empty token or with what `standIn` makes of the error, and the caller gets
+the real value and error. `OutputVeil.commandStandIn` is the stand-in for a command
+error, for a wrapper error that carries one as its `cause`. A veil covers only the
+span it is applied to; an error that carries output still reaches every span above it.
+
 ### What each member fails with
 
 Each member declares exactly the kinds it can raise, through an exported type.

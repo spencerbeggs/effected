@@ -90,7 +90,9 @@ import { MetricSnapshot, SpanCapture } from "@effected/plugin/testing";
 ```
 
 Assert the spans and metrics a program emits. Never hand-write a `Tracer.make`
-or a registry helper for this.
+or a registry helper for this. The one exception is a test of what a span's exit
+holds, which `SpanCapture` does not keep
+([span exits](../../effect-testing/references/span-exits.md)).
 
 - **`SpanCapture.run(effect)`** — `Effect<{ exit, spans }, never, R>`. Runs the
   effect under a fresh capturing tracer and never fails: `exit` is the effect's

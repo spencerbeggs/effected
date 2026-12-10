@@ -34,10 +34,10 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-10T10:15:57Z
 x-okfit-integrity:
   generated:
-    body: 0bdc34cb56a01b38
+    body: 4258b78cea6456f0
 ---
 
 # Observability standards
@@ -249,6 +249,9 @@ rare and low-level, not a default performance optimization.
 - No `effected.package.version` attribute: the span name already carries
   the package.
 - On failure, `error.type` is the tagged error's tag.
+- A span's exit is data a tracer may inspect or serialize, not only an
+  annotation: a span over a child process's output ends with a stand-in that
+  holds none of it, as [`commands`](../modules/commands.md#errors) does.
 
 ## Metrics
 

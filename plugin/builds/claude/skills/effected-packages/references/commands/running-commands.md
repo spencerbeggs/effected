@@ -42,7 +42,10 @@ zero `@effected/*` edges, zero `node:` imports.
   `error.stderr` and `error.stdout`.** Every `Run` member is a span, so a
   message that repeated the output would reach an exporter. For your own log
   line, `error.messageWithOutput()` appends the last 2000 characters of
-  stderr, and belongs in a log, never in a span or an error message.
+  stderr, and belongs in a log, never in a span or an error message. A span's
+  exit holds none of the output either, and a span of your own that returns it
+  is yours to guard
+  ([run combinators](./run-combinators.md)).
 - **Each `Run` member declares only the failure kinds it can raise**
   (`RunCollectError`, `RunTextError`, `RunJsonError`, `RunJsonLineError`,
   `RunSpawnError`, each a union with one member per kind). A `switch` on

@@ -259,6 +259,7 @@ This skill names every page. Each holds the detail behind a rule above.
 | [property-testing.md](references/property-testing.md) | Writing or debugging a property test |
 | [testclock.md](references/testclock.md) | The code under test sleeps, retries, times out, polls, reads the time or may never return, a test waits for an `effect/reactivity` registry to drop a node, or a test hangs for exactly the timeout |
 | [test-console.md](references/test-console.md) | Asserting on console or log output, or a "no output" test passes too easily |
+| [span-exits.md](references/span-exits.md) | Proving that a value, such as a child's output or a token, is absent from what a span ends with, where `SpanCapture`'s `outcome` is not enough |
 | [metrics.md](references/metrics.md) | Asserting on a counter, a gauge or a histogram, or a metric value carries over from another test |
 | [mutation-testing.md](references/mutation-testing.md) | Claiming a suite proves a property, or a search came back empty |
 | [structural-checks.md](references/structural-checks.md) | Asserting over source text, imports or exports |

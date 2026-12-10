@@ -1,11 +1,11 @@
 ---
 id: "0057"
-title: "commands: CommandFailedError and CommandOutputError messages no longer carry the child's output; messageWithOutput renders it on request"
+title: "commands: CommandFailedError and CommandOutputError messages and every Run, RunOnce.run and ToolDiscovery.resolve span no longer carry the child's output; messageWithOutput renders it on request"
 kind: behaviour
 shows: behavioural
 applies:
   "@effected/commands": ">=0.27.0"
-detect: ["CommandFailedError", "CommandOutputError", "Run\\.(collect|collectTee|text|lines|json|jsonLine|bytes|exitCode)\\("]
+detect: ["CommandFailedError", "CommandOutputError", "Run\\.(collect|collectTee|text|lines|json|jsonLine|bytes|exitCode)\\(", "withTracerEnabled\\(false\\)"]
 exclude: ["*.md", "**/dist/**", "dist/**"]
 changesets: ["steady-children-stop-on-time"]
 ---
@@ -14,11 +14,15 @@ changesets: ["steady-children-stop-on-time"]
 
 The captured streams are still on the error's `stdout` and `stderr` fields, redacted as before, and a failure's `cause` is unchanged: for `"notJson"` and `"schema"` it is the parse or decode failure, whose own text can quote the line that failed.
 
+**What a span receives.** A tracer may inspect or serialize the exit a span ends with, not only render its message, so the kit now keeps the output out of the exit itself. The span of every `Run` member (`collect`, `collectTee`, `bytes`, `text`, `lines`, `json`, `jsonLine`, `exitCode`, `succeeds`, `detach`), `RunOnce.run`'s and `ToolDiscovery.resolve`'s ends with a stand-in: an empty token in place of the success value, and on failure an error of the same `_tag`, `kind` and message (for `ToolDiscovery.resolve`, a `ToolVersionMismatchError` whose versions read `***`) that carries no `stdout` or `stderr` and, for a `"notJson"` or `"schema"` failure, no `cause`. The span still covers the whole run and still ends as a failure. The caller receives the real value and the whole error. `Run.stream` opens no span.
+
 Check each match:
 
 - **Code that matches on or displays the output through `message`** (a `includes`, a regex, a log line, a summary built from `error.message`, `Cause.pretty` over a failed run) reads `error.stderr` or `error.stdout` instead, or calls `error.messageWithOutput()`, which renders the `message` followed by the last 2000 characters of captured stderr (`CommandFailedError` uses stdout when stderr holds no text, `CommandOutputError` stderr only). Put that line in your own log, never in a span or in an error message a span records.
 - **A test asserting that `message` contains what a scripted child wrote** asserts on `stderr` or `stdout`, or on `messageWithOutput()`.
 - **A `"timeout"` error carries no output at all**, in its fields or its message. Collect what you need with a streaming call.
 - **A run that only branches on `kind`** is unaffected.
+- **A guard that turned tracing off around a `Run` call to keep the output out of a span** (`Effect.withTracerEnabled(false)` around `Run.collect`, say) can be removed: no `effected.commands.*` span holds the output now, and the kit's own spans return to the trace. Keep a guard for your own spans, which are yours once you hold the output.
+- **An exporter or a test that read `stdout` or `stderr` from a `Run` span's exit, or the success value from it,** no longer gets them: read the caller's own result and error instead. An `Effect.fn` of your own that returns the output hands it to its own span.
 
 Check each shape against the installed `.d.ts`.
