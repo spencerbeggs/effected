@@ -35,6 +35,7 @@
 
 export type { LauncherPrefixes, LocalExecShape, ParsedInvocation } from "./LocalExec.js";
 export { ExecContext, ExecKind, Launcher, LocalExec, LocalExecError } from "./LocalExec.js";
+export { OutputVeil } from "./OutputVeil.js";
 export type { PrebuiltBinarySpec, PrebuiltHost, PrebuiltTarget } from "./PrebuiltBinary.js";
 export { PrebuiltBinary, PrebuiltBinaryError, PrebuiltBinaryReason, ResolvedPrebuilt } from "./PrebuiltBinary.js";
 export { REDACTED, Redaction, SECRET_FLAGS } from "./Redaction.js";

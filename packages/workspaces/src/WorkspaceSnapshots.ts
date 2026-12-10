@@ -12,6 +12,7 @@
 // `worktree()` reuses `WorkspaceDiscovery` and `WorkspaceCatalogs` — the ONE
 // shared read path, never a second manifest/lockfile read.
 
+import { OutputVeil } from "@effected/commands";
 import type { GitCommandError, NotARepositoryError, UnknownRefError } from "@effected/git";
 import { Git } from "@effected/git";
 import { Lockfile as LockfileModel, filenameFor } from "@effected/lockfiles";
@@ -21,6 +22,7 @@ import { Yaml } from "@effected/yaml";
 import { Context, Duration, Effect, Exit, Layer, Option, Predicate, Result } from "effect";
 import type { HookReplay } from "./ConfigDependencyHooks.js";
 import { ConfigDependencyHooks } from "./ConfigDependencyHooks.js";
+import { veiledCatalogs } from "./internal/catalogVeil.js";
 import { isStringRecord } from "./internal/guards.js";
 import { importerVersionsOf } from "./internal/importerVersions.js";
 import { findLayerRoot } from "./internal/layerRoot.js";
@@ -498,68 +500,74 @@ export class WorkspaceSnapshots extends Context.Service<WorkspaceSnapshots, Work
 			// replaying it.
 			const atCaches = new Map<string, Effect.Effect<WorkspaceStateSnapshot, WorkspaceSnapshotAtFailure>>();
 
-			const at = Effect.fn("effected.workspaces.WorkspaceSnapshots.at")(function* (ref: string) {
-				// An omitted cwd is ".", which the live WorkspaceRoot.find resolves
-				// through Path when it runs: at call time, not at layer build.
-				const root = yield* findLayerRoot(roots, options);
-				// NUL-separated — a NUL can occur in neither a path nor a ref, so keys
-				// cannot collide. Kept as the `\0` escape deliberately: a literal NUL
-				// byte makes `file` classify this source as binary and grep/ripgrep
-				// silently skip it.
-				const key = `${root}\0${ref}`;
-				let memo = atCaches.get(key);
-				if (memo === undefined) {
-					const built = yield* Effect.cachedWithTTL(computeAt(root, ref), (exit) =>
-						Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
-					);
-					// Re-check under the benign concurrent-miss race: keep whichever cell
-					// landed first so callers dedupe onto one.
-					const existing = atCaches.get(key);
-					if (existing !== undefined) {
-						memo = existing;
-					} else {
-						memo = built;
-						atCaches.set(key, memo);
+			// Both reads can fail with a hook replay's error, which can carry what a child printed: the spans end with a
+			// stand-in that does not (see `internal/catalogVeil.ts`).
+			const at = OutputVeil.unveiled(
+				Effect.fn("effected.workspaces.WorkspaceSnapshots.at")(function* (ref: string) {
+					// An omitted cwd is ".", which the live WorkspaceRoot.find resolves
+					// through Path when it runs: at call time, not at layer build.
+					const root = yield* findLayerRoot(roots, options);
+					// NUL-separated — a NUL can occur in neither a path nor a ref, so keys
+					// cannot collide. Kept as the `\0` escape deliberately: a literal NUL
+					// byte makes `file` classify this source as binary and grep/ripgrep
+					// silently skip it.
+					const key = `${root}\0${ref}`;
+					let memo = atCaches.get(key);
+					if (memo === undefined) {
+						const built = yield* Effect.cachedWithTTL(computeAt(root, ref), (exit) =>
+							Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
+						);
+						// Re-check under the benign concurrent-miss race: keep whichever cell
+						// landed first so callers dedupe onto one.
+						const existing = atCaches.get(key);
+						if (existing !== undefined) {
+							memo = existing;
+						} else {
+							memo = built;
+							atCaches.set(key, memo);
+						}
 					}
-				}
-				return yield* memo;
-			});
+					return yield* memo;
+				}, veiledCatalogs),
+			);
 
-			const worktree = Effect.fn("effected.workspaces.WorkspaceSnapshots.worktree")(function* () {
-				// The ONE shared read path: discovery's memo and the catalog memo, no
-				// second manifest/lockfile read.
-				const packages = yield* discovery.listPackages();
-				const catalogs = yield* catalogsService.set();
-				// Off the SAME memoized assemble pass as `set()` — no second lockfile
-				// read. Symmetry with `at(ref)` is the point: both sides of a diff must
-				// answer an unresolvable `catalog:` specifier the same way, or the
-				// fallback would manufacture a bogus row on every run.
-				const importerVersions = yield* catalogsService.importerVersions();
-				// Same memo again: which version each config dependency replayed from.
-				const hookReplays = yield* catalogsService.hookReplays();
-				const snapshotPackages = packages.map((pkg) =>
-					PackageStateSnapshot.make({
-						name: pkg.name,
-						// A version-less member omits the key, exactly as `snapshotOf` does
-						// for the same manifest at a ref: both sides of a diff must answer
-						// the same way, or the missing field would read as a change.
-						...(pkg.version === undefined ? {} : { version: pkg.version }),
-						relativePath: pkg.relativePath,
-						dependencies: pkg.dependencies,
-						devDependencies: pkg.devDependencies,
-						peerDependencies: pkg.peerDependencies,
-						optionalDependencies: pkg.optionalDependencies,
-					}),
-				);
-				return seeded(
-					WorkspaceStateSnapshot.make({
-						packages: snapshotPackages,
-						catalogs,
-						importerVersions,
-						hookReplays: hookVersionsOf(hookReplays),
-					}),
-				);
-			});
+			const worktree = OutputVeil.unveiled(
+				Effect.fn("effected.workspaces.WorkspaceSnapshots.worktree")(function* () {
+					// The ONE shared read path: discovery's memo and the catalog memo, no
+					// second manifest/lockfile read.
+					const packages = yield* discovery.listPackages();
+					const catalogs = yield* catalogsService.set();
+					// Off the SAME memoized assemble pass as `set()` — no second lockfile
+					// read. Symmetry with `at(ref)` is the point: both sides of a diff must
+					// answer an unresolvable `catalog:` specifier the same way, or the
+					// fallback would manufacture a bogus row on every run.
+					const importerVersions = yield* catalogsService.importerVersions();
+					// Same memo again: which version each config dependency replayed from.
+					const hookReplays = yield* catalogsService.hookReplays();
+					const snapshotPackages = packages.map((pkg) =>
+						PackageStateSnapshot.make({
+							name: pkg.name,
+							// A version-less member omits the key, exactly as `snapshotOf` does
+							// for the same manifest at a ref: both sides of a diff must answer
+							// the same way, or the missing field would read as a change.
+							...(pkg.version === undefined ? {} : { version: pkg.version }),
+							relativePath: pkg.relativePath,
+							dependencies: pkg.dependencies,
+							devDependencies: pkg.devDependencies,
+							peerDependencies: pkg.peerDependencies,
+							optionalDependencies: pkg.optionalDependencies,
+						}),
+					);
+					return seeded(
+						WorkspaceStateSnapshot.make({
+							packages: snapshotPackages,
+							catalogs,
+							importerVersions,
+							hookReplays: hookVersionsOf(hookReplays),
+						}),
+					);
+				}, veiledCatalogs),
+			);
 
 			return { at, worktree };
 		});

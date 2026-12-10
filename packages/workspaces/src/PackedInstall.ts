@@ -1,5 +1,5 @@
 import type { CommandOutput } from "@effected/commands";
-import { Run } from "@effected/commands";
+import { OutputVeil, Run } from "@effected/commands";
 import { PackageJsonFormat } from "@effected/package-json";
 import { Yaml, YamlFormat } from "@effected/yaml";
 import type { PlatformError } from "effect";
@@ -749,6 +749,8 @@ const tail = (text: string): string => (text.length <= TAIL ? text : text.slice(
 /** How much of that tail rides on `message`: the last few non-blank lines, capped, so a bare print of the error is actionable. */
 const MESSAGE_TAIL_LINES = 8;
 const MESSAGE_TAIL_CHARS = 600;
+/** Where {@link withOutputTail} starts the tail it appends to a message. */
+const TAIL_MARK = "; output tail:\n";
 /**
  * `message` followed by the end of `output`. The manager's own install and
  * pack logs are what `output` holds: npm, pnpm and bun print registry
@@ -767,7 +769,7 @@ const withOutputTail = (message: string, output: string): string => {
 		.join("\n");
 	if (lines.length === 0) return message;
 	const bounded = lines.length <= MESSAGE_TAIL_CHARS ? lines : `…${lines.slice(-MESSAGE_TAIL_CHARS)}`;
-	return `${message}; output tail:\n${bounded}`;
+	return `${message}${TAIL_MARK}${bounded}`;
 };
 const DEFAULT_INSTALL_TIMEOUT: Duration.Input = "4 minutes";
 const PROBE_TIMEOUT: Duration.Input = "30 seconds";
@@ -784,6 +786,31 @@ const CLEANUP_ALLOWANCE: Duration.Input = "1 minute";
 /** A ceiling as a person reads it: `"4m"` for `"4 minutes"`, the raw input if it does not decode. */
 const describeDuration = (input: Duration.Input): string =>
 	Option.match(Duration.fromInput(input), { onNone: () => String(input), onSome: Duration.format });
+
+/** The reasons whose message and `output` end with a package manager's own output. */
+const PRINTED: ReadonlySet<PackedInstallError["reason"]> = new Set(["PackFailed", "InstallFailed", "BinFailed"]);
+
+/**
+ * The failure the `PackedInstall.run` span ends with in place of `error`: the message up to its output tail, no
+ * `output`, and a command error cause as its output-free stand-in, so nothing a package manager printed reaches the
+ * span. A `MissingBin` listing is the directory's own entries, not output, and stays. The caller still receives the
+ * whole error, and the run's value is withheld the same way (see `OutputVeil`).
+ */
+const veiledRun = OutputVeil.veil((error) => {
+	if (!(error instanceof PackedInstallError)) return error;
+	const cause = error.cause === undefined ? undefined : OutputVeil.commandStandIn(error.cause);
+	const printed = PRINTED.has(error.reason);
+	const at = printed ? error.message.indexOf(TAIL_MARK) : -1;
+	if (cause === error.cause && !(printed && (error.output !== undefined || at !== -1))) return error;
+	return new PackedInstallError({
+		reason: error.reason,
+		message: at === -1 ? error.message : error.message.slice(0, at),
+		...(error.manager === undefined ? {} : { manager: error.manager }),
+		...(error.package === undefined ? {} : { package: error.package }),
+		...(printed || error.output === undefined ? {} : { output: error.output }),
+		...(cause === undefined ? {} : { cause }),
+	});
+});
 
 const failure = (
 	reason: PackedInstallError["reason"],
@@ -1208,318 +1235,323 @@ export class PackedInstall {
 		});
 
 	/** Pack, then install under every available manager. */
-	static readonly run = Effect.fn("effected.workspaces.PackedInstall.run")(function* (options: PackedInstallOptions) {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		if (path.sep !== "/") {
-			return yield* failure(
-				"UnsupportedPlatform",
-				"PackedInstall drives POSIX .bin shims and tar; run it on macOS or Linux",
-			);
-		}
-		// One consumer directory per manager: a manager listed twice is installed once.
-		const managers = [...new Set(options.managers)];
-		if (managers.length === 0) {
-			return yield* failure(
-				"NoManagerAvailable",
-				"managers is empty: name at least one package manager to install with",
-			);
-		}
-		const env = scrubEnv(options.env);
-		const io = (message: string) => (cause: unknown) => failure("Io", message, { cause });
-		const command = (
-			executable: string,
-			args: ReadonlyArray<string>,
-			cwd: string,
-			extra?: Readonly<Record<string, string>>,
-		) =>
-			ChildProcess.make(executable, args, {
-				cwd,
-				env: extra === undefined ? env : { ...env, ...extra },
-				extendEnv: false,
-				stdin: "ignore",
-			});
-
-		const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "effected-packed-install-" }).pipe(
-			Effect.flatMap((directory) => fs.realPath(directory)),
-			Effect.mapError(io("could not create the scratch directory")),
-		);
-
-		const probes = yield* Effect.forEach(managers, (manager) =>
-			Run.collect(command(manager, ["--version"], scratch), { timeout: PROBE_TIMEOUT }).pipe(
-				Effect.map((output) => (output.succeeded ? versionOf(output.stdout) : undefined)),
-				Effect.catch(() => Effect.succeed(undefined)),
-				Effect.map((version) => ({ manager, version })),
-			),
-		);
-		const available = probes.flatMap(({ manager, version }) => (version === undefined ? [] : [{ manager, version }]));
-		const unavailable = probes.flatMap(({ manager, version }) => (version === undefined ? [manager] : []));
-		if (available.length === 0) {
-			return yield* failure("NoManagerAvailable", `none of ${managers.join(", ")} answered --version from ${scratch}`);
-		}
-		const missing = unavailable[0];
-		if (options.require === "all" && missing !== undefined) {
-			return yield* failure("ManagerUnavailable", `${missing} is required but did not answer --version`, {
-				manager: missing,
-			});
-		}
-
-		const plan = yield* planClosure(options.carrier, options);
-
-		const source = options.packFrom ?? DEFAULT_PACK_FROM;
-		const packTimeout = options.packTimeout ?? DEFAULT_PACK_TIMEOUT;
-		/** `npm pack` or `pnpm pack` in `cwd` into an empty `destination`; the one tarball it wrote. */
-		const pack = (name: string, cwd: string, packer: "npm" | "pnpm", destination: string) =>
-			Effect.gen(function* () {
-				yield* fs
-					.makeDirectory(destination, { recursive: true })
-					.pipe(Effect.mapError(io(`could not create ${destination}`)));
-				const args =
-					packer === "pnpm"
-						? ["pack", "--pack-destination", destination, "--config.ignore-scripts=true"]
-						: ["pack", "--ignore-scripts", "--pack-destination", destination];
-				const output = yield* Run.collect(command(packer, args, cwd), { timeout: packTimeout }).pipe(
-					Effect.mapError((cause) =>
-						failure(
-							"PackFailed",
-							cause._tag === "CommandFailedError" && cause.kind === "timeout"
-								? `${packer} pack timed out after ${describeDuration(packTimeout)} for ${name}`
-								: `${packer} pack could not run for ${name}`,
-							{ package: name, cause },
-						),
-					),
-				);
-				if (!output.succeeded) {
-					const notInstalled =
-						packer === "pnpm" && `${output.stdout}${output.stderr}`.includes(WORKSPACE_PROTOCOL_NOT_INSTALLED);
-					// Both streams: a pnpm WARN banner on stderr must not hide the real error on stdout.
-					const captured = tail(`${output.stdout}\n${output.stderr}`);
-					return yield* failure(
-						"PackFailed",
-						withOutputTail(
-							notInstalled
-								? `pnpm pack could not rewrite the workspace: specifiers of ${name} because the workspace is not installed; run pnpm install in the workspace first`
-								: `${packer} pack exited ${output.exitCode} for ${name}`,
-							captured,
-						),
-						{ package: name, output: captured },
-					);
-				}
-				const found = (yield* fs
-					.readDirectory(destination)
-					.pipe(Effect.mapError(io(`could not list ${destination}`)))).filter((file) => file.endsWith(".tgz"));
-				const [only] = found;
-				if (only === undefined || found.length !== 1) {
-					return yield* failure(
-						"PackFailed",
-						`expected exactly one tarball for ${name} in ${destination}, found ${found.length}`,
-						{ package: name },
-					);
-				}
-				return path.join(destination, only);
-			});
-		/** The packed manifest, read with `tar` from `cwd`, refused if only a workspace could resolve it. */
-		const inspect = (name: string, tarball: string, cwd: string) =>
-			Effect.gen(function* () {
-				const text = yield* Run.text(command("tar", ["-xzOf", tarball, "package/package.json"], cwd), {
-					timeout: MANIFEST_TIMEOUT,
-				}).pipe(
-					Effect.mapError((cause) =>
-						failure("PackFailed", `could not read package/package.json out of ${tarball}`, { package: name, cause }),
-					),
-				);
-				const manifest = readPackedManifest(text);
-				if (Result.isFailure(manifest)) {
-					return yield* failure("PackFailed", `the packed package.json of ${name} is not a JSON object`, {
-						package: name,
-						cause: manifest.failure,
-					});
-				}
-				if (manifest.success.unresolved.length > 0) {
-					return yield* failure(
-						"UnresolvedProtocol",
-						`${name}'s packed manifest still carries ${manifest.success.unresolved.join(", ")}, which no consumer outside the workspace can resolve; pack from "source" so pnpm rewrites workspace: and catalog:, or fix the build`,
-						{ package: name },
-					);
-				}
-				return manifest.success;
-			});
-
-		const packed: Array<{ readonly name: string; readonly tarball: string; readonly manifest: PackedManifest }> = [];
-		for (const [index, pkg] of plan.closure.entries()) {
-			const destination = path.join(scratch, "tarballs", String(index));
-			const cwd = source === "source" ? pkg.path : path.join(pkg.path, source.directory);
-			if (source !== "source") {
-				const built = yield* fs
-					.exists(path.join(cwd, "package.json"))
-					.pipe(Effect.mapError(io(`could not inspect ${cwd}`)));
-				if (!built) {
-					return yield* failure(
-						"PackSourceMissing",
-						`${cwd} has no package.json; build ${pkg.name} before packing it`,
-						{
-							package: pkg.name,
-						},
-					);
-				}
-			}
-			const tarball = yield* pack(pkg.name, cwd, source === "source" ? "pnpm" : "npm", destination);
-			packed.push({ name: pkg.name, tarball, manifest: yield* inspect(pkg.name, tarball, destination) });
-		}
-		for (const [offset, replacement] of plan.replacements.entries()) {
-			const destination = path.join(scratch, "tarballs", String(plan.closure.length + offset));
-			// A directory is packed with npm like any publish-ready build; a tarball is used as it is.
-			const tarball =
-				replacement.kind === "tarball"
-					? replacement.source
-					: yield* pack(replacement.name, replacement.source, "npm", destination);
-			const manifest = yield* inspect(replacement.name, tarball, scratch);
-			if (manifest.name !== replacement.name) {
+	static readonly run = OutputVeil.unveiled(
+		Effect.fn("effected.workspaces.PackedInstall.run")(function* (options: PackedInstallOptions) {
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			if (path.sep !== "/") {
 				return yield* failure(
-					"InvalidOverride",
-					`override ${replacement.name}: ${replacement.source} packs ${manifest.name ?? "a package with no name"}, not ${replacement.name}`,
-					{ package: replacement.name },
+					"UnsupportedPlatform",
+					"PackedInstall drives POSIX .bin shims and tar; run it on macOS or Linux",
 				);
 			}
-			packed.push({ name: replacement.name, tarball, manifest });
-		}
-		const [carrier, ...rest] = packed;
-		if (carrier === undefined)
-			return yield* failure("UnknownPackage", `${options.carrier} was not packed`, { package: options.carrier });
-		const conflict =
-			options.allowSharedBins === true
-				? undefined
-				: binConflict(
-						{ name: carrier.name, bins: carrier.manifest.bins },
-						rest.map(({ name, manifest }) => ({ name, bins: manifest.bins })),
-					);
-		if (conflict !== undefined) {
-			return yield* failure(
-				"BinConflict",
-				`${conflict.package} declares the bin ${conflict.bin}, which the carrier ${carrier.name} declares; under a flat layout (npm, bun) either can take node_modules/.bin/${conflict.bin} and the carrier's provenance is lost there; drop the bin from ${conflict.package}, or pass allowSharedBins: true to share it deliberately`,
-				{ package: conflict.package },
-			);
-		}
-		const overrides = Object.fromEntries(rest.map(({ name, tarball }) => [name, tarball]));
-
-		/**
-		 * A copy of pnpm's global config directory without `pnprServer`, for the
-		 * pnpm install's `XDG_CONFIG_HOME`; undefined when pnpm names no global
-		 * `config.yaml` or it sets no `pnprServer`, so the install then sees the
-		 * caller's own `XDG_CONFIG_HOME` like every other manager.
-		 * A pnpr server resolves on the server, which cannot read the
-		 * consumer's local tarballs, so a machine that sets it globally failed
-		 * every pnpm install CI passed (#1381). pnpm 12 has no way to unset the
-		 * setting from a project or the command line: an empty
-		 * `--config.pnpr-server=` and a `pnprServer: null` in the project's
-		 * `pnpm-workspace.yaml` both leave it set. The rest of the directory
-		 * (`rc`, `auth.ini`, the other `config.yaml` keys) is copied as it is,
-		 * so the registry, auth and proxy a real install uses still apply.
-		 */
-		const pnpmConfigHome = Effect.gen(function* () {
-			const located = yield* Run.collect(command("pnpm", ["config", "get", "globalconfig"], scratch), {
-				timeout: PROBE_TIMEOUT,
-			}).pipe(Effect.option);
-			if (Option.isNone(located) || !located.value.succeeded) return undefined;
-			const file = located.value.stdout.trim();
-			if (!path.isAbsolute(file)) return undefined;
-			if (!(yield* fs.exists(file).pipe(Effect.mapError(io(`could not inspect ${file}`))))) return undefined;
-			const text = yield* fs.readFileString(file).pipe(Effect.mapError(io(`could not read ${file}`)));
-			// An empty or unparseable file holds no pnprServer pnpm could read, so nothing needs isolating.
-			const without = YamlFormat.modifyToStringResult(text, ["pnprServer"], undefined);
-			if (Result.isFailure(without) || without.success === text) return undefined;
-			// The real directory, so a symlinked config directory is copied as its contents, not as a link back to it.
-			const from = yield* fs
-				.realPath(path.dirname(file))
-				.pipe(Effect.mapError(io(`could not resolve ${path.dirname(file)}`)));
-			const home = path.join(scratch, "pnpm-config-home");
-			const to = path.join(home, "pnpm");
-			yield* fs.copy(from, to).pipe(Effect.mapError(io(`could not copy pnpm's global config from ${from}`)));
-			const copied = path.join(to, path.basename(file));
-			// The copy keeps a symlinked config.yaml as a link to the user's file: unlink it before writing, so the
-			// write lands in the scratch copy and never in the original.
-			yield* fs.remove(copied, { force: true }).pipe(Effect.mapError(io(`could not replace ${copied}`)));
-			yield* fs.writeFileString(copied, without.success).pipe(Effect.mapError(io(`could not write ${copied}`)));
-			return home;
-		});
-		const pnpmHome = available.some(({ manager }) => manager === "pnpm") ? yield* pnpmConfigHome : undefined;
-
-		const consumers = yield* Effect.forEach(available, ({ manager, version }) =>
-			Effect.gen(function* () {
-				const directory = path.join(scratch, `consumer-${manager}`);
-				yield* fs
-					.makeDirectory(directory, { recursive: true })
-					.pipe(Effect.mapError(io(`could not create ${directory}`)));
-				for (const { file, content } of consumerFiles({
-					manager,
-					version,
-					carrier,
-					overrides,
-					dependencies: options.consumerDependencies ?? {},
-				})) {
-					yield* fs
-						.writeFileString(path.join(directory, file), content)
-						.pipe(Effect.mapError(io(`could not write ${file}`)));
-				}
-				const installTimeout = options.installTimeout ?? DEFAULT_INSTALL_TIMEOUT;
-				const isolated = manager === "pnpm" && pnpmHome !== undefined ? { XDG_CONFIG_HOME: pnpmHome } : undefined;
-				const output = yield* Run.collect(command(manager, installArgs(manager), directory, isolated), {
-					timeout: installTimeout,
-				}).pipe(
-					Effect.mapError((cause) =>
-						failure(
-							"InstallFailed",
-							// A ceiling that fired is not a spawn that failed: say which, so a slow registry is not read as a missing binary.
-							cause._tag === "CommandFailedError" && cause.kind === "timeout"
-								? `${manager} install timed out after ${describeDuration(installTimeout)}`
-								: `${manager} install could not run`,
-							{ manager, cause },
-						),
-					),
+			// One consumer directory per manager: a manager listed twice is installed once.
+			const managers = [...new Set(options.managers)];
+			if (managers.length === 0) {
+				return yield* failure(
+					"NoManagerAvailable",
+					"managers is empty: name at least one package manager to install with",
 				);
-				if (!output.succeeded) {
-					const captured = tail(`${output.stdout}\n${output.stderr}`);
-					return yield* failure(
-						"InstallFailed",
-						withOutputTail(`${manager} install exited ${output.exitCode}`, captured),
-						{ manager, output: captured },
-					);
-				}
-				const consumer = InstalledConsumer.make({
-					manager,
-					managerVersion: version,
-					directory,
-					env: Redacted.make(env),
-					carrier: carrier.name,
+			}
+			const env = scrubEnv(options.env);
+			const io = (message: string) => (cause: unknown) => failure("Io", message, { cause });
+			const command = (
+				executable: string,
+				args: ReadonlyArray<string>,
+				cwd: string,
+				extra?: Readonly<Record<string, string>>,
+			) =>
+				ChildProcess.make(executable, args, {
+					cwd,
+					env: extra === undefined ? env : { ...env, ...extra },
+					extendEnv: false,
+					stdin: "ignore",
 				});
-				for (const bin of options.bins) {
-					const info = yield* Effect.option(fs.stat(consumer.binPath(bin)));
-					if (Option.isNone(info) || (info.value.mode & 0o111) === 0) {
-						// What .bin DOES hold separates a wrong bin name from a link that never happened.
-						const listing = yield* fs.readDirectory(path.join(directory, "node_modules", ".bin")).pipe(
-							Effect.map((names) =>
-								names.length === 0
-									? "node_modules/.bin is empty"
-									: `node_modules/.bin holds: ${[...names].sort().join(", ")}`,
+
+			const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "effected-packed-install-" }).pipe(
+				Effect.flatMap((directory) => fs.realPath(directory)),
+				Effect.mapError(io("could not create the scratch directory")),
+			);
+
+			const probes = yield* Effect.forEach(managers, (manager) =>
+				Run.collect(command(manager, ["--version"], scratch), { timeout: PROBE_TIMEOUT }).pipe(
+					Effect.map((output) => (output.succeeded ? versionOf(output.stdout) : undefined)),
+					Effect.catch(() => Effect.succeed(undefined)),
+					Effect.map((version) => ({ manager, version })),
+				),
+			);
+			const available = probes.flatMap(({ manager, version }) => (version === undefined ? [] : [{ manager, version }]));
+			const unavailable = probes.flatMap(({ manager, version }) => (version === undefined ? [manager] : []));
+			if (available.length === 0) {
+				return yield* failure(
+					"NoManagerAvailable",
+					`none of ${managers.join(", ")} answered --version from ${scratch}`,
+				);
+			}
+			const missing = unavailable[0];
+			if (options.require === "all" && missing !== undefined) {
+				return yield* failure("ManagerUnavailable", `${missing} is required but did not answer --version`, {
+					manager: missing,
+				});
+			}
+
+			const plan = yield* planClosure(options.carrier, options);
+
+			const source = options.packFrom ?? DEFAULT_PACK_FROM;
+			const packTimeout = options.packTimeout ?? DEFAULT_PACK_TIMEOUT;
+			/** `npm pack` or `pnpm pack` in `cwd` into an empty `destination`; the one tarball it wrote. */
+			const pack = (name: string, cwd: string, packer: "npm" | "pnpm", destination: string) =>
+				Effect.gen(function* () {
+					yield* fs
+						.makeDirectory(destination, { recursive: true })
+						.pipe(Effect.mapError(io(`could not create ${destination}`)));
+					const args =
+						packer === "pnpm"
+							? ["pack", "--pack-destination", destination, "--config.ignore-scripts=true"]
+							: ["pack", "--ignore-scripts", "--pack-destination", destination];
+					const output = yield* Run.collect(command(packer, args, cwd), { timeout: packTimeout }).pipe(
+						Effect.mapError((cause) =>
+							failure(
+								"PackFailed",
+								cause._tag === "CommandFailedError" && cause.kind === "timeout"
+									? `${packer} pack timed out after ${describeDuration(packTimeout)} for ${name}`
+									: `${packer} pack could not run for ${name}`,
+								{ package: name, cause },
 							),
-							Effect.catch(() => Effect.succeed("node_modules/.bin does not exist or cannot be listed")),
-						);
+						),
+					);
+					if (!output.succeeded) {
+						const notInstalled =
+							packer === "pnpm" && `${output.stdout}${output.stderr}`.includes(WORKSPACE_PROTOCOL_NOT_INSTALLED);
+						// Both streams: a pnpm WARN banner on stderr must not hide the real error on stdout.
+						const captured = tail(`${output.stdout}\n${output.stderr}`);
 						return yield* failure(
-							"MissingBin",
-							`${manager} installed ${options.carrier} but node_modules/.bin/${bin} is missing or not executable; ${listing}`,
-							{ manager, package: options.carrier, output: listing },
+							"PackFailed",
+							withOutputTail(
+								notInstalled
+									? `pnpm pack could not rewrite the workspace: specifiers of ${name} because the workspace is not installed; run pnpm install in the workspace first`
+									: `${packer} pack exited ${output.exitCode} for ${name}`,
+								captured,
+							),
+							{ package: name, output: captured },
+						);
+					}
+					const found = (yield* fs
+						.readDirectory(destination)
+						.pipe(Effect.mapError(io(`could not list ${destination}`)))).filter((file) => file.endsWith(".tgz"));
+					const [only] = found;
+					if (only === undefined || found.length !== 1) {
+						return yield* failure(
+							"PackFailed",
+							`expected exactly one tarball for ${name} in ${destination}, found ${found.length}`,
+							{ package: name },
+						);
+					}
+					return path.join(destination, only);
+				});
+			/** The packed manifest, read with `tar` from `cwd`, refused if only a workspace could resolve it. */
+			const inspect = (name: string, tarball: string, cwd: string) =>
+				Effect.gen(function* () {
+					const text = yield* Run.text(command("tar", ["-xzOf", tarball, "package/package.json"], cwd), {
+						timeout: MANIFEST_TIMEOUT,
+					}).pipe(
+						Effect.mapError((cause) =>
+							failure("PackFailed", `could not read package/package.json out of ${tarball}`, { package: name, cause }),
+						),
+					);
+					const manifest = readPackedManifest(text);
+					if (Result.isFailure(manifest)) {
+						return yield* failure("PackFailed", `the packed package.json of ${name} is not a JSON object`, {
+							package: name,
+							cause: manifest.failure,
+						});
+					}
+					if (manifest.success.unresolved.length > 0) {
+						return yield* failure(
+							"UnresolvedProtocol",
+							`${name}'s packed manifest still carries ${manifest.success.unresolved.join(", ")}, which no consumer outside the workspace can resolve; pack from "source" so pnpm rewrites workspace: and catalog:, or fix the build`,
+							{ package: name },
+						);
+					}
+					return manifest.success;
+				});
+
+			const packed: Array<{ readonly name: string; readonly tarball: string; readonly manifest: PackedManifest }> = [];
+			for (const [index, pkg] of plan.closure.entries()) {
+				const destination = path.join(scratch, "tarballs", String(index));
+				const cwd = source === "source" ? pkg.path : path.join(pkg.path, source.directory);
+				if (source !== "source") {
+					const built = yield* fs
+						.exists(path.join(cwd, "package.json"))
+						.pipe(Effect.mapError(io(`could not inspect ${cwd}`)));
+					if (!built) {
+						return yield* failure(
+							"PackSourceMissing",
+							`${cwd} has no package.json; build ${pkg.name} before packing it`,
+							{
+								package: pkg.name,
+							},
 						);
 					}
 				}
-				return consumer;
-			}),
-		);
+				const tarball = yield* pack(pkg.name, cwd, source === "source" ? "pnpm" : "npm", destination);
+				packed.push({ name: pkg.name, tarball, manifest: yield* inspect(pkg.name, tarball, destination) });
+			}
+			for (const [offset, replacement] of plan.replacements.entries()) {
+				const destination = path.join(scratch, "tarballs", String(plan.closure.length + offset));
+				// A directory is packed with npm like any publish-ready build; a tarball is used as it is.
+				const tarball =
+					replacement.kind === "tarball"
+						? replacement.source
+						: yield* pack(replacement.name, replacement.source, "npm", destination);
+				const manifest = yield* inspect(replacement.name, tarball, scratch);
+				if (manifest.name !== replacement.name) {
+					return yield* failure(
+						"InvalidOverride",
+						`override ${replacement.name}: ${replacement.source} packs ${manifest.name ?? "a package with no name"}, not ${replacement.name}`,
+						{ package: replacement.name },
+					);
+				}
+				packed.push({ name: replacement.name, tarball, manifest });
+			}
+			const [carrier, ...rest] = packed;
+			if (carrier === undefined)
+				return yield* failure("UnknownPackage", `${options.carrier} was not packed`, { package: options.carrier });
+			const conflict =
+				options.allowSharedBins === true
+					? undefined
+					: binConflict(
+							{ name: carrier.name, bins: carrier.manifest.bins },
+							rest.map(({ name, manifest }) => ({ name, bins: manifest.bins })),
+						);
+			if (conflict !== undefined) {
+				return yield* failure(
+					"BinConflict",
+					`${conflict.package} declares the bin ${conflict.bin}, which the carrier ${carrier.name} declares; under a flat layout (npm, bun) either can take node_modules/.bin/${conflict.bin} and the carrier's provenance is lost there; drop the bin from ${conflict.package}, or pass allowSharedBins: true to share it deliberately`,
+					{ package: conflict.package },
+				);
+			}
+			const overrides = Object.fromEntries(rest.map(({ name, tarball }) => [name, tarball]));
 
-		return PackedInstallResult.make({
-			consumers,
-			unavailable,
-			tarballs: Object.fromEntries(packed.map(({ name, tarball }) => [name, tarball])),
-			scratch,
-		});
-	});
+			/**
+			 * A copy of pnpm's global config directory without `pnprServer`, for the
+			 * pnpm install's `XDG_CONFIG_HOME`; undefined when pnpm names no global
+			 * `config.yaml` or it sets no `pnprServer`, so the install then sees the
+			 * caller's own `XDG_CONFIG_HOME` like every other manager.
+			 * A pnpr server resolves on the server, which cannot read the
+			 * consumer's local tarballs, so a machine that sets it globally failed
+			 * every pnpm install CI passed (#1381). pnpm 12 has no way to unset the
+			 * setting from a project or the command line: an empty
+			 * `--config.pnpr-server=` and a `pnprServer: null` in the project's
+			 * `pnpm-workspace.yaml` both leave it set. The rest of the directory
+			 * (`rc`, `auth.ini`, the other `config.yaml` keys) is copied as it is,
+			 * so the registry, auth and proxy a real install uses still apply.
+			 */
+			const pnpmConfigHome = Effect.gen(function* () {
+				const located = yield* Run.collect(command("pnpm", ["config", "get", "globalconfig"], scratch), {
+					timeout: PROBE_TIMEOUT,
+				}).pipe(Effect.option);
+				if (Option.isNone(located) || !located.value.succeeded) return undefined;
+				const file = located.value.stdout.trim();
+				if (!path.isAbsolute(file)) return undefined;
+				if (!(yield* fs.exists(file).pipe(Effect.mapError(io(`could not inspect ${file}`))))) return undefined;
+				const text = yield* fs.readFileString(file).pipe(Effect.mapError(io(`could not read ${file}`)));
+				// An empty or unparseable file holds no pnprServer pnpm could read, so nothing needs isolating.
+				const without = YamlFormat.modifyToStringResult(text, ["pnprServer"], undefined);
+				if (Result.isFailure(without) || without.success === text) return undefined;
+				// The real directory, so a symlinked config directory is copied as its contents, not as a link back to it.
+				const from = yield* fs
+					.realPath(path.dirname(file))
+					.pipe(Effect.mapError(io(`could not resolve ${path.dirname(file)}`)));
+				const home = path.join(scratch, "pnpm-config-home");
+				const to = path.join(home, "pnpm");
+				yield* fs.copy(from, to).pipe(Effect.mapError(io(`could not copy pnpm's global config from ${from}`)));
+				const copied = path.join(to, path.basename(file));
+				// The copy keeps a symlinked config.yaml as a link to the user's file: unlink it before writing, so the
+				// write lands in the scratch copy and never in the original.
+				yield* fs.remove(copied, { force: true }).pipe(Effect.mapError(io(`could not replace ${copied}`)));
+				yield* fs.writeFileString(copied, without.success).pipe(Effect.mapError(io(`could not write ${copied}`)));
+				return home;
+			});
+			const pnpmHome = available.some(({ manager }) => manager === "pnpm") ? yield* pnpmConfigHome : undefined;
+
+			const consumers = yield* Effect.forEach(available, ({ manager, version }) =>
+				Effect.gen(function* () {
+					const directory = path.join(scratch, `consumer-${manager}`);
+					yield* fs
+						.makeDirectory(directory, { recursive: true })
+						.pipe(Effect.mapError(io(`could not create ${directory}`)));
+					for (const { file, content } of consumerFiles({
+						manager,
+						version,
+						carrier,
+						overrides,
+						dependencies: options.consumerDependencies ?? {},
+					})) {
+						yield* fs
+							.writeFileString(path.join(directory, file), content)
+							.pipe(Effect.mapError(io(`could not write ${file}`)));
+					}
+					const installTimeout = options.installTimeout ?? DEFAULT_INSTALL_TIMEOUT;
+					const isolated = manager === "pnpm" && pnpmHome !== undefined ? { XDG_CONFIG_HOME: pnpmHome } : undefined;
+					const output = yield* Run.collect(command(manager, installArgs(manager), directory, isolated), {
+						timeout: installTimeout,
+					}).pipe(
+						Effect.mapError((cause) =>
+							failure(
+								"InstallFailed",
+								// A ceiling that fired is not a spawn that failed: say which, so a slow registry is not read as a missing binary.
+								cause._tag === "CommandFailedError" && cause.kind === "timeout"
+									? `${manager} install timed out after ${describeDuration(installTimeout)}`
+									: `${manager} install could not run`,
+								{ manager, cause },
+							),
+						),
+					);
+					if (!output.succeeded) {
+						const captured = tail(`${output.stdout}\n${output.stderr}`);
+						return yield* failure(
+							"InstallFailed",
+							withOutputTail(`${manager} install exited ${output.exitCode}`, captured),
+							{ manager, output: captured },
+						);
+					}
+					const consumer = InstalledConsumer.make({
+						manager,
+						managerVersion: version,
+						directory,
+						env: Redacted.make(env),
+						carrier: carrier.name,
+					});
+					for (const bin of options.bins) {
+						const info = yield* Effect.option(fs.stat(consumer.binPath(bin)));
+						if (Option.isNone(info) || (info.value.mode & 0o111) === 0) {
+							// What .bin DOES hold separates a wrong bin name from a link that never happened.
+							const listing = yield* fs.readDirectory(path.join(directory, "node_modules", ".bin")).pipe(
+								Effect.map((names) =>
+									names.length === 0
+										? "node_modules/.bin is empty"
+										: `node_modules/.bin holds: ${[...names].sort().join(", ")}`,
+								),
+								Effect.catch(() => Effect.succeed("node_modules/.bin does not exist or cannot be listed")),
+							);
+							return yield* failure(
+								"MissingBin",
+								`${manager} installed ${options.carrier} but node_modules/.bin/${bin} is missing or not executable; ${listing}`,
+								{ manager, package: options.carrier, output: listing },
+							);
+						}
+					}
+					return consumer;
+				}),
+			);
+
+			return PackedInstallResult.make({
+				consumers,
+				unavailable,
+				tarballs: Object.fromEntries(packed.map(({ name, tarball }) => [name, tarball])),
+				scratch,
+			});
+		}, veiledRun),
+	);
 }

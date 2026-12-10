@@ -5,6 +5,7 @@
 // Assembly precedence follows pnpm: lockfile-recorded catalogs first, then the
 // inline `pnpm-workspace.yaml` catalogs, which win.
 
+import { OutputVeil } from "@effected/commands";
 import type { Lockfile } from "@effected/lockfiles";
 import { filenameFor } from "@effected/lockfiles";
 import { CatalogAssemblyError, CatalogResolver, DependencyResolutionError } from "@effected/npm";
@@ -36,6 +37,7 @@ import type {
 import { ConfigDependencyHooks } from "./ConfigDependencyHooks.js";
 import type { Catalogs } from "./internal/catalogs.js";
 import { inlineCatalogs, merge, normalize, rangeOf } from "./internal/catalogs.js";
+import { veiledCatalogs } from "./internal/catalogVeil.js";
 import { isStringRecord } from "./internal/guards.js";
 import { importerVersionsOf } from "./internal/importerVersions.js";
 import { findLayerRoot } from "./internal/layerRoot.js";
@@ -811,28 +813,42 @@ export class WorkspaceCatalogs extends Context.Service<WorkspaceCatalogs, Worksp
 				Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
 			);
 
+			// Each read can fail with a hook replay's error, which can carry what a child printed: the spans end with a
+			// stand-in that does not (see `internal/catalogVeil.ts`).
 			return {
-				set: Effect.fn("effected.workspaces.WorkspaceCatalogs.set")(function* () {
-					return (yield* memo).catalogs;
-				}),
-				resolveSpecifier: Effect.fn("effected.workspaces.WorkspaceCatalogs.resolveSpecifier")(function* (
-					dependency: string,
-					specifier: string,
-				) {
-					return (yield* memo).catalogs.resolveSpecifier(dependency, specifier);
-				}),
-				peerDependencyRules: Effect.fn("effected.workspaces.WorkspaceCatalogs.peerDependencyRules")(function* () {
-					return (yield* memo).peerDependencyRules;
-				}),
-				releaseAgeGate: Effect.fn("effected.workspaces.WorkspaceCatalogs.releaseAgeGate")(function* () {
-					return (yield* memo).releaseAgeGate;
-				}),
-				importerVersions: Effect.fn("effected.workspaces.WorkspaceCatalogs.importerVersions")(function* () {
-					return (yield* memo).importerVersions;
-				}),
-				hookReplays: Effect.fn("effected.workspaces.WorkspaceCatalogs.hookReplays")(function* () {
-					return (yield* memo).hookReplays;
-				}),
+				set: OutputVeil.unveiled(
+					Effect.fn("effected.workspaces.WorkspaceCatalogs.set")(function* () {
+						return (yield* memo).catalogs;
+					}, veiledCatalogs),
+				),
+				resolveSpecifier: OutputVeil.unveiled(
+					Effect.fn("effected.workspaces.WorkspaceCatalogs.resolveSpecifier")(function* (
+						dependency: string,
+						specifier: string,
+					) {
+						return (yield* memo).catalogs.resolveSpecifier(dependency, specifier);
+					}, veiledCatalogs),
+				),
+				peerDependencyRules: OutputVeil.unveiled(
+					Effect.fn("effected.workspaces.WorkspaceCatalogs.peerDependencyRules")(function* () {
+						return (yield* memo).peerDependencyRules;
+					}, veiledCatalogs),
+				),
+				releaseAgeGate: OutputVeil.unveiled(
+					Effect.fn("effected.workspaces.WorkspaceCatalogs.releaseAgeGate")(function* () {
+						return (yield* memo).releaseAgeGate;
+					}, veiledCatalogs),
+				),
+				importerVersions: OutputVeil.unveiled(
+					Effect.fn("effected.workspaces.WorkspaceCatalogs.importerVersions")(function* () {
+						return (yield* memo).importerVersions;
+					}, veiledCatalogs),
+				),
+				hookReplays: OutputVeil.unveiled(
+					Effect.fn("effected.workspaces.WorkspaceCatalogs.hookReplays")(function* () {
+						return (yield* memo).hookReplays;
+					}, veiledCatalogs),
+				),
 				// Infallible bookkeeping, not a fallible boundary — no span. The next
 				// read after this runs the full assembly again.
 				refresh: () => invalidate,

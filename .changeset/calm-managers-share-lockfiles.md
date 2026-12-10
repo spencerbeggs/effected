@@ -27,3 +27,7 @@ PackageManagerPin.keepInstalledEnvironment("pnpm");
 ### Lockfile filenames
 
 * `PackageManagerLockfile.filenames(manager)` is the one table of the lockfile names each manager writes, primary name first: `package-lock.json` and `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `bun.lock` and `bun.lockb`. It is pure data with no parser behind it, so a caller that only hashes a lockfile for a cache key can read it without a lockfile engine.
+
+## Bug Fixes
+
+* The `effected.npm.PackagePublish.pack`, `publishTarball` and `dryRun` spans no longer receive what npm printed. Each ends with an empty token in place of its value and, when it fails, with a `PublishError` of the same kind, subject, registry and exit code but no `output` and a command error `cause` stripped of its captured streams. The caller still receives the whole `PublishError` and the dry run's `output`.
