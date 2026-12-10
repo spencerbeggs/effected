@@ -9,7 +9,9 @@ import { join } from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { Git } from "@effected/git";
+import type { GitShape } from "@effected/git";
+import { Git, GitCommandError } from "@effected/git";
+import type { FileSystem } from "effect";
 import { Effect, Layer, Redacted, Schedule } from "effect";
 import { Base64 } from "effect/encoding";
 import { TestConsole } from "effect/testing";
@@ -19,7 +21,7 @@ import { ActionLogger } from "../../src/ActionLogger.js";
 import { ActionOutputs } from "../../src/ActionOutputs.js";
 import { ActionState } from "../../src/ActionState.js";
 import type { CheckoutOptions } from "../../src/Checkout.js";
-import { Checkout } from "../../src/Checkout.js";
+import { Checkout, CheckoutDefaultBranchError } from "../../src/Checkout.js";
 import { CheckoutRetry } from "../../src/internal/checkout/source.js";
 
 const TOKEN = "ghs_0123456789abcdefTOKEN";
@@ -72,11 +74,15 @@ const env = () => {
 	};
 };
 
-const services = (vars: Readonly<Record<string, string>>) =>
+const services = (
+	vars: Readonly<Record<string, string>>,
+	outputs: Layer.Layer<ActionOutputs, never, FileSystem.FileSystem> = ActionOutputs.recording().layer,
+	git: typeof Git.layer = Git.layer,
+) =>
 	Layer.mergeAll(
-		Git.layer,
+		git,
 		ActionEnvironment.layerTest(vars, {}),
-		ActionOutputs.recording().layer,
+		outputs,
 		ActionState.layerTest({ save: () => Effect.void }),
 		NodeCrypto.layerSecureRandom,
 	).pipe(Layer.provideMerge(NodeServices.layer));
@@ -220,6 +226,271 @@ describe("the checkout step log", () => {
 			const errors = (yield* TestConsole.errorLines).map(String).join("\n");
 			assert.notInclude(errors, TOKEN);
 			assert.notInclude(errors, BASIC);
+		}),
+	);
+});
+
+/** A remote that does not exist, whose path carries the token and its basic credential, so git's stderr does. */
+const leakyRemote = () => `file://${join(root, "absent", TOKEN, BASIC)}.git`;
+
+/** How many listings of the remote a recorded log ran. */
+const listings = (entries: ReadonlyArray<StepLogEntry>) =>
+	steps(entries).flatMap((step) => step.detail.filter((line) => line.includes(" ls-remote "))).length;
+
+describe("a checkout failure's text", () => {
+	it.live("scrubs the token and its basic credential from a default-branch listing's detail, for show too", () =>
+		Effect.gen(function* () {
+			const vars = env();
+			yield* prepare(vars);
+			const failure = yield* Effect.scoped(
+				checkoutCall(options({ ref: { _tag: "Default" }, remoteUrl: leakyRemote(), retry: Schedule.recurs(0) })),
+			).pipe(Effect.provide(withCheckout(Layer.merge(services(vars), ActionLogger.recording().layer))), Effect.flip);
+			assert.instanceOf(failure, CheckoutDefaultBranchError);
+			const error = failure as CheckoutDefaultBranchError;
+			assert.include(error.detail, "***", "git's text named the remote");
+			for (const text of [error.detail, error.message, Checkout.show(failure)]) {
+				assert.notInclude(text, TOKEN);
+				assert.notInclude(text, BASIC);
+			}
+		}),
+	);
+
+	it.live("scrubs a GitCommandError's stderr, arguments and message, and shows its display", () =>
+		Effect.gen(function* () {
+			const vars = env();
+			yield* prepare(vars);
+			const failure = yield* Effect.scoped(
+				checkoutCall(options({ remoteUrl: leakyRemote(), retry: Schedule.recurs(0) })),
+			).pipe(Effect.provide(withCheckout(Layer.merge(services(vars), ActionLogger.recording().layer))), Effect.flip);
+			assert.strictEqual(failure._tag, "GitCommandError");
+			if (failure._tag !== "GitCommandError") return;
+			assert.include(failure.stderr, "***", "git's stderr named the remote");
+			const shown = Checkout.show(failure);
+			assert.strictEqual(shown, failure.display);
+			assert.notMatch(shown, /[\r\n]/);
+			for (const text of [failure.stderr, failure.message, failure.args.join(" "), shown]) {
+				assert.notInclude(text, TOKEN);
+				assert.notInclude(text, BASIC);
+			}
+		}),
+	);
+});
+
+describe("the checkout's retry option", () => {
+	it.live("retries the listing as the option says, over the CheckoutRetry default", () =>
+		Effect.gen(function* () {
+			const vars = env();
+			yield* prepare(vars);
+			const recording = ActionLogger.recording();
+			yield* Effect.scoped(
+				checkoutCall(options({ ref: { _tag: "Default" }, remoteUrl: leakyRemote(), retry: Schedule.recurs(1) })),
+			).pipe(
+				// The default this option replaces: were it read, the listing would run once.
+				Effect.provideService(CheckoutRetry, Schedule.recurs(0)),
+				Effect.provide(withCheckout(Layer.merge(services(vars), recording.layer))),
+				Effect.flip,
+			);
+			assert.strictEqual(listings(recording.entries()), 2);
+		}),
+	);
+
+	it.live("attempts a failing listing once under Schedule.recurs(0)", () =>
+		Effect.gen(function* () {
+			const vars = env();
+			yield* prepare(vars);
+			const recording = ActionLogger.recording();
+			yield* Effect.scoped(
+				checkoutCall(options({ ref: { _tag: "Default" }, remoteUrl: leakyRemote(), retry: Schedule.recurs(0) })),
+			).pipe(Effect.provide(withCheckout(Layer.merge(services(vars), recording.layer))), Effect.flip);
+			assert.strictEqual(listings(recording.entries()), 1);
+		}),
+	);
+});
+
+/** Which network step a test makes fail, and the git member behind it. */
+type NetworkStep = "listing" | "fetch" | "lfs";
+
+/**
+ * The real `Git`, with one network step's member failing every attempt as `failure` says and counting its calls.
+ * The LFS case also stubs `lfsInstall`, so the test needs no git-lfs on the host.
+ */
+const failingGit = (step: NetworkStep, failure: (args: ReadonlyArray<string>) => GitCommandError) => {
+	let attempts = 0;
+	const fail = (args: ReadonlyArray<string>) =>
+		Effect.suspend(() => {
+			attempts += 1;
+			return Effect.fail(failure(args));
+		});
+	const layer = Layer.effect(
+		Git,
+		Effect.gen(function* () {
+			const git: GitShape = yield* Git;
+			return {
+				...git,
+				...(step === "listing" ? { lsRemote: () => fail(["ls-remote"]) } : {}),
+				...(step === "fetch" ? { fetchRefspecs: () => fail(["fetch"]) } : {}),
+				...(step === "lfs" ? { lfsInstall: () => Effect.void, lfsFetch: () => fail(["lfs", "fetch"]) } : {}),
+			};
+		}),
+	).pipe(Layer.provide(Git.layer));
+	return { layer, attempts: () => attempts };
+};
+
+/** A refused credential as git reports it: `access` read as authentication, or one of the phrases ssh prints. */
+const refused = {
+	access: (args: ReadonlyArray<string>) =>
+		new GitCommandError({
+			kind: "failed",
+			args,
+			cwd: "",
+			exitCode: 128,
+			stderr: "fatal: denied",
+			access: "authentication",
+		}),
+	phrase: (args: ReadonlyArray<string>) =>
+		new GitCommandError({
+			kind: "failed",
+			args,
+			cwd: "",
+			exitCode: 1,
+			stderr: "git@host: Permission denied (publickey).",
+		}),
+	/** A bare HTTP 403: refused credentials or throttling, which only a second attempt tells apart. */
+	forbidden: (args: ReadonlyArray<string>) =>
+		new GitCommandError({
+			kind: "failed",
+			args,
+			cwd: "",
+			exitCode: 128,
+			stderr: "fatal: unable to access 'https://github.com/o/r/': The requested URL returned error: 403",
+			access: "authentication",
+		}),
+	/** The control: a transient failure, which is retried. */
+	transient: (args: ReadonlyArray<string>) =>
+		new GitCommandError({ kind: "failed", args, cwd: "", exitCode: 128, stderr: "fatal: the remote end hung up" }),
+};
+
+/** One checkout whose `step` fails as `failure` says, under the caller's `retry` or else the `CheckoutRetry` default. */
+const attemptsOf = (
+	step: NetworkStep,
+	failure: (args: ReadonlyArray<string>) => GitCommandError,
+	schedule: {
+		readonly retry?: Schedule.Schedule<unknown, unknown>;
+		readonly checkoutRetry?: Schedule.Schedule<unknown, unknown>;
+	},
+) =>
+	Effect.gen(function* () {
+		const vars = env();
+		yield* prepare(vars);
+		const git = failingGit(step, failure);
+		const failed = yield* Effect.scoped(
+			checkoutCall(
+				options({
+					...(step === "listing" ? { ref: { _tag: "Default" } } : {}),
+					...(step === "lfs" ? { lfs: true } : {}),
+					...(schedule.retry === undefined ? {} : { retry: schedule.retry }),
+				}),
+			),
+		).pipe(
+			(program) =>
+				schedule.checkoutRetry === undefined
+					? program
+					: Effect.provideService(program, CheckoutRetry, schedule.checkoutRetry),
+			Effect.provide(withCheckout(Layer.merge(services(vars, undefined, git.layer), ActionLogger.recording().layer))),
+			Effect.flip,
+		);
+		return { failed, attempts: git.attempts() };
+	});
+
+describe("refused credentials are never retried", () => {
+	// Both schedules WOULD retry: two more attempts, with no delay, so a retry shows in the count, not the clock.
+	const schedules = {
+		"the CheckoutRetry default": { checkoutRetry: Schedule.recurs(2) },
+		"a caller's retry": { retry: Schedule.recurs(2), checkoutRetry: Schedule.recurs(0) },
+	} as const;
+	for (const step of ["listing", "fetch", "lfs"] as const) {
+		for (const [name, schedule] of Object.entries(schedules)) {
+			it.live(`the ${step} fails CheckoutAuthError on the first attempt under ${name}`, () =>
+				Effect.gen(function* () {
+					for (const failure of [refused.access, refused.phrase]) {
+						const { failed, attempts } = yield* attemptsOf(step, failure, schedule);
+						assert.strictEqual(failed._tag, "CheckoutAuthError");
+						assert.strictEqual(attempts, 1, "a refused credential is asked once");
+					}
+				}),
+			);
+		}
+		it.live(`a bare 403 from the ${step} is retried, then fails CheckoutAuthError`, () =>
+			Effect.gen(function* () {
+				const { failed, attempts } = yield* attemptsOf(step, refused.forbidden, { retry: Schedule.recurs(2) });
+				assert.strictEqual(failed._tag, "CheckoutAuthError");
+				assert.strictEqual(attempts, 3, "a 403 may be throttling, so it is asked again");
+			}),
+		);
+		it.live(`the control: a transient ${step} failure is retried under the same schedule`, () =>
+			Effect.gen(function* () {
+				const { failed, attempts } = yield* attemptsOf(step, refused.transient, { retry: Schedule.recurs(2) });
+				// The listing of a default-branch checkout reports it as CheckoutDefaultBranchError.
+				assert.strictEqual(failed._tag, step === "listing" ? "CheckoutDefaultBranchError" : "GitCommandError");
+				assert.strictEqual(attempts, 3);
+			}),
+		);
+	}
+});
+
+describe("what the checkout reads from the runner", () => {
+	it.live("checks out with every GITHUB_* variable it does not use unset", () =>
+		Effect.gen(function* () {
+			const vars = {
+				...env(),
+				GITHUB_REF_NAME: "",
+				GITHUB_WORKFLOW: "",
+				GITHUB_JOB: "",
+				GITHUB_RUN_ID: "",
+				GITHUB_RUN_ATTEMPT: "",
+				GITHUB_ACTOR: "",
+				GITHUB_SERVER_URL: "",
+				GITHUB_API_URL: "",
+				GITHUB_GRAPHQL_URL: "",
+				RUNNER_ARCH: "",
+				RUNNER_NAME: "",
+				RUNNER_TOOL_CACHE: "",
+			};
+			yield* prepare(vars);
+			const result = yield* Effect.scoped(checkoutCall(options({ retry: Schedule.recurs(0) }))).pipe(
+				Effect.provide(withCheckout(Layer.merge(services(vars), ActionLogger.recording().layer))),
+			);
+			assert.strictEqual(result.ref, "refs/heads/main");
+		}),
+	);
+});
+
+describe("the masking order", () => {
+	it.effect("masks the token and its basic credential before the phase heading and before any git output", () =>
+		Effect.gen(function* () {
+			const vars = env();
+			yield* prepare(vars);
+			yield* Effect.scoped(checkoutCall(options({ retry: Schedule.recurs(0) }))).pipe(
+				Effect.provide(
+					withCheckout(
+						Layer.mergeAll(
+							services(vars, ActionOutputs.layer.pipe(Layer.provide(ActionEnvironment.layerTest(vars, {})))),
+							ActionLogger.layer.pipe(Layer.provide(ActionEnvironment.layerTest(vars, {}))),
+							ActionLogger.layerLogger,
+						),
+					),
+				),
+			);
+			const lines = (yield* TestConsole.logLines).map(String);
+			const first = (predicate: (line: string) => boolean) => lines.findIndex(predicate);
+			const tokenMask = first((line) => line.includes(`::add-mask::${TOKEN}`));
+			const basicMask = first((line) => line.includes(`::add-mask::${BASIC}`));
+			const heading = first((line) => line.includes("Checkout own/repo @ main"));
+			const git = first((line) => /\bgit\b/.test(line) && !line.includes("::add-mask::"));
+			assert.isAtLeast(tokenMask, 0, "the token is masked");
+			assert.isAtLeast(basicMask, 0, "the basic credential is masked");
+			assert.isAbove(heading, Math.max(tokenMask, basicMask), "both masks precede the heading");
+			assert.isAbove(git, heading, "git output follows the heading");
 		}),
 	);
 });

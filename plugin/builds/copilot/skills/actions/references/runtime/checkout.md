@@ -61,6 +61,28 @@ GitHub URL; with it set the default branch is the remote's own `HEAD`), and
 `pull_request_target` or `workflow_run` is refused with
 `CheckoutUnsafePullRequestError`, a deleted fork's included).
 
+`retry` is a `Schedule` for the network steps: the remote listing, the fetch and
+the LFS fetch. The default is the stock action's, three attempts with a random 10
+to 20 second delay between them. A refused call, a missing ref and refused
+credentials are never retried, whatever the schedule: a credential the remote
+refused fails `CheckoutAuthError` on the first attempt of any of the three
+steps. A bare HTTP 403 is the exception: GitHub also answers one when it is
+throttling, so it is retried, and fails `CheckoutAuthError` only once the
+retries are spent. A test of a failing remote passes
+`retry: Schedule.recurs(0)`, so it ends at the first failure instead of waiting
+out the delays. A bundle test runs the built action as a child process, which
+nothing outside the action can reach with an option, so an action that wants
+such a test reads the schedule from one of its own inputs and passes it here.
+
+The runner variables `checkout` reads, through `ActionEnvironment`:
+`GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_OWNER`, `GITHUB_REF`, `GITHUB_SHA`,
+`GITHUB_EVENT_NAME`, `GITHUB_WORKSPACE` and `RUNNER_TEMP`, each required;
+`GITHUB_EVENT_PATH`, required under `pull_request_target` and `workflow_run`;
+and, where present, `GITHUB_SERVER_URL` (else `https://github.com`), `RUNNER_OS`,
+`HOME` (or `USERPROFILE`), and for an SSH key `PATH` and, on Windows,
+`USERDOMAIN` and `USERNAME`. A local run outside a runner seeds those and no
+more.
+
 ## The three credential lifetimes
 
 `credentials` decides how long the token (or SSH key) stays on disk. The on-disk
@@ -174,7 +196,7 @@ could not reach is `"git"`, not `"notFound"`. Without an `access` reading its
 `"notFound"`, and `"listingFailed"`, a listing that failed for a reason git's
 stderr does not name (a TLS error, a timeout, a spawn failure), is `"git"`,
 since nothing says the repository is missing. Refused credentials on that
-listing fail `CheckoutAuthError`. A `CheckoutServerUrlError` reads its
+listing, the fetch or the LFS fetch fail `CheckoutAuthError`. A `CheckoutServerUrlError` reads its
 `origin`: a `serverUrl` the caller passed is `"options"`, and the runner's
 own `GITHUB_SERVER_URL`, used when the caller passed none, is `"runner"`.
 
@@ -187,6 +209,25 @@ const checkedOut = checkout.checkout(options).pipe(
 
 It is total over the union, so a new failure the checkout can raise lands in a
 kind without a change on your side.
+
+To print a failure, use **`Checkout.show(error)`**: one line for any member,
+neutralized with `CommandNeutralizer.text`, so no runner parser reads it as a
+workflow command and you may write it to the log or an error annotation
+yourself. In a job summary it is still live Markdown (an `@mention`, a `#123`
+or emphasis renders), so put it in `GitHubMarkdown.code` or
+`GitHubMarkdown.text` there. Do not pick between a
+`GitCommandError`'s `display` and every other member's `message` yourself;
+`show` already does, and a `NotARepositoryError` or `UnknownRefError` becomes a
+line naming no directory. The checkout scrubs the token and its base64
+`x-access-token` basic credential from the git text of every member before it
+fails, and masks both (and an SSH key) before the phase heading and before any
+git runs, so no printed line can precede its mask.
+
+```typescript
+const checkedOut = checkout.checkout(options).pipe(
+  Effect.tapError((cause) => Effect.logError(`Checkout failed: ${Checkout.show(cause)}`)),
+);
+```
 
 ## Testing a program that checks out
 

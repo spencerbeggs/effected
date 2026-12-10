@@ -162,8 +162,13 @@ const ALLOWED: ReadonlyArray<readonly [string, string, string]> = [
 	],
 	[
 		"ToolInstaller.ts",
-		"cachePath: (tool, version) => ToolInstaller.cachePath({ root: testRoot(), tool, version, arch: process.arch }),",
-		"makeTest's cachePath default — the same arch segment `make` writes, for the same reason",
+		"arch: options.arch ?? process.arch,",
+		"makeTest's cachePath arch default when the test passes no `arch` — test-double only, `make` reads RUNNER_ARCH",
+	],
+	[
+		"PackageManagerInstaller.ts",
+		"arch: options.arch ?? process.arch,",
+		"makeTest's host arch default when the test passes no `arch` — test-double only, the same default as ToolInstaller.makeTest's cachePath",
 	],
 	[
 		"internal/runner.ts",

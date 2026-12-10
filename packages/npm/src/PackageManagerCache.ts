@@ -59,11 +59,14 @@ const under = (home: string, windows: boolean, ...parts: ReadonlyArray<string>):
  * documented authority per row.
  *
  * @remarks
- * **Defaults only, deliberately.** Each manager also honours overrides this
- * table does not model — pnpm's `$PNPM_HOME`/`$XDG_DATA_HOME`, bun's `$BUN_INSTALL_CACHE_DIR`, npm's `--cache`, and
- * XDG variables generally. A consumer that must respect a customized machine
- * asks the manager itself; this table answers for the fresh-install case a CI
- * runner is.
+ * **Defaults only, deliberately.** Each manager also reads environment
+ * variables and config files that move its store, which this table does not
+ * model; {@link PackageManagerCache.defaultDirectory} lists the variables. A
+ * runner image can set one (`XDG_DATA_HOME` moves pnpm's store), so a caller
+ * that caches the store should not assume the default: set the manager's own
+ * variable to the directory it caches, so the path cached is the path the
+ * manager writes, or ask the manager (`npm config get cache`,
+ * `pnpm store path`).
  *
  * @example
  * ```ts
@@ -85,21 +88,36 @@ export class PackageManagerCache {
 	 * The default cache directory for a manager on a platform.
 	 *
 	 * @remarks
-	 * Row authorities, each the manager's own documentation or source
-	 * (verified 2026-08-02):
+	 * Row authorities, each the manager's own documentation or source, and the
+	 * environment variables that move each directory away from the default:
 	 *
-	 * - **npm** — the `cache` config default (docs.npmjs.com, cli v11):
-	 *   `%LocalAppData%\npm-cache` on Windows, `~/.npm` on Posix. The content-
-	 *   addressable store lives in `_cacache` beneath it.
-	 * - **pnpm** — the `storeDir` default chain (pnpm.io/settings/store), with
-	 *   no `$PNPM_HOME`/`$XDG_DATA_HOME` set: `~/AppData/Local/pnpm/store` on
-	 *   Windows, `~/Library/pnpm/store` on macOS, `~/.local/share/pnpm/store`
-	 *   on Linux. pnpm reports a **versioned subdirectory** of this (`…/v10`)
-	 *   from `pnpm store path`.
-	 * - **bun** — the global install cache (bun.com/docs, `install.cache`):
+	 * - **npm** — the `cache` config default (`@npmcli/config`'s definitions,
+	 *   npm 11): `%LocalAppData%\npm-cache` on Windows, `~/.npm` on Posix. The
+	 *   content-addressable store lives in `_cacache` beneath it. Moved by
+	 *   `npm_config_cache` (npm reads any `npm_config_*` variable, in any case,
+	 *   above every `.npmrc`) and by `--cache`. On Windows the root is the
+	 *   `LOCALAPPDATA` variable when it is set, and `~` (so `~\npm-cache`)
+	 *   when it is not; this table assumes the runner's usual
+	 *   `LOCALAPPDATA` of `~\AppData\Local`.
+	 * - **pnpm** — the `storeDir` default chain (pnpm 12's `default_store_dir`):
+	 *   `~/AppData/Local/pnpm/store` on Windows, `~/Library/pnpm/store` on
+	 *   macOS, `~/.local/share/pnpm/store` on Linux. In order, `storeDir` from
+	 *   `PNPM_CONFIG_STORE_DIR` (or `pnpm_config_store_dir`, read after
+	 *   `pnpm-workspace.yaml`) or a config file wins; else `PNPM_HOME` gives
+	 *   `$PNPM_HOME/store`; else `XDG_DATA_HOME` gives
+	 *   `$XDG_DATA_HOME/pnpm/store`; else the default here. Two cases move it
+	 *   without a variable: on Windows, a project on another drive than the
+	 *   home directory stores at that drive's `\.pnpm-store`, and elsewhere a
+	 *   project on a volume the default store cannot hard-link to stores at
+	 *   that volume's `.pnpm-store`. `pnpm store path` reports a versioned
+	 *   subdirectory of the answer (`…/v11` on pnpm 12).
+	 * - **bun** — the global install cache (bun's docs, "Global cache"):
 	 *   `~/.bun/install/cache` on **every** platform — bun documents no Windows
 	 *   divergence, so the Windows answer is under the user profile, not
-	 *   `AppData`.
+	 *   `AppData`. Moved by `BUN_INSTALL_CACHE_DIR` and by `bunfig.toml`'s
+	 *   `install.cache.dir`; bun's `pm cache` documentation also names
+	 *   `BUN_INSTALL` as a source of the cache directory. Which of the variable
+	 *   and `bunfig.toml` wins is not documented.
 	 */
 	static defaultDirectory(manager: CachingPackageManager, options: DefaultCacheDirectoryOptions): string {
 		const windows = options.platform === "win32";

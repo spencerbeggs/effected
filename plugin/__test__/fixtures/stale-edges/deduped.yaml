@@ -1,0 +1,66 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      '@effected/workspaces':
+        specifier: ^0.52.0
+        version: 0.52.1(effect@4.2.1)
+
+packages:
+
+  '@effected/bun@0.3.1':
+    resolution: {integrity: sha512-x}
+
+  '@effected/lockfiles@0.31.0':
+    resolution: {integrity: sha512-x}
+
+  '@effected/lockfiles@0.32.0':
+    resolution: {integrity: sha512-x}
+
+  '@effected/npm@0.38.0':
+    resolution: {integrity: sha512-x}
+
+  '@effected/npm@0.38.1':
+    resolution: {integrity: sha512-x}
+
+  '@effected/workspaces@0.52.1':
+    resolution: {integrity: sha512-x}
+
+  effect@4.2.1:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  '@effected/bun@0.3.1(effect@4.2.1)':
+    dependencies:
+      '@effected/npm': 0.38.0(effect@4.2.1)
+      effect: 4.2.1
+
+  '@effected/lockfiles@0.31.0(effect@4.2.1)':
+    dependencies:
+      '@effected/npm': 0.38.0(effect@4.2.1)
+      effect: 4.2.1
+
+  '@effected/lockfiles@0.32.0(effect@4.2.1)':
+    dependencies:
+      '@effected/npm': 0.38.1(effect@4.2.1)
+      effect: 4.2.1
+
+  '@effected/npm@0.38.0(effect@4.2.1)':
+    dependencies:
+      effect: 4.2.1
+
+  '@effected/npm@0.38.1(effect@4.2.1)':
+    dependencies:
+      effect: 4.2.1
+
+  '@effected/workspaces@0.52.1(effect@4.2.1)':
+    dependencies:
+      '@effected/bun': 0.3.1(effect@4.2.1)
+      '@effected/lockfiles': 0.32.0(effect@4.2.1)
+      '@effected/npm': 0.38.1(effect@4.2.1)
+      effect: 4.2.1
+
+  effect@4.2.1: {}

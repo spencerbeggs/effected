@@ -17,12 +17,14 @@ sources:
     resource: ../../packages/github-actions/__test__
   - id: command-tests
     resource: ../../packages/github-actions/__test__/ActionLogger.command.test.ts
+  - id: capped-lines
+    resource: ../../packages/github-actions/src/internal/cappedLines.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-09T19:44:24Z
 x-okfit-integrity:
   generated:
-    body: aec06ba10927153b
+    body: 903a16eca006622d
 ---
 
 # actions-step-log
@@ -143,8 +145,8 @@ redacted: the runner masks registered secrets in the logged lines, but a
 caller quoting the returned strings scrubs them first.
 
 - **`collect: false`** logs every line and keeps nothing: the call resolves
-  `{ exitCode }` alone, and memory stays bounded by the longest single line
-  however much the child writes. The result type follows the option
+  `{ exitCode }` alone, and memory stays bounded by the 1 MiB line limit
+  (below) however much the child writes. The result type follows the option
   (`ActionCommandResult` when collecting, `ActionCommandExit` when not); with
   `collect` decided at run time the result is the union, told apart by
   `"stdout" in result`.
@@ -177,6 +179,20 @@ a workflow command. Masking needs no logger change: the runner masks every
 registered secret in every line it prints, held or live, so the requirement is
 that a secret is registered (`Secret.mask`) before it can appear in any line.
 
+**An over-long line is cut, never refused.** A line from the child longer
+than 1 MiB of text (1,048,576 UTF-16 code units) is written as several detail
+lines: the first holds the line's first 1 MiB as written, and each later piece
+starts with `↪` (U+21AA) and a space and holds the next 1 MiB or less, so a reader
+sees the whole line and where each cut fell. A cut never splits a surrogate
+pair (it falls one code unit short instead). Each piece is a line of its own
+for every rule above: it is indented, prefixed while two steps stream, and
+neutralized, so a piece that begins `::` or a `##[` divided by a cut is never
+a workflow command. A line breaks at LF, CRLF or a lone CR, with a CRLF split
+across two reads counted as one break. The collected `stdout` and `stderr` are
+not cut, and the call never fails over a long line, so with `collect: false`
+the memory one stream holds is bounded by the 1 MiB line limit, not by the
+child.[^capped-lines]
+
 `ActionLogger.recording()` returns `{ layer, entries }`; `entries()` is a list
 of `StepLogEntry` values (a phase, or a step with `name`, `outcome` of
 `success`, `warning`, `failure` or `interrupted`, `summary`, `detail` and
@@ -202,3 +218,8 @@ and `step` bodies through and model neither nesting nor the step log.
 [^command-tests]: `packages/github-actions/__test__/ActionLogger.command.test.ts`
     — the configured and zero drain, `collect: false`, the collection limit,
     `Effect.timeout` stopping the child, and a signal-ended child.
+
+[^capped-lines]: `packages/github-actions/src/internal/cappedLines.ts` — the
+    line splitter `ActionLogger.command` logs through, with its cut and its
+    continuation mark; pinned by
+    `packages/github-actions/__test__/cappedLines.test.ts`.

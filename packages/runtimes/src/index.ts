@@ -68,7 +68,7 @@ export {
 	Increments,
 	NoMatchingVersionError,
 	ResolvedVersions,
-	Runtime,
 	Source,
 	UnresolvableDefaultError,
 } from "./ResolvedVersions.js";
+export { Runtime } from "./Runtime.js";

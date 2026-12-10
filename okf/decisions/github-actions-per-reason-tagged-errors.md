@@ -1,16 +1,19 @@
 ---
 type: Decision
 title: github-actions errors are per-reason tagged unions, not one class with a reason field
-description: ActionOutputError, BlobEnvelopeError, CacheKeyError and DetachedProcessError split into a union of classes rather than carrying a shared reason literal.
+description: ActionOutputError, BlobEnvelopeError, CacheKeyError and DetachedProcessError split into a union of classes rather than carrying a shared reason literal, and OidcTokenError is the sanctioned same-tag variant, two classes sharing one _tag so a reason's own field is required while callers keep catching one tag.
 status: stable
 tags:
   - architecture
+sources:
+  - id: oidc-source
+    resource: ../../packages/github-actions/src/OidcTokenIssuer.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-09T19:44:24Z
 x-okfit-integrity:
   generated:
-    body: d43c9a5b235b78c9
+    body: 8e82f22baf65170c
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -61,6 +64,44 @@ An error whose reasons are a closed set over one shared field set stays
 one class — there the discriminant *is* the whole information, and
 splitting buys nothing but names.
 
+### The same-tag union variant
+
+A collapsed error whose callers already match its one `_tag`, but where
+one reason carries a field the others lack, may split into classes that
+**share** that `_tag` instead of taking one each. `OidcTokenError` is the
+sanctioned case: it is the union of `OidcTokenRefusedError` (`reason`
+`refused`, with a required `status`) and `OidcTokenFailedError` (the
+other five reasons, no status), both tagged
+`"OidcTokenError"`.[^oidc-source] What it keeps from the collapsed shape is
+the routing: `Effect.catchTag("OidcTokenError", …)` still catches every
+token failure, and a `switch` on `reason` with no `default` is exhaustive
+and reads `status` as a `number` in its `refused` arm. What it takes from
+the split is the field rule above: a refusal without a status, or a status
+on another reason, no longer compiles.
+
+The name survives as a type **and** a value. The value is a dispatching
+constructor (`new OidcTokenError({ reason, … })` builds the member its
+`reason` names), an `instanceof` test that holds for either member, and
+`OidcTokenError.isTransient(error)`, the kit's one definition of a token
+failure worth retrying (`unreachable`, or `refused` with a 429 or a 5xx),
+and `OidcTokenError.schema`, the union's schema
+(`Schema.Union([OidcTokenRefusedError, OidcTokenFailedError])`), so a
+consumer carrying the error inside a schema of its own does not restate the
+members.
+The members declare `status` on both sides, the failed one as
+`undefined`, so `error.status` reads on an un-narrowed value.
+
+Use it only where both hold: callers recover from the whole family as one
+tag, and the field difference is between reasons, not a reason a caller
+recovers from alone. A caller that wants one reason alone, as a tag of its
+own, is the plain per-reason split. The variant costs what the plain split
+does not: the value is a function, not a class, so it cannot be extended
+and is not itself a schema (its `schema` member stands in where a class
+would have been passed);
+the members' `name` is their own class name, not `OidcTokenError`; and
+`catchTag` cannot separate the members, so partial recovery is a `reason`
+check inside the catch.
+
 ## Alternatives rejected
 
 **Split every error in the package uniformly, in one pass.** Rejected as
@@ -84,4 +125,11 @@ set with per-reason fields or plausible partial recovery gets split from
 the start rather than migrated later. The package carries both shapes
 simultaneously by design during the transition, and a reviewer should not
 read the collapsed modules as an oversight — they are split candidates
-whose consumers have not yet demanded the split.
+whose consumers have not yet demanded the split. A collapsed error whose
+callers catch it by one tag, and whose reasons differ in a field, takes the
+same-tag variant rather than the plain split, so those callers keep
+compiling.
+
+[^oidc-source]: `packages/github-actions/src/OidcTokenIssuer.ts` — the two
+    member classes, the `OidcTokenError` union type and its
+    `OidcTokenErrorConstructor` value.

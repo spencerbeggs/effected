@@ -124,7 +124,16 @@ const program = Effect.gen(function* () {
   (`@effected/commands`' `Redaction.apply(text, secrets)`) before quoting them
   in an error, a check run or a summary. Pass `collect: false` when you only
   want the log: every line is still logged, nothing is kept, and the result is
-  `{ exitCode }` alone, so the types offer no empty `stdout` to misread. It
+  `{ exitCode }` alone, so the types offer no empty `stdout` to misread. **An
+  over-long line is cut, never refused**: a child line longer than 1 MiB
+  (1,048,576 UTF-16 code units) is logged as several detail lines, the first
+  holding its first 1 MiB and each later one starting `↪` (U+21AA) and a
+  space, so a reader sees the whole line and where each cut fell. Each piece
+  is a line of its own for every rule above (indented, prefixed while two
+  steps stream, neutralized), so a `::` or `##[` a cut exposes is never a
+  command. The collected `stdout` and `stderr` are not cut, and with
+  `collect: false` the memory one stream holds is bounded by that 1 MiB line
+  limit, not by the child. It
   fails with `PlatformError` when the spawn fails, when reading the output or
   the exit status fails after it started, or when a signal ends the child; a
   collecting call also fails with `CommandOutputLimitError` when one stream
@@ -204,7 +213,17 @@ contains `##[` anywhere, so text the program did not author — an error
 message, file contents — can smuggle in `::add-mask::` or `##[group]`.
 `ActionLogger.logger` already neutralizes an `Info` line and escapes the
 data of the levels it renders as commands; text written to stdout any other
-way goes through `CommandNeutralizer.text` first.
+way goes through `CommandNeutralizer.text` first. `@effected/github-actions`
+re-exports it, so an action imports it beside `ActionLogger`.
+
+A **name** the program did not author (a file, a branch, a plan key) shown in
+a log line, an error or a summary goes through `CommandNeutralizer.quote`
+instead: one JSON-quoted line in which every character is visible, so a
+zero-width space, a bidi override or a trailing space shows as an escape
+rather than as nothing, and `##[` is respelled. In a job summary or a comment
+put it in a code span, `GitHubMarkdown.code(CommandNeutralizer.quote(name))`,
+because GitHub still renders Markdown and links `@mention` and `#123` outside
+one. Use `text` for prose that should read as written.
 
 ## Masking
 

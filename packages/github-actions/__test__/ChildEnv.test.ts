@@ -275,6 +275,97 @@ describe("ChildEnv", () => {
 		});
 	});
 
+	describe("withhold's prependPath: withhold and prepend in one call", () => {
+		const RUNNER = {
+			PATH: "/usr/bin",
+			HOME: "/home/runner",
+			INPUT_TOKEN: "ghs_secret",
+			ACTIONS_RUNTIME_TOKEN: "jwt",
+		};
+
+		it("POSIX: prepends in order with `:` and keeps the rest of the base", () => {
+			const answer = ChildEnv.withhold(RUNNER, {
+				...ChildEnv.actionPrivate,
+				platform: "linux",
+				prependPath: ["/a", "/b"],
+			});
+			assert.deepStrictEqual(answer, { env: { PATH: "/a:/b:/usr/bin", HOME: "/home/runner" }, extendEnv: false });
+		});
+
+		it("win32: prepends with `;` through the inherited `Path`, with no PATH beside it", () => {
+			const base = { Path: "C:\\bin", HOME: "C:\\u", INPUT_X: "1" };
+			const answer = ChildEnv.withhold(base, {
+				...ChildEnv.actionPrivate,
+				platform: "win32",
+				prependPath: ["D:\\t", "E:\\u"],
+			});
+			assert.deepStrictEqual(answer, { env: { Path: "D:\\t;E:\\u;C:\\bin", HOME: "C:\\u" }, extendEnv: false });
+		});
+
+		it("matches the two-step composition through set exactly", () => {
+			for (const platform of ["linux", "win32"]) {
+				const base = { Path: "/p", PATH: "/q", HOME: "/h", INPUT_X: "1" };
+				const once = ChildEnv.withhold(base, { ...ChildEnv.actionPrivate, platform, prependPath: ["/t"] });
+				const twice = ChildEnv.withhold(base, {
+					...ChildEnv.actionPrivate,
+					platform,
+					set: ChildEnv.prependPath(["/t"], { base, platform }).env,
+				});
+				assert.deepStrictEqual(once, twice, platform);
+			}
+		});
+
+		it("a PATH in set is the value prepended to", () => {
+			const posix = ChildEnv.withhold(RUNNER, { platform: "linux", set: { PATH: "/x" }, prependPath: ["/t"] });
+			assert.strictEqual(posix.env.PATH, "/t:/x");
+			const win = ChildEnv.withhold(
+				{ Path: "C:\\bin", A: "1" },
+				{ platform: "win32", set: { PATH: "D:\\x" }, prependPath: ["T:\\t"] },
+			);
+			assert.deepStrictEqual(win.env, { Path: "T:\\t;D:\\x", A: "1" });
+		});
+
+		it("a PATH removed by set gives the directories alone", () => {
+			for (const platform of ["linux", "win32"]) {
+				const answer = ChildEnv.withhold(RUNNER, { platform, set: { PATH: undefined }, prependPath: ["/t"] });
+				assert.strictEqual(answer.env.PATH, "/t", platform);
+			}
+		});
+
+		it("a base with no PATH gives the directories alone, with no empty trailing entry", () => {
+			const posix = ChildEnv.withhold({ HOME: "/h" }, { platform: "linux", prependPath: ["/a", "/b"] });
+			assert.deepStrictEqual(posix, { env: { HOME: "/h", PATH: "/a:/b" }, extendEnv: false });
+			const win = ChildEnv.withhold({ HOME: "C:\\u" }, { platform: "win32", prependPath: ["A:\\a", "B:\\b"] });
+			assert.deepStrictEqual(win, { env: { HOME: "C:\\u", PATH: "A:\\a;B:\\b" }, extendEnv: false });
+		});
+
+		it("a PATH withheld by name gives the directories alone", () => {
+			const answer = ChildEnv.withhold(RUNNER, { names: ["PATH"], platform: "linux", prependPath: ["/t"] });
+			assert.deepStrictEqual(answer.env, {
+				HOME: "/home/runner",
+				INPUT_TOKEN: "ghs_secret",
+				ACTIONS_RUNTIME_TOKEN: "jwt",
+				PATH: "/t",
+			});
+		});
+
+		it("an empty list changes nothing", () => {
+			for (const platform of ["linux", "win32"]) {
+				assert.deepStrictEqual(
+					ChildEnv.withhold(RUNNER, { platform, prependPath: [] }),
+					ChildEnv.withhold(RUNNER, { platform }),
+					platform,
+				);
+			}
+		});
+
+		it("does not mutate the directories", () => {
+			const dirs = ["/a", "/b"];
+			ChildEnv.withhold(RUNNER, { platform: "linux", prependPath: dirs });
+			assert.deepStrictEqual(dirs, ["/a", "/b"]);
+		});
+	});
+
 	describe("runnerFiles", () => {
 		it("names the runner's seven per-step command files", () => {
 			assert.sameMembers(
@@ -300,6 +391,40 @@ describe("ChildEnv", () => {
 				platform: "linux",
 			});
 			assert.deepStrictEqual(answer, { env: { GITHUB_WORKSPACE: "/w" }, extendEnv: false });
+		});
+	});
+
+	describe("actionAndStepPrivate", () => {
+		it("is actionPrivate's names then runnerFiles, with actionPrivate's prefixes", () => {
+			assert.deepStrictEqual(ChildEnv.actionAndStepPrivate, {
+				names: [...ChildEnv.actionPrivate.names, ...ChildEnv.runnerFiles],
+				prefixes: [...ChildEnv.actionPrivate.prefixes],
+			});
+		});
+
+		it("withholds the step's command files that actionPrivate alone leaves writable", () => {
+			const base = {
+				PATH: "/usr/bin",
+				GITHUB_OUTPUT: "/f/out",
+				GITHUB_ENV: "/f/env",
+				GITHUB_PATH: "/f/path",
+				GITHUB_STATE: "/f/state",
+				GITHUB_STEP_SUMMARY: "/f/sum",
+				ACTIONS_RUNTIME_TOKEN: "jwt",
+				INPUT_TOKEN: "ghs_secret",
+				STATE_isPost: "true",
+			};
+			const privateOnly = ChildEnv.withhold(base, { ...ChildEnv.actionPrivate, platform: "linux" });
+			assert.deepStrictEqual(Object.keys(privateOnly.env).sort(), [
+				"GITHUB_ENV",
+				"GITHUB_OUTPUT",
+				"GITHUB_PATH",
+				"GITHUB_STATE",
+				"GITHUB_STEP_SUMMARY",
+				"PATH",
+			]);
+			const answer = ChildEnv.withhold(base, { ...ChildEnv.actionAndStepPrivate, platform: "linux" });
+			assert.deepStrictEqual(answer, { env: { PATH: "/usr/bin" }, extendEnv: false });
 		});
 	});
 });

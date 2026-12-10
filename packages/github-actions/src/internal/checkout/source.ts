@@ -37,10 +37,13 @@ import type { CheckoutInfoLookup, TestRefLookup } from "./refs.js";
 import { checkoutInfo, fetchUrl, refSpec, refSpecForAllHistory, testRef } from "./refs.js";
 import type { Settings } from "./settings.js";
 import { lower } from "./settings.js";
+import { scrubFailure } from "./show.js";
 
 /**
  * The retry policy of a checkout's network steps: 3 attempts, a random 10–20
- * second delay between them, as checkout's `retry-helper` does.
+ * second delay between them, as checkout's `retry-helper` does. A pre-spawn
+ * refusal, a missing ref and refused credentials are never retried under it,
+ * nor under a caller's `retry`.
  *
  * @internal
  */
@@ -118,30 +121,43 @@ const firstLine = (text: string): string => text.split(/\r\n|\r|\n/)[0] ?? "";
 const tokenOf = (settings: Settings): Option.Option<Redacted.Redacted<string>> =>
 	settings.auth._tag === "Token" ? Option.some(settings.auth.token) : Option.fromUndefinedOr(settings.auth.token);
 
-/** Registers every secret with the runner's log filter before any git runs. */
-const maskSecrets = (settings: Settings): Effect.Effect<void, never, ActionOutputs> =>
+/**
+ * Registers every secret with the runner's log filter, before any git runs and before the phase heading, and answers
+ * the two forms of the token git could print, for scrubbing: the token and its `x-access-token` basic credential. An
+ * SSH key is masked and stays redacted: git never prints one.
+ */
+const maskSecrets = (settings: Settings): Effect.Effect<ReadonlyArray<string>, never, ActionOutputs> =>
 	Effect.gen(function* () {
+		const secrets: Array<string> = [];
 		const token = tokenOf(settings);
 		if (Option.isSome(token)) {
-			const plaintext = yield* Secret.forRunnerFile(token.value);
-			yield* Secret.mask(Redacted.make(Base64.encode(`x-access-token:${plaintext}`)));
+			const plaintext = yield* Secret.forSigning(token.value);
+			const basic = Base64.encode(`x-access-token:${plaintext}`);
+			yield* Secret.mask(Redacted.make(basic));
+			secrets.push(plaintext, basic);
 		}
 		if (settings.auth._tag === "Ssh") {
 			yield* Secret.mask(settings.auth.key);
 		}
+		return secrets.filter((secret) => secret !== "");
 	});
 
 /**
- * Retries an effect under {@link CheckoutRetry}. A pre-spawn refusal and a
- * missing ref are never retried: neither changes on a second attempt.
+ * Retries an effect under `schedule`, else {@link CheckoutRetry}. A pre-spawn refusal, a missing ref and refused
+ * credentials are never retried: none changes on a second attempt. Each network step maps refused credentials to
+ * {@link CheckoutAuthError} inside the retry, so the exclusion sees them. A bare HTTP 403 is retried, because the
+ * remote may be throttling, and becomes {@link CheckoutAuthError} only once the retries are spent.
  */
-const retried = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+const retried = <A, E, R>(
+	effect: Effect.Effect<A, E, R>,
+	schedule: Option.Option<Schedule.Schedule<unknown, unknown>>,
+): Effect.Effect<A, E, R> =>
 	Effect.gen(function* () {
-		const schedule = yield* CheckoutRetry;
 		return yield* Effect.retry(effect, {
-			schedule,
+			schedule: Option.isSome(schedule) ? schedule.value : yield* CheckoutRetry,
 			while: (error: E) =>
 				!(error instanceof CheckoutRefNotFoundError) &&
+				!(error instanceof CheckoutAuthError) &&
 				!(typeof error === "object" && error !== null && (error as { kind?: unknown }).kind === "refused"),
 		});
 	});
@@ -170,15 +186,40 @@ const readListing = (entries: ReadonlyArray<LsRemoteEntry>): RemoteListing => ({
 });
 
 /**
- * Whether a listing failure is the remote refusing the credentials, read as the fetch's is: git's own access
- * reading, else one of the phrases git and ssh print.
+ * What git prints for an HTTP 403. GitHub answers 403 both for a credential it will not accept and for a request it
+ * is throttling, and git reads either as `access: "authentication"`, so a 403 alone does not say which.
  */
-const authFailure = (error: unknown): Option.Option<string> => {
+const FORBIDDEN = "The requested URL returned error: 403";
+
+/**
+ * Whether a network step's failure is the remote refusing the credentials: one of the phrases git and ssh print,
+ * else git's own `access` reading. The listing, the fetch and the LFS fetch all read it. A bare 403 counts only
+ * when `settled`, that is once the retries are spent: it may be throttling, which a second attempt can clear.
+ */
+const authFailure = (error: unknown, settled: boolean): Option.Option<string> => {
 	if (!(error instanceof GitCommandError)) return Option.none();
 	const phrase = AUTH_FAILURES.find((candidate) => error.stderr.includes(candidate));
 	if (phrase !== undefined) return Option.some(phrase);
-	return error.access === "authentication" ? Option.some("the remote demanded credentials") : Option.none();
+	if (error.access !== "authentication") return Option.none();
+	return settled || !error.stderr.includes(FORBIDDEN) ? Option.some("the remote demanded credentials") : Option.none();
 };
+
+const toAuthFailure =
+	(settings: Settings, settled: boolean) =>
+	<E>(error: E): E | CheckoutAuthError =>
+		Option.match(authFailure(error, settled), {
+			onNone: () => error,
+			onSome: (detail) => new CheckoutAuthError({ repository: `${settings.owner}/${settings.name}`, detail }),
+		});
+
+/**
+ * `error` as {@link CheckoutAuthError} when it is certainly the remote refusing the credentials, else unchanged.
+ * Runs inside the retry, so a refusal is not asked twice and a bare 403 is.
+ */
+const asAuthFailure = (settings: Settings) => toAuthFailure(settings, false);
+
+/** As {@link asAuthFailure}, after the retries: a 403 that outlasted them is refused credentials too. */
+const asSettledAuthFailure = (settings: Settings) => toAuthFailure(settings, true);
 
 /** Whether the checkout names neither a ref nor a commit, so it lands on the remote's default branch. */
 const needsHead = (settings: Settings): boolean => !settings.ref && !settings.commit;
@@ -214,15 +255,10 @@ const listRemote = (
 	const repository = `${settings.owner}/${settings.name}`;
 	const patterns = needsHead(settings) || settings.ref === "" ? ["HEAD"] : ["HEAD", settings.ref];
 	return retried(
-		git.lsRemote(settings.path, remote, { symref: true, patterns }).pipe(
-			Effect.mapError((error) =>
-				Option.match(authFailure(error), {
-					onNone: () => error,
-					onSome: (detail) => new CheckoutAuthError({ repository, detail }),
-				}),
-			),
-		),
+		git.lsRemote(settings.path, remote, { symref: true, patterns }).pipe(Effect.mapError(asAuthFailure(settings))),
+		settings.retry,
 	).pipe(
+		Effect.mapError(asSettledAuthFailure(settings)),
 		(listing) => Git.withRunOptions(listing, runOptions),
 		Effect.map(readListing),
 		Effect.mapError((error) =>
@@ -275,7 +311,7 @@ const lookups = (git: GitShape, cwd: string): CheckoutInfoLookup & TestRefLookup
 });
 
 /**
- * A fetch failure in checkout's terms: a missing ref, or refused credentials.
+ * A fetch failure in checkout's terms: a missing ref, or refused credentials (read as {@link authFailure} does).
  *
  * @remarks
  * `ref` is the ref being fetched, after default-branch resolution, so a missing
@@ -289,18 +325,15 @@ const classifyFetch =
 		if (error instanceof UnknownRefError) {
 			return new CheckoutRefNotFoundError({ ref });
 		}
-		const tagged = error as { readonly _tag?: unknown; readonly stderr?: unknown; readonly exitCode?: unknown };
-		if (tagged._tag === "GitCommandError" && typeof tagged.stderr === "string") {
-			const stderr = tagged.stderr;
-			if (tagged.exitCode === 1 && stderr.trim() === "" && refspecs.every((spec) => spec.includes("*"))) {
-				return new CheckoutRefNotFoundError({ ref });
-			}
-			const match = AUTH_FAILURES.find((phrase) => stderr.includes(phrase));
-			if (match !== undefined) {
-				return new CheckoutAuthError({ repository: `${settings.owner}/${settings.name}`, detail: match });
-			}
+		if (
+			error instanceof GitCommandError &&
+			error.exitCode === 1 &&
+			error.stderr.trim() === "" &&
+			refspecs.every((spec) => spec.includes("*"))
+		) {
+			return new CheckoutRefNotFoundError({ ref });
 		}
-		return error;
+		return asAuthFailure(settings)(error);
 	};
 
 /** The fetch step's red line. */
@@ -337,7 +370,11 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 
-		const github = yield* env.github;
+		// Only the variables the checkout uses, so a runner (or a test) that leaves the rest unset still checks out.
+		const github = {
+			...(yield* env.pickGitHub("repository", "repositoryOwner", "ref", "sha", "eventName")),
+			serverUrl: Option.getOrElse(yield* env.getOptional("GITHUB_SERVER_URL"), () => ""),
+		};
 		const workspace = yield* env.get("GITHUB_WORKSPACE");
 		// A privileged event's payload decides the unsafe pull request guard: never guess it.
 		const privileged = github.eventName === "pull_request_target" || github.eventName === "workflow_run";
@@ -350,10 +387,11 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 			}
 		}
 		const repositoryUrl = Option.getOrElse(settings.remoteUrl, () => fetchUrl(settings));
-		const token = tokenOf(settings);
-		const plaintext = Option.isSome(token) ? yield* Secret.forRunnerFile(token.value) : "";
-		/** Removes the token from text bound for an error. */
-		const scrub = (text: string): string => (plaintext === "" ? text : text.replaceAll(plaintext, "***"));
+		// Masked here, before the phase heading and before any git runs: an order a consumer may rely on.
+		const secrets = yield* maskSecrets(settings);
+		/** Removes the token and its basic credential from text bound for an error. */
+		const scrub = (text: string): string =>
+			secrets.reduce((scrubbed, secret) => scrubbed.replaceAll(secret, "***"), text);
 		const target = settings.ref
 			? displayRef(settings.ref)
 			: settings.commit
@@ -536,7 +574,8 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 							protocolVersion: 2,
 						})
 						.pipe(Effect.mapError(classifyFetch(settings, ref, refspecs))),
-				);
+					settings.retry,
+				).pipe(Effect.mapError(asSettledAuthFailure(settings)));
 			});
 
 		/** Fetches the ref, the default branch `prepare` resolved, else (a reused repository) the one origin lists. */
@@ -643,10 +682,13 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 					"lfs",
 					withRun(
 						retried(
-							git.lfsFetch(settings.path, {
-								ref: Option.getOrElse(fetched.info.startPoint, () => fetched.info.ref),
-							}),
-						),
+							git
+								.lfsFetch(settings.path, {
+									ref: Option.getOrElse(fetched.info.startPoint, () => fetched.info.ref),
+								})
+								.pipe(Effect.mapError(asAuthFailure(settings))),
+							settings.retry,
+						).pipe(Effect.mapError(asSettledAuthFailure(settings))),
 					),
 					{ window: "2 minutes", summary: () => "fetched LFS objects" },
 				);
@@ -679,12 +721,10 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 			});
 		});
 
-		yield* maskSecrets(settings);
 		const body = settings.credentials === "none" ? Effect.ensuring(sequence, removeCredentials) : sequence;
-		return yield* logger.phase(
-			`Checkout ${settings.owner}/${settings.name} @ ${target}`,
-			Effect.ensuring(body, discardGlobalConfig),
-		);
+		return yield* logger
+			.phase(`Checkout ${settings.owner}/${settings.name} @ ${target}`, Effect.ensuring(body, discardGlobalConfig))
+			.pipe(Effect.mapError((error) => scrubFailure(error, scrub)));
 	}).pipe(
 		Git.withRunOptions({
 			env: options.lfs === true ? {} : { GIT_LFS_SKIP_SMUDGE: "1" },

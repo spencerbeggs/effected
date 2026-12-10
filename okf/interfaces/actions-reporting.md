@@ -10,7 +10,7 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-22T01:21:07Z
+  at: 2026-12-09T19:44:24Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:29.767Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: ccef981ebe664a6b
+    body: 7f7b13888986cbfc
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -86,6 +86,18 @@ writer's own output a thousand deep. `tableFor` requires a `format`
 option for any non-string-encoded field rather than defaulting to
 stringification; the serializer's impossible arm is a defect, not a
 fallback.
+
+`text` (inert plain text) and `code` (a code span) keep every character
+they are given, invisible ones included, so a name a reader must read
+exactly (a key from an untrusted document, where `id` and `i` + U+200B +
+`d` differ) goes in as `GitHubMarkdown.code(CommandNeutralizer.quote(name))`:
+one line of visible characters, `\uXXXX` for each invisible one, in a span
+GitHub does not link. Outside a code span GitHub still links a `@mention`,
+a `#123` or a `:shortcode:` in `text`'s output, because that linking runs
+over the rendered text where no Markdown escape reaches, and the writer has
+no member that breaks it: an empty HTML comment between the characters
+breaks it in a paragraph, a heading or a list item but not in a table cell,
+so it was not shipped. Put text that must not link in a code span.
 
 ### `CheckDocument` — the reconciler
 

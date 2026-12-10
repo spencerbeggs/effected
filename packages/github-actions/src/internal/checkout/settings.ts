@@ -1,3 +1,4 @@
+import type { Schedule } from "effect";
 import { Effect, Option, Path } from "effect";
 import type { GitHubContext } from "../../ActionEnvironment.js";
 import type { CheckoutAuth, CheckoutOptions, CheckoutRef, CheckoutUnsafePullRequestError } from "../../Checkout.js";
@@ -37,6 +38,8 @@ export interface Settings {
 	readonly remoteUrl: Option.Option<string>;
 	readonly allowUnsafePrCheckout: boolean;
 	readonly stateKey: string;
+	/** The caller's retry schedule for the network steps, or none for `CheckoutRetry`'s. */
+	readonly retry: Option.Option<Schedule.Schedule<unknown, unknown>>;
 }
 
 const DEFAULT_SERVER_URL = "https://github.com";
@@ -61,9 +64,19 @@ const serverUrlProblem = (serverUrl: string): Option.Option<string> => {
 	return Option.none();
 };
 
+/**
+ * The fields of the workflow's context a checkout reads: `GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_OWNER`,
+ * `GITHUB_REF`, `GITHUB_SHA` and `GITHUB_EVENT_NAME`, each required, and `GITHUB_SERVER_URL`, `""` when unset.
+ *
+ * @internal
+ */
+export type CheckoutContext = Pick<GitHubContext, "repository" | "repositoryOwner" | "ref" | "sha" | "eventName"> & {
+	readonly serverUrl: string;
+};
+
 const SHA_PATTERN = /^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
 
-const lowerRef = (ref: CheckoutRef, context: GitHubContext): { readonly ref: string; readonly commit: string } => {
+const lowerRef = (ref: CheckoutRef, context: CheckoutContext): { readonly ref: string; readonly commit: string } => {
 	switch (ref._tag) {
 		case "Event": {
 			const commit = context.sha;
@@ -107,7 +120,7 @@ const lowerRef = (ref: CheckoutRef, context: GitHubContext): { readonly ref: str
  */
 export const lower = (
 	options: CheckoutOptions,
-	context: { readonly github: GitHubContext; readonly workspace: string; readonly payload: unknown },
+	context: { readonly github: CheckoutContext; readonly workspace: string; readonly payload: unknown },
 ): Effect.Effect<
 	Settings,
 	CheckoutPathError | CheckoutUnsafePullRequestError | CheckoutUnqualifiedRefPinError | CheckoutServerUrlError,
@@ -184,5 +197,6 @@ export const lower = (
 			remoteUrl: Option.fromNullishOr(options.remoteUrl),
 			allowUnsafePrCheckout,
 			stateKey: options.stateKey ?? "effected-checkout",
+			retry: Option.fromUndefinedOr(options.retry),
 		};
 	});

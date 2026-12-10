@@ -6,12 +6,13 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
-import { Effect, FileSystem, Layer, Option, Redacted } from "effect";
+import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
+import { TestClock } from "effect/testing";
 import type { FileBlobTransfer } from "../src/index.js";
 import { ActionCache, ActionCacheError, BlobTransferError, CacheKey } from "../src/index.js";
-import { json, resultsEnv, twirpFetch } from "./results.js";
+import { json, resultsEnv, settle, twirpFetch } from "./results.js";
 
 /**
  * A transport that keeps whole files in memory.
@@ -85,14 +86,19 @@ describe("ActionCache", () => {
 					GetCacheEntryDownloadURL: () => json({ ok: true, signedDownloadUrl: url, matched_key: "the-key" }),
 				});
 
-				const matched = yield* Effect.gen(function* () {
+				const { matched, saved } = yield* Effect.gen(function* () {
 					const cache = yield* ActionCache;
-					yield* cache.save([file], "the-key");
-					return yield* cache.restore([file], "the-key");
+					const saved = yield* cache.save([file], "the-key");
+					return { saved, matched: yield* cache.restore([file], "the-key") };
 				}).pipe(Effect.provide(live(fetch, transfer)));
 
+				// This call wrote the entry, and says so.
+				assert.strictEqual(saved, "written");
 				assert.isTrue(Option.isSome(matched));
-				assert.strictEqual(Option.getOrNull(matched), "the-key");
+				assert.deepStrictEqual(
+					Option.map(matched, (hit) => ({ key: Option.getOrNull(hit.matchedKey), exact: hit.exact })),
+					Option.some({ key: "the-key", exact: true }),
+				);
 				assert.strictEqual(blobs.size, 1);
 				// gzip's magic: what was uploaded is an archive, not a description of one.
 				assert.deepStrictEqual([...(blobs.get(url) ?? []).slice(0, 2)], [0x1f, 0x8b]);
@@ -238,7 +244,60 @@ describe("ActionCache", () => {
 				).pipe(Effect.provide(live(fetch, transfer)));
 				// A hit on a restore key is a PARTIAL hit; a caller that cannot tell it
 				// from an exact hit never re-saves and the cache never warms.
-				assert.strictEqual(Option.getOrNull(matched), "Linux-pnpm-store-");
+				assert.strictEqual(Option.getOrNull(Option.flatMap(matched, (hit) => hit.matchedKey)), "Linux-pnpm-store-");
+				assert.isFalse(Option.getOrThrow(matched).exact);
+			}),
+		),
+	);
+
+	it.effect("never reads a hit whose key the service did not name as the primary key", () =>
+		withScratch((root) =>
+			Effect.gen(function* () {
+				const file = join(root, "f.txt");
+				writeFileSync(file, "x");
+				const url = "https://blob.example/unnamed";
+				const { transfer } = fileTransfer();
+				const { fetch } = twirpFetch({
+					CreateCacheEntry: () => json({ ok: true, signedUploadUrl: url }),
+					FinalizeCacheEntryUpload: () => json({ ok: true }),
+					// A hit with no matched key at all.
+					GetCacheEntryDownloadURL: () => json({ ok: true, signedDownloadUrl: url }),
+				});
+				const scope = live(fetch, transfer);
+				yield* Effect.flatMap(ActionCache, (cache) => cache.save([file], "primary")).pipe(Effect.provide(scope));
+				const matched = yield* Effect.flatMap(ActionCache, (cache) => cache.restore([file], "primary", ["prim"])).pipe(
+					Effect.provide(scope),
+				);
+				// The service prefix-matches the primary key and every restore key, so an
+				// unnamed hit may be any of them. Answering the primary here would make a
+				// partial hit read as exact, and a caller saving on non-exact hits would
+				// skip the save it owes.
+				const hit = Option.getOrThrow(matched);
+				assert.isTrue(Option.isNone(hit.matchedKey));
+				assert.isFalse(hit.exact);
+			}),
+		),
+	);
+
+	it.effect("compares the matched key with the primary as actions/cache does, ignoring case", () =>
+		withScratch((root) =>
+			Effect.gen(function* () {
+				const file = join(root, "f.txt");
+				writeFileSync(file, "x");
+				const url = "https://blob.example/cased";
+				const { transfer } = fileTransfer();
+				const { fetch } = twirpFetch({
+					CreateCacheEntry: () => json({ ok: true, signedUploadUrl: url }),
+					FinalizeCacheEntryUpload: () => json({ ok: true }),
+					GetCacheEntryDownloadURL: () => json({ ok: true, signedDownloadUrl: url, matchedKey: "LINUX-key" }),
+				});
+				const scope = live(fetch, transfer);
+				yield* Effect.flatMap(ActionCache, (cache) => cache.save([file], "Linux-key")).pipe(Effect.provide(scope));
+				const hit = Option.getOrThrow(
+					yield* Effect.flatMap(ActionCache, (cache) => cache.restore([file], "Linux-key")).pipe(Effect.provide(scope)),
+				);
+				assert.isTrue(hit.exact);
+				assert.strictEqual(Option.getOrNull(hit.matchedKey), "LINUX-key");
 			}),
 		),
 	);
@@ -291,9 +350,12 @@ describe("ActionCache", () => {
 				writeFileSync(file, "x");
 				const { blobs, transfer } = fileTransfer();
 				const { calls, fetch } = twirpFetch({ CreateCacheEntry: () => new Response(null, { status: 409 }) });
-				yield* Effect.flatMap(ActionCache, (cache) => cache.save([file], "k")).pipe(
+				const saved = yield* Effect.flatMap(ActionCache, (cache) => cache.save([file], "k")).pipe(
 					Effect.provide(live(fetch, transfer)),
 				);
+				// A success, but not this call's archive: a caller logging "saved" here
+				// would claim an entry another job wrote.
+				assert.strictEqual(saved, "exists");
 				assert.strictEqual(blobs.size, 0);
 				assert.lengthOf(calls, 1);
 			}),
@@ -523,7 +585,12 @@ describe("ActionCache", () => {
 
 		/** The real spawner, recording each spawn's argv — and, when a `-T` flag is present, the named manifest's content AT SPAWN TIME, before the scratch directory is removed. */
 		const spyingSpawner = () => {
-			const spawns: Array<{ readonly args: ReadonlyArray<string>; readonly manifest?: string }> = [];
+			const spawns: Array<{
+				readonly command: string;
+				readonly args: ReadonlyArray<string>;
+				readonly forceKillAfter: unknown;
+				readonly manifest?: string;
+			}> = [];
 			const layer = Layer.effect(
 				ChildProcessSpawner.ChildProcessSpawner,
 				Effect.gen(function* () {
@@ -537,7 +604,9 @@ describe("ActionCache", () => {
 								const flag = args.indexOf("-T");
 								const manifestPath = flag === -1 ? undefined : args[flag + 1];
 								spawns.push({
+									command: command.command,
 									args,
+									forceKillAfter: command.options.forceKillAfter,
 									...(manifestPath === undefined ? {} : { manifest: readFileSync(manifestPath, "utf8") }),
 								});
 							}
@@ -686,9 +755,210 @@ describe("ActionCache", () => {
 				}),
 			),
 		);
+
+		it.effect("every tar it spawns carries a bounded kill grace", () =>
+			withScratch((root) =>
+				Effect.gen(function* () {
+					// An interrupted save or restore closes the spawn's scope, which sends
+					// SIGTERM and, with no forceKillAfter, waits on the child with no
+					// limit: one tar that traps the signal turns a caller's deadline into a
+					// hang. Both directions must carry the grace.
+					const file = join(root, "payload.txt");
+					writeFileSync(file, "kept");
+					const { transfer } = fileTransfer();
+					const { fetch } = backend();
+					const spy = spyingSpawner();
+					const scope = ActionCache.layerWith(transfer).pipe(
+						Layer.provide(spy.layer),
+						Layer.provide(
+							Layer.mergeAll(
+								resultsEnv({}),
+								NodeServices.layer,
+								FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch))),
+							),
+						),
+					);
+					yield* Effect.flatMap(ActionCache, (cache) => cache.save([file], "k")).pipe(Effect.provide(scope));
+					yield* Effect.flatMap(ActionCache, (cache) => cache.restore([file], "k")).pipe(Effect.provide(scope));
+					const tars = spy.spawns.filter((spawn) => spawn.command === "tar");
+					assert.lengthOf(tars, 2, "one create and one extract");
+					for (const spawn of tars) {
+						assert.strictEqual(spawn.forceKillAfter, "5 seconds");
+					}
+				}),
+			),
+		);
+
+		it.effect("saves an absolute path holding glob characters through literalPath, and only through it", () =>
+			withScratch((root) =>
+				Effect.gen(function* () {
+					// A HOME with a `[` in it: the raw path is a character class that
+					// matches `ci1`, not `ci[1]`, so nothing matches and the save fails.
+					const store = join(root, "ci[1]", "store");
+					mkdirSync(store, { recursive: true });
+					writeFileSync(join(store, "entry.txt"), "stored");
+					const { transfer } = fileTransfer();
+					const { fetch } = backend();
+					const scope = live(fetch, transfer);
+					const raw = yield* Effect.flip(
+						Effect.flatMap(ActionCache, (cache) => cache.save([store], "raw")).pipe(Effect.provide(scope)),
+					);
+					assert.strictEqual(raw.reason, "archiveFailed");
+					assert.include(raw.detail, "matched");
+
+					const literal = ActionCache.literalPath(store);
+					assert.notStrictEqual(literal, store, "the brackets must be escaped");
+					const saved = yield* Effect.flatMap(ActionCache, (cache) => cache.save([literal], "k")).pipe(
+						Effect.provide(scope),
+					);
+					assert.strictEqual(saved, "written");
+					rmSync(store, { recursive: true });
+					yield* Effect.flatMap(ActionCache, (cache) => cache.restore([literal], "k")).pipe(Effect.provide(scope));
+					assert.strictEqual(readFileSync(join(store, "entry.txt"), "utf8"), "stored");
+				}),
+			),
+		);
+	});
+
+	describe("time bounds", () => {
+		/**
+		 * A backend that accepts every request and never answers, as a socket that
+		 * was accepted and then went quiet does. It honours the abort signal, so an
+		 * interrupted attempt really ends.
+		 */
+		const silent = () => {
+			let requests = 0;
+			const fetch: typeof globalThis.fetch = (_input, init) =>
+				new Promise<Response>((_resolve, reject) => {
+					requests += 1;
+					init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+				});
+			return { fetch, requests: () => requests };
+		};
+
+		it.effect("bounds each RPC attempt, retries it, and fails unreachable naming the bound", () =>
+			Effect.gen(function* () {
+				const { fetch, requests } = silent();
+				const { transfer } = fileTransfer();
+				const exit = yield* settle(
+					Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k")).pipe(Effect.provide(live(fetch, transfer))),
+					TestClock.adjust("1 minute"),
+				);
+				assert.isTrue(Exit.isFailure(exit));
+				const error = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none();
+				assert.isTrue(Option.isSome(error));
+				const failure = Option.getOrThrow(error);
+				assert.strictEqual(failure.reason, "unreachable");
+				assert.include(failure.detail, "GetCacheEntryDownloadURL did not answer within 30s");
+				// The first attempt and four retries, each cut off rather than left hanging.
+				assert.strictEqual(requests(), 5);
+			}),
+		);
+
+		it.effect("takes a per-call request bound", () =>
+			Effect.gen(function* () {
+				const { fetch } = silent();
+				const { transfer } = fileTransfer();
+				const exit = yield* settle(
+					Effect.flatMap(ActionCache, (cache) =>
+						cache.restore(["x"], "k", undefined, { requestTimeout: "2 seconds" }),
+					).pipe(Effect.provide(live(fetch, transfer))),
+					TestClock.adjust("1 minute"),
+				);
+				const failure = Exit.isFailure(exit) ? Option.getOrThrow(Cause.findErrorOption(exit.cause)) : undefined;
+				assert.include(failure?.detail, "within 2s");
+			}),
+		);
+
+		it.effect("fails timedOut when the whole call runs past its deadline", () =>
+			Effect.gen(function* () {
+				const { fetch } = silent();
+				const { transfer } = fileTransfer();
+				const exit = yield* settle(
+					Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k", undefined, { timeout: "45 seconds" })).pipe(
+						Effect.provide(live(fetch, transfer)),
+					),
+					TestClock.adjust("1 minute"),
+				);
+				const failure = Exit.isFailure(exit) ? Option.getOrThrow(Cause.findErrorOption(exit.cause)) : undefined;
+				// 45 s lands inside the retry ladder, well before the RPC gives up.
+				assert.strictEqual(failure?.reason, "timedOut");
+				assert.strictEqual(failure?.key, "k");
+				assert.include(failure?.message, "45s");
+			}),
+		);
+
+		it.effect("bounds save the same way, after its real archive step", () =>
+			withScratch((root) =>
+				Effect.gen(function* () {
+					// save archives with the real tar before it reaches the backend, so
+					// the virtual clock moves only once the reservation is in flight.
+					const file = join(root, "payload.txt");
+					writeFileSync(file, "kept");
+					const { fetch, requests } = silent();
+					const { transfer } = fileTransfer();
+					const fiber = yield* Effect.forkChild(
+						Effect.flatMap(ActionCache, (cache) => cache.save([file], "k", { timeout: "45 seconds" })).pipe(
+							Effect.provide(live(fetch, transfer)),
+						),
+					);
+					for (let poll = 0; poll < 2_000 && requests() === 0; poll += 1) {
+						yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5)));
+					}
+					assert.strictEqual(requests(), 1, "the reservation never went out");
+					for (let step = 0; step < 4; step += 1) {
+						yield* TestClock.adjust("15 seconds");
+					}
+					const exit = yield* Fiber.await(fiber);
+					const failure = Exit.isFailure(exit) ? Option.getOrThrow(Cause.findErrorOption(exit.cause)) : undefined;
+					assert.strictEqual(failure?.reason, "timedOut");
+				}),
+			),
+		);
+
+		it.effect("refuses NaN, zero and negative bounds as wiring mistakes", () =>
+			Effect.gen(function* () {
+				const { transfer } = fileTransfer();
+				const { fetch } = twirpFetch({ GetCacheEntryDownloadURL: () => json({ ok: false }) });
+				for (const options of [
+					{ requestTimeout: Number.NaN },
+					{ stallTimeout: 0 },
+					{ timeout: "-1 seconds" },
+				] as const) {
+					const exit = yield* Effect.exit(
+						Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k", undefined, options)).pipe(
+							Effect.provide(live(fetch, transfer)),
+						),
+					);
+					assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), JSON.stringify(options));
+				}
+				// The control: a valid bound is no defect.
+				const ok = yield* Effect.flatMap(ActionCache, (cache) =>
+					cache.restore(["x"], "k", undefined, { requestTimeout: "5 seconds", timeout: Duration.infinity }),
+				).pipe(Effect.provide(live(fetch, transfer)));
+				assert.isTrue(Option.isNone(ok));
+			}),
+		);
 	});
 
 	describe("test double", () => {
+		it.effect("a stubbed member answers the shapes the live service does", () =>
+			Effect.gen(function* () {
+				const cache = yield* ActionCache;
+				assert.strictEqual(yield* cache.save(["x"], "k"), "exists");
+				const hit = Option.getOrThrow(yield* cache.restore(["x"], "k"));
+				assert.isTrue(Option.isNone(hit.matchedKey));
+				assert.isFalse(hit.exact);
+			}).pipe(
+				Effect.provide(
+					ActionCache.layerTest({
+						save: () => Effect.succeed("exists"),
+						restore: () => Effect.succeedSome({ matchedKey: Option.none(), exact: false }),
+					}),
+				),
+			),
+		);
+
 		it.effect("an unstubbed member dies rather than reporting a miss", () =>
 			Effect.gen(function* () {
 				const exit = yield* Effect.exit(Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k")));

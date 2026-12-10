@@ -13,6 +13,16 @@
 //     concurrency, then one `PUT ?comp=blocklist` naming the ids in order.
 //   - A download is a `GET`, streamed into a file or collected into bytes.
 //
+// No request is bounded by total duration, because a multi-gigabyte download
+// is one streamed `GET` and a slow, progressing transfer must not be killed.
+// Each request is bounded by STALL instead: a `GET` must answer within the
+// stall timeout and then deliver a chunk at least that often, and a `PUT`,
+// whose progress the HTTP client cannot report, must answer within the stall
+// timeout plus its own body size at a floor rate. A block is at most 64 MiB
+// and a single shot 128 MiB (256 MiB for buffers), so the floor bounds one
+// request, never a whole upload. A stalled request is a transport fault and
+// retries like one.
+//
 // Transient failures (a transport fault, `408`, `429`, `5xx`) retry on a bounded
 // schedule; everything else fails at once. Every failure is a
 // {@link BlobRequestError}: it carries the method, the status, the service's
@@ -20,7 +30,7 @@
 // redacted. The request itself — `sig` included — is never kept.
 
 import type { Effect, FileSystem } from "effect";
-import { Effect as E, PlatformError, Schedule, Stream } from "effect";
+import { Duration, Effect as E, PlatformError, Schedule, Stream } from "effect";
 import type { HttpClient, HttpClientResponse } from "effect/http";
 import { HttpBody, HttpClientRequest } from "effect/http";
 import type { DataBlobTransfer, FileBlobTransfer } from "../BlobTransfer.js";
@@ -58,7 +68,36 @@ export interface BlobTransferOptions {
 	readonly retrySchedule: Schedule.Schedule<unknown>;
 	/** How many times a transient failure is retried. */
 	readonly retries: number;
+	/**
+	 * How long a request may make no observable progress: the wait for a
+	 * `GET`'s response headers, the gap between its body chunks, and the base
+	 * allowance of a `PUT`.
+	 */
+	readonly stallTimeout: Duration.Duration;
+	/**
+	 * The slowest average upload rate a `PUT` may run at, in bytes per second:
+	 * a `PUT` of `n` bytes answers within `stallTimeout + n / uploadFloor`
+	 * seconds or counts as stalled.
+	 */
+	readonly uploadFloor: number;
 }
+
+/**
+ * The default {@link BlobTransferOptions.stallTimeout}: a minute with no
+ * response, or no body chunk, before a request counts as stalled.
+ *
+ * @internal
+ */
+export const BLOB_STALL_TIMEOUT: Duration.Duration = Duration.minutes(1);
+
+/**
+ * The default {@link BlobTransferOptions.uploadFloor}: 256 KiB/s. A 64 MiB
+ * block gets the stall allowance plus 256 seconds, the 128 MiB single shot
+ * plus 512 seconds. A link slower than that on average is treated as stalled.
+ *
+ * @internal
+ */
+export const BLOB_UPLOAD_FLOOR = 256 * 1024;
 
 /** The sizing `ActionCache` and `Artifact` upload files with. @internal */
 export const FILE_OPTIONS: BlobTransferOptions = {
@@ -67,6 +106,8 @@ export const FILE_OPTIONS: BlobTransferOptions = {
 	concurrency: 8,
 	retrySchedule: Schedule.exponential("1 second", 2),
 	retries: 4,
+	stallTimeout: BLOB_STALL_TIMEOUT,
+	uploadFloor: BLOB_UPLOAD_FLOOR,
 };
 
 /** The sizing `BlobStore.githubCache` uploads buffers with. @internal */
@@ -122,12 +163,20 @@ const base = (method: "PUT" | "GET", url: string) =>
 		HttpClientRequest.setHeader("x-ms-version", SERVICE_VERSION),
 	);
 
-/** Send one request; a non-2xx answer or a transport fault is a {@link BlobRequestError}. */
+/** A request that made no progress within `after`: a transport fault, so transient. */
+const stalled = (method: "PUT" | "GET", url: string, what: string, after: Duration.Duration) =>
+	new BlobRequestError({ method, url, message: `${method} ${what} within ${Duration.format(after)}` });
+
+/**
+ * Send one request; a non-2xx answer, a transport fault or no answer within
+ * `answerWithin` is a {@link BlobRequestError}.
+ */
 const send = (
 	http: HttpClient.HttpClient,
 	method: "PUT" | "GET",
 	url: string,
 	request: HttpClientRequest.HttpClientRequest,
+	answerWithin: Duration.Duration,
 ): Effect.Effect<HttpClientResponse.HttpClientResponse, BlobRequestError> =>
 	http.execute(request).pipe(
 		// The core error holds the live request, signature included; only its
@@ -135,10 +184,17 @@ const send = (
 		E.mapError(
 			(cause) => new BlobRequestError({ method, url, message: `${method} did not complete (${cause.reason._tag})` }),
 		),
+		// From the fiber's `Clock`, so a `TestClock` drives it.
+		E.timeoutOrElse({
+			duration: answerWithin,
+			orElse: () => E.fail(stalled(method, url, "had no answer", answerWithin)),
+		}),
 		E.flatMap((response) => {
 			if (response.status >= 200 && response.status < 300) return E.succeed(response);
 			return response.text.pipe(
 				E.orElseSucceed(() => ""),
+				// The error body only adds the service's code; a stalled one is not worth waiting for.
+				E.timeoutOrElse({ duration: answerWithin, orElse: () => E.succeed("") }),
 				E.flatMap((body) =>
 					E.fail(
 						new BlobRequestError({
@@ -175,8 +231,36 @@ const putBody = (
 		base("PUT", url).pipe(HttpClientRequest.setBody(body)),
 	);
 	const typed = blobType ? HttpClientRequest.setHeader(request, "x-ms-blob-type", "BlockBlob") : request;
-	return withRetry(options, E.asVoid(E.scoped(send(http, "PUT", url, typed))));
+	return withRetry(options, E.asVoid(E.scoped(send(http, "PUT", url, typed, putAllowance(options, body)))));
 };
+
+/**
+ * How long a `PUT` may take to answer: the stall allowance plus its body at
+ * the floor rate. Every body this module sends is a `Uint8Array` (`HttpBody.text`
+ * encodes to one too), so its length is known before the request is sent.
+ */
+const putAllowance = (options: BlobTransferOptions, body: HttpBody.HttpBody): Duration.Duration => {
+	const bytes = body._tag === "Uint8Array" ? body.body.byteLength : 0;
+	return Duration.sum(options.stallTimeout, Duration.seconds(Math.ceil(bytes / options.uploadFloor)));
+};
+
+/**
+ * A `GET` body that fails as stalled when no chunk arrives within the stall
+ * timeout. Only the gap between chunks is bounded, never the whole body.
+ *
+ * @internal
+ */
+export const unstalled = <A, Err>(
+	options: BlobTransferOptions,
+	url: string,
+	body: Stream.Stream<A, Err>,
+): Stream.Stream<A, Err | BlobRequestError> =>
+	body.pipe(
+		Stream.timeoutOrElse({
+			duration: options.stallTimeout,
+			orElse: () => Stream.fail(stalled("GET", url, "body delivered nothing", options.stallTimeout)),
+		}),
+	);
 
 /** The fixed-width base64 id of block `index`; every id in a blob must be one length. */
 const blockId = (index: number): string => btoa(String(index).padStart(8, "0"));
@@ -290,17 +374,31 @@ export const httpDataTransfer = (
 		withRetry(
 			options,
 			E.scoped(
-				E.flatMap(send(http, "GET", url, base("GET", url)), (response) =>
-					response.arrayBuffer.pipe(
-						E.map((buffer) => new Uint8Array(buffer)),
-						E.mapError(
-							(cause) =>
-								new BlobRequestError({
-									method: "GET",
-									url,
-									message: `GET body did not complete (${cause.reason._tag})`,
-								}),
+				E.flatMap(send(http, "GET", url, base("GET", url), options.stallTimeout), (response) =>
+					unstalled(
+						options,
+						url,
+						response.stream.pipe(
+							Stream.mapError(
+								(cause) =>
+									new BlobRequestError({
+										method: "GET",
+										url,
+										message: `GET body did not complete (${cause.reason._tag})`,
+									}),
+							),
 						),
+					).pipe(
+						Stream.runCollect,
+						E.map((chunks) => {
+							const out = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.byteLength, 0));
+							let at = 0;
+							for (const chunk of chunks) {
+								out.set(chunk, at);
+								at += chunk.byteLength;
+							}
+							return out;
+						}),
 					),
 				),
 			),
@@ -325,18 +423,21 @@ export const httpFileTransfer = (
 		withRetry(
 			options,
 			E.scoped(
-				E.flatMap(send(http, "GET", url, base("GET", url)), (response) =>
-					response.stream.pipe(
-						Stream.mapError(
-							(cause) =>
-								new BlobRequestError({
-									method: "GET",
-									url,
-									message: `GET body did not complete (${cause.reason._tag})`,
-								}),
+				E.flatMap(send(http, "GET", url, base("GET", url), options.stallTimeout), (response) =>
+					unstalled(
+						options,
+						url,
+						response.stream.pipe(
+							Stream.mapError(
+								(cause) =>
+									new BlobRequestError({
+										method: "GET",
+										url,
+										message: `GET body did not complete (${cause.reason._tag})`,
+									}),
+							),
 						),
-						Stream.run(fs.sink(file)),
-					),
+					).pipe(Stream.run(fs.sink(file))),
 				),
 			),
 		).pipe(E.mapError(downloadFailed)),

@@ -93,7 +93,7 @@ test code that uses it.
 | `@effected/walker` | Path traversal as Effect primitives: ascend a directory chain to the first matching candidate, or descend a tree expanding a glob against the filesystem | boundary | [walker.md](references/walker.md) |
 | `@effected/xdg` | XDG Base Directory resolution for Effect: environment paths, app-namespaced directories, native OS conventions and config-file resolvers | boundary | [xdg.md](references/xdg.md) |
 | `@effected/git` | Typed git introspection over Effect's ChildProcessSpawner: read a repository's state at any ref without checking it out, plus a marked mutating tier | boundary | [git.md](references/git.md) |
-| `@effected/runtimes` | Resolve semver-compatible Node.js, Bun and Deno runtime versions with offline fallback | boundary | [runtimes.md](references/runtimes.md) |
+| `@effected/runtimes` | Resolve semver-compatible Node.js, Bun and Deno runtime versions with offline fallback, and where each release downloads from | boundary | [runtimes.md](references/runtimes.md) |
 | `@effected/commands` | Structured command running and CLI tool discovery over Effect's core ChildProcessSpawner contract | boundary | [commands.md](references/commands.md) |
 | `@effected/shell` | A tolerant shell-syntax lexer and segmenter for guards and agent tooling: which simple commands a string would run, with which words, never evaluated | pure | [shell.md](references/shell.md) |
 | `@effected/templates` | Managed-section blocks in user-editable files: parse, reconcile, sync and check delimited regions | boundary | [templates.md](references/templates.md) |

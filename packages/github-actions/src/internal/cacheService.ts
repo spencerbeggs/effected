@@ -74,7 +74,10 @@ export const finalizeUpload = <E>(
 /** A hit: where to download from, and which key in the ladder matched. @internal */
 export interface CacheHit {
 	readonly url: string;
-	/** Absent when the backend did not say; a caller treats that as the primary key. */
+	/**
+	 * Absent when the backend did not say. Never read that as the primary key:
+	 * the backend prefix-matches the primary key too, so the entry may be another.
+	 */
 	readonly matchedKey: string | undefined;
 }
 

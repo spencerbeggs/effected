@@ -56,7 +56,7 @@ export class ActionsRegistryCredential {
 	 * is returned, so no later step — the npm subprocess included — can print
 	 * either value in clear.
 	 *
-	 * A mint failure stays an {@link OidcTokenError}, distinct from a later
+	 * A mint failure stays an {@link (OidcTokenError:type)}, distinct from a later
 	 * `PublishError` of kind `"auth"` from `setupAuth`, so a caller can tell
 	 * "the runner refused an identity token" from "the npmrc could not be
 	 * written". On an issuer failure nothing is masked and nothing is built.

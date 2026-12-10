@@ -2,20 +2,7 @@
 
 import { Schema } from "effect";
 import { NodePhase } from "./NodeSchedule.js";
-
-/**
- * The JavaScript runtime a resolver targets.
- *
- * @public
- */
-export const Runtime = Schema.Literals(["node", "bun", "deno"]);
-
-/**
- * The JavaScript runtime a resolver targets.
- *
- * @public
- */
-export type Runtime = typeof Runtime.Type;
+import { Runtime } from "./Runtime.js";
 
 /**
  * Where a resolution's release data came from.

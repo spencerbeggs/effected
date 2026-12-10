@@ -19,10 +19,14 @@ only the instance specific to `@effected/github-actions`, `@effected/github`,
 | `OidcTokenIssuer.layerFor(claims)` | `@effected/github-actions` | A real, decodable unsigned JWT double |
 | `ActionInput.layer(env?)` | `@effected/github-actions` | Injecting inputs without mutating `process.env` |
 | `ActionManifest.runnerInputs(manifest, supplied?)` | `@effected/github-actions` | The runner-shaped input baseline for a node or docker action: every declared input present with its `with:` value, manifest default or `""`; an undeclared supplied name passes through, as on a runner |
+| `ActionManifest.runnerInputsStrict(manifest, supplied)` | `@effected/github-actions` | The same baseline for a test, as a `Result` failing `ActionManifestUndeclaredInputsError` (`names`) when a supplied name is not declared, so a typo fails instead of leaving the input on its default; `Result.getOrThrow(...)` where a helper wants a throw |
+| `Action.layerStepDebug` | `@effected/github-actions` | Running a program directly, not through `Action.run`, as under step debugging: the layer `Action.run` provides under `RUNNER_DEBUG=1` |
+| `TestOidcRunner.make({ claims?, presign? })` | `@effected/github-actions` | The runner's OIDC token route in memory under the live issuer: `env`, `envFor(origin)` for a server of your own, `audiences()`, `tokens()`; recipe in [the doubles catalog](testing/doubles-catalog.md) |
+| `ToolInstaller.makeTest(overrides?, { cached })` | `@effected/github-actions` | A tool cache under the live hit rule: `{ tool, version, files: [] }` is a tool cached without its binary, which a `provision*` call reinstalls over |
 | `ActionManifest.diff(manifest, { inputs, outputs })` | `@effected/github-actions` | Asserting the code and `action.yml` agree on input and output names, both directions |
 | `ActionInput.recording(env?)` | `@effected/github-actions` | Journaling the inputs a program actually reads, to feed `ActionManifest.diff`: run under `recording.layer`, then `ActionManifest.diff(manifest, { inputs: yield* recording.names })` |
-| `Checkout.recording(answer?)` | `@effected/github-actions` | Standing in for a checkout: journals each call's `CheckoutOptions` and answers a supplied `CheckoutResult` or error, so a program's test never drives real `git`; recipe in [checkout.md](runtime/checkout.md) |
-| `ScriptedSpawner` | `@effected/commands` | A scripted `ChildProcessSpawner` double for a fixed command sequence |
+| `Checkout.recording(answer?)` | `@effected/github-actions` | Standing in for a checkout: journals each call's `CheckoutOptions` and answers a supplied `CheckoutResult` or error, so a program's test never drives real `git`; recipe in [checkout.md](runtime/checkout.md). A test of the real checkout against a failing remote passes `retry: Schedule.recurs(0)` |
+| `ScriptedSpawner` | `@effected/commands` (no re-export from `@effected/github-actions`: add `@effected/commands` as a devDependency) | A scripted `ChildProcessSpawner` double for a fixed command sequence |
 | `it.live` vs `it.effect` | `@effect/vitest` | Real filesystem/subprocess IO vs a virtual clock |
 
 ## Standards
@@ -97,7 +101,8 @@ Absence means unwired; a recorded error means *this route fails, and here is why
   `""` — so `ActionInput.layer({})` arranges a state production never
   produces and exercises the code's `Config.withDefault` fallbacks rather
   than the manifest defaults. Build the baseline with
-  `ActionManifest.runnerInputs(manifest, { …with: values })` and check name
+  `ActionManifest.runnerInputsStrict(manifest, { …with: values })`, which
+  fails on a supplied name `action.yml` does not declare, and check name
   drift with `ActionManifest.diff` fed by `ActionInput.recording(…).names`;
   never hand-parse `action.yml` or proxy the env record in a suite.
 - **Exercise at least one input read with the runner-mangled key.** A

@@ -20,6 +20,19 @@
 * Updated github-actions
 * Updated glob
 * Added pnpm warns that peerDependencyRules is deprecated on every workspace command, and one build test is skipped for it
+* Updated @effected/github-commands
+* Added Every kit dependent re-releases with its dependency
+* Updated Peer-dependency discipline
+* Added Release 0.29.8 split @effected/npm into two copies inside @effected/workspaces
+* Updated Releases are changeset-driven and scope-agnostic
+* Updated The catalog:sync / catalog:check CLI
+* Updated The workflow-command grammar left github-actions for its own pure package
+* Updated actions-reporting
+* Updated actions-storage
+* Updated effected
+* Updated github-actions errors are per-reason tagged unions, not one class with a reason field
+* Updated runtimes
+* Updated silk-runtime-action
 
 ## 2026-12-08
 

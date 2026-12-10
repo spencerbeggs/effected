@@ -66,6 +66,32 @@ describe("CacheKey", () => {
 		});
 	});
 
+	describe("encodeSegment", () => {
+		it("keeps a release's rung from prefix-matching its prerelease's key", () => {
+			// The raw segments: `pnpm@12.10.1`'s rung is a prefix of the beta's key.
+			const rawRelease = CacheKey.of("Linux", "pnpm@12.10.1", "abc");
+			const rawBeta = CacheKey.of("Linux", "pnpm@12.10.1-beta.1", "abc");
+			assert.isTrue(rawBeta.key.startsWith(rawRelease.restoreKeys[0] ?? "\u0000"), "the hazard is real");
+			const release = CacheKey.of("Linux", CacheKey.encodeSegment("pnpm@12.10.1"), "abc");
+			const beta = CacheKey.of("Linux", CacheKey.encodeSegment("pnpm@12.10.1-beta.1"), "abc");
+			assert.strictEqual(release.restoreKeys[0], "Linux-pnpm@12.10.1-");
+			assert.strictEqual(beta.key, "Linux-pnpm@12.10.1%2Dbeta.1-abc");
+			assert.isFalse(beta.key.startsWith(release.restoreKeys[0] ?? ""));
+		});
+
+		it("encodes exactly %, -, comma and the line breaks, one to one", () => {
+			assert.strictEqual(CacheKey.encodeSegment("a%b-c,d\ne\rf"), "a%25b%2Dc%2Cd%0Ae%0Df");
+			assert.strictEqual(CacheKey.encodeSegment("12.10.1@x_y/z"), "12.10.1@x_y/z");
+			// `%` is encoded too, or `a-b` and the literal text `a%2Db` would collide.
+			assert.notStrictEqual(CacheKey.encodeSegment("a-b"), CacheKey.encodeSegment("a%2Db"));
+		});
+
+		it("makes any non-empty value a valid segment", () => {
+			const key = CacheKey.of(CacheKey.encodeSegment("a,b\nc"), "d");
+			assert.strictEqual(key.key, "a%2Cb%0Ac-d");
+		});
+	});
+
 	describe("an explicit ladder policy", () => {
 		it("answers exactly the depths given, in the order given", () => {
 			// The consumer case this exists for: a five-segment key whose default

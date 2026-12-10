@@ -451,4 +451,23 @@ describe("Action.run step debugging", () => {
 			assert.include(lines, "::debug::probe-trace");
 		});
 	});
+
+	it.effect("Action.layerStepDebug lowers the level to Debug and nothing else", () =>
+		Effect.gen(function* () {
+			// The control: without it the ambient level is core's Info default.
+			assert.strictEqual(yield* References.MinimumLogLevel, "Info");
+			const level = yield* References.MinimumLogLevel.pipe(Effect.provide(Action.layerStepDebug));
+			assert.strictEqual(level, "Debug");
+		}),
+	);
+
+	it("Action.layerStepDebug is the level Action.run gives a program under RUNNER_DEBUG=1", async () => {
+		const seen: Array<string> = [];
+		const record = Effect.flatMap(References.MinimumLogLevel, (level) => Effect.sync(() => seen.push(level)));
+		await capturedWith({ RUNNER_DEBUG: "1" }, async () => {
+			await Action.run(record);
+		});
+		await Effect.runPromise(record.pipe(Effect.provide(Action.layerStepDebug)));
+		assert.deepStrictEqual(seen, ["Debug", "Debug"]);
+	});
 });

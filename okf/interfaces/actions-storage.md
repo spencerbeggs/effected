@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-22T05:32:31Z
+  at: 2026-12-09T23:25:18Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 119d0aeb46cb96d8
+    body: 4e6930ad7b9e69d1
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -105,11 +105,27 @@ concurrency 8 and a block list, a streamed `GET` for downloads, and a
 bounded retry of transport faults, `408`, `429` and `5xx` — see
 [the blob transport decision](../decisions/blob-transport-is-internal-httpclient.md).
 
+No transfer request is bounded by total duration, because one download is
+one streamed `GET` of up to several gigabytes. Each request is bounded by
+**stall** instead, one minute by default: a `GET` must answer within it and
+then deliver a body chunk at least that often, and a `PUT`, whose progress
+the HTTP client cannot report, must answer within it plus its own body at
+256 KiB/s. A `PUT` carries at most one 64 MiB block or the single-shot
+payload, so the floor bounds a request, never an upload. A stalled request
+is a transport fault and retries like one. The cache, artifact and blob
+store transfers all get these bounds; `ActionCache` alone lets a call set
+the stall bound.
+
 ### Protocol details
 
 The RPC client decides retryability structurally: one module owns the
 call, the conflict sentinel and the retry policy, and applies the retry
-itself so no protocol can ship without it. Both camelCase and snake_case
+itself so no protocol can ship without it. It also bounds each attempt, 30
+seconds by default: the backend answers in well under a second, and an
+accepted connection that never answers otherwise fails only at the HTTP
+client's own headers timeout (five minutes on `FetchHttpClient`), multiplied
+by the retries. A timed-out attempt retries like a transport fault and,
+last, reports `unreachable` naming the bound. Both camelCase and snake_case
 field spellings are read from the backend, because the two halves of the
 internal protocol disagree, and a non-retryable failure never sleeps. The
 results backend is reachable only from a `uses:` step — its environment
@@ -144,7 +160,12 @@ ladder entirely: restore keys are prefix matches, so folding a bust token
 in later would leave an ordinary run's rung prefix-matching busted
 entries. A caller who wants an in-namespace ladder follows with
 `withRestoreDepths`. `CacheKeyError` is a per-reason union whose members
-each carry their own required field.
+each carry their own required field. Segments join with `-`, so a `-`
+inside a segment lets one key's rung prefix-match another key
+(`pnpm@12.10.1-` prefixes `pnpm@12.10.1-beta.1-…`); `CacheKey.encodeSegment`
+percent-encodes `%`, `-`, `,` and line breaks, one to one, so an encoded
+segment holds no separator and always satisfies the segment grammar when
+non-empty.
 
 The restore policy is a three-point space carried on the typed key, and
 `ActionCache.restore` picks it up through that key alone. Absence means
@@ -172,7 +193,32 @@ version for free and `paths` must be the same literal list the save used.
 One knowing divergence: matches stay **absolute** and archive under
 `tar -P`, so a restore puts every file back where it came from regardless
 of the restoring step's working directory. The engine is
-[`glob`](../modules/glob.md), never `@actions/glob`.
+[`glob`](../modules/glob.md), never `@actions/glob`. An absolute path is a
+pattern like any other, so a path holding a glob character matches
+something else or nothing; `ActionCache.literalPath` turns `\` into `/`
+and escapes the path with `GlobPattern.escape`, and a caller passes the
+escaped text on both sides.
+
+`save` answers `"written"` when the call uploaded and finalized the entry
+and `"exists"` when the reservation hit a conflict, which is a success that
+is not this call's archive. `restore` answers `Option.none()` for a miss or
+a hit `{ matchedKey, exact }`. `matchedKey` is `Option.none()` when the
+service named no key: the service prefix-matches the primary key as well as
+the restore keys, so an unnamed hit is never read as the primary. `exact`
+compares a named key with the primary as `actions/cache`'s `isExactKeyMatch`
+does (`localeCompare` with `sensitivity: "accent"`, so case is ignored).
+
+Both members take `ActionCacheOptions`: `timeout` bounds the whole call,
+has no default and fails `timedOut`; `requestTimeout` replaces the RPC
+attempt bound and `stallTimeout` the transfer stall bound, the latter only
+for the built-in transport. A bound that is not a positive duration (`NaN`
+included, which `Duration` would read as zero) dies with a `RangeError`.
+Every `tar` the cache spawns carries `forceKillAfter`, five seconds: the
+spawner's scoped release sends `SIGTERM` and otherwise waits on the child
+without limit, so a `tar` that traps the signal would hold a timed-out call
+open. The archiver commands `Artifact` and `ToolInstaller` share, the
+ambient `npm --version` probe and the checkout's `icacls` carry the same
+grace.
 
 File hashing is byte-compatible with the official glob action: sorted,
 de-duplicated, each file's digest fed into the accumulator as binary, not
@@ -211,18 +257,83 @@ directory under the cache root and rename into place, so a failed install
 leaves nothing at the cache path (a lookup reports an empty directory as a
 hit) and a re-install replaces rather than merges. The staging directory
 lives under the cache root because a rename across filesystems is not
-atomic. Tool installation takes no edge to [`runtimes`](../modules/runtimes.md):
-that package resolves versions and answers with a download URL, this one
-takes a URL and installs files.
+atomic. Temporary files, a `download`'s and an extract given no
+`destination`, go in a fresh directory under `RUNNER_TEMP`, which the runner
+empties after each job, or under the OS temp directory off a runner. A bare
+`download`'s file is the caller's only on success: on any other ending (a
+failed or timed-out attempt, a digest mismatch, an interruption mid-body)
+its directory is removed, so a retried or cancelled download leaves no
+partial file. A destination-less extract's directory is the caller's, and
+nothing removes it. Tool installation takes no edge to [`runtimes`](../modules/runtimes.md):
+that package's `./distribution` subpath answers where a Node.js, Bun or Deno
+release downloads from and how its archive is laid out (`url`, `format`,
+`subdirectory`, `binary`), and this one takes those fields and installs
+files. The descriptor spreads straight into `provisionArchive` beside `tool`
+and `version`; the action, not this package, imports both.
 
-`ToolInstaller.provisionFile` packages the one composition with no
-per-tool variation — a single bare binary (biome, and every Rust or Go
-tool shipped as one executable): `find` → `download` → chmod `0o755`
-(skipped on Windows, and done **before** caching, so the cache never
-holds a non-executable tool) → `cacheFile`, answering `{ directory,
-binDir }` where `binDir` *is* the cached directory. A hit **missing the
-named binary** is a foreign or partial entry and is reinstalled over, not
-answered. `ToolInstaller.cachePath(tool, version)` is the location
+Two packaged workflows cover the compositions with no per-tool variation,
+and both answer `ProvisionedFile`, `{ directory, binDir }`, with `binDir`
+the directory to `addPath`. They share one hit rule: **a cache hit is
+answered only when `binDir/binary` resolves, through any symlink, to a
+file inside the entry**; a hit missing the binary, or whose binary links
+out of the entry, is a foreign or partial entry and is reinstalled over,
+not answered. Both remove their download however the call ends,
+interruption included, and every cache entry is mode `0o755` off Windows,
+the entry directory as well as the binary.
+
+- `ToolInstaller.provisionFile` is a single bare binary (biome, and every
+  Rust or Go tool shipped as one executable): `find` → `download` → chmod
+  `0o755` (skipped on Windows, and done **before** caching, so the cache
+  never holds a non-executable tool) → `cacheFile`, where `binDir` *is* the
+  cached directory.
+- `ToolInstaller.provisionArchive` is an archive whose binary sits at a
+  known path inside it (Node, Bun, Deno): `find` → `download` → extract
+  (`format: "tar"` is a gzipped tarball, `"zip"` a zip) into a `.staging-*`
+  directory under the tool-cache root → check the binary is there
+  (`layoutUnexpected` when it is not) → chmod → rename into
+  `<tool>/<version>/<arch>`. `subdirectory`'s **first segment is the
+  archive's wrapper directory**, stripped so the wrapper's contents are the
+  cached entry, and the remaining segments are `binDir` inside it (Node's
+  `node-v<v>-<os>-<arch>/bin` caches the wrapper's contents with `binDir`
+  its `bin`). That gives the canonical layout every other tool-cache writer
+  uses, so a `setup-*` action's entry is recognised as a hit. An absolute
+  `subdirectory` or a `..` segment fails `layoutUnexpected` before anything
+  downloads. **Symlinks may not escape:** links inside the tree are kept
+  (Node's `bin/npm` links into its own `lib/`), but the binary must resolve
+  inside the entry, checked before any chmod, and a link out of it is
+  `layoutUnexpected`, as is a wrapper directory that is itself a symlink. A
+  failed or interrupted run leaves at most a `.staging-*` directory, which
+  `find` never reads as a hit.
+
+All three of `download`, `provisionFile` and `provisionArchive` take an
+optional `sha256` (64 hex digits, either case), checked by streaming the
+file on disk back through the hash before anything is extracted or cached.
+A file that hashed to something else is removed and fails
+`integrityMismatch`, always carrying both `expected` and `actual`; a
+mismatch is not retried. A digest that is not 64 hex digits fails
+`integrityUnverifiable` before any request, `expected` holding it as given,
+and a downloaded file that cannot be read back to hash is removed and fails
+`integrityUnverifiable` with no `actual`. A cache hit is answered without
+re-hashing. `ToolInstallerError`'s `reason` is therefore `downloadFailed`,
+`extractFailed`, `cacheFailed`, `integrityMismatch`,
+`integrityUnverifiable` or `layoutUnexpected`, and it must stay a subset of
+`PackageManagerInstallerError`'s: `PackageManagerInstaller` maps every
+`ToolInstallerError` onto its own error reason for reason, so a reason added
+here and missing there stops that mapping compiling. The mapping keeps a
+mismatch's digests, respelled `sha256.<hex>` in that surface's
+`<algo>.<hex>` form, and carries no digest on an `integrityUnverifiable`,
+as that surface's never does.
+A tool whose install needs more than either workflow (shims, an overlay, a
+layout fixup beyond stripping one wrapper) still composes `find` →
+`download` → `extractTar` → `cacheDir` itself.
+
+`ToolInstaller.makeTest(overrides?, options?)` and `layerTest` take a
+second argument, `{ cached: [{ tool, version, files? }] }`, that seeds a
+tool cache: the double's `find`, `provisionFile` and `provisionArchive`
+then answer from it under the live hit rule instead of dying, so a test
+says "cached but without its binary" with `files: []` and pins the
+reinstall by stubbing `download`. An explicit override still wins over the
+model. `ToolInstaller.cachePath(tool, version)` is the location
 contract — the same closure `cacheDir` lands at — so a caller that must
 write the final path *into* a staged tree before the swap (a shim naming
 its target) asks the installer rather than re-deriving root and arch.
@@ -234,7 +345,8 @@ names, answering a union discriminated on `source`
 answer carrying an `addPath`-able `binDir`. Shims for the npm-registry
 managers are written into the **staged** entry, never as a post-swap
 mutation, naming their target through `cachePath`; bun's own directory is
-its `binDir`, and the bun path deliberately does not route through
+its `binDir`, cached whole with `cacheDir` from the zip's `bun-<target>/`
+directory, and the bun path deliberately does not route through
 `provisionFile` because integrity verification and zip extraction sit
 between its download and chmod. The installer decides how to provision by
 **artifact layout**, never by major. pnpm 12's
@@ -264,12 +376,14 @@ with own-property semantics. The supplied map fails closed at every step:
 - No entry for the host's package is `integrityMissing`, `subject` naming
   the package. A lockfile records every platform, so a gap means the map is
   inconsistent.
-- An entry with no usable SRI is `integrityMismatch`, `subject` naming the
-  package.
+- An entry with no usable SRI is `integrityUnverifiable`, `subject` naming
+  the package.
 - A tarball hashing to anything else is `integrityMismatch`, `subject`
   naming the tarball url.
 
-Pins with no native overlay ignore the option.
+Each carries `artifact: "native"`. Without the map, a packument that cannot
+be read or lists no usable SRI is `integrityUnverifiable` too. Pins with no
+native overlay ignore the option.
 
 The manager's own artifact takes its expected integrity from the pin's
 `+<integrity>` tail or from the `integrity` option, an
@@ -277,12 +391,78 @@ The manager's own artifact takes its expected integrity from the pin's
 registry SRI with `CorepackIntegrityHash.fromSri`). The option counts
 exactly as a pin integrity does: it verifies the same artifact (the
 registry tarball for npm, pnpm and yarn 1.x, `yarn.js` for yarn 2+, the
-platform zip for bun), silences the unverified-download warning, satisfies
-`requireIntegrity`, and lets a tool-cache hit answer without re-verifying.
-When both are present and differ, the install fails with
-`integrityMismatch` before any cache lookup or download — `expected` is the
-option, `subject` names the pin's value, and neither is chosen silently. It
-governs the wrapper only; the native binary is `nativeIntegrity`'s.
+platform zip for bun), satisfies `requireIntegrity`, keeps an npm pin off
+the ambient answer, and makes a tool-cache hit match it against the entry's
+record. A malformed option is `integrityUnverifiable`. When both are
+present and differ, the install fails with `integrityMismatch` before any
+cache lookup or download — `expected` is the option, `subject` names the
+pin's value, and neither is chosen silently. It governs the wrapper only;
+the native binary is `nativeIntegrity`'s, or the registry's.
+
+`integrityMismatch` means only that a supplied digest disagreed: a measured
+mismatch carrying `expected` and `actual`, or a pin and option that differ,
+carrying `expected` alone. A digest the install needed but could not check
+— a malformed option, an entry or packument with no usable SRI, an
+unreadable packument, a download that cannot be hashed — is
+`integrityUnverifiable`. All three integrity reasons (`integrityMismatch`,
+`integrityUnverifiable`, `integrityMissing`) carry an optional `artifact`,
+`"package"` for the manager's own artifact or `"native"` for pnpm's native
+binary.
+
+What a tool-cache install checked is recorded in the entry:
+`.effected-integrity.json` at its root, beside `.bin`, holding
+`{ "package"?, "native"? }` in `<algo>.<hex>` form. `package` is written
+only when the manager's own artifact was hashed against a pin or option
+integrity; `native` on every pnpm install, since the native binary is
+always checked. Nothing to record writes no file. Whatever the artifact
+shipped at that path is removed first, so a tarball cannot vouch for
+itself, and the record is written into the staged tree, landing in the same
+stage-and-rename as the entry. It is a record, not a re-hash: anything that
+can write the tool cache can forge it. When the call carries an integrity
+(pin tail or option), a hit is answered only if the record's `package`
+equals it; with `nativeIntegrity`, the record's `native` must also equal
+the host entry's strongest SRI, and a map with no usable entry for the host
+fails the hit as it fails an install (`integrityMissing`,
+`integrityUnverifiable`). Any other entry, one with no record included, is
+not a hit: it is reinstalled over, logged at info. A call with no integrity
+answers a hit without any hash.
+
+Both result variants carry `verified: boolean`. It is `true` only on a
+tool-cache answer whose caller supplied a package integrity that was
+checked for this answer — a fresh download hashed against it, or a hit
+whose record matched. pnpm's native binary never moves it (the registry's
+record is not the caller's, and `nativeIntegrity` alone leaves it
+`false`), and an ambient answer is always `false`.
+
+A pin with no integrity, from neither the tail nor the option, is the
+ordinary case: pnpm writes none by default, and in-the-wild `devEngines`
+pins routinely carry none. Its download is installed unverified and logged
+at debug, never as a warning, and `verified: false` is how the caller
+learns it; `requireIntegrity` turns it into `integrityMissing` before the
+cache is consulted.
+
+The runner's own npm answers only a pin with no integrity. An npm pin
+carrying one is never answered ambient, whatever `allowAmbient` says: the
+`npm --version` probe is not spawned, and the pin is installed and verified
+like any other, since the runner's npm is not an artifact the installer
+hashed.
+
+The layer reads its host lazily: `RUNNER_OS`, `RUNNER_ARCH` and musl
+detection (`process.report.getReport()`) are read on the first `install`,
+once per layer, never when the layer is built. The ambient
+`npm --version` probe runs under
+`ChildEnv.withhold(env, ChildEnv.actionAndStepPrivate)`, so it sees no
+inputs, state, runtime tokens or runner command files.
+
+`PackageManagerInstaller.makeTest(overrides?, options?)` and `layerTest`
+take `{ cached?, runnerOs?, arch?, root? }`; a `cached` entry is
+`{ name, version, files?, verified?: { package?, native? } }`, its
+`verified` standing for the integrity record. Seeded entries run the live
+hit check (record, bun binary, manifest and bins, placeholder) at the
+locations `ToolInstaller.makeTest`'s model gives: a hit answers a
+`CachedPackageManager`, and anything the live layer would reinstall goes to
+the `install` override, dying with its name when there is none. The double
+writes no shims; without `cached` it answers from the overrides alone.
 
 Shims follow their target, not their manager: a `.js`/`.mjs`/`.cjs` target
 runs under `node`, anything else is exec'd directly. For pnpm 12 that
@@ -291,9 +471,11 @@ makes `bins.pnpm` the native executable and `pn`/`pnpx`/`pnx` its
 written by a kit at or below 0.13.1, or by a foreign writer that ran no
 lifecycle scripts — is not trusted: it is reinstalled over through the
 same remove-then-rename swap, because a stale `exec node` shim beside it
-would otherwise survive. The error union is unchanged at seven reasons;
-`unsupportedPlatform` now also names a host pnpm publishes no `@pnpm/exe.*`
-build for. A pnpm artifact whose manifest declares no `@pnpm/exe.*`
+would otherwise survive. The error union has eight reasons
+(`downloadFailed`, `extractFailed`, `integrityMismatch`,
+`integrityUnverifiable`, `integrityMissing`, `unsupportedPlatform`,
+`layoutUnexpected`, `cacheFailed`); `unsupportedPlatform` also names a host
+pnpm publishes no `@pnpm/exe.*` build for. A pnpm artifact whose manifest declares no `@pnpm/exe.*`
 optional dependency is refused as `layoutUnexpected`; it is never shimmed as a
 Node entry point. Corepack's `bin/pnpm.mjs` route is deliberately not used: it
 downloads the binary on first invocation, mutating the cached entry after

@@ -46,6 +46,90 @@ already been renamed away, so nothing is left to clean up.
 exported, and tested on its own, because a tool cached at any other path
 is invisible to every other step in the workflow.
 
+## Provision a tool in one call; do not compose the chain
+
+A consumer installs a tool with one of the two packaged calls, never with
+its own `find` → `download` → extract → `cacheDir` chain:
+
+- **`provisionFile({ tool, version, url, binary, sha256? })`** for a tool
+  that ships as one bare binary (Biome).
+- **`provisionArchive({ tool, version, url, format, binary, subdirectory?, sha256? })`**
+  for a tool that ships as an archive (Node, Bun, Deno). `format: "tar"`
+  is a gzipped tarball; `"zip"` a zip.
+
+Both answer `ProvisionedFile` (`{ directory, binDir }`), and `binDir` is
+what to hand `ActionOutputs.addPath`. Both close the traps a hand-composed
+chain reopens:
+
+- **A hit must hold the binary.** A cached entry without `binDir/binary`
+  (left by another writer, or by an interrupted run of an older installer)
+  is treated as a miss and reinstalled over. A hand-rolled chain decides
+  for itself what "installed" means, and usually decides "the directory
+  exists".
+- **The archive is checked before it is cached.** It is extracted into a
+  `.staging-*` directory under the cache root, the binary's presence is
+  checked there (`layoutUnexpected` when it is missing), it is made
+  executable, and only then renamed into `<tool>/<version>/<arch>`.
+
+`subdirectory` names where the binary directory sits inside the archive,
+and its **first segment is the archive's wrapper directory**, whose
+contents become the cached entry. Node's tarball gives
+`node-v22.11.0-linux-x64/bin`: the entry is that wrapper's contents and
+`binDir` is its `bin`. Bun's zip gives `bun-linux-x64`, so `binDir` is the
+entry itself. Deno's zip is flat, so `subdirectory` is absent. Stripping
+the wrapper gives the entry the layout the runner image and every
+`setup-*` action use, so an entry they wrote is a hit here and the reverse.
+An absolute `subdirectory` or one with a `..` segment fails
+`layoutUnexpected` before anything downloads.
+
+Do not hand-write the URL and layout table either:
+`@effected/runtimes/distribution` answers it and its result spreads in.
+
+```ts
+import { ToolInstaller } from "@effected/github-actions";
+import { RuntimeDistribution, RuntimeHost } from "@effected/runtimes/distribution";
+import { Effect, Option } from "effect";
+
+const installNode = (version: string) =>
+  Effect.gen(function* () {
+    const host = Option.getOrThrow(RuntimeHost.fromProcess(process.platform, process.arch));
+    const distribution = yield* RuntimeDistribution.resolve("node", { version, ...host });
+    const installer = yield* ToolInstaller;
+    const { binDir } = yield* installer.provisionArchive({ tool: "node", version, ...distribution });
+    return binDir;
+  });
+```
+
+**Pass `sha256` when the vendor publishes one.** It is 64 hex digits, the
+spelling `SHASUMS256.txt` and a release's `.sha256` asset use, and is
+checked by streaming the downloaded file back through the hash before
+anything is extracted or cached. A mismatch removes the download and
+fails `integrityMismatch` with `expected` and `actual`, and is not retried:
+the server answered, and the bytes are wrong. A value that is not 64 hex
+digits fails `integrityUnverifiable` before any request, and so does a
+download that cannot be read back to hash. A cache hit is answered without
+re-hashing.
+
+**Symlinks may not escape the entry.** In-tree links are kept (Node's
+`bin/npm` links into its own `lib/`), but the binary must resolve inside the
+entry and the wrapper must be a real directory: a binary that links out, or a
+symlinked wrapper, fails `layoutUnexpected` before any chmod, so a link never
+has its target's mode changed. A cache hit whose binary links out of its entry
+is foreign and reinstalled over. Every cache entry directory is `0o755` off
+Windows.
+
+**Temporary files go under `RUNNER_TEMP`**, which the runner empties after each
+job, else under the OS temp directory: a download's `effected-download-*`
+directory and a default extract destination. A bare `download` removes its file
+on every ending but success (a failed or timed-out attempt, a digest mismatch,
+an interruption), and on success the file is the caller's to remove. Both
+`provision*` calls remove their download however the call ends, interruption
+included. A default extract destination is the caller's, and nothing removes
+it.
+
+Compose the primitives yourself only for an install that needs more than
+stripping one wrapper: shims, an overlay, a layout fixup.
+
 ## `PackageManagerInstaller`: exact-version npm/pnpm/bun over `ToolInstaller`
 
 `PackageManagerInstaller.install(pin, options?)` answers an
@@ -61,17 +145,48 @@ staged entry for the npm-registry managers, bun's own directory for bun).
 branch on `source` first. `options.allowAmbient` (default `true`)
 suppresses the ambient probe entirely when the run is about to replace the
 runner's Node with a pinned one, so a stale ambient npm never shadows it.
+An integrity suppresses it too, whatever `allowAmbient` says: an npm pin
+carrying one (the pin's tail or `options.integrity`) is never answered by
+the runner's own npm, the probe is not spawned, and the pin is installed and
+verified instead. Only a pin with no integrity can come back ambient.
 
 **The manager's own artifact takes its expected integrity from the pin's
 `+<integrity>` tail or from `options.integrity`** — a corepack-form hash
 (`<algo>.<hex>`, the same brand as the pin's), for a caller whose digest
 comes from a lockfile or the registry's `dist.integrity` and whose pin is
-bare. The option counts exactly as a pin integrity: it satisfies
-`requireIntegrity`, silences the unverified-download warning, and a
-tool-cache hit is answered without re-verifying. If the pin carries one too
-and the two differ, the install fails `integrityMismatch` before any cache
-lookup or download — neither side is picked silently. Convert an SRI string
-with `CorepackIntegrityHash.fromSri`.
+bare. The option counts exactly as a pin integrity: it is verified, it
+satisfies `requireIntegrity`, and it keeps an npm pin off the ambient
+answer. A pin with neither is the ordinary case (pnpm writes no integrity by
+default): it installs unverified, logged at debug and never warned, and the
+answer's `verified: false` is how you learn it. Set `requireIntegrity` to
+make it a typed `integrityMissing` instead. If the pin
+carries one too and the two differ, the install fails `integrityMismatch`
+(`expected` only, no `actual`) before any cache lookup or download — neither
+side is picked silently. An option that is not a corepack hash fails
+`integrityUnverifiable`. Convert an SRI string with
+`CorepackIntegrityHash.fromSri`.
+
+**A cache hit is checked against the integrity, not re-hashed.** An install
+that verifies a digest writes `.effected-integrity.json` into the staged
+entry, so it lands with the entry in one swap; an artifact's own file at that
+path is removed first. A later call carrying an integrity (or, for pnpm,
+`nativeIntegrity`) is answered from the cache only when that record holds the
+same digest; otherwise the entry is reinstalled over through the same
+stage-and-swap. A call carrying none is answered from any entry with a valid
+layout. Report `CachedPackageManager.verified`, never your own echo of the
+pin: it is `true` only when the integrity the caller supplied was checked for
+this answer, `false` with no integrity, and always `false` on the ambient
+answer, whose npm is never hashed and which an integrity-carrying pin never
+gets. pnpm's native binary checked against the
+registry alone does not make it `true`.
+
+**Match an integrity failure on `reason`, then `artifact`.**
+`integrityMismatch` is a digest that disagreed, `integrityUnverifiable` is one
+that could not be settled or computed (a malformed option, a packument or
+`nativeIntegrity` entry with no usable SRI), and `integrityMissing` is one that
+was required and absent. `artifact` says which: `"package"` for the manager's
+own artifact, `"native"` for pnpm's native binary. Do not infer it by comparing
+`expected` with the pin.
 
 pnpm provisioning supports pnpm 12 only: the real `pnpm` ships as a second artifact — the host's
 `@pnpm/exe.<target>` native-binary package — which the installer overlays
@@ -83,13 +198,29 @@ the lockfile the authority instead**: a map from bare package name
 tarball-only mirror works. A map with no entry for the host's package fails
 `integrityMissing` with `subject` naming that package — a lockfile records
 every platform, so a gap means the map is wrong, never "skip the check".
-An entry with no usable SRI, or a tarball that hashes to anything else,
-fails `integrityMismatch`. Pins with no native overlay (npm, bun) ignore the option. A pnpm
+An entry with no usable SRI fails `integrityUnverifiable`, and a tarball
+that hashes to anything else fails `integrityMismatch`, both with
+`artifact: "native"`. A cache hit is matched against the map too, and the
+map's own failures fail a hit as they fail an install. Pins with no native overlay (npm, bun) ignore the option. A pnpm
 artifact whose wrapper declares no `@pnpm/exe.*` optional dependency fails
 `layoutUnexpected`. The wrapper tarball itself is
 verified against the pin's `integrity` or the `integrity` option, never
 against `nativeIntegrity`; convert a lockfile SRI with
 `CorepackIntegrityHash.fromSri`.
+
+The layer reads `RUNNER_OS`, `RUNNER_ARCH` and the host libc on the first
+`install`, never when it is built, so a program that composes it and installs
+nothing reads none of them. The ambient `npm --version` probe runs with
+`ChildEnv.actionAndStepPrivate` withheld.
+
+**Test a cache hit with the double's cache model, not a seeded real tool
+cache.** `PackageManagerInstaller.layerTest(overrides, { cached: [{ name,
+version, files, verified? }] })` answers a hit through the live layer's own
+checks over the seeded `files` (path to contents: the manifest, its bins,
+pnpm's placeholder, bun's binary) and the `verified` record. An entry the live
+layer would reinstall over, or no entry, takes the `install` override, and
+dies naming it when there is none. A layout the live layer refuses fails
+typed. `runnerOs`, `arch` and `root` set the double's host and cache path.
 
 `install`'s `pin` argument is `@effected/npm`'s package-manager-pin type —
 a plain `Schema.Class`, not a service, so it costs nothing in `R`. The

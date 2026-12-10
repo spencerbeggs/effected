@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Cause, Effect, Exit, FileSystem, Option, Schedule } from "effect";
+import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Option, Schedule, Stream } from "effect";
 import { HttpBody, HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import { TestClock } from "effect/testing";
 import { BlobTransferError } from "../src/index.js";
 import type { BlobTransferOptions } from "../src/internal/blobTransport.js";
 import {
@@ -9,7 +10,9 @@ import {
 	SERVICE_VERSION,
 	httpDataTransfer,
 	httpFileTransfer,
+	unstalled,
 } from "../src/internal/blobTransport.js";
+import { settle } from "./results.js";
 
 const SIG = "SECRET_sig_7e7e";
 const URL_ = `https://blob.example/acct/cont/blob?sv=2023-01-03&sr=b&sp=rw&sig=${SIG}`;
@@ -21,6 +24,8 @@ const options = (over: Partial<BlobTransferOptions> = {}): BlobTransferOptions =
 	concurrency: 2,
 	retrySchedule: Schedule.spaced("1 millis"),
 	retries: 3,
+	stallTimeout: Duration.seconds(10),
+	uploadFloor: 1,
 	...over,
 });
 
@@ -289,6 +294,97 @@ describe("blob transport download", () => {
 				assert.strictEqual((error.cause as BlobRequestError).statusCode, 404);
 				assert.strictEqual((error.cause as BlobRequestError).code, "BlobNotFound");
 			}
+		}),
+	);
+});
+
+/**
+ * A client whose every request answers `response()` after `delay(attempt)` on
+ * the virtual clock, or never.
+ */
+const timedHttp = (delay: (attempt: number) => Duration.Input | "never", response: () => Response) => {
+	let attempts = 0;
+	const client = HttpClient.make((request) => {
+		attempts += 1;
+		const wait = delay(attempts);
+		return wait === "never"
+			? Effect.never
+			: Effect.as(Effect.sleep(wait), HttpClientResponse.fromWeb(request, response()));
+	});
+	return { client, attempts: () => attempts };
+};
+
+describe("blob transport stall bounds", () => {
+	const tick = TestClock.adjust("5 seconds");
+
+	it.effect("a GET with no answer stalls, retries, and fails downloadFailed", () =>
+		Effect.gen(function* () {
+			const { client, attempts } = timedHttp(() => "never", ok);
+			const exit = yield* settle(httpDataTransfer(client, options()).downloadToBuffer(URL_), tick);
+			const error = failureOf(exit);
+			assert.strictEqual(error.reason, "downloadFailed");
+			assert.include(String((error.cause as BlobRequestError).message), "had no answer within 10s");
+			assert.strictEqual(attempts(), 4, "the first attempt and three retries");
+		}),
+	);
+
+	it.effect("a GET whose body stops delivering stalls into a file", () =>
+		Effect.gen(function* () {
+			const files = volume({});
+			const fs = yield* FileSystem.FileSystem.pipe(Effect.provide(files.layer));
+			// Headers at once, then one chunk and silence: a socket gone quiet mid-body.
+			const quiet = () =>
+				new Response(
+					new ReadableStream<Uint8Array>({
+						start: (controller) => controller.enqueue(bytes("partial")),
+						pull: () => new Promise<void>(() => {}),
+					}),
+					{ status: 200 },
+				);
+			const { client } = timedHttp(() => 0, quiet);
+			const exit = yield* settle(httpFileTransfer(client, fs, options()).downloadToFile(URL_, "/out"), tick);
+			const error = failureOf(exit);
+			assert.strictEqual(error.reason, "downloadFailed");
+			assert.include(String((error.cause as BlobRequestError).message), "body delivered nothing within 10s");
+		}),
+	);
+
+	it.effect("bounds the gap between chunks, never the whole body", () =>
+		Effect.gen(function* () {
+			// Five chunks 8 s apart: 40 s in all, four times the 10 s stall bound,
+			// and never 10 s without progress. A total-duration cap kills this.
+			const slow = Stream.fromIterable([1, 2, 3, 4, 5]).pipe(
+				Stream.mapEffect((chunk) => Effect.as(Effect.sleep("8 seconds"), chunk)),
+			);
+			const fiber = yield* Effect.forkChild(Stream.runCollect(unstalled(options(), URL_, slow)));
+			for (let step = 0; step < 12; step += 1) {
+				yield* TestClock.adjust("4 seconds");
+			}
+			const collected = yield* Fiber.join(fiber);
+			assert.deepStrictEqual([...collected], [1, 2, 3, 4, 5]);
+			// The control: the same bound fails a gap one second too long.
+			const stuck = Stream.make(1).pipe(Stream.concat(Stream.fromEffect(Effect.as(Effect.sleep("11 seconds"), 2))));
+			const stalledFiber = yield* Effect.forkChild(Effect.exit(Stream.runCollect(unstalled(options(), URL_, stuck))));
+			yield* TestClock.adjust("12 seconds");
+			const exit = yield* Fiber.join(stalledFiber);
+			assert.isTrue(Exit.isFailure(exit));
+		}),
+	);
+
+	it.effect("gives a PUT the stall bound plus its size at the floor rate", () =>
+		Effect.gen(function* () {
+			// 4 bytes at a 1 byte/s floor: 10 s + 4 s. An answer at 13 s is in time.
+			const inTime = timedHttp(() => "13 seconds", ok);
+			const done = yield* settle(httpDataTransfer(inTime.client, options()).uploadData(URL_, bytes("abcd")), tick);
+			assert.isTrue(Exit.isSuccess(done));
+			assert.strictEqual(inTime.attempts(), 1);
+			// At 15 s it is not, every attempt stalls, and the upload fails.
+			const late = timedHttp(() => "15 seconds", ok);
+			const exit = yield* settle(httpDataTransfer(late.client, options()).uploadData(URL_, bytes("abcd")), tick);
+			const error = failureOf(exit);
+			assert.strictEqual(error.reason, "uploadFailed");
+			assert.include(String((error.cause as BlobRequestError).message), "PUT had no answer within 14s");
+			assert.strictEqual(late.attempts(), 4);
 		}),
 	);
 });
