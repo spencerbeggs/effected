@@ -70,7 +70,10 @@ export class Retry {
 	 *   who knows better opts in via {@link Retry.transient}'s `while`.
 	 *
 	 * Any other spawn failure (a busy or momentarily locked binary) *is* treated as
-	 * transient — that condition does clear.
+	 * transient — that condition does clear. A signal exit (`kind: "signaled"`)
+	 * is judged like a non-zero exit, by the pattern list over what the process
+	 * wrote: a signal alone says nothing about whether another attempt would
+	 * fare better.
 	 */
 	static isTransient(error: CommandFailedError): boolean {
 		if (error.kind === "timeout") return false;

@@ -1,5 +1,5 @@
 import type { Duration } from "effect";
-import { Effect, Function as Fn, PlatformError, Redacted, Result, Schema, Stdio, Stream } from "effect";
+import { Data, Effect, Function as Fn, PlatformError, Redacted, Result, Schema, Stdio, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { OutputTooLarge, collectBounded, collectBoundedBytes } from "./internal/capture.js";
 import type { Stopped } from "./internal/deadline.js";
@@ -180,10 +180,12 @@ const tail = (text: string): string => {
  *
  * @remarks
  * `kind` is the routing surface, never the message: `"nonZero"` (the process
- * ran and exited non-zero), `"spawn"` (it never started — the executable is
- * missing, or the platform refused), `"timeout"` (a caller-supplied ceiling
- * elapsed). Composed retry and fallback logic branches on `kind`; nothing in
- * this package asks a caller to match on prose.
+ * ran and exited non-zero), `"signaled"` (the process ran and a signal the run
+ * did not send ended it, named in `signal`), `"spawn"` (it never started — the
+ * executable is missing, or the platform refused), `"timeout"` (a
+ * caller-supplied ceiling elapsed, and the run stopped the child). Composed
+ * retry and fallback logic branches on `kind`; nothing in this package asks a
+ * caller to match on prose.
  *
  * `args` is **always** stored redacted.
  *
@@ -191,12 +193,12 @@ const tail = (text: string): string => {
  */
 export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()("CommandFailedError", {
 	/** Why it failed. */
-	kind: Schema.Literals(["nonZero", "spawn", "timeout"]),
+	kind: Schema.Literals(["nonZero", "signaled", "spawn", "timeout"]),
 	/** The executable (or `"a | b"` for a pipeline). */
 	command: Schema.String,
 	/** argv, redacted. */
 	args: Schema.Array(Schema.String),
-	/** The exit code, when the process ran. */
+	/** The exit code, when the process ran and exited. */
 	exitCode: Schema.optionalKey(Schema.Number),
 	/** Captured standard error, redacted, when the process ran. */
 	stderr: Schema.optionalKey(Schema.String),
@@ -204,7 +206,10 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 	stdout: Schema.optionalKey(Schema.String),
 	/** The absorbed platform failure, for `"spawn"`. */
 	cause: Schema.optionalKey(Schema.Defect()),
-	/** For `"timeout"`: the signal that ended the child, when it was ended by one and its status could be read. */
+	/**
+	 * The signal that ended the child: always set for `"signaled"`, and for `"timeout"` when the stopped child was
+	 * ended by one and its status could be read.
+	 */
 	signal: Schema.optionalKey(Schema.String),
 	/**
 	 * For `"timeout"`: whether the child outlived the kill grace (`RunOptions.killGrace`, five seconds by default)
@@ -242,6 +247,28 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 			command: described.command,
 			args: safeArgs(described.args, secrets),
 			cause,
+		});
+	};
+
+	/**
+	 * The process ran and a signal the run did not send ended it.
+	 *
+	 * @remarks
+	 * `ended` carries the signal and both captured streams; the streams are redacted with `secrets` here.
+	 */
+	static readonly signaled = (
+		command: ChildProcess.Command,
+		ended: { readonly signal: string; readonly stdout: string; readonly stderr: string },
+		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
+	): CommandFailedError => {
+		const described = describeCommand(command);
+		return new CommandFailedError({
+			kind: "signaled",
+			command: described.command,
+			args: safeArgs(described.args, secrets),
+			signal: ended.signal,
+			stderr: safeText(ended.stderr, secrets),
+			stdout: safeText(ended.stdout, secrets),
 		});
 	};
 
@@ -291,6 +318,7 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 		const parts = [`Command "${rendered}" failed`];
 		if (this.kind === "timeout")
 			parts.push(this.escalated === true ? "(timed out; killed after the grace)" : "(timed out)");
+		if (this.kind === "signaled") parts.push("(ended by a signal)");
 		if (this.exitCode !== undefined) parts.push(`(exit ${this.exitCode})`);
 		if (this.signal !== undefined) parts.push(`(${this.signal})`);
 		// Prefer stderr; fall back to stdout, because npm and friends route real
@@ -355,12 +383,26 @@ interface Drained<Out> {
 	readonly exitCode: number;
 }
 
+/** The child ran and a signal the run did not send ended it. Internal: `classify` maps it to `CommandFailedError`. */
+class ChildSignaled extends Data.TaggedError("ChildSignaled")<{
+	readonly signal: string;
+	readonly stdout: string;
+	readonly stderr: string;
+}> {}
+
+/** The raw failure modes of one drained run, before `classify` maps them. */
+type RawFailure = PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded | ChildSignaled;
+
+const lossy = new TextDecoder();
+
 /**
  * Spawns, collects both streams concurrently, and awaits exit. `collectStdout`
  * decides stdout's form: text for every interpreting helper, bytes for
- * `Run.bytes`. stderr is always text.
+ * `Run.bytes`. stderr is always text. A child a signal ended fails
+ * `ChildSignaled`, read from the spawner's exit status rather than its
+ * `exitCode` failure; a deadline the run enforced stays `DeadlineExceeded`.
  */
-const drain = <Out>(
+const drain = <Out extends string | Uint8Array>(
 	command: ChildProcess.Command,
 	options: RunOptions | undefined,
 	tee: Stdio.Stdio | undefined,
@@ -368,11 +410,7 @@ const drain = <Out>(
 		stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
 		limit: number,
 	) => Effect.Effect<Out, PlatformError.PlatformError | OutputTooLarge>,
-): Effect.Effect<
-	Drained<Out>,
-	PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded,
-	ChildProcessSpawner.ChildProcessSpawner
-> =>
+): Effect.Effect<Drained<Out>, RawFailure, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.scoped(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -392,12 +430,16 @@ const drain = <Out>(
 				concurrency: "unbounded",
 			});
 			const standard = ChildProcess.isStandardCommand(spawned) ? spawned.options : undefined;
-			const [stdout, stderr, exitCode] = yield* superviseChild(handle, work, options?.timeout, {
+			const [stdout, stderr, status] = yield* superviseChild(handle, work, options?.timeout, {
 				killSignal: standard?.killSignal,
 				forceKillAfter: standard?.forceKillAfter,
 				grace,
 			});
-			return { stdout, stderr, exitCode: Number(exitCode) };
+			if (status._tag === "Signaled") {
+				const text = typeof stdout === "string" ? stdout : lossy.decode(stdout);
+				return yield* new ChildSignaled({ signal: status.signal, stdout: text, stderr });
+			}
+			return { stdout, stderr, exitCode: Number(status.code) };
 		}),
 	);
 
@@ -424,11 +466,7 @@ const collectRaw = (
 	command: ChildProcess.Command,
 	options: RunOptions | undefined,
 	tee: Stdio.Stdio | undefined,
-): Effect.Effect<
-	CommandOutput,
-	PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded,
-	ChildProcessSpawner.ChildProcessSpawner
-> =>
+): Effect.Effect<CommandOutput, RawFailure, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.map(drain(command, options, tee, collectBounded), ({ stdout, stderr, exitCode }) => {
 		const secrets = options?.redact;
 		return CommandOutput.make({
@@ -442,11 +480,7 @@ const collectRaw = (
 const classify = <A>(
 	command: ChildProcess.Command,
 	options: RunOptions | undefined,
-	raw: Effect.Effect<
-		A,
-		PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded,
-		ChildProcessSpawner.ChildProcessSpawner
-	>,
+	raw: Effect.Effect<A, RawFailure, ChildProcessSpawner.ChildProcessSpawner>,
 ): Effect.Effect<A, CommandFailedError | CommandOutputError, ChildProcessSpawner.ChildProcessSpawner> => {
 	const described = describeCommand(command);
 	return raw.pipe(
@@ -456,7 +490,9 @@ const classify = <A>(
 					? new CommandOutputError({ kind: "tooLarge", command: described.command, cause: error })
 					: error instanceof DeadlineExceeded
 						? CommandFailedError.timedOut(command, options?.redact, endedBy(error.stopped))
-						: CommandFailedError.spawn(command, error, options?.redact),
+						: error instanceof ChildSignaled
+							? CommandFailedError.signaled(command, error, options?.redact)
+							: CommandFailedError.spawn(command, error, options?.redact),
 			),
 		),
 	);
@@ -476,8 +512,6 @@ const collectClassified = (
 	tee: Stdio.Stdio | undefined,
 ): Effect.Effect<CommandOutput, CommandFailedError | CommandOutputError, ChildProcessSpawner.ChildProcessSpawner> =>
 	classify(command, options, collectRaw(command, options, tee));
-
-const lossy = new TextDecoder();
 
 /** Fails a run whose process exited non-zero. */
 const requireZero = (
@@ -563,23 +597,27 @@ export class Run {
 	 *
 	 * The error union is honest but wider than any one configuration can fire:
 	 * which arms are reachable depends on the options passed. For a call with
-	 * no options, exactly two failure modes exist —
+	 * no options, exactly three failure modes exist —
 	 *
 	 * - {@link CommandFailedError} of kind `"spawn"`: the process never started
 	 *   (executable missing, platform refused), **or** the platform failed while
 	 *   reading a stream or awaiting the exit — this arm absorbs every
 	 *   `PlatformError`, not only spawn-time ones.
+	 * - {@link CommandFailedError} of kind `"signaled"`: the process ran and a
+	 *   signal the run did not send ended it (its own `kill -KILL $$`, the
+	 *   kernel's OOM killer, another process). The signal is in `signal`, read
+	 *   from the spawner's exit status, and both captured streams are carried.
 	 * - {@link CommandOutputError} of kind `"tooLarge"`: captured output
 	 *   exceeded {@link RunOptions.maxOutputBytes} (default
 	 *   {@link DEFAULT_MAX_OUTPUT_BYTES}).
 	 *
-	 * Setting {@link RunOptions.timeout} adds a third arm: kind `"timeout"`,
+	 * Setting {@link RunOptions.timeout} adds a fourth arm: kind `"timeout"`,
 	 * carrying the stopped child's exit code or signal and, when the run held
 	 * the {@link RunOptions.killGrace}, whether it needed `SIGKILL`.
 	 * No configuration makes this combinator fail with kind `"nonZero"` — a
 	 * non-zero exit is a result — and kinds `"notJson"` / `"schema"` are
 	 * exclusive to {@link Run.json} and {@link Run.jsonLine}. A catch written
-	 * against an unconfigured call therefore needs only the two arms above;
+	 * against an unconfigured call therefore needs only the three arms above;
 	 * handling the full union there is defensive, not required.
 	 */
 	static readonly collect = Effect.fn("effected.commands.Run.collect")(function* (
@@ -621,8 +659,8 @@ export class Run {
 	 * with U+FFFD and so destroys exactly what such a check looks for.
 	 *
 	 * The semantics are {@link Run.text}'s: a non-zero exit fails
-	 * {@link CommandFailedError} of kind `"nonZero"`, more than
-	 * {@link RunOptions.maxOutputBytes} on either stream fails
+	 * {@link CommandFailedError} of kind `"nonZero"`, a signal exit kind
+	 * `"signaled"`, more than {@link RunOptions.maxOutputBytes} on either stream fails
 	 * {@link CommandOutputError} of kind `"tooLarge"`, and an opted-in
 	 * {@link RunOptions.timeout} fails kind `"timeout"`. stdout and stderr are
 	 * drained concurrently, as every helper here drains them.
@@ -847,7 +885,8 @@ export class Run {
 
 	/**
 	 * Runs `command` and resolves with whether it exited zero, collapsing a
-	 * spawn or other classified failure to `false` rather than propagating it.
+	 * spawn, a signal exit or other classified failure to `false` rather than
+	 * propagating it.
 	 */
 	static readonly succeeds = Effect.fn("effected.commands.Run.succeeds")(function* (
 		command: ChildProcess.Command,
@@ -860,7 +899,13 @@ export class Run {
 		);
 	});
 
-	/** Decoded stdout lines as they arrive, for output too large or too long-lived to collect. */
+	/**
+	 * Decoded stdout lines as they arrive, for output too large or too long-lived to collect.
+	 *
+	 * @remarks
+	 * The stream reads the child's output and never its exit, so it fails only when the process cannot be started or a
+	 * stream cannot be read (kind `"spawn"`): a non-zero exit or a signal exit ends the stream like a zero exit does.
+	 */
 	static stream(
 		command: ChildProcess.Command,
 		options?: { readonly includeStderr?: boolean | undefined },

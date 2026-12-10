@@ -129,6 +129,57 @@ describe("Run against real processes", () => {
 		30_000,
 	);
 
+	it.effect.skipIf(process.platform === "win32")(
+		'a child that kills itself with SIGKILL is "signaled", with what it wrote first',
+		() =>
+			// The shape the ask came from: `kill -KILL $$` in a shell. Core fails `exitCode` with a PlatformError on a
+			// signal, so before `kind: "signaled"` this was indistinguishable from a binary that never started.
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					live(Run.collect(ChildProcess.make("sh", ["-c", "printf before; kill -KILL $$"]))),
+				);
+				if (!(error instanceof CommandFailedError)) return assert.fail(`expected CommandFailedError, got ${error}`);
+				assert.strictEqual(error.kind, "signaled");
+				assert.strictEqual(error.signal, "SIGKILL");
+				assert.strictEqual(error.stdout, "before");
+				assert.isUndefined(error.exitCode);
+			}),
+	);
+
+	it.effect.skipIf(process.platform === "win32")(
+		'a child that sends itself SIGTERM is "signaled" through Run.text and false through Run.succeeds',
+		() =>
+			Effect.gen(function* () {
+				// The write callback holds the signal until the bytes are in the pipe, which is asynchronous on macOS.
+				const selfTerm = node("process.stderr.write('bye', () => process.kill(process.pid, 'SIGTERM'))");
+				const error = yield* Effect.flip(live(Run.text(selfTerm)));
+				if (!(error instanceof CommandFailedError)) return assert.fail(`expected CommandFailedError, got ${error}`);
+				assert.strictEqual(error.kind, "signaled");
+				assert.strictEqual(error.signal, "SIGTERM");
+				assert.strictEqual(error.stderr, "bye");
+				assert.isFalse(yield* live(Run.succeeds(selfTerm)));
+			}),
+	);
+
+	it.effect('a missing binary and a bad cwd are "spawn", never "signaled"', () =>
+		Effect.gen(function* () {
+			const missing = yield* Effect.flip(live(Run.collect(ChildProcess.make("effected-no-such-binary-xyz", []))));
+			if (!(missing instanceof CommandFailedError)) return assert.fail("expected CommandFailedError");
+			assert.strictEqual(missing.kind, "spawn");
+			assert.isUndefined(missing.signal);
+			const badCwd = yield* Effect.flip(
+				live(
+					Run.collect(
+						ChildProcess.make(process.execPath, ["-e", "process.exit(0)"], { cwd: "/effected-no-such-directory-xyz" }),
+					),
+				),
+			);
+			if (!(badCwd instanceof CommandFailedError)) return assert.fail("expected CommandFailedError");
+			assert.strictEqual(badCwd.kind, "spawn");
+			assert.isUndefined(badCwd.signal);
+		}),
+	);
+
 	it.effect("json decodes real tool output through a schema", () =>
 		Effect.gen(function* () {
 			const parsed = yield* live(
