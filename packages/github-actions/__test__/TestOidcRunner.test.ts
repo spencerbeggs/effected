@@ -1,10 +1,12 @@
 // The in-memory runner token service, driven through the LIVE OidcTokenIssuer.layer: the real request, bearer,
 // envelope, masking and decode, then the token verified the way a relying party verifies it.
 
+import { Buffer } from "node:buffer";
 import { assert, describe, it } from "@effect/vitest";
 import { ActionsOidc } from "@effected/github";
-import { Effect, Layer, Redacted } from "effect";
+import { Cause, Effect, Exit, Fiber, Layer, Redacted } from "effect";
 import { SecureRandom, Signature } from "effect/crypto";
+import { TestClock } from "effect/testing";
 import type { TestOidcRunnerShape } from "../src/index.js";
 import { ActionEnvironment, ActionOutputs, OidcTokenIssuer, TestOidcRunner } from "../src/index.js";
 
@@ -192,6 +194,110 @@ describe("TestOidcRunner.handle", () => {
 			});
 			assert.strictEqual((yield* runner.handle(elsewhere)).status, 404);
 			assert.deepStrictEqual(runner.audiences(), []);
+		}).pipe(Effect.provide(CryptoLive)),
+	);
+});
+
+describe("TestOidcRunner.envFor and tokens", () => {
+	it.effect("envFor points the token URL at another origin, keeping the route's path and query", () =>
+		Effect.gen(function* () {
+			const runner = yield* TestOidcRunner.make();
+			const env = runner.envFor("http://127.0.0.1:8123/ignored?also=ignored");
+			const route = new URL(runner.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+			assert.strictEqual(env.ACTIONS_ID_TOKEN_REQUEST_URL, `http://127.0.0.1:8123${route.pathname}${route.search}`);
+			assert.strictEqual(env.ACTIONS_ID_TOKEN_REQUEST_TOKEN, runner.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+			assert.deepStrictEqual(runner.envFor(new URL(route.origin)), runner.env);
+			// The issuer appends `&audience=`, and `handle` answers it on that host.
+			const response = yield* runner.handle(
+				new Request(`${env.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=aud`, {
+					headers: { authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` },
+				}),
+			);
+			assert.strictEqual(response.status, 200);
+			assert.deepStrictEqual(runner.audiences(), ["aud"]);
+		}).pipe(Effect.provide(CryptoLive)),
+	);
+
+	it.effect("tokens are the minted tokens in mint order, beside their audiences, and a refusal adds none", () =>
+		Effect.gen(function* () {
+			const runner = yield* TestOidcRunner.make();
+			const { layer } = liveIssuer(runner);
+			const first = yield* OidcTokenIssuer.use((oidc) => oidc.token("one")).pipe(Effect.provide(layer));
+			const second = yield* OidcTokenIssuer.use((oidc) => oidc.token()).pipe(Effect.provide(layer));
+			yield* OidcTokenIssuer.use((oidc) => oidc.token("refused")).pipe(
+				Effect.provide(liveIssuer(runner, { ...runner.env, ACTIONS_ID_TOKEN_REQUEST_TOKEN: "wrong" }).layer),
+				Effect.flip,
+			);
+			assert.deepStrictEqual(runner.tokens(), [Redacted.value(first), Redacted.value(second)]);
+			assert.deepStrictEqual(runner.audiences(), ["one", undefined]);
+			// A snapshot: the caller's copy does not move with the runner.
+			const snapshot = runner.tokens();
+			yield* OidcTokenIssuer.use((oidc) => oidc.token("three")).pipe(Effect.provide(layer));
+			assert.lengthOf(snapshot, 2);
+			assert.lengthOf(runner.tokens(), 3);
+		}).pipe(Effect.provide(CryptoLive)),
+	);
+});
+
+describe("TestOidcRunner presign", () => {
+	/** Mint, back off one second on the test clock, mint again: the shape of a retry around a token request. */
+	const mintSleepMint = Effect.gen(function* () {
+		const oidc = yield* OidcTokenIssuer;
+		const first = yield* oidc.token("https://bot.example");
+		yield* Effect.sleep("1 second");
+		const second = yield* oidc.token("https://bot.example");
+		return [first, second] as const;
+	});
+
+	it.effect("answers from tokens signed in make, so a TestClock backoff between requests is deterministic", () =>
+		Effect.gen(function* () {
+			const runner = yield* TestOidcRunner.make({ presign: ["https://bot.example", "https://bot.example"] });
+			const fiber = yield* Effect.forkChild(mintSleepMint.pipe(Effect.provide(liveIssuer(runner).layer)));
+			// One adjust, straight after the fork: without presign the first token is still being signed by
+			// WebCrypto here, the sleep is registered after the clock moved, and the fiber never finishes.
+			yield* TestClock.adjust("1 second");
+			const exit = fiber.pollUnsafe();
+			assert.isDefined(exit, "the program finished within the one adjust");
+			const [first, second] = yield* Fiber.join(fiber);
+			assert.notStrictEqual(Redacted.value(first), Redacted.value(second));
+			assert.deepStrictEqual(runner.tokens(), [Redacted.value(first), Redacted.value(second)]);
+			assert.strictEqual((yield* verify(runner, second, "https://bot.example")).aud, "https://bot.example");
+		}).pipe(Effect.provide(CryptoLive)),
+	);
+
+	it.effect("takes each audience's tokens in order, and a request naming none gets the owner's URL", () =>
+		Effect.gen(function* () {
+			const runner = yield* TestOidcRunner.make({
+				claims: { repository_owner: "acme" },
+				presign: ["a", undefined, "a"],
+			});
+			const { layer } = liveIssuer(runner);
+			const none = yield* OidcTokenIssuer.use((oidc) => oidc.token()).pipe(Effect.provide(layer));
+			assert.strictEqual((yield* verify(runner, none, "https://github.com/acme")).aud, "https://github.com/acme");
+			const a1 = yield* OidcTokenIssuer.use((oidc) => oidc.token("a")).pipe(Effect.provide(layer));
+			const a2 = yield* OidcTokenIssuer.use((oidc) => oidc.token("a")).pipe(Effect.provide(layer));
+			const jti = (token: Redacted.Redacted<string>) =>
+				(JSON.parse(Buffer.from(Redacted.value(token).split(".")[1] ?? "", "base64url").toString()) as { jti: string })
+					.jti;
+			// Signed in presign order, served per audience in order.
+			assert.deepStrictEqual([jti(a1), jti(none), jti(a2)], ["test-oidc-1", "test-oidc-2", "test-oidc-3"]);
+			assert.deepStrictEqual(runner.audiences(), [undefined, "a", "a"]);
+		}).pipe(Effect.provide(CryptoLive)),
+	);
+
+	it.effect("a request with no presigned token left for its audience is a defect naming it, and mints nothing", () =>
+		Effect.gen(function* () {
+			const runner = yield* TestOidcRunner.make({ presign: ["a"] });
+			const exit = yield* Effect.exit(
+				OidcTokenIssuer.use((oidc) => oidc.token("b")).pipe(Effect.provide(liveIssuer(runner).layer)),
+			);
+			assert.isTrue(Exit.isFailure(exit));
+			if (Exit.isFailure(exit)) {
+				assert.isTrue(Cause.hasDies(exit.cause));
+				assert.include(String(Cause.squash(exit.cause)), "the audience b");
+			}
+			assert.deepStrictEqual(runner.audiences(), []);
+			assert.deepStrictEqual(runner.tokens(), []);
 		}).pipe(Effect.provide(CryptoLive)),
 	);
 });

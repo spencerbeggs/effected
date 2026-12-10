@@ -158,8 +158,12 @@ compare and default-mirroring code every action used to write:
   fallbacks instead of the manifest defaults. Supplied names match declared
   inputs by runner variable (`write summary` supplies `write_summary`), and
   a supplied name the manifest does not declare is passed through as one
-  more `INPUT_` variable, as the runner does; it never throws, so catch a
-  typo with `diff`. **A composite action gets no `INPUT_` environment** from
+  more `INPUT_` variable, as the runner does; it never throws. A test that
+  supplies values builds them with
+  `ActionManifest.runnerInputsStrict(manifest, supplied)` instead, a
+  `Result` that fails `ActionManifestUndeclaredInputsError` on an
+  undeclared name, so a typo fails rather than leaving the input on its
+  default; never restate that check over `diff` by hand. **A composite action gets no `INPUT_` environment** from
   the runner, so the builder is for node and docker actions and for a
   composite test that drives the inputs into its steps explicitly.
 

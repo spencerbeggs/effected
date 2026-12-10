@@ -14,10 +14,10 @@ sources:
     resource: ../../packages/github-actions/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T22:24:55Z
+  at: 2026-12-09T19:44:24Z
 x-okfit-integrity:
   generated:
-    body: b277b3aeec6579c3
+    body: 829cfeff99418993
   verified:
     by: human:spencer
     at: 2026-11-08T18:25:54Z
@@ -184,6 +184,14 @@ schedule. It also means a package's tier or contract can change inside
 an ordinary minor, so a consumer that pins a minor and reads the
 changeset before advancing is the safety net, not a major-version
 bump.
+
+The release set is the packages the changesets name **plus every kit
+dependent of them**, regular or peer, at least a patch each: the changeset
+config re-releases dependents whether or not the new version leaves their
+range, so every published kit range floors on its dependency's latest
+version (see [every kit dependent re-releases with its dependency](dependent-re-release.md)).
+A single-package patch low in the graph is therefore a wide release, still
+produced by the same mechanism.
 
 [^root-claude-releases]: `CLAUDE.md` — "Releases are changeset-driven:
     CI builds the changesets and releases the packages they name."

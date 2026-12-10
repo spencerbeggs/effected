@@ -6,10 +6,10 @@ status: stable
 tags: [architecture, deps, security]
 generated:
   by: okfit/claude-code
-  at: 2026-11-02T15:53:05Z
+  at: 2026-12-09T19:44:24Z
 x-okfit-integrity:
   generated:
-    body: 69dc787b385eb2e8
+    body: 340409412615b620
   verified:
     by: human:spencer
     at: 2026-11-02T17:04:46Z
@@ -46,7 +46,8 @@ The grammar moves to a pure, dependency-free package,
 `WorkflowCommand` (moved unchanged) and `CommandNeutralizer` (the two-parser
 rule). `@effected/github-actions` takes a regular `workspace:^` dependency on it
 and re-exports `WorkflowCommand` and `AnnotationProperties` from its entrypoint,
-so existing consumers keep compiling; `@effected/cli-kit` takes the same regular
+so existing consumers keep compiling, and `CommandNeutralizer` beside them
+(#1640); `@effected/cli-kit` takes the same regular
 dependency and drops its copies.
 
 It is a regular dependency, not a peer, because the peer-or-regular choice is the

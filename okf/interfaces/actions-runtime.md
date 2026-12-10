@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-09T22:00:01Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: ebcc35fec754a64e
+    body: ed3439f314e589af
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -197,8 +197,8 @@ a hand-written `INPUT_BIOME_VERSION` reads as absent on a real runner.
 `WorkflowCommand` is pure: it renders the wire protocol with the required
 escaping and nothing else. It lives in the pure
 [`@effected/github-commands`](../modules/github-commands.md), which this
-package takes as a regular dependency and re-exports it from, so existing imports
-keep working; the grammar left so a package that is not an Actions runtime can
+package takes as a regular dependency and re-exports it from, with
+`CommandNeutralizer` beside it, so existing imports keep working; the grammar left so a package that is not an Actions runtime can
 use it without the integrated tier. `ActionLogger` owns groups, phases, the step
 renderer (see [the step log](actions-step-log.md)) and annotations, and ships the `Logger` that maps every kit
 package's `Effect.log*` calls onto workflow commands — the mapping belongs to
@@ -223,7 +223,11 @@ failure result line is a plain `Console` line, deliberately not a second
 step's window zero, and reaches the log level too: under `RUNNER_DEBUG=1`,
 `Action.run` lowers `References.MinimumLogLevel` from core's `Info` default to
 `Debug` (never raising a lower one) so `Effect.logDebug` renders as
-`::debug::`; `{ stepDebugLogLevel: false }` opts out. Log annotations use a readable property
+`::debug::`; `{ stepDebugLogLevel: false }` opts out. `Action.layerStepDebug`
+is that very provision as a layer (`References.MinimumLogLevel` at `Debug`,
+nothing else, and it does not read `RUNNER_DEBUG`), so a test that drives a
+program directly runs it as under step debugging with the kit's own wiring.
+Log annotations use a readable property
 vocabulary set through a combinator, never a spelled-out wire key.
 
 ### Checkout
@@ -236,8 +240,13 @@ surface. It sits beside `ActionCache` and `Artifact` as an opt-in module, but
 not inside `ActionRuntime.layer`: `Checkout.layer` requires `Git`, so an action
 passes `Checkout.layer.pipe(Layer.provide(Git.layer))` as the extra layer
 (`Layer.provideMerge` when the program also uses `Git`). Its log is one phase
-with a step per piece of work. `Checkout.layerTest` and `Checkout.recording`
-are its doubles. The contract and the three
+with a step per piece of work. `Checkout.show(error)` prints any member of
+its error channel as one neutralized line, safe to write to the log
+yourself; in a job summary it is still live Markdown and goes in
+`GitHubMarkdown.code` or `GitHubMarkdown.text`.
+`Checkout.layerTest` and `Checkout.recording` are its doubles, and
+`retry: Schedule.recurs(0)` in its options makes a failing remote fail at
+the first attempt in a test. The contract and the three
 credential lifetimes are in [`github-actions`](../modules/github-actions.md).
 
 ### Outputs and state
@@ -284,7 +293,9 @@ line prints its secret in clear. The OIDC issuer masks every token it
 mints, so each mint after the stop is a fresh leak, and
 `OidcTokenIssuer.layerUnmasked` issues without the line (see
 [attestation](actions-attestation.md)); the action's own `ActionOutputs`
-keeps masking. Every other masking site still writes its line, among them
+keeps masking. `Action.run`'s and `ActionLogger.command`'s TSDoc point there
+too. A child run through `ActionLogger.command` is not such a process: its
+output is piped and every line neutralized, so it cannot stop the parsing. Every other masking site still writes its line, among them
 `ActionsRegistryCredential.workload`, which masks the token it is handed
 whichever issuer minted it.
 
@@ -340,7 +351,7 @@ absent inherited value. `needsShell(platform)` is the win32 rule for
 spreads the whole pair; `DetachedProcess.spawn` merges over the parent
 itself and takes `.env` alone.
 
-`withhold(base, { names?, prefixes?, platform, set? })` builds a child's environment
+`withhold(base, { names?, prefixes?, platform, set?, prependPath? })` builds a child's environment
 by removal and answers `{ env, extendEnv: false }` as one value: `env` is the
 child's whole environment, with the withheld variables absent rather than
 blanked. Overriding one to `""` under `extendEnv: true` leaves the name set
@@ -375,8 +386,18 @@ the removal:
   given. Elsewhere names match exactly, so `path` and `PATH` are two
   variables.
 
-`ChildEnv.prependPath(dirs, { base, platform }).env` and
-`Secret.forChildEnv`'s answer both fit `set`.
+`Secret.forChildEnv`'s answer fits `set`.
+
+`prependPath` prepends directories to the child's `PATH`, in order, applied
+last: after the removal and after `set`, to whatever `PATH` the child would
+otherwise get, by `ChildEnv.prependPath`'s rules (the platform's delimiter,
+no empty trailing entry, and on `win32` the spelling the environment already
+holds). A `PATH` in `set` is the value prepended to; no `PATH` (absent,
+withheld, or removed by `set: { PATH: undefined }`) gives the directories
+alone; an empty list changes nothing. It is what
+`set: ChildEnv.prependPath(dirs, { base, platform }).env` would give.
+`ChildEnv.prependPath(...).env` is the `PATH` entry alone, so passed to
+`withhold` as `base` it gives a one-variable child.
 
 `ChildEnv.runnerFiles` is the second ready-made list, of names only: the
 seven variables naming the runner's per-step command files, `GITHUB_OUTPUT`,
@@ -387,7 +408,11 @@ or declared artifacts. It is kept apart from `actionPrivate` because a child
 is often meant to write them (a tool that sets its own outputs, a script that
 appends to the job summary): a caller withholds them by adding
 `...ChildEnv.runnerFiles` to `names`, or replaces them through `set` with
-files the action reads itself.
+files the action reads itself. `ChildEnv.actionAndStepPrivate` is the two
+together (`actionPrivate`'s names and prefixes plus `runnerFiles`), for a
+child that should reach none of it: `PackageManagerInstaller`'s ambient
+`npm --version` probe runs under
+`ChildEnv.withhold(env, ChildEnv.actionAndStepPrivate)`.
 
 ## Stability
 

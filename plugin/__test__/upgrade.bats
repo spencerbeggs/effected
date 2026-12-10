@@ -441,6 +441,16 @@ STALE_FIXTURES="$PLUGIN_ROOT/__test__/fixtures/stale-edges"
 	[[ "$output" != *'".>'* ]]
 }
 
+@test "stale-edges: a current kit parent whose range deduped down gets a line, a stale kit parent none" {
+	run node "$SCRIPTS/stale-edges.mjs" "$STALE_FIXTURES/deduped.yaml"
+	[ "$status" -eq 2 ]
+	[[ "$output" == *"@effected/bun@0.3.1 -> @effected/npm@0.38.0  (current kit parent: its range deduped down onto the stale copy; override it)"* ]]
+	[[ "$output" == *"@effected/lockfiles@0.31.0 -> @effected/npm@0.38.0  (stale kit parent: bridging the edge that pulls it removes it)"* ]]
+	local overrides
+	overrides="$(sed -n '/^overrides:$/,$p' <<<"$output")"
+	[ "$overrides" = "$(printf 'overrides:\n  "@effected/bun>@effected/npm": "0.38.1"')" ]
+}
+
 @test "stale-edges: a named-registry qualifier is read off the version" {
 	run node --input-type=module -e '
 		import { parseKey } from "'"$SCRIPTS"'/stale-edges.mjs";

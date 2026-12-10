@@ -53,11 +53,15 @@ JSON default (`expand: "auto"`) keeps those objects expanded but collapses
 any array that fits the line width — `"required": ["name", "version"]`, a
 `fileMatch` list, a short `enum` — so a CI job that runs `lint` after
 `schema:build` fails on any document the build just rewrote. lint-staged
-hides it locally, because it reformats the file at commit.
+hides it locally, because it reformats the file at commit. Under a tab-indented
+preset the indent is not the difference, even when a diff reads that way: every
+changed line is a short array that Biome packed onto one line.
 
 `check` is not the problem: it compares parsed content, so a file your
 formatter reflowed never reads as drift and is never rewritten for that
-alone. Only the layout of a freshly written file disagrees.
+alone. Only the layout of a freshly written file disagrees. The same rule
+means a committed document in another layout is not rewritten when you add
+the override below: reformat it once by hand.
 
 Scope `expand: "always"` to the generated files in `biome.json`. Under it,
 with a tab indent (silk's preset and Biome's default), Biome's output is

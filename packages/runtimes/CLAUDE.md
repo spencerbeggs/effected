@@ -2,7 +2,7 @@
 
 Resolve semver-compatible Node.js, Bun and Deno versions from the live release feeds, with a bundled offline snapshot as a fallback. Twelfth migration, ported from the v3 `runtime-resolver` repo — which is also one of the five applications that define the release gate, so this package *is* that repo's business logic.
 
-Three resolver services (`NodeResolver`, `BunResolver`, `DenoResolver`), each in three cache strategies, over one parameterized internal engine. The `runtime-resolver` binary lives in its own external repo, not this workspace, and is not this package's problem.
+Three resolver services (`NodeResolver`, `BunResolver`, `DenoResolver`), each in three cache strategies, over one parameterized internal engine, plus a pure `./distribution` subpath that answers where a release downloads from. The `runtime-resolver` binary lives in its own external repo, not this workspace, and is not this package's problem.
 
 **Design doc:** `@./okf/modules/runtimes.md` — load before changing the strategies, the error ladder or the release index.
 
@@ -15,6 +15,10 @@ IO goes through `HttpClient` from `effect/http`, which arrives via the `R` chann
 **Octokit is gone.** `octokit` + `@octokit/auth-app` were the v3 library's entire runtime-dependency weight, funding exactly two REST GETs. R1 forbids them here outright. The seam they abstracted is now `FetchHttpClient.Fetch`, a `Context.Reference<typeof globalThis.fetch>` a test overrides with a fake `fetch`.
 
 **GitHub App auth is deliberately not ported.** JWT signing plus installation-token exchange would mean a runtime dependency. `GitHubAuth` is a pluggable service with three in-package layers (anonymous, token, `layerConfig`); a consumer wanting App auth supplies their own `Layer<GitHubAuth>`. The v3 CLI's `--app-*` flags went with it. Recorded deviation — do not "fix" it by adding a dependency.
+
+## The `./distribution` subpath
+
+`@effected/runtimes/distribution` (`src/distribution.ts` over `src/RuntimeDistribution.ts`, plus `src/Runtime.ts`, the `Runtime` vocabulary on its own so the tables never reach `ResolvedVersions.ts` or the Node schedule) maps `{ version, os, arch }` to `{ url, format, subdirectory?, binary }`, the fields `ToolInstaller.provisionArchive` in `@effected/github-actions` takes. Pure: no IO, no clock, no release data, only the publishers' layouts. It is **not** exported from the root, and **it never imports the resolvers**, their HTTP code or the bundled snapshots, because it goes into Action bundles that need URLs only: the module-isolation test in `__test__/RuntimeDistribution.test.ts` pins every file it reaches and that its only packages are `effect` and `@effected/semver`. A host a runtime does not publish for is a typed `UnsupportedHostError`, never a guessed URL; a prerelease the publisher does not carry (every Bun and Deno one, every Node one but `/dist`'s alphas) is an `UnsupportedVersionError` saying where such builds live. Detail → `@./okf/modules/runtimes.md` (§The distribution subpath).
 
 ## Cache-strategy-as-layer
 

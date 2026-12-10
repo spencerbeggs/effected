@@ -85,6 +85,7 @@ const settingsFor = (f: Fixture, over: Partial<Settings> = {}): Settings => ({
 	remoteUrl: Option.none(),
 	allowUnsafePrCheckout: false,
 	stateKey: "effected-checkout",
+	retry: Option.none(),
 	...over,
 });
 

@@ -6,8 +6,9 @@ import type { InvalidRangeError } from "@effected/semver";
 import { Range } from "@effected/semver";
 import { Effect, Option } from "effect";
 import type { NodePhase } from "../NodeSchedule.js";
-import type { Increments, Runtime } from "../ResolvedVersions.js";
+import type { Increments } from "../ResolvedVersions.js";
 import { NoMatchingVersionError, ResolvedVersions, UnresolvableDefaultError } from "../ResolvedVersions.js";
+import type { Runtime } from "../Runtime.js";
 import type { ReleaseIndex, Versioned } from "./releaseIndex.js";
 import { groupByIncrements } from "./releaseIndex.js";
 

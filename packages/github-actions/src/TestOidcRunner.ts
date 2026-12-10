@@ -13,6 +13,59 @@ const REQUEST_URL = "https://runner.actions.test/_apis/idtoken?api-version=2.0";
 const REQUEST_TOKEN = "test-oidc-request-token";
 
 /**
+ * The two variables the runner publishes under
+ * `permissions: id-token: write`, as {@link TestOidcRunnerShape.env} and
+ * {@link TestOidcRunnerShape.envFor} return them.
+ *
+ * @public
+ */
+// biome-ignore lint/style/useConsistentTypeDefinitions: a type alias stays assignable to Readonly<Record<string, string>>, which ActionEnvironment.layerFrom and a child process env take; an interface has no index signature
+export type TestOidcRunnerEnv = {
+	/** The token-request URL, carrying the query string the runner's own URL carries. */
+	readonly ACTIONS_ID_TOKEN_REQUEST_URL: string;
+	/** The bearer the token route accepts. */
+	readonly ACTIONS_ID_TOKEN_REQUEST_TOKEN: string;
+};
+
+/**
+ * Options for {@link TestOidcRunner.make}.
+ *
+ * @public
+ */
+export interface TestOidcRunnerOptions {
+	/**
+	 * Wire-shaped claims (snake_case keys, string ids, as
+	 * `ActionsOidc.testClaims` takes them) applied over its defaults to every
+	 * token; `aud` and `jti` are set per token, and `iat` and `exp` by the
+	 * signer from `Clock` when the token is signed.
+	 */
+	readonly claims?: Readonly<Record<string, unknown>>;
+	/**
+	 * Sign the tokens up front, inside `make`: one per entry, for that
+	 * audience (`undefined` for a request naming none, which gets the
+	 * repository owner's URL). Repeat an audience for each token it needs.
+	 *
+	 * @remarks
+	 * For a test that interleaves token requests with sleeps under
+	 * `TestClock`, such as a retry's backoff. Signing is real asynchronous
+	 * WebCrypto, so a token signed per request does not exist yet when the
+	 * test's `TestClock.adjust` runs, and a sleep registered after it waits on
+	 * the test clock for good. With `presign` the route answers from what
+	 * `make` signed, with no asynchronous step, so the test needs no
+	 * `it.live`.
+	 *
+	 * A request takes the next unused token for its audience, in order. Once
+	 * `presign` is given nothing is signed per request: a request whose
+	 * audience has no token left is a defect naming the audience, not a
+	 * refusal, so a test cannot mistake running out for a token-service
+	 * failure. Every token's `iat` and `exp` are `make`'s clock time and ten
+	 * minutes later, so a test that advances the clock past that has tokens
+	 * `ActionsOidc.verify` rejects as expired.
+	 */
+	readonly presign?: ReadonlyArray<string | undefined>;
+}
+
+/**
  * An in-memory runner OIDC token service: what {@link TestOidcRunner.make}
  * returns.
  *
@@ -21,11 +74,22 @@ const REQUEST_TOKEN = "test-oidc-request-token";
 export interface TestOidcRunnerShape {
 	/**
 	 * `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, as the
-	 * runner publishes them under `permissions: id-token: write`. Merge them into
-	 * the environment the live `OidcTokenIssuer.layer` reads; leave one out to
-	 * test the issuer's `unavailable` failure.
+	 * runner publishes them under `permissions: id-token: write`, for the
+	 * in-process {@link TestOidcRunnerShape.httpClient}. Merge them into the
+	 * environment the live `OidcTokenIssuer.layer` reads; leave one out to test
+	 * the issuer's `unavailable` failure.
 	 */
-	readonly env: Readonly<Record<string, string>>;
+	readonly env: TestOidcRunnerEnv;
+	/**
+	 * The same two variables, pointing at `origin` instead: for a server of the
+	 * test's own that mounts {@link TestOidcRunnerShape.handle}.
+	 *
+	 * @remarks
+	 * The URL is `origin` with the token route's path and query; a path or
+	 * query `origin` carries is replaced. The query is kept because the issuer
+	 * appends `&audience=` to it.
+	 */
+	readonly envFor: (origin: string | URL) => TestOidcRunnerEnv;
 	/**
 	 * An `HttpClient` serving the token-request route at
 	 * `ACTIONS_ID_TOKEN_REQUEST_URL`, and 404 for any other URL.
@@ -50,9 +114,8 @@ export interface TestOidcRunnerShape {
 	 * @remarks
 	 * Answers exactly as {@link TestOidcRunnerShape.httpClient} does, which is
 	 * built over it, except that it matches the request's path and leaves the
-	 * host to the server it is mounted on: point
-	 * `ACTIONS_ID_TOKEN_REQUEST_URL` at that server's origin with the path and
-	 * query of `env`'s URL. Any other path is 404, a wrong or missing bearer
+	 * host to the server it is mounted on: take the environment for that
+	 * server from {@link TestOidcRunnerShape.envFor}. Any other path is 404, a wrong or missing bearer
 	 * 401. A request naming no `audience` gets a token for the repository
 	 * owner's URL, as the runner's does, not a refusal.
 	 */
@@ -68,14 +131,24 @@ export interface TestOidcRunnerShape {
 	 * for a request that named none. A refused request mints nothing.
 	 */
 	readonly audiences: () => ReadonlyArray<string | undefined>;
+	/**
+	 * A snapshot of each token minted, in order, beside
+	 * {@link TestOidcRunnerShape.audiences}: entry `n` of one is the token for
+	 * entry `n` of the other. A refused request mints nothing, and a
+	 * `presign` token counts once a request is answered with it.
+	 *
+	 * @remarks
+	 * Plain strings rather than `Redacted`: they are signed by a throwaway test
+	 * key, and the reason to read them is to search an action's output for
+	 * them, which needs the text.
+	 */
+	readonly tokens: () => ReadonlyArray<string>;
 }
 
 const json = (status: number, body: unknown): Response =>
 	new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const make = (
-	options: { readonly claims?: Readonly<Record<string, unknown>> } = {},
-): Effect.Effect<TestOidcRunnerShape, JwtError, Signature.Signature> =>
+const make = (options: TestOidcRunnerOptions = {}): Effect.Effect<TestOidcRunnerShape, JwtError, Signature.Signature> =>
 	Effect.gen(function* () {
 		const issuer = yield* TestIssuer.make({ issuer: ActionsOidc.issuer });
 		// The route signs inside an `HttpClient`, whose requests carry no requirements of their own.
@@ -83,6 +156,46 @@ const make = (
 		const claims = ActionsOidc.testClaims(options.claims);
 		const route = new URL(REQUEST_URL);
 		const audiences: Array<string | undefined> = [];
+		const tokens: Array<string> = [];
+		let signed = 0;
+
+		const sign = (audience: string | undefined): Effect.Effect<string, JwtError> =>
+			Effect.suspend(() => {
+				signed += 1;
+				return issuer
+					.sign({
+						...claims,
+						aud: audience ?? `https://github.com/${String(claims.repository_owner)}`,
+						jti: `test-oidc-${signed}`,
+					})
+					.pipe(Effect.provideContext(signing));
+			});
+
+		// Under `presign`, each audience's tokens, signed here and taken in order; no request signs.
+		let presigned: Map<string | undefined, Array<string>> | undefined;
+		if (options.presign !== undefined) {
+			presigned = new Map();
+			for (const audience of options.presign) {
+				const token = yield* sign(audience);
+				const pool = presigned.get(audience);
+				if (pool === undefined) presigned.set(audience, [token]);
+				else pool.push(token);
+			}
+		}
+
+		const mint = (audience: string | undefined): Effect.Effect<string> => {
+			if (presigned === undefined) {
+				return Effect.orDie(sign(audience));
+			}
+			const token = presigned.get(audience)?.shift();
+			return token === undefined
+				? Effect.die(
+						new Error(
+							`TestOidcRunner: no presigned token left for ${audience === undefined ? "a request naming no audience" : `the audience ${audience}`}`,
+						),
+					)
+				: Effect.succeed(token);
+		};
 
 		const handle = (request: Request): Effect.Effect<Response> =>
 			Effect.gen(function* () {
@@ -94,14 +207,9 @@ const make = (
 					return json(401, { message: "bad request token" });
 				}
 				const audience = url.searchParams.get("audience") ?? undefined;
+				const value = yield* mint(audience);
 				audiences.push(audience);
-				const value = yield* issuer
-					.sign({
-						...claims,
-						aud: audience ?? `https://github.com/${String(claims.repository_owner)}`,
-						jti: `test-oidc-${audiences.length}`,
-					})
-					.pipe(Effect.provideContext(signing), Effect.orDie);
+				tokens.push(value);
 				return json(200, { value });
 			});
 
@@ -119,12 +227,19 @@ const make = (
 			),
 		);
 
+		const envFor = (origin: string | URL): TestOidcRunnerEnv => ({
+			ACTIONS_ID_TOKEN_REQUEST_URL: new URL(`${route.pathname}${route.search}`, origin).href,
+			ACTIONS_ID_TOKEN_REQUEST_TOKEN: REQUEST_TOKEN,
+		});
+
 		return {
-			env: { ACTIONS_ID_TOKEN_REQUEST_URL: REQUEST_URL, ACTIONS_ID_TOKEN_REQUEST_TOKEN: REQUEST_TOKEN },
+			env: envFor(route.origin),
+			envFor,
 			httpClient,
 			handle,
 			issuer,
 			audiences: () => audiences.slice(),
+			tokens: () => tokens.slice(),
 		};
 	});
 
@@ -141,12 +256,13 @@ const make = (
  * test whose action runs as a separate process mounts
  * {@link TestOidcRunnerShape.handle} on a server of its own instead.
  *
- * **Signing is real asynchronous WebCrypto, so a token takes real time.**
- * Under `it.effect`'s `TestClock`, one `TestClock.adjust` after forking a
- * program that fetches a token and then sleeps, a retry's backoff say, runs
- * before the token exists: the sleep is registered later and waits on the
- * test clock for good. Run a test that interleaves token requests with
- * sleeps under `it.live`.
+ * **Signing is real asynchronous WebCrypto, so a token signed per request
+ * takes real time.** Under `it.effect`'s `TestClock`, one `TestClock.adjust`
+ * after forking a program that fetches a token and then sleeps, a retry's
+ * backoff say, runs before the token exists: the sleep is registered later
+ * and waits on the test clock for good. Give `make` the audiences to sign up
+ * front ({@link TestOidcRunnerOptions.presign}) and the route answers with no
+ * asynchronous step, so the test stays on `TestClock`.
  *
  * Making it generates a key pair, so it needs core's `Signature` service, as
  * verifying does: provide `Signature.layerWebCrypto` over
@@ -191,12 +307,10 @@ export class TestOidcRunner {
 	 * Make a runner token service with a fresh issuer key.
 	 *
 	 * @remarks
-	 * `claims` are wire-shaped (snake_case keys, string ids, as
-	 * `ActionsOidc.testClaims` takes them) and apply over its defaults to every
-	 * token; `aud` and `jti` are set per request, and `iat` and `exp` by the
-	 * signer from `Clock`.
+	 * See {@link TestOidcRunnerOptions}: `claims` apply to every token, and
+	 * `presign` signs the tokens here rather than per request.
 	 */
-	static readonly make: (options?: {
-		readonly claims?: Readonly<Record<string, unknown>>;
-	}) => Effect.Effect<TestOidcRunnerShape, JwtError, Signature.Signature> = make;
+	static readonly make: (
+		options?: TestOidcRunnerOptions,
+	) => Effect.Effect<TestOidcRunnerShape, JwtError, Signature.Signature> = make;
 }

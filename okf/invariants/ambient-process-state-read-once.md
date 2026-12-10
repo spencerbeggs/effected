@@ -14,10 +14,10 @@ sources:
     resource: ../../packages/github-actions/src/ActionEnvironment.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-09T22:00:01Z
 x-okfit-integrity:
   generated:
-    body: 76b82720bdafe0ae
+    body: 5f1b23482190fd93
 ---
 
 # ActionEnvironment is the only reader of ambient process state
@@ -33,7 +33,8 @@ parameter a caller overrides**, never a read behind the caller's back:
 `ActionInput.provider`'s ambient provider, `DetachedProcess.spawn`'s
 `base` environment, the runner-arch and host-libc fallbacks in
 `ToolInstaller`, `PackageManagerInstaller` and `internal/pnpmExe.ts`,
-and `ToolInstaller.makeTest`. `ChildEnv` reads nothing ambient at all —
+and the arch defaults of `ToolInstaller.makeTest` and
+`PackageManagerInstaller.makeTest`. `ChildEnv` reads nothing ambient at all —
 its `base` and `platform` are required arguments, and in an action the
 `base` is `ActionEnvironment`'s `all` — and its class doc
 states the rule.

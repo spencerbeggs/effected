@@ -273,6 +273,53 @@ describe("ActionLogger.command options", () => {
 		),
 	);
 
+	it.effect("a line past the line limit is logged in marked pieces, collecting or not, and collected whole", () =>
+		live(
+			Effect.gen(function* () {
+				const total = 200_000;
+				// One line, no break, longer than the injected limit many times over, then a short line.
+				const script = `process.stdout.write('x'.repeat(${total}) + '\\nend\\n')`;
+				for (const collect of [true, false]) {
+					const before = (yield* lines).length;
+					const result = yield* runCommand(
+						ChildProcess.make("node", ["-e", script]),
+						{ display: "x", collect },
+						1_000_000,
+						64,
+					);
+					assert.strictEqual(result.exitCode, 0);
+					if (collect) {
+						assert.isTrue("stdout" in result && result.stdout === `${"x".repeat(total)}\nend\n`);
+					} else {
+						assert.deepStrictEqual(result, { exitCode: 0 });
+					}
+					const captured = (yield* lines).slice(before);
+					const body = captured.slice(1, -2);
+					assert.strictEqual(captured.at(-2), "end");
+					assert.strictEqual(body.length, Math.ceil(total / 64));
+					assert.strictEqual(body[0], "x".repeat(64));
+					for (const line of body.slice(1)) assert.match(line, /^↪ x{1,64}$/);
+					assert.strictEqual(body.map((line) => line.replace("↪ ", "")).join(""), "x".repeat(total));
+				}
+			}),
+		),
+	);
+
+	it.effect("a cut that leaves a piece starting with a workflow command never writes one", () =>
+		live(
+			Effect.gen(function* () {
+				// Cut at 8: one piece opens `::add-ma`, and another cut falls between `##` and `[`.
+				const script = `process.stdout.write('a'.repeat(8) + '::add-mask::secret ' + 'b'.repeat(11) + '##[error]x\\n')`;
+				yield* runCommand(ChildProcess.make("node", ["-e", script]), { display: "x", collect: false }, 1_000, 8);
+				const captured = (yield* TestConsole.logLines).map(String);
+				assert.deepStrictEqual(commandLines(captured.join("\n")), [], JSON.stringify(captured));
+				assert.include(captured, "↪ ::add-ma", JSON.stringify(captured));
+				assert.include(captured, "↪ bbbbbb##", JSON.stringify(captured));
+				assert.include(captured, "↪ [error]x", JSON.stringify(captured));
+			}),
+		),
+	);
+
 	it.effect(
 		"Effect.timeout bounds the run, and the scope's release stops the child",
 		() =>

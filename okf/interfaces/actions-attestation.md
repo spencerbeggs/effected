@@ -9,8 +9,8 @@ tags:
   - architecture
   - security
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-12-09T06:56:46Z
+  by: "okfit/claude-code"
+  at: 2026-12-09T21:01:21Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:24.796Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 7635d71a79ca98e6
+    body: e3d5643a2eb21745
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -92,9 +92,23 @@ a second `::add-mask::` of one value is harmless.
 
 `OidcTokenError`'s `reason` tells a transport failure from an answer:
 `unreachable` is a request that got no answer, and `refused` is a status
-outside 2xx, carried on `status`, so a caller can retry the first and a 5xx
-or 429 and stop on any other 4xx without reading an optional field to tell
-the two apart.
+outside 2xx. It is a union of two classes sharing the `_tag`
+`"OidcTokenError"`: `OidcTokenRefusedError` (`refused`, with a required
+`status: number`) and `OidcTokenFailedError` (`unavailable`, `unreachable`,
+`malformedResponse`, `malformedToken`, `missingClaims`, no status), so
+`Effect.catchTag("OidcTokenError", …)` catches both and a `switch` on
+`reason` narrows `status` to a `number` in its `refused` arm. The name is
+also a value: `new OidcTokenError({ reason, … })` builds the member its
+`reason` names, `instanceof OidcTokenError` holds for either, and
+`OidcTokenError.isTransient(error)` is the kit's one retry classification
+(`unreachable`, or `refused` with a 429 or a 5xx; every other reason is
+permanent). `OidcTokenError.isTransientStatus(status)` exports the status
+half of that rule, 429 or any 5xx. `OidcTokenError.schema` is the union's schema, for a consumer
+that carries the error inside a schema of its own (an RPC failure, a
+journal entry): decoding rejects a `refused` with no `status`, and a
+`status` on any other reason is dropped, as on its class. The issuer itself
+does not retry. Why one tag over two classes
+is the [same-tag union variant](../decisions/github-actions-per-reason-tagged-errors.md#the-same-tag-union-variant).
 
 ### `TestOidcRunner`
 
@@ -113,10 +127,23 @@ the network. `handle(request: Request)` is the route as a web-standard
 handler, and `httpClient` is built over it, so there is one implementation:
 `handle` matches the path and leaves the host to whatever server mounts it,
 for a suite whose action under test runs as a separate process and needs a
-real loopback URL; `httpClient` adds the runner's host. Signing is real
-asynchronous WebCrypto, so a `TestClock` test that adjusts once after
-forking a token request and a sleep advances the clock before the sleep
-exists; such a test runs under `it.live`.
+real loopback URL; `httpClient` adds the runner's host. `envFor(origin)`
+answers the two variables pointed at such a server (its path and query
+replaced by the route's, the query kept because the issuer appends
+`&audience=`), and `tokens()` answers each token minted, as plain strings in
+mint order beside `audiences()`, so a test can search an action's output
+for them.
+
+Signing is real asynchronous WebCrypto, so under `TestClock` a token signed
+per request does not exist yet when one `TestClock.adjust` runs after
+forking a token request and a sleep (a retry's backoff), and the sleep
+waits for good. `make({ presign: [...audiences] })` signs the tokens up
+front instead, one per entry (`undefined` for a request naming none), and
+the route answers from them with no asynchronous step, so such a test stays
+on `TestClock`. Once `presign` is given nothing is signed per request: a
+request whose audience has no token left is a defect naming it, never a
+refusal, and every token's `iat` and `exp` are `make`'s clock time and ten
+minutes later.
 
 It is a free-standing export in a module of its own rather than a static on
 `OidcTokenIssuer`: a class's statics stay with the class in a bundle, so a

@@ -10,8 +10,8 @@
 // cannot have.
 
 import { Effect } from "effect";
-import type { Runtime } from "../ResolvedVersions.js";
 import { FreshnessError } from "../ResolvedVersions.js";
+import type { Runtime } from "../Runtime.js";
 import type { ReleaseIndex, Versioned } from "./releaseIndex.js";
 
 /** Which strategy a layer implements. */

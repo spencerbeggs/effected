@@ -17,9 +17,10 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import type { IntegrityHashBrand } from "@effected/npm";
 import { CorepackIntegrityHash, IntegrityHash, PackageManagerPin } from "@effected/npm";
-import { Effect, Layer, Logger, Option, PlatformError, Schema, Stream } from "effect";
+import { Effect, Exit, Layer, Logger, Option, PlatformError, References, Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { vi } from "vitest";
 import {
 	ActionEnvironment,
 	AmbientPackageManager,
@@ -37,6 +38,9 @@ import {
  * the host's `process.arch`.
  */
 const SEEDED_ARCH = "x64";
+
+/** The file a cached entry records its verified digests in. */
+const INTEGRITY_RECORD = ".effected-integrity.json";
 
 /** A scratch tool-cache root, removed by the test that made it. */
 const scratch = () => mkdtempSync(join(tmpdir(), "effected-pminstall-"));
@@ -66,9 +70,9 @@ const live = (root: string, fetch: typeof globalThis.fetch = alwaysFails, env: R
 		NodeServices.layer,
 		FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch))),
 	);
-	// Loggers are cleared: the "no integrity hash" warning every unsigned pin
-	// emits is asserted once, by the test that records it, and leaks through
-	// the reporter everywhere else.
+	// Loggers are cleared: the installer's own log lines (the cache-entry
+	// reinstalls, an unverified install) are asserted by the tests that record
+	// them, and would leak through the reporter everywhere else.
 	return PackageManagerInstaller.layer.pipe(
 		Layer.provideMerge(ToolInstaller.layer),
 		Layer.provideMerge(Logger.layer([])),
@@ -259,8 +263,8 @@ const scriptedSpawner = (
 
 /**
  * A stub-backed layer for the short-circuit tests: no download path exists
- * unless stubbed. Loggers are cleared for the same reason `live` clears them —
- * an unsigned pin's "no integrity hash" warning would leak through the reporter.
+ * unless stubbed. Loggers are cleared for the same reason `live` clears them:
+ * the installer's own log lines would leak through the reporter.
  */
 const stubbed = (options: {
 	readonly installer?: Parameters<typeof ToolInstaller.layerTest>[0] | undefined;
@@ -541,6 +545,77 @@ describe("PackageManagerInstaller", () => {
 			),
 		);
 
+		/**
+		 * An npm 9.9.9 install whose ambient probe WOULD match, recording each
+		 * probe, with the dist path stubbed to land a tool-cache entry. `download`
+		 * answers a file holding `body`, so an integrity over `body` verifies.
+		 */
+		const ambientReady = (
+			spec: string,
+			options: { readonly integrity?: IntegrityHashBrand; readonly allowAmbient?: boolean },
+		) =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const extracted = join(root, "extracted", "package");
+				mkdirSync(join(extracted, "bin"), { recursive: true });
+				writeFileSync(join(extracted, "package.json"), JSON.stringify({ bin: { npm: "bin/npm-cli.js" } }));
+				writeFileSync(join(extracted, "bin", "npm-cli.js"), "console.log('npm')");
+				const archive = join(root, "archive.tgz");
+				writeFileSync(archive, "the tarball bytes");
+				const destination = ToolInstaller.cachePath({ root, tool: "npm", version: "9.9.9", arch: SEEDED_ARCH });
+				const probes: Array<string> = [];
+				const installed = yield* install(spec, options).pipe(
+					Effect.provide(
+						stubbed({
+							env: { RUNNER_TOOL_CACHE: root },
+							spawner: scriptedSpawner(() =>
+								Effect.suspend(() => {
+									probes.push("npm --version");
+									return Effect.succeed("9.9.9\n"); // WOULD match — must never be consulted
+								}),
+							),
+							installer: {
+								find: () => Effect.succeed(Option.none()),
+								download: () => Effect.succeed(archive),
+								extractTar: () => Effect.succeed(join(root, "extracted")),
+								cacheDir: () => Effect.succeed(destination),
+							},
+						}),
+					),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+				return { installed, probes };
+			});
+		const bodySha512 = `sha512.${createHash("sha512").update("the tarball bytes").digest("hex")}`;
+
+		it.live("a pin tail integrity is never answered ambient: no probe is spawned, and the install is verified", () =>
+			Effect.gen(function* () {
+				const { installed, probes } = yield* ambientReady(`npm@9.9.9+${bodySha512}`, {});
+				assert.lengthOf(probes, 0, "an integrity pin must not even spawn the ambient probe");
+				assert.isTrue(cachedOf(installed).verified);
+			}),
+		);
+
+		it.live("the integrity option turns the ambient answer off too, even with allowAmbient: true", () =>
+			Effect.gen(function* () {
+				const { installed, probes } = yield* ambientReady("npm@9.9.9", {
+					integrity: corepack(bodySha512),
+					allowAmbient: true,
+				});
+				assert.lengthOf(probes, 0, "an integrity option must not even spawn the ambient probe");
+				assert.isTrue(cachedOf(installed).verified);
+			}),
+		);
+
+		it.live("the control: the same pin with no integrity is answered ambient", () =>
+			Effect.gen(function* () {
+				const { installed, probes } = yield* ambientReady("npm@9.9.9", { allowAmbient: true });
+				assert.deepStrictEqual(probes, ["npm --version"]);
+				assert.instanceOf(installed, AmbientPackageManager);
+				assert.isFalse(installed.verified);
+			}),
+		);
+
 		it.live("a same-major near miss (ambient 12.0.1 for a 12.0.2 pin) goes to the tool cache", () =>
 			// The match is exact-string, never "close enough": a Node 26 runner
 			// whose bundled npm is 12.0.1 must not answer a 12.0.2 pin, or the
@@ -808,17 +883,17 @@ describe("PackageManagerInstaller", () => {
 				);
 				assert.instanceOf(error, PackageManagerInstallerError);
 				assert.strictEqual(error.reason, "integrityMismatch");
+				assert.strictEqual(error.artifact, "package");
 				assert.strictEqual(error.expected, `sha512.${wrong}`);
 				assert.strictEqual(error.actual, `sha512.${sha512Hex(archive)}`);
 				// A measured mismatch names both hashes...
 				assert.include(error.message, "Integrity mismatch");
 				assert.include(error.message, `sha512.${wrong}`);
-				// ...while a failure to compute the digest at all says THAT, rather
-				// than reporting a mismatch it never measured as
-				// "expected undefined, got undefined".
+				// ...while a failure to compute the digest at all is its own reason
+				// and says THAT, rather than reporting a mismatch it never measured.
 				assert.include(
 					new PackageManagerInstallerError({
-						reason: "integrityMismatch",
+						reason: "integrityUnverifiable",
 						name: "npm",
 						version: "1.0.1",
 						subject: "/tmp/npm.tgz",
@@ -831,7 +906,7 @@ describe("PackageManagerInstaller", () => {
 			}),
 		);
 
-		it.live("proceeds with a logged warning when the pin carries no integrity", () =>
+		it.live("proceeds unverified, logged at debug and never warned, when the pin carries no integrity", () =>
 			Effect.gen(function* () {
 				const root = scratch();
 				const archive = makeManagerTarball(root, {
@@ -847,16 +922,27 @@ describe("PackageManagerInstaller", () => {
 						entries.push({ level: options.logLevel, message: options.message });
 					}),
 				]);
-				// Provided inside `live`, so the recorder overrides the cleared loggers.
-				const installed = yield* install("npm@1.0.2").pipe(
-					Effect.provide(recorder),
-					Effect.provide(live(root, script.fetch)),
-					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				// Provided inside `live`, so the recorder overrides the cleared loggers;
+				// the minimum level is lowered so a debug line reaches it at all.
+				const installed = cachedOf(
+					yield* install("npm@1.0.2").pipe(
+						Effect.provide(recorder),
+						Effect.provide(live(root, script.fetch)),
+						Effect.provideService(References.MinimumLogLevel, "Debug"),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					),
 				);
-				assert.strictEqual(installed.source, "tool-cache");
-				const warning = entries.find((entry) => entry.level === "Warn");
-				assert.isDefined(warning, "an unverified download must be announced");
-				assert.include(String(warning?.message), "integrity");
+				// `verified: false` is how a caller learns the artifact was not checked.
+				assert.isFalse(installed.verified);
+				// pnpm writes no integrity by default: an integrity-less pin is the
+				// ordinary case, and the runner log must not warn about it.
+				assert.isUndefined(
+					entries.find((entry) => entry.level === "Warn"),
+					"an integrity-less pin is not a warning",
+				);
+				const line = entries.find((entry) => String(entry.message).includes("integrity"));
+				assert.isDefined(line, "the unverified install is still logged");
+				assert.strictEqual(line?.level, "Debug");
 			}),
 		);
 
@@ -963,7 +1049,8 @@ describe("PackageManagerInstaller", () => {
 						assert.isUndefined(error.actual, "nothing was measured");
 						assert.include(error.subject ?? "", pinned);
 						assert.include(error.message, pinned);
-						assert.include(error.message, "Could not verify the integrity");
+						assert.include(error.message, "Integrity mismatch");
+						assert.strictEqual(error.artifact, "package");
 						assert.deepStrictEqual(script.calls, [], "the conflict is refused before anything is fetched");
 					});
 				yield* attempt("1.1.3", "pin-right");
@@ -985,7 +1072,8 @@ describe("PackageManagerInstaller", () => {
 					),
 				);
 				assert.instanceOf(error, PackageManagerInstallerError);
-				assert.strictEqual(error.reason, "integrityMismatch");
+				assert.strictEqual(error.reason, "integrityUnverifiable");
+				assert.strictEqual(error.artifact, "package");
 				assert.isUndefined(error.expected);
 				assert.isUndefined(error.actual);
 				assert.include(error.subject ?? "", "not a corepack");
@@ -1010,14 +1098,14 @@ describe("PackageManagerInstaller", () => {
 					// not its validation.
 					const garbage = "not-an-integrity" as IntegrityHashBrand;
 					const error = yield* Effect.flip(install("npm@7.8.1", { integrity: garbage }));
-					assert.strictEqual(error.reason, "integrityMismatch");
+					assert.strictEqual(error.reason, "integrityUnverifiable");
 					assert.isUndefined(error.expected);
 					assert.include(error.subject ?? "", "not a corepack");
 				}),
 			),
 		);
 
-		it.live("the option satisfies requireIntegrity, and a cache hit is answered as for an integrity pin", () =>
+		it.live("the option satisfies requireIntegrity, and a cache hit is matched as for an integrity pin", () =>
 			withRoot((root) =>
 				Effect.gen(function* () {
 					// The fetch always fails, so the only way to answer is the cache.
@@ -1025,15 +1113,19 @@ describe("PackageManagerInstaller", () => {
 					mkdirSync(join(cached, "bin"), { recursive: true });
 					writeFileSync(join(cached, "package.json"), JSON.stringify({ bin: { npm: "bin/npm.cjs" } }));
 					writeFileSync(join(cached, "bin", "npm.cjs"), "console.log('npm')");
+					const integrity = `sha512.${"a".repeat(128)}`;
+					writeFileSync(join(cached, INTEGRITY_RECORD), JSON.stringify({ package: integrity }));
 					// Control: the same bare pin without the option is still refused
 					// before the cache is consulted.
 					const refused = yield* Effect.flip(install("npm@7.8.0", { requireIntegrity: true }));
 					assert.strictEqual(refused.reason, "integrityMissing");
+					assert.strictEqual(refused.artifact, "package");
 					assert.include(refused.message, "requireIntegrity");
 					const installed = cachedOf(
-						yield* install("npm@7.8.0", { requireIntegrity: true, integrity: corepack(`sha512.${"a".repeat(128)}`) }),
+						yield* install("npm@7.8.0", { requireIntegrity: true, integrity: corepack(integrity) }),
 					);
 					assert.strictEqual(installed.directory, cached);
+					assert.isTrue(installed.verified);
 				}),
 			),
 		);
@@ -1331,6 +1423,7 @@ describe("PackageManagerInstaller", () => {
 					);
 					assert.instanceOf(error, PackageManagerInstallerError);
 					assert.strictEqual(error.reason, "integrityMismatch");
+					assert.strictEqual(error.artifact, "native");
 					assert.strictEqual(error.expected, `sha512.${wrongHex}`);
 					assert.strictEqual(error.actual, `sha512.${sha512Hex(exe)}`);
 					assert.strictEqual(error.subject, urls.exe);
@@ -1341,36 +1434,35 @@ describe("PackageManagerInstaller", () => {
 				}),
 		);
 
-		it.live(
-			"a packument without dist.integrity cannot vouch for the tarball: integrityMismatch, could-not-verify arm",
-			() =>
-				Effect.gen(function* () {
-					const version = "12.0.3";
-					const urls = pnpm12Urls(version, "darwin-arm64");
-					const attempt = (packument: () => Response) =>
-						Effect.gen(function* () {
-							const root = scratch();
-							const wrapper = makePnpm12Wrapper(root, version);
-							const script = scriptedFetch({ [urls.wrapper]: tgzResponse(wrapper), [urls.packument]: packument });
-							const error = yield* Effect.flip(
-								install(`pnpm@${version}`).pipe(
-									Effect.provide(live(root, script.fetch, darwinArm)),
-									Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
-								),
-							);
-							assert.instanceOf(error, PackageManagerInstallerError);
-							assert.strictEqual(error.reason, "integrityMismatch");
-							assert.isUndefined(error.expected);
-							assert.isUndefined(error.actual);
-							assert.strictEqual(error.subject, urls.packument);
-							assert.include(error.message, "Could not verify the integrity");
-							// Fail-closed BEFORE the tarball is fetched: nothing to verify it against.
-							assert.deepStrictEqual(script.calls, [urls.wrapper, urls.packument]);
-						});
-					yield* attempt(jsonResponse({ dist: { tarball: urls.exe } }));
-					yield* attempt(jsonResponse({ dist: { integrity: "md5-AAAA" } })); // no usable algorithm
-					yield* attempt(() => new Response("<html>not json</html>", { status: 200 }));
-				}),
+		it.live("a packument without dist.integrity cannot vouch for the tarball: integrityUnverifiable", () =>
+			Effect.gen(function* () {
+				const version = "12.0.3";
+				const urls = pnpm12Urls(version, "darwin-arm64");
+				const attempt = (packument: () => Response) =>
+					Effect.gen(function* () {
+						const root = scratch();
+						const wrapper = makePnpm12Wrapper(root, version);
+						const script = scriptedFetch({ [urls.wrapper]: tgzResponse(wrapper), [urls.packument]: packument });
+						const error = yield* Effect.flip(
+							install(`pnpm@${version}`).pipe(
+								Effect.provide(live(root, script.fetch, darwinArm)),
+								Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+							),
+						);
+						assert.instanceOf(error, PackageManagerInstallerError);
+						assert.strictEqual(error.reason, "integrityUnverifiable");
+						assert.strictEqual(error.artifact, "native");
+						assert.isUndefined(error.expected);
+						assert.isUndefined(error.actual);
+						assert.strictEqual(error.subject, urls.packument);
+						assert.include(error.message, "Could not verify the integrity");
+						// Fail-closed BEFORE the tarball is fetched: nothing to verify it against.
+						assert.deepStrictEqual(script.calls, [urls.wrapper, urls.packument]);
+					});
+				yield* attempt(jsonResponse({ dist: { tarball: urls.exe } }));
+				yield* attempt(jsonResponse({ dist: { integrity: "md5-AAAA" } })); // no usable algorithm
+				yield* attempt(() => new Response("<html>not json</html>", { status: 200 }));
+			}),
 		);
 
 		describe("caller-supplied nativeIntegrity", () => {
@@ -1425,6 +1517,7 @@ describe("PackageManagerInstaller", () => {
 					);
 					assert.instanceOf(error, PackageManagerInstallerError);
 					assert.strictEqual(error.reason, "integrityMismatch");
+					assert.strictEqual(error.artifact, "native");
 					assert.strictEqual(error.subject, urls.exe);
 					assert.strictEqual(error.expected, `sha512.${wrongHex}`);
 					assert.strictEqual(error.actual, `sha512.${sha512Hex(exe)}`);
@@ -1453,6 +1546,7 @@ describe("PackageManagerInstaller", () => {
 							);
 							assert.instanceOf(error, PackageManagerInstallerError);
 							assert.strictEqual(error.reason, "integrityMissing");
+							assert.strictEqual(error.artifact, "native");
 							assert.strictEqual(error.subject, "@pnpm/exe.darwin-arm64");
 							assert.include(error.message, "@pnpm/exe.darwin-arm64");
 							assert.deepStrictEqual(script.calls, [urls.wrapper]);
@@ -1464,7 +1558,7 @@ describe("PackageManagerInstaller", () => {
 				}),
 			);
 
-			it.live("an entry with no usable SRI is the could-not-verify arm, before any exe download", () =>
+			it.live("an entry with no usable SRI is integrityUnverifiable, before any exe download", () =>
 				Effect.gen(function* () {
 					const root = scratch();
 					const version = "12.1.3";
@@ -1478,7 +1572,8 @@ describe("PackageManagerInstaller", () => {
 						),
 					);
 					assert.instanceOf(error, PackageManagerInstallerError);
-					assert.strictEqual(error.reason, "integrityMismatch");
+					assert.strictEqual(error.reason, "integrityUnverifiable");
+					assert.strictEqual(error.artifact, "native");
 					assert.strictEqual(error.subject, "@pnpm/exe.darwin-arm64");
 					assert.isUndefined(error.expected);
 					assert.include(error.message, "Could not verify the integrity");
@@ -1921,6 +2016,424 @@ describe("PackageManagerInstaller", () => {
 					}),
 				),
 			),
+		);
+	});
+
+	describe("the integrity record", () => {
+		/** An npm tarball served at its registry url, recording every request. */
+		const servedNpm = (root: string, version: string, extra: Readonly<Record<string, string>> = {}) => {
+			const archive = makeManagerTarball(root, {
+				name: "npm",
+				version,
+				bin: { npm: "bin/npm.cjs" },
+				binFiles: ["bin/npm.cjs"],
+				files: extra,
+			});
+			const url = `https://registry.npmjs.org/npm/-/npm-${version}.tgz`;
+			return { archive, url, script: scriptedFetch({ [url]: tgzResponse(archive) }) };
+		};
+		/** A foreign entry for npm@version: valid layout, no record, and a sentinel file only it holds. */
+		const seedForeign = (root: string, version: string, record?: unknown) => {
+			const cached = ToolInstaller.cachePath({ root, tool: "npm", version, arch: SEEDED_ARCH });
+			mkdirSync(join(cached, "bin"), { recursive: true });
+			writeFileSync(join(cached, "package.json"), JSON.stringify({ bin: { npm: "bin/npm.cjs" } }));
+			writeFileSync(join(cached, "bin", "npm.cjs"), "console.log('foreign npm')");
+			writeFileSync(join(cached, "sentinel"), "left by an earlier job");
+			if (record !== undefined) {
+				writeFileSync(join(cached, INTEGRITY_RECORD), JSON.stringify(record));
+			}
+			return cached;
+		};
+		const readRecord = (directory: string): unknown =>
+			JSON.parse(readFileSync(join(directory, INTEGRITY_RECORD), "utf8"));
+
+		it.live("a verified install records its digest, and a later hit with the same integrity is answered verified", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const { archive, url, script } = servedNpm(root, "2.0.0");
+				const integrity = `sha512.${sha512Hex(archive)}`;
+				const program = Effect.gen(function* () {
+					const first = cachedOf(yield* install(`npm@2.0.0+${integrity}`));
+					assert.isTrue(first.verified);
+					assert.deepStrictEqual(readRecord(first.directory), { package: integrity });
+					// The record is not a bin: no shim names it.
+					assert.deepStrictEqual(Object.keys(first.bins), ["npm"]);
+					const second = cachedOf(yield* install(`npm@2.0.0+${integrity}`));
+					assert.isTrue(second.verified);
+					assert.deepStrictEqual(script.calls, [url], "the second install is a hit: nothing more is fetched");
+					// The same entry asked with no integrity is answered, and claims nothing.
+					assert.isFalse(cachedOf(yield* install("npm@2.0.0")).verified);
+				});
+				yield* program.pipe(
+					Effect.provide(live(root, script.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			}),
+		);
+
+		it.live("an unverified install writes no record", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const { script } = servedNpm(root, "2.0.1");
+				const installed = cachedOf(
+					yield* install("npm@2.0.1").pipe(
+						Effect.provide(live(root, script.fetch)),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					),
+				);
+				assert.isFalse(installed.verified);
+			}),
+		);
+
+		it.live("a hit with no record, or a different one, is reinstalled over when the pin carries an integrity", () =>
+			Effect.gen(function* () {
+				const attempt = (version: string, record: unknown) =>
+					Effect.gen(function* () {
+						const root = scratch();
+						const cached = seedForeign(root, version, record);
+						const { archive, url, script } = servedNpm(root, version);
+						const integrity = `sha512.${sha512Hex(archive)}`;
+						const installed = cachedOf(
+							yield* install(`npm@${version}+${integrity}`).pipe(Effect.provide(live(root, script.fetch))),
+						);
+						assert.deepStrictEqual(script.calls, [url], "the hit was not answered: the artifact was fetched");
+						assert.strictEqual(installed.directory, cached);
+						assert.isTrue(installed.verified);
+						assert.isFalse(existsSync(join(cached, "sentinel")), "the reinstall replaced the entry, it did not merge");
+						assert.deepStrictEqual(readRecord(cached), { package: integrity });
+						rmSync(root, { recursive: true, force: true });
+					});
+				yield* attempt("2.0.2", undefined);
+				yield* attempt("2.0.3", { package: `sha512.${"0".repeat(128)}` });
+				yield* attempt("2.0.4", "not an object");
+			}),
+		);
+
+		it.live("a hit with a pin integrity and a matching record is answered without a download", () =>
+			withRoot((root) =>
+				Effect.gen(function* () {
+					// The fetch always fails, so an answer proves the record was honoured.
+					const integrity = `sha512.${"b".repeat(128)}`;
+					const cached = seedForeign(root, "2.0.5", { package: integrity });
+					const installed = cachedOf(yield* install(`npm@2.0.5+${integrity}`));
+					assert.strictEqual(installed.directory, cached);
+					assert.isTrue(installed.verified);
+					assert.isTrue(existsSync(join(cached, "sentinel")));
+				}),
+			),
+		);
+
+		it.live("a record the artifact ships is removed, so it cannot vouch for itself", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const forged = `sha512.${"c".repeat(128)}`;
+				const { url, script } = servedNpm(root, "2.0.6", { [INTEGRITY_RECORD]: JSON.stringify({ package: forged }) });
+				const program = Effect.gen(function* () {
+					const installed = cachedOf(yield* install("npm@2.0.6"));
+					assert.isFalse(existsSync(join(installed.directory, INTEGRITY_RECORD)));
+					// Had the forged record survived, this pin would be a verified hit.
+					// It is reinstalled over instead, and the tarball does not hash to it.
+					const error = yield* Effect.flip(install(`npm@2.0.6+${forged}`));
+					assert.strictEqual(error.reason, "integrityMismatch");
+					assert.strictEqual(error.artifact, "package");
+					assert.deepStrictEqual(script.calls, [url, url]);
+				});
+				yield* program.pipe(
+					Effect.provide(live(root, script.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			}),
+		);
+
+		it.live("bun records a verified zip the same way", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const archive = makeBunZip(root, "bun-linux-x64");
+				const url = "https://github.com/oven-sh/bun/releases/download/bun-v1.0.4/bun-linux-x64.zip";
+				const script = scriptedFetch({ [url]: tgzResponse(archive) });
+				const integrity = `sha512.${sha512Hex(archive)}`;
+				const program = Effect.gen(function* () {
+					const installed = cachedOf(yield* install(`bun@1.0.4+${integrity}`));
+					assert.isTrue(installed.verified);
+					assert.deepStrictEqual(readRecord(installed.directory), { package: integrity });
+					assert.strictEqual(installed.bins.bun, join(installed.directory, "bun"));
+					assert.isTrue(cachedOf(yield* install(`bun@1.0.4+${integrity}`)).verified);
+					assert.deepStrictEqual(script.calls, [url]);
+				});
+				yield* program.pipe(
+					Effect.provide(live(root, script.fetch, { RUNNER_OS: "Linux", RUNNER_ARCH: "X64" })),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			}),
+		);
+
+		it.live("pnpm records the native digest, and nativeIntegrity on a hit is matched against it", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const version = "12.2.0";
+				const darwinArm = { RUNNER_OS: "macOS", RUNNER_ARCH: "ARM64" };
+				const wrapper = makePnpm12Wrapper(root, version);
+				const exe = makePnpmExeTarball(root, "darwin-arm64", version);
+				const urls = pnpm12Urls(version, "darwin-arm64");
+				const script = scriptedFetch({
+					[urls.wrapper]: tgzResponse(wrapper),
+					[urls.packument]: jsonResponse({ dist: { integrity: sha512Sri(exe) } }),
+					[urls.exe]: tgzResponse(exe),
+				});
+				const program = Effect.gen(function* () {
+					const first = cachedOf(yield* install(`pnpm@${version}`));
+					// The native binary was checked against the registry, which is not
+					// an integrity the caller gave.
+					assert.isFalse(first.verified);
+					assert.deepStrictEqual(readRecord(first.directory), { native: `sha512.${sha512Hex(exe)}` });
+					const calls = script.calls.length;
+					// The lockfile's record of the same binary: a hit.
+					yield* install(`pnpm@${version}`, { nativeIntegrity: { "@pnpm/exe.darwin-arm64": sha512Sri(exe) } });
+					assert.strictEqual(script.calls.length, calls, "a matching native record is a hit");
+					// A different one: reinstalled over, and the tarball fails it.
+					const wrongSri = `sha512-${createHash("sha512").update("").digest("base64")}`;
+					const error = yield* Effect.flip(
+						install(`pnpm@${version}`, { nativeIntegrity: { "@pnpm/exe.darwin-arm64": wrongSri } }),
+					);
+					assert.strictEqual(error.reason, "integrityMismatch");
+					assert.strictEqual(error.artifact, "native");
+					assert.include(script.calls.slice(calls), urls.wrapper, "the hit was reinstalled over");
+					// The map's own failures fail a hit as they fail an install.
+					const missing = yield* Effect.flip(install(`pnpm@${version}`, { nativeIntegrity: {} }));
+					assert.strictEqual(missing.reason, "integrityMissing");
+					assert.strictEqual(missing.artifact, "native");
+				});
+				yield* program.pipe(
+					Effect.provide(live(root, script.fetch, darwinArm)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			}),
+		);
+	});
+
+	describe("the layer reads the runner lazily", () => {
+		/** An ActionEnvironment that records every optional read, over a seeded double. */
+		const recording = (reads: Array<string>, seed: Record<string, string>) =>
+			Layer.effect(
+				ActionEnvironment,
+				Effect.gen(function* () {
+					const env = yield* ActionEnvironment;
+					return {
+						...env,
+						getOptional: (name: string) => {
+							reads.push(name);
+							return env.getOptional(name);
+						},
+					};
+				}),
+			).pipe(Layer.provide(ActionEnvironment.layerTest(seed)));
+
+		it.live("building the layer reads no runner variable and makes no report call; the first install does, once", () =>
+			Effect.acquireUseRelease(
+				Effect.sync(() => vi.spyOn(process.report, "getReport")),
+				(spy) =>
+					Effect.gen(function* () {
+						const reads: Array<string> = [];
+						const layer = PackageManagerInstaller.layer.pipe(
+							Layer.provide(
+								Layer.mergeAll(
+									recording(reads, { RUNNER_OS: "Plan9", RUNNER_ARCH: "X64" }),
+									NodeServices.layer,
+									ToolInstaller.layerTest({ find: () => Effect.succeed(Option.none()) }),
+								),
+							),
+						);
+						const context = yield* Layer.build(layer);
+						assert.deepStrictEqual(reads, [], "construction read the environment");
+						assert.strictEqual(spy.mock.calls.length, 0, "construction called process.report.getReport");
+						const once = Effect.flip(
+							Effect.gen(function* () {
+								return yield* (yield* PackageManagerInstaller).install(pin("bun@1.0.0"));
+							}),
+						).pipe(Effect.provide(context));
+						const error = yield* once;
+						assert.strictEqual(error.reason, "unsupportedPlatform");
+						assert.strictEqual(error.subject, "Plan9/x64");
+						assert.strictEqual(reads.filter((name) => name === "RUNNER_OS").length, 2);
+						assert.strictEqual(reads.filter((name) => name === "RUNNER_ARCH").length, 1);
+						yield* once;
+						assert.strictEqual(reads.length, 3, "a second install reads nothing again");
+						assert.strictEqual(spy.mock.calls.length, process.platform === "linux" ? 1 : 0);
+					}).pipe(Effect.scoped),
+				(spy) => Effect.sync(() => spy.mockRestore()),
+			),
+		);
+	});
+
+	describe("the ambient probe's environment", () => {
+		it.effect(
+			"the npm --version child gets no input, state, runner command file or runtime token, and keeps PATH",
+			() =>
+				Effect.gen(function* () {
+					const seen: Array<ChildProcess.Command> = [];
+					const spawner = Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, {
+						spawn: () => Effect.die("spawn was called"),
+						exitCode: () => Effect.die("exitCode was called"),
+						streamString: () => Stream.fromEffect(Effect.die("streamString was called")),
+						streamLines: () => Stream.fromEffect(Effect.die("streamLines was called")),
+						lines: () => Effect.die("lines was called"),
+						string: (command) => {
+							seen.push(command);
+							return Effect.succeed("9.9.7\n");
+						},
+					});
+					const installed = yield* install("npm@9.9.7").pipe(
+						Effect.provide(
+							stubbed({
+								installer: { find: () => Effect.succeed(Option.none()) },
+								spawner,
+								env: {
+									PATH: "/usr/bin:/bin",
+									HOME: "/home/runner",
+									INPUT_TOKEN: "an input",
+									STATE_PHASE: "a saved state",
+									GITHUB_OUTPUT: "/runner/output",
+									ACTIONS_RUNTIME_TOKEN: "a runtime token",
+								},
+							}),
+						),
+					);
+					assert.strictEqual(installed.source, "ambient");
+					assert.isFalse(installed.verified);
+					assert.strictEqual(seen.length, 1);
+					const command = seen[0];
+					assert.strictEqual(command?._tag, "StandardCommand");
+					if (command?._tag !== "StandardCommand") return;
+					assert.isFalse(command.options.extendEnv ?? true, "the parent's block must not be merged back in");
+					const env = command.options.env ?? {};
+					assert.strictEqual(env.PATH, "/usr/bin:/bin");
+					assert.strictEqual(env.HOME, "/home/runner");
+					for (const name of ["INPUT_TOKEN", "STATE_PHASE", "GITHUB_OUTPUT", "ACTIONS_RUNTIME_TOKEN"]) {
+						assert.isFalse(name in env, `${name} reached the probe`);
+					}
+				}),
+		);
+	});
+
+	describe("the double's cache model", () => {
+		const npmFiles = { "package.json": JSON.stringify({ bin: { npm: "bin/npm-cli.js" } }), "bin/npm-cli.js": "" };
+		const pnpmFiles = (version: string, pnpm: string) => ({
+			"package.json": JSON.stringify({
+				bin: { pnpm: "pnpm", pn: "pn" },
+				optionalDependencies: { "@pnpm/exe.linux-x64": version },
+			}),
+			pnpm,
+			pn: pnpmAlias("pn"),
+		});
+		const options = { root: "/cache", arch: "x64" } as const;
+		const fallback = CachedPackageManager.make({
+			name: "pnpm",
+			version: "0.0.0",
+			directory: "/installed",
+			binDir: "/installed/.bin",
+			bins: {},
+		});
+
+		it.effect("a seeded entry with a valid layout is a hit, at the ToolInstaller double's cache path", () =>
+			Effect.gen(function* () {
+				const pnpm = cachedOf(yield* install("pnpm@12.10.1"));
+				assert.strictEqual(pnpm.directory, "/cache/pnpm/12.10.1/x64");
+				assert.strictEqual(pnpm.binDir, "/cache/pnpm/12.10.1/x64/.bin");
+				assert.deepStrictEqual(pnpm.bins, { pnpm: "/cache/pnpm/12.10.1/x64/pnpm", pn: "/cache/pnpm/12.10.1/x64/pn" });
+				assert.isFalse(pnpm.verified);
+				const npm = cachedOf(yield* install("npm@11.6.0"));
+				assert.strictEqual(npm.bins.npm, "/cache/npm/11.6.0/x64/bin/npm-cli.js");
+			}).pipe(
+				Effect.provide(
+					PackageManagerInstaller.layerTest(
+						{},
+						{
+							...options,
+							cached: [
+								{ name: "pnpm", version: "12.10.1", files: pnpmFiles("12.10.1", "\u007fELF") },
+								{ name: "npm", version: "11.6.0", files: npmFiles },
+							],
+						},
+					),
+				),
+			),
+		);
+
+		it.effect(
+			"an entry the live layer would reinstall over takes the install path; one it would refuse fails typed",
+			() =>
+				Effect.gen(function* () {
+					// Still the placeholder: not a hit.
+					assert.strictEqual(yield* install("pnpm@12.10.1"), fallback);
+					// No entry at all: the install path.
+					assert.strictEqual(yield* install("pnpm@12.10.2"), fallback);
+					// A manifest naming a bin the entry does not hold: refused, as live.
+					const error = yield* Effect.flip(install("npm@11.6.0"));
+					assert.strictEqual(error.reason, "layoutUnexpected");
+				}).pipe(
+					Effect.provide(
+						PackageManagerInstaller.layerTest(
+							{ install: () => Effect.succeed(fallback) },
+							{
+								...options,
+								cached: [
+									{ name: "pnpm", version: "12.10.1", files: pnpmFiles("12.10.1", PNPM_PLACEHOLDER) },
+									{ name: "npm", version: "11.6.0", files: { "package.json": npmFiles["package.json"] } },
+								],
+							},
+						),
+					),
+				),
+		);
+
+		it.effect("a call carrying an integrity is a hit only when the entry's record holds it", () =>
+			Effect.gen(function* () {
+				const integrity = `sha512.${"d".repeat(128)}`;
+				const other = `sha512.${"e".repeat(128)}`;
+				const matched = cachedOf(yield* install(`npm@11.6.0+${integrity}`));
+				assert.isTrue(matched.verified);
+				assert.strictEqual(yield* install(`npm@11.6.0+${other}`), fallback, "a different record is not a hit");
+				assert.strictEqual(yield* install(`npm@11.6.1+${integrity}`), fallback, "no record is not a hit");
+				assert.isFalse(cachedOf(yield* install("npm@11.6.1")).verified, "no integrity needs no record");
+				// The native record, matched against the host's nativeIntegrity entry.
+				const nativeHex = "f".repeat(128);
+				const nativeSri = `sha512-${Buffer.from(nativeHex, "hex").toString("base64")}`;
+				cachedOf(yield* install("pnpm@12.10.1", { nativeIntegrity: { "@pnpm/exe.linux-x64": nativeSri } }));
+				const wrongNative = `sha512-${Buffer.from("0".repeat(128), "hex").toString("base64")}`;
+				assert.strictEqual(
+					yield* install("pnpm@12.10.1", { nativeIntegrity: { "@pnpm/exe.linux-x64": wrongNative } }),
+					fallback,
+				);
+				// The front checks are the live layer's: a malformed option fails first.
+				const error = yield* Effect.flip(install("npm@11.6.0", { integrity: "nope" as IntegrityHashBrand }));
+				assert.strictEqual(error.reason, "integrityUnverifiable");
+			}).pipe(
+				Effect.provide(
+					PackageManagerInstaller.layerTest(
+						{ install: () => Effect.succeed(fallback) },
+						{
+							...options,
+							cached: [
+								{ name: "npm", version: "11.6.0", files: npmFiles, verified: { package: `sha512.${"d".repeat(128)}` } },
+								{ name: "npm", version: "11.6.1", files: npmFiles },
+								{
+									name: "pnpm",
+									version: "12.10.1",
+									files: pnpmFiles("12.10.1", "\u007fELF"),
+									verified: { native: `sha512.${"f".repeat(128)}` },
+								},
+							],
+						},
+					),
+				),
+			),
+		);
+
+		it.effect("a miss with no install override dies naming it", () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(install("npm@1.0.0"));
+				assert.isTrue(Exit.hasDies(exit));
+			}).pipe(Effect.provide(PackageManagerInstaller.layerTest({}, { ...options, cached: [] }))),
 		);
 	});
 });

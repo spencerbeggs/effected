@@ -8,7 +8,7 @@
 
 import { HttpRedaction } from "@effected/crypto";
 import type { Redacted } from "effect";
-import { Effect, Schedule } from "effect";
+import { Duration, Effect, Schedule } from "effect";
 import type { HttpClient } from "effect/http";
 import { HttpClientRequest } from "effect/http";
 
@@ -41,15 +41,18 @@ export interface TwirpFailure {
 	/** The RPC that failed, e.g. `CreateCacheEntry`. */
 	readonly method: string;
 	/**
-	 * `transport` — the request never completed. `status` — the backend answered
-	 * with a status the protocol has no meaning for. `malformed` — it answered
-	 * 2xx with something that is not JSON.
+	 * `transport` — the request never completed. `timeout` — the attempt had no
+	 * complete answer within its per-attempt bound. `status` — the backend
+	 * answered with a status the protocol has no meaning for. `malformed` — it
+	 * answered 2xx with something that is not JSON.
 	 */
-	readonly kind: "transport" | "status" | "malformed";
+	readonly kind: "transport" | "timeout" | "status" | "malformed";
 	/** The status, when there was one. */
 	readonly status?: number | undefined;
 	/** The underlying failure, preserved structurally. */
 	readonly cause?: unknown;
+	/** The per-attempt bound that ran out, for a `timeout`. */
+	readonly after?: Duration.Duration | undefined;
 }
 
 /**
@@ -73,7 +76,10 @@ export const twirpFailureFields = (
 			}
 		: {
 				reason: "unreachable",
-				detail: `${failure.method} did not answer with a Twirp body`,
+				detail:
+					failure.kind === "timeout" && failure.after !== undefined
+						? `${failure.method} did not answer within ${Duration.format(failure.after)}`
+						: `${failure.method} did not answer with a Twirp body`,
 				...(failure.cause === undefined ? {} : { cause: failure.cause }),
 			};
 
@@ -81,7 +87,7 @@ export const twirpFailureFields = (
  * Whether retrying could plausibly help.
  *
  * @remarks
- * A transport fault never completed, so nothing was observed; `408`, `429` and
+ * A transport fault or a timed-out attempt never completed, so nothing was observed; `408`, `429` and
  * `5xx` are the backend saying "later". Everything else — a `400`, a `403`, a
  * body that is not JSON — is the backend saying "never", and retrying it four
  * times only makes a broken call take half a minute to fail.
@@ -89,7 +95,7 @@ export const twirpFailureFields = (
  * @internal
  */
 export const isRetryable = (failure: TwirpFailure): boolean => {
-	if (failure.kind === "transport") {
+	if (failure.kind === "transport" || failure.kind === "timeout") {
 		return true;
 	}
 	if (failure.kind === "malformed" || failure.status === undefined) {
@@ -100,6 +106,22 @@ export const isRetryable = (failure: TwirpFailure): boolean => {
 
 /** How many times a retryable RPC is retried before giving up. */
 const RETRIES = 4;
+
+/**
+ * The default bound on ONE attempt of an RPC: the request, the response
+ * headers and the JSON body together.
+ *
+ * @remarks
+ * The results backend answers in well under a second, and every RPC body is
+ * a few hundred bytes, so thirty seconds only ever trips on a connection that
+ * was accepted and never answered. Without it such an attempt fails only when
+ * the HTTP client gives up, which on `FetchHttpClient` is Node's five-minute
+ * headers timeout, and the retries multiply that. A timed-out attempt is
+ * retried like a transport fault.
+ *
+ * @internal
+ */
+export const TWIRP_ATTEMPT_TIMEOUT: Duration.Duration = Duration.seconds(30);
 
 /**
  * A Twirp RPC: `POST <baseUrl>twirp/<service>/<method>` with a JSON body.
@@ -118,8 +140,11 @@ export const twirpCall = (options: {
 	readonly token: Redacted.Redacted<string>;
 	readonly method: string;
 	readonly body: Record<string, unknown>;
+	/** The bound on each attempt; {@link TWIRP_ATTEMPT_TIMEOUT} when absent. */
+	readonly attemptTimeout?: Duration.Duration | undefined;
 }): Effect.Effect<TwirpResult<unknown>, TwirpFailure> => {
 	const { baseUrl, body, http, method, service, token } = options;
+	const after = options.attemptTimeout ?? TWIRP_ATTEMPT_TIMEOUT;
 	const attempt = Effect.gen(function* () {
 		const request = HttpClientRequest.post(`${baseUrl}twirp/${service}/${method}`).pipe(
 			// The runtime token is never declassified: `bearerToken` takes a
@@ -146,6 +171,11 @@ export const twirpCall = (options: {
 	});
 
 	return attempt.pipe(
+		// Time comes from the fiber's `Clock`, so a `TestClock` drives it.
+		Effect.timeoutOrElse({
+			duration: after,
+			orElse: () => Effect.fail<TwirpFailure>({ method, kind: "timeout", after }),
+		}),
 		Effect.retry({ schedule: Schedule.exponential("3 seconds", 1.5), times: RETRIES, while: isRetryable }),
 	);
 };

@@ -501,7 +501,10 @@ const inspect = (checkout: string) =>
   or an argument. `message`, `detail` and `refusal` carry git's stderr and
   absolute paths: log them, do not print them to a caller you do not
   trust with them. `SigningFailedError.display` is the same for a signing
-  failure, whose message quotes the signing program.
+  failure, whose message quotes the signing program. A checkout in an action prints
+  `@effected/github-actions`' `Checkout.show(error)` instead, which is
+  `display` for a `GitCommandError` and a safe line for every other
+  checkout failure.
 
   ```ts
   // Log the full failure; hand the caller the display line.

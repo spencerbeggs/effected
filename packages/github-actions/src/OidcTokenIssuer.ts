@@ -11,46 +11,82 @@ import { unstubbed } from "./internal/unstubbed.js";
 import { Secret } from "./Secret.js";
 
 /**
- * Raised when an OIDC token cannot be issued or read.
+ * An {@link (OidcTokenError:type)} whose token service answered with a status
+ * outside 2xx: `reason` is `refused` and `status` is always set.
+ *
+ * @remarks
+ * Its `_tag` is `OidcTokenError`, shared with {@link OidcTokenFailedError}, so
+ * `Effect.catchTag("OidcTokenError", …)` catches both and a `switch` on
+ * `reason` tells them apart. Build one with this class, or through the
+ * {@link (OidcTokenError:variable)} constructor with `reason: "refused"`.
  *
  * @public
  */
-export class OidcTokenError extends Schema.TaggedError<OidcTokenError>()("OidcTokenError", {
+export class OidcTokenRefusedError extends Schema.TaggedError<OidcTokenRefusedError>("OidcTokenRefusedError")(
+	"OidcTokenError",
+	{
+		/** Always `refused`: see {@link OidcTokenFailedError.reason} for the others. */
+		reason: Schema.Literal("refused"),
+		/**
+		 * The HTTP status the token service answered with: a 5xx or 429 is worth
+		 * retrying, any other 4xx is not (`OidcTokenError.isTransient`).
+		 */
+		status: Schema.Number,
+		/** What was wrong, in one line. */
+		detail: Schema.optionalKey(Schema.String),
+		/** The underlying failure, preserved structurally. */
+		cause: Schema.optionalKey(Schema.Defect()),
+	},
+) {
+	override get message(): string {
+		return `The OIDC token service refused the request with status ${this.status}`;
+	}
+}
+
+/**
+ * An {@link (OidcTokenError:type)} for every reason but `refused`: the token was not
+ * issued, or was issued and could not be read.
+ *
+ * @remarks
+ * Its `_tag` is `OidcTokenError`, shared with {@link OidcTokenRefusedError}.
+ * Its `status` is always `undefined`, because no reason it holds has one.
+ *
+ * @public
+ */
+export class OidcTokenFailedError extends Schema.TaggedError<OidcTokenFailedError>("OidcTokenFailedError")(
+	"OidcTokenError",
+	{
+		/**
+		 * `unavailable` — the runner did not publish the token-service variables,
+		 * which almost always means the workflow is missing `permissions: id-token:
+		 * write`. `unreachable` — the request got no answer: the token service
+		 * could not be reached, or the connection failed (`cause` says how).
+		 * `malformedResponse` — it answered 2xx with something that is not a token
+		 * envelope. `malformedToken` — the token is not a decodable JWT.
+		 * `missingClaims` — it decoded, but without the claims a provenance
+		 * statement needs. The sixth reason, `refused`, is
+		 * {@link OidcTokenRefusedError}.
+		 */
+		reason: Schema.Literals(["unavailable", "unreachable", "malformedResponse", "malformedToken", "missingClaims"]),
+		/** What was wrong, in one line. */
+		detail: Schema.optionalKey(Schema.String),
+		/** The underlying failure, preserved structurally. */
+		cause: Schema.optionalKey(Schema.Defect()),
+	},
+) {
 	/**
-	 * `unavailable` — the runner did not publish the token-service variables,
-	 * which almost always means the workflow is missing `permissions: id-token:
-	 * write`. `unreachable` — the request got no answer: the token service
-	 * could not be reached, or the connection failed (`cause` says how).
-	 * `refused` — the token service answered with a status outside 2xx, carried
-	 * on `status`: a 5xx or 429 is worth retrying, any other 4xx is not.
-	 * `malformedResponse` — it answered 2xx with something that is not a token
-	 * envelope. `malformedToken` — the token is not a decodable JWT.
-	 * `missingClaims` — it decoded, but without the claims a provenance
-	 * statement needs.
+	 * Never set: only {@link OidcTokenRefusedError} has a status. Declared so
+	 * that `error.status` reads, as `number | undefined`, on an
+	 * {@link (OidcTokenError:type)} not yet narrowed by `reason`.
 	 */
-	reason: Schema.Literals([
-		"unavailable",
-		"unreachable",
-		"refused",
-		"malformedResponse",
-		"malformedToken",
-		"missingClaims",
-	]),
-	/** What was wrong, in one line. */
-	detail: Schema.optionalKey(Schema.String),
-	/** The HTTP status the token service answered with. Set exactly when `reason` is `refused`. */
-	status: Schema.optionalKey(Schema.Number),
-	/** The underlying failure, preserved structurally. */
-	cause: Schema.optionalKey(Schema.Defect()),
-}) {
+	declare readonly status?: undefined;
+
 	override get message(): string {
 		switch (this.reason) {
 			case "unavailable":
 				return "The runner published no OIDC token service; the workflow needs `permissions: id-token: write`";
 			case "unreachable":
 				return "The OIDC token service could not be reached";
-			case "refused":
-				return `The OIDC token service refused the request${this.status === undefined ? "" : ` with status ${this.status}`}`;
 			case "malformedResponse":
 				return "The OIDC token service answered with an unexpected shape";
 			case "malformedToken":
@@ -60,6 +96,127 @@ export class OidcTokenError extends Schema.TaggedError<OidcTokenError>()("OidcTo
 		}
 	}
 }
+
+/**
+ * Raised when an OIDC token cannot be issued or read: a union on `reason`,
+ * whose `refused` member always carries `status`.
+ *
+ * @remarks
+ * Both members share the `_tag` `OidcTokenError`. A `switch` over `reason`
+ * with no `default` is exhaustive, and its `refused` arm reads `status` as a
+ * `number`; a reason added upstream then fails to compile there instead of
+ * falling through.
+ *
+ * @example
+ * ```ts
+ * import type { OidcTokenError } from "@effected/github-actions";
+ *
+ * const describe = (error: OidcTokenError): string => {
+ *   switch (error.reason) {
+ *     case "refused":
+ *       return `refused ${error.status}`;
+ *     case "unavailable":
+ *     case "unreachable":
+ *     case "malformedResponse":
+ *     case "malformedToken":
+ *     case "missingClaims":
+ *       return error.reason;
+ *   }
+ * };
+ * ```
+ *
+ * @public
+ */
+export type OidcTokenError = OidcTokenRefusedError | OidcTokenFailedError;
+
+/**
+ * The value side of {@link (OidcTokenError:type)}: a constructor that builds the
+ * member its `reason` names, an `instanceof` test for either member, and the
+ * kit's retry classification.
+ *
+ * @public
+ */
+export interface OidcTokenErrorConstructor {
+	/** Build an {@link OidcTokenRefusedError}: `refused` requires `status`. */
+	new (props: ConstructorParameters<typeof OidcTokenRefusedError>[0]): OidcTokenRefusedError;
+	/** Build an {@link OidcTokenFailedError}, for every reason but `refused`. */
+	new (props: ConstructorParameters<typeof OidcTokenFailedError>[0]): OidcTokenFailedError;
+	/** True for an instance of either member. */
+	[Symbol.hasInstance](value: unknown): value is OidcTokenError;
+	/**
+	 * Whether another attempt could succeed: `unreachable` (no answer), or
+	 * `refused` with a 429 or a 5xx. Every other reason, a refusal with any
+	 * other 4xx included, is permanent.
+	 *
+	 * @remarks
+	 * The kit's one definition of a transient token failure; the issuer itself
+	 * does not retry, so a caller that does reads this rather than restating
+	 * the statuses.
+	 */
+	readonly isTransient: (error: OidcTokenError) => boolean;
+	/**
+	 * Whether an HTTP status is worth another attempt: a 429, or any status of
+	 * 500 or more. It is the status rule
+	 * {@link OidcTokenErrorConstructor.isTransient} applies to a `refused`.
+	 *
+	 * @remarks
+	 * Exported so a caller classifying another service's responses the same
+	 * way reads one definition. It is not the set core's
+	 * `HttpClient.retryTransient` retries by default (`isTransientResponse`:
+	 * 408, 429, 500, 502, 503 and 504): this one retries every 5xx, 501
+	 * included, and never a 408.
+	 */
+	readonly isTransientStatus: (status: number) => boolean;
+	/**
+	 * The schema of the union: both members, told apart by `reason`.
+	 *
+	 * @remarks
+	 * For a consumer that carries an {@link (OidcTokenError:type)} inside a
+	 * schema of its own, such as an RPC failure or a journal entry, so it does
+	 * not restate the members. Decoding rejects a `refused` with no `status`,
+	 * and a `status` on any other reason is dropped, as on its class.
+	 */
+	readonly schema: Schema.Union<readonly [typeof OidcTokenRefusedError, typeof OidcTokenFailedError]>;
+}
+
+/**
+ * Raised when an OIDC token cannot be issued or read. Called with `new`, it
+ * builds the member its `reason` names, and `instanceof` holds for both
+ * members. See {@link OidcTokenErrorConstructor}.
+ *
+ * @public
+ */
+// A function called with `new` that returns an object yields that object, which is how one constructor builds either
+// class. TypeScript cannot type a plain function as having construct signatures, hence the one cast below.
+export const OidcTokenError: OidcTokenErrorConstructor = Object.defineProperties(
+	function OidcTokenError(
+		props:
+			| ConstructorParameters<typeof OidcTokenRefusedError>[0]
+			| ConstructorParameters<typeof OidcTokenFailedError>[0],
+	): OidcTokenError {
+		return props.reason === "refused" ? new OidcTokenRefusedError(props) : new OidcTokenFailedError(props);
+	},
+	{
+		[Symbol.hasInstance]: {
+			value: (value: unknown): boolean =>
+				value instanceof OidcTokenRefusedError || value instanceof OidcTokenFailedError,
+		},
+		isTransient: {
+			value: (error: OidcTokenError): boolean =>
+				error.reason === "unreachable" ||
+				(error.reason === "refused" && OidcTokenError.isTransientStatus(error.status)),
+			enumerable: true,
+		},
+		isTransientStatus: {
+			value: (status: number): boolean => status === 429 || status >= 500,
+			enumerable: true,
+		},
+		schema: {
+			value: Schema.Union([OidcTokenRefusedError, OidcTokenFailedError]),
+			enumerable: true,
+		},
+	},
+) as unknown as OidcTokenErrorConstructor;
 
 /** The token envelope the runner's token service answers with. */
 const TokenEnvelope = Schema.Struct({
@@ -100,7 +257,7 @@ const unsignedJwt = (header: unknown, payload: unknown): string => {
 
 /**
  * The members of the {@link OidcTokenIssuer} service: request an ID `token`
- * and read its decoded `claims`, both failing with {@link OidcTokenError}.
+ * and read its decoded `claims`, both failing with {@link (OidcTokenError:type)}.
  *
  * @public
  */
@@ -320,7 +477,7 @@ export class OidcTokenIssuer extends Context.Service<OidcTokenIssuer, OidcTokenI
 	 * The live issuer, requesting tokens from the runner's token service.
 	 *
 	 * @remarks
-	 * Fails with {@link OidcTokenError} (`unavailable`) at use when the workflow
+	 * Fails with {@link (OidcTokenError:type)} (`unavailable`) at use when the workflow
 	 * lacks `permissions: id-token: write`.
 	 *
 	 * Requires {@link ActionOutputs} because every token it issues is masked

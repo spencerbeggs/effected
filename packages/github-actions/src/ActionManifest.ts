@@ -176,6 +176,30 @@ export class ActionManifestDecodeError extends Schema.TaggedError<ActionManifest
 export type ActionManifestError = ActionManifestReadError | ActionManifestDecodeError;
 
 /**
+ * Raised by {@link ActionManifest.runnerInputsStrict} when the supplied inputs
+ * name one the manifest does not declare.
+ *
+ * @remarks
+ * Not a member of {@link ActionManifestError}: the manifest loaded fine, and it
+ * is the supplied `with:` block that disagrees with it. On a runner that input
+ * would arrive with a warning and no declared input would carry it, so the
+ * name is almost always a typo.
+ *
+ * @public
+ */
+export class ActionManifestUndeclaredInputsError extends Schema.TaggedError<ActionManifestUndeclaredInputsError>()(
+	"ActionManifestUndeclaredInputsError",
+	{
+		/** The supplied names the manifest does not declare, in the order supplied. */
+		names: Schema.Array(Schema.String),
+	},
+) {
+	override get message(): string {
+		return `Not declared in action.yml: ${this.names.join(", ")}`;
+	}
+}
+
+/**
  * The names an action's code reads and writes, for {@link ActionManifest.diff}.
  *
  * @public
@@ -362,9 +386,10 @@ export class ActionManifest extends Schema.Class<ActionManifest>("ActionManifest
 	 *
 	 * A supplied name the manifest does not declare is **passed through** as
 	 * one more `INPUT_` variable, because the runner publishes it too — it only
-	 * warns. This never throws. To catch a typo in a test, compare the names
-	 * with {@link ActionManifest.diff}, which reports an undeclared read; a
-	 * typoed supplied name otherwise leaves the declared input on its default.
+	 * warns. This never throws. A typoed supplied name therefore leaves the
+	 * declared input on its default, and a test passes against a state no
+	 * runner produces: {@link ActionManifest.runnerInputsStrict} is the same
+	 * builder failing on that name instead.
 	 *
 	 * **Composite actions receive no `INPUT_` environment.** The runner
 	 * publishes these variables to node and docker actions only; a composite
@@ -396,6 +421,49 @@ export class ActionManifest extends Schema.Class<ActionManifest>("ActionManifest
 	}
 
 	/**
+	 * {@link ActionManifest.runnerInputs}, failing when `supplied` names an
+	 * input the manifest does not declare.
+	 *
+	 * @remarks
+	 * The form for a test, where an undeclared supplied name is a typo: the
+	 * runner would publish it beside the declared inputs, the code reads the
+	 * declared name, and the test exercises the manifest default it meant to
+	 * override. Names are matched as {@link ActionManifest.diff} matches them,
+	 * by runner variable, so `write summary`, `WRITE_SUMMARY` and
+	 * `write_summary` all supply the input declared as `write_summary` and
+	 * none of them fails.
+	 *
+	 * Synchronous and typed, like {@link ActionManifest.decodeResult}: a test
+	 * helper that wants a throw writes `Result.getOrThrow(...)`, which throws
+	 * the {@link ActionManifestUndeclaredInputsError} itself.
+	 *
+	 * @param manifest - The decoded manifest.
+	 * @param supplied - The workflow's `with:` values, keyed by input name.
+	 * @returns The runner's `INPUT_*` variables, one per declared input, or the
+	 * names the manifest does not declare.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ActionInput, ActionManifest } from "@effected/github-actions";
+	 * import { Result } from "effect";
+	 *
+	 * declare const manifest: ActionManifest;
+	 *
+	 * // Throws `ActionManifestUndeclaredInputsError` if "dry-run" is not in action.yml.
+	 * const layer = ActionInput.layer(Result.getOrThrow(ActionManifest.runnerInputsStrict(manifest, { "dry-run": "true" })));
+	 * ```
+	 */
+	static runnerInputsStrict(
+		manifest: ActionManifest,
+		supplied: Readonly<Record<string, string>> = {},
+	): Result.Result<Record<string, string>, ActionManifestUndeclaredInputsError> {
+		const { undeclaredInputs } = ActionManifest.diff(manifest, { inputs: Object.keys(supplied) });
+		return undeclaredInputs.length === 0
+			? Result.succeed(ActionManifest.runnerInputs(manifest, supplied))
+			: Result.fail(new ActionManifestUndeclaredInputsError({ names: undeclaredInputs }));
+	}
+
+	/**
 	 * Compare the names an action's code reads and writes against the names
 	 * its manifest declares.
 	 *
@@ -406,6 +474,12 @@ export class ActionManifest extends Schema.Class<ActionManifest>("ActionManifest
 	 * Outputs are matched verbatim. Omitting `usage.outputs` skips the output
 	 * comparison, leaving both output lists empty; omitting `usage.inputs`
 	 * compares against no reads, so every declared input reports unread.
+	 *
+	 * Because inputs match case-insensitively and every list drops duplicates,
+	 * a diff cannot catch a **duplicate or wrongly cased entry** in a
+	 * hand-kept list of names: `["name", "NAME"]` against a manifest declaring
+	 * `name` is in sync. A test that pins such a list exactly compares the
+	 * sorted lists itself.
 	 *
 	 * @example
 	 * ```ts

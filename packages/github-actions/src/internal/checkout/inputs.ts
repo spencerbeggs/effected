@@ -128,7 +128,7 @@ export const readInputs = (
 ): Effect.Effect<CheckoutOptions, Config.ConfigError | ActionEnvironmentError, ActionEnvironment> =>
 	Effect.gen(function* () {
 		const env = yield* ActionEnvironment;
-		const github = yield* env.github;
+		const github = yield* env.pickGitHub("repository");
 		const n = (name: string): string => `${prefix}${name}`;
 
 		const qualified = yield* withFallback(n("repository"), github.repository);

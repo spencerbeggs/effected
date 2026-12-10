@@ -3,7 +3,14 @@ import { assert, describe, it } from "@effect/vitest";
 import { ActionsOidcClaims, ActionsOidcClaimsFromWire } from "@effected/github";
 import { Effect, Layer, Redacted, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { ActionEnvironment, ActionOutputs, OidcTokenIssuer } from "../src/index.js";
+import {
+	ActionEnvironment,
+	ActionOutputs,
+	OidcTokenError,
+	OidcTokenFailedError,
+	OidcTokenIssuer,
+	OidcTokenRefusedError,
+} from "../src/index.js";
 
 const TOKEN_ENV = {
 	ACTIONS_ID_TOKEN_REQUEST_TOKEN: "runner-bearer",
@@ -469,4 +476,156 @@ describe("OidcTokenIssuer.recording with no claims", () => {
 			assert.strictEqual(claims.aud, CLAIMS.aud);
 		}),
 	);
+});
+
+describe("OidcTokenError", () => {
+	/**
+	 * An exhaustive switch with no default: it compiles only while `refused` carries a `status: number` and the
+	 * reasons are exactly these six, so a reason added, renamed or a status made optional upstream fails here.
+	 */
+	const classify = (error: OidcTokenError): string => {
+		switch (error.reason) {
+			case "refused": {
+				const status: number = error.status;
+				return `refused ${status}`;
+			}
+			case "unavailable":
+			case "unreachable":
+			case "malformedResponse":
+			case "malformedToken":
+			case "missingClaims":
+				return error.reason;
+		}
+	};
+
+	it("builds the member its reason names, and both are OidcTokenError by tag and instanceof", () => {
+		const refused = new OidcTokenError({ reason: "refused", status: 503 });
+		const unreachable = new OidcTokenError({ reason: "unreachable" });
+		// Through `unknown`, so one assertion's narrowing does not feed the next.
+		const values: ReadonlyArray<unknown> = [refused, unreachable];
+		assert.instanceOf(values[0], OidcTokenRefusedError);
+		assert.instanceOf(values[1], OidcTokenFailedError);
+		assert.notInstanceOf(values[0], OidcTokenFailedError);
+		assert.isTrue(values.every((value) => value instanceof OidcTokenError));
+		assert.notInstanceOf(new Error("x"), OidcTokenError);
+		assert.deepStrictEqual([refused._tag, unreachable._tag], ["OidcTokenError", "OidcTokenError"]);
+		assert.deepStrictEqual([classify(refused), classify(unreachable)], ["refused 503", "unreachable"]);
+		assert.strictEqual(refused.message, "The OIDC token service refused the request with status 503");
+		assert.isUndefined(unreachable.status);
+	});
+
+	it("refuses a refused with no status at compile time", () => {
+		// @ts-expect-error -- `refused` requires `status`.
+		const built = () => new OidcTokenError({ reason: "refused" });
+		assert.isFunction(built);
+		// @ts-expect-error -- no other reason takes one.
+		const misplaced = () => new OidcTokenError({ reason: "unreachable", status: 500 });
+		assert.isFunction(misplaced);
+	});
+
+	it.effect("one catchTag catches both members", () =>
+		Effect.gen(function* () {
+			const caught = (error: OidcTokenError) =>
+				Effect.fail(error).pipe(Effect.catchTag("OidcTokenError", (e) => Effect.succeed(e.reason)));
+			assert.deepStrictEqual(
+				[
+					yield* caught(new OidcTokenError({ reason: "refused", status: 401 })),
+					yield* caught(new OidcTokenError({ reason: "malformedToken" })),
+				],
+				["refused", "malformedToken"],
+			);
+		}),
+	);
+
+	it("isTransient: no answer, a 429 or a 5xx is worth another attempt, and nothing else is", () => {
+		const transient = (error: OidcTokenError) => OidcTokenError.isTransient(error);
+		assert.isTrue(transient(new OidcTokenError({ reason: "unreachable" })));
+		for (const status of [429, 500, 502, 503, 599]) {
+			assert.isTrue(transient(new OidcTokenError({ reason: "refused", status })), String(status));
+		}
+		for (const status of [400, 401, 403, 404, 408, 428, 430, 499]) {
+			assert.isFalse(transient(new OidcTokenError({ reason: "refused", status })), String(status));
+		}
+		for (const reason of ["unavailable", "malformedResponse", "malformedToken", "missingClaims"] as const) {
+			assert.isFalse(transient(new OidcTokenError({ reason })), reason);
+		}
+	});
+
+	it("isTransientStatus: a 429 or 500 and above, which differs from core's retryTransient set", () => {
+		for (const status of [429, 500, 501, 502, 503, 504, 505, 599]) {
+			assert.isTrue(OidcTokenError.isTransientStatus(status), String(status));
+		}
+		for (const status of [200, 304, 400, 401, 403, 404, 408, 428, 430, 499]) {
+			assert.isFalse(OidcTokenError.isTransientStatus(status), String(status));
+		}
+		// The two places core's `isTransientResponse` disagrees: it retries 408 and not 501.
+		assert.isFalse(OidcTokenError.isTransientStatus(408));
+		assert.isTrue(OidcTokenError.isTransientStatus(501));
+	});
+
+	it("isTransient agrees with isTransientStatus on every refused status", () => {
+		for (let status = 100; status < 600; status++) {
+			assert.strictEqual(
+				OidcTokenError.isTransient(new OidcTokenError({ reason: "refused", status })),
+				OidcTokenError.isTransientStatus(status),
+				String(status),
+			);
+		}
+	});
+
+	it.effect("isTransient reads the live issuer's refusals: a 503 retries and a 403 stops", () =>
+		Effect.gen(function* () {
+			const refusal = (status: number) =>
+				Effect.flip(
+					Effect.flatMap(OidcTokenIssuer, (issuer) => issuer.token()).pipe(
+						Effect.provide(live(async () => new Response("", { status }))),
+					),
+				);
+			assert.isTrue(OidcTokenError.isTransient(yield* refusal(503)));
+			assert.isFalse(OidcTokenError.isTransient(yield* refusal(403)));
+		}),
+	);
+
+	describe("schema", () => {
+		const decode = Schema.decodeUnknownEffect(OidcTokenError.schema);
+		const encode = Schema.encodeEffect(OidcTokenError.schema);
+
+		it.effect("round-trips both members through their encoded form, each back to its own class", () =>
+			Effect.gen(function* () {
+				const refused = new OidcTokenError({ reason: "refused", status: 503, detail: "outage" });
+				const failed = new OidcTokenError({ reason: "unavailable", detail: "ACTIONS_ID_TOKEN_REQUEST_URL" });
+				const refusedWire = yield* encode(refused);
+				const failedWire = yield* encode(failed);
+				assert.deepStrictEqual(refusedWire, {
+					_tag: "OidcTokenError",
+					reason: "refused",
+					status: 503,
+					detail: "outage",
+				});
+				assert.deepStrictEqual(failedWire, {
+					_tag: "OidcTokenError",
+					reason: "unavailable",
+					detail: "ACTIONS_ID_TOKEN_REQUEST_URL",
+				});
+				const refusedBack = yield* decode(refusedWire);
+				const failedBack = yield* decode(failedWire);
+				assert.instanceOf(refusedBack, OidcTokenRefusedError);
+				assert.instanceOf(failedBack, OidcTokenFailedError);
+				assert.strictEqual(refusedBack.reason === "refused" ? refusedBack.status : undefined, 503);
+				assert.strictEqual(failedBack.message, failed.message);
+			}),
+		);
+
+		it.effect("rejects a refused with no status, and drops a status from any other reason", () =>
+			Effect.gen(function* () {
+				const rejected = yield* Effect.flip(decode({ _tag: "OidcTokenError", reason: "refused" }));
+				assert.strictEqual(rejected._tag, "SchemaError");
+				const unknownReason = yield* Effect.flip(decode({ _tag: "OidcTokenError", reason: "requestFailed" }));
+				assert.strictEqual(unknownReason._tag, "SchemaError");
+				const dropped = yield* decode({ _tag: "OidcTokenError", reason: "unreachable", status: 500 });
+				assert.instanceOf(dropped, OidcTokenFailedError);
+				assert.isUndefined(dropped.status);
+			}),
+		);
+	});
 });

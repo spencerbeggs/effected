@@ -75,7 +75,7 @@ export class ActionsProvenance {
 	 * verbatim; the claims a provenance reads do not depend on it, so omitting
 	 * it is fine and spends no extra token mint.
 	 *
-	 * An {@link OidcTokenError} passes through **untouched** — not caught, not
+	 * An {@link (OidcTokenError:type)} passes through **untouched** — not caught, not
 	 * defaulted, not wrapped. Whether attestation is mandatory or best-effort
 	 * is the consumer's policy: an action that must not publish unattested
 	 * lets the error propagate, and one that publishes anyway catches it at
