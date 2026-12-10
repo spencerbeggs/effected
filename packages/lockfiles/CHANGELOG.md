@@ -1,5 +1,31 @@
 # @effected/lockfiles
 
+## 0.33.0
+
+### Breaking Changes
+
+- Requires `@effected/npm` 0.39.0 (`peerDependencies`: `^0.39.0`), a breaking release from 0.38.1. A consumer still on 0.38.1 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/npm` to 0.39.0 in the same install as this release. [#1679][#1679]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.3.2 | 0.3.3 |
+| @effected/npm | dependency | updated | 0.38.1 | 0.39.0 |
+| @effected/pnpm | dependency | updated | 0.5.1 | 0.6.0 |
+
+### Maintenance
+
+- `LockfileFormat` reads each format's lockfile filenames from `PackageManagerLockfile.filenames` in `@effected/npm` instead of keeping its own copy. Detection and the names it answers are unchanged. [#1679][#1679]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1679]: https://github.com/spencerbeggs/effected/pull/1679
+
 ## 0.32.1
 
 ### Dependencies

@@ -1,5 +1,23 @@
 # @effected/mcp
 
+## 0.23.1
+
+### Bug Fixes
+
+- `McpProcess` and `McpHarness` no longer buffer an unbounded stdout line from a spawned server. A line longer than core's stdio frame cap is reported once as the typed `NotJsonRpc` failure, and reading resumes at the next line. [#1679][#1679]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/kit | dependency | updated | 0.22.0 | 0.22.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1679]: https://github.com/spencerbeggs/effected/pull/1679
+
 ## 0.23.0
 
 ### Features
