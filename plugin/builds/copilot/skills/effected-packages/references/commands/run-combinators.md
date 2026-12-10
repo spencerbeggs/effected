@@ -146,8 +146,44 @@ limit. The run holds the grace on the `Clock`
 and the error says in `escalated` whether `SIGKILL` was needed. Native time
 stays in three places: core's one-second wait on the process group after
 each signal, a command's own `forceKillAfter`, and the scope release when an
-interruption from outside closes the run. `killGrace` is copied onto a command
-that sets no `forceKillAfter`, so that release is bounded too.
+interruption from outside closes the run.
+
+**The grace also bounds an interruption from outside the run** (a caller's
+own `Effect.timeout`, a fiber interrupt, a parent scope closing), when it is
+an explicit `killGrace`, with or without a `timeout`, or the default under one. That path does not go through the run's stop: it
+closes the run's scope, whose release sends the command's kill signal and
+escalates only on the command's `forceKillAfter`. So the run copies the grace
+onto a command that sets none, and a child that ignores `SIGTERM` is sent
+`SIGKILL` after it however the run ends. With no `killGrace`, no `timeout` and
+no `forceKillAfter` of the command's own, an interrupted run waits for such a
+child without limit.
+
+A child whose stdout you read and bound, with stdin and stderr ignored so
+stderr never counts against `maxOutputBytes`, an explicit `timeout` and an
+explicit `killGrace`:
+
+```ts
+const version = (file: string) =>
+  Run.collect(ChildProcess.make(file, ["--version"], { stdin: "ignore", stderr: "ignore" }), {
+    maxOutputBytes: 1024,
+    timeout: "30 seconds",
+    killGrace: "2 seconds",
+  }).pipe(
+    Effect.map((output) => (output.exitCode === 0 ? output.stdout.trim() : undefined)),
+    Effect.catchTag("CommandFailedError", (error) => {
+      switch (error.kind) {
+        case "spawn":
+        case "signaled":
+        case "timeout":
+          return Effect.succeed(undefined);
+      }
+    }),
+  );
+```
+
+The run fails `CommandOutputError` of kind `"tooLarge"` the moment the 1025th
+byte arrives, which `catchTag("CommandFailedError", ...)` leaves in the
+channel.
 
 ## Trap 6 — `Run.text` trims; that silently corrupts column-oriented output
 
@@ -186,7 +222,63 @@ structural "tool is not installed" signal, read by both `ToolDiscovery` and
 condition, because the process itself succeeded. It also carries **optional
 `exitCode` / `stderr` / `stdout` context, already redacted**, filled in by the
 combinators that parse independently of the exit code (`jsonLine`), so a bad
-payload is diagnosable without re-running the command. Both carry `command`/`args`
-**redacted** and a tail-truncated `message` — tools write warnings first and
-the real error last, so truncating from the head, not the tail, keeps the
-useful part.
+payload is diagnosable without re-running the command. Both carry `command`
+(and `CommandFailedError` its `args`) **redacted**.
+
+**`message` never carries what the child wrote.** It names the command, the
+kind and the exit code or signal. Every `Run` member is a span and a span ends
+with the run's exit, so a message that repeated stderr would reach an exporter
+before any caller could catch the error. Read the output from `error.stderr`
+and `error.stdout`. `error.messageWithOutput()`, on both classes, renders the
+`message` followed by the last 2000 characters of captured stderr, for your own
+log line (`CommandFailedError` falls back to stdout when stderr holds no text;
+`CommandOutputError` uses stderr only). Keep that line out of a span and out
+of an error message a span records. A `"timeout"` error carries no output. A
+failure's `cause` is unchanged: for `"notJson"` and `"schema"` it is the parse
+or decode failure, whose own text can quote the line that failed.
+
+### What each member fails with
+
+Each member declares exactly the kinds it can raise, through an exported type.
+The values are the same `CommandFailedError` and `CommandOutputError`
+instances: `catchTag`, `instanceof` and every field work as before.
+
+| Member | Declared failure | `CommandFailedError` kinds | `CommandOutputError` kinds |
+| --- | --- | --- | --- |
+| `collect`, `collectTee`, `exitCode` | `RunCollectError` | `spawn`, `signaled`, `timeout` | `tooLarge` |
+| `text`, `lines`, `bytes` | `RunTextError` | all four | `tooLarge` |
+| `json` | `RunJsonError` | all four | all three |
+| `jsonLine` | `RunJsonLineError` | `spawn`, `signaled`, `timeout` | all three |
+| `stream`, `detach` | `RunSpawnError` | `spawn` | none |
+
+`Run.succeeds` never fails. `timeout` is raised only when the run sets `RunOptions.timeout`. The static
+factories narrow the same way: `CommandFailedError.nonZero` answers
+`CommandFailedErrorOf<"nonZero">`, and likewise `spawn`, `signaled` and
+`timedOut`. `CommandFailedErrorOf<K>` and `CommandOutputErrorOf<K>` name an
+error narrowed to the kinds in `K`, so a mapping function is typed against
+exactly what it handles.
+
+Each alias is a union with one member per kind, so a `switch` on `kind`
+narrows the error itself, needs an arm for each kind the member raises and no
+more (an arm for a kind it cannot raise does not compile), and ends with
+`error satisfies never`. Write `error`, not `error.kind`: in the `default` arm
+the error is already `never`.
+
+```ts
+const describe = (error: RunCollectError): string => {
+  if (error._tag === "CommandOutputError") return "output too large";
+  switch (error.kind) {
+    case "spawn":
+      return "could not run";
+    case "signaled":
+      return "ended by a signal";
+    case "timeout":
+      return "timed out";
+    default:
+      return error satisfies never;
+  }
+};
+```
+
+A function typed to take the whole `CommandFailedError` still accepts every
+narrowed value.

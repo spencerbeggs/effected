@@ -17,7 +17,7 @@ zero `@effected/*` edges, zero `node:` imports.
 | `Redaction` | `@effected/commands` | Scrubbing a secret from argv or captured stdout/stderr |
 | `Retry` | `@effected/commands` | Classifying a `CommandFailedError` as transient and retrying it |
 | `ScriptedSpawner` | `@effected/commands` | A shipped scripted `ChildProcessSpawner` double for tests |
-| `CommandFailedError`, `CommandOutputError` | `@effected/commands` | Handling "couldn't run/ran and failed" vs "ran, but output is unusable" |
+| `CommandFailedError`, `CommandOutputError`, `RunCollectError`, `RunTextError`, `RunJsonError`, `RunJsonLineError`, `RunSpawnError` | `@effected/commands` | Handling "couldn't run/ran and failed" vs "ran, but output is unusable", and typing a mapping function against what one `Run` member raises |
 
 ## Standards
 
@@ -38,6 +38,17 @@ zero `@effected/*` edges, zero `node:` imports.
   to learn which signal. `Run` does, and fails `CommandFailedError` of kind
   `"signaled"`, not `"spawn"`. `RunOnce.commandSync` does the same from the
   `signal` that `nodeRunSync` reads off `spawnSync`'s result.
+- **A command error's `message` carries none of the child's output; read
+  `error.stderr` and `error.stdout`.** Every `Run` member is a span, so a
+  message that repeated the output would reach an exporter. For your own log
+  line, `error.messageWithOutput()` appends the last 2000 characters of
+  stderr, and belongs in a log, never in a span or an error message.
+- **Each `Run` member declares only the failure kinds it can raise**
+  (`RunCollectError`, `RunTextError`, `RunJsonError`, `RunJsonLineError`,
+  `RunSpawnError`, each a union with one member per kind). A `switch` on
+  `kind` handles those kinds and ends `error satisfies never`, not
+  `error.kind satisfies never`. The table is in
+  [run combinators](run-combinators.md#what-each-member-fails-with).
 - **A JSON protocol payload from a child goes through `Run.jsonLine`, never
   a hand-rolled last-line parse.** It scans stdout lines from the **end**
   and takes the first that both JSON-parses and schema-decodes, so a
@@ -100,7 +111,7 @@ zero `@effected/*` edges, zero `node:` imports.
   full `Run` combinator table, `RunOptions`, and all seven subprocess traps
   (deadlocking collection, `collectTee`'s `R` split, detach/unref ordering,
   env-extension, text-trim corruption, double-execution) with the error
-  taxonomy. Load when: choosing a combinator, tuning `RunOptions`, or
+  taxonomy, the per-member failure table and the bounded-stdout recipe. Load when: choosing a combinator, tuning `RunOptions`, or
   classifying a command failure.
 - [references/tool-discovery.md](tool-discovery.md) —
   `ToolDiscovery`'s presence semantics, `VersionProbe` variants, the

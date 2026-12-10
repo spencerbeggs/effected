@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T08:23:55Z
+  at: 2026-12-10T09:07:46Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -34,7 +34,7 @@ verified:
     at: 2026-12-10T08:10:30Z
 x-okfit-integrity:
   generated:
-    body: e92aba640e22f481
+    body: 08a7b0ac1d8cf557
   verified:
     by: human:spencer
     at: 2026-12-10T08:10:30Z
@@ -284,12 +284,14 @@ files. The descriptor spreads straight into `provisionArchive` beside `tool`
 and `version`; the action, not this package, imports both.
 
 Two packaged workflows cover the compositions with no per-tool variation,
-and both answer `ProvisionedFile`, `{ directory, binDir }`, with `binDir`
-the directory to `addPath`. They share one hit rule: **a cache hit is
-answered only when `binDir/binary` resolves, through any symlink, to a
-file inside the entry**; a hit missing the binary, or whose binary links
-out of the entry, is a foreign or partial entry and is reinstalled over,
-not answered. Both remove their download however the call ends,
+and both answer `ProvisionedFile`, `{ directory, binDir, binary, hit,
+replaced }`, with `binDir` the directory to `addPath`, `binary` the binary's
+full path, `hit` whether the cache answered without an install and `replaced`
+whether a cached entry failed `verify` and was installed again. They share one
+hit rule: **a cache hit is answered only when `binDir/binary` and every
+`requires` path resolve, through any symlink, to a file inside the entry**; a
+hit missing one, or whose file links out of the entry, is a foreign or
+partial entry and is reinstalled over, not answered. Both remove their download however the call ends,
 interruption included, and every cache entry is mode `0o755` off Windows,
 the entry directory as well as the binary.
 
@@ -315,7 +317,16 @@ the entry directory as well as the binary.
   inside the entry, checked before any chmod, and a link out of it is
   `layoutUnexpected`, as is a wrapper directory that is itself a symlink. A
   failed or interrupted run leaves at most a `.staging-*` directory, which
-  `find` never reads as a hit.
+  `find` never reads as a hit. **`requires`** names files that must be in the
+  entry, each relative to it and checked as the binary is (inside the entry,
+  through no link that escapes it) but never made executable, for an archive
+  that ships no executable (a shell library); `binary` is then optional. A
+  call names a `binary`, a non-empty `requires`, or both: the types reject
+  a call naming neither, and from JavaScript it fails `layoutUnexpected` before anything
+  downloads, since with nothing to look for every directory would be a hit.
+  A missing required file fails `layoutUnexpected` with `required` naming it.
+  The overloads type the answer's `binary` as `string` when the call named
+  one and `string | undefined` when it named only `requires`.
 
 All three of `download`, `provisionFile` and `provisionArchive` take an
 optional `sha256` (64 hex digits, either case), checked by streaming the
@@ -328,10 +339,11 @@ and a downloaded file that cannot be read back to hash is removed and fails
 `integrityUnverifiable` with no `actual`. A cache hit is answered without
 re-hashing. `ToolInstallerError`'s `reason` is therefore `downloadFailed`,
 `extractFailed`, `cacheFailed`, `integrityMismatch`,
-`integrityUnverifiable` or `layoutUnexpected`, and it must stay a subset of
-`PackageManagerInstallerError`'s: `PackageManagerInstaller` maps every
-`ToolInstallerError` onto its own error reason for reason, so a reason added
-here and missing there stops that mapping compiling. The mapping keeps a
+`integrityUnverifiable`, `layoutUnexpected` or `placeFailed`, and it must stay
+a subset of `PackageManagerInstallerError`'s, `placeFailed` alone excepted:
+`PackageManagerInstaller` maps every `ToolInstallerError` onto its own error
+reason for reason, so a reason added here and missing there stops that mapping
+compiling, and it never calls `place`, so it never raises that one. The mapping keeps a
 mismatch's digests, respelled `sha256.<hex>` in that surface's
 `<algo>.<hex>` form, and carries no digest on an `integrityUnverifiable`,
 as that surface's never does.
@@ -349,6 +361,50 @@ left alone; the `<arch>.complete` marker beside it goes too; an absent entry is
 naming the entry. The tool cache is shared: the entry may have been written by
 the runner image or another `setup-*` action, and its removal reaches every
 later step on the runner.
+
+`verify` on `provisionFile`, `provisionArchive` and
+`PackageManagerInstaller.install` is the caller's own check of the entry the
+call is about to answer (running the binary for its version, say), applied on
+a cache hit and on a fresh install alike; the entry it receives carries `hit`
+to say which.
+
+- **A hit that fails it** is evicted, as `remove` evicts one, and installed
+  once more; the fresh entry is checked again, and the answer says
+  `replaced: true`.
+- **A fresh install that fails it** is evicted best-effort, so the next run
+  does not find a tool that already failed, and the call fails with the error
+  `verify` failed with: the call's error is the installer's own or the
+  caller's, typed, and its requirements are `verify`'s. There is no second
+  install.
+- **`reinstall: true`** skips the hit check, so `verify` runs once, on the
+  fresh install, and a failure fails the call as above.
+- **A defect or an interruption** inside `verify` is not a failed check: it
+  ends the call as it is, and nothing is evicted.
+- **It runs outside the kit's spans**, so what it failed with is in no span
+  exit the kit records, no log line and no `show`. The eviction and the second
+  install are the installer's own work, spanned as `remove` and the
+  `provision*` call are. Only the caller, who gets the error, decides whether
+  it is safe to print.
+- **`PackageManagerInstaller.install` with `verify` is never answered by the
+  runner's own npm**, whatever `allowAmbient` says: that npm is not an entry
+  the installer can evict and install again, so the checked entry is always a
+  tool-cache one, and `CachedPackageManager` carries `replaced` as the
+  provisioning answers do.
+
+`ToolInstaller.place(entry, target)` copies a cached entry to a directory the
+caller chooses, for a tool that must live outside the tool cache (a shell
+library under the user's data directory). It makes `target`'s parent, copies
+`entry` into a `.place-*` directory beside `target`, renames whatever is at
+`target` aside to another `.place-*` name (a link there moves as a link and
+what it points at is left alone), renames the copy into place, then deletes
+what was moved aside, best-effort. So the copy never merges with what was
+there. A copy that fails or is interrupted leaves `target` as it was; a copy
+that the filesystem refuses to rename in has the old target renamed back,
+best-effort; either way its own `.place-*` directory is removed. Modes are
+kept, a link inside the entry is copied as a link, and a link at `entry`
+itself is resolved first so `target` is never a link back into the tool cache.
+Any failure is `placeFailed`, its `subject` the target and the filesystem's
+failure its `cause`, which `show` prints with the target.
 `ToolInstaller.show(error)` and `PackageManagerInstaller.show(error)` print an
 installer error as one log-safe line and never the extraction tool's `stderr`
 or the `cause`; a url subject, a `registry` option's included, loses its
@@ -374,7 +430,8 @@ layout fixup beyond stripping one wrapper) still composes `find` →
 `download` → `extractTar` → `cacheDir` itself.
 
 `ToolInstaller.makeTest(overrides?, options?)` and `layerTest` take a
-second argument, `{ cached: [{ tool, version, files?, directory? }] }`, that seeds a
+second argument, `{ cached: [{ tool, version, files?, directory? }], installs?
+}`, that seeds a
 tool cache: the double's `find`, `provisionFile` and `provisionArchive`
 then answer from it under the live hit rule instead of dying, so a test
 says "cached but without its binary" with `files: []` and pins the
@@ -389,8 +446,18 @@ binary it was handed: it writes each seeded entry's files (mode `0o755`, the
 listed contents, or empty for a listed path) at the entry's `cachePath` under
 the **required** `root`, so the double never writes into the runner's own tool
 cache, and needs `FileSystem` and `Path`. A `provision*` call that takes the
-install path still writes nothing, and `remove` also deletes the entry's
-directory, as the live layer does.
+install path replaces the entry's directory with the files the install
+leaves, and `remove`, and a `verify` that evicts, delete it, as the live layer
+does; `place` copies on disk as the live layer does.
+`installs: [{ tool, version, files?, directory? }]`, beside `cached` and in
+its shape, says what a tool's install leaves: a missed call runs the double's
+`download`, installs that entry, and records it in the model so the next call
+is a hit. A tool and version with no `installs` entry installs an empty file
+at each path the call checks (the binary and each `requires` path). A declared
+install that lacks a checked file fails `layoutUnexpected`, as the live check
+does, and records nothing. Without `layerTestOnDisk`, `place` succeeds for an
+entry the model holds and fails `placeFailed` otherwise, and writes nothing.
+A `verify` runs as in the live layer, evicting through the double's `remove`.
 `ToolInstaller.cachePath(tool, version)` is the location
 contract — the same closure `cacheDir` lands at — so a caller that must
 write the final path *into* a staged tree before the swap (a shim naming
@@ -530,7 +597,12 @@ handed: it writes each seeded entry's `files` (mode `0o755`) under `root`,
 which is required so the double never writes into the runner's own tool cache,
 and writes the `.bin` shims the live cache-hit path writes. It needs
 `FileSystem` and `Path`, and does not write the integrity record (`verified` is
-judged from the seed).
+judged from the seed). `installs: [{ name, version, files?, verified? }]` on
+either double is a seeded entry's shape and says what an install leaves: the
+install path then records it in the model (the on-disk double writes its files
+and shims), where it took the `install` override alone before. A call with a
+`verify` runs as in the live layer, evicting a failing hit through the model
+and installing it again, never probing an ambient npm.
 
 Shims follow their target, not their manager: a `.js`/`.mjs`/`.cjs` target
 runs under `node`, anything else is exec'd directly. For pnpm 12 that

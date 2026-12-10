@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/commands/src/LocalExec.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T08:23:55Z
+  at: 2026-12-10T09:07:46Z
 x-okfit-integrity:
   generated:
-    body: eca6637675575349
+    body: f06d267270d13e4b
 ---
 
 # @effected/commands
@@ -245,10 +245,11 @@ while a class's `static readonly` declarations keep it.
   interruption from outside the run (a caller's own `Effect.timeout`, a fiber
   interrupt) closes the run's scope, whose release is the spawner's. For that
   path the grace is copied onto the command as its `forceKillAfter` when the
-  command sets none, so the release is bounded too. When the run holds no
-  grace (no `killGrace`, and no timeout or a command `forceKillAfter`) the
-  first signal carries the command's own `forceKillAfter` and the wait is as
-  long as the spawner makes it.
+  command sets none, so the release is bounded too: an explicit `killGrace`
+  does this with or without a `timeout`, and the default does it under one.
+  When the run holds no grace (no `killGrace`, and no timeout or a command
+  `forceKillAfter`) the first signal carries the command's own
+  `forceKillAfter` and the wait is as long as the spawner makes it.
 - **`Run.setKillOptions` sets the kill fields core has no combinator for.**
   Core's default kill is `SIGTERM` with no `SIGKILL` follow-up: the Node
   spawner then waits on the child with no time limit, so a tool that ignores
@@ -367,10 +368,44 @@ re-running the child.
 
 There is no `reason: string` — a prose field invites consumers to match
 substrings on it, so `kind` plus structured fields carry the routing and
-`message` stays a rendering, never a routing surface. `message` is
-tail-truncated, because npm writes warnings first and the real error last.
-`stdout` is carried alongside `stderr`, for the same reason: npm routes
-real errors to stdout often enough that dropping it hid causes.
+`message` stays a rendering, never a routing surface. `stdout` is carried
+alongside `stderr`: npm routes real errors to stdout often enough that
+dropping it hid causes.
+
+**A `message` carries no captured output.** It names the command (its
+arguments redacted), the kind, and the exit code or signal. Every `Run` member
+is a span, and a span ends with the run's exit, so output in the message
+reached the span an exporter records before any caller could catch the error.
+The streams stay on the error's `stdout` and `stderr` fields, redacted.
+`messageWithOutput()` on either error is the opt-in: the `message` followed by
+the last 2000 characters of stderr (`CommandFailedError` falls back to stdout
+when stderr holds no text; `CommandOutputError` uses stderr alone), for a
+caller that writes the failure to its own log. `@effected/workspaces`' pnpm
+fetch failure opts in so the reason pnpm gave reaches its message. The one
+edge left: a `"notJson"` or `"schema"` failure's `cause` is the parse or
+decode failure, whose own text can quote the line that failed, and
+`message` does not render the `cause`.
+
+**Each `Run` member declares only the kinds it can raise.** The error channel
+is an exported alias per member, a union with one member per kind, built from
+`CommandFailedErrorOf<K>` and `CommandOutputErrorOf<K>`:
+
+| Member | Failure | `CommandFailedError` kinds | `CommandOutputError` kinds |
+| --- | --- | --- | --- |
+| `collect`, `collectTee`, `exitCode` | `RunCollectError` | `spawn`, `signaled`, `timeout` | `tooLarge` |
+| `text`, `lines`, `bytes` | `RunTextError` | all four | `tooLarge` |
+| `json` | `RunJsonError` | all four | all three |
+| `jsonLine` | `RunJsonLineError` | `spawn`, `signaled`, `timeout` | all three |
+| `stream`, `detach` | `RunSpawnError` | `spawn` | none |
+
+`Run.succeeds` never fails, and the static factories narrow the same way
+(`CommandFailedError.nonZero` answers `CommandFailedErrorOf<"nonZero">`). The
+values are ordinary `CommandFailedError` and `CommandOutputError` instances,
+so `catchTag`, `instanceof` and every field are unchanged. A `switch` on
+`kind` needs an arm for exactly its member's kinds, and its `default` writes
+`error satisfies never`: the union narrows the error itself, so
+`error.kind satisfies never` does not compile there. `Run.types.test.ts`
+pins each member's channel.
 
 `"signaled"` is a child that ran and that a signal the run did not send ended
 (its own `kill -KILL $$`, the OOM killer, another process): `signal` is set,

@@ -175,20 +175,39 @@ default is a real answer or a fabrication wearing a real answer's shape.
   required scratch `root` (mode `0o755`) and the `.bin` shims an accepted hit
   answers, for a test that runs what it was handed. It needs `FileSystem` and
   `Path`; give it a scratch directory, or `@effected/memfs` for a test that only
-  reads the files back.
+  reads the files back. `installs` on its options, or on `makeTest`'s, says
+  what an install leaves, in the shape of a `cached` entry, and a missed call
+  installs it; the on-disk double writes its files and shims. The double runs
+  `verify` as the live layer does: a failing hit is evicted from the model and
+  installed again.
 - **`ToolInstaller.makeTest(overrides, { cached })`** models the tool cache
   under the live hit rule. An entry's `directory` moves it for `cachePath`,
   `find` and the `provision*` answers at once, `reinstall: true` takes the
   install path whatever the entry holds, and `remove` evicts a seeded entry from
   the model. An entry's `files` is a list of paths or a record of path to
-  contents; `makeTest` reads only the paths.
+  contents; `makeTest` reads only the paths. **A call that misses installs what
+  it checks:** `installs` (a list of entries in the shape of `cached`) says what
+  an install leaves for a tool and version, and with none declared the double
+  records an empty file at each path the call checks (the binary and each
+  `requires` path), so the next call for that version is a hit. A declared
+  install that lacks a path the call checks fails `layoutUnexpected` and
+  records nothing. A test that relied on every call missing must seed a fresh
+  double per call, or call `remove` between calls. The double models `requires`
+  and `verify` as the live layer does (a failing hit is evicted through
+  `remove` and installed again), and its `place` succeeds for an entry the model
+  holds and fails `placeFailed` otherwise, writing nothing.
 - **`ToolInstaller.layerTestOnDisk(overrides, { root, cached })`** is that cache
   model with each seeded entry's files written to disk under a required
   scratch `root` (mode `0o755`, a record's contents as written, empty for a
   listed path), so a test can run the binary it was handed. `find` and a
   `provision*` hit answer as in `makeTest`; `remove` also deletes the entry's
-  directory; a `provision*` call that takes the install path writes nothing. It
-  needs `FileSystem` and `Path`, and an explicit `remove` override still wins.
+  directory, and so does a `verify` that evicts a hit; a `provision*` call that
+  takes the install path replaces the entry's directory with the files
+  `installs` declares for it, or an empty file at each path the call checks, so
+  "cached without its binary, installed again, then run" needs no hand-staged
+  directory: declare the binary's contents in `installs`. `place` copies on
+  disk exactly as the live layer does. It needs `FileSystem` and `Path`, and an
+  explicit `remove` override still wins.
 - **`@effected/github`'s fixture double shares the live pagination
   engine** — a narrow, recorded exception to "never reimplement a double":
   the live client, the fixture double, and the one custom page source in

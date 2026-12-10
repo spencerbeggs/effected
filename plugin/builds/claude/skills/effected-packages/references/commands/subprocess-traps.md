@@ -25,7 +25,11 @@ extra set — is the **backstop**, for a secret the caller forgot to declare;
 it runs in addition to value-based redaction, never instead of it. `Run`
 applies both to argv and to captured stdout/stderr before either reaches
 an error; span annotations carry only stable identifiers (command name,
-argument count) — never argv values or captured output.
+argument count) — never argv values or captured output. The same rule holds for the error's `message`: it
+names the command, the kind and the exit code or signal, and carries none of
+the output, because a span's exit records the message. A caller that wants the
+stderr tail in its own log line calls `error.messageWithOutput()`; the output
+is redacted as stored, and still belongs only where you chose to put it.
 
 ## `Retry` — vocabulary, not a runner
 

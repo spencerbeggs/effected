@@ -205,6 +205,8 @@ replaces it whole (start from the preset to add a name). The answer also
 fixes `extendEnv: false`, `stdin: "ignore"`, `stdout` and `stderr`
 `"inherit"`, and a `forceKillAfter` of `killGrace` (five seconds by default). It
 sets no `shell`: add `shell: true` where `ChildEnv.needsShell` says so.
+The environment is built in this order: the removal, `prependBasePath`, `set`,
+`share`, then `prependPath`.
 
 `ChildSpawn.isolateRunnerFiles(directory, { share? })` is scoped. It writes an
 empty file for each of `ChildSpawn.replaceableRunnerFiles` (the runner files
@@ -218,12 +220,24 @@ behind still writes there), and a removal that fails is one `Debug` log line
 that names no path, with the caller's own result standing. The directory is
 then left for the runner's cleanup of its temporary directory.
 
+`ChildSpawn.isolated(directory, options)` makes both from one `share` list: a
+scoped effect answering `{ files, options }` (an `IsolatedChildSpawn`), the
+throwaway files it made, keyed by variable, and the command options from
+`ChildSpawn.options(options)` with those files laid under `options.set`. Read
+what the child wrote from `files` before the scope closes. Prefer it to pairing
+the two primitives, since the two calls can then never be handed different
+lists.
+
 Share one of the step's own files on purpose by naming it in `share`, a
-`RunnerFileName` list, here and in `ChildSpawn.options`, the same list in
-both: no stand-in is made for it and the child is handed `base`'s value, or
-none when `base` holds none. `set` is applied after, so an entry there still
-wins. A name that is not a runner file is ignored, so `share` never hands a
-child a credential or an input. `GITHUB_STEP_SUMMARY` is the usual one;
-sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE` lets the
-child write the action's outputs, the job's environment and `PATH`, or the
-state its later phases read.
+`RunnerFileName` list, in `isolated`, or in both primitives with the same list:
+no stand-in is made for it and the child is handed `base`'s value, or none when
+`base` holds none. **A name in `share` beats `set`**: the child gets the step's
+own value whatever `set` says for that name, so a throwaway file made without
+the same `share` list can never stand in for a file the child was meant to
+share. To give the child a value of your own for a runner file, set it and
+leave the name out of `share`. A `set` entry still replaces a throwaway file
+from `isolated`, and a name that is not a runner file is ignored in `share`, so
+`share` never hands a child a credential or an input. `GITHUB_STEP_SUMMARY` is
+the usual one; sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or
+`GITHUB_STATE` lets the child write the action's outputs, the job's
+environment and `PATH`, or the state its later phases read.

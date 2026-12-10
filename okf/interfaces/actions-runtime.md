@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T07:51:25Z
+  at: 2026-12-10T09:07:46Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -30,7 +30,7 @@ verified:
     at: 2026-12-10T08:10:27Z
 x-okfit-integrity:
   generated:
-    body: bce077a8cabd79b9
+    body: a1ac270c0c9e57b8
   verified:
     by: human:spencer
     at: 2026-12-10T08:10:27Z
@@ -444,8 +444,9 @@ that ignores `SIGTERM` with no limit). `detached` is left unset, so the Node
 spawner gives a POSIX child its own process group, and no `shell` is set: add
 it where `needsShell` says so. Under `@effected/commands`' `Run` the same grace
 goes in as `RunOptions.killGrace`, which bounds the run's timeout on the
-Effect `Clock`, while the command's `forceKillAfter` bounds only the spawner's
-release on an interruption from outside the run. A child given the default
+Effect `Clock` and, because the run copies it onto a command with no
+`forceKillAfter`, an interruption from outside the run too; the command's own
+`forceKillAfter` is what the spawner's release uses. A child given the default
 holds no path to the step's outputs, environment, `PATH`, saved state, job
 summary or declared artifacts.
 `ChildSpawn.isolateRunnerFiles(directory, { share? })` is a scoped effect, with `FileSystem`
@@ -470,12 +471,21 @@ Sharing one of the step's own files is a deliberate act: name it in `share`, on
 `isolateRunnerFiles` (no stand-in is made, and the overlay leaves it out) and
 on `ChildSpawn.options` (the child is handed `base`'s value, or none when `base`
 holds none; on `win32` under whatever casing `base` spells it), the same list
-to both. `share` is typed as `RunnerFileName`, the union of the seven
+to both, or `ChildSpawn.isolated(directory, options)`, which takes the list once
+and answers `{ files, options }`: the stand-in paths it made (to read what the
+child wrote, before the scope closes) and the command options built from the
+same `share`, with the stand-ins laid under the caller's `set`. A pair made by
+hand from two lists could be handed different ones, and a name shared on one
+side only left the child a throwaway file, or no value, with nothing raised.
+`share` is typed as `RunnerFileName`, the union of the seven
 `ChildEnv.runnerFiles` names, and a name that is not one (from JavaScript or a
 cast) is ignored at runtime, so `share` can never re-grant an input or a
 credential. The environment is built in the order removal, `prependBasePath`,
-`share`, `set`, `prependPath`, so an entry in `set` still wins over a shared
-name. Sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE`
+`set`, `share`, `prependPath`, so **a name in `share` always reaches the child
+with the step's own value, whatever `set` says**; to point a child at a file of
+your own for a runner file, set it and leave it out of `share`. (`set` stays
+free to re-grant a withheld name that is not shared, and a `set` entry in
+`isolated`'s options still wins over a stand-in.) Sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE`
 lets the child write the action's outputs, the job's environment and `PATH`, or
 the state its later phases read.
 

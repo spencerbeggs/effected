@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T07:51:25Z
+  at: 2026-12-10T09:07:46Z
 x-okfit-integrity:
   generated:
-    body: 6d1e29ef809f70f7
+    body: 10b00a3b93764e54
 ---
 
 # github-actions
@@ -307,9 +307,11 @@ permanent one; `isTransientStatus(status)` is that status rule on its own
 that hashed to something else, with `expected` and `actual`),
 `integrityUnverifiable` (a `sha256` that is not 64 hex digits, or a download
 that cannot be read back to hash) and `layoutUnexpected` (which carries the
-`binary` and `subdirectory` that were looked for), and its reasons
-stay a subset of `PackageManagerInstallerError`'s, which maps them reason
-for reason
+`binary` and `subdirectory` that were looked for, or the `required` file
+that was missing) and `placeFailed` (`place` could not put a copy of an entry
+at its target, `subject` the target). Its reasons stay a subset of
+`PackageManagerInstallerError`'s, `placeFailed` excepted because that
+installer never calls `place`, which maps them reason for reason
 ([storage](../interfaces/actions-storage.md#tool-and-package-manager-installation)).
 `PackageManagerInstallerError` adds `integrityMissing` and
 `unsupportedPlatform`. It is the second [same-tag union](../decisions/github-actions-per-reason-tagged-errors.md#the-same-tag-union-variant):
@@ -537,17 +539,26 @@ The doubles worth knowing before writing a test:
   itself, and `cachePath`, `find` and the `provision*` answers all name it for
   that tool and version, so no call points at the made directory and another
   elsewhere. `remove(tool, version)` evicts an entry the caller's own check
-  found wrong. `ToolInstaller.layerTestOnDisk(overrides, { root })` writes the
+  found wrong. `installs` (the second argument's other key, a seeded entry's
+  shape) says what an install leaves: a missed `provision*` call records it, or
+  an empty file at each path the call checks (the binary and each `requires`
+  path), so the next call is a hit, and a declared install lacking a checked
+  file fails `layoutUnexpected`. A `verify` is modelled as the live layer
+  models it, and `place` succeeds for an entry the model holds and fails
+  `placeFailed` otherwise. `ToolInstaller.layerTestOnDisk(overrides, { root })` writes the
   seeded entries' `files` (a list of paths, or each path mapped to its
   contents) under a required `root`, for a test that runs the binary it was
-  handed.
+  handed; it also writes what an install leaves and copies on `place` as the
+  live layer does.
 - `PackageManagerInstaller.makeTest(overrides?, options?)` / `layerTest`
   take `{ cached?, runnerOs?, arch?, root? }`; a `cached` entry is
   `{ name, version, files?, verified?: { package?, native? } }`, `verified`
   standing for the entry's integrity record. Seeded entries run the live
   hit check and answer a `CachedPackageManager`; anything the live layer
   would reinstall goes to the `install` override, dying with its name when
-  there is none. The seeded entries exist only as judged paths. For a test that
+  there is none, unless `installs` (a seeded entry's shape, keyed by manager
+  and version) declares what an install leaves, which the model then records.
+  The seeded entries exist only as judged paths. For a test that
   runs what it was handed, `PackageManagerInstaller.layerTestOnDisk(overrides,
   { root, … })` writes every seeded entry's `files` (mode `0o755`) under a
   **required** `root`, so the double never writes into the runner's own tool

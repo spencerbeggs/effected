@@ -51,15 +51,18 @@ is invisible to every other step in the workflow.
 A consumer installs a tool with one of the two packaged calls, never with
 its own `find` → `download` → extract → `cacheDir` chain:
 
-- **`provisionFile({ tool, version, url, binary, sha256? })`** for a tool
-  that ships as one bare binary (Biome).
-- **`provisionArchive({ tool, version, url, format, binary, subdirectory?, sha256?, reinstall? })`**
+- **`provisionFile({ tool, version, url, binary, sha256?, reinstall?, verify? })`**
+  for a tool that ships as one bare binary (Biome).
+- **`provisionArchive({ tool, version, url, format, binary?, requires?, subdirectory?, sha256?, reinstall?, verify? })`**
   for a tool that ships as an archive (Node, Bun, Deno). `format: "tar"`
-  is a gzipped tarball; `"zip"` a zip.
+  is a gzipped tarball; `"zip"` a zip. A call names a `binary`, a non-empty
+  `requires`, or both.
 
-Both answer `ProvisionedFile` (`{ directory, binDir }`), and `binDir` is
-what to hand `ActionOutputs.addPath`. Both close the traps a hand-composed
-chain reopens:
+Both answer `ProvisionedFile` (`{ directory, binDir, binary, hit, replaced }`),
+and `binDir` is what to hand `ActionOutputs.addPath`. `binary` is the
+binary's full path, `hit` says whether the cache answered without an
+install, and `replaced` whether a cached entry failed `verify` and was
+installed again. Both close the traps a hand-composed chain reopens:
 
 - **A hit must hold the binary.** A cached entry without `binDir/binary`
   (left by another writer, or by an interrupted run of an older installer)
@@ -70,6 +73,18 @@ chain reopens:
   `.staging-*` directory under the cache root, the binary's presence is
   checked there (`layoutUnexpected` when it is missing), it is made
   executable, and only then renamed into `<tool>/<version>/<arch>`.
+
+**An archive with no executable names what it must hold in `requires`.**
+Each entry is a `/`-separated path relative to the entry after the wrapper
+is stripped (`"load.bash"`, `"lib/bats-support/output.bash"`). It is checked
+as the binary is: a hit is answered only when every one is a regular file
+resolving inside the entry, an archive that lacks one fails
+`layoutUnexpected` with the missing path in `required`, and nothing is
+cached. Unlike `binary`, none is made executable. Naming neither a `binary`
+nor a `requires` is a type error, and from JavaScript fails
+`layoutUnexpected` before anything downloads, since an entry with nothing to
+look for would make every directory a hit. With only `requires`, the answer's
+`binary` is `string | undefined`; with a `binary` it is a `string`.
 
 `subdirectory` names where the binary directory sits inside the archive,
 and its **first segment is the archive's wrapper directory**, whose
@@ -131,7 +146,8 @@ Compose the primitives yourself only for an install that needs more than
 stripping one wrapper: shims, an overlay, a layout fixup.
 
 **A hit your own check rejects is replaced, not worked around.** When a
-cached binary's `--version` names another version, call the same `provision*`
+cached binary's `--version` names another version, put the check in `verify`
+(below) so the call replaces the entry itself, or call the same `provision*`
 with `reinstall: true`: the hit check is skipped and the install runs as for
 a miss, through the same stage-and-swap, and the old entry stays where it is
 until the new one is staged and checked, so a failed reinstall leaves it in
@@ -142,6 +158,37 @@ removal that fails part-way never leaves a partial entry for `find` to answer,
 and an entry that is a symbolic link is removed as a link. The tool cache is
 shared: a removal reaches every later step on the runner, an entry the runner
 image or another `setup-*` action wrote included.
+
+**Pass `verify` when your own check decides whether an entry is good.** The
+call is `verify(entry)`, where `entry` is `{ directory, binDir, binary, hit }`
+(a `ToolEntry`), returning an `Effect<void, E, R>` that fails when the entry
+is wrong, such as a binary whose `--version` names another version. It runs
+on a hit and on a fresh install, and `entry.hit` says which:
+
+- **A hit that fails it** is evicted as `remove` evicts one, installed once
+  more, and checked again. The answer says `replaced: true`.
+- **A fresh install that fails it** is evicted best-effort and the call fails
+  with the error `verify` failed with, typed: the call's error is
+  `ToolInstallerError | E` and `verify`'s requirements are the call's. There
+  is no second install.
+- **With `reinstall: true`** it runs once, on the fresh install.
+- **A defect or an interruption** inside `verify` ends the call as it is and
+  evicts nothing.
+
+**The kit never logs, shows or records in a span what `verify` failed with**,
+so print it only where you know it is safe. `PackageManagerInstaller.install`
+takes the same `verify`, with `entry` as `{ installed, hit }`, and a call
+carrying it is never answered by the runner's own npm.
+
+**`place(entry, target)` puts a copy of a cached entry where it must live
+instead**, such as a shell library under the user's data directory. It
+stages the copy beside `target` and swaps it in, keeping every file's mode
+and copying a link inside the entry as a link, so the copy never merges with
+what was there, a link at `target` is replaced as a link, and a failed place
+leaves the old target in place. A failure is `ToolInstallerError` of reason
+`placeFailed`, whose `subject` is the target and which `show` prints, so an
+exhaustive `switch` on `reason` has a `placeFailed` arm.
+`PackageManagerInstaller` never raises it.
 
 **Log an installer failure with `ToolInstaller.show(error)`** (and
 `PackageManagerInstaller.show(error)` for the package-manager one), never
@@ -275,7 +322,9 @@ For a test that runs what it was handed, `PackageManagerInstaller.layerTestOnDis
 writes each seeded entry's `files` under a required scratch `root` (mode
 `0o755`) and the `.bin` shims an accepted hit answers, so the answer's
 `binDir` and `bins` exist; it needs `FileSystem` and `Path`, and never writes
-the runner's own tool cache.
+the runner's own tool cache. `installs` on either `makeTest` or
+`layerTestOnDisk` says what a missed call leaves, in the shape of a `cached`
+entry; see [testing doubles](../testing/doubles-catalog.md).
 
 `install`'s `pin` argument is `@effected/npm`'s package-manager-pin type —
 a plain `Schema.Class`, not a service, so it costs nothing in `R`. The
