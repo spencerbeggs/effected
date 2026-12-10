@@ -197,9 +197,14 @@ describe("ConfigDependencyHooks.layerSubprocess — transport failures are typed
 			assert.instanceOf(error, CatalogAssemblyError);
 			assert.strictEqual(error.source, "hooks");
 			assert.strictEqual(error.path, ROOT);
-			// The cause is Run.jsonLine's CommandOutputError: its message carries the
-			// exit code, and the captured stderr stays on its `stderr` field.
-			const cause = error.cause;
+			// The child printed no payload line, so its stderr is the only account of
+			// why: the caller's message carries the tail beside the exit code.
+			assert.include(error.message, "exit 7");
+			assert.include(error.message, "boom from node");
+			// Run.jsonLine's CommandOutputError sits under the error that carries
+			// that message: its own message names the exit code and no output, and
+			// the captured stderr stays on its `stderr` field.
+			const cause = (error.cause as Error).cause;
 			assert.instanceOf(cause, CommandOutputError);
 			if (cause instanceof CommandOutputError) {
 				assert.include(cause.message, "exit 7");

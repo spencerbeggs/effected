@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/workspaces/src/internal/configDependencySpecGrammar.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T09:07:46Z
+  at: 2026-12-10T16:12:22Z
 x-okfit-integrity:
   generated:
-    body: ba1e58d552a358fd
+    body: 0ea56c703ff909cc
 ---
 
 # @effected/workspaces catalogs and the config-dependency seam
@@ -337,9 +337,13 @@ config slice, because the script cannot import kit code and duplicating
 catalog semantics into a string literal is exactly the drift this package
 refuses elsewhere. Transport failure is typed, never silent: a missing
 runtime, an exit with no usable payload, or unparseable output are all
-assembly errors. The `CatalogAssemblyError`'s message names no output the
-child wrote: its exit code and both streams ride on the `CommandOutputError`
-cause, redacted, because a `Run` error's message carries none.
+assembly errors. The `CatalogAssemblyError`'s message ends with the tail of
+the child's stderr, since a child that died without a payload line says why
+there alone and a `Run` error's own message carries no output
+(`messageWithOutput()`). Its `cause` is an `Error` holding that message, and
+the command error sits under it as that error's `cause`, with the exit code
+and both streams, redacted. No span receives any of it: the spans that
+enclose a replay end with a stand-in whose cause is withheld.
 
 [^workspace-catalogs-ts]: `packages/workspaces/src/WorkspaceCatalogs.ts` —
     `CatalogSet`, `WorkspaceCatalogs`, `ImporterVersions`,

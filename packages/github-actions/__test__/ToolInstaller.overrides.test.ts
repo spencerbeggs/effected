@@ -115,6 +115,55 @@ describe("ToolInstaller doubles: plain provisioning overrides", () => {
 		},
 	);
 
+	// The recorder runs in the override's body, outside any Effect, so it counts each time the double asks for an
+	// eviction, whether or not the eviction then runs.
+	const evictionCases: ReadonlyArray<
+		readonly [string, { readonly cached?: ReadonlyArray<ToolInstallerTestEntry>; readonly root?: string }]
+	> = [
+		["without the cache model", {}],
+		["over the cache model", { root: "/cache", cached: [] }],
+	];
+	for (const [label, options] of evictionCases) {
+		it.effect(`${label}, a remove override is called only when a hit fails verify`, () =>
+			Effect.gen(function* () {
+				const removed: Array<readonly [string, string]> = [];
+				const hitUnlessReinstall = (call: { readonly tool: string; readonly reinstall?: boolean | undefined }) =>
+					Effect.succeed({
+						directory: `/d/${call.tool}`,
+						binDir: `/d/${call.tool}`,
+						binary: `/d/${call.tool}/bin`,
+						hit: call.reinstall !== true,
+					});
+				const installer = ToolInstaller.makeTest(
+					{
+						provisionFile: hitUnlessReinstall,
+						provisionArchive: hitUnlessReinstall,
+						remove: (tool, version) => {
+							removed.push([tool, version]);
+							return Effect.succeed(true);
+						},
+					},
+					options,
+				);
+				yield* installer.provisionFile(BIOME);
+				yield* installer.provisionArchive(NODE);
+				assert.deepStrictEqual(removed, [], "no verify: nothing is evicted");
+				yield* installer.provisionFile({ ...BIOME, verify: () => Effect.void });
+				yield* installer.provisionArchive({ ...NODE, verify: () => Effect.void });
+				assert.deepStrictEqual(removed, [], "a passing verify: nothing is evicted");
+				const stale = (entry: ToolEntry<string | undefined>) =>
+					entry.hit ? Effect.fail("stale" as const) : Effect.void;
+				yield* installer.provisionFile({ ...BIOME, verify: stale });
+				assert.deepStrictEqual(removed, [["biome", "2.0.0"]]);
+				yield* installer.provisionArchive({ ...NODE, verify: stale });
+				assert.deepStrictEqual(removed, [
+					["biome", "2.0.0"],
+					["node", "22.11.0"],
+				]);
+			}),
+		);
+	}
+
 	it.effect("without a remove override or a cache model, a failing hit evicts nothing and still reinstalls", () =>
 		Effect.gen(function* () {
 			let calls = 0;

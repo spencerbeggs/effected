@@ -1961,7 +1961,8 @@ const provisionFileOver =
 	(call) =>
 		provisioned(
 			(reinstall) => Effect.map(plain(plainCall(call, reinstall)), entryFields),
-			evict(call.tool, call.version),
+			// Suspended: a `remove` override whose body records its call runs only when an eviction does.
+			Effect.suspend(() => evict(call.tool, call.version)),
 			call.reinstall === true,
 			call.verify,
 		);
@@ -1985,7 +1986,8 @@ const provisionArchiveOver = (
 	): Effect.Effect<ProvisionedFile<string | undefined>, ToolInstallerError | E, R> {
 		return provisioned(
 			(reinstall) => Effect.map(plain(plainCall(call, reinstall)), entryFields),
-			evict(call.tool, call.version),
+			// Suspended: a `remove` override whose body records its call runs only when an eviction does.
+			Effect.suspend(() => evict(call.tool, call.version)),
 			call.reinstall === true,
 			call.verify,
 		);

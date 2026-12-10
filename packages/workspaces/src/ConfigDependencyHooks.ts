@@ -883,11 +883,22 @@ export class ConfigDependencyHooks extends Context.Service<ConfigDependencyHooks
 							// The replay executes arbitrary config-dependency code; bound it, or a
 							// spinning pnpmfile hangs catalog assembly for the whole program. On
 							// expiry `Run` kills the child and fails with a `CommandFailedError`,
-							// which the catch below maps onto the same typed `hooks` failure as
+							// which the mapping below turns into the same typed `hooks` failure as
 							// any other transport failure.
 							const payload = yield* Run.jsonLine(command, ReplayPayload, { timeout: REPLAY_TIMEOUT }).pipe(
 								Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-								Effect.catch((cause) => Effect.fail(new CatalogAssemblyError({ source: "hooks", path: root, cause }))),
+								// A child that died without a payload line (an ESM load error, a crash
+								// outside the script's own failure wrapper) says why on stderr alone,
+								// and `Run` keeps a child's output out of its error's message, so this
+								// message asks for the tail itself. The command error stays underneath.
+								Effect.mapError(
+									(cause) =>
+										new CatalogAssemblyError({
+											source: "hooks",
+											path: root,
+											cause: new Error(cause.messageWithOutput(), { cause }),
+										}),
+								),
 							);
 
 							// A serialized per-name failure: the child reports a real load/replay

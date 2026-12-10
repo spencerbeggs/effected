@@ -90,9 +90,10 @@ const record = (program: Effect.Effect<unknown, unknown>): Effect.Effect<Recorde
 
 /**
  * The span named `name` ended the way the caller's run did, with the same `_tag`; no span of this package holds the
- * marker; and the caller holds it.
+ * marker; and the caller holds it. With `message`, the caller's error also names the marker in its message, and the
+ * span's does not.
  */
-const assertClean = (recorded: Recorded, name: string) => {
+const assertClean = (recorded: Recorded, name: string, message = false) => {
 	const named = recorded.spans.find((span) => span.name === name);
 	if (named === undefined) return assert.fail(`no ${name} span`);
 	if (named.status._tag !== "Ended") return assert.fail(`${name} did not end`);
@@ -106,6 +107,12 @@ const assertClean = (recorded: Recorded, name: string) => {
 	assert.strictEqual(tagOf(failureOf(named.status.exit)), tagOf(failureOf(recorded.exit)));
 	// The control: the caller still receives what the child printed.
 	assert.isTrue(leaksOf(recorded.exit).includes("walk"), "what the caller receives");
+	// A failure's message is a getter, so no rendering above reads it: the caller's names the output, the span's not.
+	const messageOf = (error: unknown) => String((error as { readonly message?: unknown } | undefined)?.message);
+	if (message) {
+		assert.include(messageOf(failureOf(recorded.exit)), MARK, "the caller's message");
+		assert.notInclude(messageOf(failureOf(named.status.exit)), MARK, `${name}'s message`);
+	}
 };
 
 const FETCHED = "cfg-fetch";
@@ -183,6 +190,8 @@ describe("no effected.workspaces span receives what a hook replay or a fetch pri
 			() => ({ stdout: `${JSON.stringify({ ok: false, name: "dep", message: MARK, stack: MARK })}\n` }),
 		],
 		["a child that prints no payload", treeDeclaring("dep", "1.0.0"), () => ({ stdout: MARK, stderr: MARK, exit: 3 })],
+		// An ESM load error, or a crash outside the script's own failure wrapper: stderr is the only account of why.
+		["a child that dies writing only to stderr", treeDeclaring("dep", "1.0.0"), () => ({ stderr: MARK, exit: 1 })],
 		["a signalled child", treeDeclaring("dep", "1.0.0"), () => ({ stdout: MARK, stderr: MARK, signal: "SIGKILL" })],
 		["a fetch pnpm refuses", treeDeclaring(FETCHED, SPEC), () => ({ stdout: MARK, stderr: MARK, exit: 1 })],
 	];
@@ -194,7 +203,11 @@ describe("no effected.workspaces span receives what a hook replay or a fetch pri
 		for (const [name, program] of reads) {
 			it.effect(`${name}, ${label}`, () =>
 				Effect.gen(function* () {
-					assertClean(yield* record(program.pipe(Effect.provide(workspaceOver(tree, script)), Effect.scoped)), name);
+					assertClean(
+						yield* record(program.pipe(Effect.provide(workspaceOver(tree, script)), Effect.scoped)),
+						name,
+						true,
+					);
 				}),
 			);
 			if (label === "a signalled child") {
