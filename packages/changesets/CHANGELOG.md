@@ -1,5 +1,13 @@
 # @effected/changesets
 
+## 0.17.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/workspaces | dependency | updated | 0.52.1 | 0.52.2 |
+
 ## 0.17.1
 
 ### Dependencies
