@@ -18,13 +18,15 @@ verified:
     at: 2026-10-29T00:43:21Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
     body: 0b0b0d3ea3810618
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: e49dedf16ee90d12
+    at: 2026-12-10T01:35:52Z
+    content: 5e90b4fdf27d5f42
 ---
 
 # @effected/github REST client

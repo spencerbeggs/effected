@@ -16,11 +16,13 @@ x-okfit-integrity:
     body: 8e82f22baf65170c
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: a9bafa5302b7516e
+    at: 2026-12-10T01:35:52Z
+    content: 56aaca7f36b6c494
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-10T01:35:52Z
 ---
 
 # github-actions errors are per-reason tagged unions, not one class with a reason field

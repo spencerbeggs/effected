@@ -12,13 +12,15 @@ x-okfit-integrity:
     body: 340409412615b620
   verified:
     by: human:spencer
-    at: 2026-11-02T17:04:46Z
-    content: 73eb191de3b70155
+    at: 2026-12-10T01:35:52Z
+    content: d93726f62a9bd9bc
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
   - by: human:spencer
     at: 2026-11-02T17:04:46Z
+  - by: human:spencer
+    at: 2026-12-10T01:35:52Z
 ---
 
 # The workflow-command grammar left github-actions for its own pure package

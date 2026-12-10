@@ -31,11 +31,13 @@ x-okfit-integrity:
     body: f89af8eaa8503672
   verified:
     by: human:spencer
-    at: 2026-11-08T18:25:54Z
-    content: d4762abf28026a7e
+    at: 2026-12-10T01:35:52Z
+    content: 6b25a69df31e98d0
 verified:
   - by: human:spencer
     at: 2026-11-08T18:25:54Z
+  - by: human:spencer
+    at: 2026-12-10T01:35:52Z
 ---
 
 # Build logs are two append-only journals at the workspace root, derived from a cached per-package issues.json

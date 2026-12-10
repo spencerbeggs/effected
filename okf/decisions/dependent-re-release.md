@@ -2,7 +2,7 @@
 type: Decision
 title: Every kit dependent re-releases with its dependency
 description: "The changeset config sets updateInternalDependents to always, so every kit dependent of a releasing package, regular or peer and in range or not, re-releases at least a patch with it, and every published workspace:^ range floors on its dependency's latest version; a lone low-package patch therefore re-releases its whole dependent tree."
-status: draft
+status: stable
 tags:
   - release
   - deps
@@ -25,6 +25,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: fc951891e64a9de1
+  verified:
+    by: human:spencer
+    at: 2026-12-10T01:45:41Z
+    content: 3f11113d6f3e3e37
+verified:
+  - by: human:spencer
+    at: 2026-12-10T01:45:41Z
 ---
 
 # Every kit dependent re-releases with its dependency

@@ -28,13 +28,15 @@ generated:
 verified:
   - by: human:spencer
     at: 2026-12-03T04:40:51Z
+  - by: human:spencer
+    at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
     body: 6b276edd02b0aa14
   verified:
     by: human:spencer
-    at: 2026-12-03T04:40:51Z
-    content: 64cf76a7b4597d26
+    at: 2026-12-10T01:35:52Z
+    content: 8a931af249173015
 ---
 
 # types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog

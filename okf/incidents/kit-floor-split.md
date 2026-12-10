@@ -2,7 +2,7 @@
 type: Incident
 title: Release 0.29.8 split @effected/npm into two copies inside @effected/workspaces
 description: "A manifest-only patch of @effected/npm re-released @effected/pnpm, which floored its peer on the patch, while @effected/bun and @effected/package-json were not re-released and kept the old floor as regular dependencies; a consumer graph already holding the old version deduped them onto it, loaded two copies of npm inside workspaces' own closure, and drew a duplicatePackage warning on every file."
-status: draft
+status: stable
 x-okfit-occurred: "2026-12-09"
 x-okfit-guard: ../../__test__/release-ripple.test.ts
 tags:
@@ -23,6 +23,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 2553c2fc1d9872ea
+  verified:
+    by: human:spencer
+    at: 2026-12-10T01:45:45Z
+    content: dff7915ec7d45de1
+verified:
+  - by: human:spencer
+    at: 2026-12-10T01:45:45Z
 ---
 
 # Release 0.29.8 split @effected/npm into two copies inside @effected/workspaces

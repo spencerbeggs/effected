@@ -20,8 +20,8 @@ x-okfit-integrity:
     body: 829cfeff99418993
   verified:
     by: human:spencer
-    at: 2026-11-08T18:25:54Z
-    content: f878e91ee3563058
+    at: 2026-12-10T01:35:52Z
+    content: c3a6149dd8d13f6c
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -31,6 +31,8 @@ verified:
     at: 2026-11-02T17:04:46Z
   - by: human:spencer
     at: 2026-11-08T18:25:54Z
+  - by: human:spencer
+    at: 2026-12-10T01:35:52Z
 ---
 
 # Releases are changeset-driven and scope-agnostic

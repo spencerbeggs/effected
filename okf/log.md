@@ -1,5 +1,26 @@
 # Log
 
+## 2026-12-10
+
+* Updated @effected/github App authentication
+* Updated @effected/github REST client
+* Updated @effected/yaml lint system
+* Updated Build logs are two append-only journals at the workspace root, derived from a cached per-package issues.json
+* Updated Git failure classification happens once, in one private function
+* Updated Releases are changeset-driven and scope-agnostic
+* Updated The catalog:sync / catalog:check CLI
+* Updated The kit has one build target, and workspace links point at package roots
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
+* Updated The workflow-command grammar left github-actions for its own pure package
+* Updated actions-attestation
+* Updated actions-reporting
+* Updated actions-runtime
+* Updated actions-storage
+* Updated github-actions errors are per-reason tagged unions, not one class with a reason field
+* Updated types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
+* Updated Every kit dependent re-releases with its dependency
+* Updated Release 0.29.8 split @effected/npm into two copies inside @effected/workspaces
+
 ## 2026-12-09
 
 * Updated @effected/github sends every request through the application's HttpClient
