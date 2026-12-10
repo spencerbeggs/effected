@@ -7,6 +7,8 @@
  * format character, mark and default-ignorable code point,
  * plus the five letters and separators ICU also ignores (U+0640, U+07FA, U+180A, U+1CD3, U+FE73). A superset only
  * neutralizes more lines than strictly needed, never fewer.
+ *
+ * The root `__test__/invisible-character-tables.test.ts` pins how this relates to `QUOTE_ESCAPED` and `UntrustedText`.
  */
 const IGNORED_SET = String.raw`\u0000-\u0008\u000E-\u001F\u007F-\u0084\u0086-\u009F\p{Cf}\p{Mn}\p{Me}\p{Mc}\p{Default_Ignorable_Code_Point}\u0640\u07FA\u180A\u1CD3\uFE73`;
 const IGNORED = `[${IGNORED_SET}]`;
@@ -39,6 +41,8 @@ const MARKER = String.fromCodePoint(0x2800);
  * U+FEFF, the soft hyphen, the TAG characters), every other default-ignorable code point (the variation selectors, the
  * Hangul fillers, the combining grapheme joiner), private-use, unassigned and noncharacter code points, the braille
  * blank, and every space that is not U+0020. A single-character class, so the match is linear.
+ *
+ * The root `__test__/invisible-character-tables.test.ts` pins how this relates to `IGNORED_SET` and `UntrustedText`.
  */
 const QUOTE_ESCAPED =
 	/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Co}\p{Cn}\u2800\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/gu;

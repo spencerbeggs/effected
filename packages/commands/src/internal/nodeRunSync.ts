@@ -17,7 +17,11 @@ export interface NodeRunOps {
 			readonly cwd?: string;
 			readonly windowsVerbatimArguments?: boolean;
 		},
-	) => { readonly error?: Error | undefined; readonly status: number | null };
+	) => {
+		readonly error?: Error | undefined;
+		readonly status: number | null;
+		readonly signal?: string | null | undefined;
+	};
 	readonly mkdtempSync: (prefix: string) => string;
 	readonly openSync: (path: string, flags: string) => number;
 	readonly closeSync: (fd: number) => void;
@@ -37,6 +41,10 @@ const tail = (ops: NodeRunOps, fd: number, max: number): string => {
 	ops.readSync(fd, buffer, 0, length, size - length);
 	return decoder.decode(buffer);
 };
+
+/** The signal `spawnSync` reports as ending the process, as an optional field; `null` is absent. */
+const signalOf = (result: { readonly signal?: string | null | undefined }): { readonly signal?: string } =>
+	result.signal === null || result.signal === undefined ? {} : { signal: result.signal };
 
 /** A process that could not start, reported the way `spawnSync` reports one. */
 const failedToStart = (error: unknown): SyncRunResult => ({ error, status: null, stdout: "", stderr: "" });
@@ -64,6 +72,7 @@ export const makeNodeRunSync =
 				return {
 					...(result.error === undefined ? {} : { error: result.error }),
 					status: result.status,
+					...signalOf(result),
 					stdout: "",
 					stderr: "",
 				};
@@ -82,6 +91,7 @@ export const makeNodeRunSync =
 			return {
 				...(result.error === undefined ? {} : { error: result.error }),
 				status: result.status,
+				...signalOf(result),
 				stdout: tail(ops, out, options.maxOutputBytes),
 				stderr: tail(ops, err, options.maxOutputBytes),
 			};

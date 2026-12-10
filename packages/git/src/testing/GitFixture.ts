@@ -1,6 +1,6 @@
 // The recorder's signatures name `Git` and `GitShape` through the package's own name, so this entry's declarations
 // refer to the root's types instead of carrying a copy (`dtsExternals` in effected.toml); the runtime `Git` is local.
-import type { Git as GitService, GitShape } from "@effected/git";
+import type { GitRunOptions, Git as GitService, GitShape, GitUntrustedOptions } from "@effected/git";
 import type { PlatformError, Scope } from "effect";
 import { Effect, FileSystem, Layer, Path, Predicate, Schema, Semaphore } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -137,6 +137,91 @@ export interface GitFixtureLayerOptions extends GitFixtureOptions {
 	 */
 	readonly beforeSpawn?: (argv: ReadonlyArray<string>) => Effect.Effect<void>;
 }
+
+/**
+ * Options for `GitFixture.layerIsolatedWith`: the fixture's own options (`allowProtocol`, `globalConfig`) and the run
+ * options to install with the isolated environment, in one value.
+ *
+ * @remarks
+ * `env` adds variables beneath the isolated environment: a key the fixture sets itself (`HOME`, `XDG_CONFIG_HOME`,
+ * `GIT_CONFIG_GLOBAL`, the identity, `GIT_ALLOW_PROTOCOL`, `GIT_CONFIG_COUNT` and the rest of `GitFixture.env`) keeps
+ * the fixture's value, so extra variables can never undo the isolation. Change the transport allow-list or the
+ * user-scope config file through `allowProtocol` and `globalConfig` instead, and pass config entries as `config`,
+ * which is appended after the fixture's own. `unset` is added to the fixture's. `timeout`, `forceKillAfter` and
+ * `untrusted` pass through as `Git.layerRunOptions` takes them, so `untrusted` takes no reuse.
+ *
+ * @public
+ */
+export interface GitFixtureIsolatedOptions extends GitFixtureOptions, Omit<GitRunOptions, "untrusted"> {
+	/** Untrusted-repository mode for every member under the layer; see `GitRunOptions.untrusted`. No reuse here. */
+	readonly untrusted?: boolean | Omit<GitUntrustedOptions, "reuse">;
+}
+
+/**
+ * A plain directory outside any repository, from `GitFixture.outsideRepository`.
+ *
+ * @public
+ */
+export interface OutsideRepository {
+	/** The scoped temporary directory, as a physical path: the ceiling git does not search above. */
+	readonly root: string;
+	/** An empty directory inside `root`, outside any repository: the `cwd` to run the code under test in. */
+	readonly cwd: string;
+	/**
+	 * `GitFixture.runOptions` with `HOME` and `XDG_CONFIG_HOME` at `root` and `GIT_CEILING_DIRECTORIES` set to `root`,
+	 * so git run in `cwd` never finds a repository above it, wherever the temporary directory lives. Pass it to
+	 * `Git.withRunOptions`; typed structurally, as `runOptions` is.
+	 */
+	readonly runOptions: {
+		readonly env: Readonly<Record<string, string>>;
+		readonly unset: ReadonlyArray<string>;
+	};
+}
+
+/**
+ * The isolated layer: the fixture's run options (with `options`' allow-list and user-scope file) under a scratch home
+ * the layer creates, with `options`' own run options merged beneath them. Throws where `runOptionsWith` does.
+ */
+const isolatedLayer = (
+	options: GitFixtureIsolatedOptions = {},
+): Layer.Layer<never, PlatformError.PlatformError, FileSystem.FileSystem> => {
+	const { allowProtocol: _allowProtocol, globalConfig: _globalConfig, ...extra } = options;
+	const fixture = fixtureRunOptions(options);
+	const unset = extra.unset === undefined ? fixture.unset : [...new Set([...fixture.unset, ...extra.unset])];
+	return Layer.unwrap(
+		Effect.map(
+			Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped({ prefix: "git-fixture-home-" })),
+			(home) =>
+				Git.layerRunOptions({
+					...extra,
+					env: { ...extra.env, ...fixture.env, HOME: home, XDG_CONFIG_HOME: home },
+					unset,
+				}),
+		),
+	);
+};
+
+/** A scoped plain directory under a ceiling git does not search above, with the run options that set it. */
+const outsideRepository: Effect.Effect<
+	OutsideRepository,
+	PlatformError.PlatformError,
+	FileSystem.FileSystem | Path.Path | Scope.Scope
+> = Effect.gen(function* () {
+	const fs = yield* FileSystem.FileSystem;
+	const path = yield* Path.Path;
+	// Physical, so the ceiling git compares against its own real-path discovery matches (a macOS /var is /private/var).
+	const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "git-outside-repository-" }));
+	const cwd = path.join(root, "plain");
+	yield* fs.makeDirectory(cwd);
+	return {
+		root,
+		cwd,
+		runOptions: {
+			env: { ...FIXTURE_ENV, HOME: root, XDG_CONFIG_HOME: root, GIT_CEILING_DIRECTORIES: root },
+			unset: FIXTURE_RUN_OPTIONS.unset,
+		},
+	};
+});
 
 /** The fixture's environment with a user-scope config file, or the fixture's own. Throws on an empty path. */
 const withGlobalConfig = (
@@ -1224,6 +1309,13 @@ export class GitFixture {
 	 * Requires `FileSystem` for the directory, and fails with a `PlatformError` when the temporary directory cannot be
 	 * created. A value: provide it once per suite, beside `Git.layer`.
 	 *
+	 * **Never merge it with another run-options layer.** Merged side by side, as in
+	 * `Layer.mergeAll(GitFixture.layerIsolated, Git.layerRunOptions({ env }))`, both are built from the same ambient
+	 * run options and provide two values for one key, so one silently replaces the other: the extra `env` is lost, or
+	 * the isolation is, and git reads the machine's global config with nothing failing. Use
+	 * `GitFixture.layerIsolatedWith({ env })`, or provide one layer to the other, which merges:
+	 * `Git.layerRunOptions({ env }).pipe(Layer.provide(GitFixture.layerIsolated))`.
+	 *
 	 * @example
 	 * ```ts
 	 * import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -1234,16 +1326,74 @@ export class GitFixture {
 	 * const RealGit = Layer.mergeAll(Git.layer, GitFixture.layerIsolated).pipe(Layer.provideMerge(NodeServices.layer));
 	 * ```
 	 */
-	static readonly layerIsolated: Layer.Layer<never, PlatformError.PlatformError, FileSystem.FileSystem> = Layer.unwrap(
-		Effect.map(
-			Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped({ prefix: "git-fixture-home-" })),
-			(home) =>
-				Git.layerRunOptions({
-					env: { ...FIXTURE_RUN_OPTIONS.env, HOME: home, XDG_CONFIG_HOME: home },
-					unset: FIXTURE_RUN_OPTIONS.unset,
-				}),
-		),
-	);
+	static readonly layerIsolated: Layer.Layer<never, PlatformError.PlatformError, FileSystem.FileSystem> =
+		isolatedLayer();
+
+	/**
+	 * `GitFixture.layerIsolated` with run options of the test's own installed in the same layer: extra environment
+	 * variables, config entries, a timeout or untrusted mode, and the fixture's `allowProtocol` and `globalConfig`.
+	 * Isolation is kept: the scratch home, global and system config off, and every key of `GitFixture.env` keep the
+	 * fixture's value over an `env` entry of the same name (see `GitFixtureIsolatedOptions`).
+	 *
+	 * @remarks
+	 * Use it instead of `Layer.mergeAll(GitFixture.layerIsolated, Git.layerRunOptions(options))`, which silently loses
+	 * one of the two (see `layerIsolated`). Each call builds a new layer with its own scratch home, so bind it to a
+	 * `const` once per suite. Requires `FileSystem`, and fails with a `PlatformError` when the home cannot be created.
+	 * Throws a `RangeError` where `runOptionsWith` does.
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Layer } from "effect";
+	 *
+	 * // Isolated, and every git process also sees GIT_LFS_SKIP_SMUDGE=1.
+	 * const Isolated = GitFixture.layerIsolatedWith({ env: { GIT_LFS_SKIP_SMUDGE: "1" } });
+	 * const RealGit = Layer.mergeAll(Git.layer, Isolated).pipe(Layer.provideMerge(NodeServices.layer));
+	 * ```
+	 *
+	 * @param options - The run options to add and the fixture's own options; see `GitFixtureIsolatedOptions`.
+	 */
+	static layerIsolatedWith(
+		options: GitFixtureIsolatedOptions,
+	): Layer.Layer<never, PlatformError.PlatformError, FileSystem.FileSystem> {
+		return isolatedLayer(options);
+	}
+
+	/**
+	 * A plain directory outside any repository, for a test of what code does where git finds no repository: a scoped
+	 * temporary `root` holding an empty `cwd`, and run options that set `GIT_CEILING_DIRECTORIES` to `root`, so git
+	 * started in `cwd` never walks up into a repository that holds the temporary directory. Both directories are removed
+	 * when the scope closes.
+	 *
+	 * @remarks
+	 * The run options are `GitFixture.runOptions` with `HOME` and `XDG_CONFIG_HOME` at `root` too, so the answer does
+	 * not depend on the machine. They are a value for `Git.withRunOptions`, not a layer: the directory exists only
+	 * inside the scope that made it. `root` is a physical path (symbolic links resolved).
+	 *
+	 * @example
+	 * ```ts
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Git } from "@effected/git";
+	 * import { GitFixture } from "@effected/git/testing";
+	 * import { Effect, Layer } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const { cwd, runOptions } = yield* GitFixture.outsideRepository;
+	 *   const git = yield* Git;
+	 *   // Fails with NotARepositoryError, whatever repository the temporary directory lives in.
+	 *   return yield* Effect.flip(Git.withRunOptions(git.repoRoot(cwd), runOptions));
+	 * });
+	 *
+	 * Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(Layer.provideMerge(Git.layer, NodeServices.layer))));
+	 * ```
+	 */
+	static readonly outsideRepository: Effect.Effect<
+		OutsideRepository,
+		PlatformError.PlatformError,
+		FileSystem.FileSystem | Path.Path | Scope.Scope
+	> = outsideRepository;
 
 	/**
 	 * `Git.layerRunOptions(GitFixture.runOptionsWith(options))`: the fixture's environment with a user-scope config

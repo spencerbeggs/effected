@@ -63,10 +63,10 @@ const under = (home: string, windows: boolean, ...parts: ReadonlyArray<string>):
  * variables and config files that move its store, which this table does not
  * model; {@link PackageManagerCache.defaultDirectory} lists the variables. A
  * runner image can set one (`XDG_DATA_HOME` moves pnpm's store), so a caller
- * that caches the store should not assume the default: set the manager's own
- * variable to the directory it caches, so the path cached is the path the
- * manager writes, or ask the manager (`npm config get cache`,
- * `pnpm store path`).
+ * that caches the store should not assume the default: set the variables
+ * {@link PackageManagerCache.environment} answers to the directory it
+ * caches, so the path cached is the path the manager writes, or ask the
+ * manager (`npm config get cache`, `pnpm store path`).
  *
  * @example
  * ```ts
@@ -135,6 +135,50 @@ export class PackageManagerCache {
 						: under(options.home, windows, ".local", "share", "pnpm", "store");
 			case "bun":
 				return under(options.home, windows, ".bun", "install", "cache");
+		}
+	}
+
+	/**
+	 * The environment that makes a manager keep its store or cache in
+	 * `directory`: every spelling of the variable the manager reads, each set
+	 * to `directory`.
+	 *
+	 * @remarks
+	 * An environment variable wins over a repository's own configuration
+	 * (`.npmrc`, `pnpm-workspace.yaml`), so the path a caller caches is the
+	 * path the manager writes. Per manager:
+	 *
+	 * - **npm** — `npm_config_cache` and `NPM_CONFIG_CACHE`. npm reads both
+	 *   and the uppercase one wins.
+	 * - **pnpm** — `pnpm_config_store_dir` and `PNPM_CONFIG_STORE_DIR`. pnpm
+	 *   reads both and the uppercase one wins. `pnpm store path` then reports
+	 *   a versioned subdirectory of `directory`.
+	 * - **bun** — `BUN_INSTALL_CACHE_DIR`, the one spelling bun reads.
+	 *
+	 * Both spellings are set where a manager reads two, so a workflow's own
+	 * value in either spelling cannot move the store away from `directory`.
+	 * `directory` is passed through as given: no IO, no normalisation.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PackageManagerCache } from "@effected/npm";
+	 *
+	 * PackageManagerCache.environment("pnpm", "/home/ci/.pnpm-store");
+	 * // => { pnpm_config_store_dir: "/home/ci/.pnpm-store", PNPM_CONFIG_STORE_DIR: "/home/ci/.pnpm-store" }
+	 * ```
+	 *
+	 * @param manager - the manager whose store or cache moves
+	 * @param directory - the directory it should use
+	 * @returns a fresh record of the variables to set
+	 */
+	static environment(manager: CachingPackageManager, directory: string): Readonly<Record<string, string>> {
+		switch (manager) {
+			case "npm":
+				return { npm_config_cache: directory, NPM_CONFIG_CACHE: directory };
+			case "pnpm":
+				return { pnpm_config_store_dir: directory, PNPM_CONFIG_STORE_DIR: directory };
+			case "bun":
+				return { BUN_INSTALL_CACHE_DIR: directory };
 		}
 	}
 }

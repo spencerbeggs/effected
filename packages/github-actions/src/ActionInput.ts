@@ -56,6 +56,8 @@ const configError = (message: string, actual: unknown, cause?: Schema.SchemaErro
  * names no public constructor for it. A schema read finds absence when the provider holds nothing of the schema's
  * shape at the path, and an input is always a plain value, never a record, so a struct read of it resolves absent.
  * The struct's one field is `never`, so the read can never succeed, even against a provider that did hold a record.
+ * `Config.fail` is no substitute: it is a hard failure, which a default never swallows. The classification this leans
+ * on is pinned by the "tripwire" tests in `__test__/ActionInput.test.ts`.
  */
 const blank = (name: string, variable: string): Config.Config<never> =>
 	Config.map(

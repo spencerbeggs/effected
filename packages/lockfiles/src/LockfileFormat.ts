@@ -1,3 +1,4 @@
+import { PackageManagerLockfile } from "@effected/npm";
 import { Option, Schema } from "effect";
 
 /**
@@ -26,14 +27,6 @@ export const LockfileFormat = Schema.Literals(["bun", "npm", "pnpm"]);
  */
 export type LockfileFormat = typeof LockfileFormat.Type;
 
-// Primary first — filenameFor and fromFilename both read element zero, so the
-// primary spelling has exactly one home.
-const FILENAMES: Readonly<Record<LockfileFormat, readonly [string, ...ReadonlyArray<string>]>> = {
-	bun: ["bun.lock", "bun.lockb"],
-	npm: ["package-lock.json", "npm-shrinkwrap.json"],
-	pnpm: ["pnpm-lock.yaml"],
-};
-
 /**
  * The conventional lockfile filename for a format: `"bun.lock"`,
  * `"package-lock.json"` or `"pnpm-lock.yaml"`.
@@ -44,12 +37,15 @@ const FILENAMES: Readonly<Record<LockfileFormat, readonly [string, ...ReadonlyAr
  *
  * @public
  */
-export const filenameFor = (format: LockfileFormat): string => FILENAMES[format][0];
+export const filenameFor = (format: LockfileFormat): string => PackageManagerLockfile.filenames(format)[0];
 
 /**
  * Every filename a format is genuinely written under, primary first.
  *
  * @remarks
+ * The table is `@effected/npm`'s `PackageManagerLockfile.filenames`, read
+ * here rather than copied, keyed by the manager that writes each format.
+ *
  * Real detection needs more than the conventional name: npm honours
  * `npm-shrinkwrap.json` (and prefers it over `package-lock.json` when both
  * exist — the ordering here is conventional-name-first, not npm's own
@@ -67,7 +63,8 @@ export const filenameFor = (format: LockfileFormat): string => FILENAMES[format]
  *
  * @public
  */
-export const filenamesFor = (format: LockfileFormat): readonly [string, ...ReadonlyArray<string>] => FILENAMES[format];
+export const filenamesFor = (format: LockfileFormat): readonly [string, ...ReadonlyArray<string>] =>
+	PackageManagerLockfile.filenames(format);
 
 /**
  * The format a lockfile filename identifies, if any.
@@ -82,7 +79,7 @@ export const filenamesFor = (format: LockfileFormat): readonly [string, ...Reado
  */
 export const fromFilename = (name: string): Option.Option<LockfileFormat> => {
 	for (const format of LockfileFormat.literals) {
-		if (FILENAMES[format][0] === name) return Option.some(format);
+		if (PackageManagerLockfile.filenames(format)[0] === name) return Option.some(format);
 	}
 	return Option.none();
 };

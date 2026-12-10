@@ -3,6 +3,8 @@ import { Deferred, Duration, Effect, Option, Queue, Ref, Stream, SubscriptionRef
 import { McpProtocol } from "effect/ai";
 import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner } from "effect/process";
+import type { LineOverflow } from "./internal/boundedLines.js";
+import { isOverflow, overflowMessage, splitLines } from "./internal/boundedLines.js";
 import {
 	DEFAULT_CLIENT_INFO,
 	STDERR_HINT,
@@ -68,6 +70,11 @@ interface StderrState {
  *
  * - `nextLine` fails with `StreamEnded` when stdout ends, so a child that
  *   exits early fails the test instead of hanging it.
+ * - A stdout line longer than core's stdio frame cap (16 Mi UTF-16 code
+ *   units) is never held whole: as soon as it passes the cap, the read that
+ *   reaches it fails with `NotJsonRpc`, and the rest of that line is dropped.
+ *   No MCP peer reads such a line as a frame, so it is a broken wire, not
+ *   text to cut.
  * - `send` writes one JSON-encoded line; `sendRaw` writes a string or bytes
  *   exactly as given, for a malformed frame or one frame split across
  *   writes, even mid-character.
@@ -119,7 +126,10 @@ export class McpProcess {
 	 * Never fails, on the same terms as `send`.
 	 */
 	readonly sendRaw: (text: string | Uint8Array) => Effect.Effect<void>;
-	/** The next non-empty stdout line; fails with `StreamEnded` once stdout ends. */
+	/**
+	 * The next non-empty stdout line; fails with `StreamEnded` once stdout ends, and with `NotJsonRpc` in place of a
+	 * line longer than core's stdio frame cap.
+	 */
 	readonly nextLine: Effect.Effect<string, McpTestFailure>;
 	/** Read JSON-RPC lines up to and including the response with this id. */
 	readonly readUntilResponse: (
@@ -189,9 +199,11 @@ export class McpProcess {
 				Effect.forkScoped,
 			);
 
-			const lines = yield* Queue.unbounded<string, Cause.Done>();
-			yield* Stream.splitLines(Stream.decodeText(handle.stdout)).pipe(
-				Stream.runForEach((line) => (line.length === 0 ? Effect.void : Effect.asVoid(Queue.offer(lines, line)))),
+			// Bounded: a line past core's stdio frame cap is queued as an overflow, never held whole.
+			const lines = yield* Queue.unbounded<string | LineOverflow, Cause.Done>();
+			yield* Stream.decodeText(handle.stdout).pipe(
+				splitLines(),
+				Stream.runForEach((line) => (line === "" ? Effect.void : Effect.asVoid(Queue.offer(lines, line)))),
 				Effect.ensuring(Queue.end(lines)),
 				Effect.forkScoped,
 			);
@@ -241,7 +253,7 @@ export class McpProcess {
 					}),
 				);
 
-			const nextLine = Queue.take(lines).pipe(
+			const taken = Queue.take(lines).pipe(
 				Effect.catch(() =>
 					Effect.flatMap(Ref.get(stdinFailure), (pump) =>
 						Effect.fail(
@@ -254,6 +266,11 @@ export class McpProcess {
 						),
 					),
 				),
+			);
+			const nextLine: Effect.Effect<string, McpTestFailure> = Effect.flatMap(taken, (line) =>
+				isOverflow(line)
+					? Effect.fail(new McpTestFailure({ reason: "NotJsonRpc", message: overflowMessage(line) }))
+					: Effect.succeed(line),
 			);
 			const readUntilResponse = (id: string | number) =>
 				Effect.gen(function* () {

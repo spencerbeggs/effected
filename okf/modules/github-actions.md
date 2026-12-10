@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T23:56:47Z
+  at: 2026-12-10T12:39:17Z
 x-okfit-integrity:
   generated:
-    body: f941db96b48400b4
+    body: 11821a8b595e3b97
 ---
 
 # github-actions
@@ -306,13 +306,27 @@ permanent one; `isTransientStatus(status)` is that status rule on its own
 `ToolInstallerError`'s `reason` includes `integrityMismatch` (a download
 that hashed to something else, with `expected` and `actual`),
 `integrityUnverifiable` (a `sha256` that is not 64 hex digits, or a download
-that cannot be read back to hash) and `layoutUnexpected`, and its reasons
-stay a subset of `PackageManagerInstallerError`'s, which maps them reason
-for reason
+that cannot be read back to hash) and `layoutUnexpected` (which carries the
+`binary` and `subdirectory` that were looked for, or the `required` file
+that was missing) and `placeFailed` (`place` could not put a copy of an entry
+at its target, `subject` the target). Its reasons stay a subset of
+`PackageManagerInstallerError`'s, `placeFailed` excepted because that
+installer never calls `place`, which maps them reason for reason
 ([storage](../interfaces/actions-storage.md#tool-and-package-manager-installation)).
 `PackageManagerInstallerError` adds `integrityMissing` and
-`unsupportedPlatform`, and its three integrity reasons carry an optional
-`artifact`, `"package"` or `"native"`.
+`unsupportedPlatform`. It is the second [same-tag union](../decisions/github-actions-per-reason-tagged-errors.md#the-same-tag-union-variant):
+`PackageManagerIntegrityError` (the three integrity reasons, with a required
+`artifact`, `"package"` or `"native"`) and `PackageManagerInstallFailedError`
+(every other reason, no `artifact`) share the `_tag`
+`"PackageManagerInstallerError"`, and the name is a type plus a dispatching
+constructor value with a `schema`, no longer a class. Both installers print an
+error with a total, pure `show(error)`: one line, the `reason` and the
+`subject` quoted so a line break, `::`, `##[` or invisible character in it is
+spelled out, a url subject without its userinfo, query or fragment (a
+`registry` option's url passes through the same redaction), the HTTP status of
+a download failure and the expected and measured digests of an integrity
+failure, and never the `stderr` an extraction tool wrote or the `cause`. The
+line builder is `internal/showLine.ts`, shared with `Checkout.show`.
 The installer's temporary files live under `RUNNER_TEMP` (else the OS temp
 directory), a download is removed on every ending but a successful bare
 `download`, and a cached binary must resolve inside its entry.
@@ -422,15 +436,17 @@ doubles. A double that must not ride into an action's bundle is a
 free-standing root export in a module of its own, as `TestOidcRunner` is,
 because a static on a class cannot be dropped by a bundler. Every service ships `makeTest(overrides?)` and
 `layerTest(overrides?)`, with unstubbed members dying loudly and naming
-themselves; three doubles carry an honest-default exception because dying
-would make them useless (the environment double seeds the standard
+themselves; four doubles carry an honest-default exception because dying
+would make them useless (the cache double's `restore` answers a miss, the environment double seeds the standard
 context variables, the logger double defaults to silent, the dry-run
 double defaults to on). Real IO is used where the claim is about the
 filesystem (`ToolInstaller` runs under `NodeServices.layer` against real
 `tar`), HTTP is tested through `FetchHttpClient.Fetch` so request
 construction, status mapping and body decoding all execute, and the two
 network protocols get opt-in integration tests, skipped rather than green
-without credentials.
+without credentials. A test of a failed scoped cleanup under `memfs` faults
+`makeTempDirectoryScoped` itself, because a `remove` fault never reaches its
+release ([the gotcha](../gotchas/memfs-scoped-temp-release.md)).
 
 The doubles worth knowing before writing a test:
 
@@ -438,7 +454,13 @@ The doubles worth knowing before writing a test:
   the webhook payload as a **second argument** and serve it directly.
   `layerTest` hard-provides `FileSystem.layerNoop({})` and `make`
   captures the filesystem at construction, so seeding `GITHUB_EVENT_PATH`
-  through `overrides` sends the read to a noop filesystem; `undefined`
+  through `overrides` sends the read to a noop filesystem, which answers
+  `NotFound` (`payload` then fails `malformed`, its detail starting `could not
+  read`). The stub is kept and documented in the TSDoc rather than replaced by
+  `@effected/memfs`: the payload read is the only file read
+  `ActionEnvironment` makes and the stub never serves it, so a memfs edge
+  would buy nothing, while code under test that reads any other path needs a
+  `FileSystem` the suite provides itself; `undefined`
   means *not served*, so an unarranged payload still fails typed naming
   the variable. A failing read is injected through the variables, never by
   stubbing a member: `""` unsets a variable and an undecodable value makes it
@@ -512,14 +534,67 @@ The doubles worth knowing before writing a test:
 - `ToolInstaller.makeTest(overrides?, options?)` / `layerTest` take a
   seeded tool cache as the second argument (`{ cached: [{ tool, version,
   files? }] }`), and `find` and both `provision*` calls then answer from it
-  under the live hit rule, so a test can model a hit without its binary.
+  under the live hit rule, so a test can model a hit without its binary. An
+  entry's `directory` names where it is when a test made the directory
+  itself, and `cachePath`, `find` and the `provision*` answers all name it for
+  that tool and version, so no call points at the made directory and another
+  elsewhere. `remove(tool, version)` evicts an entry the caller's own check
+  found wrong. `installs` (the second argument's other key, a seeded entry's
+  shape) says what an install leaves: a missed `provision*` call records it, or
+  an empty file at each path the call checks (the binary and each `requires`
+  path), so the next call is a hit, and a declared install lacking a checked
+  file fails `layoutUnexpected`. A `verify` is modelled as the live layer
+  models it, and `place` succeeds for an entry the model holds and fails
+  `placeFailed` otherwise. `ToolInstaller.recording(overrides?, options?)`
+  is the same model with every `place` call recorded in `calls()` (entry,
+  target and `exit`, refused and override-answered calls included, no model
+  check) and each successful `place` of a model entry in `placements()`.
+  `provisionFile` and `provisionArchive` overrides are plain non-generic
+  functions handed the options without `verify`, named
+  `ToolInstallerTestProvisionFile` and `ToolInstallerTestProvisionArchive`;
+  the double runs `verify` over their answer and, on a failing hit, evicts and
+  calls them again with `reinstall: true` (a `PackageManagerInstaller`
+  `install` override, `PackageManagerInstallerTestInstall`, is likewise handed
+  no `verify`). Each `ToolInstaller` double also takes a
+  `Partial<ToolInstallerShape>` by a second signature, so service-typed
+  members go through as they are, handed no `verify` either, with `verify`
+  run once by the double; one object mixing the two spellings matches
+  neither. A process killed between `place`'s two renames leaves no target and
+  the old copy under a `.place-` name, which the next successful `place`
+  sweeps. `ToolInstaller.layerTestOnDisk(overrides, { root })` writes the
+  seeded entries' `files` (a list of paths, or each path mapped to its
+  contents) under a required `root`, for a test that runs the binary it was
+  handed; it also writes what an install leaves and copies on `place` as the
+  live layer does.
 - `PackageManagerInstaller.makeTest(overrides?, options?)` / `layerTest`
   take `{ cached?, runnerOs?, arch?, root? }`; a `cached` entry is
   `{ name, version, files?, verified?: { package?, native? } }`, `verified`
   standing for the entry's integrity record. Seeded entries run the live
   hit check and answer a `CachedPackageManager`; anything the live layer
   would reinstall goes to the `install` override, dying with its name when
-  there is none.
+  there is none, unless `installs` (a seeded entry's shape, keyed by manager
+  and version) declares what an install leaves, which the model then records.
+  The seeded entries exist only as judged paths. For a test that
+  runs what it was handed, `PackageManagerInstaller.layerTestOnDisk(overrides,
+  { root, … })` writes every seeded entry's `files` (mode `0o755`) under a
+  **required** `root`, so the double never writes into the runner's own tool
+  cache, and writes the `.bin` shims the live cache-hit path writes; it needs
+  `FileSystem` and `Path`.
+- `ActionCache.makeTest(overrides?)` / `layerTest` answer an unstubbed
+  `restore` as a miss and still die on an unstubbed `save`: a cold cache is
+  what the live service answers most often and a caller must already handle
+  it, where an unstubbed write would report a save that did not happen.
+- `TestActionCacheService.make` is the other end of the cache: an in-memory
+  Actions cache service (the Twirp RPCs and the signed blob urls) for a test of
+  the **live** `ActionCache.layer`. `env` and `envFor(origin)` give the two
+  variables the runner publishes (`ACTIONS_RESULTS_URL`, `ACTIONS_RUNTIME_TOKEN`),
+  `httpClient` serves them in process, `handle(request)` is the same service as
+  a web-standard handler for an action's bundle running as a separate process,
+  `entries()` and `calls()` journal what it holds and was asked, and
+  `missNextLookups(count)` models another job saving the key between a restore
+  and a save. Like `TestOidcRunner` it is a free-standing root export in a
+  module of its own, and the reachability suite pins that no other module
+  reaches it.
 - `BlobStore.layerMemory` runs the real envelope framing, so a round trip
   through it proves metadata survives storage rather than asserting the
   double.
@@ -546,7 +621,8 @@ allowlist and the `Redacted.value` scan — are described under module
 topology; the reachability suite additionally asserts exact edge sets
 for the light modules (`CheckState.ts` reaches `effect` alone and in
 particular not `github`, `ManagedDocument.ts` and `CheckDocument.ts` reach
-`templates` and `effect` only, `ChildEnv.ts` reaches nothing, `Action.ts`
+`templates` and `effect` only, `ChildEnv.ts` reaches nothing, `ChildSpawn.ts` reaches `effect` alone (and
+`ChildEnv.ts` inside the package), `Action.ts`
 reaches `@effect/platform-node`, `effect` and `effect/http`).
 
 ## The class of feedback this package absorbs

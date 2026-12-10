@@ -499,7 +499,12 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 		 * process working directory, and the answer is absolute either way.
 		 */
 		readonly workspace: string;
-		/** Include patterns, with a leading `!` marking an exclusion. */
+		/**
+		 * Include patterns, with a leading `!` marking an exclusion. A pattern
+		 * without a slash matches at the workspace root only, so
+		 * `pnpm-lock.yaml` and `*.yaml` never reach a nested file; write
+		 * `**\/pnpm-lock.yaml` to match one at any depth.
+		 */
 		readonly patterns: ReadonlyArray<string>;
 	}) {
 		const fs = yield* FileSystem.FileSystem;
@@ -599,6 +604,11 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	static readonly hashMatching = Effect.fn("effected.github_actions.CacheKey.hashMatching")(function* (options: {
 		/** The directory to walk; a relative one resolves against the process working directory. */
 		readonly workspace: string;
+		/**
+		 * The patterns {@link CacheKey.matchingFiles} takes. A pattern without a
+		 * slash matches at the workspace root only, so `pnpm-lock.yaml` never
+		 * reaches a nested lockfile; write `**\/pnpm-lock.yaml` for any depth.
+		 */
 		readonly patterns: ReadonlyArray<string>;
 	}) {
 		return yield* CacheKey.hashFiles(yield* CacheKey.matchingFiles(options));

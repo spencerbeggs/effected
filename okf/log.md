@@ -20,6 +20,25 @@
 * Updated types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
 * Updated Every kit dependent re-releases with its dependency
 * Updated Release 0.29.8 split @effected/npm into two copies inside @effected/workspaces
+* Updated @effected/commands
+* Updated @effected/markdown
+* Updated @effected/mcp-kit
+* Added An annotateKey description never reaches a generated schema for a key whose schema has an encoding
+* Added Non-ASCII whitespace at a text node's edge does not round-trip through stringify
+* Updated Some subprocess paths record no spawn metric
+* Added Two run-options layers merged side by side silently drop one of them
+* Added TypeScript's token scanner answers a zero-width token on a hash and a hand-steered walk spins forever
+* Updated git
+* Updated github-actions
+* Updated lockfiles
+* Updated npm
+* Updated Package-manager support window
+* Added A remove fault never reaches memfs's scoped temp directory release
+* Updated @effected/workspaces catalogs and the config-dependency seam
+* Updated Observability standards
+* Updated @effected/testing
+* Updated @effected/github-commands
+* Updated @effected/kit
 
 ## 2026-12-09
 

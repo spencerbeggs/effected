@@ -21,6 +21,7 @@ import { Effect, Exit, Layer, Logger, Option, PlatformError, References, Schema,
 import { FetchHttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { vi } from "vitest";
+import type { PackageManagerEntry } from "../src/index.js";
 import {
 	ActionEnvironment,
 	AmbientPackageManager,
@@ -804,6 +805,8 @@ describe("PackageManagerInstaller", () => {
 				assert.instanceOf(error, PackageManagerInstallerError);
 				assert.strictEqual(error.reason, "cacheFailed");
 				const destination = ToolInstaller.cachePath({ root, tool: "npm", version: "5.0.2", arch: SEEDED_ARCH });
+				// The shim directory where the entry was to land, never its temporary staged path.
+				assert.strictEqual(error.subject, join(destination, ".bin"));
 				assert.isFalse(existsSync(destination), "a failed shim write must not leave a cached entry behind");
 				rmSync(root, { recursive: true, force: true });
 			}),
@@ -886,6 +889,8 @@ describe("PackageManagerInstaller", () => {
 				assert.strictEqual(error.artifact, "package");
 				assert.strictEqual(error.expected, `sha512.${wrong}`);
 				assert.strictEqual(error.actual, `sha512.${sha512Hex(archive)}`);
+				// The subject is the address the artifact came from, as a native mismatch's is, never the temp file.
+				assert.strictEqual(error.subject, "https://registry.npmjs.org/npm/-/npm-1.0.1.tgz");
 				// A measured mismatch names both hashes...
 				assert.include(error.message, "Integrity mismatch");
 				assert.include(error.message, `sha512.${wrong}`);
@@ -894,6 +899,7 @@ describe("PackageManagerInstaller", () => {
 				assert.include(
 					new PackageManagerInstallerError({
 						reason: "integrityUnverifiable",
+						artifact: "package",
 						name: "npm",
 						version: "1.0.1",
 						subject: "/tmp/npm.tgz",
@@ -1005,6 +1011,7 @@ describe("PackageManagerInstaller", () => {
 				assert.strictEqual(error.reason, "integrityMismatch");
 				assert.strictEqual(error.expected, wrong);
 				assert.strictEqual(error.actual, `sha512.${sha512Hex(archive)}`);
+				assert.strictEqual(error.subject, "https://registry.npmjs.org/npm/-/npm-1.1.1.tgz");
 				const destination = ToolInstaller.cachePath({ root, tool: "npm", version: "1.1.1", arch: SEEDED_ARCH });
 				assert.isFalse(existsSync(destination), "a failed verification must not leave anything in the cache");
 				rmSync(root, { recursive: true, force: true });
@@ -1290,6 +1297,80 @@ describe("PackageManagerInstaller", () => {
 						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
 					);
 				}),
+		);
+
+		it.live(
+			"a prerelease of pnpm 12 installs like a release: both artifacts verified, cached under the prerelease, then a hit",
+			() =>
+				Effect.gen(function* () {
+					// The layout rule, never the major or the prerelease: nothing on the
+					// path may parse, strip or reorder `-rc.2` out of the version string.
+					const root = scratch();
+					const version = "12.1.0-rc.2";
+					const wrapper = makePnpm12Wrapper(root, version);
+					const exe = makePnpmExeTarball(root, "darwin-arm64", version);
+					const urls = pnpm12Urls(version, "darwin-arm64");
+					const script = scriptedFetch({
+						[urls.wrapper]: tgzResponse(wrapper),
+						[urls.packument]: jsonResponse({ name: "@pnpm/exe.darwin-arm64", dist: { integrity: sha512Sri(exe) } }),
+						[urls.exe]: tgzResponse(exe),
+					});
+					const spec = `pnpm@${version}+sha512.${sha512Hex(wrapper)}`;
+					const program = Effect.gen(function* () {
+						const installed = cachedOf(yield* install(spec));
+						assert.deepStrictEqual(script.calls, [urls.wrapper, urls.packument, urls.exe]);
+						assert.strictEqual(installed.version, version);
+						assert.isTrue(installed.verified, "the wrapper tarball was checked against the pin's integrity");
+						// The runner's own cache path for the prerelease string, on the ARM64 host.
+						assert.strictEqual(installed.directory, (yield* ToolInstaller).cachePath("pnpm", version));
+						assert.include(installed.directory, `/pnpm/${version}/`);
+						assert.deepStrictEqual(JSON.parse(readFileSync(join(installed.directory, INTEGRITY_RECORD), "utf8")), {
+							package: `sha512.${sha512Hex(wrapper)}`,
+							native: `sha512.${sha512Hex(exe)}`,
+						});
+						const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+						const ran = yield* spawner.string(ChildProcess.make(join(installed.binDir, "pnpm"), ["--version"]));
+						assert.strictEqual(ran.trim(), `native-pnpm ${version} --version`);
+						// The same prerelease pin again is a verified hit: no registry traffic.
+						const again = cachedOf(yield* install(spec));
+						assert.strictEqual(script.calls.length, 3, "a hit downloads nothing");
+						assert.strictEqual(again.directory, installed.directory);
+						assert.isTrue(again.verified);
+					});
+					yield* program.pipe(
+						Effect.provide(Layer.mergeAll(live(root, script.fetch, darwinArm), NodeServices.layer)),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					);
+				}),
+		);
+
+		it.live("a prerelease npm pin installs like a release, verified against the pin's integrity", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const version = "11.0.0-pre.1";
+				const archive = makeManagerTarball(root, {
+					name: "npm",
+					version,
+					bin: { npm: "bin/npm.cjs" },
+					binFiles: ["bin/npm.cjs"],
+				});
+				const url = `https://registry.npmjs.org/npm/-/npm-${version}.tgz`;
+				const script = scriptedFetch({ [url]: tgzResponse(archive) });
+				// A pin carrying an integrity is never answered ambient, so no probe runs.
+				const installed = cachedOf(
+					yield* install(`npm@${version}+sha512.${sha512Hex(archive)}`).pipe(
+						Effect.provide(live(root, script.fetch)),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					),
+				);
+				assert.deepStrictEqual(script.calls, [url]);
+				assert.strictEqual(installed.version, version);
+				assert.isTrue(installed.verified);
+				assert.strictEqual(
+					installed.directory,
+					ToolInstaller.cachePath({ root, tool: "npm", version, arch: SEEDED_ARCH }),
+				);
+			}),
 		);
 
 		it.live("a pnpm artifact without an @pnpm/exe.* optionalDependency is refused", () =>
@@ -1629,6 +1710,40 @@ describe("PackageManagerInstaller", () => {
 			}),
 		);
 
+		it.live("an exe tarball that verifies but is no archive fails extractFailed naming its redacted url", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const version = "12.0.8";
+				const registry = "https://user:pass@mirror.example.test";
+				const wrapper = makePnpm12Wrapper(root, version);
+				// Bytes the packument vouches for, so the run reaches extraction.
+				const junk = join(root, "junk.tgz");
+				writeFileSync(junk, "not a tarball");
+				const urls = pnpm12Urls(version, "darwin-arm64", registry);
+				const script = scriptedFetch({
+					[urls.wrapper]: tgzResponse(wrapper),
+					[urls.packument]: jsonResponse({ dist: { integrity: sha512Sri(junk) } }),
+					[urls.exe]: tgzResponse(junk),
+				});
+				const error = yield* Effect.flip(
+					install(`pnpm@${version}`, { registry: `${registry}/` }).pipe(
+						Effect.provide(live(root, script.fetch, darwinArm)),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					),
+				);
+				assert.instanceOf(error, PackageManagerInstallerError);
+				assert.strictEqual(error.reason, "extractFailed");
+				assert.strictEqual(
+					error.subject,
+					`https://REDACTED:REDACTED@mirror.example.test/@pnpm/exe.darwin-arm64/-/exe.darwin-arm64-${version}.tgz`,
+				);
+				assert.strictEqual(
+					PackageManagerInstaller.show(error),
+					`extractFailed: pnpm@${version} "https://mirror.example.test/@pnpm/exe.darwin-arm64/-/exe.darwin-arm64-${version}.tgz"`,
+				);
+			}),
+		);
+
 		it.live("the exe conversation follows the wrapper's registry override", () =>
 			Effect.gen(function* () {
 				const root = scratch();
@@ -1824,6 +1939,27 @@ describe("PackageManagerInstaller", () => {
 					),
 				);
 				assert.strictEqual(error.reason, "extractFailed");
+				// The address the tarball came from, never the temporary file it was saved to.
+				const url = "https://registry.npmjs.org/npm/-/npm-2.0.1.tgz";
+				assert.strictEqual(error.subject, url);
+				assert.strictEqual(PackageManagerInstaller.show(error), `extractFailed: npm@2.0.1 "${url}"`);
+			}),
+		);
+
+		it.live("a bun zip that is no archive fails extractFailed naming the release url", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const url = "https://github.com/oven-sh/bun/releases/download/bun-v1.0.9/bun-linux-x64.zip";
+				const script = scriptedFetch({ [url]: () => new Response("not a zip", { status: 200 }) });
+				const error = yield* Effect.flip(
+					install("bun@1.0.9").pipe(
+						Effect.provide(live(root, script.fetch, { RUNNER_OS: "Linux", RUNNER_ARCH: "X64" })),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					),
+				);
+				assert.strictEqual(error.reason, "extractFailed");
+				assert.strictEqual(error.subject, url);
+				assert.strictEqual(PackageManagerInstaller.show(error), `extractFailed: bun@1.0.9 "${url}"`);
 			}),
 		);
 
@@ -2434,6 +2570,107 @@ describe("PackageManagerInstaller", () => {
 				const exit = yield* Effect.exit(install("npm@1.0.0"));
 				assert.isTrue(Exit.hasDies(exit));
 			}).pipe(Effect.provide(PackageManagerInstaller.layerTest({}, { ...options, cached: [] }))),
+		);
+	});
+
+	describe("verify", () => {
+		const npmTarball = (root: string, label: string) =>
+			makeManagerTarball(root, {
+				name: "npm",
+				version: "1.0.0",
+				bin: { npm: "bin/npm-cli.js" },
+				binFiles: ["bin/npm-cli.js"],
+				binFileContents: `console.log("${label}")\n`,
+			});
+		const URL = "https://registry.npmjs.org/npm/-/npm-1.0.0.tgz";
+		const readCli = (entry: PackageManagerEntry) => readFileSync(entry.installed.bins.npm ?? "", "utf8");
+
+		it.live("a hit failing verify is evicted through the tool cache, installed again and answered replaced", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const script = scriptedFetch({ [URL]: tgzResponse(npmTarball(root, "fresh")) });
+				const hits: Array<boolean> = [];
+				const installed = yield* Effect.gen(function* () {
+					// A first install puts an entry in the cache; then it is poisoned in place.
+					const first = cachedOf(yield* install("npm@1.0.0", { allowAmbient: false }));
+					writeFileSync(first.bins.npm ?? "", "poisoned");
+					return yield* Effect.flatMap(PackageManagerInstaller, (installer) =>
+						installer.install(pin("npm@1.0.0"), {
+							verify: (entry) => {
+								hits.push(entry.hit);
+								return readCli(entry) === "poisoned" ? Effect.fail("stale" as const) : Effect.void;
+							},
+						}),
+					);
+				}).pipe(
+					Effect.provide(live(root, script.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+				const cached = cachedOf(installed);
+				assert.isTrue(cached.replaced);
+				assert.deepStrictEqual(hits, [true, false]);
+				assert.deepStrictEqual(script.calls, [URL, URL], "one install, then the one reinstall");
+			}),
+		);
+
+		it.live("a fresh install failing verify fails with the caller's error, typed, and evicts the entry", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const script = scriptedFetch({ [URL]: tgzResponse(npmTarball(root, "wrong")) });
+				const error = yield* Effect.gen(function* () {
+					const installer = yield* PackageManagerInstaller;
+					const call: Effect.Effect<InstalledPackageManager, PackageManagerInstallerError | "wrong version"> =
+						installer.install(pin("npm@1.0.0"), { verify: () => Effect.fail("wrong version" as const) });
+					const failed = yield* Effect.flip(call);
+					const directory = ToolInstaller.cachePath({ root, tool: "npm", version: "1.0.0", arch: SEEDED_ARCH });
+					assert.isFalse(existsSync(directory), "the entry that failed is not left for the next run");
+					return failed;
+				}).pipe(
+					Effect.provide(live(root, script.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+				assert.strictEqual(error, "wrong version");
+				assert.deepStrictEqual(script.calls, [URL]);
+			}),
+		);
+
+		it.live("a call carrying verify is never answered by the runner's own npm; without it, the same call is", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const extracted = join(root, "extracted", "package");
+				mkdirSync(join(extracted, "bin"), { recursive: true });
+				writeFileSync(join(extracted, "package.json"), JSON.stringify({ bin: { npm: "bin/npm-cli.js" } }));
+				writeFileSync(join(extracted, "bin", "npm-cli.js"), "console.log('npm')");
+				const destination = ToolInstaller.cachePath({ root, tool: "npm", version: "9.9.9", arch: SEEDED_ARCH });
+				const probes: Array<string> = [];
+				const layer = stubbed({
+					env: { RUNNER_TOOL_CACHE: root },
+					spawner: scriptedSpawner(() =>
+						Effect.sync(() => {
+							probes.push("npm --version");
+							return "9.9.9\n";
+						}),
+					),
+					installer: {
+						find: () => Effect.succeed(Option.none()),
+						download: () => Effect.succeed(join(root, "archive.tgz")),
+						extractTar: () => Effect.succeed(join(root, "extracted")),
+						cacheDir: () => Effect.succeed(destination),
+					},
+				});
+				const [control, verified] = yield* Effect.all([
+					install("npm@9.9.9"),
+					Effect.flatMap(PackageManagerInstaller, (installer) =>
+						installer.install(pin("npm@9.9.9"), { verify: () => Effect.void }),
+					),
+				]).pipe(
+					Effect.provide(layer),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+				assert.strictEqual(control.source, "ambient", "the control: the probe answers this pin");
+				assert.strictEqual(verified.source, "tool-cache");
+				assert.deepStrictEqual(probes, ["npm --version"], "only the control spawned the probe");
+			}),
 		);
 	});
 });

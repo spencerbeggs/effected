@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Config, ConfigProvider, Effect, Option, Redacted, Schema } from "effect";
+import { Config, ConfigProvider, Effect, Option, Redacted, Schema, SchemaIssue } from "effect";
 import { ActionInput } from "../src/index.js";
 
 /** Read a config against a fixed runner environment. */
@@ -215,6 +215,52 @@ describe("ActionInput", () => {
 				assert.strictEqual(yield* Effect.provide(config, runtime), "none");
 			}),
 		);
+
+		// Tripwire (#1649). Core names no public constructor for an ABSENT config:
+		// `Config.fail` is a hard failure, which a default never swallows. So
+		// `blank` in ActionInput.ts builds absence from a schema read of a struct
+		// at a path holding a plain value. These pin the core classification it
+		// leans on, so an Effect advance that changes it fails here, by name,
+		// before a whitespace-only input turns into a hard failure.
+		describe("tripwire: the core classification `blank` relies on", () => {
+			const struct = Config.schema(Schema.Struct({ value: Schema.Never }), "INPUT_LABEL");
+			const env = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { INPUT_LABEL: "   " } }));
+
+			it.effect("a struct read at a path holding a plain value is absent: withDefault and option fall back", () =>
+				Effect.gen(function* () {
+					assert.strictEqual(yield* Effect.provide(struct.pipe(Config.withDefault("none")), env), "none");
+					assert.isTrue(Option.isNone(yield* Effect.provide(Config.option(struct), env)));
+				}),
+			);
+
+			it.effect("a struct read at a path holding a record is a hard failure, so the never field holds", () =>
+				Effect.gen(function* () {
+					const record = ConfigProvider.layer(ConfigProvider.fromUnknown({ INPUT_LABEL: { value: "x" } }));
+					const exit = yield* Effect.exit(Effect.provide(struct.pipe(Config.withDefault("none")), record));
+					assert.strictEqual(exit._tag, "Failure");
+				}),
+			);
+
+			it.effect("Config.fail is a hard failure a default never swallows, which is why blank cannot use it", () =>
+				Effect.gen(function* () {
+					const failed = Config.fail(new Schema.SchemaError(new SchemaIssue.InvalidValue({ message: "blank" })));
+					const exit = yield* Effect.exit(Effect.provide(failed.pipe(Config.withDefault("none")), env));
+					assert.strictEqual(exit._tag, "Failure");
+				}),
+			);
+
+			it.effect("a whitespace-only input through trimmed is absent, never a hard failure, in a group too", () =>
+				Effect.gen(function* () {
+					// Under Config.all an absent child makes the whole group absent, and a
+					// hard failure would fail it: the group's default is the discriminator.
+					const group = Config.all({
+						label: ActionInput.trimmed("label"),
+						other: ActionInput.string("other"),
+					}).pipe(Config.withDefault("group-default" as const));
+					assert.strictEqual(yield* readOk(group, { label: " \t ", other: "x" }), "group-default");
+				}),
+			);
+		});
 
 		it.effect("journals the read under recording", () =>
 			Effect.gen(function* () {

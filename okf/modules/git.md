@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-10T06:41:09Z
 x-okfit-integrity:
   generated:
-    body: 963975ee59f4bce7
+    body: 2def12a63c38802f
 ---
 
 # git
@@ -189,9 +189,15 @@ the service's own pins, so the locale, prompt and askpass pins always win),
 `GIT_CONFIG_VALUE_n`, in insertion order, appended after any
 `GIT_CONFIG_COUNT` entries already in force, the run options' own `env` or
 else the inherited environment, so an inherited runtime config such as an
-auth header survives) and `timeout` (replaces the
-per-run ceiling for the scope). Nested calls merge key by key with the inner
-call winning. `Git.layerRunOptions(options)` is the layer form, for options that
+auth header survives), `timeout` (replaces the
+per-run ceiling for the scope) and `forceKillAfter` (replaces the grace
+below). Every git spawn carries a five-second forced-kill grace: a run stopped
+by its timeout or an interrupt is sent `SIGTERM`, then `SIGKILL` five seconds
+later if it has not exited, because core's spawner otherwise waits for the exit
+with no limit and a git (or a credential helper or hook under it) that ignores
+`SIGTERM` would hold the call open past its deadline. The runner sets it on a
+command that carries none of its own, so the test fixture's spawns get it too.
+Nested calls merge key by key with the inner call winning. `Git.layerRunOptions(options)` is the layer form, for options that
 hold across a whole program or test suite: a `Layer<never>` that merges its
 options over those in force where it is built, so a `withRunOptions` inside
 the program still overrides it key by key. A locating read that opts into `ignoreRepositoryEnv` drops
@@ -1976,7 +1982,7 @@ so git's own `protocol.<name>.allow` rules apply; an empty entry or one holding
 the way a test hands it to `Git.layer`. `GitFixture.layerIsolated` adds a scratch `HOME` and `XDG_CONFIG_HOME`
 (a scoped temporary directory, so it needs `FileSystem`), for a test of code that runs the real `Git` service and must
 not read the machine's config or excludes file (#1617); it applies the whole fixture environment, the `file`-only
-transport included. `GitFixture.envOver(base, { strict? })` is a whole environment for a git process the test starts
+transport included. Never merge it with another run-options layer: `Layer.mergeAll(GitFixture.layerIsolated, Git.layerRunOptions(...))` builds both from the same ambient options and provides two values for one key, so one silently replaces the other (see [the gotcha](../gotchas/merged-run-options-layers.md)). `GitFixture.layerIsolatedWith(options)` is the spelling for an isolated layer that also carries run options of the test's own (`GitFixtureIsolatedOptions`: `env`, `config`, `timeout`, `forceKillAfter`, `unset`, `untrusted`, plus the fixture's `allowProtocol` and `globalConfig`); a key the fixture sets itself (`HOME`, `GIT_CONFIG_GLOBAL`, `GIT_ALLOW_PROTOCOL` and the rest of `GitFixture.env`) keeps the fixture's value over an `env` entry of the same name, so extra variables cannot undo the isolation. Each call builds its own scratch home, so bind it once per suite. `GitFixture.outsideRepository` is a scoped effect answering `{ root, cwd, runOptions }`: an empty directory outside any repository, with run options (the fixture's, `HOME` and `XDG_CONFIG_HOME` at `root`) that set `GIT_CEILING_DIRECTORIES` to the physical `root`, so a not-a-repository test holds wherever the machine's temporary directory lives. The run options are a value for `Git.withRunOptions`, not a layer, because the directory exists only inside the scope that made it. `GitFixture.envOver(base, { strict? })` is a whole environment for a git process the test starts
 itself: `base` (usually `process.env`, `undefined` values dropped) with the host variables the fixture's own spawns
 remove taken out (a hook's `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_PREFIX` and the rest, and the ssh, transport, editor,
 pager, template and exec-path variables), then `GitFixture.env` over it, so a setup git run inside a commit hook is not

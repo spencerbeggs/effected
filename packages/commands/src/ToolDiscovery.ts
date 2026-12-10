@@ -10,9 +10,11 @@ import {
 	probeArgs,
 	probeFromRun,
 } from "./internal/toolResolution.js";
+import { unveiled, veil } from "./internal/veil.js";
 import type { LocalExecError } from "./LocalExec.js";
 import { ExecContext, LocalExec } from "./LocalExec.js";
-import { Run } from "./Run.js";
+import { REDACTED } from "./Redaction.js";
+import { Run, commandStandIn } from "./Run.js";
 import type { Tool } from "./Tool.js";
 import { VersionProbe } from "./Tool.js";
 
@@ -211,6 +213,21 @@ const probeLocation = (
 	);
 
 /**
+ * The failure the `resolve` span ends with in place of `error`: a version mismatch with both versions written as
+ * `REDACTED`, because each was read out of what a probe printed. Its success ends as an empty token, so the versions
+ * on a `ResolvedTool` never reach the span either (see `internal/veil.ts`). A command error that reaches it as a
+ * defect (a probe's run died) becomes its output-free stand-in.
+ */
+const veiledResolution = veil((error) =>
+	error instanceof ToolVersionMismatchError
+		? new ToolVersionMismatchError({ tool: error.tool, globalVersion: REDACTED, localVersion: REDACTED })
+		: commandStandIn(error),
+);
+
+/** Applied inside the `isAvailable` span, whose only failure is a defect that may be a probe's command error. */
+const veiledAvailability = veil(commandStandIn);
+
+/**
  * Applies a tool's policy to its evidence, building the public result.
  *
  * @remarks
@@ -255,7 +272,14 @@ export const resolveFromEvidence = (
  * @public
  */
 export interface ToolDiscoveryShape {
-	/** Resolve a tool against its source requirement and mismatch policy. */
+	/**
+	 * Resolve a tool against its source requirement and mismatch policy.
+	 *
+	 * @remarks
+	 * Its span, `effected.commands.ToolDiscovery.resolve`, never receives a version, which is read out of what a probe
+	 * printed: it ends with an empty token in place of the `ResolvedTool`, and with a `ToolVersionMismatchError` whose
+	 * versions read `***` in place of the real one. The caller receives both unchanged.
+	 */
 	readonly resolve: (tool: Tool) => Effect.Effect<ResolvedTool, ToolResolutionFailure>;
 	/** Whether a tool resolves. Never fails. */
 	readonly isAvailable: (tool: Tool) => Effect.Effect<boolean>;
@@ -319,22 +343,26 @@ const make = Effect.fnUntraced(function* () {
 	const evidenceFor = (tool: Tool): Effect.Effect<Evidence, LocalExecError> =>
 		Cache.get(cache, EvidenceKey.make({ name: tool.name, probe: tool.version }));
 
-	const resolve = Effect.fn("effected.commands.ToolDiscovery.resolve")(function* (tool: Tool) {
-		yield* Effect.annotateCurrentSpan({ [Attr.toolName]: tool.name, [Attr.toolSource]: tool.source });
-		// Pre-spawn guard: argv position zero is not a place to accept a flag.
-		if (isRefusedName(tool.name)) {
-			return yield* Effect.fail(new ToolRefusedError({ tool: tool.name }));
-		}
-		const evidence = yield* evidenceFor(tool);
-		return yield* Effect.fromResult(resolveFromEvidence(tool, evidence));
-	});
+	const resolve = unveiled(
+		Effect.fn("effected.commands.ToolDiscovery.resolve")(function* (tool: Tool) {
+			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: tool.name, [Attr.toolSource]: tool.source });
+			// Pre-spawn guard: argv position zero is not a place to accept a flag.
+			if (isRefusedName(tool.name)) {
+				return yield* Effect.fail(new ToolRefusedError({ tool: tool.name }));
+			}
+			const evidence = yield* evidenceFor(tool);
+			return yield* Effect.fromResult(resolveFromEvidence(tool, evidence));
+		}, veiledResolution),
+	);
 
-	const isAvailable = Effect.fn("effected.commands.ToolDiscovery.isAvailable")(function* (tool: Tool) {
-		return yield* resolve(tool).pipe(
-			Effect.map(() => true),
-			Effect.catch(() => Effect.succeed(false)),
-		);
-	});
+	const isAvailable = unveiled(
+		Effect.fn("effected.commands.ToolDiscovery.isAvailable")(function* (tool: Tool) {
+			return yield* resolve(tool).pipe(
+				Effect.map(() => true),
+				Effect.catch(() => Effect.succeed(false)),
+			);
+		}, veiledAvailability),
+	);
 
 	return {
 		resolve,

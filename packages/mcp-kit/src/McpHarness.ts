@@ -2,6 +2,8 @@ import { ErrorText } from "@effected/kit";
 import type { Cause, Context, Scope } from "effect";
 import { Console, Deferred, Effect, Exit, Fiber, Layer, Queue, Sink, Stdio, Stream } from "effect";
 import { McpProtocol } from "effect/ai";
+import type { LineOverflow } from "./internal/boundedLines.js";
+import { isOverflow, overflowMessage, splitLines } from "./internal/boundedLines.js";
 import type { ClientInfo } from "./internal/wire.js";
 import {
 	DEFAULT_CLIENT_INFO,
@@ -64,7 +66,10 @@ export interface McpHarnessOptions<S = never> {
 	readonly clientInfo?: { readonly name: string; readonly version: string } | undefined;
 	/** Capture the server's console so logs are asserted, not printed. Defaults to `true`. */
 	readonly captureLogs?: boolean | undefined;
-	/** Treat any stdout line that is not JSON-RPC as a defect. Defaults to `true`. */
+	/**
+	 * Treat any stdout line that is not JSON-RPC as a defect. Defaults to `true`. A line longer than core's stdio frame
+	 * cap (16 Mi UTF-16 code units) counts as one, as soon as it passes the cap, and is never held whole either way.
+	 */
 	readonly strictStdout?: boolean | undefined;
 	/**
 	 * A pre-built context of the services the server needs, provided to it as built.
@@ -136,7 +141,7 @@ interface HarnessParts {
  * - Responses are matched by id, so notifications may interleave freely.
  * - Every response wait and `awaitOutboundMethod` fails with `ServerStopped`
  *   when the server stops, and dies when `strictStdout` sees a line that is
- *   not JSON-RPC. `stop` stops the server at once; `close` ends stdin and lets
+ *   not JSON-RPC or is longer than core's stdio frame cap. `stop` stops the server at once; `close` ends stdin and lets
  *   in-flight requests answer first, so only `stop` releases a wait on a
  *   request that never completes.
  * - With `captureLogs`, the server's console is captured: `stderrSoFar`
@@ -419,10 +424,16 @@ export class McpHarness {
 				if (typeof parsed.method === "string") received.push(parsed);
 				return Effect.asVoid(Queue.offer(inbound, parsed));
 			};
+			// A line past core's stdio frame cap is never held whole: it arrives as one overflow, routed as a line that is
+			// not JSON-RPC (a defect of the pending waits under strictStdout, dropped otherwise).
+			const routeOverflow = (overflow: LineOverflow): Effect.Effect<void> =>
+				strictStdout ? Effect.asVoid(Deferred.die(corrupt, new Error(overflowMessage(overflow)))) : Effect.void;
 			const router = yield* Stream.fromQueue(stdout).pipe(
 				Stream.map((chunk) => (typeof chunk === "string" ? chunk : stdoutDecoder.decode(chunk, { stream: true }))),
-				Stream.splitLines,
-				Stream.runForEach((line) => (line.length === 0 ? Effect.void : route(line))),
+				splitLines(),
+				Stream.runForEach((line) =>
+					isOverflow(line) ? routeOverflow(line) : line.length === 0 ? Effect.void : route(line),
+				),
 				Effect.forkScoped,
 			);
 

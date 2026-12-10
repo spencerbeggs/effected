@@ -156,10 +156,18 @@ export {
 	ChildEnv,
 	type PathPrependEnv,
 	type PathPrependOptions,
+	type RunnerFileName,
 	type WithheldEnv,
 	type WithheldVariables,
 	type WithholdOptions,
 } from "./ChildEnv.js";
+export {
+	ChildSpawn,
+	type ChildSpawnCommandOptions,
+	type ChildSpawnOptions,
+	type IsolateRunnerFilesOptions,
+	type IsolatedChildSpawn,
+} from "./ChildSpawn.js";
 export {
 	DetachedLogUnavailableError,
 	DetachedNotReadyError,
@@ -207,14 +215,26 @@ export {
 	AmbientPackageManager,
 	CachedPackageManager,
 	InstalledPackageManager,
+	type PackageManagerEntry,
+	PackageManagerInstallFailedError,
 	type PackageManagerInstallOptions,
 	PackageManagerInstaller,
 	PackageManagerInstallerError,
+	type PackageManagerInstallerErrorConstructor,
 	type PackageManagerInstallerShape,
 	type PackageManagerInstallerTestEntry,
+	type PackageManagerInstallerTestInstall,
 	type PackageManagerInstallerTestOptions,
+	type PackageManagerInstallerTestOverrides,
+	PackageManagerIntegrityError,
 } from "./PackageManagerInstaller.js";
 export { Secret } from "./Secret.js";
+export {
+	TestActionCacheService,
+	type TestActionCacheServiceEntry,
+	type TestActionCacheServiceEnv,
+	type TestActionCacheServiceShape,
+} from "./TestActionCacheService.js";
 export {
 	TestOidcRunner,
 	type TestOidcRunnerEnv,
@@ -226,10 +246,17 @@ export {
 	type ProvisionArchiveOptions,
 	type ProvisionFileOptions,
 	type ProvisionedFile,
+	type RecordingToolInstaller,
 	type ToolDownloadOptions,
+	type ToolEntry,
 	ToolInstaller,
 	ToolInstallerError,
+	type ToolInstallerPlaceCall,
+	type ToolInstallerPlacement,
 	type ToolInstallerShape,
 	type ToolInstallerTestEntry,
 	type ToolInstallerTestOptions,
+	type ToolInstallerTestOverrides,
+	type ToolInstallerTestProvisionArchive,
+	type ToolInstallerTestProvisionFile,
 } from "./ToolInstaller.js";

@@ -1,5 +1,5 @@
 import type { PlatformError } from "effect";
-import { Cause, Clock, Effect, Exit, Metric, Option, Result } from "effect";
+import { Clock, Effect, Exit, Metric } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 
 /**
@@ -60,21 +60,19 @@ export const observeSpawn = <E, R>(
 	);
 
 /**
- * Awaits a process's exit code, counting and timing how it ended.
+ * Awaits a process's exit status, counting and timing how it ended.
  *
  * @remarks
- * Behaves as `handle.exitCode` does: same value, same typed failure, same interruption. `start` is `spawnStart`, read
+ * Behaves as `handle.exitStatus` does: same value, same typed failure, same interruption. `start` is `spawnStart`, read
  * before the spawn. The exit handler runs uninterruptibly and its updates are `Effect<void>`, so recording cannot
  * fail, delay an interrupt, or move the error and requirement types. Classes:
  *
- * - a success is `zero` or `nonzero` by the code;
- * - a failure the process's `exitStatus` reports as signalled is `signal` (core fails `exitCode` on a signal, and the
- *   status is already settled by then, so reading it does not wait);
+ * - an `Exited` status is `zero` or `nonzero` by the code;
+ * - a `Signaled` status is `signal`, a signal that really ended the process;
  * - an interruption is `cancelled`, because no exit status existed when the wait was cut off;
- * - any other failure ended nothing observable and is not counted.
+ * - a failure ended nothing observable and is not counted.
  *
- * Duration comes from `Clock`. It assumes the handle's `exitStatus` settles with its `exitCode`, so the read after a
- * failed `exitCode` never waits.
+ * Duration comes from `Clock`.
  *
  * `Run` waits for the exit beside collecting the output, so an output-size failure (`maxOutputBytes`) interrupts the
  * wait and is counted `cancelled`.
@@ -82,25 +80,25 @@ export const observeSpawn = <E, R>(
 export const observeExit = (
 	handle: ChildProcessSpawner.ChildProcessHandle,
 	start: bigint,
-): Effect.Effect<ChildProcessSpawner.ExitCode, PlatformError.PlatformError> =>
-	Effect.onExit(handle.exitCode, (exit) => {
-		const classify: Effect.Effect<Option.Option<ExitClass>> = Exit.isSuccess(exit)
-			? Effect.succeed(Option.some(exit.value === 0 ? "zero" : "nonzero"))
-			: Option.isSome(Cause.findErrorOption(exit.cause))
-				? Effect.map(Effect.result(handle.exitStatus), (status) =>
-						Result.isSuccess(status) && status.success._tag === "Signaled"
-							? Option.some<ExitClass>("signal")
-							: Option.none(),
-					)
-				: Effect.succeed(Exit.hasInterrupts(exit) ? Option.some<ExitClass>("cancelled") : Option.none());
-		return Effect.flatMap(classify, (exitClass) =>
-			Option.isNone(exitClass)
-				? Effect.void
-				: Effect.flatMap(Clock.currentTimeNanos, (end) =>
-						Effect.andThen(
-							Metric.update(Metric.withAttributes(spawnCount, { [Tag.exitClass]: exitClass.value }), 1),
-							Metric.update(spawnDuration, Number(end - start) / 1e9),
-						),
-					),
-		);
+): Effect.Effect<ChildProcessSpawner.ExitStatus, PlatformError.PlatformError> =>
+	Effect.onExit(handle.exitStatus, (exit) => {
+		const exitClass: ExitClass | undefined = Exit.isSuccess(exit)
+			? exit.value._tag === "Signaled"
+				? "signal"
+				: exit.value.code === 0
+					? "zero"
+					: "nonzero"
+			: Exit.hasInterrupts(exit)
+				? "cancelled"
+				: undefined;
+		return exitClass === undefined ? Effect.void : recordEnd(exitClass, start);
 	});
+
+/** Counts one ended process under `exitClass` and times it from `start`. */
+const recordEnd = (exitClass: ExitClass, start: bigint): Effect.Effect<void> =>
+	Effect.flatMap(Clock.currentTimeNanos, (end) =>
+		Effect.andThen(
+			Metric.update(Metric.withAttributes(spawnCount, { [Tag.exitClass]: exitClass }), 1),
+			Metric.update(spawnDuration, Number(end - start) / 1e9),
+		),
+	);

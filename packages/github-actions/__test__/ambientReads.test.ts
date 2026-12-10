@@ -41,11 +41,57 @@ const AMBIENT_MEMBERS: ReadonlySet<string> = new Set(["env", "arch", "platform"]
  * template span, not code. Without that, a `}` inside a template resumes
  * scanning template text as identifiers.
  *
+ * A `/` is the other place: the scanner reads it as division unless told,
+ * so a regular expression's body would be scanned as code. Where the token
+ * before it cannot end an expression ({@link regexMayFollow}), the slash is
+ * rescanned as a regular expression literal, one token. This matters beyond
+ * false matches: on a `#` not followed by an identifier character, as in
+ * `/[#]/`, this scanner answers a zero-width `PrivateIdentifier` and never
+ * advances, so the walk would spin forever.
+ *
+ * The walk is bounded: every step must end past the previous token, and one
+ * that does not throws, naming the position, so a scanner that stalls on some
+ * other input fails this suite instead of hanging it.
+ *
  * The scanner is TypeScript 7's, from `typescript/ast` — the
  * package's root export carries only `version` now that the compiler is
  * native, and the JS scanner moved there with a shorter signature (no
  * `ScriptTarget`) and `SyntaxKind.EndOfFile` in place of `EndOfFileToken`.
  */
+/**
+ * The token kinds that can end an expression: after one, a `/` is division;
+ * after anything else, it begins a regular expression literal.
+ *
+ * @remarks
+ * The usual heuristic, and imperfect at the edges (a `)` closing an `if`
+ * condition, a `}` closing a block): a miss there is caught by the bounded
+ * walk rather than hanging it.
+ */
+const EXPRESSION_ENDS: ReadonlySet<SyntaxKind> = new Set([
+	SyntaxKind.Identifier,
+	SyntaxKind.PrivateIdentifier,
+	SyntaxKind.NumericLiteral,
+	SyntaxKind.BigIntLiteral,
+	SyntaxKind.StringLiteral,
+	SyntaxKind.RegularExpressionLiteral,
+	SyntaxKind.NoSubstitutionTemplateLiteral,
+	SyntaxKind.TemplateTail,
+	SyntaxKind.CloseParenToken,
+	SyntaxKind.CloseBracketToken,
+	SyntaxKind.CloseBraceToken,
+	SyntaxKind.PlusPlusToken,
+	SyntaxKind.MinusMinusToken,
+	SyntaxKind.ThisKeyword,
+	SyntaxKind.SuperKeyword,
+	SyntaxKind.TrueKeyword,
+	SyntaxKind.FalseKeyword,
+	SyntaxKind.NullKeyword,
+]);
+
+/** Whether a `/` after a token of kind `previous` begins a regular expression. */
+const regexMayFollow = (previous: SyntaxKind | undefined): boolean =>
+	previous === undefined || !EXPRESSION_ENDS.has(previous);
+
 const scanAmbientReads = (text: string): ReadonlyArray<{ readonly line: number; readonly text: string }> => {
 	const found: Array<{ readonly line: number; readonly text: string }> = [];
 	const lineStarts = computeLineStarts(text);
@@ -68,8 +114,23 @@ const scanAmbientReads = (text: string): ReadonlyArray<{ readonly line: number; 
 	const remember = (kind: SyntaxKind, value: string) => {
 		history = [...history.slice(-1), [kind, value]];
 	};
-	let token = scanner.scan();
+	// The bound: each scan must end past the token before it.
+	const next = (): SyntaxKind => {
+		const before = scanner.getTokenEnd();
+		const kind = scanner.scan();
+		if (kind !== SyntaxKind.EndOfFile && scanner.getTokenEnd() <= before) {
+			throw new Error(
+				`the scanner did not advance past position ${before} (line ${lineOf(before) + 1}, ${SyntaxKind[kind]}); ` +
+					"the walk would never end",
+			);
+		}
+		return kind;
+	};
+	let token = next();
 	while (token !== SyntaxKind.EndOfFile) {
+		if ((token === SyntaxKind.SlashToken || token === SyntaxKind.SlashEqualsToken) && regexMayFollow(history[1]?.[0])) {
+			token = scanner.reScanSlashToken();
+		}
 		if (token === SyntaxKind.TemplateHead || token === SyntaxKind.TemplateMiddle) {
 			templateDepths.push(depth);
 		} else if (token === SyntaxKind.OpenBraceToken) {
@@ -85,7 +146,7 @@ const scanAmbientReads = (text: string): ReadonlyArray<{ readonly line: number; 
 					templateDepths.push(depth);
 				}
 				remember(token, "");
-				token = scanner.scan();
+				token = next();
 				continue;
 			}
 			depth -= 1;
@@ -101,7 +162,7 @@ const scanAmbientReads = (text: string): ReadonlyArray<{ readonly line: number; 
 			found.push({ line: line + 1, text: (lines[line] ?? "").trim() });
 		}
 		remember(token, token === SyntaxKind.Identifier ? scanner.getTokenValue() : "");
-		token = scanner.scan();
+		token = next();
 	}
 	return found;
 };
@@ -238,6 +299,27 @@ describe("ambient process reads", () => {
 		assert.deepStrictEqual(scanAmbientReads("const t = `${1} process.env`; const u = 2;"), []);
 	});
 	// biome-ignore-end lint/suspicious/noTemplateCurlyInString: fixtures end
+
+	it("a regular expression is one token: a `#` inside one neither stalls the walk nor reads as code", () => {
+		// #1647: `/[#]/` scanned as division left `#]` to the scanner, which
+		// answers a zero-width PrivateIdentifier there and never advances.
+		const fixture = [
+			"const hash = /[#]/;",
+			"const quiet = /# process.env #/g.test(s);", // the text of a regex, never a read
+			"const ratio = a / 2 / process.arch.length;", // two divisions, then a real read
+			"const y = (process.platform) /2/ 1;", // division after `)`, then a real read before it
+		].join("\n");
+		assert.deepStrictEqual(
+			scanAmbientReads(fixture).map((site) => site.line),
+			[3, 4],
+		);
+	});
+
+	it("the walk is bounded: a scanner step that does not advance throws instead of hanging", () => {
+		// A bare `#` outside a regex is where this scanner stalls; the bound
+		// turns that into a failure naming the position.
+		assert.throws(() => scanAmbientReads("const a = 1 # 2;"), /did not advance past position/);
+	});
 
 	it("a lookalike is not a read: another object's `.env`, or `process` without the member", () => {
 		assert.deepStrictEqual(scanAmbientReads("const a = options.env; const b = process; const c = process.pid;"), []);

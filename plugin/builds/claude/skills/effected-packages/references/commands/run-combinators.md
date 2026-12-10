@@ -20,8 +20,8 @@ additionally requires `Stdio`):
 | `Run.jsonLine` | the LAST stdout line that both JSON-parses and schema-decodes | a **result** — it decodes regardless of the exit code |
 | `Run.exitCode` | just the exit code | a **result** |
 | `Run.succeeds` | did it run and exit zero? | never fails — answers `false` |
-| `Run.stream` | decoded stdout lines as they arrive | typed failure on the stream |
-| `Run.detach` | spawn, unref, return the pid | typed failure only if it never started |
+| `Run.stream` | decoded stdout lines as they arrive | never reported: the stream ends |
+| `Run.detach` | spawn, unref, return the pid | never reported: it fails only if it never started |
 
 If a consumer still writes `JSON.parse(output.stdout) as X`, reach for
 `Run.json` instead — it decodes through a `Schema.Codec` and distinguishes
@@ -111,6 +111,7 @@ backend in this package.
 ```ts
 export interface RunOptions {
   readonly timeout?: Duration.Input | undefined;   // no default
+  readonly killGrace?: Duration.Input | undefined; // default Run.DEFAULT_KILL_GRACE (5 s) under a timeout
   readonly redact?: ReadonlyArray<Redacted.Redacted<string>> | undefined;
   readonly maxOutputBytes?: number | undefined;    // default Run.DEFAULT_MAX_OUTPUT_BYTES (16 MiB)
 }
@@ -132,7 +133,57 @@ construction options for a deliberately hermetic environment.
 `timeout` has **no default** — an install and a quick status probe cannot
 share a ceiling — and expiry folds into `CommandFailedError { kind:
 "timeout" }` rather than widening every caller's error channel with a
-platform timeout type.
+platform timeout type. The ceiling runs from the spawn on the Effect `Clock`
+(a `TestClock` drives it): at expiry the run sends the command's kill signal,
+keeps draining, waits for the exit, then fails.
+
+`killGrace` is how long a child has after that first signal before its process
+group is sent `SIGKILL`; it also applies when captured output passes
+`maxOutputBytes`. Under a `timeout` it defaults to `DEFAULT_KILL_GRACE`, five
+seconds, unless the command sets its own `forceKillAfter`, which then bounds
+the stop alone. An explicit value wins; `Duration.infinity` waits without
+limit. The run holds the grace on the `Clock`
+and the error says in `escalated` whether `SIGKILL` was needed. Native time
+stays in three places: core's one-second wait on the process group after
+each signal, a command's own `forceKillAfter`, and the scope release when an
+interruption from outside closes the run.
+
+**The grace also bounds an interruption from outside the run** (a caller's
+own `Effect.timeout`, a fiber interrupt, a parent scope closing), when it is
+an explicit `killGrace`, with or without a `timeout`, or the default under one. That path does not go through the run's stop: it
+closes the run's scope, whose release sends the command's kill signal and
+escalates only on the command's `forceKillAfter`. So the run copies the grace
+onto a command that sets none, and a child that ignores `SIGTERM` is sent
+`SIGKILL` after it however the run ends. With no `killGrace`, no `timeout` and
+no `forceKillAfter` of the command's own, an interrupted run waits for such a
+child without limit.
+
+A child whose stdout you read and bound, with stdin and stderr ignored so
+stderr never counts against `maxOutputBytes`, an explicit `timeout` and an
+explicit `killGrace`:
+
+```ts
+const version = (file: string) =>
+  Run.collect(ChildProcess.make(file, ["--version"], { stdin: "ignore", stderr: "ignore" }), {
+    maxOutputBytes: 1024,
+    timeout: "30 seconds",
+    killGrace: "2 seconds",
+  }).pipe(
+    Effect.map((output) => (output.exitCode === 0 ? output.stdout.trim() : undefined)),
+    Effect.catchTag("CommandFailedError", (error) => {
+      switch (error.kind) {
+        case "spawn":
+        case "signaled":
+        case "timeout":
+          return Effect.succeed(undefined);
+      }
+    }),
+  );
+```
+
+The run fails `CommandOutputError` of kind `"tooLarge"` the moment the 1025th
+byte arrives, which `catchTag("CommandFailedError", ...)` leaves in the
+channel.
 
 ## Trap 6 — `Run.text` trims; that silently corrupts column-oriented output
 
@@ -160,15 +211,169 @@ both from the **same** handle.
 
 ## Errors
 
-`CommandFailedError` (`kind: "nonZero" | "spawn" | "timeout"`) is "the
-command could not be run, or ran and failed"; its `.notFound` getter is the
+`CommandFailedError` (`kind: "nonZero" | "signaled" | "spawn" | "timeout"`) is "the
+command could not be run, or ran and failed": `"signaled"` is a child a signal the
+run did not send ended, with `signal` set and the captured streams carried, and
+`"spawn"` stays the missing binary, the bad `cwd` and a platform failure. Its
+`.notFound` getter is the
 structural "tool is not installed" signal, read by both `ToolDiscovery` and
 `Retry`. `CommandOutputError` (`kind: "notJson" | "schema" | "tooLarge"`) is
 "the command ran, but its output is unusable" — a genuinely separate
 condition, because the process itself succeeded. It also carries **optional
 `exitCode` / `stderr` / `stdout` context, already redacted**, filled in by the
 combinators that parse independently of the exit code (`jsonLine`), so a bad
-payload is diagnosable without re-running the command. Both carry `command`/`args`
-**redacted** and a tail-truncated `message` — tools write warnings first and
-the real error last, so truncating from the head, not the tail, keeps the
-useful part.
+payload is diagnosable without re-running the command. Both carry `command`
+(and `CommandFailedError` its `args`) **redacted**.
+
+**`message` never carries what the child wrote.** It names the command, the
+kind and the exit code or signal. Every `Run` member is a span and a span ends
+with the run's exit, so a message that repeated stderr would reach an exporter
+before any caller could catch the error. Read the output from `error.stderr`
+and `error.stdout`. `error.messageWithOutput()`, on both classes, renders the
+`message` followed by the last 2000 characters of captured stderr, for your own
+log line (`CommandFailedError` falls back to stdout when stderr holds no text;
+`CommandOutputError` uses stderr only). Keep that line out of a span and out
+of an error message a span records. A `"timeout"` error carries no output. A
+failure's `cause` is unchanged: for `"notJson"` and `"schema"` it is the parse
+or decode failure, whose own text can quote the line that failed.
+
+**A span's exit carries none of the output either.** A tracer may inspect or
+serialize the exit a span ends with, so a `Run` span (every member but
+`Run.stream`, which opens none), `RunOnce.run`'s and `ToolDiscovery.resolve`'s
+end with a stand-in. The success value becomes an empty token. A failure
+becomes an error of the same `_tag`, `kind`, message, command, redacted
+arguments, exit code and signal, with no `stdout`, no `stderr` and, for
+`"notJson"` and `"schema"`, no `cause`. `ToolDiscovery.resolve`'s
+`ToolVersionMismatchError` reads `***` for both versions. The span still covers
+the whole run and still ends as a failure. The caller receives the real value
+and the whole error. From there the caller's own spans, logs and messages are
+its own: an `Effect.fn` of yours that returns the output hands it to your span.
+
+**`OutputVeil` does the same for a span of your own.** Put `OutputVeil.veil(standIn)`
+last in the `Effect.fn` and wrap the function in `OutputVeil.unveiled`: the span ends
+with an empty token or with what `standIn` makes of the error, and the caller gets
+the real value and error. `OutputVeil.commandStandIn` is the stand-in for a command
+error, for a wrapper error that carries one as its `cause`. A veil covers only the
+span it is applied to; an error that carries output still reaches every span above it.
+
+**A veil covers the whole cause, defects included.** When a finalizer dies as a
+scope closes, core puts its defect beside the failure and elects the failure to a
+defect too. Your `mapError`, `catch` or `catchTag` never sees an elected failure,
+so your wrapper error is never built and the command error reaches the span on its
+own, output and all. The veil applies `standIn` to every failure and every defect,
+so make `standIn` fall back to `OutputVeil.commandStandIn` for any value it does not
+own, never return the value. A defect `standIn` does not recognise passes as it is:
+the veil cannot know what an arbitrary defect holds. To hand a whole cause on
+without the output (a log line, a record of defects), pass it through
+`OutputVeil.commandStandInCause`: every command error in it, failure or defect,
+becomes its stand-in, and each reason keeps its kind and annotations.
+
+```ts
+const withoutOutput = (error: unknown): unknown =>
+  error instanceof LintError
+    ? LintError.make(error.cause === undefined ? {} : { cause: OutputVeil.commandStandIn(error.cause) })
+    : OutputVeil.commandStandIn(error);
+```
+
+**`Run` classifies a failure wherever it sits in the cause.** A run whose spawn scope
+also holds a dying finalizer still fails with the `CommandFailedError` or
+`CommandOutputError` it would have failed with, as a defect beside the finalizer's
+own. A `catchTag` cannot recover it, because core never recovers a failure beside a
+defect, and no span receives its output. A caller that logs or records defects
+receives the real error there, `stdout` and `stderr` included: map the cause
+through `OutputVeil.commandStandInCause` before it goes anywhere.
+
+**An interruption pending as that finalizer dies skips every recovery handler of
+an interruptible region**: core drops the `Fail` reasons, keeps the `Die` reasons
+and adds the interruption. `Run` classifies and veils where an interruption cannot
+skip them, and so does `OutputVeil.veil`, but the swap back outside the span is
+skipped. So under all three (a dying finalizer, a child a foreign signal ended, an
+interruption pending) the span ends with `Die(stand-in), Die(finalizer defect),
+Interrupt`, and the caller receives the same stand-ins, without the output. With
+the interruption and no dying finalizer, the span ends with `Fail(stand-in),
+Interrupt` and the caller with the interruption alone.
+
+**Two interruptions read differently.** One pending when the run fails is the case
+above. One that ends a running child means the run never fails: the span and the
+caller both end with the interruption alone. Neither holds output.
+
+**A mapping of the cause that must run is `OutputVeil.catchCauseAlways`.** It is
+`Effect.catchCause` with the handler in an uninterruptible region, so a pending
+interruption cannot skip it, and it is the only form that replaces the cause. The
+work stays interruptible; only the handler does not, so keep it to a quick mapping.
+
+```ts
+const version = Run.text(ChildProcess.make("tool", ["--version"])).pipe(
+  OutputVeil.catchCauseAlways((cause) => Effect.failCause(OutputVeil.commandStandInCause(cause))),
+);
+```
+
+`Effect.onExit` and `Effect.onError` always run too, but they observe a cause and
+cannot replace it: the effect keeps its own cause, and one the finalizer fails with
+is added beside it. Use them for a log line or a record, with the cause passed
+through `OutputVeil.commandStandInCause` first.
+
+**When a plain `catchCause` of your own can be skipped** depends on what sits
+between it and the call:
+
+- **Applied directly to the call, with nothing between them,** no interruption is
+  known to skip it while the cause holds the real error. One already pending when
+  the run fails skips the swap back too, so the cause holds stand-ins. One that
+  arrives while the fiber is interruptible replaces the failure in flight with the
+  interruption alone. That is a reading of core and a sweep of interruption points,
+  not a guarantee: check it against the `effect` you install.
+- **With an uninterruptible region between them** (an `Effect.ensuring` or
+  `Effect.onExit` finalizer, a scope closing, a release), an interruption that
+  arrives in that region is pending when the failure leaves it. The handler is
+  skipped and the cause holds the real error, captured streams included.
+
+**An `Interrupt` in your cause does not mean the errors beside it are stand-ins.**
+An interruption that arrives after the swap back leaves a command error that
+arrived as a defect in place, with its streams, beside the interruption. Map every
+cause you record, whether or not it holds an interruption.
+
+### What each member fails with
+
+Each member declares exactly the kinds it can raise, through an exported type.
+The values are the same `CommandFailedError` and `CommandOutputError`
+instances: `catchTag`, `instanceof` and every field work as before.
+
+| Member | Declared failure | `CommandFailedError` kinds | `CommandOutputError` kinds |
+| --- | --- | --- | --- |
+| `collect`, `collectTee`, `exitCode` | `RunCollectError` | `spawn`, `signaled`, `timeout` | `tooLarge` |
+| `text`, `lines`, `bytes` | `RunTextError` | all four | `tooLarge` |
+| `json` | `RunJsonError` | all four | all three |
+| `jsonLine` | `RunJsonLineError` | `spawn`, `signaled`, `timeout` | all three |
+| `stream`, `detach` | `RunSpawnError` | `spawn` | none |
+
+`Run.succeeds` never fails. `timeout` is raised only when the run sets `RunOptions.timeout`. The static
+factories narrow the same way: `CommandFailedError.nonZero` answers
+`CommandFailedErrorOf<"nonZero">`, and likewise `spawn`, `signaled` and
+`timedOut`. `CommandFailedErrorOf<K>` and `CommandOutputErrorOf<K>` name an
+error narrowed to the kinds in `K`, so a mapping function is typed against
+exactly what it handles.
+
+Each alias is a union with one member per kind, so a `switch` on `kind`
+narrows the error itself, needs an arm for each kind the member raises and no
+more (an arm for a kind it cannot raise does not compile), and ends with
+`error satisfies never`. Write `error`, not `error.kind`: in the `default` arm
+the error is already `never`.
+
+```ts
+const describe = (error: RunCollectError): string => {
+  if (error._tag === "CommandOutputError") return "output too large";
+  switch (error.kind) {
+    case "spawn":
+      return "could not run";
+    case "signaled":
+      return "ended by a signal";
+    case "timeout":
+      return "timed out";
+    default:
+      return error satisfies never;
+  }
+};
+```
+
+A function typed to take the whole `CommandFailedError` still accepts every
+narrowed value.

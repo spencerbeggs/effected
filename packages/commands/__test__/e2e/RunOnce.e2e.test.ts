@@ -114,6 +114,24 @@ describe("nodeRunSync through RunOnce.commandSync", () => {
 		});
 	});
 
+	it.skipIf(process.platform === "win32")(
+		"a command that kills itself fails signaled with the signal and its output",
+		async () => {
+			await withDir((dir) => {
+				const result = RunOnce.commandSync({ key: "k", dir }, nodeRunOnceHost, {
+					argv: [process.execPath, "-e", "console.error('dying'); process.kill(process.pid, 'SIGKILL')"],
+				});
+				assert.isTrue(Result.isFailure(result));
+				if (Result.isFailure(result)) {
+					assert.strictEqual(result.failure.kind, "signaled");
+					assert.strictEqual(result.failure.signal, "SIGKILL");
+					assert.isUndefined(result.failure.exitCode);
+					assert.include(result.failure.stderr ?? "", "dying");
+				}
+			});
+		},
+	);
+
 	it("a NUL byte in argv fails spawn instead of throwing", async () => {
 		await withDir((dir) => {
 			const result = RunOnce.commandSync({ key: "k", dir }, nodeRunOnceHost, {

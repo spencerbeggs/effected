@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { ScriptedSpawner } from "@effected/commands";
+import { CommandOutputError, ScriptedSpawner } from "@effected/commands";
 import { CatalogAssemblyError } from "@effected/npm";
 import { PeerDependencyRules } from "@effected/pnpm";
 import { Effect, Fiber, Layer } from "effect";
@@ -197,10 +197,19 @@ describe("ConfigDependencyHooks.layerSubprocess — transport failures are typed
 			assert.instanceOf(error, CatalogAssemblyError);
 			assert.strictEqual(error.source, "hooks");
 			assert.strictEqual(error.path, ROOT);
-			// The cause is Run.jsonLine's CommandOutputError, whose message carries
-			// the exit code and the stderr tail as context.
-			assert.include(String((error.cause as Error).message), "exit 7");
-			assert.include(String((error.cause as Error).message), "boom from node");
+			// The child printed no payload line, so its stderr is the only account of
+			// why: the caller's message carries the tail beside the exit code.
+			assert.include(error.message, "exit 7");
+			assert.include(error.message, "boom from node");
+			// Run.jsonLine's CommandOutputError sits under the error that carries
+			// that message: its own message names the exit code and no output, and
+			// the captured stderr stays on its `stderr` field.
+			const cause = (error.cause as Error).cause;
+			assert.instanceOf(cause, CommandOutputError);
+			if (cause instanceof CommandOutputError) {
+				assert.include(cause.message, "exit 7");
+				assert.strictEqual(cause.stderr, "boom from node");
+			}
 		}).pipe(Effect.provide(layer));
 	});
 

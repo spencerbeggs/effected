@@ -3,21 +3,24 @@ import { ConfigProvider, Duration, Effect, Fiber, Layer, Sink, Stream } from "ef
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { Git, GitCommandError } from "../src/Git.js";
+import { GitFixture } from "../src/testing.js";
 import { GitOverMemory } from "./fixtures.js";
 
 const cwd = "/repo";
 
 type Env = ChildProcess.StandardCommand["options"]["env"];
 
-/** A recording spawner: every spawn's argv and env, `hang` never exits. */
+type Grace = ChildProcess.StandardCommand["options"]["forceKillAfter"];
+
+/** A recording spawner: every spawn's argv, env and forced-kill grace, `hang` never exits. */
 const recording = (hang = false) => {
-	const seen: Array<{ readonly args: ReadonlyArray<string>; readonly env: Env }> = [];
+	const seen: Array<{ readonly args: ReadonlyArray<string>; readonly env: Env; readonly forceKillAfter: Grace }> = [];
 	const layer = Layer.succeed(
 		ChildProcessSpawner.ChildProcessSpawner,
 		ChildProcessSpawner.make((command) => {
 			if (!ChildProcess.isStandardCommand(command)) return Effect.die("piped commands not scripted");
 			const args = command.args.map(String);
-			seen.push({ args, env: command.options.env });
+			seen.push({ args, env: command.options.env, forceKillAfter: command.options.forceKillAfter });
 			const probe = args[0] === "config" && args[1] === "--get";
 			return Effect.succeed(
 				ChildProcessSpawner.makeHandle({
@@ -303,6 +306,99 @@ describe("Git.layerRunOptions", () => {
 			assert.isUndefined(env?.GIT_ALLOW_PROTOCOL);
 			assert.isUndefined(env?.GIT_CONFIG_COUNT);
 			assert.strictEqual(env?.LC_ALL, "C");
+		}),
+	);
+});
+
+describe("forceKillAfter", () => {
+	/** The grace each recorded spawn carries, as milliseconds. */
+	const graces = (seen: ReadonlyArray<{ readonly forceKillAfter: Grace }>) =>
+		seen.map(({ forceKillAfter }) =>
+			forceKillAfter === undefined ? undefined : Duration.toMillis(Duration.fromInputUnsafe(forceKillAfter)),
+		);
+
+	it.effect("every spawn carries a five-second grace before SIGKILL by default", () =>
+		Effect.gen(function* () {
+			const { seen, layer } = recording();
+			yield* provide(
+				Effect.flatMap(Git, (git) => Effect.andThen(git.revParse(cwd, "HEAD"), git.refExists(cwd, "main"))),
+				layer,
+			);
+			assert.strictEqual(seen.length, 2);
+			assert.deepStrictEqual(graces(seen), [5000, 5000]);
+		}),
+	);
+
+	it.effect("GitFixture.git's own spawns carry it too", () =>
+		Effect.gen(function* () {
+			const { seen, layer } = recording();
+			yield* GitFixture.git(cwd, ["rev-parse", "HEAD"]).pipe(Effect.provide(layer));
+			assert.deepStrictEqual(graces(seen), [5000]);
+		}),
+	);
+
+	it.effect("a network member's ssh probes carry it too", () =>
+		Effect.gen(function* () {
+			const { seen, layer } = recording();
+			yield* Effect.exit(
+				provide(
+					Effect.flatMap(Git, (git) => git.lsRemote(cwd, "origin")),
+					layer,
+				),
+			);
+			assert.isAbove(seen.length, 1);
+			assert.isTrue(graces(seen).every((grace) => grace === 5000));
+		}),
+	);
+
+	it.effect("withRunOptions replaces it, and a nested scope's value wins", () =>
+		Effect.gen(function* () {
+			const { seen, layer } = recording();
+			yield* provide(
+				Effect.flatMap(Git, (git) =>
+					Git.withRunOptions(
+						Effect.andThen(
+							git.revParse(cwd, "HEAD"),
+							Git.withRunOptions(git.revParse(cwd, "HEAD"), { forceKillAfter: "250 millis" }),
+						),
+						{ forceKillAfter: "1 second" },
+					),
+				),
+				layer,
+			);
+			assert.deepStrictEqual(graces(seen), [1000, 250]);
+		}),
+	);
+
+	it.effect("layerRunOptions installs it, and a scope that sets other options keeps it", () =>
+		Effect.gen(function* () {
+			const { seen, layer } = recording();
+			yield* provide(
+				Effect.flatMap(Git, (git) => Git.withRunOptions(git.revParse(cwd, "HEAD"), { env: { A: "1" } })).pipe(
+					Effect.provide(Git.layerRunOptions({ forceKillAfter: "2 seconds" })),
+				),
+				layer,
+			);
+			assert.deepStrictEqual(graces(seen), [2000]);
+			assert.strictEqual(lastEnv(seen)?.A, "1");
+		}),
+	);
+
+	it.effect("a run that times out was spawned with the grace, so the stop it gets ends in SIGKILL", () =>
+		Effect.gen(function* () {
+			const { seen, layer } = recording(true);
+			const fiber = yield* Effect.forkChild(
+				Effect.flip(
+					provide(
+						Effect.flatMap(Git, (git) => Git.withRunOptions(git.revParse(cwd, "HEAD"), { timeout: "50 millis" })),
+						layer,
+					),
+				),
+			);
+			yield* TestClock.adjust("1 second");
+			const failure = yield* Fiber.join(fiber);
+			assert.instanceOf(failure, GitCommandError);
+			assert.deepStrictEqual(graces(seen), [5000]);
 		}),
 	);
 });

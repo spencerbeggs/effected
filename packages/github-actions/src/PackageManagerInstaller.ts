@@ -1,5 +1,7 @@
+import { HttpRedaction } from "@effected/crypto";
 import type { IntegrityHashBrand } from "@effected/npm";
 import { CorepackIntegrityHash, DEFAULT_REGISTRY, PackageManagerPin, PackageManagerPinName } from "@effected/npm";
+import type { PlatformError } from "effect";
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
@@ -10,8 +12,10 @@ import { typeAt } from "./internal/fsProbe.js";
 import { PNPM_EXE_PREFIX, detectMusl, isNodeScript, pnpmExeTarget, strongestSri } from "./internal/pnpmExe.js";
 import { isWindowsRunner, runnerArch } from "./internal/runner.js";
 import { cmdShim, gitBashShim, posixShim } from "./internal/shim.js";
+import { quotedSubject, safeLine, token } from "./internal/showLine.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { verified } from "./internal/verified.js";
 import type { ToolInstallerError } from "./ToolInstaller.js";
 import { ToolInstaller } from "./ToolInstaller.js";
 
@@ -62,92 +66,146 @@ type IntegrityRecord = typeof IntegrityRecord.Type;
 const decodeIntegrityRecord = Schema.decodeUnknownEffect(Schema.fromJsonString(IntegrityRecord));
 const encodeIntegrityRecord = Schema.encodeEffect(Schema.fromJsonString(IntegrityRecord));
 
+/** The fields every {@link (PackageManagerInstallerError:type)} member carries. */
+const errorFields = {
+	/** The package manager being installed. */
+	name: PackageManagerPinName,
+	/** The exact version being installed, in string form. */
+	version: Schema.String,
+	/**
+	 * What was being worked on — a url, a path, or an OS/arch pair.
+	 *
+	 * @remarks
+	 * Never a temporary path. A download, integrity or `extractFailed` failure
+	 * names the address the artifact was fetched from, with its userinfo and
+	 * credential query values redacted; a `cacheFailed` while writing into the
+	 * staged entry names the file at the path it was to have in the tool cache.
+	 */
+	subject: Schema.optionalKey(Schema.String),
+	/** The integrity expected (`<algo>.<hex>`), on a mismatch. */
+	expected: Schema.optionalKey(Schema.String),
+	/** The integrity the artifact actually hashed to, on a measured mismatch. */
+	actual: Schema.optionalKey(Schema.String),
+	/** The underlying failure, preserved structurally. */
+	cause: Schema.optionalKey(Schema.Defect()),
+};
+
 /**
- * Raised when a package manager cannot be provisioned on the runner.
+ * A package manager install error about an integrity: `reason` is
+ * `integrityMismatch`, `integrityUnverifiable` or `integrityMissing`, and
+ * `artifact` is always set.
+ *
+ * @remarks
+ * Its `_tag` is `PackageManagerInstallerError`, shared with
+ * {@link PackageManagerInstallFailedError}, so
+ * `Effect.catchTag("PackageManagerInstallerError", …)` catches both and a
+ * `switch` on `reason` tells them apart. Build one with this class, or through
+ * the {@link (PackageManagerInstallerError:variable)} constructor.
  *
  * @public
  */
-export class PackageManagerInstallerError extends Schema.TaggedError<PackageManagerInstallerError>()(
-	"PackageManagerInstallerError",
-	{
-		/**
-		 * `downloadFailed`, `extractFailed` and `cacheFailed` mirror the
-		 * {@link ToolInstallerError} that caused them, preserved on `cause`
-		 * (`cacheFailed` also covers a shim or the integrity record that could
-		 * not be written into the entry). `integrityMismatch` — a digest was
-		 * computed and differs from what the pin or the `integrity` option (or,
-		 * for pnpm's native binary, the registry or the caller's
-		 * `nativeIntegrity`) declares, carrying both in `expected` and `actual`;
-		 * nothing was cached. Also raised before anything runs, with `expected`
-		 * and no `actual`, when the `integrity` option disagrees with the pin's.
-		 * `integrityUnverifiable` — a digest the install needed could not be
-		 * settled or computed: the `integrity` option is not a corepack
-		 * `<algo>.<hex>` hash, a `nativeIntegrity` entry or the registry's
-		 * packument lists no usable SRI, the packument could not be read, or the
-		 * downloaded file could not be read back to hash it. It carries no
-		 * `expected` or `actual`.
-		 * `integrityMissing` — neither the pin nor the `integrity` option
-		 * carries integrity and the caller asked for `requireIntegrity`, or —
-		 * with `subject` naming the package — the
-		 * caller supplied `nativeIntegrity` without an entry for the host's
-		 * `@pnpm/exe.*` package.
-		 * `unsupportedPlatform` — no build exists for this runner's
-		 * OS/architecture pair: bun publishes none, or pnpm ships no
-		 * `@pnpm/exe.*` native binary for it. `layoutUnexpected` — the artifact
-		 * extracted, but its contents are not shaped like the package manager it
-		 * claims to be.
-		 */
-		reason: Schema.Literals([
-			"downloadFailed",
-			"extractFailed",
-			"integrityMismatch",
-			"integrityUnverifiable",
-			"integrityMissing",
-			"unsupportedPlatform",
-			"layoutUnexpected",
-			"cacheFailed",
-		]),
-		/** The package manager being installed. */
-		name: PackageManagerPinName,
-		/** The exact version being installed, in string form. */
-		version: Schema.String,
-		/** What was being worked on — a url, a path, or an OS/arch pair. */
-		subject: Schema.optionalKey(Schema.String),
-		/**
-		 * Which artifact an integrity failure is about, on `integrityMismatch`,
-		 * `integrityUnverifiable` and `integrityMissing`: `package` is the
-		 * manager's own artifact (the registry tarball, or bun's zip), the one a
-		 * pin's integrity or the `integrity` option names; `native` is pnpm's
-		 * `@pnpm/exe.*` native binary, checked against `nativeIntegrity` or the
-		 * registry's own record.
-		 */
-		artifact: Schema.optionalKey(Schema.Literals(["package", "native"])),
-		/** The integrity expected (`<algo>.<hex>`), on a mismatch. */
-		expected: Schema.optionalKey(Schema.String),
-		/** The integrity the artifact actually hashed to, on a measured mismatch. */
-		actual: Schema.optionalKey(Schema.String),
-		/** The underlying failure, preserved structurally. */
-		cause: Schema.optionalKey(Schema.Defect()),
-	},
-) {
+export class PackageManagerIntegrityError extends Schema.TaggedError<PackageManagerIntegrityError>(
+	"PackageManagerIntegrityError",
+)("PackageManagerInstallerError", {
+	/**
+	 * `integrityMismatch` — a digest was computed and differs from what the pin
+	 * or the `integrity` option (or, for pnpm's native binary, the registry or
+	 * the caller's `nativeIntegrity`) declares, carrying both in `expected` and
+	 * `actual`; nothing was cached. Also raised before anything runs, with
+	 * `expected` and no `actual`, when the `integrity` option disagrees with
+	 * the pin's. `integrityUnverifiable` — a digest the install needed could
+	 * not be settled or computed: the `integrity` option is not a corepack
+	 * `<algo>.<hex>` hash, a `nativeIntegrity` entry or the registry's
+	 * packument lists no usable SRI, the packument could not be read, or the
+	 * downloaded file could not be read back to hash it. It carries no
+	 * `expected` or `actual`. `integrityMissing` — neither the pin nor the
+	 * `integrity` option carries integrity and the caller asked for
+	 * `requireIntegrity`, or — with `subject` naming the package — the caller
+	 * supplied `nativeIntegrity` without an entry for the host's
+	 * `@pnpm/exe.*` package.
+	 *
+	 * A failure about a downloaded artifact's bytes (a measured mismatch, or a
+	 * download that could not be read back) names the address the artifact was
+	 * fetched from in `subject`, with its userinfo and credential query values
+	 * redacted, for both artifacts alike; never the temporary file it was
+	 * saved to.
+	 */
+	reason: Schema.Literals(["integrityMismatch", "integrityUnverifiable", "integrityMissing"]),
+	/**
+	 * Which artifact the failure is about: `package` is the manager's own
+	 * artifact (the registry tarball, or bun's zip), the one a pin's integrity
+	 * or the `integrity` option names; `native` is pnpm's `@pnpm/exe.*` native
+	 * binary, checked against `nativeIntegrity` or the registry's own record.
+	 */
+	artifact: Schema.Literals(["package", "native"]),
+	...errorFields,
+}) {
 	override get message(): string {
 		const pin = `${this.name}@${this.version}`;
 		const what = this.artifact === "native" ? `the native binary of ${pin}` : pin;
 		switch (this.reason) {
-			case "downloadFailed":
-				return `Could not download ${pin}${this.subject === undefined ? "" : ` from ${this.subject}`}`;
-			case "extractFailed":
-				return `Could not extract ${pin}${this.subject === undefined ? "" : ` (${this.subject})`}`;
 			case "integrityMismatch":
 				return this.actual === undefined
 					? `Integrity mismatch for ${what}${this.subject === undefined ? "" : `: ${this.subject}`}`
 					: `Integrity mismatch for ${what}: expected ${this.expected}, got ${this.actual}`;
 			case "integrityUnverifiable":
 				return `Could not verify the integrity of ${what}${this.subject === undefined ? "" : ` (${this.subject})`}`;
-			case "integrityMissing":
+			default:
 				return this.subject === undefined
 					? `Neither the pin for ${pin} nor the integrity option carries an integrity hash, and requireIntegrity is set`
 					: `No integrity was supplied for ${this.subject}, which ${pin} needs on this runner`;
+		}
+	}
+}
+
+/**
+ * A package manager install error for every reason that is not
+ * about an integrity: the install failed, and no `artifact` is named.
+ *
+ * @remarks
+ * Its `_tag` is `PackageManagerInstallerError`, shared with
+ * {@link PackageManagerIntegrityError}. Its `artifact` is always `undefined`.
+ *
+ * @public
+ */
+export class PackageManagerInstallFailedError extends Schema.TaggedError<PackageManagerInstallFailedError>(
+	"PackageManagerInstallFailedError",
+)("PackageManagerInstallerError", {
+	/**
+	 * `downloadFailed`, `extractFailed` and `cacheFailed` mirror the
+	 * {@link ToolInstallerError} that caused them, preserved on `cause`
+	 * (`cacheFailed` also covers a shim or the integrity record that could not
+	 * be written into the entry). `unsupportedPlatform` — no build exists for
+	 * this runner's OS/architecture pair: bun publishes none, or pnpm ships no
+	 * `@pnpm/exe.*` native binary for it. `layoutUnexpected` — the artifact
+	 * extracted, but its contents are not shaped like the package manager it
+	 * claims to be. The integrity reasons are
+	 * {@link PackageManagerIntegrityError}.
+	 */
+	reason: Schema.Literals([
+		"downloadFailed",
+		"extractFailed",
+		"unsupportedPlatform",
+		"layoutUnexpected",
+		"cacheFailed",
+	]),
+	...errorFields,
+}) {
+	/**
+	 * Never set: only {@link PackageManagerIntegrityError} names an artifact.
+	 * Declared so that `error.artifact` reads, as
+	 * `"package" | "native" | undefined`, on a
+	 * {@link (PackageManagerInstallerError:type)} not yet narrowed by `reason`.
+	 */
+	declare readonly artifact?: undefined;
+
+	override get message(): string {
+		const pin = `${this.name}@${this.version}`;
+		switch (this.reason) {
+			case "downloadFailed":
+				return `Could not download ${pin}${this.subject === undefined ? "" : ` from ${this.subject}`}`;
+			case "extractFailed":
+				return `Could not extract ${pin}${this.subject === undefined ? "" : ` (${this.subject})`}`;
 			case "unsupportedPlatform":
 				return `No ${pin} build is published for ${this.subject}`;
 			case "layoutUnexpected":
@@ -159,11 +217,97 @@ export class PackageManagerInstallerError extends Schema.TaggedError<PackageMana
 }
 
 /**
+ * Raised when a package manager cannot be provisioned on the runner: a union
+ * on `reason`, whose three integrity reasons always name the `artifact`.
+ *
+ * @remarks
+ * Both members share the `_tag` `PackageManagerInstallerError`. A `switch`
+ * over `reason` with no `default` is exhaustive, and its integrity arms read
+ * `artifact` as `"package" | "native"`; a reason added upstream then fails to
+ * compile there instead of falling through.
+ *
+ * @public
+ */
+export type PackageManagerInstallerError = PackageManagerIntegrityError | PackageManagerInstallFailedError;
+
+/**
+ * The value side of the `PackageManagerInstallerError` union: a constructor
+ * that builds the member its `reason` names, and an `instanceof` test for
+ * either member.
+ *
+ * @public
+ */
+export interface PackageManagerInstallerErrorConstructor {
+	/** Build a {@link PackageManagerIntegrityError}: the integrity reasons require `artifact`. */
+	new (props: ConstructorParameters<typeof PackageManagerIntegrityError>[0]): PackageManagerIntegrityError;
+	/** Build a {@link PackageManagerInstallFailedError}, for every other reason. */
+	new (props: ConstructorParameters<typeof PackageManagerInstallFailedError>[0]): PackageManagerInstallFailedError;
+	/**
+	 * Build the member the props' `reason` names, for props already typed as
+	 * either member's (a spread of fields whose `reason` is not one literal).
+	 */
+	new (
+		props:
+			| ConstructorParameters<typeof PackageManagerIntegrityError>[0]
+			| ConstructorParameters<typeof PackageManagerInstallFailedError>[0],
+	): PackageManagerInstallerError;
+	/** True for an instance of either member. */
+	[Symbol.hasInstance](value: unknown): value is PackageManagerInstallerError;
+	/**
+	 * The schema of the union: both members, told apart by `reason`.
+	 *
+	 * @remarks
+	 * For a consumer that carries the error inside a schema of its own, so it
+	 * does not restate the members. Decoding rejects an integrity reason with no
+	 * `artifact`.
+	 */
+	readonly schema: Schema.Union<
+		readonly [typeof PackageManagerIntegrityError, typeof PackageManagerInstallFailedError]
+	>;
+}
+
+type IntegrityProps = ConstructorParameters<typeof PackageManagerIntegrityError>[0];
+type FailedProps = ConstructorParameters<typeof PackageManagerInstallFailedError>[0];
+
+/** Whether the props name an integrity reason, so {@link PackageManagerIntegrityError} is the member to build. */
+const isIntegrityProps = (props: IntegrityProps | FailedProps): props is IntegrityProps =>
+	props.reason === "integrityMismatch" ||
+	props.reason === "integrityUnverifiable" ||
+	props.reason === "integrityMissing";
+
+/**
+ * Raised when a package manager cannot be provisioned on the runner. Called
+ * with `new`, it builds the member its `reason` names, and `instanceof` holds
+ * for both members. See {@link PackageManagerInstallerErrorConstructor}.
+ *
+ * @public
+ */
+// A function called with `new` that returns an object yields that object, which is how one constructor builds either
+// class. TypeScript cannot type a plain function as having construct signatures, hence the one cast below.
+export const PackageManagerInstallerError: PackageManagerInstallerErrorConstructor = Object.defineProperties(
+	function PackageManagerInstallerError(props: IntegrityProps | FailedProps): PackageManagerInstallerError {
+		return isIntegrityProps(props)
+			? new PackageManagerIntegrityError(props)
+			: new PackageManagerInstallFailedError(props);
+	},
+	{
+		[Symbol.hasInstance]: {
+			value: (value: unknown): boolean =>
+				value instanceof PackageManagerIntegrityError || value instanceof PackageManagerInstallFailedError,
+		},
+		schema: {
+			value: Schema.Union([PackageManagerIntegrityError, PackageManagerInstallFailedError]),
+			enumerable: true,
+		},
+	},
+) as unknown as PackageManagerInstallerErrorConstructor;
+
+/**
  * How {@link PackageManagerInstallerShape.install} should behave.
  *
  * @public
  */
-export interface PackageManagerInstallOptions {
+export interface PackageManagerInstallOptions<E = never, R = never> {
 	/**
 	 * Fail with `integrityMissing` when neither the pin nor the `integrity`
 	 * option carries an integrity hash, instead of installing the artifact
@@ -267,8 +411,59 @@ export interface PackageManagerInstallOptions {
 	 * artifact this installer hashed. The probe is not spawned, and the pin is
 	 * installed and verified like any other. An ambient answer is therefore
 	 * always for a pin with no integrity, and always `verified: false`.
+	 *
+	 * A `verify` turns the ambient answer off too: the runner's own npm is not
+	 * an entry this installer can evict and install again, so a call carrying
+	 * one is always answered from the tool cache.
 	 */
 	readonly allowAmbient?: boolean | undefined;
+	/**
+	 * The caller's own check of the tool-cache entry the call is about to
+	 * answer, such as running the manager for its version. It runs on a cache
+	 * hit and on a fresh install, and `entry.hit` says which.
+	 *
+	 * @remarks
+	 * - **A hit that fails it** is evicted, as `ToolInstaller.remove` evicts
+	 *   an entry, and installed once more, and the fresh entry is checked
+	 *   again. The answer then carries `replaced: true`, so the caller can say
+	 *   that the cached entry failed its check and was replaced.
+	 * - **A fresh install that fails it** fails the call with the error
+	 *   `verify` failed with, typed: the call's error is
+	 *   `PackageManagerInstallerError | E`, and `verify`'s requirements are the
+	 *   call's. The entry it just installed is evicted first, best-effort, so
+	 *   the next run does not find a manager that already failed. There is no
+	 *   second install.
+	 * - **No ambient answer.** A call carrying `verify` is never answered by
+	 *   the runner's own npm, whatever `allowAmbient` says; see
+	 *   {@link PackageManagerInstallOptions.allowAmbient}.
+	 * - **A defect or an interruption** inside `verify` is not a failed check:
+	 *   it ends the call as it is, and nothing is evicted.
+	 *
+	 * **The kit never logs, shows or records what `verify` failed with.** It
+	 * runs outside this installer's spans, so its error is in no span's exit
+	 * the kit records, and no log line or `show` names it. Only the caller,
+	 * who gets the error, decides whether it is safe to print. The eviction
+	 * and the second install are the installer's own work, recorded as the
+	 * `ToolInstaller.remove` and `install` spans they are, and a failed
+	 * eviction is a `cacheFailed` naming the entry.
+	 */
+	verify?(entry: PackageManagerEntry): Effect.Effect<void, E, R>;
+}
+
+/**
+ * The tool-cache entry a {@link PackageManagerInstallerShape.install} call is
+ * about to answer, as its `verify` sees it.
+ *
+ * @public
+ */
+export interface PackageManagerEntry {
+	/** The answer the call is about to give. */
+	readonly installed: CachedPackageManager;
+	/**
+	 * `true` when the entry was already in the tool cache, and `false` when
+	 * this call installed it.
+	 */
+	readonly hit: boolean;
 }
 
 /**
@@ -358,6 +553,16 @@ export class CachedPackageManager extends Schema.Class<CachedPackageManager>("Ca
 		Schema.withConstructorDefault(Effect.succeed(false)),
 		Schema.withDecodingDefaultKey(Effect.succeed(false)),
 	),
+	/**
+	 * `true` when a cached entry failed the call's `verify` and this call
+	 * evicted it and installed the manager again; `false` otherwise, and
+	 * always without `verify`. Defaults to `false` in `make`, and a record
+	 * without it decodes to `false`.
+	 */
+	replaced: Schema.Boolean.pipe(
+		Schema.withConstructorDefault(Effect.succeed(false)),
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 }) {}
 
 /**
@@ -416,11 +621,16 @@ export interface PackageManagerInstallerShape {
 	 * same stage-and-swap as a fresh install. A call that supplies none is
 	 * answered from any entry with a valid layout, as before.
 	 * `CachedPackageManager.verified` says which of the two an answer is.
+	 *
+	 * **`verify`.** The caller's own check of the entry, a hit or a fresh
+	 * install; a hit that fails it is replaced, and a fresh install that fails
+	 * it fails the call with the caller's own error. See
+	 * {@link PackageManagerInstallOptions.verify}.
 	 */
-	readonly install: (
+	readonly install: <E = never, R = never>(
 		pin: PackageManagerPin,
-		options?: PackageManagerInstallOptions,
-	) => Effect.Effect<InstalledPackageManager, PackageManagerInstallerError>;
+		options?: PackageManagerInstallOptions<E, R>,
+	) => Effect.Effect<InstalledPackageManager, PackageManagerInstallerError | E, R>;
 }
 
 /**
@@ -428,10 +638,10 @@ export interface PackageManagerInstallerShape {
  * double.
  *
  * @remarks
- * The double judges the entry over the seeded `files` and writes nothing, so
- * the `directory` and `binDir` it answers are paths that do not exist on
- * disk. A test that runs what it was handed must put a real file there
- * itself.
+ * {@link PackageManagerInstaller.makeTest} judges the entry over the seeded
+ * `files` and writes nothing, so the `directory` and `binDir` it answers are
+ * paths that do not exist on disk. For a test that runs what it was handed,
+ * {@link PackageManagerInstaller.layerTestOnDisk} writes them under a root.
  *
  * @public
  */
@@ -459,6 +669,66 @@ export interface PackageManagerInstallerTestEntry {
 }
 
 /**
+ * {@link PackageManagerInstallerShape.install} as a double's plain override: the pin and the call's options without
+ * `verify`, answered with the install. See {@link PackageManagerInstallerTestOverrides}.
+ *
+ * @public
+ */
+export type PackageManagerInstallerTestInstall = (
+	pin: PackageManagerPin,
+	options?: Omit<PackageManagerInstallOptions, "verify">,
+) => Effect.Effect<InstalledPackageManager, PackageManagerInstallerError>;
+
+/**
+ * The member a {@link PackageManagerInstaller.makeTest} double takes as an
+ * override: `install` as a plain function.
+ *
+ * @remarks
+ * The service's `install` is generic in the error and requirements of
+ * `verify`. A double's needs no type parameters: it is handed the pin and
+ * the call's options without `verify` (typed so, and a function declared
+ * over the whole `PackageManagerInstallOptions` is accepted too), and the
+ * double runs the call's `verify` over its answer as over a fresh install
+ * (`hit: false`).
+ *
+ * @example
+ * Record each call and answer a fixed install:
+ *
+ * ```ts
+ * import type { PackageManagerInstallOptions } from "@effected/github-actions";
+ * import { CachedPackageManager, PackageManagerInstaller } from "@effected/github-actions";
+ * import { Effect } from "effect";
+ *
+ * const calls: Array<PackageManagerInstallOptions | undefined> = [];
+ * const layer = PackageManagerInstaller.layerTest({
+ *   install: (pin, options) =>
+ *     Effect.sync(() => {
+ *       calls.push(options);
+ *       return CachedPackageManager.make({
+ *         name: pin.name,
+ *         version: pin.version.toString(),
+ *         directory: "/cache/pnpm",
+ *         binDir: "/cache/pnpm/.bin",
+ *         bins: { pnpm: "/cache/pnpm/.bin/pnpm" },
+ *       });
+ *     }),
+ * });
+ * ```
+ *
+ * @public
+ */
+export interface PackageManagerInstallerTestOverrides {
+	/**
+	 * {@link PackageManagerInstallerShape.install} as a plain function: a {@link PackageManagerInstallerTestInstall}; see
+	 * {@link PackageManagerInstallerTestOverrides}.
+	 */
+	install?(
+		pin: PackageManagerPin,
+		options?: Omit<PackageManagerInstallOptions, "verify">,
+	): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError>;
+}
+
+/**
  * The seeded tool cache of a {@link PackageManagerInstaller.makeTest} double.
  *
  * @public
@@ -470,6 +740,20 @@ export interface PackageManagerInstallerTestOptions {
 	 * {@link PackageManagerInstaller.makeTest}.
 	 */
 	readonly cached?: ReadonlyArray<PackageManagerInstallerTestEntry> | undefined;
+	/**
+	 * What an install leaves in the double's tool cache, per manager and
+	 * version: the entry the install path installs, declared as a seeded
+	 * entry is. Read only with the cache model on (`cached` given).
+	 *
+	 * @remarks
+	 * A declared entry joins the model when the install path is taken,
+	 * replacing the one it was installed over, with the integrity record the
+	 * live install would write unless it declares its own `verified`, and
+	 * {@link PackageManagerInstaller.layerTestOnDisk} writes its `files`. A
+	 * manager and version with none here takes the `install` override, as
+	 * before.
+	 */
+	readonly installs?: ReadonlyArray<PackageManagerInstallerTestEntry> | undefined;
 	/**
 	 * The runner's OS as `RUNNER_OS` spells it (`Linux`, `macOS`, `Windows`).
 	 * Defaults to `Linux`. It decides the Windows layout (`bun.exe`, pnpm's
@@ -614,14 +898,9 @@ const nativeWindowsBins = (bins: Record<string, string>): Record<string, string>
 
 const errorFor =
 	(pin: PackageManagerPin) =>
-	(fields: {
-		readonly reason: PackageManagerInstallerError["reason"];
-		readonly subject?: string;
-		readonly artifact?: "package" | "native";
-		readonly expected?: string;
-		readonly actual?: string;
-		readonly cause?: unknown;
-	}): PackageManagerInstallerError =>
+	(
+		fields: Omit<IntegrityProps, "name" | "version"> | Omit<FailedProps, "name" | "version">,
+	): PackageManagerInstallerError =>
 		new PackageManagerInstallerError({ name: pin.name, version: pin.version.toString(), ...fields });
 
 const assertFile = (
@@ -805,7 +1084,7 @@ const settlePin = (
  */
 const settleInstall = (
 	pin: PackageManagerPin,
-	options: PackageManagerInstallOptions | undefined,
+	options: PackageManagerInstallOptions<unknown, unknown> | undefined,
 ): Effect.Effect<PackageManagerPin, PackageManagerInstallerError> =>
 	Effect.gen(function* () {
 		const effective = yield* settlePin(pin, options?.integrity);
@@ -907,6 +1186,27 @@ const judgeEntry = (
 		return Option.some({ kind: "registry", bins });
 	});
 
+/**
+ * The shim files one bin gets, as file-name/body pairs: the extensionless
+ * `#!/bin/sh` exec wrapper on POSIX; on Windows the `.cmd` wrapper for
+ * `cmd.exe` and PowerShell PLUS the extensionless Git Bash sibling — Git
+ * Bash does not apply `PATHEXT`, so a bare name never resolves to the
+ * `.cmd`. Both flavours derive from the same target, so every distinction
+ * the `.cmd` applies (pnpm's native binary vs its aliases, node-vs-
+ * direct dispatch) the sibling applies identically.
+ */
+const shimFiles = (
+	host: RunnerHost,
+	name: string,
+	target: string,
+): ReadonlyArray<readonly [file: string, body: string]> =>
+	host.windows
+		? [
+				[`${name}.cmd`, cmdShim(target)],
+				[name, gitBashShim(target)],
+			]
+		: [[name, posixShim(target)]];
+
 /** The tool-cache answer for an entry the check accepted, or an install just cached. */
 const cachedAnswer = (
 	path: Path.Path,
@@ -933,6 +1233,36 @@ const cachedAnswer = (
 		// supplied integrity was checked exactly when there was one.
 		verified: pin.integrity !== undefined,
 	});
+
+/**
+ * An install with the caller's `verify` applied, as `internal/verified.ts` composes it: shared by the live layer and
+ * the doubles. Only a tool-cache answer is checked (a call carrying `verify` is never answered ambient by the live
+ * layer), and the answer carries `replaced`.
+ */
+const withVerify = <E, R>(
+	attempt: (
+		reinstall: boolean,
+	) => Effect.Effect<
+		{ readonly installed: InstalledPackageManager; readonly hit: boolean },
+		PackageManagerInstallerError
+	>,
+	evict: Effect.Effect<unknown, PackageManagerInstallerError>,
+	verify: ((entry: PackageManagerEntry) => Effect.Effect<void, E, R>) | undefined,
+): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError | E, R> =>
+	Effect.map(
+		verified(
+			attempt,
+			evict,
+			false,
+			verify === undefined
+				? undefined
+				: ({ installed, hit }) => (installed.source === "tool-cache" ? verify({ installed, hit }) : Effect.void),
+		),
+		({ answer, replaced }) =>
+			replaced && answer.installed.source === "tool-cache"
+				? CachedPackageManager.make({ ...answer.installed, replaced: true })
+				: answer.installed,
+	);
 
 const make = Effect.gen(function* () {
 	const env = yield* ActionEnvironment;
@@ -970,61 +1300,71 @@ const make = Effect.gen(function* () {
 	};
 
 	/**
-	 * The shim files one bin gets, as file-name/body pairs: the extensionless
-	 * `#!/bin/sh` exec wrapper on POSIX; on Windows the `.cmd` wrapper for
-	 * `cmd.exe` and PowerShell PLUS the extensionless Git Bash sibling — Git
-	 * Bash does not apply `PATHEXT`, so a bare name never resolves to the
-	 * `.cmd`. Both flavours derive from the same target, so every distinction
-	 * the `.cmd` applies (pnpm's native binary vs its aliases, node-vs-
-	 * direct dispatch) the sibling applies identically.
-	 */
-	const shimFiles = (
-		host: RunnerHost,
-		name: string,
-		target: string,
-	): ReadonlyArray<readonly [file: string, body: string]> =>
-		host.windows
-			? [
-					[`${name}.cmd`, cmdShim(target)],
-					[name, gitBashShim(target)],
-				]
-			: [[name, posixShim(target)]];
-
-	/**
 	 * Map a ToolInstaller failure onto this surface, reason for reason: each
 	 * of ToolInstaller's reasons is one of this surface's. An
 	 * `integrityMismatch` keeps both digests, in this surface's `<algo>.<hex>`
 	 * spelling (ToolInstaller's digest is always SHA-256, in bare hex), so the
 	 * message names the mismatch. An `integrityUnverifiable` carries neither,
 	 * as this surface's never does: ToolInstaller's `expected` there may be a
-	 * value that is not a digest at all, and it stays on `cause`.
+	 * value that is not a digest at all, and it stays on `cause`. A
+	 * `layoutUnexpected`'s `binary` and `subdirectory` stay on `cause` too:
+	 * they are `provisionArchive`'s, which this installer never calls, and this
+	 * surface's own `layoutUnexpected` says what is missing in `subject`.
 	 */
 	const fromInstaller =
-		(pin: PackageManagerPin) =>
-		(cause: ToolInstallerError): PackageManagerInstallerError =>
-			errorFor(pin)({
-				reason: cause.reason,
-				subject: cause.subject,
-				...(cause.reason === "integrityMismatch" && cause.expected !== undefined
-					? { expected: `sha256.${cause.expected}` }
-					: {}),
-				...(cause.reason === "integrityMismatch" && cause.actual !== undefined
-					? { actual: `sha256.${cause.actual}` }
-					: {}),
-				cause,
-			});
+		(pin: PackageManagerPin, artifact: "package" | "native") =>
+		(cause: ToolInstallerError): PackageManagerInstallerError => {
+			switch (cause.reason) {
+				case "integrityMismatch":
+					return errorFor(pin)({
+						reason: cause.reason,
+						artifact,
+						subject: cause.subject,
+						...(cause.expected === undefined ? {} : { expected: `sha256.${cause.expected}` }),
+						...(cause.actual === undefined ? {} : { actual: `sha256.${cause.actual}` }),
+						cause,
+					});
+				case "integrityUnverifiable":
+					return errorFor(pin)({ reason: cause.reason, artifact, subject: cause.subject, cause });
+				case "placeFailed":
+					// Never raised here: `place` is ToolInstaller's alone, and this installer never calls it. Mapped so the
+					// switch stays total without widening this surface's reasons with one it cannot raise.
+					return errorFor(pin)({ reason: "cacheFailed", subject: cause.subject, cause });
+				default:
+					// Every other reason is one of PackageManagerInstallFailedError's: a reason ToolInstallerError
+					// adds that is not stops this compiling.
+					return errorFor(pin)({ reason: cause.reason, subject: cause.subject, cause });
+			}
+		};
 
-	/** The hex digest of a file's bytes, streamed rather than buffered. */
+	/**
+	 * {@link fromInstaller} for the extraction of an artifact fetched from
+	 * `url`: an `extractFailed` names the address, redacted, rather than the
+	 * temporary archive, which stays on `cause` with the tool's stderr.
+	 */
+	const fromExtract =
+		(pin: PackageManagerPin, artifact: "package" | "native", url: string) =>
+		(cause: ToolInstallerError): PackageManagerInstallerError =>
+			cause.reason === "extractFailed"
+				? errorFor(pin)({ reason: "extractFailed", subject: HttpRedaction.url(url), cause })
+				: fromInstaller(pin, artifact)(cause);
+
+	/**
+	 * The hex digest of a downloaded file's bytes, streamed rather than
+	 * buffered. `subject` is the redacted address the file was fetched from,
+	 * which a failure names in place of the file's temporary path.
+	 */
 	const hashFile = (
 		pin: PackageManagerPin,
 		file: string,
 		algorithm: string,
 		artifact: "package" | "native",
+		subject: string,
 	): Effect.Effect<string, PackageManagerInstallerError> =>
 		// The pin grammar admits sha1/sha256/sha384/sha512 only, all of which
 		// `node:crypto` supports.
 		digestFileHex(fs, file, algorithm).pipe(
-			Effect.mapError((cause) => errorFor(pin)({ reason: "integrityUnverifiable", artifact, subject: file, cause })),
+			Effect.mapError((cause) => errorFor(pin)({ reason: "integrityUnverifiable", artifact, subject, cause })),
 		);
 
 	/**
@@ -1037,10 +1377,14 @@ const make = Effect.gen(function* () {
 	 * `devEngines` pins routinely carry none), the answer's `verified: false`
 	 * tells the caller, and the opt-in strictness lives in `requireIntegrity`,
 	 * checked before anything is downloaded.
+	 *
+	 * A failure names `url`, redacted, as a native-binary failure does: the
+	 * address is what a reader can act on, and `file` is a temporary path.
 	 */
 	const verifyIntegrity = (
 		pin: PackageManagerPin,
 		file: string,
+		url: string,
 	): Effect.Effect<string | undefined, PackageManagerInstallerError> =>
 		Effect.gen(function* () {
 			const integrity = pin.integrity;
@@ -1053,13 +1397,15 @@ const make = Effect.gen(function* () {
 			const dot = integrity.indexOf(".");
 			const algorithm = integrity.slice(0, dot);
 			const expectedHex = integrity.slice(dot + 1);
-			const actualHex = yield* hashFile(pin, file, algorithm, "package");
+			// The url may carry a credential in its userinfo or query (a mirror's registry option).
+			const subject = HttpRedaction.url(url);
+			const actualHex = yield* hashFile(pin, file, algorithm, "package", subject);
 			if (actualHex !== expectedHex) {
 				return yield* Effect.fail(
 					errorFor(pin)({
 						reason: "integrityMismatch",
 						artifact: "package",
-						subject: file,
+						subject,
 						expected: integrity,
 						actual: `${algorithm}.${actualHex}`,
 					}),
@@ -1072,11 +1418,14 @@ const make = Effect.gen(function* () {
 	 * Write the integrity record into a STAGED entry, before the swap, so the
 	 * record lands with the entry it describes in one rename. Whatever the
 	 * artifact itself put at the record's path is removed first, so an entry
-	 * this installer wrote never carries a record it did not write.
+	 * this installer wrote never carries a record it did not write. A failure
+	 * names the record at `finalDirectory`, where the entry was to land, never
+	 * its temporary staged path.
 	 */
 	const writeIntegrityRecord = (
 		pin: PackageManagerPin,
 		into: string,
+		finalDirectory: string,
 		record: IntegrityRecord,
 	): Effect.Effect<void, PackageManagerInstallerError> => {
 		const file = path.join(into, INTEGRITY_RECORD);
@@ -1085,7 +1434,11 @@ const make = Effect.gen(function* () {
 			if (record.package !== undefined || record.native !== undefined) {
 				yield* fs.writeFileString(file, yield* encodeIntegrityRecord(record));
 			}
-		}).pipe(Effect.mapError((cause) => errorFor(pin)({ reason: "cacheFailed", subject: file, cause })));
+		}).pipe(
+			Effect.mapError((cause) =>
+				errorFor(pin)({ reason: "cacheFailed", subject: path.join(finalDirectory, INTEGRITY_RECORD), cause }),
+			),
+		);
 	};
 
 	/**
@@ -1121,6 +1474,8 @@ const make = Effect.gen(function* () {
 	 * ToolInstaller renames into place (the cache only ever contains complete
 	 * entries), while their contents must name the *final* cache path the entry
 	 * is about to land at. On the cache-hit regeneration path the two coincide.
+	 * A failure names the shim under `finalDirectory` for the same reason, so
+	 * it never names a temporary path.
 	 * When `skipExisting` is set, a shim file already present is left untouched,
 	 * file by file — the regeneration path must not rewrite what another writer
 	 * owns, but it does add a sibling a previous version never wrote.
@@ -1137,18 +1492,20 @@ const make = Effect.gen(function* () {
 			const shimDir = path.join(into, SHIM_DIR);
 			const cacheError = (subject: string) => (cause: unknown) =>
 				errorFor(pin)({ reason: "cacheFailed", subject, cause });
-			yield* fs.makeDirectory(shimDir, { recursive: true }).pipe(Effect.mapError(cacheError(shimDir)));
+			const landing = path.join(finalDirectory, SHIM_DIR);
+			yield* fs.makeDirectory(shimDir, { recursive: true }).pipe(Effect.mapError(cacheError(landing)));
 			for (const [name, relative] of Object.entries(bins)) {
 				for (const [file, body] of shimFiles(host, name, path.join(finalDirectory, relative))) {
 					const shim = path.join(shimDir, file);
+					const failed = cacheError(path.join(landing, file));
 					if (options.skipExisting) {
 						if ((yield* typeAt(fs, shim)) === "File") {
 							continue;
 						}
 					}
-					yield* fs.writeFileString(shim, body).pipe(Effect.mapError(cacheError(shim)));
+					yield* fs.writeFileString(shim, body).pipe(Effect.mapError(failed));
 					if (!host.windows) {
-						yield* fs.chmod(shim, 0o755).pipe(Effect.mapError(cacheError(shim)));
+						yield* fs.chmod(shim, 0o755).pipe(Effect.mapError(failed));
 					}
 				}
 			}
@@ -1194,14 +1551,16 @@ const make = Effect.gen(function* () {
 	): Effect.Effect<ExpectedDigest, PackageManagerInstallerError> =>
 		Effect.gen(function* () {
 			const packumentUrl = `${registry}/${packageName}/${version}`;
-			const packumentFile = yield* installer.download(packumentUrl).pipe(Effect.mapError(fromInstaller(pin)));
+			const packumentFile = yield* installer.download(packumentUrl).pipe(Effect.mapError(fromInstaller(pin, "native")));
+			// The registry option may carry a credential in its userinfo or query, and the url names it on every error.
+			const subject = HttpRedaction.url(packumentUrl);
 			const unverifiable = (cause: unknown) =>
-				errorFor(pin)({ reason: "integrityUnverifiable", artifact: "native", subject: packumentUrl, cause });
+				errorFor(pin)({ reason: "integrityUnverifiable", artifact: "native", subject, cause });
 			const packument = yield* fs.readFileString(packumentFile).pipe(
 				Effect.mapError(unverifiable),
 				Effect.flatMap((raw) => decodePackument(raw).pipe(Effect.mapError(unverifiable))),
 			);
-			return yield* expectedFromSri(pin, packument.dist?.integrity, packumentUrl);
+			return yield* expectedFromSri(pin, packument.dist?.integrity, subject);
 		});
 
 	/**
@@ -1215,12 +1574,15 @@ const make = Effect.gen(function* () {
 	 * the executable over the placeholder in the STAGED wrapper, where `dist/`
 	 * sits beside it as the binary expects. Answers the bins as they should be
 	 * shimmed and recorded — retargeted to `.exe` on Windows, as upstream does —
-	 * and the native digest it verified, for the integrity record.
+	 * and the native digest it verified, for the integrity record. A failure
+	 * to write into the staged wrapper names the file under `finalDirectory`,
+	 * where the entry is to land.
 	 */
 	const overlayNativeBinary = (
 		host: RunnerHost,
 		pin: PackageManagerPin,
 		packageDir: string,
+		finalDirectory: string,
 		{ bins, nativePackages }: PackageManifest,
 		{ registry, nativeIntegrity }: RegistrySource,
 	): Effect.Effect<{ readonly bins: Record<string, string>; readonly native: string }, PackageManagerInstallerError> =>
@@ -1265,27 +1627,35 @@ const make = Effect.gen(function* () {
 					: yield* suppliedIntegrity(pin, packageName, nativeIntegrity);
 
 			const tarballUrl = `${registry}/${packageName}/-/exe.${target}-${nativeVersion}.tgz`;
-			const archive = yield* installer.download(tarballUrl).pipe(Effect.mapError(fromInstaller(pin)));
-			const actualHex = yield* hashFile(pin, archive, expected.algorithm, "native");
+			const archive = yield* installer.download(tarballUrl).pipe(Effect.mapError(fromInstaller(pin, "native")));
+			const tarballSubject = HttpRedaction.url(tarballUrl);
+			const actualHex = yield* hashFile(pin, archive, expected.algorithm, "native", tarballSubject);
 			const native = `${expected.algorithm}.${expected.hex}`;
 			if (actualHex !== expected.hex) {
 				return yield* Effect.fail(
 					errorFor(pin)({
 						reason: "integrityMismatch",
 						artifact: "native",
-						subject: tarballUrl,
+						subject: tarballSubject,
 						expected: native,
 						actual: `${expected.algorithm}.${actualHex}`,
 					}),
 				);
 			}
-			const extracted = yield* installer.extractTar(archive).pipe(Effect.mapError(fromInstaller(pin)));
+			const extracted = yield* installer
+				.extractTar(archive)
+				.pipe(Effect.mapError(fromExtract(pin, "native", tarballUrl)));
 			const nativeName = windows ? "pnpm.exe" : "pnpm";
 			const nativeFile = path.join(extracted, "package", nativeName);
 			yield* assertFile(view, pin, nativeFile, `package/${nativeName} is missing from the ${packageName} tarball`);
 
-			const cacheError = (subject: string) => (cause: unknown) =>
-				errorFor(pin)({ reason: "cacheFailed", subject, cause });
+			// A failure names the file where the entry was to land, never the staged temporary path.
+			const cacheError = (file: string) => (cause: unknown) =>
+				errorFor(pin)({
+					reason: "cacheFailed",
+					subject: path.join(finalDirectory, path.relative(packageDir, file)),
+					cause,
+				});
 			if (windows) {
 				// Mirrors the wrapper's own install script: the binary lands as
 				// `<name>.exe` AND over the extensionless placeholder for each bin
@@ -1330,27 +1700,35 @@ const make = Effect.gen(function* () {
 				);
 			}
 			const url = `https://github.com/oven-sh/bun/releases/download/bun-v${version}/${target}.zip`;
-			const archive = yield* installer.download(url).pipe(Effect.mapError(fromInstaller(pin)));
+			const archive = yield* installer.download(url).pipe(Effect.mapError(fromInstaller(pin, "package")));
 			// No corepack authority exists for bun (corepack does not manage it), so
 			// an integrity-carrying bun pin verifies against the downloaded zip —
 			// which makes such a pin inherently platform-specific.
-			const verified = yield* verifyIntegrity(pin, archive);
-			const extracted = yield* installer.extractZip(archive).pipe(Effect.mapError(fromInstaller(pin)));
+			const verified = yield* verifyIntegrity(pin, archive, url);
+			const extracted = yield* installer.extractZip(archive).pipe(Effect.mapError(fromExtract(pin, "package", url)));
 			const entry = path.join(extracted, target);
 			const binaryName = bunBinaryName(host);
 			const binary = path.join(entry, binaryName);
+			// Where the entry lands: a failure below names it, never the staged temporary path.
+			const finalDirectory = installer.cachePath(pin.name, version);
 			yield* assertFile(view, pin, binary, `${target}/${binaryName} is missing from the zip`);
 			if (!host.windows) {
 				// The zip does not reliably carry the executable bit through every
 				// extractor; the cached binary must be invokable as-is.
 				yield* fs
 					.chmod(binary, 0o755)
-					.pipe(Effect.mapError((cause) => errorFor(pin)({ reason: "cacheFailed", subject: binary, cause })));
+					.pipe(
+						Effect.mapError((cause) =>
+							errorFor(pin)({ reason: "cacheFailed", subject: path.join(finalDirectory, binaryName), cause }),
+						),
+					);
 			}
 			// The zip's `bun-<target>/` directory is the entry: the binary and the
 			// integrity record land together in one swap.
-			yield* writeIntegrityRecord(pin, entry, verified === undefined ? {} : { package: verified });
-			const directory = yield* installer.cacheDir(entry, pin.name, version).pipe(Effect.mapError(fromInstaller(pin)));
+			yield* writeIntegrityRecord(pin, entry, finalDirectory, verified === undefined ? {} : { package: verified });
+			const directory = yield* installer
+				.cacheDir(entry, pin.name, version)
+				.pipe(Effect.mapError(fromInstaller(pin, "package")));
 			return cachedAnswer(path, pin, directory, { kind: "bun", binary: binaryName });
 		});
 
@@ -1364,10 +1742,10 @@ const make = Effect.gen(function* () {
 			const { name } = pin;
 			const version = pin.version.toString();
 			const url = registryTarballUrl(name, version, source.registry);
-			const archive = yield* installer.download(url).pipe(Effect.mapError(fromInstaller(pin)));
+			const archive = yield* installer.download(url).pipe(Effect.mapError(fromInstaller(pin, "package")));
 			// npm and pnpm pins hash the registry tarball's bytes.
-			const verified = yield* verifyIntegrity(pin, archive);
-			const extracted = yield* installer.extractTar(archive).pipe(Effect.mapError(fromInstaller(pin)));
+			const verified = yield* verifyIntegrity(pin, archive, url);
+			const extracted = yield* installer.extractTar(archive).pipe(Effect.mapError(fromExtract(pin, "package", url)));
 			const packageDir = path.join(extracted, "package");
 			if ((yield* typeAt(fs, packageDir)) !== "Directory") {
 				return yield* Effect.fail(
@@ -1375,13 +1753,14 @@ const make = Effect.gen(function* () {
 				);
 			}
 			const manifest = yield* readPackageManifest(view, path, pin, packageDir);
+			const destination = installer.cachePath(name, version);
 			// pnpm's native-binary layout, detected by what the manifest declares
 			// rather than by major: the `pnpm` bin is a placeholder for a native
 			// binary that ships as an `@pnpm/exe.*` optional dependency and is
 			// overlaid here.
 			const overlaid =
 				Object.keys(manifest.nativePackages).length > 0
-					? yield* overlayNativeBinary(host, pin, packageDir, manifest, source)
+					? yield* overlayNativeBinary(host, pin, packageDir, destination, manifest, source)
 					: { bins: manifest.bins, native: undefined };
 			// Shims and the integrity record are written into the STAGED tree, so
 			// they are part of what ToolInstaller renames into place — never a
@@ -1391,19 +1770,26 @@ const make = Effect.gen(function* () {
 			// against). The ordering is load-bearing twice over: `cacheDir`
 			// CONSUMES `packageDir`, so nothing may be written to or read from it
 			// after that call.
-			const destination = installer.cachePath(name, version);
 			yield* writeShims(host, pin, packageDir, destination, overlaid.bins, { skipExisting: false });
-			yield* writeIntegrityRecord(pin, packageDir, {
+			yield* writeIntegrityRecord(pin, packageDir, destination, {
 				...(verified === undefined ? {} : { package: verified }),
 				...(overlaid.native === undefined ? {} : { native: overlaid.native }),
 			});
-			const directory = yield* installer.cacheDir(packageDir, name, version).pipe(Effect.mapError(fromInstaller(pin)));
+			const directory = yield* installer
+				.cacheDir(packageDir, name, version)
+				.pipe(Effect.mapError(fromInstaller(pin, "package")));
 			return cachedAnswer(path, pin, directory, { kind: "registry", bins: overlaid.bins });
 		});
 
-	const install = Effect.fn("effected.github_actions.PackageManagerInstaller.install")(function* (
+	/**
+	 * One install without its `verify`: the spanned part, which fails with this surface's own error alone. `reinstall`
+	 * skips the cache lookup, and `ambient` says whether an npm pin may be answered by the runner's own npm. Answers
+	 * whether the answer was a hit.
+	 */
+	const installOnce = Effect.fn("effected.github_actions.PackageManagerInstaller.install")(function* (
 		pin: PackageManagerPin,
-		options?: PackageManagerInstallOptions,
+		options: PackageManagerInstallOptions<unknown, unknown> | undefined,
+		reinstall: boolean,
 	) {
 		const version = pin.version.toString();
 		yield* Effect.annotateCurrentSpan({ [Attr.packageManagerName]: pin.name, [Attr.packageManagerVersion]: version });
@@ -1414,13 +1800,15 @@ const make = Effect.gen(function* () {
 		const effective = yield* settleInstall(pin, options);
 		const host = yield* resolveHost;
 
-		const cached = yield* installer.find(effective.name, version);
-		if (Option.isSome(cached)) {
-			const record = yield* cachedRecord(host, effective, cached.value, options?.nativeIntegrity);
-			if (Option.isSome(record)) {
-				return record.value;
+		if (!reinstall) {
+			const cached = yield* installer.find(effective.name, version);
+			if (Option.isSome(cached)) {
+				const record = yield* cachedRecord(host, effective, cached.value, options?.nativeIntegrity);
+				if (Option.isSome(record)) {
+					return { installed: record.value, hit: true };
+				}
+				// A hit that cannot be answered as-is falls through and is reinstalled over.
 			}
-			// A hit that cannot be answered as-is falls through and is reinstalled over.
 		}
 
 		// Every Node toolchain ships npm; when the ambient one is already the
@@ -1430,26 +1818,42 @@ const make = Effect.gen(function* () {
 		// runner's npm is about to be shadowed and its answer is not the npm
 		// that will execute (see PackageManagerInstallOptions.allowAmbient). A
 		// pin carrying an integrity suppresses it too: the runner's npm is not an
-		// artifact this installer hashed, so it cannot answer a verified pin.
-		if (effective.name === "npm" && effective.integrity === undefined && options?.allowAmbient !== false) {
+		// artifact this installer hashed, so it cannot answer a verified pin. So
+		// does a `verify`: the runner's npm is not an entry that can be evicted.
+		if (
+			effective.name === "npm" &&
+			effective.integrity === undefined &&
+			options?.allowAmbient !== false &&
+			options?.verify === undefined
+		) {
 			const probed = yield* ambientNpmVersion(host);
 			if (Option.isSome(probed) && probed.value === version) {
-				return AmbientPackageManager.make({
-					name: effective.name,
-					version,
-					bins: { npm: "npm", npx: "npx" },
-				});
+				return {
+					installed: AmbientPackageManager.make({ name: effective.name, version, bins: { npm: "npm", npx: "npx" } }),
+					hit: false,
+				};
 			}
 		}
 
-		if (effective.name === "bun") {
-			return yield* installBun(host, effective);
-		}
-		return yield* installFromRegistry(host, effective, {
-			registry: (options?.registry ?? DEFAULT_REGISTRY).replace(/\/+$/, ""),
-			nativeIntegrity: options?.nativeIntegrity,
-		});
+		const installed =
+			effective.name === "bun"
+				? yield* installBun(host, effective)
+				: yield* installFromRegistry(host, effective, {
+						registry: (options?.registry ?? DEFAULT_REGISTRY).replace(/\/+$/, ""),
+						nativeIntegrity: options?.nativeIntegrity,
+					});
+		return { installed, hit: false };
 	});
+
+	const install = <E = never, R = never>(
+		pin: PackageManagerPin,
+		options?: PackageManagerInstallOptions<E, R>,
+	): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError | E, R> =>
+		withVerify(
+			(reinstall) => installOnce(pin, options, reinstall),
+			installer.remove(pin.name, pin.version.toString()).pipe(Effect.mapError(fromInstaller(pin, "package"))),
+			options?.verify,
+		);
 
 	return { install } satisfies PackageManagerInstallerShape;
 });
@@ -1491,6 +1895,229 @@ const seededView = (directory: string, files: Readonly<Record<string, string>>):
 };
 
 /**
+ * The cache model both doubles share: the live layer's checks over the seeded
+ * entries, answering `None` where the live layer would take the install path.
+ * An install of a declared `installs` entry and an eviction change the model.
+ */
+const cacheModel = (
+	seeded: ReadonlyArray<PackageManagerInstallerTestEntry>,
+	options: PackageManagerInstallerTestOptions,
+) => {
+	// A copy, so an install or an eviction changes the model without touching the caller's array.
+	const entries = [...seeded];
+	// The entries' locations are the ToolInstaller double's, so the two
+	// doubles agree on where a seeded manager lives.
+	const tools = ToolInstaller.makeTest({}, { cached: [], arch: options.arch, root: options.root });
+	const runnerOs = options.runnerOs ?? "Linux";
+	const host: RunnerHost = {
+		runnerOs,
+		arch: options.arch ?? process.arch,
+		windows: runnerOs.toLowerCase() === "windows",
+		musl: false,
+	};
+	const indexOf = (name: string, version: string) =>
+		entries.findIndex((held) => held.name === name && held.version === version);
+	const answer = (
+		pin: PackageManagerPin,
+		installOptions: PackageManagerInstallOptions<unknown, unknown> | undefined,
+	): Effect.Effect<Option.Option<CachedPackageManager>, PackageManagerInstallerError> =>
+		Effect.gen(function* () {
+			const effective = yield* settleInstall(pin, installOptions);
+			const version = effective.version.toString();
+			const entry = entries[indexOf(effective.name, version)];
+			if (entry === undefined) {
+				return Option.none();
+			}
+			const directory = tools.cachePath(effective.name, version);
+			// The record is seeded in the live layer's own encoding, so the
+			// check reads it exactly as it reads one an install wrote.
+			const { package: verifiedPackage, native } = entry.verified ?? {};
+			const record =
+				entry.verified === undefined
+					? undefined
+					: yield* Effect.orDie(
+							encodeIntegrityRecord({
+								...(verifiedPackage === undefined ? {} : { package: verifiedPackage }),
+								...(native === undefined ? {} : { native }),
+							}),
+						);
+			const files = record === undefined ? (entry.files ?? {}) : { ...entry.files, [INTEGRITY_RECORD]: record };
+			const path = yield* Path.Path;
+			const judged = yield* judgeEntry(
+				seededView(directory, files),
+				path,
+				host,
+				effective,
+				directory,
+				installOptions?.nativeIntegrity,
+			);
+			return Option.map(judged, (accepted) => cachedAnswer(path, effective, directory, accepted));
+		}).pipe(Effect.provide(Path.layer));
+	/**
+	 * Install the `installs` entry declared for the pin's manager and version, when there is one: it joins the model
+	 * with the integrity record the live install would write (the pin's integrity, and pnpm's native digest when the
+	 * call supplies `nativeIntegrity`) unless it declares its own, and is answered as a hit would be. `None` when none is
+	 * declared, and otherwise the answer with the files the install left. An entry the live check would not accept is
+	 * the test's own setup failing: it dies.
+	 */
+	const install = (
+		pin: PackageManagerPin,
+		installOptions: PackageManagerInstallOptions<unknown, unknown> | undefined,
+	): Effect.Effect<
+		Option.Option<{
+			readonly installed: CachedPackageManager;
+			readonly files: PackageManagerInstallerTestEntry["files"];
+		}>,
+		PackageManagerInstallerError
+	> =>
+		Effect.gen(function* () {
+			const effective = yield* settleInstall(pin, installOptions);
+			const version = effective.version.toString();
+			const declared = options.installs?.find((held) => held.name === effective.name && held.version === version);
+			if (declared === undefined) {
+				return Option.none();
+			}
+			let native: string | undefined;
+			if (effective.name === "pnpm" && installOptions?.nativeIntegrity !== undefined) {
+				const target = Option.getOrUndefined(pnpmExeTarget(host.runnerOs, host.arch, host.musl));
+				if (target === undefined) {
+					return yield* Effect.fail(
+						errorFor(effective)({
+							reason: "unsupportedPlatform",
+							subject: `${host.runnerOs || "unknown"}/${host.arch}`,
+						}),
+					);
+				}
+				const expected = yield* suppliedIntegrity(
+					effective,
+					`${PNPM_EXE_PREFIX}${target}`,
+					installOptions.nativeIntegrity,
+				);
+				native = `${expected.algorithm}.${expected.hex}`;
+			}
+			const installed: PackageManagerInstallerTestEntry = {
+				...declared,
+				verified: declared.verified ?? {
+					...(effective.integrity === undefined ? {} : { package: effective.integrity }),
+					...(native === undefined ? {} : { native }),
+				},
+			};
+			const index = indexOf(effective.name, version);
+			if (index === -1) {
+				entries.push(installed);
+			} else {
+				entries[index] = installed;
+			}
+			const answered = yield* answer(pin, installOptions);
+			if (Option.isNone(answered)) {
+				return yield* Effect.die(
+					`PackageManagerInstaller double: the installs entry for ${effective.name}@${version} is not one the live layer would answer`,
+				);
+			}
+			return Option.some({ installed: answered.value, files: declared.files });
+		});
+	/** Evict the pin's entry from the model, answering where it was, or `undefined` when there was none. */
+	const evict = (pin: PackageManagerPin): string | undefined => {
+		const version = pin.version.toString();
+		const index = indexOf(pin.name, version);
+		if (index === -1) {
+			return undefined;
+		}
+		entries.splice(index, 1);
+		return tools.cachePath(pin.name, version);
+	};
+	return { tools, host, answer, install, evict };
+};
+
+/** What {@link PackageManagerInstaller.layerTestOnDisk} adds to the double's model: the files on disk. */
+interface PackageManagerTestDisk {
+	/** Replace the directory at an entry's path with the entry's files, as an install's swap does. */
+	readonly install: (directory: string, files: Readonly<Record<string, string>> | undefined) => Effect.Effect<void>;
+	/** Delete an evicted entry's directory. */
+	readonly erase: (directory: string) => Effect.Effect<void>;
+	/** Write the `.bin` shims the live cache-hit path writes for an answer, on the double's host. */
+	readonly shims: (host: RunnerHost, installed: CachedPackageManager) => Effect.Effect<void>;
+}
+
+/** An install's options without `verify`, for the `install` override the double hands the install path to. */
+const withoutVerify = (
+	options: PackageManagerInstallOptions<unknown, unknown> | undefined,
+): PackageManagerInstallOptions | undefined => {
+	if (options === undefined) {
+		return undefined;
+	}
+	const { verify: _verify, ...rest } = options;
+	return rest;
+};
+
+/**
+ * The double both {@link PackageManagerInstaller.makeTest} and {@link PackageManagerInstaller.layerTestOnDisk} answer.
+ * Without `options.cached`, the `install` override answers every call, and `verify` runs over it as a fresh install.
+ */
+const testDouble = (
+	overrides: PackageManagerInstallerTestOverrides,
+	options: PackageManagerInstallerTestOptions,
+	disk: PackageManagerTestDisk | undefined,
+): PackageManagerInstallerShape => {
+	const installPath = (
+		pin: PackageManagerPin,
+		installOptions: PackageManagerInstallOptions<unknown, unknown> | undefined,
+	): Effect.Effect<InstalledPackageManager, PackageManagerInstallerError> =>
+		overrides.install === undefined ? dies("install") : overrides.install(pin, withoutVerify(installOptions));
+	if (options.cached === undefined) {
+		// No cache to evict from: the override's answer is checked as a fresh install.
+		return {
+			install: <E = never, R = never>(pin: PackageManagerPin, installOptions?: PackageManagerInstallOptions<E, R>) =>
+				withVerify(
+					() => Effect.map(installPath(pin, installOptions), (installed) => ({ installed, hit: false })),
+					Effect.void,
+					installOptions?.verify,
+				),
+		};
+	}
+	const model = cacheModel(options.cached, options);
+	const toolCache = (installed: CachedPackageManager) =>
+		Effect.as(disk === undefined ? Effect.void : disk.shims(model.host, installed), installed);
+	return {
+		install: <E = never, R = never>(pin: PackageManagerPin, installOptions?: PackageManagerInstallOptions<E, R>) =>
+			withVerify(
+				(reinstall) =>
+					Effect.gen(function* () {
+						if (!reinstall) {
+							const hit = yield* model.answer(pin, installOptions);
+							if (Option.isSome(hit)) {
+								return { installed: yield* toolCache(hit.value), hit: true };
+							}
+						}
+						const declared = yield* model.install(pin, installOptions);
+						if (Option.isSome(declared)) {
+							const { installed, files } = declared.value;
+							if (disk !== undefined) {
+								yield* disk.install(installed.directory, files);
+							}
+							return { installed: yield* toolCache(installed), hit: false };
+						}
+						return { installed: yield* installPath(pin, installOptions), hit: false };
+					}),
+				Effect.suspend(() => {
+					const directory = model.evict(pin);
+					return directory === undefined || disk === undefined ? Effect.void : disk.erase(directory);
+				}),
+				installOptions?.verify,
+			),
+	};
+};
+
+/** {@link PackageManagerInstaller.show}'s line, before the final fold and neutralize. */
+const showError = (error: PackageManagerInstallerError): string => {
+	const artifact = error.artifact === undefined ? "" : ` (${error.artifact})`;
+	const subject = error.subject === undefined ? "" : ` ${quotedSubject(error.subject)}`;
+	const expected = error.expected === undefined ? "" : `: expected ${token(error.expected)}`;
+	const actual = error.actual === undefined ? "" : `, got ${token(error.actual)}`;
+	return `${error.reason}: ${error.name}@${token(error.version)}${artifact}${subject}${expected}${actual}`;
+};
+
+/**
  * First-class exact-version package-manager provisioning on a GitHub runner.
  *
  * @remarks
@@ -1514,6 +2141,14 @@ const seededView = (directory: string, files: Readonly<Record<string, string>>):
  * stage-then-swap invariant holds here for free — shims and the integrity
  * record included, the tool cache only ever contains complete package
  * managers.
+ *
+ * A prerelease of a supported package-manager major (`pnpm@12.1.0-rc.2`)
+ * installs exactly like a release, provided its artifact has the layout the
+ * installer requires:
+ * which provisioning path applies is decided by what the artifact declares
+ * (for pnpm, an `@pnpm/exe.*` optional dependency), never by the version's
+ * major or prerelease, and the prerelease string is carried verbatim into
+ * the registry urls, the cache path and the integrity checks.
  *
  * The pin is the whole contract: the installer provisions exactly the named
  * version and does not read the artifact's `engines.node` against the
@@ -1551,7 +2186,7 @@ export class PackageManagerInstaller extends Context.Service<PackageManagerInsta
 	 * The live installer, caching through {@link ToolInstaller}.
 	 *
 	 * @remarks
-	 * Fails with {@link PackageManagerInstallerError}; requires the runner's
+	 * Fails with {@link (PackageManagerInstallerError:type)}; requires the runner's
 	 * environment, a filesystem, `Path`, a child-process spawner and a
 	 * `ToolInstaller`. Building it reads nothing: `RUNNER_OS`, `RUNNER_ARCH`
 	 * and the host libc are read on the first `install` and kept for the
@@ -1578,79 +2213,142 @@ export class PackageManagerInstaller extends Context.Service<PackageManagerInsta
 	 * with `verified` set as the live layer sets it; no shim is written. A
 	 * layout the live layer fails typed fails the same way here. Anything else
 	 * — no entry, or one the live layer would reinstall over — takes the
-	 * install path, which is the `install` override when one is given and
-	 * otherwise dies naming it. The double never probes an ambient npm.
-	 * Without `cached`, an `install` override replaces the member outright.
+	 * install path. That is the `installs` entry declared for the manager and
+	 * version when there is one: it joins the model with the integrity record
+	 * the live install would write (unless it declares its own `verified`) and
+	 * is answered as an accepted hit is, so a later call hits it; an entry the
+	 * live check would not accept dies. Otherwise it is the `install` override
+	 * when one is given, handed the call's options without `verify`, and dies
+	 * naming it when there is none. A `verify` runs as in the live layer, on
+	 * the hit and on the fresh answer, and a hit that fails it is evicted from
+	 * the model and installed once more. The double never probes an ambient
+	 * npm. Without `cached`, the `install` override answers every call, handed
+	 * the options without `verify`, and a `verify` runs over its answer as over
+	 * a fresh install: one that fails it fails the call, and nothing is
+	 * evicted.
+	 *
+	 * **The override** is a plain function, with no type parameters; see
+	 * {@link PackageManagerInstallerTestOverrides}.
 	 */
 	static readonly makeTest = (
-		overrides: Partial<PackageManagerInstallerShape> = {},
+		overrides: PackageManagerInstallerTestOverrides = {},
 		options: PackageManagerInstallerTestOptions = {},
-	): PackageManagerInstallerShape => {
-		const seeded = options.cached;
-		const installPath: PackageManagerInstallerShape["install"] = overrides.install ?? (() => dies("install"));
-		if (seeded === undefined) {
-			return { install: installPath };
-		}
-		// The entries' locations are the ToolInstaller double's, so the two
-		// doubles agree on where a seeded manager lives.
-		const tools = ToolInstaller.makeTest(
-			{},
-			{
-				cached: seeded.map((entry) => ({ tool: entry.name, version: entry.version })),
-				arch: options.arch,
-				root: options.root,
-			},
-		);
-		const runnerOs = options.runnerOs ?? "Linux";
-		const host: RunnerHost = {
-			runnerOs,
-			arch: options.arch ?? process.arch,
-			windows: runnerOs.toLowerCase() === "windows",
-			musl: false,
-		};
-		return {
-			install: (pin, installOptions) =>
-				Effect.gen(function* () {
-					const effective = yield* settleInstall(pin, installOptions);
-					const version = effective.version.toString();
-					const found = yield* tools.find(effective.name, version);
-					const entry = seeded.find((held) => held.name === effective.name && held.version === version);
-					if (Option.isSome(found) && entry !== undefined) {
-						// The record is seeded in the live layer's own encoding, so the
-						// check reads it exactly as it reads one an install wrote.
-						const { package: verifiedPackage, native } = entry.verified ?? {};
-						const record =
-							entry.verified === undefined
-								? undefined
-								: yield* Effect.orDie(
-										encodeIntegrityRecord({
-											...(verifiedPackage === undefined ? {} : { package: verifiedPackage }),
-											...(native === undefined ? {} : { native }),
-										}),
-									);
-						const files = record === undefined ? (entry.files ?? {}) : { ...entry.files, [INTEGRITY_RECORD]: record };
-						const path = yield* Path.Path;
-						const judged = yield* judgeEntry(
-							seededView(found.value, files),
-							path,
-							host,
-							effective,
-							found.value,
-							installOptions?.nativeIntegrity,
-						);
-						if (Option.isSome(judged)) {
-							return cachedAnswer(path, effective, found.value, judged.value);
-						}
-					}
-					return yield* installPath(pin, installOptions);
-				}).pipe(Effect.provide(Path.layer)),
-		};
-	};
+	): PackageManagerInstallerShape => testDouble(overrides, options, undefined);
 
 	/** {@link PackageManagerInstaller.makeTest} behind `Layer.succeed`. */
 	static readonly layerTest = (
-		overrides: Partial<PackageManagerInstallerShape> = {},
+		overrides: PackageManagerInstallerTestOverrides = {},
 		options: PackageManagerInstallerTestOptions = {},
 	): Layer.Layer<PackageManagerInstaller> =>
 		Layer.succeed(PackageManagerInstaller, PackageManagerInstaller.makeTest(overrides, options));
+
+	/**
+	 * {@link PackageManagerInstaller.makeTest}'s cache model with its entries on
+	 * disk under `options.root`, for a test that runs what it was handed.
+	 *
+	 * @remarks
+	 * Building the layer writes every seeded entry's `files` at the double's
+	 * cache path under `root` (`<root>/<name>/<version>/<arch>`), each file
+	 * mode `0o755` so a seeded bin runs as written. A hit is judged exactly as
+	 * `makeTest` judges it, and an accepted registry entry then gets its
+	 * `.bin` shims written as the live layer's cache-hit path writes them
+	 * (leaving a shim the seeded files already hold), so the answer's
+	 * `binDir/<name>` and every path in `bins` exist. A bun entry's `binDir`
+	 * is the entry itself, as live. Anything else takes the install path, as
+	 * in `makeTest`: an `installs` entry replaces the entry's directory with
+	 * its `files` and gets its shims, so "cached without its bin, installed
+	 * again, then run" needs no hand-staged directory, and a `verify` that
+	 * evicts a hit deletes its directory. A shim, an installed file or an
+	 * eviction that cannot be written or deleted dies: it is the test's own
+	 * setup failing, not an install.
+	 *
+	 * `root` is required, so the double never writes into the runner's own
+	 * tool cache. Give it a scratch directory, or provide `@effected/memfs`
+	 * for a test that only reads the files back. The seeded integrity record
+	 * is not written: the double judges `verified` from the seed, as
+	 * `makeTest` does.
+	 */
+	static readonly layerTestOnDisk = (
+		overrides: PackageManagerInstallerTestOverrides,
+		options: PackageManagerInstallerTestOptions & { readonly root: string },
+	): Layer.Layer<PackageManagerInstaller, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
+		Layer.effect(
+			PackageManagerInstaller,
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const write = (directory: string, files: Readonly<Record<string, string>> | undefined) =>
+					Effect.gen(function* () {
+						yield* fs.makeDirectory(directory, { recursive: true });
+						for (const [relative, contents] of Object.entries(files ?? {})) {
+							const file = path.join(directory, ...relative.split("/"));
+							yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+							yield* fs.writeFileString(file, contents, { mode: 0o755 });
+						}
+					});
+				const erase = (directory: string) => fs.remove(directory, { recursive: true, force: true });
+				// Where the cache model puts each entry: the ToolInstaller double's layout, as `cacheModel` asks it.
+				const locate = ToolInstaller.makeTest({}, { cached: [], arch: options.arch, root: options.root });
+				for (const entry of options.cached ?? []) {
+					yield* write(locate.cachePath(entry.name, entry.version), entry.files);
+				}
+				const shims = (host: RunnerHost, installed: CachedPackageManager): Effect.Effect<void> =>
+					Effect.forEach(
+						installed.binDir === installed.directory ? [] : Object.entries(installed.bins),
+						([name, target]) =>
+							Effect.forEach(shimFiles(host, name, target), ([shim, body]) =>
+								Effect.gen(function* () {
+									const file = path.join(installed.binDir, shim);
+									if ((yield* typeAt(fs, file)) === "File") {
+										return;
+									}
+									yield* fs.makeDirectory(installed.binDir, { recursive: true });
+									yield* fs.writeFileString(file, body, { mode: 0o755 });
+								}),
+							),
+						{ discard: true },
+					).pipe(Effect.orDie);
+				// An install or an eviction that cannot touch the disk is the test's own setup failing, not an install: it dies.
+				return testDouble(
+					overrides,
+					{ ...options, cached: options.cached ?? [] },
+					{
+						install: (directory, files) => Effect.orDie(Effect.andThen(erase(directory), write(directory, files))),
+						erase: (directory) => Effect.orDie(erase(directory)),
+						shims,
+					},
+				);
+			}),
+		);
+
+	/**
+	 * One line for a {@link (PackageManagerInstallerError:type)}, safe to log at
+	 * `Debug`: no runner parser reads it as a workflow command, and it holds no
+	 * credential a url in it carried.
+	 *
+	 * @remarks
+	 * Total and pure. The line is the `reason` literal and the pin, then the
+	 * `artifact` an integrity failure names, the `subject` and the `expected`
+	 * and `actual` digests where the error has them. The subject is quoted as
+	 * `CommandNeutralizer.quote` from `@effected/github-commands` quotes a
+	 * name, so a line break, a `::`, a `##[` or an invisible character in it is
+	 * spelled as an escape, and a url subject loses its userinfo, query and
+	 * fragment first. The version and the digests are written as they are
+	 * when they are plain tokens, and quoted otherwise.
+	 *
+	 * Never in it: the `cause`, which may hold a response body, a child's
+	 * output or the underlying {@link ToolInstallerError} with an extraction
+	 * tool's stderr. Read it from the error itself when you choose to.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PackageManagerInstaller, PackageManagerInstallerError } from "@effected/github-actions";
+	 *
+	 * PackageManagerInstaller.show(
+	 *   new PackageManagerInstallerError({ reason: "downloadFailed", name: "pnpm", version: "12.10.1", subject: "https://u:p@mirror.test/pnpm.tgz" }),
+	 * );
+	 * // => downloadFailed: pnpm@12.10.1 "https://mirror.test/pnpm.tgz"
+	 * ```
+	 */
+	static readonly show = (error: PackageManagerInstallerError): string => safeLine(showError(error));
 }

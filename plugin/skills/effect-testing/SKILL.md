@@ -34,7 +34,7 @@ index:
 | a program that must touch no file; one call held until the test releases it, or counted per path | `MemoryFileSystem.layerDying`; `MemoryFileSystem.gate({ path })` as a fault, with its `calls`, `callsTo(path)`, `peak` and `arrivedWhileHolding` | `@effected/memfs` ([doubles](./references/doubles.md), [memfs](./references/memfs.md)) |
 | `Path` | `Path.layer` (POSIX) | `effect` |
 | `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }` | `@effected/commands`, from its root and no other package: add it as a devDependency to use it, even where it reaches you through another dependency |
-| real `git`, or the processes git starts itself | `GitFixture.layer` or `GitFixture.layerIsolated` (file transport only, none of the machine's git config) and `GitFixture.recordSpawns` | `@effected/git/testing` |
+| real `git`, or the processes git starts itself | `GitFixture.layer` or `GitFixture.layerIsolated` (file transport only, none of the machine's git config), `GitFixture.layerIsolatedWith(options)` when the same layer also needs run options of your own, and `GitFixture.recordSpawns` | `@effected/git/testing` |
 | `HttpClient` | `HttpClient.make(…)` in a `Layer.succeed(HttpClient.HttpClient, …)` | `effect/http` |
 | `Config` reads | `ConfigProvider.fromUnknown({ KEY: "value" })`, never `process.env` | `effect` |
 | `Clock`, `Schedule`, timeouts | `TestClock`, already installed by `it.effect` | `effect/testing` |
@@ -162,7 +162,11 @@ in [property-testing.md](./references/property-testing.md):
   implementation, not only the test.
 - **It starts at the EPOCH**, so clock reads return 1970 — `TestClock.setTime`.
 - **A child process's `forceKillAfter` runs on native time, not `TestClock`**:
-  advancing the clock never sends the `SIGKILL` sooner.
+  advancing the clock never sends the `SIGKILL` sooner. A run through
+  `@effected/commands`' `Run` is the exception for its own bounds:
+  `RunOptions.timeout` and `RunOptions.killGrace` run on the `Clock`, so
+  `TestClock` drives them, and `ScriptedSpawner`'s `trap` models a child that
+  ignores `SIGTERM`.
 - **Real async I/O interleaved with sleeps desyncs the drain loop** — `it.live`
   for those tests, outside the `layer()` block. Never provide
   `TestClock.layer()` under `it.effect`, or call `TestClock.adjust` under
@@ -255,6 +259,7 @@ This skill names every page. Each holds the detail behind a rule above.
 | [property-testing.md](references/property-testing.md) | Writing or debugging a property test |
 | [testclock.md](references/testclock.md) | The code under test sleeps, retries, times out, polls, reads the time or may never return, a test waits for an `effect/reactivity` registry to drop a node, or a test hangs for exactly the timeout |
 | [test-console.md](references/test-console.md) | Asserting on console or log output, or a "no output" test passes too easily |
+| [span-exits.md](references/span-exits.md) | Proving that a value, such as a child's output or a token, is absent from what a span ends with, where `SpanCapture`'s `outcome` is not enough |
 | [metrics.md](references/metrics.md) | Asserting on a counter, a gauge or a histogram, or a metric value carries over from another test |
 | [mutation-testing.md](references/mutation-testing.md) | Claiming a suite proves a property, or a search came back empty |
 | [structural-checks.md](references/structural-checks.md) | Asserting over source text, imports or exports |

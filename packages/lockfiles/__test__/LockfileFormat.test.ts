@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { PackageManagerLockfile } from "@effected/npm";
 import { Effect, Option } from "effect";
 import { Lockfile, LockfileParseError } from "../src/Lockfile.js";
 import { LockfileFormat, filenameFor, filenamesFor, fromFilename } from "../src/LockfileFormat.js";
@@ -57,6 +58,14 @@ describe("LockfileFormat", () => {
 			assert.deepStrictEqual(filenamesFor("bun"), ["bun.lock", "bun.lockb"]);
 			assert.deepStrictEqual(filenamesFor("npm"), ["package-lock.json", "npm-shrinkwrap.json"]);
 			assert.deepStrictEqual(filenamesFor("pnpm"), ["pnpm-lock.yaml"]);
+		});
+
+		it("reads @effected/npm's one table rather than a copy", () => {
+			// Identity, not equality: a second copy here would pass deepStrictEqual
+			// and drift silently the day one side gains a row.
+			for (const format of LockfileFormat.literals) {
+				assert.strictEqual(filenamesFor(format), PackageManagerLockfile.filenames(format));
+			}
 		});
 
 		it("keeps filenameFor as the first element for every format — one source of truth", () => {

@@ -419,6 +419,15 @@ export class ActionEnvironment extends Context.Service<ActionEnvironment, Action
 	 * Seeded from an explicit record.
 	 *
 	 * @remarks
+	 * The record replaces `process.env`, not the filesystem, so the layer still
+	 * requires `FileSystem`, as {@link ActionEnvironment.layer} does.
+	 * {@link ActionEnvironmentShape.payload} is the one member that reads a
+	 * file: it reads the path in `GITHUB_EVENT_PATH` as UTF-8 and parses it as
+	 * JSON, each time it runs. Every other member answers from the record and
+	 * any `withEnv` overrides alone. The layer captures the `FileSystem` once,
+	 * when it is built, and reads nothing at that point. In a test, provide
+	 * `@effected/memfs` with the event file seeded at that path.
+	 *
 	 * A parameterized layer factory mints a fresh reference per call and layers
 	 * memoize by reference — bind it to a `const` rather than calling it at each
 	 * composition site.
@@ -495,13 +504,26 @@ export class ActionEnvironment extends Context.Service<ActionEnvironment, Action
 	 * out.
 	 *
 	 * @remarks
-	 * The stub is why the payload has to be served here rather than through the
-	 * filesystem: `make` captures the filesystem at construction, so seeding
-	 * `GITHUB_EVENT_PATH` through `overrides` would send the read to a noop
-	 * filesystem and fail. Pass the payload as the second argument instead —
-	 * or, for a suite that wants the real read path over a full filesystem,
-	 * compose {@link ActionEnvironment.makeTest} with `@effected/memfs`'s
-	 * seeded volume; the recipe is on that member.
+	 * **What the stub serves.** The layer provides `FileSystem.layerNoop({})`
+	 * itself, so its `R` is empty. The only file read `ActionEnvironment` makes
+	 * is {@link ActionEnvironmentShape.payload}'s read of `GITHUB_EVENT_PATH`,
+	 * and the stub serves it in exactly one way: it never answers it. Every
+	 * other member reads the variables alone and never reaches the stub.
+	 *
+	 * - **A payload passed as the second argument** replaces the read, so the
+	 *   stub is never asked.
+	 * - **No payload and no `GITHUB_EVENT_PATH`**, the default, fails
+	 *   `payload` with `reason: "missing"` before any read.
+	 * - **No payload but a `GITHUB_EVENT_PATH` in `overrides`** sends the read to
+	 *   the stub, which answers `NotFound`, so `payload` fails with
+	 *   `reason: "malformed"` and a detail starting `could not read`.
+	 *
+	 * The stub belongs to this layer alone and is not the program's
+	 * `FileSystem`: code under test that reads any other path, through its own
+	 * `FileSystem` requirement, must have a `FileSystem` provided by the suite,
+	 * and that is `@effected/memfs`. For the real payload read over a seeded
+	 * event file, compose {@link ActionEnvironment.makeTest} with
+	 * `@effected/memfs`'s volume instead; the recipe is on that member.
 	 *
 	 * A failing read is injected the way {@link ActionEnvironment.makeTest}
 	 * describes: unset a variable with `""`.

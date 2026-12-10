@@ -101,6 +101,9 @@ const ELLIPSIS = "…";
 /** A lone surrogate: in a `u` pattern a paired one is read as its code point and is no match. */
 const LONE_SURROGATE = /\p{Cs}/gu;
 
+// The root `__test__/invisible-character-tables.test.ts` pins how the classes below relate to `IGNORED_SET` and
+// `QUOTE_ESCAPED` in `@effected/github-commands`' `CommandNeutralizer.ts`.
+
 /**
  * Format characters that draw a glyph and so are text, not something hidden: the Arabic, Syriac and Kaithi number
  * and verse signs (Unicode's prepended concatenation marks). They are general category Cf with the invisible ones.

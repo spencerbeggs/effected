@@ -11,8 +11,9 @@ import { Clock, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Rand
 import type { MachineConfig, MachineOutcome, Request, Responses } from "./internal/runOnceMachine.js";
 import { runOnceMachine, validate } from "./internal/runOnceMachine.js";
 import { Attr } from "./internal/telemetry.js";
+import { unveil, veil } from "./internal/veil.js";
 import { Redaction } from "./Redaction.js";
-import { CommandFailedError } from "./Run.js";
+import { CommandFailedError, commandStandIn } from "./Run.js";
 
 /**
  * Settings for one run-once key.
@@ -257,6 +258,11 @@ export interface SyncRunResult {
 	readonly error?: unknown;
 	/** The exit code, or `null` when a signal ended the process. */
 	readonly status: number | null;
+	/**
+	 * The signal that ended the process (`"SIGKILL"`, say), when one did. A
+	 * runner that cannot tell leaves it absent.
+	 */
+	readonly signal?: string | undefined;
 	/** Captured standard output — the trailing `maxOutputBytes` at most; empty under `"inherit"`. */
 	readonly stdout: string;
 	/** Captured standard error — the trailing `maxOutputBytes` at most; empty under `"inherit"`. */
@@ -574,8 +580,11 @@ export class RunOnce {
 	 *
 	 * @remarks
 	 * Fails with `CommandFailedError` — `kind: "spawn"` when the process could
-	 * not start, `"nonZero"` when it exited non-zero or was ended by a signal
-	 * (no `exitCode` then) — carrying the redacted argv and, under
+	 * not start or the runner reported an `error` (a `spawnSync` timeout is one:
+	 * it sets `error` as well as the signal it sent), `"signaled"` when a signal
+	 * ended it (`signal` set from the runner's result), `"nonZero"` when it
+	 * exited non-zero, or ended with no exit code and no signal the runner could
+	 * name (no `exitCode` then) — carrying the redacted argv and, under
 	 * `"capture"`, the trailing output of both streams, redacted. A failure
 	 * leaves no done marker.
 	 */
@@ -620,6 +629,18 @@ export class RunOnce {
 				);
 			}
 			if (result.status === 0) return Result.succeed(result);
+			if (result.status === null && result.signal !== undefined) {
+				return Result.fail(
+					new CommandFailedError({
+						kind: "signaled",
+						command: executable,
+						args: safeArgs,
+						signal: result.signal,
+						stdout: result.stdout,
+						stderr: result.stderr,
+					}),
+				);
+			}
 			return Result.fail(
 				new CommandFailedError({
 					kind: "nonZero",
@@ -643,6 +664,12 @@ export class RunOnce {
 	 * re-raised after the lock is released; an interruption during `effect`
 	 * likewise releases the lock first. The protocol itself is uninterruptible
 	 * while it holds the lock and interruptible while it polls.
+	 *
+	 * Its span, `effected.commands.RunOnce.run`, never receives `effect`'s value
+	 * or a command error's captured output: it ends with an empty token in place
+	 * of the outcome, and with a stand-in of a `CommandFailedError` or
+	 * `CommandOutputError` that `effect` failed with, as a `Run` span does (see
+	 * `Run`). The caller receives the outcome and the failure unchanged.
 	 *
 	 * @example
 	 * ```ts
@@ -759,5 +786,5 @@ export class RunOnce {
 				if (Option.isSome(ran) && Exit.isFailure(ran.value)) return yield* Effect.failCause(ran.value.cause);
 				return withValue(outcome, Option.flatMap(ran, Exit.getSuccess));
 			}),
-		).pipe(Effect.withSpan("effected.commands.RunOnce.run"));
+		).pipe(veil(commandStandIn), Effect.withSpan("effected.commands.RunOnce.run"), unveil);
 }

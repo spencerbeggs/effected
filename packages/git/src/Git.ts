@@ -2171,10 +2171,15 @@ const spawnClassified = (
 					[...overrides.args, ...pinArgs, ...own],
 					invocation.command.options,
 				);
+	// The grace after SIGTERM before SIGKILL: the run option's, else `runCollected`'s default.
+	const killable =
+		runOptions.forceKillAfter === undefined
+			? base
+			: ChildProcess.make(base.command, base.args, { ...base.options, forceKillAfter: runOptions.forceKillAfter });
 	const command =
 		removals.length === 0
-			? ChildProcess.setEnv(ChildProcess.setCwd(base, cwd), spawnEnv)
-			: withoutVars(base, cwd, spawnEnv, removals);
+			? ChildProcess.setEnv(ChildProcess.setCwd(killable, cwd), spawnEnv)
+			: withoutVars(killable, cwd, spawnEnv, removals);
 	const configRead = isConfigRead(args);
 	const entry = (started: number, outcome: Collected | PlatformError.PlatformError | "timeout") =>
 		transcript(invocation, configRead, started, outcome);
@@ -12389,7 +12394,10 @@ const isRepositoryScope = (scope: GitConfigScope | undefined): scope is "local" 
  * `GIT_TIMEOUT`): a command that has not answered in time fails as a
  * {@link GitCommandError} with `detail` set to `"timed out after 30s"`.
  * `Git.withRunOptions` replaces that ceiling for a scope, and the `detail`
- * then names the duration actually used.
+ * then names the duration actually used. A run stopped by its timeout or an
+ * interrupt is sent `SIGTERM`, then `SIGKILL` five seconds later if it has
+ * not exited (`GitRunOptions.forceKillAfter` replaces the grace), so a `git`
+ * that ignores `SIGTERM` cannot hold the call open.
  *
  * That ceiling is per run, not per member call. The network-touching members
  * (`clone`, `lsRemote`, `remoteHead`, `fetch`, `fetchRefspecs`, `fetchUnshallow`, `push`, `pull`,

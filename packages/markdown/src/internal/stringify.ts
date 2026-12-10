@@ -48,6 +48,12 @@
 // is unchanged. Email-shaped plain text is a RECORDED LIMITATION: the email
 // matcher is a postprocess over decoded text,
 // so no escape spelling survives to defeat it.
+// Line ends: a carriage return is always `&#13;` (the parser ends a line at a
+// bare `\r` and normalizes every line ending to `\n`, so no raw spelling keeps
+// the value). Whitespace the parser trims is a numeric reference at the edge
+// character: the first of an ATX heading's or cell's content, the last before
+// a block's end or a spaces hard break. A newline after a space is `&#10;`,
+// since a soft break strips the spaces before it, references included.
 //
 // Unrepresentable shapes (documented, synthesized-tree-only — the parser
 // never produces them): a tight list whose item holds multiple blocks, two
@@ -184,12 +190,38 @@ const isClosingHashRun = (value: string, index: number, followingText: string, n
 const reEntityPrefix = /^&[#a-z0-9]*$/i;
 
 /**
+ * What a contiguous text run meets at its edges, which its values cannot
+ * show. The parser strips whitespace at both ends of an ATX heading's and a
+ * table cell's content and at the end of every block, a line end turns a
+ * run-final newline into a blank line, and a soft break strips the spaces
+ * before it, decoded references included (commonmark.js's `parseNewline`).
+ */
+interface TextEdges {
+	/** The run opens content whose leading whitespace the parser strips: an ATX heading, a table cell. */
+	readonly leading: boolean;
+	/** A line end follows the run: a spaces hard break, or the end of a block that strips trailing whitespace. */
+	readonly lineEnd: boolean;
+	/** The output before the run ends with a space, which a raw newline at the run's start would strip. */
+	readonly afterSpace: boolean;
+}
+
+const NO_EDGES: TextEdges = { leading: false, lineEnd: false, afterSpace: false };
+
+/**
+ * A whole block's content: both ends are stripped. A paragraph's or setext
+ * heading's leading whitespace is already a line start, so `leading` matters
+ * only to an ATX heading and a cell, which begin mid-line.
+ */
+const BLOCK_EDGES: TextEdges = { leading: true, lineEnd: true, afterSpace: false };
+
+/**
  * Escape one text value into `out`, tracking line starts. Returns whether the
  * emission ended at a line start. `followingText` is the concatenated value
  * of the contiguous text siblings after this one (the parser never splits a
  * text run, but a synthesized tree may), and `nonTextFollows` says whether a
  * non-text inline comes after those; together they decide the value-end
  * cases (`&`, and `#` in a heading) against what will actually be emitted.
+ * `edges` says what the run meets at either end (see {@link TextEdges}).
  */
 const escapeText = (
 	value: string,
@@ -198,11 +230,22 @@ const escapeText = (
 	mdx: boolean,
 	followingText: string,
 	nonTextFollows: boolean,
+	edges: TextEdges,
 ): { text: string; atLineStart: boolean } => {
 	let out = "";
 	let lineStart = atLineStart;
 	for (let index = 0; index < value.length; index += 1) {
 		const char = value[index] as string;
+		const runEnd = index === value.length - 1 && followingText === "";
+		if (char === "\r") {
+			// The parser ends a line at a bare carriage return and normalizes
+			// every line ending to `\n`, so a raw `\r` can neither stay content
+			// nor keep the value: the numeric reference is the only spelling of
+			// this character, in every container.
+			out += "&#13;";
+			lineStart = false;
+			continue;
+		}
 		if (char === "\n") {
 			// A soft break survives as a plain newline, INCLUDING at a Text
 			// value's boundary (index 0 or the last index) — that is exactly
@@ -217,19 +260,35 @@ const escapeText = (
 			// break) — emitting it there would open a second, BLANK line,
 			// which is the same "blank line ends the block" hazard as the
 			// adjacent case, just arriving from the previous sibling instead
-			// of from this value. Single-line contexts have no newline
-			// spelling at all.
+			// of from this value. A newline ending the run at a line end is
+			// the same hazard again: the block's end strips it, and a spaces
+			// hard break after it leaves a blank line. And a newline after a
+			// space would strip that space, or read two as a hard break; a
+			// space spelled `&#32;` is stripped all the same, so the newline
+			// takes the reference instead. Single-line contexts have no
+			// newline spelling at all.
 			const adjacent = value[index - 1] === "\n" || value[index + 1] === "\n";
+			const afterSpace = index === 0 ? edges.afterSpace : value[index - 1] === " ";
 			if (context.singleLine) {
 				out += " ";
 				lineStart = false;
-			} else if (adjacent || lineStart) {
+			} else if (adjacent || lineStart || (runEnd && edges.lineEnd) || afterSpace) {
 				out += "&#10;";
 				lineStart = false;
 			} else {
 				out += "\n";
 				lineStart = true;
 			}
+			continue;
+		}
+		if ((char === " " || char === "\t") && ((index === 0 && edges.leading) || (runEnd && edges.lineEnd))) {
+			// Whitespace the parser would strip, at the start of an ATX heading
+			// or a cell or at the end of a block or before a spaces hard break:
+			// the numeric reference survives the trim. Only the character
+			// touching the edge needs it, as in mdast-util-to-markdown's
+			// `unsafe` patterns.
+			out += char === " " ? "&#32;" : "&#9;";
+			lineStart = false;
 			continue;
 		}
 		if (lineStart) {
@@ -394,18 +453,27 @@ const literalText = (
 	mdx: boolean,
 	followingText: string,
 	nonTextFollows: boolean,
+	edges: TextEdges,
 ): { text: string; atLineStart: boolean } => {
 	let out = "";
 	let lineStart = atLineStart;
 	for (let index = 0; index < value.length; index += 1) {
 		const char = value[index] as string;
+		// The canonical line-ending rules, unchanged: they are all structural.
+		// Edge whitespace is not: trailing spaces are the source spelling of a
+		// hard break, which a literal value may mean.
+		if (char === "\r") {
+			out += "&#13;";
+			lineStart = false;
+			continue;
+		}
 		if (char === "\n") {
-			// The canonical newline rules, unchanged: they are all structural.
 			const adjacent = value[index - 1] === "\n" || value[index + 1] === "\n";
+			const endsRun = index === value.length - 1 && followingText === "" && edges.lineEnd;
 			if (context.singleLine) {
 				out += " ";
 				lineStart = false;
-			} else if (adjacent || lineStart) {
+			} else if (adjacent || lineStart || endsRun) {
 				out += "&#10;";
 				lineStart = false;
 			} else {
@@ -592,6 +660,7 @@ const serializeInlines = (
 	state: StringifyState,
 	startsLine: boolean,
 	junctionGuard?: JunctionGuard,
+	edges: TextEdges = NO_EDGES,
 ): string => {
 	let out = "";
 	let atLineStart = startsLine;
@@ -616,13 +685,22 @@ const serializeInlines = (
 					followingText += (children[next] as Text).value;
 					next += 1;
 				}
+				// What the run meets after it: a spaces hard break ends the line
+				// (a backslash break keeps the spaces before it), and the run's
+				// end is the caller's edge.
+				const after = children[next];
+				const lineEnd =
+					after === undefined
+						? edges.lineEnd
+						: after.type === "break" && after.breakStyle === "spaces" && !context.singleLine;
 				const escaped = (child.escapeStyle === "literal" ? literalText : escapeText)(
 					child.value,
 					context,
 					atLineStart,
 					state.mdx,
 					followingText,
-					next < children.length,
+					after !== undefined,
+					{ leading: edges.leading && out === "", lineEnd, afterSpace: out.endsWith(" ") },
 				);
 				out += escaped.text;
 				atLineStart = escaped.atLineStart;
@@ -949,7 +1027,7 @@ const serializeHeading = (heading: Heading, state: StringifyState): string => {
 	// Setext content IS a line start (nothing precedes it on its line), so
 	// the line-start escapes apply; ATX content follows the `# ` prefix.
 	const setext = heading.headingStyle === "setext" && heading.depth <= 2;
-	const content = serializeInlines(heading.children, HEADING_CONTEXT, state, setext);
+	const content = serializeInlines(heading.children, HEADING_CONTEXT, state, setext, undefined, BLOCK_EDGES);
 	if (setext && content !== "") {
 		return `${content}\n${setextUnderline(heading, content)}`;
 	}
@@ -1024,7 +1102,9 @@ const serializeTable = (table: Table, state: StringifyState): string => {
 			// nested emission smuggled through raw (a code span, raw HTML, a
 			// destination) gets caught here — the cell splitter unescapes `\|`
 			// everywhere in a cell, code spans included, so this is lossless.
-			const content = escapeCellPipes(serializeInlines(cell.children, CELL_CONTEXT, state, false));
+			const content = escapeCellPipes(
+				serializeInlines(cell.children, CELL_CONTEXT, state, false, undefined, BLOCK_EDGES),
+			);
 			unguard(state);
 			return content;
 		});
@@ -1145,7 +1225,7 @@ const serializeBlocks = (children: ReadonlyArray<Block>, state: StringifyState, 
 		guard(state, child);
 		switch (child.type) {
 			case "paragraph":
-				parts.push(serializeInlines(child.children, FLOW_CONTEXT, state, true));
+				parts.push(serializeInlines(child.children, FLOW_CONTEXT, state, true, undefined, BLOCK_EDGES));
 				previousListMarker = undefined;
 				break;
 			case "heading":

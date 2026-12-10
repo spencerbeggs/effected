@@ -105,6 +105,7 @@ reason:
 | `ActionEnvironment.layerTest` | seeds the runner's `GITHUB_*`/`RUNNER_*` variables; fail a read by overriding its variable with `""` (missing) or an undecodable value (malformed), never by stubbing a member | one obviously-correct shape, otherwise duplicated across every consumer |
 | `ActionLogger.layerTest` | defaults to silent | so a suite doesn't have to stub every log call to avoid a death |
 | `DryRun.makeTest` | defaults to rehearsing (`true`) | the safe direction; the members are the real `make(true)`, so the double cannot drift from production logic |
+| `ActionCache.makeTest` | `restore` answers a miss (`Option.none()`); `save` still dies | a cold cache is what the live service answers for any key it never saved, and a caller must already handle it; an unstubbed write would report a save that did not happen |
 | `LocalExec.makeTest` (`@effected/commands`) | answers `Option.none()` | *is* the honest global-only wiring, not a fabrication |
 | `IdentityToken.makeTest` (`@effected/oidc`) | answers a real token | a fabricated OIDC token is a real answer to "give me a token" |
 | `SigstoreSigner.makeTest().sign` (`@effected/sbom`) | **dies** | the opposite judgement on the same test: a fabricated bundle is a signature-shaped lie |
@@ -157,10 +158,131 @@ default is a real answer or a fabrication wearing a real answer's shape.
   rejects. See the `effect-testing` skill's
   [TestClock page](../../../effect-testing/references/testclock.md) for the
   general rule.
+- **`TestActionCacheService.make()`** is the runner's cache service in memory,
+  for the **live** `ActionCache.layer`: the real RPC sequence, signed blob
+  urls, archive upload and `tar` run against it. Merge `service.env`
+  (`ACTIONS_RESULTS_URL`, `ACTIONS_RUNTIME_TOKEN`) into
+  `ActionEnvironment.layerTest` and provide `service.httpClient`. A lookup
+  finds only a finalized entry, and the primary key counts as a prefix as on
+  the real service. `entries()` and `calls()` snapshot what the double holds
+  and was asked; `missNextLookups(count)` answers the next lookups as a miss
+  whatever it holds, the shape of another job saving the key between this job's
+  restore and its save, which then answers `"exists"`. For an action running as
+  a separate process, mount `service.handle` on a server of your own and point
+  the variables at it with `service.envFor(origin)`.
+- **`PackageManagerInstaller.layerTestOnDisk(overrides, { root, cached })`**
+  is `layerTest`'s cache model with the seeded entries written to disk under a
+  required scratch `root` (mode `0o755`) and the `.bin` shims an accepted hit
+  answers, for a test that runs what it was handed. It needs `FileSystem` and
+  `Path`; give it a scratch directory, or `@effected/memfs` for a test that only
+  reads the files back. `installs` on its options, or on `makeTest`'s, says
+  what an install leaves, in the shape of a `cached` entry, and a missed call
+  installs it; the on-disk double writes its files and shims. The double runs
+  `verify` as the live layer does: a failing hit is evicted from the model and
+  installed again.
+- **`ToolInstaller.makeTest(overrides, { cached })`** models the tool cache
+  under the live hit rule. An entry's `directory` moves it for `cachePath`,
+  `find` and the `provision*` answers at once, `reinstall: true` takes the
+  install path whatever the entry holds, and `remove` evicts a seeded entry from
+  the model. An entry's `files` is a list of paths or a record of path to
+  contents; `makeTest` reads only the paths. **A call that misses installs what
+  it checks:** `installs` (a list of entries in the shape of `cached`) says what
+  an install leaves for a tool and version, and with none declared the double
+  records an empty file at each path the call checks (the binary and each
+  `requires` path), so the next call for that version is a hit. A declared
+  install that lacks a path the call checks fails `layoutUnexpected` and
+  records nothing. A test that relied on every call missing must seed a fresh
+  double per call, or call `remove` between calls. The double models `requires`
+  and `verify` as the live layer does (a failing hit is evicted through
+  `remove` and installed again), and its `place` succeeds for an entry the model
+  holds and fails `placeFailed` otherwise, writing nothing.
+- **`ToolInstaller.layerTestOnDisk(overrides, { root, cached })`** is that cache
+  model with each seeded entry's files written to disk under a required
+  scratch `root` (mode `0o755`, a record's contents as written, empty for a
+  listed path), so a test can run the binary it was handed. `find` and a
+  `provision*` hit answer as in `makeTest`; `remove` also deletes the entry's
+  directory, and so does a `verify` that evicts a hit; a `provision*` call that
+  takes the install path replaces the entry's directory with the files
+  `installs` declares for it, or an empty file at each path the call checks, so
+  "cached without its binary, installed again, then run" needs no hand-staged
+  directory: declare the binary's contents in `installs`. `place` copies on
+  disk exactly as the live layer does. It needs `FileSystem` and `Path`, and an
+  explicit `remove` override still wins.
+- **`ToolInstaller.recording(overrides?, options?)`** is the `makeTest` double
+  with its cache model on (`cached` defaults to none) that records its `place`
+  calls. It answers `{ layer, calls(), placements() }`. `calls()` is every
+  `place` call in call order, a `ToolInstallerPlaceCall` (`entry`, `target`,
+  `exit`), with no model check: a refused call, an interrupted one, and one a
+  `place` override answered are all there, so a suite that stages a library as
+  a directory outside any model passes `place: () => Effect.void` and still
+  reads its calls. `placements()` is each successful `place` of an entry the
+  model holds, a `ToolInstallerPlacement` (`tool`, `version`, `entry`,
+  `target`); a `place` override adds none there. It writes no file: to read the
+  copied files back, place over `layerTestOnDisk`, below.
+- **An override of `provisionFile`, `provisionArchive` or `install` is a plain
+  function with no type parameters.** `ToolInstaller.makeTest`, `layerTest`,
+  `layerTestOnDisk` and `recording` take `ToolInstallerTestOverrides`, and the
+  `PackageManagerInstaller` doubles take `PackageManagerInstallerTestOverrides`.
+  The function is handed the call's options without `verify` and answers a
+  `ToolEntry` (`directory`, `binDir`, `binary`, `hit`), or a whole
+  `ProvisionedFile`, whose `replaced` the double sets. The double runs the
+  call's `verify` over the answer as the live layer does, and a failing hit is
+  evicted through `remove` and the function is called again with
+  `reinstall: true`. A helper that returns one types it by name:
+  `ToolInstallerTestProvisionFile`, `ToolInstallerTestProvisionArchive` or
+  `PackageManagerInstallerTestInstall`.
+- **A `Partial<ToolInstallerShape>` goes to every `ToolInstaller` double as it
+  is**, by a second signature: a stub written against the service's overloads,
+  or a live installer's own member, needs no wrapper. It is handed the options
+  without `verify` too, so it runs none, and the double runs `verify` once over
+  its answer. One object that mixes a plain `provisionFile` with a
+  service-typed `provisionArchive` matches neither signature: write both one
+  way.
 - **`@effected/github`'s fixture double shares the live pagination
   engine** — a narrow, recorded exception to "never reimplement a double":
   the live client, the fixture double, and the one custom page source in
   the package all build a page source and hand it to the same walk.
+
+### A `provisionArchive` stub that records its calls
+
+```ts
+import type { ProvisionArchiveOptions } from "@effected/github-actions";
+import { ToolInstaller } from "@effected/github-actions";
+import { Effect } from "effect";
+
+const calls: Array<ProvisionArchiveOptions> = [];
+const layer = ToolInstaller.layerTest({
+  provisionArchive: (options) =>
+    Effect.sync(() => {
+      calls.push(options);
+      return { directory: "/d", binDir: "/d/bin", binary: "/d/bin/node", hit: false };
+    }),
+});
+// A program under `layer` that provisions an archive leaves its options in `calls`.
+```
+
+### Placing a seeded library on disk
+
+Place over `layerTestOnDisk` with `@effected/memfs` to read the copy back, as
+the live `place` makes it:
+
+```ts
+import { ToolInstaller } from "@effected/github-actions";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Effect, Layer } from "effect";
+
+const handle = MemoryFileSystem.makeSync({});
+const layer = ToolInstaller.layerTestOnDisk(
+  {},
+  { root: "/cache", arch: "x64", cached: [{ tool: "bats-support", version: "0.3.0", files: { "load.bash": "# loader" } }] },
+).pipe(Layer.provide(handle.layer));
+
+const program = Effect.gen(function* () {
+  const installer = yield* ToolInstaller;
+  yield* installer.place(installer.cachePath("bats-support", "0.3.0"), "/home/runner/.local/share/bats-support");
+}).pipe(Effect.provide(layer));
+// After `program` runs: handle.volume.text("/home/runner/.local/share/bats-support/load.bash") === "# loader"
+```
 
 ## `ActionInput` injection without touching `process.env`
 

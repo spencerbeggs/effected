@@ -15,6 +15,7 @@ export {
 	type GitFaults,
 	GitFixture,
 	GitFixtureError,
+	type GitFixtureIsolatedOptions,
 	type GitFixtureLayerOptions,
 	type GitFixtureOptions,
 	type GitRecorder,
@@ -25,5 +26,6 @@ export {
 	type LocalRemotePushOptions,
 	type MakeRemoteOptions,
 	type NetworkRemote,
+	type OutsideRepository,
 	type RecordSpawnsOptions,
 } from "./testing/GitFixture.js";

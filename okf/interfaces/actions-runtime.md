@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T22:00:01Z
+  at: 2026-12-10T09:07:46Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -24,13 +24,19 @@ verified:
     at: 2026-11-25T21:38:57Z
   - by: human:spencer
     at: 2026-12-10T01:35:52Z
+  - by: human:spencer
+    at: 2026-12-10T07:17:29Z
+  - by: human:spencer
+    at: 2026-12-10T08:10:27Z
+  - by: human:spencer
+    at: 2026-12-10T15:37:14Z
 x-okfit-integrity:
   generated:
-    body: ed3439f314e589af
+    body: a1ac270c0c9e57b8
   verified:
     by: human:spencer
-    at: 2026-12-10T01:35:52Z
-    content: fbbd23940ac09c8c
+    at: 2026-12-10T15:37:14Z
+    content: 48b73804ff199252
 ---
 
 # actions-runtime
@@ -342,18 +348,22 @@ validating constructor `Brand.nominal` is not.
 `ChildEnv` is the pure value-builder for core's spawn options — zero
 imports, an exact-empty-edge-set assertion in the reachability suite —
 and its `base` and `platform` are **required** arguments, so it reads
-nothing ambient. `prependPath(dirs, { base, platform })` answers
+nothing ambient. `pathKeyOf(base, platform)` answers the key a child on
+`platform` reads its `PATH` from: on `win32`, the first key of `base` that
+matches in any casing, spelled as `base` spells it (`PATH` when none does); on
+every other platform exactly `PATH`, because a POSIX child reads only that
+name and a `Path` in `base` is a different variable. `prependPath(dirs, { base, platform })` answers
 `{ env, extendEnv: true }` as **one value**, because a bare `env` silently
-replaces the child's whole environment. It writes through the inherited
+replaces the child's whole environment. On `win32` it writes through the inherited
 `PATH` key's own casing (Windows spells it `Path`, and emitting `PATH`
-beside it leaves the winner to a Node-internal case-insensitive dedupe),
+beside it leaves the winner to a Node-internal case-insensitive dedupe); elsewhere it writes `PATH` exactly,
 uses the platform's delimiter, and adds no empty trailing entry for an
 absent inherited value. `needsShell(platform)` is the win32 rule for
 `.cmd` shims since CVE-2024-27980. Two compositions: a spawner call
 spreads the whole pair; `DetachedProcess.spawn` merges over the parent
 itself and takes `.env` alone.
 
-`withhold(base, { names?, prefixes?, platform, set?, prependPath? })` builds a child's environment
+`withhold(base, { names?, prefixes?, platform, set?, prependBasePath?, prependPath? })` builds a child's environment
 by removal and answers `{ env, extendEnv: false }` as one value: `env` is the
 child's whole environment, with the withheld variables absent rather than
 blanked. Overriding one to `""` under `extendEnv: true` leaves the name set
@@ -398,6 +408,11 @@ holds). A `PATH` in `set` is the value prepended to; no `PATH` (absent,
 withheld, or removed by `set: { PATH: undefined }`) gives the directories
 alone; an empty list changes nothing. It is what
 `set: ChildEnv.prependPath(dirs, { base, platform }).env` would give.
+`prependBasePath` follows the same rules at the other end of the order: it
+prepends to the `PATH` the removal left, before `set`, so a `PATH` in `set`
+replaces it whole. It is for a default `PATH` that a caller's own `PATH`
+overrides outright. The order is the removal, `prependBasePath`, `set`, then
+`prependPath`.
 `ChildEnv.prependPath(...).env` is the `PATH` entry alone, so passed to
 `withhold` as `base` it gives a one-variable child.
 
@@ -416,6 +431,75 @@ child that should reach none of it: `PackageManagerInstaller`'s ambient
 `npm --version` probe runs under
 `ChildEnv.withhold(env, ChildEnv.actionAndStepPrivate)`.
 
+`ChildSpawn` is the second pure builder, over `ChildEnv`: core `ChildProcess`
+command options with an action's defaults, and throwaway runner files. It
+reaches `effect` alone (and `ChildEnv` inside the package), while `ChildEnv.ts`
+itself still imports nothing. `ChildSpawn.options({ base, platform, withhold?,
+set?, share?, prependBasePath?, prependPath?, cwd?, killGrace? })` answers a whole options value for
+`ChildProcess.make`: the environment is `ChildEnv.withhold` over `base`
+(withholding `actionAndStepPrivate` unless `withhold` says otherwise, which
+replaces the default whole), `extendEnv: false`, `stdin: "ignore"` (an action
+has no terminal to hand a child), `stdout` and `stderr` `"inherit"` into the
+step's log, and `forceKillAfter` (`killGrace`, `ChildSpawn.defaultKillGrace`
+of five seconds by default, because a closing scope otherwise waits on a group
+that ignores `SIGTERM` with no limit). `detached` is left unset, so the Node
+spawner gives a POSIX child its own process group, and no `shell` is set: add
+it where `needsShell` says so. Under `@effected/commands`' `Run` the same grace
+goes in as `RunOptions.killGrace`, which bounds the run's timeout on the
+Effect `Clock` and, because the run copies it onto a command with no
+`forceKillAfter`, an interruption from outside the run too; the command's own
+`forceKillAfter` is what the spawner's release uses. A child given the default
+holds no path to the step's outputs, environment, `PATH`, saved state, job
+summary or declared artifacts.
+`ChildSpawn.isolateRunnerFiles(directory, { share? })` is a scoped effect, with `FileSystem`
+and `Path` in `R`, that creates an empty file for every name in
+`ChildSpawn.replaceableRunnerFiles` (every runner file but
+`GITHUB_ARTIFACTS_LIST`, the runner's read-only view of the declared
+attestation subjects, which an empty stand-in would misreport as none) in a
+fresh directory of its own under `directory`, and answers the `set` overlay
+that points a child at them. `set` re-grants a withheld name, so the child
+receives the stand-ins even under `actionAndStepPrivate`. **Closing the scope
+removes the directory best-effort, and the removal never fails the caller.** A
+child can leave the directory impossible to remove (it took away its write
+permission, left a file another user owns, or left a process still writing into
+it), and core's `makeTempDirectoryScoped` would die on that failed removal
+after the child had already exited. So the directory is made with
+`makeTempDirectory` under an `acquireRelease` whose release catches every
+cause of the removal and logs one fixed `Debug` line that names no path: the
+caller's own success or failure stands, and the directory is left for the
+runner's cleanup of its temp directory.
+
+Sharing one of the step's own files is a deliberate act: name it in `share`, on
+`isolateRunnerFiles` (no stand-in is made, and the overlay leaves it out) and
+on `ChildSpawn.options` (the child is handed `base`'s value, or none when `base`
+holds none; on `win32` under whatever casing `base` spells it), the same list
+to both, or `ChildSpawn.isolated(directory, options)`, which takes the list once
+and answers `{ files, options }`: the stand-in paths it made (to read what the
+child wrote, before the scope closes) and the command options built from the
+same `share`, with the stand-ins laid under the caller's `set`. A pair made by
+hand from two lists could be handed different ones, and a name shared on one
+side only left the child a throwaway file, or no value, with nothing raised.
+`share` is typed as `RunnerFileName`, the union of the seven
+`ChildEnv.runnerFiles` names, and a name that is not one (from JavaScript or a
+cast) is ignored at runtime, so `share` can never re-grant an input or a
+credential. The environment is built in the order removal, `prependBasePath`,
+`set`, `share`, `prependPath`, so **a name in `share` always reaches the child
+with the step's own value, whatever `set` says**; to point a child at a file of
+your own for a runner file, set it and leave it out of `share`. (`set` stays
+free to re-grant a withheld name that is not shared, and a `set` entry in
+`isolated`'s options still wins over a stand-in.) Sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE`
+lets the child write the action's outputs, the job's environment and `PATH`, or
+the state its later phases read.
+
+`ActionState.get` and `getOptional` are not a trusted channel once the step
+has run a child that shares its output: a child with inherited stdout can
+print a `save-state` command, and one that holds `GITHUB_STATE` can append to
+the file, so a later phase reads the child's value as the action's own.
+Decoding through the schema proves only the value's shape. A `post` that
+spends credentials or deletes something on what it reads checks the value
+against what the action expects, and a child with no business there is
+spawned without the step's command files and without inherited stdout.
+
 ## Stability
 
 This is the runner-shaped half every action always pays for, so it stays
@@ -424,5 +508,5 @@ opt-in layers a consumer composes on top (see
 [actions-storage](actions-storage.md), [actions-reporting](actions-reporting.md)
 and [actions-attestation](actions-attestation.md)). `ActionInput`,
 `ActionOutputs`, `ActionState`, `ActionEnvironment`, `ActionLogger`,
-`WorkflowCommand`, `Secret`, `DetachedProcess`, `ChildEnv` and `GitHubToken`
+`WorkflowCommand`, `Secret`, `DetachedProcess`, `ChildEnv`, `ChildSpawn` and `GitHubToken`
 are the stable surface; `internal/` is not part of the contract.

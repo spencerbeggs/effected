@@ -7,6 +7,7 @@
 // (c) `.cmd` shims need `shell: true` since CVE-2024-27980.
 
 import { assert, describe, it } from "@effect/vitest";
+import type { RunnerFileName } from "../src/index.js";
 import { ChildEnv } from "../src/index.js";
 
 describe("ChildEnv", () => {
@@ -42,11 +43,36 @@ describe("ChildEnv", () => {
 			assert.deepStrictEqual(answer.env, { Path: "D:\\tools;C:\\Windows\\system32" });
 		});
 
-		it("finds the key case-insensitively, whatever the casing", () => {
-			assert.strictEqual(ChildEnv.pathKeyOf({ path: "/usr/bin" }), "path");
-			assert.strictEqual(ChildEnv.pathKeyOf({ Path: "x" }), "Path");
-			assert.strictEqual(ChildEnv.pathKeyOf({ PATH: "x" }), "PATH");
-			assert.strictEqual(ChildEnv.pathKeyOf({ HOME: "/home/ci" }), "PATH");
+		it("on win32 finds the key case-insensitively, whatever the casing", () => {
+			assert.strictEqual(ChildEnv.pathKeyOf({ path: "/usr/bin" }, "win32"), "path");
+			assert.strictEqual(ChildEnv.pathKeyOf({ Path: "x" }, "win32"), "Path");
+			assert.strictEqual(ChildEnv.pathKeyOf({ PATH: "x" }, "win32"), "PATH");
+			assert.strictEqual(ChildEnv.pathKeyOf({ HOME: "/home/ci" }, "win32"), "PATH");
+			// The first spelling in the block wins on win32.
+			assert.strictEqual(ChildEnv.pathKeyOf({ Path: "a", PATH: "b" }, "win32"), "Path");
+		});
+
+		it("off win32 answers exactly PATH, never another casing a POSIX child does not read", () => {
+			// #1659: a case-insensitive lookup off win32 wrote the prepend to `Path`.
+			for (const platform of ["linux", "darwin"]) {
+				assert.strictEqual(ChildEnv.pathKeyOf({ Path: "x" }, platform), "PATH", platform);
+				assert.strictEqual(ChildEnv.pathKeyOf({ path: "x" }, platform), "PATH", platform);
+				assert.strictEqual(ChildEnv.pathKeyOf({ Path: "a", PATH: "b" }, platform), "PATH", platform);
+				assert.strictEqual(ChildEnv.pathKeyOf({}, platform), "PATH", platform);
+			}
+		});
+
+		it("off win32 a base holding only `Path` gets a fresh PATH, the `Path` untouched", () => {
+			const answer = ChildEnv.prependPath(["/tools"], { base: { Path: "/elsewhere" }, platform: "linux" });
+			assert.deepStrictEqual(answer.env, { PATH: "/tools" });
+		});
+
+		it("off win32 a `Path` listed before `PATH` is not the one prepended to", () => {
+			const answer = ChildEnv.prependPath(["/tools"], {
+				base: { Path: "/elsewhere", PATH: "/usr/bin" },
+				platform: "linux",
+			});
+			assert.deepStrictEqual(answer.env, { PATH: "/tools:/usr/bin" });
 		});
 
 		it("uses the platform's delimiter: `;` on win32, `:` elsewhere", () => {
@@ -332,6 +358,19 @@ describe("ChildEnv", () => {
 			}
 		});
 
+		it("off win32 a base holding only `Path` keeps it and gains a PATH of the directories alone", () => {
+			const answer = ChildEnv.withhold({ Path: "/elsewhere", HOME: "/h" }, { platform: "linux", prependPath: ["/t"] });
+			assert.deepStrictEqual(answer, { env: { Path: "/elsewhere", HOME: "/h", PATH: "/t" }, extendEnv: false });
+		});
+
+		it("off win32 a `Path` before `PATH` is carried verbatim and the prepend goes to PATH", () => {
+			const answer = ChildEnv.withhold(
+				{ Path: "/elsewhere", PATH: "/usr/bin" },
+				{ platform: "darwin", prependPath: ["/t"] },
+			);
+			assert.deepStrictEqual(answer, { env: { Path: "/elsewhere", PATH: "/t:/usr/bin" }, extendEnv: false });
+		});
+
 		it("a base with no PATH gives the directories alone, with no empty trailing entry", () => {
 			const posix = ChildEnv.withhold({ HOME: "/h" }, { platform: "linux", prependPath: ["/a", "/b"] });
 			assert.deepStrictEqual(posix, { env: { HOME: "/h", PATH: "/a:/b" }, extendEnv: false });
@@ -366,6 +405,62 @@ describe("ChildEnv", () => {
 		});
 	});
 
+	describe("withhold's prependBasePath: prepend before set, so a PATH in set wins", () => {
+		const RUNNER = { PATH: "/usr/bin", HOME: "/home/runner", INPUT_TOKEN: "ghs_secret" };
+
+		it("with no PATH in set, prepends to the PATH left after the removal", () => {
+			const answer = ChildEnv.withhold(RUNNER, {
+				...ChildEnv.actionPrivate,
+				platform: "linux",
+				prependBasePath: ["/a", "/b"],
+			});
+			assert.deepStrictEqual(answer, { env: { PATH: "/a:/b:/usr/bin", HOME: "/home/runner" }, extendEnv: false });
+		});
+
+		it("a PATH in set replaces the prepended PATH whole, where prependPath would prepend to it", () => {
+			const base = ChildEnv.withhold(RUNNER, { platform: "linux", set: { PATH: "/own" }, prependBasePath: ["/t"] });
+			assert.strictEqual(base.env.PATH, "/own");
+			// The control: the same call through `prependPath` keeps its documented order, set first.
+			const last = ChildEnv.withhold(RUNNER, { platform: "linux", set: { PATH: "/own" }, prependPath: ["/t"] });
+			assert.strictEqual(last.env.PATH, "/t:/own");
+		});
+
+		it("win32: writes through the inherited `Path`, and a `PATH` in set replaces it under that spelling", () => {
+			const base = { Path: "C:\\bin", HOME: "C:\\u" };
+			const prepended = ChildEnv.withhold(base, { platform: "win32", prependBasePath: ["D:\\t"] });
+			assert.deepStrictEqual(prepended.env, { Path: "D:\\t;C:\\bin", HOME: "C:\\u" });
+			const replaced = ChildEnv.withhold(base, {
+				platform: "win32",
+				set: { PATH: "E:\\own" },
+				prependBasePath: ["D:\\t"],
+			});
+			assert.deepStrictEqual(replaced.env, { Path: "E:\\own", HOME: "C:\\u" });
+		});
+
+		it("a PATH withheld by name gives the directories alone, and set may still replace them", () => {
+			assert.strictEqual(
+				ChildEnv.withhold(RUNNER, { names: ["PATH"], platform: "linux", prependBasePath: ["/t"] }).env.PATH,
+				"/t",
+			);
+		});
+
+		it("composes with prependPath: the base prepend, then set, then prependPath", () => {
+			const answer = ChildEnv.withhold(RUNNER, {
+				platform: "linux",
+				prependBasePath: ["/base"],
+				prependPath: ["/last"],
+			});
+			assert.strictEqual(answer.env.PATH, "/last:/base:/usr/bin");
+		});
+
+		it("an empty list changes nothing", () => {
+			assert.deepStrictEqual(
+				ChildEnv.withhold(RUNNER, { platform: "linux", prependBasePath: [] }),
+				ChildEnv.withhold(RUNNER, { platform: "linux" }),
+			);
+		});
+	});
+
 	describe("runnerFiles", () => {
 		it("names the runner's seven per-step command files", () => {
 			assert.sameMembers(
@@ -380,6 +475,20 @@ describe("ChildEnv", () => {
 					"GITHUB_ARTIFACTS_LIST",
 				],
 			);
+		});
+
+		it("is exactly the names RunnerFileName admits, so the type and the list cannot drift", () => {
+			// A record literal: a union member missing here, or a key outside the union, fails the typecheck.
+			const every: Record<RunnerFileName, true> = {
+				GITHUB_OUTPUT: true,
+				GITHUB_ENV: true,
+				GITHUB_PATH: true,
+				GITHUB_STATE: true,
+				GITHUB_STEP_SUMMARY: true,
+				GITHUB_ARTIFACTS: true,
+				GITHUB_ARTIFACTS_LIST: true,
+			};
+			assert.sameMembers([...ChildEnv.runnerFiles], Object.keys(every));
 		});
 
 		it("is not part of actionPrivate, and composes with it into one withheld set", () => {

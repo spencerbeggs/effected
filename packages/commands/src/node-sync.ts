@@ -242,8 +242,8 @@ export const nodeRunOnceFileSystem: RunOnceFileSystem = {
  * argv only, never a shell; stdin is the null device. Under `"capture"` each
  * stream goes to a private temporary FILE, not a pipe, so no amount of output
  * can trip `spawnSync`'s buffer limit and kill a successful build; the
- * trailing `maxOutputBytes` of each are read back and the files removed. No
- * timeout is imposed. `windowsVerbatimArguments`, when given, is passed to
+ * trailing `maxOutputBytes` of each are read back and the files removed. A
+ * signal that ended the child is reported in `signal`. No timeout is imposed. `windowsVerbatimArguments`, when given, is passed to
  * `spawnSync` as is (Node ignores it off Windows).
  *
  * @public

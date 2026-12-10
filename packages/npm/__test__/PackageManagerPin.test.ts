@@ -9,6 +9,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { SemVer } from "@effected/semver";
 import { Effect, Result, Schema } from "effect";
+import type { PackageManagerPinName } from "../src/index.js";
 import { InvalidPackageManagerPinError, PackageManagerPin } from "../src/index.js";
 
 const decode = Schema.decodeUnknownEffect(PackageManagerPin.FromString);
@@ -214,5 +215,102 @@ describe("PackageManagerPin.bare", () => {
 			assert.notStrictEqual(hashed.success.toString(), hashed.success.bare);
 			assert.strictEqual(plain.success.bare, plain.success.toString());
 		}
+	});
+});
+
+describe("PackageManagerPin.VersionString", () => {
+	// The exported grammar IS the pin parser's version ruling, so a consumer's
+	// decoder accepts exactly what parseResult accepts.
+	const isVersion = Schema.is(PackageManagerPin.VersionString);
+	const pinParses = (version: string): boolean => Result.isSuccess(PackageManagerPin.parseResult(`pnpm@${version}`));
+
+	it("is @effected/semver's PinnableVersionString by identity, not a copy", () => {
+		assert.strictEqual(PackageManagerPin.VersionString, SemVer.PinnableVersionString);
+	});
+
+	const accepted = ["12.0.0", "0.0.0", "10.0.0-rc.1", "12.0.0-rc.0", "1.2.3-alpha.beta"];
+	const refused = [
+		"012.0.0",
+		"12.0.0-rc.01",
+		"12.01.0",
+		"12.0.00",
+		"^12.0.0",
+		"12",
+		"12.0",
+		"latest",
+		"v12.0.0",
+		" 12.0.0",
+		"12.0.0 ",
+		"12.0.0+build",
+		"",
+	];
+
+	for (const version of accepted) {
+		it(`accepts ${JSON.stringify(version)}, and so does the pin parser`, () => {
+			assert.isTrue(isVersion(version));
+			assert.isTrue(pinParses(version));
+		});
+	}
+
+	for (const version of refused) {
+		it(`refuses ${JSON.stringify(version)}, and so does the pin parser`, () => {
+			assert.isFalse(isVersion(version));
+			assert.isFalse(pinParses(version));
+		});
+	}
+
+	it("the pin parser fails a leading zero with reason version", () => {
+		for (const version of ["012.0.0", "12.0.0-rc.01"]) {
+			const parsed = PackageManagerPin.parseResult(`pnpm@${version}`);
+			assert.isTrue(Result.isFailure(parsed));
+			if (Result.isFailure(parsed)) {
+				assert.strictEqual(parsed.failure.reason, "version");
+			}
+		}
+	});
+});
+
+describe("PackageManagerPin.keepInstalledEnvironment", () => {
+	it("pins pnpm's pm-on-fail to error in both spellings", () => {
+		assert.deepStrictEqual(PackageManagerPin.keepInstalledEnvironment("pnpm"), {
+			pnpm_config_pm_on_fail: "error",
+			PNPM_CONFIG_PM_ON_FAIL: "error",
+		});
+	});
+
+	it("answers nothing for npm and bun, which never switch versions", () => {
+		assert.deepStrictEqual(PackageManagerPin.keepInstalledEnvironment("npm"), {});
+		assert.deepStrictEqual(PackageManagerPin.keepInstalledEnvironment("bun"), {});
+	});
+});
+
+describe("PackageManagerPin.installArguments", () => {
+	// Each row checked against the manager's own CLI: pnpm 12's `install` docs (`.repos/pnpm`), and `npm ci --help`,
+	// `npm install --help` and `bun install --help`.
+	const table: ReadonlyArray<
+		readonly [PackageManagerPinName, "frozen" | "update", readonly [string, ...Array<string>]]
+	> = [
+		["npm", "frozen", ["ci"]],
+		["npm", "update", ["install"]],
+		["pnpm", "frozen", ["install", "--frozen-lockfile"]],
+		["pnpm", "update", ["install", "--no-frozen-lockfile"]],
+		["bun", "frozen", ["install", "--frozen-lockfile"]],
+		["bun", "update", ["install"]],
+	];
+
+	for (const [name, mode, expected] of table) {
+		it(`${name} ${mode}: ${expected.join(" ")}, and --ignore-scripts appended when asked`, () => {
+			assert.deepStrictEqual(PackageManagerPin.installArguments(name, { mode }), expected);
+			assert.deepStrictEqual(PackageManagerPin.installArguments(name, { mode, ignoreScripts: false }), expected);
+			assert.deepStrictEqual(PackageManagerPin.installArguments(name, { mode, ignoreScripts: true }), [
+				...expected,
+				"--ignore-scripts",
+			]);
+		});
+	}
+
+	it("answers a fresh array each call", () => {
+		const first = PackageManagerPin.installArguments("pnpm", { mode: "frozen" });
+		assert.notStrictEqual(first, PackageManagerPin.installArguments("pnpm", { mode: "frozen" }));
 	});
 });

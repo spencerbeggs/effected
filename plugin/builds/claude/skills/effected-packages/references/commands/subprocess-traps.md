@@ -25,7 +25,14 @@ extra set — is the **backstop**, for a secret the caller forgot to declare;
 it runs in addition to value-based redaction, never instead of it. `Run`
 applies both to argv and to captured stdout/stderr before either reaches
 an error; span annotations carry only stable identifiers (command name,
-argument count) — never argv values or captured output.
+argument count) — never argv values or captured output. The same rule holds for the error's `message`: it
+names the command, the kind and the exit code or signal, and carries none of
+the output, because a span's exit records the message. The exit holds none
+either: a `Run` span ends with an empty token for its value and a stand-in
+error with no `stdout` or `stderr`, while the caller keeps both. A span of the
+caller's own that returns the output is the caller's to guard. A caller that wants the
+stderr tail in its own log line calls `error.messageWithOutput()`; the output
+is redacted as stored, and still belongs only where you chose to put it.
 
 ## `Retry` — vocabulary, not a runner
 
@@ -40,7 +47,9 @@ and an absorbed platform error's message. Two classifications are structural, no
 and matter more than the pattern list: a missing executable (`kind:
 "spawn"` with `.notFound`) is **never** transient — retrying cannot install
 a tool — and a timeout is **not** transient by default, or a command that
-hangs deterministically burns its whole ceiling on every attempt.
+hangs deterministically burns its whole ceiling on every attempt. A signal exit
+(`kind: "signaled"`) is judged like a non-zero one, by the pattern list over
+what the process wrote.
 
 `Retry.transient(options?)` returns ready-made `{ while, schedule, times }`
 for core's `Effect.retry` — jittered exponential backoff, three attempts by

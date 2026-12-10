@@ -34,6 +34,12 @@ describe("Retry.isTransient", () => {
 		assert.isFalse(Retry.isTransient(CommandFailedError.spawn(command, ScriptedSpawner.notFound("npm"))));
 	});
 
+	it("a signal exit is judged by what the process wrote, like a non-zero exit", () => {
+		const ended = (stderr: string) => CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: "", stderr });
+		assert.isFalse(Retry.isTransient(ended("killed")));
+		assert.isTrue(Retry.isTransient(ended("npm error ECONNRESET")));
+	});
+
 	it("a non-NotFound spawn failure IS transient — a busy or locked binary can clear", () => {
 		assert.isTrue(Retry.isTransient(CommandFailedError.spawn(command, ScriptedSpawner.permissionDenied("npm"))));
 	});

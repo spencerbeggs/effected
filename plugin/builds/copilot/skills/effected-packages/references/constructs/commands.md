@@ -14,9 +14,12 @@
 | `BoundedSpawnFailed` | Interface | The child never ran: the executable is missing or not executable, an argument was refused, or an option is out of range. | from `@effected/commands/node-bounded` |
 | `BoundedStopped` | Interface | The child was terminated before the deadline: the caller's `AbortSignal` aborted, the parent received one of `parentSignals`, or a stream passed the cap under `onOverflow: "terminate"`. | from `@effected/commands/node-bounded` |
 | `BoundedTimedOut` | Interface | The deadline passed and the child was terminated. | from `@effected/commands/node-bounded` |
-| `CommandFailedError` | Class | A command that could not be run, or that ran and failed. | handle a command that failed to spawn, exited non-zero, or timed out |
+| `CommandFailedError` | Class | A command that could not be run, or that ran and failed. | handle a command that failed to spawn, exited non-zero, or timed out, timeout error with the signal that ended the child and whether it was escalated to SIGKILL, a child ended by a signal (`signaled`, killed, OOM, `SIGKILL`) apart from a spawn failure, build a signaled failure from the signal and captured output, an error's message that carries none of the child's output, render the stderr tail for your own log line (`messageWithOutput`), a failure narrowed to the kinds one run member raises (`CommandFailedErrorOf`), what a span receives (the span ends with a stand-in error that carries no `stdout` or `stderr`, the caller keeps them) |
+| `CommandFailedErrorOf` | TypeAlias | A `CommandFailedError` whose `kind` is one of `K`: the failure a `Run` member declares when it can raise only those kinds. | |
 | `CommandOutput` | Class | What one completed run produced. | captured stdout, stderr and exit code from a finished command run |
-| `CommandOutputError` | Class | A command ran, but its output could not be used. | handle a command whose output was not usable json, exceeded byte cap |
+| `CommandOutputError` | Class | A command ran, but its output could not be used. | handle a command whose output was not usable json, exceeded byte cap, render the stderr tail for your own log line (`messageWithOutput`), a failure narrowed to the kinds one run member raises (`CommandOutputErrorOf`), what a span receives (the span ends with a stand-in error that carries no `stdout`, `stderr` or parse cause, the caller keeps them) |
+| `CommandOutputErrorOf` | TypeAlias | A `CommandOutputError` whose `kind` is one of `K`, as `CommandFailedErrorOf` is for `CommandFailedError`. | |
+| `DEFAULT_KILL_GRACE` | Variable | Default kill grace (five seconds) of a run with a `RunOptions.timeout`. | the default five-second kill grace before SIGKILL for a run with a timeout |
 | `DEFAULT_MAX_OUTPUT_BYTES` | Variable | Default ceiling on captured bytes per stream (16 MiB). | the default 16 MiB per-stream captured output ceiling |
 | `ExecContext` | Class | How to run a project-local binary here. | how to run a project-local binary: launcher argv prefix, dlx prefix, script prefix, directory |
 | `ExecKind` | Variable + TypeAlias | Which of a launcher's three prefixes an invocation used: `prefix` (`"exec"`), `dlxPrefix` (`"dlx"`) or `scriptPrefix` (`"script"`). | classify a launcher argv as npx, pnpm dlx, bunx or a local exec |
@@ -29,6 +32,7 @@
 | `ModuleLoadOptions` | Interface | Options for `ModuleResolution.load`. | from `@effected/commands/node-sync` |
 | `ModuleResolution` | Class | Anchored module resolution, stale-install detection and an injectable loader, for a long-lived Node process that loads a project's own copy of a package. | from `@effected/commands/node-sync` — resolve a package from the project's own install, detect a stale install, load it lazily |
 | `ModuleResolveOptions` | Interface | Options for `ModuleResolution.resolve`. | from `@effected/commands/node-sync` |
+| `OutputVeil` | Class | Keeps what a child printed out of a span that encloses a `Run` call, while the caller still receives it. | keep a child's captured output out of a span that encloses a command call, end a span with a stand-in while the caller keeps the whole value and error (`veil`, `unveil`, `unveiled`), stand-in command error with no stdout or stderr (`commandStandIn`), map a whole cause or a defect to its stand-ins before logging or recording it (`commandStandInCause`), catch a cause in a handler a pending interruption cannot skip, an unskippable `catchCause` in an uninterruptible region that replaces the cause where `onExit` cannot (`catchCauseAlways`), keep subprocess output out of traces, logs and exporters in your own spans, even under a pending interruption |
 | `ParsedInvocation` | Interface | An argv split back into its launcher prefix, the binary (or script name) it runs, and the arguments after it — what `LocalExec.parse` answers. | |
 | `PrebuiltBinary` | Class | Resolution of the platform-specific binary an `optionalDependencies` fan-out ships. | find the platform-specific binary an optionalDependencies fan-out installed |
 | `PrebuiltBinaryError` | Class | No usable prebuilt binary for this host. | no usable prebuilt binary for this platform, missing package or deleted binary |
@@ -44,8 +48,11 @@
 | `ResolvedSource` | Variable + TypeAlias | Where a tool was resolved from. | which copy of a tool was resolved from: global or local |
 | `ResolvedTool` | Class | A tool that was found, with everything discovery learned about it. | a tool discovery found, with its resolved source, version and a runnable command builder |
 | `Retry` | Class | Transience classification for command failures, and the retry policy built on it. | classify a command failure as a transient transport hiccup, ready-made retry policy with backoff |
-| `Run` | Class | Structured running of core `ChildProcess.Command` values. | run a subprocess and collect output, text, lines, json, or a streaming line-by-line result |
-| `RunOnce` | Class | Run a piece of work once across concurrent processes. | run work once across concurrent processes with a lock file and done marker, stale lock takeover |
+| `Run` | Class | Structured running of core `ChildProcess.Command` values. | run a subprocess and collect output, text, lines, json, or a streaming line-by-line result, kill a child that ignores SIGTERM after a grace (`killGrace`, SIGKILL), timeout deadline driven by the Effect Clock and TestClock, escalated flag on a timeout error, grace on an output overflow, kill grace also bounds an interruption from outside the run (`killGrace`, `forceKillAfter`), the failure each member declares (`RunCollectError`, `RunTextError`, `RunJsonError`, `RunJsonLineError`, `RunSpawnError`), exhaustive switch on kind ending `error satisfies never`, read a child's bounded stdout with stdin and stderr ignored, what a span receives (an empty token for the value, a stand-in error with no captured output), keep a child's output out of traces and exporters, the stream member opens no span |
+| `RunCollectError` | TypeAlias | How `Run.collect`, `Run.collectTee` and `Run.exitCode` can fail: the process never started or a stream could not be read (`"spawn"`), a signal the run did not send ended it (`"signaled"`), the run's `RunOptions.timeout` stopped it (`"timeout"`, only when one is set), or its output passed `RunOptions.maxOutputBytes` (`"tooLarge"`). A non-zero exit is a result, never one of these. | |
+| `RunJsonError` | TypeAlias | How `Run.json` can fail: `RunTextError`, and stdout that is not JSON (`"notJson"`) or does not decode (`"schema"`). Every kind of both errors, one union member per kind, so a `switch` on `kind` narrows it as it does the other aliases. | |
+| `RunJsonLineError` | TypeAlias | How `Run.jsonLine` can fail: `RunCollectError`, and no stdout line that is JSON (`"notJson"`) or decodes (`"schema"`). It parses whatever the exit code, so never kind `"nonZero"`. | |
+| `RunOnce` | Class | Run a piece of work once across concurrent processes. | run work once across concurrent processes with a lock file and done marker, stale lock takeover, what the run span receives (no value, no captured output on a command error) |
 | `RunOnceCommand` | Interface | The command `RunOnce.commandSync` runs. | |
 | `RunOnceCommandHost` | Interface | `RunOnceSyncHost` plus the synchronous runner `RunOnce.commandSync` spawns through. | |
 | `RunOnceFileSystem` | Interface | The file operations `RunOnce.runSync` needs, supplied by the caller — `nodeRunOnceHost` from `@effected/commands/node-sync` on Node. | |
@@ -53,9 +60,11 @@
 | `RunOnceOutcome` | TypeAlias | How a run-once call ended. | |
 | `RunOnceSyncHost` | Interface | Everything `RunOnce.runSync` runs against. | |
 | `RunOptions` | Interface | Policy for one run. | |
+| `RunSpawnError` | TypeAlias | How `Run.stream` and `Run.detach` can fail: the process could not be started, or for `Run.stream` a stream could not be read (`"spawn"`). | |
+| `RunTextError` | TypeAlias | How `Run.text`, `Run.lines` and `Run.bytes` can fail: `RunCollectError`, and a non-zero exit as kind `"nonZero"`. | |
 | `SECRET_FLAGS` | Variable | Argument tokens whose *following* positional (or `=`-joined value) is a secret. Lowercase; matching is case-insensitive. | argv flag names whose following value is treated as a secret to redact |
 | `ScriptResult` | TypeAlias | One scripted outcome for a spawned command. | |
-| `ScriptedSpawner` | Class | A scripted `ChildProcessSpawner` test double: script each spawn's outcome, read back what was spawned. | test double for ChildProcessSpawner: script each spawn's outcome, inspect recorded spawns |
+| `ScriptedSpawner` | Class | A scripted `ChildProcessSpawner` test double: script each spawn's outcome, read back what was spawned. | test double for ChildProcessSpawner: script each spawn's outcome, inspect recorded spawns, script a child that traps SIGTERM (`trap`), record the signals a run killed it with (`kills`), hang until killed |
 | `SpawnRecord` | Interface | What the scripted spawner observed for one spawn, in call order. | |
 | `SpawnScript` | TypeAlias | The script a `ScriptedSpawner` answers spawns from: the executable and argv in, a `ScriptResult` out. A `Redacted` argument reaches the script as its placeholder (`"<redacted>"`), never its value; the `SpawnRecord` keeps the `Redacted` itself. | |
 | `SyncRun` | TypeAlias | Runs `command` with `args` synchronously, with no shell, to completion. | |
@@ -64,7 +73,7 @@
 | `SyncSpawnResult` | Interface | What one synchronous spawn reports — the subset of Node's `spawnSync(..., { encoding: "utf8" })` result that discovery reads. | |
 | `TRANSIENT_PATTERNS` | Variable | Substrings that mark a failure as a transport hiccup rather than a verdict. | substrings in command output that mark a failure as a retryable transport hiccup |
 | `Tool` | Class | A CLI tool to resolve, and the constraints resolution must satisfy. | a cli tool to resolve, constraints: version probe, source, mismatch policy |
-| `ToolDiscovery` | Class | Resolves CLI tools: globally on `PATH`, or project-locally through the launcher `LocalExec` describes. | find a cli tool on path or project-locally, cache probe evidence, resolve its version |
+| `ToolDiscovery` | Class | Resolves CLI tools: globally on `PATH`, or project-locally through the launcher `LocalExec` describes. | find a cli tool on path or project-locally, cache probe evidence, resolve its version, what the resolve span receives (no version, no probe output) |
 | `ToolDiscoveryShape` | Interface | The `ToolDiscovery` service shape. | |
 | `ToolDiscoverySync` | Interface | Synchronous tool discovery: `ToolDiscovery`'s contract for a caller with no Effect runtime. | |
 | `ToolDiscoverySyncOptions` | Interface | Options for `makeToolDiscoverySync`. | |
@@ -74,7 +83,7 @@
 | `ToolResolutionFailure` | TypeAlias | Every way `ToolDiscovery.resolve` can fail. | |
 | `ToolSource` | Variable + TypeAlias | Where a tool must be found for a resolution to succeed. | where a tool must be found for resolution to succeed: any, local, global, both |
 | `ToolSyncResolutionFailure` | TypeAlias | Every way `ToolDiscoverySync.resolve` can fail. | |
-| `ToolVersionMismatchError` | Class | The global and project-local copies disagree, and the tool's policy is `"fail"`. | handle global and local copies of a tool reporting different versions |
+| `ToolVersionMismatchError` | Class | The global and project-local copies disagree, and the tool's policy is `"fail"`. | handle global and local copies of a tool reporting different versions, the resolve span ends with versions masked as `***` |
 | `VersionFlag` | Class | Ask the tool for its version with a flag and read the answer out of stdout. | learn a tool's version by passing a flag and matching output pattern |
 | `VersionJson` | Class | Ask the tool for JSON and read the version from a dotted path within it. | learn a tool's version via json, reading a dotted path within it |
 | `VersionNone` | Class | Do not ask for a version; presence is the only question. | skip asking a tool for its version; only check that it is present |

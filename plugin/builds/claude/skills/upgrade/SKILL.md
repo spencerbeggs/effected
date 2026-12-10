@@ -35,7 +35,15 @@ Run every command from the repository root.
 
 ## Before you start
 
-- **Work on a branch.** On the default branch, create `chore/effected-upgrade-<YYYY-MM-DD>` first. Leave any uncommitted changes alone: never stash or stage them.
+- **Work on a branch named after the release.** On the default branch, create it before step 1 edits anything. Read the target first with step 1's dry run, which writes nothing:
+
+  ```bash
+  node "${CLAUDE_SKILL_DIR}/scripts/bump-config-deps.mjs" pnpm-workspace.yaml --dry-run
+  ```
+
+  The catalog plugin's line (`@effected/pnpm-plugin-effected`) prints `<old> -> <new>`, or `<version> (current)` when the pin already moved. Name the branch `chore/effected-upgrade-<new>`, such as `chore/effected-upgrade-0.29.9`. Exit 2 means the repository has no config dependencies, so name it `chore/effected-upgrade-<YYYY-MM-DD>` instead.
+- **Never reuse or delete a branch that already exists under that name.** A second run for the same release, or on the same day, finds the earlier branch, which may hold work already merged or work not yet merged. Check with `git branch --list '<name>*'`, then add a numeric suffix to the new one: `-2`, then `-3`.
+- Leave any uncommitted changes alone: never stash or stage them.
 - **Check for an update already in flight** with `gh pr list`. If an update bot opened a dependency pull request, build on its branch rather than duplicating it, and say so in the report.
 - **The repository's own instructions win.** Read its `CLAUDE.md` for build, test and lint commands and their traps.
 - **Read [traps.md](references/traps.md) once.** It holds the traps this process has hit in real repositories.
@@ -162,7 +170,7 @@ pnpm build
 
 Work the typed entries first; the compiler confirms them. Then check each package's `dist/prod/issues.json` when the repository builds with `effected package build`: read `buildOk` first, because a crashed build's empty buckets look like a clean one, then treat every `errors` entry and every `warnings` entry marked `ciFatal: true` as a failure. API Extractor findings are warnings locally and errors in CI.
 
-When the repository typechecks with `effect-tsgo` and the kit's rule profile (`@effected/plugin/tsconfig/effect.json`), count the Effect warnings from the compiler, never from a task runner. The profile sets `ignoreEffectWarningsInTscExitCode`, so a run with warnings exits 0, and a passing or cached turbo task can print nothing. In each package directory run `effect-tsgo tsc --noEmit --incremental false --pretty false` directly and read every line ending in `effect(<rule>)`. Then prove the rules run, because no findings and no language service look the same: add a scratch file under one package's `src/` (the profile turns rules off under `__test__/`) holding an effect piped through two `Effect.provide` calls in a row and a bare `Effect.log("x")` statement in an `Effect.gen` body. The same command must print a warning ending `effect(multipleEffectProvide)` and an error ending `effect(floatingEffect)`. If it prints neither, the profile is missing from that `tsconfig.json`'s `extends` or its `plugins` entry was replaced. Delete the scratch file afterwards.
+When the repository typechecks with `effect-tsgo` and the kit's rule profile (`@effected/plugin/tsconfig/effect.json`), count the Effect warnings from the compiler, never from a task runner. The profile sets `ignoreEffectWarningsInTscExitCode`, so a run with warnings exits 0, and a passing or cached turbo task can print nothing. In each package directory run `effect-tsgo tsc --noEmit --incremental false --pretty false` directly and read every line ending in `effect(<rule>)`. Then prove the rules run, because no findings and no language service look the same. Save the file from [the language service probe](references/language-service-probe.md) under one package's `src/`, since the profile turns rules off under `__test__/`. Run the same command. It must print a warning ending `effect(multipleEffectProvide)` and an error ending `effect(floatingEffect)`. Copy that file as it is: a probe whose layers are placeholders, such as `{} as never`, trips only `floatingEffect` and makes a working profile look broken. If it prints neither, the profile is missing from that `tsconfig.json`'s `extends` or its `plugins` entry was replaced. Delete the scratch file afterwards.
 
 ## Step 7: test
 
@@ -212,4 +220,5 @@ Then offer the next step, a commit and a pull request, rather than taking it.
 ## Additional resources
 
 - [traps.md](references/traps.md): traps this process hit in real repositories. Load when: starting a run, or when a step behaves differently from what it describes.
+- [language-service-probe.md](references/language-service-probe.md): the complete scratch file that step 6 uses to prove the Effect rules run, with the output it must print. Load when: step 6 reaches the proof.
 - [ledger/](references/ledger/BASELINE.md): the release's upgrade entries, one file each; `applicable.mjs` selects them. Load when: `applicable.mjs` lists an entry, or it cannot run.

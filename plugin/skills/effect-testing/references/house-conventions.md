@@ -12,7 +12,9 @@ a test provides a single service value.
   `instanceOf`, `toBe(true)` → `isTrue`, `toHaveLength` → `lengthOf`). In a repo
   with an established `expect` style, follow that style and do **not** sweep it.
 - **Pin a type with `assertSame<A, B>()`, not `expectTypeOf` or a hand-rolled
-  `Equals`.** It is in `@effected/plugin/testing`, beside `assertNotSame`. Both
+  `Equals`.** A consumer imports it from `@effected/plugin/testing`, beside
+  `assertNotSame`; a kit package's own tests import both from `@effected/testing`,
+  the private package `@effected/plugin/testing` re-exports them from. Both
   are no-op calls that fail the typecheck, so `types:check` checks them and
   vitest does not. Sameness is core's `Types.Equals`, so `any` differs from
   `unknown` and a `readonly` or optional property from its plain twin. Pin a

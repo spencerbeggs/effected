@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/workspaces/src/internal/configDependencySpecGrammar.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T00:12:25Z
+  at: 2026-12-10T16:12:22Z
 x-okfit-integrity:
   generated:
-    body: 6dfbecc87c394665
+    body: 0ea56c703ff909cc
 ---
 
 # @effected/workspaces catalogs and the config-dependency seam
@@ -235,7 +235,9 @@ mismatch even from a warm store. That was probed on pnpm 11.27.1 and
 lockfile must be byte-identical afterwards, and the linked copy must be a
 store entry for exactly that version. Any fetch failure, pnpm's own
 integrity refusal included, fails `fetchFailed` with the not-installed
-remediation. The in-process layer never fetches, because it has no
+remediation, and its message ends with the tail of pnpm's output, since pnpm
+says why on stderr and `Run` keeps a child's output out of its own error's
+message (`messageWithOutput()`). The in-process layer never fetches, because it has no
 subprocess seam.
 
 The scratch fetches through the declaring workspace's registry config, since a
@@ -335,7 +337,13 @@ config slice, because the script cannot import kit code and duplicating
 catalog semantics into a string literal is exactly the drift this package
 refuses elsewhere. Transport failure is typed, never silent: a missing
 runtime, an exit with no usable payload, or unparseable output are all
-assembly errors.
+assembly errors. The `CatalogAssemblyError`'s message ends with the tail of
+the child's stderr, since a child that died without a payload line says why
+there alone and a `Run` error's own message carries no output
+(`messageWithOutput()`). Its `cause` is an `Error` holding that message, and
+the command error sits under it as that error's `cause`, with the exit code
+and both streams, redacted. No span receives any of it: the spans that
+enclose a replay end with a stand-in whose cause is withheld.
 
 [^workspace-catalogs-ts]: `packages/workspaces/src/WorkspaceCatalogs.ts` —
     `CatalogSet`, `WorkspaceCatalogs`, `ImporterVersions`,

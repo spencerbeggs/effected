@@ -6,11 +6,13 @@
 // interaction that `Run.detach` rests on. Nothing here re-tests classification
 // logic — that lives in the unit suite over a scripted spawner.
 
+import { inspect } from "node:util";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Schema } from "effect";
+import { SpawnFaults } from "@effected/testing";
+import { Cause, Deferred, Effect, Exit, Fiber, Schema, Sink, Stdio, Tracer } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { CommandFailedError, Run } from "../../src/Run.js";
+import { CommandFailedError, CommandOutputError, Run } from "../../src/Run.js";
 
 /** The real platform services, built once for the file. */
 const Platform = NodeServices.layer;
@@ -129,6 +131,147 @@ describe("Run against real processes", () => {
 		30_000,
 	);
 
+	it.effect.skipIf(process.platform === "win32")(
+		'a child that kills itself with SIGKILL is "signaled", with what it wrote first',
+		() =>
+			// The shape the ask came from: `kill -KILL $$` in a shell. Core fails `exitCode` with a PlatformError on a
+			// signal, so before `kind: "signaled"` this was indistinguishable from a binary that never started.
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					live(Run.collect(ChildProcess.make("sh", ["-c", "printf before; kill -KILL $$"]))),
+				);
+				if (!(error instanceof CommandFailedError)) return assert.fail(`expected CommandFailedError, got ${error}`);
+				assert.strictEqual(error.kind, "signaled");
+				assert.strictEqual(error.signal, "SIGKILL");
+				assert.strictEqual(error.stdout, "before");
+				assert.isUndefined(error.exitCode);
+			}),
+	);
+
+	it.effect.skipIf(process.platform === "win32")(
+		'a child that sends itself SIGTERM is "signaled" through Run.text and false through Run.succeeds',
+		() =>
+			Effect.gen(function* () {
+				// The write callback holds the signal until the bytes are in the pipe, which is asynchronous on macOS.
+				const selfTerm = node("process.stderr.write('bye', () => process.kill(process.pid, 'SIGTERM'))");
+				const error = yield* Effect.flip(live(Run.text(selfTerm)));
+				if (!(error instanceof CommandFailedError)) return assert.fail(`expected CommandFailedError, got ${error}`);
+				assert.strictEqual(error.kind, "signaled");
+				assert.strictEqual(error.signal, "SIGTERM");
+				assert.strictEqual(error.stderr, "bye");
+				assert.isFalse(yield* live(Run.succeeds(selfTerm)));
+			}),
+	);
+
+	it.effect.skipIf(process.platform === "win32")(
+		"a signalled child whose spawn scope also holds a dying finalizer stays classified, and out of the span",
+		() =>
+			Effect.gen(function* () {
+				const marker = "MARKER-FROM-THE-CHILD";
+				// The real spawner, wrapped so the spawn's scope holds one more finalizer, which dies as it closes.
+				const dying = SpawnFaults.dyingFinalizer(Platform);
+				const ended: Array<Tracer.NativeSpan> = [];
+				const tracer = Tracer.make({
+					span: (options) => {
+						const span = new Tracer.NativeSpan(options);
+						ended.push(span);
+						return span;
+					},
+				});
+				const exit = yield* Effect.exit(
+					// The marker is split in the script, so only what the child printed holds it whole, never the arguments.
+					Run.collect(ChildProcess.make("sh", ["-c", "printf %s%s MARKER- FROM-THE-CHILD; kill -KILL $$"])).pipe(
+						Effect.provide(dying),
+						Effect.withTracer(tracer),
+					),
+				);
+				if (!Exit.isFailure(exit)) return assert.fail("expected the run to fail");
+				const defects = exit.cause.reasons.flatMap((reason) => (Cause.isDieReason(reason) ? [reason.defect] : []));
+				assert.include(defects, "finalizer defect");
+				const classified = defects.find((defect) => defect instanceof CommandFailedError);
+				if (!(classified instanceof CommandFailedError)) return assert.fail("expected a classified defect");
+				assert.strictEqual(classified.kind, "signaled");
+				assert.strictEqual(classified.stdout, marker);
+				const span = ended.find((candidate) => candidate.name === "effected.commands.Run.collect");
+				if (span?.status._tag !== "Ended") return assert.fail("no ended Run.collect span");
+				assert.notInclude(inspect(span.status.exit, { depth: null, showHidden: true }), marker);
+				assert.notInclude(JSON.stringify(span.status.exit) ?? "", marker);
+			}),
+	);
+
+	it.effect(
+		"the same child with the caller interrupted while the scope closes: the stand-in in the span and the caller",
+		() =>
+			Effect.gen(function* () {
+				const marker = "MARKER-FROM-THE-CHILD";
+				// The dying finalizer holds at a gate while the scope closes, so the interruption is pending when it dies.
+				const closing = yield* Deferred.make<void>();
+				const release = yield* Deferred.make<void>();
+				const dying = SpawnFaults.dyingFinalizer(Platform, {
+					before: Effect.andThen(Deferred.succeed(closing, undefined), Deferred.await(release)),
+				});
+				const ended: Array<Tracer.NativeSpan> = [];
+				const tracer = Tracer.make({
+					span: (options) => {
+						const span = new Tracer.NativeSpan(options);
+						ended.push(span);
+						return span;
+					},
+				});
+				const fiber = yield* Effect.forkChild(
+					Run.collect(ChildProcess.make("sh", ["-c", "printf %s%s MARKER- FROM-THE-CHILD; kill -KILL $$"])).pipe(
+						Effect.provide(dying),
+						Effect.withTracer(tracer),
+					),
+				);
+				yield* Deferred.await(closing);
+				fiber.interruptUnsafe();
+				yield* Deferred.succeed(release, undefined);
+				const exit = yield* Fiber.await(fiber);
+				const span = ended.find((candidate) => candidate.name === "effected.commands.Run.collect");
+				if (span?.status._tag !== "Ended") return assert.fail("no ended Run.collect span");
+				for (const [label, ending] of [
+					["caller", exit],
+					["span", span.status.exit],
+				] as const) {
+					if (!Exit.isFailure(ending)) return assert.fail(`${label}: expected a failure`);
+					assert.deepStrictEqual(
+						ending.cause.reasons.map((reason) => reason._tag),
+						["Die", "Die", "Interrupt"],
+						label,
+					);
+					const standIn = ending.cause.reasons.flatMap((reason) =>
+						Cause.isDieReason(reason) ? [reason.defect] : [],
+					)[0];
+					if (!(standIn instanceof CommandFailedError)) return assert.fail(`${label}: expected the stand-in`);
+					assert.strictEqual(standIn.kind, "signaled", label);
+					assert.isUndefined(standIn.stdout, label);
+					assert.notInclude(inspect(ending, { depth: null, showHidden: true }), marker, label);
+					assert.notInclude(JSON.stringify(ending) ?? "", marker, label);
+					assert.notInclude(Cause.pretty(ending.cause), marker, label);
+				}
+			}),
+	);
+
+	it.effect('a missing binary and a bad cwd are "spawn", never "signaled"', () =>
+		Effect.gen(function* () {
+			const missing = yield* Effect.flip(live(Run.collect(ChildProcess.make("effected-no-such-binary-xyz", []))));
+			if (!(missing instanceof CommandFailedError)) return assert.fail("expected CommandFailedError");
+			assert.strictEqual(missing.kind, "spawn");
+			assert.isUndefined(missing.signal);
+			const badCwd = yield* Effect.flip(
+				live(
+					Run.collect(
+						ChildProcess.make(process.execPath, ["-e", "process.exit(0)"], { cwd: "/effected-no-such-directory-xyz" }),
+					),
+				),
+			);
+			if (!(badCwd instanceof CommandFailedError)) return assert.fail("expected CommandFailedError");
+			assert.strictEqual(badCwd.kind, "spawn");
+			assert.isUndefined(badCwd.signal);
+		}),
+	);
+
 	it.effect("json decodes real tool output through a schema", () =>
 		Effect.gen(function* () {
 			const parsed = yield* live(
@@ -184,6 +327,92 @@ describe("Run.setKillOptions against a real spawn", () => {
 	);
 });
 
+describe("RunOptions.killGrace against a real spawn", () => {
+	// Every child here ends itself after two minutes, so a failing test leaves nothing running for good.
+	const selfEnding = "setTimeout(() => process.exit(0), 120000);";
+
+	it.live.skipIf(process.platform === "win32")(
+		"a child that ignores SIGTERM is sent SIGKILL after the grace, and the error says so",
+		() =>
+			Effect.gen(function* () {
+				const stubborn = node(`process.on('SIGTERM', () => {}); ${selfEnding}`);
+				const error = yield* Effect.flip(live(Run.collect(stubborn, { timeout: "1 second", killGrace: "300 millis" })));
+				assert.instanceOf(error, CommandFailedError);
+				if (error instanceof CommandFailedError) {
+					assert.strictEqual(error.kind, "timeout");
+					assert.strictEqual(error.escalated, true);
+					assert.strictEqual(error.signal, "SIGKILL");
+				}
+			}),
+		// The control is the same run without killGrace: the trapped SIGTERM holds it until the child ends itself.
+		10_000,
+	);
+
+	it.live.skipIf(process.platform === "win32")(
+		"a child that ends on SIGTERM is not escalated",
+		() =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					live(Run.collect(node(selfEnding), { timeout: "1 second", killGrace: "30 seconds" })),
+				);
+				assert.instanceOf(error, CommandFailedError);
+				if (error instanceof CommandFailedError) {
+					assert.strictEqual(error.kind, "timeout");
+					assert.strictEqual(error.escalated, false);
+					assert.strictEqual(error.signal, "SIGTERM");
+				}
+			}),
+		10_000,
+	);
+
+	it.live.skipIf(process.platform === "win32")(
+		"an explicit killGrace bounds an interruption from outside the run, with no timeout set",
+		() =>
+			Effect.gen(function* () {
+				// The child traps SIGTERM, then prints its pid: the pid arriving through the tee is the sign the trap is set.
+				const pid = yield* Deferred.make<number>();
+				const tee = Stdio.layerTest({
+					stdout: () =>
+						Sink.forEachArray((chunks) =>
+							Deferred.succeed(
+								pid,
+								Number(
+									chunks.map((chunk) => (typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk))).join(""),
+								),
+							),
+						),
+				});
+				const stubborn = node(
+					`process.on('SIGTERM', () => {}); process.stdout.write(String(process.pid)); ${selfEnding}`,
+				);
+				const run = yield* Effect.forkChild(
+					live(Run.collectTee(stubborn, { killGrace: "300 millis" }).pipe(Effect.provide(tee))),
+				);
+				const child = yield* Deferred.await(pid);
+				assert.isTrue(isAlive(child));
+				// The interrupt closes the run's scope; it returns once the spawner's release has ended the child, which
+				// SIGTERM alone never does here. `Run` copied the grace onto the command as its `forceKillAfter`.
+				yield* Fiber.interrupt(run);
+				assert.isFalse(isAlive(child));
+			}),
+		// The deadline is the assertion. The control is the same run without killGrace: the release waits on the trapped
+		// SIGTERM until the child ends itself, long after this timeout.
+		10_000,
+	);
+
+	it.effect("a stream the command does not pipe is not captured, so it never counts toward the cap", () =>
+		Effect.gen(function* () {
+			// "ignore" and "inherit" both leave the handle's stream empty in the spawner.
+			const loud = ChildProcess.make(process.execPath, ["-e", "process.stdout.write('x'.repeat(4096))"], {
+				stdout: "ignore",
+			});
+			const output = yield* live(Run.collect(loud, { maxOutputBytes: 16 }));
+			assert.strictEqual(output.stdout, "");
+			assert.strictEqual(output.exitCode, 0);
+		}),
+	);
+});
+
 describe("Run.detach lifecycle", () => {
 	it.effect(
 		"an unref'd child SURVIVES its scope closing",
@@ -226,5 +455,48 @@ describe("Run.detach lifecycle", () => {
 				assert.isFalse(isAlive(Number(pid)), "a referenced child must not survive its scope");
 			}),
 		15_000,
+	);
+});
+
+describe("the bounded-stdout recipe on Run.collect", () => {
+	// The shape of `Run.collect`'s `@example`: stdout read and bounded, stdin and stderr ignored.
+	const limits = { maxOutputBytes: 1024, timeout: "30 seconds", killGrace: "2 seconds" } as const;
+	const version = (file: string) =>
+		Run.collect(ChildProcess.make(file, ["--version"], { stdin: "ignore", stderr: "ignore" }), limits).pipe(
+			Effect.map((output) => (output.exitCode === 0 ? output.stdout.trim() : undefined)),
+			Effect.catchTag("CommandFailedError", (error) => {
+				switch (error.kind) {
+					case "spawn":
+					case "signaled":
+					case "timeout":
+						return Effect.succeed(undefined);
+				}
+			}),
+		);
+
+	it.effect("reads a real binary's version", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* live(version(process.execPath)), process.version);
+			assert.isUndefined(yield* live(version("effected-no-such-binary-xyz")));
+		}),
+	);
+
+	const bounded = (script: string) =>
+		Run.collect(ChildProcess.make(process.execPath, ["-e", script], { stdin: "ignore", stderr: "ignore" }), limits);
+
+	it.effect("an ignored stderr far past the cap is never counted", () =>
+		Effect.gen(function* () {
+			const output = yield* live(bounded("process.stderr.write('e'.repeat(65536)); process.stdout.write('v1.2.3')"));
+			assert.strictEqual(output.stdout, "v1.2.3");
+			assert.strictEqual(output.stderr, "");
+		}),
+	);
+
+	it.effect("stdout past the cap fails tooLarge", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(live(bounded("process.stdout.write('x'.repeat(4096))")));
+			assert.instanceOf(error, CommandOutputError);
+			assert.strictEqual(error.kind, "tooLarge");
+		}),
 	);
 });

@@ -13,8 +13,9 @@ import { Schema } from "effect";
  *   stderr ends before its predicate holds.
  * - `TimedOut` (`McpProcess.stderrUntil`): the predicate did not hold
  *   within the given timeout. The message carries the stderr seen so far.
- * - `NotJsonRpc` (`McpProcess.readUntilResponse`, `McpProbe`): a spawned
- *   child's stdout line was not a JSON-RPC frame. `McpHarness` never raises
+ * - `NotJsonRpc` (`McpProcess.nextLine` and `readUntilResponse`, `McpProbe`): a spawned
+ *   child's stdout line was not a JSON-RPC frame, or was longer than core's
+ *   stdio frame cap (16 Mi UTF-16 code units), which no peer reads as one. `McpHarness` never raises
  *   it: under `strictStdout` a non-JSON-RPC line DIES the pending wait as a
  *   defect instead, so assert it with `Effect.exit` and `Cause.hasDies`,
  *   not `catchTag`.

@@ -163,27 +163,22 @@ const comparable = (exit: Exit.Exit<unknown, unknown>) => {
 
 const LiveLayer = Layer.provideMerge(Git.layer, NodeServices.layer);
 
-/** A scoped plain directory with one file, under a parent git is told not to look above. */
+/** GitFixture's directory outside any repository, holding the one file the path-taking cases name. */
 const outside = Effect.gen(function* () {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
-	const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "git-not-a-repository-" }));
-	const cwd = path.join(root, "plain");
-	yield* fs.makeDirectory(cwd);
-	yield* fs.writeFileString(path.join(cwd, "f.txt"), "f\n");
-	return { root, cwd };
+	const plain = yield* GitFixture.outsideRepository;
+	yield* fs.writeFileString(path.join(plain.cwd, "f.txt"), "f\n");
+	return plain;
 });
 
 /** Runs every case live and through the double under `options`, returning the labels whose exits differ. */
 const compareAll = (wrap: <A, E>(self: Effect.Effect<A, E>) => Effect.Effect<A, E>) =>
 	Effect.gen(function* () {
-		const { root, cwd } = yield* outside;
+		const { root, cwd, runOptions } = yield* outside;
 		const live = yield* Git;
 		const double = Git.makeNotARepository();
-		const ceiling = Git.withRunOptions({
-			...GitFixture.runOptions,
-			env: { ...GitFixture.runOptions.env, HOME: root, XDG_CONFIG_HOME: root, GIT_CEILING_DIRECTORIES: root },
-		});
+		const ceiling = Git.withRunOptions(runOptions);
 		const mismatches: Array<string> = [];
 		for (const [label, call] of Object.entries(CASES)) {
 			const fromLive = comparable(yield* Effect.exit(ceiling(wrap(call(live, cwd, root)))));

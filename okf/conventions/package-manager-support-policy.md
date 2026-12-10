@@ -24,10 +24,10 @@ sources:
     resource: ../../packages/npm/src/PackagePublish.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-12T21:41:04Z
+  at: 2026-12-10T07:25:13Z
 x-okfit-integrity:
   generated:
-    body: 1319312cfba9fb78
+    body: fa9ebfd950c99358
 ---
 
 # Package-manager support window
@@ -80,7 +80,10 @@ native-binary layout is recognised by an `@pnpm/exe.*` entry in the
 wrapper's `optionalDependencies`, not by `version >= 12` — so a layout that
 moves inside a major, or a major that keeps its layout, is handled without
 a version table to keep current.[^pnpm-exe] A version-keyed branch is
-exactly the code this rule forbids adding.
+exactly the code this rule forbids adding. A prerelease of a supported
+major is supported: provision it exactly like a release when its artifact
+has the required layout, and never parse, strip or order its prerelease
+tag on the way.[^installer]
 
 ## What moving the window costs
 

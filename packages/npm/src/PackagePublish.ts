@@ -1,4 +1,4 @@
-import { LocalExec, Run } from "@effected/commands";
+import { LocalExec, OutputVeil, Run } from "@effected/commands";
 import { HttpRedaction } from "@effected/crypto";
 import { Context, Effect, FileSystem, Layer, Option, Redacted as Red, Schema } from "effect";
 import { Digest } from "effect/crypto";
@@ -354,6 +354,26 @@ export interface PackagePublishShape {
 	readonly dryRun: (packageDir: string, options?: PackOptions) => Effect.Effect<DryRunOutcome, PublishError>;
 }
 
+/**
+ * The `PublishError` a `pack`, `publishTarball` or `dryRun` span ends with in place of `error`: the same kind, subject,
+ * registry and exit code, without what npm printed. `output` goes, and a command error cause becomes its output-free
+ * stand-in. The caller still receives the whole error, and a span's success value is withheld the same way (see
+ * `OutputVeil`). A command error that reaches the span on its own (a finalizer of the spawn died, so core elected it to
+ * a defect and no `PublishError` was built around it) becomes its output-free stand-in too.
+ */
+const veiled = OutputVeil.veil((error) => {
+	if (!(error instanceof PublishError)) return OutputVeil.commandStandIn(error);
+	const cause = error.cause === undefined ? undefined : OutputVeil.commandStandIn(error.cause);
+	if (error.output === undefined && cause === error.cause) return error;
+	return new PublishError({
+		kind: error.kind,
+		...(error.subject === undefined ? {} : { subject: error.subject }),
+		...(error.registry === undefined ? {} : { registry: error.registry }),
+		...(error.exitCode === undefined ? {} : { exitCode: error.exitCode }),
+		...(cause === undefined ? {} : { cause }),
+	});
+});
+
 /** Builds the service over already-resolved platform services. */
 const make = Effect.fnUntraced(function* () {
 	const fs = yield* FileSystem.FileSystem;
@@ -483,128 +503,131 @@ const make = Effect.fnUntraced(function* () {
 			);
 	});
 
-	const pack = Effect.fn("effected.npm.PackagePublish.pack")(function* (packageDir: string, options?: PackOptions) {
-		const output = yield* npm(["pack", "--json"], {
-			executor: options?.executor ?? NpmExecutor.ambient,
-			cwd: packageDir,
-			kind: "pack",
-			subject: packageDir,
-		});
-		if (!output.succeeded) {
-			return yield* Effect.fail(
-				new PublishError({
-					kind: "pack",
-					subject: packageDir,
-					exitCode: output.exitCode,
-					output: output.stderr === "" ? output.stdout : output.stderr,
-				}),
-			);
-		}
-		const entry = yield* parsePackJson(output.stdout, packageDir);
-		const tarballPath = `${packageDir}/${entry.filename}`;
-		// The sha256 is computed from the tarball's own bytes, not from npm's
-		// report: it is a different digest for a different consumer (attestation
-		// subjects), and deriving it from the file is what makes it verifiable.
-		const bytes = yield* fs
-			.readFile(tarballPath)
-			.pipe(Effect.catch((cause) => Effect.fail(new PublishError({ kind: "digest", subject: tarballPath, cause }))));
-		const sha256Hex = yield* digester.digestHex(Digest.sha256, bytes);
-		return PackedTarball.make({
-			tarballPath,
-			name: entry.name,
-			version: entry.version,
-			...integrityField(entry.integrity),
-			sha256Hex,
-			...(entry.size === undefined ? {} : { packedSize: entry.size }),
-			...(entry.unpackedSize === undefined ? {} : { unpackedSize: entry.unpackedSize }),
-			...(entry.entryCount === undefined ? {} : { fileCount: entry.entryCount }),
-		});
-	});
+	const pack = OutputVeil.unveiled(
+		Effect.fn("effected.npm.PackagePublish.pack")(function* (packageDir: string, options?: PackOptions) {
+			const output = yield* npm(["pack", "--json"], {
+				executor: options?.executor ?? NpmExecutor.ambient,
+				cwd: packageDir,
+				kind: "pack",
+				subject: packageDir,
+			});
+			if (!output.succeeded) {
+				return yield* Effect.fail(
+					new PublishError({
+						kind: "pack",
+						subject: packageDir,
+						exitCode: output.exitCode,
+						output: output.stderr === "" ? output.stdout : output.stderr,
+					}),
+				);
+			}
+			const entry = yield* parsePackJson(output.stdout, packageDir);
+			const tarballPath = `${packageDir}/${entry.filename}`;
+			// The sha256 is computed from the tarball's own bytes, not from npm's
+			// report: it is a different digest for a different consumer (attestation
+			// subjects), and deriving it from the file is what makes it verifiable.
+			const bytes = yield* fs
+				.readFile(tarballPath)
+				.pipe(Effect.catch((cause) => Effect.fail(new PublishError({ kind: "digest", subject: tarballPath, cause }))));
+			const sha256Hex = yield* digester.digestHex(Digest.sha256, bytes);
+			return PackedTarball.make({
+				tarballPath,
+				name: entry.name,
+				version: entry.version,
+				...integrityField(entry.integrity),
+				sha256Hex,
+				...(entry.size === undefined ? {} : { packedSize: entry.size }),
+				...(entry.unpackedSize === undefined ? {} : { unpackedSize: entry.unpackedSize }),
+				...(entry.entryCount === undefined ? {} : { fileCount: entry.entryCount }),
+			});
+		}, veiled),
+	);
 
-	const publishTarball = Effect.fn("effected.npm.PackagePublish.publishTarball")(function* (
-		tarballPath: string,
-		options: PublishOptions,
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.registry]: HttpRedaction.url(options.registry),
-		});
-		const tokenAuth = options.tokenAuth === true;
-		// Provenance is an npm-registry feature. Passing `--provenance` to GitHub
-		// Packages or a custom registry fails the publish outright, so a caller
-		// who asks for it against a non-npm target gets the publish without it
-		// rather than a failed release: a release pipeline publishing to three
-		// registries should not lose two of them to one flag. `tokenAuth` drops
-		// it for the same reason: on GitHub Actions npm's provenance needs the
-		// token service `tokenAuth` blanks, and fails the publish without it.
-		const provenance = options.provenance === true && !tokenAuth && classifyRegistry(options.registry) === "npm";
-		const args = [
-			"publish",
-			tarballPath,
-			"--registry",
-			options.registry,
-			...(options.tag === undefined ? [] : ["--tag", options.tag]),
-			...(options.access === undefined ? [] : ["--access", options.access]),
-			...(provenance ? ["--provenance"] : []),
-			// npm names its auth path only below the default level. Placed before the
-			// executor's extraArgs, so a caller's own `--loglevel` comes later and wins.
-			"--loglevel=silly",
-		];
-		const output = yield* npm(args, {
-			executor: options.executor ?? NpmExecutor.ambient,
-			kind: "publish",
-			subject: tarballPath,
-			registry: options.registry,
-			// Blanking rather than deleting: `CommandOptions.env` is an overlay on
-			// the inherited environment, so an empty value is how a variable is
-			// suppressed without replacing the whole environment. `NPM_ID_TOKEN`
-			// is npm's first identity-token source, read before the Actions token
-			// service, so leaving it set would still let the exchange happen.
-			...(tokenAuth
-				? { env: { NPM_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "" } }
-				: {}),
-		});
-		if (!output.succeeded) {
-			return yield* Effect.fail(
-				new PublishError({
-					kind: "publish",
-					subject: tarballPath,
-					registry: HttpRedaction.url(options.registry),
-					exitCode: output.exitCode,
-					output: publishFailureOutput(output.stdout, output.stderr),
-				}),
-			);
-		}
-		const printed = `${output.stdout}\n${output.stderr}`;
-		const provenanceUrl = PROVENANCE_URL.exec(printed)?.[0];
-		return {
-			...(provenanceUrl === undefined ? {} : { provenanceUrl }),
-			auth: classifyPublishAuth(output.stderr, tokenAuth),
-		} satisfies PublishOutcome;
-	});
-
-	const dryRun = Effect.fn("effected.npm.PackagePublish.dryRun")(function* (packageDir: string, options?: PackOptions) {
-		const output = yield* npm(["pack", "--dry-run", "--json"], {
-			executor: options?.executor ?? NpmExecutor.ambient,
-			cwd: packageDir,
-			kind: "pack",
-			subject: packageDir,
-		});
-		if (!output.succeeded) {
-			// A package that will not pack is an ANSWER, not a failure.
+	const publishTarball = OutputVeil.unveiled(
+		Effect.fn("effected.npm.PackagePublish.publishTarball")(function* (tarballPath: string, options: PublishOptions) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.registry]: HttpRedaction.url(options.registry),
+			});
+			const tokenAuth = options.tokenAuth === true;
+			// Provenance is an npm-registry feature. Passing `--provenance` to GitHub
+			// Packages or a custom registry fails the publish outright, so a caller
+			// who asks for it against a non-npm target gets the publish without it
+			// rather than a failed release: a release pipeline publishing to three
+			// registries should not lose two of them to one flag. `tokenAuth` drops
+			// it for the same reason: on GitHub Actions npm's provenance needs the
+			// token service `tokenAuth` blanks, and fails the publish without it.
+			const provenance = options.provenance === true && !tokenAuth && classifyRegistry(options.registry) === "npm";
+			const args = [
+				"publish",
+				tarballPath,
+				"--registry",
+				options.registry,
+				...(options.tag === undefined ? [] : ["--tag", options.tag]),
+				...(options.access === undefined ? [] : ["--access", options.access]),
+				...(provenance ? ["--provenance"] : []),
+				// npm names its auth path only below the default level. Placed before the
+				// executor's extraArgs, so a caller's own `--loglevel` comes later and wins.
+				"--loglevel=silly",
+			];
+			const output = yield* npm(args, {
+				executor: options.executor ?? NpmExecutor.ambient,
+				kind: "publish",
+				subject: tarballPath,
+				registry: options.registry,
+				// Blanking rather than deleting: `CommandOptions.env` is an overlay on
+				// the inherited environment, so an empty value is how a variable is
+				// suppressed without replacing the whole environment. `NPM_ID_TOKEN`
+				// is npm's first identity-token source, read before the Actions token
+				// service, so leaving it set would still let the exchange happen.
+				...(tokenAuth
+					? { env: { NPM_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "" } }
+					: {}),
+			});
+			if (!output.succeeded) {
+				return yield* Effect.fail(
+					new PublishError({
+						kind: "publish",
+						subject: tarballPath,
+						registry: HttpRedaction.url(options.registry),
+						exitCode: output.exitCode,
+						output: publishFailureOutput(output.stdout, output.stderr),
+					}),
+				);
+			}
+			const printed = `${output.stdout}\n${output.stderr}`;
+			const provenanceUrl = PROVENANCE_URL.exec(printed)?.[0];
 			return {
-				ok: false,
-				output: output.stderr === "" ? output.stdout : output.stderr,
+				...(provenanceUrl === undefined ? {} : { provenanceUrl }),
+				auth: classifyPublishAuth(output.stderr, tokenAuth),
+			} satisfies PublishOutcome;
+		}, veiled),
+	);
+
+	const dryRun = OutputVeil.unveiled(
+		Effect.fn("effected.npm.PackagePublish.dryRun")(function* (packageDir: string, options?: PackOptions) {
+			const output = yield* npm(["pack", "--dry-run", "--json"], {
+				executor: options?.executor ?? NpmExecutor.ambient,
+				cwd: packageDir,
+				kind: "pack",
+				subject: packageDir,
+			});
+			if (!output.succeeded) {
+				// A package that will not pack is an ANSWER, not a failure.
+				return {
+					ok: false,
+					output: output.stderr === "" ? output.stdout : output.stderr,
+				} satisfies DryRunOutcome;
+			}
+			const entry = yield* parsePackJson(output.stdout, packageDir);
+			return {
+				ok: true,
+				output: output.stdout,
+				...(entry.size === undefined ? {} : { packedSize: entry.size }),
+				...(entry.unpackedSize === undefined ? {} : { unpackedSize: entry.unpackedSize }),
+				...(entry.entryCount === undefined ? {} : { fileCount: entry.entryCount }),
 			} satisfies DryRunOutcome;
-		}
-		const entry = yield* parsePackJson(output.stdout, packageDir);
-		return {
-			ok: true,
-			output: output.stdout,
-			...(entry.size === undefined ? {} : { packedSize: entry.size }),
-			...(entry.unpackedSize === undefined ? {} : { unpackedSize: entry.unpackedSize }),
-			...(entry.entryCount === undefined ? {} : { fileCount: entry.entryCount }),
-		} satisfies DryRunOutcome;
-	});
+		}, veiled),
+	);
 
 	return { setupAuth, pack, publishTarball, dryRun } satisfies PackagePublishShape;
 });

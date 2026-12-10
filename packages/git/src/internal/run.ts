@@ -1,7 +1,6 @@
-import type { PlatformError } from "effect";
+import type { Duration, PlatformError } from "effect";
 import { Effect, Stream } from "effect";
-import type { ChildProcess } from "effect/process";
-import { ChildProcessSpawner } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { observeExit, observeSpawn, spawnStart } from "./metrics.js";
 
 /**
@@ -20,6 +19,23 @@ export interface Collected {
 }
 
 /**
+ * How long a `git` this package spawns gets to exit after the `SIGTERM` a stopped run sends, before the spawner
+ * escalates to `SIGKILL`: the default of `GitRunOptions.forceKillAfter`.
+ *
+ * @remarks
+ * Without it core's spawner waits for the exit with no limit, so a `git` (or a credential helper or hook under it)
+ * that ignores `SIGTERM` holds the caller open after its timeout fired. Five seconds is long enough for git to stop
+ * cleanly and short enough that a stopped run still ends near its deadline.
+ */
+const GIT_FORCE_KILL_AFTER = "5 seconds" satisfies Duration.Input;
+
+/** `command` with `forceKillAfter` set, or unchanged when it already carries one (or is a pipeline). */
+const withForceKill = (command: ChildProcess.Command): ChildProcess.Command =>
+	ChildProcess.isStandardCommand(command) && command.options.forceKillAfter === undefined
+		? ChildProcess.make(command.command, command.args, { ...command.options, forceKillAfter: GIT_FORCE_KILL_AFTER })
+		: command;
+
+/**
  * Spawns `command` and collects its stdout, stderr, and exit code as a single
  * triple.
  *
@@ -30,6 +46,9 @@ export interface Collected {
  * upstream `git` blocks writing to a full pipe while nothing is draining it,
  * and the sequential reader that would drain it is still waiting on the
  * *other* stream to finish first.
+ *
+ * A command with no `forceKillAfter` of its own gets {@link GIT_FORCE_KILL_AFTER}, so every git spawn, the test
+ * fixture's included, is killed outright once the grace after `SIGTERM` runs out.
  */
 export const runCollected = (
 	command: ChildProcess.Command,
@@ -39,7 +58,7 @@ export const runCollected = (
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 			const start = yield* spawnStart;
-			const handle = yield* observeSpawn(spawner.spawn(command));
+			const handle = yield* observeSpawn(spawner.spawn(withForceKill(command)));
 			// { concurrency: "unbounded" } is load-bearing: collecting these three
 			// sequentially would deadlock the moment a real OS pipe buffer fills
 			// (upstream git blocks writing while nothing drains it, and the

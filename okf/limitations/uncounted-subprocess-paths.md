@@ -17,10 +17,10 @@ sources:
     resource: ../../packages/github-actions/src/PackageManagerInstaller.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-10T07:51:25Z
 x-okfit-integrity:
   generated:
-    body: 8ee3832d5bbc9386
+    body: 2838dc0ed24bea18
 ---
 
 # Some subprocess paths record no spawn metric
@@ -32,8 +32,10 @@ x-okfit-integrity:
 `effected.<segment>.spawn.duration` through two helpers each package
 copies: `observeSpawn`, which wraps the spawn and counts a typed failure to
 start as `spawn_failed`, and `observeExit`, which wraps the wait for the
-process's exit code and counts `zero`, `nonzero`, `signal` or
-`cancelled`. The sites are `commands`' collecting `Run` members, `git`'s
+process's end and counts `zero`, `nonzero`, `signal` or
+`cancelled`. `commands` waits on the handle's exit status, so a
+signal exit is read from the status itself; `git` and `github-actions` wait
+on its exit code. The sites are `commands`' collecting `Run` members, `git`'s
 runner (its availability probe included), and `github-actions`'
 `ActionLogger.command` and `spawnOnce`. A process started any other way is
 not counted, whether it runs or fails to start:[^commands-metrics]
@@ -58,10 +60,14 @@ Three things about the counted paths are narrower than the names suggest:
   (in `commands`, an output-size failure from `maxOutputBytes`; `git` sets
   no size limit, so only a failed stream read) interrupts a wait already
   under way and is counted `cancelled`, the bucket a caller's timeout or
-  interrupt lands in. `github-actions`' `spawnOnce` drains the output before
+  interrupt lands in. (A run that times out keeps waiting while it stops the
+  child, so a child that exits during the stop is counted by how it ended,
+  `signal` or `nonzero`, and `cancelled` only when the wait is cut off first.)
+  `github-actions`' `spawnOnce` drains the output before
   it waits, so a failed read there counts nothing.
-- `observeExit` assumes a handle's `exitStatus` settles with its
-  `exitCode`, so reading the status after a failed exit code never waits.
+- In `git` and `github-actions`, `observeExit` assumes a handle's
+  `exitStatus` settles with its `exitCode`, so reading the status after a
+  failed exit code never waits.
 
 ## Symptom
 

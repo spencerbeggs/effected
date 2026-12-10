@@ -31,12 +31,14 @@ sources:
     resource: ../../packages/commands/src/ModuleResolution.ts
   - id: local-exec-ts
     resource: ../../packages/commands/src/LocalExec.ts
+  - id: veil-ts
+    resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-10T16:48:46Z
 x-okfit-integrity:
   generated:
-    body: 632ebb045a094d94
+    body: 0686459c76cbceea
 ---
 
 # @effected/commands
@@ -202,6 +204,7 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `internal/toolResolution.ts` | the pure resolution core both discovery surfaces share: name refusal, probe args, the presence rule, version reading, the copy decision; not exported |
 | `ScriptedSpawner.ts` | the public scripted `ChildProcessSpawner` double |
 | `internal/capture.ts` | bounded stream capture; not exported |
+| `internal/veil.ts` | the span-exit stand-ins: `veil` swaps a result for a token or stand-in inside a span, `unveil` swaps it back outside; not exported |
 
 `Run`, `Redaction` and `Retry` are static classes with a private
 constructor, not `as const` namespace objects: an object literal's member
@@ -215,19 +218,53 @@ while a class's `static readonly` declarations keep it.
   `ChildProcess.CommandOptions` fields with core combinators; duplicating
   them here is exactly the re-declaration the one rule forbids. What is
   left is genuinely ours: a deadline (no default — an install and a
-  `rev-parse` cannot share one), a redaction set, and a capture bound.
+  `rev-parse` cannot share one) and the `killGrace` that bounds stopping the
+  child at it, a redaction set, and a capture bound.
+- **The deadline is the run's own, on the Effect `Clock`.** `timeout` runs
+  from the spawn (`internal/deadline.ts`), so a `TestClock` drives it. At
+  expiry the run sends the child the command's `killSignal` (`SIGTERM` by
+  default), keeps draining both pipes while it waits for the exit, and only
+  then fails, so a child that writes as it exits never blocks on a full pipe.
+  Once the stop has finished the drain is interrupted, so a grandchild holding
+  a pipe open cannot hold the run. The failure is `CommandFailedError { kind:
+  "timeout" }` carrying the child's `exitCode` or `signal` as far as either
+  could be read, and no child output. `killGrace` adds the forced kill. Under
+  a `timeout` it defaults to `DEFAULT_KILL_GRACE` (five seconds, the same as
+  `@effected/git`'s forced kill) unless the command sets its own
+  `forceKillAfter`; an explicit value wins, and `Duration.infinity` waits
+  without limit: the child that outlives the grace after its first
+  signal is sent `SIGKILL`, and the run waits at most one more grace for its
+  exit status. `escalated` on the error says whether `SIGKILL` was needed. The
+  same stop, with the same grace, runs when captured output passes
+  `maxOutputBytes`, so an overflow does not leave a child that ignores
+  `SIGTERM` running. That cap fails rather than truncates:
+  `CommandOutputError { kind: "tooLarge" }` the moment the extra bytes arrive,
+  and a stream the command sends elsewhere (`inherit`, `ignore`) is never
+  captured or counted. The stop is one Debug span,
+  `effected.commands.deadline.stopChild`, attributed with `stop_reason`
+  (`deadline` or `output_limit`) and `escalated`. Two things stay on native
+  time, outside the `Clock`: core's Node spawner gives the rest of the child's
+  process group up to one second to exit after each signal, and an
+  interruption from outside the run (a caller's own `Effect.timeout`, a fiber
+  interrupt) closes the run's scope, whose release is the spawner's. For that
+  path the grace is copied onto the command as its `forceKillAfter` when the
+  command sets none, so the release is bounded too: an explicit `killGrace`
+  does this with or without a `timeout`, and the default does it under one.
+  When the run holds no grace (no `killGrace`, and no timeout or a command
+  `forceKillAfter`) the first signal carries the command's own
+  `forceKillAfter` and the wait is as long as the spawner makes it.
 - **`Run.setKillOptions` sets the kill fields core has no combinator for.**
-  A timeout kills the child by closing its scope, and core's default kill
-  is `SIGTERM` with no `SIGKILL` follow-up: the Node spawner then waits on
-  the child with no time limit, so a tool that ignores `SIGTERM` holds the
-  run past its timeout. `forceKillAfter` bounds that wait. The combinator
-  is dual, merges over the command's own fields (an unset field keeps the
-  command's value), applies through a pipeline like `extendEnv`, and works
-  on `ResolvedTool.command`'s output, so no caller rebuilds a
+  Core's default kill is `SIGTERM` with no `SIGKILL` follow-up: the Node
+  spawner then waits on the child with no time limit, so a tool that ignores
+  `SIGTERM` holds the run. `forceKillAfter` bounds that wait, on native time.
+  The combinator is dual, merges over the command's own fields (an unset field
+  keeps the command's value), applies through a pipeline like `extendEnv`, and
+  works on `ResolvedTool.command`'s output, so no caller rebuilds a
   `StandardCommand` from its fields. It stays a command combinator rather
   than a `RunOptions` field because the kill is the command's, not the
-  run's: `Run.stream` and `Run.detach` take no options. An e2e test pins it
-  against a child that ignores `SIGTERM`.
+  run's: `Run.stream` and `Run.detach` take no options, and it remains the
+  bound for a child spawned any other way. An e2e test pins it against a
+  child that ignores `SIGTERM`.
 - **`Run.extendEnv` exists because core's `setEnv` is a trap.** `setEnv`
   merges into `options.env` but never sets `extendEnv`, and the Node
   spawner resolves the child environment as `extendEnv ? { ...process.env,
@@ -324,7 +361,7 @@ defeating detachment — a recorded upstream gap). Both belong to
 ## Errors
 
 Two, both structurally routable — see `packages/commands/src/Run.ts`.
-`CommandFailedError` carries `kind: "nonZero" | "spawn" | "timeout"` plus
+`CommandFailedError` carries `kind: "nonZero" | "signaled" | "spawn" | "timeout"` plus
 the command and its redacted argv, with ergonomic statics filling the rest
 from the `Command` value the caller already has. `CommandOutputError`
 carries `kind: "notJson" | "schema" | "tooLarge"`, and the combinators that
@@ -334,14 +371,202 @@ re-running the child.
 
 There is no `reason: string` — a prose field invites consumers to match
 substrings on it, so `kind` plus structured fields carry the routing and
-`message` stays a rendering, never a routing surface. `message` is
-tail-truncated, because npm writes warnings first and the real error last.
-`stdout` is carried alongside `stderr`, for the same reason: npm routes
-real errors to stdout often enough that dropping it hid causes.
+`message` stays a rendering, never a routing surface. `stdout` is carried
+alongside `stderr`: npm routes real errors to stdout often enough that
+dropping it hid causes.
+
+**A `message` carries no captured output.** It names the command (its
+arguments redacted), the kind, and the exit code or signal. Every `Run` member
+is a span, and a span ends with the run's exit, so output in the message
+reached the span an exporter records before any caller could catch the error.
+The streams stay on the error's `stdout` and `stderr` fields, redacted.
+`messageWithOutput()` on either error is the opt-in: the `message` followed by
+the last 2000 characters of stderr (`CommandFailedError` falls back to stdout
+when stderr holds no text; `CommandOutputError` uses stderr alone), for a
+caller that writes the failure to its own log. `@effected/workspaces`' pnpm
+fetch failure opts in so the reason pnpm gave reaches its message. The
+span's exit is a separate surface from the message, covered next.
+
+**No span's exit holds a child's output.** A span ends with the exit of the
+effect it wraps, and a tracer may inspect or serialize that exit, not only
+render its message. So every `Run` member's span, `RunOnce.run`'s and
+`ToolDiscovery.resolve`'s ends with a stand-in: an empty token in place of the
+success value, and on failure an error of the same `_tag`, `kind`, message,
+command, redacted argv, exit code and signal with no `stdout` or `stderr`. A
+`"notJson"` or `"schema"` failure's stand-in also drops the `cause`, the parse
+or decode failure whose text can quote the failing line; a `"tooLarge"`
+failure keeps its byte-limit `cause`. A `ToolVersionMismatchError`'s two
+versions are masked as `***` in the span's copy, since each was read out of
+what a probe printed. The span still covers the whole run and still ends as a
+failure. The caller owns its own spans and logs once it holds the output.
+
+The mechanism is `internal/veil.ts`: inside the span the real value is parked
+in a module-private `WeakMap` keyed by the token or stand-in, and outside the
+span it is swapped back, so nothing reachable from the exit points to it. It
+was chosen over stripping fields from the error because the caller's result
+then stays identical, `stdout`, `stderr` and `cause` included.[^veil-ts] The
+known edge: on a `"spawn"` failure the stand-in keeps the platform error as
+its `cause`, which holds nothing the child wrote.
+
+**The veil is total over the cause.** It maps every reason, not only the typed
+failures: each `Fail`'s error and each `Die`'s defect goes through the
+stand-in, and each reason keeps its kind and annotations (stack frames and
+span, which the runtime writes and a run never does); an interruption carries
+no value and passes. A failure can arrive as a defect: when a finalizer of a
+scope dies as the scope closes, core puts the `Die` beside the failure and
+elects the failure to a defect too, and a veil that mapped `Fail`s alone (as
+`Effect.mapError` does) handed that defect, output and all, to the span. A
+defect the stand-in does not recognise passes as it is: the veil cannot know
+what an arbitrary defect holds, and a foreign defect is the platform's or the
+caller's. So every stand-in in the kit falls back to `commandStandIn` for a
+value it does not own, because a command error the code's own `mapError`
+never saw can reach its span on its own.[^veil-ts] The same hazard is a
+caller's: an `Effect.catch`, `catchTag` or `mapError` between a failure and
+its veil never sees an elected defect, which `OutputVeil`'s TSDoc spells out
+with the cause-based alternative.
+
+**The internal carriers are classified on the cause, and hold no output.** A
+drained run fails with module-private carriers (`ChildSignaled`, holding the
+signal; `DeadlineExceeded`, holding how the stopped child ended;
+`OutputTooLarge`, holding the byte limit) that `classify` maps to
+`CommandFailedError` or `CommandOutputError`. None holds anything the child
+wrote: a signalled child's streams wait in a module-private `WeakMap` keyed by
+its carrier, and only `classify` reads them. So a carrier that leaves `Run`
+unclassified, by a path nobody has thought of, is inert to inspection,
+serialization and an own-property walk, and its message names the package
+and says what it is. That is the root fix; the ordering of recovery handlers
+then decides only how much a span and a caller learn, never whether output
+leaks. It maps the whole cause with
+`Effect.catchCause`, not the typed failure with `Effect.catch`, so a carrier
+core elected to a defect beside a dying finalizer is classified too and never
+leaves `Run` as itself. It keeps the reason's kind: an elected carrier stays a
+defect, now the classified error, beside the finalizer's own defect.
+Un-electing it would buy nothing, since core elects again at every recovery
+(`findRecoverableError`), and would make the exit report a typed failure no
+`catch` can reach. Any other typed failure is the spawner's (kind `"spawn"`);
+any other defect is not the run's and passes. `__test__/Run.finalizer.test.ts`
+pins it over a scripted spawner whose spawn scope holds a dying finalizer, and
+one e2e case does over the real spawner.
+
+**Classification and the veil run where an interruption cannot skip them.**
+Core runs no recovery handler of an interruptible region once an interruption
+of the fiber is pending: `exitFailCause` (`effect/src/internal/core.ts`) pops
+every failure continuation, drops the `Fail` reasons, keeps the `Die` reasons
+and adds the interruption, and stops at the edge of an uninterruptible region.
+So a dying finalizer, a child a foreign signal ended and a pending
+interruption together used to skip both `catchCause`s and hand the carrier,
+with the child's stdout on it, to the span and the caller (found by
+`@savvy-web/silk-action`). `classify` and the veil now map in
+`catchCauseAlways` (`internal/veil.ts`): `uninterruptibleMask` with the work
+restored and only the pure mapping uninterruptible. The two must move
+together: a guarded `classify` under an unguarded veil hands the span the
+classified error, output and all. The unveil stays an ordinary `catchCause`,
+deliberately: a skipped unveil withholds, a skipped veil would leak. What
+results, pinned by the interruption variant in `Run.finalizer.test.ts` (each
+carrier through every draining member, plus `ToolDiscovery.resolve` and
+`RunOnce.run`) and one e2e case over the real spawner:
+
+| Condition | Span ends with | Caller receives |
+| --- | --- | --- |
+| dying finalizer, no interruption | `Die(stand-in), Die(finalizer defect)` | `Die(real error, output included), Die(finalizer defect)` |
+| dying finalizer, interruption pending | `Die(stand-in), Die(finalizer defect), Interrupt` | the same stand-ins: no output |
+| no finalizer defect, interruption pending | `Fail(stand-in), Interrupt` | `Interrupt` alone |
+
+The table's last row is an interruption pending when the run fails. An
+interruption that ends a running child is a different scenario: the run never
+fails, and the span and the caller both end `Interrupt` alone. Neither holds
+output (`Run.finalizer.test.ts` pins both).
+
+`OutputVeil.catchCauseAlways` is `catchCauseAlways` made public, in dual form
+and with a handler that may also succeed, for a caller whose own mapping of a
+cause must run. It is the only form that replaces the cause. `Effect.onExit`
+and `Effect.onError` always run, but they observe: the effect keeps its own
+cause and the finalizer's is added beside it (probed:
+`Die(real), Interrupt, Die(stand-in)` under a pending interruption,
+`Die(real), Die(stand-in)` without one), so they suit a log line given the
+cause through `commandStandInCause`, never a mapping.
+
+When a caller's plain `catchCause` after the un-veiling can be skipped depends
+on what sits between the two. Applied directly to the un-veiled effect, no
+interruption is known to skip it while the cause holds the real error: one
+already pending when the run fails skips the unveil too, so the cause holds
+stand-ins, and one that arrives while the fiber is interruptible replaces the
+failure in flight with the interruption alone (`interruptUnsafe`, the deferred
+interrupt in `runLoop` and `getCont`, `effect/src/internal/effect.ts`). That
+is a reading of core plus a sweep of 180 interruption points in
+`__test__/OutputVeil.test.ts`, not a proof. With an uninterruptible region
+between the two (an `ensuring` or `onExit` finalizer, a scope closing), an
+interruption that arrives there is pending when the failure leaves it: the
+plain handler is skipped with the real error, streams included, still in the
+cause, and `catchCauseAlways` maps it. The same test file pins both.
+
+So an `Interrupt` reason in a caller's cause does not mean the errors beside
+it are stand-ins: an interruption after the un-veiling leaves a command error
+that arrived as a defect in place beside it (a typed failure is dropped only
+when the interruption skips a recovery handler). A caller that records causes
+maps them regardless. `OutputVeil.commandStandInCause` is the public
+cause-level mapping (every `Fail` and `Die` through `commandStandIn`, kinds
+and annotations kept, interrupts passed), built on the private
+`mapCauseValues`, for a caller that logs or records defects.
+
+`OutputVeil` is the public form of the same mechanism, for a span outside this
+package that encloses a command call: `veil(standIn)` inside the span,
+`unveil` or `unveiled` outside it, and `commandStandIn` for a wrapper error
+that carries a command error as its cause. `@effected/npm`'s `PackagePublish`
+spans and `@effected/workspaces`' catalog, snapshot and `PackedInstall.run`
+spans use it, and inherit the guard: under a pending interruption their own
+`mapError` that wraps a command error is skipped, so their span and caller get
+`Run`'s stand-in rather than their wrapper error, and a wrapper error that
+already exists still meets their guarded veil. A veil covers only the span it
+is applied to: an error that carries output by design still reaches every span above one that veils it,
+and `effected.npm.Manifest.resolve` is one such span, left because
+`Manifest.ts` may not import `@effected/commands`.
+
+**Each `Run` member declares only the kinds it can raise.** The error channel
+is an exported alias per member, a union with one member per kind, built from
+`CommandFailedErrorOf<K>` and `CommandOutputErrorOf<K>`:
+
+| Member | Failure | `CommandFailedError` kinds | `CommandOutputError` kinds |
+| --- | --- | --- | --- |
+| `collect`, `collectTee`, `exitCode` | `RunCollectError` | `spawn`, `signaled`, `timeout` | `tooLarge` |
+| `text`, `lines`, `bytes` | `RunTextError` | all four | `tooLarge` |
+| `json` | `RunJsonError` | all four | all three |
+| `jsonLine` | `RunJsonLineError` | `spawn`, `signaled`, `timeout` | all three |
+| `stream`, `detach` | `RunSpawnError` | `spawn` | none |
+
+`Run.succeeds` never fails, and the static factories narrow the same way
+(`CommandFailedError.nonZero` answers `CommandFailedErrorOf<"nonZero">`). The
+values are ordinary `CommandFailedError` and `CommandOutputError` instances,
+so `catchTag`, `instanceof` and every field are unchanged. A `switch` on
+`kind` needs an arm for exactly its member's kinds, and its `default` writes
+`error satisfies never`: the union narrows the error itself, so
+`error.kind satisfies never` does not compile there. `Run.types.test.ts`
+pins each member's channel.
+
+`"signaled"` is a child that ran and that a signal the run did not send ended
+(its own `kill -KILL $$`, the OOM killer, another process): `signal` is set,
+both captured streams are carried redacted, and `CommandFailedError.signaled`
+builds it. The run reads the exit from the spawner's exit status, so a
+signal exit is never mistaken for `"spawn"`, which stays a missing binary, a
+bad `cwd` or a platform refusal. A child the run's own `timeout` stops stays
+`"timeout"`, and an output overflow stays `CommandOutputError { kind:
+"tooLarge" }`. `Run.succeeds` answers `false` for it, and `Retry.isTransient`
+judges it by the transient patterns over what the process wrote, as it does a
+`"nonZero"` exit, since a signal alone does not say another attempt would fare
+better. `Run.stream` and `Run.detach` read no exit, so neither reports one.
+`RunOnce.commandSync` reports one the same way: `SyncRunResult` carries an
+optional `signal`, which `nodeRunSync` fills from `spawnSync`'s result, and a
+`null` status with a signal fails `"signaled"`. A runner `error` is checked
+first, so `spawnSync`'s own timeout kill, which reports `ETIMEDOUT` beside the
+signal it sent, stays `"spawn"`; a `null` status with no signal (a hand-written
+runner that cannot name one) stays `"nonZero"` without an `exitCode`.
 
 An opted-in timeout is absorbed into `CommandFailedError { kind: "timeout"
 }` rather than surfacing core's `Cause.TimeoutError`, the same absorption
-`@effected/git` performs so consumers only ever see one taxonomy.
+`@effected/git` performs so consumers only ever see one taxonomy. A timeout error carries optional `signal` (the signal that ended the
+child) and `escalated` (set whenever the run held a kill grace, its default included) beside the usual
+`exitCode`, and none of the child's output, so neither the error nor its
+message repeats what the child wrote.
 
 ## Redaction and retry
 
@@ -484,8 +709,8 @@ protocol, and why each of its rules is there, is
   failure and a throw both leave no done marker, and a throw releases the
   lock and is rethrown. `RunOnce.commandSync(options, host, command)` runs
   an argv through `host.run` (a `SyncRun`), never a shell, and fails as
-  `CommandFailedError` (`"spawn"`, or `"nonZero"` for a non-zero exit or a
-  signal) with redacted argv and, under `"capture"`, the redacted tail of
+  `CommandFailedError` (`"spawn"`, `"signaled"` for a signal exit, or
+  `"nonZero"` for a non-zero exit) with redacted argv and, under `"capture"`, the redacted tail of
   both streams. `RunOnce.run(options, effect)` is the `Effect` form, over
   core's `FileSystem`, `Clock` (so `TestClock` drives the polling),
   `Random` for the nonce, and `ProcessLiveness`; `effect`'s failure is
@@ -689,7 +914,14 @@ convenient".
 `ChildProcessSpawner` — `make(script)` returns a layer plus the spawn log,
 with statics building the two common spawn-failure `PlatformError`s, and a
 `signal` field on a scripted result for a process a signal ended (`Signaled`
-from `exitStatus`, a failed `exitCode`, as a platform backend reports one). It is
+from `exitStatus`, a failed `exitCode`, as a platform backend reports one). A `hang: true` process stays running (`isRunning` true, `exitCode` never
+resolving) until a kill ends it: a kill with a signal the result's `trap` does
+not list settles it as `Signaled` with that signal, a trapped signal is
+recorded and the process runs on (the shape of a child that ignores
+`SIGTERM`), and `SIGKILL` cannot be trapped. Each `SpawnRecord` lists the
+signals its handle's `kill` received in `kills`. The scripted `kill` returns at
+once and ignores `forceKillAfter`, so a test of an escalation drives the grace
+from the run's side with a `TestClock`. It is
 not an exception to the one rule: it implements nothing for production, it
 *provides* core's own contract from a caller's script, the test-side
 analogue of `makeTest` on a service. The spawn log records whether `unref`
@@ -751,16 +983,20 @@ and
 Named `Effect.fn` spans on every public fallible boundary, stable
 identifiers only in annotations — the executable name, argc, the resulting
 exit code, the tool name and resolved source — and never argv values and
-never captured output, since argv is where secrets appear. Keys are
+never captured output, since argv is where secrets appear; the span exits
+hold none either (see [Errors](#errors)). Keys are
 `effected.commands.*` from the `Attr` registry. Two metrics from
 `src/internal/metrics.ts`, `effected.commands.spawn.count` (tagged
-`exit_class`: `zero`, `nonzero`, `signal`, `cancelled`, `spawn_failed`) and
+`exit_class`: `zero`, `nonzero`, `signal`, `cancelled`, `spawn_failed`; a
+child a signal ended counts `signal`, read from its exit status) and
 `effected.commands.spawn.duration`, record each process the collecting
 `Run` members wait on. A spawn that produces no process (a missing
 executable, a permission refusal) counts as `spawn_failed` and records no
 duration; `Run.stream` and `Run.detach` record nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
-No logging inside the combinators.
+The stop of a timed-out or over-limit child is one more span at Debug,
+`effected.commands.deadline.stopChild`, annotated with `stop_reason` and
+`escalated`. No logging inside the combinators.
 
 ## Testing
 
@@ -836,3 +1072,5 @@ in backticks.
     `ModuleResolution.resolve`, `isStale`, `load`.
 [^local-exec-ts]: `packages/commands/src/LocalExec.ts` — `LocalExec.parse`
     and the alias table.
+[^veil-ts]: `packages/commands/src/internal/veil.ts` — `veil`, `unveil` and
+    the `WeakMap` holding the real values.

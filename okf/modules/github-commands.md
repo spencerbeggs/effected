@@ -8,10 +8,10 @@ resource: ../../packages/github-commands
 tags: [github, security, bundle]
 generated:
   by: okfit/claude-code
-  at: 2026-12-09T21:01:21Z
+  at: 2026-12-10T17:13:18Z
 x-okfit-integrity:
   generated:
-    body: ce809479f704ca3d
+    body: 7feb62f6c761bf53
 ---
 
 # @effected/github-commands
@@ -83,6 +83,13 @@ with the character before it, so a decomposed `a` + U+0301 still reads like
 `á`. The widest rendering is 12 characters per input code point (an escaped
 code point above U+FFFF), `12n + 2` with the quotes. It is not idempotent:
 quoting a quoted name quotes it again.
+
+The ignored class, the class `quote` escapes and the classes of
+`UntrustedText` in `@effected/kit` are three tables that stay apart (this
+package takes no kit edge); the root `__test__/invisible-character-tables.test.ts`
+scans every code point through the public functions and pins each difference
+between them as a named class, so a character added to one table alone fails
+with its number and the table it is missing from (#1658).
 
 Outside a Markdown code span a renderer still reads `*`, `_` or `<` in the
 result and GitHub still links a `@mention` or `#123`, so the recommended form

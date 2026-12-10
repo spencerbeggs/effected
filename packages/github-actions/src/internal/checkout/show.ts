@@ -1,35 +1,7 @@
 import { GitCommandError } from "@effected/git";
-import { CommandNeutralizer } from "@effected/github-commands";
 import type { CheckoutFailure } from "../../Checkout.js";
 import { CheckoutAuthError, CheckoutDefaultBranchError } from "../../Checkout.js";
-
-/**
- * A line break: CR, LF, the line and paragraph separators (U+2028, U+2029) and NEL (U+0085), which JavaScript's
- * `\s` leaves out. One character per match, so the split is linear in the text however long a run of whitespace is.
- */
-const LINE_BREAK = /[\r\n\u2028\u2029\u0085]/;
-
-/**
- * Every line break, and the whitespace around it, as one space. Splitting and trimming does it in linear time; one
- * pattern for "whitespace, a break, whitespace" backtracks quadratically over a long run that holds no break.
- */
-const foldLineBreaks = (text: string): string =>
-	text
-		.split(LINE_BREAK)
-		.map((piece, index, pieces) => {
-			const start = index === 0 ? piece : piece.trimStart();
-			return index === pieces.length - 1 ? start : start.trimEnd();
-		})
-		.filter((piece, index, pieces) => piece !== "" || index === 0 || index === pieces.length - 1)
-		.join(" ");
-
-/**
- * One line no runner parser reads as a command: every line break, and the whitespace around it, as one space, then
- * neutralized, so neither a leading `::` nor a `##[` anywhere is a workflow command. U+2028, U+2029 and NEL are not
- * command vectors, but they can draw as a break in an annotation, so they fold too. Idempotent, as the neutralizer
- * is, so a logger that neutralizes again adds nothing.
- */
-const safeLine = (text: string): string => CommandNeutralizer.text(foldLineBreaks(text).trim());
+import { safeLine } from "../showLine.js";
 
 /**
  * One line for a checkout failure that no runner parser reads as a workflow command, with no secret in it.

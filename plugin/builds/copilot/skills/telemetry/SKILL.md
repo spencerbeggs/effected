@@ -81,6 +81,10 @@ level from an environment variable for any entry point.
   redacted error, and the CLI's own output keeps it whole. A cause logged inside a span, which core's
   `tracerLogger` writes onto the span as an event, is exported redacted too. Any other log line's own message is not
   rewritten, so log a cause as its own argument (`Effect.logError("text", cause)`), never inside the message.
+- The kit's `effected.commands.*` spans receive none of a child's output: a `Run` span ends with an empty token for its
+  value and, on failure, a stand-in error without `stdout` or `stderr`. A span of your own that returns the output hands it
+  to your exporter, so keep it off your spans and logs. `OutputVeil` from `@effected/commands` ends a span of yours with a
+  stand-in while the caller keeps the real value and error.
 - Give the GitHub packages a plain `HttpClient` such as `FetchHttpClient.layer`. They retry by their own policy, so
   a retrying client multiplies the attempts and skews the retry metrics.
 - Keep trace-context headers off third-party hosts. While a tracer is live, core's `HttpClient` sends `traceparent`
