@@ -24,11 +24,17 @@ A child that a signal the run did not send ends (its own `kill -KILL $$`, the OO
 
 **Migration:** `kind` gains a member, so an exhaustive `switch` over it no longer compiles until it handles `"signaled"`. Code that treated `"spawn"` as "could not run" no longer sees signal exits there, and code that read a `RunOnce.commandSync` `"nonZero"` with no `exitCode` as a signal exit no longer sees one; read them from `"signaled"`. `Retry.isTransient` now judges a signal exit by the transient patterns over what the process wrote, as it does a non-zero exit, where a signal exit used to count as a retryable spawn failure.
 
-### A command error's `message` no longer repeats the child's output
+### No span receives the child's output, and a command error's `message` no longer repeats it
 
-`CommandFailedError.message` and `CommandOutputError.message` now name the command (its arguments redacted), the kind, and the exit code or signal, and nothing the child wrote. Before, both ended with the last 2000 characters of captured stderr (`CommandFailedError` fell back to stdout). Every `Run` member is a span, and a span ends with the run's exit, so a failing child's output reached the span an exporter records before any caller could catch the error. The captured streams are still on the error's `stdout` and `stderr` fields, redacted as before.
+Nothing a child printed now reaches what an `effected.commands.*` span receives: not its attributes and not its exit, failed or successful. A span ends with the exit of the effect it wraps, and a tracer may inspect or serialize that exit object, not only render its message, so before this a failing child's output reached an exporter through the error's `stdout` and `stderr`, and a successful run's output through its value (`Run.collect`'s `CommandOutput`, `Run.text`'s text, `Run.json`'s decoded value).
 
-**Migration:** code that matched on or displayed the output through `message` reads `error.stderr` or `error.stdout` instead, or calls `error.messageWithOutput()` for the old line in its own log. A failure's `cause` is unchanged: for `"notJson"` and `"schema"` it is the parse or decode failure, whose own text can quote the line that failed.
+Every `Run` span (`collect`, `collectTee`, `bytes`, `text`, `lines`, `json`, `jsonLine`, `exitCode`, `succeeds`, `detach`) now ends with an empty token in place of the success value, and, when the run fails, with a stand-in error of the same `_tag`, `kind`, message, command, redacted arguments, exit code and signal that carries no captured stream and no `"notJson"` or `"schema"` `cause` (the parse or decode failure, whose text can quote the line that failed). The span still covers the child's whole run and still ends as a failure. `RunOnce.run`'s span does the same for its work's value and for a command error the work fails with, and `ToolDiscovery.resolve`'s span ends without the `ResolvedTool` and with a `ToolVersionMismatchError` whose versions read `***`, because each version is read out of what a probe printed.
+
+`CommandFailedError.message` and `CommandOutputError.message` now name the command (its arguments redacted), the kind, and the exit code or signal, and nothing the child wrote. Before, both ended with the last 2000 characters of captured stderr (`CommandFailedError` fell back to stdout).
+
+The caller still receives the real value and the whole error: the captured streams are on the error's `stdout` and `stderr` fields, redacted as before, and a `"notJson"` or `"schema"` failure keeps its `cause`. Once the caller holds the output, its own spans and logs are its responsibility.
+
+**Migration:** code that matched on or displayed the output through `message` reads `error.stderr` or `error.stdout` instead, or calls `error.messageWithOutput()` for the old line in its own log. A test or custom tracer that read a `Run` span's exit value, or the captured streams on its error, reads the caller's result instead.
 
 ### Each `Run` member declares only the failure kinds it can raise
 

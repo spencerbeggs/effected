@@ -1,10 +1,18 @@
+import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Schema, Sink, Stdio, Tracer } from "effect";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Cause, Effect, Exit, Fiber, Layer, Option, Schema, Sink, Stdio, Stream, Tracer } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
+import { TestClock } from "effect/testing";
+import { ExecContext, LocalExec } from "../src/LocalExec.js";
+import type { RunOptions } from "../src/Run.js";
 import { CommandFailedError, CommandOutputError, Run } from "../src/Run.js";
+import { ProcessLiveness, RunOnce } from "../src/RunOnce.js";
 import type { ScriptResult } from "../src/ScriptedSpawner.js";
 import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import { Tool, VersionFlag } from "../src/Tool.js";
+import { ToolDiscovery } from "../src/ToolDiscovery.js";
 
 /**
  * A child's captured output never reaches what a span records. Every `Run` member is a span, and a span ends with the
@@ -135,4 +143,302 @@ describe("messageWithOutput renders the tail on request", () => {
 		assert.include(error.message, "(exit 7)");
 		assert.strictEqual(error.messageWithOutput(), `${error.message}:\n${ERR}`);
 	});
+});
+
+/*
+ * Nothing a child printed is in what any `effected.commands.*` span receives: not its exit, failure or success, not
+ * its attributes, not its events. A tracer may inspect or serialize the exit object itself, so every rendering of it
+ * is checked, and a walk of its own property values. The caller still receives the output, on the error or the value.
+ */
+
+/** Short enough that a JSON parse failure quotes the whole line when the line is the marker alone. */
+const MARK = "CHLD-MARK";
+
+const decoder = new TextDecoder();
+
+/** Every string reachable through own property values (symbols and non-enumerables included), map and set entries. */
+const ownStrings = (root: unknown): ReadonlyArray<string> => {
+	const found: Array<string> = [];
+	const seen = new WeakSet<object>();
+	const stack: Array<unknown> = [root];
+	while (stack.length > 0) {
+		const value = stack.pop();
+		if (typeof value === "string") {
+			found.push(value);
+			continue;
+		}
+		if (typeof value !== "object" || value === null || seen.has(value)) continue;
+		seen.add(value);
+		if (value instanceof Uint8Array) {
+			found.push(decoder.decode(value));
+			continue;
+		}
+		if (value instanceof Map) for (const [key, entry] of value) stack.push(key, entry);
+		if (value instanceof Set) for (const entry of value) stack.push(entry);
+		for (const key of Reflect.ownKeys(value)) {
+			const descriptor = Object.getOwnPropertyDescriptor(value, key);
+			if (descriptor !== undefined && "value" in descriptor) stack.push(descriptor.value);
+		}
+	}
+	return found;
+};
+
+/** The renderings of `exit` that hold the marker, by name. */
+const leaksOf = (exit: Exit.Exit<unknown, unknown>): ReadonlyArray<string> => {
+	const renderings: Array<readonly [string, string]> = [
+		["inspect", inspect(exit, { depth: null, showHidden: true })],
+		["json", JSON.stringify(exit) ?? ""],
+		["walk", ownStrings(exit).join("\n")],
+	];
+	if (Exit.isFailure(exit)) renderings.push(["pretty", Cause.pretty(exit.cause)]);
+	return renderings.filter(([, text]) => text.includes(MARK)).map(([name]) => name);
+};
+
+/** The marker anywhere a span holds it: its exit's renderings, its attributes, its events. */
+const spanLeaks = (span: Tracer.NativeSpan): ReadonlyArray<string> => {
+	const found: Array<string> = [];
+	if (span.status._tag === "Ended") found.push(...leaksOf(span.status.exit).map((name) => `exit-${name}`));
+	if (inspect(span.attributes, { depth: null, showHidden: true }).includes(MARK)) found.push("attributes");
+	if (inspect(span.events, { depth: null, showHidden: true }).includes(MARK)) found.push("events");
+	return found;
+};
+
+/** The failure of an exit, when it failed with one. */
+const failureOf = (exit: Exit.Exit<unknown, unknown>): unknown =>
+	Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
+
+interface Recorded {
+	readonly exit: Exit.Exit<unknown, unknown>;
+	readonly spans: ReadonlyArray<Tracer.NativeSpan>;
+}
+
+/** Runs `program` under a recording tracer, driving the clock past any timeout, and answers its exit and spans. */
+const record = (program: Effect.Effect<unknown, unknown>): Effect.Effect<Recorded> =>
+	Effect.gen(function* () {
+		const started: Array<Tracer.NativeSpan> = [];
+		const tracer = Tracer.make({
+			span: (options) => {
+				const span = new Tracer.NativeSpan(options);
+				started.push(span);
+				return span;
+			},
+		});
+		const fiber = yield* Effect.forkChild(Effect.exit(program.pipe(Effect.withTracer(tracer))));
+		yield* TestClock.adjust("1 minute");
+		const exit = yield* Fiber.join(fiber);
+		return { exit, spans: started.filter((span) => span.name.startsWith("effected.commands.")) };
+	});
+
+/**
+ * Asserts the rule for one recorded run: every package span ended and holds no marker; the named span ended the way
+ * the caller's run did (a failure of the same `_tag` and `kind`); and the caller holds the marker exactly when `holds`.
+ */
+const assertClean = (recorded: Recorded, name: string, holds: boolean) => {
+	const named = recorded.spans.find((span) => span.name === name);
+	if (named === undefined) return assert.fail(`no ${name} span`);
+	if (named.status._tag !== "Ended") return assert.fail(`${name} did not end`);
+	for (const span of recorded.spans) {
+		assert.strictEqual(span.status._tag, "Ended", `${span.name} did not end`);
+		assert.deepStrictEqual(spanLeaks(span), [], `${span.name} holds the child's output`);
+	}
+	assert.strictEqual(named.status.exit._tag, recorded.exit._tag);
+	const theirs = failureOf(recorded.exit);
+	const ours = failureOf(named.status.exit);
+	if (theirs !== undefined) {
+		assert.isDefined(ours);
+		const tagOf = (error: unknown) => (error as { readonly _tag?: unknown })._tag;
+		const kindOf = (error: unknown) => (error as { readonly kind?: unknown }).kind;
+		assert.strictEqual(tagOf(ours), tagOf(theirs));
+		assert.strictEqual(kindOf(ours), kindOf(theirs));
+		// A command error's message never held output, so its stand-in reads the same.
+		if (theirs instanceof CommandFailedError || theirs instanceof CommandOutputError) {
+			assert.strictEqual((ours as Error).message, theirs.message);
+		}
+	}
+	// The control: the caller still receives what the child printed, wherever this member hands it back.
+	assert.strictEqual(leaksOf(recorded.exit).includes("walk"), holds, "what the caller receives");
+};
+
+const Note = Schema.Struct({ note: Schema.String });
+
+type Member = (options: RunOptions) => Effect.Effect<unknown, unknown, ChildProcessSpawner.ChildProcessSpawner>;
+
+const members: ReadonlyArray<readonly [string, Member]> = [
+	["collect", (options) => Run.collect(command, options)],
+	["collectTee", (options) => Run.collectTee(command, options).pipe(Effect.provide(quietStdio))],
+	["bytes", (options) => Run.bytes(command, options)],
+	["text", (options) => Run.text(command, options)],
+	["lines", (options) => Run.lines(command, options)],
+	["json", (options) => Run.json(command, Note, options)],
+	["jsonLine", (options) => Run.jsonLine(command, Note, options)],
+	["exitCode", (options) => Run.exitCode(command, options)],
+	["succeeds", (options) => Run.succeeds(command, options)],
+];
+
+interface Scenario {
+	readonly label: string;
+	readonly result: ScriptResult;
+	readonly options: RunOptions;
+	/** Whether the caller's result holds the marker, by member. */
+	readonly holds: (member: string) => boolean;
+}
+
+const quiet = new Set(["exitCode", "succeeds"]);
+
+const scenarios: ReadonlyArray<Scenario> = [
+	{
+		label: "a signalled child",
+		result: { stdout: MARK, stderr: MARK, signal: "SIGKILL" },
+		options: {},
+		holds: (member) => member !== "succeeds",
+	},
+	{
+		label: "a non-zero child",
+		result: { stdout: MARK, stderr: MARK, exit: 7 },
+		options: {},
+		holds: (member) => !quiet.has(member),
+	},
+	{
+		label: "an over-large output",
+		result: { stdout: `${MARK}${"x".repeat(2000)}`, stderr: MARK },
+		options: { maxOutputBytes: 1024 },
+		holds: () => false,
+	},
+	{
+		label: "a timeout",
+		result: { stdout: MARK, stderr: MARK, hang: true },
+		options: { timeout: "1 second", killGrace: "1 second" },
+		holds: () => false,
+	},
+	{
+		label: "a zero exit whose output is the value",
+		result: { stdout: JSON.stringify({ note: MARK }), stderr: MARK },
+		options: {},
+		holds: (member) => !quiet.has(member),
+	},
+];
+
+const scripted = (result: ScriptResult) => ScriptedSpawner.make(() => result).layer;
+
+describe("no effected.commands span receives what a child printed", () => {
+	for (const [member, run] of members) {
+		for (const scenario of scenarios) {
+			it.effect(`Run.${member}, ${scenario.label}`, () =>
+				Effect.gen(function* () {
+					const recorded = yield* record(run(scenario.options).pipe(Effect.provide(scripted(scenario.result))));
+					assertClean(recorded, `effected.commands.Run.${member}`, scenario.holds(member));
+				}),
+			);
+		}
+	}
+
+	// The parse or decode failure can quote the line that failed: the caller gets it as the error's `cause`. A parse
+	// failure quotes a short line whole, and a decode failure quotes whatever its check's message says.
+	const Strict = Schema.Struct({
+		note: Schema.String.check(Schema.makeFilter((note) => note.startsWith("v") || `not a version: ${note}`)),
+	});
+	const unusable: ReadonlyArray<readonly [string, ScriptResult, "notJson" | "schema"]> = [
+		["stdout that is not JSON", { stdout: MARK, stderr: MARK }, "notJson"],
+		["JSON that does not decode", { stdout: JSON.stringify({ note: MARK }), stderr: MARK }, "schema"],
+	];
+	const parsers: ReadonlyArray<readonly [string, Member]> = [
+		["json", (options) => Run.json(command, Strict, options)],
+		["jsonLine", (options) => Run.jsonLine(command, Strict, options)],
+	];
+	for (const [label, result, kind] of unusable) {
+		for (const [member, run] of parsers) {
+			it.effect(`Run.${member}, ${label}`, () =>
+				Effect.gen(function* () {
+					const recorded = yield* record(run({}).pipe(Effect.provide(scripted(result))));
+					assertClean(recorded, `effected.commands.Run.${member}`, true);
+					const error = failureOf(recorded.exit);
+					if (!(error instanceof CommandOutputError)) return assert.fail("expected a CommandOutputError");
+					assert.strictEqual(error.kind, kind);
+					assert.include(inspect(error.cause, { depth: null }), MARK);
+				}),
+			);
+		}
+	}
+
+	it.effect("Run.detach, a started and a missing executable", () =>
+		Effect.gen(function* () {
+			const started = yield* record(Run.detach(command).pipe(Effect.provide(scripted({ stdout: MARK }))));
+			assertClean(started, "effected.commands.Run.detach", false);
+			const missing = yield* record(
+				Run.detach(command).pipe(Effect.provide(scripted(ScriptedSpawner.notFound("tool")))),
+			);
+			assertClean(missing, "effected.commands.Run.detach", false);
+		}),
+	);
+
+	it.effect("Run.stream opens no span, and its lines reach the caller", () =>
+		Effect.gen(function* () {
+			const recorded = yield* record(
+				Stream.runCollect(Run.stream(command)).pipe(Effect.provide(scripted({ stdout: `${MARK}\n`, exit: 3 }))),
+			);
+			assert.deepStrictEqual(recorded.spans, []);
+			assert.isTrue(leaksOf(recorded.exit).includes("walk"));
+		}),
+	);
+
+	const once = Layer.mergeAll(
+		MemoryFileSystem.layer,
+		ProcessLiveness.layerFrom({ pid: 7, host: "here", isAlive: () => true }),
+	);
+
+	it.effect("RunOnce.run, work whose value is a child's output", () =>
+		Effect.gen(function* () {
+			const recorded = yield* record(
+				RunOnce.run({ key: "k", dir: "/locks" }, Run.collect(command)).pipe(
+					Effect.provide(Layer.mergeAll(once, scripted({ stdout: MARK, exit: 7 }))),
+				),
+			);
+			assertClean(recorded, "effected.commands.RunOnce.run", true);
+		}),
+	);
+
+	it.effect("RunOnce.run, work that fails with a child's output", () =>
+		Effect.gen(function* () {
+			const recorded = yield* record(
+				RunOnce.run({ key: "k", dir: "/locks" }, Run.text(command)).pipe(
+					Effect.provide(Layer.mergeAll(once, scripted({ stdout: MARK, exit: 7 }))),
+				),
+			);
+			assertClean(recorded, "effected.commands.RunOnce.run", true);
+		}),
+	);
+
+	const pnpmLocal = LocalExec.layerContext(
+		ExecContext.make({
+			label: "pnpm",
+			prefix: ["pnpm", "exec"],
+			dlxPrefix: ["pnpm", "dlx"],
+			scriptPrefix: ["pnpm", "run"],
+			directory: "/repo",
+		}),
+	);
+	// A version is read out of what the probe printed, so it is the child's output too.
+	const probe = VersionFlag.make({ flag: "--version", pattern: `(${MARK}-\\d)` });
+	const versions = (command: string): ScriptResult => ({ stdout: command === "pnpm" ? `${MARK}-2` : `${MARK}-1` });
+	const discover = (onMismatch: "fail" | "preferLocal") =>
+		Effect.gen(function* () {
+			const discovery = yield* ToolDiscovery;
+			return yield* discovery.resolve(Tool.named("biome", { version: probe, onMismatch }));
+		}).pipe(
+			Effect.provide(
+				ToolDiscovery.layer.pipe(Layer.provide(Layer.mergeAll(ScriptedSpawner.make(versions).layer, pnpmLocal))),
+			),
+		);
+
+	it.effect("ToolDiscovery.resolve, a resolved tool whose version the child printed", () =>
+		Effect.gen(function* () {
+			assertClean(yield* record(discover("preferLocal")), "effected.commands.ToolDiscovery.resolve", true);
+		}),
+	);
+
+	it.effect("ToolDiscovery.resolve, a mismatch whose versions the child printed", () =>
+		Effect.gen(function* () {
+			assertClean(yield* record(discover("fail")), "effected.commands.ToolDiscovery.resolve", true);
+		}),
+	);
 });

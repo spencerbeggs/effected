@@ -6,6 +6,7 @@ import type { Stopped } from "./internal/deadline.js";
 import { DeadlineExceeded, superviseChild } from "./internal/deadline.js";
 import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
+import { unveiled, veil } from "./internal/veil.js";
 import { REDACTED, Redaction } from "./Redaction.js";
 
 /**
@@ -197,6 +198,11 @@ const tail = (text: string): string => {
  *
  * `args` is **always** stored redacted.
  *
+ * The captured `stdout` and `stderr` reach the caller and no span: a `Run` member's span ends with a stand-in of
+ * this error, the same `_tag`, `kind`, `command`, `args`, `exitCode` and `signal` with no captured stream, so a tracer
+ * that inspects or serializes the exit holds none of the child's output (see {@link Run}). Once the caller holds this
+ * error, where its output goes (the caller's own spans, logs and messages) is the caller's responsibility.
+ *
  * @public
  */
 export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()("CommandFailedError", {
@@ -324,9 +330,9 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 	 * Names the command (its arguments redacted), the kind, and the exit code or signal. Never what the child wrote.
 	 *
 	 * @remarks
-	 * Every `Run` member is a span, and a span ends with the run's exit, so the message is what an exporter records
-	 * for a failed run before any caller can catch it. The captured streams stay on `stdout` and `stderr`; a caller
-	 * that wants them in its own log line asks for {@link CommandFailedError.messageWithOutput}.
+	 * The message is also what a span's stand-in error renders, so it is what an exporter records for a failed run. The
+	 * captured streams stay on `stdout` and `stderr`, which no span receives; a caller that wants them in its own log
+	 * line asks for {@link CommandFailedError.messageWithOutput}.
 	 */
 	override get message(): string {
 		const rendered = this.args.length > 0 ? `${this.command} ${this.args.join(" ")}` : this.command;
@@ -346,7 +352,7 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 	 * @remarks
 	 * stdout is the fallback because npm and friends route real errors there often enough that dropping it hides
 	 * causes. The text is the captured stream as stored, so already redacted. It is whatever the child wrote, so it
-	 * belongs only where the caller chose to put it, never in a span or an error message a span records.
+	 * belongs only where the caller chose to put it. A span or log the caller writes it to is the caller's own.
 	 */
 	messageWithOutput(): string {
 		const stream = this.stderr?.trim() ? this.stderr : this.stdout?.trim() ? this.stdout : undefined;
@@ -369,6 +375,12 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
  * when no payload arrives, the exit code and captured streams are the only
  * evidence of what actually went wrong. Both streams are **always** stored
  * redacted.
+ *
+ * None of that reaches a span: a `Run` member's span ends with a stand-in of
+ * this error, the same `_tag`, `kind`, `command` and `exitCode` with no captured
+ * stream, and with no `cause` for `"notJson"` and `"schema"`, whose parse or
+ * decode failure can quote the line that failed (see {@link Run}). The caller
+ * receives the whole error, and what it does with the output is its own.
  *
  * @public
  */
@@ -503,6 +515,42 @@ const failedOf = <K extends CommandFailedError["kind"]>(
 const outputOf = <K extends CommandOutputError["kind"]>(
 	fields: ConstructorParameters<typeof CommandOutputError>[0] & { readonly kind: K },
 ): CommandOutputErrorOf<K> => new CommandOutputError(fields) as CommandOutputErrorOf<K>;
+
+/**
+ * The failure a span ends with in place of `error`: a command error of the same `_tag`, `kind`, command, redacted
+ * arguments, exit code and signal, with no captured stream and no `cause` that could quote one.
+ *
+ * @remarks
+ * Internal (the package index does not re-export it): `RunOnce.run` and `ToolDiscovery.resolve` use it too. A spawn's
+ * `cause` (the platform failure) and an overflow's (the byte limit) hold nothing the child wrote and stay; a
+ * `"notJson"` or `"schema"` cause is the parse or decode failure, whose text can quote the line, and goes. Any other
+ * failure is returned as it is.
+ */
+export const commandStandIn = (error: unknown): unknown => {
+	if (error instanceof CommandFailedError) {
+		return failedOf({
+			kind: error.kind,
+			command: error.command,
+			args: error.args,
+			...(error.exitCode === undefined ? {} : { exitCode: error.exitCode }),
+			...(error.signal === undefined ? {} : { signal: error.signal }),
+			...(error.escalated === undefined ? {} : { escalated: error.escalated }),
+			...(error.kind === "spawn" && error.cause !== undefined ? { cause: error.cause } : {}),
+		});
+	}
+	if (error instanceof CommandOutputError) {
+		return outputOf({
+			kind: error.kind,
+			command: error.command,
+			...(error.exitCode === undefined ? {} : { exitCode: error.exitCode }),
+			...(error.kind === "tooLarge" && error.cause !== undefined ? { cause: error.cause } : {}),
+		});
+	}
+	return error;
+};
+
+/** Applied inside every `Run` span: see `internal/veil.ts`. */
+const veiled = veil(commandStandIn);
 
 /** What one drained run produced, stdout in whatever form its collector made. */
 interface Drained<Out> {
@@ -693,6 +741,20 @@ const annotate = (command: ChildProcess.Command): Effect.Effect<void> =>
  * error. Parse that kind of output from the untrimmed `stdout` of
  * {@link Run.collect}'s {@link CommandOutput} instead.
  *
+ * **What a span receives.** Every member but {@link Run.stream} is a span
+ * (`effected.commands.Run.<member>`) that covers the child's whole run and
+ * carries the command's name and argument count as attributes, never the
+ * arguments. Nothing the child printed is in what the span receives: not its
+ * attributes, and not its exit. A span ends with an empty token in place of the
+ * success value (a {@link CommandOutput}, the text, the lines, the bytes, the
+ * decoded JSON), and when the run fails, with a stand-in of the error that has
+ * the same `_tag`, `kind`, message, command, redacted arguments, exit code and
+ * signal but no captured stream and no parse or decode `cause`. The span still
+ * ends as a failure, so its status and error kind read as before. The caller
+ * receives the real value and the whole error, output included. Once it holds
+ * them, the caller's own spans, logs and messages are its responsibility: an
+ * `Effect.fn` of its own that returns the output hands that output to its span.
+ *
  * @example
  * ```ts
  * import { Run } from "@effected/commands";
@@ -779,12 +841,12 @@ export class Run {
 	static readonly collect: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
-		"effected.commands.Run.collect",
-	)(function* (command: ChildProcess.Command, options?: RunOptions) {
-		yield* annotate(command);
-		return yield* collectClassified(command, options, undefined);
-	});
+	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.commands.Run.collect")(function* (command: ChildProcess.Command, options?: RunOptions) {
+			yield* annotate(command);
+			return yield* collectClassified(command, options, undefined);
+		}, veiled),
+	);
 
 	/**
 	 * Like {@link Run.collect}, but also tees each stream to the `Stdio` in `R`
@@ -800,13 +862,13 @@ export class Run {
 	static readonly collectTee: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio> = Effect.fn(
-		"effected.commands.Run.collectTee",
-	)(function* (command: ChildProcess.Command, options?: RunOptions) {
-		yield* annotate(command);
-		const stdio = yield* Stdio.Stdio;
-		return yield* collectClassified(command, options, stdio);
-	});
+	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio> = unveiled(
+		Effect.fn("effected.commands.Run.collectTee")(function* (command: ChildProcess.Command, options?: RunOptions) {
+			yield* annotate(command);
+			const stdio = yield* Stdio.Stdio;
+			return yield* collectClassified(command, options, stdio);
+		}, veiled),
+	);
 
 	/**
 	 * Runs `command` and resolves with its stdout as raw bytes on a zero exit —
@@ -834,22 +896,22 @@ export class Run {
 	static readonly bytes: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<Uint8Array, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
-		"effected.commands.Run.bytes",
-	)(function* (command: ChildProcess.Command, options?: RunOptions) {
-		yield* annotate(command);
-		const drained = yield* classify(command, options, drain(command, options, undefined, collectBoundedBytes));
-		if (drained.exitCode !== 0) {
-			const secrets = options?.redact;
-			const output = CommandOutput.make({
-				stdout: safeText(lossy.decode(drained.stdout), secrets),
-				stderr: safeText(drained.stderr, secrets),
-				exitCode: drained.exitCode,
-			});
-			return yield* Effect.fail(CommandFailedError.nonZero(command, output, secrets));
-		}
-		return drained.stdout;
-	});
+	) => Effect.Effect<Uint8Array, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.commands.Run.bytes")(function* (command: ChildProcess.Command, options?: RunOptions) {
+			yield* annotate(command);
+			const drained = yield* classify(command, options, drain(command, options, undefined, collectBoundedBytes));
+			if (drained.exitCode !== 0) {
+				const secrets = options?.redact;
+				const output = CommandOutput.make({
+					stdout: safeText(lossy.decode(drained.stdout), secrets),
+					stderr: safeText(drained.stderr, secrets),
+					exitCode: drained.exitCode,
+				});
+				return yield* Effect.fail(CommandFailedError.nonZero(command, output, secrets));
+			}
+			return drained.stdout;
+		}, veiled),
+	);
 
 	/**
 	 * Runs `command` and resolves with trimmed stdout on a zero exit.
@@ -868,14 +930,14 @@ export class Run {
 	static readonly text: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<string, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
-		"effected.commands.Run.text",
-	)(function* (command: ChildProcess.Command, options?: RunOptions) {
-		yield* annotate(command);
-		const output = yield* collectClassified(command, options, undefined);
-		const checked = yield* requireZero(command, output, options);
-		return checked.stdout.trim();
-	});
+	) => Effect.Effect<string, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.commands.Run.text")(function* (command: ChildProcess.Command, options?: RunOptions) {
+			yield* annotate(command);
+			const output = yield* collectClassified(command, options, undefined);
+			const checked = yield* requireZero(command, output, options);
+			return checked.stdout.trim();
+		}, veiled),
+	);
 
 	/**
 	 * Runs `command` and resolves with stdout split into trimmed, non-empty
@@ -888,17 +950,17 @@ export class Run {
 	static readonly lines: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<Array<string>, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
-		"effected.commands.Run.lines",
-	)(function* (command: ChildProcess.Command, options?: RunOptions) {
-		yield* annotate(command);
-		const output = yield* collectClassified(command, options, undefined);
-		const checked = yield* requireZero(command, output, options);
-		return checked.stdout
-			.split(/\r?\n/)
-			.map((line) => line.trim())
-			.filter((line) => line.length > 0);
-	});
+	) => Effect.Effect<Array<string>, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.commands.Run.lines")(function* (command: ChildProcess.Command, options?: RunOptions) {
+			yield* annotate(command);
+			const output = yield* collectClassified(command, options, undefined);
+			const checked = yield* requireZero(command, output, options);
+			return checked.stdout
+				.split(/\r?\n/)
+				.map((line) => line.trim())
+				.filter((line) => line.length > 0);
+		}, veiled),
+	);
 
 	/**
 	 * Runs `command`, parses stdout as JSON and decodes it against `schema` on
@@ -918,21 +980,25 @@ export class Run {
 		command: ChildProcess.Command,
 		schema: Schema.Codec<A, I>,
 		options?: RunOptions,
-	) => Effect.Effect<A, RunJsonError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
-		"effected.commands.Run.json",
-	)(function* <A, I>(command: ChildProcess.Command, schema: Schema.Codec<A, I>, options?: RunOptions) {
-		yield* annotate(command);
-		const described = describeCommand(command);
-		const output = yield* collectClassified(command, options, undefined);
-		const checked = yield* requireZero(command, output, options);
-		const parsed = yield* Effect.try({
-			try: () => JSON.parse(checked.stdout) as unknown,
-			catch: (cause) => outputOf({ kind: "notJson", command: described.command, cause }),
-		});
-		return yield* Schema.decodeUnknownEffect(schema)(parsed).pipe(
-			Effect.catch((cause) => Effect.fail(outputOf({ kind: "schema", command: described.command, cause }))),
-		);
-	});
+	) => Effect.Effect<A, RunJsonError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.commands.Run.json")(function* <A, I>(
+			command: ChildProcess.Command,
+			schema: Schema.Codec<A, I>,
+			options?: RunOptions,
+		) {
+			yield* annotate(command);
+			const described = describeCommand(command);
+			const output = yield* collectClassified(command, options, undefined);
+			const checked = yield* requireZero(command, output, options);
+			const parsed = yield* Effect.try({
+				try: () => JSON.parse(checked.stdout) as unknown,
+				catch: (cause) => outputOf({ kind: "notJson", command: described.command, cause }),
+			});
+			return yield* Schema.decodeUnknownEffect(schema)(parsed).pipe(
+				Effect.catch((cause) => Effect.fail(outputOf({ kind: "schema", command: described.command, cause }))),
+			);
+		}, veiled),
+	);
 
 	/**
 	 * Runs `command` and, **scanning stdout lines from the end**, resolves with
@@ -980,59 +1046,63 @@ export class Run {
 		command: ChildProcess.Command,
 		schema: Schema.Codec<A, I>,
 		options?: RunOptions,
-	) => Effect.Effect<A, RunJsonLineError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
-		"effected.commands.Run.jsonLine",
-	)(function* <A, I>(command: ChildProcess.Command, schema: Schema.Codec<A, I>, options?: RunOptions) {
-		yield* annotate(command);
-		const described = describeCommand(command);
-		const output = yield* collectClassified(command, options, undefined);
-		// The run's context travels on every output error: when the payload line is
-		// missing or unusable, the exit code and captured streams (already redacted
-		// by collectClassified) are the only evidence of what actually went wrong.
-		const context = { exitCode: output.exitCode, stderr: output.stderr, stdout: output.stdout };
-		const candidates = output.stdout.split(/\r?\n/).filter((candidate) => candidate.trim().length > 0);
-		if (candidates.length === 0) {
-			return yield* Effect.fail(
-				outputOf({
-					kind: "notJson",
-					command: described.command,
-					cause: new Error("stdout carried no non-empty line"),
-					...context,
-				}),
-			);
-		}
-		// Scan from the END: the first candidate that both JSON-parses and decodes
-		// under the schema is the payload. The near-miss diagnostics below record
-		// the FIRST failure of each kind encountered by the scan — i.e. the LAST
-		// non-empty line's parse error and the LAST parseable line's decode issue —
-		// because the line nearest the end is the most probable intended payload.
-		let notJsonCause: unknown;
-		let schemaCause: unknown;
-		for (let index = candidates.length - 1; index >= 0; index--) {
-			const candidate = candidates[index];
-			if (candidate === undefined) continue;
-			// `Result.try`, not Schema's JSON codec: the codec drops the host
-			// SyntaxError for a bare "a valid JSON string", and the parse error's
-			// position is the near-miss evidence a "notJson" cause exists to carry
-			// (the same cause Run.json's Effect.try keeps).
-			const parsed = Result.try(() => JSON.parse(candidate) as unknown);
-			if (Result.isFailure(parsed)) {
-				notJsonCause ??= parsed.failure;
-				continue;
+	) => Effect.Effect<A, RunJsonLineError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.commands.Run.jsonLine")(function* <A, I>(
+			command: ChildProcess.Command,
+			schema: Schema.Codec<A, I>,
+			options?: RunOptions,
+		) {
+			yield* annotate(command);
+			const described = describeCommand(command);
+			const output = yield* collectClassified(command, options, undefined);
+			// The run's context travels on every output error: when the payload line is
+			// missing or unusable, the exit code and captured streams (already redacted
+			// by collectClassified) are the only evidence of what actually went wrong.
+			const context = { exitCode: output.exitCode, stderr: output.stderr, stdout: output.stdout };
+			const candidates = output.stdout.split(/\r?\n/).filter((candidate) => candidate.trim().length > 0);
+			if (candidates.length === 0) {
+				return yield* Effect.fail(
+					outputOf({
+						kind: "notJson",
+						command: described.command,
+						cause: new Error("stdout carried no non-empty line"),
+						...context,
+					}),
+				);
 			}
-			const decoded = yield* Effect.result(Schema.decodeUnknownEffect(schema)(parsed.success));
-			if (Result.isSuccess(decoded)) return decoded.success;
-			schemaCause ??= decoded.failure;
-		}
-		// Nothing decoded anywhere. When at least one line parsed as JSON, the
-		// near-miss is a schema drift — report kind "schema" with the last
-		// parseable line's decode failure; otherwise nothing was JSON at all.
-		return yield* Effect.fail(
-			schemaCause !== undefined
-				? outputOf({ kind: "schema", command: described.command, cause: schemaCause, ...context })
-				: outputOf({ kind: "notJson", command: described.command, cause: notJsonCause, ...context }),
-		);
-	});
+			// Scan from the END: the first candidate that both JSON-parses and decodes
+			// under the schema is the payload. The near-miss diagnostics below record
+			// the FIRST failure of each kind encountered by the scan — i.e. the LAST
+			// non-empty line's parse error and the LAST parseable line's decode issue —
+			// because the line nearest the end is the most probable intended payload.
+			let notJsonCause: unknown;
+			let schemaCause: unknown;
+			for (let index = candidates.length - 1; index >= 0; index--) {
+				const candidate = candidates[index];
+				if (candidate === undefined) continue;
+				// `Result.try`, not Schema's JSON codec: the codec drops the host
+				// SyntaxError for a bare "a valid JSON string", and the parse error's
+				// position is the near-miss evidence a "notJson" cause exists to carry
+				// (the same cause Run.json's Effect.try keeps).
+				const parsed = Result.try(() => JSON.parse(candidate) as unknown);
+				if (Result.isFailure(parsed)) {
+					notJsonCause ??= parsed.failure;
+					continue;
+				}
+				const decoded = yield* Effect.result(Schema.decodeUnknownEffect(schema)(parsed.success));
+				if (Result.isSuccess(decoded)) return decoded.success;
+				schemaCause ??= decoded.failure;
+			}
+			// Nothing decoded anywhere. When at least one line parsed as JSON, the
+			// near-miss is a schema drift — report kind "schema" with the last
+			// parseable line's decode failure; otherwise nothing was JSON at all.
+			return yield* Effect.fail(
+				schemaCause !== undefined
+					? outputOf({ kind: "schema", command: described.command, cause: schemaCause, ...context })
+					: outputOf({ kind: "notJson", command: described.command, cause: notJsonCause, ...context }),
+			);
+		}, veiled),
+	);
 
 	/**
 	 * Runs `command` and resolves with its exit code alone.
@@ -1045,13 +1115,13 @@ export class Run {
 	static readonly exitCode: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<number, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
-		"effected.commands.Run.exitCode",
-	)(function* (command: ChildProcess.Command, options?: RunOptions) {
-		yield* annotate(command);
-		const output = yield* collectClassified(command, options, undefined);
-		return output.exitCode;
-	});
+	) => Effect.Effect<number, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.commands.Run.exitCode")(function* (command: ChildProcess.Command, options?: RunOptions) {
+			yield* annotate(command);
+			const output = yield* collectClassified(command, options, undefined);
+			return output.exitCode;
+		}, veiled),
+	);
 
 	/**
 	 * Runs `command` and resolves with whether it exited zero, collapsing a
@@ -1061,15 +1131,15 @@ export class Run {
 	static readonly succeeds: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
-		"effected.commands.Run.succeeds",
-	)(function* (command: ChildProcess.Command, options?: RunOptions) {
-		yield* annotate(command);
-		return yield* collectClassified(command, options, undefined).pipe(
-			Effect.map((output) => output.succeeded),
-			Effect.catch(() => Effect.succeed(false)),
-		);
-	});
+	) => Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.commands.Run.succeeds")(function* (command: ChildProcess.Command, options?: RunOptions) {
+			yield* annotate(command);
+			return yield* collectClassified(command, options, undefined).pipe(
+				Effect.map((output) => output.succeeded),
+				Effect.catch(() => Effect.succeed(false)),
+			);
+		}, veiled),
+	);
 
 	/**
 	 * Decoded stdout lines as they arrive, for output too large or too long-lived to collect.
@@ -1100,24 +1170,24 @@ export class Run {
 	 */
 	static readonly detach: (
 		command: ChildProcess.Command,
-	) => Effect.Effect<ChildProcessSpawner.ProcessId, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
-		"effected.commands.Run.detach",
-	)(function* (command: ChildProcess.Command) {
-		yield* annotate(command);
-		return yield* Effect.scoped(
-			Effect.gen(function* () {
-				const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-				const handle = yield* spawner.spawn(command);
-				// Order is the whole point of this helper: the Node backend's release
-				// checks an `isReferenced` flag and does NOT kill an unref'd child, so
-				// unref must run BEFORE this scope closes. Reversed, the child dies
-				// with the scope and nothing outlives the process.
-				// `unref` answers with the effect that would re-reference the child. Nothing here wants it.
-				yield* Effect.asVoid(handle.unref);
-				return handle.pid;
-			}),
-		).pipe(Effect.catch((error) => Effect.fail(CommandFailedError.spawn(command, error))));
-	});
+	) => Effect.Effect<ChildProcessSpawner.ProcessId, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.commands.Run.detach")(function* (command: ChildProcess.Command) {
+			yield* annotate(command);
+			return yield* Effect.scoped(
+				Effect.gen(function* () {
+					const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+					const handle = yield* spawner.spawn(command);
+					// Order is the whole point of this helper: the Node backend's release
+					// checks an `isReferenced` flag and does NOT kill an unref'd child, so
+					// unref must run BEFORE this scope closes. Reversed, the child dies
+					// with the scope and nothing outlives the process.
+					// `unref` answers with the effect that would re-reference the child. Nothing here wants it.
+					yield* Effect.asVoid(handle.unref);
+					return handle.pid;
+				}),
+			).pipe(Effect.catch((error) => Effect.fail(CommandFailedError.spawn(command, error))));
+		}, veiled),
+	);
 
 	/**
 	 * Adds environment variables to a command WITHOUT losing the parent

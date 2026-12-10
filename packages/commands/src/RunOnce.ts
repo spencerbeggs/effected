@@ -11,8 +11,9 @@ import { Clock, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Rand
 import type { MachineConfig, MachineOutcome, Request, Responses } from "./internal/runOnceMachine.js";
 import { runOnceMachine, validate } from "./internal/runOnceMachine.js";
 import { Attr } from "./internal/telemetry.js";
+import { unveil, veil } from "./internal/veil.js";
 import { Redaction } from "./Redaction.js";
-import { CommandFailedError } from "./Run.js";
+import { CommandFailedError, commandStandIn } from "./Run.js";
 
 /**
  * Settings for one run-once key.
@@ -664,6 +665,12 @@ export class RunOnce {
 	 * likewise releases the lock first. The protocol itself is uninterruptible
 	 * while it holds the lock and interruptible while it polls.
 	 *
+	 * Its span, `effected.commands.RunOnce.run`, never receives `effect`'s value
+	 * or a command error's captured output: it ends with an empty token in place
+	 * of the outcome, and with a stand-in of a `CommandFailedError` or
+	 * `CommandOutputError` that `effect` failed with, as a `Run` span does (see
+	 * `Run`). The caller receives the outcome and the failure unchanged.
+	 *
 	 * @example
 	 * ```ts
 	 * import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -779,5 +786,5 @@ export class RunOnce {
 				if (Option.isSome(ran) && Exit.isFailure(ran.value)) return yield* Effect.failCause(ran.value.cause);
 				return withValue(outcome, Option.flatMap(ran, Exit.getSuccess));
 			}),
-		).pipe(Effect.withSpan("effected.commands.RunOnce.run"));
+		).pipe(veil(commandStandIn), Effect.withSpan("effected.commands.RunOnce.run"), unveil);
 }
