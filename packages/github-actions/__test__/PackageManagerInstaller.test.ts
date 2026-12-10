@@ -1293,6 +1293,80 @@ describe("PackageManagerInstaller", () => {
 				}),
 		);
 
+		it.live(
+			"a prerelease of pnpm 12 installs like a release: both artifacts verified, cached under the prerelease, then a hit",
+			() =>
+				Effect.gen(function* () {
+					// The layout rule, never the major or the prerelease: nothing on the
+					// path may parse, strip or reorder `-rc.2` out of the version string.
+					const root = scratch();
+					const version = "12.1.0-rc.2";
+					const wrapper = makePnpm12Wrapper(root, version);
+					const exe = makePnpmExeTarball(root, "darwin-arm64", version);
+					const urls = pnpm12Urls(version, "darwin-arm64");
+					const script = scriptedFetch({
+						[urls.wrapper]: tgzResponse(wrapper),
+						[urls.packument]: jsonResponse({ name: "@pnpm/exe.darwin-arm64", dist: { integrity: sha512Sri(exe) } }),
+						[urls.exe]: tgzResponse(exe),
+					});
+					const spec = `pnpm@${version}+sha512.${sha512Hex(wrapper)}`;
+					const program = Effect.gen(function* () {
+						const installed = cachedOf(yield* install(spec));
+						assert.deepStrictEqual(script.calls, [urls.wrapper, urls.packument, urls.exe]);
+						assert.strictEqual(installed.version, version);
+						assert.isTrue(installed.verified, "the wrapper tarball was checked against the pin's integrity");
+						// The runner's own cache path for the prerelease string, on the ARM64 host.
+						assert.strictEqual(installed.directory, (yield* ToolInstaller).cachePath("pnpm", version));
+						assert.include(installed.directory, `/pnpm/${version}/`);
+						assert.deepStrictEqual(JSON.parse(readFileSync(join(installed.directory, INTEGRITY_RECORD), "utf8")), {
+							package: `sha512.${sha512Hex(wrapper)}`,
+							native: `sha512.${sha512Hex(exe)}`,
+						});
+						const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+						const ran = yield* spawner.string(ChildProcess.make(join(installed.binDir, "pnpm"), ["--version"]));
+						assert.strictEqual(ran.trim(), `native-pnpm ${version} --version`);
+						// The same prerelease pin again is a verified hit: no registry traffic.
+						const again = cachedOf(yield* install(spec));
+						assert.strictEqual(script.calls.length, 3, "a hit downloads nothing");
+						assert.strictEqual(again.directory, installed.directory);
+						assert.isTrue(again.verified);
+					});
+					yield* program.pipe(
+						Effect.provide(Layer.mergeAll(live(root, script.fetch, darwinArm), NodeServices.layer)),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					);
+				}),
+		);
+
+		it.live("a prerelease npm pin installs like a release, verified against the pin's integrity", () =>
+			Effect.gen(function* () {
+				const root = scratch();
+				const version = "11.0.0-pre.1";
+				const archive = makeManagerTarball(root, {
+					name: "npm",
+					version,
+					bin: { npm: "bin/npm.cjs" },
+					binFiles: ["bin/npm.cjs"],
+				});
+				const url = `https://registry.npmjs.org/npm/-/npm-${version}.tgz`;
+				const script = scriptedFetch({ [url]: tgzResponse(archive) });
+				// A pin carrying an integrity is never answered ambient, so no probe runs.
+				const installed = cachedOf(
+					yield* install(`npm@${version}+sha512.${sha512Hex(archive)}`).pipe(
+						Effect.provide(live(root, script.fetch)),
+						Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+					),
+				);
+				assert.deepStrictEqual(script.calls, [url]);
+				assert.strictEqual(installed.version, version);
+				assert.isTrue(installed.verified);
+				assert.strictEqual(
+					installed.directory,
+					ToolInstaller.cachePath({ root, tool: "npm", version, arch: SEEDED_ARCH }),
+				);
+			}),
+		);
+
 		it.live("a pnpm artifact without an @pnpm/exe.* optionalDependency is refused", () =>
 			Effect.gen(function* () {
 				const root = scratch();

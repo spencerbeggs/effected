@@ -1725,6 +1725,14 @@ const showError = (error: PackageManagerInstallerError): string => {
  * record included, the tool cache only ever contains complete package
  * managers.
  *
+ * A prerelease of a supported package-manager major (`pnpm@12.1.0-rc.2`)
+ * installs exactly like a release, provided its artifact has the layout the
+ * installer requires:
+ * which provisioning path applies is decided by what the artifact declares
+ * (for pnpm, an `@pnpm/exe.*` optional dependency), never by the version's
+ * major or prerelease, and the prerelease string is carried verbatim into
+ * the registry urls, the cache path and the integrity checks.
+ *
  * The pin is the whole contract: the installer provisions exactly the named
  * version and does not read the artifact's `engines.node` against the
  * runner's node. A pin whose engines the runner does not satisfy (npm 12 on
