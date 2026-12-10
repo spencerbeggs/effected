@@ -2,13 +2,15 @@
 // every unit suite in this package (and downstream consumers stubbing the
 // spawner seam) leans on it — so its contract is tested directly: script
 // routing, spawn recording (options, extendEnv), the PlatformError failure
-// path, hang, unref observation, and the loud pipeline refusal.
+// path, hang, kill and trap, unref observation, and the loud pipeline refusal.
 
 import { assert, describe, it } from "@effect/vitest";
+import type { PlatformError } from "effect";
 import { Cause, Effect, Exit, Fiber, Redacted, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { CommandFailedError, Run } from "../src/Run.js";
+import type { ScriptResult } from "../src/ScriptedSpawner.js";
 import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
 
 const cmd = (executable = "tool", args: ReadonlyArray<string> = []) => ChildProcess.make(executable, args);
@@ -188,5 +190,58 @@ describe("ScriptedSpawner.make", () => {
 			}
 			assert.lengthOf(spawner.spawns, 0, "a refused pipeline must not be recorded as a spawn");
 		}),
+	);
+});
+
+describe("ScriptedSpawner kill", () => {
+	/** Spawns `result`'s process and hands the handle and its record to `use`, inside one scope. */
+	const withHandle = <A>(
+		result: ScriptResult,
+		use: (
+			handle: ChildProcessSpawner.ChildProcessHandle,
+			spawner: ScriptedSpawner,
+		) => Effect.Effect<A, PlatformError.PlatformError>,
+	) => {
+		const spawner = ScriptedSpawner.make(() => result);
+		return Effect.scoped(
+			Effect.gen(function* () {
+				const service = yield* ChildProcessSpawner.ChildProcessSpawner;
+				const handle = yield* service.spawn(cmd());
+				return yield* use(handle, spawner);
+			}),
+		).pipe(Effect.provide(spawner.layer), Effect.orDie);
+	};
+
+	it.effect("records each signal and ends a hanging process with the first one it does not trap", () =>
+		withHandle({ hang: true, trap: ["SIGTERM"] }, (handle, spawner) =>
+			Effect.gen(function* () {
+				assert.isTrue(yield* handle.isRunning);
+				yield* handle.kill();
+				assert.isTrue(yield* handle.isRunning, "a trapped SIGTERM leaves it running");
+				yield* handle.kill({ killSignal: "SIGINT" });
+				assert.isFalse(yield* handle.isRunning);
+				assert.deepStrictEqual(yield* handle.exitStatus, { _tag: "Signaled", signal: "SIGINT" });
+				assert.deepStrictEqual(spawner.spawns[0]?.kills, ["SIGTERM", "SIGINT"]);
+			}),
+		),
+	);
+
+	it.effect("SIGKILL cannot be trapped", () =>
+		withHandle({ hang: true, trap: ["SIGTERM", "SIGKILL"] }, (handle) =>
+			Effect.gen(function* () {
+				yield* handle.kill({ killSignal: "SIGKILL" });
+				assert.deepStrictEqual(yield* handle.exitStatus, { _tag: "Signaled", signal: "SIGKILL" });
+			}),
+		),
+	);
+
+	it.effect("a kill after a scripted exit is recorded and changes nothing", () =>
+		withHandle({ exit: 2 }, (handle, spawner) =>
+			Effect.gen(function* () {
+				yield* handle.kill();
+				assert.deepStrictEqual(yield* handle.exitStatus, { _tag: "Exited", code: ChildProcessSpawner.ExitCode(2) });
+				assert.deepStrictEqual(spawner.spawns[0]?.kills, ["SIGTERM"]);
+			}),
+		),
 	);
 });

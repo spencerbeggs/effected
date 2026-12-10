@@ -8,6 +8,8 @@
 export const Attr = {
 	argumentCount: "effected.commands.argument_count",
 	command: "effected.commands.command",
+	escalated: "effected.commands.escalated",
+	stopReason: "effected.commands.stop_reason",
 	runOnceKey: "effected.commands.run_once_key",
 	runOnceOutcome: "effected.commands.run_once_outcome",
 	toolName: "effected.commands.tool_name",

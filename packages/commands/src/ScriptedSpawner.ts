@@ -1,4 +1,4 @@
-import { Effect, Layer, PlatformError, Redacted, Sink, Stream } from "effect";
+import { Deferred, Effect, Layer, PlatformError, Redacted, Sink, Stream } from "effect";
 import type { CommandLine } from "effect/process";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -10,8 +10,12 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
  * default to empty, `exit` to `0`, so `{}` scripts a silent success. Either
  * stream may be raw bytes (a `Uint8Array`) rather than text, for output that
  * is not valid UTF-8. Setting
- * `hang: true` makes the handle's `exitCode` never resolve, which exercises a
- * caller-supplied timeout (pair it with `TestClock` from `effect/testing`).
+ * `hang: true` makes the handle's `exitCode` never resolve until the handle is
+ * killed, which exercises a caller-supplied timeout (pair it with `TestClock`
+ * from `effect/testing`). A kill ends a hanging process as `Signaled` with the
+ * signal sent, unless `trap` lists that signal: a trapped signal is recorded
+ * and the process runs on, the shape of a child that ignores `SIGTERM`.
+ * `SIGKILL` cannot be trapped.
  * Setting `signal` scripts a process a signal ended, as a platform backend
  * reports one: `exitStatus` resolves to `Signaled` with that signal and
  * `exitCode` fails with a `PlatformError`, so `exit` is ignored. Both streams
@@ -29,6 +33,7 @@ export type ScriptResult =
 			readonly exit?: number;
 			readonly signal?: ChildProcess.Signal;
 			readonly hang?: boolean;
+			readonly trap?: ReadonlyArray<ChildProcess.Signal>;
 	  }
 	| PlatformError.PlatformError;
 
@@ -73,6 +78,8 @@ export interface SpawnRecord {
 	readonly options: ChildProcess.CommandOptions;
 	/** Set when the handle's `unref` effect actually RAN (not merely was built). */
 	readonly unrefed: boolean;
+	/** The signals the handle's `kill` was called with, in call order (`SIGTERM` for a kill that names none). */
+	readonly kills: ReadonlyArray<ChildProcess.Signal>;
 }
 
 // The raw bytes of one scripted stream: text is UTF-8 encoded, bytes pass through.
@@ -162,12 +169,20 @@ export class ScriptedSpawner {
 	 *
 	 * @remarks
 	 * The handle a completed run serves reports `pid` `4242`, `isRunning`
-	 * `false`, and drains `stdin`; `exitCode` resolves to the scripted `exit`
-	 * (or never, under `hang: true`), and `exitStatus` to the same code as an
+	 * `false` (`true` for a `hang: true` process until a kill ends it), and
+	 * drains `stdin`; `exitCode` resolves to the scripted `exit` (under
+	 * `hang: true`, only once a kill ends the process, and then it fails as
+	 * for `signal`), and `exitStatus` to the same code as an
 	 * `Exited` status. Under `signal`, `exitStatus` resolves to a `Signaled`
 	 * status and `exitCode` fails with an `Unknown` `PlatformError` naming the
 	 * signal. Running the handle's `unref` — as `Run.detach` does — flips the
 	 * record's `unrefed` flag.
+	 *
+	 * `kill` records its signal in the record's `kills` and returns at once; it
+	 * ignores `forceKillAfter`, so a test of an escalation drives it from the
+	 * caller's side. Killing a `hang: true` process with a signal its `trap`
+	 * does not list settles its `exitStatus` as `Signaled` with that signal;
+	 * killing a process that has already ended changes nothing.
 	 */
 	static readonly make = (script: SpawnScript): ScriptedSpawner => {
 		const spawns: Array<SpawnRecord> = [];
@@ -182,6 +197,7 @@ export class ScriptedSpawner {
 					);
 				}
 				return Effect.suspend(() => {
+					const kills: Array<ChildProcess.Signal> = [];
 					const record = {
 						command: command.command,
 						args: command.args,
@@ -190,6 +206,7 @@ export class ScriptedSpawner {
 						extendEnv: command.options.extendEnv,
 						options: command.options,
 						unrefed: false,
+						kills,
 					};
 					spawns.push(record);
 					const result = script(
@@ -199,9 +216,11 @@ export class ScriptedSpawner {
 					if (result instanceof PlatformError.PlatformError) {
 						return Effect.fail(result);
 					}
+					// A hanging process ends only when a kill it does not trap settles this.
+					const killed = Deferred.makeUnsafe<ChildProcessSpawner.ExitStatus>();
 					const exitStatus: Effect.Effect<ChildProcessSpawner.ExitStatus> =
 						result.hang === true
-							? Effect.never
+							? Deferred.await(killed)
 							: Effect.succeed(
 									result.signal === undefined
 										? { _tag: "Exited", code: ChildProcessSpawner.ExitCode(result.exit ?? 0) }
@@ -224,8 +243,15 @@ export class ScriptedSpawner {
 										),
 							),
 							exitStatus,
-							isRunning: Effect.succeed(false),
-							kill: () => Effect.void,
+							isRunning: Effect.sync(() => result.hang === true && !Deferred.isDoneUnsafe(killed)),
+							kill: (options) =>
+								Effect.sync(() => {
+									const signal = options?.killSignal ?? "SIGTERM";
+									kills.push(signal);
+									if (result.hang === true && (signal === "SIGKILL" || !(result.trap ?? []).includes(signal))) {
+										Deferred.doneUnsafe(killed, Effect.succeed({ _tag: "Signaled", signal }));
+									}
+								}),
 							stdin: Sink.drain,
 							stdout: bytes(raw(result.stdout)),
 							stderr: bytes(raw(result.stderr)),

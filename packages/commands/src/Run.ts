@@ -2,6 +2,8 @@ import type { Duration } from "effect";
 import { Effect, Function as Fn, PlatformError, Redacted, Result, Schema, Stdio, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { OutputTooLarge, collectBounded, collectBoundedBytes } from "./internal/capture.js";
+import type { Stopped } from "./internal/deadline.js";
+import { DeadlineExceeded, superviseChild } from "./internal/deadline.js";
 import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
 import { REDACTED, Redaction } from "./Redaction.js";
@@ -48,11 +50,41 @@ export interface RunOptions {
 	 * {@link CommandFailedError} of kind `"timeout"` rather than core's
 	 * `TimeoutError`, so a caller's error channel stays this package's taxonomy.
 	 *
-	 * The kill is the command's own: `SIGTERM` by default, with no `SIGKILL`
-	 * follow-up, so a child that ignores `SIGTERM` holds the run past this
-	 * ceiling. Bound it with {@link Run.setKillOptions}' `forceKillAfter`.
+	 * The ceiling runs from the spawn, on the Effect `Clock`, so a `TestClock`
+	 * drives it. At expiry the child is sent the command's `killSignal`
+	 * (`SIGTERM` by default) and the run waits for it to exit while still
+	 * draining its output, then fails. The error records the child's exit code
+	 * or the signal that ended it, as far as either could be read.
+	 *
+	 * How long that wait may take is {@link RunOptions.killGrace}'s. Without
+	 * it the command's own `forceKillAfter` decides, on native time (see
+	 * {@link Run.setKillOptions}), and with neither a child that ignores
+	 * `SIGTERM` holds the run past this ceiling for as long as it lives.
 	 */
 	readonly timeout?: Duration.Input | undefined;
+	/**
+	 * How long a child this run stops has to exit after its first signal before
+	 * its process group is sent `SIGKILL`.
+	 *
+	 * @remarks
+	 * **There is no default**, as for {@link RunOptions.timeout}. When set, the
+	 * run itself holds the grace on the Effect `Clock` (a `TestClock` drives
+	 * it), and a {@link CommandFailedError} of kind `"timeout"` says in
+	 * `escalated` whether `SIGKILL` was needed. After `SIGKILL` the run waits
+	 * at most one more grace for the exit status. The grace applies when the
+	 * {@link RunOptions.timeout} expires and when captured output passes
+	 * {@link RunOptions.maxOutputBytes}, so neither leaves a child that ignores
+	 * `SIGTERM` running.
+	 *
+	 * What still runs on native time, outside the `Clock`: after each signal
+	 * the Node spawner gives the rest of the child's process group up to one
+	 * second to exit, and an interruption from outside the run (a caller's own
+	 * `Effect.timeout`, a fiber interrupt) closes the run's scope, whose release
+	 * is the spawner's. For that path the grace is copied onto the command as
+	 * its `forceKillAfter` when the command sets none, so the release is
+	 * bounded too.
+	 */
+	readonly killGrace?: Duration.Input | undefined;
 	/**
 	 * Values scrubbed from captured output and from any error this run raises.
 	 *
@@ -62,7 +94,16 @@ export interface RunOptions {
 	 * in {@link Redaction.scrubArgs} runs in addition, never instead.
 	 */
 	readonly redact?: ReadonlyArray<Redacted.Redacted<string>> | undefined;
-	/** Per-stream captured-byte ceiling. Defaults to {@link DEFAULT_MAX_OUTPUT_BYTES}. */
+	/**
+	 * Per-stream captured-byte ceiling. Defaults to {@link DEFAULT_MAX_OUTPUT_BYTES}.
+	 *
+	 * @remarks
+	 * Passing it fails the run with {@link CommandOutputError} of kind
+	 * `"tooLarge"` the moment the extra bytes arrive, before they are kept;
+	 * nothing is truncated. A stream the command sends elsewhere
+	 * (`ChildProcess.make(cmd, args, { stdout: "inherit" })`, or `"ignore"`) is
+	 * not captured, so it is never counted and its captured text is empty.
+	 */
 	readonly maxOutputBytes?: number | undefined;
 }
 
@@ -148,6 +189,13 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 	stdout: Schema.optionalKey(Schema.String),
 	/** The absorbed platform failure, for `"spawn"`. */
 	cause: Schema.optionalKey(Schema.Defect()),
+	/** For `"timeout"`: the signal that ended the child, when it was ended by one and its status could be read. */
+	signal: Schema.optionalKey(Schema.String),
+	/**
+	 * For `"timeout"` under `RunOptions.killGrace`: whether the child outlived the grace after its first signal and
+	 * was sent `SIGKILL`. Absent without a grace, when the spawner's own `forceKillAfter` decides.
+	 */
+	escalated: Schema.optionalKey(Schema.Boolean),
 }) {
 	/** The process ran and exited non-zero. */
 	static readonly nonZero = (
@@ -181,16 +229,31 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 		});
 	};
 
-	/** A caller-supplied ceiling elapsed; the child was killed with its scope. */
+	/**
+	 * A caller-supplied ceiling elapsed and the child was stopped.
+	 *
+	 * @remarks
+	 * `ended` is how the stopped child ended, as far as it could be read: its exit code or the signal that ended it,
+	 * and whether it needed `SIGKILL`. None of the child's output is carried, so neither the error nor its message
+	 * repeats what the child wrote.
+	 */
 	static readonly timedOut = (
 		command: ChildProcess.Command,
 		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
+		ended?: {
+			readonly exitCode?: number | undefined;
+			readonly signal?: string | undefined;
+			readonly escalated?: boolean | undefined;
+		},
 	): CommandFailedError => {
 		const described = describeCommand(command);
 		return new CommandFailedError({
 			kind: "timeout",
 			command: described.command,
 			args: safeArgs(described.args, secrets),
+			...(ended?.exitCode === undefined ? {} : { exitCode: ended.exitCode }),
+			...(ended?.signal === undefined ? {} : { signal: ended.signal }),
+			...(ended?.escalated === undefined ? {} : { escalated: ended.escalated }),
 		});
 	};
 
@@ -210,8 +273,10 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 	override get message(): string {
 		const rendered = this.args.length > 0 ? `${this.command} ${this.args.join(" ")}` : this.command;
 		const parts = [`Command "${rendered}" failed`];
-		if (this.kind === "timeout") parts.push("(timed out)");
+		if (this.kind === "timeout")
+			parts.push(this.escalated === true ? "(timed out; killed after the grace)" : "(timed out)");
 		if (this.exitCode !== undefined) parts.push(`(exit ${this.exitCode})`);
+		if (this.signal !== undefined) parts.push(`(${this.signal})`);
 		// Prefer stderr; fall back to stdout, because npm and friends route real
 		// errors there often enough that dropping it hides causes.
 		const stream = this.stderr?.trim() ? this.stderr : this.stdout?.trim() ? this.stdout : undefined;
@@ -287,12 +352,19 @@ const drain = <Out>(
 		stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
 		limit: number,
 	) => Effect.Effect<Out, PlatformError.PlatformError | OutputTooLarge>,
-): Effect.Effect<Drained<Out>, PlatformError.PlatformError | OutputTooLarge, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<
+	Drained<Out>,
+	PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded,
+	ChildProcessSpawner.ChildProcessSpawner
+> =>
 	Effect.scoped(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 			const start = yield* spawnStart;
-			const handle = yield* observeSpawn(spawner.spawn(command));
+			const grace = options?.killGrace;
+			// The grace backs the spawner's own release too, for an interruption from outside the run.
+			const spawned = grace === undefined ? command : backstopKill(command, grace);
+			const handle = yield* observeSpawn(spawner.spawn(spawned));
 			const limit = options?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
 			const out = tee === undefined ? handle.stdout : Stream.tapSink(handle.stdout, tee.stdout());
 			const err = tee === undefined ? handle.stderr : Stream.tapSink(handle.stderr, tee.stderr());
@@ -300,13 +372,28 @@ const drain = <Out>(
 			// reading these sequentially deadlocks the moment either OS pipe
 			// buffer fills — the child blocks writing to a full pipe while the
 			// reader that would drain it is still waiting on the other stream.
-			const [stdout, stderr, exitCode] = yield* Effect.all(
-				[collectStdout(out, limit), collectBounded(err, limit), observeExit(handle, start)],
-				{ concurrency: "unbounded" },
-			);
+			const work = Effect.all([collectStdout(out, limit), collectBounded(err, limit), observeExit(handle, start)], {
+				concurrency: "unbounded",
+			});
+			const standard = ChildProcess.isStandardCommand(spawned) ? spawned.options : undefined;
+			const [stdout, stderr, exitCode] = yield* superviseChild(handle, work, options?.timeout, {
+				killSignal: standard?.killSignal,
+				forceKillAfter: standard?.forceKillAfter,
+				grace,
+			});
 			return { stdout, stderr, exitCode: Number(exitCode) };
 		}),
 	);
+
+/** `command` with `forceKillAfter: grace` on every part that sets none of its own. */
+const backstopKill = (command: ChildProcess.Command, grace: Duration.Input): ChildProcess.Command => {
+	if (ChildProcess.isStandardCommand(command)) {
+		return command.options.forceKillAfter === undefined
+			? Run.setKillOptions(command, { forceKillAfter: grace })
+			: command;
+	}
+	return ChildProcess.pipeTo(backstopKill(command.left, grace), backstopKill(command.right, grace), command.options);
+};
 
 /** Spawns, collects both streams concurrently as text, and awaits exit. */
 const collectRaw = (
@@ -315,7 +402,7 @@ const collectRaw = (
 	tee: Stdio.Stdio | undefined,
 ): Effect.Effect<
 	CommandOutput,
-	PlatformError.PlatformError | OutputTooLarge,
+	PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded,
 	ChildProcessSpawner.ChildProcessSpawner
 > =>
 	Effect.map(drain(command, options, tee, collectBounded), ({ stdout, stderr, exitCode }) => {
@@ -327,29 +414,36 @@ const collectRaw = (
 		});
 	});
 
-/** Maps the raw failure modes onto this package's taxonomy, and applies any ceiling. */
+/** Maps the raw failure modes onto this package's taxonomy. The ceiling itself is applied inside `drain`. */
 const classify = <A>(
 	command: ChildProcess.Command,
 	options: RunOptions | undefined,
-	raw: Effect.Effect<A, PlatformError.PlatformError | OutputTooLarge, ChildProcessSpawner.ChildProcessSpawner>,
+	raw: Effect.Effect<
+		A,
+		PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded,
+		ChildProcessSpawner.ChildProcessSpawner
+	>,
 ): Effect.Effect<A, CommandFailedError | CommandOutputError, ChildProcessSpawner.ChildProcessSpawner> => {
 	const described = describeCommand(command);
-	const classified = raw.pipe(
+	return raw.pipe(
 		Effect.catch((error) =>
 			Effect.fail(
 				error instanceof OutputTooLarge
 					? new CommandOutputError({ kind: "tooLarge", command: described.command, cause: error })
-					: CommandFailedError.spawn(command, error, options?.redact),
+					: error instanceof DeadlineExceeded
+						? CommandFailedError.timedOut(command, options?.redact, endedBy(error.stopped))
+						: CommandFailedError.spawn(command, error, options?.redact),
 			),
 		),
 	);
-	return options?.timeout === undefined
-		? classified
-		: Effect.timeoutOrElse(classified, {
-				duration: options.timeout,
-				orElse: () => Effect.fail(CommandFailedError.timedOut(command, options.redact)),
-			});
 };
+
+/** How a stopped child ended, in `CommandFailedError.timedOut`'s terms. */
+const endedBy = (stopped: Stopped) => ({
+	exitCode: stopped.status?._tag === "Exited" ? Number(stopped.status.code) : undefined,
+	signal: stopped.status?._tag === "Signaled" ? stopped.status.signal : undefined,
+	escalated: stopped.escalated,
+});
 
 /** `collectRaw`, classified. */
 const collectClassified = (
@@ -455,7 +549,9 @@ export class Run {
 	 *   exceeded {@link RunOptions.maxOutputBytes} (default
 	 *   {@link DEFAULT_MAX_OUTPUT_BYTES}).
 	 *
-	 * Setting {@link RunOptions.timeout} adds a third arm: kind `"timeout"`.
+	 * Setting {@link RunOptions.timeout} adds a third arm: kind `"timeout"`,
+	 * carrying the stopped child's exit code or signal and, under
+	 * {@link RunOptions.killGrace}, whether it needed `SIGKILL`.
 	 * No configuration makes this combinator fail with kind `"nonZero"` — a
 	 * non-zero exit is a result — and kinds `"notJson"` / `"schema"` are
 	 * exclusive to {@link Run.json} and {@link Run.jsonLine}. A catch written
@@ -822,13 +918,19 @@ export class Run {
 	 * `killSignal` / `forceKillAfter`.
 	 *
 	 * @remarks
-	 * A timeout kills the child by closing its scope, and core defaults that to
-	 * `SIGTERM` with **no** `SIGKILL` follow-up: the platform then waits for the
-	 * child to exit with no time limit, so a tool that ignores `SIGTERM` holds
-	 * the run past its timeout indefinitely. Set `forceKillAfter` to bound that
-	 * wait — the spawner sends `SIGKILL` once it elapses — and `killSignal` to
-	 * change the first signal:
+	 * Core defaults a kill to `SIGTERM` with **no** `SIGKILL` follow-up: the
+	 * platform then waits for the child to exit with no time limit, so a tool
+	 * that ignores `SIGTERM` holds the run past its timeout indefinitely. Set
+	 * `forceKillAfter` to bound that wait — the spawner sends `SIGKILL` once it
+	 * elapses, timed on native time rather than the Effect `Clock` — and
+	 * `killSignal` to change the first signal:
 	 * `Run.collect(Run.setKillOptions(command, { forceKillAfter: "2 seconds" }), { timeout: "30 seconds" })`.
+	 *
+	 * For a run, {@link RunOptions.killGrace} is the bound that a `TestClock`
+	 * drives and that reports whether `SIGKILL` was needed; it uses
+	 * `killSignal` as its first signal and leaves a command's own
+	 * `forceKillAfter` to the scope's release. `forceKillAfter` remains the
+	 * bound for a child spawned any other way.
 	 *
 	 * Works on any command, `ResolvedTool.command`'s included, so nobody has to
 	 * rebuild a `StandardCommand` from its fields to change these two. A field

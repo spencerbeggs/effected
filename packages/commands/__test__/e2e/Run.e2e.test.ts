@@ -184,6 +184,57 @@ describe("Run.setKillOptions against a real spawn", () => {
 	);
 });
 
+describe("RunOptions.killGrace against a real spawn", () => {
+	// Every child here ends itself after two minutes, so a failing test leaves nothing running for good.
+	const selfEnding = "setTimeout(() => process.exit(0), 120000);";
+
+	it.live.skipIf(process.platform === "win32")(
+		"a child that ignores SIGTERM is sent SIGKILL after the grace, and the error says so",
+		() =>
+			Effect.gen(function* () {
+				const stubborn = node(`process.on('SIGTERM', () => {}); ${selfEnding}`);
+				const error = yield* Effect.flip(live(Run.collect(stubborn, { timeout: "1 second", killGrace: "300 millis" })));
+				assert.instanceOf(error, CommandFailedError);
+				if (error instanceof CommandFailedError) {
+					assert.strictEqual(error.kind, "timeout");
+					assert.strictEqual(error.escalated, true);
+					assert.strictEqual(error.signal, "SIGKILL");
+				}
+			}),
+		// The control is the same run without killGrace: the trapped SIGTERM holds it until the child ends itself.
+		10_000,
+	);
+
+	it.live.skipIf(process.platform === "win32")(
+		"a child that ends on SIGTERM is not escalated",
+		() =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					live(Run.collect(node(selfEnding), { timeout: "1 second", killGrace: "30 seconds" })),
+				);
+				assert.instanceOf(error, CommandFailedError);
+				if (error instanceof CommandFailedError) {
+					assert.strictEqual(error.kind, "timeout");
+					assert.strictEqual(error.escalated, false);
+					assert.strictEqual(error.signal, "SIGTERM");
+				}
+			}),
+		10_000,
+	);
+
+	it.effect("a stream the command does not pipe is not captured, so it never counts toward the cap", () =>
+		Effect.gen(function* () {
+			// "ignore" and "inherit" both leave the handle's stream empty in the spawner.
+			const loud = ChildProcess.make(process.execPath, ["-e", "process.stdout.write('x'.repeat(4096))"], {
+				stdout: "ignore",
+			});
+			const output = yield* live(Run.collect(loud, { maxOutputBytes: 16 }));
+			assert.strictEqual(output.stdout, "");
+			assert.strictEqual(output.exitCode, 0);
+		}),
+	);
+});
+
 describe("Run.detach lifecycle", () => {
 	it.effect(
 		"an unref'd child SURVIVES its scope closing",
