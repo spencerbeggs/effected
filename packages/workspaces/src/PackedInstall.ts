@@ -794,10 +794,12 @@ const PRINTED: ReadonlySet<PackedInstallError["reason"]> = new Set(["PackFailed"
  * The failure the `PackedInstall.run` span ends with in place of `error`: the message up to its output tail, no
  * `output`, and a command error cause as its output-free stand-in, so nothing a package manager printed reaches the
  * span. A `MissingBin` listing is the directory's own entries, not output, and stays. The caller still receives the
- * whole error, and the run's value is withheld the same way (see `OutputVeil`).
+ * whole error, and the run's value is withheld the same way (see `OutputVeil`). A command error that reaches the
+ * span on its own (a finalizer of the spawn died, so core elected it to a defect and no `PackedInstallError` was built
+ * around it) becomes its output-free stand-in too.
  */
 const veiledRun = OutputVeil.veil((error) => {
-	if (!(error instanceof PackedInstallError)) return error;
+	if (!(error instanceof PackedInstallError)) return OutputVeil.commandStandIn(error);
 	const cause = error.cause === undefined ? undefined : OutputVeil.commandStandIn(error.cause);
 	const printed = PRINTED.has(error.reason);
 	const at = printed ? error.message.indexOf(TAIL_MARK) : -1;

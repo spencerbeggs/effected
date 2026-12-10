@@ -12,7 +12,10 @@ import { inspect } from "node:util";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import type { ScriptResult } from "@effected/commands";
 import { ScriptedSpawner } from "@effected/commands";
+import { SpawnFaults } from "@effected/testing";
 import { Cause, Effect, Exit, Fiber, Layer, Option, Tracer } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
+import { ChildProcess } from "effect/process";
 import { TestClock } from "effect/testing";
 import { WorkspaceCatalogs, WorkspaceSnapshots, Workspaces } from "../src/index.js";
 import { PackedInstall } from "../src/testing.js";
@@ -131,12 +134,36 @@ const treeDeclaring = (dependency: string, spec: string): Tree => ({
 	[join(root, "pnpm-workspace.yaml")]: `packages: []\nconfigDependencies:\n  ${dependency}: "${spec}"\n`,
 });
 
+/** `spawner`, wrapped so the scope of each spawn but a `--version` probe holds one more finalizer, which dies. */
+const dyingFinalizer = (spawner: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner>) =>
+	SpawnFaults.dyingFinalizer(spawner, {
+		when: (command) => !(ChildProcess.isStandardCommand(command) && command.args[0] === "--version"),
+	});
+
 /** The git composite with subprocess hooks over a scripted spawner and the tree. */
-const workspaceOver = (tree: Tree, script: (command: string) => ScriptResult) =>
-	Workspaces.layerWithGitAndConfigDependenciesSubprocess({ cwd: root }).pipe(
-		Layer.provide(ScriptedSpawner.make((command) => script(command)).layer),
+const workspaceOver = (tree: Tree, script: (command: string) => ScriptResult, dying = false) => {
+	const spawner = ScriptedSpawner.make((command) => script(command)).layer;
+	return Workspaces.layerWithGitAndConfigDependenciesSubprocess({ cwd: root }).pipe(
+		Layer.provide(dying ? dyingFinalizer(spawner) : spawner),
 		Layer.provideMerge(platform(tree)),
 	);
+};
+
+/**
+ * No span of this package holds the marker, the run died (a finalizer of the spawn died beside its failure), and the
+ * caller holds the marker.
+ */
+const assertCleanWhenDying = (recorded: Recorded, name: string) => {
+	if (!recorded.spans.some((span) => span.name === name)) return assert.fail(`no ${name} span`);
+	for (const span of recorded.spans) {
+		if (!span.name.startsWith("effected.workspaces.")) continue;
+		if (span.status._tag !== "Ended") return assert.fail(`${span.name} did not end`);
+		assert.deepStrictEqual(leaksOf(span.status.exit), [], `${span.name} holds the child's output`);
+	}
+	if (!Exit.isFailure(recorded.exit)) return assert.fail("expected the run to fail");
+	assert.isTrue(Cause.hasDies(recorded.exit.cause));
+	assert.isTrue(leaksOf(recorded.exit).includes("walk"), "what the caller receives");
+};
 
 /** A read of either service the git composite provides, as the loop below runs each. */
 type Read = Effect.Effect<unknown, unknown, WorkspaceCatalogs | WorkspaceSnapshots>;
@@ -170,6 +197,16 @@ describe("no effected.workspaces span receives what a hook replay or a fetch pri
 					assertClean(yield* record(program.pipe(Effect.provide(workspaceOver(tree, script)), Effect.scoped)), name);
 				}),
 			);
+			if (label === "a signalled child") {
+				it.effect(`${name}, ${label} beside a finalizer that dies`, () =>
+					Effect.gen(function* () {
+						assertCleanWhenDying(
+							yield* record(program.pipe(Effect.provide(workspaceOver(tree, script, true)), Effect.scoped)),
+							name,
+						);
+					}),
+				);
+			}
 		}
 	}
 });
@@ -182,12 +219,12 @@ describe("no effected.workspaces.PackedInstall span receives what a package mana
 		[`${PKG}/package.json`]: manifest("tool", { bin: { tool: "./bin.js" } }),
 		[`${PKG}/dist/prod/npm/pkg/package.json`]: manifest("tool", { bin: { tool: "./bin.js" } }),
 	};
-	const runOver = (script: (command: string, args: ReadonlyArray<string>) => ScriptResult) =>
+	const runOver = (script: (command: string, args: ReadonlyArray<string>) => ScriptResult, dying = false) =>
 		PackedInstall.run({ carrier: "tool", managers: ["npm"], bins: ["tool"], env: {}, closure: "auto" }).pipe(
 			Effect.provide(
 				Layer.mergeAll(
 					Workspaces.layer({ cwd: "/repo" }).pipe(Layer.provideMerge(platform(tree))),
-					ScriptedSpawner.make(script).layer,
+					dying ? dyingFinalizer(ScriptedSpawner.make(script).layer) : ScriptedSpawner.make(script).layer,
 				),
 			),
 			Effect.scoped,
@@ -207,4 +244,10 @@ describe("no effected.workspaces.PackedInstall span receives what a package mana
 			}),
 		);
 	}
+	it.effect("PackedInstall.run, a pack that is signalled beside a finalizer that dies", () =>
+		Effect.gen(function* () {
+			const signalled = versioned(() => ({ stdout: MARK, stderr: MARK, signal: "SIGKILL" }));
+			assertCleanWhenDying(yield* record(runOver(signalled, true)), "effected.workspaces.PackedInstall.run");
+		}),
+	);
 });

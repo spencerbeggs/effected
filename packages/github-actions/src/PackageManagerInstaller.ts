@@ -669,6 +669,17 @@ export interface PackageManagerInstallerTestEntry {
 }
 
 /**
+ * {@link PackageManagerInstallerShape.install} as a double's plain override: the pin and the call's options without
+ * `verify`, answered with the install. See {@link PackageManagerInstallerTestOverrides}.
+ *
+ * @public
+ */
+export type PackageManagerInstallerTestInstall = (
+	pin: PackageManagerPin,
+	options?: Omit<PackageManagerInstallOptions, "verify">,
+) => Effect.Effect<InstalledPackageManager, PackageManagerInstallerError>;
+
+/**
  * The member a {@link PackageManagerInstaller.makeTest} double takes as an
  * override: `install` as a plain function.
  *
@@ -707,7 +718,10 @@ export interface PackageManagerInstallerTestEntry {
  * @public
  */
 export interface PackageManagerInstallerTestOverrides {
-	/** {@link PackageManagerInstallerShape.install} as a plain function; see {@link PackageManagerInstallerTestOverrides}. */
+	/**
+	 * {@link PackageManagerInstallerShape.install} as a plain function: a {@link PackageManagerInstallerTestInstall}; see
+	 * {@link PackageManagerInstallerTestOverrides}.
+	 */
 	install?(
 		pin: PackageManagerPin,
 		options?: Omit<PackageManagerInstallOptions, "verify">,

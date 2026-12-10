@@ -36,6 +36,7 @@
 * Added A remove fault never reaches memfs's scoped temp directory release
 * Updated @effected/workspaces catalogs and the config-dependency seam
 * Updated Observability standards
+* Updated @effected/testing
 
 ## 2026-12-09
 

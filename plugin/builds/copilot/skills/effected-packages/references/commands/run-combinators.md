@@ -256,6 +256,30 @@ the real value and error. `OutputVeil.commandStandIn` is the stand-in for a comm
 error, for a wrapper error that carries one as its `cause`. A veil covers only the
 span it is applied to; an error that carries output still reaches every span above it.
 
+**A veil covers the whole cause, defects included.** When a finalizer dies as a
+scope closes, core puts its defect beside the failure and elects the failure to a
+defect too. Your `mapError`, `catch` or `catchTag` never sees an elected failure,
+so your wrapper error is never built and the command error reaches the span on its
+own, output and all. The veil applies `standIn` to every failure and every defect,
+so make `standIn` fall back to `OutputVeil.commandStandIn` for any value it does not
+own, never return the value. A defect `standIn` does not recognise passes as it is:
+the veil cannot know what an arbitrary defect holds. To transform the failure itself
+rather than its stand-in, map the whole cause with `Effect.catchCause` and
+`Cause.fromReasons`, as `Run` does for its own internal failures.
+
+```ts
+const withoutOutput = (error: unknown): unknown =>
+  error instanceof LintError
+    ? LintError.make(error.cause === undefined ? {} : { cause: OutputVeil.commandStandIn(error.cause) })
+    : OutputVeil.commandStandIn(error);
+```
+
+**`Run` classifies a failure wherever it sits in the cause.** A run whose spawn scope
+also holds a dying finalizer still fails with the `CommandFailedError` or
+`CommandOutputError` it would have failed with, as a defect beside the finalizer's
+own. A `catchTag` cannot recover it, because core never recovers a failure beside a
+defect, and no span receives its output.
+
 ### What each member fails with
 
 Each member declares exactly the kinds it can raise, through an exported type.

@@ -30,4 +30,4 @@ PackageManagerPin.keepInstalledEnvironment("pnpm");
 
 ## Bug Fixes
 
-* The `effected.npm.PackagePublish.pack`, `publishTarball` and `dryRun` spans no longer receive what npm printed. Each ends with an empty token in place of its value and, when it fails, with a `PublishError` of the same kind, subject, registry and exit code but no `output` and a command error `cause` stripped of its captured streams. The caller still receives the whole `PublishError` and the dry run's `output`.
+* The `effected.npm.PackagePublish.pack`, `publishTarball` and `dryRun` spans no longer receive what npm printed. Each ends with an empty token in place of its value and, when it fails, with a `PublishError` of the same kind, subject, registry and exit code but no `output` and a command error `cause` stripped of its captured streams. The caller still receives the whole `PublishError` and the dry run's `output`. A command error that reaches the span on its own, as a defect beside a spawn finalizer that died, is stood in for the same way.

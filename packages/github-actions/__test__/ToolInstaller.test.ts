@@ -9,6 +9,7 @@ import {
 	readFileSync,
 	readdirSync,
 	readlinkSync,
+	renameSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -1370,6 +1371,31 @@ describe("ToolInstaller", () => {
 					);
 					assert.isTrue(existsSync(sibling));
 					assert.isTrue(existsSync(legacy));
+				}),
+			),
+		);
+
+		it.live("repairs what a process killed between the two renames left: no target, the old copy aside", () =>
+			withRoot((root) =>
+				Effect.gen(function* () {
+					const entry = join(root, "entry");
+					entryAt(entry);
+					const parent = join(root, "lib");
+					const target = join(parent, "bats-mock");
+					mkdirSync(target, { recursive: true });
+					writeFileSync(join(target, "old.bash"), "old");
+					// The state a kill leaves after the old target was renamed aside and before the copy was renamed in:
+					// the old target under a fresh `.place-` name, the staged copy under another, and nothing at the target.
+					const aside = mkdtempSync(join(parent, ".place-bats-mock-"));
+					rmSync(aside, { recursive: true });
+					renameSync(target, aside);
+					const staged = mkdtempSync(join(parent, ".place-bats-mock-"));
+					writeFileSync(join(staged, "binstub"), "half a copy");
+					assert.isFalse(existsSync(target));
+					yield* place(entry, target);
+					assert.isTrue(existsSync(join(target, "binstub")));
+					assert.isFalse(existsSync(join(target, "old.bash")));
+					assert.deepStrictEqual(leftovers(parent), [], "the old copy and the stale staging are swept");
 				}),
 			),
 		);

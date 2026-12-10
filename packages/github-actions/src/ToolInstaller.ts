@@ -1,5 +1,5 @@
 import { HttpRedaction } from "@effected/crypto";
-import type { Duration, PlatformError } from "effect";
+import type { Duration, Exit, PlatformError } from "effect";
 import { Context, Effect, FileSystem, Layer, Option, Path, Schedule, Schema, Stream } from "effect";
 import { HttpClient } from "effect/http";
 import type { ChildProcess } from "effect/process";
@@ -538,6 +538,27 @@ export interface ToolInstallerTestOptions {
 }
 
 /**
+ * {@link ToolInstallerShape.provisionFile} as a double's plain override: the call's options without `verify`, answered
+ * with the entry. See {@link ToolInstallerTestOverrides}.
+ *
+ * @public
+ */
+export type ToolInstallerTestProvisionFile = (
+	options: Omit<ProvisionFileOptions, "verify">,
+) => Effect.Effect<ToolEntry, ToolInstallerError>;
+
+/**
+ * {@link ToolInstallerShape.provisionArchive} as a double's plain override: the call's options without `verify`,
+ * answered with the entry, whose `binary` is `undefined` for a call that named only `requires`. See
+ * {@link ToolInstallerTestOverrides}.
+ *
+ * @public
+ */
+export type ToolInstallerTestProvisionArchive = (
+	options: Omit<ProvisionArchiveOptions, "verify">,
+) => Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError>;
+
+/**
  * The members a {@link ToolInstaller.makeTest} double takes as overrides: any
  * member of {@link ToolInstallerShape}, with `provisionFile` and
  * `provisionArchive` taken as plain functions.
@@ -547,24 +568,29 @@ export interface ToolInstallerTestOptions {
  * error and requirements of `verify`, and `provisionArchive` is overloaded,
  * so a stub written against them must restate every signature. A double
  * needs none of that: give it a plain function from the call's options to
- * the entry, and the double runs the call's `verify` over the answer as the
- * live layer does.
+ * the entry ({@link ToolInstallerTestProvisionFile},
+ * {@link ToolInstallerTestProvisionArchive}), and the double runs the call's
+ * `verify` over the answer as the live layer does.
  *
- * - **The function never sees `verify`.** It is handed the call's options
+ * - **An override never sees `verify`.** It is handed the call's options
  *   without it, typed so: a function declared over the whole options type,
  *   `ProvisionArchiveOptions` or `ProvisionArchiveOptions<unknown, unknown>`,
  *   is accepted too. When the answer has `hit: true` and `verify` fails it, the
  *   double evicts the entry (through the model's `remove`, or the `remove`
  *   override, or not at all when the double has neither) and calls the
- *   function again with `reinstall: true`, whose answer `verify` checks once
+ *   override again with `reinstall: true`, whose answer `verify` checks once
  *   more.
  * - **The answer is a {@link ToolEntry}**: `directory`, `binDir`, `binary`
  *   and `hit`. A whole {@link ProvisionedFile} is accepted too, and its
  *   `replaced` is ignored: the double sets it from what `verify` did.
- * - **A stub written against the service's overloads still compiles** when
- *   its answer's error is `ToolInstallerError` alone. A member whose answer
- *   carries `verify`'s error and requirements, such as a live layer's own
- *   `provisionArchive`, is not accepted: wrap it in a plain function.
+ * - **A `Partial<ToolInstallerShape>` is accepted too**, by a second
+ *   signature of each double: every member typed as the service's own, such
+ *   as a stub written against the service's overloads or a live layer's
+ *   member. Such a member is handed the options without `verify` like any
+ *   override, so it runs none and its answer carries no error of
+ *   `verify`'s, and the double runs `verify` once, over its answer. Mixing
+ *   the two in one object (a plain `provisionFile` beside a service-typed
+ *   `provisionArchive`) matches neither signature: write both one way.
  *
  * @example
  * Record each call and answer a fresh install:
@@ -588,17 +614,22 @@ export interface ToolInstallerTestOptions {
  */
 export interface ToolInstallerTestOverrides
 	extends Partial<Omit<ToolInstallerShape, "provisionFile" | "provisionArchive">> {
-	/** {@link ToolInstallerShape.provisionFile} as a plain function; see {@link ToolInstallerTestOverrides}. */
+	/** {@link ToolInstallerShape.provisionFile} as a plain function: a {@link ToolInstallerTestProvisionFile}. */
 	provisionFile?(options: Omit<ProvisionFileOptions, "verify">): Effect.Effect<ToolEntry, ToolInstallerError>;
 	/**
-	 * {@link ToolInstallerShape.provisionArchive} as a plain function; see
-	 * {@link ToolInstallerTestOverrides}. Its answer's `binary` is
-	 * `undefined` for a call that named only `requires`.
+	 * {@link ToolInstallerShape.provisionArchive} as a plain function: a {@link ToolInstallerTestProvisionArchive}. Its
+	 * answer's `binary` is `undefined` for a call that named only `requires`.
 	 */
 	provisionArchive?(
 		options: Omit<ProvisionArchiveOptions, "verify">,
 	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError>;
 }
+
+/**
+ * What every {@link ToolInstaller} double takes as overrides: the plain {@link ToolInstallerTestOverrides}, or a
+ * `Partial<ToolInstallerShape>` whose provisioning members are typed as the service's own.
+ */
+type AnyOverrides = ToolInstallerTestOverrides | Partial<ToolInstallerShape>;
 
 /**
  * One successful `place` a {@link ToolInstaller.recording} double observed.
@@ -617,15 +648,31 @@ export interface ToolInstallerPlacement {
 }
 
 /**
- * What {@link ToolInstaller.recording} returns: the layer to provide and the
- * placements it records.
+ * One `place` call a {@link ToolInstaller.recording} double observed, whatever answered it and however it ended.
+ *
+ * @public
+ */
+export interface ToolInstallerPlaceCall {
+	/** The entry's path, as `place` was given it. */
+	readonly entry: string;
+	/** Where the copy was to go, as `place` was given it. */
+	readonly target: string;
+	/** How the call ended: `Exit.void` for a place, a `placeFailed` failure for a refused one, a defect or an interruption. */
+	readonly exit: Exit.Exit<void, ToolInstallerError>;
+}
+
+/**
+ * What {@link ToolInstaller.recording} returns: the layer to provide, and the
+ * two readings of the `place` calls it records.
  *
  * @public
  */
 export interface RecordingToolInstaller {
-	/** A {@link ToolInstaller.makeTest} double, cache model on, that records every successful `place`. */
+	/** A {@link ToolInstaller.makeTest} double, cache model on, that records every `place` call. */
 	readonly layer: Layer.Layer<ToolInstaller>;
-	/** A snapshot of every successful `place` so far, in call order. */
+	/** A snapshot of every `place` call so far, in call order, each with its outcome and no model check. */
+	readonly calls: () => ReadonlyArray<ToolInstallerPlaceCall>;
+	/** A snapshot of every successful `place` of an entry the model holds so far, in call order. */
 	readonly placements: () => ReadonlyArray<ToolInstallerPlacement>;
 }
 
@@ -832,7 +879,12 @@ export interface ToolInstallerShape {
 	 * and a copy that cannot be renamed in has the old target renamed back,
 	 * best-effort; either way its own staging directory is removed. Only the
 	 * copy can be interrupted: once the old target is moved aside, the swap
-	 * runs to its end, so an interruption never leaves `target` empty.
+	 * runs to its end, so an interruption never leaves `target` empty. A
+	 * process killed between the two renames (not an interruption, which
+	 * cannot land there) leaves no `target` and the old copy under its
+	 * `.place-<name>-*` name; the next successful `place` of that `target`
+	 * puts its copy in and sweeps the old one, with any staging the killed
+	 * call left.
 	 *
 	 * **A leftover is swept by the next successful place.** A failed delete
 	 * or a failed rename back can leave a `.place-<name>-*` entry beside
@@ -1700,12 +1752,14 @@ interface TestDisk {
  * path observable as the double's own `download`.
  */
 const testModel = (
-	overrides: ToolInstallerTestOverrides,
+	overrides: AnyOverrides,
 	options: ToolInstallerTestOptions,
 	disk: TestDisk | undefined,
 	placements?: Array<ToolInstallerPlacement>,
 ): ToolInstallerShape => {
-	const { provisionFile: plainFile, provisionArchive: plainArchive, ...members } = overrides;
+	const { provisionFile: fileOverride, provisionArchive: archiveOverride, ...members } = overrides;
+	const plainFile = fileOverride === undefined ? undefined : asPlainFile(fileOverride);
+	const plainArchive = archiveOverride === undefined ? undefined : asPlainArchive(archiveOverride);
 	// A copy, so an install or a `remove` changes the model without touching the caller's array.
 	const seeded = options.cached === undefined ? undefined : [...options.cached];
 	const indexOf = (tool: string, version: string) =>
@@ -1890,12 +1944,20 @@ const entryFields = <Binary extends string | undefined>(answer: ToolEntry<Binary
 /** Evict an entry for a double's `verify`, as `remove` evicts one. */
 type TestEvict = (tool: string, version: string) => Effect.Effect<boolean, ToolInstallerError>;
 
+/**
+ * An override as the plain function the double calls. A member typed as the service's own is one too: it is handed the
+ * options without `verify`, so its `E` and `R` are `never` and it fails with `ToolInstallerError` alone.
+ */
+const asPlainFile = (override: NonNullable<AnyOverrides["provisionFile"]>): ToolInstallerTestProvisionFile =>
+	override as ToolInstallerTestProvisionFile;
+
+/** {@link asPlainFile} for `provisionArchive`. */
+const asPlainArchive = (override: NonNullable<AnyOverrides["provisionArchive"]>): ToolInstallerTestProvisionArchive =>
+	override as ToolInstallerTestProvisionArchive;
+
 /** A double's `provisionFile` over a plain function that knows nothing of `verify`. */
 const provisionFileOver =
-	(
-		plain: NonNullable<ToolInstallerTestOverrides["provisionFile"]>,
-		evict: TestEvict,
-	): ToolInstallerShape["provisionFile"] =>
+	(plain: ToolInstallerTestProvisionFile, evict: TestEvict): ToolInstallerShape["provisionFile"] =>
 	(call) =>
 		provisioned(
 			(reinstall) => Effect.map(plain(plainCall(call, reinstall)), entryFields),
@@ -1906,7 +1968,7 @@ const provisionFileOver =
 
 /** A double's `provisionArchive`, both overloads, over a plain function that knows nothing of `verify`. */
 const provisionArchiveOver = (
-	plain: NonNullable<ToolInstallerTestOverrides["provisionArchive"]>,
+	plain: ToolInstallerTestProvisionArchive,
 	evict: TestEvict,
 ): ToolInstallerShape["provisionArchive"] => {
 	function provisionArchive<E = never, R = never>(
@@ -2101,32 +2163,44 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 *
 	 * **Overrides.** `provisionFile` and `provisionArchive` are taken as plain
 	 * functions, and the double runs the call's `verify` over their answer;
-	 * see {@link ToolInstallerTestOverrides}. Without the cache model, a
-	 * `verify` that fails a hit evicts through the `remove` override, or
-	 * evicts nothing when there is none.
+	 * see {@link ToolInstallerTestOverrides}. A `Partial<ToolInstallerShape>`
+	 * is taken too, by the second signature, its provisioning members typed as
+	 * the service's own. Without the cache model, a `verify` that fails a hit
+	 * evicts through the `remove` override, or evicts nothing when there is
+	 * none.
 	 */
-	static readonly makeTest = (
-		overrides: ToolInstallerTestOverrides = {},
-		options: ToolInstallerTestOptions = {},
-	): ToolInstallerShape => testModel(overrides, options, undefined);
+	static readonly makeTest: {
+		(overrides?: ToolInstallerTestOverrides, options?: ToolInstallerTestOptions): ToolInstallerShape;
+		(overrides: Partial<ToolInstallerShape>, options?: ToolInstallerTestOptions): ToolInstallerShape;
+	} = (overrides: AnyOverrides = {}, options: ToolInstallerTestOptions = {}): ToolInstallerShape =>
+		testModel(overrides, options, undefined);
 
 	/** {@link ToolInstaller.makeTest} behind `Layer.succeed`. */
-	static readonly layerTest = (
-		overrides: ToolInstallerTestOverrides = {},
-		options: ToolInstallerTestOptions = {},
-	): Layer.Layer<ToolInstaller> => Layer.succeed(ToolInstaller, ToolInstaller.makeTest(overrides, options));
+	static readonly layerTest: {
+		(overrides?: ToolInstallerTestOverrides, options?: ToolInstallerTestOptions): Layer.Layer<ToolInstaller>;
+		(overrides: Partial<ToolInstallerShape>, options?: ToolInstallerTestOptions): Layer.Layer<ToolInstaller>;
+	} = (overrides: AnyOverrides = {}, options: ToolInstallerTestOptions = {}): Layer.Layer<ToolInstaller> =>
+		Layer.succeed(ToolInstaller, testModel(overrides, options, undefined));
 
 	/**
-	 * A {@link ToolInstaller.makeTest} double that records every successful
-	 * `place`: the layer to provide, and the placements so far.
+	 * A {@link ToolInstaller.makeTest} double that records its `place` calls:
+	 * the layer to provide, every call with its outcome, and the successful
+	 * placements of the entries the double holds.
 	 *
 	 * @remarks
 	 * The cache model is always on (`cached` defaults to none), so `place`
 	 * succeeds for an entry the double holds, seeded or installed by a
-	 * `provision*` call, and fails `placeFailed` otherwise, recording nothing.
-	 * Nothing is written: to see the copied files, place over
-	 * {@link ToolInstaller.layerTestOnDisk} instead. A `place` override
-	 * replaces the recorded member, so it records nothing.
+	 * `provision*` call, and fails `placeFailed` otherwise. Nothing is written:
+	 * to see the copied files, place over {@link ToolInstaller.layerTestOnDisk}
+	 * instead.
+	 *
+	 * Two readings. `calls()` is every `place` call in call order, whatever
+	 * answered it and however it ended, with no model check: a refused call, a
+	 * call answered by a `place` override (for an entry staged as a directory
+	 * outside any model) and an interrupted one are all there, each with its
+	 * `exit`. `placements()` is the successful places of an entry the model
+	 * holds, with its tool and version; a `place` override replaces the model's
+	 * member, so it adds none there.
 	 *
 	 * @example
 	 * ```ts
@@ -2144,18 +2218,30 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 * // After running `program` with `recording.layer`, `recording.placements()` is
 	 * // [{ tool: "bats-support", version: "0.3.0", entry: "/cache/bats-support/0.3.0/x64",
 	 * //    target: "/home/runner/.local/share/bats-support" }]
+	 * // and `recording.calls()` holds the same call with `exit: Exit.void`.
 	 * ```
 	 */
-	static readonly recording = (
-		overrides: ToolInstallerTestOverrides = {},
-		options: ToolInstallerTestOptions = {},
-	): RecordingToolInstaller => {
+	static readonly recording: {
+		(overrides?: ToolInstallerTestOverrides, options?: ToolInstallerTestOptions): RecordingToolInstaller;
+		(overrides: Partial<ToolInstallerShape>, options?: ToolInstallerTestOptions): RecordingToolInstaller;
+	} = (overrides: AnyOverrides = {}, options: ToolInstallerTestOptions = {}): RecordingToolInstaller => {
 		const placements: Array<ToolInstallerPlacement> = [];
+		const calls: Array<ToolInstallerPlaceCall> = [];
+		const model = testModel(overrides, { ...options, cached: options.cached ?? [] }, undefined, placements);
+		const recorded: ToolInstallerShape = {
+			...model,
+			place: (entry, target) =>
+				Effect.onExit(
+					Effect.suspend(() => model.place(entry, target)),
+					(exit) =>
+						Effect.sync(() => {
+							calls.push({ entry, target, exit });
+						}),
+				),
+		};
 		return {
-			layer: Layer.succeed(
-				ToolInstaller,
-				testModel(overrides, { ...options, cached: options.cached ?? [] }, undefined, placements),
-			),
+			layer: Layer.succeed(ToolInstaller, recorded),
+			calls: () => [...calls],
 			placements: () => [...placements],
 		};
 	};
@@ -2212,8 +2298,17 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 * // After `program` runs: handle.volume.text("/home/runner/.local/share/bats-support/load.bash") === "# loader"
 	 * ```
 	 */
-	static readonly layerTestOnDisk = (
-		overrides: ToolInstallerTestOverrides,
+	static readonly layerTestOnDisk: {
+		(
+			overrides: ToolInstallerTestOverrides,
+			options: ToolInstallerTestOptions & { readonly root: string },
+		): Layer.Layer<ToolInstaller, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path>;
+		(
+			overrides: Partial<ToolInstallerShape>,
+			options: ToolInstallerTestOptions & { readonly root: string },
+		): Layer.Layer<ToolInstaller, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path>;
+	} = (
+		overrides: AnyOverrides,
 		options: ToolInstallerTestOptions & { readonly root: string },
 	): Layer.Layer<ToolInstaller, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 		Layer.effect(

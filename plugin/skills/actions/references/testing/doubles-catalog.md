@@ -209,12 +209,16 @@ default is a real answer or a fabrication wearing a real answer's shape.
   disk exactly as the live layer does. It needs `FileSystem` and `Path`, and an
   explicit `remove` override still wins.
 - **`ToolInstaller.recording(overrides?, options?)`** is the `makeTest` double
-  with its cache model on (`cached` defaults to none) that notes each
-  successful `place`. It answers `{ layer, placements() }`, and each placement
-  is a `ToolInstallerPlacement`: `tool`, `version`, `entry` and `target`, in call
-  order. A `place` for an entry the double does not hold fails `placeFailed` and
-  records nothing, and a `place` override replaces the recorded member. It writes
-  no file: to read the copied files back, place over `layerTestOnDisk`, below.
+  with its cache model on (`cached` defaults to none) that records its `place`
+  calls. It answers `{ layer, calls(), placements() }`. `calls()` is every
+  `place` call in call order, a `ToolInstallerPlaceCall` (`entry`, `target`,
+  `exit`), with no model check: a refused call, an interrupted one, and one a
+  `place` override answered are all there, so a suite that stages a library as
+  a directory outside any model passes `place: () => Effect.void` and still
+  reads its calls. `placements()` is each successful `place` of an entry the
+  model holds, a `ToolInstallerPlacement` (`tool`, `version`, `entry`,
+  `target`); a `place` override adds none there. It writes no file: to read the
+  copied files back, place over `layerTestOnDisk`, below.
 - **An override of `provisionFile`, `provisionArchive` or `install` is a plain
   function with no type parameters.** `ToolInstaller.makeTest`, `layerTest`,
   `layerTestOnDisk` and `recording` take `ToolInstallerTestOverrides`, and the
@@ -224,8 +228,16 @@ default is a real answer or a fabrication wearing a real answer's shape.
   `ProvisionedFile`, whose `replaced` the double sets. The double runs the
   call's `verify` over the answer as the live layer does, and a failing hit is
   evicted through `remove` and the function is called again with
-  `reinstall: true`. A live installer's own generic member is not accepted as an
-  override: wrap it, `(options) => live.provisionFile(options)`.
+  `reinstall: true`. A helper that returns one types it by name:
+  `ToolInstallerTestProvisionFile`, `ToolInstallerTestProvisionArchive` or
+  `PackageManagerInstallerTestInstall`.
+- **A `Partial<ToolInstallerShape>` goes to every `ToolInstaller` double as it
+  is**, by a second signature: a stub written against the service's overloads,
+  or a live installer's own member, needs no wrapper. It is handed the options
+  without `verify` too, so it runs none, and the double runs `verify` once over
+  its answer. One object that mixes a plain `provisionFile` with a
+  service-typed `provisionArchive` matches neither signature: write both one
+  way.
 - **`@effected/github`'s fixture double shares the live pagination
   engine** — a narrow, recorded exception to "never reimplement a double":
   the live client, the fixture double, and the one custom page source in

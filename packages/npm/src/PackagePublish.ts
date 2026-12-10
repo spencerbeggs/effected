@@ -358,10 +358,11 @@ export interface PackagePublishShape {
  * The `PublishError` a `pack`, `publishTarball` or `dryRun` span ends with in place of `error`: the same kind, subject,
  * registry and exit code, without what npm printed. `output` goes, and a command error cause becomes its output-free
  * stand-in. The caller still receives the whole error, and a span's success value is withheld the same way (see
- * `OutputVeil`).
+ * `OutputVeil`). A command error that reaches the span on its own (a finalizer of the spawn died, so core elected it to
+ * a defect and no `PublishError` was built around it) becomes its output-free stand-in too.
  */
 const veiled = OutputVeil.veil((error) => {
-	if (!(error instanceof PublishError)) return error;
+	if (!(error instanceof PublishError)) return OutputVeil.commandStandIn(error);
 	const cause = error.cause === undefined ? undefined : OutputVeil.commandStandIn(error.cause);
 	if (error.output === undefined && cause === error.cause) return error;
 	return new PublishError({

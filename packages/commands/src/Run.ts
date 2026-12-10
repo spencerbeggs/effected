@@ -6,7 +6,7 @@ import type { Stopped } from "./internal/deadline.js";
 import { DeadlineExceeded, superviseChild } from "./internal/deadline.js";
 import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
-import { unveiled, veil } from "./internal/veil.js";
+import { mapCauseValues, unveiled, veil } from "./internal/veil.js";
 import { REDACTED, Redaction } from "./Redaction.js";
 
 /**
@@ -652,25 +652,36 @@ const collectRaw = (
 		});
 	});
 
-/** Maps the raw failure modes onto this package's taxonomy. The ceiling itself is applied inside `drain`. */
+/**
+ * Maps the raw failure modes onto this package's taxonomy. The ceiling itself is applied inside `drain`.
+ *
+ * @remarks
+ * It maps the cause, not only its typed failure. When a finalizer of the spawn's scope dies while it closes, core puts
+ * the `Die` beside the run's failure and elects that failure to a defect, so `Effect.catch` would never see it and an
+ * internal carrier (a `ChildSignaled` holding the child's output) would leave `Run` unclassified. Here every carrier is
+ * classified wherever it sits, and keeps its reason's kind: a carrier core elected stays a defect, now the classified
+ * error, beside the finalizer's own defect. Un-electing it would buy nothing (core elects again at every recovery, so
+ * no `catch` absorbs the finalizer's defect either way) and would make the exit report a typed failure no `catch` can
+ * reach. Any other typed failure is the spawner's and becomes kind `"spawn"`; any other defect is not ours and passes.
+ */
 const classify = <A>(
 	command: ChildProcess.Command,
 	options: RunOptions | undefined,
 	raw: Effect.Effect<A, RawFailure, ChildProcessSpawner.ChildProcessSpawner>,
 ): Effect.Effect<A, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> => {
 	const described = describeCommand(command);
-	return raw.pipe(
-		Effect.catch((error) =>
-			Effect.fail(
-				error instanceof OutputTooLarge
-					? outputOf({ kind: "tooLarge", command: described.command, cause: error })
-					: error instanceof DeadlineExceeded
-						? CommandFailedError.timedOut(command, options?.redact, endedBy(error.stopped))
-						: error instanceof ChildSignaled
-							? CommandFailedError.signaled(command, error, options?.redact)
-							: CommandFailedError.spawn(command, error, options?.redact),
-			),
-		),
+	const classified = (value: unknown, defect: boolean): unknown =>
+		value instanceof OutputTooLarge
+			? outputOf({ kind: "tooLarge", command: described.command, cause: value })
+			: value instanceof DeadlineExceeded
+				? CommandFailedError.timedOut(command, options?.redact, endedBy(value.stopped))
+				: value instanceof ChildSignaled
+					? CommandFailedError.signaled(command, value, options?.redact)
+					: defect
+						? value
+						: CommandFailedError.spawn(command, value as PlatformError.PlatformError, options?.redact);
+	return Effect.catchCause(raw, (cause) =>
+		Effect.failCause(mapCauseValues<RawFailure, RunCollectError>(cause, classified)),
 	);
 };
 

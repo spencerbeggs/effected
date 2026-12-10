@@ -23,7 +23,7 @@ class LintError extends Data.TaggedError("LintError")<{
 const withoutOutput = (error: unknown): unknown =>
 	error instanceof LintError
 		? new LintError(error.cause === undefined ? {} : { cause: OutputVeil.commandStandIn(error.cause) })
-		: error;
+		: OutputVeil.commandStandIn(error);
 
 const lint = OutputVeil.unveiled(
 	Effect.fn("Lint.run")(function* () {

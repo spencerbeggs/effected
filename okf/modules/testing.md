@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/testing"
-description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot, OtlpCapture and the assertSame and assertNotSame type assertions, the eight primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture, MetricSnapshot and the two type assertions reach consumers inlined into @effected/plugin/testing.
+description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot, OtlpCapture, SpawnFaults and the assertSame and assertNotSame type assertions, the nine primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture, MetricSnapshot and the two type assertions reach consumers inlined into @effected/plugin/testing.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/testing
@@ -35,6 +35,8 @@ sources:
     resource: ../../packages/testing/src/MetricSnapshot.ts
   - id: otlp-capture-ts
     resource: ../../packages/testing/src/OtlpCapture.ts
+  - id: spawn-faults-ts
+    resource: ../../packages/testing/src/SpawnFaults.ts
   - id: effected-toml
     resource: ../../packages/testing/effected.toml
   - id: testing-turbo-json
@@ -47,18 +49,18 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-10T12:39:17Z
 x-okfit-integrity:
   generated:
-    body: 20aad7491b02a856
+    body: e945a3e8210bb8fc
 ---
 
 # @effected/testing
 
 `@effected/testing` is the workspace's private test kit, at
-`packages/testing`. It holds eight primitives the kit's own test files
+`packages/testing`. It holds nine primitives the kit's own test files
 share — `Depth`, `Corpus`, `Growth`, `SourceProcess`, `SpanCapture`,
-`MetricSnapshot`, `OtlpCapture` and `TypeEquality`'s `assertSame` and
+`MetricSnapshot`, `OtlpCapture`, `SpawnFaults` and `TypeEquality`'s `assertSame` and
 `assertNotSame` —
 so that how much input a test reads, which part of a corpus it runs, how a
 scaling claim is measured, how a real child process runs a fixture over the
@@ -92,7 +94,8 @@ Three of its primitives do reach consumers, inside another package:
 and the plugin's build inlines their code and
 declarations. There is one implementation of each, here, and
 `@effected/plugin/testing` is its only public door. `Depth`, `Corpus`,
-`Growth`, `SourceProcess` and `OtlpCapture` are not re-exported.
+`Growth`, `SourceProcess`, `OtlpCapture` and `SpawnFaults` are not
+re-exported.
 
 ## A build, for its declarations only
 
@@ -297,6 +300,17 @@ values. It imports `effect` alone. It is how a test proves what an exporter
 would ship off the machine: `@effected/kit`'s `TelemetryRedaction` tests in
 kit, cli-kit and mcp-kit read it. It stays workspace-only.
 
+### SpawnFaults
+
+`SpawnFaults.dyingFinalizer(spawner, { defect?, when? })` wraps a
+`ChildProcessSpawner` layer, a `ScriptedSpawner`'s or a platform one, so
+the scope of each spawn (each `when` picks, every one when omitted) holds
+one more finalizer, which dies as the scope closes.[^spawn-faults-ts] Core
+then elects the spawn's failure to a defect beside the finalizer's, which
+is the path on which a command failure must still be classified and kept
+out of a span; the commands, npm and workspaces span tests read it. It
+imports `effect` alone and stays workspace-only.
+
 ### Depth
 
 `Depth` reads `EFFECTED_TEST_DEPTH`, which is `sample` or `full`. Unset
@@ -445,6 +459,8 @@ here.
     `isolated`, `series` and `histogram`.
 [^otlp-capture-ts]: `packages/testing/src/OtlpCapture.ts` — `make`,
     `OtlpExportedSpan` and `OtlpExportedLog`.
+[^spawn-faults-ts]: `packages/testing/src/SpawnFaults.ts` —
+    `dyingFinalizer`.
 [^effected-toml]: `packages/testing/effected.toml` — `meta = false`.
 [^testing-turbo-json]: `packages/testing/turbo.json` — the `build` task's
     `inputs`.

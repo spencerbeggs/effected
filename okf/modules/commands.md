@@ -35,10 +35,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T10:15:57Z
+  at: 2026-12-10T12:39:17Z
 x-okfit-integrity:
   generated:
-    body: 95fb2a7c91317ad8
+    body: 50806dba2a4cf793
 ---
 
 # @effected/commands
@@ -407,6 +407,38 @@ was chosen over stripping fields from the error because the caller's result
 then stays identical, `stdout`, `stderr` and `cause` included.[^veil-ts] The
 known edge: on a `"spawn"` failure the stand-in keeps the platform error as
 its `cause`, which holds nothing the child wrote.
+
+**The veil is total over the cause.** It maps every reason, not only the typed
+failures: each `Fail`'s error and each `Die`'s defect goes through the
+stand-in, and each reason keeps its kind and annotations (stack frames and
+span, which the runtime writes and a run never does); an interruption carries
+no value and passes. A failure can arrive as a defect: when a finalizer of a
+scope dies as the scope closes, core puts the `Die` beside the failure and
+elects the failure to a defect too, and a veil that mapped `Fail`s alone (as
+`Effect.mapError` does) handed that defect, output and all, to the span. A
+defect the stand-in does not recognise passes as it is: the veil cannot know
+what an arbitrary defect holds, and a foreign defect is the platform's or the
+caller's. So every stand-in in the kit falls back to `commandStandIn` for a
+value it does not own, because a command error the code's own `mapError`
+never saw can reach its span on its own.[^veil-ts] The same hazard is a
+caller's: an `Effect.catch`, `catchTag` or `mapError` between a failure and
+its veil never sees an elected defect, which `OutputVeil`'s TSDoc spells out
+with the cause-based alternative.
+
+**The internal carriers are classified on the cause.** A drained run fails
+with module-private carriers (`ChildSignaled`, holding the signalled child's
+streams; `DeadlineExceeded`; `OutputTooLarge`) that `classify` maps to
+`CommandFailedError` or `CommandOutputError`. It maps the whole cause with
+`Effect.catchCause`, not the typed failure with `Effect.catch`, so a carrier
+core elected to a defect beside a dying finalizer is classified too and never
+leaves `Run` as itself. It keeps the reason's kind: an elected carrier stays a
+defect, now the classified error, beside the finalizer's own defect.
+Un-electing it would buy nothing, since core elects again at every recovery
+(`findRecoverableError`), and would make the exit report a typed failure no
+`catch` can reach. Any other typed failure is the spawner's (kind `"spawn"`);
+any other defect is not the run's and passes. `__test__/Run.finalizer.test.ts`
+pins it over a scripted spawner whose spawn scope holds a dying finalizer, and
+one e2e case does over the real spawner.
 
 `OutputVeil` is the public form of the same mechanism, for a span outside this
 package that encloses a command call: `veil(standIn)` inside the span,

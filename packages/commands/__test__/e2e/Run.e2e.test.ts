@@ -6,9 +6,11 @@
 // interaction that `Run.detach` rests on. Nothing here re-tests classification
 // logic — that lives in the unit suite over a scripted spawner.
 
+import { inspect } from "node:util";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Deferred, Effect, Fiber, Schema, Sink, Stdio } from "effect";
+import { SpawnFaults } from "@effected/testing";
+import { Cause, Deferred, Effect, Exit, Fiber, Schema, Sink, Stdio, Tracer } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { CommandFailedError, CommandOutputError, Run } from "../../src/Run.js";
 
@@ -158,6 +160,42 @@ describe("Run against real processes", () => {
 				assert.strictEqual(error.signal, "SIGTERM");
 				assert.strictEqual(error.stderr, "bye");
 				assert.isFalse(yield* live(Run.succeeds(selfTerm)));
+			}),
+	);
+
+	it.effect.skipIf(process.platform === "win32")(
+		"a signalled child whose spawn scope also holds a dying finalizer stays classified, and out of the span",
+		() =>
+			Effect.gen(function* () {
+				const marker = "MARKER-FROM-THE-CHILD";
+				// The real spawner, wrapped so the spawn's scope holds one more finalizer, which dies as it closes.
+				const dying = SpawnFaults.dyingFinalizer(Platform);
+				const ended: Array<Tracer.NativeSpan> = [];
+				const tracer = Tracer.make({
+					span: (options) => {
+						const span = new Tracer.NativeSpan(options);
+						ended.push(span);
+						return span;
+					},
+				});
+				const exit = yield* Effect.exit(
+					// The marker is split in the script, so only what the child printed holds it whole, never the arguments.
+					Run.collect(ChildProcess.make("sh", ["-c", "printf %s%s MARKER- FROM-THE-CHILD; kill -KILL $$"])).pipe(
+						Effect.provide(dying),
+						Effect.withTracer(tracer),
+					),
+				);
+				if (!Exit.isFailure(exit)) return assert.fail("expected the run to fail");
+				const defects = exit.cause.reasons.flatMap((reason) => (Cause.isDieReason(reason) ? [reason.defect] : []));
+				assert.include(defects, "finalizer defect");
+				const classified = defects.find((defect) => defect instanceof CommandFailedError);
+				if (!(classified instanceof CommandFailedError)) return assert.fail("expected a classified defect");
+				assert.strictEqual(classified.kind, "signaled");
+				assert.strictEqual(classified.stdout, marker);
+				const span = ended.find((candidate) => candidate.name === "effected.commands.Run.collect");
+				if (span?.status._tag !== "Ended") return assert.fail("no ended Run.collect span");
+				assert.notInclude(inspect(span.status.exit, { depth: null, showHidden: true }), marker);
+				assert.notInclude(JSON.stringify(span.status.exit) ?? "", marker);
 			}),
 	);
 

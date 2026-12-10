@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { ScriptResult } from "@effected/commands";
 import { LocalExec, ScriptedSpawner } from "@effected/commands";
 import { MemoryFileSystem } from "@effected/memfs";
+import { SpawnFaults } from "@effected/testing";
 import { Cause, Effect, Exit, Layer, Option, Tracer } from "effect";
 import { PackagePublish } from "../src/PackagePublish.js";
 import { PublishError } from "../src/PublishError.js";
@@ -59,7 +60,12 @@ const failureOf = (exit: Exit.Exit<unknown, unknown>): unknown =>
 	Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
 
 /** Runs `program` over a scripted npm under a recording tracer: its exit, and the exit of the span named `name`. */
-const record = (name: string, program: Effect.Effect<unknown, unknown, PackagePublish>, result: ScriptResult) =>
+const record = (
+	name: string,
+	program: Effect.Effect<unknown, unknown, PackagePublish>,
+	result: ScriptResult,
+	dying = false,
+) =>
 	Effect.gen(function* () {
 		const started: Array<Tracer.NativeSpan> = [];
 		const tracer = Tracer.make({
@@ -72,7 +78,14 @@ const record = (name: string, program: Effect.Effect<unknown, unknown, PackagePu
 		const fs = MemoryFileSystem.makeSync({ "/pkg": MemoryFileSystem.directory() });
 		const layer = PackagePublish.layer.pipe(
 			Layer.provide(
-				Layer.mergeAll(ScriptedSpawner.make(() => result).layer, fs.layer, fakeDigest, LocalExec.layerNone),
+				Layer.mergeAll(
+					dying
+						? SpawnFaults.dyingFinalizer(ScriptedSpawner.make(() => result).layer)
+						: ScriptedSpawner.make(() => result).layer,
+					fs.layer,
+					fakeDigest,
+					LocalExec.layerNone,
+				),
 			),
 		);
 		const exit = yield* Effect.exit(program.pipe(Effect.provide(layer), Effect.withTracer(tracer)));
@@ -170,6 +183,28 @@ describe("no effected.npm.PackagePublish span receives what npm printed", () => 
 		it.effect(label, () =>
 			Effect.gen(function* () {
 				assertClean(yield* record(name, program, result), holds);
+			}),
+		);
+	}
+});
+
+describe("no effected.npm.PackagePublish span receives what npm printed when a finalizer of the spawn dies", () => {
+	// The command error reaches the span as a defect beside the finalizer's: no PublishError is built around it.
+	const signalled: ScriptResult = { stdout: MARK, stderr: MARK, signal: "SIGKILL" };
+	const cases: ReadonlyArray<readonly [string, Effect.Effect<unknown, unknown, PackagePublish>]> = [
+		["effected.npm.PackagePublish.pack", pack],
+		["effected.npm.PackagePublish.publishTarball", publish],
+		["effected.npm.PackagePublish.dryRun", dryRun],
+	];
+	for (const [name, program] of cases) {
+		it.effect(name, () =>
+			Effect.gen(function* () {
+				const recorded = yield* record(name, program, signalled, true);
+				assert.deepStrictEqual(leaksOf(recorded.spanExit), [], "the span's exit holds npm's output");
+				if (!Exit.isFailure(recorded.exit)) return assert.fail("expected the run to die");
+				assert.isTrue(Cause.hasDies(recorded.exit.cause));
+				// The control: the caller still receives what npm printed.
+				assert.include(leaksOf(recorded.exit), "walk");
 			}),
 		);
 	}

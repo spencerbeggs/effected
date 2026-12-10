@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T10:15:57Z
+  at: 2026-12-10T12:39:17Z
 x-okfit-integrity:
   generated:
-    body: 6ebbe16eca9a3fd9
+    body: 11821a8b595e3b97
 ---
 
 # github-actions
@@ -546,12 +546,22 @@ The doubles worth knowing before writing a test:
   file fails `layoutUnexpected`. A `verify` is modelled as the live layer
   models it, and `place` succeeds for an entry the model holds and fails
   `placeFailed` otherwise. `ToolInstaller.recording(overrides?, options?)`
-  is the same model with each successful `place` recorded
-  (`placements()`). `provisionFile` and `provisionArchive` overrides are
-  plain non-generic functions handed the options without `verify`; the double
-  runs `verify` over their answer and, on a failing hit, evicts and calls
-  them again with `reinstall: true` (a `PackageManagerInstaller` `install`
-  override is likewise handed no `verify`). `ToolInstaller.layerTestOnDisk(overrides, { root })` writes the
+  is the same model with every `place` call recorded in `calls()` (entry,
+  target and `exit`, refused and override-answered calls included, no model
+  check) and each successful `place` of a model entry in `placements()`.
+  `provisionFile` and `provisionArchive` overrides are plain non-generic
+  functions handed the options without `verify`, named
+  `ToolInstallerTestProvisionFile` and `ToolInstallerTestProvisionArchive`;
+  the double runs `verify` over their answer and, on a failing hit, evicts and
+  calls them again with `reinstall: true` (a `PackageManagerInstaller`
+  `install` override, `PackageManagerInstallerTestInstall`, is likewise handed
+  no `verify`). Each `ToolInstaller` double also takes a
+  `Partial<ToolInstallerShape>` by a second signature, so service-typed
+  members go through as they are, handed no `verify` either, with `verify`
+  run once by the double; one object mixing the two spellings matches
+  neither. A process killed between `place`'s two renames leaves no target and
+  the old copy under a `.place-` name, which the next successful `place`
+  sweeps. `ToolInstaller.layerTestOnDisk(overrides, { root })` writes the
   seeded entries' `files` (a list of paths, or each path mapped to its
   contents) under a required `root`, for a test that runs the binary it was
   handed; it also writes what an install leaves and copies on `place` as the

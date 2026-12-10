@@ -1,5 +1,5 @@
 /**
- * Private test support for the effected workspace: test depth, corpus sampling, growth measurement, span and metric capture, a loopback OTLP collector and real child processes over the package sources.
+ * Private test support for the effected workspace: test depth, corpus sampling, growth measurement, span and metric capture, a loopback OTLP collector, spawner faults and real child processes over the package sources.
  *
  * @packageDocumentation
  */
@@ -18,5 +18,6 @@ export type { SourceProcessOptions, SourceProcessResult } from "./SourceProcess.
 export { SourceProcess } from "./SourceProcess.js";
 export type { CapturedSpan, SpanAncestorsOptions, SpanCaptureShape, SpanOutcome } from "./SpanCapture.js";
 export { SpanCapture } from "./SpanCapture.js";
+export { SpawnFaults } from "./SpawnFaults.js";
 export type { TypesDiffer, TypesMatch } from "./TypeEquality.js";
 export { assertNotSame, assertSame } from "./TypeEquality.js";

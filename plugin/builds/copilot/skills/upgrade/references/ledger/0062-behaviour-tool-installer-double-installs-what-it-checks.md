@@ -24,4 +24,6 @@ Check each match that gives a `PackageManagerInstaller` double an `install` over
 - **An override that read `options.verify`**, ran it over its own answer or passed it on, stops: it never sees `verify` now, and the double runs it once.
 - **A test that counted how often the override ran its `verify`** counts the double's single run over the answer instead.
 
+The `ToolInstaller` doubles hand a `provisionFile` or `provisionArchive` override the options without `verify` in the same way, whether it is a plain function or a member typed as the service's own (passed in a `Partial<ToolInstallerShape>`): an override that ran the call's `verify` itself never sees one now, and the double runs it once over the answer.
+
 Check each shape against the installed `.d.ts`.

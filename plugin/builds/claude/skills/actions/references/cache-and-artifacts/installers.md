@@ -197,7 +197,12 @@ exhaustive `switch` on `reason` has a `placeFailed` arm.
 `PackageManagerInstaller` never raises it.
 
 - **Only the copy can be interrupted.** Once the old target is moved aside,
-  the swap runs to its end, so an interruption never leaves `target` empty.
+  the swap runs to its end, so an interruption never leaves `target` empty. A
+  process killed between the two renames (a cancelled job whose step outlived
+  the runner's grace, not an interruption, which cannot land there) leaves no
+  `target` and the old copy under its `.place-` name. The next successful
+  `place` of that target puts its copy in and sweeps the old one, with any
+  staging the killed call left.
 - **What `place` makes beside the target is named**
   `.place-<the target's name>-<letters and digits>`. A later successful
   `place` of the same target removes every such name, so a staging directory

@@ -27,7 +27,11 @@ const catalogStandIn = (error: CatalogAssemblyError): CatalogAssemblyError => {
 	});
 };
 
-/** Inside a span that encloses a hook replay or a fetch: see `OutputVeil`. */
+/**
+ * Inside a span that encloses a hook replay or a fetch: see `OutputVeil`. A command error that reaches the span on its
+ * own (a finalizer of the spawn died, so core elected it to a defect and no `CatalogAssemblyError` was built around
+ * it) becomes its output-free stand-in.
+ */
 export const veiledCatalogs = OutputVeil.veil((error) =>
-	error instanceof CatalogAssemblyError ? catalogStandIn(error) : error,
+	error instanceof CatalogAssemblyError ? catalogStandIn(error) : OutputVeil.commandStandIn(error),
 );

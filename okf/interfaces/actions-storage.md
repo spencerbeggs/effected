@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T10:15:57Z
+  at: 2026-12-10T12:39:17Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -34,7 +34,7 @@ verified:
     at: 2026-12-10T08:10:30Z
 x-okfit-integrity:
   generated:
-    body: e2ad01e417b3ce59
+    body: 484d64b5cf05d0b7
   verified:
     by: human:spencer
     at: 2026-12-10T08:10:30Z
@@ -400,7 +400,11 @@ as a link and what it points at is left alone), renames the copy into place,
 then deletes what was moved aside, best-effort. So the copy never merges with
 what was there. Only the copy into staging can be interrupted: the swap
 (moving the old target aside, renaming the copy in) is uninterruptible, so an
-interruption never leaves `target` empty. A copy that fails or is interrupted
+interruption never leaves `target` empty. A process killed between the two
+renames (not an interruption, which cannot land there) leaves no `target` and
+the old copy under its staging name; the next successful `place` of that target
+puts its copy in and sweeps the old one with any staging the killed call left
+(pinned on a real disk). A copy that fails or is interrupted
 leaves `target` as it was; a copy that the filesystem refuses to rename in has
 the old target renamed back, best-effort; either way its own staging directory
 is removed. A delete or a rename back that fails can leave a staging name
@@ -470,11 +474,15 @@ does, and records nothing. Without `layerTestOnDisk`, `place` succeeds for an
 entry the model holds and fails `placeFailed` otherwise, and writes nothing.
 A `verify` runs as in the live layer, evicting through the double's `remove`.
 `ToolInstaller.recording(overrides?, options?)` is `makeTest` with the cache
-model always on and every successful `place` recorded: it answers `{ layer,
-placements() }`, a placement being `{ tool, version, entry, target }` in call
-order. A failed `place` records nothing, nothing is written (use
-`layerTestOnDisk` to see files), and a `place` override replaces the recorded
-member, so it records nothing.
+model always on and its `place` calls recorded: it answers `{ layer, calls(),
+placements() }`. `calls()` is every `place` call in call order, a
+`ToolInstallerPlaceCall` `{ entry, target, exit }`, with no model check: a
+refused call, one a `place` override answered (for an entry staged as a
+directory outside any model) and an interrupted one are all recorded.
+`placements()` is the narrower reading, a `{ tool, version, entry, target }`
+per successful `place` of an entry the model holds; a `place` override
+replaces the model's member, so it adds none there. Nothing is written (use
+`layerTestOnDisk` to see files).
 `provisionFile` and `provisionArchive` overrides (on `makeTest`, `layerTest`,
 `recording` and `layerTestOnDisk`) are plain, non-generic functions from the
 call's options to a `ToolEntry` (`ToolInstallerTestOverrides`), handed the
@@ -486,7 +494,17 @@ type arguments, assignable too. The double runs the call's `verify` over the
 override's answer, and when a hit fails it, evicts the entry (through the
 model's `remove`, the `remove` override, or nothing when the double has
 neither) and calls the override again with `reinstall: true`, checking that
-answer once more.
+answer once more. The plain shapes have names for a helper that returns one:
+`ToolInstallerTestProvisionFile`, `ToolInstallerTestProvisionArchive` and
+`PackageManagerInstallerTestInstall`. Each `ToolInstaller` double also takes a
+`Partial<ToolInstallerShape>` by a second signature, so members typed as the
+service's own (a stub against its overloads, a live installer's member) go
+through as they are; a single union-typed property would have cost the plain
+spelling its contextual typing, so the alternative is a whole-object
+signature, and one object mixing a plain member with a service-typed one
+matches neither. Such a member is handed the options without `verify` like
+any override, so it runs none and its answer carries no `verify` error, and
+the double runs `verify` once, over its answer.
 `ToolInstaller.cachePath(tool, version)` is the location
 contract — the same closure `cacheDir` lands at — so a caller that must
 write the final path *into* a staged tree before the swap (a shim naming

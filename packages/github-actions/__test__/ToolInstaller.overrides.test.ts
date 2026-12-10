@@ -7,12 +7,16 @@ import { PackageManagerPin } from "@effected/npm";
 import { Effect, Exit } from "effect";
 import type {
 	PackageManagerInstallOptions,
+	PackageManagerInstallerTestInstall,
 	ProvisionArchiveOptions,
 	ProvisionFileOptions,
 	ProvisionedFile,
 	ToolEntry,
 	ToolInstallerShape,
+	ToolInstallerTestEntry,
 	ToolInstallerTestOverrides,
+	ToolInstallerTestProvisionArchive,
+	ToolInstallerTestProvisionFile,
 } from "../src/index.js";
 import {
 	CachedPackageManager,
@@ -147,6 +151,28 @@ describe("ToolInstaller doubles: plain provisioning overrides", () => {
 		}),
 	);
 
+	it.effect("a member typed as the service's own is handed no verify, and verify runs once, over its answer", () => {
+		const seen: Array<boolean> = [];
+		let verified = 0;
+		// A stub written against the service's own member type, as a `Partial<ToolInstallerShape>` holds it.
+		const member: ToolInstallerShape["provisionFile"] = (options) =>
+			Effect.sync(() => {
+				seen.push(options.verify !== undefined);
+				return { directory: "/d", binDir: "/d", binary: `/d/${options.binary}`, hit: false, replaced: false };
+			});
+		const overrides: Partial<ToolInstallerShape> = { provisionFile: member };
+		const installer = ToolInstaller.makeTest(overrides);
+		return Effect.gen(function* () {
+			const provisioned = yield* installer.provisionFile({
+				...BIOME,
+				verify: () => Effect.sync(() => (verified += 1)),
+			});
+			assert.deepStrictEqual(seen, [false], "the member never saw the call's verify");
+			assert.strictEqual(verified, 1);
+			assert.isFalse(provisioned.replaced);
+		});
+	});
+
 	it.effect("an unstubbed provisioning member still dies naming itself", () =>
 		Effect.gen(function* () {
 			const exit = yield* Effect.exit(ToolInstaller.makeTest().provisionArchive(NODE));
@@ -189,6 +215,38 @@ describe("ToolInstaller.recording", () => {
 					target: "/home/u/.local/share/bats-mock",
 				},
 			]);
+		}).pipe(Effect.provide(recording.layer));
+	});
+
+	it.effect("calls records every place with its outcome, refused, overridden or placed, and no model check", () => {
+		const recording = ToolInstaller.recording(
+			{},
+			{ root: "/cache", arch: "x64", cached: [{ tool: "bats-support", version: "0.3.0", files: ["load.bash"] }] },
+		);
+		return Effect.gen(function* () {
+			const installer = yield* ToolInstaller;
+			yield* installer.place("/cache/bats-support/0.3.0/x64", "/home/u/a");
+			const refused = yield* Effect.flip(installer.place("/staged/lib", "/home/u/b"));
+			const calls = recording.calls();
+			assert.deepStrictEqual(
+				calls.map(({ entry, target }) => [entry, target]),
+				[
+					["/cache/bats-support/0.3.0/x64", "/home/u/a"],
+					["/staged/lib", "/home/u/b"],
+				],
+			);
+			assert.isTrue(Exit.isSuccess(calls[0]?.exit ?? Exit.fail(refused)));
+			assert.deepStrictEqual(calls[1]?.exit, Exit.fail(refused));
+			assert.strictEqual(recording.placements().length, 1, "placements keeps the model's successful places");
+		}).pipe(Effect.provide(recording.layer));
+	});
+
+	it.effect("a place override, for an entry staged outside any model, is recorded in calls", () => {
+		const recording = ToolInstaller.recording({ place: () => Effect.void });
+		return Effect.gen(function* () {
+			yield* Effect.flatMap(ToolInstaller, (installer) => installer.place("/staged/lib", "/home/u/lib"));
+			assert.deepStrictEqual(recording.calls(), [{ entry: "/staged/lib", target: "/home/u/lib", exit: Exit.void }]);
+			assert.deepStrictEqual(recording.placements(), []);
 		}).pipe(Effect.provide(recording.layer));
 	});
 
@@ -307,12 +365,92 @@ export const overloadedStubCompiles = (): ToolInstallerShape["provisionArchive"]
 	return provisionArchive;
 };
 
-/** A member whose answer carries verify's error and requirements, such as a live layer's, is not: wrap it instead. */
-export const serviceMembersAreWrapped = (live: ToolInstallerShape) => [
-	// @ts-expect-error -- the answer's error and requirements are verify's, which the double never hands on
+/** A live layer's own members are taken as they are, and wrapped in a plain function too. */
+export const serviceMembersAreTaken = (live: ToolInstallerShape) => [
 	ToolInstaller.layerTest({ provisionArchive: live.provisionArchive }),
+	ToolInstaller.makeTest({ provisionFile: live.provisionFile, provisionArchive: live.provisionArchive }),
+	ToolInstaller.recording({ provisionFile: live.provisionFile }),
 	ToolInstaller.layerTest({ provisionFile: (options) => live.provisionFile(options) }),
 ];
+
+/** The named plain types are the overrides' own member types, both ways. */
+export const namedTypesAreTheMembers = (
+	file: NonNullable<ToolInstallerTestOverrides["provisionFile"]>,
+	archive: NonNullable<ToolInstallerTestOverrides["provisionArchive"]>,
+	named: readonly [ToolInstallerTestProvisionFile, ToolInstallerTestProvisionArchive],
+): readonly [
+	ToolInstallerTestProvisionFile,
+	ToolInstallerTestProvisionArchive,
+	NonNullable<ToolInstallerTestOverrides["provisionFile"]>,
+	NonNullable<ToolInstallerTestOverrides["provisionArchive"]>,
+] => [file, archive, named[0], named[1]];
+
+/** The named plain types are what a helper returns, and a double takes them. */
+export const namedPlainTypesCompile = (
+	file: ToolInstallerTestProvisionFile,
+	archive: ToolInstallerTestProvisionArchive,
+	install: PackageManagerInstallerTestInstall,
+) => [
+	ToolInstaller.layerTest({ provisionFile: file, provisionArchive: archive }),
+	PackageManagerInstaller.layerTest({ install }),
+];
+
+/** A helper typed by name answers with a plain lambda, its options contextually typed. */
+export const namedArchiveHelper =
+	(calls: Array<Omit<ProvisionArchiveOptions, "verify">>): ToolInstallerTestProvisionArchive =>
+	(options) =>
+		Effect.sync(() => {
+			calls.push(options);
+			return freshEntry(options);
+		});
+
+// silk-action's two sites from before its round 10 adoption, verbatim but for its local names.
+
+type SilkProvisionCall = ProvisionArchiveOptions<unknown, unknown>;
+
+/** Its `recordingArchive`: two generic overloads, returned as the service's own member type. */
+const silkRecordingArchive = (
+	calls: Array<SilkProvisionCall>,
+	answer: (options: SilkProvisionCall) => ProvisionedFile | ToolInstallerError,
+): ToolInstallerShape["provisionArchive"] => {
+	function provisionArchive<E, R>(
+		options: ProvisionArchiveOptions<E, R, string> & { readonly binary: string },
+	): Effect.Effect<ProvisionedFile, ToolInstallerError>;
+	function provisionArchive<E, R>(
+		options: ProvisionArchiveOptions<E, R, undefined> & {
+			readonly binary?: undefined;
+			readonly requires: readonly [string, ...Array<string>];
+		},
+	): Effect.Effect<ProvisionedFile<string | undefined>, ToolInstallerError>;
+	function provisionArchive(
+		options: SilkProvisionCall,
+	): Effect.Effect<ProvisionedFile<string | undefined>, ToolInstallerError> {
+		return Effect.suspend(() => {
+			calls.push(options);
+			const staged = answer(options);
+			return staged instanceof ToolInstallerError ? Effect.fail(staged) : Effect.succeed(staged);
+		});
+	}
+	return provisionArchive;
+};
+
+/** The TS2322 site: the overloaded recorder, with a service-typed `provisionFile` spread in or not. */
+export const silkOverloadedRecorderCompiles = (
+	calls: Array<SilkProvisionCall>,
+	answer: (options: SilkProvisionCall) => ProvisionedFile | ToolInstallerError,
+	file: ToolInstallerShape["provisionFile"] | undefined,
+) =>
+	ToolInstaller.layerTest({
+		provisionArchive: silkRecordingArchive(calls, answer),
+		...(file === undefined ? {} : { provisionFile: file }),
+	});
+
+/** The TS2379 site: a parameter typed `Partial<ToolInstallerShape>`, defaulted, handed to `layerTestOnDisk`. */
+export const silkPartialShapeCompiles = (
+	entries: ReadonlyArray<ToolInstallerTestEntry>,
+	overrides: Partial<ToolInstallerShape> = {},
+	installs: ReadonlyArray<ToolInstallerTestEntry> = [],
+) => ToolInstaller.layerTestOnDisk(overrides, { cached: entries, installs, root: "/tmp/seeded" });
 
 /** The package-manager override silk-action wrote before its round 9 adoption, inline, with no type parameters. */
 export const inlineInstallCompiles = (calls: Array<{ readonly options: PackageManagerInstallOptions | undefined }>) =>
@@ -333,7 +471,13 @@ export const inlineInstallCompiles = (calls: Array<{ readonly options: PackageMa
 	});
 
 /** Wrong overrides are rejected. */
-export const wrongOverridesAreRejected = () => [
+export const wrongOverridesAreRejected = (live: ToolInstallerShape) => [
+	ToolInstaller.makeTest({
+		// @ts-expect-error -- a plain member beside a service-typed one matches neither signature
+		provisionFile: (options: Omit<ProvisionFileOptions, "verify">) =>
+			Effect.succeed({ directory: "/d", binDir: "/d", binary: `/d/${options.binary}`, hit: false }),
+		provisionArchive: live.provisionArchive,
+	}),
 	ToolInstaller.makeTest({
 		// @ts-expect-error -- the options are not a provisioning call's
 		provisionFile: (options: { readonly url: number }) =>
