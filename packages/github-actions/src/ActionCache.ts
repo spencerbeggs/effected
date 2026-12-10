@@ -739,16 +739,24 @@ export class ActionCache extends Context.Service<ActionCache, ActionCacheShape>(
 	}
 
 	/**
-	 * A test double. Unstubbed members die rather than reporting a miss.
+	 * A test double. An unstubbed `save` dies rather than reporting a write;
+	 * an unstubbed `restore` answers a miss.
 	 *
 	 * @remarks
 	 * A stubbed `save` answers `"written"` or `"exists"`, and a stubbed
 	 * `restore` answers `Option.none()` for a miss or `Option.some` of an
 	 * {@link ActionCacheHit} (`{ matchedKey, exact }`) for a hit.
+	 *
+	 * `restore` is the one member with a default: a cold cache is the state
+	 * the live service answers most often, a miss is what it answers for
+	 * every key it never saved, and a caller must already handle it. So a test
+	 * of the path that only restores does not have to stub the ordinary
+	 * answer. A test that needs to know `restore` ran stubs it. `save` still
+	 * dies: an unstubbed write would report a save that did not happen.
 	 */
 	static readonly makeTest = (overrides: Partial<ActionCacheShape> = {}): ActionCacheShape => ({
 		save: () => dies("save"),
-		restore: () => dies("restore"),
+		restore: () => Effect.succeedNone,
 		...overrides,
 	});
 

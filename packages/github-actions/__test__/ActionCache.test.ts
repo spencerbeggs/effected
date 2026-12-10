@@ -959,10 +959,17 @@ describe("ActionCache", () => {
 			),
 		);
 
-		it.effect("an unstubbed member dies rather than reporting a miss", () =>
+		it.effect("an unstubbed restore answers a miss, the cold cache the live service answers most", () =>
 			Effect.gen(function* () {
-				const exit = yield* Effect.exit(Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k")));
-				assert.strictEqual(exit._tag, "Failure");
+				const hit = yield* Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k"));
+				assert.isTrue(Option.isNone(hit));
+			}).pipe(Effect.provide(ActionCache.layerTest())),
+		);
+
+		it.effect("an unstubbed save dies rather than reporting a write", () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(Effect.flatMap(ActionCache, (cache) => cache.save(["x"], "k")));
+				assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
 			}).pipe(Effect.provide(ActionCache.layerTest())),
 		);
 	});

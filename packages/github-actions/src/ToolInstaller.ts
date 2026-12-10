@@ -9,6 +9,7 @@ import { tarExtractCommand, unzipCommand } from "./internal/archiveCommands.js";
 import { digestFileHex } from "./internal/digest.js";
 import { isErrno, typeAt } from "./internal/fsProbe.js";
 import { isWindowsRunner, runnerArch, toolCacheRoot } from "./internal/runner.js";
+import { quotedSubject, safeLine, token } from "./internal/showLine.js";
 import { spawnOnce } from "./internal/spawn.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
@@ -28,7 +29,8 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 	/**
 	 * `downloadFailed` — the archive could not be fetched. `extractFailed` — the
 	 * extraction tool refused the archive or is not installed. `cacheFailed` —
-	 * the tool could not be written into the runner's tool cache.
+	 * the tool could not be written into the runner's tool cache, or (from
+	 * `remove`) its entry could not be moved out of it.
 	 * `integrityMismatch` — a `sha256` was given and the download hashed to
 	 * something else, carrying both `expected` and `actual`; nothing was
 	 * cached. `integrityUnverifiable` — the download could not be checked: the
@@ -78,7 +80,7 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 			case "layoutUnexpected":
 				return `${this.subject} does not hold the tool's binary where the subdirectory option says`;
 			default:
-				return `Could not cache ${this.subject} into the tool cache`;
+				return `Could not update the tool cache for ${this.subject}`;
 		}
 	}
 
@@ -190,6 +192,11 @@ export interface ProvisionFileOptions {
 	 * without re-hashing.
 	 */
 	readonly sha256?: string | undefined;
+	/**
+	 * Install over the entry even when it is a hit; see
+	 * {@link ProvisionArchiveOptions.reinstall}.
+	 */
+	readonly reinstall?: boolean | undefined;
 }
 
 /**
@@ -253,6 +260,20 @@ export interface ProvisionArchiveOptions {
 	 * answered without re-hashing.
 	 */
 	readonly sha256?: string | undefined;
+	/**
+	 * Install over the entry even when it is a hit. Defaults to `false`.
+	 *
+	 * @remarks
+	 * For a caller whose own check of a hit failed, such as a binary whose
+	 * `--version` names another version: call again with `reinstall: true`.
+	 * The hit check is skipped and the install path runs as for a miss, so the
+	 * entry is replaced through the same stage-then-swap and the cache never
+	 * holds a partial tool. The entry stays where it is until the new one is
+	 * staged and checked, so a failed reinstall leaves the old entry in place.
+	 * To evict an entry without installing anything, use
+	 * {@link ToolInstallerShape.remove}.
+	 */
+	readonly reinstall?: boolean | undefined;
 }
 
 /**
@@ -292,6 +313,17 @@ export interface ToolInstallerTestEntry {
 	 * or partial hit a `provision*` call must reinstall over.
 	 */
 	readonly files?: ReadonlyArray<string> | undefined;
+	/**
+	 * Where the entry is, overriding the path the double's `root` and `arch`
+	 * imply: for a test that made the entry's directory itself.
+	 *
+	 * @remarks
+	 * `cachePath`, `find` and the `provision*` answers all name this directory
+	 * for the entry's tool and version, so the double never points one call at
+	 * the made directory and another somewhere else. Other tools and versions
+	 * keep the implied path.
+	 */
+	readonly directory?: string | undefined;
 }
 
 /**
@@ -323,8 +355,9 @@ export interface ToolInstallerTestOptions {
 	 * `/tmp/runner-tool-cache`: the root the live layer resolves, read from the
 	 * process because a double has no `ActionEnvironment` to ask.
 	 *
-	 * `arch` and `root` move where the double says an entry is. To have it
-	 * answer a directory a test already made, override `cachePath` instead.
+	 * `arch` and `root` move where the double says every entry is. To have it
+	 * answer a directory a test already made for one entry, give that entry a
+	 * {@link ToolInstallerTestEntry.directory}.
 	 */
 	readonly root?: string | undefined;
 }
@@ -477,6 +510,32 @@ export interface ToolInstallerShape {
 	 * wrapper or, for a flat archive, from the staging directory itself.
 	 */
 	readonly provisionArchive: (options: ProvisionArchiveOptions) => Effect.Effect<ProvisionedFile, ToolInstallerError>;
+	/**
+	 * Evict `tool@version` from the tool cache: the entry at
+	 * {@link ToolInstallerShape.cachePath}, under the root and arch this layer
+	 * resolved. Answers whether there was an entry to evict.
+	 *
+	 * @remarks
+	 * For an entry a caller's own check found wrong (a binary whose
+	 * `--version` names another version), which every later run on the
+	 * runner would otherwise be answered with. To replace it in one call
+	 * instead, pass `reinstall` to `provisionFile` or `provisionArchive`.
+	 *
+	 * The entry is first renamed to a `.staging-*` directory beside the
+	 * entries, which `find` never reads as a hit, and then deleted. So a
+	 * removal that fails or is interrupted part-way never leaves a partial
+	 * entry for `find` to answer, and deleting the renamed tree is
+	 * best-effort: once the rename succeeded the entry is gone. An entry that
+	 * is a symbolic link is removed as a link, and what it points at is left
+	 * alone. The `<arch>.complete` marker `@actions/tool-cache` writes beside
+	 * an entry is removed too, best-effort. Absent is `false`, not an error; a
+	 * rename the filesystem refuses fails `cacheFailed` naming the entry.
+	 *
+	 * **The tool cache is shared**, as {@link ToolInstallerShape.find} warns:
+	 * this removes an entry the runner image or another `setup-*` action may
+	 * have written, for every later step on the runner.
+	 */
+	readonly remove: (tool: string, version: string) => Effect.Effect<boolean, ToolInstallerError>;
 }
 
 /**
@@ -883,6 +942,36 @@ const make = Effect.gen(function* () {
 				: Option.none();
 		});
 
+	const remove = Effect.fn("effected.github_actions.ToolInstaller.remove")(function* (tool: string, version: string) {
+		yield* Effect.annotateCurrentSpan({ [Attr.toolName]: tool, [Attr.toolVersion]: version });
+		const entry = cachePath(tool, version);
+		const failed = (cause: unknown) => new ToolInstallerError({ reason: "cacheFailed", subject: entry, cause });
+		const absent = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
+		// `lstat`, not `stat`: a link where the entry goes is the entry, and is removed as a link.
+		const present = yield* fs.lstat(entry).pipe(
+			Effect.as(true),
+			Effect.catchIf(absent, () => Effect.succeed(false)),
+			Effect.mapError(failed),
+		);
+		// The marker goes whether or not the entry was there: alone, it marks nothing anyone can use.
+		yield* Effect.ignore(fs.remove(`${entry}.complete`, { force: true }));
+		if (!present) {
+			return false;
+		}
+		// Renamed out of the entry's path before anything is deleted: a recursive delete that fails half-way would leave
+		// a partial tree where `find` reports a hit. The mktemp name stays reserved in practice once the directory is
+		// removed for the rename, as in `moveIntoStaging` (Windows refuses to rename onto a directory).
+		const tomb = yield* fs.makeTempDirectory({ directory: root, prefix: ".staging-" }).pipe(Effect.mapError(failed));
+		return yield* fs.remove(tomb, { recursive: true, force: true }).pipe(
+			Effect.andThen(fs.rename(entry, tomb)),
+			Effect.as(true),
+			// Another remover got there between the probe and the rename: the entry is gone, which is the answer.
+			Effect.catchIf(absent, () => Effect.succeed(false)),
+			Effect.mapError(failed),
+			Effect.ensuring(Effect.ignore(fs.remove(tomb, { recursive: true, force: true }))),
+		);
+	});
+
 	return {
 		find,
 
@@ -914,7 +1003,10 @@ const make = Effect.gen(function* () {
 			options: ProvisionFileOptions,
 		) {
 			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: options.tool, [Attr.toolVersion]: options.version });
-			const hit = yield* findWithBinary(options.tool, options.version, [], options.binary);
+			const hit =
+				options.reinstall === true
+					? Option.none()
+					: yield* findWithBinary(options.tool, options.version, [], options.binary);
 			if (Option.isSome(hit)) {
 				return hit.value;
 			}
@@ -936,7 +1028,10 @@ const make = Effect.gen(function* () {
 			// Refused before the download when it names a path outside the archive:
 			// the hit check and the install would both have to look outside the entry.
 			const layout = yield* archiveLayout(options.subdirectory);
-			const hit = yield* findWithBinary(options.tool, options.version, layout.bin, options.binary);
+			const hit =
+				options.reinstall === true
+					? Option.none()
+					: yield* findWithBinary(options.tool, options.version, layout.bin, options.binary);
 			if (Option.isSome(hit)) {
 				return hit.value;
 			}
@@ -984,8 +1079,25 @@ const make = Effect.gen(function* () {
 				),
 			);
 		}),
+
+		remove,
 	} satisfies ToolInstallerShape;
 });
+
+/** {@link ToolInstaller.show}'s line, before the final fold and neutralize. */
+const showError = (error: ToolInstallerError): string => {
+	const subject = quotedSubject(error.subject);
+	switch (error.reason) {
+		case "downloadFailed":
+			return `downloadFailed: ${subject}${error.status === undefined ? "" : ` (HTTP ${error.status})`}`;
+		case "integrityMismatch":
+			return `integrityMismatch: ${subject}: expected sha256 ${token(error.expected ?? "")}, got ${token(error.actual ?? "")}`;
+		case "integrityUnverifiable":
+			return `integrityUnverifiable: ${subject}${error.expected === undefined ? "" : `: expected sha256 ${token(error.expected)}`}`;
+		default:
+			return `${error.reason}: ${subject}`;
+	}
+};
 
 const dies = unstubbed("ToolInstaller.makeTest");
 
@@ -1069,6 +1181,39 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	}): string => `${options.root}/${options.tool}/${options.version}/${options.arch}`;
 
 	/**
+	 * One line for a {@link ToolInstallerError}, safe to log at `Debug`: no
+	 * runner parser reads it as a workflow command, and it holds no credential
+	 * the subject's url carried.
+	 *
+	 * @remarks
+	 * Total and pure. The line is the `reason` literal, then the `subject`
+	 * quoted as `CommandNeutralizer.quote` from `@effected/github-commands`
+	 * quotes a name: a line break, a `::`, a `##[` or an invisible character
+	 * in it is spelled as an escape, so it can be neither acted on nor hidden.
+	 * A url subject loses its userinfo, query and fragment first, so a signed
+	 * download url keeps no part of its signature, even one
+	 * `HttpRedaction.url` would have left. Then, by reason: the HTTP status of
+	 * a `downloadFailed`, and the expected and measured SHA-256 of an
+	 * integrity failure, each as written when it is a plain token (hex digits)
+	 * and quoted otherwise.
+	 *
+	 * Never in it: the `stderr` an extraction tool wrote, and the `cause`,
+	 * which may hold a response, a path or a child's output. Read those from
+	 * the error itself when you choose to.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ToolInstaller, ToolInstallerError } from "@effected/github-actions";
+	 *
+	 * ToolInstaller.show(
+	 *   new ToolInstallerError({ reason: "downloadFailed", subject: "https://u:p@host.test/a.tgz?sig=x", status: 404 }),
+	 * );
+	 * // => downloadFailed: "https://host.test/a.tgz" (HTTP 404)
+	 * ```
+	 */
+	static readonly show = (error: ToolInstallerError): string => safeLine(showError(error));
+
+	/**
 	 * A test double. Unstubbed members die rather than reporting a tool that is
 	 * not there.
 	 *
@@ -1095,16 +1240,24 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 * `sha256`, and answers the cache path. So a test says "the cache holds
 	 * node but not its binary" with `{ tool: "node", version, files: [] }`,
 	 * and pins the reinstall by stubbing `download` (unstubbed, it dies naming
-	 * itself). An explicit override still wins over the model.
+	 * itself). A `provision*` call with `reinstall: true` takes the install
+	 * path whatever the entry holds. `remove` evicts a seeded entry from the
+	 * model, answering whether there was one, so a later `find` misses it and
+	 * a later `provision*` reinstalls. An entry's `directory` moves it, for
+	 * every member at once. An explicit override still wins over the model.
 	 */
 	static readonly makeTest = (
 		overrides: Partial<ToolInstallerShape> = {},
 		options: ToolInstallerTestOptions = {},
 	): ToolInstallerShape => {
-		const seeded = options.cached;
+		// A copy, so `remove` can evict from the model without touching the caller's array.
+		const seeded = options.cached === undefined ? undefined : [...options.cached];
+		const entryOf = (tool: string, version: string) =>
+			seeded?.find((entry) => entry.tool === tool && entry.version === version);
 		const base: ToolInstallerShape = {
 			find: () => dies("find"),
 			cachePath: (tool, version) =>
+				entryOf(tool, version)?.directory ??
 				ToolInstaller.cachePath({
 					root: options.root ?? testRoot(),
 					tool,
@@ -1118,14 +1271,13 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 			cacheFile: () => dies("cacheFile"),
 			provisionFile: () => dies("provisionFile"),
 			provisionArchive: () => dies("provisionArchive"),
+			remove: () => dies("remove"),
 		};
 		if (seeded === undefined) {
 			return { ...base, ...overrides };
 		}
 		// The cache model: the live hit rule over the seeded entries, with the
 		// install path observable as the double's own `download`.
-		const entryOf = (tool: string, version: string) =>
-			seeded.find((entry) => entry.tool === tool && entry.version === version);
 		const provision = (
 			options: ProvisionFileOptions,
 			bin: ReadonlyArray<string>,
@@ -1133,7 +1285,7 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 			const directory = self.cachePath(options.tool, options.version);
 			const answer = { directory, binDir: [directory, ...bin].join("/") };
 			const held = entryOf(options.tool, options.version)?.files ?? [];
-			return held.includes([...bin, options.binary].join("/"))
+			return options.reinstall !== true && held.includes([...bin, options.binary].join("/"))
 				? Effect.succeed(answer)
 				: Effect.as(self.download(options.url, { sha256: options.sha256 }), answer);
 		};
@@ -1148,6 +1300,15 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 				Effect.flatMap(archiveLayout(provisionOptions.subdirectory), (layout) =>
 					provision(provisionOptions, layout.bin),
 				),
+			remove: (tool, version) =>
+				Effect.sync(() => {
+					const index = seeded.findIndex((entry) => entry.tool === tool && entry.version === version);
+					if (index === -1) {
+						return false;
+					}
+					seeded.splice(index, 1);
+					return true;
+				}),
 			...overrides,
 		};
 		return self;

@@ -495,6 +495,33 @@ describe("CacheKey", () => {
 			),
 		);
 
+		it.effect("a pattern without a slash matches at the workspace root only: there is no base-name matching", () =>
+			walking(
+				(root) =>
+					Effect.gen(function* () {
+						// #1674: the tree holds pnpm-lock.yaml at the root AND in packages/a and
+						// node_modules/dep; a bare name, literal or wildcard, finds only the root's.
+						const relative = (files: ReadonlyArray<string>) => files.map((file) => file.slice(root.length + 1));
+						assert.deepStrictEqual(
+							relative(yield* CacheKey.matchingFiles({ workspace: root, patterns: ["pnpm-lock.yaml"] })),
+							["pnpm-lock.yaml"],
+						);
+						assert.deepStrictEqual(
+							relative(yield* CacheKey.matchingFiles({ workspace: root, patterns: ["pnpm-lock.y*ml"] })),
+							["pnpm-lock.yaml"],
+						);
+						assert.deepStrictEqual(relative(yield* CacheKey.matchingFiles({ workspace: root, patterns: ["*.md"] })), [
+							"readme.md",
+						]);
+						assert.deepStrictEqual(
+							yield* CacheKey.hashMatching({ workspace: root, patterns: ["pnpm-lock.yaml"] }),
+							yield* CacheKey.hashFiles([`${root}/pnpm-lock.yaml`]),
+						);
+					}),
+				{ "/ws/packages/a/notes.md": "nested\n" },
+			),
+		);
+
 		it.effect("is exactly hashFiles over what it matched", () =>
 			walking((root) =>
 				Effect.gen(function* () {

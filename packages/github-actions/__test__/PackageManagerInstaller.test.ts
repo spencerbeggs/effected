@@ -894,6 +894,7 @@ describe("PackageManagerInstaller", () => {
 				assert.include(
 					new PackageManagerInstallerError({
 						reason: "integrityUnverifiable",
+						artifact: "package",
 						name: "npm",
 						version: "1.0.1",
 						subject: "/tmp/npm.tgz",

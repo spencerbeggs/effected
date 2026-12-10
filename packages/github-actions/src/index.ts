@@ -207,14 +207,23 @@ export {
 	AmbientPackageManager,
 	CachedPackageManager,
 	InstalledPackageManager,
+	PackageManagerInstallFailedError,
 	type PackageManagerInstallOptions,
 	PackageManagerInstaller,
 	PackageManagerInstallerError,
+	type PackageManagerInstallerErrorConstructor,
 	type PackageManagerInstallerShape,
 	type PackageManagerInstallerTestEntry,
 	type PackageManagerInstallerTestOptions,
+	PackageManagerIntegrityError,
 } from "./PackageManagerInstaller.js";
 export { Secret } from "./Secret.js";
+export {
+	TestActionCacheService,
+	type TestActionCacheServiceEntry,
+	type TestActionCacheServiceEnv,
+	type TestActionCacheServiceShape,
+} from "./TestActionCacheService.js";
 export {
 	TestOidcRunner,
 	type TestOidcRunnerEnv,

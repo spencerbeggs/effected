@@ -1,0 +1,249 @@
+import { assert, describe, it } from "@effect/vitest";
+import type { MemoryFileSystemHandle } from "@effected/memfs";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Effect, Layer, Option, PlatformError } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import { ChildProcessSpawner } from "effect/process";
+import { ActionEnvironment, ToolInstaller, ToolInstallerError } from "../src/index.js";
+
+/** The cache root and the arch segment `ActionEnvironment.layerTest` implies (`RUNNER_ARCH: "X64"`). */
+const ROOT = "/cache";
+const ENTRY = `${ROOT}/biome/2.0.0/x64`;
+
+/** An HTTP client that answers every request with `body`, counting the requests. */
+const serving = (body: string) => {
+	let requests = 0;
+	const layer = Layer.succeed(
+		HttpClient.HttpClient,
+		HttpClient.make((request) =>
+			Effect.sync(() => {
+				requests += 1;
+				return HttpClientResponse.fromWeb(request, new Response(body, { status: 200 }));
+			}),
+		),
+	);
+	return { layer, requests: () => requests };
+};
+
+/** The live installer over a memory volume: no network but `http`, and no subprocess at all. */
+const live = (handle: MemoryFileSystemHandle, http: Layer.Layer<HttpClient.HttpClient> = serving("").layer) =>
+	ToolInstaller.layer.pipe(
+		Layer.provide(
+			Layer.mergeAll(
+				ActionEnvironment.layerTest({ RUNNER_TOOL_CACHE: ROOT, RUNNER_TEMP: "/runner-temp", RUNNER_OS: "Linux" }),
+				handle.layer,
+				http,
+				Layer.succeed(
+					ChildProcessSpawner.ChildProcessSpawner,
+					ChildProcessSpawner.make(() => Effect.die(new Error("no subprocess is expected"))),
+				),
+			),
+		),
+	);
+
+const remove = Effect.flatMap(ToolInstaller, (installer) => installer.remove("biome", "2.0.0"));
+
+describe("ToolInstaller.remove", () => {
+	it.effect("evicts an entry and its .complete marker, answering true, and find then misses", () => {
+		const handle = MemoryFileSystem.makeSync({
+			[`${ENTRY}/biome`]: "old",
+			[`${ENTRY}/nested/lib.so`]: "x",
+			[`${ENTRY}.complete`]: "",
+			[`${ROOT}/biome/1.0.0/x64/biome`]: "other version",
+		});
+		return Effect.gen(function* () {
+			assert.isTrue(yield* remove);
+			assert.isTrue(
+				Option.isNone(yield* Effect.flatMap(ToolInstaller, (installer) => installer.find("biome", "2.0.0"))),
+			);
+			assert.isFalse(handle.volume.has(ENTRY));
+			assert.isFalse(handle.volume.has(`${ENTRY}.complete`));
+			// Nothing else in the cache moved, and the renamed tree did not stay behind.
+			assert.deepStrictEqual(handle.volume.paths(), [`${ROOT}/biome/1.0.0/x64/biome`]);
+		}).pipe(Effect.provide(live(handle)));
+	});
+
+	it.effect("an absent entry is false, not an error, and a stray marker still goes", () => {
+		const handle = MemoryFileSystem.makeSync({ [`${ENTRY}.complete`]: "" });
+		return Effect.gen(function* () {
+			assert.isFalse(yield* remove);
+			assert.isFalse(handle.volume.has(`${ENTRY}.complete`));
+		}).pipe(Effect.provide(live(handle)));
+	});
+
+	it.effect("an entry that is a link is removed as a link: its target is left alone", () => {
+		const handle = MemoryFileSystem.makeSync({
+			"/elsewhere/biome": "foreign",
+			[ENTRY]: MemoryFileSystem.symlink("/elsewhere"),
+		});
+		return Effect.gen(function* () {
+			assert.isTrue(yield* remove);
+			assert.isFalse(handle.volume.has(ENTRY));
+			assert.strictEqual(handle.volume.text("/elsewhere/biome"), "foreign");
+		}).pipe(Effect.provide(live(handle)));
+	});
+
+	it.effect("a rename the filesystem refuses fails cacheFailed naming the entry, and the entry stays whole", () => {
+		const denied = PlatformError.systemError({
+			_tag: "PermissionDenied",
+			module: "FileSystem",
+			method: "rename",
+			pathOrDescriptor: ENTRY,
+		});
+		const handle = MemoryFileSystem.makeSync(
+			{ [`${ENTRY}/biome`]: "old" },
+			{ faults: { rename: (from) => (from === ENTRY ? Effect.fail(denied) : undefined) } },
+		);
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip(remove);
+			assert.instanceOf(error, ToolInstallerError);
+			assert.strictEqual(error.reason, "cacheFailed");
+			assert.strictEqual(error.subject, ENTRY);
+			assert.strictEqual(handle.volume.text(`${ENTRY}/biome`), "old");
+			// The reserved staging directory is removed on the failure path too.
+			assert.deepStrictEqual(handle.volume.paths(), [`${ENTRY}/biome`]);
+		}).pipe(Effect.provide(live(handle)));
+	});
+});
+
+describe("provision* with reinstall", () => {
+	const options = { tool: "biome", version: "2.0.0", url: "https://downloads.test/biome", binary: "biome" };
+
+	it.effect("without it a hit holding the binary is answered and nothing downloads", () => {
+		const handle = MemoryFileSystem.makeSync({ [`${ENTRY}/biome`]: "old" });
+		const http = serving("new");
+		return Effect.gen(function* () {
+			const provisioned = yield* Effect.flatMap(ToolInstaller, (installer) => installer.provisionFile(options));
+			assert.strictEqual(provisioned.directory, ENTRY);
+			assert.strictEqual(http.requests(), 0);
+			assert.strictEqual(handle.volume.text(`${ENTRY}/biome`), "old");
+		}).pipe(Effect.provide(live(handle, http.layer)));
+	});
+
+	it.effect("with it the hit is installed over: one download, and the entry holds the new binary", () => {
+		const handle = MemoryFileSystem.makeSync({ [`${ENTRY}/biome`]: "old", [`${ENTRY}/stale.txt`]: "stale" });
+		const http = serving("new");
+		return Effect.gen(function* () {
+			const provisioned = yield* Effect.flatMap(ToolInstaller, (installer) =>
+				installer.provisionFile({ ...options, reinstall: true }),
+			);
+			assert.strictEqual(provisioned.directory, ENTRY);
+			assert.strictEqual(http.requests(), 1);
+			assert.strictEqual(handle.volume.text(`${ENTRY}/biome`), "new");
+			assert.isFalse(handle.volume.has(`${ENTRY}/stale.txt`), "the old entry was replaced, not merged into");
+		}).pipe(Effect.provide(live(handle, http.layer)));
+	});
+
+	it.effect("provisionArchive skips the hit check too, so a hit reaches the download", () => {
+		const handle = MemoryFileSystem.makeSync({ [`${ENTRY}/biome`]: "old" });
+		const http = serving("not an archive");
+		return Effect.gen(function* () {
+			// The download is the observable: the archive then fails to extract, because no subprocess runs here.
+			const exit = yield* Effect.exit(
+				Effect.flatMap(ToolInstaller, (installer) =>
+					installer.provisionArchive({ ...options, format: "tar", reinstall: true }),
+				),
+			);
+			assert.strictEqual(exit._tag, "Failure");
+			assert.strictEqual(http.requests(), 1);
+			// A failed reinstall leaves the old entry in place.
+			assert.strictEqual(handle.volume.text(`${ENTRY}/biome`), "old");
+		}).pipe(Effect.provide(live(handle, http.layer)));
+	});
+});
+
+describe("the test double", () => {
+	it.effect("remove dies unstubbed, like every other member", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(remove);
+			assert.strictEqual(exit._tag, "Failure");
+		}).pipe(Effect.provide(ToolInstaller.layerTest())),
+	);
+
+	it.effect("the cache model evicts on remove: find misses after, and a provision reinstalls", () => {
+		let downloads = 0;
+		return Effect.gen(function* () {
+			const installer = yield* ToolInstaller;
+			const file = { tool: "biome", version: "2.0.0", url: "https://d.test/b", binary: "biome" };
+			yield* installer.provisionFile(file);
+			assert.strictEqual(downloads, 0, "a seeded entry holding the binary is a hit");
+			assert.isTrue(yield* installer.remove("biome", "2.0.0"));
+			assert.isFalse(yield* installer.remove("biome", "2.0.0"), "a second remove finds nothing");
+			assert.isTrue(Option.isNone(yield* installer.find("biome", "2.0.0")));
+			yield* installer.provisionFile(file);
+			assert.strictEqual(downloads, 1);
+		}).pipe(
+			Effect.provide(
+				ToolInstaller.layerTest(
+					{
+						download: () =>
+							Effect.sync(() => {
+								downloads += 1;
+								return "/tmp/download";
+							}),
+					},
+					{ cached: [{ tool: "biome", version: "2.0.0", files: ["biome"] }] },
+				),
+			),
+		);
+	});
+
+	it.effect("reinstall takes the install path over a seeded hit", () => {
+		let downloads = 0;
+		return Effect.gen(function* () {
+			const installer = yield* ToolInstaller;
+			yield* installer.provisionArchive({
+				tool: "node",
+				version: "22.11.0",
+				url: "https://d.test/node.tgz",
+				format: "tar",
+				binary: "node",
+				subdirectory: "node-v22.11.0-linux-x64/bin",
+				reinstall: true,
+			});
+			assert.strictEqual(downloads, 1);
+		}).pipe(
+			Effect.provide(
+				ToolInstaller.layerTest(
+					{
+						download: () =>
+							Effect.sync(() => {
+								downloads += 1;
+								return "/tmp/download";
+							}),
+					},
+					{ cached: [{ tool: "node", version: "22.11.0", files: ["bin/node"] }] },
+				),
+			),
+		);
+	});
+
+	it.effect("an entry's directory moves it for cachePath, find and provision alike; other entries keep the root", () =>
+		Effect.gen(function* () {
+			const installer = yield* ToolInstaller;
+			assert.strictEqual(installer.cachePath("node", "22.11.0"), "/made/by/the/test");
+			assert.deepStrictEqual(yield* installer.find("node", "22.11.0"), Option.some("/made/by/the/test"));
+			const provisioned = yield* installer.provisionArchive({
+				tool: "node",
+				version: "22.11.0",
+				url: "https://d.test/node.tgz",
+				format: "tar",
+				binary: "node",
+				subdirectory: "node-v22.11.0-linux-x64/bin",
+			});
+			assert.deepStrictEqual(provisioned, { directory: "/made/by/the/test", binDir: "/made/by/the/test/bin" });
+			assert.strictEqual(installer.cachePath("bun", "1.0.0"), "/root/bun/1.0.0/arm64");
+		}).pipe(
+			Effect.provide(
+				ToolInstaller.layerTest(
+					{},
+					{
+						root: "/root",
+						arch: "arm64",
+						cached: [{ tool: "node", version: "22.11.0", files: ["bin/node"], directory: "/made/by/the/test" }],
+					},
+				),
+			),
+		),
+	);
+});

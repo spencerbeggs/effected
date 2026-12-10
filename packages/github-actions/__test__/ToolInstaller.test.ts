@@ -1578,6 +1578,11 @@ describe("ToolInstaller", () => {
 				for (const reason of ToolInstallerError.fields.reason.literals) {
 					const error = yield* mapped((url) => new ToolInstallerError({ reason, subject: url }));
 					assert.strictEqual(error.reason, reason);
+					// The npm tarball is the manager's own artifact, so an integrity reason names it; no other reason has one.
+					assert.strictEqual(
+						error.artifact,
+						reason === "integrityMismatch" || reason === "integrityUnverifiable" ? "package" : undefined,
+					);
 				}
 			}),
 		);

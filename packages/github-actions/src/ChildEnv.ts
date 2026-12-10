@@ -100,7 +100,7 @@ export interface WithholdOptions extends WithheldVariables {
 	 * Applied last, after the removal and after `set`, to the `PATH` the child
 	 * would otherwise receive, by the rules of {@link ChildEnv.prependPath}:
 	 * the same delimiter for `platform`, the same spelling of the key
-	 * ({@link ChildEnv.pathKeyOf} over what is left), and no empty trailing
+	 * ({@link ChildEnv.pathKeyOf} over what is left, for `platform`), and no empty trailing
 	 * entry.
 	 *
 	 * - **A `PATH` in `set` is the value prepended to**: `set: { PATH: "/x" }`
@@ -178,15 +178,22 @@ export class ChildEnv {
 	private constructor() {}
 
 	/**
-	 * The key `base` spells `PATH` with — `Path` on a typical Windows block,
-	 * `PATH` elsewhere, and `PATH` when the base has no entry at all.
+	 * The key a child on `platform` reads its `PATH` from, spelled as `base`
+	 * spells it: `Path` on a typical Windows block, and `PATH` everywhere else.
 	 *
 	 * @remarks
-	 * The lookup is case-insensitive because the Windows environment block is;
-	 * the answer preserves the base's own casing because that is the spelling a
-	 * merged block must write through (trap 2 above).
+	 * On `win32` the lookup is case-insensitive, because the environment block
+	 * there is, and the answer is the first key in `base` that matches in any
+	 * casing, preserving that casing because it is the spelling a merged block
+	 * must write through (trap 2 above). A `win32` base with no such key
+	 * answers `PATH`.
+	 *
+	 * Everywhere else the answer is always `PATH`: a POSIX child reads only the
+	 * exact name, so a `Path` or `path` in `base` is a different variable and is
+	 * never the one written to.
 	 */
-	static pathKeyOf(base: Readonly<Record<string, string | undefined>>): string {
+	static pathKeyOf(base: Readonly<Record<string, string | undefined>>, platform: string): string {
+		if (platform !== "win32") return "PATH";
 		return Object.keys(base).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
 	}
 
@@ -198,9 +205,11 @@ export class ChildEnv {
 	 * `dirs` are joined ahead of the inherited value **in the order given** —
 	 * order is the caller's policy, because the first directory wins any name
 	 * collision (a package manager's shim directory leads so it beats a runtime
-	 * of the same name). The entry is written under the base's own `PATH`
-	 * spelling ({@link ChildEnv.pathKeyOf}), so a Windows child never receives
-	 * `PATH` beside its inherited `Path`. An absent or empty inherited value
+	 * of the same name). The entry is written under the key
+	 * {@link ChildEnv.pathKeyOf} answers for `platform`: on `win32` the base's
+	 * own spelling, so a Windows child never receives `PATH` beside its
+	 * inherited `Path`, and elsewhere exactly `PATH`, prepending to the base's
+	 * `PATH` and never to a `Path` a POSIX child does not read. An absent or empty inherited value
 	 * appends nothing — deliberately not an empty trailing entry, which both
 	 * platforms historically read as "the current directory".
 	 *
@@ -236,7 +245,7 @@ export class ChildEnv {
 	 */
 	static prependPath(dirs: readonly [string, ...ReadonlyArray<string>], options: PathPrependOptions): PathPrependEnv {
 		const delimiter = options.platform === "win32" ? ";" : ":";
-		const key = ChildEnv.pathKeyOf(options.base);
+		const key = ChildEnv.pathKeyOf(options.base, options.platform);
 		const inherited = options.base[key];
 		const entries = inherited === undefined || inherited === "" ? dirs : [...dirs, inherited];
 		return { env: { [key]: entries.join(delimiter) }, extendEnv: true };

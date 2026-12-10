@@ -452,6 +452,17 @@ describe("ActionEnvironment", () => {
 			}).pipe(Effect.provide(ActionEnvironment.layerTest())),
 		);
 
+		it.effect("a GITHUB_EVENT_PATH seeded with no served payload reaches the stub and fails malformed", () =>
+			Effect.gen(function* () {
+				// The stub layerTest documents (#1648): it serves no file, so the read
+				// fails typed rather than finding the path.
+				const error = yield* Effect.flip((yield* ActionEnvironment).payload);
+				assert.strictEqual(error.reason, "malformed");
+				assert.strictEqual(error.name, "GITHUB_EVENT_PATH");
+				assert.include(error.detail ?? "", 'could not read "/event.json"');
+			}).pipe(Effect.provide(ActionEnvironment.layerTest({ GITHUB_EVENT_PATH: "/event.json" }))),
+		);
+
 		it.effect("a variable unset with an empty override fails every member that reads it, alike", () =>
 			Effect.gen(function* () {
 				const env = yield* ActionEnvironment;

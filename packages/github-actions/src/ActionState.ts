@@ -66,9 +66,31 @@ export interface ActionStateShape {
 	 * per-save round-trip costs effectively nothing.
 	 */
 	readonly save: <A, I>(key: string, value: A, schema: Schema.Codec<A, I>) => Effect.Effect<void, ActionStateError>;
-	/** Read a value saved by an earlier phase. */
+	/**
+	 * Read a value saved by an earlier phase.
+	 *
+	 * @remarks
+	 * **Saved state is not a trusted channel once the step has run a child that
+	 * shares its output.** Any process that can write the step's workflow
+	 * commands or its `GITHUB_STATE` file can save state under any key: a child
+	 * spawned with inherited stdout can print a `save-state` command, and one
+	 * that holds `GITHUB_STATE` can append to the file. A later phase then
+	 * reads the child's value as the action's own. Decoding through `schema`
+	 * proves only the value's shape. A `post` that spends credentials or
+	 * deletes something on what it reads should check the value against what
+	 * the action expects, and a child that has no business here should be
+	 * spawned without the step's command files (`ChildEnv.actionAndStepPrivate`)
+	 * and without inherited stdout.
+	 */
 	readonly get: <A, I>(key: string, schema: Schema.Codec<A, I>) => Effect.Effect<A, ActionStateError>;
-	/** Read a value that may not have been saved. */
+	/**
+	 * Read a value that may not have been saved.
+	 *
+	 * @remarks
+	 * The trust caveat on {@link ActionStateShape.get} applies unchanged: a
+	 * child that shared the step's output may have saved the value, or saved
+	 * one where the action saved none.
+	 */
 	readonly getOptional: <A, I>(
 		key: string,
 		schema: Schema.Codec<A, I>,

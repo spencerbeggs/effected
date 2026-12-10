@@ -112,6 +112,7 @@ const LIGHT_MODULES = [
 	"OidcTokenIssuer.ts",
 	"PackageManagerInstaller.ts",
 	"Secret.ts",
+	"TestActionCacheService.ts",
 	"TestOidcRunner.ts",
 	"ToolInstaller.ts",
 	"internal/actionsResults.ts",
@@ -123,6 +124,7 @@ const LIGHT_MODULES = [
 	"internal/fsProbe.ts",
 	"internal/runner.ts",
 	"internal/runnerFile.ts",
+	"internal/showLine.ts",
 	"internal/spawn.ts",
 	"internal/twirp.ts",
 	"internal/unstubbed.ts",
@@ -302,6 +304,8 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("PackageManagerInstaller.ts")].sort(), [
 			// `@effected/crypto` for `HttpRedaction`: pure, effect-only, no Azure SDK.
 			"@effected/crypto",
+			// `@effected/github-commands` for `show`'s quoting, through `internal/showLine.ts`: pure, side-effect free.
+			"@effected/github-commands",
 			"@effected/npm",
 			"effect",
 			"effect/encoding/Base64",
@@ -407,6 +411,25 @@ describe("bundle reachability", () => {
 				reachableBareImports(entry).has("@effected/jwt/testing"),
 				`${entry} reaches @effected/jwt/testing — test code would ride into an action's bundle`,
 			);
+		}
+	});
+
+	it("the cache-service test double is reached by no other module", () => {
+		// The control first: the entry point does re-export it, so a blind walker fails here.
+		assert.isTrue(reachesFile("index.ts", "TestActionCacheService.ts"), "the walker is blind");
+		const others = [...LIGHT_MODULES, ...TRANSPORT_MODULES, "Checkout.ts", ...CHECKOUT_INTERNALS].filter(
+			(module) => module !== "TestActionCacheService.ts",
+		);
+		for (const entry of others) {
+			assert.isFalse(reachesFile(entry, "TestActionCacheService.ts"), `${entry} reaches the cache-service test double`);
+		}
+	});
+
+	it("the installers' show line reaches no checkout and no git", () => {
+		assert.isTrue(reachesFile("ToolInstaller.ts", "internal/showLine.ts"), "the walker is blind");
+		for (const entry of ["ToolInstaller.ts", "PackageManagerInstaller.ts"]) {
+			assert.isFalse(reachesFile(entry, "Checkout.ts"), `${entry} reaches the checkout`);
+			assert.isFalse(reachableBareImports(entry).has("@effected/git"), `${entry} reaches @effected/git`);
 		}
 	});
 
