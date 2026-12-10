@@ -1,5 +1,13 @@
 # @effected/lockfiles
 
+## 0.32.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.3.1 | 0.3.2 |
+
 ## 0.32.0
 
 ### Breaking Changes
