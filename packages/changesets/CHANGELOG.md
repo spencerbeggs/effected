@@ -1,5 +1,31 @@
 # @effected/changesets
 
+## 0.18.0
+
+### Breaking Changes
+
+- Requires `@effected/markdown` 0.39.0 (`peerDependencies`: `^0.39.0`), a breaking release from 0.38.0. A consumer still on 0.38.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- Requires `@effected/npm` 0.39.0 (`peerDependencies`: `^0.39.0`), a breaking release from 0.38.1. A consumer still on 0.38.1 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/markdown` to 0.39.0, `@effected/npm` to 0.39.0 in the same install as this release. [#1679][#1679]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/markdown | dependency | updated | 0.38.0 | 0.39.0 |
+| @effected/markdown-lint | dependency | updated | 0.5.1 | 0.5.2 |
+| @effected/npm | dependency | updated | 0.38.1 | 0.39.0 |
+| @effected/pnpm | dependency | updated | 0.5.1 | 0.6.0 |
+| @effected/workspaces | dependency | updated | 0.52.2 | 0.52.3 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1679]: https://github.com/spencerbeggs/effected/pull/1679
+
 ## 0.17.2
 
 ### Dependencies
